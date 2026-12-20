@@ -101,7 +101,7 @@ it("ZV478: Offline, a taken build waiting on a preview that did not answer and a
   }
 });
 
-// witness: packages/client-runtime/src/zerops/changeStatus.ts | const reason = part?.reason ?? build?.reason; → const reason = build?.reason;
+// witness: packages/client-runtime/src/zerops/work/workStep.ts | const reason = build?.parts?.find(({ outcome }) => outcome === "failed")?.reason ?? build?.reason; → const reason = build?.reason;
 it("ZV479: A failed Preview retains the reported phase and refusal and offers Review", () => {
   const part = {
     repo,

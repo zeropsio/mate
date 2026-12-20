@@ -1,8 +1,33 @@
+import { countWords, listWords } from "@t3tools/shared/listWords";
+
 export const BUILD_PHASE_WORDS = {
   build: "Build",
   deploy: "Deploy",
   health: "Health check",
 } as const;
+
+/** A build that could not take main in: it and main changed the same lines. */
+export const CLASH_WORDS = "clashes with main";
+
+/** Git's word for a merge that stopped on lines both sides changed, as a build reports it. */
+const MERGE_CONFLICT = /^merge conflict(?::\s*(.*?))?\.?$/iu;
+
+/**
+ * Why a build failed, in the person's words, read wherever a build's reason is (its parts, the
+ * Preview's failure, its notice's quote): a merge with main that stopped on a conflict ("merge
+ * conflict: a.js, b.js") clashes with main, in the files it names, by their own names up to two;
+ * any other reason as the build says it.
+ */
+export function buildReasonWords(reason: string): string {
+  const conflict = MERGE_CONFLICT.exec(reason.trim());
+  if (conflict === null) return reason;
+  const files = (conflict[1] ?? "")
+    .split(",")
+    .map((path) => path.trim().split("/").at(-1) ?? "")
+    .filter((name) => name !== "");
+  if (files.length === 0) return CLASH_WORDS;
+  return `${CLASH_WORDS} in ${files.length <= 2 ? listWords(files) : countWords(files.length, "file")}`;
+}
 
 const goingOnStage = "going on Stage";
 

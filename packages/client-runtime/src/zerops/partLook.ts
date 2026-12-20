@@ -1,5 +1,6 @@
 import type { HqChange } from "@t3tools/shared/hqChanges";
 import { buildProgress, type BuildProgressStep } from "./buildProgress.ts";
+import { buildReasonWords } from "./buildWords.ts";
 import { partName } from "./recipeTier.ts";
 
 type PreviewBuild = NonNullable<HqChange["previewBuild"]>;
@@ -34,7 +35,10 @@ export function previewBuildParts(
         : { ...step, state: build?.state === "stopped" ? "stopped" : "unfinished" },
     );
   }
-  for (const result of build?.parts ?? []) partOf(result.part).result = result;
+  // Its reason as the person reads it (`buildReasonWords`), as its name is.
+  for (const result of build?.parts ?? [])
+    partOf(result.part).result =
+      result.reason === undefined ? result : { ...result, reason: buildReasonWords(result.reason) };
   return [...parts.values()];
 }
 

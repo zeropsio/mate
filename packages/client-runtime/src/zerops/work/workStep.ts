@@ -9,6 +9,7 @@ import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import type { HqWorkAsk, HqWorkRow, HqWorkVerdict } from "@t3tools/shared/hqWork";
 
 import { changePressWords } from "../applicationLadder.ts";
+import { buildReasonWords } from "../buildWords.ts";
 import { changePastActor, type StandingReader } from "../standingReader.ts";
 import { changeReviewLook } from "../draftLook.ts";
 import {
@@ -239,7 +240,8 @@ export const WORK_ASK_PRESSES = {
 
 /** Why a Preview build failed: its failed part's reason, else the build's own. */
 export function previewFailureReason(build: HqChange["previewBuild"]): string | undefined {
-  return build?.parts?.find(({ outcome }) => outcome === "failed")?.reason ?? build?.reason;
+  const reason = build?.parts?.find(({ outcome }) => outcome === "failed")?.reason ?? build?.reason;
+  return reason === undefined ? undefined : buildReasonWords(reason);
 }
 
 /**

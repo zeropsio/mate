@@ -8,6 +8,7 @@ import type { HqDeliveryEnvironment } from "./hq/environments.ts";
 import {
   changeWorkStep,
   MERGEABLE_CELLS,
+  previewFailureReason,
   type WorkChangeEvidence,
   type WorkStep,
 } from "./work/workStep.ts";
@@ -241,7 +242,7 @@ function previewBuildState(
   ) {
     const part = build?.parts?.find(({ outcome }) => outcome === "failed");
     const failed = part ?? buildProgress(build?.steps).find(({ state }) => state === "failed");
-    const reason = part?.reason ?? build?.reason;
+    const reason = previewFailureReason(build);
     return {
       origin,
       state: {

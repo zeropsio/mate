@@ -14,7 +14,7 @@ import { agoWords } from "@t3tools/shared/timeWords";
 import { PREVIEW_BUILD_MAY_FINISH } from "../applicationLadder.ts";
 import { blockingHolds, changeReference } from "../baseNote.ts";
 import { previewPartPhases } from "../buildProgress.ts";
-import { BUILD_PHASE_WORDS, buildStepWords, buildWords } from "../buildWords.ts";
+import { BUILD_PHASE_WORDS, buildStepWords, buildWords, CLASH_WORDS } from "../buildWords.ts";
 import { baseRepairWords, repairRelated } from "../changeAct.ts";
 import { stageDidNotTakeWords } from "../changeHistory.ts";
 import {
@@ -204,7 +204,10 @@ function failedParts(parts: ReadonlyArray<PreviewBuildPart>): string {
         result.phase === undefined ? "" : `${BUILD_PHASE_WORDS[result.phase].toLowerCase()} `;
       const state = result.outcome === "failed" ? "failed" : "did not answer";
       const reason = result.reason === undefined ? "" : `: ${result.reason.replace(/\.$/u, "")}`;
-      const said = `${phase}${state}${reason}.`;
+      // A part that clashes with main never built: the clash is the whole of what happened.
+      const said = result.reason?.startsWith(CLASH_WORDS)
+        ? `it ${result.reason}.`
+        : `${phase}${state}${reason}.`;
       return [
         parts.length > 1 ? `${name} · ${said}` : said.charAt(0).toUpperCase() + said.slice(1),
       ];

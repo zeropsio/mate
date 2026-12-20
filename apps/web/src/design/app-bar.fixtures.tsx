@@ -280,7 +280,7 @@ const DRAFTS_LATER_WORDS = {
 };
 
 /**
- * P134: one Draft In review whose check failed on a merge conflict: its row keeps its title, and
+ * P134: one Draft In review whose check failed on a clash with main: its row keeps its title, and
  * ends in the failure's cause.
  */
 const CONFLICT_ROW: MateBarRow = {
@@ -288,7 +288,7 @@ const CONFLICT_ROW: MateBarRow = {
   failed: true,
 };
 const CONFLICT_BAR: MateBar = { ...QUIET_BAR, inReview: [CONFLICT_ROW] };
-const CONFLICT_WORDS = { [CONFLICT_ROW.key]: "Check failed: merge conflict" };
+const CONFLICT_WORDS = { [CONFLICT_ROW.key]: "Check failed: clashes with main in auth.tsx" };
 
 /** The pill in P80: a crew at work, two waiting turns, a release to cut. */
 const BAR: MateBar = {

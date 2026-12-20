@@ -40,7 +40,7 @@ export default {
     },
     {
       id: "p134-conflict-list",
-      label: "One Draft In review whose check failed on a merge conflict, its list open",
+      label: "One Draft In review whose check failed on a clash with main, its list open",
     },
     {
       id: "p132-unread-changes-list",

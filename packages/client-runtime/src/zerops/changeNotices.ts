@@ -2,7 +2,7 @@ import type { ChangeLink, HqChange, HqChangeComment } from "@t3tools/shared/hqCh
 import { buildProgress } from "./buildProgress.ts";
 import type { BuildState, PreviewBuildOrigin } from "./buildWords.ts";
 import { unnamedStandingReader } from "./standingReader.ts";
-import { changeWorkStep } from "./work/workStep.ts";
+import { changeWorkStep, previewFailureReason } from "./work/workStep.ts";
 
 type FailedBuild = Extract<BuildState, { kind: "failed" }>;
 
@@ -33,7 +33,7 @@ export function reasonLead(reason: string | null | undefined): string | undefine
 export function previewBuildFailure(build: NonNullable<HqChange["previewBuild"]>): PreviewFailure {
   const part = build.parts?.find((result) => result.outcome === "failed");
   const step = part ?? buildProgress(build.steps).find((result) => result.state === "failed");
-  const reason = part?.reason ?? build.reason;
+  const reason = previewFailureReason(build);
   return {
     origin: build.origin,
     state: {

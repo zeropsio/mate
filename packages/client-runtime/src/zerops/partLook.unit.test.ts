@@ -5,7 +5,7 @@ import { sitesStandingLiterals, stoppedAcceptBuild } from "./standingLiterals.ts
 
 const at = "2026-11-27T12:00:00Z";
 
-// witness: packages/client-runtime/src/zerops/partLook.ts | partOf(result.part).result = result; → if (result.outcome !== "failed") partOf(result.part).result = result;
+// witness: packages/client-runtime/src/zerops/partLook.ts |     partOf(result.part).result = →     if (result.outcome !== "failed") partOf(result.part).result =
 it("ZV241: A review shows the parts and steps HQ recorded for the Preview; breaks: the sheet shows a step the build never ran or hides the failed part.", () => {
   const build = {
     id: "rebuild-7",
