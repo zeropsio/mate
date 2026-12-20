@@ -2,7 +2,9 @@
  * A Stage's removal on its own page, as a project's Delete stands on its page: one row that says
  * what goes, its red *Remove …* that opens the app's delete dialog (`ZeropsDeleteDialog`) with
  * what goes and what stays, the name typed where its project and data go, and HQ's refusal under
- * the dialog's press; while HQ removes it, the row says so.
+ * the dialog's press; while HQ removes it, the row says so. A Stage holding its own Mate has the
+ * same row and dialog: the dialog says that Mate goes with it, and its press deletes that Mate,
+ * since HQ removes such a Stage only with its Mate (`mate_inside`).
  */
 import { useState } from "react";
 
@@ -14,8 +16,7 @@ import { Section } from "~/components/ui/section";
 import { Text } from "~/components/ui/text";
 import { useOwnMateDelete } from "~/components/zerops/mateActions/useMateActions";
 import { ZeropsDeleteDialog } from "~/components/zerops/ZeropsDeleteDialog";
-import { deleteMateVerb } from "~/components/zerops/ZeropsDeleteMateDialog.logic";
-import { STAGE_REMOVAL_WORDS, stageOwnMateSaid, stageRemovalSaid } from "~/zerops/stage.logic";
+import { STAGE_REMOVAL_WORDS, stageRemovalSaid } from "~/zerops/stage.logic";
 import { useStageRemoval, type StageRemovalFacts } from "~/zerops/useStageRemoval";
 
 export function StageRemoval({
@@ -30,13 +31,24 @@ export function StageRemoval({
 }) {
   const removal = useStageRemoval(appId, projectId, name);
   const [asking, setAsking] = useState(false);
-  // The Mate whose workspace this Stage's project is: HQ removes the Stage only with it.
+  // The Mate whose workspace this Stage's project is: HQ removes the Stage only with it, so the
+  // same dialog names it and its press deletes that Mate.
   const ownMate = useOwnMateDelete(projectId);
   if (removal === undefined) return null;
-  if (ownMate !== undefined) return <StageRemovalThroughMate ownMate={ownMate} removal={removal} />;
+  const facts: StageRemovalFacts =
+    ownMate === undefined
+      ? removal
+      : {
+          ...removal,
+          stage: { ...removal.stage, mate: ownMate.name },
+          going: removal.going || ownMate.going,
+          sending: ownMate.pending,
+          refused: ownMate.refused,
+          remove: ownMate.remove ?? removal.remove,
+        };
   return (
     <StageRemovalView
-      {...removal}
+      {...facts}
       asking={asking}
       onAsk={() => {
         setAsking(true);
@@ -47,30 +59,6 @@ export function StageRemoval({
     />
   );
 }
-
-/** A Stage holding its own Mate: its row names that Mate and presses its Delete. */
-function StageRemovalThroughMate({
-  ownMate,
-  removal,
-}: {
-  readonly ownMate: NonNullable<ReturnType<typeof useOwnMateDelete>>;
-  readonly removal: StageRemovalFacts;
-}) {
-  return (
-    <>
-      <StageRemovalView
-        {...removal}
-        asking={false}
-        onAsk={noop}
-        onCancel={noop}
-        ownMate={{ name: ownMate.name, onDelete: ownMate.onDelete }}
-      />
-      {ownMate.dialogs}
-    </>
-  );
-}
-
-const noop = () => {};
 
 /** The row and its dialog over their facts: pure, so the design flow draws each moment. */
 export function StageRemovalView({
@@ -83,42 +71,13 @@ export function StageRemovalView({
   asking,
   onAsk,
   onCancel,
-  ownMate,
 }: StageRemovalFacts & {
-  /** The Mate this Stage is the own Stage of, and its Delete; `undefined` where it holds none. */
-  readonly ownMate?: { readonly name: string; readonly onDelete: (() => void) | undefined };
   /** The person opened the dialog; it shuts once HQ took the removal. */
   readonly asking: boolean;
   readonly onAsk: () => void;
   readonly onCancel: () => void;
 }) {
   const said = stageRemovalSaid(stage);
-  if (ownMate !== undefined)
-    return (
-      <Section data-stage-removal="own-mate" title={STAGE_REMOVAL_WORDS.section}>
-        <Card size="rows">
-          <List>
-            <Row
-              control={
-                <Button
-                  disabled={ownMate.onDelete === undefined}
-                  onClick={ownMate.onDelete}
-                  size="sm"
-                  variant="destructive-ghost"
-                >
-                  {deleteMateVerb(ownMate.name)}
-                </Button>
-              }
-              controlStays
-              line={stageOwnMateSaid(stage.name, ownMate.name)}
-              lineWraps
-              size="sm"
-              title={STAGE_REMOVAL_WORDS.row}
-            />
-          </List>
-        </Card>
-      </Section>
-    );
   return (
     <Section data-stage-removal="" title={STAGE_REMOVAL_WORDS.section}>
       <Card size="rows">

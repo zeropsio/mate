@@ -138,16 +138,20 @@ function StageRemovalAt({ at }: { readonly at: RemovalView }) {
   return (
     <div className="mx-auto grid w-full max-w-3xl gap-3 p-6 max-sm:p-4">
       <StageRemovalView
-        asking={at !== "remove" && at !== "removing" && at !== "remove-own-mate"}
+        asking={at !== "remove" && at !== "removing"}
         failed={undefined}
         going={at === "removing"}
         onAsk={noop}
         onCancel={noop}
         refused={at === "remove-refused" ? STAGE_HOLDS_ITS_MATE : undefined}
         remove={noop}
-        stage={{ name: "Demo", project: "almanac-demo", deleteProject: at !== "remove-keeps" }}
+        stage={{
+          name: "Demo",
+          project: "almanac-demo",
+          deleteProject: at !== "remove-keeps",
+          ...(at === "remove-own-mate" ? { mate: "Rhea" } : {}),
+        }}
         sending={false}
-        {...(at === "remove-own-mate" ? { ownMate: { name: "Demo", onDelete: noop } } : {})}
       />
     </div>
   );

@@ -1123,7 +1123,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     ],
     answer: ["useMateActions", "mateOperationPresses", "useOwnMateDelete"],
     derive: [],
-    read: "`mateOperationPresses(useMateActions(…).actionsFor(candidate).entries)`: the End and Continue HQ offers for a Mate's stopped operation, which every surface drawing its stopped line draws; `useOwnMateDelete(projectId)`: a Stage's own Mate, its name and its Delete, for the Stage's page that is removed through it",
+    read: "`mateOperationPresses(useMateActions(…).actionsFor(candidate).entries)`: the End and Continue HQ offers for a Mate's stopped operation, which every surface drawing its stopped line draws; `useOwnMateDelete(projectId)`: a Stage's own Mate, its name, its deletion and its press, for the Stage's Remove dialog whose press deletes that Mate",
   },
   {
     concept: "a press too late to go on with the run that broke off",

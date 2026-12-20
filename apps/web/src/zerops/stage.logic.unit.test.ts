@@ -11,7 +11,6 @@ import {
   stageRuleChoices,
   stageDraftWords,
   newStageName,
-  stageOwnMateSaid,
   stageRemovalSaid,
   stageSaid,
   stageStartOf,
@@ -169,7 +168,7 @@ it("CDS-STAGE-CARRIED: Set up the Stage yourself says the sheet's source and rul
   ).toBe("release · manually");
 });
 
-// witness: apps/web/src/zerops/stage.logic.ts |   const goes = stage.deleteProject → const goes = !stage.deleteProject
+// witness: apps/web/src/zerops/stage.logic.ts |   const goes = whole → const goes = !whole
 it("CDS-STAGE-REMOVAL: a Stage's removal says in its row and its delete dialog what goes with it, its project with its services and data only where HQ created it, and what stays; breaks: an adopted Stage's dialog says its project goes", () => {
   expect(stageRemovalSaid({ name: "Demo", project: "almanac-demo", deleteProject: true })).toEqual({
     line: "Its Zerops project, services and data go with it",
@@ -191,17 +190,23 @@ it("CDS-STAGE-REMOVAL: a Stage's removal says in its row and its delete dialog w
   );
 });
 
-// witness: apps/web/src/zerops/stage.logic.ts | Delete that Mate and ${stageSaid(stage).it} goes with it. → Delete that Mate.
-it("CDS-STAGE-REMOVAL-OWN-MATE: a Stage holding its own Mate says before any press that it goes by deleting that Mate, and names the Mate; breaks: the row offers a Remove HQ can only refuse", () => {
-  expect(stageOwnMateSaid("Stage 2", "Stage 2")).toBe(
-    "It holds its own Mate, Stage 2. Delete that Mate and Stage 2 goes with it.",
+// witness: apps/web/src/zerops/stage.logic.ts |   const whole = stage.deleteProject || stage.mate !== undefined; →   const whole = stage.deleteProject;
+it("CDS-STAGE-REMOVAL-OWN-MATE: a Stage holding its own Mate has the same delete dialog, which says that Mate goes with it and asks the Stage's name; breaks: an adopted Stage's own Mate goes untold and unasked", () => {
+  const said = stageRemovalSaid({
+    name: "Stage 2",
+    project: "txt-stage-2",
+    deleteProject: false,
+    mate: "Rhea",
+  });
+  expect(said.words.title).toBe("Remove Stage 2?");
+  expect(said.words.body).toBe(
+    "Stage 2 holds its own Mate Rhea, which goes with it: its conversations and anything it hasn't pushed. Its Zerops project txt-stage-2 goes from Zerops with its services and data. This can't be undone. Production, main and every change stay as they are.",
   );
-  expect(stageOwnMateSaid("stage", "Ada")).toBe(
-    "It holds its own Mate, Ada. Delete that Mate and the Stage goes with it.",
-  );
+  expect(said.asksName).toBe(true);
+  expect(said.name).toBe("Stage 2");
 });
 
-// witness: apps/web/src/zerops/stage.logic.ts |     asksName: stage.deleteProject, →     asksName: true,
+// witness: apps/web/src/zerops/stage.logic.ts |     asksName: whole, →     asksName: true,
 it("CDS-STAGE-REMOVAL-TYPED: a Stage's delete dialog asks its name typed only where its project and data go, as a project's delete asks it; breaks: an adopted Stage, whose project stays, asks its name", () => {
   expect(stageRemovalSaid({ name: "Demo", project: undefined, deleteProject: true }).asksName).toBe(
     true,

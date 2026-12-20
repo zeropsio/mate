@@ -332,6 +332,12 @@ export interface MateActions {
   readonly busyKey: string | null;
   /** Why the last write failed; `null` when none did. */
   readonly trouble: string | null;
+  /**
+   * A Mate's deletion pressed from another surface's own delete dialog (a Stage's Remove, whose
+   * Stage goes with its own Mate): the start, and where its press stands.
+   */
+  readonly deleteMate: (candidate: ZeropsCandidatePresentation) => void;
+  readonly deletePress: { readonly pending: boolean; readonly error: string | null };
 }
 
 /**
@@ -1464,6 +1470,8 @@ export function useMateActions(input?: MateActionsInput): MateActions {
     handOver,
     busyKey,
     trouble,
+    deleteMate,
+    deletePress: press,
   };
 }
 
@@ -1477,27 +1485,36 @@ function definitiveRefusal(fault: unknown): boolean {
 }
 
 /**
- * The own Mate of a project's Stage and its Delete, for the Stage's page that removes the Stage
- * through it: its name as the menu names it, its press (`undefined` while held), and the dialogs
- * the caller mounts. `undefined` where the project holds no Mate.
+ * The own Mate of a project's Stage, for the Stage's Remove: HQ removes that Stage only with its
+ * Mate (`mate_inside`), so the Stage's own delete dialog names the Mate and its press deletes it.
+ * Its name as the menu names it, whether its deletion runs, the press (`undefined` where this
+ * person may not delete it) and where that press stands. `undefined` where the project holds no Mate.
  */
 export function useOwnMateDelete(projectId: string):
   | {
       readonly name: string;
-      readonly onDelete: (() => void) | undefined;
-      readonly dialogs: ReactNode;
+      readonly going: boolean;
+      readonly remove: (() => void) | undefined;
+      readonly pending: boolean;
+      readonly refused: string | undefined;
     }
   | undefined {
   const candidate = useHeldCandidate(projectId);
   const actions = useMateActions();
   const { activeOrganization } = useZeropsSession();
   const mateRows = useProjection(orgMateRows, activeOrganization?.id ?? null, NO_MATE_ROWS);
-  // Every Zerops project is a candidate: only one HQ holds a Mate record for is a Mate.
-  if (candidate === undefined || mateRows[candidate.project.id]?.mate !== true) return undefined;
+  if (candidate === undefined) return undefined;
   const press = matePageOffers(actions.actionsFor(candidate).entries).delete;
   return {
     name: rowName(mateRows, candidate.project.id),
-    onDelete: press === undefined || press.disabled === true ? undefined : press.onSelect,
-    dialogs: actions.dialogs,
+    going: mateGoing(mateDeletionOfProject(candidate.project)),
+    remove:
+      press === undefined || press.disabled === true
+        ? undefined
+        : () => {
+            actions.deleteMate(candidate);
+          },
+    pending: actions.deletePress.pending,
+    refused: actions.deletePress.error ?? undefined,
   };
 }

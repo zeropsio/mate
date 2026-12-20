@@ -227,6 +227,8 @@ export function stageRemovalSaid(stage: {
   /** Its Zerops project's name, where the reader's list holds it. */
   readonly project: string | undefined;
   readonly deleteProject: boolean;
+  /** The Mate this Stage holds as its own, which goes with it (HQ removes it only so). */
+  readonly mate?: string | undefined;
 }): {
   /** The row's line: what goes with it. */
   readonly line: string;
@@ -247,32 +249,30 @@ export function stageRemovalSaid(stage: {
   const project =
     stage.project === undefined ? "Its Zerops project" : `Its Zerops project ${stage.project}`;
   const { title, it } = stageSaid(stage.name);
-  const goes = stage.deleteProject
+  // A Stage holding its own Mate goes with that Mate's workspace, its own Zerops project.
+  const whole = stage.deleteProject || stage.mate !== undefined;
+  const goes = whole
     ? `${project} goes from Zerops with its services and data. This can't be undone.`
     : `${project} stays in Zerops as it is; Mate stops deploying to it.`;
   return {
-    line: stage.deleteProject
+    line: whole
       ? "Its Zerops project, services and data go with it"
       : "Its Zerops project stays in Zerops",
     open: `Remove ${title}…`,
     going: `Removing ${it}…`,
     name: title,
-    asksName: stage.deleteProject,
+    asksName: whole,
     words: {
       title: `Remove ${title}?`,
-      body: `${goes} Production, main and every change stay as they are.`,
+      body:
+        (stage.mate === undefined
+          ? ""
+          : `${title} holds its own Mate ${stage.mate}, which goes with it: its conversations and anything it hasn't pushed. `) +
+        `${goes} Production, main and every change stay as they are.`,
       submit: `Remove ${title}`,
       pending: "Removing…",
     },
   };
-}
-
-/**
- * The Remove row's line of a Stage that holds its own Mate: HQ removes it only with that Mate
- * (`mate_inside`), so the row says so before any press and presses that Mate's Delete.
- */
-export function stageOwnMateSaid(stage: string, mate: string): string {
-  return `It holds its own Mate, ${mate}. Delete that Mate and ${stageSaid(stage).it} goes with it.`;
 }
 
 /** One repository a Stage runs, as its Deploys lists it: the commit, what put it there and who, and when. */
