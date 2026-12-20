@@ -227,7 +227,7 @@ export interface BoardCrewGive {
   readonly forget: (taskId: string) => void;
 }
 
-export function useBoardCrewGive(appId: string): BoardCrewGive {
+export function useBoardCrewGive(appId: string | null): BoardCrewGive {
   const offers = useBoardOffers(appId);
   const { setting } = useAppTaskSource("hqAppTasks", appId).read;
   const writes = useBoardTaskWrites(appId);

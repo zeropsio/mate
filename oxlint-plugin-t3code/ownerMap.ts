@@ -1242,6 +1242,16 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "`mateCrews` from `@t3tools/client-runtime/zerops/crew/crewLineUp`: the pill, the menu's row and the record row draw its cluster and say its crewmates",
   },
   {
+    concept: "a Board task's Take",
+    owner: [
+      `${WEB}/components/zerops/projectAutomation/takeMenu.logic.ts`,
+      `${WEB}/components/zerops/projectAutomation/useTaskTake.ts`,
+    ],
+    answer: ["takeMenu", "TakeMenu", "takeOffered", "takeWriteOf", "useTaskTake", "TaskTake"],
+    derive: [],
+    read: "`useTaskTake` from `components/zerops/projectAutomation/useTaskTake.ts`, drawn by `TakePress`: the Board row, the task's sheet and the task's card in a conversation offer one Take, its Mates and their crews",
+  },
+  {
     concept: "crew on a Board task",
     owner: [`${RUNTIME}/crew/crews.ts`, `${WEB}/zerops/crew/useBoardCrewGive.ts`],
     answer: ["useCrewOnTask", "CrewOnTask", "useCrewOnTaskSheet", "CrewOnTaskSheetHeld"],

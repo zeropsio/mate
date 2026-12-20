@@ -19,7 +19,6 @@ import type { MateMarkState } from "@t3tools/shared/brand";
 import { ChevronDownIcon, SquareKanbanIcon } from "lucide-react";
 
 import {
-  Fragment,
   useEffect,
   useId,
   useLayoutEffect,
@@ -46,8 +45,6 @@ import {
   MenuGroup,
   MenuGroupLabel,
   MenuItem,
-  MenuItemLabel,
-  MenuItemText,
   MenuPopup,
   MenuRadioGroup,
   MenuRadioItem,
@@ -75,6 +72,7 @@ import type { BoardChangesView, BoardVerbs, BoardView } from "./boardView";
 import { ChangeBylineMark } from "../board/ChangeBylineMark";
 import { Loading } from "../../ui/loading";
 import type { RowPress } from "./projectAutomation.logic";
+import { TakePress } from "./TakePress";
 import {
   NO_TASKS_WORDS,
   activeTask,
@@ -190,117 +188,6 @@ export function WorkStateLine({ look, mark }: { readonly look: RowLook; readonly
       </TooltipTrigger>
       <TooltipPopup>{look.said}</TooltipPopup>
     </Tooltip>
-  );
-}
-
-/**
- * **Take**: into the reader's one Mate at once; where they have several, or a Mate of theirs has a
- * crew that can take it, a choice (`takeMenu`): each Mate by its name, under it its crews, and at
- * the foot what a crew's task may use.
- */
-function TakePress({
-  verbs,
-  row,
-  size,
-  variant,
-}: {
-  readonly verbs: BoardVerbs;
-  readonly row: BoardRow;
-  readonly size: "sm" | "md";
-  readonly variant: "primary" | "secondary";
-}) {
-  const menu = verbs.takeMenuOf(row.id);
-  if (menu.kind === "press")
-    return (
-      <Button
-        aria-label={`Take “${row.title}” into ${menu.mate.name}`}
-        onClick={() => {
-          verbs.onTake(row.id, menu.mate.projectId);
-        }}
-        size={size}
-        variant={variant}
-      >
-        Take
-      </Button>
-    );
-  return (
-    <Menu>
-      <MenuTrigger
-        render={<Button aria-label={`Take “${row.title}” into…`} size={size} variant={variant} />}
-      >
-        Take
-        <ChevronDownIcon aria-hidden="true" />
-      </MenuTrigger>
-      <MenuPopup align="end" width="sm">
-        <MenuGroup>
-          <MenuGroupLabel>Take it into</MenuGroupLabel>
-          {menu.mates.map((mate) => (
-            <Fragment key={mate.projectId}>
-              <MenuItem
-                onClick={() => {
-                  verbs.onTake(row.id, mate.projectId);
-                }}
-                title={mate.busy ? TAKE_BUSY_WORDS.tip(mate.name) : undefined}
-              >
-                <MateFace
-                  shape={mate.face?.shape}
-                  size={20}
-                  state={mate.busy ? "working" : "idle"}
-                  tint={mate.face?.tint ?? "slate"}
-                />
-                <MenuItemLabel>{mate.name}</MenuItemLabel>
-                {mate.busy ? (
-                  <Text className="ms-auto shrink-0 ps-3" render={<span />} variant="note">
-                    {TAKE_BUSY_WORDS.word}
-                  </Text>
-                ) : null}
-              </MenuItem>
-              {mate.crews.map((crew) => (
-                <TakeCrewItem
-                  key={crew.crewId}
-                  name={crew.name}
-                  off={crew.off}
-                  onGive={() => {
-                    verbs.onGive(row.id, mate.projectId, crew.crewId);
-                  }}
-                />
-              ))}
-            </Fragment>
-          ))}
-        </MenuGroup>
-      </MenuPopup>
-    </Menu>
-  );
-}
-
-/** A Mate at work now in Take: the task it takes waits until that work ends. */
-const TAKE_BUSY_WORDS = {
-  word: "Up next",
-  tip: (mate: string) => `${mate} is at work: it takes this task up next`,
-} as const;
-
-/** A crew under its Mate in Take: given the task on a press, or off with why under its name. */
-function TakeCrewItem({
-  name,
-  off,
-  onGive,
-}: {
-  readonly name: string;
-  /** Why it cannot be given the task now; `null` where it can. */
-  readonly off: string | null;
-  readonly onGive: () => void;
-}) {
-  const descriptionId = useId();
-  if (off === null)
-    return (
-      <MenuItem inset onClick={onGive}>
-        <span className="min-w-0 truncate">{name}</span>
-      </MenuItem>
-    );
-  return (
-    <MenuItem aria-describedby={descriptionId} disabled inset>
-      <MenuItemText description={off} descriptionId={descriptionId} label={name} />
-    </MenuItem>
   );
 }
 
@@ -432,7 +319,9 @@ export function VerbPress({
     case "drop":
       return <DropNeedPress row={row} size={size} variant={variant} verbs={verbs} />;
     case "take":
-      return <TakePress row={row} size={size} variant={variant} verbs={verbs} />;
+      return (
+        <TakePress size={size} take={verbs} taskId={row.id} title={row.title} variant={variant} />
+      );
     case "done":
       return (
         <Button

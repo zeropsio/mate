@@ -103,6 +103,10 @@ export function takeMenu(input: {
   return { kind: "menu", mates };
 }
 
+/** Whether a task's Take offers anything: a Mate the task's offer may go into. */
+export const takeOffered = (menu: TakeMenu): boolean =>
+  menu.kind === "press" || menu.mates.length > 0;
+
 /**
  * Where a task's write stands for its row: a give to a crew, under way or refused in the Crew
  * tab's words, said as a take is, over this account's last write to it at HQ.

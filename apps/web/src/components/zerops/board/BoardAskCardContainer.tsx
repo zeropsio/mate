@@ -28,7 +28,7 @@ import { useThreadDetail } from "~/state/entities";
 import { threadEnvironment } from "~/state/threads";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { useMateOfEnvironment } from "~/zerops/accountEnvironments";
-import { useBoardOffers, useMateFaces } from "~/zerops/useBoardTasks";
+import { useMateFaces } from "~/zerops/useBoardTasks";
 import { useNowMs } from "~/zerops/useNowMs";
 import {
   useAppTaskPut,
@@ -42,6 +42,9 @@ import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 import { useMateRow } from "~/zerops/useMateRow";
 import { useReleaseStanding } from "~/zerops/useAppWork";
 import { boardOf, type BoardRow } from "../projectAutomation/taskBoard.logic";
+import { TakePress } from "../projectAutomation/TakePress";
+import { takeOffered } from "../projectAutomation/takeMenu.logic";
+import { useTaskTake, type TaskTake } from "../projectAutomation/useTaskTake";
 import { TaskAskHead } from "../MateTaskCard";
 import type { TaskHeadOf } from "../TaskHeadWays";
 import { Button } from "../../ui/button";
@@ -304,8 +307,7 @@ export function BoardPutCard({
 
 /**
  * A Board task's card in a conversation of the Mate in `environmentId`: the Mate, its application,
- * the task as the Board follows it and opens beside, and the card's Take into this conversation's
- * Mate where the Board offers that (its `takeInto`, the one rule its rows read too).
+ * the task as the Board follows it and opens beside, and the Board's own Take (`useTaskTake`).
  */
 function useTaskCardPlace(environmentId: ScopedThreadRef["environmentId"], taskId: string | null) {
   const mate = useKnownMate(environmentId);
@@ -315,15 +317,8 @@ function useTaskCardPlace(environmentId: ScopedThreadRef["environmentId"], taskI
   const writes = useBoardTaskWrites(appId);
   const task = useFollowedTask(appId, taskId);
   const opens = taskBeside(appId, taskId);
-  const offers = useBoardOffers(appId);
   const faces = useMateFaces();
-  const take =
-    writes !== null &&
-    taskId !== null &&
-    mateProjectId !== undefined &&
-    (offers?.tasks?.[taskId]?.takeInto ?? []).includes(mateProjectId)
-      ? () => writes.take(taskId, mateProjectId)
-      : null;
+  const take = useTaskTake(appId, { taskIds: taskId === null ? [] : [taskId] });
   return { mate, location, mateProjectId, appId, writes, task, opens, faces, take };
 }
 
@@ -351,32 +346,33 @@ function useTaskCardFace(
   return { row, life, mark, holder };
 }
 
-/** The card's one press on the Board: Take where offered, else Review where its change waits. */
+/**
+ * The card's one press on the Board: Take where offered, the Board's own (`TakePress`) with its
+ * menu of every Mate and crew it may go into, held while a write to the task runs; else Review
+ * where its change waits.
+ */
 function TaskCardPress({
   take,
   row,
   onOpenChange,
 }: {
-  readonly take: (() => Promise<unknown>) | null;
+  readonly take: TaskTake;
   readonly row: Parameters<typeof ReviewOpenPress>[0]["row"] | null;
   readonly onOpenChange: ((href: string) => void) | undefined;
 }) {
-  const [taking, setTaking] = useState(false);
-  if (take !== null)
+  if (row === null) return null;
+  if (takeOffered(take.takeMenuOf(row.id)))
     return (
-      <Button
-        disabled={taking}
-        onClick={() => {
-          setTaking(true);
-          void take().finally(() => setTaking(false));
-        }}
+      <TakePress
+        disabled={take.writeOf(row.id)?.kind === "working"}
         size="md"
+        take={take}
+        taskId={row.id}
+        title={row.title}
         variant="secondary"
-      >
-        Take
-      </Button>
+      />
     );
-  return row === null ? null : <ReviewOpenPress onOpenChange={onOpenChange} row={row} />;
+  return <ReviewOpenPress onOpenChange={onOpenChange} row={row} />;
 }
 
 /**
