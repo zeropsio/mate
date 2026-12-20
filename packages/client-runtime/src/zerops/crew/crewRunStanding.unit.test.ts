@@ -10,6 +10,8 @@ import {
   crewPiecesCounted,
   crewRunStanding,
   crewStartHeld,
+  crewWaitLine,
+  type CrewDetailedStanding,
   type CrewRunDetail,
   crewPieceOrdinal,
 } from "./crewRunStanding.ts";
@@ -374,7 +376,34 @@ it("CA32: A run at its usage limit asks for a limit decision even while its piec
     detail(crew([task(12, "ready")])),
     run("paused", { reason: "usage" }),
   );
-  expect(standing.waits).toMatchObject({ kind: "limit", count: 1, face: lead.handle });
+  expect(standing.waits).toMatchObject({ kind: "limit", count: 2, face: lead.handle });
+});
+
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | row: failure.need === undefined ? null : crewNeedKind(failure.need), → row: failure.need === undefined ? null : failure.need.kind,
+it("CA-WAITLINE: A crew's card on the Crew tab says what its run waits on the reader for in the words the run's card asks it — its lead's plan to accept, a builder's model to change, a run stopped at its usage stop, before its lead's plan, which waits on the run going on, the finish left to the reader — with how many more wait beside it, a review's pieces counted in its words once; breaks: the Crew tab shows a crew paused at its stop, or waiting for its finish, as only at work, or asks for a plan the paused run cannot build while its card asks to keep going, or says a piece is stuck where the reader must change a builder's model", () => {
+  const line = (standing: CrewDetailedStanding) =>
+    standing.waits === null ? null : crewWaitLine(standing.waits);
+  const refusedPiece = task(12, "parked");
+  const refused = need("parked", { taskId: refusedPiece.id, agentRefused: true, text: "No." });
+  const landed = [task(12, "landed"), task(13, "landed")];
+  expect([
+    line(crewRunStanding(detail(crew([], [need("plan", { handle: null })])), run())),
+    line(crewRunStanding(detail(crew([refusedPiece], [refused])), run())),
+    line(
+      crewRunStanding(
+        detail(crew([], [need("plan", { handle: null })])),
+        run("paused", { reason: "usage" }),
+      ),
+    ),
+    line(crewRunStanding(detail(crew(landed)), run())),
+    line(crewRunStanding(detail(crew([task(12, "ready"), task(13, "ready")])), run())),
+  ]).toEqual([
+    { words: "Accept Lead's plan", more: 0 },
+    { words: "Change Backend's model", more: 0 },
+    { words: "At its limit", more: 1 },
+    { words: "Finish Lead's run", more: 0 },
+    { words: "Accept Backend's work and 1 more", more: 0 },
+  ]);
 });
 
 // witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | { face: late?.handle, need: late }, late?.at, 1 → { need: late }, late?.at, 1

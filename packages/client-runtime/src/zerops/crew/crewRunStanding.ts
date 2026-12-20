@@ -154,7 +154,12 @@ type PlacedPiece = CrewPiece & {
 };
 
 type WaitAbout =
-  | { readonly kind: "plan" | "fails" | "stuck" | "copy" | "paused" | "limit" | "late" }
+  | { readonly kind: "plan" | "copy" | "paused" | "limit" | "late" }
+  /**
+   * A piece that broke, its checks failing or otherwise: on whom it stands, and its row's kind
+   * (`crewNeedKind`) where a row says what broke it; `null` for none.
+   */
+  | { readonly kind: "fails" | "stuck"; readonly who: string; readonly row: string | null }
   | { readonly kind: "review"; readonly pieces: number }
   | { readonly kind: "asks"; readonly who: string }
   /** The lead planned nothing and nothing else moves the run: its last words wait on the reader. */
@@ -481,10 +486,14 @@ function waitWords(wait: WaitAbout): string {
       return "Everything is in";
     case "dev":
       return crewShowOnDevAsk(wait.who);
+    // Said as its row's act where a row says what broke it ("Change Pax's model").
     case "fails":
-      return "A check fails";
     case "stuck":
-      return "A piece is stuck";
+      return wait.row !== null
+        ? crewNeedAct(wait.who, { kind: "row", row: wait.row }).phrase
+        : wait.kind === "fails"
+          ? "A check fails"
+          : "A piece is stuck";
     case "copy":
       return "A copy failed";
     case "paused":
@@ -530,6 +539,9 @@ function waitMove(about: WaitAbout, who: string | null): string | null {
       return null;
   }
 }
+
+/** The waits on the run itself, which no row of the crew's stands for: counted on their own. */
+const OF_THE_RUN: ReadonlySet<WaitAbout["kind"]> = new Set(["paused", "limit", "finish"]);
 
 /**
  * The waits in which the crewmate a wait is about itself asks the reader something (its plan's
@@ -1013,27 +1025,27 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
   const devAsk = attention.find(
     (need) => need.kind === "show-on-dev" && need.host !== null && need.handle !== null,
   );
-  const count = Math.max(
-    1,
+  // Everything of the crew that waits on the reader; a wait on the run itself (`OF_THE_RUN`) is one
+  // more.
+  const asked =
     Number(planRow !== undefined) +
-      ready.length +
-      asks.length +
-      Number(builderQuestion !== undefined) +
-      Number(leadAsks !== undefined) +
-      Number(leftIdle !== undefined) +
-      Number(leftUnfinished !== undefined) +
-      failures.length +
-      Number(brokenCopy !== undefined) +
-      Number(devAsk !== undefined) +
-      Number(held !== undefined),
-  );
+    ready.length +
+    asks.length +
+    Number(builderQuestion !== undefined) +
+    Number(leadAsks !== undefined) +
+    Number(leftIdle !== undefined) +
+    Number(leftUnfinished !== undefined) +
+    failures.length +
+    Number(brokenCopy !== undefined) +
+    Number(devAsk !== undefined) +
+    Number(held !== undefined);
   const since = (at: string | null | undefined) =>
     at == null ? null : formatCrewDuration(Math.max(0, nowMs - Date.parse(at)));
   const wait = (
     about: WaitAbout,
     target: WaitTarget = {},
     at: string | null | undefined = target.need?.at,
-    waiting = count,
+    waiting = Math.max(1, asked + Number(OF_THE_RUN.has(about.kind))),
   ) => {
     const face = target.face ?? lead?.handle ?? null;
     return {
@@ -1099,7 +1111,11 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
     if (!running) return null;
     if (failure !== undefined && (failure.need === undefined || digest.canFix(failure.need))) {
       return wait(
-        { kind: failure.need?.kind === "check-failed" ? "fails" : "stuck" },
+        {
+          kind: failure.need?.kind === "check-failed" ? "fails" : "stuck",
+          who: nameOf(failure.task.owner),
+          row: failure.need === undefined ? null : crewNeedKind(failure.need),
+        },
         { face: failure.task.owner, task: failure.task, need: failure.need },
       );
     }
@@ -1713,6 +1729,20 @@ function overviewStanding({ overview, mine, current }: CrewRunOverview) {
 }
 
 export type CrewDetailedStanding = ReturnType<typeof detailedStanding>;
+
+/**
+ * What of a run waits on the reader first, as a line that lists it says it (a crew's card on the
+ * Crew tab while it works): the move its card asks for, else why it stands ("At its limit"), and
+ * how many more wait beside it, the pieces a review's move names counted in its words.
+ */
+export function crewWaitLine(waits: NonNullable<CrewDetailedStanding["waits"]>): {
+  readonly words: string;
+  readonly more: number;
+} {
+  const named = waits.kind === "review" ? waits.pieces : 1;
+  return { words: waits.move ?? waits.words, more: Math.max(0, waits.count - named) };
+}
+
 /** A run's standing comes from the Mate's detail. Its overview can only answer the menu's summary. */
 export function crewRunStanding(
   digest: CrewRunDetail,

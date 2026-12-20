@@ -135,6 +135,13 @@ export interface CrewAccess {
   readonly composer: CrewLock | null;
 }
 
+/**
+ * The lock a crew's run meets for this viewer: without one its run's presses are theirs and what it
+ * waits on waits on them; none while whose the logins are is still read.
+ */
+export const crewRunLock = (access: Pick<CrewAccess, "reading" | "reach">): CrewLock | null =>
+  access.reading ? null : access.reach({ kind: "crew" });
+
 export function crewAccess(input: {
   readonly snapshot: Pick<CrewSnapshot, "crewmates" | "board" | "hosts"> | null;
   readonly lockOf: (login: string) => CrewLock | null;

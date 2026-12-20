@@ -34,7 +34,7 @@ import type { MateTintId } from "@t3tools/shared/brand";
 import { crewCountsAsPiece } from "@t3tools/shared/crewPieces";
 import { createSharer } from "@t3tools/shared/structuralSharing";
 
-import { crewNeedActions } from "../zerops/crew/CrewRows.logic";
+import { crewNeedActions, crewNeedFixable } from "../zerops/crew/CrewRows.logic";
 import type { CrewOpenLogin } from "../zerops/crew/crewLimit.logic";
 import { crewAskGoalLead } from "./crewAsk.logic";
 import {
@@ -495,7 +495,7 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
       acts: runs,
       meter: input.meter,
       plan: input.plan,
-      canFix: (need) => fixOf(null, need) !== undefined,
+      canFix: (need) => crew !== null && crewNeedFixable(need, crew, mateName, input.openLogins),
     },
     crew?.run ?? null,
   );

@@ -1199,7 +1199,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   {
     concept: "crew run standing",
     owner: [`${RUNTIME}/crew/crewRunStanding.ts`],
-    answer: ["crewRunStanding", "crewRunActive", "crewPieceOrdinal"],
+    answer: ["crewRunStanding", "crewRunActive", "crewPieceOrdinal", "crewWaitLine"],
     derive: [],
     inputs: { reader: `${RUNTIME}/crew/crewRunStanding.ts`, fields: ["CrewDigest.needsYou"] },
     wireTypes: ["CrewDigest"],
@@ -1479,6 +1479,13 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     answer: ["crewStartOptions", "crewDefaultLanding", "crewUsageStop"],
     derive: [],
     read: "`crewStartOptions` from `@t3tools/client-runtime/zerops/crew/crewRunStanding`: every start of a crew run, its usage stop by the crew's meter (`crewUsageStop`) and who lands its pieces by whether the crew has a lead (`crewDefaultLanding`), which the run dialog opens on",
+  },
+  {
+    concept: "who a crew's run waits on",
+    owner: [`${RUNTIME}/crew/crewAccess.ts`, `${WEB}/components/zerops/crew/CrewRows.logic.ts`],
+    answer: ["crewRunLock", "crewNeedFixable"],
+    derive: [],
+    read: "`crewRunLock` from `@t3tools/client-runtime/zerops/crew/crewAccess`: without a lock the run's presses are the reader's and what it waits on waits on them; `crewNeedFixable`: whether a broken piece's need has a way on for the reader, so the run waits on them for it. Every surface reading a run's wait (its card, the Crew tab's card) hands `crewRunStanding` both",
   },
   {
     concept: "crewmate need",

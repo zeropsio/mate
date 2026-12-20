@@ -10,8 +10,9 @@
  * same line. A new crew is this editing state with *Create crew* and Cancel.
  *
  * A crew that waits on the reader ends its line in one ghost press: the needs-you dot, then what
- * waits (`CrewTabNeed`), and a quiet "+N" for the rest. At work it stands in the meter's place and
- * does what its task's press does: brings the task's card, where it is answered, into view.
+ * waits (`CrewTabNeed`), and a quiet "+N" for the rest. At work it says what its run waits on the
+ * reader for, as the run's card does (`crewWaitLine`), in the meter's place, and does what its
+ * task's press does: brings the task's card, where it is answered, into view.
  *
  * Presentational: every press is a callback, so the host (`CrewSectionHost`) owns the commands.
  */
@@ -95,6 +96,11 @@ export interface CrewCardPresses {
   readonly work: {
     readonly title: string;
     readonly count: { readonly done: number; readonly total: number } | null;
+    /**
+     * What its run waits on the reader for, in the count's place (`crewWaitLine`): its words and how
+     * many more wait; `null` while nothing does.
+     */
+    readonly need: { readonly words: string; readonly more: number } | null;
     /** What its start waits on the Mate for, in words, where the count stands once it runs. */
     readonly waits?: string | null;
     /** Opens the work over the page (`crewRunOpen`); `null` while the crew has no run. */
@@ -348,9 +354,9 @@ function Line({
               <TooltipPopup>{CREW_TASK_WORDS.showCard}</TooltipPopup>
             </Tooltip>
           )}
-          {line.need !== null ? (
+          {work?.need != null ? (
             // What waits on the reader, where the count stood: the task's card answers it.
-            <WorkNeedPress need={line.need} onOpen={work?.onAnswer ?? null} />
+            <WorkNeedPress need={work.need} onOpen={work.onAnswer} />
           ) : work?.waits != null ? (
             // What its start waits on the Mate for: nothing of it is the reader's to press.
             <TooltipWhole

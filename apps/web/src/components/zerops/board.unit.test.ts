@@ -1208,14 +1208,14 @@ it("MN505: A Backlog task's Take lists under each of the reader's Mates every cr
       crew("free", free),
       crew("latest", free),
       crew("lead-less", { kind: "give", off: "no-lead", need: null }),
-      crew("working", { kind: "work", need: null }),
+      crew("working", { kind: "work" }),
       crew("up-next", { kind: "up-next", task: "Gift wrap", need: null }),
       crew("setting-up", { kind: "setup", need: null }),
       crew("broken", { kind: "setup-failed", handle: "theo", need: null }),
       crew("stale", free, { current: false }),
       crew("held", free, { held: "appdev is on Draft #3" }),
     ],
-    quill: [crew("busy", { kind: "work", need: null })],
+    quill: [crew("busy", { kind: "work" })],
   };
   const menuOf = (takeInto: ReadonlyArray<string>) => {
     const menu = takeMenu({

@@ -221,6 +221,8 @@ export interface CrewTaskTabCrew {
   readonly work?: {
     readonly title: string;
     readonly count: { readonly done: number; readonly total: number } | null;
+    /** What its run waits on the reader for, in the count's place. */
+    readonly need?: { readonly words: string; readonly more: number };
   };
 }
 
@@ -385,7 +387,9 @@ function CrewTab({
               ...NO_PRESSES,
               mateName: frame.mate.name,
               work:
-                row.work === undefined ? null : { ...row.work, onOpen: onShow, onAnswer: onShow },
+                row.work === undefined
+                  ? null
+                  : { ...row.work, need: row.work.need ?? null, onOpen: onShow, onAnswer: onShow },
             }}
             removable={row.line.kind === "create" ? null : row.line.kind === "give"}
           />

@@ -93,13 +93,18 @@ import { crewAsksFirst } from "~/components/zerops/crew/CrewEditors.logic";
 import { crewGoalMarkdown } from "~/components/zerops/crew/CrewGoal.logic";
 import { CrewPanelBody, CrewPanelFrame } from "~/components/zerops/crew/CrewPanel";
 import { CrewSection } from "~/components/zerops/crew/CrewSection";
+import { crewNeedFixable } from "~/components/zerops/crew/CrewRows.logic";
 import {
   crewTabLine,
   crewCardSeats,
   crewCopies,
 } from "@t3tools/client-runtime/zerops/crew/crewTabLine";
 import { crewLineUp } from "@t3tools/client-runtime/zerops/crew/crewLineUp";
-import { crewAsking } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
+import {
+  crewAsking,
+  crewRunStanding,
+  crewWaitLine,
+} from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import { resolveRightPanelAvailability } from "~/rightPanelKinds";
 import { crewFilesAtom } from "~/zerops/crew/crewCommands";
 import { useCrewViewAskStore } from "~/zerops/crew/crewTab";
@@ -1751,17 +1756,34 @@ const DANA = { id: "dana", name: "Dana Novak", picture: null };
 function TabCard({ crew, give }: { readonly crew: TabCrew; readonly give: boolean }) {
   const { snapshot } = crew;
   const atWork = snapshot.run !== null && snapshot.run.state === "running";
+  // The fixture's crewmates holding a piece while the run works stand for those whose turn runs.
+  const working = new Set(
+    atWork
+      ? snapshot.crewmates.flatMap((row) => (row.openTaskId === null ? [] : [row.handle]))
+      : [],
+  );
   const seats = crewCardSeats({
     crewmates: snapshot.crewmates,
     members: [],
-    // The fixture's crewmates holding a piece while the run works stand for those whose turn runs.
-    working: new Set(
-      atWork
-        ? snapshot.crewmates.flatMap((row) => (row.openTaskId === null ? [] : [row.handle]))
-        : [],
-    ),
+    working,
     asks: crewAsking(snapshot.attention, snapshot.crewmates),
   });
+  // What its run waits on the reader for, as the host reads it.
+  const waits = atWork
+    ? crewRunStanding(
+        {
+          snapshot,
+          mateName: OPAL.name,
+          nowMs: 0,
+          clock: "24-hour",
+          working,
+          meter: "plan",
+          acts: true,
+          canFix: (need) => crewNeedFixable(need, snapshot, OPAL.name, []),
+        },
+        snapshot.run,
+      ).waits
+    : null;
   const line = crewTabLine({
     mode: crew.made === undefined ? "shown" : "new",
     seats,
@@ -1803,6 +1825,7 @@ function TabCard({ crew, give }: { readonly crew: TabCrew; readonly give: boolea
                   done: pieces.filter((piece) => piece.state === "landed").length,
                   total: pieces.length,
                 },
+                need: waits === null ? null : crewWaitLine(waits),
                 onOpen: noop,
                 onAnswer: noop,
               }

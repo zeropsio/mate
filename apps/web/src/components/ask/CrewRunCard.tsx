@@ -12,6 +12,7 @@ import {
   crewRunPhase,
   type CrewStartHeld,
 } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
+import { crewRunLock } from "@t3tools/client-runtime/zerops/crew/crewAccess";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   type CrewCommand,
@@ -359,11 +360,11 @@ function useCrewRunSurface({
     [workingKey],
   );
   const [share] = useState(crewRunCardSharer);
-  const lock = access.reach({ kind: "crew" });
+  const lock = crewRunLock(access);
   // Stop is every member's, as the Crew tab's head offers it; a colleague reading along has none.
   const stops = crewModePressLock("stop", run, access) === null && !access.reading;
   const viewer: CrewRunViewer =
-    lock === null || access.reading
+    lock === null
       ? { kind: "runs" }
       : {
           kind: "reads",

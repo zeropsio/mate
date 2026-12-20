@@ -45,6 +45,7 @@ import {
   crewOpenPieceWords,
   crewRowStanding,
 } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
+import { crewAgentRefusal } from "@t3tools/client-runtime/zerops/crew/crewTabLine";
 import type { CrewmateView, CrewView } from "@t3tools/client-runtime/zerops/projections/crew";
 import type {
   CrewAttention,
@@ -552,6 +553,20 @@ export function crewNeedActions(
           ];
     }
   }
+}
+
+/**
+ * Whether the reader has a way on with a broken piece's need, so the run waits on them for it: its
+ * builder's page where its agent refused it (another model there), else a command its row offers.
+ */
+export function crewNeedFixable(
+  row: CrewAttention,
+  crew: Parameters<typeof crewNeedActions>[1],
+  mateName: string,
+  openLogins: ReadonlyArray<CrewOpenLogin>,
+): boolean {
+  if (row.handle !== null && crewAgentRefusal(row) !== null) return true;
+  return crewNeedActions(row, crew, mateName, openLogins).some((act) => act.kind === "command");
 }
 
 export function crewRowModel(input: {

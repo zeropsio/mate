@@ -32,13 +32,18 @@ import {
 } from "@t3tools/client-runtime/zerops/crew/crewTabLine";
 import { crewLineUp, type CrewLineUpReader } from "@t3tools/client-runtime/zerops/crew/crewLineUp";
 import { crewMetered } from "@t3tools/client-runtime/zerops/crew/crewMeter";
-import type { CrewAccess, CrewLoginLock } from "@t3tools/client-runtime/zerops/crew/crewAccess";
+import {
+  crewRunLock,
+  type CrewAccess,
+  type CrewLoginLock,
+} from "@t3tools/client-runtime/zerops/crew/crewAccess";
 import {
   crewAsking,
   crewPiecesCounted,
   crewRunActive,
   crewRunStanding,
   crewStartOptions,
+  crewWaitLine,
 } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import {
   crewNameFor,
@@ -108,7 +113,8 @@ import { MenuItem, MenuPopup, MenuSeparator } from "../../ui/menu";
 import { MateFace } from "../primitives";
 import { CREW_DEFAULT_LOGIN, crewAsksFirst, crewmateSaveCommand } from "./CrewEditors.logic";
 import { crewGiveRefusalWords } from "./CrewGive.logic";
-import { CREW_ORIGIN } from "./CrewRows.logic";
+import { CREW_ORIGIN, crewNeedFixable } from "./CrewRows.logic";
+import { useCrewOpenLogins } from "./useCrewLimit";
 import { NewBoardTaskDialog } from "../projectAutomation/NewBoardTask";
 import { CrewNoneCard, CrewSection, NeedPress } from "./CrewSection";
 import { CrewmateJob } from "./CrewmateJob";
@@ -225,6 +231,8 @@ export function CrewSectionHost({
   const [giving, setGiving] = useState(false);
   const run = snapshot?.run ?? null;
   const runTask = useCrewRunTask(environmentId, run);
+  // What a crewmate held by its agent's usage limit can go on with: whether its run waits on you.
+  const openLogins = useCrewOpenLogins(environmentId);
   const [failure, setFailure] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const card = useRef<HTMLDivElement>(null);
@@ -310,6 +318,10 @@ export function CrewSectionHost({
 
   const standing = new Set(snapshot?.crewmates.map((row) => row.handle));
   const tints = crewTints(definition.members, mate?.tint);
+  // Whose turn runs, as its conversation says: a piece waiting in review spins nobody.
+  const working = new Set(
+    crew?.crewmates.flatMap((row) => (row.working ? [row.crewmate.handle] : [])) ?? [],
+  );
   const seats = crewCardSeats({
     crewmates: created && snapshot !== null ? snapshot.crewmates : [],
     members: definition.members.map((member) => ({
@@ -318,11 +330,7 @@ export function CrewSectionHost({
       kind: member.kind,
       tint: member.tint ?? tints.get(member.handle) ?? "slate",
     })),
-    // Whose turn runs, as its conversation says: a piece waiting in review spins nobody.
-    working:
-      crew === null
-        ? new Set()
-        : new Set(crew.crewmates.flatMap((row) => (row.working ? [row.crewmate.handle] : []))),
+    working,
     asks:
       created && snapshot !== null
         ? crewAsking(snapshot.attention, snapshot.crewmates)
@@ -674,7 +682,8 @@ export function CrewSectionHost({
     );
   }
 
-  const progress =
+  // The run as its card reads it, for this reader: its count, and what it waits on them for.
+  const runStanding =
     atWork && snapshot !== null
       ? crewRunStanding(
           {
@@ -682,14 +691,16 @@ export function CrewSectionHost({
             mateName,
             nowMs: 0,
             clock,
-            working: new Set<string>(),
+            working,
             meter: cost.meter,
-            acts: false,
-            canFix: () => false,
+            plan: cost.plan,
+            acts: crewRunLock(access) === null,
+            canFix: (need) => crewNeedFixable(need, snapshot, mateName, openLogins),
           },
           run,
-        ).progress
+        )
       : null;
+  const progress = runStanding?.progress ?? null;
   const lastError =
     failure ??
     commands.errorAt(CREW_ORIGIN.run) ??
@@ -776,6 +787,7 @@ export function CrewSectionHost({
                   title: runTask?.title ?? snapshot?.crew?.briefTitle ?? "",
                   count:
                     progress == null ? null : crewPiecesCounted(progress.inCode, progress.total),
+                  need: runStanding?.waits == null ? null : crewWaitLine(runStanding.waits),
                   // What a start waits on its Mate for, where the count will stand.
                   waits:
                     starting?.held?.[0] === undefined
