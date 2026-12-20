@@ -85,7 +85,7 @@ it("MN319: A delivered repair notice reads failure details only from the build i
   expect(mateNoticeLook(notice, newer).heading).not.toContain(previewBuild.reason);
 });
 
-// witness: apps/web/src/components/zerops/MateMessageRow.logic.ts | const outdated = "refused" in about && moved != null && moved !== about.head; → const outdated = false;
+// witness: apps/web/src/components/zerops/MateMessageRow.logic.ts |     ("refused" in about && moved != null && moved !== about.head) || item.settled === "not-asked"; →     item.settled === "not-asked";
 it("MN-REFUSALHEAD: A refusal notice is drawn while its change stands at the head HQ refused, or is not read yet, and not once a push moved the change's branch on; a conflict notice keeps its own settlement; breaks: the person reads that HQ couldn't merge a change whose new head HQ has not judged yet", () => {
   const head = "a".repeat(40);
   const refusal = {
@@ -101,15 +101,37 @@ it("MN-REFUSALHEAD: A refusal notice is drawn while its change stands at the hea
     },
   } as const;
   const at = (moved: string | null) => ({ repos: [{ repo: "group", head: moved }] });
-  const outdated = (
+  const hidden = (
     item: Parameters<typeof mateNoticeLook>[0],
     change: Parameters<typeof mateNoticeLook>[1],
-  ) => mateNoticeLook(item, change).outdated;
+  ) => mateNoticeLook(item, change).hidden;
   expect({
-    atItsHead: outdated(refusal, at(head)),
-    unread: outdated(refusal, undefined),
-    noHead: outdated(refusal, at(null)),
-    pushed: outdated(refusal, at("b".repeat(40))),
-    conflict: outdated(repairNotice.item, at("b".repeat(40))),
+    atItsHead: hidden(refusal, at(head)),
+    unread: hidden(refusal, undefined),
+    noHead: hidden(refusal, at(null)),
+    pushed: hidden(refusal, at("b".repeat(40))),
+    conflict: hidden(repairNotice.item, at("b".repeat(40))),
   }).toEqual({ atItsHead: false, unread: false, noHead: false, pushed: true, conflict: false });
+});
+
+// witness: apps/web/src/components/zerops/MateMessageRow.logic.ts |     ("refused" in about && moved != null && moved !== about.head) || item.settled === "not-asked"; →     "refused" in about && moved != null && moved !== about.head;
+it("MN-REFUSALNOTASKED: A refusal notice settled as never its Mate's is not drawn, though its change still stands at the head HQ refused; breaks: a line under the change's card repeats that HQ couldn't merge it, beside the card that already says why", () => {
+  const head = "a".repeat(40);
+  const refusal = {
+    id: "merge-refused",
+    kind: "notice",
+    about: {
+      appId: "app",
+      repo: "web",
+      number: 31,
+      branch: "greeting",
+      head,
+      refused: "main_moved",
+    },
+  } as const;
+  const at = { repos: [{ repo: "web", head }] };
+  expect([
+    mateNoticeLook(refusal, at).hidden,
+    mateNoticeLook({ ...refusal, settled: "not-asked" }, at).hidden,
+  ]).toEqual([false, true]);
 });

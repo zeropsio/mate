@@ -392,11 +392,45 @@ it("TA-REFUSALGATE: A refusal notice runs only while its open change stands at t
         undefined,
       ),
       refusalNoticeDelivery("r", about, open("c".repeat(40), null, "mate"), undefined),
-      refusalNoticeDelivery("r", about, open(head, null, null), undefined),
       refusalNoticeDelivery("r", about, null, ended("merged")),
       refusalNoticeDelivery("r", about, null, ended("closed")),
     ].map(settled),
-  ).toEqual(["run", "wait", "wait", "obsolete", "obsolete", "merged", "closed"]);
+  ).toEqual(["run", "wait", "wait", "obsolete", "merged", "closed"]);
+});
+
+// witness: apps/server/src/zerops/admission/conflictNotice.ts |     settled: settled === "obsolete" && head === about.head ? "not-asked" : settled, →     settled,
+it("TA-REFUSALNOTASKED: A refusal notice of the head its open change still stands at, whose repair HQ asks of someone other than its Mate or of nobody, settles as never its Mate's, never as a change that moved on, while one a push moved on settles as moved on; breaks: a Merge refused while its author holds the next move reads under its card that the change changed after HQ couldn't merge it", () => {
+  const head = "b".repeat(40);
+  const about = {
+    appId: "app",
+    repo: "web",
+    number: 31,
+    branch: "greeting",
+    head,
+    refused: "main_moved",
+  };
+  type Branch = NonNullable<Parameters<typeof refusalNoticeDelivery>[2]>;
+  const at = (moved: string, next: Branch["next"]): Branch => ({
+    appId: "app",
+    number: 31,
+    standing: { draft: null, change: { kind: "not-merged", reason: "refused" } },
+    repos: [{ repo: "web", head: moved }],
+    next,
+  });
+  const settled = (verdict: ReturnType<typeof refusalNoticeDelivery>) =>
+    typeof verdict === "string" ? verdict : verdict.settled;
+  expect(
+    [
+      refusalNoticeDelivery("r", about, at(head, { who: ["author-1"], move: "review" }), undefined),
+      refusalNoticeDelivery("r", about, at(head, { who: null, move: "wait-core" }), undefined),
+      refusalNoticeDelivery(
+        "r",
+        about,
+        at("c".repeat(40), { who: ["author-1"], move: "review" }),
+        undefined,
+      ),
+    ].map(settled),
+  ).toEqual(["not-asked", "not-asked", "obsolete"]);
 });
 
 // witness: apps/server/src/zerops/admission/conflictNotice.ts | ? build.id === about.buildId && build.state === "failed" → ? true

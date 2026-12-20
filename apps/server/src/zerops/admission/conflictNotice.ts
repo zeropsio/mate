@@ -67,7 +67,8 @@ export function conflictNoticeDelivery(
 /**
  * A refusal notice's run starts only while HQ still asks the Mate to repair its open change at the
  * head Core refused (`next.who` the Mate); while HQ merges or sends that head it waits, and a push,
- * a merge or a close ends it. The branch read admits work, as a conflict notice's.
+ * a merge or a close ends it. At that head with HQ asking someone else, it was never the Mate's
+ * (`not-asked`). The branch read admits work, as a conflict notice's.
  */
 export function refusalNoticeDelivery(
   id: string,
@@ -95,7 +96,13 @@ export function refusalNoticeDelivery(
       return "wait";
     if (own?.next?.who === "mate") return "run";
   }
-  return { id, kind: "notice", about, settled: settlementOf(about, standing, linked) };
+  const settled = settlementOf(about, standing, linked);
+  return {
+    id,
+    kind: "notice",
+    about,
+    settled: settled === "obsolete" && head === about.head ? "not-asked" : settled,
+  };
 }
 
 /**

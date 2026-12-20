@@ -10,8 +10,8 @@ export const noticePersonSentence = (mate: string): string => `${mate} was told.
  * A conflict notice follows the change's current standing after it was delivered; it names the
  * change by the Work title on its own record (`workTitleOf`) once the change is read. A refusal
  * notice is of the head HQ refused (`about.head`): once the change's branch there stands at another
- * head, the push ended that refusal and it is `outdated`, not drawn; before the change is read it
- * stands.
+ * head, the push ended that refusal and it is `hidden`; before the change is read it stands. One
+ * settled `not-asked` is hidden too: it was never its Mate's, and the change's card says the refusal.
  */
 export function mateNoticeLook(
   item: Extract<MateMessageItem, { kind: "notice" }>,
@@ -32,7 +32,8 @@ export function mateNoticeLook(
   const { about } = item;
   const there = change?.repos?.find(({ repo }) => repo === about.repo);
   const moved = there?.head ?? there?.headSha;
-  const outdated = "refused" in about && moved != null && moved !== about.head;
+  const hidden =
+    ("refused" in about && moved != null && moved !== about.head) || item.settled === "not-asked";
   const standing = change?.standing?.change?.kind;
   let settled = item.settled;
   if ("conflict" in item.about) {
@@ -57,9 +58,9 @@ export function mateNoticeLook(
     const heading = item.about.failed.includes("github")
       ? `${preview} · GitHub's checks failed`
       : preview;
-    return { heading, settled, outdated };
+    return { heading, settled, hidden };
   }
-  return { heading: mateMessageNoticeHeading(item.about, title, settled), settled, outdated };
+  return { heading: mateMessageNoticeHeading(item.about, title, settled), settled, hidden };
 }
 
 /** How a check ended, where its mark alone does not say it: none for a plain failure. */

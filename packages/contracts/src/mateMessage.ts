@@ -102,9 +102,10 @@ export const MateMessageAbout = Schema.Union([CheckNotice, MateConflictNotice, M
 
 /**
  * Why a change's notice (a conflict, a refusal or a failed check) closed before opening a run. This is part of the
- * timeline item only.
+ * timeline item only. `not-asked`: a refusal of the head its change still stands at, whose repair HQ
+ * asks of someone other than its Mate: nothing changed, and it was never the Mate's.
  */
-export const MateNoticeSettlement = Schema.Literals(["merged", "closed", "obsolete"]);
+export const MateNoticeSettlement = Schema.Literals(["merged", "closed", "obsolete", "not-asked"]);
 export type MateNoticeSettlement = typeof MateNoticeSettlement.Type;
 
 const peerFields = {

@@ -128,8 +128,8 @@ function NoticeMessageRow({
   readonly item: Extract<MateMessageItem, { kind: "notice" }>;
 }) {
   const change = useNoticeChange(item.about);
-  const { heading, settled, outdated } = mateNoticeLook(item, change);
-  if (outdated) return null;
+  const { heading, settled, hidden } = mateNoticeLook(item, change);
+  if (hidden) return null;
   if (settled !== undefined)
     return (
       <SpeakerTurn
