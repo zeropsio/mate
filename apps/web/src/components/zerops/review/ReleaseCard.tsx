@@ -7,11 +7,12 @@
  */
 import type { ReleaseCardLine } from "@t3tools/client-runtime/zerops/work/mergedGate";
 import { countWords, oneOrMany } from "@t3tools/shared/listWords";
-import { ArrowRightIcon, CheckIcon, SettingsIcon } from "lucide-react";
+import { ArrowRightIcon, SettingsIcon } from "lucide-react";
 import { createContext, use, useState, type ReactNode } from "react";
 
 import { Button, InlineButton } from "~/components/ui/button";
 import { Popover, PopoverPopup, PopoverTitle, PopoverTrigger } from "~/components/ui/popover";
+import { Dot } from "~/components/ui/dot";
 import { ScrollArea } from "~/components/ui/scroll-area";
 import { Separator } from "~/components/ui/separator";
 import { SlideGo } from "~/components/ui/slide-go";
@@ -97,14 +98,6 @@ export const RELEASE_CARD_WORDS = {
   reading: "Reading what goes out…",
 } as const;
 
-/** A dotted ground, fading out: behind a release that is live. */
-const LIVE_DOTS = {
-  backgroundImage:
-    "radial-gradient(color-mix(in oklab, var(--color-status-ok) 45%, transparent) 1px, transparent 1.5px)",
-  backgroundSize: "8px 8px",
-  maskImage: "linear-gradient(to left, black, transparent)",
-} as const;
-
 /** The card's frame: its title with a line under it, then its parts, the last one its foot. */
 export function ReleaseCardFrame({
   title,
@@ -118,7 +111,7 @@ export function ReleaseCardFrame({
   readonly title: ReactNode;
   readonly titleId?: string | undefined;
   readonly line?: ReactNode;
-  /** It is out: its check leads the title. */
+  /** It is out: the kit's success dot leads the title, as every live status in Mate. */
   readonly live?: boolean;
   /** At the title's end: the card's settings press (`ReleaseVersionMenu`). */
   readonly action?: ReactNode;
@@ -127,17 +120,15 @@ export function ReleaseCardFrame({
 }) {
   return (
     <div className="flex max-h-(--available-height) w-full min-w-0 flex-col" data-release-card="">
-      <div className="relative flex shrink-0 items-center gap-3 px-5 py-4">
-        {live ? (
-          <>
-            <span aria-hidden="true" className="absolute inset-y-0 end-0 w-40" style={LIVE_DOTS} />
-            <span className="relative flex size-9 shrink-0 items-center justify-center rounded-full bg-success-foreground text-primary-foreground ring-5 ring-status-ok/20">
-              <CheckIcon aria-hidden="true" className="size-5" />
-            </span>
-          </>
-        ) : null}
-        <div className="relative grid min-w-0 flex-1 gap-1">
-          <Text className="font-medium" id={titleId} render={<h3 />} variant="title">
+      <div className="flex shrink-0 items-center gap-3 px-5 py-4">
+        <div className="grid min-w-0 flex-1 gap-1">
+          <Text
+            className="flex items-center gap-2 font-medium"
+            id={titleId}
+            render={<h3 />}
+            variant="title"
+          >
+            {live ? <Dot tone="success" /> : null}
             {title}
           </Text>
           {line}

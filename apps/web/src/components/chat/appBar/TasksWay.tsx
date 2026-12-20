@@ -19,14 +19,6 @@ import { wayNameOf, type WayRoute, type WayShown } from "./tasksWay.logic";
 const WIDTH = 379;
 const HEIGHT = 129;
 
-/** A faint dotted ground, as a drawing board's, clear in the middle where the way is drawn. */
-const DOTTED: CSSProperties = {
-  backgroundImage:
-    "radial-gradient(color-mix(in oklab, var(--foreground) 22%, transparent) 0.6px, transparent 0.9px)",
-  backgroundSize: "10px 10px",
-  maskImage: "radial-gradient(70% 80% at 50% 50%, transparent 15%, black 100%)",
-};
-
 /** The two ways a press sends a task: its line, and the point half way where it waits for HQ. */
 const ROUTE: Readonly<
   Record<
@@ -256,7 +248,6 @@ export function TasksWay({
       className="[--way-line:color-mix(in_oklab,var(--color-foreground)_22%,var(--color-popover))]"
       variant="well"
     >
-      <span aria-hidden="true" className="absolute inset-0 rounded-card" style={DOTTED} />
       <div className="relative mx-auto aspect-[379/129] w-full max-w-[379px]">
         <svg aria-hidden="true" className="block size-full" viewBox={`0 0 ${WIDTH} ${HEIGHT}`}>
           <g className="fill-none stroke-(--way-line)" strokeLinecap="round" strokeLinejoin="round">

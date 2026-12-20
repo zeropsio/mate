@@ -331,6 +331,9 @@ Nested rounded edges run parallel: the outer radius is the inner radius plus the
   `CodeFrame`; presses standing over what they act on sit on a `Toolbar`; a label beside its value
   is a `Fact` in `Facts`. A row's lit or picked ground is drawn by its state (`data-*`), never by a
   class branch.
+- A surface's ground is its `Card` form and tone and nothing else: no ground of its own (a dotted or
+  patterned ground, a halo or glow around a mark, a gradient) on a card, a popover or a panel, and a
+  status is the kit's `Dot` or `Badge` at its row's size, never a big mark of its own.
 - A message is written in a `ComposerFrame`: the composer's ground, edge and lift, `sheet` at a
   page's foot, `card` inside a panel, `locked` where nothing can be written now. The conversation's
   composer is drawn in the same look by its shell, which joins it to its drawers and strip.
