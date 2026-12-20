@@ -1453,7 +1453,8 @@ type BandPart = "start" | "mid" | "end" | "both";
 /**
  * One stop on the path: its glyph and its name, its phase in a tooltip on hover or tap. A stop it
  * passed is done, its circle full; the one it stands at wears its own glyph. A stop ahead holds its
- * lit glyph under the hollow one, so lighting it only cross-fades the two.
+ * glyph in the muted ink under the hollow one, so a press's preview only cross-fades the two and
+ * never looks like a stop the work reached.
  */
 function PathStopMark({
   tip,
@@ -1518,7 +1519,7 @@ function PathStopMark({
                 )}
                 data-lit={lit}
               >
-                <StopGlyph label={tip.name} size={glyph} stop={(i + 1) as StopIndex} />
+                <StopGlyph label={tip.name} size={glyph} stop={(i + 1) as StopIndex} tone="muted" />
               </span>
             ) : null}
           </span>
@@ -1526,11 +1527,8 @@ function PathStopMark({
             className={cn(
               size === "sheet" ? "text-line" : "text-caption",
               "whitespace-nowrap",
-              i === at
-                ? "font-medium text-foreground"
-                : cn("text-muted-foreground data-lit:text-foreground data-lit:duration-200", MOVE),
+              i === at ? "font-medium text-foreground" : "text-muted-foreground",
             )}
-            data-lit={lit}
           >
             {tip.name}
           </span>
