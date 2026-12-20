@@ -4,6 +4,7 @@ import { hqOperationOf } from "../hqOperation.ts";
 import { hqNavigation } from "../hqNavigation.ts";
 import type { HqOperation } from "../../../zerops/hq/client.ts";
 import { environmentTitle } from "../../../zerops/work/placeLine.ts";
+import { nameUnderApp } from "../../../zerops/groups.ts";
 
 /**
  * The application's Stages HQ removes now, by HQ environment id, each with when HQ accepted its
@@ -92,6 +93,23 @@ export function appChangesOf(input: {
   return [...removals, { words }];
 }
 
+/**
+ * An environment's name as its page heads it: its Zerops project's name under the application
+ * ("Stage 2"), as the places list says it, else HQ's own name for it ("stage-2").
+ */
+export function environmentNameOf(
+  read: ProjectionReads,
+  entry: {
+    readonly name: string;
+    readonly target?: { readonly kind: string; readonly projectId?: string };
+  },
+  appName: string | undefined,
+): string {
+  const projectId = entry.target?.kind === "zerops" ? entry.target.projectId : undefined;
+  const project = projectId === undefined ? undefined : read.fact("project", projectId);
+  return project?.kind === "known" ? nameUnderApp(project.value.name, appName) : entry.name;
+}
+
 /** `project.changes` · which changes HQ holds the application for now (`appChangesOf`). */
 export function appChangesRead(
   read: ProjectionReads,
@@ -101,7 +119,13 @@ export function appChangesRead(
   const app = read
     .derived(hqNavigation, key.orgId)
     .structure?.apps.find(({ id }) => id === key.appId);
-  return appChangesOf({ environments, appOperation: app?.operation });
+  return appChangesOf({
+    environments: environments.map((entry) => ({
+      ...entry,
+      name: environmentNameOf(read, entry, app?.name),
+    })),
+    appOperation: app?.operation,
+  });
 }
 
 /**

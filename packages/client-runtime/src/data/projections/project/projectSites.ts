@@ -44,6 +44,7 @@ import {
 import { runningWork } from "../processes.ts";
 import { projectFlow } from "../projectFlow.ts";
 import { setupOfProject } from "./projectSetup.ts";
+import { environmentNameOf } from "./stagesBeingRemoved.ts";
 import { appEnvironments } from "../appEnvironments.ts";
 
 /** The tag's ink: red while Production is down, amber for trouble, busy while moving, ok once landed. */
@@ -483,7 +484,7 @@ export function sitesOfApplication(
       (entry) =>
         (entry.tier === "stage" || entry.tier === "production") &&
         hqOperationOf(entry.operation, `${entry.tier}_removal`).kind === "going"
-          ? [environmentTitle(entry.tier, entry.name)]
+          ? [environmentTitle(entry.tier, environmentNameOf(read, entry, app?.name))]
           : [],
     ),
   });

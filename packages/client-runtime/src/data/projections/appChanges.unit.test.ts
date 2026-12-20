@@ -1,7 +1,7 @@
 import { expect, it } from "vite-plus/test";
 
 import type { HqOperation } from "../../zerops/hq/client.ts";
-import { appChangesOf, removalHeldBy } from "./project/stagesBeingRemoved.ts";
+import { appChangesOf, environmentNameOf, removalHeldBy } from "./project/stagesBeingRemoved.ts";
 
 const AT = "2026-12-20T13:00:00Z";
 const operation = (kind: string, more: Partial<HqOperation> = {}): HqOperation => ({
@@ -52,4 +52,20 @@ it("PJ-CHANGE-WORDS: An application's open changes are named by what runs, a sto
     ended: [],
     none: [],
   });
+});
+
+// witness: packages/client-runtime/src/data/projections/project/stagesBeingRemoved.ts |   return project?.kind === "known" ? nameUnderApp(project.value.name, appName) : entry.name; →   return entry.name;
+it("PJ-CHANGE-NAME: A held dialog and the menu name the other place as its page heads it, its Zerops project's name under the application, and HQ's own name only while that project is untold; breaks: the dialog says Removing Stage-2 beside a page and a list that say Stage 2", () => {
+  const read = {
+    fact: (_kind: string, id: string) =>
+      id === "p-s2" ? { kind: "known", value: { name: "txt - Stage 2" } } : { kind: "unknown" },
+  } as never;
+  const entry = (projectId: string) => ({
+    name: "stage-2",
+    target: { kind: "zerops", projectId },
+  });
+  expect({
+    told: environmentNameOf(read, entry("p-s2"), "txt"),
+    untold: environmentNameOf(read, entry("p-none"), "txt"),
+  }).toEqual({ told: "Stage 2", untold: "stage-2" });
 });
