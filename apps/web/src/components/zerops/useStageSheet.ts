@@ -15,6 +15,7 @@ import { useMemo, useState } from "react";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { useAccountOperations } from "~/zerops/accountOperations";
 import {
+  otherStageName,
   otherStageWords,
   sheetStanding,
   stageSheet,
@@ -198,11 +199,12 @@ export function useStageSheet(groupId: string) {
   const pressed = press.kind === "sending" || press.kind === "started";
   // Only the run pressed here is this sheet's; another Stage being created holds its press.
   const { standing, otherStage } = sheetStanding(stageStandingOf(operation), pressed);
-  const otherName = useProjection(
-    environmentCreationNames,
-    otherStage && operation !== undefined ? [operation.id] : [],
-    NO_NAMES,
-  )[operation?.id ?? ""];
+  const otherName =
+    useProjection(
+      environmentCreationNames,
+      otherStage && operation !== undefined ? [operation.id] : [],
+      NO_NAMES,
+    )[operation?.id ?? ""] ?? otherStageName(flow?.environments ?? []);
   const stageOperation = standing.kind === "none" ? undefined : operation;
   const going = standing.kind === "going" || standing.kind === "needs";
   // Stopped, on any device: why, on its step, and the press offered again. One stopped before the

@@ -1,6 +1,7 @@
 import { expect, it } from "vite-plus/test";
 
 import {
+  otherStageName,
   otherStageWords,
   sheetStanding,
   stageSheet,
@@ -832,6 +833,20 @@ it("MN-STAGE-OWN-RUN: A fresh Add a Stage sheet never draws another Stage's set-
     true,
     "Stage 2 is being created: add the next one once it is up.",
   ]);
+});
+
+// witness: apps/web/src/zerops/addStage.logic.ts | row.tier !== "production" && row.birth?.ended === false → false
+it("MN-STAGE-OTHER-NAME: The held press names the Stage being created as every device reads it, the Stage HQ is still bringing up, never the production; breaks: a second device reads Another Stage is being created (12-20 txt End)", () => {
+  const born = { ended: true };
+  const coming = { ended: false };
+  expect(
+    otherStageName([
+      { name: "Production", tier: "production", birth: coming },
+      { name: "Stage", tier: "stage", birth: born },
+      { name: "Stage 2", tier: "stage", birth: coming },
+    ]),
+  ).toBe("Stage 2");
+  expect(otherStageName([{ name: "Stage", tier: "stage", birth: null }])).toBeUndefined();
 });
 
 // witness: apps/web/src/zerops/addStage.logic.ts |   if (standing.kind === "waiting") →   if (false)

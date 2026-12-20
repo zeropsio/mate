@@ -72,6 +72,21 @@ const SETUP_MISSING = "The project has no setup files for a Stage yet: ask the M
 const SETUP_UNREADABLE = "The project's setup files can't be read right now.";
 const OTHER_SETUP = "Another setup on this application is running.";
 
+/**
+ * The Stage being created that holds a fresh sheet's press, as every device reads it: the Stage HQ
+ * is still bringing up (`EnvironmentRow.birth`). The start's own intent lives only on the device
+ * that pressed it.
+ */
+export function otherStageName(
+  environments: ReadonlyArray<{
+    readonly name: string;
+    readonly tier?: string | undefined;
+    readonly birth?: { readonly ended?: boolean | undefined } | null | undefined;
+  }>,
+): string | undefined {
+  return environments.find((row) => row.tier !== "production" && row.birth?.ended === false)?.name;
+}
+
 /** Why the press waits while another Stage of the application is being created (HQ refuses a second start). */
 export function otherStageWords(name: string | undefined): string {
   return `${name ?? "Another Stage"} is being created: add the next one once it is up.`;
