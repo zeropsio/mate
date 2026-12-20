@@ -244,9 +244,11 @@ where a test sentence names that row, and updates the row in the same commit.
   runs after the turn, and the message stays in the stopped turn where the person sent it.
   _Why:_ A late move started the moved task after the person had stopped the Mate.
   _Held by:_ ED-REQUEUE-STOPPED
-- A closed card keeps one line per message sent into its run, with its time, the moved ones left
-  out; a press opens the work at that message (R5). _Why:_ Folded, the person's own words vanished
-  from the conversation. _Held by:_ CS-JOINED-LINES
+- A closed card keeps each message sent into its run as its open work drew it (the person's bubble,
+  where it reached the Mate under it), the moved ones left out, and under each the Mate's words that
+  answered it (R5). _Why:_ Folded, the person's own words vanished from the conversation, and a
+  question asked while it worked folded away with its answer. _Held by:_ CS-JOINED-LINES,
+  CS-JOINED-REPLY
 - The engine's own compaction draws no card; its marker stands in the card it joins. _Why:_ An empty
   "worked 36s" stood under the finishing message. _Held by:_ CS-COMPACTION
 - A run its person stopped and a run a restart cut end on the stopped face, unfinished. A run cut at

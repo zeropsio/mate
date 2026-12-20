@@ -139,19 +139,3 @@ export function pageReached(
   if (pages.earlier && from === 0 && scroll.scrollTop < PAGE_REACH_PX) return "earlier";
   return null;
 }
-
-/**
- * Which page a card reads next to hold a line at `at` (a message a closed card's line opens the
- * work at, R5): earlier while it stands before the first line held, later while after the last;
- * none once held, or for a card read whole.
- */
-export function pageToward(
-  paging: { readonly since: string | null; readonly through: string | null } | null,
-  at: string,
-): "earlier" | "later" | null {
-  if (paging === null) return null;
-  const when = Date.parse(at);
-  if (paging.since !== null && when < Date.parse(paging.since)) return "earlier";
-  if (paging.through !== null && when > Date.parse(paging.through)) return "later";
-  return null;
-}

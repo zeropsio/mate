@@ -145,7 +145,6 @@ import {
   backgroundSaid,
   jobsListStands,
 } from "./backgroundLine.logic";
-import { deriveDisplayedUserMessageState } from "../../lib/terminalContext";
 
 export type TimelineLatestTurn = Pick<
   OrchestrationLatestTurn,
@@ -646,7 +645,7 @@ type MessagesTimelineRowBody =
       live: boolean;
       items: ReadonlyArray<RecordItem>;
       /** The person's messages sent into its run, the lines its closed card keeps (R5). */
-      joined: ReturnType<typeof joinedLinesOf>;
+      joined: ReturnType<typeof joinedOf>;
       /** The held, eligible sequence; raw items retain recovery and slot identity evidence. */
       chatItems: ReturnType<typeof selectChatItems>;
       paging: EngineCardPaging | null;
@@ -3084,7 +3083,7 @@ export function assembleRecordCard(input: {
     chatItems,
     paging,
     hasWork: (paging?.hasWork ?? false) || chatItems.length > 0,
-    joined: joinedLinesOf(input.items),
+    joined: joinedOf(input.items),
     outcome: withPagedEffort(input.outcome, paging),
     slot: {
       ...slotModelOf({
@@ -5349,25 +5348,27 @@ export function conversationSpeaker(input: {
 }
 
 /**
- * The person's words a closed card keeps (R5): one line per message they sent into its run, in
- * order, with its time; a message the agent moved to its own task is left out, since it stands
- * where it runs.
+ * What a closed card keeps of its folded work (R5): each message the person sent into its run, in
+ * order, and the Mate's words that answered it (its next words before their next message), so a
+ * question asked while it worked never folds away with its answer. A message the agent moved to
+ * its own task is left out, since it stands where it runs.
  */
-export function joinedLinesOf(
-  items: ReadonlyArray<RecordItem>,
-): ReadonlyArray<{ readonly key: string; readonly at: string; readonly text: string }> {
-  return items.flatMap((item) =>
-    item.kind === "person" &&
-    item.into !== undefined &&
-    item.message !== undefined &&
-    item.message.movedBehind !== true
-      ? [
-          {
-            key: item.key,
-            at: item.at,
-            text: deriveDisplayedUserMessageState(item.message.text).visibleText,
-          },
-        ]
-      : [],
-  );
+export function joinedOf(items: ReadonlyArray<RecordItem>): ReadonlyArray<RecordItem> {
+  const kept: RecordItem[] = [];
+  let asked = false;
+  for (const item of items) {
+    if (
+      item.kind === "person" &&
+      item.into !== undefined &&
+      item.message !== undefined &&
+      item.message.movedBehind !== true
+    ) {
+      kept.push(item);
+      asked = true;
+    } else if (asked && item.kind === "note") {
+      kept.push(item);
+      asked = false;
+    }
+  }
+  return kept;
 }

@@ -18,7 +18,7 @@ import { assembleRecordCard } from "../components/chat/MessagesTimeline.logic";
  *
  * Fixtures only: names, hosts, changes and pictures are invented.
  */
-import { EnvironmentId } from "@t3tools/contracts";
+import { EnvironmentId, MessageId } from "@t3tools/contracts";
 import type { ZeropsOperation } from "@t3tools/client-runtime/zerops/model";
 import { cutoverChangeLiterals } from "@t3tools/client-runtime/zerops/standingLiterals";
 import { useEffect, useState } from "react";
@@ -545,6 +545,8 @@ interface ResultState {
   /** How long it worked, in minutes. */
   readonly minutes: number;
   readonly files?: ResultFiles;
+  /** The person spoke into its run: their messages and the Mate's words that answered them. */
+  readonly asked?: true;
 }
 
 const STATES: ReadonlyArray<ResultState> = [
@@ -683,7 +685,55 @@ const STATES: ReadonlyArray<ResultState> = [
     facts: { changes: forge([cutoverChangeLiterals.colleague], "Wren") },
     minutes: 4,
   },
+  {
+    id: "R-asked-while-working",
+    label: "Asked while it worked",
+    note: "Each message sent into the run stays on the closed card, with the words that answered it.",
+    outcome: NOVA,
+    facts: { changes: forge([STATUS_PAGE]), services: new Map([["appdev", running]]) },
+    minutes: 23,
+    asked: true,
+  },
 ];
+
+/** What the person said into a run, and the Mate's words that answered, `minutes` ago. */
+function askedItems(key: string, minutes: number): RecordRow["items"] {
+  const message = (id: string, role: "user" | "assistant", text: string, at: number) => ({
+    id: MessageId.make(`${key}-${id}`),
+    role,
+    text,
+    turnId: null,
+    streaming: false,
+    createdAt: ago(at),
+    updatedAt: ago(at),
+  });
+  const person = (id: string, text: string, at: number) =>
+    ({
+      kind: "person",
+      key: `person:${key}-${id}`,
+      at: ago(at),
+      message: message(id, "user", text, at),
+      into: { kind: "taken", at: ago(at - 0.5) },
+    }) as const;
+  const note = (id: string, text: string, at: number) =>
+    ({
+      kind: "note",
+      key: `note:${key}-${id}`,
+      at: ago(at),
+      message: message(id, "assistant", text, at),
+    }) as const;
+  return [
+    person("1", "Does the status page say when each service last deployed?", minutes * 0.45),
+    note(
+      "1",
+      "Not yet: it shows only whether each one runs. I'm adding the last deploy's time under each name.",
+      minutes * 0.42,
+    ),
+    person("2", "Keep the times in the viewer's own timezone.", minutes * 0.3),
+    person("3", "And check it on a phone too.", minutes * 0.28),
+    note("3", "Both done: local times, and the page checked at phone width.", minutes * 0.2),
+  ];
+}
 
 type RecordRow = Extract<MessagesTimelineRow, { kind: "record" }>;
 
@@ -715,6 +765,7 @@ function record(key: string, state: ResultState): RecordRow {
           false,
         ),
       },
+      ...(state.asked === true ? askedItems(key, state.minutes) : []),
     ],
     now: null,
     answering: false,

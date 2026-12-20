@@ -2,7 +2,7 @@ import { expect, it } from "vite-plus/test";
 import { deliveryWords } from "./deliveryWords.logic";
 import { stepOf, type WorkStep } from "~/zerops/runSteps/steps";
 import {
-  joinedLinesOf,
+  joinedOf,
   ranNone,
   sentInto,
   type RecordItem,
@@ -192,7 +192,7 @@ it("CS-NOT-DELIVERED: A message whose steer did not reach the agent says so with
 });
 
 // witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |     item.message.movedBehind !== true →     true
-it("CS-JOINED-LINES: A closed card keeps one line per message the person sent into its run, in order, with its words and time, and leaves out a message the agent moved to its own task and the person's answers to its questions; breaks: the moved task stands twice, in the closed card and as its own turn", () => {
+it("CS-JOINED-LINES: A closed card keeps each message the person sent into its run, in order, and leaves out a message the agent moved to its own task and the person's answers to its questions; breaks: the moved task stands twice, in the closed card and as its own turn", () => {
   const message = (id: string, text: string, moved = false) =>
     ({ id, role: "user", text, ...(moved ? { movedBehind: true } : {}) }) as unknown as ChatMessage;
   const person = (key: string, text: string, moved = false): RecordItem => ({
@@ -213,10 +213,40 @@ it("CS-JOINED-LINES: A closed card keeps one line per message the person sent in
     ),
     person("3", "Another thing: write a poem.", true),
   ];
-  expect(joinedLinesOf(items)).toEqual([
-    { key: "1", at: "2026-12-18T20:31:00.000Z", text: "Also include the uptime." },
-    { key: "2", at: "2026-12-18T20:32:00.000Z", text: "How long will it take?" },
-    { key: "4", at: "2026-12-18T20:34:00.000Z", text: "And this error?" },
+  expect(joinedOf(items).map(({ key }) => key)).toEqual(["1", "2", "4"]);
+});
+
+// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |     } else if (asked && item.kind === "note") { →     } else if (false) {
+it("CS-JOINED-REPLY: A closed card keeps, after a message the person sent into its run, the Mate's words that answered it, its next words before their next message, and none of its other words; breaks: a question asked while the Mate worked folds away with its answer into the closed work", () => {
+  const person = (key: string): RecordItem => ({
+    kind: "person",
+    key,
+    at: "2026-12-18T20:31:00.000Z",
+    message: { id: key, role: "user", text: "Why?" } as unknown as ChatMessage,
+    into: { kind: "sent" },
+  });
+  const note = (key: string): RecordItem => ({
+    kind: "note",
+    key,
+    at: "2026-12-18T20:32:00.000Z",
+    message: { id: key, role: "assistant", text: "Because." } as unknown as ChatMessage,
+  });
+  const items: RecordItem[] = [
+    note("before"),
+    person("asked"),
+    step("a", "done"),
+    note("reply"),
+    note("later"),
+    person("first"),
+    person("second"),
+    note("both"),
+  ];
+  expect(joinedOf(items).map(({ key }) => key)).toEqual([
+    "asked",
+    "reply",
+    "first",
+    "second",
+    "both",
   ]);
 });
 

@@ -86,20 +86,18 @@ type SentInto = PersonInto;
  * its delivery under it.
  */
 function SentIntoRun({
-  sentKey,
   text,
   files,
   into,
   moved,
 }: {
-  readonly sentKey: string;
   readonly text: string;
   readonly files: Parameters<typeof AnswerFiles>[0]["attachments"];
   readonly into: SentInto;
   readonly moved: boolean;
 }) {
   return (
-    <div className="flex w-full scroll-mt-4 flex-col items-end gap-1" data-sent-key={sentKey}>
+    <div className="flex w-full flex-col items-end gap-1">
       {files.length > 0 ? <AnswerFiles attachments={files} /> : null}
       {text.trim().length > 0 ? <PersonMark words={text} /> : null}
       <ReadYourMessage into={into} moved={moved} />
@@ -168,15 +166,21 @@ export function itemLine(item: RecordItem, undone: ReadonlySet<string>): ChatLin
       // Another Mate's message or HQ's notice is no word of the person's: a line under its
       // sender's mark, never the person's bubble.
       const other = item.message?.mateMessage;
-      if (item.message !== undefined && other !== undefined)
+      // The person's words as their own row shows them: the terminal output they attached is the
+      // agent's context, never drawn as text, and its pictures stand apart, no label among them.
+      const echo =
+        item.message === undefined
+          ? undefined
+          : echoOfMessage(
+              deriveDisplayedUserMessageState(item.message.text).visibleText,
+              item.message.attachments ?? [],
+            );
+      if (item.message !== undefined && echo !== undefined && other !== undefined)
         return {
           key: item.key,
           bubble: (
             <Bubble kind="mate-message" tone="speech">
-              <MateMessageRunLine
-                item={other}
-                line={echoOfMessage(item.message.text, item.message.attachments ?? []).line}
-              />
+              <MateMessageRunLine item={other} line={echo.line} />
             </Bubble>
           ),
           mark: <MateMessageRunMark item={other} />,
@@ -184,16 +188,13 @@ export function itemLine(item: RecordItem, undone: ReadonlySet<string>): ChatLin
         };
       // A message they sent into the run stands here whole, where the agent got it, its answer
       // under it; one the agent moved behind the run says so under it and opens the next turn.
-      if (item.message !== undefined && item.into !== undefined) {
+      if (item.message !== undefined && echo !== undefined && item.into !== undefined) {
         return {
           key: item.key,
           bubble: (
             <SentIntoRun
-              sentKey={item.key}
               files={item.message.attachments ?? []}
-              // The person's words as their own row shows them: the terminal output they attached
-              // is the agent's context, never drawn as text.
-              text={deriveDisplayedUserMessageState(item.message.text).visibleText}
+              text={echo.words}
               into={item.into}
               moved={item.message.movedBehind === true}
             />
@@ -349,6 +350,35 @@ export function ChatRow({
     </li>
   );
 }
+
+/**
+ * Items of a run's record as its work draws them, each its row (`itemLine`): a closed card's kept
+ * words. None is a step whose failure a later one undid: they are words.
+ */
+export function ItemRows({
+  items,
+}: {
+  readonly items: ReadonlyArray<Parameters<typeof itemLine>[0]>;
+}) {
+  return items.map((item) => {
+    const line = itemLine(item, NONE_UNDONE);
+    return (
+      <ChatRow
+        key={line.key}
+        across={false}
+        lineKey={line.key}
+        mark={line.mark}
+        markLine={line.markLine}
+        said={line.said === true}
+        theirs={line.theirs === true}
+      >
+        {line.bubble}
+      </ChatRow>
+    );
+  });
+}
+
+const NONE_UNDONE: ReadonlySet<string> = new Set();
 
 /**
  * A question the Mate asked with its question tool, in its work: its words in its bubble, and what

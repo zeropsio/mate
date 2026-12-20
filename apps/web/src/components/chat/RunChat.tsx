@@ -54,7 +54,7 @@ import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { NowLine } from "./RunNowLine";
 import { RunWokeQuote } from "./RunWokeQuote";
 import { QuickCallsBubble } from "./RunCallBubbles";
-import { itemLine } from "./RunItemLine";
+import { ItemRows, itemLine } from "./RunItemLine";
 import { LiveSlot } from "./RunLiveSlot";
 import { RunScroll } from "./RunScroll";
 import { easeFeedHeight, type FeedRoom, roomOf, shutFeed } from "./runFeedFold";
@@ -78,7 +78,6 @@ import { KeptTimelineContext } from "./keptTimelineContext";
 import { landingHosts, slotMoves } from "./slotMoves.logic";
 import { resultPictures as allResultPictures, stripShowsFiles } from "./runResult.logic";
 import { useStripFiles } from "./resultStripFiles";
-import { pageToward } from "./engineCardPaging.logic";
 import { useEngineCardPages } from "./useEngineCardPaging";
 import { easeRooms, type Rooms, scrollTopAsPainted } from "./runRoom";
 import { createTravels } from "./runTravel";
@@ -91,8 +90,6 @@ import {
   setRunFold,
 } from "./runCard.logic";
 import { TimelineRowCtx } from "./timelineContext";
-import { Button } from "../ui/button";
-import { formatDayAwareTimestamp } from "../../timestampFormat";
 import { useTimelineRowReading } from "./timelineRowReads";
 import { InlineButton } from "../ui/button";
 import { Text } from "../ui/text";
@@ -642,61 +639,6 @@ export function RunChat({ row }: { readonly row: RecordRow }) {
       )}
     </Text>
   );
-  // A closed card's line pressed (R5): the work opens at that message. The card reads the pages
-  // toward it until its bubble is held, then brings it into view; a read that does not get closer,
-  // or a bubble not drawn within a second of frames, ends the seek where the work stands.
-  const [seek, setSeek] = useState<{
-    readonly key: string;
-    readonly at: string;
-    readonly reads: number;
-    readonly frames: number;
-    /** What the card held as it last read a page: unchanged after it, the read got nowhere. */
-    readonly held?: string;
-    /** Where the bubble stood a frame ago, and for how many frames it has stood still in view. */
-    readonly top?: number;
-    readonly still?: number;
-  } | null>(null);
-  useEffect(() => {
-    if (seek === null || folded) return;
-    const line = rootRef.current?.querySelector<HTMLElement>(
-      `[data-sent-key="${CSS.escape(seek.key)}"]`,
-    );
-    if (line != null) {
-      // The work opens over a few hundred milliseconds (its ease, its foot, its lines measured),
-      // moving the bubble after it was brought into view; so it is brought into view again until
-      // it stands in view and still for three frames running.
-      const top = Math.round(line.getBoundingClientRect().top);
-      const still = inView(line) && top === seek.top ? (seek.still ?? 0) + 1 : 0;
-      if (still >= 3 || seek.frames >= SEEK_FRAMES) {
-        setSeek(null);
-        return;
-      }
-      if (!inView(line)) line.scrollIntoView({ block: "center" });
-      const placed = Math.round(line.getBoundingClientRect().top);
-      const frame = requestAnimationFrame(() =>
-        setSeek({ ...seek, frames: seek.frames + 1, top: placed, still }),
-      );
-      return () => cancelAnimationFrame(frame);
-    }
-    const toward = pageToward(paging, seek.at);
-    if (toward !== null && pages !== null) {
-      if (pages.reading) return;
-      const held = `${paging?.since ?? ""}|${paging?.through ?? ""}`;
-      if (seek.reads >= SEEK_READS || seek.held === held) {
-        setSeek(null);
-        return;
-      }
-      pages.read(toward);
-      setSeek({ ...seek, reads: seek.reads + 1, held });
-      return;
-    }
-    if (seek.frames >= SEEK_FRAMES) {
-      setSeek(null);
-      return;
-    }
-    const frame = requestAnimationFrame(() => setSeek({ ...seek, frames: seek.frames + 1 }));
-    return () => cancelAnimationFrame(frame);
-  });
   const settledOutcome = settled ? row.outcome : null;
   const toggleWork = () => {
     hold(folded || shutting);
@@ -824,17 +766,7 @@ export function RunChat({ row }: { readonly row: RecordRow }) {
           {row.woke === undefined ? null : (
             <RunWokeQuote key="woke" live={row.live} woke={row.woke} />
           )}
-          {settled && folded && headToggle !== null ? (
-            <JoinedLines
-              key="joined"
-              joined={row.joined}
-              open={(line) => {
-                setSeek({ key: line.key, at: line.at, reads: 0, frames: 0 });
-                headToggle.onToggle();
-              }}
-              stamp={(iso) => formatDayAwareTimestamp(iso, ctx.timestampFormat)}
-            />
-          ) : null}
+          {settled && folded ? <JoinedLines key="joined" joined={row.joined} /> : null}
           {above && scroll !== null ? (
             <div
               key="above"
@@ -887,46 +819,20 @@ export function RunChat({ row }: { readonly row: RecordRow }) {
 }
 
 /**
- * A closed card keeps the person's words they sent into its run (R5): one short line per message,
- * their words clamped to two lines, with its time. Pressing one opens the work at that message,
- * the Mate's next words in view.
+ * What a closed card keeps of its folded work (R5, `joinedOf`): each message the person sent into
+ * its run and the Mate's words that answered it, drawn as its open work draws them, so a question
+ * asked while it worked stands with its answer.
  */
 function JoinedLines({
   joined,
-  stamp,
-  open,
 }: {
-  readonly joined: ReadonlyArray<{
-    readonly key: string;
-    readonly at: string;
-    readonly text: string;
-  }>;
-  readonly stamp: (iso: string) => string;
-  /** Opens the work at that message (`seek` in `RunChat`). */
-  readonly open: (line: { readonly key: string; readonly at: string }) => void;
+  readonly joined: Parameters<typeof RunChat>[0]["row"]["joined"];
 }) {
   if (joined.length === 0) return null;
   return (
-    <div className="mt-2 flex flex-col items-end gap-1" data-run-joined="">
-      {joined.map((line) => (
-        <Button
-          className="h-auto min-w-0 max-w-[80%] shrink text-right"
-          key={line.key}
-          onClick={() => open(line)}
-          size="sm"
-          variant="ghost"
-        >
-          <span className="flex min-w-0 items-baseline gap-2 whitespace-normal">
-            <span className="line-clamp-2">
-              <Text variant="description">{line.text}</Text>
-            </span>
-            <Text className="shrink-0" variant="meta">
-              {stamp(line.at)}
-            </Text>
-          </span>
-        </Button>
-      ))}
-    </div>
+    <ol className="mt-4 flex min-w-0 flex-col gap-4" data-run-joined="">
+      <ItemRows items={joined} />
+    </ol>
   );
 }
 
@@ -1050,23 +956,6 @@ function liveHeightOf(
 
 /** How far an answer's words stand under its ground's top (its body's `pt-2`, `MateProse`). */
 const ANSWER_WORDS_DROP = 8;
-
-/** How many pages a closed card's line reads toward its message before it gives up. */
-const SEEK_READS = 40;
-/** How many frames the opened work has to draw a held message's bubble and settle: two seconds. */
-const SEEK_FRAMES = 120;
-
-/**
- * Whether a bubble stands whole inside the work's scroll (`data-run-scroll`) and about the middle
- * of the window: its foot is under the composer, so whole in the window is not yet in view.
- */
-function inView(line: HTMLElement): boolean {
-  const box = line.getBoundingClientRect();
-  const scroll = line.closest("[data-run-scroll]")?.getBoundingClientRect();
-  const inScroll = scroll === undefined || (box.top >= scroll.top && box.bottom <= scroll.bottom);
-  const middle = (box.top + box.bottom) / 2;
-  return inScroll && Math.abs(middle - window.innerHeight / 2) <= window.innerHeight / 4;
-}
 
 /** Where an element stands on screen; null drawn outside a page (a test's renderer). */
 function boxOf(element: HTMLElement | null): DOMRect | null {

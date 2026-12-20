@@ -107,6 +107,8 @@ export function placeMessagePictures(
 interface MessageEcho {
   /** The first line of what they wrote: never a picture's label or its notes. */
   readonly line: string;
+  /** All they wrote, with no picture's label among it: its pictures stand apart. */
+  readonly words: string;
   /** Its pictures in the order the conversation draws them: those no label places first. */
   readonly pictures: ReadonlyArray<ChatImageAttachment>;
 }
@@ -133,6 +135,7 @@ export function echoOfMessage(
       .find((part) => part.length > 0) ?? "";
   return {
     line,
+    words: words.join("\n\n"),
     pictures:
       placed === null
         ? attachments.filter(isImageAttachment)
