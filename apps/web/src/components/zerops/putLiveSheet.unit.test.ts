@@ -7,6 +7,7 @@ import {
   stageStandingOf,
 } from "../../zerops/addStage.logic.ts";
 import { stageRemovingLine } from "./projects/projectCard.logic.ts";
+import { addPeopleWords, type AccessPick } from "./projects/ProjectAccessChips.tsx";
 import type { GroupFlowProduction, GroupFlowStop } from "@t3tools/client-runtime/zerops";
 import {
   makerOf,
@@ -657,7 +658,7 @@ it("MN73: A Put it live waiting on a lost answer can be ended by whoever HQ offe
   expect(endOperationIntent(putLiveOf(waiting(["continue"])), "org-1", "app-1")).toBeUndefined();
 });
 
-// witness: apps/web/src/zerops/putLive.logic.ts | costs: `What its ${copies(running.length)} use; the Lightweight core adds no monthly fee.`, → costs: "Free",
+// witness: apps/web/src/zerops/putLive.logic.ts | costs: `What its ${copies(running.length)} ${oneOrMany(running.length, "uses", "use")}; the Lightweight core adds no monthly fee.`, → costs: "Free",
 it("MN-PLACE-COSTS: A new place's cost says what Zerops bills, its services by what they use and the core's monthly fee or none, and the two answers to who production is for differ by cost and copies, never free or paid; breaks: a Stage or a first release reads as free while its services cost by use (Karel 12-20 19:26)", () => {
   const yaml = [
     "services:",
@@ -683,6 +684,32 @@ it("MN-PLACE-COSTS: A new place's cost says what Zerops bills, its services by w
   ]);
   for (const words of [stage, ...shapes.flatMap(({ figures, costs }) => [figures, costs])])
     expect(words).not.toMatch(/\b(?:free|paid)\b/iu);
+  const one = ["services:", "  - hostname: site", "    type: static"].join("\n");
+  expect(stageSheet({ project: "Shop", recipe: "present", yaml: one }).stage.costs).toBe(
+    "What its 1 running copy uses; the Lightweight core adds no monthly fee.",
+  );
+  expect(putLiveShapes(one)[0]?.costs).toBe(
+    "What its 1 copy uses; the Lightweight core adds no monthly fee.",
+  );
+});
+
+// witness: apps/web/src/components/zerops/projects/ProjectAccessChips.tsx |   const who = picks.length === 1 ? first.candidate.name : `${picks.length} people`; →   const who = `${picks.length} people`;
+it("MN-PLACE-ADD-PEOPLE: Add access's press names what it adds, the one person by name or how many, at their level when they share one, and never offers to add nobody; breaks: the press reads Add 0 people or hides whom it adds (Karel 12-20 19:49)", () => {
+  const person = (name: string, level: AccessPick["level"]): AccessPick => ({
+    candidate: {
+      clientUserId: name,
+      name,
+      role: "Developer",
+      pending: false,
+    } as AccessPick["candidate"],
+    level,
+  });
+  expect(addPeopleWords([])).toBe("Pick someone to add");
+  expect(addPeopleWords([person("Krls", "read")])).toBe("Add Krls with Read access");
+  expect(addPeopleWords([person("Krls", "full"), person("Ada", "full")])).toBe(
+    "Add 2 people with Full access",
+  );
+  expect(addPeopleWords([person("Krls", "read"), person("Ada", "full")])).toBe("Add 2 people");
 });
 
 // witness: apps/web/src/zerops/addStage.logic.ts |   if (input.otherSetup !== false) →   if (input.otherSetup !== false && standing.kind === "going")

@@ -9,7 +9,6 @@
  * keeps it.
  */
 import { ConfirmDialog } from "~/components/ConfirmDialog";
-import { oneOrMany } from "@t3tools/shared/listWords";
 import { Link } from "@tanstack/react-router";
 import {
   CogIcon,
@@ -24,7 +23,7 @@ import type { ProjectGrant } from "@t3tools/client-runtime/zerops/projectAccess"
 import { useId, useMemo, useState, type ReactNode } from "react";
 
 import { Button } from "../../ui/button";
-import { Checkbox } from "../../ui/checkbox";
+import { Toggle, ToggleGroup } from "../../ui/toggle-group";
 import { EmptyState } from "../../ui/empty";
 import { Row } from "../../ui/row";
 import { Input } from "../../ui/input";
@@ -548,7 +547,26 @@ export function AddAccess({
   );
 }
 
-/** The search, the people with Read and Full to tick, and *Add people*. */
+/** The levels *Add access* gives. */
+type AddedLevel = Extract<GivenLevel, "read" | "full">;
+const GIVEN_LEVELS = ["read", "full"] as const satisfies ReadonlyArray<AddedLevel>;
+const LEVEL_WORDS: Readonly<Record<AddedLevel, string>> = { read: "Read", full: "Full" };
+
+/**
+ * The picker's press names what it adds: nobody yet, the one person, or how many, with their level
+ * when they share one.
+ */
+export function addPeopleWords(picks: ReadonlyArray<AccessPick>): string {
+  const [first] = picks;
+  if (first === undefined) return "Pick someone to add";
+  const who = picks.length === 1 ? first.candidate.name : `${picks.length} people`;
+  const level = picks.every((pick) => pick.level === first.level) ? first.level : undefined;
+  return level === "read" || level === "full"
+    ? `Add ${who} with ${LEVEL_WORDS[level]} access`
+    : `Add ${who}`;
+}
+
+/** The search, one line per person with one Read or Full choice, what each gives, and the press. */
 export function AddAccessPicker({
   candidates,
   onAdd,
@@ -568,12 +586,11 @@ export function AddAccessPicker({
     const level = ticked[candidate.clientUserId];
     return level === undefined ? [] : [{ candidate, level }];
   });
-  // Read and Full are one choice per person: ticking one unticks the other.
-  const tick = (clientUserId: string, level: GivenLevel, on: boolean) =>
+  // Read and Full are one choice per person: pressing the picked one again leaves them out.
+  const pick = (clientUserId: string, level: string | undefined) =>
     setTicked((held) => {
-      const { [clientUserId]: was, ...rest } = held;
-      if (on) return { ...rest, [clientUserId]: level };
-      return was === level ? rest : held;
+      const { [clientUserId]: _was, ...rest } = held;
+      return level === "read" || level === "full" ? { ...rest, [clientUserId]: level } : rest;
     });
   return (
     <div className="grid">
@@ -596,50 +613,64 @@ export function AddAccessPicker({
         </div>
       ) : (
         <ul aria-label="People in the organization" className={PICK_LIST}>
-          {shown.map((candidate) => (
-            <Row
-              control={(["read", "full"] as const).map((level) => (
-                <span
-                  className="inline-flex items-center gap-1.5 text-caption leading-4.5"
-                  key={level}
-                >
-                  <Checkbox
-                    aria-label={`${level === "read" ? "Read" : "Full"} access for ${candidate.name}`}
-                    checked={ticked[candidate.clientUserId] === level}
-                    onCheckedChange={(on) => tick(candidate.clientUserId, level, on === true)}
-                  />
-                  <span aria-hidden="true">{level === "read" ? "Read" : "Full"}</span>
-                </span>
-              ))}
-              key={candidate.clientUserId}
-              lead={<PersonAvatar name={candidate.name} picture={candidate.avatarUrl} size={32} />}
-              line={candidate.pending ? `${candidate.role} · invited` : candidate.role}
-              picked={ticked[candidate.clientUserId] !== undefined}
-              render={<li />}
-              title={candidate.name}
-            />
-          ))}
+          {shown.map((candidate) => {
+            const level = ticked[candidate.clientUserId];
+            return (
+              <Row
+                control={
+                  // One choice per person, its two answers the same width on every row.
+                  <ToggleGroup
+                    aria-label={`Access for ${candidate.name}`}
+                    className="grid grid-cols-2"
+                    onValueChange={(value) => pick(candidate.clientUserId, value[0])}
+                    value={level === undefined ? [] : [level]}
+                  >
+                    {GIVEN_LEVELS.map((given) => (
+                      <Toggle className="w-12" key={given} value={given}>
+                        {LEVEL_WORDS[given]}
+                      </Toggle>
+                    ))}
+                  </ToggleGroup>
+                }
+                controlStays
+                key={candidate.clientUserId}
+                lead={
+                  <PersonAvatar name={candidate.name} picture={candidate.avatarUrl} size={24} />
+                }
+                picked={level !== undefined}
+                render={<li />}
+                size="sm"
+                title={
+                  <>
+                    {candidate.name}
+                    <span className="text-muted-foreground">
+                      {" · "}
+                      {candidate.pending ? `${candidate.role}, invited` : candidate.role}
+                    </span>
+                  </>
+                }
+              />
+            );
+          })}
         </ul>
       )}
-      <Text
-        className="grid gap-1 px-3 pt-2"
-        render={<dl />}
-        variant="note"
-        aria-label="What Read and Full give"
-      >
-        {(["read", "full"] as const).map((level) => (
-          <div key={level}>
-            <dt className="inline font-medium text-foreground">
-              {level === "read" ? "Read" : "Full"}:
-            </dt>{" "}
-            <dd className="inline">{ACCESS_LEVEL_LINES[level]}</dd>
-          </div>
-        ))}
-      </Text>
       <Separator />
-      <div className={PICK_FOOT}>
+      <div className={cn(PICK_FOOT, "gap-2.5")}>
+        <Text
+          className="grid gap-1"
+          render={<dl />}
+          variant="note"
+          aria-label="What Read and Full give"
+        >
+          {GIVEN_LEVELS.map((given) => (
+            <div key={given}>
+              <dt className="inline font-medium text-foreground">{LEVEL_WORDS[given]}:</dt>{" "}
+              <dd className="inline">{ACCESS_LEVEL_LINES[given]}</dd>
+            </div>
+          ))}
+        </Text>
         <Button disabled={picks.length === 0} onClick={() => onAdd(picks)} size="sm">
-          {oneOrMany(picks.length, "Add people", `Add ${picks.length} people`)}
+          {addPeopleWords(picks)}
         </Button>
       </div>
     </div>

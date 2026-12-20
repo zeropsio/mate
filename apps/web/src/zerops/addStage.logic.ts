@@ -244,5 +244,5 @@ function stageCosts(yaml: string): string {
   );
   const count = counted.reduce<number>((sum, copies) => sum + (copies ?? 0), 0);
   const atLeast = counted.some((copies) => copies === undefined) ? "at least " : "";
-  return `What its ${atLeast}${count} running ${oneOrMany(count, "copy", "copies")} use; the Lightweight core adds no monthly fee.`;
+  return `What its ${atLeast}${count} running ${oneOrMany(count, "copy uses", "copies use")}; the Lightweight core adds no monthly fee.`;
 }

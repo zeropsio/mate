@@ -176,14 +176,15 @@ export function StageConfirm({
                 {stageOpenedBy(project, access.changed)}
                 <span className="block text-muted-foreground">
                   {access.names}
-                  {listOpen ? null : (
-                    <>
-                      {"  "}
-                      <InlineButton disabled={fieldsOff} onClick={() => setListOpen(true)}>
-                        Change…
-                      </InlineButton>
-                    </>
-                  )}
+                  {"  "}
+                  {/* The list folds again from where it opened, at every width. */}
+                  <InlineButton
+                    aria-expanded={listOpen}
+                    disabled={fieldsOff}
+                    onClick={() => setListOpen(!listOpen)}
+                  >
+                    {listOpen ? "Done" : "Change…"}
+                  </InlineButton>
                 </span>
               </Fact>
             </Facts>

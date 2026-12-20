@@ -884,13 +884,13 @@ export function putLiveShapes(yaml: string): ReadonlyArray<PutLiveShapeChoice> {
       shape: "small",
       title: "Trying it out",
       figures: `Lower cost: ${copies(running.length)}, a core without high availability.`,
-      costs: `What its ${copies(running.length)} use; the Lightweight core adds no monthly fee.`,
+      costs: `What its ${copies(running.length)} ${oneOrMany(running.length, "uses", "use")}; the Lightweight core adds no monthly fee.`,
     },
     {
       shape: "available",
       title: "For real customers",
       figures: `Higher cost: ${uncounted ? "at least " : ""}${copies(forCustomers)}, highly available.`,
-      costs: `What its ${uncounted ? "at least " : ""}${copies(forCustomers)} use, plus the Serious core's monthly fee.`,
+      costs: `What its ${uncounted ? "at least " : ""}${copies(forCustomers)} ${oneOrMany(forCustomers, "uses", "use")}, plus the Serious core's monthly fee.`,
     },
   ];
 }
