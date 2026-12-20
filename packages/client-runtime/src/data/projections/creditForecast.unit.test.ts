@@ -6,7 +6,7 @@ import { creditScope } from "../families/organizationCredit.ts";
 import { emptyAccount, type AccountState, type ScopeKey } from "../model.ts";
 import { reduceAccount, type AccountInput, type Row } from "../reducer.ts";
 import { readsOfState } from "../store.ts";
-import { creditForecast } from "./creditForecast.ts";
+import { creditForecast, freeTier } from "./creditForecast.ts";
 
 const decode = organizationBalanceFamily.sampled!.decode;
 
@@ -67,4 +67,30 @@ it("PJ-AT-LIMIT: An organization no top-up verified is told of Zerops' limit bef
   expect(limitOf(false, ["hq", "prod"])).toEqual({ projects: 2, limit: 2 });
   expect(limitOf(true, ["hq", "prod"])).toBeNull();
   expect(limitOf(false, ["hq", "prod", "mate"])).toBeNull();
+});
+
+const tierOf = (verified: boolean | null, projects: ReadonlyArray<string>) =>
+  freeTier.derive(
+    readsOfState(
+      apply(emptyAccount, [
+        ...liveProjects(
+          ORG,
+          projects.map((id) => ({ id })),
+        ),
+        ...(verified === null
+          ? []
+          : read(creditScope(ORG), { family: "organizationCredit", value: { verified } })),
+      ]),
+    ),
+    ORG,
+  );
+
+// witness: packages/client-runtime/src/data/projections/creditForecast.ts | projects.ids.length <= UNVERIFIED_PROJECT_LIMIT → projects.ids.length < UNVERIFIED_PROJECT_LIMIT
+it("PJ-FREE-TIER: An organization no top-up verified is on the free tier with the projects it holds of the 2 it may, from none to the limit; verified, past the limit or unread, it is on none; breaks: the first run offers a paid organization the top-up, or drops the offer at the limit", () => {
+  expect(tierOf(false, [])).toEqual({ projects: 0, limit: 2 });
+  expect(tierOf(false, ["hq"])).toEqual({ projects: 1, limit: 2 });
+  expect(tierOf(false, ["hq", "prod"])).toEqual({ projects: 2, limit: 2 });
+  expect(tierOf(true, [])).toBeNull();
+  expect(tierOf(false, ["hq", "prod", "mate"])).toBeNull();
+  expect(tierOf(null, [])).toBeNull();
 });

@@ -1,8 +1,9 @@
 /**
  * Whether an organization is verified (`GET /client/{id}`, its `verifiedByTopUp` and
  * `verifiedManually`): Zerops lets an unverified organization hold 2 projects and refuses any after
- * them until a first top-up — or Zerops itself — verifies it (`creditForecast`). Read while a create dialog
- * or the Billing page is open, again once an hour old and at once when the balance moves (a top-up
+ * them until a first top-up — or Zerops itself — verifies it (`creditForecast`): the free tier, which
+ * that top-up unlocks into the paid tier (`freeTier`). Read while a create dialog, the Billing page
+ * or a first run's menu is open, again once an hour old and at once when the balance moves (a top-up
  * is what verifies it), never on a 30-second cadence; a viewer Zerops refuses the record reads
  * nothing.
  *

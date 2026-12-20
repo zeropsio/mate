@@ -202,7 +202,7 @@ export {
 /** The control an Addresses page write holds busy: one write at a time per control. */
 export { addressControlOf } from "./operations/addressWrites.ts";
 export { type BillingTone, type OrganizationBilling } from "./projections/billing.ts";
-export { type CreditForecast } from "./projections/creditForecast.ts";
+export { type CreditForecast, type FreeTier } from "./projections/creditForecast.ts";
 export { type PipelineValue } from "./families/pipeline.ts";
 export { buildCancelable, type PipelineRead } from "./projections/pipeline.ts";
 export { dayIn, spendMonthStart, type SpendDay } from "./families/projectSpend.ts";
@@ -381,6 +381,7 @@ export {
   projectAddressesAtom,
   creditForecastAtom,
   creditReadGenerationAtom,
+  freeTierAtom,
   organizationBillingAtom,
   projectsCreditAtom,
   pipelineReadAtom,
