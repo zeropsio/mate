@@ -244,7 +244,9 @@ export function CrewSectionHost({
   }, [setView, showTask, showsTask, snapshot, taskCard]);
   const mateName = mate?.name ?? "the Mate";
   const created = crew !== null;
-  const atWork = crewRunActive(run);
+  // A start still on its way holds the crew's task as its run will: the crew is at work on it.
+  const starting = snapshot?.starting;
+  const atWork = crewRunActive(run) || starting !== undefined;
   const devHostNames = devHosts.map((host) => host.host);
   // Where its builders can work; `null` while the project's dev pools are still read: the tab's
   // one gate, so nothing that places a builder (Create, a seat's pick) is written from unread pools.
@@ -774,9 +776,14 @@ export function CrewSectionHost({
                   title: runTask?.title ?? snapshot?.crew?.briefTitle ?? "",
                   count:
                     progress == null ? null : crewPiecesCounted(progress.inCode, progress.total),
+                  // What a start waits on its Mate for, where the count will stand.
+                  waits:
+                    starting?.held?.[0] === undefined
+                      ? null
+                      : crewNamingTheMate(starting.held[0].text, mateName),
                   // The work itself, as its row in the app bar's cards opens it.
                   onOpen:
-                    run === null
+                    run === null || !crewRunActive(run)
                       ? null
                       : () =>
                           openWork(

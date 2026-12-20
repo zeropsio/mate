@@ -50,7 +50,7 @@ import { Spinner } from "../../ui/spinner";
 import { StopGlyph } from "../../ui/stops";
 import { Switch } from "../../ui/switch";
 import { Text } from "../../ui/text";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "../../ui/tooltip";
+import { Tooltip, TooltipPopup, TooltipTrigger, TooltipWhole } from "../../ui/tooltip";
 import { TAKEN_TASK_PRESSES } from "../projectAutomation/taskBoard.logic";
 import { CrewLineUp } from "../primitives";
 
@@ -95,6 +95,8 @@ export interface CrewCardPresses {
   readonly work: {
     readonly title: string;
     readonly count: { readonly done: number; readonly total: number } | null;
+    /** What its start waits on the Mate for, in words, where the count stands once it runs. */
+    readonly waits?: string | null;
     /** Opens the work over the page (`crewRunOpen`); `null` while the crew has no run. */
     readonly onOpen: (() => void) | null;
     /** Brings the task's card into view in its conversation, where what waits is answered. */
@@ -345,6 +347,16 @@ function Line({
           {line.need !== null ? (
             // What waits on the reader, where the count stood: the task's card answers it.
             <WorkNeedPress need={line.need} onOpen={work?.onAnswer ?? null} />
+          ) : work?.waits != null ? (
+            // What its start waits on the Mate for: nothing of it is the reader's to press.
+            <TooltipWhole
+              render={
+                <Text className="ms-auto min-w-0" render={<span />} truncate variant="remark" />
+              }
+              whole={work.waits}
+            >
+              {work.waits}
+            </TooltipWhole>
           ) : work?.count == null ? null : (
             <span className="ms-auto flex shrink-0 items-center gap-2 text-line text-muted-foreground tabular-nums">
               <span className="w-10">

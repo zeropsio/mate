@@ -192,7 +192,7 @@ const refusal = (ask: string, text: string) => ({
 // witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | snapshot?.attention.find((note) => note.kind === "draft-refused" && note.ask === ask); → snapshot?.attention.find((note) => note.kind === "draft-refused");
 it("AK21: A crew card whose start its Draft refused says why in place under its Start — a builder's copy holding work the Draft lacks among the reasons — and says nothing of another card's start, or while its own still waits; breaks: the card offers Start again as if nothing happened and the reason stands only on the Crew tab's rows", () => {
   const held =
-    "Ivo's copy still holds work that is in no Draft yet (Task 1). Land or discard it, then start again.";
+    "Ivo's copy still holds work that is in no Draft yet (Task 1). Ask your Mate to land or discard it, then start again.";
   const crew = { attention: [refusal("card-a", held)] };
   const draft = { repo: "app", number: 11 };
   expect([

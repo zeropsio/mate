@@ -109,7 +109,7 @@ export function useBoardTakeCrews(
                   line: crewTabLine({
                     mode: "shown",
                     seats: snapshot.crewmates,
-                    atWork: crewRunActive(snapshot.run),
+                    atWork: crewRunActive(snapshot.run) || snapshot.starting !== undefined,
                     upNext:
                       snapshot.upNext === undefined ? undefined : (snapshot.upNext.task ?? null),
                     copies: crewCopies(snapshot.crewmates),

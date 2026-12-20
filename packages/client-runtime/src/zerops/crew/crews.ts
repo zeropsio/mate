@@ -23,8 +23,9 @@ import { crewDefaultName, type crewNeedAct } from "./phrases.ts";
 
 /**
  * How a crew holds a Board task, as its snapshot says: its start waits up next for it, which
- * *Put back* drops (`dropUpNext`), or its run that is on works it, which only its Stop ends;
- * `null` where it holds none.
+ * *Put back* drops (`dropUpNext`), or its run works it, which only its Stop ends: a run that is
+ * on, or a start still bringing its copies to its code, or waiting on its Mate to clear one
+ * (`CrewRunStarting`); `null` where it holds none.
  */
 export type CrewTaskHeld =
   | { readonly kind: "up-next" }
@@ -32,10 +33,14 @@ export type CrewTaskHeld =
   | null;
 
 export function crewHoldOf(
-  crew: Pick<CrewSnapshot, "upNext" | "run">,
+  crew: Pick<CrewSnapshot, "upNext" | "run" | "starting">,
   taskId: string,
 ): CrewTaskHeld {
   if (crew.upNext?.from?.task === taskId) return { kind: "up-next" };
+  const starting = crew.starting;
+  if (starting?.task === taskId && starting.run !== undefined) {
+    return { kind: "run", runId: starting.run };
+  }
   const run = crew.run;
   return crewRunActive(run) && run.from?.task === taskId ? { kind: "run", runId: run.id } : null;
 }
@@ -54,7 +59,7 @@ export type CrewOnTask =
 /** A crew of the Mate as `crewOnTask` reads it: its feed's snapshot. */
 export type CrewOnTaskInput = Pick<
   CrewSnapshot,
-  "crew" | "upNext" | "run" | "attention" | "crewmates"
+  "crew" | "upNext" | "run" | "starting" | "attention" | "crewmates"
 >;
 
 export function crewOnTask(
@@ -101,7 +106,8 @@ export function crewOnTaskSheet(
   for (const crew of crews) {
     const held = crewHoldOf(crew, taskId);
     if (held === null) continue;
-    const works = held.kind === "run" ? crew.run : null;
+    // A start that has not begun has no run of its own yet: the crew's last one is another's.
+    const works = held.kind === "run" && crew.run?.id === held.runId ? crew.run : null;
     return {
       crew: { ...crewOf(crew), name: crew.crew?.name || crewDefaultName(1) },
       run: works,

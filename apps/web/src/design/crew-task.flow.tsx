@@ -104,6 +104,10 @@ export default defineFlow(states, {
     setup: scene(CARD.setup),
     "setup-failed": scene(CARD.setupFailed),
     refused: scene({ proposal: PROPOSALS.standing, run: run("refused") }, { said: SAID.standing }),
+    "with-mate": scene(
+      { proposal: PROPOSALS.standing, run: run("withMate") },
+      { said: SAID.standing },
+    ),
     "refused-update": scene(
       { proposal: PROPOSALS.standing, refused: NEEDS_UPDATE },
       { said: SAID.standing },

@@ -56,6 +56,8 @@ import {
   crewLimitAgent,
   crewLimitWords,
   crewTaskName,
+  crewCopyWithMate,
+  crewNamingTheMate,
   crewNeedAct,
   crewNeedSentence,
   crewOnItsOwnWord,
@@ -906,8 +908,13 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
   if (reported) {
     phase = ownRun?.state === "stopped" && total > 0 ? "stopped" : "ended";
   } else if (ownStart !== undefined) {
-    phase = late?.text != null ? "late" : "starting";
-    say = late?.text ?? bringing(ownStart.waiting);
+    // A copy that holds work no Draft has holds the start on the Mate, never on the reader.
+    const withMate = ownStart.held?.[0];
+    phase = late?.text != null && withMate === undefined ? "late" : "starting";
+    say =
+      withMate === undefined
+        ? (late?.text ?? bringing(ownStart.waiting))
+        : crewNamingTheMate(withMate.text, mateName);
   } else if (ownRun !== null) {
     phase = isReadying ? "starting" : crewRunPhase(ownRun, total > 0);
     if (isReadying) say = bringing(copyInProgress.length);
@@ -1272,6 +1279,8 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
     if (asking?.lane === "build")
       return at(acts ? "asks" : "idle", `Asks about ${crewTaskName(asking.task.title)}`);
     if (leadAsks?.handle === handle) return at(acts ? "asks" : "idle", "Asks you");
+    if (ownStart?.held?.some((each) => each.handle === handle) === true)
+      return at("idle", crewCopyWithMate(mateName));
     if (mate.kind === "writer" && (phase === "starting" || row.copy.readying !== null))
       return at("coming", "Getting its copy of the code");
     if (working.has(handle) && phase !== "paused" && phase !== "limit")

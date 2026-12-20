@@ -4,6 +4,7 @@ import { expect, it } from "vite-plus/test";
 import {
   crewGone,
   crewHoldOf,
+  crewOnTaskSheet,
   crewNameFor,
   crewOnTask,
   crewAskCrewOf,
@@ -91,6 +92,25 @@ it("CA55: A crew holds a Board task up next while its start up next is for it, a
     crewHoldOf(waiting, "b-9"),
     crewHoldOf(waiting, "b-7"),
   ]).toEqual([{ kind: "run", runId: "run-3" }, null, null, { kind: "up-next" }, null]);
+});
+
+// witness: packages/client-runtime/src/zerops/crew/crews.ts |   if (starting?.task === taskId && starting.run !== undefined) { →   if (starting?.task === "" && starting.run !== undefined) {
+it("CA-START-HOLDS: A crew holds a Board task by its start while that start, for the task, still brings its copies to its code or waits on its Mate to clear one, and the task's sheet names no run for it yet; breaks: a Give whose start waits shows its task held by nobody, and letting it go stops nothing", () => {
+  const fixture = crewSnapshotFixture();
+  const starting = crewSnapshotFixture({
+    run: fixture.run === null ? null : { ...fixture.run, state: "finished" },
+    starting: {
+      run: "run-9",
+      task: "b-7",
+      waiting: 1,
+      held: [{ handle: "backend", text: "Backend's copy holds work that is in no Draft yet." }],
+    },
+  });
+  expect([
+    crewHoldOf(starting, "b-7"),
+    crewHoldOf(starting, "b-9"),
+    crewOnTaskSheet([starting], "b-7")?.run,
+  ]).toEqual([{ kind: "run", runId: "run-9" }, null, null]);
 });
 
 // witness: packages/client-runtime/src/zerops/projections/crew.ts |   return crew.upNext?.from?.task ?? null; →   return crew.upNext?.from?.conversationId ?? null;

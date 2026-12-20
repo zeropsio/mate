@@ -8,7 +8,9 @@
  * this crew's Up next, and holds the task as well. Where HQ refuses the take, or never answers it,
  * the crew lets the task go again: its Up next dropped, or the run it started stopped. Where the crew refuses the start,
  * the brief it had is written back, so it never names a task it was not given: the start cannot go
- * first, since the run's lead reads the brief as it starts. A task written for the crew is the
+ * first, since the run's lead reads the brief as it starts. A builder's copy that holds work no
+ * Draft has refuses nothing: the start, accepted, waits on the Mate to land or discard that work,
+ * and keeps the task meanwhile (`CrewRunStarting.held`). A task written for the crew is the
  * Board's New task put for its Mate alone (`newTaskMate`), then given as any other.
  */
 import { crewHoldOf } from "@t3tools/client-runtime/zerops/crew/crews";
@@ -132,8 +134,9 @@ export async function giveCrewTask(
   const { environmentId, crewId, requests: commands, writes, mateProjectId, main } = to;
   /**
    * HQ refused the take: the crew lets go of the task its Mate was never given. A start that went
-   * at once is stopped, as the crew's snapshot reads its run; one that waits, or whose run the
-   * snapshot does not show yet, has its Up next dropped, which the engine refuses for any other.
+   * at once, begun or still getting its code, is stopped, as the crew's snapshot reads its run; one
+   * that waits, or whose run the snapshot does not show yet, has its Up next dropped, which the
+   * engine refuses for any other.
    */
   const letGo = async () => {
     const read = await to.readRun({ environmentId, crewId });

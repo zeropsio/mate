@@ -67,6 +67,12 @@ export default {
     },
     { id: "refused", group: "Started", label: "Could not start: the reason, Start again" },
     {
+      id: "with-mate",
+      group: "Started",
+      label:
+        "A builder's copy holds work no Draft has: the start waits on the Mate, nothing to press",
+    },
+    {
       id: "refused-update",
       group: "Started",
       label: "A Mate not yet updated refused the start: it needs its update",

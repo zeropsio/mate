@@ -109,10 +109,32 @@ it("CA15: The crew's current standing follows a new start while its builders' co
   expect(crewRunStanding(detail(snapshot), run("finished")).phase).toBe("starting");
 });
 
-// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | phase = late?.text != null ? "late" : "starting"; → phase = late?.text != null ? "refused" : "starting";
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | phase = late?.text != null && withMate === undefined ? "late" : "starting"; → phase = late?.text != null && withMate === undefined ? "refused" : "starting";
 it("CA16: A start still waiting for its Draft shows a late copy rather than a refused start", () => {
   const snapshot = crewSnapshotFixture({ ...crew([], [lateCopy]), starting });
   expect(crewRunStanding(detail(snapshot, { card: proposal }), null).phase).toBe("late");
+});
+
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |       withMate === undefined →       withMate !== undefined
+it("CA-START-WITH-MATE: A start waiting on its Mate to clear a builder's copy says what stands in the way in the Mate's name, never a late copy, even beside one, and asks nothing of the reader; breaks: the card says a copy is late, or that the person must land work only the Mate can reach", () => {
+  const held = {
+    ...starting,
+    held: [
+      {
+        handle: builder.handle,
+        text: "Ivo's copy holds work that is in no Draft yet (edits not committed): your Mate lands or discards it, and the crew starts once it has.",
+      },
+    ],
+  };
+  const standing = crewRunStanding(
+    detail(crewSnapshotFixture({ ...crew([], [lateCopy]), starting: held }), { card: proposal }),
+    null,
+  );
+  expect([standing.phase, standing.say, standing.waits]).toEqual([
+    "starting",
+    "Ivo's copy holds work that is in no Draft yet (edits not committed): Fen lands or discards it, and the crew starts once it has.",
+    null,
+  ]);
 });
 
 // witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | if (refused?.text != null) { → if (refused?.text != null && snapshot.starting !== undefined) {

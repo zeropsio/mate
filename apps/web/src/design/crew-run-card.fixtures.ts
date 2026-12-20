@@ -256,6 +256,24 @@ export const CREW_RUN_CARD_STATES = {
       attention: [row("draft-refused", "erik", null, "09:45", late, CREW_RUN_CARD_KEY)],
     }),
   ),
+  withMate: state(
+    "Starting: a copy's work waits on the Mate",
+    crew({
+      run: null,
+      starting: {
+        run: "run-4",
+        ask: CREW_RUN_CARD_KEY,
+        draft: { number: 11 },
+        waiting: 1,
+        held: [
+          {
+            handle: "erik",
+            text: "Edda's copy holds work that is in no Draft yet (edits not committed): your Mate lands or discards it, and the crew starts once it has.",
+          },
+        ],
+      },
+    }),
+  ),
   refused: state(
     "Could not start: the reason, with the press that clears it",
     crew({

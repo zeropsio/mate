@@ -1487,6 +1487,9 @@ const REFUSALS: Readonly<Record<CrewRefusalReason, string>> = {
 };
 
 /** The engine's words name "your Mate" and "your tree"; a surface that knows the Mate says its name. */
+/** A builder whose copy holds work no Draft has, which its Mate lands or discards before the start. */
+export const crewCopyWithMate = (mateName: string): string => `Its copy waits on ${mateName}`;
+
 export const crewNamingTheMate = (words: string, mateName: string): string =>
   words
     .replace(/\byour tree\b/gu, `${crewPossessive(mateName)} code`)
