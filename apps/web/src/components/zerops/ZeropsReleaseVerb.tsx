@@ -17,11 +17,18 @@ export function useReleaseOffer(groupId: string, standing?: ProductionStandingIn
   const openReview = useOpenReview();
   const release = useProjectRelease(groupId);
   const carriedKeys = useAppWork(groupId || null).answer?.release.carries;
+  // A roll back on its way opens its own sheet, as the app bar's Release does.
+  const rollsBackTo = standing?.rollsBackTo;
   const onReview = useCallback(
     (from: HTMLElement, tag?: string) => {
-      openReview({ kind: "release", groupId, tag }, { from });
+      openReview(
+        tag === undefined && rollsBackTo !== undefined
+          ? { kind: "rollback", groupId, tag: rollsBackTo }
+          : { kind: "release", groupId, tag },
+        { from },
+      );
     },
-    [groupId, openReview],
+    [groupId, openReview, rollsBackTo],
   );
   const carried = useMemo(
     () => (carriedKeys == null ? undefined : new Set(carriedKeys)),

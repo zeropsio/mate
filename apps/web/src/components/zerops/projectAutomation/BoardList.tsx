@@ -893,8 +893,15 @@ function ReleaseOfferPress({ offer }: { readonly offer: ReleaseOffer }) {
   if (!offer.offered && !offer.releasing) {
     return offer.reason === undefined ? null : <ReleaseGateWords words={offer.reason} />;
   }
+  // A roll back on its way says its own act, as the app bar's Release does.
   const words = offer.releasing
-    ? { label: flowVerbLabel("release", true), sentence: undefined }
+    ? {
+        label: flowVerbLabel(
+          offer.standing?.rollsBackTo === undefined ? "release" : "roll-back",
+          true,
+        ),
+        sentence: undefined,
+      }
     : changePressWords("release", { tag: offer.tag, carries: offer.carries });
   const press = (
     <Button

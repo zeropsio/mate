@@ -902,6 +902,13 @@ const offer = (patch: Partial<ReleaseOffer>): ReleaseOffer => ({
 });
 const RELEASE_READY = offer({ carries: 3 });
 const RELEASE_GOING = offer({ offered: false, releasing: true, inFlight: "v0.4.2" });
+/** A roll back on its way: HQ's v0.4.3 puts v0.4.1 back. */
+const ROLLBACK_GOING = offer({
+  offered: false,
+  releasing: true,
+  inFlight: "v0.4.3",
+  standing: { inFlight: "v0.4.3", rollsBackTo: "v0.4.1" },
+});
 /** HQ's words on its gate, as it writes them (`gateOf`): open, and closed. */
 const RELEASE_FROM_ROOT = offer({
   carries: 19,
@@ -1384,6 +1391,11 @@ const STATES: ReadonlyArray<{
         "board-release-going",
         "The release on its way: Releasing… after the Merged lane's heading",
         RELEASE_GOING,
+      ],
+      [
+        "board-rollback-going",
+        "A roll back on its way: Rolling back… after the Merged lane's heading",
+        ROLLBACK_GOING,
       ],
       [
         "board-release-none",
