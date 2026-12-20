@@ -10,21 +10,25 @@ import { cn } from "~/lib/utils";
  * words. A value that changes says so with `was`: the old one struck through, an arrow, the new.
  *
  * Facts set into a card are a `Card variant="inset"` around them; text read whole (a config, an
- * import) is a `CodeBlock`.
+ * import) is a `CodeBlock`. `size="body"` sets them at the reading size, bare among a dialog's
+ * fields (what a confirm's press makes), where the caption size of a card's facts reads as fine print.
  */
 function Facts({
   mono = false,
+  size = "caption",
   className,
   children,
   ...props
 }: ComponentProps<"dl"> & {
   /** The values are literals, in the code face. */
   readonly mono?: boolean;
+  readonly size?: "caption" | "body";
 }) {
   return (
     <dl
       className={cn(
-        "m-0 grid min-w-0 grid-cols-[max-content_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-caption leading-5",
+        "m-0 grid min-w-0 grid-cols-[max-content_minmax(0,1fr)] leading-5",
+        size === "body" ? "gap-x-4 gap-y-2 text-body" : "gap-x-3 gap-y-1.5 text-caption",
         className,
       )}
       data-mono={mono ? "" : undefined}

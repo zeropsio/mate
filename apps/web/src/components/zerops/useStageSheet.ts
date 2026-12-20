@@ -28,14 +28,12 @@ import {
 import {
   NEW_STAGE_DRAFT,
   newStageName,
-  stageNameProblem,
   stageNameTaken,
   stageDraftProblem,
   stageStartOf,
   type StageDraft,
 } from "~/zerops/stage.logic";
 import { makerOf } from "~/zerops/putLive.logic";
-import { stageFacts } from "~/zerops/addPlace.logic";
 import { useFixMates } from "~/zerops/fixMates";
 import { useAskMateToFix } from "~/zerops/fixRequest";
 import { useCompactProjectFlows } from "~/zerops/projectFlows";
@@ -366,19 +364,12 @@ export function useStageSheet(groupId: string, follows: boolean | string = false
     // Sent: what was asked stays as it was asked.
     disabled: pressed && stopped === undefined,
   };
-  // What the press makes, as the dialog's face says it (`stageFacts`).
-  const facts = stageFacts({
-    project,
-    draft,
-    zeropsName: entry === undefined ? undefined : stageProjectName(entry, draft),
-    creates: sheet.stage.creates,
-    costs: sheet.stage.costs,
-    chosen: grants === null ? undefined : grants.length,
-    nameProblem: stageNameProblem(draft.name, taken),
-  });
   return {
     sheet,
-    facts,
+    /** The Zerops project the press makes, from the typed name; `undefined` while read. */
+    zeropsName: entry === undefined ? undefined : stageProjectName(entry, draft),
+    /** The typed name is another place's of the project. */
+    nameTaken: stageNameTaken(draft.name, taken),
     /** Pressed here and on its way to HQ: the press says its working word. */
     sending: press.kind === "sending" || held,
     /** Taken, and its row shows it (or it waited long enough): its confirm closes. */

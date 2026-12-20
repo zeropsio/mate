@@ -7,6 +7,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import {
   draftChoose,
+  draftNames,
   draftReach,
   draftSummary,
   draftView,
@@ -65,6 +66,7 @@ export function HarnessAccess({
   initial = [],
   held,
   chips = false,
+  names = false,
 }: {
   readonly onChange: (list: ReadonlyArray<ProjectGrant>) => void;
   readonly label?: string;
@@ -77,6 +79,8 @@ export function HarnessAccess({
   readonly held?: AccessHeld | undefined;
   /** The people alone, under a heading of the form's own (`ProjectAccessDraft`'s `chips`). */
   readonly chips?: boolean;
+  /** How many open it and the first few by name (`ProjectAccessDraft`'s `names`). */
+  readonly names?: boolean;
 }) {
   const [own, setOwn] = useState<ReadonlyArray<ProjectGrant>>(initial);
   const list = held?.chosen ?? own;
@@ -86,6 +90,7 @@ export function HarnessAccess({
   useEffect(() => onChange(list), [list, onChange]);
   if (onOpen !== undefined)
     return <NewProjectReach onOpen={onOpen} reach={draftReach(view, "Acme s.r.o.")} />;
+  if (names) return draftNames(view);
   if (chips)
     return (
       <ProjectAccessChips

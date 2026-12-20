@@ -11,14 +11,10 @@ import { ZeropsReviewProvider } from "~/components/zerops/review/ZeropsReviewPro
 import { DialogPopup } from "~/components/ui/dialog";
 import { PlaceSheetDialog } from "~/components/zerops/PlaceSheetHost";
 import { FirstStageSeat } from "~/components/zerops/place/StageMissing";
-import { StageConfirm } from "~/components/zerops/place/PlaceConfirms";
+import { StageConfirm } from "~/components/zerops/place/StageConfirm";
 import { Card } from "~/components/ui/card";
 import { Text } from "~/components/ui/text";
-import {
-  StageAccessCard,
-  StageDraftForm,
-  StageOwnMateField,
-} from "~/components/zerops/stage/StageForm";
+import { StageDraftForm, StageOwnMateField } from "~/components/zerops/stage/StageForm";
 import { StageRemovalView } from "~/components/zerops/stage/StageRemoval";
 import { CreditForecastLine } from "~/components/zerops/ZeropsCreditForecast";
 import type { StageDraft } from "~/zerops/stage.logic";
@@ -36,9 +32,6 @@ import {
   ADD_STAGE_MODEL,
   GIT_ONLY_MODEL,
   BRANCH_DRAFT,
-  BRANCH_FACTS,
-  NEW_FACTS,
-  OWN_MATE_FACTS,
   NEW_DRAFT,
   NEXT_DRAFT,
   OWN_MATE_DRAFT,
@@ -68,18 +61,14 @@ function AddStage({
     <PlaceSheetDialog onClose={noop} open>
       <DialogPopup showCloseButton={false}>
         <StageConfirm
-          access={
-            <StageAccessCard
-              access={<HarnessAccess chips label="Who can open it" onChange={noop} />}
-              app="Almanac"
-              opened={access}
-            />
-          }
-          facts={
-            draft.ownMate ? OWN_MATE_FACTS : draft.source === "branch" ? BRANCH_FACTS : NEW_FACTS
-          }
-          form={<StageDraftForm draft={draft} named={false} onDraft={noop} problem={undefined} />}
-          name={{ value: draft.name, onChange: noop, problem: undefined }}
+          access={{
+            names: <HarnessAccess label="Who can open it" names onChange={noop} />,
+            list: <HarnessAccess chips label="Who can open it" onChange={noop} />,
+            changed: false,
+            opened: access,
+          }}
+          draft={draft}
+          form={<StageDraftForm draft={draft} onDraft={noop} problem={undefined} />}
           limit={
             limit ? (
               <CreditForecastLine
@@ -89,6 +78,7 @@ function AddStage({
             ) : undefined
           }
           model={model}
+          name={{ onChange: noop, problem: undefined, taken: false }}
           onCancel={noop}
           onGit={noop}
           onPress={noop}
@@ -96,6 +86,7 @@ function AddStage({
           ownMate={<StageOwnMateField checked={draft.ownMate} onChange={noop} />}
           project="Almanac"
           sending={false}
+          zeropsName={`Almanac - ${draft.name}`}
         />
       </DialogPopup>
     </PlaceSheetDialog>

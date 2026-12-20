@@ -1,38 +1,40 @@
 /**
  * Adding a place, Stage or Production, as one act: its row in *Production and stage*, the dialog
- * its press opens (what the place is, what it creates, what it costs, who sees it, its options
- * folded; Put it live's two ways), and the row while it is being created, which opens its steps. The steps themselves and
- * the removal dialogs are the shipped ones: `design-put-live.html?sheet=running`,
+ * its press opens in one pattern (Fable 12-20: its way, the one ask, what the press makes, a notice
+ * only where the way on is elsewhere, *More options* for the Stage; the footer says once why the
+ * press waits), and the row while it is being created, which opens its steps. The steps themselves
+ * and the removal dialogs are the shipped ones: `design-put-live.html?sheet=running`,
  * `design-stages.html?state=remove-open`.
  */
-
 import { Card } from "~/components/ui/card";
 import { DialogPopup } from "~/components/ui/dialog";
 import { Text } from "~/components/ui/text";
 import { PlaceSheetDialog } from "~/components/zerops/PlaceSheetHost";
 import { ProductionRowView } from "~/components/zerops/ProductionRow";
-import { PutLiveConfirm, StageConfirm } from "~/components/zerops/place/PlaceConfirms";
-import { PutLiveElsewhere } from "~/components/zerops/PutLiveSheet";
+import { PutLiveConfirm } from "~/components/zerops/place/PutLiveConfirm";
+import { StageConfirm } from "~/components/zerops/place/StageConfirm";
 import { FirstStageSeat } from "~/components/zerops/place/StageMissing";
-import {
-  StageAccessCard,
-  StageDraftForm,
-  StageOwnMateField,
-} from "~/components/zerops/stage/StageForm";
+import { StageDraftForm, StageOwnMateField } from "~/components/zerops/stage/StageForm";
 import { CreditForecastLine } from "~/components/zerops/ZeropsCreditForecast";
+import type { PutLiveWay } from "~/zerops/addPlace.logic";
+import type { StageSheetModel } from "~/zerops/addStage.logic";
+import type { StageDraft } from "~/zerops/stage.logic";
 
 import { HarnessAccess } from "./accessFixtures";
 import states from "./add-place.states";
 import { defineFlow } from "./mount";
 import {
+  lacksPart,
+  STAGE_HOLDS_SAID,
+  STAGE_PROBLEMS,
   LIVE_CHANGES,
   LIVE_CREATES,
+  LIVE_REPOS,
   LIVE_SHAPES,
   LIVE_SLOTS,
-  LIVE_UNMERGED_SETUP,
   LIVE_VIEW,
 } from "./add-place.fixtures";
-import { ADD_STAGE_MODEL, NAME_TAKEN_FACTS, NEW_DRAFT, NEW_FACTS } from "./stages.fixtures";
+import { ADD_STAGE_MODEL, BRANCH_DRAFT, NEW_DRAFT } from "./stages.fixtures";
 
 const noop = () => undefined;
 
@@ -77,115 +79,176 @@ function Rows({ state }: { readonly state: State }) {
   );
 }
 
+const held = (hold: string): StageSheetModel => ({
+  ...ADD_STAGE_MODEL,
+  press: { act: "add", label: "Add a Stage", held: true },
+  hold,
+});
+
+/** The sheet as HQ's answers stand in each Stage state. */
+function stageModelOf(state: State): StageSheetModel {
+  switch (state) {
+    case "stage-reading":
+      return { ...held(STAGE_HOLDS_SAID.reading), stage: { creates: undefined, costs: undefined } };
+    case "stage-other-creating":
+      return held(STAGE_HOLDS_SAID.otherStage);
+    case "stage-other-change":
+      return held(STAGE_HOLDS_SAID.otherSetup);
+    case "stage-setup-missing":
+      return held(STAGE_HOLDS_SAID.setupMissing);
+    case "stage-unreadable":
+      return held(STAGE_HOLDS_SAID.unreadable);
+    case "stage-findings":
+      return {
+        ...ADD_STAGE_MODEL,
+        press: { act: "ask-to-fix", label: "Ask Lark to fix it", held: false },
+      };
+    case "stage-git-only":
+      return { ...held("A Stage can be added here only as a Git branch."), gitOnly: true };
+    case "stage-refused":
+      return {
+        ...ADD_STAGE_MODEL,
+        refused: "Another setup of Almanac is still running. Try again once it ends.",
+      };
+    default:
+      return ADD_STAGE_MODEL;
+  }
+}
+
+/** The draft each Stage state opens with; the harness answers as it is typed. */
+const draftOf = (state: State): StageDraft =>
+  state === "stage-name-taken"
+    ? { ...NEW_DRAFT, name: "Production" }
+    : state === "stage-name-empty"
+      ? { ...NEW_DRAFT, name: "" }
+      : state === "stage-options"
+        ? { ...BRANCH_DRAFT, ownMate: true }
+        : state === "stage-branch"
+          ? { ...NEW_DRAFT, source: "branch", branch: "" }
+          : NEW_DRAFT;
+
 function StageDialog({ state }: { readonly state: State }) {
-  const model =
-    state === "stage-refused"
-      ? {
-          ...ADD_STAGE_MODEL,
-          refused: "Another setup of Almanac is still running. Try again once it ends.",
-        }
-      : ADD_STAGE_MODEL;
+  const draft = draftOf(state);
+  const model = stageModelOf(state);
+  const taken = state === "stage-name-taken";
+  const problem = STAGE_PROBLEMS[state];
+  const at = state === "stage-branch" ? "branch" : problem === undefined ? undefined : "name";
+  const sending = state === "stage-sending";
   return (
     <StageConfirm
-      access={
-        <StageAccessCard
-          access={<HarnessAccess chips label="Who can open it" onChange={noop} />}
-          app="Almanac"
-          opened={false}
-        />
-      }
-      facts={state === "stage-name-taken" ? NAME_TAKEN_FACTS : NEW_FACTS}
-      form={<StageDraftForm draft={NEW_DRAFT} named={false} onDraft={noop} problem={undefined} />}
-      name={{
-        value: NEW_DRAFT.name,
-        onChange: noop,
-        problem:
-          state === "stage-name-taken" ? `This project already has ${NEW_DRAFT.name}.` : undefined,
+      access={{
+        names: <HarnessAccess label="Who can open it" names onChange={noop} />,
+        list: <HarnessAccess chips label="Who can open it" onChange={noop} />,
+        changed: false,
+        opened: state === "stage-access",
       }}
+      branchProblem={at === "branch"}
+      draft={draft}
+      findings={
+        state === "stage-findings" ? lacksPart("stage", "3 — Stage/import.yaml") : undefined
+      }
+      form={<StageDraftForm disabled={sending} draft={draft} onDraft={noop} problem={problem} />}
       limit={
         state === "stage-limit" ? (
           <CreditForecastLine forecast={{ projects: 2, limit: 2 }} organizationId="org-harness" />
         ) : undefined
       }
       model={model}
+      name={{
+        onChange: noop,
+        problem: at === "name" ? problem : undefined,
+        taken,
+        disabled: sending,
+      }}
       onCancel={noop}
       onDetails={state === "stage-failed" ? noop : undefined}
+      onGit={state === "stage-git-only" ? noop : undefined}
       onPress={noop}
       optionsOpen={state === "stage-options"}
-      ownMate={<StageOwnMateField checked={false} onChange={noop} />}
+      ownMate={<StageOwnMateField checked={draft.ownMate} disabled={sending} onChange={noop} />}
       project="Almanac"
-      sending={state === "stage-sending"}
+      sending={sending}
+      zeropsName={
+        state === "stage-reading" || taken || draft.name.trim() === ""
+          ? undefined
+          : `Almanac - ${draft.name.trim()}`
+      }
     />
   );
 }
 
-/** Put it live, its second way picked: something else deploys it, or Mate pushes to a repository. */
 /** An empty address is no address, which is fine; anything typed is taken as it is. */
 const addressOf = (typed: string) =>
   ({ kind: "ok", address: typed.trim() === "" ? null : typed.trim() }) as const;
 const OUTSIDE = { editable: true, press: { kind: "idle" }, save: noop, reset: noop } as const;
 
+const LIVE_VIEWS: Partial<Record<State, (typeof LIVE_VIEW)[keyof typeof LIVE_VIEW]>> = {
+  "live-failed": LIVE_VIEW.failed,
+  "live-unmerged": LIVE_VIEW.unmerged,
+  "live-unmerged-alone": { ...LIVE_VIEW.unmerged, elsewhere: false },
+  "live-setup-missing": LIVE_VIEW.setupMissing,
+  "live-checking": LIVE_VIEW.checking,
+  "live-moved": LIVE_VIEW.moved,
+  "live-other-change": LIVE_VIEW.otherSetup,
+  "live-findings": LIVE_VIEW.findings,
+};
+
+const WAYS: Partial<Record<State, PutLiveWay>> = {
+  "live-way-repository": "repository",
+  "live-way-outside": "outside",
+};
+
 function LiveDialog({ state }: { readonly state: State }) {
-  if (state === "live-elsewhere")
-    return (
-      <PutLiveElsewhere
-        addressOf={addressOf}
-        onBack={noop}
-        onClose={noop}
-        onContinue={noop}
-        outside={OUTSIDE}
-        project="Almanac"
-        repositories={[]}
-      />
-    );
-  const unmerged = state === "live-unmerged";
-  const shape = state === "live-confirm" || unmerged ? undefined : "small";
-  const view =
-    state === "live-failed"
-      ? LIVE_VIEW.failed
-      : unmerged
-        ? LIVE_VIEW.unmerged
-        : shape === undefined
-          ? LIVE_VIEW.unpicked
-          : LIVE_VIEW.picked;
+  const way = WAYS[state];
+  const nothingMerged = state === "live-unmerged" || state === "live-unmerged-alone";
+  const setupMissing = state === "live-setup-missing";
+  const shape = state === "live-confirm" || nothingMerged || setupMissing ? undefined : "small";
+  const base = LIVE_VIEWS[state] ?? LIVE_VIEW.unpicked;
+  const view = base === LIVE_VIEW.unpicked && shape !== undefined ? LIVE_VIEW.picked : base;
+  const bare = nothingMerged || setupMissing;
   return (
     <PutLiveConfirm
-      changes={unmerged ? [] : LIVE_CHANGES}
-      creates={unmerged ? undefined : LIVE_CREATES}
+      changes={bare ? [] : LIVE_CHANGES}
+      creates={bare ? undefined : LIVE_CREATES}
+      elsewhere={{
+        addressOf,
+        outside: OUTSIDE,
+        repositories: state === "live-unmerged-alone" ? undefined : LIVE_REPOS,
+      }}
+      findings={
+        state === "live-findings"
+          ? lacksPart("production", "4 — Small Production/import.yaml")
+          : undefined
+      }
+      nothingMerged={nothingMerged}
       onCancel={noop}
+      onContinue={noop}
       onDetails={state === "live-failed" ? noop : undefined}
-      onElsewhere={noop}
       onPress={noop}
+      onSaved={noop}
       onShape={noop}
+      onWay={noop}
       project="Almanac"
       sending={state === "live-sending"}
+      setupMissing={setupMissing}
       shape={shape}
-      setupMissing={unmerged ? LIVE_UNMERGED_SETUP : undefined}
-      shapes={unmerged ? undefined : LIVE_SHAPES}
+      shapes={bare ? undefined : LIVE_SHAPES}
       view={view}
-      zeropsName="almanac-production"
+      way={way}
+      zeropsName="Almanac"
     />
   );
 }
 
-const DIALOG: Partial<Record<State, "stage" | "live">> = {
-  "stage-confirm": "stage",
-  "stage-options": "stage",
-  "stage-name-taken": "stage",
-  "stage-sending": "stage",
-  "stage-refused": "stage",
-  "stage-limit": "stage",
-  "stage-failed": "stage",
-  "live-confirm": "live",
-  "live-picked": "live",
-  "live-unmerged": "live",
-  "live-elsewhere": "live",
-  "live-sending": "live",
-  "live-failed": "live",
-};
+const dialogOf = (state: State): "stage" | "live" | undefined =>
+  state === "rows" || state === "stage-creating" || state === "live-creating"
+    ? undefined
+    : state.startsWith("stage-")
+      ? "stage"
+      : "live";
 
 function AddPlaceAt({ state }: { readonly state: State }) {
-  const dialog = DIALOG[state];
+  const dialog = dialogOf(state);
   return (
     <div className="mx-auto grid w-full max-w-3xl gap-3 p-6 max-sm:p-4">
       <Rows state={state} />

@@ -16,7 +16,7 @@ import { useStageSheet } from "./useStageSheet";
 import { DialogPopup } from "../ui/dialog";
 import { GitEnvironmentForm } from "./GitEnvironmentForm";
 import { useGitEnvironmentFormInputs } from "./useGitEnvironmentFormInputs";
-import { PutLiveElsewhere, PutLiveSheet } from "./PutLiveSheet";
+import { PutLiveSheet } from "./PutLiveSheet";
 import { StageSheet } from "./StageSheet";
 import { ProjectLimit } from "./ZeropsCreditForecast";
 import { ZeropsOperationEnd } from "./ZeropsOperationEnd";
@@ -25,19 +25,19 @@ import { ZeropsUnplacedProject } from "./ZeropsUnplacedProject";
 import { ReleaseSeatRead } from "./review/ReleaseSeat";
 import { ProjectAccessDraft } from "./projects/ProjectPeople";
 import { proposedEnvironmentName } from "./ZeropsEnvironmentCreationDialog.logic";
-import {
-  StageAccessCard,
-  StageDraftForm,
-  StageOwnMateField,
-  stageProblemAt,
-} from "./stage/StageForm";
-import { PutLiveConfirm, StageConfirm } from "./place/PlaceConfirms";
+import { StageDraftForm, StageOwnMateField, stageProblemAt } from "./stage/StageForm";
+import { PutLiveConfirm } from "./place/PutLiveConfirm";
+import { StageConfirm } from "./place/StageConfirm";
+import type { PutLiveWay } from "~/zerops/addPlace.logic";
 
-/** The sheet's faces: its steps, *Already live elsewhere…*, and the Git form at its token. */
+/**
+ * The sheet's faces: the confirm (or its run's steps), its steps, the confirm opened on its other
+ * ways whatever runs (`ways`, *Already live elsewhere…*), and the Git form at its token.
+ */
 type PutLiveFace =
   | { readonly kind: "sheet" }
   | { readonly kind: "details" }
-  | { readonly kind: "elsewhere" }
+  | { readonly kind: "ways" }
   | { readonly kind: "git"; readonly address: string };
 
 export function PutLiveSheetContainer({ ask }: { readonly ask: PlaceSheetAsk }) {
@@ -47,8 +47,9 @@ export function PutLiveSheetContainer({ ask }: { readonly ask: PlaceSheetAsk }) 
   const navigate = useNavigate();
   const openReview = useOpenReview();
   const [face, setFace] = useState<PutLiveFace>({
-    kind: ask.elsewhere === true ? "elsewhere" : "sheet",
+    kind: ask.elsewhere === true ? "ways" : "sheet",
   });
+  const [picked, setPicked] = useState<PutLiveWay | undefined>(undefined);
   const heading = useRef<HTMLHeadingElement>(null);
   const { standing, view, project } = sheet;
   const onProject = () => {
@@ -65,12 +66,20 @@ export function PutLiveSheetContainer({ ask }: { readonly ask: PlaceSheetAsk }) 
   const sending = sheet.pressed === "sending" || sheet.pressed === "taken";
   const stoppedMay = view.at === "failed" && view.press?.act === "put-live";
   // Before anything runs, or again after a stop: the confirm. A run's steps open from its row.
-  const confirm = face.kind === "sheet" && (sending || view.at === "ready" || stoppedMay);
-  // Its two ways stand in one dialog: picking the other keeps its width.
-  const wide = confirm || face.kind === "elsewhere";
+  const confirm =
+    (face.kind === "sheet" && (sending || view.at === "ready" || stoppedMay)) ||
+    face.kind === "ways";
+  // Opened on its other ways, the first of them stands picked until the person picks.
+  const firstOther: PutLiveWay | undefined =
+    sheet.elsewhere.outside !== undefined
+      ? "outside"
+      : sheet.elsewhere.repositories !== undefined
+        ? "repository"
+        : undefined;
+  const way = picked ?? (face.kind === "ways" ? firstOther : undefined);
   return (
     <DialogPopup
-      className={wide ? undefined : "max-w-md"}
+      className={confirm ? undefined : "max-w-md"}
       data-zerops-surface={confirm ? "put-live-confirm" : "put-live-sheet"}
       // Its title, never a press: nothing lights a ring the person did not ask for.
       initialFocus={heading}
@@ -81,31 +90,27 @@ export function PutLiveSheetContainer({ ask }: { readonly ask: PlaceSheetAsk }) 
           {...sheet.git}
           address={face.address}
           onAdded={close}
-          onBack={() => setFace({ kind: "elsewhere" })}
+          onBack={() => setFace({ kind: "ways" })}
           onCancel={close}
           tier="production"
-        />
-      ) : face.kind === "elsewhere" ? (
-        <PutLiveElsewhere
-          addressOf={sheet.elsewhere.addressOf}
-          headingRef={heading}
-          onBack={() => setFace({ kind: "sheet" })}
-          onClose={close}
-          onContinue={(address) => setFace({ kind: "git", address })}
-          outside={sheet.elsewhere.outside}
-          project={project}
-          repositories={sheet.elsewhere.repositories}
         />
       ) : confirm ? (
         <PutLiveConfirm
           changes={sheet.changes}
           creates={sheet.creates}
+          elsewhere={sheet.elsewhere}
           findings={sheet.findings}
           headingRef={heading}
+          nothingMerged={sheet.nothingMerged}
           onCancel={close}
-          setupMissing={sheet.setupMissing}
+          onContinue={(address) => setFace({ kind: "git", address })}
           onDetails={stoppedMay ? () => setFace({ kind: "details" }) : undefined}
-          onElsewhere={() => setFace({ kind: "elsewhere" })}
+          onSaved={close}
+          onWay={(next) => {
+            setPicked(next);
+            // Mate on Zerops picked from the other ways: the confirm as the run stands.
+            if (next === "zerops" && face.kind === "ways") setFace({ kind: "sheet" });
+          }}
           onPress={() => {
             switch (view.press?.act) {
               case "put-live":
@@ -125,9 +130,11 @@ export function PutLiveSheetContainer({ ask }: { readonly ask: PlaceSheetAsk }) 
           onShape={sheet.setShape}
           project={project}
           sending={sending}
+          setupMissing={sheet.setupMissing}
           shape={sheet.shape}
           shapes={sheet.shapes}
           view={view}
+          way={way}
           zeropsName={sheet.zeropsName}
         />
       ) : (
@@ -151,7 +158,7 @@ export function PutLiveSheetContainer({ ask }: { readonly ask: PlaceSheetAsk }) 
           }
           headingRef={heading}
           onClose={close}
-          onElsewhere={() => setFace({ kind: "elsewhere" })}
+          onElsewhere={() => setFace({ kind: "ways" })}
           stepPresses={sheet.stepPresses}
           onStepPress={(press) => {
             if (press.act === "ask-to-fix") close();
@@ -214,7 +221,8 @@ export function StageSheetContainer({ ask }: { readonly ask: PlaceSheetAsk }) {
   );
   const {
     sheet,
-    facts,
+    zeropsName,
+    nameTaken,
     sending,
     project,
     process,
@@ -285,36 +293,43 @@ export function StageSheetContainer({ ask }: { readonly ask: PlaceSheetAsk }) {
         <ProjectLimit organizationId={orgId}>
           {(limit) => (
             <StageConfirm
-              access={
-                <StageAccessCard
-                  access={
-                    <ProjectAccessDraft
-                      groupId={groupId}
-                      held={access}
-                      kind="stage"
-                      label="Who can open it"
-                      look="chips"
-                      onChange={KEEP}
-                    />
-                  }
-                  app={project}
-                  disabled={form.disabled}
-                />
-              }
-              facts={facts}
+              access={{
+                names: (
+                  <ProjectAccessDraft
+                    groupId={groupId}
+                    held={access}
+                    kind="stage"
+                    label="Who can open it"
+                    look="names"
+                    onChange={KEEP}
+                  />
+                ),
+                list: (
+                  <ProjectAccessDraft
+                    groupId={groupId}
+                    held={access}
+                    kind="stage"
+                    label="Who can open it"
+                    look="chips"
+                    onChange={KEEP}
+                  />
+                ),
+                changed: access.chosen !== null,
+              }}
+              branchProblem={stageProblemAt(form.draft, form.problem) === "branch"}
+              draft={form.draft}
               findings={findings}
-              form={<StageDraftForm {...form} named={false} />}
+              form={<StageDraftForm {...form} />}
               headingRef={heading}
+              limit={limit}
+              model={sheet}
               name={{
-                value: form.draft.name,
                 onChange: (value) => form.onDraft({ ...form.draft, name: value }),
                 problem:
                   stageProblemAt(form.draft, form.problem) === "name" ? form.problem : undefined,
+                taken: nameTaken,
                 disabled: form.disabled,
               }}
-              optionsOpen={stageProblemAt(form.draft, form.problem) === "branch"}
-              limit={limit}
-              model={sheet}
               onCancel={close}
               onDetails={stopped ? () => setFace("details") : undefined}
               onGit={git === undefined ? undefined : () => setFace("git")}
@@ -328,6 +343,7 @@ export function StageSheetContainer({ ask }: { readonly ask: PlaceSheetAsk }) {
               }
               project={project}
               sending={sending || onRow}
+              zeropsName={zeropsName}
             />
           )}
         </ProjectLimit>

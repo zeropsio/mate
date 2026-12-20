@@ -215,8 +215,8 @@ it("MN-PUT-LIVE-REACHED: Once production is placed, the sheet's title and what i
     ["live", "live", "v0.1.0 is live", true],
     ["a Git production's", "live", "v0.1.0 is live", true],
     ["none held", "live", "v0.1.0 is live", true],
-    ["building", "live", "Putting it live", false],
-    ["checking", "live", "Putting it live", false],
+    ["building", "live", "Releasing", false],
+    ["checking", "live", "Releasing", false],
     ["didn't build", "live", "v0.1.0 isn't live yet", false],
     ["unnamed, stopped", "live", "It isn't live yet", false],
   ]);

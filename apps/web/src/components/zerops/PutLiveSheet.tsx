@@ -5,9 +5,6 @@
  * first release's steps (build, deploy, check, live), the same rows from ready to live — rings, a
  * spinner, ticks — and under the rule what goes out. Stopped, the step that stopped says why and
  * the press reads *Put it live again* in its slot; live, the address stands where the press stood.
- *
- * *Already live elsewhere…* is the second way of putting it live (`PutLiveWays`, `PutLiveElsewhere`):
- * the same confirm with its two answers and the one field the answer takes.
  */
 import type {
   ProcessPress,
@@ -15,25 +12,16 @@ import type {
   PutLiveProcess,
 } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { ChevronRightIcon } from "lucide-react";
-import { useId, useState, type ReactNode, type Ref } from "react";
+import { useId, type ReactNode, type Ref } from "react";
 
-import { PUT_LIVE_WORDS } from "~/zerops/addPlace.logic";
 import { ALREADY_LIVE_ELSEWHERE } from "~/zerops/placeSheet";
 import type { PutLiveSheetView, PutLiveShapeChoice } from "~/zerops/putLive.logic";
-import type { ElsewhereRepositories, usePutLiveSheet } from "./usePutLiveSheet";
 
 import { Button } from "../ui/button";
-import { Failure } from "../ui/failure";
-import { Input } from "../ui/input";
-import { Label } from "../ui/label";
-import { RadioCard, RadioGroup, RadioRow } from "../ui/radio-group";
-import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
-import { Skeleton } from "../ui/skeleton";
+import { RadioCard, RadioGroup } from "../ui/radio-group";
 import { Text } from "../ui/text";
 import { HqProblems } from "./review/HqProblems";
 import { ProcessAsk, ProcessLine, StepPress } from "./process/ProcessLine";
-import type { OutsideControl } from "./project/OutsideProduction";
-import { AddPlaceDialog } from "./place/AddPlaceDialog";
 import { ReleaseChangeRows, WhatGoesOut } from "./review/ZeropsReleaseReview";
 import { WorkCardSheet } from "./review/WorkSheet";
 import type { ReviewReleaseRow } from "./review/ZeropsReviewSurface";
@@ -245,12 +233,8 @@ export function PutLiveShapeTiles({
   readonly id?: string | undefined;
 }) {
   if (shapes === undefined)
-    return (
-      <span aria-hidden="true" className="grid grid-cols-2 gap-2">
-        <Skeleton className="h-16" shape="card" />
-        <Skeleton className="h-16" shape="card" />
-      </span>
-    );
+    // Both tiles' room, held empty while the setup files are read.
+    return <span aria-hidden="true" className="block min-h-18" />;
   return (
     <RadioGroup
       aria-label="Who is it for?"
@@ -269,284 +253,5 @@ export function PutLiveShapeTiles({
         </RadioCard>
       ))}
     </RadioGroup>
-  );
-}
-
-/** The two ways production comes about: Mate creates it on Zerops, or it already runs elsewhere. */
-export type PutLiveWay = "zerops" | "elsewhere";
-
-const WAY_WORDS: {
-  readonly [W in PutLiveWay]: { readonly title: string; readonly meta: string };
-} = {
-  zerops: { title: "Mate creates it on Zerops", meta: "a new project, each release from Mate" },
-  elsewhere: { title: "It already runs elsewhere", meta: "nothing is created, say where it runs" },
-};
-
-/**
- * The first answer of *Put it live*, where both ways are open (Karel 12-20: already live elsewhere
- * is another way to put it live, not an option of the first): two rows, one picked. Picking the
- * other way swaps the dialog's body under it; its frame, title and width hold.
- */
-export function PutLiveWays({
-  way,
-  onWay,
-  disabled,
-}: {
-  readonly way: PutLiveWay;
-  readonly onWay: (way: PutLiveWay) => void;
-  readonly disabled?: boolean | undefined;
-}) {
-  return (
-    <div className="grid gap-2">
-      <Text render={<p />} variant="heading">
-        How does it go live?
-      </Text>
-      <RadioGroup
-        aria-label="How does it go live?"
-        disabled={disabled}
-        layout="list"
-        onValueChange={(value) => {
-          if (value === "zerops" || value === "elsewhere") onWay(value);
-        }}
-        value={way}
-      >
-        {(["zerops", "elsewhere"] as const).map((option) => (
-          <RadioRow
-            key={option}
-            line={WAY_WORDS[option].meta}
-            lineWraps
-            title={WAY_WORDS[option].title}
-            value={option}
-          />
-        ))}
-      </RadioGroup>
-    </div>
-  );
-}
-
-/** The two answers to *Already live elsewhere…*. */
-export type ElsewhereAnswer = "outside" | "git";
-
-/**
- * *Put it live*, its second way picked (`PutLiveWays`): something else deploys production (no
- * releases from Mate), or Mate pushes to a branch of the person's repository on every release; one
- * field, which follows the answer — where it is, optional; or which repository, from the project's
- * connected repositories where it has any, its address typed where it has none. The same dialog as
- * the first way (`AddPlaceDialog`): picking that way again returns to it; Save says it, Continue
- * goes on to the repository's token.
- */
-export function PutLiveElsewhere({
-  project,
-  outside,
-  repositories,
-  addressOf,
-  onBack,
-  onClose,
-  onContinue,
-  headingRef,
-}: {
-  readonly project: string;
-  /** Saying something else deploys it: who may, and the write; absent where the reader may not. */
-  readonly outside: OutsideControl | undefined;
-  /**
-   * The project's repositories Mate may push to, where the reader may add a branch of one: those
-   * with a remote by its address; `undefined` where the reader may not.
-   */
-  readonly repositories: ElsewhereRepositories | undefined;
-  /** What the address typed says: an address, none, or why it is none. */
-  readonly addressOf: ReturnType<typeof usePutLiveSheet>["elsewhere"]["addressOf"];
-  /** Kept for the callers that open the project; the dialog names it in its title. */
-  readonly onProject?: (() => void) | undefined;
-  /** The first way picked again: back to Mate creating it on Zerops. */
-  readonly onBack: () => void;
-  readonly onClose: () => void;
-  /** Goes on to the branch of the repository at `address`. */
-  readonly onContinue: (address: string) => void;
-  /** Its title, which takes the focus where the dialog opens on this way. */
-  readonly headingRef?: Ref<HTMLHeadingElement> | undefined;
-}) {
-  const answers: ReadonlyArray<ElsewhereAnswer> = [
-    ...(outside === undefined ? [] : (["outside"] as const)),
-    ...(repositories === undefined ? [] : (["git"] as const)),
-  ];
-  const [answer, setAnswer] = useState<ElsewhereAnswer>(answers[0] ?? "outside");
-  const remotes = (repositories ?? []).flatMap((repo) =>
-    repo.remote == null ? [] : [shownAddress(repo.remote.url)],
-  );
-  const [typed, setTyped] = useState("");
-  const [repository, setRepository] = useState<string | null>(remotes[0] ?? null);
-  const id = useId();
-  const address = addressOf(typed);
-  const saving = outside?.press.kind === "saving";
-  const repositoryChosen = remotes.length > 0 ? repository : typed.trim() === "" ? null : typed;
-  const held =
-    answer === "outside"
-      ? outside?.save === undefined || address.kind !== "ok"
-      : repositoryChosen === null;
-  const submit = () => {
-    if (held || saving) return;
-    if (answer === "outside") {
-      if (address.kind === "ok") outside?.save?.({ address: address.address }, onClose);
-    } else if (repositoryChosen !== null) onContinue(repositoryChosen);
-  };
-  return (
-    <form
-      className="contents"
-      data-zerops-surface="put-live-elsewhere"
-      onSubmit={(event) => {
-        event.preventDefault();
-        submit();
-      }}
-    >
-      <AddPlaceDialog
-        ask={
-          <>
-            <PutLiveWays
-              disabled={saving}
-              onWay={(way) => {
-                if (way === "zerops") onBack();
-              }}
-              way="elsewhere"
-            />
-            <div className="grid min-w-0 gap-5">
-              {answers.length > 1 ? (
-                <div className="grid gap-2">
-                  <Text render={<p />} variant="heading">
-                    Who deploys it?
-                  </Text>
-                  <RadioGroup
-                    aria-label="Who deploys it?"
-                    layout="list"
-                    onValueChange={(value) => {
-                      if (value === "outside" || value === "git") setAnswer(value);
-                    }}
-                    value={answer}
-                  >
-                    {answers.map((option) => (
-                      <RadioRow
-                        key={option}
-                        line={ELSEWHERE_WORDS[option].meta}
-                        lineWraps
-                        title={ELSEWHERE_WORDS[option].title}
-                        value={option}
-                      />
-                    ))}
-                  </RadioGroup>
-                </div>
-              ) : null}
-              {answer === "outside" ? (
-                <Field
-                  id={id}
-                  label={
-                    <>
-                      Address
-                      <span className="font-normal text-muted-foreground">optional</span>
-                    </>
-                  }
-                  said={
-                    outside?.press.kind === "refused" ? (
-                      <Failure cause={outside.press.words} role="alert" size="line" />
-                    ) : address.kind === "invalid" ? (
-                      address.why
-                    ) : undefined
-                  }
-                >
-                  <Input
-                    aria-invalid={address.kind === "invalid" ? true : undefined}
-                    autoComplete="off"
-                    disabled={saving}
-                    id={id}
-                    inputMode="url"
-                    nativeInput
-                    onChange={(event) => setTyped(event.target.value)}
-                    placeholder="https://"
-                    spellCheck={false}
-                    value={typed}
-                  />
-                </Field>
-              ) : (
-                <Field id={id} label="Repository">
-                  {remotes.length > 0 ? (
-                    <Select
-                      onValueChange={(value) => {
-                        if (value !== null) setRepository(value);
-                      }}
-                      value={repository}
-                    >
-                      <SelectTrigger id={id}>
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectPopup alignItemWithTrigger={false}>
-                        {remotes.map((remote) => (
-                          <SelectItem key={remote} value={remote}>
-                            {remote}
-                          </SelectItem>
-                        ))}
-                      </SelectPopup>
-                    </Select>
-                  ) : (
-                    <Input
-                      autoComplete="off"
-                      id={id}
-                      nativeInput
-                      onChange={(event) => setTyped(event.target.value)}
-                      placeholder="github.com/acme/app"
-                      spellCheck={false}
-                      value={typed}
-                    />
-                  )}
-                </Field>
-              )}
-            </div>
-          </>
-        }
-        headingRef={headingRef}
-        line={PUT_LIVE_WORDS.line}
-        onCancel={onClose}
-        onPress={submit}
-        press={{
-          label: answer === "outside" ? "Save" : "Continue",
-          working: answer === "outside" ? "Saving…" : "Continue",
-          sending: saving,
-          held,
-        }}
-        title={PUT_LIVE_WORDS.title(project)}
-      />
-    </form>
-  );
-}
-
-const ELSEWHERE_WORDS: {
-  readonly [A in ElsewhereAnswer]: { readonly title: string; readonly meta: string };
-} = {
-  outside: { title: "Something else deploys it", meta: "no releases from Mate" },
-  git: { title: "Mate pushes to your repository", meta: "on every release" },
-};
-
-/** A repository's address as a person writes it: no scheme, no `.git`. */
-const shownAddress = (url: string) => url.replace(/^https?:\/\//iu, "").replace(/\.git\/?$/u, "");
-
-/** A field's label over it, and under it one line's room for what is said of it. */
-function Field({
-  id,
-  label,
-  said,
-  children,
-}: {
-  readonly id: string;
-  readonly label: ReactNode;
-  readonly said?: ReactNode;
-  readonly children: ReactNode;
-}) {
-  return (
-    <div className="grid gap-1.5">
-      <Label htmlFor={id}>{label}</Label>
-      {children}
-      {said === undefined ? null : (
-        <Text render={<p />} variant="description">
-          {said}
-        </Text>
-      )}
-    </div>
   );
 }

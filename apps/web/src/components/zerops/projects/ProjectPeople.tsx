@@ -62,6 +62,7 @@ import {
   draftChoose,
   draftPeople,
   draftPrefill,
+  draftNames,
   draftReach,
   draftSpeaks,
   draftSummary,
@@ -740,8 +741,9 @@ export function ProjectAccessDraft({
   /** `fold`: one line opening the chips (a creation dialog); `page`: the New project page's
    * section, its people listed and *Add people* in place (`NewProjectAccess`); `line`: that section shut, how
    * many it reaches (`draftReach`); `settings`: that section under its mark, with no line;
-   * `chips`: the people alone, under a heading of the form's own (*Add a Stage*'s card). */
-  readonly look?: "fold" | "page" | "settings" | "line" | "chips";
+   * `chips`: the people alone, under a heading of the form's own (*Add a Stage*'s card);
+   * `names`: how many open it and the first few by name, in one line (`draftNames`). */
+  readonly look?: "fold" | "page" | "settings" | "line" | "chips" | "names";
   /** The page look's *Add people* words (`NewProjectAccess`). */
   readonly addLabel?: string;
   /** The line look's press: opens the section. */
@@ -793,6 +795,12 @@ export function ProjectAccessDraft({
       <Skeleton className="h-4 w-64 max-w-full" />
     ) : (
       <NewProjectReach onOpen={onOpen} reach={draftReach(view, organization)} />
+    );
+  if (look === "names")
+    return view.kind === "reading" ? (
+      <Skeleton className="h-4 w-48 max-w-full" />
+    ) : (
+      draftNames(view)
     );
   // Someone alone in the organization is asked nothing: the creator's own chip says nothing new.
   if (!draftSpeaks(view)) return null;

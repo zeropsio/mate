@@ -6,7 +6,6 @@
  * and the Git form's inputs for a repository's branch. The sheet's faces draw this answer.
  */
 import { applicationEnvironments, openFrontDoor } from "@t3tools/client-runtime/zerops";
-import { putLiveSetupWords } from "~/zerops/addPlace.logic";
 import { RELEASE_STEPS_AHEAD } from "@t3tools/client-runtime/zerops/work/releaseSteps";
 import type {
   ProcessPress,
@@ -71,13 +70,13 @@ import { useZeropsReviewMates } from "~/zerops/useZeropsReviewMates";
 import { writeTrouble } from "~/zerops/zeropsWrite";
 import { useHeldUntilShown } from "./place/useHeldUntilShown";
 
-const NOTHING_ON_MAIN = "The project has nothing on main to put live yet.";
+const NOTHING_ON_MAIN = "The project has nothing on main to release yet.";
 const RECIPE_READING = "Reading how the project runs…";
 const SETUP_MISSING =
   "The project has no setup files for production yet: ask the Mate to add them.";
-const SETUP_UNREADABLE = "The project's setup files can't be read right now.";
+const SETUP_UNREADABLE = "Mate can't read the setup files right now.";
 /** The project's rename or deletion runs: HQ refuses Production's start (`operation_in_flight`). */
-const OTHER_SETUP = "The project is being renamed or deleted: put it live once that ends.";
+const OTHER_SETUP = "The project is being renamed or deleted: release once that ends.";
 const READING_WHAT_GOES_LIVE = "Reading what goes live…";
 
 type PutLiveIntent = Extract<
@@ -197,6 +196,11 @@ export function usePutLiveSheet(groupId: string) {
                           press.moved !== true)
                       ? press.reason
                       : undefined;
+  // Read once what main holds is: no head, or none of its entries merged.
+  const nothingMerged =
+    work.answer !== undefined &&
+    flow !== undefined &&
+    (release?.groupHead === undefined || release.entries.length === 0);
   const gitOffered = git?.offered.add === true;
   // HQ's review of the first release, before anything is set up: production is set up only for a
   // release that can go out. Asked while the sheet could offer Put it live, with who it is for.
@@ -400,8 +404,10 @@ export function usePutLiveSheet(groupId: string) {
     pressed: held ? ("sending" as const) : press.kind,
     /** Each service the press creates; `undefined` while the setup files are read. */
     creates,
-    /** Why main gives no setup file to read (nothing merged, unreadable), as Creates says it. */
-    setupMissing: putLiveSetupWords(recipe.state),
+    /** Main has changes merged but no setup file for production. */
+    setupMissing: recipe.state === "absent" && !nothingMerged,
+    /** Nothing is merged to main yet: Production comes with the first release. */
+    nothingMerged,
     zeropsName,
     process,
     /** Its release's failed step's way out (`failedDeployWayOut`): its presses and their acts. */

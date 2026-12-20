@@ -73,7 +73,7 @@ export interface StageSheetModel {
 
 const RECIPE_READING = "Reading how the project runs…";
 const SETUP_MISSING = "The project has no setup files for a Stage yet: ask the Mate to add them.";
-const SETUP_UNREADABLE = "The project's setup files can't be read right now.";
+const SETUP_UNREADABLE = "Mate can't read the setup files right now.";
 /** The project's rename or deletion runs: HQ refuses every place's start (`operation_in_flight`). */
 const OTHER_SETUP = "The project is being renamed or deleted: add it once that ends.";
 
@@ -108,6 +108,11 @@ export function sheetOperation(input: {
     })
     .at(-1);
 }
+/** The project has no setup files for a Stage: the confirm says so above its press, not beside it. */
+export function stageSetupMissing(model: Pick<StageSheetModel, "hold">): boolean {
+  return model.hold === SETUP_MISSING;
+}
+
 const GIT_ONLY = "A Stage can be added here only as a Git branch.";
 const ADD = "Add a Stage";
 
@@ -237,6 +242,6 @@ function stageCosts(yaml: string): string {
       : highlyAvailableCopies(service.type),
   );
   const count = counted.reduce<number>((sum, copies) => sum + (copies ?? 0), 0);
-  const atLeast = counted.some((copies) => copies === undefined) ? "At least " : "";
-  return `${atLeast}${count} running ${oneOrMany(count, "copy", "copies")} · free Lightweight package`;
+  const atLeast = counted.some((copies) => copies === undefined) ? "at least " : "";
+  return `Free · ${atLeast}${count} running ${oneOrMany(count, "copy", "copies")} on the Lightweight package`;
 }

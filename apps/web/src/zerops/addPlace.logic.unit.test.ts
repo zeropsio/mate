@@ -4,85 +4,121 @@ import {
   ADD_STAGE_WORDS,
   placeCreates,
   PUT_LIVE_WORDS,
-  putLiveSetupWords,
-  stageFacts,
+  putLiveSays,
+  stageDialogLine,
   stageOpenedBy,
-  stageShows,
+  stageOptionsChanged,
+  stageSays,
 } from "./addPlace.logic";
 import { NEW_STAGE_DRAFT } from "./stage.logic";
 
+const STAGE_CALM = {
+  sending: false,
+  refused: undefined,
+  gitOnly: false,
+  findings: false,
+  limit: false,
+  setupMissing: false,
+  field: undefined,
+  hold: undefined,
+  stopped: false,
+} as const;
+
+const LIVE_CALM = {
+  sending: false,
+  nothingMerged: false,
+  otherWays: true,
+  way: "zerops",
+  findings: false,
+  setupMissing: false,
+  hold: undefined,
+  unchosen: false,
+  stopped: false,
+} as const;
+
 describe("addPlace.logic", () => {
-  // witness: apps/web/src/zerops/addPlace.logic.ts | ...(input.costs === "" ? [] : [{ label: "Costs", value: input.costs }]), → ...[{ label: "Costs", value: input.costs }],
-  it("CDS-ADD-PLACE-FACTS: The Stage dialog says as facts what the press makes: what it shows and when it updates, who opens it, the Zerops project and its services, what it costs; a fact still read holds its room; breaks: the face asks a choice that has a default, or says a service the press does not make", () => {
-    const facts = stageFacts({
-      project: "txt",
-      draft: { ...NEW_STAGE_DRAFT, name: "Stage" },
-      zeropsName: "txt-stage",
-      creates: [
+  // witness: apps/web/src/zerops/addPlace.logic.ts | if (notice !== undefined) return { notice, foot: NONE }; → if (notice !== undefined) return { notice, foot: { kind: "reason", words: "x" } };
+  it("CDS-ADD-PLACE-ONCE: Why Add a Stage waits is said once: a notice above leaves the footer empty, else one footer line for the field or the hold; breaks: the limit's Alert and a footer line say the same thing twice", () => {
+    expect(stageSays({ ...STAGE_CALM, limit: true, hold: "Waits." })).toEqual({
+      notice: "limit",
+      foot: { kind: "none" },
+    });
+    expect(stageSays({ ...STAGE_CALM, setupMissing: true }).notice).toBe("setup-missing");
+    expect(stageSays({ ...STAGE_CALM, gitOnly: true, findings: true }).notice).toBe("git-only");
+    expect(stageSays({ ...STAGE_CALM, field: "name-taken" }).foot).toEqual({
+      kind: "reason",
+      words: ADD_STAGE_WORDS.waitsFreeName,
+    });
+    expect(stageSays({ ...STAGE_CALM, field: "branch", hold: "Reading…" }).foot).toEqual({
+      kind: "reason",
+      words: ADD_STAGE_WORDS.waitsBranch,
+    });
+    expect(stageSays({ ...STAGE_CALM, hold: "Reading…" }).foot).toEqual({
+      kind: "reason",
+      words: "Reading…",
+    });
+    expect(stageSays({ ...STAGE_CALM, refused: "No.", limit: true })).toEqual({
+      notice: undefined,
+      foot: { kind: "refused", words: "No." },
+    });
+    expect(stageSays({ ...STAGE_CALM, stopped: true }).foot).toEqual({ kind: "stopped" });
+    expect(stageSays({ ...STAGE_CALM, sending: true, field: "name" }).foot).toEqual({
+      kind: "none",
+    });
+  });
+
+  // witness: apps/web/src/zerops/addPlace.logic.ts | if (input.nothingMerged && !input.otherWays) return { notice: "nothing-merged", foot: NONE }; → if (input.nothingMerged) return { notice: "nothing-merged", foot: NONE };
+  it("CDS-ADD-PLACE-WAYS: Put it live with nothing merged asks a way where another is offered, and says there is nothing to put live only where none is; breaks: a person who could say where it already runs is told only to merge a change", () => {
+    expect(putLiveSays({ ...LIVE_CALM, nothingMerged: true, otherWays: false })).toEqual({
+      notice: "nothing-merged",
+      foot: { kind: "none" },
+    });
+    expect(putLiveSays({ ...LIVE_CALM, nothingMerged: true, way: undefined }).foot).toEqual({
+      kind: "reason",
+      words: PUT_LIVE_WORDS.chooseWay,
+    });
+    expect(putLiveSays({ ...LIVE_CALM, setupMissing: true, hold: "x" })).toEqual({
+      notice: "setup-missing",
+      foot: { kind: "none" },
+    });
+    expect(putLiveSays({ ...LIVE_CALM, findings: true }).notice).toBe("findings");
+    expect(putLiveSays({ ...LIVE_CALM, hold: "Checking…", unchosen: true }).foot).toEqual({
+      kind: "reason",
+      words: "Checking…",
+    });
+    expect(putLiveSays({ ...LIVE_CALM, unchosen: true }).foot).toEqual({
+      kind: "reason",
+      words: PUT_LIVE_WORDS.choose,
+    });
+  });
+
+  // witness: apps/web/src/zerops/addPlace.logic.ts | return changed.length === 0 ? undefined : changed.join(", "); → return changed.join(", ");
+  it("CDS-ADD-PLACE-OPTIONS: Defaults stay silent and a change speaks: More options names only what differs, the line names the branch shown, who opens it says when the list was changed; breaks: the trigger reads 'main, every push' for a Stage nobody changed", () => {
+    expect(stageOptionsChanged(NEW_STAGE_DRAFT)).toBeUndefined();
+    expect(
+      stageOptionsChanged({ source: "branch", branch: "release", rule: "manual", ownMate: true }),
+    ).toBe("release branch, only manually, its own Mate");
+    expect(stageDialogLine("txt", NEW_STAGE_DRAFT)).toBe(
+      "txt at its own lasting address, showing main.",
+    );
+    expect(stageDialogLine("txt", { source: "branch", branch: " demo " })).toBe(
+      "txt at its own lasting address, showing the demo branch.",
+    );
+    expect(stageOpenedBy("txt", false)).toBe("Everyone on txt");
+    expect(stageOpenedBy("txt", true)).toBe("Only the people you chose");
+  });
+
+  // witness: apps/web/src/zerops/addPlace.logic.ts | const kinds = [...new Set(creates.map(({ kind }) => kind))]; → const kinds = creates.map(({ hostname }) => hostname);
+  it("CDS-ADD-PLACE-CREATES: What the press creates is said by kind, each once, and nothing while it is read; breaks: the dialog names hostnames 'app, db' the person never chose", () => {
+    expect(
+      placeCreates("txt - Stage", [
         { hostname: "app", kind: "Bun 1.4" },
+        { hostname: "worker", kind: "Bun 1.4" },
         { hostname: "db", kind: "PostgreSQL 18" },
-      ],
-      costs: "3 running copies · free Lightweight package",
-      chosen: undefined,
-      nameProblem: undefined,
-    });
-    expect(facts.map(({ label }) => label)).toEqual(["Shows", "Who opens it", "Creates", "Costs"]);
-    expect(facts[0]?.value).toBe("main, updated on every push");
-    expect(facts[2]?.value).toBe("Zerops project txt-stage with app, db");
-    const reading = stageFacts({
-      project: "txt",
-      draft: NEW_STAGE_DRAFT,
-      zeropsName: "txt-stage",
-      creates: undefined,
-      costs: "",
-      chosen: undefined,
-      nameProblem: undefined,
-    });
-    expect(reading.find(({ label }) => label === "Creates")?.value).toBeUndefined();
-    expect(reading.some(({ label }) => label === "Costs")).toBe(false);
-  });
-
-  // witness: apps/web/src/zerops/addPlace.logic.ts | return `${from}, ${draft.rule === "every-push" ? "updated on every push" : "updated only when you press Update"}`; → return `${from}, updated on every push`;
-  it("CDS-ADD-PLACE-OPTIONS: What Options changes rewrites the fact above it: a branch only manually, a changed list of who opens it, its own Mate; breaks: the face still says main on every push after the branch was chosen", () => {
-    expect(stageShows({ source: "branch", branch: "release", rule: "manual" })).toBe(
-      "the release branch, updated only when you press Update",
-    );
-    expect(stageOpenedBy("txt", 2)).toBe("The people chosen under Options");
-    expect(stageOpenedBy("txt", undefined)).toBe("Everyone on txt, at their level there");
+      ]),
+    ).toBe("Zerops project txt - Stage with Bun 1.4, PostgreSQL 18");
     expect(placeCreates("txt", [])).toBe("Zerops project txt");
-    const own = stageFacts({
-      project: "txt",
-      draft: { ...NEW_STAGE_DRAFT, ownMate: true },
-      zeropsName: undefined,
-      creates: undefined,
-      costs: undefined,
-      chosen: undefined,
-      nameProblem: undefined,
-    });
-    expect(own.map(({ label }) => label)).toContain("Its Mate");
-  });
-
-  // witness: apps/web/src/zerops/addPlace.logic.ts | input.nameProblem === undefined → true
-  it("CDS-ADD-PLACE-NAME: Creates follows the typed name: while the name cannot be sent it names no Zerops project; breaks: a taken name 'Stage' says Creates 'txt - Stage 2', a project the press never makes", () => {
-    const facts = stageFacts({
-      project: "txt",
-      draft: { ...NEW_STAGE_DRAFT, name: "Stage" },
-      zeropsName: "txt - Stage 2",
-      creates: [{ hostname: "app", kind: "Bun 1.4" }],
-      costs: "",
-      chosen: undefined,
-      nameProblem: "This project already has Stage.",
-    });
-    expect(facts.find(({ label }) => label === "Creates")?.value).toBe(
-      ADD_STAGE_WORDS.createsUnnamed,
-    );
-  });
-
-  // witness: apps/web/src/zerops/addPlace.logic.ts | if (setup === "absent") return PUT_LIVE_WORDS.createsAbsent; → if (setup === "absent") return undefined;
-  it("CDS-ADD-PLACE-UNMERGED: Put it live with no setup file on main says why it names nothing, never a fact still being read; breaks: nothing merged draws Creates and Costs as loading bars forever", () => {
-    expect(putLiveSetupWords("absent")).toBe(PUT_LIVE_WORDS.createsAbsent);
-    expect(putLiveSetupWords("unreadable")).toBe(PUT_LIVE_WORDS.createsUnreadable);
-    expect(putLiveSetupWords("loading")).toBeUndefined();
-    expect(putLiveSetupWords("present")).toBeUndefined();
+    expect(placeCreates(undefined, [])).toBeUndefined();
+    expect(placeCreates("txt", undefined)).toBeUndefined();
   });
 });

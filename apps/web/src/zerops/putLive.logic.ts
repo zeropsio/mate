@@ -201,9 +201,10 @@ export function nextReleaseDoor(release: {
 /** The slot's words, the same on both doors. */
 export const PRODUCTION_SLOT_WORDS = {
   notLive: "Not live yet",
-  putLive: "Put it live",
+  /** The confirm's press: the first release, which also creates Production (one verb, Release). */
+  putLive: "Release",
   /** The row's press, which opens the confirm (`PutLiveConfirm`). */
-  putLiveOpen: "Put it live…",
+  putLiveOpen: "First release…",
   /**
    * How Production comes, where nothing is merged yet: with the first release, never empty
    * (Karel 12-20 15:00, "aby ty lidi teda chápali, že pokud chtějí produkci, … mají dělat release").
@@ -215,7 +216,7 @@ export const PRODUCTION_SLOT_WORDS = {
   settingUp: "Production being created",
   /** The same where the row already names Production. */
   settingUpNamed: "Being created",
-  releasing: "Putting it live",
+  releasing: "Releasing",
   /** While HQ removes it, from its page's Remove on, on every device. */
   removing: "Production being removed",
   removingNamed: "Being removed",
@@ -223,7 +224,7 @@ export const PRODUCTION_SLOT_WORDS = {
   reviewPress: "Review release",
   onHold: "On hold",
   failed: "Didn't go live",
-  again: "Put it live again",
+  again: "Release again",
 } as const;
 
 /** Production's release as the application's flow says it, for its slot (`productionSlotOf`). */
@@ -560,12 +561,12 @@ export function putLiveApproves(
 
 const CHECK_AGAIN = "Check again";
 const FIRST_RELEASE_CHECKING = "Checking that its first release can go out…";
-const FIRST_RELEASE_MOVED = "What goes out changed while it was checked, so check it again.";
+const FIRST_RELEASE_MOVED = "What goes out changed, so check it again.";
 
 /** The sheet's titles, by where it stands; a live one names its version. */
 const SHEET_TITLE: { readonly [At in Exclude<PutLiveAt, "live">]: string } = {
-  ready: "Put it live",
-  running: "Putting it live",
+  ready: "First release",
+  running: "Releasing",
   review: PRODUCTION_SLOT_WORDS.review,
   waiting: PRODUCTION_SLOT_WORDS.onHold,
   failed: PRODUCTION_SLOT_WORDS.failed,
@@ -737,7 +738,7 @@ export function putLiveSheetOf(input: {
 }
 
 /** Why a sheet offers no Put it live where nothing else says why. */
-const PUT_LIVE_UNOFFERED = "Put it live isn't open to you yet.";
+const PUT_LIVE_UNOFFERED = "The first release isn't open to you yet.";
 
 /** A stopped run whose production stands: production's own row is where it goes on. */
 const PRODUCTION_STANDS = "Production is there now: carry on from its row on the project.";

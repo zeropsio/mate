@@ -25,14 +25,11 @@ import { ZeropsOperationEndDialog } from "./ZeropsOperationEnd";
 export function StageSheet({
   model,
   project,
-  form,
   process,
   reader,
   findings,
   onEnd,
   onPress,
-  access,
-  ownMate,
   onGit,
   onProject,
   onClose,
@@ -41,8 +38,6 @@ export function StageSheet({
 }: {
   readonly model: StageSheetModel;
   readonly project: string;
-  /** Its name, source and rule (`StageDraftForm`), over its steps. */
-  readonly form?: ReactNode;
   /** Its steps from the press to done (`processSteps`' `add-stage`). */
   readonly process: AddStageProcess;
   readonly reader: ProcessReader;
@@ -52,10 +47,6 @@ export function StageSheet({
   readonly onEnd?: (() => void) | undefined;
   /** The press on the reader's step (`model.press`). */
   readonly onPress: () => void;
-  /** *Who can open it* (`StageAccessCard`), under the form. */
-  readonly access?: ReactNode;
-  /** *Give it its own Mate* (`StageOwnMateField`), under *Who can open it*. */
-  readonly ownMate?: ReactNode;
   /** The Git form, where only a Git branch can be a Stage here (`model.gitOnly`). */
   readonly onGit?: (() => void) | undefined;
   readonly onProject: () => void;
@@ -107,9 +98,6 @@ export function StageSheet({
     <WorkCardSheet
       card={
         <div className="grid min-w-0 gap-4">
-          {form}
-          {access}
-          {ownMate}
           {model.gitOnly === true && onGit !== undefined ? (
             <Button className="-ms-2 justify-self-start" onClick={onGit} size="sm" variant="link">
               Add it as a Git branch…

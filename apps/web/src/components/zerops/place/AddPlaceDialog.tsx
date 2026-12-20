@@ -1,23 +1,23 @@
 /**
  * Adding a place, Stage or Production: one centred confirm on the kit `Dialog`, the sibling of
  * `ZeropsDeleteDialog` (Karel 12-20: "otevře se ti modal ... abys to ty nějak vědomě odklikl").
- * Its title names what is added and where; one sentence says what the place is; then what the press
- * makes, as facts (`Facts`): no step list, nothing runs before the press. The one question without
- * a default (Production's *Who is it for?*) stands over the facts; every choice with a default sits
- * behind one closed *Options* fold, a muted word with its chevron as Details is. The facts stand in an
- * inset card (`Facts`' own rule), what stands in the way under them as its kit notice. The foot holds
- * Cancel and the named press, right-aligned, with one line beside them reserved for why the press
- * waits, why HQ refused it (`Failure size="line"`) or that the last try stopped. Pressed, the press
- * says its working word at the same width; the host closes the dialog when HQ takes it, and the
- * place's row says *Being created* from then on.
+ * Both confirms fill the same slots in the same order (Fable 12-20, add-place-dialog-redesign):
+ * its title and one line of what the place is; then in the panel the way (Production only), the
+ * one thing the person answers, what the press makes as bare facts at the reading size, a notice
+ * only where the way on is elsewhere, and *More options* folded (Stage only). The panel has no card,
+ * tint or skeleton: the foot's ground is its one grey. The foot holds one line of why the press
+ * waits, HQ's refusal (`Failure size="line"`) or that the last try stopped, beside Cancel and the
+ * named press; pressed, the press says its working word at the same width. The host closes the
+ * dialog once HQ took the press: the place's row says *Being created* from then on.
  */
 import { ChevronDownIcon } from "lucide-react";
 import { useState, type ReactNode, type Ref } from "react";
 
+import type { PlaceFoot } from "~/zerops/addPlace.logic";
+import { PLACE_STOPPED_WORDS } from "~/zerops/addPlace.logic";
 import { cn } from "~/lib/utils";
 
 import { Button, InlineButton } from "../../ui/button";
-import { Card } from "../../ui/card";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../../ui/collapsible";
 import {
   DialogDescription,
@@ -26,68 +26,65 @@ import {
   DialogPanel,
   DialogTitle,
 } from "../../ui/dialog";
-import { Fact, Facts } from "../../ui/facts";
 import { Failure } from "../../ui/failure";
-import { Skeleton } from "../../ui/skeleton";
 import { Text } from "../../ui/text";
 
-/** One fact of what the press makes; `undefined` while it is read, its room held. */
-export interface AddPlaceFact {
-  readonly label: string;
-  readonly value: ReactNode | undefined;
-}
-
-export const ADD_PLACE_WORDS = { options: "Options", cancel: "Cancel" } as const;
+export const ADD_PLACE_WORDS = { more: "More options", cancel: "Cancel", close: "Close" } as const;
 
 export function AddPlaceDialog({
   title,
   line,
+  way,
   ask,
-  facts,
-  under,
-  options,
-  optionsOpen = false,
-  said,
+  makes,
+  notice,
+  more,
+  foot,
   press,
   onPress,
   onCancel,
+  onDetails,
   headingRef,
 }: {
   readonly title: string;
-  /** What the place is, in one sentence. */
+  /** What the place is, in one line. */
   readonly line: string;
-  /** The one question with no default, over the facts (Production's *Who is it for?*). */
+  /** How it comes about, where it has more than one way (Production). */
+  readonly way?: ReactNode;
+  /** The one thing the person answers: a Stage's name, who Production is for, a way's field. */
   readonly ask?: ReactNode;
-  /** What the press makes; none where it makes nothing (Put it live, already live elsewhere). */
-  readonly facts?: ReadonlyArray<AddPlaceFact> | undefined;
-  /** Under the facts: what HQ found where it refused, the project limit's line. */
-  readonly under?: ReactNode;
-  /** The choices with a default, behind the closed *Options* fold. */
-  readonly options?: ReactNode;
-  /** The fold open: as a design state shows it, or a choice inside it needs an answer. */
-  readonly optionsOpen?: boolean | undefined;
-  /** Why the press waits, or why HQ refused it: the line beside the press, its room always held. */
-  readonly said?: { readonly words: ReactNode; readonly refused?: boolean } | undefined;
-  readonly press: {
-    readonly label: string;
-    /** Its working word, from the press until HQ answers. */
-    readonly working: string;
-    readonly sending: boolean;
-    readonly held: boolean;
-  };
+  /** What the press makes, as facts; none where it makes nothing. */
+  readonly makes?: ReactNode;
+  /** Above the foot, where the way on is elsewhere: the foot's line is empty then. */
+  readonly notice?: ReactNode;
+  /** The choices with a default, folded; `said` names those changed from it on the trigger. */
+  readonly more?:
+    | {
+        readonly said: string | undefined;
+        /** Opened by its owner: a design state, or a choice inside needs an answer. */
+        readonly open: boolean;
+        readonly children: ReactNode;
+      }
+    | undefined;
+  readonly foot: PlaceFoot;
+  /** The named press; none where nothing can be pressed here: the foot is a single Close. */
+  readonly press:
+    | {
+        readonly label: string;
+        /** Its working word, from the press until HQ answers. */
+        readonly working: string;
+        readonly sending: boolean;
+        readonly held: boolean;
+      }
+    | undefined;
   readonly onPress: () => void;
   readonly onCancel: () => void;
+  /** A stopped try's steps (`foot.kind === "stopped"`). */
+  readonly onDetails?: (() => void) | undefined;
   /** Its title, which takes the focus as it opens, so no press lights a ring unasked. */
   readonly headingRef?: Ref<HTMLHeadingElement> | undefined;
 }) {
-  const { sending } = press;
-  // Closed by default; a reason given inside it (a taken name) opens it, so the press is never dead.
-  const [open, setOpen] = useState(optionsOpen);
-  const [asked, setAsked] = useState(optionsOpen);
-  if (optionsOpen !== asked) {
-    setAsked(optionsOpen);
-    if (optionsOpen) setOpen(true);
-  }
+  const sending = press?.sending === true;
   return (
     <div className="flex min-h-0 flex-col" data-add-place="">
       <DialogHeader>
@@ -97,82 +94,135 @@ export function AddPlaceDialog({
         <DialogDescription>{line}</DialogDescription>
       </DialogHeader>
       <DialogPanel>
-        {/* What it is, what it makes, what stands in the way and its options, 20 px apart. */}
-        <div className="grid min-w-0 gap-5">
+        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6">
+          {way}
           {ask}
-          {facts === undefined || facts.length === 0 ? null : (
-            <Card size="sm" variant="inset">
-              <Facts>
-                {facts.map((fact) => (
-                  <Fact key={fact.label} label={fact.label}>
-                    {fact.value ?? (
-                      <span aria-hidden="true" className="inline-flex">
-                        <Skeleton className="my-1.5 h-3 w-40" shape="pill" />
-                      </span>
-                    )}
-                  </Fact>
-                ))}
-              </Facts>
-            </Card>
-          )}
-          {under}
-          {options === undefined ? null : (
-            <Collapsible onOpenChange={setOpen} open={open}>
-              <CollapsibleTrigger disabled={sending} render={<InlineButton tone="muted" />}>
-                {ADD_PLACE_WORDS.options}
-                <ChevronDownIcon
-                  aria-hidden="true"
-                  className="size-3.5 transition-transform duration-200 ease-out-strong in-data-panel-open:rotate-180 motion-reduce:transition-none"
-                />
-              </CollapsibleTrigger>
-              <CollapsiblePanel>
-                <div className="grid min-w-0 gap-6 pt-4">{options}</div>
-              </CollapsiblePanel>
-            </Collapsible>
+          {makes}
+          {notice}
+          {more === undefined ? null : (
+            <More disabled={sending} open={more.open} said={more.said}>
+              {more.children}
+            </More>
           )}
         </div>
       </DialogPanel>
       <DialogFooter className="sm:flex-col sm:items-stretch sm:justify-start">
-        <div className="flex flex-col gap-x-4 gap-y-2 sm:flex-row sm:items-center">
+        <div className="flex flex-col gap-x-4 gap-y-3 sm:flex-row sm:items-center">
           <div className="min-w-0 flex-1 max-sm:empty:hidden sm:min-h-5" role="status">
-            {said === undefined ? null : said.refused === true ? (
-              <Failure cause={said.words} size="line" />
-            ) : (
-              <Text render={<p />} variant="note">
-                {said.words}
-              </Text>
-            )}
+            <Foot foot={foot} onDetails={onDetails} />
           </div>
           <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-            <Button disabled={sending} onClick={onCancel} type="button" variant="ghost">
-              {ADD_PLACE_WORDS.cancel}
-            </Button>
-            <Button
-              aria-busy={sending || undefined}
-              aria-label={sending ? press.working : press.label}
-              disabled={press.held || sending}
-              onClick={onPress}
-              type="button"
-              variant="primary"
-            >
-              <span className="grid">
-                <span
-                  aria-hidden={sending}
-                  className={cn("col-start-1 row-start-1", sending && "invisible")}
+            {press === undefined ? (
+              <Button onClick={onCancel} type="button" variant="outline">
+                {ADD_PLACE_WORDS.close}
+              </Button>
+            ) : (
+              <>
+                <Button disabled={sending} onClick={onCancel} type="button" variant="ghost">
+                  {ADD_PLACE_WORDS.cancel}
+                </Button>
+                <Button
+                  aria-busy={sending || undefined}
+                  aria-label={sending ? press.working : press.label}
+                  disabled={press.held || sending}
+                  onClick={onPress}
+                  type="button"
+                  variant="primary"
                 >
-                  {press.label}
-                </span>
-                <span
-                  aria-hidden={!sending}
-                  className={cn("col-start-1 row-start-1", !sending && "invisible")}
-                >
-                  {press.working}
-                </span>
-              </span>
-            </Button>
+                  <span className="grid">
+                    <span
+                      aria-hidden={sending}
+                      className={cn("col-start-1 row-start-1", sending && "invisible")}
+                    >
+                      {press.label}
+                    </span>
+                    <span
+                      aria-hidden={!sending}
+                      className={cn("col-start-1 row-start-1", !sending && "invisible")}
+                    >
+                      {press.working}
+                    </span>
+                  </span>
+                </Button>
+              </>
+            )}
           </div>
         </div>
       </DialogFooter>
     </div>
+  );
+}
+
+/** The foot's line: why the press waits, HQ's refusal, or the stopped try with its steps. */
+function Foot({
+  foot,
+  onDetails,
+}: {
+  readonly foot: PlaceFoot;
+  readonly onDetails: (() => void) | undefined;
+}) {
+  switch (foot.kind) {
+    case "none":
+      return null;
+    case "refused":
+      return <Failure cause={foot.words} size="line" />;
+    case "reason":
+      return (
+        <Text render={<p />} variant="remark">
+          {foot.words}
+        </Text>
+      );
+    case "stopped":
+      return (
+        <Text render={<p />} variant="remark">
+          {PLACE_STOPPED_WORDS.line}{" "}
+          {onDetails === undefined ? null : (
+            <InlineButton onClick={onDetails}>{PLACE_STOPPED_WORDS.details}</InlineButton>
+          )}
+        </Text>
+      );
+  }
+}
+
+/**
+ * *More options*, closed by default, a muted word with its chevron as Details is; what differs from
+ * the defaults follows on its line. Its owner opens it where a choice inside needs an answer.
+ */
+function More({
+  said,
+  open: opened,
+  disabled,
+  children,
+}: {
+  readonly said: string | undefined;
+  readonly open: boolean;
+  readonly disabled: boolean;
+  readonly children: ReactNode;
+}) {
+  const [open, setOpen] = useState(opened);
+  const [asked, setAsked] = useState(opened);
+  if (opened !== asked) {
+    setAsked(opened);
+    if (opened) setOpen(true);
+  }
+  return (
+    <Collapsible onOpenChange={setOpen} open={open}>
+      <CollapsibleTrigger
+        className="max-w-full justify-self-start"
+        disabled={disabled}
+        render={<InlineButton tone="muted" />}
+      >
+        <span className="min-w-0 truncate">
+          {said === undefined ? ADD_PLACE_WORDS.more : `${ADD_PLACE_WORDS.more} · ${said}`}
+        </span>
+        <ChevronDownIcon
+          aria-hidden="true"
+          className="size-3.5 shrink-0 transition-transform duration-200 ease-out-strong in-data-panel-open:rotate-180 motion-reduce:transition-none"
+        />
+      </CollapsibleTrigger>
+      <CollapsiblePanel>
+        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6 pt-5">{children}</div>
+      </CollapsiblePanel>
+    </Collapsible>
   );
 }

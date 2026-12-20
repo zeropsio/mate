@@ -9,7 +9,7 @@
  *
  * Pure: the member list and the app's grants arrive read.
  */
-import { oneOrMany, listWords } from "@t3tools/shared/listWords";
+import { countWords, oneOrMany, listWords } from "@t3tools/shared/listWords";
 import type { ProjectGrantsRead } from "@t3tools/client-runtime/data";
 import { type ZeropsOrganizationMember, zeropsInitials } from "@t3tools/client-runtime/zerops";
 import { isTokenMember, mateMemberName } from "@t3tools/client-runtime/zerops/mateAccess";
@@ -296,6 +296,21 @@ export function draftReach(
   return organization === null
     ? { who: people, rest: " can access it." }
     : { who: `${people} from the ${organization}`, rest: " organization can access it." };
+}
+
+/**
+ * Who opens what is made, in one line: how many, the first few by name and the rest counted
+ * ("18 people: You, Ada L., Bo H. and 15 more"), its chips left behind *Change…*, so a long list
+ * never fills a narrow dialog. `null` while the people are read or unreadable.
+ */
+export function draftNames(view: ProjectPeopleView, few = 3): string | null {
+  if (view.kind !== "people") return null;
+  const openers = view.people.filter((person) => person.level !== "hidden");
+  if (openers.length <= 1) return "Only you";
+  const named = openers.slice(0, few).map((person) => (person.you ? "You" : person.short));
+  const rest = openers.length - named.length;
+  const list = listWords(rest > 0 ? [...named, `${String(rest)} more`] : named);
+  return `${countWords(openers.length, "person", "people")}: ${list}`;
 }
 
 /**

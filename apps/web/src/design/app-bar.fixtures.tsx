@@ -1004,7 +1004,7 @@ const WIDE_FIXTURES = {
     version: null,
     release: {
       look: "releasing",
-      said: "Putting it live",
+      said: "Releasing",
       opens: { kind: "put-live" },
       waits: null,
     },

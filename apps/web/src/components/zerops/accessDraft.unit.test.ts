@@ -3,6 +3,7 @@ import { expect, it } from "vite-plus/test";
 
 import {
   draftChoose,
+  draftNames,
   draftReach,
   draftView,
   searchEnterPick,
@@ -84,4 +85,14 @@ it("MN-DRAFTREACH: New project's shut access line counts only the people who wil
     rest: " organization can access it.",
   });
   expect(draftReach({ kind: "reading" }, "Acme")).toBeNull();
+});
+
+// witness: apps/web/src/components/zerops/projects/accessDraft.logic.ts | const named = openers.slice(0, few).map((person) => (person.you ? "You" : person.short)); → const named = openers.map((person) => (person.you ? "You" : person.short));
+it("MN-DRAFTNAMES: Who opens a Stage is said in one line, how many and the first few by name with the rest counted, only the people who will open it; breaks: eighteen people's chips fill a narrow dialog, or the line names someone it stays hidden from", () => {
+  const names = (list: DraftInput["list"], few?: number) =>
+    draftNames(draftView({ ...DRAFT, list }), few);
+  expect(names([])).toBe("3 people: You, ada and rex");
+  expect(names([], 1)).toBe("3 people: You and 2 more");
+  expect(names(draftChoose([], MEMBERS, "cu-rex", "none"), 1)).toBe("2 people: You and 1 more");
+  expect(draftNames({ kind: "reading" })).toBeNull();
 });

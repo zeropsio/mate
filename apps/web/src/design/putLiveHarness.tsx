@@ -36,7 +36,7 @@ import type { ChangeSites } from "@t3tools/client-runtime/zerops/changeSites";
 import { RELEASE_STEPS_AHEAD } from "@t3tools/client-runtime/zerops/work/releaseSteps";
 import { DEPLOY_NOT_BUILT, failedDeployWayOut } from "@t3tools/client-runtime/zerops/flow";
 import * as Schema from "effect/Schema";
-import { StrictMode, useEffect, useRef, useState, type ReactNode } from "react";
+import { StrictMode, useRef, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 
 import { Button } from "~/components/ui/button";
@@ -45,7 +45,8 @@ import { TooltipProvider } from "~/components/ui/tooltip";
 import { GitEnvironmentForm } from "~/components/zerops/GitEnvironmentForm";
 import { PlaceSheetDialog } from "~/components/zerops/PlaceSheetHost";
 import { ProductionRowView } from "~/components/zerops/ProductionRow";
-import { PutLiveElsewhere, PutLiveSheet } from "~/components/zerops/PutLiveSheet";
+import { PutLiveSheet } from "~/components/zerops/PutLiveSheet";
+import { PutLiveConfirm } from "~/components/zerops/place/PutLiveConfirm";
 import { ReleaseSeat } from "~/components/zerops/review/ReleaseSeat";
 import type { ReleaseSeatView } from "~/zerops/releaseSheet.logic";
 import { StageSheet } from "~/components/zerops/StageSheet";
@@ -846,15 +847,6 @@ function Sheet() {
       start: undefined,
     }),
   });
-  // The other answer picked, as a press picks it.
-  useEffect(() => {
-    if (SHEET !== "elsewhere-git") return;
-    // Once the dialog has opened.
-    const pick = setTimeout(() => {
-      [...document.querySelectorAll<HTMLElement>("[role=radio]")].at(-1)?.click();
-    }, 400);
-    return () => clearTimeout(pick);
-  }, []);
   const process: PutLiveProcess = {
     process: "put-live",
     mayPress: view.press !== undefined,
@@ -933,16 +925,30 @@ function Sheet() {
           tier="production"
         />
       ) : SHEET === "elsewhere" || SHEET === "elsewhere-git" ? (
-        <PutLiveElsewhere
-          addressOf={outsideAddressOf}
+        <PutLiveConfirm
+          changes={CHANGES}
+          creates={putLiveServices(SHEET_TIER)}
+          elsewhere={{
+            addressOf: outsideAddressOf,
+            outside: { ...OUTSIDE_CONTROL, save: noop },
+            repositories: REPOS,
+          }}
           headingRef={heading}
-          onBack={noop}
-          onClose={noop}
+          nothingMerged={false}
+          onCancel={noop}
           onContinue={noop}
-          onProject={noop}
-          outside={{ ...OUTSIDE_CONTROL, save: noop }}
+          onPress={noop}
+          onSaved={noop}
+          onShape={setShape}
+          onWay={noop}
           project="Tea shop"
-          repositories={REPOS}
+          sending={false}
+          setupMissing={false}
+          shape={shape}
+          shapes={shapes}
+          view={view}
+          way={SHEET === "elsewhere-git" ? "repository" : "outside"}
+          zeropsName="Tea shop"
         />
       ) : (
         <PutLiveSheet
