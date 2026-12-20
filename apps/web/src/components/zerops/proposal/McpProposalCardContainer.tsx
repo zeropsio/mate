@@ -113,7 +113,7 @@ export function McpProposalCardContainer(props: McpProposalHomeProps) {
   const stage = proposalStage(handle.decision, handle.runningHere);
   const mate = useKnownMate(environmentId);
   const mateName = mate?.name ?? "Your Mate";
-  const nameOf = usePersonNames(home?.orgId);
+  const nameOf = usePersonNames(home?.orgId, "you");
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   // A declined card asks the Mate for nothing.
   if (stage === "declined") {

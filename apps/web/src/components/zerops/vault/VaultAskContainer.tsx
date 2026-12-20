@@ -213,7 +213,7 @@ function VaultAskHome({
     elsewhere !== undefined && operates === false
       ? `Only someone who can change ${elsewhere.name} can add it.`
       : null;
-  const nameOf = usePersonNames(project?.orgId);
+  const nameOf = usePersonNames(project?.orgId, "you");
   const answeredAt = useAnsweredAt();
   const answerVaultAsk = useAtomCommand(threadEnvironment.answerVaultAsk, {
     reportFailure: false,

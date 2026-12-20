@@ -57,7 +57,7 @@ function useAskFlow(groupId: string | undefined, reading: boolean) {
 function useAskDecision(proposal: ZeropsProposal, environmentId: EnvironmentId) {
   const home = useZeropsEnvironmentProject(environmentId);
   const handle = useProposalDecision(proposal.id, home?.projectId, proposal.kind);
-  const nameOf = usePersonNames(home?.orgId);
+  const nameOf = usePersonNames(home?.orgId, "you");
   const viewer = useZeropsSessionOptional()?.user?.id;
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   const proposer = useKnownMate(environmentId);

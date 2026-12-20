@@ -243,7 +243,7 @@ function Proposal({
   const stage = proposalCardStage({ kind: proposal.kind, decision, runningHere, sending });
   const [refusal, setRefusal] = useState<string | undefined>(undefined);
   // Who decided it when: the card's settled line.
-  const nameOf = usePersonNames(home?.orgId);
+  const nameOf = usePersonNames(home?.orgId, "you");
   const viewer = useZeropsSessionOptional()?.user?.id;
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   const operations = useAccountOperations();

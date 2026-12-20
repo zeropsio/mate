@@ -76,7 +76,7 @@ function MirrorAsk({
   const remote = mirrorRemote(ask.repo, repos);
   const target = useGitTargetOperations(appId ?? "");
   const offer = hqOffer(target.can, HQ_REMOTE_WRITE_VERB);
-  const nameOf = usePersonNames(location?.orgId ?? undefined);
+  const nameOf = usePersonNames(location?.orgId ?? undefined, "you");
   const answeredAt = useAnsweredAt();
   const { pending, refusal } = useMirrorAnswer(requestId);
   const tell = useTellMirror(environmentId, threadRef);

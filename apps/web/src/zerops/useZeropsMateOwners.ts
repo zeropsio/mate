@@ -20,6 +20,7 @@ import { shareEqual } from "@t3tools/shared/structuralSharing";
 import { useCallback, useEffect, useMemo } from "react";
 
 import { zeropsAccountDisplay, zeropsInitials } from "@t3tools/client-runtime/zerops";
+import { PROCESS_STEP_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 
 import { hqNavigationAtom, hqPeopleAtom } from "../state/zerops";
 import { readCalledMemory, writeCalledMemory } from "./mateIdentityMemory";
@@ -131,13 +132,24 @@ export function useViewerCalledPending(): boolean {
   );
 }
 
-/** `personNameOf` for the organization `clientId`, as a surface names who answered its ask. */
+/**
+ * `personNameOf` for the organization `clientId`, as a surface names a person. `reader: "you"`
+ * says the reader "You", as an ask's settled line names who answered it ("Not now · You, 4:10 AM")
+ * and every other surface says the person; by default the reader is named too.
+ */
 export function usePersonNames(
   clientId: string | undefined,
+  reader: "named" | "you" = "named",
 ): (userId: string) => string | undefined {
   const people = useHqPersonNames(clientId);
   const viewer = useZeropsSessionOptional()?.user;
-  return useCallback((subject: string) => personNameOf(subject, viewer, people), [people, viewer]);
+  return useCallback(
+    (subject: string) =>
+      reader === "you" && viewer?.id === recordedPersonId(subject)
+        ? PROCESS_STEP_WORDS.you
+        : personNameOf(subject, viewer, people),
+    [people, reader, viewer],
+  );
 }
 
 /**

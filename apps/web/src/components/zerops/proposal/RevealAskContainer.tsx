@@ -85,7 +85,7 @@ export function RevealAsk({
   const home = useZeropsEnvironmentProject(environmentId);
   const decisionHandle = useProposalDecision(proposal.id, home?.projectId, proposal.kind);
   const { decision, known, unreachable, record } = decisionHandle;
-  const nameOf = usePersonNames(home?.orgId);
+  const nameOf = usePersonNames(home?.orgId, "you");
   const viewer = useZeropsSessionOptional()?.user?.id;
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   const proposer = useKnownMate(environmentId);

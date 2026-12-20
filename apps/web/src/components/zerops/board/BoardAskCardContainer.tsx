@@ -122,7 +122,7 @@ function useBoardAnswered(
   ask: BoardAskPayload,
   orgId: string | undefined,
 ): { readonly by: string | null; readonly at: string | null } {
-  const nameOf = usePersonNames(orgId);
+  const nameOf = usePersonNames(orgId, "you");
   const answeredAt = useAnsweredAt();
   const { answer } = ask;
   return {

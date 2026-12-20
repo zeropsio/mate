@@ -113,7 +113,7 @@ function AskCard({
   // A pick on its way: the engine's record outranks it once it says so.
   const [pending, setPending] = useState<OriginAskSaid | null>(null);
   const pendingRef = useRef<OriginAskSaid | null>(null);
-  const nameOf = usePersonNames(location?.orgId ?? undefined);
+  const nameOf = usePersonNames(location?.orgId ?? undefined, "you");
   const answeredAt = useAnsweredAt();
   const answerOriginAsk = useAtomCommand(threadEnvironment.answerOriginAsk, {
     reportFailure: false,
