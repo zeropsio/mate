@@ -50,7 +50,7 @@ export function BoardTaskRowView({
 }) {
   const told = useTaskLife(row, face, null);
   const { holder } = told;
-  const life = planTaskLife(told.life, after);
+  const life = planTaskLife(told.life, after, row);
   return (
     <div className="grid min-w-0 gap-2" data-board-task={row.id} data-board-task-lane={row.lane}>
       <div className="grid min-w-0 gap-0.5">

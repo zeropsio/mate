@@ -31,8 +31,22 @@ type WorkLineStops = ReturnType<typeof workLine>["stops"];
 /** Whom a wait names where HQ names nobody. */
 const A_PERSON = "a person";
 
-/** A held task's words while the tasks it needs still run. */
-const WAITS_FOR_OTHERS = "Waits for other tasks";
+/**
+ * A held task's wait while the tasks it needs still run, by their real count: its sheet's words
+ * ("Waits for a task", "Waits for 2 tasks"), and its row's, which name the one it waits for
+ * ("After “Set up the database”") or count them ("After 2 tasks").
+ */
+function heldWords(waiting: ReadonlyArray<{ readonly title: string | null }>): {
+  readonly words: string;
+  readonly row: string;
+} {
+  const [only] = waiting;
+  if (waiting.length === 1 && only !== undefined)
+    return { words: "Waits for a task", row: `After ${quoted(only.title)}` };
+  if (waiting.length === 0) return { words: "Waits for other tasks", row: "Waits for other tasks" };
+  const count = `${String(waiting.length)} tasks`;
+  return { words: `Waits for ${count}`, row: `After ${count}` };
+}
 
 /**
  * A task from outside the team, held for approval: to an Owner or Admin HQ asks (`approve`), theirs
@@ -310,8 +324,11 @@ interface Standing {
   readonly yours?: boolean;
   readonly waiting?: boolean;
   readonly waitsOn?: WaitsOn;
-  /** Its words say where its work stands, as its card says it (`TaskLife.standing`). */
-  readonly standing?: true;
+  /**
+   * Its words say where its work stands, as its card says it (`TaskLife.standing`); a string where
+   * its row says it in other words than its sheet.
+   */
+  readonly standing?: true | string;
 }
 
 /** Where a task the Board holds stands. */
@@ -350,9 +367,11 @@ function standingOf(
         };
       }
       const waiting = row.needs.filter((need) => need.state === "waiting");
+      const held = heldWords(waiting);
       return {
-        words: WAITS_FOR_OTHERS,
+        words: held.words,
         tone: "neutral",
+        standing: held.row,
         fact:
           waiting.length === 0
             ? null
@@ -543,8 +562,14 @@ export function taskSheetPath(
  * the plan's own numbers (`after`, "After task 1") in place of the general words, so the row says
  * its wait once; otherwise its life as it is.
  */
-export function planTaskLife(life: TaskLife, after: string | null): TaskLife {
-  return after === null || life.words !== WAITS_FOR_OTHERS ? life : { ...life, words: after };
+export function planTaskLife(
+  life: TaskLife,
+  after: string | null,
+  row: Pick<BoardRow, "status" | "broken">,
+): TaskLife {
+  return after === null || row.status !== "held" || row.broken.length > 0
+    ? life
+    : { ...life, words: after, standing: after };
 }
 
 /** Where a proposal not on the Board stands: before its first stop. */
@@ -600,7 +625,12 @@ export function taskLife(input: TaskLifeInput): TaskLife {
     yours: standing.yours === true,
     waiting: standing.waiting === true,
     waitsOn: standing.waitsOn ?? null,
-    standing: standing.standing === true ? standing.words : null,
+    standing:
+      standing.standing === undefined
+        ? null
+        : standing.standing === true
+          ? standing.words
+          : standing.standing,
     fact: standing.fact,
     crew: crew === null ? null : crewPiecesCounted(crew.done, crew.total),
   };
