@@ -4,17 +4,20 @@
  * Its title names what is added and where; one sentence says what the place is; then what the press
  * makes, as facts (`Facts`): no step list, nothing runs before the press. The one question without
  * a default (Production's *Who is it for?*) stands over the facts; every choice with a default sits
- * behind one closed *Options* fold. The foot holds Cancel and the named press, right-aligned, with
- * one line above them reserved for why the press waits or why HQ refused it. Pressed, the press
+ * behind one closed *Options* fold, a muted word with its chevron as Details is. The facts stand in an
+ * inset card (`Facts`' own rule), what stands in the way under them as its kit notice. The foot holds
+ * Cancel and the named press, right-aligned, with one line beside them reserved for why the press
+ * waits, why HQ refused it (`Failure size="line"`) or that the last try stopped. Pressed, the press
  * says its working word at the same width; the host closes the dialog when HQ takes it, and the
  * place's row says *Being created* from then on.
  */
-import { ChevronRightIcon } from "lucide-react";
-import { useEffect, useState, type ReactNode, type Ref } from "react";
+import { ChevronDownIcon } from "lucide-react";
+import { useState, type ReactNode, type Ref } from "react";
 
 import { cn } from "~/lib/utils";
 
-import { Button } from "../../ui/button";
+import { Button, InlineButton } from "../../ui/button";
+import { Card } from "../../ui/card";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../../ui/collapsible";
 import {
   DialogDescription,
@@ -24,6 +27,7 @@ import {
   DialogTitle,
 } from "../../ui/dialog";
 import { Fact, Facts } from "../../ui/facts";
+import { Failure } from "../../ui/failure";
 import { Skeleton } from "../../ui/skeleton";
 import { Text } from "../../ui/text";
 
@@ -61,8 +65,8 @@ export function AddPlaceDialog({
   readonly options?: ReactNode;
   /** The fold open: as a design state shows it, or a choice inside it needs an answer. */
   readonly optionsOpen?: boolean | undefined;
-  /** Why the press waits, or why HQ refused it: the line above the press, its room always held. */
-  readonly said?: { readonly words: string; readonly refused?: boolean } | undefined;
+  /** Why the press waits, or why HQ refused it: the line beside the press, its room always held. */
+  readonly said?: { readonly words: ReactNode; readonly refused?: boolean } | undefined;
   readonly press: {
     readonly label: string;
     /** Its working word, from the press until HQ answers. */
@@ -78,9 +82,11 @@ export function AddPlaceDialog({
   const { sending } = press;
   // Closed by default; a reason given inside it (a taken name) opens it, so the press is never dead.
   const [open, setOpen] = useState(optionsOpen);
-  useEffect(() => {
+  const [asked, setAsked] = useState(optionsOpen);
+  if (optionsOpen !== asked) {
+    setAsked(optionsOpen);
     if (optionsOpen) setOpen(true);
-  }, [optionsOpen]);
+  }
   return (
     <div className="flex min-h-0 flex-col" data-add-place="">
       <DialogHeader>
@@ -90,48 +96,50 @@ export function AddPlaceDialog({
         <DialogDescription>{line}</DialogDescription>
       </DialogHeader>
       <DialogPanel>
-        {ask}
-        <Facts>
-          {facts.map((fact) => (
-            <Fact key={fact.label} label={fact.label}>
-              {fact.value ?? (
-                <span aria-hidden="true" className="inline-flex">
-                  <Skeleton className="my-1.5 h-3 w-40" shape="pill" />
-                </span>
-              )}
-            </Fact>
-          ))}
-        </Facts>
-        {under}
-        {options === undefined ? null : (
-          <Collapsible onOpenChange={setOpen} open={open}>
-            <CollapsibleTrigger
-              className="-ms-2"
-              disabled={sending}
-              render={<Button size="sm" variant="ghost-muted" />}
-            >
-              <ChevronRightIcon
-                aria-hidden="true"
-                className="transition-transform in-data-panel-open:rotate-90 motion-reduce:transition-none"
-              />
-              {ADD_PLACE_WORDS.options}
-            </CollapsibleTrigger>
-            <CollapsiblePanel>
-              <div className="grid min-w-0 gap-4 pt-3">{options}</div>
-            </CollapsiblePanel>
-          </Collapsible>
-        )}
+        {/* What it is, what it makes, what stands in the way and its options, 20 px apart. */}
+        <div className="grid min-w-0 gap-5">
+          {ask}
+          <Card size="sm" variant="inset">
+            <Facts>
+              {facts.map((fact) => (
+                <Fact key={fact.label} label={fact.label}>
+                  {fact.value ?? (
+                    <span aria-hidden="true" className="inline-flex">
+                      <Skeleton className="my-1.5 h-3 w-40" shape="pill" />
+                    </span>
+                  )}
+                </Fact>
+              ))}
+            </Facts>
+          </Card>
+          {under}
+          {options === undefined ? null : (
+            <Collapsible onOpenChange={setOpen} open={open}>
+              <CollapsibleTrigger disabled={sending} render={<InlineButton tone="muted" />}>
+                {ADD_PLACE_WORDS.options}
+                <ChevronDownIcon
+                  aria-hidden="true"
+                  className="size-3.5 transition-transform duration-200 ease-out-strong in-data-panel-open:rotate-180 motion-reduce:transition-none"
+                />
+              </CollapsibleTrigger>
+              <CollapsiblePanel>
+                <div className="grid min-w-0 gap-6 pt-4">{options}</div>
+              </CollapsiblePanel>
+            </Collapsible>
+          )}
+        </div>
       </DialogPanel>
       <DialogFooter className="sm:flex-col sm:items-stretch sm:justify-start">
         <div className="flex flex-col gap-x-4 gap-y-2 sm:flex-row sm:items-center">
-          <Text
-            className="min-h-5 min-w-0 flex-1"
-            render={<p />}
-            role="status"
-            variant={said?.refused === true ? "error" : "note"}
-          >
-            {said?.words}
-          </Text>
+          <div className="min-w-0 flex-1 max-sm:empty:hidden sm:min-h-5" role="status">
+            {said === undefined ? null : said.refused === true ? (
+              <Failure cause={said.words} size="line" />
+            ) : (
+              <Text render={<p />} variant="note">
+                {said.words}
+              </Text>
+            )}
+          </div>
           <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
             <Button disabled={sending} onClick={onCancel} type="button" variant="ghost">
               {ADD_PLACE_WORDS.cancel}

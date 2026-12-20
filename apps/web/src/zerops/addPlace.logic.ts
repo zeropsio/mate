@@ -20,6 +20,14 @@ export const ADD_STAGE_WORDS = {
   /** The row's press, which opens the dialog. */
   open: "Add a Stage…",
   again: "Start again…",
+  /** The press's reason while Zerops' project limit stands (`CreditForecastLine` says why above). */
+  limitHold: "Waits until the organization is verified.",
+} as const;
+
+/** A place whose last run stopped, said beside the press with its way to the steps. */
+export const PLACE_STOPPED_WORDS = {
+  line: "The last try stopped.",
+  details: "See its steps",
 } as const;
 
 export const PUT_LIVE_WORDS = {

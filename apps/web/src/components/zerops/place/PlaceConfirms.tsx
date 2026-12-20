@@ -8,9 +8,12 @@
 import type { ReactNode, Ref } from "react";
 import { oneOrMany } from "@t3tools/shared/listWords";
 
+import { ChevronDownIcon } from "lucide-react";
+
 import { ALREADY_LIVE_ELSEWHERE } from "~/zerops/placeSheet";
 import {
   ADD_STAGE_WORDS,
+  PLACE_STOPPED_WORDS,
   placeCreates,
   PUT_LIVE_WORDS,
   type AddPlaceFactWords,
@@ -18,27 +21,29 @@ import {
 import type { StageSheetModel } from "~/zerops/addStage.logic";
 import type { PutLiveService, PutLiveSheetView, PutLiveShapeChoice } from "~/zerops/putLive.logic";
 
-import { Button } from "../../ui/button";
+import { Button, InlineButton } from "../../ui/button";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../../ui/collapsible";
 import { Text } from "../../ui/text";
 import { PutLiveShapeTiles } from "../PutLiveSheet";
 import { HqProblems } from "../review/HqProblems";
+import { StageFormBare } from "../stage/StageForm";
 import { ReleaseChangeRows } from "../review/ZeropsReleaseReview";
 import type { ReviewReleaseRow } from "../review/ZeropsReviewSurface";
 import { AddPlaceDialog, type AddPlaceFact } from "./AddPlaceDialog";
 
 type Problems = Parameters<typeof HqProblems>[0]["problems"];
 
-/** *See where it stopped…*: from a stopped run's confirm to its steps. */
-export const PLACE_STOPPED_WORDS = { details: "See where it stopped…" } as const;
-
-function StoppedLink({ onDetails }: { readonly onDetails: (() => void) | undefined }) {
-  if (onDetails === undefined) return null;
-  return (
-    <Button className="-ms-2 justify-self-start" onClick={onDetails} size="sm" variant="link">
-      {PLACE_STOPPED_WORDS.details}
-    </Button>
-  );
+/** Beside the press, once a run stopped: that it did, and its steps a press away. */
+function stoppedSaid(onDetails: (() => void) | undefined) {
+  if (onDetails === undefined) return undefined;
+  return {
+    words: (
+      <>
+        {PLACE_STOPPED_WORDS.line}{" "}
+        <InlineButton onClick={onDetails}>{PLACE_STOPPED_WORDS.details}</InlineButton>
+      </>
+    ),
+  };
 }
 
 export function StageConfirm({
@@ -80,12 +85,15 @@ export function StageConfirm({
   readonly headingRef?: Ref<HTMLHeadingElement> | undefined;
 }) {
   const { press } = model;
+  const limited = limit !== undefined && limit !== null;
   const said =
-    model.hold !== undefined
-      ? { words: model.hold }
-      : model.refused !== undefined
-        ? { words: model.refused, refused: true }
-        : undefined;
+    model.refused !== undefined
+      ? { words: model.refused, refused: true }
+      : model.hold !== undefined
+        ? { words: model.hold }
+        : limited
+          ? { words: ADD_STAGE_WORDS.limitHold }
+          : stoppedSaid(onDetails);
   return (
     <AddPlaceDialog
       facts={facts}
@@ -94,18 +102,18 @@ export function StageConfirm({
       onCancel={onCancel}
       onPress={onPress}
       options={
-        <>
+        <StageFormBare>
           {form}
           {access}
           {ownMate}
-        </>
+        </StageFormBare>
       }
       optionsOpen={optionsOpen}
       press={{
         label: press?.label ?? ADD_STAGE_WORDS.press,
         working: press?.act === "add" ? ADD_STAGE_WORDS.working : (press?.label ?? ""),
         sending,
-        held: press === undefined || press.held || (limit !== undefined && limit !== null),
+        held: press === undefined || press.held || limited,
       }}
       said={said}
       title={ADD_STAGE_WORDS.title(project)}
@@ -118,7 +126,6 @@ export function StageConfirm({
               Add it as a Git branch…
             </Button>
           ) : null}
-          <StoppedLink onDetails={onDetails} />
         </>
       }
     />
@@ -130,8 +137,12 @@ function GoesOut({ changes }: { readonly changes: ReadonlyArray<ReviewReleaseRow
   const count = `${changes.length} ${oneOrMany(changes.length, "change", "changes")}`;
   return (
     <Collapsible>
-      <CollapsibleTrigger className="font-medium text-foreground underline-offset-4 hover:underline">
+      <CollapsibleTrigger render={<InlineButton tone="plain" />}>
         {count}
+        <ChevronDownIcon
+          aria-hidden="true"
+          className="size-3 transition-transform duration-200 ease-out-strong in-data-panel-open:rotate-180 motion-reduce:transition-none"
+        />
       </CollapsibleTrigger>
       <CollapsiblePanel>
         <div className="pt-2">
@@ -213,7 +224,7 @@ export function PutLiveConfirm({
       ? { words: view.hold }
       : waitsForShape
         ? { words: PUT_LIVE_WORDS.choose }
-        : undefined;
+        : stoppedSaid(onDetails);
   return (
     <AddPlaceDialog
       ask={
@@ -270,7 +281,6 @@ export function PutLiveConfirm({
             </Text>
           )}
           <HqProblems asked={press?.act === "ask-to-fix"} problems={findings} />
-          <StoppedLink onDetails={onDetails} />
         </>
       }
     />

@@ -1,5 +1,5 @@
 /**
- * The create dialogs' one line on Zerops' project limit, before Create: an organization Zerops has
+ * The create dialogs' one notice on Zerops' project limit, before Create: an organization Zerops has
  * not verified holds at most its `limit` of projects (`creditForecast`), each Mate, Stage and Production
  * one of them, and buying $10 in credits verifies it (`verifiedByTopUp`; Zerops' GUI: "Verify your
  * account by buying $10 in credits to receive an additional $50 in promo credits"; its e-mail
@@ -15,12 +15,23 @@ import { useCreditForecast } from "~/zerops/useCreditForecast";
 import { hqCreditUrl } from "~/zerops/hqCredit";
 import { useCreditOffers } from "~/zerops/usePlatformCapabilities";
 
-import { InlineButton } from "../ui/button";
-import { Text } from "~/components/ui/text";
+import { ArrowUpRightIcon, TriangleAlertIcon } from "lucide-react";
 
-/** What the line says of an unverified organization at its limit (`creditForecast`). */
-function creditForecastWords({ projects, limit }: CreditForecastAnswer): string {
-  return `This Zerops organization isn't verified, so Zerops lets it hold only ${String(limit)} projects. It holds ${String(projects)}, so Zerops will refuse this one. Verify it by buying $10 in credits, which also adds $50 in promo credits.`;
+import { Alert, AlertAction, AlertDescription, AlertTitle } from "../ui/alert";
+import { Button } from "../ui/button";
+
+/**
+ * What the notice says of an unverified organization at its limit (`creditForecast`): its title the
+ * fact that stops the press, its line the way out, in the fewest words a first-time reader needs.
+ */
+function creditForecastWords({ projects, limit }: CreditForecastAnswer): {
+  readonly title: string;
+  readonly line: string;
+} {
+  return {
+    title: "Zerops will refuse a new project",
+    line: `An unverified organization holds at most ${String(limit)}, and this one holds ${String(projects)}. Buying $10 in credit verifies it and adds $50 in promo credit.`,
+  };
 }
 
 /** What the forecast answers of an unverified organization at its limit: its projects and the limit. */
@@ -54,18 +65,31 @@ export function CreditForecastLine({
   readonly organizationId: string;
 }) {
   const { addCredit } = useCreditOffers();
+  const words = creditForecastWords(forecast);
   return (
-    <Text render={<p />} variant="description" data-zerops-credit-forecast="">
-      {creditForecastWords(forecast)}{" "}
+    <Alert
+      controlAlignment="first-line"
+      data-zerops-credit-forecast=""
+      icon={<TriangleAlertIcon aria-hidden="true" />}
+      surface="tint"
+      variant="warning"
+    >
+      <AlertTitle>{words.title}</AlertTitle>
+      <AlertDescription>
+        {addCredit ? words.line : `${words.line} Ask an owner to add it.`}
+      </AlertDescription>
       {addCredit ? (
-        <InlineButton
-          render={<a href={hqCreditUrl(organizationId)} rel="noreferrer" target="_blank" />}
-        >
-          Add credit in HQ
-        </InlineButton>
-      ) : (
-        "Ask an owner to add credit."
-      )}
-    </Text>
+        <AlertAction>
+          <Button
+            render={<a href={hqCreditUrl(organizationId)} rel="noreferrer" target="_blank" />}
+            size="xs"
+            variant="outline"
+          >
+            Add credit
+            <ArrowUpRightIcon aria-hidden="true" />
+          </Button>
+        </AlertAction>
+      ) : null}
+    </Alert>
   );
 }

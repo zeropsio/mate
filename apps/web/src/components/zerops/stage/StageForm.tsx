@@ -1,9 +1,12 @@
 /**
- * A Stage's form, the same in *Add a Stage* and in a Stage's settings: cards of the settings form,
- * each its heading, the line under it and its fields on the card's one left edge; inputs as wide as
- * their card; a choice's extra field under its words. What it says is `stage.logic.ts`'s.
+ * A Stage's form, the same in *Add a Stage* and in a Stage's settings: in the settings, cards of
+ * the settings form; inside *Add a Stage*'s dialog (`StageFormBare`), the same parts without their
+ * cards, parted by space alone, since a card in a dialog's panel is a box in a box. Each its
+ * heading, the line under it where the heading needs one, and its fields on one left edge; inputs
+ * as wide as their part; a choice's extra field under its words. What it says is
+ * `stage.logic.ts`'s.
  */
-import { useState, type ReactNode } from "react";
+import { createContext, useContext, useState, type ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
 
@@ -24,26 +27,46 @@ import {
   type StageRule,
 } from "~/zerops/stage.logic";
 
-/** A card of the form: its heading, the line under it, then its fields. */
+const Bare = createContext(false);
+
+/** The form's parts without their cards, inside a dialog that is their frame. */
+export function StageFormBare({ children }: { readonly children: ReactNode }) {
+  return <Bare.Provider value>{children}</Bare.Provider>;
+}
+
+/** A part of the form: its heading, the line under it where it has one, then its fields. */
 export function StageFormCard({
   title,
   line,
   children,
 }: {
   readonly title: string;
-  readonly line: ReactNode;
+  readonly line?: ReactNode;
   readonly children: ReactNode;
 }) {
-  return (
-    <Card data-stage-form-card="" size="md">
-      <div className="flex flex-col gap-0.5">
-        <Text render={<h3 />} variant="heading">
-          {title}
-        </Text>
+  const bare = useContext(Bare);
+  const head = (
+    <div className="flex flex-col gap-0.5">
+      <Text render={<h3 />} variant="heading">
+        {title}
+      </Text>
+      {line === undefined ? null : (
         <Text render={<p />} variant="note">
           {line}
         </Text>
-      </div>
+      )}
+    </div>
+  );
+  if (bare)
+    return (
+      <section className="flex flex-col gap-3" data-stage-form-card="">
+        {head}
+        {children}
+      </section>
+    );
+  return (
+    <Card data-stage-form-card="" size="md">
+      {head}
       {children}
     </Card>
   );
@@ -138,12 +161,17 @@ export function StageSourceCard({
   readonly onSource: (source: "main" | "branch") => void;
   readonly onBranch: (branch: string) => void;
   readonly problem?: string | undefined;
-  /** Where its value comes from, after the question. */
-  readonly from: string;
+  /** Where its value comes from, after the question; none where the form is the add itself. */
+  readonly from?: string | undefined;
   readonly disabled?: boolean | undefined;
 }) {
   return (
-    <StageFormCard line={`What does this Stage build? ${from}`} title="Source">
+    <StageFormCard
+      line={
+        from === undefined ? "What does this Stage build?" : `What does this Stage build? ${from}`
+      }
+      title="Source"
+    >
       <RadioGroup
         aria-label="Source"
         disabled={disabled}
@@ -194,15 +222,16 @@ export function StageRuleCard({
   readonly source: string;
   /** The Stage's name, its Update's. */
   readonly name: string;
-  readonly from: ReactNode;
+  /** Where its value comes from, after the question; none where the form is the add itself. */
+  readonly from?: ReactNode;
   readonly disabled?: boolean | undefined;
 }) {
   return (
     <StageFormCard
       line={
         <>
-          {`When ${source} moves, when does this Stage get it? `}
-          {from}
+          {`When ${source} moves, when does this Stage get it?`}
+          {from === undefined || from === null ? null : <> {from}</>}
         </>
       }
       title="When it builds"
@@ -273,7 +302,7 @@ export function StageOwnMateField({
   readonly disabled?: boolean | undefined;
 }) {
   return (
-    <label className="flex cursor-pointer items-start gap-2 px-1 text-body" data-stage-own-mate="">
+    <label className="flex cursor-pointer items-start gap-2 text-body" data-stage-own-mate="">
       <Checkbox
         checked={checked}
         className="mt-px"
@@ -308,13 +337,9 @@ export function StageDraftForm({
       ? problem
       : undefined;
   const name = branch === undefined ? problem : undefined;
-  const saved = "Saved with the Stage when you add it.";
   return (
-    <div className="flex flex-col gap-4" data-stage-draft="">
-      <StageFormCard
-        line="Its row, its Update and its Zerops project carry this name."
-        title="Name"
-      >
+    <div className="flex flex-col gap-6" data-stage-draft="">
+      <StageFormCard title="Name">
         <StageTextField
           disabled={disabled}
           id="stage-name"
@@ -328,7 +353,6 @@ export function StageDraftForm({
       <StageSourceCard
         branch={draft.branch}
         disabled={disabled}
-        from={saved}
         onBranch={(value) => onDraft({ ...draft, branch: value })}
         onSource={(value) => onDraft({ ...draft, source: value })}
         problem={branch}
@@ -336,7 +360,6 @@ export function StageDraftForm({
       />
       <StageRuleCard
         disabled={disabled}
-        from={saved}
         name={draft.name.trim() === "" ? "on its row" : draft.name.trim()}
         onRule={(value) => onDraft({ ...draft, rule: value })}
         rule={draft.rule}

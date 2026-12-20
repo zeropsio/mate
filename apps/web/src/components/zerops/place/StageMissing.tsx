@@ -40,9 +40,6 @@ export function StageMissing({
     >
       <Badge aria-label={STAGE_MISSING_WORDS.optional} dot hollow tone="neutral" />
       <span className="shrink-0 font-medium text-foreground">{STAGE_MISSING_WORDS.name}</span>
-      <span aria-hidden="true" className="text-muted-foreground">
-        ·
-      </span>
       <span className="min-w-0 flex-1 truncate text-muted-foreground">
         {STAGE_MISSING_WORDS.optional}
       </span>
