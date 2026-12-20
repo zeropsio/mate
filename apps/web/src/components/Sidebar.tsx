@@ -68,7 +68,7 @@ import { useMatesActivity } from "../zerops/useZeropsAgentActivity";
 import { useSidebarMateActions } from "./zerops/mateActions/useSidebarMateActions";
 import { stoppedCreationsOf } from "./zerops/SidebarZeropsTree.logic";
 import { menuDrawsLoadingRows } from "./zerops/SidebarProjects.logic";
-import { SidebarWaitingCount } from "./zerops/SidebarWaiting";
+import { overviewDoor } from "./zerops/projects/projectsView.logic";
 import { useViewerWaits, useWaitingNext } from "./zerops/useSidebarWaiting";
 import { needsYouList, waitingCountWords } from "../zerops/waiting.logic";
 import { shownInScope, useMateScope, useMineMates } from "../zerops/mateScope";
@@ -294,12 +294,17 @@ export default function Sidebar() {
     [isMobile, router, setOpenMobile, sharedBirths, zeropsMade],
   );
 
+  // What waits on the viewer (`useViewerWaits`), the overview's tab and cards read the same: the
+  // count on Overview's grid, the head's and the rail's; ⌥↓ goes to the next.
+  const zeropsWaiting = useViewerWaits();
+  // Overview's door, as its grid's press: on Needs you while anything waits, else on All.
+  const zeropsWaitingCount = zeropsWaiting.count;
   const navigateToZeropsProjects = useCallback(() => {
     if (isMobile) {
       setOpenMobile(false);
     }
-    void router.navigate({ to: "/zerops" });
-  }, [isMobile, router, setOpenMobile]);
+    void router.navigate({ to: "/zerops", search: overviewDoor(zeropsWaitingCount) });
+  }, [isMobile, router, setOpenMobile, zeropsWaitingCount]);
   useOverviewKey(zeropsSignedIn ? navigateToZeropsProjects : undefined);
   const zeropsMenuProjects = useMenuProjects();
   // The Overview row: lit while the overview is open, its line the organization in one sentence.
@@ -418,9 +423,6 @@ export default function Sidebar() {
   const zeropsRowVerbs = useStableHandlers({
     select: onZeropsSelect,
   });
-  // What waits on the viewer (`useViewerWaits`), the overview's tab and cards read the same: the
-  // Needs you row, the header's count and the rail; ⌥↓ goes to the next.
-  const zeropsWaiting = useViewerWaits();
   useWaitingNext({
     items: zeropsWaiting.items,
     activeProjectId: activeZeropsProjectId,
@@ -585,9 +587,7 @@ export default function Sidebar() {
       overviewCurrent={zeropsOverviewOpen}
       showMark={!(isElectron && isMacPlatform(navigator.platform))}
       tiles={zeropsRailTiles.tiles}
-      verbs={zeropsWaitLabels}
-      // Counted on the rail's Overview; the open menu counts it in its headline.
-      waiting={zeropsListHeld ? [] : zeropsWaiting.items}
+      // Counted on the rail's Overview, as on the open menu's.
       waitingCount={zeropsListHeld ? 0 : zeropsWaiting.count}
     />
   );
@@ -599,18 +599,11 @@ export default function Sidebar() {
       <SidebarChromeHeader
         brand={
           zeropsSignedIn ? (
-            <>
-              <SidebarOverviewLink current={zeropsOverviewOpen} />
-              {/* What waits on the person, counted beside Overview: its own door to the list. */}
-              {!zeropsFirstRun && !zeropsListHeld && zeropsWaiting.count > 0 ? (
-                <SidebarWaitingCount
-                  seat="head"
-                  count={zeropsWaiting.count}
-                  items={zeropsWaiting.items}
-                  verbs={zeropsWaitLabels}
-                />
-              ) : null}
-            </>
+            // What waits on the person, counted on Overview's grid, which opens it on Needs you.
+            <SidebarOverviewLink
+              current={zeropsOverviewOpen}
+              waiting={zeropsFirstRun || zeropsListHeld ? 0 : zeropsWaiting.count}
+            />
           ) : undefined
         }
         isElectron={isElectron}

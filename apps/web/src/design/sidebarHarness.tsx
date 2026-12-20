@@ -95,7 +95,6 @@ import {
 } from "~/components/sidebar/SidebarChrome";
 import { SidebarChiefRow, SidebarChiefTile } from "~/components/zerops/chief/SidebarChiefRow";
 import { SidebarScopeButton } from "~/components/zerops/SidebarScopeButton";
-import { SidebarWaitingCount } from "~/components/zerops/SidebarWaiting";
 import { SidebarRail, useRailTiles } from "~/components/zerops/SidebarRail";
 import type {
   WaitingCrew,
@@ -1911,34 +1910,7 @@ function SidebarFrame({
           `?inset=90` beside macOS's traffic lights. */}
       <SidebarChromeHeader
         isElectron={false}
-        brand={
-          <>
-            <SidebarOverviewLink current={overviewOpen} />
-            {items.length === 0 ? null : (
-              <SidebarWaitingCount
-                seat="head"
-                count={items.length}
-                items={items}
-                verbs={{
-                  onOpenMate: (projectId: string) => {
-                    menuActions.push(`open ${projectId}`);
-                    setOpen(projectId);
-                  },
-                  onOpenAskedTask: (task: { readonly taskId: string }) => {
-                    menuActions.push(`answer ${task.taskId}`);
-                  },
-                  onOpenBoard: (appId: string, taskId: string) => {
-                    menuActions.push(`board ${appId} ${taskId}`);
-                  },
-                  onOpenCrew: (projectId: string) => {
-                    menuActions.push(`crew ${projectId}`);
-                    setOpen(projectId);
-                  },
-                }}
-              />
-            )}
-          </>
-        }
+        brand={<SidebarOverviewLink current={overviewOpen} waiting={items.length} />}
         actions={
           <>
             <SidebarScopeButton onScope={() => menuActions.push("scope")} scope="everyone" />
@@ -2428,20 +2400,6 @@ function RailFrame({
     waiting: items,
     activeProjectId: open === "" ? null : open,
   });
-  const verbs = {
-    onOpenMate: (projectId: string) => {
-      setOpen(projectId);
-    },
-    onOpenAskedTask: (task: { readonly taskId: string }) => {
-      menuActions.push(`answer ${task.taskId}`);
-    },
-    onOpenBoard: (appId: string, taskId: string) => {
-      menuActions.push(`board ${appId} ${taskId}`);
-    },
-    onOpenCrew: (projectId: string) => {
-      setOpen(projectId);
-    },
-  };
   const menu = useSidebar();
   return (
     <SidebarRail
@@ -2490,8 +2448,6 @@ function RailFrame({
       overviewCurrent={open === ""}
       showMark
       tiles={rail.tiles}
-      verbs={verbs}
-      waiting={items}
       waitingCount={items.length}
     />
   );

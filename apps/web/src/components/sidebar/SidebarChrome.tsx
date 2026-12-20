@@ -29,6 +29,9 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from "../ui/sidebar";
+import { NEEDS_YOU_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
+import { overviewDoor } from "../zerops/projects/projectsView.logic";
+import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { isSidebarUtilityPage, useNavigateToMainApp } from "./mainAppLocation";
@@ -92,10 +95,40 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
 });
 
 /**
+ * What waits on the viewer, counted on Overview's grid: the kit's corner count in the tone of what
+ * needs the person, the same as Overview's Needs you tab and section — it waits on the reader, it
+ * is no failure, so never red. Part of the grid's press, not a press of its own; the menu's ground
+ * cuts it out of the square.
+ */
+export function OverviewWaitingMark({ count }: { readonly count: number }) {
+  if (count === 0) return null;
+  return (
+    <Badge
+      aria-hidden="true"
+      className="[--mark-ground:var(--color-sidebar)]"
+      corner
+      count
+      tone="warning"
+    >
+      {count}
+    </Badge>
+  );
+}
+/**
  * The menu's headline: Overview, a square as quiet as search and +, its grid on the Mates' faces'
  * column, its name in its tooltip; held lit while it is the page open.
  */
-export function SidebarOverviewLink({ current }: { readonly current: boolean }) {
+export function SidebarOverviewLink({
+  current,
+  waiting = 0,
+}: {
+  readonly current: boolean;
+  /**
+   * What waits on the viewer: counted on the grid's corner, as a bell's count stands on the bell,
+   * and the press opens Overview on Needs you (`overviewDoor`); none, on All.
+   */
+  readonly waiting?: number;
+}) {
   return (
     // On the Mates' faces' column. It lights only under the pointer, never while its page is
     // open: at rest it keeps the squares' muted ink and no ground (`!` over the button's
@@ -106,17 +139,23 @@ export function SidebarOverviewLink({ current }: { readonly current: boolean }) 
           render={
             <Button
               aria-current={current ? "page" : undefined}
-              aria-label="Projects"
+              aria-label={waiting > 0 ? `Projects, ${NEEDS_YOU_WORD} ${waiting}` : "Projects"}
+              className="relative"
               data-zerops-surface="sidebar-overview"
-              render={<Link to="/zerops" activeOptions={{ exact: true }} />}
+              render={
+                <Link activeOptions={{ exact: true }} search={overviewDoor(waiting)} to="/zerops" />
+              }
               size="icon-md"
               variant="sidebar"
             />
           }
         >
           <LayoutGridIcon aria-hidden="true" className="size-5" />
+          <OverviewWaitingMark count={waiting} />
         </TooltipTrigger>
-        <TooltipPopup side="bottom">Projects</TooltipPopup>
+        <TooltipPopup side="bottom">
+          {waiting > 0 ? `Projects · ${NEEDS_YOU_WORD} ${waiting}` : "Projects"}
+        </TooltipPopup>
       </Tooltip>
     </span>
   );

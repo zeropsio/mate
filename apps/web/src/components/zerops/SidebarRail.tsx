@@ -73,7 +73,8 @@ import {
   type RailTile,
   type RailTileMate,
 } from "./SidebarRail.logic";
-import { SidebarWaitingCount, type WaitLabels } from "./SidebarWaiting";
+import { NEEDS_YOU_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
+import { OverviewWaitingMark } from "~/components/sidebar/SidebarChrome";
 import { isMateWait, type WaitingItem, type WaitingMateItem } from "~/zerops/waiting.logic";
 import { useNeedsYouByMate } from "~/zerops/useNeedsYou";
 import { Button } from "../ui/button";
@@ -639,9 +640,7 @@ export function SidebarRail({
   find,
   overviewCurrent,
   headline,
-  waiting,
   waitingCount,
-  verbs,
   account,
   showMark,
   openShortcut,
@@ -662,10 +661,8 @@ export function SidebarRail({
   readonly find?: ReactNode;
   readonly overviewCurrent: boolean;
   readonly headline: string;
-  readonly waiting: ReadonlyArray<WaitingItem>;
-  /** How many things wait on the viewer (`needsYou`). */
+  /** How many things wait on the viewer (`needsYou`): counted on Overview's grid, which opens it on Needs you. */
   readonly waitingCount: number;
-  readonly verbs: WaitLabels;
   /** The viewer's photo, opening the account menu (`SidebarZeropsAccountRow`, collapsed). */
   readonly account: ReactNode;
   /** The top cell is the rail's; beside macOS's traffic lights that cell is theirs. */
@@ -687,7 +684,10 @@ export function SidebarRail({
             render={
               <Button
                 aria-current={overviewCurrent ? "page" : undefined}
-                aria-label="Projects"
+                aria-label={
+                  waitingCount > 0 ? `Projects, ${NEEDS_YOU_WORD} ${waitingCount}` : "Projects"
+                }
+                className="relative"
                 data-zerops-surface="sidebar-rail-overview"
                 onClick={onOverview}
                 size="icon-md"
@@ -696,14 +696,12 @@ export function SidebarRail({
             }
           >
             <LayoutGridIcon aria-hidden="true" className="size-5" />
+            <OverviewWaitingMark count={waitingCount} />
           </TooltipTrigger>
           <TooltipPopup side="right">
             <RailTip line={headline} name="Projects" shortcut="⌥0" />
           </TooltipPopup>
         </Tooltip>
-        {waitingCount === 0 ? null : (
-          <SidebarWaitingCount count={waitingCount} seat="rail" items={waiting} verbs={verbs} />
-        )}
       </div>
       {create}
     </div>

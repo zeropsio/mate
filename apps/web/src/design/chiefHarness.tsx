@@ -33,7 +33,6 @@ import {
   SidebarCreateButton,
   SidebarOverviewLink,
 } from "~/components/sidebar/SidebarChrome";
-import { SidebarWaitingCount } from "~/components/zerops/SidebarWaiting";
 import { SidebarScopeButton } from "~/components/zerops/SidebarScopeButton";
 import { SidebarJumpButton } from "~/components/zerops/SidebarJumpButton";
 import { MateComingHeader } from "~/components/zerops/ZeropsMateComingPage";
@@ -131,13 +130,6 @@ function pageViewOf(setup: ChiefSetup): Exclude<ChiefPageView, { kind: "reading"
   };
 }
 
-const VERBS = {
-  onOpenMate: () => {},
-  onOpenAskedTask: () => {},
-  onOpenBoard: () => {},
-  onOpenCrew: () => {},
-};
-
 function Harness() {
   const [setup, setSetup] = useState<ChiefSetup>(() => setupOf(PAGE));
   const [current, setCurrent] = useState(true);
@@ -161,14 +153,7 @@ function Harness() {
       >
         <SidebarChromeHeader
           isElectron={false}
-          brand={
-            <>
-              <SidebarOverviewLink current={false} />
-              {WAITING ? (
-                <SidebarWaitingCount count={ITEMS.length} items={ITEMS} seat="head" verbs={VERBS} />
-              ) : null}
-            </>
-          }
+          brand={<SidebarOverviewLink current={false} waiting={WAITING ? ITEMS.length : 0} />}
           actions={
             <>
               <SidebarScopeButton onScope={() => {}} scope="everyone" />

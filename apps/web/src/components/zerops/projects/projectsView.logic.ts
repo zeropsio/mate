@@ -63,6 +63,14 @@ export function parseProjectsSearch(raw: Record<string, unknown>): ProjectsSearc
   };
 }
 
+/**
+ * Where Overview's door opens it (the menu's grid, the rail's, ⌥0): on Needs you while anything
+ * waits on the viewer, on All when nothing does — the count on the door says which.
+ */
+export function overviewDoor(waiting: number): ProjectsSearch {
+  return waiting > 0 ? { show: "waiting" } : {};
+}
+
 /** Whether a project's card shows under the overview's filter. */
 export function overviewKeeps(input: {
   readonly show: OverviewShow | undefined;
