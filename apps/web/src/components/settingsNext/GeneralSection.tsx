@@ -12,8 +12,9 @@ import { ZeropsRenameProjectDialog } from "~/components/zerops/ZeropsRenameProje
 import { FollowSettingsBlock } from "~/components/zerops/FollowSettings";
 
 /**
- * The project itself: its name with Rename…, and Delete project…, each as the organization offers
- * it (`rename_app`, `delete_app`); to anyone offered neither, who may.
+ * The project's own settings, all folded shut under Advanced: How changes move, then the project
+ * itself, its name with Rename…, and Delete project…, each as the organization offers it
+ * (`rename_app`, `delete_app`); to anyone offered neither, who may.
  */
 export function GeneralSection({
   groupId,
@@ -28,64 +29,65 @@ export function GeneralSection({
   const [renaming, setRenaming] = useState(false);
   return (
     <PageBody data-settings-general="">
-      <FollowSettingsBlock advanced level={{ level: "application", appId: groupId }} />
-      <Section title="Project">
-        <Card size="rows">
-          <List>
-            <Row
-              control={
-                actions.includes("rename") ? (
-                  <Button
-                    disabled={name === undefined}
-                    onClick={() => setRenaming(true)}
-                    size="sm"
-                    variant="secondary"
-                  >
-                    Rename…
-                  </Button>
-                ) : undefined
-              }
-              controlStays
-              line={
-                actions.length === 0 ? "Only an Owner or Admin renames or deletes it" : undefined
-              }
-              lineWraps
-              size="sm"
-              title={
-                name === undefined ? (
-                  <Skeleton className="h-2.5 w-36 max-w-full" surface="card" />
-                ) : (
-                  name
-                )
-              }
-            />
-            {actions.includes("delete") ? (
+      <FollowSettingsBlock advanced level={{ level: "application", appId: groupId }}>
+        <Section level={3} title="Project">
+          <Card size="rows">
+            <List>
               <Row
                 control={
-                  <Button
-                    render={
-                      <Link
-                        params={{ projectKey: groupId }}
-                        search={{}}
-                        to="/projects/$projectKey/delete"
-                      />
-                    }
-                    size="sm"
-                    variant="destructive-ghost"
-                  >
-                    Delete project…
-                  </Button>
+                  actions.includes("rename") ? (
+                    <Button
+                      disabled={name === undefined}
+                      onClick={() => setRenaming(true)}
+                      size="sm"
+                      variant="secondary"
+                    >
+                      Rename…
+                    </Button>
+                  ) : undefined
                 }
                 controlStays
-                line="Its places, Mates and code go with it"
+                line={
+                  actions.length === 0 ? "Only an Owner or Admin renames or deletes it" : undefined
+                }
                 lineWraps
                 size="sm"
-                title="Delete"
+                title={
+                  name === undefined ? (
+                    <Skeleton className="h-2.5 w-36 max-w-full" surface="card" />
+                  ) : (
+                    name
+                  )
+                }
               />
-            ) : null}
-          </List>
-        </Card>
-      </Section>
+              {actions.includes("delete") ? (
+                <Row
+                  control={
+                    <Button
+                      render={
+                        <Link
+                          params={{ projectKey: groupId }}
+                          search={{}}
+                          to="/projects/$projectKey/delete"
+                        />
+                      }
+                      size="sm"
+                      variant="destructive-ghost"
+                    >
+                      Delete project…
+                    </Button>
+                  }
+                  controlStays
+                  line="Its places, Mates and code go with it"
+                  lineWraps
+                  size="sm"
+                  title="Delete"
+                />
+              ) : null}
+            </List>
+          </Card>
+        </Section>
+      </FollowSettingsBlock>
       {renaming && name !== undefined ? (
         <ZeropsRenameProjectDialog groupId={groupId} onClose={() => setRenaming(false)} />
       ) : null}

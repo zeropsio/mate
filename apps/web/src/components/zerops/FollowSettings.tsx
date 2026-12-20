@@ -12,7 +12,7 @@ import { RadioGroup, RadioRow } from "~/components/ui/radio-group";
 import { Row } from "~/components/ui/row";
 import { Section, SectionHeader } from "~/components/ui/section";
 import { Text } from "~/components/ui/text";
-import { useRef } from "react";
+import { type ReactNode, useRef } from "react";
 import {
   FOLLOW_BLOCK_TITLE,
   followAdvancedTitle,
@@ -128,17 +128,20 @@ function FollowSettingCard({
 /**
  * The organization's (Settings › Zerops), a project's (its settings) or a Mate's (its page): one block
  * with both rules. `advanced` (a project's and a Mate's page) folds it shut under Advanced, its
- * heading naming each rule in force that differs from the built-in (`followAdvancedTitle`).
+ * heading naming each rule in force that differs from the built-in (`followAdvancedTitle`), and
+ * folds `children` in after it: what else that page keeps out of sight (a project's own name and
+ * Delete), each section on the page's 48 px rhythm.
  */
-export function FollowSettingsBlock({
-  level,
-  advanced = false,
-}: {
-  readonly level: FollowLevel;
-  readonly advanced?: boolean;
-}) {
+export function FollowSettingsBlock(
+  props:
+    | { readonly level: FollowLevel; readonly advanced?: false }
+    | { readonly level: FollowLevel; readonly advanced: true; readonly children?: ReactNode },
+) {
+  const { level } = props;
   const { rows, save, again } = useFollowSettings(level);
-  if (!advanced) return <FollowBlock again={again} level={level} rows={rows} save={save} />;
+  if (props.advanced !== true) {
+    return <FollowBlock again={again} level={level} rows={rows} save={save} />;
+  }
   return (
     <Collapsible
       className="flex min-w-0 flex-col gap-3"
@@ -147,7 +150,10 @@ export function FollowSettingsBlock({
     >
       <SectionHeader folds title={followAdvancedTitle(rows)} />
       <CollapsiblePanel>
-        <FollowBlock again={again} heading={3} level={level} rows={rows} save={save} />
+        <div className="flex min-w-0 flex-col gap-12">
+          <FollowBlock again={again} heading={3} level={level} rows={rows} save={save} />
+          {props.children}
+        </div>
       </CollapsiblePanel>
     </Collapsible>
   );
