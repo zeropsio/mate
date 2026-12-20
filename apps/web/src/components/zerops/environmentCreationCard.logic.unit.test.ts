@@ -58,8 +58,8 @@ it("MN25: A stage submitted from Projects in this account offers Start again whe
   registry.dispose();
 });
 
-// witness: apps/web/src/zerops/useEnvironmentCreation.ts | if (kind !== "going" && kind !== "waiting") continue; → if (kind !== "waiting") continue;
-it("MN467: Add stage and production stay disabled when Projects is mounted again while HQ sets up the stage; breaks: opening a Mate and returning offers a second Add while HQ runs the first", () => {
+// witness: apps/web/src/zerops/useEnvironmentCreation.ts |       named(appId, name); →       void name;
+it("MN467: Each place's add reads its own place's creation from HQ's application.places, also when Projects is mounted again: a Stage being created holds no other Stage nor Production, only its name, which the next Stage skips; a Production being created holds a second Production only, and the project's rename holds every add; breaks: a second Stage sheet offers the name of the one being created and HQ refuses it environment_name_taken, a second Add a Stage waits for the first Stage, or a second Put it live is offered while HQ creates the first (Karel #1372)", () => {
   const registry = AtomRegistry.make();
   const store = makeAccountStore(registry);
   registry.set(accountReadsAtom, {
@@ -68,37 +68,63 @@ it("MN467: Add stage and production stay disabled when Projects is mounted again
     demandDetail: () => () => {},
     renewHeld: () => {},
   });
-  const showOperation = (operation: HqOperation | undefined) =>
+  const show = (app: {
+    readonly places?: ReadonlyArray<unknown>;
+    readonly operation?: HqOperation;
+  }) =>
     seedHqNavigation(store, ORG, {
       structure: {
-        apps: [
-          {
-            id: appId,
-            name: "Shop",
-            projects: [],
-            ...(operation === undefined ? {} : { operation }),
-          },
-        ],
+        apps: [{ id: appId, name: "Shop", projects: [], ...app } as never],
         ungrouped: [],
       },
     });
   const mountAddActions = () => {
-    let blocked: ReadonlySet<string> | undefined;
+    let activity:
+      | {
+          blocked: ReadonlySet<string>;
+          held: ReadonlySet<string>;
+          naming: ReadonlyMap<string, ReadonlyArray<string>>;
+        }
+      | undefined;
     function AddActions() {
-      blocked = useEnvironmentCreationActivity().blocked;
+      activity = useEnvironmentCreationActivity();
       return null;
     }
     renderToStaticMarkup(
       createElement(RegistryContext, { value: registry }, createElement(AddActions)),
     );
-    return blocked;
+    // Production holds, every hold, and the names a next Stage skips.
+    return [
+      [...(activity?.blocked ?? [])],
+      [...(activity?.held ?? [])],
+      [...(activity?.naming.get(appId) ?? [])],
+    ];
   };
-  showOperation(undefined);
-  expect(mountAddActions()).toEqual(new Set());
-  showOperation(stage);
-  expect(mountAddActions()).toEqual(new Set([appId]));
-  showOperation(failed);
-  expect(mountAddActions()).toEqual(new Set());
+  const production: HqOperation = { ...stage, id: "op-p", kind: "put_live", tier: "production" };
+  const rename: HqOperation = { ...stage, id: "op-r", kind: "app_rename" };
+  show({});
+  expect(mountAddActions()).toEqual([[], [], []]);
+  show({
+    places: [
+      { name: "stage-2", tier: "stage", operation: stage },
+      { name: "stage-3", tier: "stage", operation: { ...stage, id: "op-3" } },
+    ],
+  });
+  expect(mountAddActions()).toEqual([[], [], ["stage-2", "stage-3"]]);
+  show({ places: [{ name: "production", tier: "production", operation: production }] });
+  expect(mountAddActions()).toEqual([[appId], [], ["production"]]);
+  show({
+    places: [
+      {
+        name: "production",
+        tier: "production",
+        operation: { ...production, failure: failed.failure },
+      },
+    ],
+  });
+  expect(mountAddActions()).toEqual([[], [], []]);
+  show({ operation: rename });
+  expect(mountAddActions()).toEqual([[appId], [appId], []]);
   registry.dispose();
 });
 
@@ -124,8 +150,7 @@ it("MN-SETUP-LINE-MODAL: Where its rows are drawn, a stopped or failed setup say
 
 // witness: apps/web/src/components/zerops/projects/projectCard.logic.ts | ...(making.at === undefined ? {} : { run: { done: making.at + 1, total: STAGE_MADE_STEPS } }), → ...{},
 it("MN-STAGE-RUN-LINE: A Stage being created says it as Production's row does, Being created with its step of four on a meter and its clock from HQ's acceptance; breaks: Stage 2's row reads Being created 1 of 4 with no meter and no clock", () => {
-  const read = { stageSetup: { ...stage, acceptedAt: at } };
-  expect(stageMakingLine({ at: 1 }, read)).toEqual({
+  expect(stageMakingLine({ at: 1 }, { ...stage, acceptedAt: at })).toEqual({
     words: ["Being created"],
     run: { done: 2, total: 4 },
     clock: { since: Date.parse(at) },

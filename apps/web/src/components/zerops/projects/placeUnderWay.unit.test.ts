@@ -44,21 +44,21 @@ it("ARR-PLACE-UNDER-WAY-2: A place being created or removed is under way, so its
   expect(placeUnderWay({ words: ["main"] })).toBe(false);
 });
 
-// witness: apps/web/src/components/zerops/projects/projectCard.logic.ts | return read?.stageSetupGoing === true ? { at: 2 } : undefined; → return undefined;
+// witness: apps/web/src/components/zerops/projects/projectCard.logic.ts | return going ? { at: 2 } : undefined; → return undefined;
 it("ARR-PLACE-UNDER-WAY-3: A Stage whose birth ended before its first deploy started stays Being created at the deploy's step while HQ's Stage set-up goes, and only then; breaks: its row and page flip to Stage awaits a deploy key for seconds mid-creation", () => {
-  const going = { stageSetupGoing: true as const };
+  const going = true;
   expect(setupHolds({ firstDeploy: { kind: "held" } }, going)).toEqual({ at: 2 });
   expect(setupHolds({ firstDeploy: { kind: "awaited" } }, going)).toEqual({ at: 2 });
-  expect(setupHolds({ firstDeploy: { kind: "held" } }, {})).toBeUndefined();
+  expect(setupHolds({ firstDeploy: { kind: "held" } }, false)).toBeUndefined();
   expect(setupHolds({ firstDeploy: undefined }, going)).toBeUndefined();
   expect(setupHolds({ firstDeploy: { kind: "failed" } }, going)).toBeUndefined();
 });
 
-// witness: apps/web/src/components/zerops/projects/projectCard.logic.ts | return read?.stageSetupGoing === true ? { at: 0 } : undefined; → return undefined;
+// witness: apps/web/src/components/zerops/projects/projectCard.logic.ts | return going ? { at: 0 } : undefined; → return undefined;
 it("ARR-PLACE-UNDER-WAY-8: A Stage whose row came before HQ's word of its birth stays Being created at its first step while HQ's Stage set-up goes, and only then; breaks: the row flips Being created, Checking what runs here, Being created in the first seconds after the press", () => {
-  const going = { stageSetupGoing: true as const };
+  const going = true;
   expect(setupHolds({ birth: undefined, state: "checking" }, going)).toEqual({ at: 0 });
-  expect(setupHolds({ birth: undefined, state: "checking" }, {})).toBeUndefined();
+  expect(setupHolds({ birth: undefined, state: "checking" }, false)).toBeUndefined();
   expect(setupHolds({ birth: { ended: true }, state: "checking" }, going)).toBeUndefined();
 });
 

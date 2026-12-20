@@ -86,7 +86,7 @@ export interface ProjectPageFacts {
   /** *Add stage*, pressed on a missing stage. */
   readonly onAddStage: () => void;
   /** A Stage's run, from its row while it is being created: its steps. */
-  readonly onStageDetails?: (() => void) | undefined;
+  readonly onStageDetails?: ((projectId?: string) => void) | undefined;
   /** *Add a Stage* at the head of the places, where one stands and HQ offers another. */
   readonly onAddAnotherStage?: (() => void) | undefined;
   /** What production's slot offers the reader (`ProductionOffer`): its one row draws it. */
@@ -503,7 +503,7 @@ function ProjectPlaces<T>({
             blocked={facts.addingBlocked}
             name={slot.name}
             onAdd={slot.add ? facts.onAddStage : undefined}
-            onOpen={facts.onStageDetails}
+            onOpen={facts.onStageDetails === undefined ? undefined : () => facts.onStageDetails?.()}
           />
         </PlaceCard>
       );
@@ -513,7 +513,11 @@ function ProjectPlaces<T>({
         <PlaceCard data-zerops-place={tier} key={slot.id}>
           <OpensRow
             label={slot.line}
-            onOpen={slot.kind === "creating" && tier === "stage" ? facts.onStageDetails : undefined}
+            onOpen={
+              slot.kind === "creating" && tier === "stage" && facts.onStageDetails !== undefined
+                ? () => facts.onStageDetails?.(slot.id)
+                : undefined
+            }
           >
             <PlaceLine
               density="row"

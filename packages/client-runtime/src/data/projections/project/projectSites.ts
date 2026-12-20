@@ -43,6 +43,7 @@ import {
 } from "../place/placeLine.ts";
 import { runningWork } from "../processes.ts";
 import { projectFlow } from "../projectFlow.ts";
+import { placeCreations } from "../placeOperations.ts";
 import { setupOfProject } from "./projectSetup.ts";
 import { environmentNameOf, placeBeingRemoved } from "./stagesBeingRemoved.ts";
 import { appEnvironments } from "../appEnvironments.ts";
@@ -208,7 +209,7 @@ function placesTag(input: {
   readonly lines: PlaceLineRead;
   readonly line: SitesLine;
   readonly deploys: ReadonlyArray<StageDeploys>;
-  readonly setup: HqOperation | null;
+  readonly setup: ReadonlyArray<HqOperation>;
   readonly leave: SitesChange | undefined;
   /** Production's failed release is the row's Work's to say. */
   readonly leaveRelease: boolean;
@@ -273,15 +274,22 @@ function placesTag(input: {
       quiet: true,
     };
   }
-  const { setup } = input;
-  const setupWords = setup === null ? undefined : SETUP_WORDS[setup.kind];
-  if (setup === null || setupWords === undefined) return undefined;
-  const standing = hqOperationOf(setup, setup.kind).kind;
+  // Each place's own setup, side by side: one says what it sets up, several how many.
+  const open = input.setup.filter((setup) => {
+    const standing = hqOperationOf(setup, setup.kind).kind;
+    return (
+      SETUP_WORDS[setup.kind] !== undefined && (standing === "going" || standing === "waiting")
+    );
+  });
+  const [first] = open;
+  if (first === undefined) return undefined;
+  const setupWords =
+    open.length > 1
+      ? `${open.length} places are being set up`
+      : (SETUP_WORDS[first.kind] ?? "An environment is being set up");
   // Said in the same quiet dot as the Stage being made it belongs to, so the menu's mark does
   // not flip between a word and a dot as HQ's setup and the Stage's steps take turns (#1340).
-  return standing === "going" || standing === "waiting"
-    ? { ...tagOf("busy", "Setting up", setupWords, stageKey("Stage")), quiet: true }
-    : undefined;
+  return { ...tagOf("busy", "Setting up", setupWords, stageKey("Stage")), quiet: true };
 }
 
 /** Production being created, quietly; with a Stage being created too, both in one dot's name. */
@@ -330,8 +338,8 @@ export function applicationSites(input: {
   readonly buildingOf: (stopId: string) => boolean;
   /** HQ's jobs on a Stage, its pushes among them, by its stop's id. */
   readonly jobsOf: (stopId: string) => HqDeliveryEnvironment["jobs"] | undefined;
-  /** The setup HQ runs on the application (`projectSetup`). */
-  readonly setup: HqOperation | null;
+  /** The setups HQ runs on the application, each place's own (`projectSetup`). */
+  readonly setup: ReadonlyArray<HqOperation>;
   /** HQ's Put it live of the project runs. */
   readonly releasing: boolean;
   /** The places HQ removes now, each as its page heads it ("Stage 2", "Production"). */
@@ -479,7 +487,9 @@ export function sitesOfApplication(
     },
     jobsOf: (stopId) => environments.find(({ id }) => id === stopId)?.jobs,
     setup: read.derived(setupOfProject, { orgId, appId }),
-    releasing: hqOperationOf(app?.operation, "put_live").kind === "going",
+    releasing:
+      hqOperationOf(placeCreations(app, "production").at(-1)?.operation, "put_live").kind ===
+      "going",
     removing: (read.derived(appEnvironments, { orgId, appId }).environments ?? []).flatMap(
       (entry) =>
         placeBeingRemoved(read, entry)

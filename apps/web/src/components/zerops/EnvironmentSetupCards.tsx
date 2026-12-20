@@ -22,7 +22,7 @@ import {
 import { ZeropsEnvironmentCreation } from "./ZeropsEnvironmentCreation";
 import { endOperationIntent } from "./ZeropsOperationEnd.logic";
 
-const NO_SETUP = Atom.make<ReturnType<typeof projectSetup.derive>>(null);
+const NO_SETUP = Atom.make<ReturnType<typeof projectSetup.derive>>([]);
 const NO_CREATION_NAMES = Atom.make<Readonly<Record<string, string>>>({});
 
 /** Whom a stopped setup waits for, by the member list's name of them; mounted only for one. */
@@ -71,27 +71,30 @@ function EnvironmentSetupCard({
   readonly onStageLine: boolean;
 }) {
   const orgId = useAccountOrgId();
-  const operation = useProjection(
+  // Each place's own setup, side by side (`application.places`), and the deploy key's.
+  const setups = useProjection(
     projectSetup,
     orgId === null ? null : { orgId, appId: group.groupId },
     NO_SETUP,
   );
   // A failed setup's card goes once dismissed here; its next start shows anew.
-  const [dismissed, setDismissed] = useState<string | null>(null);
-  if (operation === null || operation.id === dismissed) return null;
-  const standing = hqOperationOf(operation, operation.kind);
-  if (standing.kind === "none" || !setupCardShown(operation, standing, onStageLine)) return null;
-  return (
-    <ShownSetupCard
-      group={group}
-      key={operation.id}
-      onRow={onStageLine}
-      onDismiss={() => setDismissed(operation.id)}
-      operation={operation}
-      orgId={orgId}
-      standing={standing}
-    />
-  );
+  const [dismissed, setDismissed] = useState<ReadonlySet<string>>(() => new Set());
+  return setups.map((operation) => {
+    if (dismissed.has(operation.id)) return null;
+    const standing = hqOperationOf(operation, operation.kind);
+    if (standing.kind === "none" || !setupCardShown(operation, standing, onStageLine)) return null;
+    return (
+      <ShownSetupCard
+        group={group}
+        key={operation.id}
+        onRow={onStageLine}
+        onDismiss={() => setDismissed((was) => new Set([...was, operation.id]))}
+        operation={operation}
+        orgId={orgId}
+        standing={standing}
+      />
+    );
+  });
 }
 
 /**
@@ -110,7 +113,7 @@ function ShownSetupCard({
   readonly onDismiss: () => void;
   /** Its application's rows are drawn: a stopped or failed setup is one line, its card a modal. */
   readonly onRow: boolean;
-  readonly operation: NonNullable<ReturnType<typeof projectSetup.derive>>;
+  readonly operation: ReturnType<typeof projectSetup.derive>[number];
   readonly orgId: string | null;
   readonly standing: ComponentProps<typeof ZeropsEnvironmentCreation>["standing"];
 }) {

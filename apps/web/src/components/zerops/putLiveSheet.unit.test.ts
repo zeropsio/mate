@@ -1,9 +1,7 @@
 import { expect, it } from "vite-plus/test";
 
 import {
-  otherStageName,
-  otherStageWords,
-  sheetStanding,
+  sheetOperation,
   stageSheet,
   stageSheetNow,
   stageStandingOf,
@@ -811,42 +809,56 @@ it("MN-STAGE-REMOVING: While HQ removes a Stage its row says Being removed, busy
   });
 });
 
-// witness: apps/web/src/zerops/addStage.logic.ts |   return running && !pressedHere →   return false && !pressedHere
-it("MN-STAGE-OWN-RUN: A fresh Add a Stage sheet never draws another Stage's set-up as its own: one under way that was not pressed here holds its press with one line naming that Stage, while the one pressed here stays its run, and a stopped one stays offered on any device; breaks: a second Add a Stage shows Started Someone and the first Stage's steps (Karel, 12-20 11:15)", () => {
-  const going = { kind: "going" } as never;
-  const failed = { kind: "failed", id: "op-1" } as never;
-  expect([
-    sheetStanding(going, false),
-    sheetStanding(going, true).otherStage,
-    sheetStanding(failed, false).standing,
-  ]).toEqual([{ standing: { kind: "none" }, otherStage: true }, false, failed]);
+// witness: apps/web/src/zerops/addStage.logic.ts |   if (input.pressedId !== undefined) return operationById(input.app, input.pressedId); →   if (input.pressedId !== undefined) return placeCreations(input.app, "stage").at(-1)?.operation;
+it("MN-STAGE-OWN-RUN: An Add a Stage sheet reads its own Stage's creation from HQ's application.places: the one pressed here by its id, the row's own Stage when opened from it, a stopped one on any device; another Stage being created is never its run and holds nothing; breaks: a second Add a Stage is held with Stage 2 is being created, or shows Stage 2's steps as its own (Karel #1372)", () => {
+  const at = "2026-12-20T13:00:00Z";
+  const op = (id: string, more: Partial<HqOperation> = {}): HqOperation => ({
+    id,
+    kind: "environment",
+    tier: "stage",
+    phase: "project_requested",
+    at,
+    acceptedAt: at,
+    ...more,
+  });
+  const lapsed = { step: "grants", code: "token_expired", at, origin: "zerops" } as never;
+  const app = {
+    places: [
+      { name: "stage-2", tier: "stage" as const, operation: op("op-2") },
+      { name: "stage-3", tier: "stage" as const, operation: op("op-3") },
+    ],
+    environments: [{ name: "stage-2", target: { kind: "zerops", projectId: "p-2" } }],
+  };
+  const stopped = {
+    places: [
+      { name: "stage-4", tier: "stage" as const, operation: op("op-4", { failure: lapsed }) },
+    ],
+  };
+  const own = (input: Partial<Parameters<typeof sheetOperation>[0]>) =>
+    sheetOperation({ app, pressedId: undefined, follows: false, ...input })?.id;
+  expect({
+    fresh: own({}),
+    pressed: own({ pressedId: "op-2" }),
+    row: own({ follows: "p-2" }),
+    newest: own({ follows: true }),
+    stoppedAnywhere: sheetOperation({ app: stopped, pressedId: undefined, follows: false })?.id,
+  }).toEqual({
+    fresh: undefined,
+    pressed: "op-2",
+    row: "op-2",
+    newest: "op-3",
+    stoppedAnywhere: "op-4",
+  });
   const model = stageSheet({ project: "Shop", recipe: "present", yaml: "services: []" });
   const sheet = stageSheetNow(model, {
     pressedHere: false,
-    standing: { kind: "none" },
-    otherSetup: otherStageWords("Stage 2"),
+    standing: stageStandingOf(undefined),
+    otherSetup: false,
     zeropsStage: true,
     waits: undefined,
     refused: undefined,
   });
-  expect([sheet.press?.held, sheet.hold]).toEqual([
-    true,
-    "Stage 2 is being created: add the next one once it is up.",
-  ]);
-});
-
-// witness: apps/web/src/zerops/addStage.logic.ts | row.tier !== "production" && row.birth?.ended === false → false
-it("MN-STAGE-OTHER-NAME: The held press names the Stage being created as every device reads it, the Stage HQ is still bringing up, never the production; breaks: a second device reads Another Stage is being created (12-20 txt End)", () => {
-  const born = { ended: true };
-  const coming = { ended: false };
-  expect(
-    otherStageName([
-      { name: "Production", tier: "production", birth: coming },
-      { name: "Stage", tier: "stage", birth: born },
-      { name: "Stage 2", tier: "stage", birth: coming },
-    ]),
-  ).toBe("Stage 2");
-  expect(otherStageName([{ name: "Stage", tier: "stage", birth: null }])).toBeUndefined();
+  expect([sheet.press?.act, sheet.press?.held, sheet.hold]).toEqual(["add", false, undefined]);
 });
 
 // witness: apps/web/src/zerops/addStage.logic.ts |   if (standing.kind === "waiting") →   if (false)

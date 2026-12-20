@@ -14,6 +14,7 @@ import {
 } from "../../families/hqNavigation.ts";
 import type { Projection, ProjectionReads } from "../../store.ts";
 import { sameValue } from "../equal.ts";
+import { placeCreations } from "../placeOperations.ts";
 import { productionRollout, rolloutFailed } from "../place/productionRollout.ts";
 import { openGateHalves, releaseOfferWords } from "../../../zerops/appOffers.ts";
 import { RELEASE_FROM_ROOT } from "../../../zerops/release.ts";
@@ -100,8 +101,9 @@ function releaseOf(read: ProjectionReads, appId: string): ProjectReleaseRead {
   const failed = rolloutFailed(rollout) ? (rollout?.tag ?? null) : null;
   const rolledOut = rollout !== undefined;
   const structure = knownStructure(read, appId);
-  const operation = structure?.operation;
-  // A Put it live that runs: not stopped, waiting on its maker, or ended at a review.
+  // Production's own creation (`application.places`); a Put it live that runs: not stopped,
+  // waiting on its maker, or ended at a review.
+  const operation = placeCreations(structure, "production").at(-1)?.operation;
   const putLiveBy =
     operation?.kind === "put_live" &&
     operation.failure === undefined &&

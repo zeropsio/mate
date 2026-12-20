@@ -9,6 +9,7 @@ import {
   appEnvironments,
   hqOperationOf,
   type AppEnvironmentsRead,
+  placeCreations,
 } from "@t3tools/client-runtime/data";
 import { Atom } from "effect/reactivity";
 
@@ -30,7 +31,7 @@ import {
 import { useOpenReview } from "./review";
 import { useHqStructure } from "./useHqOffers";
 import { useZeropsSessionOptional } from "./sessionContext";
-import { applicationOperationAtom } from "./useEnvironmentOperation";
+import { applicationPlaceOperationsAtom } from "./useEnvironmentOperation";
 import { usePersonNames } from "./useZeropsMateOwners";
 
 const UNTOLD = Atom.make<AppEnvironmentsRead>({
@@ -39,9 +40,13 @@ const UNTOLD = Atom.make<AppEnvironmentsRead>({
   jobsWhole: false,
 });
 
-/** How a project's *Put it live* stands at HQ, for the person signed in (`putLiveOf`). */
+/**
+ * How a project's *Put it live* stands at HQ, for the person signed in (`putLiveOf`): Production's
+ * own creation, its entry of HQ's `application.places`.
+ */
 export function usePutLiveStanding(groupId: string): PutLiveStanding {
-  return putLiveOf(useAtomValue(applicationOperationAtom(groupId)));
+  const places = useAtomValue(applicationPlaceOperationsAtom(groupId));
+  return putLiveOf(placeCreations(places, "production").at(-1)?.operation);
 }
 
 /**

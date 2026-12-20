@@ -20,6 +20,7 @@ import type {
   HqPutLiveStart,
 } from "../../zerops/hq/client.ts";
 import { removedForViewer, type OperationIntent } from "../model.ts";
+import { operationById } from "../projections/placeOperations.ts";
 import type { ProjectionReads } from "../store.ts";
 import type { IntentOf, OperationKind, Settlement } from "./kind.ts";
 import { shownInFacts } from "./shownInFacts.ts";
@@ -235,13 +236,22 @@ const operationBirth = (read: ProjectionReads, orgId: string, id: string) =>
     .find((birth) => birth.id === id);
 
 /** The operation `id` as HQ shows it on the application or on one of its environments. */
-const appOperation = (read: ProjectionReads, appId: string, id: string) =>
-  [
-    structureOf(read, appId)?.operation,
-    ...(knownAppDeploys(read, appId)?.environments ?? []).map((environment) =>
-      "operation" in environment ? environment.operation : undefined,
-    ),
-  ].find((shown) => shown?.id === id);
+const appOperation = (read: ProjectionReads, appId: string, id: string) => {
+  const structure = structureOf(read, appId);
+  return operationById(
+    {
+      ...(structure?.operation === undefined ? {} : { operation: structure.operation }),
+      ...(structure?.places === undefined ? {} : { places: structure.places }),
+      environments: (knownAppDeploys(read, appId)?.environments ?? []).map((environment) => ({
+        name: environment.name,
+        ...("operation" in environment && environment.operation !== undefined
+          ? { operation: environment.operation }
+          : {}),
+      })),
+    },
+    id,
+  );
+};
 
 const createBirth: OperationKind<"create-birth"> = {
   kind: "create-birth",
@@ -402,7 +412,7 @@ const startStageRemoval = shown(
   (read, intent) => {
     const app = read.fact("hqApp", intent.appId);
     if (removedForViewer(app)) return true;
-    if (structureOf(read, intent.appId)?.operation?.id === intent.id) return true;
+    if (appOperation(read, intent.appId, intent.id) !== undefined) return true;
     const environments = knownAppDeploys(read, intent.appId)?.environments;
     return (
       environments !== undefined &&
@@ -433,7 +443,7 @@ const startAppDeletion = shown(
 const startEnvironment = shown(
   "start-environment",
   (intent) => intent.appId,
-  (read, { appId, start }) => structureOf(read, appId)?.operation?.id === start.id,
+  (read, { appId, start }) => appOperation(read, appId, start.id) !== undefined,
 );
 
 const startDeployKey = shown(
@@ -445,7 +455,7 @@ const startDeployKey = shown(
 const startPutLive = shown(
   "start-put-live",
   (intent) => intent.appId,
-  (read, intent) => structureOf(read, intent.appId)?.operation?.id === intent.start.id,
+  (read, intent) => appOperation(read, intent.appId, intent.start.id) !== undefined,
 );
 
 /**

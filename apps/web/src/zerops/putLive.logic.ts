@@ -25,7 +25,9 @@ import {
 } from "@t3tools/client-runtime/zerops";
 
 /** Why a setup waits while another environment of the application is being set up. */
-export const PUT_LIVE_AFTER_CREATION = "Another environment is being set up first.";
+export const PUT_LIVE_AFTER_CREATION = "Production is already being created.";
+/** Why no place or Mate is added while the project's rename or deletion runs. */
+export const PROJECT_CHANGING = "The project is being renamed or deleted: add it once that ends.";
 
 // ---------------------------------------------------------------------------
 // The run

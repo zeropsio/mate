@@ -5,7 +5,13 @@
  * the person's token; its application's navigation `operation` says how it stands, to every
  * device, and a failed one is finished again. Nothing of it runs in this tab.
  */
-import { environmentSetup, hqOperationOf } from "@t3tools/client-runtime/data";
+import {
+  deployKeyOperation,
+  environmentSetup,
+  hqOperationOf,
+  operationById,
+  placeCreations,
+} from "@t3tools/client-runtime/data";
 import type {
   GroupEnvironmentTier,
   HalfMadeGroupEnvironment,
@@ -15,7 +21,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-import { applicationOperationsAtom, useEnvironmentStarts } from "./useEnvironmentOperation";
+import { applicationPlacesAtom, useEnvironmentStarts } from "./useEnvironmentOperation";
 import { useAccountOrgId, useProjection } from "./ZeropsAccountData";
 
 const NONE = Atom.make<ReadonlyArray<HalfMadeGroupEnvironment & { readonly finish: boolean }>>([]);
@@ -41,7 +47,7 @@ export function useEnvironmentSetup(projectIds: ReadonlyArray<string>) {
     useMemo(() => (orgId === null ? null : { orgId, projectIds }), [orgId, projectIds]),
     NONE,
   );
-  const operations = useAtomValue(applicationOperationsAtom);
+  const operations = useAtomValue(applicationPlacesAtom);
   const starts = useEnvironmentStarts();
   // Each finish this tab asked for, by application: its tier, then the operation HQ took it as,
   // until HQ's navigation showed that operation and it ended.
@@ -78,8 +84,8 @@ export function useEnvironmentSetup(projectIds: ReadonlyArray<string>) {
     let next: Map<string, Asked> | undefined;
     for (const [groupId, held] of asked) {
       if (held.id === undefined) continue;
-      const operation = operations.get(groupId);
-      const shown = operation?.id === held.id;
+      const operation = operationById(operations.get(groupId), held.id);
+      const shown = operation !== undefined;
       if (shown && held.seen !== true)
         (next ??= new Map(asked)).set(groupId, { ...held, seen: true });
       else if (held.seen === true && (!shown || operation?.failure !== undefined))
@@ -91,15 +97,21 @@ export function useEnvironmentSetup(projectIds: ReadonlyArray<string>) {
   const finishing = useMemo((): FinishGroupEnvironment => {
     const going = new Map<string, GroupEnvironmentTier>();
     const failed = new Map<string, GroupEnvironmentTier>();
-    for (const [groupId, operation] of operations) {
-      for (const kind of FINISH_KINDS) {
-        const standing = hqOperationOf(operation, kind).kind;
-        const tier =
-          asked.get(groupId)?.tier ?? halfMade.find((entry) => entry.groupId === groupId)?.tier;
-        if (tier === undefined) continue;
-        if (standing === "going" || standing === "waiting") going.set(groupId, tier);
-        if (standing === "failed") failed.set(groupId, tier);
-      }
+    for (const [groupId, app] of operations) {
+      // Each of its places' own creations and its deploy key, side by side.
+      const shown = [
+        ...placeCreations(app).map(({ operation }) => operation),
+        ...[deployKeyOperation(app)].flatMap((key) => (key === undefined ? [] : [key])),
+      ];
+      for (const operation of shown)
+        for (const kind of FINISH_KINDS) {
+          const standing = hqOperationOf(operation, kind).kind;
+          const tier =
+            asked.get(groupId)?.tier ?? halfMade.find((entry) => entry.groupId === groupId)?.tier;
+          if (tier === undefined) continue;
+          if (standing === "going" || standing === "waiting") going.set(groupId, tier);
+          if (standing === "failed") failed.set(groupId, tier);
+        }
     }
     // A start HQ has not shown yet is under way from the press.
     for (const [groupId, { tier }] of asked) if (!failed.has(groupId)) going.set(groupId, tier);

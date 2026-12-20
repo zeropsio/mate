@@ -28,14 +28,19 @@ import {
 import { workBuildFailed } from "../../zerops/work/workStep.ts";
 import { changeWorkKey, type AppWorkRead, type AppWorkRow } from "./appWork.ts";
 import { hqOperationOf } from "./hqOperation.ts";
+import { placeCreation } from "./placeOperations.ts";
 import type { CanonicalProjectFlow } from "./projectFlow.ts";
 
 type Environment = CanonicalProjectFlow["environmentInputs"][number];
 type Release = AppWorkRead["answer"];
 type StageFlow = Pick<
   CanonicalProjectFlow,
-  "ladder" | "environmentInputs" | "stageEnvironments" | "stageSetup" | "merged" | "repos"
-> & { readonly release: Pick<CanonicalProjectFlow["release"], "entries" | "git" | "repositories"> };
+  "ladder" | "environmentInputs" | "stageEnvironments" | "merged" | "repos"
+> & {
+  readonly release: Pick<CanonicalProjectFlow["release"], "entries" | "git" | "repositories">;
+  /** Each Stage's own creation (`CanonicalProjectFlow.stageCreations`); absent: none. */
+  readonly stageCreations?: CanonicalProjectFlow["stageCreations"] | undefined;
+};
 
 function gitStage(flow: Pick<StageFlow, "release">, stage: Environment): GitStage | undefined {
   if (stage.target.kind !== "git") return undefined;
@@ -87,7 +92,15 @@ export function stageStanding(
   const { ladder } = flow;
   const carried = stageCarries(work);
   const count = carried?.length;
-  const setup = hqOperationOf(flow.stageSetup, "environment");
+  const [main] = ladder.mainStages;
+  // The main Stage's own creation; with none held yet, the newest Stage being created. Another
+  // Stage's creation never says this one is setting up (Stages are created side by side).
+  const setup = hqOperationOf(
+    main === undefined
+      ? flow.stageCreations?.at(-1)?.operation
+      : placeCreation({ places: flow.stageCreations }, main.environment),
+    "environment",
+  );
   if (setup.kind === "going") return { kind: "setup" };
   if (setup.kind === "waiting") return { kind: "setup", waiting: setup.why };
   if (ladder.stageHeld === false) {

@@ -1607,7 +1607,8 @@ export function useReleaseSeat(
   const askToFix = useAskMateToFix();
   const openAddStage = useOpenAddStage();
   const offers = useProjectOffers(groupId);
-  const { blocked, adding } = useEnvironmentCreationActivity();
+  // Only the project's rename or deletion holds a Stage's add; another Stage being created holds none.
+  const { held, adding } = useEnvironmentCreationActivity();
   const production = useMemo(
     () =>
       effects === undefined
@@ -1648,7 +1649,7 @@ export function useReleaseSeat(
           }
         : undefined,
       adding: adding.get(groupId) === "stage",
-      blocked: blocked.has(groupId),
+      blocked: held.has(groupId),
     },
   });
 }

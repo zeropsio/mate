@@ -43,7 +43,8 @@ import { sameValue } from "./equal.ts";
 import { decided, livePermissionFacts } from "./permissionFacts.ts";
 import { scopeFreshness, scopeSlow } from "./freshness.ts";
 import { zeropsPeople, zeropsViewerId } from "./zeropsPeople.ts";
-import type { HqAppContents, HqOperation } from "../../zerops/hq/index.ts";
+import type { HqAppContents, HqOperation, HqPlaceOperation } from "../../zerops/hq/index.ts";
+import { placeCreation, placeCreations } from "./placeOperations.ts";
 import type { HqDeliveryEnvironment } from "../../zerops/hq/environments.ts";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 
@@ -117,10 +118,18 @@ export interface CanonicalProjectFlow extends ZeropsProjectFlow {
   readonly ladder: ApplicationLadder<ZeropsProjectFlow["environmentInputs"][number]>;
   /** Stage deploys and Git pushes as HQ sent them in navigation. */
   readonly stageEnvironments: ReadonlyArray<HqDeliveryEnvironment>;
-  /** The application's setup operation when its Stage target is known. */
-  readonly stageSetup?: HqOperation | undefined;
-  /** HQ's Stage set-up still goes (not stopped, not waiting on its maker): the Stage is still being made. */
-  readonly stageSetupGoing?: true;
+  /**
+   * Each Stage's own creation as HQ runs it (`places`), by the HQ environment name it takes:
+   * Stages are created side by side, each read on its own row (`stageCreationOf`).
+   */
+  readonly stageCreations: ReadonlyArray<HqPlaceOperation>;
+  /**
+   * Each placed Stage's own creation by its Zerops project id (`stageCreationOf`): when HQ accepted
+   * it and whether it still runs, so its row counts its own clock and step. Absent: none.
+   */
+  readonly stageMaking?: Readonly<
+    Record<string, { readonly acceptedAt: string; readonly going: boolean }>
+  >;
   /** The current reader's change rows as HQ lists them in navigation. */
   readonly changeStandings?: ReadonlyArray<HqNavigationChange> | undefined;
   /** The Mate tier as `main` holds it: what pairs a Mate's dev with each part's preview; `undefined` while unread. */
@@ -281,9 +290,6 @@ export const projectFlow: Projection<ProjectFlowKey, CanonicalProjectFlow | unde
       outside,
       unread,
     });
-    const operation = structure?.operation;
-    const stageSetup =
-      operation?.kind === "environment" && operation.tier === "stage" ? operation : undefined;
     const inFlight = flow.release.inFlight;
     const rollout = stops?.environments.find(({ tier }) => tier === "production")?.release;
     const requester = rollout?.tag === inFlight ? rollout?.requestedBy : undefined;
@@ -317,10 +323,8 @@ export const projectFlow: Projection<ProjectFlowKey, CanonicalProjectFlow | unde
       ...(releaseFailure === undefined ? {} : { releaseFailure }),
       ladder,
       stageEnvironments: environments?.filter(({ tier }) => tier === "stage") ?? [],
-      stageSetup,
-      ...(hqOperationOf(stageSetup, "environment").kind === "going"
-        ? { stageSetupGoing: true as const }
-        : {}),
+      stageCreations: placeCreations(structure, "stage"),
+      stageMaking: stageMakingOf(environments, placeCreations(structure, "stage")),
       changeStandings: unavailable ? undefined : listedChanges,
       release:
         git === undefined
@@ -405,4 +409,37 @@ export function withDetailTitles<O extends { readonly summary: object }>(
   | undefined {
   if (offer == null || titles === undefined) return offer;
   return { ...offer, summary: { ...offer.summary, subjects: titles.subjects, more: titles.more } };
+}
+
+/** Each placed Stage's own creation by its Zerops project id (`CanonicalProjectFlow.stageMaking`). */
+function stageMakingOf(
+  environments: ReadonlyArray<HqDeliveryEnvironment> | undefined,
+  stageCreations: ReadonlyArray<HqPlaceOperation>,
+): Readonly<Record<string, { readonly acceptedAt: string; readonly going: boolean }>> {
+  const stageEnvironments = environments?.filter(({ tier }) => tier === "stage") ?? [];
+  return Object.fromEntries(
+    stageEnvironments.flatMap(({ target }) => {
+      if (target.kind !== "zerops") return [];
+      const creation = stageCreationOf({ stageEnvironments, stageCreations }, target.projectId);
+      if (creation === undefined) return [];
+      const going = hqOperationOf(creation, creation.kind).kind === "going";
+      return [[target.projectId, { acceptedAt: creation.acceptedAt, going }]];
+    }),
+  );
+}
+
+/**
+ * One Stage's own creation, by its Zerops project: its environment's HQ name joins it to the
+ * application's `places`. `undefined` where it has none open or stopped.
+ */
+export function stageCreationOf(
+  flow: Pick<CanonicalProjectFlow, "stageEnvironments" | "stageCreations"> | undefined,
+  projectId: string,
+): HqOperation | undefined {
+  const environment = flow?.stageEnvironments.find(
+    ({ target }) => target.kind === "zerops" && target.projectId === projectId,
+  );
+  return environment === undefined
+    ? undefined
+    : placeCreation({ places: flow?.stageCreations }, environment.name);
 }

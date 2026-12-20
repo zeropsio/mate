@@ -295,7 +295,7 @@ function useProjectPageFacts(
   const openAddStage = useOpenAddStage();
   const openStageDetails = useOpenStageDetails();
   const offers = useProjectOffers(groupId);
-  const { blocked: creationsBlocked, adding } = useEnvironmentCreationActivity();
+  const { held: placesHeld, adding } = useEnvironmentCreationActivity();
   const { listing } = useZeropsCandidates();
   const { halfMade, finishing } = useEnvironmentSetup(
     useMemo(() => heldCandidates(listing).rows.map(({ project }) => project.id), [listing]),
@@ -359,10 +359,11 @@ function useProjectPageFacts(
     next,
     slots,
     release,
-    addingBlocked: creationsBlocked.has(groupId),
+    // Only the project's rename or deletion holds an add; a Stage being created holds none.
+    addingBlocked: placesHeld.has(groupId),
     addingStage: adding.get(groupId) === "stage",
     onAddStage: () => openAddStage(groupId),
-    onStageDetails: () => openStageDetails(groupId),
+    onStageDetails: (projectId?: string) => openStageDetails(groupId, projectId),
     // Another Stage, its own Zerops project, where HQ offers one and one already stands.
     onAddAnotherStage:
       offers.addStage && environments.some((entry) => entry.tier === "stage")

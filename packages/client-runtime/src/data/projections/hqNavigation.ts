@@ -365,6 +365,7 @@ function structureOf(read: ProjectionReads, orgId: string): HqStructure | null {
         ...(structure.hiddenEnvironments === undefined
           ? {}
           : { hiddenEnvironments: structure.hiddenEnvironments }),
+        ...(structure.places === undefined ? {} : { places: structure.places }),
         // A production's deploy reads who merges: decided once the structure is read.
         ...environmentsOfApp(environmentsWithJobs(read, id)?.environments, (projectId, tier) =>
           decided(

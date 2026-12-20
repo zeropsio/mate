@@ -342,6 +342,11 @@ export interface HqStructure {
     readonly dropDeletesBranch?: HqDropDeletesBranch;
     /** Its stages and productions Zerops does not list to the person, to ask read access to. */
     readonly hiddenEnvironments?: ReadonlyArray<HqHiddenEnvironment>;
+    /**
+     * Each place's own creation HQ runs or stopped, oldest accepted first (`HqPlaceOperation`):
+     * every row, page, dialog and menu mark reads its own place's here. Absent: none.
+     */
+    readonly places?: ReadonlyArray<HqPlaceOperation>;
   }>;
 }
 
@@ -477,6 +482,18 @@ export const HqOperation = Schema.Struct({
   ),
 });
 export type HqOperation = typeof HqOperation.Type;
+
+/**
+ * One place's newest creation (`environment`, `put_live`) as HQ's structure carries it: by the HQ
+ * environment name it takes ("stage-2"), its tier, and its operation, present while it runs or
+ * ended failed or with needs, gone once done. A placed creation still running also has its
+ * environment's row: the two join by `name`.
+ */
+export interface HqPlaceOperation {
+  readonly name: string;
+  readonly tier: "stage" | "production";
+  readonly operation: HqOperation;
+}
 
 /** A deletion HQ retains for its maker until its outcome is acknowledged. */
 export const HqBirthDeletion = Schema.Struct({

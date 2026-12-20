@@ -36,6 +36,8 @@ import { Text } from "~/components/ui/text";
 /** One group as the page lays it out: its flow and the carriers the slots draw. */
 /** A stage being added, as its card's Stage line says it. */
 export interface StageSettingUp {
+  /** Which creation it is: HQ's operation id, or the press's own before HQ answered. */
+  readonly key: string;
   /** The step under way, in words; `undefined` before its plan is known. */
   readonly step: string | undefined;
   /** When the adding began; `null` before its first step started. */
@@ -211,12 +213,13 @@ export interface ZeropsProjectsFlowProps<T> {
    */
   readonly stageDevstage?: ((entry: ProjectsFlowGroup<T>) => string | undefined) | undefined;
   /**
-   * A stage this page is adding to a project, while it is: the step under way and when the adding
-   * began (`environmentSetupStep`), said on the card's Stage line, where the stage stands — never in a card
-   * of its own at the page's foot.
+   * The Stages being added to a project that no Stage row carries yet, each its own (HQ's
+   * `application.places`, Stages created side by side): the step under way and when the adding
+   * began (`environmentSetupStep`), each said on a new Stage line under the Stages — never in a
+   * card of its own at the page's foot. A placed Stage's row says its own creation.
    */
   readonly stageSettingUp?:
-    | ((entry: ProjectsFlowGroup<T>) => StageSettingUp | undefined)
+    | ((entry: ProjectsFlowGroup<T>) => ReadonlyArray<StageSettingUp>)
     | undefined;
   /**
    * *Add a Mate* at the foot of a card's Mates, where the person may add one — and why it stands

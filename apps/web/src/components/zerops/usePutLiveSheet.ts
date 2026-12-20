@@ -14,7 +14,7 @@ import type {
 } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { failedDeployWayOut, wayOutInputOf } from "@t3tools/client-runtime/zerops/flow";
 import { useAtomValue } from "@effect/atom-react";
-import { hqOperationOf } from "@t3tools/client-runtime/data";
+import { appWideOperation, operationOpen } from "@t3tools/client-runtime/data";
 import { problemSaid, problemsFix } from "@t3tools/client-runtime/zerops/hq";
 import { useMemo, useState } from "react";
 
@@ -76,7 +76,8 @@ const RECIPE_READING = "Reading how the project runs…";
 const SETUP_MISSING =
   "The project has no setup files for production yet: ask the Mate to add them.";
 const SETUP_UNREADABLE = "The project's setup files can't be read right now.";
-const OTHER_SETUP = "Another setup on this application is running.";
+/** The project's rename or deletion runs: HQ refuses Production's start (`operation_in_flight`). */
+const OTHER_SETUP = "The project is being renamed or deleted: put it live once that ends.";
 const READING_WHAT_GOES_LIVE = "Reading what goes live…";
 
 type PutLiveIntent = Extract<
@@ -170,11 +171,9 @@ export function usePutLiveSheet(groupId: string) {
   // Its release's failed step offers the way out a release's sheet offers, from the same facts.
   const wayOut = useReleaseWayOut(flow, production?.release?.tag);
   const placed = environments.tiers.production || release?.releaseTarget !== undefined;
-  // Another operation HQ runs on the application refuses this start (`operation_in_flight`).
-  const otherSetup =
-    operation !== undefined &&
-    operation.kind !== "put_live" &&
-    hqOperationOf(operation, operation.kind).kind === "going";
+  // Only the project's rename or deletion refuses this start (`operation_in_flight`); a Stage
+  // being created goes on beside it.
+  const otherSetup = operationOpen(appWideOperation({ operation }));
   const hold =
     recipe.state === "loading"
       ? RECIPE_READING

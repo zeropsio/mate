@@ -18,6 +18,7 @@ export {
   type HqBirthLeft,
   type HqLinkRefusal,
   type HqOperation,
+  type HqPlaceOperation,
   type HqProposalApproval,
   type HqProposalEffect,
   type HqSocket,

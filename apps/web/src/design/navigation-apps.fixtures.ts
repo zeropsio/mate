@@ -39,6 +39,7 @@ const structureRecordFields: Record<keyof StructureRecord, true> = {
   dropDeletesBranch: true,
   hiddenEnvironments: true,
   operation: true,
+  places: true,
 };
 const structureFields: ReadonlySet<string> = new Set(Object.keys(structureRecordFields));
 // Every field of the `changes:` record, checked against it the same way.

@@ -296,14 +296,14 @@ const PRODUCTION_DOT: Record<ProductionStanding["kind"], PlaceDot> = {
 
 /**
  * A Stage being made, as its row says it with Production's run line: Being created, its step of
- * four on a meter, and its clock from HQ's acceptance of its set-up (none before HQ says one).
+ * four on a meter, and its clock from HQ's acceptance of that Stage's own creation
+ * (`stageMaking`; none before HQ says one). Stages created side by side each count their own.
  */
 export function stageMakingLine(
   making: { readonly at: number | undefined },
-  read: { readonly stageSetup?: { readonly acceptedAt: string } | undefined } | undefined,
+  creation: { readonly acceptedAt: string } | undefined,
 ): Pick<PlaceLine, "words" | "run" | "clock"> {
-  const since =
-    read?.stageSetup === undefined ? Number.NaN : Date.parse(read.stageSetup.acceptedAt);
+  const since = creation === undefined ? Number.NaN : Date.parse(creation.acceptedAt);
   return {
     words: [STAGE_SETTING_UP],
     ...(making.at === undefined ? {} : { run: { done: making.at + 1, total: STAGE_MADE_STEPS } }),
@@ -312,8 +312,8 @@ export function stageMakingLine(
 }
 
 /**
- * A Stage HQ still sets up while its birth has ended and its first deploy has not started: HQ's
- * Stage set-up (`stageSetup`, one at a time on an application) is still going, and the Stage has no
+ * A Stage HQ still sets up while its birth has ended and its first deploy has not started: that
+ * Stage's own creation (`stageMaking`, `going`) still runs, and the Stage has no
  * deploy yet — its key held or its deploy awaited. It stays Being created at the deploy's step, never
  * "awaits a deploy key" for those seconds (walk of 12-20: frames flipped Being created 2 of 4 ->
  * Not deployed yet, Stage awaits a deploy key -> Being created 3 of 4).
@@ -324,15 +324,15 @@ export function setupHolds(
     readonly birth?: { readonly ended: boolean } | null | undefined;
     readonly state?: string;
   },
-  read: { readonly stageSetupGoing?: true } | undefined,
+  going: boolean,
 ): { readonly at: number } | undefined {
   const first = stop.firstDeploy?.kind;
   // Its row came before HQ's word of its birth: still its first step, never "Checking what runs
   // here…" between two Being created (frames of 12-20, Karel 14:07: the row from the press on).
   if (first === undefined && stop.birth == null && stop.state === "checking")
-    return read?.stageSetupGoing === true ? { at: 0 } : undefined;
+    return going ? { at: 0 } : undefined;
   if (first !== "held" && first !== "awaited" && first !== "on-its-way") return undefined;
-  return read?.stageSetupGoing === true ? { at: 2 } : undefined;
+  return going ? { at: 2 } : undefined;
 }
 
 /** Project cards place the shared Stage words beside their existing dot and address door. */
@@ -347,14 +347,15 @@ function stagePlaceLine(
   const base = { projectId: stop.id, kind: "stage" as const, name: stop.name, addresses };
   // Being made: it says so and how far, as its page does, from the press until it runs — never
   // "Checking what runs here…" with a grey dot (Karel, 12-20: "nevidím, že se něco děje").
-  const making = stop.beingMade ?? setupHolds(stop, read);
+  const creation = read?.stageMaking?.[stop.id];
+  const making = stop.beingMade ?? setupHolds(stop, creation?.going === true);
   if (making !== undefined && chip?.state !== "down")
     return {
       ...base,
       dot: "releasing",
       // Its step of four with Production's meter and clock: the row has no room for the step's
       // words, which its modal and page say. The clock counts from HQ's acceptance of its set-up.
-      ...stageMakingLine(making, read),
+      ...stageMakingLine(making, creation),
       trouble: false,
       nothingDeployed: true,
     };

@@ -227,7 +227,7 @@ export function StageSheetContainer({ ask }: { readonly ask: PlaceSheetAsk }) {
     form,
     access,
     onRow,
-  } = useStageSheet(groupId, ask.details === true);
+  } = useStageSheet(groupId, ask.details === true ? (ask.projectId ?? true) : false);
   // HQ took the press and the Stage's row says Being created: the confirm closes.
   useEffect(() => {
     if (onRow) close();

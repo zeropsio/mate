@@ -3,7 +3,12 @@
  * (`stageSheetNow`), the press here from sent to set up or stopped, what HQ found where it refused,
  * and its steps as the `add-stage` process. One per open sheet.
  */
-import { operationFailureWords, hqOperationOf } from "@t3tools/client-runtime/data";
+import {
+  appWideOperation,
+  operationFailureWords,
+  operationOpen,
+  type HqOperationStanding,
+} from "@t3tools/client-runtime/data";
 import { problemSaid, problemsFix } from "@t3tools/client-runtime/zerops/hq";
 import type { AddStageProcess } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
@@ -12,12 +17,10 @@ import { MATE_SHAPE_OF_TINT } from "@t3tools/shared/brand";
 import { Atom } from "effect/reactivity";
 import { useMemo, useState } from "react";
 
-import { useAccountOrgId, useProjection } from "~/zerops/accountData";
+import { useAccountOrgId } from "~/zerops/accountData";
 import { useAccountOperations } from "~/zerops/accountOperations";
 import {
-  otherStageName,
-  otherStageWords,
-  sheetStanding,
+  sheetOperation,
   stageSheet,
   stageSheetNow,
   stageStandingOf,
@@ -38,8 +41,14 @@ import { useAskMateToFix } from "~/zerops/fixRequest";
 import { useCompactProjectFlows } from "~/zerops/projectFlows";
 import { useProjectInventoryEntry } from "~/zerops/projectsInventory";
 import { useEnvironmentOffers } from "~/zerops/useAddEnvironment";
-import { useEnvironmentCreation } from "~/zerops/useEnvironmentCreation";
-import { applicationOperationAtom } from "~/zerops/useEnvironmentOperation";
+import {
+  useEnvironmentCreation,
+  useEnvironmentCreationActivity,
+} from "~/zerops/useEnvironmentCreation";
+import {
+  applicationOperationAtom,
+  applicationPlaceOperationsAtom,
+} from "~/zerops/useEnvironmentOperation";
 import { useNowMs } from "~/zerops/useNowMs";
 import { useReleaseSheetReader } from "~/zerops/useReleaseSheet";
 import { useZeropsGroupRecipe } from "~/zerops/useZeropsGroupRecipe";
@@ -47,10 +56,10 @@ import { useZeropsGroupRecipe } from "~/zerops/useZeropsGroupRecipe";
 import { useDraftPeople } from "./projects/ProjectPeople";
 import type { StageSheet } from "./StageSheet";
 import { endOperationIntent } from "./ZeropsOperationEnd.logic";
-import { environmentCreationNames } from "./environmentCreationCard.logic";
 import { useHeldUntilShown } from "./place/useHeldUntilShown";
 
-const NO_NAMES = Atom.make<Readonly<Record<string, string>>>({});
+/** A press on its way to HQ: no operation of HQ's is its yet. */
+const NO_STANDING: HqOperationStanding = { kind: "none" };
 
 /**
  * The choices of the last Stage pressed on this device, by organization and project: the dialog
@@ -82,13 +91,15 @@ export function useSheetProject(groupId: string) {
   // The Stage gets the project's people at their level there, as the project's own form gives it.
   const people = useDraftPeople(groupId, "stage");
   const recipe = useZeropsGroupRecipe({ appId: groupId, tier: "stage", enabled: true });
-  const operation = useAtomValue(applicationOperationAtom(groupId));
-  const running =
-    operation !== undefined && hqOperationOf(operation, operation.kind).kind === "going"
-      ? operation
-      : undefined;
+  // Each place's own creation (`application.places`); the application's own operation only for
+  // its rename or deletion, which holds every Stage's press.
+  const places = useAtomValue(applicationPlaceOperationsAtom(groupId));
+  const appOperation = useAtomValue(applicationOperationAtom(groupId));
+  const running = operationOpen(appWideOperation({ operation: appOperation }))
+    ? appOperation
+    : undefined;
   const create = useEnvironmentCreation();
-  return { entry, flow, offers, people, recipe, operation, running, create };
+  return { entry, flow, offers, people, recipe, places, running, create };
 }
 
 type SheetProject = ReturnType<typeof useSheetProject>;
@@ -169,9 +180,8 @@ type StagePress =
  * `follows`: opened from the row of a Stage being created, so the run under way is this sheet's
  * to show, whichever device pressed it; else such a run is another Stage's and holds the press.
  */
-export function useStageSheet(groupId: string, follows = false) {
-  const { entry, flow, offers, people, recipe, operation, running, create } =
-    useSheetProject(groupId);
+export function useStageSheet(groupId: string, follows: boolean | string = false) {
+  const { entry, flow, offers, people, recipe, places, running, create } = useSheetProject(groupId);
   const now = useNowMs();
   const { personOf, readerAt } = useReleaseSheetReader();
   const reader = readerAt(now);
@@ -185,7 +195,12 @@ export function useStageSheet(groupId: string, follows = false) {
   const [tried, setTried] = useState(false);
   // Who can open it, as changed in the sheet; until changed, the project's people at their level.
   const [chosen, choose] = useState<Grants | null>(null);
-  const taken = flow?.environmentInputs.map(({ environment }) => environment) ?? [];
+  // Every environment's name, and those being created beside it (HQ: environment_name_taken).
+  const { naming } = useEnvironmentCreationActivity();
+  const taken = [
+    ...(flow?.environmentInputs.map(({ environment }) => environment) ?? []),
+    ...(naming.get(groupId) ?? []),
+  ];
   const stages = flow?.environmentInputs.filter(({ tier }) => tier === "stage").length ?? 0;
   const orgId = useAccountOrgId();
   const pressedKey = `${orgId ?? ""}:${groupId}`;
@@ -194,14 +209,14 @@ export function useStageSheet(groupId: string, follows = false) {
   const operations = useAccountOperations();
   // The Stage's set-up as HQ shows it to every device, whoever pressed it.
   const pressed = press.kind === "sending" || press.kind === "started";
-  // Only the run pressed here is this sheet's; another Stage being created holds its press.
-  const { standing, otherStage } = sheetStanding(stageStandingOf(operation), pressed || follows);
-  const otherName =
-    useProjection(
-      environmentCreationNames,
-      otherStage && operation !== undefined ? [operation.id] : [],
-      NO_NAMES,
-    )[operation?.id ?? ""] ?? otherStageName(flow?.environments ?? []);
+  // This sheet's own Stage's creation (`sheetOperation`); another Stage being created goes on
+  // beside it and holds nothing (Karel #1372).
+  const operation = sheetOperation({
+    app: places,
+    pressedId: press.kind === "started" ? press.id : undefined,
+    follows: press.kind === "sending" ? false : follows,
+  });
+  const standing = press.kind === "sending" ? NO_STANDING : stageStandingOf(operation);
   const stageOperation = standing.kind === "none" ? undefined : operation;
   const going = standing.kind === "going" || standing.kind === "needs";
   // Stopped, on any device: why, on its step, and the press offered again. One stopped before the
@@ -240,8 +255,8 @@ export function useStageSheet(groupId: string, follows = false) {
     standing,
     maker: maker?.name,
     done,
-    // Another operation HQ runs on the application refuses this start (`operation_in_flight`).
-    otherSetup: otherStage ? otherStageWords(otherName) : running !== undefined && !going,
+    // The project's rename or deletion refuses this start (`operation_in_flight`).
+    otherSetup: running !== undefined && !going,
     zeropsStage: offers?.zerops?.stage,
     waits:
       entry === undefined || flow === undefined

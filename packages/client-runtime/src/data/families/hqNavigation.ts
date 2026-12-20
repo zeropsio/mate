@@ -17,6 +17,7 @@ import {
   HqNavigationAppReleases,
   HqNavigationAppTasks,
   HqNavigationChange,
+  HqNavigationPlace,
   HqNavigationStructure,
   HqNavigationProject,
   HqNavigationStatus,
@@ -120,6 +121,10 @@ const Structure = navigationRecord({
   births: Schema.Array(NavigationBirth),
   /** The operation HQ runs on the application: its open one, or its newest that stopped. */
   operation: HqOperation,
+  /** Each place's own creation (`HqNavigationPlace`), its operation read as HQ's. */
+  places: Schema.optionalKey(
+    Schema.Array(Schema.Struct({ ...HqNavigationPlace.fields, operation: HqOperation })),
+  ),
 });
 const PersonFacts = navigationRecord(HqPersonFactsSchema.fields);
 const Mate = navigationRecord(HqNavigationMate.fields);

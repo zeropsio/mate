@@ -23,6 +23,8 @@ export interface PlaceSheetAsk {
   readonly elsewhere?: true;
   /** Opened from a place's row being created: its run's steps, whoever pressed it. */
   readonly details?: true;
+  /** That row's Stage, by its Zerops project, where HQ placed it: its own creation's steps. */
+  readonly projectId?: string;
 }
 
 /** Production's other answer, on its row and in its sheet: its repository ships elsewhere. */
@@ -57,9 +59,18 @@ export function useOpenLiveElsewhere(): (groupId: string) => void {
 }
 
 /** Opens a Stage's run from its row being created: its steps, whichever device pressed it. */
-export function useOpenStageDetails(): (groupId: string) => void {
+export function useOpenStageDetails(): (groupId: string, projectId?: string) => void {
   const ask = usePlaceSheet((state) => state.ask);
-  return useCallback((groupId) => ask({ groupId, place: "stage", details: true }), [ask]);
+  return useCallback(
+    (groupId, projectId) =>
+      ask({
+        groupId,
+        place: "stage",
+        details: true,
+        ...(projectId === undefined ? {} : { projectId }),
+      }),
+    [ask],
+  );
 }
 
 /** Opens *Add a Stage* from any door to it: *No Stage*'s card, Places, a failed setup. */

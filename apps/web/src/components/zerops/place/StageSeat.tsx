@@ -27,12 +27,13 @@ export function StageSeat({
 }) {
   const offers = useProjectOffers(groupId);
   const openAddStage = useOpenAddStage();
-  const { blocked, adding } = useEnvironmentCreationActivity();
+  // Only the project's rename or deletion holds a Stage's add; another Stage being created holds none.
+  const { held, adding } = useEnvironmentCreationActivity();
   if (where.kind === "none")
     return where.reading ? null : (
       <StageMissing
         adding={adding.get(groupId) === "stage"}
-        blocked={blocked.has(groupId)}
+        blocked={held.has(groupId)}
         onAdd={offers.addStage ? () => openAddStage(groupId) : undefined}
       />
     );

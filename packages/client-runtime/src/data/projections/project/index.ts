@@ -28,9 +28,10 @@ import { intakeDownOfProject } from "./projectIntakeDown.ts";
 import { discordDownOfProject } from "./projectDiscordDown.ts";
 import { sitesOfApplication, type ProjectSitesRead } from "./projectSites.ts";
 import {
-  appChangesRead,
-  changeHeldBy,
+  changeHeldRead,
   type ChangeHeldPress,
+  stagesBeingCreatedOf,
+  type StageBeingCreated,
   stagesBeingRemovedOf,
 } from "./stagesBeingRemoved.ts";
 import { applicationFlow, type ApplicationFlowKey } from "../applicationFlow.ts";
@@ -102,7 +103,7 @@ export const repositoryPress: Projection<
   RepositoryPressRead
 > = pressProgress;
 
-export const projectSetup: Projection<HqAppKey, HqOperation | null> = setupOfProject;
+export const projectSetup: Projection<HqAppKey, ReadonlyArray<HqOperation>> = setupOfProject;
 /** A down task source: since the attempt that took it down, and why, where HQ names it. */
 export interface SourceDown {
   readonly since: string;
@@ -302,9 +303,23 @@ export const stagesBeingRemoved: Projection<
 };
 
 /**
- * What a destructive or app-wide press says while another change HQ holds the application for runs,
- * before anything is typed (`changeHeldBy`); `null` where none other is open.
+ * What a destructive or app-wide press says while another change holds it, before anything is
+ * typed (`changeHeldRead`); `null` where nothing holds it.
  */
+/**
+ * Each Stage being created that no Stage row carries yet, by application id
+ * (`stagesBeingCreatedOf`): its own new line on its project's card.
+ */
+export const stagesBeingCreated: Projection<
+  string,
+  Readonly<Record<string, ReadonlyArray<StageBeingCreated>>>
+> = {
+  name: "stagesBeingCreated",
+  keyOf: (orgId) => orgId,
+  derive: (read, orgId) => stagesBeingCreatedOf(read, orgId),
+  equals: sameValue,
+};
+
 export const changeHeld: Projection<
   { readonly orgId: string; readonly appId: string; readonly press: ChangeHeldPress },
   string | null
@@ -312,7 +327,7 @@ export const changeHeld: Projection<
   name: "changeHeld",
   keyOf: ({ orgId, appId, press }) =>
     `${orgId}/${appId}/${press.act}/${"environmentId" in press ? press.environmentId : ""}`,
-  derive: (read, key) => changeHeldBy(appChangesRead(read, key), key.press) ?? null,
+  derive: (read, key) => changeHeldRead(read, key) ?? null,
   equals: sameValue,
 };
 

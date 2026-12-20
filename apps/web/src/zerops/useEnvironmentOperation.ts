@@ -5,7 +5,7 @@
  * navigation shows on the application, to every device. Nothing of the setup runs in this tab.
  */
 import { useAtomValue } from "@effect/atom-react";
-import { hqOperationOf } from "@t3tools/client-runtime/data";
+import { hqOperationOf, type PlaceOperationsOf } from "@t3tools/client-runtime/data";
 import { zeropsErrorMessage } from "@t3tools/client-runtime/zerops/errors";
 import {
   HqError,
@@ -25,8 +25,9 @@ import { writeTrouble } from "./zeropsWrite";
 import { useZeropsSession } from "./ZeropsSessionProvider";
 
 /**
- * The operation HQ's navigation shows on an application (its deletion, its rename, an environment's
- * start); absent where it shows none.
+ * The operation HQ's navigation shows on the application itself: its deletion, its rename or a
+ * deploy key's set-up; absent where it shows none. A place's creation or removal is that place's
+ * own (`applicationPlacesAtom`).
  */
 export const applicationOperationAtom = Atom.family((appId: string) =>
   Atom.make(
@@ -124,16 +125,26 @@ export function useEnvironmentOperation(appId: string | undefined): {
   );
 }
 
-/** Every application's operation as HQ's navigation shows it, by application id. */
-export const applicationOperationsAtom = Atom.make((get) => {
-  const operations = new Map<string, HqOperation>();
+/**
+ * Every application's operations as HQ's navigation carries them, by application id: each place's
+ * own creation (`places`), each place's removal on its environment, and the application's own
+ * rename, deletion or deploy key. Read through `placeOperations`, never as one status.
+ */
+export const applicationPlacesAtom = Atom.make((get) => {
+  const apps = new Map<string, PlaceOperationsOf>();
   const structure = get(hqNavigationAtom).structure;
   // Unread, HQ's structure shows no operation yet.
-  if (structure == null) return operations;
-  for (const app of structure.apps)
-    if (app.operation !== undefined) operations.set(app.id, app.operation);
-  return operations;
-}).pipe(Atom.withLabel("zerops:application-operations"));
+  if (structure == null) return apps;
+  for (const app of structure.apps) apps.set(app.id, app);
+  return apps;
+}).pipe(Atom.withLabel("zerops:application-places"));
+
+/** One application's operations as `applicationPlacesAtom` holds them. */
+export const applicationPlaceOperationsAtom = Atom.family((appId: string) =>
+  Atom.make((get): PlaceOperationsOf | undefined => get(applicationPlacesAtom).get(appId)).pipe(
+    Atom.withLabel(`zerops:application-places:${appId}`),
+  ),
+);
 
 export interface DeployKeyRenewal {
   readonly run: KeyRenewal;

@@ -32,7 +32,13 @@ import { zeropsErrorMessage } from "@t3tools/client-runtime/zerops/errors";
 import { HqError, type HqEnvironmentStart } from "@t3tools/client-runtime/zerops/hq";
 import type { MatePersona } from "@t3tools/contracts";
 import type { RoleProjectKind } from "@t3tools/shared/zeropsRoles";
-import { accountReadsAtom, creationStepId, hqOperationOf } from "@t3tools/client-runtime/data";
+import {
+  accountReadsAtom,
+  appWideOperation,
+  creationStepId,
+  operationOpen,
+  placeCreations,
+} from "@t3tools/client-runtime/data";
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
 import { useCallback, useContext } from "react";
@@ -40,37 +46,71 @@ import { useCallback, useContext } from "react";
 import { captureAccountLifetime } from "./accountLifetime";
 import { useReadGroupAgents } from "./groupAgents";
 import { addedMateBirth } from "./mateBirths.logic";
-import { applicationOperationsAtom, useEnvironmentStarts } from "./useEnvironmentOperation";
+import { applicationPlacesAtom, useEnvironmentStarts } from "./useEnvironmentOperation";
 import { useZeropsSession } from "./ZeropsSessionProvider";
-import { PUT_LIVE_AFTER_CREATION } from "./putLive.logic";
+import { PROJECT_CHANGING, PUT_LIVE_AFTER_CREATION } from "./putLive.logic";
 
 type SubmissionTier = "stage" | "production";
-const noSubmissions: ReadonlyMap<string, SubmissionTier> = new Map();
+/** One press not yet answered by HQ: its tier, and the environment name it asks for. */
+interface Submission {
+  readonly tier: SubmissionTier;
+  readonly name: string | undefined;
+}
+/** Each application's presses not yet answered by HQ, one per press: Stages go side by side. */
+const noSubmissions: ReadonlyMap<string, ReadonlyArray<Submission>> = new Map();
 const submissionsAtom = Atom.family((_orgId: string) =>
   Atom.make(noSubmissions).pipe(Atom.keepAlive),
 );
 
 const activityAtom = Atom.make((get) => {
   const orgId = get(accountReadsAtom)?.orgId;
-  const submitting = orgId == null ? noSubmissions : get(submissionsAtom(orgId));
-  const blocked = new Set(submitting.keys());
+  const presses = orgId == null ? noSubmissions : get(submissionsAtom(orgId));
+  // The tier a press adds, a Stage's where both are pressed: what the Add a Stage seats say.
+  const submitting = new Map<string, SubmissionTier>();
+  // The names being created, which a next Stage may not take (HQ: environment_name_taken).
+  const naming = new Map<string, Array<string>>();
+  const named = (appId: string, name: string | undefined) => {
+    if (name !== undefined) naming.set(appId, [...(naming.get(appId) ?? []), name]);
+  };
+  for (const [appId, sent] of presses) {
+    if (sent.length > 0)
+      submitting.set(appId, sent.some(({ tier }) => tier === "stage") ? "stage" : "production");
+    for (const { name } of sent) named(appId, name);
+  }
+  const blocked = new Set<string>();
+  const held = new Set<string>();
   const adding = new Map(submitting);
-  for (const [appId, operation] of get(applicationOperationsAtom)) {
-    const { kind } = hqOperationOf(operation, "environment");
-    if (kind !== "going" && kind !== "waiting") continue;
-    blocked.add(appId);
-    if (operation.tier !== undefined) adding.set(appId, operation.tier);
+  for (const [appId, sent] of presses)
+    if (sent.some(({ tier }) => tier === "production")) blocked.add(appId);
+  for (const [appId, app] of get(applicationPlacesAtom)) {
+    // The project's rename or deletion holds every place (HQ: operation_in_flight).
+    if (operationOpen(appWideOperation(app))) {
+      held.add(appId);
+      blocked.add(appId);
+    }
+    for (const { name, tier, operation } of placeCreations(app)) {
+      if (!operationOpen(operation)) continue;
+      named(appId, name);
+      // One Production at a time (HQ: placed_or_production_taken); Stages beside each other.
+      if (tier === "production") blocked.add(appId);
+      if (adding.get(appId) !== "stage") adding.set(appId, tier);
+    }
   }
   return {
-    submitting,
+    submitting: submitting as ReadonlyMap<string, SubmissionTier>,
     blocked: blocked as ReadonlySet<string>,
+    held: held as ReadonlySet<string>,
     adding: adding as ReadonlyMap<string, SubmissionTier>,
+    naming: naming as ReadonlyMap<string, ReadonlyArray<string>>,
   };
 });
 
 /**
- * Local form submissions and HQ's open environment operations, by application: whether one blocks
- * another start, and the tier being added, from the press on until HQ holds it.
+ * Local form submissions and HQ's open place creations, by application, from the press on until
+ * HQ holds it: `blocked`, where Production may not be started now (one being created, or the
+ * project's rename or deletion); `held`, where no place may (the rename or deletion); and the
+ * tier being added; `naming`, the environment names being created, which a next Stage skips. A
+ * Stage being created holds no other Stage (Karel #1372).
  */
 export function useEnvironmentCreationActivity() {
   return useAtomValue(activityAtom);
@@ -275,20 +315,31 @@ export function useEnvironmentCreation(): EnvironmentCreate {
       if (activeOrganization === null) return { kind: "refused", reason: null };
       if (role !== "stage" && role !== "prod") return submit(request);
       const atom = submissionsAtom(activeOrganization.id);
-      if (registry.get(activityAtom).blocked.has(group.groupId))
+      const activity = registry.get(activityAtom);
+      if (activity.held.has(group.groupId)) return { kind: "refused", reason: PROJECT_CHANGING };
+      if (role === "prod" && activity.blocked.has(group.groupId))
         return { kind: "refused", reason: PUT_LIVE_AFTER_CREATION };
 
+      const sent: Submission = {
+        tier: role === "stage" ? "stage" : "production",
+        name: request.choice.stage?.environment?.name,
+      };
       const isCurrent = captureAccountLifetime();
       registry.set(
         atom,
-        new Map(registry.get(atom)).set(group.groupId, role === "stage" ? "stage" : "production"),
+        new Map(registry.get(atom)).set(group.groupId, [
+          ...(registry.get(atom).get(group.groupId) ?? []),
+          sent,
+        ]),
       );
       try {
         return await submit(request);
       } finally {
         if (isCurrent()) {
           const remaining = new Map(registry.get(atom));
-          remaining.delete(group.groupId);
+          const left = (remaining.get(group.groupId) ?? []).filter((other) => other !== sent);
+          if (left.length === 0) remaining.delete(group.groupId);
+          else remaining.set(group.groupId, left);
           registry.set(atom, remaining);
         }
       }

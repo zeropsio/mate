@@ -11,24 +11,28 @@ import {
   halfMadeGroupEnvironments,
   type HalfMadeGroupEnvironment,
 } from "../../zerops/groupEnvironments.ts";
-import type { HqOperation } from "../../zerops/hq/client.ts";
 import { placementsOf } from "../../zerops/hq/placement.ts";
 import { registryFromHq } from "../../zerops/hq/registry.ts";
 import type { Projection } from "../store.ts";
 import { appEnvironments } from "./appEnvironments.ts";
 import { sameValue } from "./equal.ts";
 import { hqNavigation } from "./hqNavigation.ts";
-import { hqOperationOf } from "./hqOperation.ts";
+import {
+  deployKeyOperation,
+  operationOpen,
+  placeCreations,
+  type PlaceOperationsOf,
+} from "./placeOperations.ts";
 
-/** The kinds HQ runs an environment's setup as (`mate-hq` _Environments are operations_). */
-const ENVIRONMENT_KINDS = ["environment", "deploy_key", "put_live"] as const;
-
-/** Whether `operation` sets an environment up and stands open: running, or waiting for its maker. */
-function openEnvironmentOperation(operation: HqOperation | undefined): boolean {
-  return ENVIRONMENT_KINDS.some((kind) => {
-    const standing = hqOperationOf(operation, kind).kind;
-    return standing === "going" || standing === "waiting";
-  });
+/**
+ * Whether the application sets an environment up and that stands open, running or waiting for its
+ * maker: one of its places' own creations (`application.places`), or its deploy key.
+ */
+function openEnvironmentOperation(app: PlaceOperationsOf): boolean {
+  return (
+    placeCreations(app).some(({ operation }) => operationOpen(operation)) ||
+    operationOpen(deployKeyOperation(app))
+  );
 }
 
 export const environmentSetup: Projection<
@@ -77,7 +81,7 @@ export const environmentSetup: Projection<
         placed.map((project) => [project.projectId, project.can] as const),
       ),
     );
-    const operations = new Map(structure.apps.map((app) => [app.id, app.operation] as const));
+    const operations = new Map(structure.apps.map((app) => [app.id, app] as const));
     const birthProjects = new Set(
       structure.apps.flatMap(({ births }) =>
         (births ?? []).flatMap(({ projectId }) => (projectId == null ? [] : [projectId])),
@@ -90,7 +94,10 @@ export const environmentSetup: Projection<
       mayKey: (projectId) =>
         hqOffer(environmentCan.get(projectId), "keep_deploy_token").kind === "allowed",
       born: (projectId) => birthProjects.has(projectId),
-      operating: (appId) => openEnvironmentOperation(operations.get(appId)),
+      operating: (appId) => {
+        const app = operations.get(appId);
+        return app !== undefined && openEnvironmentOperation(app);
+      },
     }).map((entry) => ({
       ...entry,
       finish: hqOffer(projectCan.get(entry.projectId), "finish").kind === "allowed",

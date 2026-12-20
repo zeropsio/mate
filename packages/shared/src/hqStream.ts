@@ -936,6 +936,18 @@ export const HqHiddenEnvironment = Schema.Struct({
 export type HqHiddenEnvironment = typeof HqHiddenEnvironment.Type;
 
 /**
+ * One place's newest creation (`environment`, `put_live`) as an application's structure carries it
+ * (mate-hq `places`): by the HQ environment name it takes ("stage", "stage-2"), present while it
+ * runs, or ended failed or with needs, gone once done. Its operation is read by the client's
+ * navigation family.
+ */
+export const HqNavigationPlace = Schema.Struct({
+  name: Schema.String,
+  tier: Schema.Literals(["stage", "production"]),
+  operation: Schema.Unknown,
+});
+
+/**
  * When HQ recorded a navigation birth — one of an application's `births`, or the `birth:<id>`
  * record of a birth in no application — UTC at millisecond precision; its Mate's `bornAt` is the
  * same value. The birth's other fields are read by the client's navigation family.
@@ -1005,6 +1017,8 @@ export const HqNavigationStructure = Schema.Struct({
   ...HqApplicationModes.fields,
   /** Its stages and productions the person's token does not reach; absent: none. */
   hiddenEnvironments: Schema.optionalKey(Schema.Array(HqHiddenEnvironment)),
+  /** Each place's own creation, oldest accepted first (`HqNavigationPlace`); absent: none. */
+  places: Schema.optionalKey(Schema.Array(HqNavigationPlace)),
 });
 export type HqNavigationStructure = typeof HqNavigationStructure.Type;
 

@@ -109,7 +109,8 @@ function PlacesCards({
 }) {
   const openAddStage = useOpenAddStage();
   const offers = useProjectOffers(groupId);
-  const { blocked, adding } = useEnvironmentCreationActivity();
+  // Only the project's rename or deletion holds a Stage's add; another Stage being created holds none.
+  const { held, adding } = useEnvironmentCreationActivity();
   const mates = useProjectMateCards(groupId, true);
   // Dev's cost is a sum only of two Mates or more: one Mate's card already says its own.
   const devSums = mates.read === "known" && mates.cards.length > 1;
@@ -122,7 +123,7 @@ function PlacesCards({
       stageMissing={
         <StageMissing
           adding={adding.get(groupId) === "stage"}
-          blocked={blocked.has(groupId)}
+          blocked={held.has(groupId)}
           onAdd={offers.addStage ? () => openAddStage(groupId) : undefined}
         />
       }

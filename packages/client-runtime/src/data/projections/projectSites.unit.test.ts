@@ -65,7 +65,7 @@ const sites = (input: {
   readonly stages?: ReadonlyArray<GroupFlowStop>;
   readonly jobs?: Readonly<Record<string, ReadonlyArray<HqJob>>>;
   readonly building?: boolean;
-  readonly setup?: HqOperation | null;
+  readonly setup?: HqOperation | null | ReadonlyArray<HqOperation>;
   readonly releasing?: boolean;
   readonly removing?: ReadonlyArray<string>;
 }) =>
@@ -81,7 +81,12 @@ const sites = (input: {
     itemOf: () => undefined,
     buildingOf: () => input.building === true,
     jobsOf: (stopId) => input.jobs?.[stopId],
-    setup: input.setup ?? null,
+    setup:
+      input.setup == null
+        ? []
+        : "id" in input.setup
+          ? [input.setup]
+          : (input.setup as ReadonlyArray<HqOperation>),
     releasing: input.releasing === true,
     removing: input.removing ?? [],
   });
@@ -107,7 +112,16 @@ it("PJ296: A project's menu row says Setting up while HQ's frame shows its appli
   }
 });
 
-// witness: packages/client-runtime/src/data/projections/project/projectSites.ts | ? { ...tagOf("busy", "Setting up", setupWords, stageKey("Stage")), quiet: true } → ? tagOf("busy", "Setting up", setupWords, stageKey("Stage"))
+// witness: packages/client-runtime/src/data/projections/project/projectSites.ts | open.length > 1 → open.length > 99
+it("PJ-SETUP-EACH: A project's menu row counts the places HQ sets up side by side, each its own creation, and names the one where only one runs; breaks: two Stages created at once read as one setup (Karel #1372)", () => {
+  const second = { ...operation("environment"), id: "op-environment-2" };
+  expect({
+    two: sites({ setup: [operation("environment"), second] }).tag?.sentence,
+    one: sites({ setup: [operation("environment")] }).tag?.sentence,
+  }).toEqual({ two: "2 places are being set up", one: "An environment is being set up" });
+});
+
+// witness: packages/client-runtime/src/data/projections/project/projectSites.ts | return { ...tagOf("busy", "Setting up", setupWords, stageKey("Stage")), quiet: true }; → return tagOf("busy", "Setting up", setupWords, stageKey("Stage"));
 it("PJ-SETUP-QUIET: A project's menu row marks HQ setting up a Stage quietly, the same dot as the Stage being created; breaks: the menu's chip flips between Setting up and a dot while a Stage is created", () => {
   expect(sites({ setup: operation("environment") }).tag?.quiet).toBe(true);
 });

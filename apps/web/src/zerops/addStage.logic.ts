@@ -13,7 +13,15 @@
  */
 import { oneOrMany } from "@t3tools/shared/listWords";
 import { recipeTierRunning } from "@t3tools/client-runtime/zerops";
-import { hqOperationOf, type HqOperationStanding } from "@t3tools/client-runtime/data";
+import {
+  hqOperationOf,
+  operationById,
+  operationOpen,
+  placeCreationOfProject,
+  placeCreations,
+  type HqOperationStanding,
+  type PlaceOperationsOf,
+} from "@t3tools/client-runtime/data";
 import type { HqOperation } from "@t3tools/client-runtime/zerops/hq";
 import { PROCESS_PRESS_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 
@@ -66,43 +74,39 @@ export interface StageSheetModel {
 const RECIPE_READING = "Reading how the project runs…";
 const SETUP_MISSING = "The project has no setup files for a Stage yet: ask the Mate to add them.";
 const SETUP_UNREADABLE = "The project's setup files can't be read right now.";
-const OTHER_SETUP = "Another setup on this application is running.";
+/** The project's rename or deletion runs: HQ refuses every place's start (`operation_in_flight`). */
+const OTHER_SETUP = "The project is being renamed or deleted: add it once that ends.";
 
 /**
- * The Stage being created that holds a fresh sheet's press, as every device reads it: the Stage HQ
- * is still bringing up (`EnvironmentRow.birth`). The start's own intent lives only on the device
- * that pressed it.
+ * The sheet's own Stage creation, from that Stage's own entry of HQ's `application.places`
+ * (Stages are created side by side, Karel #1372): the one pressed here, by the id HQ took it
+ * under; opened from a Stage's row (`follows`), that Stage's (by its Zerops project), or the
+ * newest one under way; else the newest one stopped or waiting, whose Continue and Add again stay
+ * offered on every device. Another Stage being created is never this sheet's and holds nothing.
  */
-export function otherStageName(
-  environments: ReadonlyArray<{
-    readonly name: string;
-    readonly tier?: string | undefined;
-    readonly birth?: { readonly ended?: boolean | undefined } | null | undefined;
-  }>,
-): string | undefined {
-  return environments.find((row) => row.tier !== "production" && row.birth?.ended === false)?.name;
-}
-
-/** Why the press waits while another Stage of the application is being created (HQ refuses a second start). */
-export function otherStageWords(name: string | undefined): string {
-  return `${name ?? "Another Stage"} is being created: add the next one once it is up.`;
-}
-
-/**
- * The sheet's own run, from HQ's Stage set-up on the application: one under way is this sheet's
- * only while its press here stands; one started before it opened (on any device, the reader's
- * own included) is another Stage being created, said on that Stage's own row, which holds this
- * press (Karel, 12-20 11:15: a fresh sheet drew another Stage's run as its own). A stopped or
- * waiting set-up stays the sheet's on every device: its Continue and Add again are offered here.
- */
-export function sheetStanding(
-  standing: HqOperationStanding,
-  pressedHere: boolean,
-): { readonly standing: HqOperationStanding; readonly otherStage: boolean } {
-  const running = standing.kind === "going" || standing.kind === "needs";
-  return running && !pressedHere
-    ? { standing: { kind: "none" }, otherStage: true }
-    : { standing, otherStage: false };
+export function sheetOperation(input: {
+  readonly app: PlaceOperationsOf | undefined;
+  /** HQ's operation for the press made here, once HQ answered it. */
+  readonly pressedId: string | undefined;
+  /** Opened from a Stage's row: `true`, or that Stage's Zerops project. */
+  readonly follows: boolean | string;
+}): HqOperation | undefined {
+  if (input.pressedId !== undefined) return operationById(input.app, input.pressedId);
+  if (typeof input.follows === "string") {
+    const own = placeCreationOfProject(input.app, input.follows);
+    if (own !== undefined) return own;
+  }
+  const stages = placeCreations(input.app, "stage").map(({ operation }) => operation);
+  if (input.follows !== false) {
+    const going = stages.filter((operation) => operationOpen(operation)).at(-1);
+    if (going !== undefined) return going;
+  }
+  return stages
+    .filter((operation) => {
+      const kind = hqOperationOf(operation, operation.kind).kind;
+      return kind === "failed" || kind === "waiting";
+    })
+    .at(-1);
 }
 const GIT_ONLY = "A Stage can be added here only as a Git branch.";
 const ADD = "Add a Stage";
@@ -162,8 +166,8 @@ export function stageSheetNow(
     readonly maker?: string | undefined;
     /** The Stage pressed here is set up: nothing is left to press. */
     readonly done?: boolean | undefined;
-    /** Another setup runs on the application; its words where it is another Stage (`otherStageWords`). */
-    readonly otherSetup: boolean | string;
+    /** The project's rename or deletion runs, which holds every place's start. */
+    readonly otherSetup: boolean;
     /** HQ offers a Zerops Stage; `undefined` before it says. */
     readonly zeropsStage: boolean | undefined;
     readonly waits: string | undefined;
@@ -198,8 +202,7 @@ export function stageSheetNow(
       hold: standing.yours ? standing.line : waitsForMaker(input.maker),
       end: standing.endable === true,
     };
-  if (input.otherSetup !== false)
-    return held(input.otherSetup === true ? OTHER_SETUP : input.otherSetup);
+  if (input.otherSetup !== false) return held(OTHER_SETUP);
   if (input.zeropsStage === false) return { ...held(GIT_ONLY), gitOnly: true };
   if (input.blocked !== undefined)
     return {

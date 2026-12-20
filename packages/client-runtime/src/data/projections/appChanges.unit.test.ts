@@ -2,10 +2,11 @@ import { expect, it } from "vite-plus/test";
 
 import type { HqOperation } from "../../zerops/hq/client.ts";
 import {
-  appChangesOf,
   environmentNameOf,
   placeBeingRemoved,
+  appChangesOf,
   changeHeldBy,
+  removalHoldOf,
 } from "./project/stagesBeingRemoved.ts";
 
 const AT = "2026-12-20T13:00:00Z";
@@ -17,75 +18,40 @@ const operation = (kind: string, more: Partial<HqOperation> = {}): HqOperation =
   acceptedAt: AT,
   ...more,
 });
-const stage2 = {
-  id: "env-s2",
-  tier: "stage",
-  name: "Stage 2",
-  operation: operation("stage_removal"),
-};
-const production = { id: "env-p", tier: "production", name: "txt - production" };
 
-// witness: packages/client-runtime/src/data/projections/project/stagesBeingRemoved.ts |   const other = read.changes.find((change) => !ownChange(change, press)); →   const other = read.changes[0];
-it("PJ-CHANGE-HELD: A place's removal dialog names the other change HQ holds the application for, before anything is typed, and none for its own removal; breaks: Remove Production says nothing until pressed, or says it is itself being removed while a Stage is (Karel 12-20 14:10)", () => {
-  const changes = appChangesOf({ environments: [stage2, production], appOperation: undefined });
-  const read = { appName: "txt", changes };
+// witness: packages/client-runtime/src/data/projections/project/stagesBeingRemoved.ts |   if (operationOpen(input.creation)) →   if (operationOpen(input.creation) || true)
+it("PJ-CHANGE-HELD: A place's removal is held only by the project's rename or deletion, or by that place's own creation still running; another place's removal or creation goes on beside it; breaks: Remove Stage 3 says Removing Stage 2 is under way while HQ would take both (Karel #1372: mazání nech klidně vedle sebe)", () => {
+  const hold = (appWide: HqOperation | undefined, creation: HqOperation | undefined) =>
+    removalHoldOf({ appWide, creation, title: "Stage 3", subject: "Stage" });
   expect({
-    production: changeHeldBy(read, { act: "remove-production", environmentId: "env-p" }),
-    own: changeHeldBy(read, { act: "remove-stage", environmentId: "env-s2" }),
-  }).toEqual({
-    production: "Removing Stage 2 is under way on txt. Remove Production once it ends.",
-    own: undefined,
-  });
-});
-
-// witness: packages/client-runtime/src/data/projections/project/stagesBeingRemoved.ts |       return change.kind === "app_deletion"; →       return true;
-it("PJ-CHANGE-HELD-APP: The project's Delete, its Rename and a Mate's Rename name the change that holds the application before anything is typed, and a deletion or rename already running is its own page's or dialog's run, never a hold; breaks: Delete the project says This project is already being deleted while a Stage is being created (Karel 12-20 17:02)", () => {
-  const creating = {
-    appName: "Sachy",
-    changes: appChangesOf({
-      environments: [],
-      appOperation: operation("environment", { tier: "stage" }),
+    besideOthers: hold(undefined, undefined),
+    rename: hold(operation("app_rename"), undefined),
+    deletion: removalHoldOf({
+      appWide: operation("app_deletion"),
+      creation: undefined,
+      title: "Production",
+      subject: "Production",
     }),
-  };
-  const deleting = {
-    appName: "Sachy",
-    changes: appChangesOf({ environments: [], appOperation: operation("app_deletion") }),
-  };
-  expect({
-    deletion: changeHeldBy(creating, { act: "delete-project" }),
-    rename: changeHeldBy(creating, { act: "rename-project" }),
-    mate: changeHeldBy(deleting, { act: "rename-mate" }),
-    ownDeletion: changeHeldBy(deleting, { act: "delete-project" }),
-    untold: changeHeldBy({ ...creating, appName: undefined }, { act: "delete-project" }),
+    ownCreation: hold(undefined, operation("environment", { tier: "stage" })),
   }).toEqual({
-    deletion: "Adding a Stage is under way on Sachy. Delete the project once it ends.",
-    rename: "Adding a Stage is under way on Sachy. Rename the project once it ends.",
-    mate: "Deleting the project is under way on Sachy. Rename the Mate once it ends.",
-    ownDeletion: undefined,
-    untold: "Adding a Stage is under way on this project. Delete the project once it ends.",
+    besideOthers: undefined,
+    rename: "Renaming the project is under way on this project. Remove this Stage once it ends.",
+    deletion: "Deleting the project is under way on this project. Remove Production once it ends.",
+    ownCreation: "Stage 3 is still being created. Remove this Stage once it is up.",
   });
 });
 
-// witness: packages/client-runtime/src/data/projections/project/stagesBeingRemoved.ts |   return kind === "going" || kind === "waiting"; →   return kind === "going";
-it("PJ-CHANGE-WORDS: An application's open changes are named by what runs, a stopped one waiting for its maker included, and an ended one is none; breaks: a dialog's press opens into HQ's operation_in_flight refusal", () => {
+// witness: packages/client-runtime/src/data/projections/placeOperations.ts |   return kind === "going" || kind === "waiting"; →   return kind === "going";
+it("PJ-CHANGE-OPEN: A change holds while it runs or waits for its maker's Continue, and not once it ended; breaks: a removal's press opens into HQ's operation_in_flight refusal while a rename waits for its maker", () => {
   const lapsed = { step: "grants", code: "token_expired", at: AT, origin: "zerops" } as never;
-  const words = (appOperation: HqOperation | undefined) =>
-    appChangesOf({ environments: [], appOperation }).map((change) => change.words);
+  const held = (appWide: HqOperation | undefined) =>
+    removalHoldOf({ appWide, creation: undefined, title: "Stage", subject: "Stage" }) !== undefined;
   expect({
-    putLive: words(operation("put_live")),
-    stage: words(operation("environment", { tier: "stage" })),
-    production: words(operation("environment", { tier: "production" })),
-    waiting: words(operation("environment", { tier: "stage", failure: lapsed, continueBy: "u-1" })),
-    ended: words(operation("environment", { tier: "stage", failure: lapsed })),
-    none: words(undefined),
-  }).toEqual({
-    putLive: ["Putting Production live"],
-    stage: ["Adding a Stage"],
-    production: ["Adding Production"],
-    waiting: ["Adding a Stage"],
-    ended: [],
-    none: [],
-  });
+    going: held(operation("app_rename")),
+    waiting: held(operation("app_rename", { failure: lapsed, continueBy: "u-1" })),
+    ended: held(operation("app_rename", { failure: lapsed })),
+    none: held(undefined),
+  }).toEqual({ going: true, waiting: true, ended: false, none: false });
 });
 
 // witness: packages/client-runtime/src/data/projections/project/stagesBeingRemoved.ts |   return project?.kind === "known" ? nameUnderApp(project.value.name, appName) : entry.name; →   return entry.name;
@@ -123,4 +89,56 @@ it("PJ-REMOVING-TILL-GONE: A Stage or Production is being removed from HQ's remo
     calm: placeBeingRemoved(read, entry("p-active")),
     dev: placeBeingRemoved(read, { ...entry("p-deleting"), tier: "dev" }),
   }).toEqual({ hq: true, zerops: true, calm: false, dev: false });
+});
+
+const stageCreation = (name: string) => ({
+  name,
+  tier: "stage" as const,
+  operation: operation("environment", { tier: "stage" }),
+});
+
+// witness: packages/client-runtime/src/data/projections/project/stagesBeingRemoved.ts |       return change.kind !== "app_deletion"; →       return true;
+it("PJ-CHANGE-HELD-APP: The project's Delete and Rename name the change that runs on one of its places before anything is typed, a Stage's creation HQ carries in places included, and a deletion already running is its own page's run, never a hold; breaks: Delete the project says This project is already being deleted while a Stage is being created (Karel 12-20 17:02)", () => {
+  const creating = {
+    appName: "Sachy",
+    changes: appChangesOf({
+      environments: [],
+      places: [stageCreation("stage-2")],
+      appOperation: undefined,
+    }),
+  };
+  const deleting = {
+    appName: "Sachy",
+    changes: appChangesOf({
+      environments: [],
+      places: [],
+      appOperation: operation("app_deletion"),
+    }),
+  };
+  expect({
+    deletion: changeHeldBy(creating, "delete-project"),
+    rename: changeHeldBy(creating, "rename-project"),
+    ownDeletion: changeHeldBy(deleting, "delete-project"),
+    untold: changeHeldBy({ ...creating, appName: undefined }, "delete-project"),
+  }).toEqual({
+    deletion: "Adding Stage 2 is under way on Sachy. Delete the project once it ends.",
+    rename: "Adding Stage 2 is under way on Sachy. Rename the project once it ends.",
+    ownDeletion: undefined,
+    untold: "Adding Stage 2 is under way on this project. Delete the project once it ends.",
+  });
+});
+
+// witness: packages/client-runtime/src/data/projections/project/stagesBeingRemoved.ts |       return change.kind === "app_rename" || change.kind === "app_deletion"; →       return true;
+it("PJ-CHANGE-HELD-MATE: A Mate's Rename is held by the project's rename or deletion only, and goes on beside a Stage's creation or removal, which targets its own place (mate-hq b40); breaks: Rename the Mate is held while HQ would take it", () => {
+  const read = (appOperation: HqOperation | undefined) => ({
+    appName: "Sachy",
+    changes: appChangesOf({ environments: [], places: [stageCreation("stage-2")], appOperation }),
+  });
+  expect({
+    beside: changeHeldBy(read(undefined), "rename-mate"),
+    deleting: changeHeldBy(read(operation("app_deletion")), "rename-mate"),
+  }).toEqual({
+    beside: undefined,
+    deleting: "Deleting the project is under way on Sachy. Rename the Mate once it ends.",
+  });
 });

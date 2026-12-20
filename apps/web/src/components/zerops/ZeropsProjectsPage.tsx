@@ -15,8 +15,8 @@ import { usePlatformCapabilities } from "~/zerops/usePlatformCapabilities";
 import { useOpenMate } from "~/zerops/useOpenMate";
 import { useProjectsPageRows } from "./projects/projectsPageRows";
 import { useProjectsInventory } from "~/zerops/projectsInventory";
-import { hqOperationOf, NOT_READ_INVENTORY } from "@t3tools/client-runtime/data";
-import { applicationOperationsAtom } from "~/zerops/useEnvironmentOperation";
+import { NOT_READ_INVENTORY } from "@t3tools/client-runtime/data";
+import { stagesBeingCreated } from "@t3tools/client-runtime/data/projections/project";
 
 import { RestartMateWarning } from "./mateActions/MateVerbConfirmation";
 import { captureAccountLifetime } from "~/zerops/accountLifetime";
@@ -73,7 +73,7 @@ import {
 import { heldCandidates, STILL_READING_HOLD_MS } from "@t3tools/client-runtime/zerops/projections";
 import { newMateView, useAddMate } from "~/zerops/newMate";
 import { useOpenAddStage } from "~/zerops/placeSheet";
-import { PUT_LIVE_AFTER_CREATION } from "~/zerops/putLive.logic";
+import { PROJECT_CHANGING } from "~/zerops/putLive.logic";
 import { useAccountFirstRun } from "~/zerops/firstRun";
 import { FirstRunScreen } from "./projects/FirstRun";
 import { useEnvironmentCreationActivity } from "~/zerops/useEnvironmentCreation";
@@ -165,6 +165,7 @@ import {
   type MateRenderOptions,
   type ProjectPageSlot,
   type ProjectsFlowGroup,
+  type StageSettingUp,
 } from "./projects/ZeropsProjectsFlow";
 import { projectWaits, signInAsked } from "./projects/projectCard.logic";
 import { CardGroupMenu } from "./projects/CardGroupMenu";
@@ -690,6 +691,7 @@ const NO_ROWS: ReadonlyArray<never> = [];
 /** One project's page says no other project's withheld notice. */
 const NO_NOTICES: ReadonlyArray<string> = [];
 const NO_MATE_ROWS = Atom.make<ReturnType<typeof orgMateRows.derive>>({});
+const NO_STAGES_CREATED = Atom.make<ReturnType<typeof stagesBeingCreated.derive>>({});
 const APP_MATES_UNREAD = Atom.make<ReturnType<typeof orgProjectMates.derive>>(undefined);
 
 /** The overview's body: every project's card. */
@@ -775,7 +777,11 @@ export function ZeropsProjectsContent({
   const [restartingCandidateKey, setRestartingCandidateKey] = useState<string | null>(null);
   const restartMate = useRestartMate();
 
-  const { submitting, blocked: creationsBlocked } = useEnvironmentCreationActivity();
+  const {
+    submitting,
+    blocked: productionBlocked,
+    held: placesHeld,
+  } = useEnvironmentCreationActivity();
   const projectOrder = useProjectOrderOptions();
   // The menu's one tree (`menuTree`): a Mate HQ is making is drawn in its group from its birth,
   // under the birth's key, before the listing holds its project — the same row the menu draws.
@@ -1307,7 +1313,7 @@ export function ZeropsProjectsContent({
   const askToFix = useAskMateToFix();
   const navigate = useNavigate();
   const groupDeploys = projectFlow.flows;
-  const applicationOperations = useAtomValue(applicationOperationsAtom);
+  const stagesCreated = useProjection(stagesBeingCreated, accountOrgId, NO_STAGES_CREATED);
 
   /**
    * The environment row of one Zerops project, when HQ records it as one of an
@@ -1342,25 +1348,28 @@ export function ZeropsProjectsContent({
   // its card's own row (`ProductionRow`).
   const openAddStage = useOpenAddStage();
   const setupGroups = useMemo(() => groupTree.groups.map(({ group }) => group), [groupTree.groups]);
+  // Each Stage being created that no Stage row carries yet, its own new line (`application.places`
+  // by name against the application's environments); a press HQ has not answered yet, one more.
   const stageSetups = useMemo(() => {
-    const stages = new Map<
-      string,
-      { readonly step: string; readonly startedAtMs: number | null }
-    >();
+    const stages = new Map<string, ReadonlyArray<StageSettingUp>>();
+    for (const [groupId, going] of Object.entries(stagesCreated))
+      stages.set(
+        groupId,
+        going.map(({ key, phase, startedAtMs }) => ({
+          key,
+          step: environmentSetupStep(phase),
+          startedAtMs,
+        })),
+      );
     for (const [groupId, tier] of submitting) {
       if (tier === "stage")
-        stages.set(groupId, { step: environmentSetupStep("accepted"), startedAtMs: null });
-    }
-    for (const [groupId, operation] of applicationOperations) {
-      if (operation.tier === "stage" && hqOperationOf(operation, "environment").kind === "going") {
-        stages.set(groupId, {
-          step: environmentSetupStep(operation.phase),
-          startedAtMs: Date.parse(operation.acceptedAt),
-        });
-      }
+        stages.set(groupId, [
+          ...(stages.get(groupId) ?? []),
+          { key: `press:${groupId}`, step: environmentSetupStep("accepted"), startedAtMs: null },
+        ]);
     }
     return stages;
-  }, [applicationOperations, submitting]);
+  }, [stagesCreated, submitting]);
 
   // A stage or a production whose creation lost its last writes is said on its project's row and
   // finished from its menu, when the person asks (`useEnvironmentSetup`).
@@ -1817,7 +1826,8 @@ export function ZeropsProjectsContent({
     const openVault = placeVault.open;
     const vaults = openVault === undefined ? [] : placeVaults(flow);
     const mateWhy = addMateWhy(group.groupId);
-    const creationBlocked = creationsBlocked.has(group.groupId);
+    // Only the project's rename or deletion holds an add; a Stage being created holds none.
+    const creationBlocked = placesHeld.has(group.groupId);
     const canonicalGroup = groupTree.groups.find(
       (entry) => entry.group.groupId === group.groupId,
     )?.group;
@@ -1876,7 +1886,7 @@ export function ZeropsProjectsContent({
         .map((entry) => ({
           id: `finish-${entry.tier}`,
           label: `Finish setting up ${entry.tier}`,
-          disabled: creationBlocked || finishing.finishing.has(group.groupId),
+          disabled: productionBlocked.has(group.groupId) || finishing.finishing.has(group.groupId),
           onSelect: () => {
             finishing.finish(entry);
           },
@@ -2066,7 +2076,7 @@ export function ZeropsProjectsContent({
         productionOffer={({ group }) => environmentsOf(group)?.production ?? NO_PRODUCTION_OFFER}
         stageDevstage={(entry) => environmentsOf(entry.group)?.devstages[0]?.line}
         // A stage being added says how far it has got on its card's Stage line, where it stands.
-        stageSettingUp={({ group }) => stageSetups.get(group.groupId)}
+        stageSettingUp={({ group }) => stageSetups.get(group.groupId) ?? []}
         // HQ's Set up Mate on a project with no Mate's row to wear it; the confirmation is the row's.
         setUpMate={({ group }) => {
           const offered = plainSetUpCandidates(candidates, group.groupId);
@@ -2097,8 +2107,8 @@ export function ZeropsProjectsContent({
               addMate(group.groupId);
             },
             why:
-              creationsBlocked.has(group.groupId) && door.kind !== "off"
-                ? PUT_LIVE_AFTER_CREATION
+              placesHeld.has(group.groupId) && door.kind !== "off"
+                ? PROJECT_CHANGING
                 : addMateWhy(group.groupId, door),
           };
         }}

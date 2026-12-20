@@ -290,6 +290,18 @@ export {
 } from "../zerops/hq/operationFailure.ts";
 export { hqOperationOf, type HqOperationStanding } from "./projections/hqOperation.ts";
 export {
+  appWideOperation,
+  deployKeyOperation,
+  operationById,
+  operationOpen,
+  placeCreation,
+  placeCreationOfProject,
+  placeCreations,
+  placeTitleOf,
+  unplacedCreations,
+  type PlaceOperationsOf,
+} from "./projections/placeOperations.ts";
+export {
   stageCoversRelease,
   stageMarks,
   stageRead,
@@ -711,6 +723,7 @@ export {
   type CanonicalProjectFlow,
   projectApplications,
   projectSummary,
+  stageCreationOf,
 } from "./projections/projectFlow.ts";
 export { releasesEnded, type ReleasesEndedKey } from "./projections/releasesEnded.ts";
 export {

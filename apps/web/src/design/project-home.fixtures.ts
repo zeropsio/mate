@@ -832,7 +832,18 @@ function kettle(
           environments: [projectFixtureEnvironment(production, "production", "Production")],
           asks: { [workKey]: { kind: held ? "reconnect" : "accept", since: liveAt } },
           changes: [navigationChange(held ? { ...weatherDraft, standing } : weatherDraft)],
-          ...(operation === undefined ? {} : { operation }),
+          // A place's own creation is its entry of HQ's `application.places`.
+          ...(operation === undefined
+            ? {}
+            : {
+                places: [
+                  {
+                    name: operation.tier === "production" ? "production" : "stage",
+                    tier: operation.tier === "production" ? "production" : "stage",
+                    operation,
+                  },
+                ],
+              }),
         }),
       ],
       placements: [amosPlacement],

@@ -300,6 +300,7 @@ export function seedHqNavigation(store: AccountStore, orgId: string, seed: Seede
           })),
           mates: matesListed(app),
           ...(app.operation === undefined ? {} : { operation: app.operation }),
+          ...(app.places === undefined ? {} : { places: app.places }),
           ...(app.mergers === undefined ? {} : { mergers: app.mergers }),
         },
       },

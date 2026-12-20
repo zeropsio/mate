@@ -746,15 +746,21 @@ it("PJ370: A Put it live that runs names its maker as the one releasing to every
     hqStructureFamily.hq!.decode(
       {
         id: "shop",
-        operation: {
-          id: "op",
-          kind: "put_live",
-          phase: "project_created",
-          at: "2026-12-09T23:34:36.923Z",
-          acceptedAt: "2026-12-09T23:34:36.400Z",
-          madeBy: "pavel",
-          ...extra,
-        },
+        places: [
+          {
+            name: "production",
+            tier: "production",
+            operation: {
+              id: "op",
+              kind: "put_live",
+              phase: "project_created",
+              at: "2026-12-09T23:34:36.923Z",
+              acceptedAt: "2026-12-09T23:34:36.400Z",
+              madeBy: "pavel",
+              ...extra,
+            },
+          },
+        ],
       },
       "structure:shop",
     )!;

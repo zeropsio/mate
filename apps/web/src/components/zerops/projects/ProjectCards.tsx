@@ -751,22 +751,22 @@ function ProjectCard<T>({
   // stands as ready for production, outside what waits on them.
   const releaseShown =
     props.renderReleaseVerb === undefined ? ready !== undefined : drawn(releaseDoor);
-  // A stage being added says how far it has got on its own line, where the stage stands.
-  const settingUp = props.stageSettingUp?.(entry);
+  // Each Stage being added that no row carries yet says how far it has got on a new line of its
+  // own; a Stage HQ placed reads its own creation on its row (`stageCreationOf`).
+  const settingUps = props.stageSettingUp?.(entry) ?? [];
   const placeFacts = props.cardPlaces?.(entry);
   const devstage = flow.stages.length > 0 ? undefined : props.stageDevstage?.(entry);
   const stageComing =
     flow.stages.length === 0 &&
     devstage === undefined &&
-    (flow.creatingStages.length > 0 || settingUp !== undefined);
+    flow.creatingStages.length > 0 &&
+    settingUps.length === 0;
   const addMate = props.addMate?.(entry);
   const removing = useStagesBeingRemoved(group.groupId);
   const lines = usePlaceLines(flow, placeFacts, false).map((line) =>
     line.kind === "stage" && line.projectId !== undefined && line.projectId in removing
       ? stageRemovingLine(line, removing[line.projectId] ?? undefined)
-      : line.kind === "stage" && settingUp !== undefined
-        ? settingUpLine(line, settingUp)
-        : line,
+      : line,
   );
   const production = lines.find((line) => line.kind === "production");
   const notLive = flow.production.kind === "absent";
@@ -902,31 +902,29 @@ function ProjectCard<T>({
             ) : null}
             {lines
               .filter((line) => line.kind === "stage")
-              .map((line) =>
-                settingUp === undefined ? (
-                  <CardPlace
-                    groupId={group.groupId}
-                    key={`stage:${line.projectId ?? line.name}`}
-                    line={line}
-                    onVault={props.openPlaceVault}
-                  />
-                ) : (
-                  <div
-                    data-zerops-place="stage"
-                    data-zerops-setting-up="true"
-                    key={`stage:${line.projectId ?? line.name}`}
-                  >
-                    <PlaceLine density="compact" groupId={group.groupId} line={line} />
-                  </div>
-                ),
-              )}
+              .map((line) => (
+                <CardPlace
+                  groupId={group.groupId}
+                  key={`stage:${line.projectId ?? line.name}`}
+                  line={line}
+                  onVault={props.openPlaceVault}
+                />
+              ))}
+            {settingUps.map((settingUp) => (
+              <div data-zerops-place="stage" data-zerops-setting-up="true" key={settingUp.key}>
+                <PlaceLine density="compact" line={settingUpLine(NEW_STAGE, settingUp)} />
+              </div>
+            ))}
             {devstage !== undefined ? (
               <PlaceLine density="compact" line={{ ...NEW_STAGE, words: [devstage] }} />
             ) : stageComing ? (
               <div data-zerops-place="stage" data-zerops-setting-up="true">
-                <PlaceLine density="compact" line={settingUpLine(NEW_STAGE, settingUp)} />
+                <PlaceLine density="compact" line={settingUpLine(NEW_STAGE, undefined)} />
               </div>
-            ) : !notLive && flow.stages.length === 0 && (flow.unreadStages ?? []).length === 0 ? (
+            ) : settingUps.length === 0 &&
+              !notLive &&
+              flow.stages.length === 0 &&
+              (flow.unreadStages ?? []).length === 0 ? (
               <QuietPlace>No stage</QuietPlace>
             ) : null}
           </div>

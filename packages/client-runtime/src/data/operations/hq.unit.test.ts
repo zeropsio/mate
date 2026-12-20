@@ -643,7 +643,7 @@ it.effect(
     }),
 );
 
-// witness: packages/client-runtime/src/data/operations/hqWrites.ts | (read, { appId, start }) => structureOf(read, appId)?.operation?.id === start.id, → (read, { appId }) => structureOf(read, appId)?.operation !== undefined,
+// witness: packages/client-runtime/src/data/operations/hqWrites.ts |   (read, { appId, start }) => appOperation(read, appId, start.id) !== undefined, →   (read, { appId }) => structureOf(read, appId)?.operation !== undefined,
 it.effect(
   "OP59: After a lost answer an environment start is adopted only when HQ's navigation shows the application's operation under the id its press fixed, never another operation running there",
   () =>
@@ -856,7 +856,7 @@ it("OP62: A lost End answer counts as ended only when HQ shows that operation en
   }
 });
 
-// witness: packages/client-runtime/src/data/operations/hqWrites.ts | ].find((shown) => shown?.id === id); → ].slice(0, 1).find((shown) => shown?.id === id);
+// witness: packages/client-runtime/src/data/operations/hqWrites.ts |       return endedOn(appOperation(read, intent.appId, intent.id), intent.id); →       return true;
 it.effect(
   "OP63: A lost answer to ending a production's removal is adopted only once HQ shows that removal ended or no longer shows it; breaks: an End HQ never took reads as done while the application stays held",
   () =>
