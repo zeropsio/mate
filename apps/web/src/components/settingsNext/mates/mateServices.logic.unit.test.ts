@@ -26,7 +26,7 @@ const OTHER: BandServiceRow = {
 };
 
 // witness: apps/web/src/components/settingsNext/mates/mateServices.logic.ts | ? { mark: "asleep" as const, words: CHANGE_SITES_WORDS.asleep } → ? { mark: "stopped" as const, words: CHANGE_SITES_WORDS.stopped }
-it("MSV1: A Mate's services say first what each is for the Mate, its computer with the Mate's version, its Draft pool and its main preview, the technical name second, and how each stands in the tiles' words, a stopped pool asleep; breaks: the list reads weatherpool, weatherstage, zcp, or a sleeping pool reads Stopped", () => {
+it("SNM-ROLES: A Mate's services say first what each is for the Mate, its computer with the Mate's version, its Draft pool and its main preview, the technical name second, and how each stands in the tiles' words, a stopped pool asleep; breaks: the list reads weatherpool, weatherstage, zcp, or a sleeping pool reads Stopped", () => {
   const lines = mateServiceLines(
     [
       row("weatherpool", "runtime", true),
@@ -55,7 +55,7 @@ it("MSV1: A Mate's services say first what each is for the Mate, its computer wi
 });
 
 // witness: apps/web/src/components/settingsNext/mates/mateServices.logic.ts | : { mark: "stopped" as const, words: CHANGE_SITES_WORDS.stopped }; → : { mark: "asleep" as const, words: CHANGE_SITES_WORDS.asleep };
-it("MSV2: Before its runs report is read a Mate's other services keep their hostname, and one stopped that is no pool reads Stopped; breaks: an unread report names a service Main preview, or a stopped database reads Asleep", () => {
+it("SNM-UNREAD: Before its runs report is read a Mate's other services keep their hostname, and one stopped that is no pool reads Stopped; breaks: an unread report names a service Main preview, or a stopped database reads Asleep", () => {
   const lines = mateServiceLines([row("db", "data", true), row("zcp", "runtime")], {
     mate: "Theo",
     version: undefined,

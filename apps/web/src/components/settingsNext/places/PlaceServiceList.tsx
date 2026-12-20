@@ -153,7 +153,16 @@ function ServiceLineRow({
       <span className="min-w-0 truncate">{line.name}</span>
     ) : (
       <Tooltip>
-        <TooltipTrigger render={<span className="min-w-0 truncate" />}>{line.name}</TooltipTrigger>
+        <TooltipTrigger
+          render={
+            // A Mate's row names its role, which wraps to a second line before it is cut.
+            <span
+              className={line.detail === undefined ? "min-w-0 truncate" : "line-clamp-2 min-w-0"}
+            />
+          }
+        >
+          {line.name}
+        </TooltipTrigger>
         <TooltipPopup>{line.kind}</TooltipPopup>
       </Tooltip>
     );
@@ -168,7 +177,7 @@ function ServiceLineRow({
         <ServiceMarkTile mark={line.mark} />
       </span>
       <span className="flex min-w-0 flex-col gap-0.5">
-        <span className="flex min-w-0 items-baseline gap-2 text-body text-foreground">
+        <span className="flex min-w-0 flex-col text-body text-foreground @2xl/services:flex-row @2xl/services:items-baseline @2xl/services:gap-2">
           {name}
           {line.detail === undefined ? null : (
             <Text className="min-w-0 shrink-[2]" truncate variant="meta">

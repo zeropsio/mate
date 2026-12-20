@@ -665,7 +665,12 @@ export const mateMainPreviewHosts: Projection<string, ReadonlyArray<MainPreviewH
       return parts.known ? mainPreviewHosts(parts.runs?.runs) : undefined;
     },
     equals: sameValue,
-    demand: (_read, projectId) => [mateDetailDemand(mateDetailOwner(projectId, undefined))],
+    demand: (read, projectId) => {
+      // HQ answers a Mate's detail under the application it is placed in.
+      const placement = read.fact("placement", projectId);
+      const appId = placement.kind === "known" ? (placement.value.appId ?? undefined) : undefined;
+      return [mateDetailDemand(mateDetailOwner(projectId, appId))];
+    },
   };
 
 /**
