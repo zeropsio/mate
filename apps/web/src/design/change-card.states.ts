@@ -47,6 +47,7 @@ export default {
     },
     { id: "checked", label: "Checked: Merge is the one press" },
     { id: "try-draft", label: "Ready, its Draft: the entry part unchanged, the api it changed" },
+    { id: "try-draft-reading", label: "Ready, its tiles still read: their row keeps its room" },
     {
       id: "try-draft-twelve",
       label: "Ready, twelve parts: its front door, two more it changed, five beside it behind +5",

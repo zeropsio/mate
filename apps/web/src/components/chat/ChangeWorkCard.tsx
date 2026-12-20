@@ -89,7 +89,6 @@ import type { ResultRow } from "./runResult.logic";
 import { TimelineRowCtx, type TimelineRowSharedState } from "./timelineContext";
 import { matesWaitingForSignIn } from "@t3tools/client-runtime/data/projections/mate";
 import { useMateSettingsLocation } from "~/components/settingsNext/mates/useMateSettingsLocation";
-import { useTimelineRowReading } from "./timelineRowReads";
 
 type ChangeOfRow = NonNullable<ResultRow["change"]>;
 
@@ -414,9 +413,6 @@ function ChatChangeCard({
   const { appId, number } = change.link;
   const waits = useProjection(changeWaitsOnYou, { appId, number }, NOT_WAITING);
   const facts = useChangeCardFacts(change, mateProjectId);
-  // Open, its tiles come with its Mate's runs, read on demand once the card is drawn: until they
-  // are, the conversation is not shown, so the tiles never open under the reader.
-  useTimelineRowReading(!minimised && mateProjectId !== undefined && facts.links === undefined);
   const drawn = (crew: CrewOnCard | undefined, crewActions: CrewCardActions | undefined) => {
     const props = {
       card,

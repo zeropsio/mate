@@ -170,6 +170,15 @@ it("WSA-DRAFTNEXT: While its Mate makes work no Draft holds yet, its card's line
   ).toBeUndefined();
 });
 
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts |       ? { tilesReading: true as const } →       ? {}
+it("WSA-TILESROOM: An open change's card keeps its tiles' room while its Mate's runs are read, and keeps none once they are read; breaks: a Draft's card opens without its tiles and grows them under the reader", () => {
+  const facts = { number: 11, app: "web", production: true };
+  expect(changeCard(draft, reader(dana), facts).tilesReading).toBe(true);
+  expect(
+    changeCard(draft, reader(dana), { ...facts, links: { kind: "none" } }).tilesReading,
+  ).toBeUndefined();
+});
+
 // witness: packages/client-runtime/src/zerops/mateWork.ts | (line) => line.repo === copy.repo && line.host === copy.host && line.branch === copy.branch, → (line) => line.repo === copy.repo,
 it("WSA-DRAFTOFCOPY: The open side panel of work no Draft holds yet goes on as its Draft's once HQ attaches the work line of its copy to a change, the copy found by its repository, service and branch; breaks: the panel keeps saying its Mate is making it after the Draft opened, or follows the Draft of another copy in the same repository", () => {
   const copy = { repo: "web", host: "appdev", branch: "mate/footer" };

@@ -1034,17 +1034,18 @@ function OpenCard({
           className={cn(
             "min-w-0 transition-[margin] duration-200 motion-reduce:transition-none",
             hasNext && "-mb-5",
-            model.links !== undefined && "-mt-1.5",
+            (model.links !== undefined || model.tilesReading === true) && "-mt-1.5",
           )}
         >
-          <Collapsible open={model.links !== undefined}>
-            {place === undefined ? null : (
+          <Collapsible open={model.links !== undefined || model.tilesReading === true}>
+            {place === undefined && model.tilesReading !== true ? null : (
               <CollapsiblePanel>
                 <div
                   className={cn("min-w-0 pt-1.5", hasNext && "pb-5")}
-                  data-change-place={place.kind}
+                  data-change-place={place?.kind}
                 >
-                  <ChangeTiles links={place} />
+                  {/* While its tiles are read, their row's room: they fill it, nothing moves. */}
+                  {place === undefined ? <div className="h-7" /> : <ChangeTiles links={place} />}
                 </div>
               </CollapsiblePanel>
             )}
@@ -1816,7 +1817,12 @@ export function ChangeCardExpanded({
         // press their step offers (`ProcessLine`), never again on its path or at the path's end.
         waits={false}
       />
-      {model.links === undefined ? null : <ChangeTiles links={model.links} />}
+      {model.links !== undefined ? (
+        <ChangeTiles links={model.links} />
+      ) : model.tilesReading === true ? (
+        // While its tiles are read, their row's room: they fill it, nothing moves.
+        <div className="h-7" />
+      ) : null}
       {note}
       {model.mainFailed === undefined ? null : (
         <MainFailedNote failed={model.mainFailed} onFix={onFixMain} />

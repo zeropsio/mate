@@ -162,6 +162,11 @@ export interface ChangeCardModel {
    */
   readonly links?: Exclude<ChangeCardLinks, { readonly kind: "none" }> | undefined;
   /**
+   * Its tiles are still being read (its Mate's runs come once the card is drawn) where an open
+   * change has them: the card keeps their row's room, so they never open under the reader.
+   */
+  readonly tilesReading?: true | undefined;
+  /**
    * The builder whose own piece it carries, named after the title; a crew's work draws the crew on
    * its own line instead (`CrewOnCard`).
    */
@@ -1131,6 +1136,10 @@ export function changeCard(
     ...(rowPress === undefined ? {} : { rowPress }),
     ...(mainFailed === undefined ? {} : { mainFailed }),
     ...(facts.links === undefined || facts.links.kind === "none" ? {} : { links: facts.links }),
+    ...(facts.links === undefined &&
+    (process.at === "draft" || process.at === "checking" || process.at === "checked")
+      ? { tilesReading: true as const }
+      : {}),
     tips: phaseTips(process, at, facts, shown.presses),
     // Its Mate changes it, or repairs its clash with main as HQ's next move: HQ's ask waits for it.
     mateAtIt:

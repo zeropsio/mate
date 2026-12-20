@@ -18,10 +18,12 @@ const TITLE = "Simple weather dashboard";
 const NUMBER = 2;
 const you = { kind: "person", person: dana } as const;
 
+/** A state's facts: its tiles read, none unless it gives them (`reading` draws them still read). */
 const facts = (extra: Partial<ChangeCardFacts> = {}): ChangeCardFacts => ({
   number: NUMBER,
   app: "t1",
   production: false,
+  links: { kind: "none" },
   ...extra,
 });
 
@@ -438,6 +440,8 @@ export default defineFlow(states, {
       }),
     }),
     "try-draft-twelve": signedIn({ process: ready, facts: facts({ links: TWELVE_PARTS }) }),
+    // Its Mate's runs not read yet: its tiles' row keeps its room, so they open in place.
+    "try-draft-reading": signedIn({ process: ready, facts: facts({ links: undefined }) }),
     "try-draft-long-title": signedIn({
       process: ready,
       facts: facts({ links: TWELVE_PARTS }),
