@@ -5,8 +5,8 @@
  */
 import {
   appWideOperation,
+  placeStartHeld,
   operationFailureWords,
-  operationOpen,
   type HqOperationStanding,
 } from "@t3tools/client-runtime/data";
 import { problemSaid, problemsFix } from "@t3tools/client-runtime/zerops/hq";
@@ -93,9 +93,15 @@ export function useSheetProject(groupId: string) {
   // its rename or deletion, which holds every Stage's press.
   const places = useAtomValue(applicationPlaceOperationsAtom(groupId));
   const appOperation = useAtomValue(applicationOperationAtom(groupId));
-  const running = operationOpen(appWideOperation({ operation: appOperation }))
-    ? appOperation
-    : undefined;
+  // HQ's admission, as every press reads it (`placeStartHeld`): the words of what holds the add.
+  const running = placeStartHeld(
+    {
+      appName: entry?.group.name,
+      places: [],
+      appOperation: appWideOperation({ operation: appOperation }),
+    },
+    { act: "add-stage" },
+  );
   const create = useEnvironmentCreation();
   return { entry, flow, offers, people, recipe, places, running, create };
 }
@@ -254,7 +260,7 @@ export function useStageSheet(groupId: string, follows: boolean | string = false
     maker: maker?.name,
     done,
     // The project's rename or deletion refuses this start (`operation_in_flight`).
-    otherSetup: running !== undefined && !going,
+    otherSetup: running !== undefined && !going ? running : false,
     zeropsStage: offers?.zerops?.stage,
     waits:
       entry === undefined || flow === undefined

@@ -290,6 +290,13 @@ export {
 } from "../zerops/hq/operationFailure.ts";
 export { hqOperationOf, type HqOperationStanding } from "./projections/hqOperation.ts";
 export {
+  changeHeldBy,
+  placeStartHeld,
+  holdsPress,
+  type AppChange,
+  type ChangeHeldPress,
+} from "./projections/project/stagesBeingRemoved.ts";
+export {
   appWideOperation,
   deployKeyOperation,
   operationById,

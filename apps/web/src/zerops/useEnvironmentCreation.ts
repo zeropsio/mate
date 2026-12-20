@@ -38,6 +38,7 @@ import {
   creationStepId,
   operationOpen,
   placeCreations,
+  placeStartHeld,
 } from "@t3tools/client-runtime/data";
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
@@ -83,16 +84,15 @@ const activityAtom = Atom.make((get) => {
   for (const [appId, sent] of presses)
     if (sent.some(({ tier }) => tier === "production")) blocked.add(appId);
   for (const [appId, app] of get(applicationPlacesAtom)) {
-    // The project's rename or deletion holds every place (HQ: operation_in_flight).
-    if (operationOpen(appWideOperation(app))) {
-      held.add(appId);
-      blocked.add(appId);
-    }
+    // HQ's admission, one rule for every press (`placeStartHeld`): the project's rename or deletion
+    // holds every place (operation_in_flight), a Production being created the next Production
+    // (placed_or_production_taken); Stages go beside each other.
+    const facts = { places: placeCreations(app), appOperation: appWideOperation(app) };
+    if (placeStartHeld(facts, { act: "add-stage" }) !== undefined) held.add(appId);
+    if (placeStartHeld(facts, { act: "put-live" }) !== undefined) blocked.add(appId);
     for (const { name, tier, operation } of placeCreations(app)) {
       if (!operationOpen(operation)) continue;
       named(appId, name);
-      // One Production at a time (HQ: placed_or_production_taken); Stages beside each other.
-      if (tier === "production") blocked.add(appId);
       if (adding.get(appId) !== "stage") adding.set(appId, tier);
     }
   }

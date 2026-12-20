@@ -172,7 +172,7 @@ export function stageSheetNow(
     /** The Stage pressed here is set up: nothing is left to press. */
     readonly done?: boolean | undefined;
     /** The project's rename or deletion runs, which holds every place's start. */
-    readonly otherSetup: boolean;
+    readonly otherSetup: boolean | string;
     /** HQ offers a Zerops Stage; `undefined` before it says. */
     readonly zeropsStage: boolean | undefined;
     readonly waits: string | undefined;
@@ -207,7 +207,8 @@ export function stageSheetNow(
       hold: standing.yours ? standing.line : waitsForMaker(input.maker),
       end: standing.endable === true,
     };
-  if (input.otherSetup !== false) return held(OTHER_SETUP);
+  if (input.otherSetup !== false)
+    return held(typeof input.otherSetup === "string" ? input.otherSetup : OTHER_SETUP);
   if (input.zeropsStage === false) return { ...held(GIT_ONLY), gitOnly: true };
   if (input.blocked !== undefined)
     return {

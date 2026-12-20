@@ -13,7 +13,7 @@ import type {
 } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { failedDeployWayOut, wayOutInputOf } from "@t3tools/client-runtime/zerops/flow";
 import { useAtomValue } from "@effect/atom-react";
-import { appWideOperation, operationOpen } from "@t3tools/client-runtime/data";
+import { appWideOperation, placeStartHeld } from "@t3tools/client-runtime/data";
 import { problemSaid, problemsFix } from "@t3tools/client-runtime/zerops/hq";
 import { useMemo, useState } from "react";
 
@@ -75,8 +75,6 @@ const RECIPE_READING = "Reading how the project runs…";
 const SETUP_MISSING =
   "The project has no setup files for production yet: ask the Mate to add them.";
 const SETUP_UNREADABLE = "Mate can't read the setup files right now.";
-/** The project's rename or deletion runs: HQ refuses Production's start (`operation_in_flight`). */
-const OTHER_SETUP = "The project is being renamed or deleted: release once that ends.";
 const READING_WHAT_GOES_LIVE = "Reading what goes live…";
 
 type PutLiveIntent = Extract<
@@ -170,9 +168,13 @@ export function usePutLiveSheet(groupId: string) {
   // Its release's failed step offers the way out a release's sheet offers, from the same facts.
   const wayOut = useReleaseWayOut(flow, production?.release?.tag);
   const placed = environments.tiers.production || release?.releaseTarget !== undefined;
-  // Only the project's rename or deletion refuses this start (`operation_in_flight`); a Stage
-  // being created goes on beside it.
-  const otherSetup = operationOpen(appWideOperation({ operation }));
+  // HQ's admission, as every press reads it (`placeStartHeld`): the project's rename or deletion
+  // refuses this start (`operation_in_flight`); a Stage being created goes on beside it. Its own
+  // put-live is this sheet's run (`standing`), never its hold.
+  const otherSetup = placeStartHeld(
+    { appName: entry?.group.name, places: [], appOperation: appWideOperation({ operation }) },
+    { act: "put-live" },
+  );
   const hold =
     recipe.state === "loading"
       ? RECIPE_READING
@@ -180,8 +182,8 @@ export function usePutLiveSheet(groupId: string) {
         ? SETUP_MISSING
         : recipe.state === "unreadable"
           ? SETUP_UNREADABLE
-          : otherSetup
-            ? OTHER_SETUP
+          : otherSetup !== undefined
+            ? otherSetup
             : work.answer === undefined || flow === undefined
               ? READING_WHAT_GOES_LIVE
               : release?.groupHead === undefined || release.entries.length === 0

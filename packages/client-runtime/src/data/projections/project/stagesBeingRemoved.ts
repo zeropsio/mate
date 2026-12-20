@@ -7,7 +7,6 @@ import {
   appWideOperation,
   deployKeyOperation,
   operationOpen,
-  placeCreation,
   placeCreations,
   placeTitleOf,
   unplacedCreations,
@@ -67,42 +66,6 @@ export function placeBeingRemoved(
   return projectId !== undefined && projectBeingDeleted(read, projectId);
 }
 
-/** What HQ's whole-application changes say while they run, by kind. */
-const APP_WIDE_WORDS: Readonly<Record<string, string>> = {
-  app_rename: "Renaming the project",
-  app_deletion: "Deleting the project",
-};
-
-/**
- * What a place's removal dialog says before anything is typed, while HQ would refuse it
- * (`operation_in_flight`): the project's rename or deletion, which holds every place, or this
- * place's own creation still running. Another place's removal or creation goes on beside it and
- * holds nothing (mate-hq b40: a removal targets its own project; Karel #1372: "mazání nech klidně
- * vedle sebe"). `undefined` where nothing holds it.
- */
-export function removalHoldOf(input: {
-  /** The application's rename or deletion (`appWideOperation`). */
-  readonly appWide: HqOperation | undefined;
-  /** This place's own creation (`placeCreation`). */
-  readonly creation: HqOperation | undefined;
-  /** A deploy to this place has not ended (a job of it without `endedAt`): HQ refuses a Stage's removal then. */
-  readonly deploying?: boolean;
-  /** The place as its page heads it: "Stage 2", "Production". */
-  readonly title: string;
-  readonly subject: "Stage" | "Production";
-}): string | undefined {
-  const which = input.subject === "Stage" ? "this Stage" : "Production";
-  const app = input.appWide;
-  if (app !== undefined && operationOpen(app))
-    return `${APP_WIDE_WORDS[app.kind] ?? "Another change"} is under way on this project. Remove ${which} once it ends.`;
-  if (operationOpen(input.creation))
-    return `${input.title} is still being created. Remove ${which} once it is up.`;
-  // HQ refuses it `stage_rollout_running` (mate-hq S17c), in the same words.
-  if (input.subject === "Stage" && input.deploying === true)
-    return "A deploy to this Stage is under way. Remove it once that ends.";
-  return undefined;
-}
-
 /**
  * An environment's name as its page heads it: its Zerops project's name under the application
  * ("Stage 2"), as the places list says it, else HQ's own name for it ("stage-2").
@@ -120,45 +83,19 @@ export function environmentNameOf(
   return project?.kind === "known" ? nameUnderApp(project.value.name, appName) : entry.name;
 }
 
-/** `project.removalHeld` · what holds one place's removal now (`removalHoldOf`). */
-export function removalHoldRead(
-  read: ProjectionReads,
-  key: {
-    readonly orgId: string;
-    readonly appId: string;
-    readonly environmentId: string;
-    readonly subject: "Stage" | "Production";
-  },
-): string | undefined {
-  const app = read
-    .derived(hqNavigation, key.orgId)
-    .structure?.apps.find(({ id }) => id === key.appId);
-  const entry = (appEnvironments.derive(read, key).environments ?? []).find(
-    ({ id }) => id === key.environmentId,
-  );
-  return removalHoldOf({
-    appWide: appWideOperation(app),
-    creation: entry === undefined ? undefined : placeCreation(app, entry.name),
-    deploying: entry?.jobs?.some((job) => job.endedAt === null) === true,
-    title:
-      entry === undefined
-        ? key.subject
-        : environmentTitle(
-            entry.tier === "production" ? "production" : "stage",
-            environmentNameOf(read, entry, app?.name),
-          ),
-    subject: key.subject,
-  });
-}
 /**
  * A change open on the application or one of its places now: going, or stopped and waiting for its
- * maker. The application's rename and deletion refuse, and are refused by, every open operation on
- * its places and projects (mate-hq S13d, b40), so each of these holds them.
- * `environmentId` names the place a removal changes.
+ * maker, or a deploy to a Stage not ended. Each names the place it changes (`environmentId`, and a
+ * creation the HQ name of the place it makes, `placeName`), so one rule (`holdsPress`) decides from
+ * it which press HQ would refuse.
  */
 export interface AppChange {
   readonly environmentId?: string;
-  /** HQ's kind of the operation that runs (`stage_removal`, `environment`, `app_deletion`). */
+  /** HQ's name of the place a creation makes ("stage-2"). */
+  readonly placeName?: string;
+  /** The tier of the place a creation makes. */
+  readonly tier?: "stage" | "production";
+  /** HQ's kind of the operation that runs (`stage_removal`, `environment`, `app_deletion`), or `deploy`. */
   readonly kind: string;
   /** What runs, as its place's page names it: "Removing Stage 2", "Adding Stage 3". */
   readonly words: string;
@@ -166,21 +103,27 @@ export interface AppChange {
 
 /** What HQ's application operations say while they run, by kind. */
 const APP_CHANGE_WORDS: Readonly<Partial<Record<string, string>>> = {
-  ...APP_WIDE_WORDS,
+  app_rename: "Renaming the project",
+  app_deletion: "Deleting the project",
   deploy_key: "Setting up the deploy key",
 };
 
 /**
- * Every change open on the application: its places' removals (on their environments), their
- * creations (`places`), and the rename, deletion or deploy key HQ runs on the application, each in
- * the words a held press says before anything is typed.
+ * Every change open on the application: its places' removals and other operations (on their
+ * environments), a deploy to a Stage not ended, their creations (`places`), and the rename,
+ * deletion or deploy key HQ runs on the application, each in the words a held press says.
  */
 export function appChangesOf(input: {
   readonly environments: ReadonlyArray<{
     readonly id: string;
     readonly tier: string;
+    /** The place as its page names it ("Stage 2"). */
     readonly name: string;
+    /** HQ's own name of it ("stage-2"), which its creation in `places` carries. */
+    readonly hqName?: string;
     readonly operation?: HqOperation | undefined;
+    /** A deploy to it has not ended (a job of it without `endedAt`). */
+    readonly deploying?: boolean;
   }>;
   readonly places: ReadonlyArray<{
     readonly name: string;
@@ -189,30 +132,45 @@ export function appChangesOf(input: {
   }>;
   readonly appOperation: HqOperation | undefined;
 }): ReadonlyArray<AppChange> {
-  const removals = input.environments.flatMap((entry): ReadonlyArray<AppChange> => {
+  const onPlaces = input.environments.flatMap((entry): ReadonlyArray<AppChange> => {
     if (entry.tier !== "stage" && entry.tier !== "production") return [];
-    if (!operationOpen(entry.operation)) return [];
-    const removal = entry.tier === "stage" ? "stage_removal" : "production_removal";
-    const words =
-      entry.operation?.kind === removal
-        ? `Removing ${environmentTitle(entry.tier, entry.name)}`
-        : `Changing ${environmentTitle(entry.tier, entry.name)}`;
-    return [{ environmentId: entry.id, kind: entry.operation?.kind ?? "", words }];
+    const title = environmentTitle(entry.tier, entry.name);
+    const changes: Array<AppChange> = [];
+    if (operationOpen(entry.operation)) {
+      const removal = entry.tier === "stage" ? "stage_removal" : "production_removal";
+      changes.push({
+        environmentId: entry.id,
+        kind: entry.operation?.kind ?? "",
+        words: entry.operation?.kind === removal ? `Removing ${title}` : `Changing ${title}`,
+      });
+    }
+    if (entry.tier === "stage" && entry.deploying === true)
+      changes.push({ environmentId: entry.id, kind: "deploy", words: `Deploying to ${title}` });
+    return changes;
   });
   const creations = input.places.flatMap((place): ReadonlyArray<AppChange> => {
     if (!operationOpen(place.operation)) return [];
+    const placed = input.environments.find((entry) => (entry.hqName ?? entry.name) === place.name);
     const words =
       place.operation.kind === "put_live"
         ? "Putting Production live"
-        : `Adding ${placeTitleOf(place.name, place.tier)}`;
-    return [{ kind: place.operation.kind, words }];
+        : `Adding ${placed === undefined ? placeTitleOf(place.name, place.tier) : environmentTitle(place.tier, placed.name)}`;
+    return [
+      {
+        ...(placed === undefined ? {} : { environmentId: placed.id }),
+        placeName: place.name,
+        tier: place.tier,
+        kind: place.operation.kind,
+        words,
+      },
+    ];
   });
   const app = input.appOperation;
   const own =
     app === undefined || !operationOpen(app)
       ? []
       : [{ kind: app.kind, words: APP_CHANGE_WORDS[app.kind] ?? "Another change" }];
-  return [...removals, ...creations, ...own];
+  return [...onPlaces, ...creations, ...own];
 }
 
 /** `project.changes` · which changes are open on the application now (`appChangesOf`), with its name. */
@@ -230,6 +188,8 @@ export function appChangesRead(
       environments: environments.map((entry) => ({
         ...entry,
         name: environmentNameOf(read, entry, app?.name),
+        hqName: entry.name,
+        deploying: entry.jobs?.some((job) => job.endedAt === null) === true,
       })),
       places: placeCreations(app),
       appOperation: appWideOperation(app) ?? deployKeyOperation(app),
@@ -238,49 +198,78 @@ export function appChangesRead(
 }
 
 /**
- * A press HQ refuses `operation_in_flight` while another change holds it (mate-hq S13c/S13d): a
- * place's removal (held by the application's rename or deletion and by its own creation only,
- * `removalHoldOf`), the project's deletion and rename (held by every open change on its places), and
- * a rename of a Mate it places (held by the application's own rename or deletion).
+ * A press HQ refuses while another change holds it (`operation_in_flight`, mate-hq M5, and a
+ * Stage's removal `stage_rollout_running`): every hold of every press is decided by `holdsPress`.
+ * `name` of an added place is the HQ name it takes, where the press knows it.
  */
 export type ChangeHeldPress =
   | { readonly act: "remove-stage" | "remove-production"; readonly environmentId: string }
-  | { readonly act: "delete-project" | "rename-project" | "rename-mate" };
+  | { readonly act: "delete-project" | "rename-project" | "rename-mate" }
+  | { readonly act: "add-stage" | "put-live"; readonly name?: string | undefined };
 
-const HELD_VERB: Readonly<Record<"delete-project" | "rename-project" | "rename-mate", string>> = {
+/** The kinds HQ runs on the whole application: while one is open, no place changes. */
+const APP_WIDE: ReadonlySet<string> = new Set(["app_rename", "app_deletion"]);
+
+/**
+ * Whether `change` holds `press`, as HQ admits a start (mate-hq M5, `operation.DecideStart`): a
+ * start is refused by an open operation on its own target. The project's deletion and rename act on
+ * the whole application, so every open operation on it or a place of it holds them (not a deploy,
+ * which is no operation, and not their own run, which their page shows). A place's removal targets
+ * its own project: held by the project's rename or deletion and by changes of that place only (its
+ * creation, another operation on it, a Stage's deploy), never by another place's. A Mate's rename is
+ * held by the project's rename or deletion. A place's addition targets its own new place: held by the
+ * project's rename or deletion and by a creation of the same name (Karel #1372: places side by side).
+ */
+export function holdsPress(change: AppChange, press: ChangeHeldPress): boolean {
+  if (APP_WIDE.has(change.kind) && press.act !== "delete-project" && press.act !== "rename-project")
+    return true;
+  switch (press.act) {
+    case "delete-project":
+      return change.kind !== "deploy" && change.kind !== "app_deletion";
+    case "rename-project":
+      return change.kind !== "deploy" && change.kind !== "app_rename";
+    case "rename-mate":
+      return false;
+    case "add-stage":
+      return press.name !== undefined && change.placeName === press.name;
+    case "put-live":
+      // One Production at a time (HQ: placed_or_production_taken).
+      return (
+        change.tier === "production" ||
+        (press.name !== undefined && change.placeName === press.name)
+      );
+    case "remove-stage":
+    case "remove-production": {
+      if (change.environmentId !== press.environmentId) return false;
+      const own = press.act === "remove-stage" ? "stage_removal" : "production_removal";
+      return change.kind !== own;
+    }
+  }
+}
+
+const HELD_VERB: Readonly<Record<ChangeHeldPress["act"], string>> = {
   "delete-project": "Delete the project",
   "rename-project": "Rename the project",
   "rename-mate": "Rename the Mate",
-};
-
-/** Whether a change holds the press: not its own run, which its surface already shows. */
-const holds = (
-  change: AppChange,
-  act: "delete-project" | "rename-project" | "rename-mate",
-): boolean => {
-  switch (act) {
-    case "delete-project":
-      return change.kind !== "app_deletion";
-    case "rename-project":
-      return change.kind !== "app_rename";
-    case "rename-mate":
-      return change.kind === "app_rename" || change.kind === "app_deletion";
-  }
+  "remove-stage": "Remove this Stage",
+  "remove-production": "Remove Production",
+  "add-stage": "Add a Stage",
+  "put-live": "Put it live",
 };
 
 /**
- * What the project's deletion or rename, or a Mate's rename, says while another change holds it,
- * before anything is typed: which change runs, on which project, and that this waits for its end
- * (Karel 12-20 17:02: "stačí to oznámit pravdivě"). `undefined` where none holds it.
+ * What a held press says before anything is typed: which change runs, on which project, and that
+ * this waits for its end (Karel 12-20 17:02: "stačí to oznámit pravdivě"). `undefined` where
+ * nothing holds it (`holdsPress`).
  */
 export function changeHeldBy(
   read: { readonly appName: string | undefined; readonly changes: ReadonlyArray<AppChange> },
-  act: "delete-project" | "rename-project" | "rename-mate",
+  press: ChangeHeldPress,
 ): string | undefined {
-  const other = read.changes.find((change) => holds(change, act));
+  const other = read.changes.find((change) => holdsPress(change, press));
   if (other === undefined) return undefined;
   const where = read.appName === undefined ? "this project" : read.appName;
-  return `${other.words} is under way on ${where}. ${HELD_VERB[act]} once it ends.`;
+  return `${other.words} is under way on ${where}. ${HELD_VERB[press.act]} once it ends.`;
 }
 
 /** One Stage being created that no Stage row carries yet: its own new line on its project. */
@@ -317,18 +306,34 @@ export function stagesBeingCreatedOf(
   );
 }
 
-/** `project.changeHeld` · what holds one press now (`removalHoldRead` or `changeHeldBy`). */
+/**
+ * What holds a place's start (`add-stage`, `put-live`) where only the application's own facts are
+ * at hand (HQ's `application` row: its operation and its places' creations), by the same rule.
+ */
+export function placeStartHeld(
+  input: {
+    readonly appName?: string | undefined;
+    readonly places: ReadonlyArray<{
+      readonly name: string;
+      readonly tier: "stage" | "production";
+      readonly operation: HqOperation;
+    }>;
+    readonly appOperation: HqOperation | undefined;
+  },
+  press: Extract<ChangeHeldPress, { readonly act: "add-stage" | "put-live" }>,
+): string | undefined {
+  const changes = appChangesOf({
+    environments: [],
+    places: input.places,
+    appOperation: input.appOperation,
+  });
+  return changeHeldBy({ appName: input.appName, changes }, press);
+}
+
+/** `project.changeHeld` · what holds one press now (`changeHeldBy`). */
 export function changeHeldRead(
   read: ProjectionReads,
   key: { readonly orgId: string; readonly appId: string; readonly press: ChangeHeldPress },
 ): string | undefined {
-  const press = key.press;
-  if (press.act === "remove-stage" || press.act === "remove-production")
-    return removalHoldRead(read, {
-      orgId: key.orgId,
-      appId: key.appId,
-      environmentId: press.environmentId,
-      subject: press.act === "remove-stage" ? "Stage" : "Production",
-    });
-  return changeHeldBy(appChangesRead(read, key), press.act);
+  return changeHeldBy(appChangesRead(read, key), key.press);
 }
