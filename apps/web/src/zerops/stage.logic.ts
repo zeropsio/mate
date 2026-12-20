@@ -190,17 +190,24 @@ export function stageDraftWords(draft: StageDraft): string {
   return `${sourceNameOf(draftSource(draft))} · ${stageRuleWord(draft.rule)}`;
 }
 
-/** What a new Stage's start sends HQ beside its project: its name, source and rule. */
+/**
+ * What a new Stage's start sends HQ beside its project, all inside `environment` as HQ reads it:
+ * its name, its source (`{}` is main, so a gone Stage's branch is not taken over it) and its rule.
+ */
 export function stageStartOf(draft: StageDraft): {
-  readonly environment: { readonly name: string };
-  readonly source?: { readonly branch: string };
-  readonly afterMerge: StageRule;
+  readonly environment: {
+    readonly name: string;
+    readonly source: { readonly branch?: string };
+    readonly afterMerge: StageRule;
+  };
 } {
   const source = draftSource(draft);
   return {
-    environment: { name: stageSlug(draft.name) },
-    ...(source.kind === "branch" ? { source: { branch: source.branch } } : {}),
-    afterMerge: draft.rule,
+    environment: {
+      name: stageSlug(draft.name),
+      source: source.kind === "branch" ? { branch: source.branch } : {},
+      afterMerge: draft.rule,
+    },
   };
 }
 

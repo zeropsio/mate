@@ -19,7 +19,7 @@ const birthOf = (kind: "mate" | "devstage", draft = NEW_STAGE_DRAFT) =>
     userRoles: [],
   });
 
-// witness: apps/web/src/zerops/mateBirths.logic.ts |           ? { source: choice.stage.source ?? {}, afterMerge: choice.stage.afterMerge } →           ? {}
+// witness: apps/web/src/zerops/mateBirths.logic.ts |               source: choice.stage.environment?.source ?? {}, →               source: {},
 it("CDS-STAGE-OWN-MATE: a Stage given its own Mate is born as a stage placement carrying the source and rule its sheet chose ({} for main, the branch otherwise), and a dev Mate carries neither; breaks: the checked box makes a Stage HQ builds from main only manually, whatever was chosen", () => {
   expect(birthOf("devstage").intent.placement).toEqual({
     role: "stage",

@@ -29,7 +29,7 @@ function creditForecastWords({ projects, limit }: CreditForecastAnswer): {
   readonly line: string;
 } {
   return {
-    title: "Zerops will refuse a new project",
+    title: "Project limit reached",
     line: `An unverified organization holds at most ${String(limit)}, and this one holds ${String(projects)}. Buying $10 in credit verifies it and adds $50 in promo credit.`,
   };
 }

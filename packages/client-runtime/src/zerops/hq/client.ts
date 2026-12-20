@@ -558,11 +558,15 @@ export interface HqEnvironmentStart {
     /** Who reaches the project beyond their organization role, as births' `userRoles`. */
     readonly access: ReadonlyArray<{ readonly clientUserId: string; readonly roleCode: string }>;
   };
-  readonly environment?: { readonly name: string };
-  /** A Stage's: the branch it builds from, absent for `main`. */
-  readonly source?: { readonly branch: string };
-  /** A Stage's own After merge rule, absent for as the application's. */
-  readonly afterMerge?: HqFollowValue;
+  /**
+   * The environment's name, and a Stage's alone: the branch it builds from (`{}` for `main`) and
+   * its own After merge rule (spec/structure.md S13d, `environment?:{name?,source?,afterMerge?}`).
+   */
+  readonly environment?: {
+    readonly name: string;
+    readonly source?: { readonly branch?: string };
+    readonly afterMerge?: HqFollowValue;
+  };
 }
 
 /**

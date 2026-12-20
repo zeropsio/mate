@@ -122,7 +122,12 @@ export function addedMateBirth(input: {
         chief: false,
         // A Stage with its own Mate carries the source and rule its sheet chose (`{}` is main).
         ...(input.kind === "devstage" && choice.stage !== undefined
-          ? { source: choice.stage.source ?? {}, afterMerge: choice.stage.afterMerge }
+          ? {
+              source: choice.stage.environment?.source ?? {},
+              ...(choice.stage.environment?.afterMerge === undefined
+                ? {}
+                : { afterMerge: choice.stage.environment.afterMerge }),
+            }
           : {}),
       },
       location: null,

@@ -103,8 +103,8 @@ it("CDS-STAGE-DRAFT: A new Stage needs a name no environment of the project hold
   ]);
 });
 
-// witness: apps/web/src/zerops/stage.logic.ts |     ...(source.kind === "branch" ? { source: { branch: source.branch } } : {}), →     ...{},
-it("CDS-STAGE-START: Adding a Stage sends HQ its name as HQ's slug, its branch only when it builds from one, and its rule; breaks: a Stage from release is made following main", () => {
+// witness: apps/web/src/zerops/stage.logic.ts |       source: source.kind === "branch" ? { branch: source.branch } : {}, →       source: {},
+it("CDS-STAGE-START: Adding a Stage sends HQ its name as HQ's slug, its source ({} for main, else its branch) and its rule, all inside environment where HQ reads them; breaks: a Stage from release, or one built only manually, is made from main on every push", () => {
   expect([
     stageStartOf({
       name: " Demo ",
@@ -115,8 +115,8 @@ it("CDS-STAGE-START: Adding a Stage sends HQ its name as HQ's slug, its branch o
     }),
     stageStartOf({ ...NEW_STAGE_DRAFT, name: "Client demo #2!" }),
   ]).toEqual([
-    { environment: { name: "demo" }, source: { branch: "release" }, afterMerge: "manual" },
-    { environment: { name: "client-demo-2" }, afterMerge: "every-push" },
+    { environment: { name: "demo", source: { branch: "release" }, afterMerge: "manual" } },
+    { environment: { name: "client-demo-2", source: {}, afterMerge: "every-push" } },
   ]);
 });
 

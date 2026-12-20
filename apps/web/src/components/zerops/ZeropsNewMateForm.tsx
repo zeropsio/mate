@@ -484,8 +484,8 @@ export function ZeropsNewMateForm({
                 </div>
               </div>
             </div>
-            {/* Inset to the press's 24 px, as the options are. */}
-            {forecast === undefined || styling ? null : <div className="mx-6">{forecast}</div>}
+            {/* Inset to the press's 24 px, as the options are, and as far from the dialog's foot. */}
+            {forecast === undefined || styling ? null : <div className="mx-6 mb-6">{forecast}</div>}
           </div>
         </div>
       </div>

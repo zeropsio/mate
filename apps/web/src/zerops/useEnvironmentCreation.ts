@@ -92,7 +92,7 @@ export interface EnvironmentCreationChoice {
   /** How a Mate works with its person from its stand-up (`NewMatePersona`). */
   readonly persona?: MatePersona;
   /** A Stage's: its environment's name at HQ, its source and its rule (`stageStartOf`). */
-  readonly stage?: Pick<HqEnvironmentStart, "environment" | "source" | "afterMerge">;
+  readonly stage?: Pick<HqEnvironmentStart, "environment">;
 }
 
 /** One environment to stand up in a group, as the surface that asked for it knows it. */

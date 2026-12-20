@@ -21,7 +21,7 @@ import {
 import type { StageSheetModel } from "~/zerops/addStage.logic";
 import type { PutLiveService, PutLiveSheetView, PutLiveShapeChoice } from "~/zerops/putLive.logic";
 
-import { Button, InlineButton } from "../../ui/button";
+import { InlineButton } from "../../ui/button";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../../ui/collapsible";
 import { Text } from "../../ui/text";
 import { PutLiveShapeTiles } from "../PutLiveSheet";
@@ -122,9 +122,9 @@ export function StageConfirm({
           <HqProblems asked={press?.act === "ask-to-fix"} problems={findings} />
           {limit}
           {model.gitOnly === true && onGit !== undefined ? (
-            <Button className="-ms-2 justify-self-start" onClick={onGit} size="sm" variant="link">
+            <InlineButton className="justify-self-start" onClick={onGit}>
               Add it as a Git branch…
-            </Button>
+            </InlineButton>
           ) : null}
         </>
       }
@@ -249,14 +249,9 @@ export function PutLiveConfirm({
       onPress={onPress}
       options={
         view.elsewhere ? (
-          <Button
-            className="-ms-2 justify-self-start"
-            onClick={onElsewhere}
-            size="sm"
-            variant="link"
-          >
+          <InlineButton className="justify-self-start" onClick={onElsewhere}>
             {ALREADY_LIVE_ELSEWHERE}…
-          </Button>
+          </InlineButton>
         ) : undefined
       }
       optionsOpen={optionsOpen}

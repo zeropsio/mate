@@ -6,7 +6,7 @@
 import { operationFailureWords, hqOperationOf } from "@t3tools/client-runtime/data";
 import { problemSaid, problemsFix } from "@t3tools/client-runtime/zerops/hq";
 import type { AddStageProcess } from "@t3tools/client-runtime/zerops/work/processSteps";
-import { useAtomValue } from "@effect/atom-react";
+import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import { newMateTint } from "@t3tools/client-runtime/zerops";
 import { MATE_SHAPE_OF_TINT } from "@t3tools/shared/brand";
 import { Atom } from "effect/reactivity";
@@ -48,6 +48,19 @@ import { endOperationIntent } from "./ZeropsOperationEnd.logic";
 import { environmentCreationNames } from "./environmentCreationCard.logic";
 
 const NO_NAMES = Atom.make<Readonly<Record<string, string>>>({});
+
+/**
+ * The choices of the last Stage pressed on this device, by organization and project: the dialog
+ * closes as HQ takes the press, so a stopped run's *Start again* offers what was chosen, not the
+ * form as it first opens. HQ's operation carries no plan to read them back from.
+ */
+const pressedStageAtom = Atom.family((_key: string) =>
+  Atom.keepAlive(
+    Atom.make<{ readonly draft: StageDraft; readonly chosen: Grants | null } | undefined>(
+      undefined,
+    ),
+  ),
+);
 import {
   PEOPLE_UNREADABLE,
   proposedEnvironmentName,
@@ -168,9 +181,10 @@ export function useStageSheet(groupId: string, follows = false) {
   const [chosen, choose] = useState<Grants | null>(null);
   const taken = flow?.environmentInputs.map(({ environment }) => environment) ?? [];
   const stages = flow?.environmentInputs.filter(({ tier }) => tier === "stage").length ?? 0;
-  const draft = edited ?? { ...NEW_STAGE_DRAFT, name: newStageName(taken, stages) };
-  const problem = stageDraftProblem(draft, taken);
   const orgId = useAccountOrgId();
+  const pressedKey = `${orgId ?? ""}:${groupId}`;
+  const lastPressed = useAtomValue(pressedStageAtom(pressedKey));
+  const keepPressed = useAtomSet(pressedStageAtom(pressedKey));
   const operations = useAccountOperations();
   // The Stage's set-up as HQ shows it to every device, whoever pressed it.
   const pressed = press.kind === "sending" || press.kind === "started";
@@ -190,6 +204,11 @@ export function useStageSheet(groupId: string, follows = false) {
     standing.kind === "failed" && !(pressed && press.before === standing.id)
       ? standing.failure
       : undefined;
+  // After a stop, what was pressed on this device; else the next free `Stage` from main.
+  const again = stopped === undefined ? undefined : lastPressed;
+  const draft = edited ?? again?.draft ?? { ...NEW_STAGE_DRAFT, name: newStageName(taken, stages) };
+  const grants = chosen ?? again?.chosen ?? null;
+  const problem = stageDraftProblem(draft, taken);
   const done = press.kind === "started" && standing.kind === "none" && stages > press.stages;
   const findings = press.kind === "refused" ? press.problems : undefined;
   const project = entry?.group.name ?? "the project";
@@ -235,8 +254,10 @@ export function useStageSheet(groupId: string, follows = false) {
     const before = standing.kind === "failed" ? standing.id : undefined;
     // What was pressed is what stays: the next free name moves on as the Stage it names arrives.
     setDraft(draft);
+    if (grants !== chosen) choose(grants);
+    keepPressed({ draft, chosen: grants });
     setPress({ kind: "sending", at: now, before });
-    const run = await create(stageCreation(entry, recipe.tier, chosen ?? people.userRoles, draft));
+    const run = await create(stageCreation(entry, recipe.tier, grants ?? people.userRoles, draft));
     setPress(
       run.kind !== "refused"
         ? { kind: "started", at: now, before, stages }
@@ -315,7 +336,7 @@ export function useStageSheet(groupId: string, follows = false) {
     zeropsName: entry === undefined ? undefined : stageProjectName(entry, draft),
     creates: sheet.stage.creates,
     costs: sheet.stage.costs,
-    chosen: chosen === null ? undefined : chosen.length,
+    chosen: grants === null ? undefined : grants.length,
   });
   return {
     sheet,
@@ -331,6 +352,6 @@ export function useStageSheet(groupId: string, follows = false) {
     proceed,
     end,
     form,
-    access: { chosen, choose },
+    access: { chosen: grants, choose },
   };
 }

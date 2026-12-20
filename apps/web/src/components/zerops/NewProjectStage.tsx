@@ -201,7 +201,7 @@ export function NewProjectStage({ input, noMate, opensAt, onClose }: NewProjectS
             {/* What is wrong or what it waits on, the name's own too, in one place under Start;
                 saying nothing, it gives the gap back. */}
             <NewProjectLine className="text-center empty:-mt-4" form={form} />
-            {forecast == null ? null : <div className="text-center">{forecast}</div>}
+            {forecast == null ? null : <div className="text-start">{forecast}</div>}
             <NewProjectSetupLines form={form} />
           </div>
         )}
