@@ -9,7 +9,6 @@ import {
 
 import { useResizableWidth } from "~/hooks/useResizableWidth";
 import { cn } from "~/lib/utils";
-import { useToastsClearOfRightPanel } from "~/components/ui/toast";
 
 import { RightPanelResizeHandle } from "./RightPanelResizeHandle";
 import { usePanelGlide } from "./rightPanelGlide";
@@ -94,8 +93,6 @@ export function PreviewPanelShell(props: {
     maxWidth,
     edge: "left",
   });
-  // Its pages' heads hold their presses where toasts stand: toasts stand left of it.
-  useToastsClearOfRightPanel(isInline && !props.maximized ? width : null);
 
   return (
     <div

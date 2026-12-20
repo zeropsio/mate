@@ -3,7 +3,6 @@
 import { Toast } from "@base-ui/react/toast";
 import {
   useEffect,
-  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -12,7 +11,6 @@ import {
   type ReactNode,
 } from "react";
 import { useParams } from "@tanstack/react-router";
-import { create } from "zustand";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import {
   CheckIcon,
@@ -420,7 +418,9 @@ function ThreadToastVisibleAutoDismiss({
   return null;
 }
 
-function ToastProvider({ children, position = "top-right", ...props }: ToastProviderProps) {
+// Toasts stand at the top's middle, under the bar: the bar's popovers, a side panel's head and a
+// sheet's head hold their presses at the right edge, where a toast would stand over them.
+function ToastProvider({ children, position = "top-center", ...props }: ToastProviderProps) {
   return (
     <Toast.Provider toastManager={toastManager} {...props}>
       {children}
@@ -429,52 +429,8 @@ function ToastProvider({ children, position = "top-right", ...props }: ToastProv
   );
 }
 
-/** How many sheets stand at the window's right edge now (`useToastsClearOfRightSheet`). */
-const useRightSheets = create<{ readonly count: number }>(() => ({ count: 0 }));
-
-/** The side panels standing inline at the window's right edge, each by its width (`useToastsClearOfRightPanel`). */
-const useRightPanels = create<{ readonly widths: ReadonlyMap<string, number> }>(() => ({
-  widths: new Map(),
-}));
-
-/**
- * A side panel inline at the window's right edge holds its pages' heads and their presses where
- * toasts stand: while one stands there (`width`, `null` where it does not), toasts stand at the
- * conversation's top end, left of it.
- */
-function useToastsClearOfRightPanel(width: number | null): void {
-  const id = useId();
-  useEffect(() => {
-    if (width === null) return undefined;
-    useRightPanels.setState(({ widths }) => ({ widths: new Map(widths).set(id, width) }));
-    return () => {
-      useRightPanels.setState(({ widths }) => {
-        const next = new Map(widths);
-        next.delete(id);
-        return { widths: next };
-      });
-    };
-  }, [id, width]);
-}
-
-/**
- * A sheet at the window's right edge (640 wide, 12 px in) holds its head's presses where toasts
- * stand: while one stands there, on a window with room for both, toasts stand to its left.
- */
-function useToastsClearOfRightSheet(standing: boolean): void {
-  useEffect(() => {
-    if (!standing) return undefined;
-    useRightSheets.setState(({ count }) => ({ count: count + 1 }));
-    return () => {
-      useRightSheets.setState(({ count }) => ({ count: count - 1 }));
-    };
-  }, [standing]);
-}
-
 function Toasts({ position }: { position: ToastPosition }) {
   const { toasts } = Toast.useToastManager<ThreadToastData>();
-  const clearRight = useRightSheets((state) => state.count > 0);
-  const clearPanel = useRightPanels((state) => Math.max(0, ...state.widths.values()));
   const activeThreadRef = useActiveThreadRefFromRoute();
   const isTop = position.startsWith("top");
   const visibleToasts = toasts.filter((toast) =>
@@ -503,19 +459,14 @@ function Toasts({ position }: { position: ToastPosition }) {
           "data-[position*=bottom]:bottom-(--toast-inset)",
           // Horizontal positioning
           "data-[position*=left]:left-(--toast-inset)",
-          // Clear of a side panel at the right edge (`useToastsClearOfRightPanel`).
-          "data-[position*=right]:right-[calc(var(--toast-inset)+var(--toast-clear-panel))]",
-          // Clear of a sheet at the right edge (`useToastsClearOfRightSheet`), where there is room.
-          "xl:data-clear-right:data-[position*=right]:right-[calc(var(--toast-inset)+max(652px,var(--toast-clear-panel)))]",
+          "data-[position*=right]:right-(--toast-inset)",
           "data-[position*=center]:-translate-x-1/2 data-[position*=center]:left-1/2",
         )}
-        data-clear-right={clearRight ? "" : undefined}
         data-position={position}
         data-slot="toast-viewport"
         style={
           {
             "--toast-frontmost-height": `${visibleToastLayout.frontmostHeight}px`,
-            "--toast-clear-panel": `${clearPanel}px`,
           } as CSSProperties
         }
       >
@@ -741,9 +692,4 @@ function AnchoredToasts() {
   );
 }
 
-export {
-  ToastProvider,
-  AnchoredToastProvider,
-  useToastsClearOfRightPanel,
-  useToastsClearOfRightSheet,
-};
+export { ToastProvider, AnchoredToastProvider };
