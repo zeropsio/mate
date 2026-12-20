@@ -749,7 +749,7 @@ export function CrewSectionHost({
         lineUp={crewLineUp({ seats, you: reader, editing, size: 44 })}
         lock={lockRow}
         removable={
-          created && mode === "shown"
+          created && mode === "editing"
             ? crewRemovable({
                 atWork,
                 upNext: snapshot?.upNext === undefined ? undefined : (snapshot.upNext.task ?? null),
