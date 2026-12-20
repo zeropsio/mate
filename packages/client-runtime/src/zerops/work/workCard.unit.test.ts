@@ -637,6 +637,41 @@ it("WSA177: A running Preview check names each part as people read it, its stage
   ]);
 });
 
+// witness: packages/client-runtime/src/zerops/work/workCard.ts |     (newerWork || !previewCheckRuns(record)) && →     !previewCheckRuns(record) &&
+it("WSA-NEWERNOTICKS: A newer version its Mate made after the Accept stands as a Draft while it is made, with a Preview build still open or a hold on it, never under the accepted version's Accepted and Checked; breaks: the steps keep Accepted and Checked ticked while the newer version builds", () => {
+  const at = (record: WorkChangeRecord, hold?: { readonly word: string }) =>
+    workMoment(
+      { mate: lark, owner: dana },
+      {
+        number: 39,
+        step: hq("checked", "", { cell: "D10" }),
+        record: {
+          acceptedVersion: { acceptedAt: "2026-12-19T22:10:00Z" },
+          standing: { change: { kind: "newer-work" } },
+          ...record,
+        },
+        check: previewCheck(record.previewBuild),
+        merger: { kind: "person", person: dana },
+        ...(hold === undefined
+          ? {}
+          : { hold: { ...hold, failed: false, who: { kind: "mate" as const } } }),
+      },
+    )?.at;
+  expect([
+    at({
+      previewBuild: {
+        id: "b",
+        number: 39,
+        repos: [{ repo: "shop", head: "a".repeat(40) }],
+        origin: "accept",
+        at: "2026-12-19T22:10:00Z",
+        state: "building",
+      },
+    }),
+    at({}, { word: "waits for Lark" }),
+  ]).toEqual(["draft", "draft"]);
+});
+
 // witness: packages/client-runtime/src/zerops/work/workCard.ts |   if (open && build.selection === undefined && parts.size > 0) →   if (false && build.selection === undefined && parts.size > 0)
 it("WSA-CHECKSETKNOWN: A running Preview check counts its parts only where its Mate stated them before it began, those not reached yet waiting; one whose parts arrive as the build reaches them is the Preview alone; breaks: the Board row and the sheet read Checking 1 of 3, then 4 of 5, the total growing while it counts", () => {
   const build = (selection?: ReadonlyArray<string>) =>

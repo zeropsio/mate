@@ -747,12 +747,13 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
   // HQ may call work checked while a newer Draft beside its accepted version is the version in
   // play: ready for its Accept (HQ's step stands it a ready Draft, as after a failed Rebuild), or
   // still being made, where HQ says newer work stands since the Accept (`newer-work`), which stops
-  // the Preview. The Draft is the moment, its Accept the press once ready, never the accepted
+  // the Preview, so a check still open there is the older version's. The Draft is the moment, its Accept the press once ready, never the accepted
   // version's ticks and Merge; the earlier Accept is its quiet line (`changedSinceAccept`).
+  const newerWork = record.standing?.change?.kind === "newer-work";
   const draftAhead =
     change.step.state === "checked" &&
     (change.step.readyDraft === true || record.standing?.change?.kind === "newer-work") &&
-    !previewCheckRuns(record) &&
+    (newerWork || !previewCheckRuns(record)) &&
     change.merging !== true;
   const state = draftAhead ? "making" : change.step.state;
   const work = {
@@ -807,8 +808,9 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
     };
   switch (state) {
     case "making":
-      // Accepted, it stands at its check: running, or stopped where HQ holds it.
-      return accepted !== undefined && (checking || change.hold !== undefined)
+      // Accepted, it stands at its check: running, or stopped where HQ holds it. A newer Draft
+      // beside its accepted version stands as a Draft: those ticks are the older version's.
+      return accepted !== undefined && !draftAhead && (checking || change.hold !== undefined)
         ? {
             ...work,
             step,
