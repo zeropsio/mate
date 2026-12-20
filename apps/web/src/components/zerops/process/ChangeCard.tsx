@@ -460,16 +460,20 @@ function HeadPress({
 function CardWords({
   words,
   mate,
+  terse = false,
 }: {
   readonly words: ChangeCardWords;
   readonly mate: ProcessMate;
+  /** A folded row's: on a narrow card its marks stay and its words go. */
+  readonly terse?: boolean | undefined;
 }) {
+  const wordsGo = terse ? "@max-md:hidden" : undefined;
   return (
     <>
       {words.flag === undefined ? null : (
         <span className="inline-flex min-w-0 items-center gap-1.5">
           <XIcon aria-hidden="true" className="size-3.5 shrink-0 text-status-failed" />
-          <span className="min-w-0 truncate">{words.flag}</span>
+          <span className={cn("min-w-0 truncate", wordsGo)}>{words.flag}</span>
         </span>
       )}
       {words.said === undefined ? null : (
@@ -497,11 +501,15 @@ function CardWords({
               tint={(words.face ?? mate).tint}
             />
           ) : null}
-          <span className="min-w-0 truncate">{words.said}</span>
-          {words.version === undefined ? null : <Chip form="version">{words.version.tag}</Chip>}
+          <span className={cn("min-w-0 truncate", wordsGo)}>{words.said}</span>
+          {words.version === undefined ? null : (
+            <span className={cn("flex", wordsGo)}>
+              <Chip form="version">{words.version.tag}</Chip>
+            </span>
+          )}
         </span>
       )}
-      {words.next === undefined ? null : <span>{words.next}</span>}
+      {words.next === undefined ? null : <span className={wordsGo}>{words.next}</span>}
     </>
   );
 }
@@ -596,12 +604,13 @@ function MinimisedCard({
             )}
           </span>
         ) : model.word === undefined ? null : (
+          // On a narrow row its marks stay and its words go.
           <Text
-            className="hidden max-w-[45%] min-w-0 shrink-0 items-center gap-1.5 overflow-hidden sm:flex"
+            className="flex max-w-[45%] min-w-0 shrink-0 items-center gap-1.5 overflow-hidden"
             render={<div />}
             variant="meta"
           >
-            <CardWords mate={mate} words={model.word} />
+            <CardWords mate={mate} terse words={model.word} />
           </Text>
         )}
         {crewPress === undefined ? null : (
@@ -834,7 +843,7 @@ function RelationNote({
     <Text
       className={cn(
         "flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5",
-        seated && "ms-2 @max-md:ms-0",
+        seated && "ms-2 @max-md:ms-0 @max-md:basis-full",
       )}
       render={<div />}
       variant="remark"
@@ -1082,11 +1091,11 @@ function OpenCard({
                     presses={model.presses}
                   />
                 )}
-                {/* On a narrow card its build leads the row, the quiet ask under it. */}
+                {/* On a narrow card what it waits for takes the line under its presses. */}
                 {run === undefined ? null : (
                   <span
                     className={cn(
-                      "flex min-w-0 @max-md:order-first @max-md:basis-full @max-md:*:flex-1",
+                      "flex min-w-0 @max-md:basis-full @max-md:*:flex-1",
                       seated && "ms-2 @max-md:ms-0",
                     )}
                   >
@@ -1104,7 +1113,7 @@ function OpenCard({
                   <Text
                     className={cn(
                       "flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5",
-                      seated && "ms-2 @max-md:ms-0",
+                      seated && "ms-2 @max-md:ms-0 @max-md:basis-full",
                     )}
                     render={<div />}
                     variant="remark"
@@ -1323,7 +1332,7 @@ function CardPresses({
 function HeldNote({ why }: { readonly why: string }) {
   return (
     <Text
-      className="ms-2 flex min-w-0 items-center gap-1.5 @max-md:ms-0"
+      className="ms-2 flex min-w-0 items-center gap-1.5 @max-md:ms-0 @max-md:basis-full"
       render={<div role="status" />}
       variant="remark"
     >
@@ -1404,8 +1413,8 @@ function PathPress({
     <Button
       aria-describedby={press.tip === undefined ? undefined : tipId}
       aria-disabled={standsHeld || undefined}
-      // On a narrow card Accept and Merge share the row; the quiet press takes a line of its own.
-      className={press.look === "quiet" ? "@max-md:basis-full" : "@max-md:flex-1"}
+      // On a narrow card the stop's press fills the row its quiet ask shares.
+      className={press.look === "quiet" ? undefined : "@max-md:flex-1"}
       disabled={disabled}
       onBlur={() => onHover(undefined)}
       onClick={() => {
@@ -1598,7 +1607,7 @@ function Connector({
   return (
     <span
       aria-hidden="true"
-      className={cn("relative flex w-3 shrink-0 items-center self-stretch sm:w-5", MOVE, BAND)}
+      className={cn("relative flex w-5 min-w-1 shrink items-center self-stretch", MOVE, BAND)}
       data-band={band ? "mid" : undefined}
     >
       <span className={cn("h-px w-full", walked ? "bg-foreground/35" : "bg-foreground/12")} />
@@ -1665,8 +1674,9 @@ function Path({
   return (
     <div
       className={cn(
-        "-ms-1.5 flex min-w-0 flex-wrap items-center",
-        size === "sheet" ? "gap-y-1.5" : "gap-y-1",
+        "-ms-1.5 flex min-w-0 items-center",
+        // The card's stops keep one line, a phone's included: their connectors give way.
+        size === "sheet" ? "flex-wrap gap-y-1.5" : "flex-nowrap",
       )}
       data-slot="path"
     >
