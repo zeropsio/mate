@@ -639,7 +639,7 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
           }
         : null;
     // Every piece in with nothing asked: its lead finishes the run, or the reader does where no
-    // lead is at work on it (`finishIsReaders`).
+    // lead is at work on it (its `finish` wait).
     const finishRun: CrewRunPressAction = {
       kind: "command",
       command: { _tag: "finish", runId: on.id },
@@ -677,6 +677,12 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
                 CREW_PROCESS_WORDS.finishRunTip(mateName),
                 finishRun,
               );
+        case "finish":
+          return press(
+            CREW_PROCESS_WORDS.finishRun,
+            CREW_PROCESS_WORDS.finishRunTip(mateName),
+            finishRun,
+          );
         // Let it, its row's first act; Not now stands beside it (`besidePress`).
         case "dev": {
           const [allow] = devActs();
@@ -728,16 +734,7 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
       }
     };
     const allIn = phase === "running" && standing.allIn;
-    const thePress =
-      waits !== null
-        ? waitPress()
-        : allIn && standing.finishIsReaders
-          ? press(
-              CREW_PROCESS_WORDS.finishRun,
-              CREW_PROCESS_WORDS.finishRunTip(mateName),
-              finishRun,
-            )
-          : null;
+    const thePress = waitPress();
     // A run that waits can be stopped as one that runs can: paused by a person, at a limit, or
     // because a login it needs is not signed in, Resume must never be its only way on. Stop and
     // Finish stand behind ··· in every state, never as a press beside another.

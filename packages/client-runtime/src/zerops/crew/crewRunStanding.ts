@@ -44,7 +44,6 @@ import {
   CREW_WORKS_WHEN_ASKED,
   CREW_WRAPPING_UP,
   crewLeadFinishesWords,
-  crewLeadLeftFinishWords,
   crewBrokenCopyWord,
   crewBrokeWords,
   crewInCodeWord,
@@ -160,6 +159,8 @@ type WaitAbout =
   | { readonly kind: "asks"; readonly who: string }
   /** The lead planned nothing and nothing else moves the run: its last words wait on the reader. */
   | { readonly kind: "idle"; readonly who: string }
+  /** Every piece is in and the lead's turn ended short of its finish, or there is no lead. */
+  | { readonly kind: "finish" }
   /** Every piece is in and the lead did not finish the run: its last words wait on the reader. */
   | {
       readonly kind: "unfinished";
@@ -476,6 +477,8 @@ function waitWords(wait: WaitAbout): string {
       return `${wait.who} planned nothing`;
     case "unfinished":
       return `${wait.who} couldn't finish`;
+    case "finish":
+      return "Everything is in";
     case "dev":
       return crewShowOnDevAsk(wait.who);
     case "fails":
@@ -517,6 +520,8 @@ function waitMove(about: WaitAbout, who: string | null): string | null {
     // Its landed work moved: no finish verifies it, so none is asked.
     case "unfinished":
       return about.moved ? null : act("finish-left");
+    case "finish":
+      return act("finish-left");
     case "dev":
       return act("show-on-dev");
     case "held":
@@ -1098,7 +1103,9 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
         { face: failure.task.owner, task: failure.task, need: failure.need },
       );
     }
-    return brokenCopy === undefined ? null : wait({ kind: "copy" }, { face: brokenCopy.handle });
+    if (brokenCopy !== undefined) return wait({ kind: "copy" }, { face: brokenCopy.handle });
+    // Every piece in and no lead at work on its finish: the finish is the reader's.
+    return finishIsReaders ? wait({ kind: "finish" }) : null;
   }
 
   const phaseWords = phase === null ? null : PHASE_WORDS[phase];
@@ -1138,10 +1145,8 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
       // An ask nobody answered lapsed: said while the Mate keeps it, until the builder asks again
       // or reports its piece.
       say = crewClaimLapsedWords(nameOf(lapsed.handle), crewmateNextStep(lapsed.handle));
-    } else if (allIn && lead !== undefined) {
-      say = finishIsReaders
-        ? crewLeadLeftFinishWords(nameOf(lead.handle), mateName)
-        : crewLeadFinishesWords(nameOf(lead.handle), mateName);
+    } else if (allIn && lead !== undefined && !finishIsReaders) {
+      say = crewLeadFinishesWords(nameOf(lead.handle), mateName);
     }
   }
 
@@ -1352,7 +1357,6 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
     progress,
     runProgress,
     allIn,
-    finishIsReaders,
     active: crewRunActive(ownRun),
     hasAttention: attention.length > 0,
     ownRun,
