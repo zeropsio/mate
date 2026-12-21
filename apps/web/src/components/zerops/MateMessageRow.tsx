@@ -171,7 +171,7 @@ function NoticeMessageRow({
   const lines =
     checks.length > 0
       ? checks.map((check, index) => checkLine(check, index))
-      : item.about.failed.includes("github") && pullRequest !== undefined
+      : "failed" in item.about && item.about.failed.includes("github") && pullRequest !== undefined
         ? [
             {
               key: "pull-request",

@@ -16,9 +16,10 @@ import * as Schema from "effect/Schema";
 /**
  * The protocol a Mate that takes messages advertises in its overview (`identity.messages`): 5 reads
  * a refusal notice, which HQ sends no link below it; 6 admits a handed-over Draft's own conflict
- * notice (`version` 0), which HQ keeps for no Mate below it.
+ * notice (`version` 0), which HQ keeps for no Mate below it; 7 reads what a forced Merge's checks did on
+ * main (`mergedChecks`), which HQ sends no link below it.
  */
-export const MATE_MESSAGES_PROTOCOL = 6;
+export const MATE_MESSAGES_PROTOCOL = 7;
 
 /** How long a conversation shows it waits for another Mate's answer at most. */
 export const MATE_ANSWER_WAIT_MS = 24 * 60 * 60_000;
@@ -97,8 +98,25 @@ export const MateRefusalNotice = Schema.Struct({
 });
 export type MateRefusalNotice = typeof MateRefusalNotice.Type;
 
+/**
+ * What a forced Merge ("Merge now, unchecked") met on main after it: GitHub's checks of its merge commit
+ * (`head`) on `branch` failed (`failed`, the first ones in `checks`), or HQ's watch ended unread. The change is
+ * merged; the Mate tells its person and fixes it in a new Draft only when asked.
+ */
+export const MateMergedChecksNotice = Schema.Struct({
+  ...noticeChangeFields,
+  mergedChecks: Schema.Literals(["failed", "unread"]),
+  checks: Schema.optionalKey(Schema.Array(MateNoticeCheck)),
+});
+export type MateMergedChecksNotice = typeof MateMergedChecksNotice.Type;
+
 /** The change HQ's notice concerns and what HQ asks the Mate to fix. */
-export const MateMessageAbout = Schema.Union([CheckNotice, MateConflictNotice, MateRefusalNotice]);
+export const MateMessageAbout = Schema.Union([
+  CheckNotice,
+  MateConflictNotice,
+  MateRefusalNotice,
+  MateMergedChecksNotice,
+]);
 
 /**
  * Why a change's notice (a conflict, a refusal or a failed check) closed before opening a run. This is part of the
@@ -205,13 +223,21 @@ export const mateMessageNoticeHeading = (
   about:
     | Pick<typeof CheckNotice.Type, "number" | "failed">
     | Pick<MateConflictNotice, "number" | "conflict">
-    | Pick<MateRefusalNotice, "number" | "refused">,
+    | Pick<MateRefusalNotice, "number" | "refused">
+    | Pick<MateMergedChecksNotice, "number" | "branch" | "mergedChecks" | "checks">,
   title?: string,
   settled?: MateNoticeSettlement,
 ): string => {
   const name = title?.trim();
   const change = name || `#${about.number}`;
   const reference = name ? `"${name}"` : change;
+  // A forced Merge's checks: the change is merged whatever they did, so no settlement words it.
+  if ("mergedChecks" in about) {
+    const check = about.checks?.[0]?.name;
+    return about.mergedChecks === "failed"
+      ? `Merged ${change} · GitHub's ${check ?? "checks"} failed on ${about.branch}`
+      : `Merged ${change} · GitHub's checks on ${about.branch} not read`;
+  }
   if (settled === "merged" || settled === "closed")
     return settled === "merged" ? `Merged ${reference}` : `${reference} was dropped`;
   // The change moved on before its Mate was told: what happened since, in the product's words.

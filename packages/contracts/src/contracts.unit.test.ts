@@ -131,6 +131,48 @@ it("CT-REFUSAL: A notice of Core's refusal to merge a setup change decodes with 
   );
 });
 
+// witness: packages/contracts/src/mateMessage.ts | mergedChecks: Schema.Literals(["failed", "unread"]), → mergedChecks: Schema.Literals(["unread"]),
+it("CT-MERGEDCHECKS: HQ's notice that a change merged unchecked and GitHub's checks then failed on main decodes as HQ sends it and is headed with the failed check, and one whose checks were not read says so; breaks: the Mate drops the notice of a forced merge that broke main and HQ resends it on every link", () => {
+  const about = {
+    appId: "app-a",
+    repo: "fm-ci",
+    number: 3,
+    branch: "main",
+    head: "1d93a92e00000000000000000000000000000000",
+    mergedChecks: "failed",
+    checks: [{ name: "verdict", conclusion: "failure", url: "https://github.com/o/r/runs/1" }],
+  };
+  const notice = (about: object) =>
+    mateMessageItemOf(
+      decoded(
+        decodeMessage({
+          id: "message-3",
+          chainId: "message-3",
+          hop: 1,
+          kind: "notice",
+          about,
+          words: "Merged · GitHub's verdict failed on main.",
+          sentAt: "2026-12-21T00:00:00.000Z",
+        }),
+      ),
+    );
+  const failed = notice(about);
+  expect(failed.kind === "notice" ? mateMessageNoticeHeading(failed.about) : undefined).toBe(
+    "Merged #3 · GitHub's verdict failed on main",
+  );
+  const unread = notice({
+    appId: about.appId,
+    repo: about.repo,
+    number: about.number,
+    branch: about.branch,
+    head: about.head,
+    mergedChecks: "unread",
+  });
+  expect(unread.kind === "notice" ? mateMessageNoticeHeading(unread.about) : undefined).toBe(
+    "Merged #3 · GitHub's checks on main not read",
+  );
+});
+
 // witness: packages/contracts/src/baseSchemas.ts | (value: string) => !known.has(value) → (value: string) => true
 it("CT1: A list or union member from a newer build is dropped or read as unknown, while a known member with a broken payload still fails", () => {
   const at = "2026-10-05T00:00:00.000Z";

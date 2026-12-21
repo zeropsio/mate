@@ -214,6 +214,14 @@ const refusal = {
   ...conflict,
   about: { ...change, refused: "files_past_bound" },
 } satisfies MateMessage;
+const mergedChecks = {
+  ...conflict,
+  about: {
+    ...change,
+    mergedChecks: "failed",
+    checks: [{ name: "verdict", conclusion: "failure", url: "https://github.com/o/r/runs/1" }],
+  },
+} satisfies MateMessage;
 const peer = {
   ...conflict,
   kind: "ask",
@@ -280,6 +288,14 @@ it("TA-REFUSALCLASS: HQ's notice that Core refused the Mate's setup change runs 
     expect(answers(refusal, [target])).toEqual(["wait for sign-in"]);
   for (const target of [notLive, removed])
     expect(answers(refusal, [target])).toEqual(["wait for provider"]);
+});
+
+// witness: apps/server/src/zerops/admission/admissionVerdict.ts | return "mergedChecks" in message.about ? "merged-checks" : "check"; → return "check";
+it("TA-MERGEDCHECKS: HQ's notice that a change merged unchecked and its GitHub checks then failed on main runs as a conflict notice does, waits on any other login and is never ended; breaks: the Mate never hears its forced merge broke main", () => {
+  for (const target of [...own, ...project])
+    expect(answers(mergedChecks, [target])).toEqual(["run"]);
+  for (const target of [...refused, ...signingIn, unlisted])
+    expect(answers(mergedChecks, [target])).toEqual(["wait for sign-in"]);
 });
 
 // witness: apps/server/src/zerops/admission/admissionVerdict.ts | check: { own: "run", project: "run" → check: { own: "run", project: "end"

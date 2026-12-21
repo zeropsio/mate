@@ -922,6 +922,15 @@ export const KeyLinkUp = Schema.Union([
   /** The Mate durably recorded the message: HQ keeps the first, and stops sending it. */
   Schema.Struct({ type: Schema.Literal("message-taken"), id: Schema.String }),
   /**
+   * The Mate could not read the message (an `about` this build does not know): HQ logs `about`, what the
+   * Mate read there, and stops sending it until the Mate's messages protocol rises. An older HQ ignores it.
+   */
+  Schema.Struct({
+    type: Schema.Literal("message-refused"),
+    id: Schema.String,
+    about: Schema.optionalKey(Schema.String),
+  }),
+  /**
    * The turn the message started ended, or the Mate will not work it (`declined`). An ask's carries
    * that turn's last answer, at most `MATE_MESSAGE_ANSWER_MAX` characters and "…"; the others none.
    * Background work the turn left running holds no end. Told again on each new link, from its

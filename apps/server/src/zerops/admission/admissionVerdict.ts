@@ -99,7 +99,7 @@ export type AdmissionVerdict =
       readonly answer?: MessageAnswer;
     };
 
-type MessageClass = "peer" | "conflict" | "refusal" | "check";
+type MessageClass = "peer" | "conflict" | "refusal" | "check" | "merged-checks";
 
 /** Where a message's login stands for its owner. */
 type MessageSignIn = "own" | "project" | "signingIn" | "refused" | "unknown";
@@ -123,6 +123,13 @@ const MESSAGES: Record<MessageClass, Record<MessageSignIn, MessageAnswer["kind"]
   conflict: { own: "run", project: "run", signingIn: "wait", refused: "wait", unknown: "wait" },
   refusal: { own: "run", project: "run", signingIn: "wait", refused: "wait", unknown: "wait" },
   check: { own: "run", project: "run", signingIn: "wait", refused: "end", unknown: "wait" },
+  "merged-checks": {
+    own: "run",
+    project: "run",
+    signingIn: "wait",
+    refused: "wait",
+    unknown: "wait",
+  },
 };
 
 /** The change a conflict notice is about; none for any other message. */
@@ -140,7 +147,8 @@ export const refusalOf = (message: MateMessage | undefined): MateRefusalNotice |
 export function messageClass(message: MateMessage | undefined): MessageClass {
   if (message?.kind !== "notice") return "peer";
   if (conflictOf(message) !== undefined) return "conflict";
-  return refusalOf(message) === undefined ? "check" : "refusal";
+  if (refusalOf(message) !== undefined) return "refusal";
+  return "mergedChecks" in message.about ? "merged-checks" : "check";
 }
 
 /**

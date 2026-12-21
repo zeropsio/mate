@@ -1,8 +1,8 @@
 /**
  * What happened to a Draft, in the words the turn its HQ notice woke quotes after the Draft's
  * number, as one sentence with it ("#7 failed its check in web: …"): it conflicts with main, its
- * check failed (with why in a clause, where the Preview build the notice names says), or its
- * GitHub checks failed.
+ * check failed (with why in a clause, where the Preview build the notice names says), its
+ * GitHub checks failed, or, merged unchecked, its checks failed on main or were not read.
  */
 import type { MateMessageAbout } from "@t3tools/contracts";
 import type { HqChange } from "@t3tools/shared/hqChanges";
@@ -16,6 +16,12 @@ export function noticeQuoteOf(
 ): string {
   if ("conflict" in about) return "conflicts with the merged code.";
   if ("refused" in about) return "wasn’t merged: HQ asked for a fix.";
+  if ("mergedChecks" in about) {
+    const check = about.checks?.[0]?.name;
+    return about.mergedChecks === "failed"
+      ? `merged, and GitHub's ${check ?? "checks"} failed on ${about.branch}.`
+      : `merged, and its GitHub checks on ${about.branch} were not read.`;
+  }
   const github = about.failed.includes("github");
   if (!about.failed.includes("preview-build")) return "failed its GitHub checks.";
   // Only the build the notice names says why: a later build of the Draft is another story.

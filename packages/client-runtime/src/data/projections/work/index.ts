@@ -1448,7 +1448,13 @@ export const noticeQuote: Projection<NoticeKey, string> = {
       orgId,
       about.appId,
       about.number,
-      "conflict" in about ? "conflict" : "refused" in about ? about.refused : about.failed,
+      "conflict" in about
+        ? "conflict"
+        : "refused" in about
+          ? about.refused
+          : "mergedChecks" in about
+            ? `merged-${about.mergedChecks}`
+            : about.failed,
       "buildId" in about ? about.buildId : null,
     ]),
   derive: (read, { orgId, about }) => {

@@ -2781,3 +2781,33 @@ it.effect(
     ).pipe(Effect.provide(Logger.layer([logger], { mergeWithExisting: false })));
   },
 );
+
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | }).pipe(Effect.andThen(send({ type: "message-refused", id, about: read }))); → }).pipe(Effect.asVoid);
+it.effect(
+  "HL-MESSAGEREFUSED: A message whose about this Mate cannot read is answered message-refused with its kind and the members its about held, and a message it reads is not; breaks: the Mate drops a notice in silence and HQ resends it on every link forever",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { sockets } = yield* rig();
+        const socket = yield* linked(sockets, 0);
+        const message = {
+          id: "0b6f3c1e-2d4a-4e5f-8a7b-000000000381",
+          chainId: "0b6f3c1e-2d4a-4e5f-8a7b-000000000381",
+          hop: 1,
+          kind: "notice",
+          about: { appId: "app-a", repo: "r", number: 3, branch: "main", head: "abc", newer: "x" },
+          words: "Merged.",
+          sentAt: "2026-12-21T00:00:00.000Z",
+        };
+        socket.hear({ type: "message", message });
+        yield* TestClock.adjust(Duration.zero);
+        expect(socket.sent.filter(({ type }) => type === "message-refused")).toEqual([
+          {
+            type: "message-refused",
+            id: message.id,
+            about: "notice: appId, branch, head, newer, number, repo",
+          },
+        ]);
+      }),
+    ),
+);

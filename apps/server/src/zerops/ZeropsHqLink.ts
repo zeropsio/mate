@@ -655,6 +655,27 @@ const decodeNamedTask = Schema.decodeUnknownOption(
     }),
   ),
 );
+/** The message a `message` frame names, its kind and about, read past what of it the Mate cannot decode. */
+const decodeNamedMessage = Schema.decodeUnknownOption(
+  Schema.fromJsonString(
+    Schema.Struct({
+      type: Schema.Literal("message"),
+      message: Schema.Struct({
+        id: TrimmedNonEmptyString,
+        kind: Schema.optionalKey(Schema.String),
+        about: Schema.optionalKey(Schema.Unknown),
+      }),
+    }),
+  ),
+);
+/** The most of what a refused message's about held that the Mate tells HQ. */
+const REFUSED_ABOUT_MAX = 200;
+/** What a message the Mate could not read held: its kind and its about's members ("notice: appId, …"). */
+export const refusedAboutOf = (kind: string | undefined, about: unknown): string => {
+  const members =
+    typeof about === "object" && about !== null ? Object.keys(about).toSorted().join(", ") : "";
+  return `${kind ?? "message"}: ${members}`.slice(0, REFUSED_ABOUT_MAX);
+};
 /** What HQ hears of a task the Mate could not read, and passes on to where it came from. */
 const UNREAD_TASK = "This Mate could not read the task as HQ sent it.";
 
@@ -1305,9 +1326,21 @@ export const makeZeropsHqLink = (
       };
       /**
        * A frame the Mate cannot decode: one of a newer HQ's it reads past, but a task's is logged
-       * with why and answered `failed`, so HQ and the task's source hear it was not worked.
+       * with why and answered `failed`, so HQ and the task's source hear it was not worked, and a
+       * message's is logged with what its about held and answered `message-refused`, so HQ stops
+       * sending it on every link until this Mate's messages protocol rises.
        */
       const undecoded = (raw: string, error: Schema.SchemaError): Effect.Effect<void> => {
+        const message = decodeNamedMessage(raw);
+        if (Option.isSome(message)) {
+          const { id, kind, about } = message.value.message;
+          const read = refusedAboutOf(kind, about);
+          return Effect.logWarning("zerops hq link: could not read a message HQ sent", {
+            messageId: id,
+            about: read,
+            error: error.message,
+          }).pipe(Effect.andThen(send({ type: "message-refused", id, about: read })));
+        }
         const named = decodeNamedTask(raw);
         if (Option.isNone(named)) return Effect.void;
         const taskId = named.value.task.id;
