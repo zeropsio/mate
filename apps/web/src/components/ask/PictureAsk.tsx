@@ -138,7 +138,7 @@ function PictureAskCard({
   const name = mate ?? MATE_WORD;
 
   const open = (step: number) => {
-    useRightPanelStore.getState().open(threadRef, "express");
+    useRightPanelStore.getState().openVisit(threadRef, "express");
     useExpressOpen.getState().request({ kind: "ask", ask, step });
   };
   const state: AskState =

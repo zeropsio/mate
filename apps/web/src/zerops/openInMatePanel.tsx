@@ -27,6 +27,14 @@ export function openSiteInPanel(conversation: ScopedThreadRef, url: string) {
 }
 
 /**
+ * A change opened from the conversation (its card, its link, its row in the Mate's work) heads the
+ * conversation's side panel, open or not: the panel shows what the chat asks about.
+ */
+export function chooseChangeInPanel(conversation: ScopedThreadRef, number: number) {
+  useRightPanelStore.getState().choose(conversation, { kind: "draft", number });
+}
+
+/**
  * An address to open: its URL, its place (Production opens only in a new tab, `framedPlace`), and
  * the Mate whose computer serves it where one does (Dev).
  */

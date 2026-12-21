@@ -78,5 +78,5 @@ export function useDraftOfPanel(read: DraftlessPanelRead | null): number | undef
 /** Opens the Code page beside a conversation at What changed: what its Mate's copies hold now. */
 export function openCodeChanges(conversation: ScopedThreadRef): void {
   useDiffPanelStore.getState().askChanges(conversation);
-  useRightPanelStore.getState().open(conversation, "git");
+  useRightPanelStore.getState().openPlace(conversation, "changes");
 }

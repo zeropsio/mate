@@ -1,7 +1,7 @@
 /**
- * A Mate's Code page and panel launcher at the panel's two common widths.
+ * A Mate's Code page at the panel's two common widths.
  *
- * Served by the dev server at `/design-panels.html` (`?theme=dark`, `?panel=launcher`,
+ * Served by the dev server at `/design-panels.html` (`?theme=dark`,
  * `?w=420|540`, `?s=<scenario>`; `?w=1351` is the panel maximized at 1786 px). The panels
  * take their reads as props, with sample projects and Mates.
  *
@@ -35,7 +35,6 @@ import {
 } from "~/components/CodePage";
 import type { DiffChoice } from "~/components/DiffPanel.logic";
 import { DiffPanelLoadingState } from "~/components/DiffPanelShell";
-import { RightPanelEmptyState, surfaceActions } from "~/components/RightPanelTabs";
 import { Button } from "~/components/ui/button";
 import { DraftId } from "~/composerDraftId";
 import type { DiffRenderMode } from "~/diffPanelStore";
@@ -60,18 +59,12 @@ import {
 } from "~/components/zerops/projects/projectCard.logic";
 import { ZeropsGitPanel, type ZeropsGitRepository } from "~/components/zerops/ZeropsGitPanel";
 import { GitCommitsFold } from "~/components/zerops/ZeropsGitBlockCommits";
-import {
-  RIGHT_PANEL_KINDS,
-  type RightPanelAvailability,
-  type RightPanelKind,
-} from "~/rightPanelKinds";
 import type { AppRouter } from "~/router";
 import "../index.css";
 import { harnessAppearance } from "./harnessPage";
 import { harnessPlaceVersion } from "./placeSitesFixtures";
 
 const params = new URLSearchParams(window.location.search);
-const showLauncher = params.get("panel") === "launcher";
 const widths = params.get("w") === null ? [420, 540] : [Number(params.get("w"))];
 const only = params.get("s");
 
@@ -845,38 +838,7 @@ function Frame({
   );
 }
 
-/** Every page a conversation in a Zerops project can open, one of them not offered here. */
-const LAUNCHER = surfaceActions({
-  availability: {
-    ...(Object.fromEntries(RIGHT_PANEL_KINDS.map((kind) => [kind, "available"])) as Record<
-      RightPanelKind,
-      RightPanelAvailability
-    >),
-    overview: "hidden",
-    mac: "unavailable",
-  },
-  liveAgentCount: 2,
-  onAdd: () => {},
-  onAddTerminal: () => {},
-});
-
-/** The empty panel: "Open a page", at the panel's widths. */
-function HarnessLauncher() {
-  return (
-    <main className="min-h-screen bg-muted/40 p-6 text-foreground">
-      <div className="flex flex-wrap items-start gap-6">
-        {widths.map((width) => (
-          <Frame key={width} label={`Open a page · ${String(width)} px`} width={width}>
-            <RightPanelEmptyState actions={LAUNCHER} />
-          </Frame>
-        ))}
-      </div>
-    </main>
-  );
-}
-
 function HarnessPage() {
-  if (showLauncher) return <HarnessLauncher />;
   return (
     <main className="min-h-screen bg-muted/40 p-6 text-foreground">
       <div className="flex flex-col gap-10">

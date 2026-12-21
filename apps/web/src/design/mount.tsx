@@ -50,9 +50,9 @@ import { ChevronRightIcon } from "lucide-react";
 import { MateImagesContext } from "~/assets/MateImages";
 import { imagePresentationsOf } from "~/assets/imagePresentation";
 import { useExpressOpen } from "~/components/express/expressOpen";
-import { RightPanelPage } from "~/components/RightPanelPage";
+import type { PanelVisit } from "~/components/sidePanel/sidePanel.logic";
+import { HarnessVisit } from "./panel-frame.fixtures";
 import { Button } from "~/components/ui/button";
-import { PreviewPanelShell } from "~/components/RightPanelShell";
 import { TEXT_EDGE } from "~/components/chat/runTray";
 import { Sidebar, SidebarProvider } from "~/components/ui/sidebar";
 import { StatusPage } from "~/components/ui/status-page";
@@ -590,7 +590,8 @@ type FlowFrame =
     }
   | {
       readonly frame: "panel";
-      readonly panel: Omit<ComponentProps<typeof RightPanelPage>, "children">;
+      /** The set-up page it is, visited over a Mate's panel. */
+      readonly panel: { readonly visit: PanelVisit; readonly mate: string };
     };
 
 export type DesignFlow = FlowFrame & {
@@ -657,9 +658,9 @@ export function stateElement(flow: DesignFlow, id: string): ReactElement {
   const frame = (
     <div className={FRAMES[flow.frame]} data-kit-state={id}>
       {flow.frame === "panel" ? (
-        <PreviewPanelShell mode="inline" widthStorageKey="mate:design:panel-width">
-          <RightPanelPage {...flow.panel}>{content}</RightPanelPage>
-        </PreviewPanelShell>
+        <HarnessVisit mate={flow.panel.mate} visit={flow.panel.visit}>
+          {content}
+        </HarnessVisit>
       ) : flow.frame === "menu" ? (
         <SidebarProvider className="h-full" style={{ "--sidebar-width": "435px" } as CSSProperties}>
           <Sidebar collapsible="none">{content}</Sidebar>

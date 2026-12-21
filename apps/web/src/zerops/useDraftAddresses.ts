@@ -7,9 +7,6 @@ import { useCallback, useMemo } from "react";
 import { useRightPanelStore } from "../rightPanelStore";
 import { useOpenReview } from "./review";
 
-/** Whether the conversation's panel draws its browser for the person in it. */
-export type DrawsBrowser = (surface: { readonly kind: "browser"; readonly url: string }) => boolean;
-
 /** The conversation's own change a Draft address serves: the link is drawn as its token. */
 interface DraftAddressChange {
   readonly groupId: string;
@@ -49,7 +46,8 @@ export type DraftAddressResolver = (url: string) => DraftAddressLink | null;
 export function useDraftAddresses(
   threadRef: ScopedThreadRef | null,
   groupId: string | undefined,
-  draws: DrawsBrowser,
+  /** Whether the person in the conversation opens its panel's App (`panelDraws`). */
+  opensApp: boolean,
   addresses: ReadonlyArray<AppAddress>,
   calls: Parameters<typeof handedDraftAddresses>[0],
 ): DraftAddressResolver {
@@ -87,7 +85,7 @@ export function useDraftAddresses(
           const { href } = link;
           if (!framedPlace(link.address.place))
             return { kind: "new-tab", href, address: link.address };
-          if (!draws({ kind: "browser", url: href })) return unavailable;
+          if (!opensApp) return unavailable;
           const copy = addressCopy(link.address);
           const open = () => useRightPanelStore.getState().openSite(threadRef, href, copy);
           return change === undefined ? { ...link, open } : { ...link, change, open };
@@ -96,6 +94,6 @@ export function useDraftAddresses(
           return unavailable;
       }
     },
-    [addresses, draws, groupId, handovers, openReview, threadRef],
+    [addresses, groupId, handovers, opensApp, openReview, threadRef],
   );
 }

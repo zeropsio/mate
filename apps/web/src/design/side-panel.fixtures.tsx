@@ -1,0 +1,258 @@
+/**
+ * Fixtures only. The side panel's frame in each situation the panel board draws: the version heading it, its five
+ * places, a visit's way back, a Chief's places, and the shared looks of a page that holds nothing,
+ * reads or failed. The pages inside are the product's own where they need no reads (the App's
+ * browser on fixture addresses, the places' refusals and empty states); the rest are the page
+ * parts every page is built from.
+ */
+import type { ReactNode } from "react";
+
+import { PanelFailure, PanelReading } from "~/components/sidePanel/PanelPageParts";
+import {
+  AppNothingRuns,
+  NoShellOpen,
+  PANEL_PAGES,
+  type PanelPageInput,
+} from "~/components/sidePanel/panelPages";
+import { SidePanelFrame, type FrameHead } from "~/components/sidePanel/SidePanelFrame";
+import type {
+  PanelPlace,
+  PanelSubject,
+  PanelVersions,
+} from "~/components/sidePanel/sidePanel.logic";
+import { SubjectMenu } from "~/components/sidePanel/SubjectMenu";
+import { TabCount } from "~/components/ui/tab-strip";
+import { MateBrowser } from "~/components/zerops/mateBrowser/MateBrowser";
+import type { AppAddress } from "@t3tools/client-runtime/data/projections/place";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+
+import { MATE_BROWSER_ADDRESSES as A } from "./mate-browser.fixtures";
+
+const ignore = () => undefined;
+const THREAD = {
+  environmentId: EnvironmentId.make("wren"),
+  threadId: ThreadId.make("conversation"),
+};
+const WREN = { name: "Wren", projectId: "nextstore-wren", groupId: undefined };
+/** The Mate's own person: every door. */
+const OWN: PanelPageInput["may"] = {
+  read: true,
+  work: true,
+  administer: true,
+  operate: true,
+  write: true,
+};
+/** A Read-only colleague watching the Mate. */
+const WATCHING: PanelPageInput["may"] = {
+  read: true,
+  work: false,
+  administer: false,
+  operate: false,
+  write: false,
+};
+
+const DRAFT: PanelSubject = {
+  kind: "draft",
+  number: 2,
+  title: "Show delivery estimates",
+  stop: 1,
+  waits: true,
+};
+const CREW_DRAFT: PanelSubject = {
+  kind: "draft",
+  number: 3,
+  title: "Repotting guide with a photo for every step",
+  stop: 1,
+  waits: false,
+};
+
+/** The menu's versions: two open Drafts, the merged app, Stage, then Production's door. */
+const VERSIONS: PanelVersions = {
+  subjects: [DRAFT, CREW_DRAFT, { kind: "main" }, { kind: "stage" }],
+  production: A.production,
+};
+
+function subjectHead(subject: PanelSubject | null): ReactNode {
+  return (
+    <SubjectMenu groupId={undefined} onChoose={ignore} subject={subject} versions={VERSIONS} />
+  );
+}
+
+function places(
+  subject: PanelSubject | null,
+  place: PanelPlace,
+  counts?: Partial<Record<PanelPlace, ReactNode>>,
+): FrameHead {
+  return {
+    kind: "places",
+    subject: subjectHead(subject),
+    place,
+    ...(counts === undefined ? {} : { counts }),
+    onPlace: ignore,
+  };
+}
+
+/** The App's browser on one version's addresses, as the panel draws it. */
+function App({
+  addresses,
+  url,
+}: {
+  readonly addresses: ReadonlyArray<AppAddress>;
+  readonly url: string;
+}) {
+  return (
+    <MateBrowser
+      addresses={addresses}
+      from={A.from}
+      groupId={undefined}
+      onShow={ignore}
+      read="ready"
+      switches="addresses"
+      url={url}
+    />
+  );
+}
+
+interface SceneProps {
+  readonly head: FrameHead;
+  readonly page: string;
+  /** On a phone the panel is a sheet over the conversation, the whole window wide. */
+  readonly phone?: boolean;
+  readonly children: ReactNode;
+}
+
+/**
+ * The panel beside a conversation, at the board's sizes: the menu and the conversation stand
+ * quiet in their places; on a phone the panel covers them.
+ */
+export function SidePanelScene({ head, page, phone = false, children }: SceneProps) {
+  const frame = (
+    <SidePanelFrame
+      controls={{ maximized: false, onToggleMaximized: ignore, onClose: ignore }}
+      defaultWidth={540}
+      head={head}
+      mate="Wren"
+      mode={phone ? "sheet" : "inline"}
+      pageKey={page}
+      widthStorageKey="mate:design:side-panel-width"
+    >
+      {children}
+    </SidePanelFrame>
+  );
+  return phone ? (
+    <div className="flex h-dvh min-w-0 flex-col bg-background">{frame}</div>
+  ) : (
+    <div className="flex h-dvh min-w-0 bg-background">
+      <div className="w-[435px] shrink-0 border-e border-border bg-sidebar max-xl:w-80" />
+      <div className="min-w-0 flex-1" />
+      {frame}
+    </div>
+  );
+}
+
+const scene = (props: SceneProps) => ({
+  kind: "evidence" as const,
+  props,
+  evidence: { viewer: { user: null, activeOrganization: null } },
+  route: {
+    path: "/group/$groupId/settings" as const,
+    entry: "/group/nextstore/settings?tab=places" as const,
+  },
+});
+
+const input = (subject: PanelSubject | null, may = OWN): PanelPageInput => ({
+  threadRef: THREAD,
+  mate: WREN,
+  subject,
+  may,
+});
+
+const stoppedDraft: AppAddress = {
+  ...A.draft,
+  mate: { projectId: "nextstore-wren", name: "Wren", stopped: true },
+  open: false,
+  answers: "stopped",
+};
+
+/** Each state of the flow, as the frame draws it. */
+export const sidePanelFixtures = {
+  "draft-ready": scene({
+    head: places(DRAFT, "app", { changes: <TabCount>{4}</TabCount> }),
+    page: "app",
+    children: <App addresses={A.all} url={A.draft.url} />,
+  }),
+  "crew-at-work": scene({
+    head: places(CREW_DRAFT, "changes", { changes: <TabCount>{23}</TabCount> }),
+    page: "changes",
+    children: <PanelReading label="What changed" />,
+  }),
+  merged: scene({
+    head: places({ kind: "main" }, "app"),
+    page: "app",
+    children: <App addresses={[...A.all, A.mainPreview]} url={A.mainPreview.url} />,
+  }),
+  "new-mate": scene({
+    head: places({ kind: "main" }, "app"),
+    page: "app",
+    children: <AppNothingRuns mate={WREN} subject={{ kind: "main" }} />,
+  }),
+  stopped: scene({
+    head: places(DRAFT, "app"),
+    page: "app",
+    children: <App addresses={[stoppedDraft]} url={stoppedDraft.url} />,
+  }),
+  colleague: scene({
+    head: places({ kind: "main" }, "terminal"),
+    page: "terminal",
+    children: <PANEL_PAGES.terminal {...input({ kind: "main" }, WATCHING)} />,
+  }),
+  reading: scene({
+    head: places(null, "app"),
+    page: "app",
+    children: <PanelReading label="Which version to show" shape="room" />,
+  }),
+  failed: scene({
+    head: places({ kind: "main" }, "data"),
+    page: "data",
+    children: (
+      <PanelFailure cause="The database didn't answer." onRetry={ignore} why="db, PostgreSQL 18" />
+    ),
+  }),
+  "several-addresses": scene({
+    head: places({ kind: "stage" }, "app"),
+    page: "app",
+    children: <App addresses={A.twoAddresses} url={A.stage.url} />,
+  }),
+  "files-empty": scene({
+    head: places(DRAFT, "files"),
+    page: "files",
+    children: <PANEL_PAGES.files {...input(DRAFT)} />,
+  }),
+  "terminal-none": scene({
+    head: places({ kind: "main" }, "terminal"),
+    page: "terminal",
+    children: <NoShellOpen mate={WREN} onOpen={ignore} />,
+  }),
+  visit: scene({
+    head: { kind: "visit", visit: "vault", backTo: "#2", onBack: ignore },
+    page: "vault",
+    children: <PanelReading label="The vault" />,
+  }),
+  "phone-draft": scene({
+    head: places(DRAFT, "app", { changes: <TabCount>{4}</TabCount> }),
+    page: "app",
+    phone: true,
+    children: <App addresses={A.all} url={A.draft.url} />,
+  }),
+  "visit-from-chat": scene({
+    head: { kind: "visit", visit: "subagents", backTo: "Chat", onBack: ignore },
+    phone: true,
+    page: "subagents",
+    children: <PanelReading label="The subagents" />,
+  }),
+  chief: scene({
+    head: { kind: "places", subject: null, place: "overview", onPlace: ignore },
+    page: "overview",
+    children: <PanelReading label="Your projects" shape="cards" />,
+  }),
+};

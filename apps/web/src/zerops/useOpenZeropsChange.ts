@@ -14,19 +14,20 @@ import { parseChangeUrl } from "@t3tools/shared/hqChanges";
 import { useNavigate } from "@tanstack/react-router";
 import { useCallback } from "react";
 
-import { useRightPanelStore } from "../rightPanelStore";
 import { useHqAddress } from "./projectFlows";
+import { useOpenReview } from "./review";
 
 /**
  * `threadRef` is what decides where the change is drawn. Inside a conversation
- * it opens as a tab beside it, so the reader keeps the message that named it;
- * with no conversation to sit beside — the projects page, a link followed cold
- * — it takes the page instead.
+ * it opens as its sheet, over the side panel where that stands open, so the
+ * reader keeps the message that named it; with no conversation to sit beside —
+ * the projects page, a link followed cold — it takes the page instead.
  */
 export function useOpenZeropsChange(
   threadRef?: ScopedThreadRef | null,
 ): (href: string) => (() => void) | null {
   const navigate = useNavigate();
+  const openReview = useOpenReview();
   const hqAddress = useHqAddress();
   return useCallback(
     (href) => {
@@ -36,9 +37,8 @@ export function useOpenZeropsChange(
       if (link === null) return null;
       const change = { groupId: link.appId, number: link.number };
       if (threadRef) {
-        const ref = threadRef;
         return () => {
-          useRightPanelStore.getState().openChange(ref, change);
+          openReview({ kind: "change", ...change });
         };
       }
       return () => {
@@ -48,6 +48,6 @@ export function useOpenZeropsChange(
         });
       };
     },
-    [hqAddress, navigate, threadRef],
+    [hqAddress, navigate, openReview, threadRef],
   );
 }

@@ -1,0 +1,21 @@
+export default {
+  title: "Side panel",
+  area: "Panels",
+  states: [
+    { id: "draft-ready", label: "A Draft that waits on you heads the panel", group: "Situations" },
+    { id: "crew-at-work", label: "A crew's Draft at work, on Changes", group: "Situations" },
+    { id: "merged", label: "The merged app, live", group: "Situations" },
+    { id: "new-mate", label: "A new Mate with nothing merged", group: "Situations" },
+    { id: "stopped", label: "Its Mate stopped", group: "Situations" },
+    { id: "colleague", label: "A colleague's Mate, on Terminal", group: "Situations" },
+    { id: "reading", label: "Reading which version to show", group: "Situations" },
+    { id: "failed", label: "A page whose source failed", group: "Situations" },
+    { id: "several-addresses", label: "A version that answers at two addresses", group: "Places" },
+    { id: "files-empty", label: "Files with nothing written yet", group: "Places" },
+    { id: "terminal-none", label: "Terminal with every shell closed", group: "Places" },
+    { id: "visit", label: "A set-up page visited from the Mate's menu", group: "Visits" },
+    { id: "visit-from-chat", label: "Subagents opened from the chat, on a phone", group: "Visits" },
+    { id: "phone-draft", label: "A Draft's app on a phone", group: "Phone" },
+    { id: "chief", label: "A Chief's panel: its overview and its shell", group: "Chief" },
+  ],
+} as const;

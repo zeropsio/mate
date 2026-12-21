@@ -10,12 +10,8 @@ import { StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
 
 import { ExpressPanel } from "~/components/express/ExpressPanel";
-import { RightPanelPage } from "~/components/RightPanelPage";
-import { RightPanelTabs } from "~/components/RightPanelTabs";
-import { resolveRightPanelAvailability } from "~/rightPanelKinds";
+import { HarnessVisit } from "./panel-frame.fixtures";
 import "../index.css";
-
-const noop = () => {};
 
 function Harness() {
   const [attached, setAttached] = useState<ReadonlyArray<{ name: string; url: string }>>([]);
@@ -35,57 +31,26 @@ function Harness() {
           </figure>
         ))}
       </div>
-      <RightPanelTabs
-        activeSurfaceId="express"
-        availability={resolveRightPanelAvailability({
-          projectOpen: true,
-          gitRepo: true,
-          serverThread: true,
-          zeropsProject: "available",
-          crewStatus: "applied",
-          express: true,
-        })}
-        defaultWidth={540}
-        liveAgentCount={0}
-        maximized={false}
-        mode="inline"
-        onActivate={noop}
-        onAdd={noop}
-        onAddTerminal={noop}
-        onCloseAllSurfaces={noop}
-        onCloseOtherSurfaces={noop}
-        onCloseSurface={noop}
-        onCloseSurfacesToRight={noop}
-        onCopyFilePath={noop}
-        pendingSurfaceIds={new Set()}
-        surfaces={[
-          { id: "files", kind: "files" },
-          { id: "express", kind: "express" },
-        ]}
-        terminalLabelsById={new Map()}
-        widthStorageKey="mate:design-express:panel-width"
-      >
-        <RightPanelPage kind="express" mate="Juno">
-          <ExpressPanel
-            environmentId={null}
-            history={[]}
-            mate="Juno"
-            onAnswer={(files) =>
-              setAttached((current) => [
-                ...current,
-                ...files.map((file) => ({ name: file.name, url: URL.createObjectURL(file) })),
-              ])
-            }
-            threadId={null}
-            onAttach={(files) =>
-              setAttached((current) => [
-                ...current,
-                ...files.map((file) => ({ name: file.name, url: URL.createObjectURL(file) })),
-              ])
-            }
-          />
-        </RightPanelPage>
-      </RightPanelTabs>
+      <HarnessVisit mate="Juno" visit="express" width={540}>
+        <ExpressPanel
+          environmentId={null}
+          history={[]}
+          mate="Juno"
+          onAnswer={(files) =>
+            setAttached((current) => [
+              ...current,
+              ...files.map((file) => ({ name: file.name, url: URL.createObjectURL(file) })),
+            ])
+          }
+          threadId={null}
+          onAttach={(files) =>
+            setAttached((current) => [
+              ...current,
+              ...files.map((file) => ({ name: file.name, url: URL.createObjectURL(file) })),
+            ])
+          }
+        />
+      </HarnessVisit>
     </div>
   );
 }

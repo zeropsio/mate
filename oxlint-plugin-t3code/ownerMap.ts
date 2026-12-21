@@ -700,12 +700,47 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "tasksPanelView",
       "useProjectTaskReads",
       "useMateOpenTaskCount",
+      "useMateDraftRows",
       "NOTHING_TO_RELEASE",
       "useOpenMateTasks",
       "useMateTasksAsked",
     ],
     derive: [],
     read: "the head's tasks button and panel read `tasksPanelView` of `mateBar`'s answer over `useProjectTaskReads`; off the conversation the count is `useMateOpenTaskCount` and the press `useOpenMateTasks`, which the head takes through `useMateTasksAsked`; a listed Draft's one act (`MateBarAct`, from `workAskPress`) is pressed through `useChangeAskPress`",
+  },
+  {
+    // The side panel beside a conversation: where the person left it (one store, per
+    // conversation), which version of the Mate's app heads it (one derivation over the Mate's work
+    // list and its addresses), and which page each place and visit is (one table).
+    concept: "a conversation's side panel",
+    owner: [
+      `${WEB}/rightPanelStore.ts`,
+      `${WEB}/components/sidePanel/sidePanel.logic.ts`,
+      `${WEB}/components/sidePanel/panelPages.tsx`,
+      `${WEB}/zerops/openInMatePanel.tsx`,
+    ],
+    answer: [
+      "useRightPanelStore",
+      "selectThreadRightPanelState",
+      "shownPlace",
+      "ThreadRightPanelState",
+      "PanelTerminals",
+      "PanelTerminalGroup",
+      "panelVersions",
+      "panelSubject",
+      "subjectSite",
+      "PanelSubject",
+      "PanelVersions",
+      "PANEL_PAGES",
+      "PanelPageInput",
+      "PanelConversation",
+      "PanelMate",
+      "usePanelConversation",
+      "openSiteInPanel",
+      "chooseChangeInPanel",
+    ],
+    derive: [],
+    read: "the panel reads where it stands from `useRightPanelStore` and its subject from `panelSubject` over `panelVersions`; a page is `PANEL_PAGES[place or visit]` handed a `PanelPageInput`; a press elsewhere opens it through the store's own presses, `openSiteInPanel` or `chooseChangeInPanel`",
   },
   {
     // The empty link opens the overview on Mine or All: from the organization's remembered landing

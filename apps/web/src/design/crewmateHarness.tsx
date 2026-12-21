@@ -56,7 +56,7 @@ import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 
 import { AppBarView } from "~/components/chat/appBar/AppBar";
-import { RightPanelTabs } from "~/components/RightPanelTabs";
+import { HarnessVisit } from "./panel-frame.fixtures";
 import { PanelGlideContext, usePanelGlideAnswer } from "~/components/rightPanelGlide";
 import { WorkspacePageHeader } from "~/components/WorkspacePageHeader";
 import { CrewmateEmptyState } from "~/components/zerops/crew/CrewmateEmptyState";
@@ -65,7 +65,6 @@ import { CrewTimelineContext, type CrewTimeline } from "~/components/zerops/crew
 import { crewCardOrigin } from "~/components/zerops/crew/CrewTaskCard.logic";
 import { MateEmptyStateView } from "~/components/zerops/ZeropsMateEmptyState";
 import { ZeropsReadOnlyConversationFooter } from "~/components/zerops/ZeropsReadOnlyConversationFooter";
-import { resolveRightPanelAvailability } from "~/rightPanelKinds";
 import { readCrewThread, type CrewRead } from "~/zerops/crew/useCrew";
 import type { ZeropsMateIdentity } from "~/zerops/mateIdentities";
 import "../index.css";
@@ -565,32 +564,7 @@ const OPEN_CREW = crewAccess({
 
 function Panel() {
   return (
-    <RightPanelTabs
-      activeSurfaceId="crew"
-      availability={resolveRightPanelAvailability({
-        projectOpen: true,
-        gitRepo: true,
-        serverThread: true,
-        zeropsProject: "available",
-        crewStatus: "applied",
-      })}
-      defaultWidth={540}
-      liveAgentCount={0}
-      maximized={false}
-      mode="inline"
-      onActivate={noop}
-      onAdd={noop}
-      onAddTerminal={noop}
-      onCloseAllSurfaces={noop}
-      onCloseOtherSurfaces={noop}
-      onCloseSurface={noop}
-      onCloseSurfacesToRight={noop}
-      onCopyFilePath={noop}
-      pendingSurfaceIds={new Set()}
-      surfaces={[{ id: "crew", kind: "crew" }]}
-      terminalLabelsById={new Map()}
-      widthStorageKey="mate:design-crewmate:panel-width"
-    >
+    <HarnessVisit mate="Fen" visit="crew" width={540}>
       <CrewPanelBody
         makesCrews
         onUpdateMate={null}
@@ -604,7 +578,7 @@ function Panel() {
         providers={CREW_AGENTS}
         reader={{ name: "Dana Novak", picture: null }}
       />
-    </RightPanelTabs>
+    </HarnessVisit>
   );
 }
 

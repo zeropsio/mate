@@ -993,7 +993,10 @@ export const MATE_BAR_WORDS = {
   /** What a roll back says while it runs, and once it landed: the release it goes back to. */
   rollingBackTo: (tag: string) => `Rolling back to ${tag}`,
   rolledBackTo: (tag: string) => `Rolled back to ${tag}`,
-  workspace: (mateName: string) => `${mateName}'s workspace`,
+  /** The Mate's menu's group of its set-up pages, each a visit over its side panel. */
+  setUp: (mateName: string) => `Set up ${mateName}`,
+  /** A crew with no task at work. */
+  crewFree: "Free",
   settings: (mateName: string) => `${mateName}'s settings`,
   mateMenu: (mateName: string) => `${mateName}'s menu`,
   sidePanel: "Side panel",

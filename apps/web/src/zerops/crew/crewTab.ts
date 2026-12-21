@@ -85,6 +85,6 @@ export function openCrewTab(ref: ScopedThreadRef): void {
 
 /** The Crew tab opened on one crewmate, on one crew, or on its crews. */
 export function openCrewView(ref: ScopedThreadRef, view: CrewTabAsk | null): void {
-  useRightPanelStore.getState().open(ref, "crew");
+  useRightPanelStore.getState().openVisit(ref, "crew");
   useCrewViewAskStore.getState().ask(ref.environmentId, view);
 }

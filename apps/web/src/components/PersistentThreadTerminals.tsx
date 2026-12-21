@@ -14,7 +14,7 @@ import type { TerminalContextSelection } from "../lib/terminalContext";
 import {
   selectThreadRightPanelState,
   useRightPanelStore,
-  type RightPanelSurface,
+  type PanelTerminals,
 } from "../rightPanelStore";
 import { useProject, useThread, useThreadShell } from "../state/entities";
 import { terminalEnvironment } from "../state/terminal";
@@ -138,17 +138,12 @@ export const PersistentThreadTerminalDrawer = memo(function PersistentThreadTerm
     environmentId: threadRef.environmentId,
     threadId,
   });
-  const panelSurfaces = useRightPanelStore(
-    (state) => selectThreadRightPanelState(state.byThreadKey, threadRef).surfaces,
+  const panelTerminals = useRightPanelStore(
+    (state) => selectThreadRightPanelState(state.byThreadKey, threadRef).terminals,
   );
   const panelTerminalIds = useMemo(
-    () =>
-      new Set(
-        panelSurfaces.flatMap((surface) =>
-          surface.kind === "terminal" ? surface.terminalIds : [],
-        ),
-      ),
-    [panelSurfaces],
+    () => new Set(panelTerminals?.groups.flatMap((group) => group.terminalIds) ?? []),
+    [panelTerminals],
   );
   const drawerTerminalSessions = useMemo(
     () =>
@@ -468,7 +463,8 @@ export const PersistentThreadTerminalDrawer = memo(function PersistentThreadTerm
 interface PersistentThreadTerminalPanelProps {
   visible: boolean;
   threadRef: ScopedThreadRef;
-  surface: Extract<RightPanelSurface, { kind: "terminal" }>;
+  /** The Terminal place's shells, in their groups. */
+  terminals: PanelTerminals;
   launchContext: PersistentTerminalLaunchContext | null;
   focusRequestId: number;
   keybindings: ResolvedKeybindingsConfig;
@@ -489,7 +485,7 @@ interface PersistentThreadTerminalPanelProps {
 export const PersistentThreadTerminalPanel = memo(function PersistentThreadTerminalPanel({
   visible,
   threadRef,
-  surface,
+  terminals,
   launchContext,
   focusRequestId,
   keybindings,
@@ -518,9 +514,17 @@ export const PersistentThreadTerminalPanel = memo(function PersistentThreadTermi
     threadId: threadRef.threadId,
   });
   const threadWorktreePath = serverThread?.worktreePath ?? draftThread?.worktreePath ?? null;
+  const terminalIds = useMemo(
+    () => terminals.groups.flatMap((group) => group.terminalIds),
+    [terminals.groups],
+  );
+  const activeGroupId =
+    terminals.groups.find((group) => group.terminalIds.includes(terminals.activeTerminalId))?.id ??
+    terminals.groups[0]!.id;
   const activeSummary =
-    knownTerminalSessions.find((session) => session.target.terminalId === surface.activeTerminalId)
-      ?.state.summary ?? null;
+    knownTerminalSessions.find(
+      (session) => session.target.terminalId === terminals.activeTerminalId,
+    )?.state.summary ?? null;
   const worktreePath =
     launchContext?.worktreePath ?? activeSummary?.worktreePath ?? threadWorktreePath;
   // A Mate's terminal starts in its code checkout (`terminalStartCwd`); a hidden panel reads none.
@@ -551,14 +555,14 @@ export const PersistentThreadTerminalPanel = memo(function PersistentThreadTermi
   );
   const terminalLabelsById = useMemo(() => {
     const labels = new Map<string, string>();
-    for (const terminalId of surface.terminalIds) {
+    for (const terminalId of terminalIds) {
       const summary =
         knownTerminalSessions.find((session) => session.target.terminalId === terminalId)?.state
           .summary ?? null;
       labels.set(terminalId, resolveTerminalSessionLabel(terminalId, summary));
     }
     return labels;
-  }, [knownTerminalSessions, surface.terminalIds]);
+  }, [knownTerminalSessions, terminalIds]);
   const terminalLaunchLocationsById = useMemo(() => {
     const locations = new Map<
       string,
@@ -568,7 +572,7 @@ export const PersistentThreadTerminalPanel = memo(function PersistentThreadTermi
         readonly runtimeEnv: Record<string, string>;
       }
     >();
-    for (const terminalId of surface.terminalIds) {
+    for (const terminalId of terminalIds) {
       const summary =
         knownTerminalSessions.find((session) => session.target.terminalId === terminalId)?.state
           .summary ?? null;
@@ -601,7 +605,7 @@ export const PersistentThreadTerminalPanel = memo(function PersistentThreadTermi
     launchContext?.worktreePath,
     project,
     repositories,
-    surface.terminalIds,
+    terminalIds,
     leases,
     threadWorktreePath,
   ]);
@@ -618,16 +622,14 @@ export const PersistentThreadTerminalPanel = memo(function PersistentThreadTermi
       worktreePath={worktreePath}
       runtimeEnv={runtimeEnv}
       height={0}
-      terminalIds={surface.terminalIds}
-      activeTerminalId={surface.activeTerminalId}
-      terminalGroups={[
-        {
-          id: surface.id,
-          terminalIds: surface.terminalIds,
-          ...(surface.splitDirection === "vertical" ? { splitDirection: "vertical" as const } : {}),
-        },
-      ]}
-      activeTerminalGroupId={surface.id}
+      terminalIds={terminalIds}
+      activeTerminalId={terminals.activeTerminalId}
+      terminalGroups={terminals.groups.map((group) => ({
+        id: group.id,
+        terminalIds: [...group.terminalIds],
+        ...(group.splitDirection === "vertical" ? { splitDirection: "vertical" as const } : {}),
+      }))}
+      activeTerminalGroupId={activeGroupId}
       focusRequestId={focusRequestId}
       onSplitTerminal={onSplitTerminal}
       onSplitTerminalVertical={onSplitTerminalVertical}

@@ -23,7 +23,7 @@
  * beside its open twin; `&viewer=unrecorded` for the other reason. A crewmate
  * is not the viewer's to open then, and the tab draws the crew in its place.
  *
- * The tab is the real `CrewPanelBody` in the real `RightPanelTabs`, over a
+ * The tab is the real `CrewPanelBody` in the real side panel frame, over a
  * fixture crew and its crew home.
  *
  * The conversation column draws Fen's own chat at the same phase — the crew
@@ -82,8 +82,7 @@ import { RegistryContext } from "@effect/atom-react";
 import type { CrewMeter } from "@t3tools/client-runtime/zerops/crew/crewMeter";
 import { AtomRegistry } from "effect/reactivity";
 
-import { RightPanelPage } from "~/components/RightPanelPage";
-import { RightPanelTabs } from "~/components/RightPanelTabs";
+import { HarnessVisit } from "./panel-frame.fixtures";
 import { Text } from "~/components/ui/text";
 import { CrewReportAnchor, CrewReportView, GoneCrewRunRow } from "~/components/ask/CrewReport";
 import { crewReportSaid } from "~/components/ask/crewReport.logic";
@@ -105,7 +104,6 @@ import {
   crewRunStanding,
   crewWaitLine,
 } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
-import { resolveRightPanelAvailability } from "~/rightPanelKinds";
 import { crewFilesAtom } from "~/zerops/crew/crewCommands";
 import { useCrewViewAskStore } from "~/zerops/crew/crewTab";
 import { readCrewThread, type CrewOfMate, type CrewRead } from "~/zerops/crew/useCrew";
@@ -1684,7 +1682,6 @@ function Harness() {
   }
   if (STATE === "states") return <StateSheet />;
   if (TAB !== undefined || TAB_VIEW) return <TabPage />;
-  const status = STATE === "off" ? "off" : UNCREATED.has(STATE) ? "none" : "applied";
   return (
     <div className="flex h-screen bg-background text-foreground">
       <div className="shrink-0 border-e border-border bg-sidebar" style={{ width: MENU }} />
@@ -1709,38 +1706,11 @@ function Harness() {
               : {})}
         />
       )}
-      <RightPanelTabs
-        activeSurfaceId="crew"
-        availability={resolveRightPanelAvailability({
-          projectOpen: true,
-          gitRepo: true,
-          serverThread: true,
-          zeropsProject: "available",
-          crewStatus: status,
-        })}
-        defaultWidth={PANEL}
-        liveAgentCount={0}
-        maximized={MAXIMIZED}
-        mode="inline"
-        onActivate={noop}
-        onAdd={noop}
-        onAddTerminal={noop}
-        onCloseAllSurfaces={noop}
-        onCloseOtherSurfaces={noop}
-        onCloseSurface={noop}
-        onCloseSurfacesToRight={noop}
-        onCopyFilePath={noop}
-        pendingSurfaceIds={new Set()}
-        surfaces={[{ id: "crew", kind: "crew" }]}
-        terminalLabelsById={new Map()}
-        widthStorageKey={`mate:design-crew:panel-width:${String(PANEL)}`}
-      >
-        <RightPanelPage kind="crew" mate="Fen">
-          <RegistryContext value={TAB_REGISTRY}>
-            <Column />
-          </RegistryContext>
-        </RightPanelPage>
-      </RightPanelTabs>
+      <HarnessVisit mate="Fen" visit="crew" width={PANEL}>
+        <RegistryContext value={TAB_REGISTRY}>
+          <Column />
+        </RegistryContext>
+      </HarnessVisit>
     </div>
   );
 }
@@ -1883,48 +1853,21 @@ function TabPage() {
     <div className="flex h-screen bg-background text-foreground">
       <div className="shrink-0 border-e border-border bg-sidebar" style={{ width: MENU }} />
       <div className="min-w-0 flex-1" />
-      <RightPanelTabs
-        activeSurfaceId="crew"
-        availability={resolveRightPanelAvailability({
-          projectOpen: true,
-          gitRepo: true,
-          serverThread: true,
-          zeropsProject: "available",
-          crewStatus: TAB?.crews[0]?.snapshot.status === "none" ? "none" : "applied",
-        })}
-        defaultWidth={PANEL}
-        liveAgentCount={0}
-        maximized={MAXIMIZED}
-        mode="inline"
-        onActivate={noop}
-        onAdd={noop}
-        onAddTerminal={noop}
-        onCloseAllSurfaces={noop}
-        onCloseOtherSurfaces={noop}
-        onCloseSurface={noop}
-        onCloseSurfacesToRight={noop}
-        onCopyFilePath={noop}
-        pendingSurfaceIds={new Set()}
-        surfaces={[{ id: "crew", kind: "crew" }]}
-        terminalLabelsById={new Map()}
-        widthStorageKey={`mate:design-crew:panel-width:${String(PANEL)}`}
-      >
-        <RightPanelPage kind="crew" mate={OPAL.name}>
-          <RegistryContext value={TAB_REGISTRY}>
-            {TAB === undefined ? (
-              <CrewPanelFrame status="applied">
-                <div className="flex flex-col gap-4 px-5 pt-4 pb-6">
-                  {GIVE_CREWS.map((crew, index) => (
-                    <TabCard crew={crew} give={index === 0} key={crew.snapshot.crewId} />
-                  ))}
-                </div>
-              </CrewPanelFrame>
-            ) : (
-              <Column />
-            )}
-          </RegistryContext>
-        </RightPanelPage>
-      </RightPanelTabs>
+      <HarnessVisit mate={OPAL.name} visit="crew" width={PANEL}>
+        <RegistryContext value={TAB_REGISTRY}>
+          {TAB === undefined ? (
+            <CrewPanelFrame status="applied">
+              <div className="flex flex-col gap-4 px-5 pt-4 pb-6">
+                {GIVE_CREWS.map((crew, index) => (
+                  <TabCard crew={crew} give={index === 0} key={crew.snapshot.crewId} />
+                ))}
+              </div>
+            </CrewPanelFrame>
+          ) : (
+            <Column />
+          )}
+        </RegistryContext>
+      </HarnessVisit>
     </div>
   );
 }

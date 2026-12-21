@@ -26,7 +26,6 @@ import { ChevronRightIcon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
-import { rightPanelPageHead } from "~/rightPanelKinds";
 import { useEnvironment } from "~/state/environments";
 import { useProposalDecisions } from "~/zerops/proposalRecord";
 import { useKnownMate } from "~/zerops/useZeropsMates";
@@ -483,14 +482,13 @@ export function McpPanelBody(props: {
   );
 
   if (presentation.kind === "page") {
-    const pageHead = rightPanelPageHead("mcp", props.mateName);
     return (
       <div aria-busy={state.busy} className="flex min-w-0 flex-col gap-6" data-mcp-panel>
         <PageHeader
           actions={edge}
-          line={pageHead?.line}
+          line={`${props.mateName ?? "This Mate"}'s agents use these while they work.`}
           size="panel"
-          title={pageHead?.title ?? MCP_WORDS.tools}
+          title={MCP_WORDS.tools}
         />
         {content}
       </div>

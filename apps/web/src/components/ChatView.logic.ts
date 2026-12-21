@@ -726,34 +726,6 @@ export function buildExpiredTerminalContextToastCopy(
   };
 }
 
-// Git status for a checkout arrives after the composer paints, and the branch
-// strip mounts on the assumption that a project is a Git repo. Without a
-// memory, a non-Git project would mount the strip and drop it on every visit.
-// Keyed by environment and checkout for the account's session; never persisted.
-const CHECKOUTS_KEPT = 200;
-const sessionCheckoutIsRepo = accountMemory<string, boolean>(CHECKOUTS_KEPT);
-
-function checkoutIsRepoKey(environmentId: EnvironmentId, cwd: string): string {
-  return JSON.stringify([environmentId, cwd]);
-}
-
-export function rememberCheckoutIsRepo(
-  environmentId: EnvironmentId,
-  cwd: string,
-  isRepo: boolean,
-): void {
-  sessionCheckoutIsRepo.set(checkoutIsRepoKey(environmentId, cwd), isRepo);
-}
-
-export function recallCheckoutIsRepo(
-  environmentId: EnvironmentId,
-  cwd: string | null,
-): boolean | undefined {
-  return cwd === null
-    ? undefined
-    : sessionCheckoutIsRepo.get(checkoutIsRepoKey(environmentId, cwd));
-}
-
 /**
  * Whether a thread ran at least one turn, judged from its shell alone.
  *

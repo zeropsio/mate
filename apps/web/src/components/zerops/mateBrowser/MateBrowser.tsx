@@ -6,9 +6,10 @@
  * says the version's words. The controls are the widths the frame can show at their real size,
  * reload, the link and a new tab.
  *
- * It stands in a conversation's side panel, whose tab names the version and whose own control
- * widens it, or full screen over the app, where the row names the version and What changed opens
- * beside the site; a panel wide enough offers What changed too.
+ * It stands in a conversation's side panel as its App, whose head names the version and switches
+ * it, so its own row switches only that version's addresses, each by its host (`switches`); or full
+ * screen over the app, where the row names the version and What changed opens beside the site; a
+ * panel wide enough offers What changed too.
  *
  * The cookie note is true of every frame: a `*.zerops.app` host is its own site (the public suffix
  * list), so the frame is cross-site wherever Mate runs and a browser keeps out the cookies a site
@@ -125,6 +126,11 @@ export interface MateBrowserProps {
   readonly onClose?: (() => void) | undefined;
   /** The header a design's page refuses framing by; a real page's own Mate is asked. */
   readonly frameRefusal?: string | undefined;
+  /**
+   * What its address switches between: every version's addresses (over the app), or only the
+   * shown version's own (beside a conversation, where the panel's head switches the version).
+   */
+  readonly switches?: "versions" | "addresses";
 }
 
 export function MateBrowser({
@@ -138,6 +144,7 @@ export function MateBrowser({
   groupId,
   onClose,
   frameRefusal,
+  switches = "versions",
 }: MateBrowserProps) {
   const overApp = onClose !== undefined;
   const [changedOpen, setChangedOpen] = useState(false);
@@ -200,19 +207,24 @@ export function MateBrowser({
     >
       <PanelBar data-mate-bar="" edge="frame">
         <div className="flex min-w-0 flex-1">
+          {/* Beside a conversation nothing is picked here: the panel's head picks the version. */}
           {target === undefined &&
-          view.kind !== "pick" &&
-          view.kind !== "own-tab" &&
-          view.kind !== "closed-address" &&
-          view.kind !== "draft-away" ? null : (
+          (switches === "addresses" ||
+            (view.kind !== "pick" &&
+              view.kind !== "own-tab" &&
+              view.kind !== "closed-address" &&
+              view.kind !== "draft-away")) ? null : (
             <AddressMenu
               away={away}
               groupId={groupId}
+              hostOnly={switches === "addresses"}
               named={overApp}
               onShow={onShow}
               shown={target}
               version={version}
-              versions={versions}
+              versions={
+                switches === "addresses" ? (version === undefined ? [] : [version]) : versions
+              }
             />
           )}
         </div>
@@ -340,6 +352,7 @@ export function MateBrowser({
 function AddressMenu({
   away,
   groupId,
+  hostOnly,
   named,
   shown,
   version,
@@ -349,6 +362,8 @@ function AddressMenu({
   /** The Draft it was opened on, where nothing of it runs to show (`draft-away`): its name stays. */
   readonly away: DraftChange | undefined;
   readonly groupId: string | undefined;
+  /** Its version is named over it (the panel's head): each address by its host alone. */
+  readonly hostOnly: boolean;
   readonly named: boolean;
   /** The address shown; none while the person picks one (`browserView`'s `pick`). */
   readonly shown: AppAddress | undefined;
@@ -366,6 +381,8 @@ function AddressMenu({
       ) : (
         <DraftName change={away} />
       )
+    ) : hostOnly ? (
+      <span className="truncate font-medium text-foreground">{shown.host}</span>
     ) : (
       <AddressName
         address={shown}
@@ -411,7 +428,9 @@ function AddressMenu({
       </MenuTrigger>
       <MenuPopup align="start" width="fit">
         {choices.map(({ version: each, address }) => {
-          const name = (
+          const name = hostOnly ? (
+            <span className="truncate">{address.host}</span>
+          ) : (
             <AddressName
               address={address}
               groupId={groupId}
