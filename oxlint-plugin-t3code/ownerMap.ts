@@ -1380,6 +1380,23 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "`useOpenCrewSeat` opens a crewmate pressed for its crew: its conversation in that crew, else its page in the Crew tab, where `crewSeatOpens` from `@t3tools/client-runtime/zerops/crew/crewLineUp` says",
   },
   {
+    // Whether a crew runs is its Mate's pulse, from the turns that really run: the line over the
+    // composer, the menu's row, the overview's card and the crews card draw this one answer, and
+    // none works it out from the plan.
+    concept: "whether a crew runs",
+    owner: [`${RUNTIME}/crew/crewPulse.ts`],
+    answer: [
+      "CrewPulseLine",
+      "CrewPulseState",
+      "crewPulseLine",
+      "mateCrewPulse",
+      "digestCrewPulses",
+      "snapshotCrewPulse",
+    ],
+    derive: [],
+    read: "`crewPulseLine` from `@t3tools/client-runtime/zerops/crew/crewPulse` (`digestCrewPulses` from HQ's digest, `snapshotCrewPulse` from the Mate's own frame, `mateCrewPulse` for a Mate with several crews), drawn by `CrewPulseRow`",
+  },
+  {
     concept: "a Mate's crews as one mark",
     owner: [`${RUNTIME}/crew/crewLineUp.ts`],
     answer: ["mateCrews", "MateCrews", "MateCrewsCrew", "MateCrewsSeat"],

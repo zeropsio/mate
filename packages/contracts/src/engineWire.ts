@@ -23,7 +23,12 @@
 import * as Schema from "effect/Schema";
 import * as SchemaTransformation from "effect/SchemaTransformation";
 
-import { CommandId, ForwardCompatibleArray, TrimmedNonEmptyString } from "./baseSchemas.ts";
+import {
+  CommandId,
+  ForwardCompatibleArray,
+  forwardCompatibleLiterals,
+  TrimmedNonEmptyString,
+} from "./baseSchemas.ts";
 import {
   CommandResult,
   ConversationAgent,
@@ -39,7 +44,6 @@ import {
   Run,
   RunId,
   RunTurnState,
-  forwardCompatibleLiterals,
   forwardCompatibleUnion,
 } from "./engine.ts";
 import { ProviderOptionSelection } from "./model.ts";

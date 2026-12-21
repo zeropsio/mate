@@ -597,6 +597,10 @@
       "types": "./src/zerops/crew/builderWork.ts",
       "default": "./src/zerops/crew/builderWork.ts"
     },
+    "./zerops/crew/crewPulse": {
+      "types": "./src/zerops/crew/crewPulse.ts",
+      "default": "./src/zerops/crew/crewPulse.ts"
+    },
     "./zerops/crew/crewLineUp": {
       "types": "./src/zerops/crew/crewLineUp.ts",
       "default": "./src/zerops/crew/crewLineUp.ts"

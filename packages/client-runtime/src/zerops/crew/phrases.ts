@@ -765,6 +765,9 @@ export function crewNeedAct(
       return { phrase: `Help ${name}`, word: "Accept" };
     case "nothing-planned":
       return { phrase: `Tell ${name} what to do next`, word: "Reply" };
+    // Nothing in the run can move and its lead left it so.
+    case "stands-still":
+      return { phrase: `Tell ${name} how to go on`, word: "Reply" };
     // Everything landed and the lead could not finish: the person finishes it, or tells the lead.
     case "finish-left":
       return { phrase: `Finish ${crewPossessive(name)} run`, word: "Reply" };
@@ -854,6 +857,11 @@ export function crewNeedSentence(
       return row.text === null || row.text.trim() === ""
         ? "Planned nothing, and nothing else is happening."
         : `Planned nothing: ${clause(row.text)}`;
+    case "stands-still":
+      // The lead's own last words say why it left it so.
+      return row.text === null || row.text.trim() === ""
+        ? "Nobody is working, and nothing starts by itself."
+        : `Nobody is working: ${clause(row.text)}`;
     case "finish-left":
       // The lead's own last words say why it did not finish.
       return row.text === null || row.text.trim() === ""
@@ -1979,4 +1987,31 @@ export const CREW_PIECE_HISTORY_WORDS = {
   checked: (reviewer: string) => `Checked by ${reviewer}`,
   built: (builder: string) => `Built by ${builder}`,
   added: (mate: string) => `Added to ${crewPossessive(mate)} code`,
+} as const;
+
+/* ------------------------------------------------------------ a crew's line */
+
+/** The words a crew's line says its pulse in (`crewPulseLine`); what waits on the reader says its own. */
+export const CREW_PULSE_WORDS = {
+  works: (names: ReadonlyArray<string>) => {
+    const [first, second] = names;
+    if (first === undefined) return "Working";
+    if (second === undefined) return `${first} is working`;
+    return names.length === 2
+      ? `${first} and ${second} are working`
+      : `${String(names.length)} working`;
+  },
+  starting: "Getting the copies ready",
+  checking: "Checking the finished work",
+  landing: (mateName: string) => `Adding it to ${crewPossessive(mateName)} code`,
+  update: (mateName: string) => CREW_PROCESS_WORDS.pieceHeld(mateName),
+  mate: (mateName: string) => CREW_PROCESS_WORDS.pieceWaits(mateName),
+  limit: "At its limit",
+  paused: "Paused",
+  upNext: (behind: string | undefined) =>
+    behind === undefined ? "Up next" : `Up next, after ${behind}`,
+  /** It waits on a person: the reader, or by name whose crew it is. */
+  person: (owner: string | null) => (owner === null ? "Needs you" : `Waits for ${owner}`),
+  waits: "Waiting",
+  still: "Nobody is working",
 } as const;
