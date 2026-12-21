@@ -319,7 +319,16 @@ function OpenCodeProviderKeyRow({
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
         <p className="min-w-0 text-caption leading-4">
           <span className="font-medium text-foreground">{provider.name}</span>
-          <span className="text-muted-foreground"> · {shownSet ? "key set" : "no key"}</span>
+          <span className="text-muted-foreground">
+            {" · "}
+            {pending
+              ? expected
+                ? "saving key…"
+                : "removing key…"
+              : shownSet
+                ? "key set"
+                : "no key"}
+          </span>
         </p>
         {readOnly ? null : (
           <div className="flex shrink-0 gap-1.5">

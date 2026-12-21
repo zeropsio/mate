@@ -309,6 +309,26 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
   },
   {
+    // The restarts after a vault change: one `service-restart` per running reader, one after
+    // another and each to its end, one lane per service in the tab, so every surface that
+    // restarts readers (the Vault, an ask's card, a proposal, a result row) shares them.
+    concept: "the restarts after a vault change",
+    owner: [`${WEB}/components/zerops/vault/readerRestarts.ts`, `${WEB}/zerops/vaultRun.ts`],
+    answer: [
+      "restartInTurn",
+      "restartLane",
+      "useRestartLanes",
+      "notRestartedWords",
+      "restartedWords",
+      "restartingWords",
+      "unrestartedWords",
+      "NotRestarted",
+      "RestartsEnded",
+      "useVaultRun",
+    ],
+    derive: [],
+  },
+  {
     // A conversation open's timing for HQ's open line: the page, the connection and the timeline
     // mark it; the timer alone decides an open's kind and legs.
     concept: "conversation open timing",
