@@ -844,6 +844,7 @@ const CHOOSE_STATES = [
   ["paused", "Paused: mains differ"],
   ["refused", "Can't reach it"],
   ["connected", "Kept on GitHub"],
+  ["untold", "Kept on GitHub, the Mate didn't hear it"],
   ["declined", "Kept in Mate"],
   ["closed", "Replaced"],
 ] as const;
@@ -889,7 +890,6 @@ function Choose() {
           viewerId: "u-ada",
           organization: "Acme",
           repos: [],
-          rules: undefined,
           mountable: true,
           refusal: undefined,
           checking: false,
@@ -909,6 +909,16 @@ function Choose() {
           state === "keep-refused" ? remoteRefusalWords({ reason: "origin_unreadable" }) : null
         }
         settings="app-shop"
+        untold={
+          state === "untold"
+            ? { words: "The Mate did not take the answer.", onAgain: NOTHING }
+            : undefined
+        }
+        protection={
+          state === "connected" || state === "untold"
+            ? "Main is protected by Mate. Nothing reaches main on GitHub without Mate's approval: mate/gate from app ID 41."
+            : undefined
+        }
         visibility={CHOOSE_PRIVATE.has(state) || state === "keep-refused" ? "hidden" : "public"}
         reach={
           state === "private"
@@ -927,7 +937,8 @@ function Choose() {
             state === "keep-refused" ||
             state === "private" ||
             state === "private-unreached" ||
-            state === "private-unknown"
+            state === "private-unknown" ||
+            state === "untold"
               ? "open"
               : state,
           pending: state === "pending" ? "declined" : null,
@@ -935,9 +946,11 @@ function Choose() {
           outcome:
             state === "copying" || state === "paused"
               ? { kind: state }
-              : state === "refused"
-                ? { kind: "refused" }
-                : { kind: "mounting" },
+              : state === "untold"
+                ? { kind: "copied" }
+                : state === "refused"
+                  ? { kind: "refused" }
+                  : { kind: "mounting" },
           url: ORIGIN.url,
           mateName: MATE,
           by: state === "connected" || state === "declined" ? "Ada" : null,
@@ -1109,6 +1122,7 @@ const SHEET_STATES = [
   "archived",
   "used",
   "not-reached-waiting",
+  "back-ready",
 ] as const;
 type SheetState = (typeof SHEET_STATES)[number];
 /** A repository on a person's own GitHub account that no installation reaches. */
@@ -1235,7 +1249,8 @@ function sheetProps(state: SheetState): Parameters<typeof OriginGithubSheet>[0] 
     state === "mounted" ||
     state === "connecting" ||
     state === "archived" ||
-    state === "used";
+    state === "used" ||
+    state === "back-ready";
   const ask = onAcme ? { url: ORIGIN.url, repo: ORIGIN.repo } : PERSONAL;
   const repos: ReadonlyArray<RepoListEntry> | undefined =
     state === "taken"
@@ -1284,7 +1299,6 @@ function sheetProps(state: SheetState): Parameters<typeof OriginGithubSheet>[0] 
             },
           }
         : { kind: "none" },
-    rules: undefined,
     mountable: state !== "refused",
     refusal:
       state === "refused" ? "Only an Owner or Admin of Acme connects repositories." : undefined,
@@ -1297,6 +1311,7 @@ function sheetProps(state: SheetState): Parameters<typeof OriginGithubSheet>[0] 
     onClose: NOTHING,
     returned: state === "requested" ? "requested" : null,
     pressedTrip: state === "opening" || state === "trip-refused",
+    carry: state === "back-ready",
   };
 }
 

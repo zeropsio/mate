@@ -4,10 +4,9 @@
  * its reach of the repository, the person's right), then, once HQ mounts it, whether GitHub lets
  * only what Mate approved reach main. No token is offered here.
  */
-import type { RepoGovernanceRead } from "@t3tools/client-runtime/data";
 import type { RepoListEntry } from "@t3tools/shared/hqChanges";
 import { ArrowUpRightIcon } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Button, InlineButton } from "../../ui/button";
 import {
@@ -20,7 +19,6 @@ import {
 import { gitRemoteLabel } from "@t3tools/client-runtime/zerops";
 import type { GitMirrorApps, GitMirrorInstallAction } from "~/zerops/useGitMirrorApps";
 
-import { mirrorGateLine } from "../gitMirror.logic";
 import { MAIN_BRANCH_WORDS, mainBranchesOf } from "@t3tools/client-runtime/zerops/repoState";
 import type { PressState } from "../github/repoPress";
 import type { GithubAnswer } from "../github/githubReturn";
@@ -46,7 +44,6 @@ export interface OriginGithubProps {
   readonly unreadable: string | undefined;
   /** A project's name by its id, for a GitHub repository another project keeps its code on. */
   readonly projectNameOf: (applicationId: string) => string | undefined;
-  readonly rules: RepoGovernanceRead | undefined;
   /** HQ lets the person connect a repository of the application; `undefined` while it has not said. */
   readonly mountable: boolean | undefined;
   /** The connect pressed for the asked repository, as its row reads it too (`useRepoPress`). */
@@ -81,7 +78,6 @@ export function OriginGithubSheet({
   repos,
   unreadable,
   projectNameOf,
-  rules,
   mountable,
   press: connecting,
   refusal,
@@ -94,6 +90,7 @@ export function OriginGithubSheet({
   onClose,
   returned = null,
   pressedTrip = false,
+  carry = false,
 }: OriginGithubProps & {
   readonly ask: Pick<OriginAsk, "url" | "repo">;
   readonly mateName: string;
@@ -102,6 +99,11 @@ export function OriginGithubSheet({
   readonly returned?: GithubAnswer | null;
   /** A trip to GitHub was pressed here before this sheet drew (a design state). */
   readonly pressedTrip?: boolean;
+  /**
+   * Back from a trip this tab pressed (`takeOriginTrip`): once the app may see the repository, the
+   * sheet connects it by itself (D1).
+   */
+  readonly carry?: boolean;
 }) {
   // While the press is sent: once HQ records it, `press` follows it.
   const [busy, setBusy] = useState(false);
@@ -109,6 +111,10 @@ export function OriginGithubSheet({
   const [answer, setAnswer] = useState<string | null>(null);
   // A trip to GitHub pressed here: its refusal is said here.
   const [tripped, setTripped] = useState(pressedTrip);
+  // The pick made before leaving for GitHub, carried out once: back in this tab, or from GitHub's
+  // page in another tab, which this one reads again on return.
+  const [carrying, setCarrying] = useState(carry);
+  const carried = useRef(false);
   const step = originMountStep({
     ask,
     apps,
@@ -135,23 +141,21 @@ export function OriginGithubSheet({
     setBusy(false);
   };
   const connectingNow = busy || connecting.kind === "working";
+  const ready = step.kind === "ready" ? step : null;
+  useEffect(() => {
+    if (!carrying || carried.current || ready === null || connectingNow) return;
+    carried.current = true;
+    void mount(ready.repository, ready.appId);
+  });
+  // HQ mounts it: the card folds to where its code is kept and main's protection, so the sheet goes.
+  const mounted = step.kind === "mounted";
+  useEffect(() => {
+    if (mounted) onClose();
+  }, [mounted, onClose]);
   // HQ's refusal of the connect, or what to check when its outcome could not be told.
   const connectWords =
     answer ??
     (connecting.kind === "refused" || connecting.kind === "unconfirmed" ? connecting.words : null);
-  // The app the mounted remote goes through, where the organization's apps name it.
-  const through =
-    step.kind === "mounted" && apps?.kind === "ready"
-      ? (apps.apps.find((each) => each.appId === step.remote.githubAppId) ?? null)
-      : null;
-  const gate =
-    step.kind === "mounted"
-      ? mirrorGateLine(
-          step.remote,
-          rules,
-          through === null ? null : { name: through.name, appId: through.appId },
-        )
-      : undefined;
   const { words, press } = step;
   const run = () => {
     switch (press?.kind) {
@@ -198,17 +202,9 @@ export function OriginGithubSheet({
           {step.kind === "reading" ? (
             <ReadingLine of={step.of} organization={organization} />
           ) : step.kind === "mounted" ? (
-            <>
-              <p className="text-body leading-5.5 text-pretty">
-                {ask.repo} keeps its code on {address}
-                {through === null ? "" : ` through ${through.name}`}.
-              </p>
-              {gate === undefined ? null : (
-                <Text className="mt-1.5" render={<p />} variant="description">
-                  {gate}
-                </Text>
-              )}
-            </>
+            <p className="text-body leading-5.5 text-pretty">
+              {ask.repo} keeps its code on {address}.
+            </p>
           ) : step.kind === "taken" ? (
             <Text className="mt-1.5" render={<p />} variant="description">
               {ask.repo} already keeps its code with {gitRemoteLabel(step.url)}. Change it in the
@@ -216,7 +212,9 @@ export function OriginGithubSheet({
             </Text>
           ) : step.kind === "ready" ? (
             <p className="text-body leading-5.5 text-pretty">
-              {step.name} may see {step.repository}.
+              {carrying
+                ? `Back from GitHub: ${step.name} may see ${step.repository}. Connecting it…`
+                : `${step.name} may see ${step.repository}.`}
             </p>
           ) : words === null ? null : (
             <>
@@ -250,9 +248,7 @@ export function OriginGithubSheet({
         </div>
       </DialogPanel>
       <DialogFooter>
-        {step.kind === "mounted" ? (
-          <Button onClick={onClose}>Done</Button>
-        ) : (
+        {step.kind === "mounted" ? null : (
           <>
             <Button onClick={onClose} variant="ghost">
               Cancel
@@ -265,7 +261,10 @@ export function OriginGithubSheet({
                 {connectingNow ? "Connecting…" : `Connect ${step.repository}`}
               </Button>
             ) : words?.press === undefined || press === null ? null : press.kind === "page" ? (
-              <Button render={<a href={press.url} rel="noreferrer" target="_blank" />}>
+              <Button
+                onClick={() => setCarrying(true)}
+                render={<a href={press.url} rel="noreferrer" target="_blank" />}
+              >
                 {words.press}
                 <ArrowUpRightIcon aria-hidden="true" />
               </Button>

@@ -834,9 +834,12 @@ export function originAskGroup(asks: ReadonlyArray<OriginAskOfRequest>): {
   readonly open: ReadonlyArray<string>;
   readonly repos: ReadonlyArray<string>;
   /**
-   * HQ's outcome over them (`originOutcome`): a refusal or a pause of any one is the card's, then
-   * any not mounted or still copying; copied once every one is.
+   * The one HQ repository that keeps its code on the asked address: a GitHub repository keeps one
+   * repository's code, so of several asks naming one address the one HQ wired to it already, else
+   * the first (item 10: a second connect to it is `remote_taken`).
    */
+  readonly holder: (repos: Parameters<typeof originOutcome>[1]) => string;
+  /** HQ's outcome for the holder (`originOutcome`). */
   readonly outcome: (repos: ReadonlyArray<RepoListEntry> | undefined) => OriginOutcome;
 } {
   const [first] = asks;
@@ -848,6 +851,8 @@ export function originAskGroup(asks: ReadonlyArray<OriginAskOfRequest>): {
     repos.length > 0
       ? repos
       : [...new Set(asks.filter((ask) => ask.state === "connected").map((ask) => ask.repo))];
+  const holderOf = (listed: Parameters<typeof originOutcome>[1]) =>
+    kept.find((repo) => originConnected({ url, repo }, listed)) ?? kept[0] ?? first?.repo ?? "";
   return {
     ask: {
       url,
@@ -862,16 +867,11 @@ export function originAskGroup(asks: ReadonlyArray<OriginAskOfRequest>): {
     })(),
     open,
     repos,
-    outcome: (listed) => {
-      const each = kept.map((repo) => originOutcome({ url, repo }, listed));
-      return (
-        each.find((one) => one.kind === "refused") ??
-        each.find((one) => one.kind === "paused") ??
-        each.find((one) => one.kind === "mounting") ??
-        each.find((one) => one.kind === "copying") ??
-        each[0] ?? { kind: "mounting" }
-      );
-    },
+    holder: (listed) => holderOf(listed),
+    outcome: (listed) =>
+      kept.length === 0
+        ? { kind: "mounting" }
+        : originOutcome({ url, repo: holderOf(listed) }, listed),
   };
 }
 

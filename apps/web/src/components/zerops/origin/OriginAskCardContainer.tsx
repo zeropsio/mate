@@ -50,8 +50,11 @@ import {
   keepInMate,
   originAskOf,
   originConnected,
+  originSheetMark,
   originSheetReturn,
 } from "./originAsk.logic";
+import { markOriginTrip } from "../github/githubTripPress";
+import { mirrorGateLine } from "../gitMirror.logic";
 import { failureWords } from "@t3tools/shared/failureWords";
 
 export function OriginAskCardContainer({
@@ -117,8 +120,14 @@ function AskCard({
   // The card asks GitHub about this repository alone; the organization's apps, every installation
   // and what it reaches, are read only while the sheet that picks the GitHub way is open.
   const [sheetOpen, setSheetOpen] = useState(false);
-  const github = useGitMirrorApps(asking && sheetOpen);
   const reach = useGithubReach(asking ? githubName(ask.url) : null);
+  const reached = originAppReach(reach.reach);
+  const mountable = mountableOf(offer, send !== undefined);
+  // Reached, and HQ lets the person connect: the card itself names the repository, its branch and
+  // what stops it (archived, used, unsealed, suspended), and connects in one press (D3).
+  const github = useGitMirrorApps(
+    asking && (sheetOpen || (reached === "reached" && mountable === true)),
+  );
   const visibility = useGithubVisibility(ask.url, asking);
   const session = useZeropsSession();
   const admin = useOrgOffers()("origin_remote").kind === "allowed";
@@ -195,9 +204,10 @@ function AskCard({
     [ask.url, ask.ref, asked, follow, offer.kind, tell],
   );
   const outcome = group.outcome(repos);
-  // The repositories HQ does not mount yet: the sheet speaks of the first, and mounts them all.
-  const unmounted = asked.filter((repo) => !originConnected({ url: ask.url, repo }, repos));
-  const first = unmounted[0] ?? ask.repo;
+  // The one repository that keeps its code on the address (item 10), while HQ does not mount it.
+  const holding = group.holder(repos);
+  const unmounted = originConnected({ url: ask.url, repo: holding }, repos) ? [] : [holding];
+  const first = unmounted[0] ?? holding;
   // The connect pressed for it, as the project's Code row reads it too.
   const press = useRepoPress(
     target.orgId,
@@ -210,11 +220,19 @@ function AskCard({
   // to the realignment only it can make.
   const due = originAskAnswer(ask.state, pending, outcome);
   const answered = useRef(false);
+  // The Mate did not take the answer HQ's mount gave: the card says so, with a press to tell it again
+  // (item 3), never a fold to "Kept on GitHub" the Mate never heard.
+  const [untold, setUntold] = useState<string | null>(null);
   useEffect(() => {
     if (watching || due === null || answered.current) return;
     answered.current = true;
-    void onAnswer(due);
+    void onAnswer(due).then(setUntold);
   }, [due, onAnswer, watching]);
+  const tellAgain = useCallback(() => {
+    setUntold(null);
+    void onAnswer("connected").then(setUntold);
+  }, [onAnswer]);
+  const holderEntry = repos?.find((entry) => entry.name === holding);
   return (
     <OriginAskCard
       ask={unmounted[0] === undefined ? ask : { ...ask, repo: unmounted[0] }}
@@ -230,15 +248,14 @@ function AskCard({
               repos,
               unreadable: repos === undefined ? failure?.reason : undefined,
               projectNameOf,
-              rules: rules.of[first],
               // HQ's verdict, once it said one; its operations once they can be sent.
-              mountable: mountableOf(offer, send !== undefined),
+              mountable,
               press,
               refusal: hqOfferWords(offer),
               onMount: async (repository, githubAppId) => {
                 if (send === undefined) return "HQ doesn't let you connect a repository here.";
-                // Each repository the asks name, through the app, to the one GitHub repository,
-                // each held as the picker holds its press: its row and this sheet follow it.
+                // The holder, through the app, to the GitHub repository, held as the picker holds
+                // its press: its row and this sheet follow it.
                 for (const repo of unmounted) {
                   const { requestId, sent } = send.viaApp(repo, repository, githubAppId);
                   const held: HeldPress = {
@@ -273,17 +290,24 @@ function AskCard({
               onOpenAutomation: () => void navigate({ to: "/settings/automation" }),
               admin,
               // Back from GitHub, the sheet opens again here and reads what the app now sees.
-              onInstall: (githubAppId) =>
-                void github.install(githubAppId, originSheetReturn(window.location.href, ask.url)),
+              // The press is recorded in this tab first, so the return carries it out (D1).
+              onInstall: (githubAppId) => {
+                markOriginTrip(originSheetMark(ask.url));
+                void github.install(githubAppId, originSheetReturn(window.location.href, ask.url));
+              },
               // Made on the person's own GitHub account, as the picker's make trip does by default.
-              onMake: (name) =>
-                void github.make(null, name, originSheetReturn(window.location.href, ask.url)),
+              onMake: (name) => {
+                markOriginTrip(originSheetMark(ask.url));
+                void github.make(null, name, originSheetReturn(window.location.href, ask.url));
+              },
             }
       }
       mateName={mate?.name ?? "Your Mate"}
       onAnswer={onAnswer}
       visibility={visibility}
-      reach={originAppReach(reach.reach)}
+      reach={reached}
+      untold={untold === null ? undefined : { words: untold, onAgain: tellAgain }}
+      protection={mirrorGateLine(holderEntry?.remote, rules.of[holding], null)}
       onSheet={setSheetOpen}
       settings={appId ?? undefined}
       state={originAskState({

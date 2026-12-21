@@ -45,6 +45,9 @@ const ALLOWED_MODULES: ReadonlySet<string> = new Set([
   "apps/web/src/zerops/ZeropsSessionProvider.tsx",
   // A chat account link's code, carried from its address across a sign-in (never a source's answer).
   "apps/web/src/zerops/chatLinkCode.ts",
+  // A trip to GitHub the person pressed on an origin card, carried across GitHub's pages so the
+  // pick made before leaving runs on return (design D1/D2: in the browser, never in HQ).
+  "apps/web/src/components/zerops/github/githubTripPress.ts",
   "apps/web/src/zerops/keptSessions.ts",
   // The first frame follows whether this browser holds a session, never what a source said.
   "apps/web/src/zerops/bootFrame.ts",

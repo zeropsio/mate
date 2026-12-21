@@ -1,0 +1,70 @@
+import { afterEach, beforeEach, expect, it } from "vite-plus/test";
+
+import type { RepoListEntry } from "@t3tools/shared/hqChanges";
+
+import { closeAccountLifetime, openAccountLifetime } from "~/zerops/accountLifetime";
+import { markOriginTrip, takeOriginTrip } from "../github/githubTripPress";
+import { originAskGroup, originAsksFromKey, originAsksKey } from "./originAsk.logic";
+
+const URL_ = "https://github.com/krls2020/gite2e-shop";
+const ask = (requestId: string, repo: string) =>
+  ({ requestId, url: URL_, repo, reason: null, state: "open", answer: null }) as const;
+const wired = (name: string): RepoListEntry =>
+  ({
+    name,
+    remote: {
+      url: `${URL_}.git`,
+      via: "app",
+      githubAppId: 7,
+      invalidSince: null,
+      divergedSince: null,
+    },
+    mirror: { syncedAt: "2026-12-21T17:00:00.000Z", divergedSince: null },
+  }) as never;
+
+// witness: apps/web/src/components/zerops/origin/originAsk.logic.ts |     holder: (listed) => holderOf(listed), →     holder: () => kept[0] ?? "",
+it("OASK-ONE-HOLDER: Two open asks naming one GitHub address are held by one HQ repository: the one HQ already wired to the address, else the first, and the card's outcome is that one's; breaks: the card connects the second repository to the same GitHub repository and HQ refuses it remote_taken, or waits forever on a repository that never keeps the code (audit item 10)", () => {
+  const group = originAskGroup(
+    originAsksFromKey(originAsksKey([ask("r-1", "app"), ask("r-2", "web")])),
+  );
+  expect(group.holder([{ name: "app" } as never, { name: "web" } as never])).toBe("app");
+  const listed = [{ name: "app" } as never, wired("web")];
+  expect(group.holder(listed)).toBe("web");
+  expect(group.outcome(listed)).toEqual({ kind: "copied" });
+  expect(group.open).toEqual(["r-1", "r-2"]);
+});
+
+const store = new Map<string, string>();
+beforeEach(() => {
+  store.clear();
+  (globalThis as { window?: unknown }).window = {
+    localStorage: {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => void store.set(key, value),
+      removeItem: (key: string) => void store.delete(key),
+      key: (index: number) => [...store.keys()][index] ?? null,
+      get length() {
+        return store.size;
+      },
+    },
+    dispatchEvent: () => true,
+    CustomEvent: class {},
+  };
+  openAccountLifetime("u-ada");
+});
+afterEach(() => {
+  closeAccountLifetime();
+  delete (globalThis as { window?: unknown }).window;
+});
+
+// witness: apps/web/src/components/zerops/github/githubTripPress.ts |   originTrip.write(null); →   void originTrip;
+it("OASK-TRIP-RECORD: A trip to GitHub pressed by the signed-in person is carried out on return once, within 15 minutes, and a return address no press of this tab made carries nothing out; breaks: a crafted or reloaded return link connects a repository the person never pressed, or a later return connects again (design D1, D2)", () => {
+  const mark = "github.com/krls2020/gite2e-shop";
+  expect(takeOriginTrip(mark)).toBe(false);
+  markOriginTrip(mark, 1_000);
+  expect(takeOriginTrip("github.com/krls2020/other", 2_000)).toBe(false);
+  expect(takeOriginTrip(mark, 2_000)).toBe(true);
+  expect(takeOriginTrip(mark, 3_000)).toBe(false);
+  markOriginTrip(mark, 1_000);
+  expect(takeOriginTrip(mark, 1_000 + 16 * 60_000)).toBe(false);
+});

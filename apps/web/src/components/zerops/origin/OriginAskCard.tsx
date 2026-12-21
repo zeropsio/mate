@@ -24,9 +24,11 @@ import {
   originAskSubject,
   originKeptWords,
   originNotConnected,
+  originMountStep,
   originSheetMark,
 } from "./originAsk.logic";
 import { takeOriginReturn } from "../github/githubReturn";
+import { takeOriginTrip } from "../github/githubTripPress";
 import { type OriginAppReach, type OriginVisibility, originAskDetails } from "./originVisibility";
 import type { OriginAskActivityPayload } from "@t3tools/client-runtime/data";
 import { Text } from "~/components/ui/text";
@@ -51,6 +53,10 @@ export interface OriginAskCardProps {
   readonly onSheet?: ((open: boolean) => void) | undefined;
   /** The application whose Code settings change the answer, named under the answered line; `undefined` while HQ has not placed the Mate. */
   readonly settings?: string | undefined;
+  /** The Mate did not take the answer HQ's mount gave: why, and the press that tells it again. */
+  readonly untold?: { readonly words: string; readonly onAgain: () => void } | undefined;
+  /** Whether GitHub lets only what Mate approved reach main (`mirrorGateLine`), under the folded line. */
+  readonly protection?: string | undefined;
 }
 
 export function OriginAskCard({
@@ -63,6 +69,8 @@ export function OriginAskCard({
   reach = "unknown",
   onSheet,
   settings,
+  untold,
+  protection,
 }: OriginAskCardProps) {
   // Open on the way back from HQ's trip to GitHub, which left from this card's sheet, with what
   // GitHub answered; the address is cleaned of the return as it is read.
@@ -71,6 +79,8 @@ export function OriginAskCard({
       ? null
       : takeOriginReturn(originSheetMark(ask.url)),
   );
+  // The trip was pressed in this tab: the sheet carries the pick out by itself (D1).
+  const [carry] = useState(() => back !== null && takeOriginTrip(originSheetMark(ask.url)));
   const [sheet, setSheet] = useState(back !== null);
   useEffect(() => {
     onSheet?.(sheet);
@@ -90,6 +100,28 @@ export function OriginAskCard({
     visibility,
     reach,
   });
+  // Reached, and HQ lets the person connect: the sheet's own step, said on the card (D3).
+  const step =
+    github !== undefined && reach === "reached" && github.mountable === true && waiting
+      ? originMountStep({ ...github, ask })
+      : null;
+  const ready = step?.kind === "ready" ? step : null;
+  const [connecting, setConnecting] = useState(false);
+  const pressed = github?.press;
+  const connectingNow = connecting || pressed?.kind === "working";
+  const connect = async (repository: string, appId: number) => {
+    if (github === undefined) return;
+    setConnecting(true);
+    setRefusal(null);
+    setRefusal(await github.onMount(repository, appId));
+    setConnecting(false);
+  };
+  const pressWords =
+    pressed?.kind === "refused" || pressed?.kind === "unconfirmed" ? pressed.words : null;
+  const said = refusal ?? pressWords;
+  // A step the card says, which no trip changes.
+  const stops =
+    step !== null && CARD_STOPS.has(step.kind) && step.words !== null ? step.words : null;
   const inMate = {
     label: "Keep the code in Mate",
     onPress: () => void answer("declined"),
@@ -123,11 +155,20 @@ export function OriginAskCard({
                 main={
                   repository === null
                     ? inMate
-                    : {
-                        label: "Keep the code on GitHub",
-                        onPress: () => setSheet(true),
-                        disabled: github === undefined,
-                      }
+                    : ready !== null
+                      ? {
+                          label: connectingNow ? "Connecting…" : "Keep the code on GitHub",
+                          onPress: () => void connect(ready.repository, ready.appId),
+                          disabled: connectingNow,
+                        }
+                      : {
+                          label: "Keep the code on GitHub",
+                          onPress: () => setSheet(true),
+                          disabled:
+                            github === undefined ||
+                            step?.kind === "archived" ||
+                            step?.kind === "used",
+                        }
                 }
                 state={state}
               />
@@ -135,7 +176,7 @@ export function OriginAskCard({
           }
           // What each choice means, one press away while it waits.
           details={
-            waiting && visibility !== "hidden" ? (
+            waiting && visibility !== "hidden" && ready === null ? (
               <Text render={<p />} variant="description">
                 {details.words}
               </Text>
@@ -169,12 +210,44 @@ export function OriginAskCard({
               : { who: mateName, words: ask.reason }
           }
         >
-          {waiting && visibility === "hidden" ? (
+          {waiting && visibility === "hidden" && ready === null ? (
             <Text data-origin-private="" render={<p />} variant="description">
               {details.words}
             </Text>
           ) : null}
-          {refusal === null ? null : <Refusal words={refusal} />}
+          {ready === null ? null : (
+            <Text data-origin-ready="" render={<p />} variant="description">
+              On GitHub: one press connects {ready.repository}, and {mateName} pushes its branches
+              there; merges land on {ready.branch}. In Mate: {mateName} brings {ready.branch} in and
+              only reads {ready.repository}.
+            </Text>
+          )}
+          {stops === null ? null : (
+            <Text data-origin-stop={step?.kind} render={<p />} variant="description">
+              {stops.cause}
+              {stops.next === undefined ? "" : ` ${stops.next}`}
+            </Text>
+          )}
+          {kept === null ||
+          protection === undefined ||
+          !kept.startsWith("Kept on GitHub") ? null : (
+            <Text data-origin-protection="" render={<p />} variant="description">
+              {protection}
+            </Text>
+          )}
+          {untold === undefined ? null : (
+            <Text
+              className="flex flex-wrap items-center gap-1.5"
+              render={<p />}
+              variant="error"
+              role="alert"
+            >
+              <CircleAlertIcon aria-hidden="true" className="size-3.5 shrink-0" />
+              {untold.words}{" "}
+              <InlineButton onClick={untold.onAgain}>Tell {mateName} again</InlineButton>
+            </Text>
+          )}
+          {said === null ? null : <Refusal words={said} />}
         </AskCard>
       </div>
       {github === undefined ? null : (
@@ -186,6 +259,7 @@ export function OriginAskCard({
               mateName={mateName}
               onClose={() => setSheet(false)}
               returned={back?.github ?? null}
+              carry={carry}
             />
           </DialogPopup>
         </Dialog>
@@ -193,6 +267,9 @@ export function OriginAskCard({
     </>
   );
 }
+
+/** Steps the card says itself once the app reaches the repository: no trip changes them here. */
+const CARD_STOPS: ReadonlySet<string> = new Set(["archived", "used", "unsealed", "suspended"]);
 
 /** Where an answered card's choice is changed later: the project's Code settings, one small line. */
 function ChangeInSettings({
