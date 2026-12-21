@@ -34,6 +34,7 @@ import type { MateActing } from "../zerops/ZeropsHqLink.ts";
 import * as Tickets from "../zerops/ZeropsTicketDoor.ts";
 import {
   rpcAccessOf,
+  rpcCallerReach,
   rpcScopeAuthorizationLayer,
   zeropsSessionScopes,
 } from "./RpcAuthorization.ts";
@@ -547,6 +548,12 @@ it.effect(
         attacks.map(() => "ran"),
       );
       expect(yield* run(yield* admitted(connections, "owner"))).toEqual(attacks.map(() => "ran"));
+      expect(yield* run({ connection: undefined })).toEqual(attacks.map(() => REFUSED));
+      // A session outside Zerops is admitted by its scope, as before.
+      expect(yield* run({ scopes: [AuthReviewWriteScope] })).toEqual(attacks.map(() => "ran"));
+      expect(yield* run({ scopes: [AuthOrchestrationReadScope] })).toEqual(
+        attacks.map(() => REFUSED),
+      );
       expect(
         yield* verdicts(
           [WS_METHODS.threadsFileWrites, WS_METHODS.threadsWrittenFile],
@@ -555,4 +562,18 @@ it.effect(
         ),
       ).toEqual(each([WS_METHODS.threadsFileWrites, WS_METHODS.threadsWrittenFile], "ran"));
     }).pipe(Effect.scoped),
+);
+
+// witness: apps/server/src/auth/RpcAuthorization.ts | [AuthReviewWriteScope]: "read", → [AuthReviewWriteScope]: "work",
+it.effect(
+  "AU-H1-SESSION: A session outside Zerops that holds the review scope reaches the read door by it, never the container's: moving the review to the work door gives no session the container's files; breaks: a review-only session opens a reader's closed paths (pictures by path, folders outside the workspace)",
+  () =>
+    Effect.gen(function* () {
+      expect(
+        yield* rpcCallerReach({ scopes: [AuthReviewWriteScope] }, Effect.succeed("acts")),
+      ).toEqual({ read: true, work: false, administer: false, operate: false });
+      expect(
+        yield* rpcCallerReach({ scopes: [AuthTerminalOperateScope] }, Effect.succeed("acts")),
+      ).toEqual({ read: false, work: true, administer: true, operate: false });
+    }),
 );

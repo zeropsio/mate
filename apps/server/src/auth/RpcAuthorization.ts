@@ -233,6 +233,16 @@ const ZEROPS_SCOPE_DOORS = {
 } as const satisfies Readonly<Record<(typeof AuthZeropsClientScopes)[number], MateDoor>>;
 
 /**
+ * The door a session outside Zerops reaches by each scope it holds: as a Zerops connection's, except
+ * that the review scope opens only the read door. It admits the review RPCs by scope alone, and
+ * never stands for the container's files, as the terminal's and the commands' scopes do.
+ */
+const SESSION_SCOPE_DOORS = {
+  ...ZEROPS_SCOPE_DOORS,
+  [AuthReviewWriteScope]: "read",
+} as const satisfies Readonly<Record<(typeof AuthZeropsClientScopes)[number], MateDoor>>;
+
+/**
  * The scopes a Zerops connection's session carries, by its admission's reach before HQ's word on
  * who acts in the Mate: its HTTP requests and its session state.
  */
@@ -388,8 +398,8 @@ export const rpcCallerReach = (
       const opens = (door: MateDoor) =>
         current.scopes.some(
           (scope) =>
-            Object.hasOwn(ZEROPS_SCOPE_DOORS, scope) &&
-            ZEROPS_SCOPE_DOORS[scope as keyof typeof ZEROPS_SCOPE_DOORS] === door,
+            Object.hasOwn(SESSION_SCOPE_DOORS, scope) &&
+            SESSION_SCOPE_DOORS[scope as keyof typeof SESSION_SCOPE_DOORS] === door,
         );
       return Effect.succeed({
         read: opens("read"),
