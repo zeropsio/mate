@@ -381,7 +381,7 @@ export type McpServerFinishSignInInput = typeof McpServerFinishSignInInput.Type;
 /**
  * Waits on a `mate` sign-in until its landing on the Mate's sign-in page is taken or refused,
  * then answers the list as it stands; a refusal answers the landing's own words. Bounded by the
- * sign-in's own lifetime. Offered where the environment advertises `capabilities.mcpSignInAwait`.
+ * sign-in's own lifetime.
  */
 export const McpServerAwaitSignInInput = Schema.Struct({
   name: McpServerName,
