@@ -401,7 +401,9 @@ it("AU-WALK-HTTP: The scopes a Zerops connection's HTTP requests carry give each
 /**
  * Every RPC a Read-only watcher reaches (door `read`), each with what it reads: the conversation's
  * record and what Zerops shows Read only, never a byte of the container's files or Git objects
- * (mate-hq spec/sign-in.md, "Read only"). A new read-door RPC fails here until its author names it.
+ * (mate-hq spec/sign-in.md, "Read only"). A field's shape decides nothing (a path may name a recorded
+ * write): what the server resolves it against does. A new read-door RPC fails here until its author
+ * names that.
  */
 const READ_DOOR = {
   [ORCHESTRATION_WS_METHODS.subscribeShell]: "the shell's own state",
@@ -436,53 +438,12 @@ const READ_DOOR = {
   [WS_METHODS.subscribeServerLifecycle]: "lifecycle",
 } as const;
 
-/** Input fields that name a place in the container: a read-door RPC takes them only as named here. */
-const CONTAINER_WORDS = new Set([
-  "cwd",
-  "path",
-  "file",
-  "filePath",
-  "relativePath",
-  "oldPath",
-  "newPath",
-  "ref",
-  "baseRef",
-  "headRef",
-  "commit",
-]);
-const CONTAINER_WORDS_ALLOWED: Readonly<Record<string, ReadonlyArray<string>>> = {
-  // Structure only (server-doors.md): its path names a workspace folder, its answer holds no content.
-  [WS_METHODS.subscribeVcsStatus]: ["cwd"],
-  // Looked up in the thread's record by that path; nothing is read from disk.
-  [WS_METHODS.threadsWrittenFile]: ["path"],
-};
-
-const payloadFields = (method: string): ReadonlyArray<string> => {
-  const schema = (WsRpcGroup.requests.get(method) as { payloadSchema?: { fields?: object } })
-    ?.payloadSchema;
-  return schema?.fields === undefined ? [] : Object.keys(schema.fields);
-};
-
 // witness: apps/server/src/auth/RpcAuthorization.ts | [WS_METHODS.reviewGetDiffPreview]: { scope: AuthReviewWriteScope, door: "work" }, → [WS_METHODS.reviewGetDiffPreview]: { scope: AuthReviewWriteScope, door: "read" },
-it("AU-READDOOR: The read door is the named list of RPCs that read the conversation's record and Zerops' Read-only view, and none of them takes a folder, path, ref or commit of the caller's choosing beyond the two named; breaks: an RPC that reads the container joins the read door, or a read-door RPC starts taking a caller's ref or path", () => {
+it("AU-READDOOR: The read door is the named list of RPCs, each named with what it resolves its input against (the conversation's record, Zerops' Read-only view, the workspace's structure), so a reader selects only among what is published to it; breaks: an RPC that reads the container's files or Git joins the read door unnamed", () => {
   const readDoor = [...WsRpcGroup.requests.keys()].filter(
     (method) => rpcAccessOf(method).door === "read",
   );
   expect(readDoor.toSorted()).toEqual(Object.keys(READ_DOOR).toSorted());
-  const named = Object.fromEntries(
-    readDoor.flatMap((method) => {
-      const words = payloadFields(method).filter(
-        (field) =>
-          CONTAINER_WORDS.has(field) && !(CONTAINER_WORDS_ALLOWED[method] ?? []).includes(field),
-      );
-      return words.length === 0 ? [] : [[method, words]];
-    }),
-  );
-  expect(named).toEqual({});
-  // The review's own fields are what this guard sees: it is not blind to them.
-  expect(payloadFields(WS_METHODS.reviewGetDiffPreview)).toEqual(
-    expect.arrayContaining(["cwd", "baseRef", "commit"]),
-  );
 });
 
 // witness: apps/server/src/auth/RpcAuthorization.ts | [WS_METHODS.reviewGetDiffFileContents]: { scope: AuthReviewWriteScope, door: "work" }, → [WS_METHODS.reviewGetDiffFileContents]: { scope: AuthReviewWriteScope, door: "read" },

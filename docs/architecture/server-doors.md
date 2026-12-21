@@ -43,8 +43,10 @@ thread, a secret) keeps its own case.
 ### What the read door reads
 
 The read door is Read only's: the conversation's record and what Zerops shows Read only, never a
-byte of the container's files or Git objects. Its members are a named list (`AU-READDOOR`), each with
-what it reads, and none takes a folder, path, ref or commit of the caller's choosing except two:
+byte of the container's files or Git objects. A reader selects only among what is published to its
+audience: what decides is what the server resolves a field against, never the field's shape (a path
+may name a recorded write; an opaque id may name something outside the audience). Its members are a
+named list (`AU-READDOOR`), each with what it resolves against. Two take a place in the container:
 
 - `subscribeVcsStatus` gives a workspace folder's Git **structure**: its branch, whether it is a
   repository, the paths of changed files and their line counts, never their content. This is
