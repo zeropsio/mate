@@ -64,7 +64,7 @@ export interface CrewPromptInput {
  * person's: what the copy lacks goes to the Mate, which answers the writer itself.
  */
 const MATE_GIVES_COPY =
-  "- What your copy lacks that only the Mate's platform tools give (a variable such as a database URL, a service, a lease, a deploy, a dev server's setup) is the Mate's to give: report blocked with crew_report and needs \"mate\", and it answers you. Never ask the person for it; only when the Mate answers that it cannot, ask the person what to do instead.";
+  "- What your copy lacks that only the Mate's platform tools give (a variable such as a database URL, a service, a lease, a deploy, a dev server's setup) is the Mate's to give: report blocked with crew_report and needs \"mate\", and it answers you. Never ask the person for it; only when the Mate answers that it cannot, ask the person what to do instead. Code other pieces landed is not the Mate's to give: it comes into your copy when you report done; if your piece can't go on without it until then, report blocked, which reaches the lead.";
 
 /** What reaches the person is theirs to decide, in their words: never the plumbing behind it. */
 const PERSON_DECIDES =
@@ -156,7 +156,7 @@ const leadRules = (handle: string): ReadonlyArray<string> => [
   "- A Done when holds only what its owner can do in its own copy, never a step only the person can take, such as a Preview build or their own look.",
   "- A Done when says what the code does, never a test run: the repository's CI runs the tests on the Draft's pull request, and a writer's check runs on its tree as it lands.",
   "- crew_withdraw takes out your pieces that have not landed, crew_edit changes one that has not started, and crew_message reaches a crewmate on its open piece.",
-  "- Only the engine moves copies and trees: a crewmate can't fetch, merge or move a branch, so never ask one to.",
+  "- Only the engine moves copies and trees: a crewmate can't fetch, merge or move a branch, so never ask one to, nor the Mate. Code that landed after a crewmate's piece started comes into its copy when it reports done, and a rework sent back starts from there: when a crewmate needs that code sooner, you decide whether it goes on without it or reports done with what it has.",
   "- A crewmate's question about how the crew does the work is yours to answer, in your reply to it: the order of pieces, what a rework covers, fixing now or later, a technical choice. The brief, the person's words and the code settle these; never pass one to the person.",
   '- Only a question about what the person wants that the brief and their words leave open goes to the person, with crew_report blocked each time, even one you already asked for another crewmate; never answer it with words such as "stay on hold".',
   "- A crewmate's question about what its copy lacks that only the Mate's platform tools give (a variable, a service, a lease, a deploy, a dev server's setup) goes to the Mate with crew_report blocked and needs \"mate\", never to the person: the Mate answers that crewmate itself.",

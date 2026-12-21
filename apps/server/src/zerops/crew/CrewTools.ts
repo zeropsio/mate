@@ -555,7 +555,7 @@ const TellLeadInput = Schema.Struct({
 const tellLead: CrewMateToolDefinition<typeof TellLeadInput.Type> = {
   name: "crew_tell_lead",
   description:
-    "Tell your crew's lead something, while a run is on or not: what the person asked you to tell it, as their Tell the crew does (their words, as a message from you on their behalf), or, unasked, a fact the crew works with that changed on your side (a tool, service or connection you set up, an answer, a limit). Never to change its goal or plan on your own: that is the person's to ask.",
+    "Tell your crew's lead something, while a run is on or not: what the person asked you to tell it, as their Tell the crew does (their words, as a message from you on their behalf), or, unasked, a fact the crew works with that changed on your side (a tool, service or connection you set up, an answer, a limit), or a crewmate's need for code the run landed after its piece started. Never to change its goal or plan on your own: that is the person's to ask.",
   input: TellLeadInput,
   verb: (input) => ({ verb: "tell", words: input.words }),
 };
@@ -594,7 +594,7 @@ const AnswerInput = Schema.Struct({
 const answer: CrewMateToolDefinition<typeof AnswerInput.Type> = {
   name: "crew_answer",
   description:
-    "Answer a crewmate that asked you for what only your platform tools give its copy (a variable, a service, a lease, a deploy). Give it first, then say what you did; if you cannot, say why. Its piece waits for this answer, and nobody else is asked.",
+    "Answer a crewmate that asked you for what only your platform tools give its copy (a variable, a service, a lease, a deploy). Give it first, then say what you did; if you cannot, say why. Its piece waits for this answer, and nobody else is asked. Never commit, merge, reset, check out or rebase in its copy: the lead decides when its piece takes code the run landed after it started, so say that and tell the lead with crew_tell_lead.",
   input: AnswerInput,
   verb: (input) => ({ verb: "answer", piece: input.piece, words: input.words }),
 };
