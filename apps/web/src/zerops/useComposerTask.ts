@@ -22,7 +22,7 @@ import {
   type ComposerTaskTaker,
 } from "./composerTask";
 import { useBoardOffers, useMateFaces } from "./useBoardTasks";
-import { useMateRow } from "./useMateRow";
+import { useMateBoardPut, useMateRow } from "./useMateRow";
 import { useAppTaskPut, useAppTaskSource, useBoardTaskWrites } from "./useTaskSourceSettings";
 
 /** Where the composer may put a task: the Mate's application, the Mate, and who may take it. */
@@ -36,13 +36,17 @@ export interface ComposerBoardTask {
 /**
  * The composer's task entry for Mate `mateProjectId`: where the Board's rule lets the person put from
  * it (never a Reader), with the application's Mates the person's list names as who may take it;
- * `null`: Chat alone.
+ * `null`: Chat alone; `"reading"` while what the person may do there is still read.
  */
-export function useComposerBoardTask(mateProjectId: string | undefined): ComposerBoardTask | null {
+export function useComposerBoardTask(
+  mateProjectId: string | undefined,
+): ComposerBoardTask | "reading" | null {
   const app = useMateRow(mateProjectId).application;
   const putFrom = useBoardOffers(app?.id ?? null)?.putFrom;
+  const reading = useMateBoardPut(mateProjectId).kind === "reading";
   const faces = useMateFaces();
   return useMemo(() => {
+    if (reading) return "reading";
     if (app == null || mateProjectId === undefined || putFrom?.includes(mateProjectId) !== true)
       return null;
     return {
@@ -54,7 +58,7 @@ export function useComposerBoardTask(mateProjectId: string | undefined): Compose
         return face === undefined ? [] : [{ projectId, face }];
       }),
     };
-  }, [app, mateProjectId, putFrom, faces]);
+  }, [app, mateProjectId, putFrom, faces, reading]);
 }
 
 type DraftPictures = Parameters<typeof briefOfDraft>[1];

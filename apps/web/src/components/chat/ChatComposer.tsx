@@ -210,7 +210,7 @@ import {
   type ResumeCompactionHint,
 } from "./ContextWindowMeter";
 import { ComposerAttachFilesButton } from "./ComposerAttachFilesButton";
-import { ComposerModeChip } from "./ComposerModeChip";
+import { ComposerModeChip, ComposerModeRoom } from "./ComposerModeChip";
 import {
   ANY_MATE_NORMAL,
   putAtItem,
@@ -426,9 +426,10 @@ interface ChatComposerProps {
   /**
    * The conversation's Mate may put work on its application's Board (never a Reader's): the mode
    * chip offers a task (`~/zerops/composerTask`), and `/board` asks the Mate to write one
-   * (`boardCommandWords`). Absent or `null`: Chat alone.
+   * (`boardCommandWords`). Absent or `null`: Chat alone; `"reading"`: not read yet, the chip's
+   * place held.
    */
-  boardTask?: ComposerBoardTask | null | undefined;
+  boardTask?: ComposerBoardTask | "reading" | null | undefined;
   /** The composer's environment is not connected: nothing can be sent. */
   environmentUnavailable: boolean;
 
@@ -1222,7 +1223,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   });
 
   const mcpCommandOffered = props.onMcpCommand !== undefined;
-  const boardTask = props.boardTask ?? null;
+  const boardTaskReading = props.boardTask === "reading";
+  const boardTask = props.boardTask === "reading" ? null : (props.boardTask ?? null);
   const boardOffered = boardTask !== null;
   // The composer's mode (`~/zerops/composerTask`): Chat wherever no task may be put. The words typed
   // stay in the one editor, so they carry between modes.
@@ -3712,6 +3714,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                       onFiles={attachComposerFiles}
                       onPicking={onComposerFilePicking}
                     />
+                    {boardTaskReading && activePendingProgress === null ? (
+                      <ComposerModeRoom />
+                    ) : null}
                     {boardTask === null || activePendingProgress !== null ? null : (
                       <>
                         <ComposerModeChip
