@@ -68,6 +68,10 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
       new crew's home back when its first is refused. Absent on older servers, which ignore them,
       so a client offers New crew only where the Mate makes it whole, the Mate's update elsewhere. */
   crewCreate: Schema.optionalKey(Schema.Boolean),
+  /** Server starts the crew a person's Take names on the taken task itself (Board protocol 6,
+      `HqTakeTaskRequest.crew`), so a client gives a crew a Board task in HQ's one Take. Absent on
+      older servers, where the client writes the brief, starts the run and takes the task itself. */
+  crewTake: Schema.optionalKey(Schema.Boolean),
   /** Server's engine continue takes `on` (another agent or model) and goes on there in one step.
       Absent on older servers, which drop it and go on on the old agent, so a client switches
       the agent first there. */

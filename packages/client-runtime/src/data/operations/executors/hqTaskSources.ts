@@ -92,6 +92,9 @@ function boardRefusal(cause: HqError, write: TaskSourceWrite["kind"]): string | 
   // A Take into a Mate whose server reads no task of the task's source (a New task, protocol 2).
   if (cause.reason === "mate_cannot_read_source")
     return "That Mate can’t take this task until it is updated.";
+  // A Take onto a crew of a Mate whose server starts no crew on a taken task (Board protocol 6).
+  if (cause.reason === "mate_cannot_take_crew")
+    return "That Mate can’t start a crew on a Board task until it is updated.";
   if (cause.reason === "plan_cycle")
     return "Tasks of this plan wait for each other, so it cannot go on the Board. Ask the Mate to propose it again.";
   if (cause.reason === "plan_key")
@@ -301,7 +304,10 @@ export function makeTaskSourceExecutor(options: {
               });
             case "task-take":
               return api
-                .takeAppTask(appId, write.taskId, { mateProjectId: write.mateProjectId })
+                .takeAppTask(appId, write.taskId, {
+                  mateProjectId: write.mateProjectId,
+                  ...(write.crew === undefined ? {} : { crew: write.crew }),
+                })
                 .then((task) => {
                   options.answeredTask(requestId, task);
                 });

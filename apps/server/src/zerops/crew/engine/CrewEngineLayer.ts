@@ -110,6 +110,7 @@ import {
   takenCrewIds,
   type ShownCrewChoice,
 } from "./crewIds.ts";
+import { makeCrewTakenGive } from "./crewTakenGive.ts";
 import { writeThenPress } from "./crewWriteApply.ts";
 import { parsePieceDiff } from "../crewPieceDiff.ts";
 import { CrewIntegration } from "../CrewIntegration.ts";
@@ -2201,6 +2202,11 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
         Effect.flatMap(allFronts, (all) =>
           Effect.forEach(all, (front) => front.service.letGoOfTask(task)),
         ).pipe(Effect.map((recorded) => recorded.every(Boolean))),
+      // Through the service's own doors, as a tab's put would go.
+      giveTakenTask: makeCrewTakenGive({
+        readFiles: (crewId) => service.readFiles(crewId),
+        writeFiles: (files, principal) => service.writeFiles(files, principal),
+      }),
       updateFacts: Effect.map(
         Effect.flatMap(allFronts, (all) =>
           Effect.forEach(all, (front) => front.service.updateFacts),

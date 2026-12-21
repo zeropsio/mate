@@ -17,6 +17,7 @@ import type {
   HqScheduleRequest,
   HqTaskApproval,
   HqTaskLimitsRequest,
+  HqTakeTaskRequest,
 } from "@t3tools/shared/hqIntake";
 import type { TaskSourceSetting } from "../families/hqTaskSources.ts";
 import type { OperationKind } from "./kind.ts";
@@ -70,8 +71,16 @@ export type TaskSourceWrite =
   | { readonly kind: "task-need-drop"; readonly taskId: string; readonly neededId: string }
   /** A person's put's title or brief changed by its putter or an owner or admin. */
   | { readonly kind: "task-edit"; readonly taskId: string; readonly request: HqEditTaskRequest }
-  /** A queued task taken for one of the person's own Mates. */
-  | { readonly kind: "task-take"; readonly taskId: string; readonly mateProjectId: string }
+  /**
+   * A queued task taken for one of the person's own Mates; `crew`: onto that Mate's crew, which the
+   * Mate starts on it itself (`HqTakeTaskRequest.crew`).
+   */
+  | {
+      readonly kind: "task-take";
+      readonly taskId: string;
+      readonly mateProjectId: string;
+      readonly crew?: HqTakeTaskRequest["crew"];
+    }
   /** A taken task given back to the queue. */
   | { readonly kind: "task-release"; readonly taskId: string }
   /** A taken task marked done by its taker. */

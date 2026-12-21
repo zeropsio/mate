@@ -232,6 +232,7 @@ export function useBoardCrewGive(appId: string | null): BoardCrewGive {
   const { setting } = useAppTaskSource("hqAppTasks", appId).read;
   const writes = useBoardTaskWrites(appId);
   const requestsOf = useCrewRequests();
+  const configs = useServerConfigs();
   const mainOf = useMateMainConversationOf();
   const readRun = useAtomCommand(crewCommands.snapshot, "zerops crew snapshot");
   const gives = useBoardCrewGives((state) => state.gives);
@@ -249,6 +250,8 @@ export function useBoardCrewGive(appId: string | null): BoardCrewGive {
           tasks: crewGivableTasks(held, offers, to.mateProjectId),
           writes,
           mateProjectId: to.mateProjectId,
+          mateTakesCrew:
+            configs.get(to.environmentId)?.environment?.capabilities?.crewTake === true,
           main: mainOf(to.environmentId),
           readRun,
         },

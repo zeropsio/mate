@@ -4,7 +4,10 @@
  * crew's brief, starts a run for it from the Mate's main conversation (`from.task`, so the run
  * reports on that task), its title as the goal the lead is told to plan, and only then takes the
  * task into the Mate: the Mate hears a taken task a crew already holds as the crew's, never as a
- * turn of its main conversation too. While another of the Mate's crews works, the start waits as
+ * turn of its main conversation too. A Mate that starts a Take's crew itself (`capabilities.crewTake`,
+ * Board protocol 6) is given the task in HQ's one Take that names the crew: the Mate writes the
+ * brief and starts the run as it hears the take, so a tab that closes after the press leaves
+ * nothing half, and a refused Take has nothing to undo. Older Mates get the steps below. While another of the Mate's crews works, the start waits as
  * this crew's Up next, and holds the task as well. Where HQ refuses the take, or never answers it,
  * the crew lets the task go again: its Up next dropped, or the run it started stopped. Where the crew refuses the start,
  * the brief it had is written back, so it never names a task it was not given: the start cannot go
@@ -41,6 +44,7 @@ import {
 } from "../useTaskSourceSettings";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useMateAppId } from "../useTaskSession";
+import { useMateTakesCrews } from "./useMateMakesCrews";
 import { crewCommands } from "./crewCommands";
 import { withBrief } from "./crewHome";
 import type { CrewFailureCause, CrewRequests, UseCrewCommand } from "./useCrewCommand";
@@ -51,6 +55,8 @@ export type CrewGiveRefusal =
   | { readonly kind: "board"; readonly words: string }
   /** HQ never answered the take: the crew let the task go. */
   | { readonly kind: "unanswered" }
+  /** HQ never answered a Take onto the crew: it may have taken it, and its Mate starts the crew then. */
+  | { readonly kind: "take-unanswered" }
   /** The crew refused a request (`commands.lastFailure()`); `null`: the Mate never answered. */
   | { readonly kind: "crew"; readonly failure: CrewFailureCause | null }
   /** The task is no longer one the Board offers this Mate. */
@@ -117,6 +123,8 @@ export interface CrewGiveTo {
   readonly tasks: ReadonlyArray<GivableTask>;
   readonly writes: BoardTaskWrites | null;
   readonly mateProjectId: string | undefined;
+  /** The Mate starts a Take's crew itself (`capabilities.crewTake`). */
+  readonly mateTakesCrew: boolean;
   readonly main: ThreadId | undefined;
   /** Reads the crew's snapshot at the press (`crewCommands.snapshot`). */
   readonly readRun: (target: {
@@ -159,6 +167,23 @@ export async function giveCrewTask(
   const task = to.tasks.find((row) => row.id === taskId);
   if (task === undefined) return refused({ kind: "task-gone" });
   if (writes === null || mateProjectId === undefined) return refused({ kind: "board-unwritable" });
+  if (to.mateTakesCrew) {
+    const taken = await writes.take(taskId, mateProjectId, {
+      crewId,
+      start: {
+        stopAtUsagePercent: start.stopAtUsagePercent,
+        landing: start.landing,
+        devGrant: start.devGrant,
+        ...(start.draft === undefined ? {} : { draft: start.draft }),
+      },
+    });
+    if (taken.kind === "done") return { given: true };
+    return refused(
+      taken.kind === "refused"
+        ? { kind: "board", words: taken.words }
+        : { kind: "take-unanswered" },
+    );
+  }
   // The crew's card stands in the main conversation; without one there is nowhere to hold it.
   if (main === undefined) return refused({ kind: "no-main" });
   const files = await commands.readFiles();
@@ -203,6 +228,7 @@ export function useCrewGive(
   const writes = useBoardTaskWrites(appId);
   const mateProjectId = useMateOfEnvironment(environmentId)?.projectId;
   const main = useMateMainConversation(environmentId);
+  const mateTakesCrew = useMateTakesCrews(environmentId);
   const readRun = useAtomCommand(crewCommands.snapshot, "zerops crew snapshot");
   const held = setting.state === "known" ? setting.held : null;
   const tasks = useMemo(
@@ -222,6 +248,7 @@ export function useCrewGive(
           tasks,
           writes,
           mateProjectId,
+          mateTakesCrew,
           main,
           readRun,
         },

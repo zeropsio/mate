@@ -511,6 +511,21 @@ export const CrewRunDraftKey = Schema.Struct({
 export type CrewRunDraftKey = typeof CrewRunDraftKey.Type;
 
 /**
+ * A crew's start as a person's Take carries it to HQ (`HqTakeTaskRequest.crew`), which hands it
+ * back to the Mate with the taken task: the run's options and its Draft. The Mate adds where it
+ * came from (its main conversation and the task) and the task's title as the goal.
+ */
+export const CrewTakeStart = Schema.Struct({
+  ...CrewRunOptions.fields,
+  draft: Schema.optionalKey(CrewRunDraftKey),
+});
+export type CrewTakeStart = typeof CrewTakeStart.Type;
+
+/** A Take onto a crew of the Mate: the crew's id and its start. */
+export const CrewTake = Schema.Struct({ crewId: CrewId, start: CrewTakeStart });
+export type CrewTake = typeof CrewTake.Type;
+
+/**
  * A run its Start recorded that waits for its builders' copies to hold its code: the card its press
  * came from, the Draft (absent: main), and how many builders' copies are still on their way there.
  */

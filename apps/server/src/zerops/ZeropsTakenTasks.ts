@@ -47,6 +47,20 @@ const TELL_WAIT = Duration.seconds(15);
 
 const decodeRefusal = Schema.decodeUnknownOption(Schema.Struct({ code: Schema.String }));
 
+/** What a Take onto a crew is given to the Mate's crews with: the task, the crew its frame named, where its run stands, for whom. */
+export interface TakenCrewGiveInput {
+  readonly task: MateTaskBrief;
+  /** The taken frame's `crew`, as HQ handed it. */
+  readonly crew: unknown;
+  /** The Mate's main conversation, where the crew's card stands. */
+  readonly main: string;
+  /** The Mate's owner, who took it: the run is theirs. */
+  readonly startedBy: ZeropsUserId;
+}
+
+/** Whether the crew now holds the task, or is being given it; `false`: the Mate takes it itself. */
+export type TakenCrewGive = (input: TakenCrewGiveInput) => Effect.Effect<boolean>;
+
 /** HQ told of the Mate's taken tasks by its own key, as the engine's `TakenTasks` port takes it. */
 export const make = Effect.gen(function* () {
   const config = yield* ServerConfig.ServerConfig;
@@ -183,7 +197,9 @@ export const claimTaskBrief = (
 
 /**
  * Delivers a person's taken brief through the conversation's Send command. A task one of the
- * Mate's crews holds (the crews' records as they stand when the frame is heard) is not delivered.
+ * Mate's crews holds (the crews' records as they stand when the frame is heard) is not delivered;
+ * a Take that names a crew (`crewTake`) is that crew's to start, and the Mate's own only where
+ * the crew cannot.
  * One a crew works is told started in the main conversation, where the crew's card stands; one
  * a crew has up next stays taken but not started until that crew's run begins and says so.
  */
@@ -201,6 +217,7 @@ export const makeTakenTaskDelivery = Effect.fnUntraced(function* (
   const receive = (
     task: MateTaskBrief,
     crewsHold: Effect.Effect<ReadonlyMap<string, CrewTaskHold>>,
+    crewTake?: (main: string, startedBy: ZeropsUserId) => Effect.Effect<boolean>,
   ) =>
     Effect.gen(function* () {
       const held = yield* engine.taskTake(task.id);
@@ -224,6 +241,10 @@ export const makeTakenTaskDelivery = Effect.fnUntraced(function* (
           yield* hq.started({ taskId: task.id, conversationId: main.conversationId });
         }
         return;
+      }
+      // A Take onto a crew: the crew starts on it; one it cannot is the Mate's own, as any Take.
+      if (crewTake !== undefined && main !== undefined) {
+        if (yield* crewTake(main.conversationId, person)) return;
       }
       const agent = main?.agent ?? (yield* agentFor(main, person));
       if (agent === undefined) return;

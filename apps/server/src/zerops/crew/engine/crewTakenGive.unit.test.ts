@@ -1,0 +1,129 @@
+import { expect, it } from "@effect/vitest";
+import { type CrewFilesPut, CrewCommandError, ZeropsUserId } from "@t3tools/contracts";
+import { CREW_BRIEF_FILE, renderCrewHome, type CrewDefinition } from "@t3tools/shared/crewHome";
+import * as Deferred from "effect/Deferred";
+import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+
+import type { TurnPrincipal } from "../../ZeropsTurnAdmission.ts";
+import { makeCrewTakenGive } from "./crewTakenGive.ts";
+
+const crew: CrewDefinition = {
+  crew: "crew",
+  name: "Builders",
+  brief: { title: "Earlier work", text: "Earlier work\n", doneWhen: [] },
+  members: [],
+};
+const had = renderCrewHome(crew);
+const task = {
+  id: "task-1",
+  source: { kind: "board", putBy: "ana", title: "Fix the footer" },
+  body: "The footer overlaps on phones.",
+} as const;
+const start = { stopAtUsagePercent: 80, landing: "lead", devGrant: true } as const;
+const owner = ZeropsUserId.make("user-1");
+
+/** A crew's doors that record each put, refusing those whose presses include `refuse`. */
+const doors = (refuse: string | undefined, hold?: Deferred.Deferred<void>) => {
+  const puts: Array<{ readonly put: CrewFilesPut; readonly principal: TurnPrincipal }> = [];
+  return {
+    puts,
+    doors: {
+      readFiles: (crewId: string) => Effect.succeed({ crewId, files: had }),
+      writeFiles: (put: CrewFilesPut, principal: TurnPrincipal) =>
+        Effect.gen(function* () {
+          puts.push({ put, principal });
+          if (hold !== undefined) yield* Deferred.await(hold);
+          if (put.presses?.some((press) => press._tag === refuse))
+            return yield* Effect.fail(
+              new CrewCommandError({ reason: "wrong-state", detail: null }),
+            );
+          return { crewId: put.crewId ?? "crew" };
+        }),
+    },
+  };
+};
+
+const briefOf = (put: CrewFilesPut) =>
+  put.files.find((file) => file.path === CREW_BRIEF_FILE)?.content ?? null;
+
+// witness: apps/server/src/zerops/crew/engine/crewTakenGive.ts | from: { conversationId: main, task: task.id }, → from: { conversationId: main },
+it.effect(
+  "CT-GIVE: A Take onto a crew writes the task as the crew's brief and starts its run for that task from the main conversation, in one put the Mate runs, as the owner; breaks: the run reports on no task, or a tab's close between the brief and the start leaves the crew briefed and idle",
+  () =>
+    Effect.gen(function* () {
+      const { puts, doors: crewDoors } = doors(undefined);
+      const given = yield* makeCrewTakenGive(crewDoors)({
+        task,
+        crew: { crewId: "crew2", start },
+        main: "conv-main",
+        startedBy: owner,
+      });
+      expect(given).toBe(true);
+      expect(puts).toHaveLength(1);
+      const { put, principal } = puts[0]!;
+      expect(principal).toEqual({ kind: "crew", startedBy: owner });
+      expect(put.crewId).toBe("crew2");
+      expect(briefOf(put)).toContain("The footer overlaps on phones.");
+      expect(put.presses).toEqual([
+        { _tag: "briefSave", apply: "nextTurn" },
+        {
+          _tag: "start",
+          ...start,
+          from: { conversationId: "conv-main", task: "task-1" },
+          goal: "Fix the footer",
+        },
+      ]);
+    }),
+);
+
+// witness: apps/server/src/zerops/crew/engine/crewTakenGive.ts | files: had.files.filter((file) => BRIEF_FILES.has(file.path)), → files: [],
+it.effect(
+  "CT-REFUSED: A Take whose crew refuses the start gets the crew's brief back and is the Mate's own; one whose crew cannot be read writes nothing; breaks: a crew names a task it was never given, or a taken task is left with nobody on it",
+  () =>
+    Effect.gen(function* () {
+      const refused = doors("start");
+      const given = yield* makeCrewTakenGive(refused.doors)({
+        task,
+        crew: { crewId: "crew2", start },
+        main: "conv-main",
+        startedBy: owner,
+      });
+      expect(given).toBe(false);
+      expect(refused.puts.map(({ put }) => put.presses?.map((press) => press._tag))).toEqual([
+        ["briefSave", "start"],
+        ["briefSave"],
+      ]);
+      expect(briefOf(refused.puts[1]!.put)).toBe(
+        had.find((file) => file.path === CREW_BRIEF_FILE)?.content ?? null,
+      );
+      const unread = doors(undefined);
+      expect(
+        yield* makeCrewTakenGive(unread.doors)({
+          task,
+          crew: { crewId: "crew2", start: { landing: "nowhere" } },
+          main: "conv-main",
+          startedBy: owner,
+        }),
+      ).toBe(false);
+      expect(unread.puts).toEqual([]);
+    }),
+);
+
+// witness: apps/server/src/zerops/crew/engine/crewTakenGive.ts | if (giving.has(input.task.id)) return Effect.succeed(true); → if (false) return Effect.succeed(true);
+it.effect(
+  "CT-ONCE: HQ's taken frame told again while its crew is being given the task starts nothing more and is not the Mate's own either; breaks: a repeated frame starts a second run, or puts the task into the main conversation beside the crew",
+  () =>
+    Effect.gen(function* () {
+      const hold = yield* Deferred.make<void>();
+      const { puts, doors: crewDoors } = doors(undefined, hold);
+      const give = makeCrewTakenGive(crewDoors);
+      const input = { task, crew: { crewId: "crew2", start }, main: "conv-main", startedBy: owner };
+      const first = yield* Effect.forkChild(give(input));
+      for (let turn = 0; turn < 5; turn++) yield* Effect.yieldNow;
+      expect(yield* give(input)).toBe(true);
+      yield* Deferred.succeed(hold, undefined);
+      expect(yield* Fiber.join(first)).toBe(true);
+      expect(puts).toHaveLength(1);
+    }),
+);

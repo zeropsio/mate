@@ -31,6 +31,7 @@ import type {
   HqEditTaskRequest,
   HqPlanTasksRequest,
   HqPutTaskRequest,
+  HqTakeTaskRequest,
 } from "@t3tools/shared/hqIntake";
 import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
@@ -317,8 +318,12 @@ export interface BoardTaskWrites {
   readonly dropNeed: (taskId: string, neededId: string) => Promise<HqAppTask | null>;
   /** Changes a person's put's title or brief while no Mate works on it. */
   readonly edit: (taskId: string, request: HqEditTaskRequest) => Promise<HqAppTask | null>;
-  /** Takes a queued task for one of the person's own Mates. */
-  readonly take: (taskId: string, mateProjectId: string) => Promise<TaskWriteAnswer>;
+  /** Takes a queued task for one of the person's own Mates, or onto its `crew`. */
+  readonly take: (
+    taskId: string,
+    mateProjectId: string,
+    crew?: HqTakeTaskRequest["crew"],
+  ) => Promise<TaskWriteAnswer>;
   /** Puts a taken task back on the Board's queue, for another. */
   readonly release: (taskId: string) => Promise<TaskWriteAnswer>;
   readonly done: (taskId: string) => Promise<HqAppTask | null>;
@@ -344,7 +349,7 @@ export function useBoardTaskWrites(appId: string | null): BoardTaskWrites | null
       plan: (card, request) => host.planTasks(key, card, request),
       dropNeed: (taskId, neededId) => host.dropNeed(key, taskId, neededId),
       edit: (taskId, request) => host.editTask(key, taskId, request),
-      take: (taskId, mateProjectId) => host.takeTask(key, taskId, mateProjectId),
+      take: (taskId, mateProjectId, crew) => host.takeTask(key, taskId, mateProjectId, crew),
       release: (taskId) => host.releaseTask(key, taskId),
       done: (taskId) => host.doneTask(key, taskId),
       approve: (taskId) => host.approveTask(key, taskId),

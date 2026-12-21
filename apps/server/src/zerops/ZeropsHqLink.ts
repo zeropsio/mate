@@ -176,6 +176,7 @@ import { makeOriginTold } from "./ZeropsOriginTold.ts";
 import { makeBoardPut } from "./ZeropsBoardPut.ts";
 import { makeVaultRestarted } from "./ZeropsVaultRestarted.ts";
 import { ZeropsTasks } from "./ZeropsTasks.ts";
+import type { TakenCrewGive, TakenCrewGiveInput } from "./ZeropsTakenTasks.ts";
 import { ZeropsMateMessages } from "./ZeropsMateMessages.ts";
 import { makeLinkCommands } from "./zeropsLinkCommand.ts";
 import {
@@ -210,6 +211,11 @@ type ConnectLinkSocket = (url: string, headers: Readonly<Record<string, string>>
 const NO_HELD_TASKS: Effect.Effect<ReadonlyMap<string, CrewTaskHold>> = Effect.succeed(new Map());
 /** A Mate with no crews has no hold to let go of. */
 const NOTHING_TO_LET_GO = () => Effect.succeed(true);
+/** A taken frame's crew, given to the Mate's crews once the Mate knows its main conversation and owner. */
+const crewTakeOf =
+  (give: TakenCrewGive, task: TakenCrewGiveInput["task"], crew: unknown) =>
+  (main: string, startedBy: ZeropsUserId) =>
+    give({ task, crew, main, startedBy });
 
 /** How a link closed: HQ's code and reason, or none where the socket failed without one. */
 interface LinkClose {
@@ -361,6 +367,8 @@ interface ZeropsHqLinkOptions {
   readonly crewsHold?: Effect.Effect<ReadonlyMap<string, CrewTaskHold>>;
   /** The Mate's crews let go of a task HQ stopped; whether every crew recorded it. */
   readonly crewsLetGo?: (taskId: string) => Effect.Effect<boolean>;
+  /** A person's Take onto a crew: the crew starts on it; none: the Mate takes every Take itself. */
+  readonly crewTakes?: TakenCrewGive;
   /** The Mate's attention now, then each new revision (`ZeropsMateAttention.changes`). */
   readonly attention: Stream.Stream<MateAttention>;
   /** Ends a session HQ closed, or everyone's once the key is dead (`ZeropsConnections.end`). */
@@ -1316,7 +1324,13 @@ export const makeZeropsHqLink = (
               ? Effect.void
               : taskFrame(
                   frame.taken === true
-                    ? tasks.receiveTaken(frame.task, options.crewsHold ?? NO_HELD_TASKS)
+                    ? tasks.receiveTaken(
+                        frame.task,
+                        options.crewsHold ?? NO_HELD_TASKS,
+                        frame.crew === undefined || options.crewTakes === undefined
+                          ? undefined
+                          : crewTakeOf(options.crewTakes, frame.task, frame.crew),
+                      )
                     : tasks.receive(frame.task).pipe(Effect.andThen(ackDelivery(frame.delivery))),
                 );
           case "task-message":
@@ -1666,6 +1680,8 @@ export const layer = (
     readonly heldTasks?: Effect.Effect<ReadonlyMap<string, CrewTaskHold>>;
     /** The Mate's crews let go of a task HQ stopped (`CrewEngine.letGoOfTask`). */
     readonly letGoOfTask?: (task: string) => Effect.Effect<boolean>;
+    /** A person's Take onto a crew starts that crew on it (`CrewEngine.giveTakenTask`). */
+    readonly giveTakenTask?: TakenCrewGive;
   },
 ) =>
   Layer.effect(
@@ -1839,6 +1855,7 @@ export const layer = (
         tasks: yield* ZeropsTasks,
         crewsHold: crew.heldTasks ?? NO_HELD_TASKS,
         crewsLetGo: crew.letGoOfTask ?? NOTHING_TO_LET_GO,
+        ...(crew.giveTakenTask === undefined ? {} : { crewTakes: crew.giveTakenTask }),
         messages: yield* ZeropsMateMessages,
         command: yield* makeLinkCommands,
         loaderWake: makeLoaderWake(yield* ProcessRunner.ProcessRunner),

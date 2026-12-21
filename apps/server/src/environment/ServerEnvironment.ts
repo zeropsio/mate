@@ -95,6 +95,7 @@ const makeServerEnvironmentCapabilities = (
     mcpSignInAwait: true,
     crewIds: true,
     crewCreate: true,
+    crewTake: true,
     continueOn: true,
     sendSettings: true,
     settingsKeybindings: true,

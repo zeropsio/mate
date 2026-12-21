@@ -21,3 +21,8 @@ export function useMateRunsCrewPresses(environmentId: EnvironmentId | null): boo
     useEnvironment(environmentId)?.serverConfig?.environment?.capabilities?.crewCreate === true
   );
 }
+
+/** The Mate starts the crew a Board Take names itself (`capabilities.crewTake`, Board protocol 6). */
+export function useMateTakesCrews(environmentId: EnvironmentId | null): boolean {
+  return useEnvironment(environmentId)?.serverConfig?.environment?.capabilities?.crewTake === true;
+}

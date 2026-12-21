@@ -15,6 +15,7 @@ import type {
   HqEditTaskRequest,
   HqPlanTasksRequest,
   HqPutTaskRequest,
+  HqTakeTaskRequest,
   HqWebhookView,
 } from "@t3tools/shared/hqIntake";
 import * as Effect from "effect/Effect";
@@ -552,9 +553,19 @@ export function makeTaskSourceSettings(options: {
     /** Changes a person's put's title or brief: the task with its new words, or `null`. */
     editTask: (key: AppSettingKey, taskId: string, request: HqEditTaskRequest) =>
       taskWrite(key, { kind: "task-edit", taskId, request }),
-    /** Takes a queued task for one of the person's own Mates: how HQ answered. */
-    takeTask: (key: AppSettingKey, taskId: string, mateProjectId: string) =>
-      taskAnswer(key, { kind: "task-take", taskId, mateProjectId }),
+    /** Takes a queued task for one of the person's own Mates, or onto its `crew`: how HQ answered. */
+    takeTask: (
+      key: AppSettingKey,
+      taskId: string,
+      mateProjectId: string,
+      crew?: HqTakeTaskRequest["crew"],
+    ) =>
+      taskAnswer(key, {
+        kind: "task-take",
+        taskId,
+        mateProjectId,
+        ...(crew === undefined ? {} : { crew }),
+      }),
     /** Puts a taken task back on the Board's queue: how HQ answered. */
     releaseTask: (key: AppSettingKey, taskId: string) =>
       taskAnswer(key, { kind: "task-release", taskId }),

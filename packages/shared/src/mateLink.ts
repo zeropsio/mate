@@ -679,6 +679,12 @@ const TakenTaskDown = Schema.Struct({
   type: Schema.Literal("task"),
   taken: Schema.Literal(true),
   task: MateTaskBrief,
+  /**
+   * The crew the take names (`HqTakeTaskRequest.crew`), which the Mate starts on the task itself
+   * (Board protocol 6). Read as it comes: one the Mate cannot read is delivered as a take onto the
+   * Mate, never left unheard.
+   */
+  crew: Schema.optionalKey(Schema.Unknown),
 });
 
 /** Something said about a task its Mate took (`MateTaskMessage`): heard in its conversation. */
