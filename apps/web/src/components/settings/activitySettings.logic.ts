@@ -176,6 +176,10 @@ function activityWhat(entry: HqActivityEntry, names: ActivityNames): string {
           : activityReferenceLabel(projectReference(names, entry.subjectId, "Mate"));
       return `held a diagnostic session on ${mate}`;
     }
+    // HQ follows GitHub's default branch: its switch moves what Mate calls main, told once here
+    // (`zeropsio/mate-hq:spec/git.md`), its branches as "old → new".
+    case "main_branch_switched":
+      return "switched the default branch Mate's main follows";
     default:
       return entry.action.replaceAll("_", " ");
   }
@@ -194,6 +198,10 @@ function activitySubject(entry: HqActivityEntry, names: ActivityNames): Activity
     }
     case "mate_command_run":
       return null;
+    case "main_branch_switched": {
+      const text = [entry.repo ?? "", entry.subjectLabel ?? ""].filter(Boolean).join(": ");
+      return text.length > 0 ? { kind: "named", name: text } : null;
+    }
     case "diagnostic_session":
       return { kind: "named", name: sessionNote(entry) };
     case "escalated_read":

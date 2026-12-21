@@ -189,3 +189,42 @@ it("TI-DIAGNOSTIC: An operator's diagnostic session is one line naming the Mate,
     },
   ]);
 });
+
+// witness: apps/web/src/components/settings/activitySettings.logic.ts |       return "switched the default branch Mate's main follows"; →       return entry.action.replaceAll("_", " ");
+it("TI-MAIN-SWITCH: GitHub's switch of a repository's default branch is told once in Activity, by GitHub, naming the repository and its old and new branch; breaks: the switch reads as HQ's raw action name", () => {
+  const [line] = activityLines(
+    [
+      {
+        before: null,
+        read: {
+          state: "known",
+          stale: false,
+          page: {
+            next: null,
+            entries: [
+              {
+                id: "switch",
+                at: "2026-12-21T02:00:00.000Z",
+                action: "main_branch_switched",
+                outcome: "ok",
+                actor: { kind: "github" },
+                appId: "app",
+                repo: "app",
+                number: null,
+                subjectId: null,
+                subjectLabel: "main → trunk",
+                sha: null,
+              },
+            ],
+          },
+        },
+      },
+    ],
+    { person: () => undefined, mate: () => undefined, project: () => undefined, listedByHq: null },
+  ).flatMap(({ lines }) => lines);
+  expect([line?.who, line?.what, line?.subject]).toEqual([
+    "GitHub",
+    "switched the default branch Mate's main follows",
+    { kind: "named", name: "app: main → trunk" },
+  ]);
+});
