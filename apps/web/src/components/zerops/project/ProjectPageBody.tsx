@@ -22,7 +22,7 @@ import type { ZeropsProjectFlow } from "~/zerops/projectFlows";
 
 import { Button, InlineButton } from "../../ui/button";
 import { REVIEW_RELEASE_LABEL } from "~/zerops/review";
-import { PRODUCTION_SLOT_WORDS, productionRowsOf } from "~/zerops/putLive.logic";
+import { productionRowsOf } from "~/zerops/putLive.logic";
 import { Dialog, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from "../../ui/dialog";
 import { Skeleton } from "../../ui/skeleton";
 import { GitDeliveryStatus } from "../GitDeliveryStatus";
@@ -431,42 +431,30 @@ function ProjectPlaces<T>({
   };
   const productionLine = lines.find(({ kind }) => kind === "production");
   /**
-   * Production's row while it is not live here, or a Put it live runs (`ProductionRow`); beside a
-   * production outside Mate, that production's own line (`productionRowsOf`), Put it live at its
-   * end where HQ allows it.
+   * Production's row while it is not live here, or a Put it live runs (`ProductionRow`); a
+   * production outside Mate is that production's own line (`productionRowsOf`), with its *Change*
+   * where the reader may.
    */
   const productionRow = (key: string, beside: boolean) => {
-    const outside = entry.flow.production.kind === "outside";
-    const rows = productionRowsOf(productionSlot.slot, outside);
-    const offerAtLine = outside && productionSlot.slot.kind === "offer";
+    const rows = productionRowsOf(productionSlot.slot, entry.flow.production.kind === "outside");
     return (
       <PlaceCard data-zerops-place="production" key={key}>
-        {entry.flow.production.kind === "outside" && (rows.own || offerAtLine) ? (
+        {entry.flow.production.kind === "outside" && rows.own ? (
           <PlaceLine
             density="row"
             line={productionLine ?? OUTSIDE_LINE}
             trailing={
-              facts.outside?.editable === true || productionSlot.slot.kind === "offer" ? (
-                <span className="flex items-center gap-x-4">
-                  {facts.outside?.editable === true ? (
-                    <OutsideProductionForm
-                      control={facts.outside}
-                      current={{ address: entry.flow.production.addresses[0]?.url ?? null }}
-                      name={entry.group.name}
-                    />
-                  ) : null}
-                  {/* HQ allows Put it live beside it: the production it makes takes this one's place. */}
-                  {productionSlot.slot.kind === "offer" ? (
-                    <Button onClick={productionSlot.onOpen} size="sm" variant="primary">
-                      {PRODUCTION_SLOT_WORDS.putLiveOpen}
-                    </Button>
-                  ) : null}
-                </span>
+              facts.outside?.editable === true ? (
+                <OutsideProductionForm
+                  control={facts.outside}
+                  current={{ address: entry.flow.production.addresses[0]?.url ?? null }}
+                  name={entry.group.name}
+                />
               ) : undefined
             }
           />
         ) : null}
-        {rows.slot && !offerAtLine ? (
+        {rows.slot ? (
           <ProductionRow beside={beside || rows.own} density="page" slot={productionSlot} />
         ) : null}
       </PlaceCard>

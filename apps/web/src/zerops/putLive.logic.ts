@@ -146,8 +146,7 @@ function putLiveMeter(
 /**
  * What production's row holds in its one slot, on the overview card and the project page alike:
  *
- * - `offer` — *Put it live*, which opens the sheet; beside a production outside Mate (`outside`),
- *   which it replaces, the row says so;
+ * - `offer` — *Put it live*, which opens the sheet;
  * - `who-can` — who may put it live, where HQ refuses the reader, in its verdict's words (`reason`);
  * - `nothing-yet` — nothing is merged to put live yet, in HQ's verdict's words (`reason`);
  * - `run` — the run's step, its meter and its clock; the row opens the sheet;
@@ -156,11 +155,12 @@ function putLiveMeter(
  * - `waiting` — it waits for its maker, whose press is Continue; anyone else reads whose it is;
  * - `again` — it stopped: *Put it live again*, where the reader may, opens the sheet at the step
  *   that stopped; else who can, where HQ refuses the reader, and the row opens the sheet;
- * - `place` — production's own line says the rest: live with its address, outside Mate (whatever
- *   HQ refuses the reader), made with nothing deployed, or not read yet; no offer stands in it.
+ * - `place` — production's own line says the rest: live with its address, outside Mate (taken
+ *   back into Mate from its *Change*, never put live beside it), made with nothing deployed, or not
+ *   read yet; no offer stands in it.
  */
 export type ProductionSlot =
-  | { readonly kind: "offer"; readonly outside?: true }
+  | { readonly kind: "offer" }
   | { readonly kind: "who-can"; readonly reason: string }
   | { readonly kind: "nothing-yet"; readonly reason: string }
   | {
@@ -297,7 +297,7 @@ export function productionSlotOf(input: {
   readonly steps?: ReadonlyArray<RolloutStep> | undefined;
   /** Production's release as its flow says it (`productionReleaseOf`). */
   readonly production?: ProductionRelease | undefined;
-  /** Production is said to run outside Mate: Put it live replaces it. */
+  /** Production is said to run outside Mate: its own line stands, with no Put it live. */
   readonly outside?: boolean | undefined;
   /** The reader's Zerops user id: a run's review is its maker's (`madeBy`) alone. */
   readonly readerId: string | undefined;
@@ -359,18 +359,15 @@ export function productionSlotOf(input: {
             ...(input.offer.kind === "refused" ? { reason: input.offer.reason } : {}),
           };
     case "none":
+      // A production outside Mate is its own line: it runs there, and its *Change* takes it back.
+      if (input.outside === true) return { kind: "place" };
       switch (input.offer.kind) {
         case "offered":
-          return input.outside === true ? { kind: "offer", outside: true } : { kind: "offer" };
-        // Beside a production outside Mate, its own line stands: it runs, so never Not live yet.
+          return { kind: "offer" };
         case "refused":
-          return input.outside === true
-            ? { kind: "place" }
-            : { kind: "who-can", reason: input.offer.reason };
+          return { kind: "who-can", reason: input.offer.reason };
         case "nothing-yet":
-          return input.outside === true
-            ? { kind: "place" }
-            : { kind: "nothing-yet", reason: input.offer.reason };
+          return { kind: "nothing-yet", reason: input.offer.reason };
         case "none":
           return { kind: "place" };
       }
@@ -408,8 +405,6 @@ export interface PutLiveSheetView {
     | undefined;
   /** Why the press waits, beyond who it is for, said once under the steps. */
   readonly hold: string | undefined;
-  /** What the press does beside it, where it replaces a production outside Mate. */
-  readonly note: string | undefined;
   /** *Already live elsewhere…* stands beside the press: the sheet's one other answer. */
   readonly elsewhere: boolean;
   /** Who it is for may still be answered; once pressed, the answer stands as a fact. */
@@ -611,8 +606,6 @@ export function putLiveSheetOf(input: {
    * is offered only once it passed, so production is never set up for a release that can't go out.
    */
   readonly firstRelease: FirstRelease;
-  /** Production is said to run outside Mate: Put it live takes its place. */
-  readonly replacesOutside: boolean;
   /**
    * Production's newest release, by its tag and the steps the sheet draws for it
    * (`ReleaseRollout`); none where HQ holds none.
@@ -638,7 +631,6 @@ export function putLiveSheetOf(input: {
     hold: undefined,
     elsewhere: false,
     shapeOpen: false,
-    note: undefined,
     wentOut: at === "live" && reached === "live",
     ...rest,
   });
@@ -673,7 +665,6 @@ export function putLiveSheetOf(input: {
     return ready(label);
   };
   const ready = (label: string, hold = input.hold): Partial<PutLiveSheetView> => ({
-    note: input.replacesOutside ? REPLACES_OUTSIDE : undefined,
     press: {
       act: "put-live" as const,
       label,
@@ -742,9 +733,6 @@ const PUT_LIVE_UNOFFERED = "The first release isn't open to you yet.";
 
 /** A stopped run whose production stands: production's own row is where it goes on. */
 const PRODUCTION_STANDS = "Production is there now: carry on from its row on the project.";
-
-/** What Put it live does beside a production outside Mate. */
-const REPLACES_OUTSIDE = "It takes the place of the production outside Mate.";
 
 /**
  * Whether the start's refusal still stands: only while HQ's run stands as it did when the start

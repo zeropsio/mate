@@ -167,15 +167,7 @@ export function PutLiveSheet({
                       </Text>
                     ),
                   }
-                : view.note === undefined
-                  ? undefined
-                  : {
-                      "put-live": (
-                        <Text render={<p />} variant="remark">
-                          {view.note}
-                        </Text>
-                      ),
-                    }
+                : undefined
             }
             yours={yours}
           />

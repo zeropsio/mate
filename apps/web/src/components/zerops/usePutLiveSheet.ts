@@ -254,7 +254,6 @@ export function usePutLiveSheet(groupId: string) {
     nameOf,
     asker: asker?.name,
     firstRelease,
-    replacesOutside: flow?.outside !== undefined,
     release:
       production?.release == null
         ? undefined

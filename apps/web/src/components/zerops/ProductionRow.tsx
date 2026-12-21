@@ -9,7 +9,6 @@
  * The run belongs to the project: it is drawn wherever its production is, never in a Mate's
  * conversation.
  */
-import { OUTSIDE_MATE } from "@t3tools/client-runtime/zerops";
 import { ChevronRightIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
@@ -217,11 +216,8 @@ function rowParts(
   const hollow = <Badge aria-label={WORDS.notLive} dot hollow />;
   const waits = <Badge aria-label={WORDS.onHold} dot tone="warning" />;
   switch (slot.kind) {
-    case "offer": {
-      // Beside a production outside Mate, which Put it live replaces: the row says where it runs.
-      const words = slot.outside === true ? OUTSIDE_MATE : WORDS.notLive;
-      return { mark: <Badge aria-label={words} dot hollow />, words, end: presses.putLive() };
-    }
+    case "offer":
+      return { mark: hollow, words: WORDS.notLive, end: presses.putLive() };
     case "who-can":
       return {
         mark: hollow,

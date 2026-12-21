@@ -8,7 +8,7 @@
  * - `?sheet=`: the sheet over them — `ready`, `answered`, `reading`, `running`, `releasing`,
  *   `review`, `review-other` (another's run at its review), `waiting`, `waiting-other` (another's
  *   run waiting for their Continue), `who-can` (HQ refuses the reader: who can, no press), `no-setup` (HQ allows it, production's
- *   setup file is absent: no press, why), `outside` (it replaces a production outside Mate),
+ *   setup file is absent: no press, why),
  *   `failed-placed` (a stop after production was placed: production's row carries on),
  *   `release-failed` (production placed, its first release stopped at a build Zerops never
  *   started: the way out on the step), `failed`, `failed-long` (a cause that wraps), `failed-who-can` (a colleague's stop, the reader refused), `retained` (a stop that left
@@ -39,7 +39,6 @@ import * as Schema from "effect/Schema";
 import { StrictMode, useRef, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 
-import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { TooltipProvider } from "~/components/ui/tooltip";
 import { GitEnvironmentForm } from "~/components/zerops/GitEnvironmentForm";
@@ -66,7 +65,6 @@ import {
   putLiveServices,
   putLiveShapes,
   putLiveSheetOf,
-  PRODUCTION_SLOT_WORDS,
   productionRowsOf,
   productionSlotOf,
   type ProductionSlot,
@@ -325,17 +323,6 @@ const PLACES: ReadonlyArray<{ readonly name: string; readonly line: PlaceLineDat
   { name: "Production made, nothing deployed", line: EMPTY_LINE },
 ];
 
-const WHO_CAN = "Only the people who may merge this project's changes put it live.";
-/** Beside a production outside Mate, the slot each HQ verdict gives (`productionSlotOf`). */
-const outsideSlot = (offer: Parameters<typeof productionSlotOf>[0]["offer"]) =>
-  productionSlotOf({
-    standing: { kind: "none" },
-    offer,
-    outside: true,
-    readerId: "dana",
-    nameOf: () => undefined,
-  });
-
 const COMPOSED: ReadonlyArray<{
   readonly name: string;
   readonly slot: ProductionSlot;
@@ -343,20 +330,14 @@ const COMPOSED: ReadonlyArray<{
   readonly outside: boolean;
 }> = [
   {
-    name: "Outside Mate, you may",
-    slot: outsideSlot({ kind: "offered" }),
-    line: OUTSIDE_LINE,
-    outside: true,
-  },
-  {
-    name: "Outside Mate, you may not",
-    slot: outsideSlot({ kind: "refused", reason: WHO_CAN }),
-    line: OUTSIDE_LINE,
-    outside: true,
-  },
-  {
-    name: "Outside Mate, nothing merged yet",
-    slot: outsideSlot({ kind: "nothing-yet", reason: "Nothing is merged to put live yet." }),
+    name: "Outside Mate: its line and its Change",
+    slot: productionSlotOf({
+      standing: { kind: "none" },
+      offer: { kind: "offered" },
+      outside: true,
+      readerId: "dana",
+      nameOf: () => undefined,
+    }),
     line: OUTSIDE_LINE,
     outside: true,
   },
@@ -398,7 +379,7 @@ function Frame({
 
 /**
  * Production's own line beside its slot's row, as the card and the project page compose them
- * (`productionRowsOf`); on the page, Put it live stands at the end of an outside production's line.
+ * (`productionRowsOf`); on the page, an outside production's line ends in its *Change*.
  */
 function Composed({
   slot,
@@ -412,35 +393,26 @@ function Composed({
   readonly page: boolean;
 }) {
   const rows = productionRowsOf(slot, true);
-  const offerAtLine = page && outside && slot.kind === "offer";
-  const own = rows.own || offerAtLine;
   return (
     <div className={page ? "grid gap-2" : "grid gap-0.5"}>
-      {own && page ? (
+      {rows.own && page ? (
         <PlaceLine
           density="row"
           line={line}
           trailing={
             outside ? (
-              <span className="flex items-center gap-x-4">
-                <OutsideProductionForm
-                  control={OUTSIDE_CONTROL}
-                  current={{ address: "https://teashop.example" }}
-                  name="Tea shop"
-                />
-                {offerAtLine ? (
-                  <Button onClick={noop} size="sm" variant="primary">
-                    {PRODUCTION_SLOT_WORDS.putLive}
-                  </Button>
-                ) : null}
-              </span>
+              <OutsideProductionForm
+                control={OUTSIDE_CONTROL}
+                current={{ address: "https://teashop.example" }}
+                name="Tea shop"
+              />
             ) : undefined
           }
         />
-      ) : own ? (
+      ) : rows.own ? (
         <PlaceLine density="compact" line={line} />
       ) : null}
-      {rows.slot && !offerAtLine ? (
+      {rows.slot ? (
         <ProductionRowView
           beside={rows.own}
           density={page ? "page" : "card"}
@@ -833,7 +805,6 @@ function Sheet() {
     readerId: "dana",
     nameOf: (userId) => (userId === "ada" ? "Ada" : undefined),
     asker: "Nova",
-    replacesOutside: SHEET === "outside",
     release: { tag: state.process.tag, steps: state.process.steps },
     firstRelease: firstReleaseOf({
       wanted: true,

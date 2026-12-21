@@ -37,7 +37,6 @@ const READY: PutLiveSheetView = {
   title: "First release",
   press: { act: "put-live", label: "Put live", held: true },
   hold: undefined,
-  note: undefined,
   elsewhere: true,
   shapeOpen: true,
   wentOut: false,

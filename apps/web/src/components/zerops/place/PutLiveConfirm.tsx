@@ -57,9 +57,8 @@ const WAY_WORDS: {
   },
 };
 
-/** The Zerops way's line where it cannot go yet, or where it replaces a production outside Mate. */
+/** The Zerops way's line where it cannot go yet. */
 const ZEROPS_UNMERGED = "Nothing is merged yet. Putting it live creates Production.";
-const ZEROPS_REPLACES = "A new Zerops project. Takes the place of the production outside Mate.";
 
 /** What the press does by the other ways: say where it runs, or go on to the repository's token. */
 const OTHER_PRESS = {
@@ -268,11 +267,6 @@ export function PutLiveConfirm({
                 <Fact label="Costs">{costs}</Fact>
               )}
             </Facts>
-            {otherWays || view.note === undefined ? null : (
-              <Text render={<p />} variant="note">
-                {view.note}
-              </Text>
-            )}
           </div>
         )
       }
@@ -334,11 +328,7 @@ export function PutLiveConfirm({
                   disabled={option === "zerops" && nothingMerged}
                   key={option}
                   line={
-                    option === "zerops" && nothingMerged
-                      ? ZEROPS_UNMERGED
-                      : option === "zerops" && view.note !== undefined
-                        ? ZEROPS_REPLACES
-                        : WAY_WORDS[option].line
+                    option === "zerops" && nothingMerged ? ZEROPS_UNMERGED : WAY_WORDS[option].line
                   }
                   lineWraps
                   size="sm"

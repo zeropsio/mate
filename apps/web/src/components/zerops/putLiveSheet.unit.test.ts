@@ -157,7 +157,6 @@ it("MN-PUT-LIVE-SHEET: The sheet's press waits until who production is for is an
     nameOf: () => undefined,
     asker: "Nova",
     firstRelease: "clear" as const,
-    replacesOutside: false,
   };
   expect(putLiveSheetOf(ready).press?.held).toBe(true);
   expect(putLiveSheetOf({ ...ready, shape: "small" }).press?.held).toBe(false);
@@ -197,7 +196,6 @@ it("MN-PUT-LIVE-REACHED: Once production is placed, the sheet's title and what i
     nameOf: () => undefined,
     asker: "Nova",
     firstRelease: "clear" as const,
-    replacesOutside: false,
   };
   const cases = [
     ["live", { tag: "v0.1.0", steps: steps(["done", "done", "done", "done"]) }],
@@ -241,7 +239,6 @@ it("MN-PUT-LIVE-UNOFFERED: A sheet that offers no Put it live says why: who can,
     nameOf: () => undefined,
     asker: undefined,
     firstRelease: "clear",
-    replacesOutside: false,
   };
   const said = (input: Partial<typeof unoffered>) => {
     const sheet = putLiveSheetOf({ ...unoffered, ...input });
@@ -256,8 +253,8 @@ it("MN-PUT-LIVE-UNOFFERED: A sheet that offers no Put it live says why: who can,
   ]);
 });
 
-// witness: apps/web/src/zerops/putLive.logic.ts |           return input.outside === true ? { kind: "offer", outside: true } : { kind: "offer" }; →           return { kind: "offer" };
-it("MN-PUT-LIVE-OUTSIDE: Beside a production outside Mate, Put it live is offered wherever HQ allows it: the row says production runs outside Mate and offers Put it live, and the sheet says it takes that production's place; where HQ refuses the reader or nothing is merged yet, the outside production's own line stands; breaks: a reader HQ allows to replace an outside production finds no door, or reads Not live yet about a production that runs", () => {
+// witness: apps/web/src/zerops/putLive.logic.ts |       if (input.outside === true) return { kind: "place" }; →       if (input.outside === false) return { kind: "place" };
+it("MN-PUT-LIVE-OUTSIDE: Beside a production outside Mate, the slot is that production's own line whatever HQ offers, with no Put it live: its Change takes it back into Mate first; breaks: a reader reads Put it live beside a production that already runs, or Not live yet about it", () => {
   const slot = (offer: ProductionOffer, outside: boolean) =>
     productionSlotOf({
       standing: { kind: "none" },
@@ -265,46 +262,17 @@ it("MN-PUT-LIVE-OUTSIDE: Beside a production outside Mate, Put it live is offere
       outside,
       readerId: "dana",
       nameOf: () => undefined,
-    });
-  const reason = "Only the people who may merge this project's changes put it live.";
+    }).kind;
   const offers: ReadonlyArray<ProductionOffer> = [
     { kind: "offered" },
-    { kind: "refused", reason },
+    {
+      kind: "refused",
+      reason: "Only the people who may merge this project's changes put it live.",
+    },
     { kind: "nothing-yet", reason: "Nothing is merged to put live yet." },
   ];
-  expect(offers.map((offer) => slot(offer, true))).toEqual([
-    { kind: "offer", outside: true },
-    { kind: "place" },
-    { kind: "place" },
-  ]);
-  expect(offers.map((offer) => slot(offer, false).kind)).toEqual([
-    "offer",
-    "who-can",
-    "nothing-yet",
-  ]);
-  const sheet = (replacesOutside: boolean) =>
-    putLiveSheetOf({
-      standing: { kind: "none" },
-      pressedHere: false,
-      placed: false,
-      version: undefined,
-      offered: true,
-      refusal: undefined,
-      shapes: 0,
-      shape: undefined,
-      hold: undefined,
-      elsewhereOffered: false,
-      readerId: "dana",
-      nameOf: () => undefined,
-      asker: undefined,
-      firstRelease: "clear",
-      replacesOutside,
-    });
-  expect([sheet(true).note !== undefined, sheet(true).press?.act, sheet(false).note]).toEqual([
-    true,
-    "put-live",
-    undefined,
-  ]);
+  expect(offers.map((offer) => slot(offer, true))).toEqual(["place", "place", "place"]);
+  expect(offers.map((offer) => slot(offer, false))).toEqual(["offer", "who-can", "nothing-yet"]);
 });
 
 // witness: apps/web/src/zerops/putLive.logic.ts |             { hold: input.placed ? PRODUCTION_STANDS : unoffered }, →             { hold: unoffered },
@@ -325,7 +293,6 @@ it("MN-PUT-LIVE-STOPPED-PLACED: A Put it live that stopped after its production 
       nameOf: () => undefined,
       asker: undefined,
       firstRelease: "clear",
-      replacesOutside: false,
     }).hold;
   expect(stopped(true)).not.toBe(stopped(false));
   expect(stopped(true)).toMatch(/^Production is there/u);
@@ -381,7 +348,6 @@ it("MN-PUT-LIVE-AGAIN-WHO-CAN: A colleague's Put it live that stopped tells a re
     nameOf: () => undefined,
     asker: "Nova",
     firstRelease: "clear",
-    replacesOutside: false,
   });
   expect([sheet.at, sheet.press, sheet.hold]).toEqual(["failed", undefined, reason]);
 });
@@ -404,7 +370,6 @@ it("MN-PUT-LIVE-SHEET-WHO-CAN: A reader HQ refuses Put it live who opens the she
     nameOf: () => undefined,
     asker: "Nova",
     firstRelease: "clear",
-    replacesOutside: false,
   });
   expect([sheet.at, sheet.press, sheet.hold]).toEqual(["ready", undefined, reason]);
 });
@@ -420,7 +385,6 @@ it("MN-PUT-LIVE-FIRST-REVIEW: Put it live is offered only once HQ's review of th
     refusal: undefined,
     shapes: 2,
     shape: "small" as const,
-    replacesOutside: false,
     hold: undefined,
     elsewhereOffered: false,
     readerId: "dana",
@@ -457,7 +421,6 @@ it("MN-PUT-LIVE-REVIEW-MAKER: A run stopped at its release's review offers the r
       nameOf,
       asker: undefined,
       firstRelease: "clear",
-      replacesOutside: false,
     });
   expect(at("ada").press?.act).toBe("review");
   expect(at("dana").press).toBeUndefined();
@@ -563,7 +526,6 @@ it("MN-PUT-LIVE-MOVED: Where HQ refuses the first release's review or its start 
     nameOf: () => undefined,
     asker: undefined,
     firstRelease: "moved",
-    replacesOutside: false,
   });
   expect([sheet.press?.act, sheet.press?.held, sheet.hold !== undefined]).toEqual([
     "check-again",
@@ -619,7 +581,6 @@ it("MN-PUT-LIVE-WHO: Where HQ refuses the reader the first release itself (who m
     refusal: undefined,
     shapes: 2,
     shape: "small" as const,
-    replacesOutside: false,
     hold: undefined,
     elsewhereOffered: false,
     readerId: "dana",
@@ -1017,7 +978,6 @@ it("MN-STAGE-MAKER: A Stage set-up and Put it live name their maker as HQ's oper
     nameOf: (userId) => personOf(userId)?.name,
     asker: undefined,
     firstRelease: "clear",
-    replacesOutside: false,
   });
   expect([putLive.press, putLive.title]).toEqual([undefined, expect.stringContaining("Ada")]);
 });
