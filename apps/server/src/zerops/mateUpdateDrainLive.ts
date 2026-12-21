@@ -17,6 +17,7 @@ import {
   drainMateUpdate,
   holdUntilNextDrain,
   joinUpdateIdleFacts,
+  updateCrewHold,
   updateHeldWhy,
 } from "./mateUpdateDrain.ts";
 import { ZeropsAgentLogin } from "./ZeropsAgentLogin.ts";
@@ -80,14 +81,17 @@ export const makeMateUpdateDrain = Effect.gen(function* () {
     readonly automatic: boolean;
     /** An operator's forced update: overridable blockers pass (forcedUpdateFacts). */
     readonly force: boolean;
+    /** When this server process received its first drain request (epoch ms): see updateCrewHold. */
+    readonly firstDrainAt: number;
   }): Effect.Effect<{
     readonly drained: boolean;
     readonly why?: string;
     /** What the drain last waited on. */
     readonly blockers?: ReadonlyArray<string>;
     /**
-     * Under the loader, after busy: holds the crew, runs `wake` once the Mate is idle (and quiet,
-     * when automatic), and keeps the hold until a newer drain interrupts it or its bound.
+     * Under the loader, after busy: holds the crew if the drain held it (updateCrewHold), runs
+     * `wake` once the Mate is idle (and quiet, when automatic), and keeps any hold until a newer
+     * drain interrupts it or its bound.
      */
     readonly whenIdle?: (wake: Effect.Effect<void>) => Effect.Effect<void>;
   }> =>
@@ -153,8 +157,12 @@ export const makeMateUpdateDrain = Effect.gen(function* () {
         facts,
         engineDrain.lastTurnEndedAt ?? Effect.succeed(undefined),
       ]).pipe(Effect.map(([idle, lastTurnEndedAt]) => ({ ...idle, lastTurnEndedAt })));
-      // Under the loader a busy answer leaves this wait, the crew held, to wake it once the Mate
-      // is idle (rev 7).
+      const crewHold = yield* updateCrewHold(input, {
+        hold: engineDrain.hold,
+        release: engineDrain.release,
+      });
+      // Under the loader a busy answer leaves this wait, the crew held if the drain held it, to
+      // wake it once the Mate is idle (rev 7).
       const whenIdle = (wake: Effect.Effect<void>) =>
         Effect.scoped(
           Effect.gen(function* () {
@@ -164,7 +172,7 @@ export const makeMateUpdateDrain = Effect.gen(function* () {
               quiet: input.automatic
                 ? quietFacts
                 : facts.pipe(Effect.map((idle) => ({ ...idle, lastTurnEndedAt: undefined }))),
-              release: engineDrain.release,
+              release: crewHold.release,
               wake,
             });
           }),
@@ -175,8 +183,8 @@ export const makeMateUpdateDrain = Effect.gen(function* () {
           const answer = yield* drainMateUpdate({
             // Only the idle facts decide: the loader's run asked HQ's policy before it drained, and
             // an operator's crossing is a person's word (design section 16: no policy as input).
-            hold: engineDrain.hold,
-            release: engineDrain.release,
+            hold: crewHold.hold,
+            release: crewHold.release,
             begin: (rpcAdmission?.begin ?? Effect.void).pipe(
               Effect.andThen(engineDrain.begin),
               Effect.andThen(terminalDrain.begin),
@@ -227,7 +235,7 @@ export const makeMateUpdateDrain = Effect.gen(function* () {
         }),
       ).pipe(
         // A busy answer that never reached its caller hands the crew hold to nobody: let it go.
-        Effect.onExit((exit) => (Exit.isFailure(exit) ? engineDrain.release : Effect.void)),
+        Effect.onExit((exit) => (Exit.isFailure(exit) ? crewHold.release : Effect.void)),
       );
     }).pipe(Effect.provideContext(owners));
 });

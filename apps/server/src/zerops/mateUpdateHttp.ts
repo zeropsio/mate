@@ -1,3 +1,4 @@
+import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as FiberHandle from "effect/FiberHandle";
@@ -82,6 +83,14 @@ interface UpdateFence {
   commitResult?: Deferred.Deferred<boolean>;
 }
 
+/**
+ * The drain requests this server process received: an automatic update's patience with a working
+ * crew counts from the first (updateCrewHold).
+ */
+interface DrainsAsked {
+  firstAt?: number;
+}
+
 /** Ends a drain's hold in the same step as the check that the exit is not latched; false if it is. */
 const endHold = (fence: UpdateFence) =>
   Effect.sync(() => {
@@ -133,6 +142,7 @@ const wakeLoader = (newId: Effect.Effect<string>) =>
 
 const drainRoute = (
   fence: UpdateFence,
+  drains: DrainsAsked,
   reopenAfterYes: FiberHandle.FiberHandle<void, never>,
   wakeWhenIdle: FiberHandle.FiberHandle<void, never>,
   newId: Effect.Effect<string>,
@@ -148,6 +158,8 @@ const drainRoute = (
         Effect.option,
       );
       if (Option.isNone(input)) return HttpServerResponse.empty({ status: 400 });
+      drains.firstAt ??= yield* Clock.currentTimeMillis;
+      const firstDrainAt = drains.firstAt;
       const { bootId } = yield* (yield* ServerEnvironment).getDescriptor;
       if (!(yield* endHold(fence)))
         return HttpServerResponse.jsonUnsafe({
@@ -168,6 +180,7 @@ const drainRoute = (
             drain({
               automatic: input.value.automatic,
               force: input.value.force === true,
+              firstDrainAt,
             }),
           );
           fence.held = drained;
@@ -451,12 +464,13 @@ export const mateUpdateRouteLayer = Layer.unwrap(
     const secureRandom = yield* SecureRandom.SecureRandom;
     const newId = secureRandom.uuidV4().pipe(Effect.orDie);
     const fence: UpdateFence = { held: false, exiting: false, committing: false, abandoned: false };
+    const drains: DrainsAsked = {};
     if (isUpdateCandidate())
       yield* Effect.logInfo(
         "mate update: a candidate boot; admission closed until the loader commits",
       );
     return Layer.mergeAll(
-      drainRoute(fence, reopenAfterYes, wakeWhenIdle, newId),
+      drainRoute(fence, drains, reopenAfterYes, wakeWhenIdle, newId),
       readinessRoute(fence),
       cancelRoute(fence, reopenAfterYes),
       exitRoute(fence, reopenAfterYes),
