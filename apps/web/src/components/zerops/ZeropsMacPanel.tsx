@@ -35,6 +35,7 @@ import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collaps
 import { StepNumber } from "../ui/step-number";
 import { Badge } from "~/components/ui/badge";
 import { cn } from "~/lib/utils";
+import { Loading } from "../ui/loading";
 import { Text } from "~/components/ui/text";
 
 /** One numbered step of what the person does on the Mac: its words, then its command or more. */
@@ -334,6 +335,8 @@ export function ZeropsMacPanel({ threadRef }: { readonly threadRef: ScopedThread
     if (text !== "") send({ kind: "text", text });
   };
   if (environmentId === null) return null;
+  // Until the Mate says how its Mac stands, nothing about it is known: the page reads.
+  if (view === undefined) return <Loading label="The Mac" shape="lines" />;
 
   const live = view !== undefined && view !== "unavailable" ? view : undefined;
   const macName = live?.macName ?? "the Mac";
