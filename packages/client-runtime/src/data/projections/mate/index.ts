@@ -11,6 +11,7 @@ import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import type { ZeropsMateFace } from "@t3tools/shared/mateFaces";
 import type { MateLiveView } from "@t3tools/shared/hqMates";
 import type { MateReach } from "@t3tools/shared/mateReach";
+import type { MateAsks } from "../../../zerops/hq/client.ts";
 
 import { mateConversationOffers, mateDoors } from "../../../zerops/mateAccess.ts";
 import {
@@ -268,6 +269,35 @@ export const mateRow: Projection<MateProjectKey, MateRowFacts> = {
       actsForViewer: placement.value.person?.waitsOnViewer === true,
       crewWorks: crew !== null && digestCrewWorks(crew),
       crewActive: crew !== null && digestCrewActive(crew),
+    };
+  },
+  equals: sameValue,
+};
+
+/** Who may ask a Mate, and whether the reader may change it. */
+export interface MateAsksFacts {
+  readonly asks: MateAsks;
+  /** The reader owns it: only its owner changes who may ask it. */
+  readonly mine: boolean;
+}
+
+/**
+ * Facts: `placement.mate.asks` and `placement.person.mine`. Question: who may ask this Mate, and may
+ * the reader change it? `owner` where HQ says nothing (an HQ before the setting). None until HQ
+ * places it as a Mate. Demand: navigation.
+ */
+export const mateAsksSetting: Projection<MateProjectKey, MateAsksFacts | undefined> = {
+  name: "mateAsksSetting",
+  keyOf: ({ orgId, projectId }) => `${orgId}/${projectId}`,
+  derive: (read, key) => {
+    if (!read.members(placementsScope(key.orgId)).ids.includes(key.projectId)) return undefined;
+    const placement = read.fact("placement", key.projectId);
+    if (placement.kind !== "known" || placement.value.mate == null) return undefined;
+    // A person's Chief is asked by its owner's own Mates only (HQ lists it to no one else): no choice.
+    if (placement.value.person?.chief !== undefined) return undefined;
+    return {
+      asks: placement.value.mate.asks === "people" ? "people" : "owner",
+      mine: placement.value.person?.mine === true,
     };
   },
   equals: sameValue,
@@ -538,6 +568,13 @@ export const mineMates: Projection<string, ReadonlyArray<string> | undefined> = 
 /** A Mate a person may name with `@`: who it is and how it looks. */
 export interface MentionableMate {
   readonly projectId: string;
+  /** A colleague's Mate: whose it is (HQ's name for its owner, "" when HQ does not know it). */
+  readonly owner?: string | undefined;
+  /**
+   * Why an ask of it does not go straight (HQ's `/api/mate/peers`): `send`, it waits for one
+   * person's Send; `owner_only`, its owner lets only their own Mates ask it. `words`: HQ's sentence.
+   */
+  readonly waits?: { readonly reason: "send" | "owner_only"; readonly words: string } | undefined;
   /** `mate.name` as HQ names it. */
   readonly name: string;
   /** The project it belongs to, as HQ names it. */
@@ -572,6 +609,30 @@ export const mentionableMates: Projection<string, ReadonlyArray<MentionableMate>
       (a, b) => a.name.localeCompare(b.name) || a.projectId.localeCompare(b.projectId),
     );
   },
+  equals: sameValue,
+};
+
+/** A Mate's face as navigation draws it. */
+export interface MateDrawnFace {
+  readonly tint: MateTintId;
+  readonly shape: MateShapeId;
+}
+
+/**
+ * Facts: `hqMateIdentities`. Question: how is each Mate HQ places for the reader drawn, by project
+ * id, the person's own or a colleague's? Read by the `@` menu for a colleague's Mate HQ names by
+ * project only. Demand: navigation.
+ */
+export const mateFaces: Projection<string, Readonly<Record<string, MateDrawnFace>>> = {
+  name: "mateFaces",
+  keyOf: (orgId) => orgId,
+  derive: (read, orgId) =>
+    Object.fromEntries(
+      Object.entries(read.derived(hqMateIdentities, orgId)).map(([projectId, identity]) => [
+        projectId,
+        { tint: identity.tint, shape: identity.shape },
+      ]),
+    ),
   equals: sameValue,
 };
 

@@ -415,6 +415,7 @@ const READ_DOOR = {
   [WS_METHODS.subscribeVcsStatus]:
     "the workspace's structure: branch, changed paths and counts, no content",
   [WS_METHODS.zeropsFrameCheck]: "the Mate's own app page's headers",
+  [WS_METHODS.zeropsMatePeers]: "HQ's list of the organization's Mates this Mate may ask",
   [WS_METHODS.threadsFileWrites]: "the thread's recorded writes",
   [WS_METHODS.threadsWrittenFile]: "one recorded write, from the record",
   [WS_METHODS.subscribeResourceTelemetry]: "telemetry",

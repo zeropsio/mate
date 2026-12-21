@@ -1867,6 +1867,7 @@ function ConversationView(props: ChatViewProps) {
   const mentionableMates = useMentionableMates(
     ownMate.kind === "mate" ? ownMate.mate.projectId : undefined,
     (activeThreadShell?.crew ?? null) === null,
+    environmentId,
   );
   // Fitted to the bound a send takes: the Mates the words name first, then a vault change a line,
   // the rest counted and told later.

@@ -129,6 +129,7 @@ export type HqWrites = Pick<
   | "gitTargetWrite"
   | "gitTargetReceipt"
   | "updateMate"
+  | "setMateAsks"
   | "updateMateStage"
   | "setStageRule"
   | "setStageSource"
@@ -729,6 +730,11 @@ export function makeHqExecutor(ports: {
       case "set-mate-stage-follows":
         return Effect.as(
           write(() => api.updateMate(intent.projectId, { stageFollowsMain: intent.follows })),
+          answered(requestId, intent.projectId),
+        );
+      case "set-mate-asks":
+        return Effect.as(
+          write(() => api.setMateAsks(intent.projectId, intent.asks)),
           answered(requestId, intent.projectId),
         );
       case "update-mate-stage":

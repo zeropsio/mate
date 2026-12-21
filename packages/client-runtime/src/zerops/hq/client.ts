@@ -211,6 +211,12 @@ export interface HqEndpoint {
   readonly address: string;
 }
 
+/**
+ * Who may ask a Mate: `people`, any Mate of its organization whose people all open its project (one
+ * whose people do not waits for a person's Send); `owner`, its owner's own Mates only.
+ */
+export type MateAsks = "people" | "owner";
+
 /** A Mate's record in HQ: its face in the grammar `readMateFace` reads. */
 interface HqMateRecord {
   readonly face: string;
@@ -916,6 +922,8 @@ export interface HqApi {
     projectId: string,
     change: { readonly face: string } | { readonly stageFollowsMain: boolean },
   ) => Promise<void>;
+  /** Who may ask a Mate, set by its owner only (`PUT /api/mates/{projectId}/asks`). */
+  readonly setMateAsks: (projectId: string, asks: MateAsks) => Promise<void>;
   /** Deploys today's main on a held stage (`POST /api/mates/{projectId}/stage-update`). */
   readonly updateMateStage: (projectId: string) => Promise<void>;
   /** One use of the person's session to open the support console. */
@@ -2735,6 +2743,13 @@ export function makeHqApi(input: {
       await authorized(
         `/api/mates/${encodeURIComponent(projectId)}`,
         { method: "PATCH", body: JSON.stringify(change) },
+        true,
+      );
+    },
+    setMateAsks: async (projectId, asks) => {
+      await authorized(
+        `/api/mates/${encodeURIComponent(projectId)}/asks`,
+        { method: "PUT", body: JSON.stringify({ asks }) },
         true,
       );
     },

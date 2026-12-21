@@ -1262,6 +1262,21 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
   },
   {
+    // Who may ask a Mate (Karel 12-21 22:13): HQ's navigation says it, its owner sets it in place.
+    concept: "who may ask a Mate",
+    owner: [`${WEB}/zerops/useMateAsks.ts`],
+    answer: ["useMateAsksSetting"],
+    derive: [],
+  },
+  {
+    // The Mates a conversation names with `@`: the person's own from navigation, colleagues'
+    // as the conversation's Mate hears them from HQ, each with why an ask of it may wait.
+    concept: "the Mates a conversation may name",
+    owner: [`${WEB}/zerops/mateMentions.ts`],
+    answer: ["useMentionableMates"],
+    derive: [],
+  },
+  {
     // Who a page draws as signed in: Zerops' answer, and until it comes the person this browser
     // keeps for the account the session host opened. The session provider draws from this answer.
     concept: "the person a page draws",

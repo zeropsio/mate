@@ -117,6 +117,8 @@ export interface MatePageViewProps {
    * reads them; with them, the page's last group says the version alone.
    */
   readonly services?: ReactNode;
+  /** Who may ask it (`MateAsksSetting`): after How it works, what it lets other Mates do. */
+  readonly asks?: ReactNode;
   /** How changes move, folded shut under Advanced (`FollowSettingsBlock advanced`), last. */
   readonly follow?: ReactNode;
   readonly costAndVersion: MateCostAndVersion;
@@ -225,6 +227,8 @@ export function MatePageView(props: MatePageViewProps) {
       {props.agents}
 
       {props.howItWorks}
+
+      {props.asks}
 
       {props.services === undefined ? null : <Section title="Services">{props.services}</Section>}
 

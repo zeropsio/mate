@@ -354,6 +354,23 @@ const RESTART_CARDS: typeof CARDS = [
   { proposal: { ...AUTH_HOSTS, id: "auth-hosts-done" }, stage: "done" },
 ];
 
+/**
+ * An ask of a colleague's Mate HQ holds for a Send (Karel 12-21 22:13): zcp turns HQ's refusal
+ * project_not_reached into today's card, its reason HQ's words.
+ */
+const PEER_WAIT: ZeropsProposal = {
+  id: "peer-wait",
+  kind: "mate.message",
+  summary: "Ask Rossy when the invoices export lands",
+  reason: "Jana N. uses Nova too and cannot open Shop, so this goes only when you send it.",
+  projectId: "p-shop",
+  projectName: "Shop",
+  params: {
+    to: { projectId: "p-shop", mateName: "Rossy" },
+    words: "When does the invoices export land on prod? Finance asks for Friday.",
+  },
+};
+
 const MESSAGE: ZeropsProposal = {
   id: "message",
   kind: "mate.message",
@@ -466,6 +483,7 @@ const CARDS: ReadonlyArray<{
   { proposal: SECRET, stage: "open" },
   { proposal: PLAIN, stage: "open" },
   { proposal: MESSAGE, stage: "open" },
+  { proposal: PEER_WAIT, stage: "open" },
   { proposal: { ...RESTART, id: "r2" }, stage: "running" },
   { proposal: { ...MESSAGE, id: "m2" }, stage: "done" },
   { proposal: { ...PLAIN, id: "p2" }, stage: "done" },

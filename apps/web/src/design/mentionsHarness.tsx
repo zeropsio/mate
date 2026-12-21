@@ -26,13 +26,15 @@ import {
   mateMentionMatcher,
   mateMentionNotes,
   mateMentionText,
+  mateMenuDescription,
   mateMenuMatches,
+  withPeers,
   type MentionableMate,
 } from "~/zerops/mateMentions";
 import "../index.css";
 import { harnessAppearance } from "./harnessPage";
 
-const MATES: ReadonlyArray<MentionableMate> = [
+const OWN: ReadonlyArray<MentionableMate> = [
   {
     projectId: "p-fia-7Kq2",
     name: "Fia",
@@ -58,6 +60,42 @@ const MATES: ReadonlyArray<MentionableMate> = [
     shape: "hexagon",
   },
 ];
+
+/** `?peers`: Nova's colleagues' Mates as HQ lists them to it (`/api/mate/peers`). */
+const PEERS_SHOWN = new URLSearchParams(window.location.search).has("peers");
+const PEER = { ownerUserId: "u-ada", ownerName: "Ada K." };
+const MATES = PEERS_SHOWN
+  ? withPeers(
+      OWN,
+      {
+        read: "answered",
+        mates: [{ ...PEER, projectId: "p-kei-2Hs1", projectName: "Docs", mateName: "Kei" }],
+        unreached: [
+          {
+            ...PEER,
+            projectId: "p-lumi-8Tq3",
+            projectName: "Payroll",
+            mateName: "Lumi",
+            reason: "send",
+            lacking: ["Jana N."],
+            words:
+              "Jana N. uses Nova too and cannot open Payroll, so an ask goes only when you send it.",
+          },
+          {
+            ownerUserId: "u-bo",
+            ownerName: "Bo R.",
+            projectId: "p-rex-5Wd9",
+            projectName: "Accounting",
+            mateName: "Rex",
+            reason: "owner_only",
+            lacking: [],
+            words: "Bo R. lets only their own Mates ask Rex.",
+          },
+        ],
+      },
+      { "p-kei-2Hs1": { tint: "rose", shape: "seal" } },
+    )
+  : OWN;
 
 const SHARED: TimelineRowSharedState = {
   timestampFormat: "24-hour",
@@ -97,7 +135,8 @@ function menuItems(query: string): ComposerCommandItem[] {
       tint: mate.tint,
       shape: mate.shape,
       label: mate.name,
-      description: mate.project ?? "",
+      description: mateMenuDescription(mate),
+      blocked: mate.waits?.reason === "owner_only",
     })),
     {
       id: "path:file:src/checkout/Copy.tsx",
@@ -136,7 +175,7 @@ function Composer() {
           activeItemId={active ?? items[0]?.id ?? null}
           onHighlightedItemChange={setActive}
           onSelect={(item) => {
-            if (item.type !== "mate") return;
+            if (item.type !== "mate" || item.blocked) return;
             const start = value.slice(0, cursor).lastIndexOf("@");
             const next = `${value.slice(0, start)}${mateMentionText(item.name)} ${value.slice(cursor)}`;
             setValue(next);
@@ -166,7 +205,9 @@ function Composer() {
   );
 }
 
-const SENT = "Ask @Fia whether the checkout copy landed, then tell @otto to rerun the invoices.";
+const SENT = PEERS_SHOWN
+  ? "Ask @Kei whether the API docs are out, and @Lumi when payroll closes."
+  : "Ask @Fia whether the checkout copy landed, then tell @otto to rerun the invoices.";
 
 function Sent() {
   return (

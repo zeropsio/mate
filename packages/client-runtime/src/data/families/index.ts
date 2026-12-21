@@ -9,6 +9,7 @@ import { hqPersonaTemplatesFamily } from "./hqPersonaTemplates.ts";
 import { mateShellFamily } from "./mateConversation.ts";
 import { mateGitRemoteFamily } from "./mateGitRemote.ts";
 import { mateFrameCheckFamily } from "./mateFrameCheck.ts";
+import { mateMatePeersFamily } from "./mateMatePeers.ts";
 import { mateWorkflowScriptFamily } from "./mateWorkflowScript.ts";
 import { mateTraceDiagnosticsFamily } from "./mateTraceDiagnostics.ts";
 import { mateProcessDiagnosticsFamily } from "./mateProcessDiagnostics.ts";
@@ -157,6 +158,7 @@ export const FAMILIES = defineFamilies([
   ...MATE_ENGINE_FAMILIES,
   mateGitRemoteFamily,
   mateFrameCheckFamily,
+  mateMatePeersFamily,
   mateWorkflowScriptFamily,
   mateTraceDiagnosticsFamily,
   mateProcessDiagnosticsFamily,

@@ -2081,6 +2081,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       });
       const { snapshot, trigger } = resolveActiveComposerTrigger();
       if (!trigger) return;
+      // Listed for why it cannot be asked; Enter on it writes nothing.
+      if (item.type === "mate" && item.blocked) return;
       if (item.type === "crewmate" || item.type === "mate") {
         const replacement = `${item.type === "mate" ? mateMentionText(item.name) : `@${item.handle}`} `;
         const replacementRangeEnd = extendReplacementRangeForTrailingSpace(

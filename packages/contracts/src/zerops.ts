@@ -1647,3 +1647,44 @@ export const ZeropsFrameCheckResult = Schema.Union([
   Schema.Struct({ verdict: Schema.Literal("unchecked"), reason: ZeropsFrameUnchecked }),
 ]);
 export type ZeropsFrameCheckResult = typeof ZeropsFrameCheckResult.Type;
+
+/**
+ * Another Mate of the organization as HQ lists it to this Mate (`GET /api/mate/peers`, read under
+ * this Mate's key): its project, name, and owner (`ownerName` "" when HQ does not know it).
+ */
+export const ZeropsMatePeer = Schema.Struct({
+  projectId: TrimmedNonEmptyString,
+  projectName: Schema.String,
+  mateName: Schema.String,
+  ownerUserId: Schema.String,
+  ownerName: Schema.String,
+});
+export type ZeropsMatePeer = typeof ZeropsMatePeer.Type;
+
+/**
+ * A Mate this one cannot ask straight (mate-hq spec/mate-link.md Who may ask): `send`, the ask
+ * waits for one person's Send because `lacking` cannot open its project; `owner_only`, its owner
+ * lets only their own Mates ask it. `words`: HQ's sentence for a person.
+ */
+export const ZeropsMatePeerUnreached = Schema.Struct({
+  ...ZeropsMatePeer.fields,
+  reason: Schema.Literals(["send", "owner_only"]),
+  lacking: Schema.Array(Schema.String),
+  words: Schema.String,
+});
+export type ZeropsMatePeerUnreached = typeof ZeropsMatePeerUnreached.Type;
+
+/**
+ * The Mates this Mate may name with `@`, as HQ answers now: `answered` with the ones it asks
+ * straight and the ones it cannot; `silent` where HQ could not say (no key, no answer, an old HQ),
+ * when the menu offers the person's own Mates only.
+ */
+export const ZeropsMatePeersResult = Schema.Union([
+  Schema.Struct({
+    read: Schema.Literal("answered"),
+    mates: Schema.Array(ZeropsMatePeer),
+    unreached: Schema.Array(ZeropsMatePeerUnreached),
+  }),
+  Schema.Struct({ read: Schema.Literal("silent") }),
+]);
+export type ZeropsMatePeersResult = typeof ZeropsMatePeersResult.Type;

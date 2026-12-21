@@ -9,6 +9,7 @@ export {
   type HqApi,
   type HqCreateBirth,
   type HqMate,
+  type MateAsks,
   type HqEndpoint,
   type HqEnvironmentStart,
   type HqKeys,

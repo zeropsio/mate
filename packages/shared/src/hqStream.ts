@@ -579,6 +579,12 @@ export const HqNavigationMate = Schema.Struct({
   state: Schema.optionalKey(Schema.String),
   /** Its stage (`HqMateStage`); absent from an HQ that names none, and for a Mate in no application. */
   stage: Schema.optionalKey(HqNavigationMateStage),
+  /**
+   * Who may ask it (`mate-hq spec/mate-link.md` Who may ask): `people`, any Mate of its organization
+   * whose people all open its project, else after a person's Send; `owner`, its owner's Mates only.
+   * Absent: `owner`. Read as a string so a value HQ adds later reads as `owner`.
+   */
+  asks: Schema.optionalKey(Schema.String),
 });
 export type HqNavigationMate = typeof HqNavigationMate.Type;
 /** Bounded environment jobs, retaining the latest live job for each service too. */

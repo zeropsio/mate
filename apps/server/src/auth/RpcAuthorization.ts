@@ -105,6 +105,7 @@ const RPC_ACCESS = {
   [WS_METHODS.zeropsGitProbeRemote]: { scope: AuthOrchestrationReadScope, door: "work" },
   // One GET of the Mate's own app page the pane is about to frame: a read of its headers.
   [WS_METHODS.zeropsFrameCheck]: { scope: AuthOrchestrationReadScope, door: "read" },
+  [WS_METHODS.zeropsMatePeers]: { scope: AuthOrchestrationReadScope, door: "read" },
   // What this thread's agent wrote, from its own record: the same read as the
   // thread itself. Nothing is read from disk.
   [WS_METHODS.threadsFileWrites]: { scope: AuthOrchestrationReadScope, door: "read" },

@@ -48,6 +48,9 @@ import { MatePageLink, SettingsSubPage } from "../SettingsSubPage";
 import { MateServiceList, useMateServices } from "./MateServices";
 import { MateMainPreview } from "~/components/zerops/place/MateMainPreview";
 import { FollowSettingsBlock } from "~/components/zerops/FollowSettings";
+import { useProjectName } from "~/zerops/projectDoor";
+
+import { MateAsksSetting } from "./MateAsksSetting";
 import type { MateSubPage, SettingsSearch } from "../settingsNext.logic";
 import { useValues } from "../values/useValues";
 import { vaultCount } from "../values/values.logic";
@@ -257,6 +260,7 @@ function ExistingMatePage({
     mateGoing(deletion),
   );
   const { writable } = reach;
+  const projectName = useProjectName(projectId);
   // Its live rows read the Mate for whoever it opens for; its verbs stay `writable`'s.
   const controlsEnvironment = reach.live ? environmentId : undefined;
   useMateScreenLease(reach.live ? projectId : null);
@@ -488,6 +492,7 @@ function ExistingMatePage({
       services={reach.live ? <MateServiceList services={services} /> : undefined}
       mainPreview={<MateMainPreview form="page" groupId={groupId} mateProjectId={projectId} />}
       follow={<FollowSettingsBlock advanced level={{ level: "mate", projectId }} />}
+      asks={<MateAsksSetting name={name} project={projectName} projectId={projectId} />}
     />
   );
 }
