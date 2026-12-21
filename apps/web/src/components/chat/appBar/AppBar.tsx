@@ -697,7 +697,6 @@ export function AppBarView({
               face={(size) => <BarMateFace face={mate} size={size} />}
               from={tasksFrom}
               mateName={mate.name}
-              projectName={project?.name ?? null}
               onOpenChange={setTasksOpen}
               open={tasksOpen}
               opensOn={opensTask}

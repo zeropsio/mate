@@ -348,7 +348,6 @@ function WorkLane({
 export function TasksList({
   view,
   mateName,
-  projectName,
   face,
   content,
   titleId,
@@ -358,8 +357,6 @@ export function TasksList({
 }: {
   readonly view: TasksPanelView;
   readonly mateName: string;
-  /** The project the Task Board is, by its name; `null` until read. */
-  readonly projectName: string | null;
   /** The Mate's face: 20 px at its section's head, 56 px where its section holds no work. */
   readonly face: (size: 20 | 56) => ReactNode;
   readonly content: TasksPanelContent;
@@ -422,15 +419,15 @@ export function TasksList({
       way={way}
     />
   );
-  // A Task Board lane under its fold: its chevron, its name, its count while closed.
+  // A Task Board lane under its fold: its chevron, its name, and its count at the end, 0 included.
   const fold = (key: string, title: ReactNode, count: number, body: ReactNode) => {
     const open = openLanes.has(key);
     return (
       <Collapsible key={key} onOpenChange={(next) => onLane(key, next)} open={open}>
         <section aria-labelledby={`${lanes}-fold-${key}`} className="grid min-w-0 gap-1">
           <SectionHeader
+            action={<Badge count>{count}</Badge>}
             className="ms-2 me-2"
-            count={open ? undefined : count}
             data-board-fold={key}
             folds
             id={`${lanes}-fold-${key}`}
@@ -528,9 +525,7 @@ export function TasksList({
         <section aria-labelledby={boardId} className="grid min-w-0 gap-3">
           <div className={cn(SECTION_HEAD, "h-10")}>
             <Text className="min-w-0 flex-1" id={boardId} render={<h2 />} truncate variant="title">
-              {projectName === null
-                ? MATE_BAR_WORDS.taskBoard
-                : MATE_BAR_WORDS.projectBoard(projectName)}
+              {MATE_BAR_WORDS.projectBoard}
             </Text>
             <Button
               onClick={() => {
