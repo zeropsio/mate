@@ -302,7 +302,18 @@ export const decodeMateDetail = (raw: unknown) =>
     })),
     health: Option.some(mateSummaryHealthOf(raw)),
     stage: Option.some(stageOf(raw)),
+    decidedAt: Option.some(decidedAtOf(raw)),
   });
+
+/**
+ * When a proposal of the Mate was last decided, or its first outcome recorded (an ISO instant), as
+ * its `mate-detail` carries it: it moves on each, so an open card hears another person's decision.
+ * None before the first, or from an HQ before it.
+ */
+function decidedAtOf(raw: unknown): string | null {
+  if (typeof raw !== "object" || raw === null || !("decidedAt" in raw)) return null;
+  return typeof raw.decidedAt === "string" && raw.decidedAt !== "" ? raw.decidedAt : null;
+}
 
 const decodeStage = Schema.decodeUnknownOption(HqMateStage);
 /** A Mate's stage whole as its `mate-detail` carries it (wire 10); none unsaid. */

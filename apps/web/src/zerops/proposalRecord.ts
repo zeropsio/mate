@@ -17,7 +17,12 @@
  * Which approvals this tab carries out itself (a value's vault write) is memory only: one a reload
  * interrupted is not running here, and its card says its end was not seen.
  */
-import { PROPOSAL_DECIDED_ELSEWHERE, readProposalDecisions } from "@t3tools/client-runtime/data";
+import {
+  mateProposalsDecidedAt,
+  PROPOSAL_DECIDED_ELSEWHERE,
+  readProposalDecisions,
+} from "@t3tools/client-runtime/data";
+import { Atom } from "effect/reactivity";
 import type { PlatformSignals } from "@t3tools/client-runtime/zerops/knowledge";
 import type {
   HqProposalApproval,
@@ -27,10 +32,14 @@ import type {
 import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 
 import { onAccountLifetimeClose } from "./accountLifetime";
-import { browserPlatformSignals, useTabShown } from "./browserSignals";
+import { browserPlatformSignals } from "./browserSignals";
 import { useOfficialHq } from "./accountHq";
 import { HQ_UNFOLLOWED, useAccountOperationsOptional } from "./accountOperations";
 import { useZeropsSessionOptional } from "./ZeropsSessionProvider";
+import { useProjection } from "./ZeropsAccountData";
+
+/** No decision heard yet: the Mate's detail unread, or from an HQ that says none. */
+const NOT_DECIDED_YET = Atom.make<string | undefined>(undefined);
 
 /**
  * What the person decided of one proposal, and how what they approved ended; `by` is who decided
@@ -515,18 +524,19 @@ export function useProposalOperationId(id: string): string | undefined {
 /**
  * One card's decision, under the project of the conversation it is in. `moved` names how the
  * operation carrying out its approval stands in navigation: while it runs, each change of it reads
- * HQ's decision again, so every tab draws the end HQ recorded. `shared`: another person may decide
- * it (a waiting ask of another Mate, Send or Not now), so while it is undecided a tab that was away
- * reads it once on its return. Never on a timer: a repeated read hides a missing event and loads HQ.
+ * HQ's decision again, so every tab draws the end HQ recorded. When a proposal of the
+ * conversation's Mate was last decided (`mateProposalsDecidedAt`, HQ's mate-detail) moves, an
+ * undecided or running card reads again, so another person's Send or Not now reaches every open tab.
+ * Never on a timer: a repeated read hides a missing event and loads HQ.
  */
 export function useProposalDecision(
   id: string,
   projectId: string | undefined,
   kind?: string,
   moved?: string,
-  shared?: boolean,
 ): ProposalDecisionHandle {
   const at = useDecisionsAt();
+  const decided = useProjection(mateProposalsDecidedAt, projectId ?? null, NOT_DECIDED_YET);
   const drawn = useSyncExternalStore(record.subscribe, record.drawing, record.drawing);
   // Asked again once an account change took back what was read.
   useEffect(() => {
@@ -536,16 +546,16 @@ export function useProposalDecision(
   useEffect(() => {
     if (at !== null && running && moved !== undefined) void record.reread(at, id);
   }, [at, id, running, moved]);
-  // A tab that was away reads it once on its return: another person may have decided it meanwhile.
-  const shown = useTabShown();
-  const entry = drawn.entry(id);
-  const waitsOnAnyone = shared === true && entry.known && entry.decision === undefined;
-  const wasShown = useRef(shown);
+  // Another person's decision, heard: an undecided or running card reads HQ again once when the
+  // Mate's `decidedAt` moves past what it first saw.
+  const settled = drawn.entry(id).decision;
+  const waits = settled === undefined || settled.state === "running";
+  const firstHeard = useRef(decided);
   useEffect(() => {
-    const returned = shown && !wasShown.current;
-    wasShown.current = shown;
-    if (at !== null && waitsOnAnyone && returned) void record.reread(at, id);
-  }, [at, id, waitsOnAnyone, shown]);
+    if (decided === firstHeard.current) return;
+    firstHeard.current = decided;
+    if (at !== null && waits && decided !== undefined) void record.reread(at, id);
+  }, [at, id, waits, decided]);
   const approve = useCallback(
     async (
       operationId: string,

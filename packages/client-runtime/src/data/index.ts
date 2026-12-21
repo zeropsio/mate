@@ -334,6 +334,7 @@ export {
   PROPOSAL_EFFECT,
   proposalEffectMoved,
   proposalEffectOf,
+  mateProposalsDecidedAt,
   proposalOperationOf,
   type ProposalOperation,
 } from "./projections/proposalEffect.ts";

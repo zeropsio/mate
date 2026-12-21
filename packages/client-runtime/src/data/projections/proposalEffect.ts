@@ -8,6 +8,7 @@
  * @module data/projections/proposalEffect
  */
 import type { HqOperation } from "../../zerops/hq/client.ts";
+import { placedMateDetailDemand } from "../families/hqMateDetail.ts";
 import { placementsScope } from "../families/hqNavigation.ts";
 import type { Projection } from "../store.ts";
 import { sameValue } from "./equal.ts";
@@ -69,3 +70,21 @@ export const proposalEffectMoved = (operation: HqOperation | undefined): string 
   operation === undefined
     ? "none"
     : `${operation.id}:${operation.phase}:${operation.failure?.code ?? ""}`;
+
+/**
+ * When a proposal of the Mate in `projectId` was last decided or first ended, as its `mate-detail`
+ * says it (HQ moves it on each decision, Send or Not now, and on the first outcome): a card waiting
+ * on it reads its decision again when it moves, never on a timer. `undefined` while unread or from
+ * an HQ that says none; a reconnect reads the scope again, so a tab that was away hears it too.
+ */
+export const mateProposalsDecidedAt: Projection<string, string | undefined> = {
+  name: "mateProposalsDecidedAt",
+  keyOf: (projectId) => projectId,
+  derive: (read, projectId) => {
+    const detail = read.fact("hqMateDetail", projectId);
+    if (detail.kind !== "known") return undefined;
+    return detail.value.decidedAt ?? undefined;
+  },
+  equals: sameValue,
+  demand: (read, projectId) => placedMateDetailDemand(read, projectId),
+};

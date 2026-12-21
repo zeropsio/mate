@@ -221,8 +221,6 @@ function Proposal({
     home?.projectId,
     proposal.kind,
     `${proposalEffectMoved(effect)}/${proposalEffectMoved(own?.operation)}`,
-    // Its Send or Not now may come from another person: heard without a reload.
-    proposal.kind === "mate.message",
   );
   const {
     decision,
