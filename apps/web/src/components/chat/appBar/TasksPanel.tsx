@@ -433,11 +433,15 @@ export function TasksList({
               className="group/fold flex h-10 min-w-0 flex-1 items-center gap-1.5 rounded-control ps-2 pe-1.5 text-start text-body font-medium text-foreground pointer-fine:hover:bg-item-hover"
               data-board-fold={key}
             >
-              <ChevronRightIcon
-                aria-hidden="true"
-                className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 ease-out-strong group-aria-expanded/fold:rotate-90 motion-reduce:transition-none"
-              />
-              <span className="min-w-0 flex-1 truncate">{title}</span>
+              {/* The chevron's glyph sits 6 px into its box: pulled back by that, its stroke starts on
+                  the section title's edge. Under the pointer it and the name lean a step right. */}
+              <span className="-ms-1.5 flex min-w-0 flex-1 items-center gap-1.5 transition-transform duration-200 ease-out-strong motion-reduce:transition-none pointer-fine:group-hover/fold:translate-x-1">
+                <ChevronRightIcon
+                  aria-hidden="true"
+                  className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 ease-out-strong group-aria-expanded/fold:rotate-90 motion-reduce:transition-none"
+                />
+                <span className="min-w-0 flex-1 truncate">{title}</span>
+              </span>
               {swapped ? null : (
                 <Badge className="h-5.5 min-w-5.5" count>
                   {/* A step over the count's own size. Its line box is the type's em, where a figure
