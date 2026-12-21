@@ -378,9 +378,9 @@ it.effect(
 );
 
 // witness: apps/server/src/auth/RpcAuthorization.ts | [AuthTerminalOperateScope]: "work", → [AuthTerminalOperateScope]: "read",
-it("AU-WALK-HTTP: The scopes a Zerops connection's HTTP requests carry give each caller only its doors: an owner's ticket every client scope, an Admin's and a Developer's the reads, the review and the container's terminal and commands, a Read-only watcher's the reads and the review only; breaks: a Read-only watcher's request reaches the container, or a colleague's request operates the owner's Mate", () => {
-  const reads = [AuthOrchestrationReadScope, AuthReviewWriteScope];
-  const container = [AuthTerminalOperateScope, AuthExecOperateScope];
+it("AU-WALK-HTTP: The scopes a Zerops connection's HTTP requests carry give each caller only its doors: an owner's ticket every client scope, an Admin's and a Developer's the reads, the review and the container's terminal and commands, a Read-only watcher's the reads only; breaks: a Read-only watcher's request reaches the container or its Git, or a colleague's request operates the owner's Mate", () => {
+  const reads = [AuthOrchestrationReadScope];
+  const container = [AuthReviewWriteScope, AuthTerminalOperateScope, AuthExecOperateScope];
   const scopes = (admission: Tickets.TicketAdmission) =>
     [...zeropsSessionScopes(admission)].toSorted();
   expect({
@@ -395,3 +395,164 @@ it("AU-WALK-HTTP: The scopes a Zerops connection's HTTP requests carry give each
     "read-only": [...reads].toSorted(),
   });
 });
+
+/**
+ * Every RPC a Read-only watcher reaches (door `read`), each with what it reads: the conversation's
+ * record and what Zerops shows Read only, never a byte of the container's files or Git objects
+ * (mate-hq spec/sign-in.md, "Read only"). A new read-door RPC fails here until its author names it.
+ */
+const READ_DOOR = {
+  [ORCHESTRATION_WS_METHODS.subscribeShell]: "the shell's own state",
+  [WS_METHODS.serverProbe]: "the server answering",
+  [WS_METHODS.serverGetResourceTelemetryHistory]: "telemetry",
+  [WS_METHODS.assetsCreateUrl]: "a picture the conversation's record shows (readerMayOpen)",
+  [WS_METHODS.mcpServersList]: "the tools list, secrets redacted",
+  [WS_METHODS.mcpServersAwaitSignIn]: "how a started sign-in ended",
+  [WS_METHODS.subscribeVcsStatus]:
+    "the workspace's structure: branch, changed paths and counts, no content",
+  [WS_METHODS.zeropsFrameCheck]: "the Mate's own app page's headers",
+  [WS_METHODS.threadsFileWrites]: "the thread's recorded writes",
+  [WS_METHODS.threadsWrittenFile]: "one recorded write, from the record",
+  [WS_METHODS.subscribeResourceTelemetry]: "telemetry",
+  [WS_METHODS.subscribeZeropsLifecycle]: "lifecycle",
+  [WS_METHODS.subscribeZeropsMateCopies]: "the Mate's copies",
+  [WS_METHODS.subscribeZeropsAgentAuth]: "which agents are signed in",
+  [WS_METHODS.subscribeZeropsStandUpVerdict]: "zcp's stand-up verdict",
+  [WS_METHODS.zeropsMateCheckUpdate]: "the release manifest",
+  [WS_METHODS.zeropsExtendGrant]: "the caller's own connection",
+  [WS_METHODS.subscribeZeropsCrew]: "the crew's feed",
+  [WS_METHODS.zeropsCrewFilesGet]: "the crew home's settings",
+  [WS_METHODS.zeropsCrewTaskPage]: "a crew task's page",
+  [WS_METHODS.subscribeEngineConversation]: "the conversation",
+  [WS_METHODS.subscribeEngineRows]: "the conversation",
+  [WS_METHODS.engineReadEarlier]: "the conversation",
+  [WS_METHODS.engineGetArchivedShellSnapshot]: "the conversation",
+  [WS_METHODS.engineReadRun]: "the conversation",
+  [WS_METHODS.engineReadDetail]: "the conversation",
+  [WS_METHODS.engineReceipt]: "the conversation",
+  [WS_METHODS.subscribeServerConfig]: "the server's config, secrets masked",
+  [WS_METHODS.subscribeServerLifecycle]: "lifecycle",
+} as const;
+
+/** Input fields that name a place in the container: a read-door RPC takes them only as named here. */
+const CONTAINER_WORDS = new Set([
+  "cwd",
+  "path",
+  "file",
+  "filePath",
+  "relativePath",
+  "oldPath",
+  "newPath",
+  "ref",
+  "baseRef",
+  "headRef",
+  "commit",
+]);
+const CONTAINER_WORDS_ALLOWED: Readonly<Record<string, ReadonlyArray<string>>> = {
+  // Structure only (server-doors.md): its path names a workspace folder, its answer holds no content.
+  [WS_METHODS.subscribeVcsStatus]: ["cwd"],
+  // Looked up in the thread's record by that path; nothing is read from disk.
+  [WS_METHODS.threadsWrittenFile]: ["path"],
+};
+
+const payloadFields = (method: string): ReadonlyArray<string> => {
+  const schema = (WsRpcGroup.requests.get(method) as { payloadSchema?: { fields?: object } })
+    ?.payloadSchema;
+  return schema?.fields === undefined ? [] : Object.keys(schema.fields);
+};
+
+// witness: apps/server/src/auth/RpcAuthorization.ts | [WS_METHODS.reviewGetDiffPreview]: { scope: AuthReviewWriteScope, door: "work" }, → [WS_METHODS.reviewGetDiffPreview]: { scope: AuthReviewWriteScope, door: "read" },
+it("AU-READDOOR: The read door is the named list of RPCs that read the conversation's record and Zerops' Read-only view, and none of them takes a folder, path, ref or commit of the caller's choosing beyond the two named; breaks: an RPC that reads the container joins the read door, or a read-door RPC starts taking a caller's ref or path", () => {
+  const readDoor = [...WsRpcGroup.requests.keys()].filter(
+    (method) => rpcAccessOf(method).door === "read",
+  );
+  expect(readDoor.toSorted()).toEqual(Object.keys(READ_DOOR).toSorted());
+  const named = Object.fromEntries(
+    readDoor.flatMap((method) => {
+      const words = payloadFields(method).filter(
+        (field) =>
+          CONTAINER_WORDS.has(field) && !(CONTAINER_WORDS_ALLOWED[method] ?? []).includes(field),
+      );
+      return words.length === 0 ? [] : [[method, words]];
+    }),
+  );
+  expect(named).toEqual({});
+  // The review's own fields are what this guard sees: it is not blind to them.
+  expect(payloadFields(WS_METHODS.reviewGetDiffPreview)).toEqual(
+    expect.arrayContaining(["cwd", "baseRef", "commit"]),
+  );
+});
+
+// witness: apps/server/src/auth/RpcAuthorization.ts | [WS_METHODS.reviewGetDiffFileContents]: { scope: AuthReviewWriteScope, door: "work" }, → [WS_METHODS.reviewGetDiffFileContents]: { scope: AuthReviewWriteScope, door: "read" },
+it.effect(
+  "AU-H1: A Read-only watcher's every review call is refused before the review runs, whatever folder, ref, commit, path or side it names (Jan's re-audit H-1: HEAD~1, a root commit, a tracked unchanged file, a branch range), while a Basic-user watcher's and the owner's run, and the Read-only watcher still reads the thread's recorded writes; breaks: a Read-only watcher reads a file or the history of the container's Git through the review",
+  () =>
+    Effect.gen(function* () {
+      const connections = yield* registry({
+        "read-only": { entry: "watches", role: "READ_ONLY" },
+        "basic-user": { entry: "watches", role: "BASIC_USER" },
+        owner: { entry: "operates", role: "OWNER" },
+      });
+      const attacks: ReadonlyArray<readonly [string, unknown]> = [
+        [WS_METHODS.reviewGetDiffPreview, { cwd: "/var/www/app" }],
+        [WS_METHODS.reviewGetDiffPreview, { cwd: "/var/www/app", baseRef: "HEAD~1" }],
+        [WS_METHODS.reviewGetDiffPreview, { cwd: "/var/www/app", commit: "0123456789abcdef" }],
+        [WS_METHODS.reviewGetDiffPreview, { cwd: "/var/www/other-worktree", file: "deploy.conf" }],
+        [
+          WS_METHODS.reviewGetDiffFileContents,
+          {
+            cwd: "/var/www/app",
+            sourceKind: "branch-range",
+            changeType: "change",
+            baseRef: "HEAD~1",
+            headRef: "HEAD~1",
+            oldPath: "removed-secret.txt",
+            newPath: "removed-secret.txt",
+          },
+        ],
+        [
+          WS_METHODS.reviewGetDiffFileContents,
+          {
+            cwd: "/var/www/app",
+            sourceKind: "working-tree",
+            changeType: "change",
+            baseRef: "HEAD",
+            headRef: "HEAD",
+            oldPath: "deploy.conf",
+            newPath: "deploy.conf",
+          },
+        ],
+      ];
+      const run = (access: Parameters<typeof rpcScopeAuthorizationLayer>[0]) =>
+        Effect.gen(function* () {
+          const authorize = yield* RpcScopeAuthorization;
+          const out: Array<string> = [];
+          for (const [method, payload] of attacks) {
+            const rpc = WsRpcGroup.requests.get(method)!;
+            let handled = false;
+            const handler = Effect.suspend(() => {
+              handled = true;
+              return Effect.die("handled");
+            });
+            const exit = yield* Effect.exit(
+              Effect.scoped(authorize(handler, { ...metadata(rpc), payload })),
+            );
+            out.push(handled ? "ran" : (refusal(exit) ?? "missing typed refusal"));
+          }
+          return out;
+        }).pipe(Effect.provide(rpcScopeAuthorizationLayer(access, Effect.succeed("acts"))));
+      const readOnly = yield* admitted(connections, "read-only");
+      expect(yield* run(readOnly)).toEqual(attacks.map(() => REFUSED));
+      expect(yield* run(yield* admitted(connections, "basic-user"))).toEqual(
+        attacks.map(() => "ran"),
+      );
+      expect(yield* run(yield* admitted(connections, "owner"))).toEqual(attacks.map(() => "ran"));
+      expect(
+        yield* verdicts(
+          [WS_METHODS.threadsFileWrites, WS_METHODS.threadsWrittenFile],
+          readOnly,
+          "acts",
+        ),
+      ).toEqual(each([WS_METHODS.threadsFileWrites, WS_METHODS.threadsWrittenFile], "ran"));
+    }).pipe(Effect.scoped),
+);

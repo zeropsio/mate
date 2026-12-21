@@ -32,6 +32,22 @@ callers whose doors reach the declared door. A new RPC needs only its entry; the
 The walk checks the door, not what an admitted call returns: a call that filters by role (a path, a
 thread, a secret) keeps its own case.
 
+### What the read door reads
+
+The read door is Read only's: the conversation's record and what Zerops shows Read only, never a
+byte of the container's files or Git objects. Its members are a named list (`AU-READDOOR`), each with
+what it reads, and none takes a folder, path, ref or commit of the caller's choosing except two:
+
+- `subscribeVcsStatus` gives a workspace folder's Git **structure**: its branch, whether it is a
+  repository, the paths of changed files and their line counts, never their content. This is
+  decided (Karel via the lead, 12-21): structure is what the chat's branch strip shows a reader.
+- `threads.writtenFile` names a path only to find the thread's own recorded write of it; nothing
+  is read from disk.
+
+The review (`review.getDiffPreview`, `review.getDiffFileContents`, scope `review:write`) is the
+work door: it reads the working tree, refs and history (`AU-H1`). A reader's pictures are the ones
+the conversation's record shows (`assets.createUrl`, see `readerMayOpen`).
+
 ## HTTP routes
 
 A Zerops connection's HTTP request carries the scopes its ticket's doors give
