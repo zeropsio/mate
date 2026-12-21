@@ -2,6 +2,7 @@ import { isElectron } from "~/env";
 
 export type SettingsPath =
   | "/settings/general"
+  | "/settings/notifications"
   | "/settings/appearance"
   | "/settings/keybindings"
   | "/settings/providers"
@@ -32,6 +33,7 @@ export interface SettingsSearchItem {
  */
 export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
   "/settings/general": "General",
+  "/settings/notifications": "Notifications",
   "/settings/appearance": "Appearance",
   "/settings/keybindings": "Keybindings",
   "/settings/archived": "Archive",
@@ -57,6 +59,7 @@ export const SETTINGS_NAV_GROUPS: ReadonlyArray<{
     label: "You",
     sections: [
       "/settings/general",
+      "/settings/notifications",
       "/settings/appearance",
       "/settings/keybindings",
       "/settings/archived",
@@ -168,16 +171,22 @@ export const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/general",
   },
   {
-    id: "thread-notifications",
-    title: "Notifications",
-    to: "/settings/general",
-    searchTerms: ["notification sound alert completion input approval desktop"],
+    id: "notify-me-here",
+    title: "Notify me when a Mate needs me",
+    to: "/settings/notifications",
+    searchTerms: ["notification alert push phone iphone browser desktop question approval"],
   },
   {
-    id: "in-app-notifications",
-    title: "In-app notifications",
-    to: "/settings/general",
-    searchTerms: ["notification toast popup completion input approval failure"],
+    id: "mates-that-notify",
+    title: "Mates that notify you",
+    to: "/settings/notifications",
+    searchTerms: ["notification mute silence"],
+  },
+  {
+    id: "other-chats",
+    title: "When another chat needs you or finishes",
+    to: "/settings/notifications",
+    searchTerms: ["notification sound toast popup in-app completion"],
   },
   {
     id: "time-format",

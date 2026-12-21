@@ -81,6 +81,13 @@ export type MateMenuIntent =
       readonly projectId: string;
       readonly press: StagePress;
     }
+  | {
+      /** Whether the Mate rings the person, on every device of theirs (`bellMates.ts`). */
+      readonly kind: "bell";
+      readonly key: string;
+      readonly projectId: string;
+      readonly rings: boolean;
+    }
   | { readonly kind: "none" };
 
 /** The stage presses' labels (design-system.md §2: App on main, Behind main, Update). */
@@ -229,6 +236,8 @@ export function mateMenuOffers(
   },
   /** Its row (`mateRow`): the name its Delete says, the server version HQ last heard. */
   row: Pick<MateRowFacts, "name" | "version">,
+  /** Whether it rings the person; absent while HQ has not said. */
+  rings?: boolean,
 ): { readonly setupOnly: boolean; readonly entries: ReadonlyArray<MateMenuOffer> } {
   const { orgId, state } = viewer;
   const { key, project } = candidate;
@@ -352,6 +361,14 @@ export function mateMenuOffers(
     });
   } else if (verbs.face === "held") {
     entries.push({ id: "face", label: CHANGE_FACE_VERB, disabled: true, intent: { kind: "none" } });
+  }
+  if (rings !== undefined) {
+    entries.push({
+      id: "bell",
+      label: rings ? "Turn off notifications" : "Turn on notifications",
+      disabled: busy,
+      intent: { kind: "bell", key, projectId: project.id, rings: !rings },
+    });
   }
   entries.push(...stageMenuOffers(project.hq?.mate?.stage, key, orgId, project.id, busy));
   // HQ's offer of a new start after a failed hand-over is the verb, said as such beside its line.

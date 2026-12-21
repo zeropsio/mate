@@ -47,15 +47,24 @@ async function workerHere(): Promise<ServiceWorkerRegistration | null> {
   return (await navigator.serviceWorker.getRegistration("/")) ?? null;
 }
 
-/** This browser's name in the person's list of devices, as the environment's session list names it. */
-function deviceLabel(): string {
-  const { browser, os } = clientPresentationMetadata({
+const presentation = () =>
+  clientPresentationMetadata({
     appVersion: "0.0.0",
     hosted: true,
     identity: navigator,
     desktopBridge: undefined,
   });
-  return `${browser} on ${os}`.slice(0, BELL_LABEL_MAX);
+
+/** The device a person holds where they call it by its name; `null` where they mean the browser. */
+export function handheld(): "iPhone" | "iPad" | null {
+  const { os, deviceType } = presentation();
+  return os !== "iOS" ? null : deviceType === "tablet" ? "iPad" : "iPhone";
+}
+
+/** This browser's name in the person's list of devices. */
+function deviceLabel(): string {
+  const { browser, os } = presentation();
+  return `${browser} on ${handheld() ?? os}`.slice(0, BELL_LABEL_MAX);
 }
 
 /** Subscribes for `key`, in place of a subscription made for another, and has HQ keep it. */
@@ -98,6 +107,17 @@ export async function ringHere(api: HqApi, key: string): Promise<"on" | "blocked
   if (worker === null) return "unanswered";
   await keepHere(api, worker, key);
   return "on";
+}
+
+/** Rings here without a press, where the person already allowed this browser's notifications. */
+export async function ringHereAsAllowed(api: HqApi): Promise<boolean> {
+  if ((await bellAbility()) !== "can" || Notification.permission !== "granted") return false;
+  const worker = await workerHere();
+  if (worker === null) return false;
+  const { key } = await api.bell();
+  if (key === null) return false;
+  await keepHere(api, worker, key);
+  return true;
 }
 
 export async function stopRingingHere(api: HqApi): Promise<void> {

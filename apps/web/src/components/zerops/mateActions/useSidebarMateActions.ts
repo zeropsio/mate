@@ -6,9 +6,9 @@ import { useCallback, useMemo, useState } from "react";
 
 import { useUiStateStore } from "~/uiStateStore";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
+import { useBellMates } from "~/zerops/bellMates";
 import { useStopConversation } from "~/zerops/conversationStop";
 import { NO_MATE_ROWS, rowName } from "~/zerops/mateRowFallback";
-import { useMutedMates } from "~/zerops/mutedMates";
 import type { ZeropsCandidatePresentation } from "~/zerops/useZeropsCandidates";
 
 import { mateOperationPresses } from "./mateMenu.logic";
@@ -104,12 +104,13 @@ function createCompletedAtReader(): (
  * sidebar mounts once.
  */
 export function useSidebarMateActions(threads: ReadonlyArray<EnvironmentThreadShell>) {
-  const { muted } = useMutedMates();
   const markThreadUnread = useUiStateStore((store) => store.markThreadUnread);
   const markThreadVisited = useUiStateStore((store) => store.markThreadVisited);
   const stopConversation = useStopConversation();
   const targets = useAtomValue(shownMateActionTargetsAtom);
-  const mateRows = useProjection(orgMateRows, useAccountOrgId(), NO_MATE_ROWS);
+  const orgId = useAccountOrgId();
+  const mateRows = useProjection(orgMateRows, orgId, NO_MATE_ROWS);
+  const bellMates = useBellMates()[orgId ?? ""]?.mates;
   const [completedAtOf] = useState(createCompletedAtReader);
   const completedAt = useMemo(() => completedAtOf(threads), [completedAtOf, threads]);
   const [readActions] = useState(createActionReader);
@@ -126,7 +127,10 @@ export function useSidebarMateActions(threads: ReadonlyArray<EnvironmentThreadSh
           : (completedAt.get(activity.threadKey) ??
             (target?.threadId === activity.threadId ? target.completedAt : undefined));
       return readActions(candidate, {
-        muted: environmentId !== undefined && muted.includes(environmentId),
+        muted:
+          bellMates?.some(
+            ({ own, projectId, rings }) => projectId === candidate.project.id && own && !rings,
+          ) === true,
         // A failed hand-over's Hand over again stays in the row's menu: the row's narrow line end
         // holds End and Continue, and the failure words it would cover.
         operation: mateOperationPresses(actionsFor(candidate).entries).flatMap(
@@ -165,11 +169,11 @@ export function useSidebarMateActions(threads: ReadonlyArray<EnvironmentThreadSh
     },
     [
       actionsFor,
+      bellMates,
       completedAt,
       markThreadUnread,
       markThreadVisited,
       mateRows,
-      muted,
       readActions,
       stopConversation,
       targets,

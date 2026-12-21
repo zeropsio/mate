@@ -40,6 +40,7 @@ export type MatesBaseline = ReadonlyMap<
 
 /** A thread that rings: something it waits on the person for, or a turn it completed. */
 interface ThreadRing {
+  readonly projectId: string;
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
   readonly title: string;
@@ -47,8 +48,13 @@ interface ThreadRing {
   readonly status: MateThreadKind;
 }
 
-/** What the person is waited on for: a question, an approval or a failure, once per turn. */
-const ATTENTION: ReadonlySet<MateThreadKind> = new Set(["input", "approval", "failed"]);
+/** What the person is waited on for, once per turn: the kinds HQ rings a closed Mate's devices for. */
+const ATTENTION: ReadonlySet<MateThreadKind> = new Set([
+  "input",
+  "approval",
+  "planReady",
+  "failed",
+]);
 
 /**
  * A Mate off its attention: each chat waiting on its person, and each finished turn of a resting
@@ -127,6 +133,7 @@ export function watchMates(
             : null;
       if (kind === null) continue;
       rings.push({
+        projectId,
         environmentId: view.environmentId,
         threadId: watched.id,
         title: watched.title,

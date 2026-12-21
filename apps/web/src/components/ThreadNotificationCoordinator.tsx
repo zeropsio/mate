@@ -13,14 +13,21 @@ import {
 import { Atom } from "effect/reactivity";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 
-import { getClientSettings, useClientSettings } from "../hooks/useSettings";
+import {
+  getClientSettings,
+  useClientSettings,
+  useUpdateClientSettings,
+} from "../hooks/useSettings";
 import { hqMatesAtom } from "../state/zerops";
 import { isTabShown } from "../zerops/browserSignals";
-import { useMutedMates } from "../zerops/mutedMates";
+import { useOfficialHq } from "../zerops/accountHq";
+import { ringHereAsAllowed, useRingsHere } from "../zerops/bellDevice";
+import { mateRings, readBellMates, useBellMates } from "../zerops/bellMates";
 import { useAccountOrgId, useProjection } from "../zerops/ZeropsAccountData";
 import {
   hasDesktopNotifications,
   hasNotificationSound,
+  notificationMode,
   playNotificationSound,
   setNotificationBadge,
   unlockNotificationAudio,
@@ -73,6 +80,24 @@ export function ThreadNotificationCoordinator() {
   const inAppNotificationsEnabled = useClientSettings(
     (settings) => settings.inAppNotificationsEnabled,
   );
+  const hq = useOfficialHq();
+  // Which Mates ring the person changes with whose Mates they are: asked again as they change.
+  const listed = projectIds.join(" ");
+  useEffect(() => {
+    if (hq !== null) void readBellMates(hq.orgId, hq.api);
+  }, [hq, listed]);
+  // Alerts of an open tab were this browser's own; allowed once, HQ rings here instead, closed too.
+  const updateSettings = useUpdateClientSettings();
+  useEffect(() => {
+    if (hq === null || !hasDesktopNotifications(mode)) return;
+    void ringHereAsAllowed(hq.api).then(
+      (rings) => {
+        if (rings)
+          updateSettings({ notificationMode: notificationMode(false, hasNotificationSound(mode)) });
+      },
+      () => undefined,
+    );
+  }, [hq, mode, updateSettings]);
   const pending = useRef(
     new Map<string, { environmentId: EnvironmentId; notification: Notification }>(),
   );
@@ -149,10 +174,11 @@ function MatesNotifications({
   const { environmentId: activeEnvironmentId, threadId: activeThreadId } = useParams({
     strict: false,
   });
-  // A Mate is one environment, so muting it (the left menu's Mate menu) is
-  // this environment ringing for nothing — while it is still watched, so an
-  // unmute rings for what happens after and never for what it missed.
-  const { muted } = useMutedMates();
+  // A Mate that does not ring the person is still watched, so turning it on rings for what happens
+  // after and never for what it missed.
+  const orgId = useAccountOrgId();
+  const bellMates = useBellMates()[orgId ?? ""];
+  const ringsHere = useRingsHere() !== null;
   const previous = useRef<MatesBaseline | null>(null);
 
   useEffect(() => {
@@ -160,7 +186,7 @@ function MatesNotifications({
     previous.current = next;
     for (const ring of rings) {
       const { environmentId, threadId, kind, status } = ring;
-      if (muted.includes(environmentId)) continue;
+      if (bellMates?.mates != null && !mateRings(bellMates, ring.projectId)) continue;
       // The glyph and its colour are the sidebar row's for the same status.
       const NotificationIcon =
         kind === "completion"
@@ -177,7 +203,9 @@ function MatesNotifications({
             ? "Approval needed"
             : status === "failed"
               ? "Thread failed"
-              : "Input needed";
+              : status === "planReady"
+                ? "Plan ready"
+                : "Input needed";
       if (hasNotificationSound(mode)) {
         void playNotificationSound(kind, () =>
           hasNotificationSound(getClientSettings().notificationMode),
@@ -222,6 +250,8 @@ function MatesNotifications({
       }
       if (
         !hasDesktopNotifications(mode) ||
+        ringsHere ||
+        kind === "completion" ||
         foreground ||
         typeof Notification === "undefined" ||
         Notification.permission !== "granted"
@@ -249,12 +279,13 @@ function MatesNotifications({
   }, [
     activeEnvironmentId,
     activeThreadId,
+    bellMates,
     inAppNotificationsEnabled,
     mates,
     mode,
-    muted,
     navigate,
     onNotification,
+    ringsHere,
   ]);
 
   return null;

@@ -878,20 +878,15 @@ export default defineConfig(({ command, mode }) => {
     parallel: command === "build" && buildHasRoom ? 2 : false,
     // Parse linked workspace sources outside the web root with the same options.
     parserOpts: { plugins: ["typescript", "jsx"] },
-    // The sidebar regression reads the same compiled preference hook in its Node render test.
-    ...(unitTest
-      ? { include: /\/src\/zerops\/mutedMates\.ts$/u, presets: [compilerPreset.preset] }
-      : {
-          presets: [compilerPreset],
-          exclude: [
-            // The plugin's own default, which a given list replaces.
-            /[/\\]node_modules[/\\]|^\0rolldown\/runtime\.js$/u,
-            // The compiler rejects every component of these files, after its longest analyses
-            // (ChatView 8 s on a laptop, 59-67 s on a 2-core dev pool), so the app ships them
-            // uncompiled either way. Remove a file once its components follow React's rules.
-            /\/src\/components\/(ChatView|zerops\/ZeropsDataPanel)\.tsx$/u,
-          ],
-        }),
+    presets: [compilerPreset],
+    exclude: [
+      // The plugin's own default, which a given list replaces.
+      /[/\\]node_modules[/\\]|^\0rolldown\/runtime\.js$/u,
+      // The compiler rejects every component of these files, after its longest analyses
+      // (ChatView 8 s on a laptop, 59-67 s on a 2-core dev pool), so the app ships them
+      // uncompiled either way. Remove a file once its components follow React's rules.
+      /\/src\/components\/(ChatView|zerops\/ZeropsDataPanel)\.tsx$/u,
+    ],
   });
   const compilerCacheDirectory = process.env.MATE_REACT_COMPILER_CACHE?.trim();
   const compilerCache =
@@ -904,7 +899,8 @@ export default defineConfig(({ command, mode }) => {
       : undefined;
   // The dev pool's Draft serves without the compiler (`.zcp/dev-servers.json`): on the pool's
   // 2-core container its first pass costs about 280 s of a fresh lease's 314 s to the whole app.
-  const withoutCompiler = command === "serve" && process.env.MATE_DEV_REACT_COMPILER === "off";
+  const withoutCompiler =
+    unitTest || (command === "serve" && process.env.MATE_DEV_REACT_COMPILER === "off");
   const compiling = compilerCache?.compiler ?? compiler;
   const packages = NodePath.resolve(import.meta.dirname, "../../packages");
   const workspace =
