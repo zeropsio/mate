@@ -13,7 +13,6 @@ import {
   MatePresence,
   Wakeups,
 } from "@t3tools/client-runtime/connection";
-import { AuthZeropsClientScopes } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -148,7 +147,6 @@ const capabilitiesLayer = Layer.effectContext(
   Effect.sync(() => {
     const presentation = ClientPresentation.of({
       metadata: clientMetadata(),
-      scopes: AuthZeropsClientScopes,
     });
     // No client-side source ever mints a bearer credential for the primary
     // environment (the desktop app's local backend, the sole former source,
@@ -157,10 +155,6 @@ const capabilitiesLayer = Layer.effectContext(
       bearerToken: Effect.succeed(Option.none()),
     });
     const ssh = SshEnvironmentGateway.of({
-      provision: () =>
-        Effect.fail(
-          new ConnectionBlockedError({ reason: "unsupported", detail: SSH_UNSUPPORTED_DETAIL }),
-        ),
       prepare: () =>
         Effect.fail(
           new ConnectionBlockedError({ reason: "unsupported", detail: SSH_UNSUPPORTED_DETAIL }),

@@ -87,10 +87,6 @@
       "types": "./src/model.ts",
       "import": "./src/model.ts"
     },
-    "./advertisedEndpoint": {
-      "types": "./src/advertisedEndpoint.ts",
-      "import": "./src/advertisedEndpoint.ts"
-    },
     "./conversationKind": {
       "types": "./src/conversationKind.ts",
       "import": "./src/conversationKind.ts"
