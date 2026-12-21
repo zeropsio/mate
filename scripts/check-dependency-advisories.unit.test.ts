@@ -58,3 +58,15 @@ it("GA-ADVISORIES-UNREADABLE: An audit that answers an error instead of advisori
 it("GA-ADVISORIES-SHIPPED: The shipped versions are the installed packages only, not the importers listed beside them; breaks: the count of shipped versions overstates the tree", () => {
   expect([...shipped].sort()).toEqual(["@x/dompurify@3.0.0", "ws@8.0.0", "yaml@2.9.0"]);
 });
+
+// witness: scripts/check-dependency-advisories.ts | .filter((id) => !reached.has(id)) → .filter((id) => !id)
+it("GA-ADVISORIES-STALE: An acceptance that no High or Critical advisory on a reached version matches any more fails the check, naming it for removal; breaks: the list keeps a pass for an id fixed long ago, ready to wave a later advisory of that id through", () => {
+  const audit = { advisories: { 1: advisory("GHSA-live", "ws", "high", "8.0.0") } };
+  const accepted = {
+    "GHSA-live": { why: "unreachable", until: "2026-12-31" },
+    "GHSA-fixed": { why: "unreachable", until: "2026-12-31" },
+  };
+  expect(reachableAdvisories(audit, shipped, "2026-12-21", accepted)).toEqual([
+    "stale GHSA-fixed: accepted, but no High or Critical advisory reaches it any more; remove it",
+  ]);
+});

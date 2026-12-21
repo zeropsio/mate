@@ -4,37 +4,26 @@ import * as NodeChildProcess from "node:child_process";
 import * as NodePath from "node:path";
 import * as NodeURL from "node:url";
 
-// Fails on a High or Critical advisory of a production dependency the server or the web ships
-// (they bundle the workspace packages), unless ACCEPTED holds its id with why it is not reachable
-// and until when. The mobile and desktop apps, the scripts and the tooling ship nothing of a Mate;
-// a new advisory that reaches the server or web turns main red until it is fixed or accepted here.
-// Reachability is read from the shipped importers' own production tree, not from the audit's
-// paths, which pnpm cuts at 100 per version (a version shared with the mobile app showed only
-// mobile paths). An audit that gives no advisories object fails: unreadable is not clean.
+// Fails on a High or Critical advisory of a dependency that runs where a stranger can reach it,
+// unless ACCEPTED holds its id with why it is not reachable and until when. That is the server's
+// and the workspace packages' production tree, and the web's whole tree with its devDependencies:
+// the webpool runs the web's Vite dev server on a public preview port (zerops.yml setup webpool,
+// which installs "@t3tools/web..."), so vite-plus and its kin are a reached surface there. The
+// mobile and desktop apps, the scripts and the tooling ship nothing of a Mate. A new advisory on
+// that tree turns main red until it is fixed or accepted here; an acceptance that matches no
+// advisory any more fails too, so the list never holds a stale pass.
+// Reachability is read from those importers' own installed tree, not from the audit's paths,
+// which pnpm cuts at 100 per version (a version shared with the mobile app showed only mobile
+// paths). An audit that gives no advisories object fails: unreadable is not clean.
 
 /** Importers whose production dependencies run in a Mate or in a person's browser. */
-const SHIPPED_IMPORTERS = ["./apps/server", "./apps/web", "./packages/*"];
+const PRODUCTION_IMPORTERS = ["./apps/server", "./packages/*"];
+/** The web with its workspace dependencies, all of it as the webpool installs it to run Vite. */
+const DEV_SERVER_IMPORTERS = ["@t3tools/web..."];
 
 /** Advisories read and judged unreachable: the reason, and the day the acceptance ends. */
 export const ACCEPTED: Readonly<Record<string, { readonly why: string; readonly until: string }>> =
-  {
-    "GHSA-hrxw-jjj6-2g2j": {
-      why: "dompurify before 3.5.0 with SAFE_FOR_TEMPLATES: neither the web nor mermaid sets that option",
-      until: "2027-03-31",
-    },
-    "GHSA-ghv9-86vm-4v8m": {
-      why: "cross-spawn 7.0.6 via the MCP SDK in the server: Windows only, and the server runs on Linux in a Mate, with no Windows build shipped",
-      until: "2027-03-31",
-    },
-    "GHSA-m6qr-m48x-3xhh": {
-      why: "cross-spawn 7.0.6 via the MCP SDK in the server: Windows only, and the server runs on Linux in a Mate, with no Windows build shipped",
-      until: "2027-03-31",
-    },
-    "GHSA-w3gc-668g-rf8f": {
-      why: "cross-spawn 7.0.6 via the MCP SDK in the server: Windows only, and the server runs on Linux in a Mate, with no Windows build shipped",
-      until: "2027-03-31",
-    },
-  };
+  {};
 
 type Audit = {
   readonly error?: unknown;
@@ -62,7 +51,8 @@ export function reachableAdvisories(
   today: string,
   accepted: typeof ACCEPTED = ACCEPTED,
 ): ReadonlyArray<string> {
-  return Object.values(audit.advisories ?? {})
+  const reached = new Set<string>();
+  const failing = Object.values(audit.advisories ?? {})
     .filter((advisory) => advisory.severity === "high" || advisory.severity === "critical")
     .flatMap((advisory) => {
       const id = advisory.github_advisory_id ?? advisory.module_name;
@@ -70,12 +60,20 @@ export function reachableAdvisories(
         .map((finding) => `${advisory.module_name}@${finding.version}`)
         .filter((version) => shipped.has(version));
       if (!versions.length) return [];
+      reached.add(id);
       const acceptance = Object.hasOwn(accepted, id) ? accepted[id] : undefined;
       if (acceptance && acceptance.until >= today) return [];
       return [
         `${advisory.severity} ${id} ${versions.join(", ")}: ${advisory.title ?? ""}${acceptance ? ` (accepted until ${acceptance.until}, ended)` : ""}`,
       ];
     });
+  const stale = Object.keys(accepted)
+    .filter((id) => !reached.has(id))
+    .map(
+      (id) =>
+        `stale ${id}: accepted, but no High or Critical advisory reaches it any more; remove it`,
+    );
+  return [...failing, ...stale];
 }
 
 /** An audit that answered an error, or no advisories object: unreadable, which is not clean. */
@@ -106,17 +104,29 @@ function vp(root: string, args: ReadonlyArray<string>) {
 }
 
 function run(root: string): number {
-  const list = vp(root, [
-    "list",
-    "-r",
-    "--prod",
-    "--parseable",
-    "--long",
-    "--depth",
-    "100",
-    ...SHIPPED_IMPORTERS.flatMap((importer) => ["--filter", importer]),
-  ]);
-  const shipped = shippedVersions(list.stdout ?? "");
+  const lists = [
+    vp(root, [
+      "list",
+      "-r",
+      "--prod",
+      "--parseable",
+      "--long",
+      "--depth",
+      "100",
+      ...PRODUCTION_IMPORTERS.flatMap((importer) => ["--filter", importer]),
+    ]),
+    vp(root, [
+      "list",
+      "-r",
+      "--parseable",
+      "--long",
+      "--depth",
+      "100",
+      ...DEV_SERVER_IMPORTERS.flatMap((importer) => ["--filter", importer]),
+    ]),
+  ];
+  const shipped = shippedVersions(lists.map((list) => list.stdout ?? "").join("\n"));
+  const list = lists.find((each) => each.status !== 0) ?? lists[0]!;
   if (list.status !== 0 || shipped.size === 0) {
     console.error(
       `dependency advisories: the shipped dependency list failed (exit ${list.status})`,
@@ -124,7 +134,7 @@ function run(root: string): number {
     console.error((list.stderr ?? "").slice(-2000));
     return 1;
   }
-  const result = vp(root, ["audit", "--production", "--json"]);
+  const result = vp(root, ["audit", "--json"]);
   let audit: Audit;
   try {
     audit = JSON.parse(result.stdout) as Audit;
@@ -145,7 +155,7 @@ function run(root: string): number {
   console.log(
     failing.length
       ? `dependency advisories: ${failing.length} failing; fix each, or accept it in scripts/check-dependency-advisories.ts with the reason and an end day`
-      : `dependency advisories: none High or Critical reach the server or web (${shipped.size} shipped versions)`,
+      : `dependency advisories: none High or Critical reach the server, the web or its dev server (${shipped.size} reached versions)`,
   );
   return failing.length ? 1 : 0;
 }
