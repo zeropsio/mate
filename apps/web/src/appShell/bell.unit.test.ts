@@ -31,7 +31,7 @@ it("BELL-OPENS: A push names the Mate and why it waits, and its press leads to t
   expect(organizationInPath("/env-1/thread-1")).toBeNull();
 });
 
-// witness: apps/web/src/appShell/bell.logic.ts | if (typeof payload !== "object" || payload === null) return UNREAD; → if (payload === null) return UNREAD;
+// witness: apps/web/src/appShell/bell.logic.ts | ?? "Is waiting for you" → ?? ""
 it("BELL-UNREAD: A push this build cannot read still shows a notification that opens the app, and one of a kind it does not know still names the Mate; breaks: a browser takes the permission away for a push that shows nothing.", () => {
   expect(ringOf(undefined).path).toBe("/");
   expect(ringOf({ ...said, threadId: 7 }).path).toBe("/");
