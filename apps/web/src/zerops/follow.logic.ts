@@ -56,20 +56,6 @@ export const FOLLOW_DEFAULTS: { readonly [S in HqFollowSettingName]: HqFollowVal
 /** The fold that holds How changes move on a project's and a Mate's page. */
 export const FOLLOW_ADVANCED_TITLE = "Advanced";
 
-/**
- * The Advanced fold's heading: each value in force that is not the built-in one, after " · ", so a
- * changed rule is never hidden by the closed fold.
- */
-export function followAdvancedTitle(rows: FollowRows): string {
-  if (rows.kind !== "shown") return FOLLOW_ADVANCED_TITLE;
-  const changed = rows.rows
-    .filter((row) => row.value !== FOLLOW_DEFAULTS[row.setting])
-    .map((row) => FOLLOW_VALUE_WORDS[row.value]);
-  return changed.length === 0
-    ? FOLLOW_ADVANCED_TITLE
-    : `${FOLLOW_ADVANCED_TITLE} · ${changed.join(", ")}`;
-}
-
 /** What a value does, in a line beside its choice. */
 function effectOf(level: FollowLevelName, value: HqFollowValue): string {
   switch (value) {

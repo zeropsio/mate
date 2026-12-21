@@ -15,7 +15,7 @@ import { Text } from "~/components/ui/text";
 import { type ReactNode, useRef } from "react";
 import {
   FOLLOW_BLOCK_TITLE,
-  followAdvancedTitle,
+  FOLLOW_ADVANCED_TITLE,
   type FollowLevel,
   type FollowRow,
   type FollowRows,
@@ -132,8 +132,7 @@ function FollowSettingCard({
 
 /**
  * The organization's (Settings › Zerops), a project's (its settings) or a Mate's (its page): one block
- * with both rules. `advanced` (a project's and a Mate's page) folds it shut under Advanced, its
- * heading naming each rule in force that differs from the built-in (`followAdvancedTitle`), and
+ * with both rules. `advanced` (a project's and a Mate's page) folds it shut under Advanced, and
  * folds `children` in after it: what else that page keeps out of sight (a project's own name and
  * Delete), each section on the page's 48 px rhythm.
  */
@@ -153,7 +152,7 @@ export function FollowSettingsBlock(
       data-follow-advanced=""
       render={<section />}
     >
-      <SectionHeader folds title={followAdvancedTitle(rows)} />
+      <SectionHeader folds title={FOLLOW_ADVANCED_TITLE} />
       <CollapsiblePanel>
         <div className="flex min-w-0 flex-col gap-12">
           <FollowBlock again={again} heading={3} level={level} rows={rows} save={save} />
