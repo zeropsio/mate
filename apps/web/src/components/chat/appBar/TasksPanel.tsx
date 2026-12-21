@@ -471,12 +471,12 @@ export function TasksList({
       </svg>
       <Button
         aria-label="Close"
-        className="absolute end-4.5 top-4.5 z-10"
+        className="absolute end-3 top-3 z-10"
         onClick={onClose}
-        size="icon-sm"
+        size="icon-md"
         variant="ghost-muted"
       >
-        <XIcon aria-hidden="true" />
+        <XIcon aria-hidden="true" className="size-4.5" />
       </Button>
       <div
         className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-3 pt-3 pb-4 *:shrink-0"
