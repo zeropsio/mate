@@ -153,8 +153,12 @@ function DirectAssetImage({
   src,
   onError,
   retrying = false,
+  reserved = false,
   ...props
-}: ComponentPropsWithoutRef<"img"> & { readonly retrying?: boolean }) {
+}: ComponentPropsWithoutRef<"img"> & {
+  readonly retrying?: boolean;
+  readonly reserved?: boolean;
+}) {
   const { ref, near } = useNearViewport<HTMLImageElement>();
   const [failedSrc, setFailedSrc] = useState<string>();
   const [attempt, setAttempt] = useState(0);
@@ -186,6 +190,7 @@ function DirectAssetImage({
       {...props}
       key={attempt}
       imageRef={ref}
+      reserved={reserved}
       src={near ? src : undefined}
       data-image-src={src}
       loading="eager"
@@ -203,6 +208,12 @@ export function AssetImage(
     readonly retrying?: boolean;
     readonly original?: boolean;
     /**
+     * It holds the room its size and style give it while its bytes come, its frame as wide as that
+     * room: a picture from an address of its own (a Mate's) that stands in a room, whose bytes,
+     * until they come, give its frame no width. A Mate's managed picture always holds its room.
+     */
+    readonly reserved?: boolean;
+    /**
      * Its picture cannot be shown — its read failed, or its bytes did not decode: a place that
      * says so itself (a result's tile) takes it over instead of the words drawn here.
      */
@@ -216,10 +227,11 @@ export function AssetImage(
   const { underlay, onReady, ...image } = props;
   const reference = parseMateImageSource(image.src);
   const { original: _, onUnavailable: _unavailable, ...direct } = image;
+  const { reserved: _reserved, ...managed } = image;
   return reference === null ? (
     <DirectAssetImage {...direct} />
   ) : (
-    <ManagedAssetImage {...image} reference={reference} underlay={underlay} onReady={onReady} />
+    <ManagedAssetImage {...managed} reference={reference} underlay={underlay} onReady={onReady} />
   );
 }
 

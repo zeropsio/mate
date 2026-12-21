@@ -1688,7 +1688,17 @@ function DirectMarkdownImage({
         data-markdown-src={source}
         loading="lazy"
         decoding="async"
-        className={cn(className, CHAT_MARKDOWN_IMAGE_SIZE_CLASS_NAME, room.className)}
+        // A Mate's own picture stands as its workspace pictures do, its room the same box
+        // (`PictureRoom`), held while its bytes come: its frame never shrinks to the bytes it has
+        // not got (a room 181 px tall stood 10 px for the frame its address was set).
+        className={cn(
+          className,
+          mateAsset
+            ? CHAT_MARKDOWN_WORKSPACE_IMAGE_CLASS_NAME
+            : CHAT_MARKDOWN_IMAGE_SIZE_CLASS_NAME,
+          room.className,
+        )}
+        reserved={mateAsset}
         data-markdown-image
         height={room.height ?? props.height}
         onError={() => setUnshown(uri)}
