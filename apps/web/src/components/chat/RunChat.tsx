@@ -982,6 +982,10 @@ function liveHeightOf(
       (row.getBoundingClientRect().bottom - (words.getBoundingClientRect().top - ANSWER_WORDS_DROP))
     );
   }
+  // Something else standing there as the answer came with the run's end — a thought, a call — lands
+  // in the history, and its room is the fold's to close: taken off, a short card had nothing left
+  // to fold, and its rows went in one frame over an empty box easing shut.
+  if (slot.dataset.runNow === "items") return height;
   return (
     height -
     slot.getBoundingClientRect().height -
