@@ -95,11 +95,9 @@ export function MateAsksSettingView(props: MateAsksSettingViewProps) {
 export function MateAsksSetting({
   projectId,
   name,
-  project,
 }: {
   readonly projectId: string;
   readonly name: string;
-  readonly project: string | undefined;
 }) {
   const read = useMateAsksSetting(projectId);
   if (read === undefined) return null;
@@ -109,7 +107,7 @@ export function MateAsksSetting({
       mine={read.mine}
       name={name}
       onPick={read.pick}
-      project={project}
+      project={read.project}
       saving={read.saving}
       trouble={read.trouble}
     />

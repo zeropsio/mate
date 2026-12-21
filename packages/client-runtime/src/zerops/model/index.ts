@@ -23,6 +23,7 @@ export { standupRunsOn } from "./builders/standup.ts";
 export { closedCardDocument } from "../cards/payloads.ts";
 export {
   mateAnswerWaitLine,
+  askedMateNames,
   mateMessageAskedLine,
   readMateMessageSentData,
   sentToName,

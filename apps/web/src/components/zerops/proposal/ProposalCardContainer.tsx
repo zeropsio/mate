@@ -39,7 +39,11 @@ import {
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { placeKind, type PlaceKind } from "@t3tools/client-runtime/data/projections/place";
 import type { HqOperation, HqProposalEffect } from "@t3tools/client-runtime/zerops/hq";
-import type { ZeropsOperation, ZeropsProposal } from "@t3tools/client-runtime/zerops/model";
+import {
+  askedMateNames,
+  type ZeropsOperation,
+  type ZeropsProposal,
+} from "@t3tools/client-runtime/zerops/model";
 import { useAtomValue } from "@effect/atom-react";
 import { useNavigate } from "@tanstack/react-router";
 import { Atom } from "effect/reactivity";
@@ -264,14 +268,35 @@ function Proposal({
     [home, proposal.projectId],
   );
   const operatesHome = useProjection(projectOperator, home ?? null, UNDECIDED);
-  const operatesTarget = useProjection(projectOperator, target, UNDECIDED);
+  // A message's asked Mate's project: who sends it must work there too (HQ's rule); any other
+  // proposal's own project.
+  const operatedPlace = useMemo(
+    () =>
+      home === undefined || proposal.kind !== "mate.message"
+        ? target
+        : { orgId: home.orgId, projectId: proposal.params.to.projectId },
+    [home, proposal, target],
+  );
+  const operatesTarget = useProjection(projectOperator, operatedPlace, UNDECIDED);
   // Where it acts: the card's chip.
   const tier = useProjection(placeKind, target, NO_PLACE_KIND);
   const readOnlyReason = readOnlyChief
     ? person?.chief === undefined
       ? "Finding this Mate's Chief…"
       : "Only this Mate's person can ask their Chief."
-    : approveAuthority(proposal, operatesHome, operatesTarget);
+    : approveAuthority(
+        proposal,
+        operatesHome,
+        operatesTarget,
+        proposal.kind === "mate.message"
+          ? {
+              operates: operatesTarget,
+              project:
+                askedMateNames(proposal.params.to).project ||
+                `${proposal.params.to.mateName}'s project`,
+            }
+          : undefined,
+      );
   const proposer = useKnownMate(environmentId);
   const directory = useZeropsMateDirectory();
   const recipient = useMemo(

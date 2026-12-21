@@ -27,6 +27,8 @@ const NO_PRESS = Atom.make<ActState | null>(null);
 const NO_SETTING = Atom.make<MateAsksFacts | undefined>(undefined);
 
 export interface MateAsksRead {
+  /** Its Zerops project's name; none until HQ says it. */
+  readonly project: string | undefined;
   readonly asks: MateAsks;
   readonly mine: boolean;
   readonly saving: boolean;
@@ -58,6 +60,7 @@ export function useMateAsksSetting(projectId: string): MateAsksRead | undefined 
   if (setting === undefined) return undefined;
   const view = actView(WORDS, act, 0);
   return {
+    project: setting.project,
     asks: view.busy && picked !== null ? picked : setting.asks,
     mine: setting.mine,
     saving: view.busy,

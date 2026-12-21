@@ -8,7 +8,7 @@
  * approved domain says how far it is from answering, and opens the project's addresses. Nothing
  * ran before the person approved it. Props only: the container carries out the approval.
  */
-import type { ZeropsProposal } from "@t3tools/client-runtime/zerops/model";
+import { askedMateNames, type ZeropsProposal } from "@t3tools/client-runtime/zerops/model";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import { CheckIcon, ChevronRightIcon, CircleAlertIcon } from "lucide-react";
 import { useState } from "react";
@@ -124,6 +124,15 @@ const notRunningWords = (hosts: ReadonlyArray<string>): string =>
 /** A secret value is never drawn: the card says it is hidden. */
 const HIDDEN_VALUE = "••••••••";
 
+/**
+ * A message's title names the asked Mate as the person knows it: zcp's summary may carry its
+ * "Project - Mate" listing name, which the menu says as "Project · Mate".
+ */
+function askedTitle(summary: string, listed: string, known: string | undefined): string {
+  const name = known ?? askedMateNames({ mateName: listed }).mate;
+  return name === listed ? summary : summary.replace(listed, name);
+}
+
 export function ProposalCard(props: ProposalCardProps) {
   const { proposal, stage } = props;
   const tier = props.tier ?? null;
@@ -153,7 +162,15 @@ export function ProposalCard(props: ProposalCardProps) {
         ? "Finding this Mate's Chief…"
         : stage === "open" && restartNames.length > 0
           ? `${proposalTitle(proposal)}, then restart ${listWords(restartNames)}`
-          : proposalTitle(proposal);
+          : proposal.kind === "mate.message"
+            ? askedTitle(
+                proposalTitle(proposal),
+                proposal.params.to.mateName,
+                props.recipient?.name,
+              )
+            : proposalTitle(proposal);
+  // A waiting ask of another Mate: whoever may send it presses here, reading along or not.
+  const readerPresses = proposal.kind === "mate.message" && props.readOnlyReason === undefined;
   const main =
     props.onSetUpChief !== undefined
       ? { label: "Set up Chief", onPress: props.onSetUpChief }
@@ -214,6 +231,7 @@ export function ProposalCard(props: ProposalCardProps) {
         onNotNow={props.onDecline}
         footer={
           <AskFooter
+            readerPresses={readerPresses}
             action={action}
             // Production carries the risk, where the ask acts on it (an application's access is no
             // one environment's); stopping takes a service offline anywhere.
@@ -232,8 +250,10 @@ export function ProposalCard(props: ProposalCardProps) {
         }
         details={body ?? undefined}
         kind={proposal.kind}
+        readerPresses={readerPresses}
         state={state.kind}
         title={title}
+        whyWhole={proposal.kind === "mate.message"}
         where={where}
         why={
           proposal.reason === undefined || proposal.reason.trim() === ""

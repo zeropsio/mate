@@ -19,7 +19,7 @@ const PEER = { ownerUserId: "u-ada", ownerName: "Ada K.", projectName: "Docs" };
 
 describe("withPeers", () => {
   // witness: apps/web/src/zerops/mateMentions.ts | if (held.has(peer.projectId) || peer.mateName.trim() === "") return; → if (peer.mateName.trim() === "") return;
-  it("MP-MERGE: own Mates stay first and theirs; colleagues' follow, straight before Send before none", () => {
+  it("CDS-PEERSMERGED: own Mates stay first and theirs; colleagues' follow, straight before Send before none", () => {
     const merged = withPeers(
       [OWN],
       {
@@ -55,14 +55,14 @@ describe("withPeers", () => {
   });
 
   // witness: apps/web/src/zerops/mateMentions.ts | if (peers.read !== "answered") return own; → if (peers.read !== "answered") return [];
-  it("MP-SILENT: HQ silent keeps the person's own Mates", () => {
+  it("CDS-PEERSSILENT: HQ silent keeps the person's own Mates", () => {
     expect(withPeers([OWN], { read: "silent" }, {})).toEqual([OWN]);
   });
 });
 
 describe("mateMenuDescription", () => {
   // witness: apps/web/src/zerops/mateMentions.ts | return mate.waits === undefined ? where : `${where} · ${mate.waits.words}`; → return where;
-  it("MP-WORDS: a colleague's Mate says whose it is and HQ's reason", () => {
+  it("CDS-PEERWORDS: a colleague's Mate says whose it is and HQ's reason", () => {
     const [, lumi] = withPeers(
       [OWN],
       {

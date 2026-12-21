@@ -1262,6 +1262,13 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
   },
   {
+    // A waiting ask's Mate as zcp names it ("Billing - Vera"): its own name and its project's.
+    concept: "the Mate a waiting ask goes to, by name",
+    owner: [`${RUNTIME}/model/mateMessage.ts`],
+    answer: ["askedMateNames"],
+    derive: [],
+  },
+  {
     // Who may ask a Mate (Karel 12-21 22:13): HQ's navigation says it, its owner sets it in place.
     concept: "who may ask a Mate",
     owner: [`${WEB}/zerops/useMateAsks.ts`],

@@ -106,6 +106,17 @@ export function mateMessageAskedLine(sent: MateMessageSent): string {
   return project === "" || project === name ? `Asked ${name}` : `Asked ${name} (${project})`;
 }
 
+/**
+ * The Mate a waiting ask goes to, by the name zcp gives it ("Billing - Vera"): its own name and its
+ * project's, as the menu says them ("Billing · Vera"); the project "" where the name holds none.
+ */
+export function askedMateNames(to: { readonly mateName: string }): {
+  readonly mate: string;
+  readonly project: string;
+} {
+  return mateMessageNamesOf({ mateName: to.mateName, projectName: "" });
+}
+
 /** The line at a conversation's end while an answer is awaited: "Waiting for Fen's answer". */
 export function mateAnswerWaitLine(names: ReadonlyArray<string>): string {
   const unique = [...new Set(names)];
