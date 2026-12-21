@@ -67,6 +67,7 @@ import {
 } from "../board/TaskLine";
 import type { ChangeByline } from "@t3tools/client-runtime/zerops/work/changeByline";
 import type { ReleaseOffer } from "../ZeropsReleaseVerb";
+import { useGitLinkProps, type GitLink } from "../gitBrowser/GitBrowserLink";
 import { useRowMotion } from "./useRowMotion";
 import { WAY_AT_REST, type WayShown, type WayStep } from "../workWay/workWay.logic";
 import type { BoardChangesView, BoardVerbs, BoardView } from "./boardView";
@@ -933,6 +934,79 @@ function ReleaseOfferPress({ offer }: { readonly offer: ReleaseOffer }) {
   );
 }
 
+/**
+ * The main lane's heading's end: History, main's commits in the Git browser, the one way from the
+ * Board to everything that reached main, a person's push outside Mate too; then the next release.
+ * A project of several repositories picks one first, as Live picks its version.
+ */
+function MainLaneActions({
+  history,
+  children,
+}: {
+  readonly history: ReadonlyArray<GitLink> | undefined;
+  /** The next release's press, where one is offered. */
+  readonly children: ReactNode;
+}) {
+  const [first, ...more] = history ?? [];
+  if (first === undefined) return children;
+  return (
+    <span className="flex min-w-0 items-center gap-3 max-sm:contents">
+      {more.length === 0 ? (
+        <MainHistoryLink to={first} />
+      ) : (
+        <MainHistoryPicker repositories={[first, ...more]} />
+      )}
+      {children}
+    </span>
+  );
+}
+
+function MainHistoryLink({ to }: { readonly to: GitLink }) {
+  const props = useGitLinkProps(to);
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <InlineButton className="shrink-0" render={<a {...props} />}>
+            History
+          </InlineButton>
+        }
+      />
+      <TooltipPopup>Everything in the merged code, day by day</TooltipPopup>
+    </Tooltip>
+  );
+}
+
+function MainHistoryPicker({ repositories }: { readonly repositories: ReadonlyArray<GitLink> }) {
+  return (
+    <Menu>
+      <MenuTrigger
+        render={<InlineButton aria-label="History: pick a repository" className="shrink-0" />}
+      >
+        History
+        <ChevronDownIcon aria-hidden="true" className="ms-1 inline-block size-3.5 align-[-2px]" />
+      </MenuTrigger>
+      <MenuPopup align="start">
+        <MenuGroup>
+          <MenuGroupLabel>Pick a repository</MenuGroupLabel>
+          {repositories.map((to) => (
+            <MainHistoryItem key={to.repo} to={to} />
+          ))}
+        </MenuGroup>
+      </MenuPopup>
+    </Menu>
+  );
+}
+
+function MainHistoryItem({ to }: { readonly to: GitLink }) {
+  const props = useGitLinkProps(to);
+  return (
+    <MenuItem render={<a {...props} />}>
+      <span className="min-w-0 truncate">{to.repo}</span>
+    </MenuItem>
+  );
+}
+
 /** HQ's release gate words, one line, its whole sentence on hover where it is cut. */
 function ReleaseGateWords({ words }: { readonly words: string }) {
   return (
@@ -1365,8 +1439,10 @@ export function BoardLanes({
           action={
             lane.id === "queued" ? (
               newTask?.("lane")
-            ) : !known ? undefined : lane.id === "merged" && board.release !== undefined ? (
-              <ReleaseOfferPress offer={board.release} />
+            ) : !known ? undefined : lane.id === "merged" ? (
+              <MainLaneActions history={board.mainHistory}>
+                {board.release === undefined ? null : <ReleaseOfferPress offer={board.release} />}
+              </MainLaneActions>
             ) : lane.id === "live" && versions.length > 0 && history !== undefined ? (
               <LiveVersionPicker
                 brought={brought}

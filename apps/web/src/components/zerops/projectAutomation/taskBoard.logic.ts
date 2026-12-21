@@ -69,6 +69,7 @@ import { lineChangeKey } from "../system/projectLine.logic";
 import { withWorkBuilds } from "@t3tools/client-runtime/zerops/work/workStep";
 import type { BoardChangeOverview, BoardChangeRow, WorkRows } from "./boardChanges.logic";
 import type { BoardView } from "./boardView";
+import type { GitLink } from "~/components/zerops/gitBrowser/GitBrowserLink";
 import type { RowPress } from "./projectAutomation.logic";
 import {
   pullRequestLink,
@@ -1890,4 +1891,15 @@ export function taskWordsPress(input: {
     saving: edit?.kind === "working" && edit.verb === "task-edit",
     refused: edit?.kind === "failed" || edit?.kind === "unresolved" ? edit.words : null,
   };
+}
+
+/**
+ * Where the main lane's History leads: main's commits in the Git browser, one link per repository
+ * of the project. Empty while HQ has not said them, or the project has none.
+ */
+export function mainHistoryLinks(
+  appId: string,
+  repos: ReadonlyArray<{ readonly name: string }> | undefined,
+): ReadonlyArray<GitLink> {
+  return (repos ?? []).map(({ name }) => ({ appId, repo: name, view: "commits" }));
 }

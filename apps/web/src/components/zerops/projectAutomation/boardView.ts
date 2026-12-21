@@ -7,6 +7,7 @@ import type { LiveVersion } from "@t3tools/client-runtime/zerops";
 import type { CrewOnTask } from "@t3tools/client-runtime/zerops/crew/crews";
 import type { HqEditTaskRequest } from "@t3tools/shared/hqIntake";
 import type { BoardFace } from "~/zerops/useBoardTasks";
+import type { GitLink } from "~/components/zerops/gitBrowser/GitBrowserLink";
 
 import type { OpenLineChange } from "../system/ProjectLineParts";
 import type { BoardChangeMateOf, BoardChangeOverview } from "./boardChanges.logic";
@@ -110,6 +111,12 @@ export interface BoardView {
    * the view offers none (the project page's short Board).
    */
   readonly release?: ReleaseOffer | undefined;
+  /**
+   * Where the main lane's History leads in the Git browser, per repository (`mainHistoryLinks`).
+   * Empty: the project's repositories are unread or none; absent: the view offers none (the
+   * project page's short Board).
+   */
+  readonly mainHistory?: ReadonlyArray<GitLink> | undefined;
   /**
    * The versions Live offers to pick, newest first (`liveVersions`); Live holds what HQ says the
    * picked one brought live, and every live change while none is picked. Absent: no release is
