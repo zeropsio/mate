@@ -368,6 +368,8 @@ export function TasksList({
   const others = rest.filter((group) => group.others === true);
   // The Mate's work stands open until its title line folds it; each Task Board lane stands folded.
   const [workOpen, setWorkOpen] = useState(true);
+  // The Task Board's folds standing open, by key: an open Backlog wears its plus for its count.
+  const [openFolds, setOpenFolds] = useState<ReadonlySet<string>>(() => new Set());
   const othersCount = others.reduce((sum, group) => sum + group.rows.length, 0);
   const way = useWorkWay(groups);
   const lanes = useId();
@@ -399,7 +401,7 @@ export function TasksList({
     />
   );
   // A Task Board lane under its fold: its chevron, its name, and its count at the end, 0 included.
-  // `extra` stands beside the fold's press, at its end: the Backlog's plus.
+  // `extra` stands in the count's place while the fold is open: the Backlog's plus.
   const fold = (
     key: string,
     title: ReactNode,
@@ -407,12 +409,25 @@ export function TasksList({
     body: ReactNode,
     extra?: ReactNode,
   ) => {
+    const open = openFolds.has(key);
+    const swapped = open && extra !== undefined && extra !== null;
     return (
-      <Collapsible key={key}>
+      <Collapsible
+        key={key}
+        onOpenChange={(next) => {
+          setOpenFolds((was) => {
+            const now = new Set(was);
+            if (next) now.add(key);
+            else now.delete(key);
+            return now;
+          });
+        }}
+        open={open}
+      >
         <section aria-labelledby={`${lanes}-fold-${key}`} className="grid min-w-0 gap-1">
           <h3 className="m-0 flex min-w-0 items-center gap-1" id={`${lanes}-fold-${key}`}>
             <CollapsibleTrigger
-              className="group/fold flex h-10 min-w-0 flex-1 min-w-0 items-center gap-1.5 rounded-control ps-2 pe-1.5 text-start text-body font-medium text-foreground pointer-fine:hover:bg-item-hover"
+              className="group/fold flex h-10 min-w-0 flex-1 items-center gap-1.5 rounded-control ps-2 pe-1.5 text-start text-body font-medium text-foreground pointer-fine:hover:bg-item-hover"
               data-board-fold={key}
             >
               <ChevronRightIcon
@@ -420,13 +435,15 @@ export function TasksList({
                 className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 ease-out-strong group-aria-expanded/fold:rotate-90 motion-reduce:transition-none"
               />
               <span className="min-w-0 flex-1 truncate">{title}</span>
-              <Badge className="h-5.5 min-w-5.5" count>
-                {/* A step over the count's own size. Its line box is the type's em, where a figure
+              {swapped ? null : (
+                <Badge className="h-5.5 min-w-5.5" count>
+                  {/* A step over the count's own size. Its line box is the type's em, where a figure
                     sits half a pixel high: a pixel on top brings the figure to the circle's middle. */}
-                <span className="pt-px text-caption leading-none">{count}</span>
-              </Badge>
+                  <span className="pt-px text-caption leading-none">{count}</span>
+                </Badge>
+              )}
             </CollapsibleTrigger>
-            {extra}
+            {swapped ? <span className="me-0.75 flex shrink-0">{extra}</span> : null}
           </h3>
           <CollapsiblePanel>{body}</CollapsiblePanel>
         </section>
