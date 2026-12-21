@@ -18,7 +18,7 @@ export default {
     { id: "mateweb-mate-dax-rolled-back", label: "Mate Web: Dax's update rolled back" },
     {
       id: "mateweb-mate-dax-update-held",
-      label: "Mate Web: Dax's update waits on a crewmate's turn",
+      label: "Release loader: the update waits on a turn, Stop it ends it",
     },
     {
       id: "mateweb-mate-dax-loader-zcp",
