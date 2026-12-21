@@ -20,6 +20,7 @@ import {
   type WorkStop,
 } from "@t3tools/client-runtime/zerops/phaseWords";
 import { workLine } from "@t3tools/client-runtime/zerops/work/workLadder";
+import { mateStoppedWords } from "@t3tools/client-runtime/zerops/mateWord";
 import { listWords } from "@t3tools/shared/listWords";
 import type { TaskStatus } from "~/zerops/taskStatus";
 import { pullRequestName } from "~/zerops/automatedMate.logic";
@@ -121,6 +122,11 @@ export interface TaskLifeInput {
    * review, it says so in place of Ready to accept, as its card does.
    */
   readonly mateUpdate?: boolean | undefined;
+  /**
+   * The Mate it is for or held by is stopped (`matesStopped`): its line says so in place of its
+   * place in that Mate's line or its work there, which nothing moves until the Mate starts.
+   */
+  readonly stopped?: boolean | undefined;
 }
 
 export interface TaskLife {
@@ -342,6 +348,7 @@ function standingOf(
   crewOn: CrewOnTask | null,
   mateUpdate = false,
   forMate: string | null = null,
+  stopped = false,
 ): Standing {
   const change = row.change?.said ?? null;
   // Merged: its change, and where it stands on Stage; a failed Stage build in the failure's ink.
@@ -392,6 +399,12 @@ function standingOf(
       };
     }
     case "queued": {
+      if (stopped)
+        return {
+          words: mateStoppedWords(forMate ?? mate),
+          tone: "neutral",
+          fact: row.origin.full === "" ? null : row.origin.full,
+        };
       // Put for another Mate (the Chief's), its line says whose Board it waits on.
       const place =
         row.position === null
@@ -455,6 +468,8 @@ function standingOf(
           fact: WORK_CARD_WORDS.repliedBy(mate),
         };
       }
+      // Its Mate stopped, neither it nor its crew is at it, nor takes it up next, until it starts.
+      if (stopped) return { words: mateStoppedWords(mate), tone: "neutral", fact: null };
       // A crew of the reader's Mate holds it: the row names that crew and where it stands, its
       // wait on the reader read from HQ's word of the run (`row.crew`), as Needs you reads it.
       if (crewOn?.kind === "up-next")
@@ -632,6 +647,7 @@ export function taskLife(input: TaskLifeInput): TaskLife {
     input.crewOn ?? null,
     input.mateUpdate === true,
     input.forMate ?? null,
+    input.stopped === true,
   );
   const crew = row.crew;
   const line = workLine(row.work, row.reach);

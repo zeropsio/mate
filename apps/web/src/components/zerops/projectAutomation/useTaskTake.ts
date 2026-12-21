@@ -5,13 +5,19 @@
  * where the reader's last write to the task stands, the record every place it stands reads.
  */
 import type { TaskWriteAction } from "@t3tools/client-runtime/data";
+import { matesStopped } from "@t3tools/client-runtime/data/projections/mate";
+import { Atom } from "effect/reactivity";
 import { useMemo } from "react";
+
+import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 
 import { useBoardCrewGive, useBoardTakeCrews } from "~/zerops/crew/useBoardCrewGive";
 import { useBoardOffers, useMateFaces, useMatesWorking } from "~/zerops/useBoardTasks";
 import { useAppTaskStops, useBoardTaskWrites } from "~/zerops/useTaskSourceSettings";
 
 import { takeMenu, takeWriteOf, type TakeMenu } from "./takeMenu.logic";
+
+const NONE_STOPPED = Atom.make<Readonly<Record<string, true>>>({});
 
 export interface TaskTake {
   /** What the task's Take offers (`takeMenu`). */
@@ -50,6 +56,7 @@ export function useTaskTake(
   // Whether each Mate a Take offers is at work now: a task taken into it waits up next.
   const working = useMatesWorking(shown.held, faces, takeable);
   const crewGive = useBoardCrewGive(appId);
+  const stopped = useProjection(matesStopped, useAccountOrgId(), NONE_STOPPED);
   const mateName = (projectId: string) => faces.get(projectId)?.name ?? "Your Mate";
   const takeMenuOf = (taskId: string) =>
     takeMenu({
@@ -57,6 +64,7 @@ export function useTaskTake(
       mateName,
       faceOf: (projectId) => faces.get(projectId),
       working,
+      stopped: (projectId) => stopped[projectId] === true,
       crewsOf: (projectId) => takeCrews.get(projectId)?.crews,
     });
   return {

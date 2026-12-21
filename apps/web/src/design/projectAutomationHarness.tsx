@@ -566,6 +566,7 @@ function board(
           mateName: (projectId) => OWN_MATES[projectId]?.name ?? "Your Mate",
           faceOf: (projectId) => OWN_MATES[projectId],
           working: (projectId) => more.working?.has(projectId) === true,
+          stopped: () => false,
           crewsOf: (projectId) => more.crews?.[projectId],
         }),
       pressOf: more.pressOf ?? VERBS.pressOf,

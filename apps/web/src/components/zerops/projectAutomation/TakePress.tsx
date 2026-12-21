@@ -19,6 +19,8 @@ import {
 } from "../../ui/menu";
 import { Text } from "../../ui/text";
 import { MateFace } from "../primitives";
+import type { BoardFace } from "~/zerops/useBoardTasks";
+
 import type { TaskTake } from "./useTaskTake";
 
 export function TakePress({
@@ -73,25 +75,29 @@ export function TakePress({
           <MenuGroupLabel>Take it into</MenuGroupLabel>
           {menu.mates.map((mate) => (
             <Fragment key={mate.projectId}>
-              <MenuItem
-                onClick={() => {
-                  take.onTake(taskId, mate.projectId);
-                }}
-                title={mate.busy ? TAKE_BUSY_WORDS.tip(mate.name) : undefined}
-              >
-                <MateFace
-                  shape={mate.face?.shape}
-                  size={20}
-                  state={mate.busy ? "working" : "idle"}
-                  tint={mate.face?.tint ?? "slate"}
-                />
-                <MenuItemLabel>{mate.name}</MenuItemLabel>
-                {mate.busy ? (
-                  <Text className="ms-auto shrink-0 ps-3" render={<span />} variant="note">
-                    {TAKE_BUSY_WORDS.word}
-                  </Text>
-                ) : null}
-              </MenuItem>
+              {mate.off !== null ? (
+                <TakeOffItem face={mate.face} name={mate.name} off={mate.off} />
+              ) : (
+                <MenuItem
+                  onClick={() => {
+                    take.onTake(taskId, mate.projectId);
+                  }}
+                  title={mate.busy ? TAKE_BUSY_WORDS.tip(mate.name) : undefined}
+                >
+                  <MateFace
+                    shape={mate.face?.shape}
+                    size={20}
+                    state={mate.busy ? "working" : "idle"}
+                    tint={mate.face?.tint ?? "slate"}
+                  />
+                  <MenuItemLabel>{mate.name}</MenuItemLabel>
+                  {mate.busy ? (
+                    <Text className="ms-auto shrink-0 ps-3" render={<span />} variant="note">
+                      {TAKE_BUSY_WORDS.word}
+                    </Text>
+                  ) : null}
+                </MenuItem>
+              )}
               {mate.crews.map((crew) => (
                 <TakeCrewItem
                   key={crew.crewId}
@@ -115,6 +121,25 @@ const TAKE_BUSY_WORDS = {
   word: "Up next",
   tip: (mate: string) => `${mate} is at work: it takes this task up next`,
 } as const;
+
+/** A Mate Take cannot take the task into now (stopped): listed off, with why under its name. */
+function TakeOffItem({
+  face,
+  name,
+  off,
+}: {
+  readonly face: BoardFace | undefined;
+  readonly name: string;
+  readonly off: string;
+}) {
+  const descriptionId = useId();
+  return (
+    <MenuItem aria-describedby={descriptionId} disabled>
+      <MateFace shape={face?.shape} size={20} state="idle" tint={face?.tint ?? "slate"} />
+      <MenuItemText description={off} descriptionId={descriptionId} label={name} />
+    </MenuItem>
+  );
+}
 
 /** A crew under its Mate in Take: given the task on a press, or off with why under its name. */
 function TakeCrewItem({
