@@ -12,11 +12,13 @@ import { Text } from "~/components/ui/text";
 import { PlaceSheetDialog } from "~/components/zerops/PlaceSheetHost";
 import { ProductionRowView } from "~/components/zerops/ProductionRow";
 import { PutLiveConfirm } from "~/components/zerops/place/PutLiveConfirm";
+import { PutLivePlanned } from "~/components/zerops/place/PutLivePlanned";
 import { StageConfirm } from "~/components/zerops/place/StageConfirm";
 import { FirstStageSeat } from "~/components/zerops/place/StageMissing";
 import { StageDraftForm, StageOwnMateField } from "~/components/zerops/stage/StageForm";
 import { CreditForecastLine } from "~/components/zerops/ZeropsCreditForecast";
 import type { PutLiveWay } from "~/zerops/addPlace.logic";
+import type { PlanEdits, PlanService } from "~/zerops/productionPlan.logic";
 import type { StageSheetModel } from "~/zerops/addStage.logic";
 import type { StageDraft } from "~/zerops/stage.logic";
 
@@ -241,6 +243,80 @@ function LiveDialog({ state }: { readonly state: State }) {
   );
 }
 
+/** Almanac's two services as the before shots have them, and a project of five. */
+const PLAN_ALMANAC: ReadonlyArray<PlanService> = [
+  { hostname: "db", kind: "PostgreSQL 18", role: "managed", haOffered: true },
+  { hostname: "app", kind: "Bun 1.4", role: "web", haOffered: false },
+];
+const PLAN_MANY: ReadonlyArray<PlanService> = [
+  { hostname: "app", kind: "Bun 1.4", role: "web", haOffered: false },
+  { hostname: "jobs", kind: "Bun 1.4", role: "worker", haOffered: false },
+  { hostname: "db", kind: "PostgreSQL 18", role: "managed", haOffered: true },
+  { hostname: "cache", kind: "Valkey 7.2", role: "managed", haOffered: true },
+  { hostname: "files", kind: "Object storage", role: "storage", haOffered: false },
+];
+
+const PLANS: Partial<
+  Record<
+    State,
+    {
+      readonly services: ReadonlyArray<PlanService>;
+      readonly shape: "small" | "available";
+      readonly edits?: PlanEdits;
+      readonly opened?: string;
+    }
+  >
+> = {
+  "plan-untouched": { services: PLAN_ALMANAC, shape: "small" },
+  "plan-runtime": { services: PLAN_ALMANAC, shape: "available", opened: "app" },
+  "plan-database-ha": {
+    services: PLAN_ALMANAC,
+    shape: "available",
+    edits: { db: { highlyAvailable: false } },
+    opened: "db",
+  },
+  "plan-dedicated": {
+    services: PLAN_ALMANAC,
+    shape: "available",
+    edits: { app: { cpu: "dedicated" } },
+    opened: "app",
+  },
+  "plan-many": {
+    services: PLAN_MANY,
+    shape: "available",
+    edits: { jobs: { always: 2 } },
+    opened: "jobs",
+  },
+};
+
+function PlanDialog({ state }: { readonly state: State }) {
+  const plan = PLANS[state];
+  if (plan === undefined) return null;
+  return (
+    <PutLivePlanned
+      changes={LIVE_CHANGES}
+      edits={plan.edits}
+      elsewhere={{ addressOf, outside: OUTSIDE, repositories: LIVE_REPOS }}
+      onCancel={noop}
+      onContinue={noop}
+      onPress={noop}
+      onSaved={noop}
+      onWay={noop}
+      nothingMerged={false}
+      opened={plan.opened}
+      project="Almanac"
+      sending={false}
+      setupMissing={false}
+      way={undefined}
+      services={plan.services}
+      shape={plan.shape}
+      shapes={LIVE_SHAPES}
+      view={LIVE_VIEW.picked}
+      zeropsName="Almanac"
+    />
+  );
+}
+
 const dialogOf = (state: State): "stage" | "live" | undefined =>
   state === "rows" || state === "stage-creating" || state === "live-creating"
     ? undefined
@@ -256,7 +332,8 @@ function AddPlaceAt({ state }: { readonly state: State }) {
       <PlaceSheetDialog onClose={noop} open={dialog !== undefined}>
         <DialogPopup initialFocus={false} key={state} showCloseButton={false}>
           {dialog === "stage" ? <StageDialog state={state} /> : null}
-          {dialog === "live" ? <LiveDialog state={state} /> : null}
+          {dialog === "live" && PLANS[state] === undefined ? <LiveDialog state={state} /> : null}
+          {dialog === "live" ? <PlanDialog state={state} /> : null}
         </DialogPopup>
       </PlaceSheetDialog>
     </div>

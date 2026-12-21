@@ -9,7 +9,7 @@
  * (`putLiveSays`). Drawn the same by the app's sheet host and by the design pages.
  */
 import { ChevronDownIcon, TriangleAlertIcon } from "lucide-react";
-import { useId, useState, type Ref } from "react";
+import { useId, useState, type ReactNode, type Ref } from "react";
 import { oneOrMany } from "@t3tools/shared/listWords";
 
 import {
@@ -96,6 +96,7 @@ export function PutLiveConfirm({
   onPress,
   onCancel,
   headingRef,
+  plan,
 }: {
   readonly project: string;
   readonly view: PutLiveSheetView;
@@ -125,6 +126,11 @@ export function PutLiveConfirm({
   readonly onPress: () => void;
   readonly onCancel: () => void;
   readonly headingRef?: Ref<HTMLHeadingElement> | undefined;
+  /**
+   * Production's services with their settings (`ProductionServices`), in place of what the picked
+   * answer runs and costs in words; a prototype (Karel 12-21 14:07, #1545).
+   */
+  readonly plan?: ReactNode;
 }) {
   const id = useId();
   const { outside, repositories, addressOf } = elsewhere;
@@ -263,7 +269,7 @@ export function PutLiveConfirm({
                 </Fact>
               )}
               {made === undefined ? null : <Fact label="Creates">{made}</Fact>}
-              {made === undefined || chosen === undefined ? null : (
+              {made === undefined || chosen === undefined || plan !== undefined ? null : (
                 <>
                   <Fact label="Runs">{chosen.runs}</Fact>
                   {chosen.needs === undefined ? null : <Fact label="Needs">{chosen.needs}</Fact>}
@@ -271,6 +277,7 @@ export function PutLiveConfirm({
                 </>
               )}
             </Facts>
+            {made === undefined || chosen === undefined ? null : plan}
           </div>
         )
       }

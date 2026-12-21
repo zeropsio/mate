@@ -619,6 +619,8 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       `${WEB}/zerops/putLive.ts`,
       `${WEB}/zerops/putLive.logic.ts`,
       `${WEB}/components/zerops/usePutLiveSheet.ts`,
+      `${WEB}/zerops/productionPlan.logic.ts`,
+      `${WEB}/zerops/useProductionPlan.ts`,
     ],
     answer: [
       "ElsewhereRepositories",
@@ -632,6 +634,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "useProductionSlot",
       "usePutLiveSheet",
       "usePutLiveStanding",
+      "useProductionPlan",
     ],
     derive: [],
     read: "production's row reads `useProductionSlot`, the sheet `usePutLiveSheet`, and the app bar `usePutLiveStanding`",

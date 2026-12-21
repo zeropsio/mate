@@ -83,6 +83,26 @@ export default {
       id: "live-way-outside",
       label: "First release, something else releases it: where it runs asked",
     },
+    {
+      id: "plan-untouched",
+      label: "Put live with its services: the tile's preset, nothing opened",
+    },
+    {
+      id: "plan-runtime",
+      label: "Put live with its services, For real customers: the app runtime opened",
+    },
+    {
+      id: "plan-database-ha",
+      label: "Put live with its services: the database made not highly available, the tile says so",
+    },
+    {
+      id: "plan-dedicated",
+      label: "Put live with its services: the app on a dedicated processor, its price moved",
+    },
+    {
+      id: "plan-many",
+      label: "Put live with five services: a worker on two copies warns, storage is not edited",
+    },
     { id: "live-sending", label: "First release pressed: on its way to HQ" },
     { id: "live-creating", label: "Production being created: its row opens its steps" },
     { id: "live-failed", label: "Production that stopped: the dialog again, its steps a link" },
