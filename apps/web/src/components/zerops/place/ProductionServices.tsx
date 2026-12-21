@@ -218,11 +218,11 @@ function Settings({
                 ? `${service.servers ?? "Several"} servers: keeps running when one fails. Can't be changed later.`
                 : "One server: down while it fails or is maintained. Can't be changed later."
               : settings.ha
-                ? "At least 2 containers: keeps serving when one fails or is maintained."
+                ? "At least 2 containers: keeps serving when one fails. Turn off if your app can't run as several at once."
                 : oneOrMany(
                     settings.upTo,
-                    "One container: down while it fails. Right for jobs that must run once.",
-                    "No spare container: down while its only one fails at low load.",
+                    "One container: down while it fails. Turn on once your app can run as several at once.",
+                    "No spare container: down while its only one fails at low load. Set Containers to 1 if your app can't run as several at once.",
                   )
         }
       >
@@ -286,13 +286,15 @@ function Settings({
       </div>
       <Setting
         label="Memory in GB, up to"
-        note={`Per container.${freeMost(gigabytes(limits.memory.most))}`}
+        note={`Per container, parts of a GB too: 0.5, 1.25.${freeMost(gigabytes(limits.memory.most))}`}
       >
         <Stepper
           disabled={disabled}
           label="Memory in GB, up to"
           max={limits.memory.most}
           min={limits.memory.least}
+          // "2.0", never "2": the field shows it takes parts of a GB (Karel 12-21 19:27).
+          format={{ minimumFractionDigits: 1, maximumFractionDigits: 3 }}
           onChange={(memory) => onEdit({ memory: memoryOf(memory, limits) })}
           step={UNITS.memory.step}
           value={settings.memory}
@@ -349,10 +351,13 @@ function Stepper({
   min = 1,
   max,
   step = 1,
+  format,
   onChange,
   disabled,
 }: {
   readonly label: string;
+  /** How the field writes its value (Intl number options). */
+  readonly format?: Intl.NumberFormatOptions;
   readonly value: number;
   readonly min?: number;
   readonly step?: number;
@@ -364,6 +369,7 @@ function Stepper({
     <NumberField
       className="w-auto"
       disabled={disabled}
+      format={format}
       max={max}
       min={min}
       onValueChange={(next) => {

@@ -57,12 +57,12 @@ describe("productionPlan", () => {
     expect(editPlan(once, app, "available", { ha: true })).toEqual({});
     const edits = editPlan({}, db, "available", { ha: false });
     const plan = productionPlan([db, app], "available", edits);
-    expect(plan.edited).toBe("You set db to non\u2011HA.");
+    expect(plan.edited).toBe("db: 1\u00a0server.");
     const both = editPlan(editPlan({}, app, "available", { ha: false }), db, "available", {
       ha: false,
     });
     expect(productionPlan([db, app], "available", both).edited).toBe(
-      "You set db and app to non\u2011HA.",
+      "db: 1\u00a0server; app: 1\u00a0container.",
     );
     expect(plan.changed).toBe(1);
     expect(productionPlan([db, app], "small", edits).edited).toBeUndefined();

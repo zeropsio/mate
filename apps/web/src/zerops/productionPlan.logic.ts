@@ -269,13 +269,13 @@ export interface ProductionPlan {
   readonly partial: boolean;
   /** How many services the person changed from the answer. */
   readonly changed: number;
-  /** What the person set apart from the picked answer, said on it: "You set worker to non-HA." */
+  /** What runs apart from the picked answer, said on it: "worker and cron: 1 container." */
   readonly edited: string | undefined;
   /** Some runtime may run as several containers: what the app must handle stands under the rows. */
   readonly severalContainers: boolean;
 }
 
-/** Only what differs from the answer: "non-HA, dedicated, up to 4 GB". */
+/** Only what differs from the answer, as it will run: "1 container, dedicated, up to 4 GB". */
 function changeWords(
   service: PlanService,
   shape: ProductionShape,
@@ -283,10 +283,10 @@ function changeWords(
 ): string {
   const preset = settingsOf(service, shape, {});
   const words: string[] = [];
-  // "non‑HA" with a non-breaking hyphen, so a wrap never leaves "non-" behind.
-  if (settings.ha !== preset.ha) words.push(settings.ha ? "HA" : "non\u2011HA");
-  if (!service.managed && settings.upTo !== preset.upTo && (settings.ha || settings.upTo > 1))
-    words.push(`up to ${settings.upTo} ${oneOrMany(settings.upTo, "container", "containers")}`);
+  // What it runs on, never "non-HA": the person's question is whether their app runs as several
+  // containers at once, so the answer says how many it gets (Karel 12-21 19:27).
+  if (settings.ha !== preset.ha || settings.upTo !== preset.upTo)
+    words.push(containerWords(service, settings));
   if (settings.cpu !== preset.cpu) words.push(settings.cpu);
   if (settings.cores !== preset.cores) words.push(`up to ${cores(settings.cores)}`);
   if (settings.memory !== preset.memory) words.push(`up to ${gigabytes(settings.memory)}`);
@@ -328,7 +328,7 @@ export function productionPlan(
     edited:
       edited.length === 0
         ? undefined
-        : `You set ${[...Map.groupBy(edited, (row) => changeWords(row.service, shape, row.settings))].map(([words, rows]) => `${listWords(rows.map((row) => row.service.hostname))} to ${words}`).join("; ")}.`,
+        : `${[...Map.groupBy(edited, (row) => changeWords(row.service, shape, row.settings))].map(([words, rows]) => `${listWords(rows.map((row) => row.service.hostname))}: ${words}`).join("; ")}.`,
     // By the most a runtime grows to, HA or not: a non-HA worker growing to 4 runs its jobs four times.
     severalContainers: rows.some((row) => !row.service.managed && row.settings.upTo > 1),
   };
