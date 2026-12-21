@@ -15,8 +15,6 @@ import {
   stageStartOf,
   stageDeploysOf,
   stageRemovalStands,
-  stageUpdateEnded,
-  stageUpdateStarted,
 } from "./stage.logic";
 
 const demo: HqStage = {
@@ -264,23 +262,4 @@ it("CDS-STAGE-REMOVAL-STANDS: A Stage HQ shows being removed holds its Remove fo
     going: false,
     failed: undefined,
   });
-});
-
-// witness: apps/web/src/zerops/stage.logic.ts |   return state[environment]?.kind === "updating" →   return Object.values(state).some((stage) => stage.kind === "updating")
-it("CDS-STAGE-UPDATE-EACH: Each Stage's Update is its own: one on its way holds only its own Stage, and each says its own failure; breaks: Update B pressed while A builds silently does nothing", () => {
-  const a = stageUpdateStarted({}, "stage");
-  expect(a).toEqual({ stage: { kind: "updating" } });
-  const both = stageUpdateStarted(a ?? {}, "stage-2");
-  expect(both).toEqual({ stage: { kind: "updating" }, "stage-2": { kind: "updating" } });
-  expect(stageUpdateStarted(both ?? {}, "stage")).toBeNull();
-  const ended = stageUpdateEnded(both ?? {}, "stage", "HQ refused it");
-  expect(ended).toEqual({
-    stage: { kind: "failed", words: "HQ refused it" },
-    "stage-2": { kind: "updating" },
-  });
-  expect(stageUpdateEnded(ended, "stage-2", null)).toEqual({
-    stage: { kind: "failed", words: "HQ refused it" },
-  });
-  // Pressed again, a failed Stage updates anew.
-  expect(stageUpdateStarted(ended, "stage")?.stage).toEqual({ kind: "updating" });
 });

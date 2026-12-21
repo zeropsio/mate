@@ -371,31 +371,3 @@ export function stageRemovalStands(
   const going = standing.kind === "going" || (started !== undefined && failed === undefined);
   return { going, failed };
 }
-
-/** A project page's Stage Updates, by the Stage's environment name: on their way, or why one failed. */
-export type StageUpdatesState = Readonly<
-  Record<
-    string,
-    { readonly kind: "updating" } | { readonly kind: "failed"; readonly words: string }
-  >
->;
-
-/** An Update pressed on `environment`: `null` while that Stage's own is on its way, another Stage's never holds it. */
-export function stageUpdateStarted(
-  state: StageUpdatesState,
-  environment: string,
-): StageUpdatesState | null {
-  return state[environment]?.kind === "updating"
-    ? null
-    : { ...state, [environment]: { kind: "updating" } };
-}
-
-/** HQ answered `environment`'s Update: gone from the state, or failed in `words`. */
-export function stageUpdateEnded(
-  state: StageUpdatesState,
-  environment: string,
-  words: string | null,
-): StageUpdatesState {
-  const { [environment]: _ended, ...rest } = state;
-  return words === null ? rest : { ...rest, [environment]: { kind: "failed", words } };
-}

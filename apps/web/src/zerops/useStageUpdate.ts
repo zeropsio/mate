@@ -1,45 +1,82 @@
 /**
  * A Stage's *Update*: builds it from its source's head now, one HQ write (`update-stage`) by the
- * Stage's environment name. HQ's answer is the press's end; its navigation then says the Stage
- * builds, and Behind leaves once it runs its source's head. A refusal is said in its own words.
- * Each Stage's Update is its own (`stageUpdateStarted`): one on its way holds only its own Stage.
+ * Stage's environment name, pressed through the account's press door (`operations.press`). HQ's
+ * answer is the press's end; its navigation then says the Stage builds, and Behind leaves once it
+ * runs its source's head. A refusal, or an answer lost, is said in its own words. Each Stage's
+ * Update is its own press (the press's subject names the Stage): one on its way holds only its
+ * own Stage, and a sheet or row drawn again shows the same press.
  */
-import { zeropsErrorMessage } from "@t3tools/client-runtime/zerops/errors";
-import { useCallback, useState } from "react";
+import { useAtomValue } from "@effect/atom-react";
+import type { ActState } from "@t3tools/client-runtime/data";
+import { Atom } from "effect/reactivity";
+import { useMemo } from "react";
 
-import { captureAccountLifetime } from "./accountLifetime";
-import { useAccountOperations } from "./accountOperations";
-import { stageUpdateEnded, stageUpdateStarted, type StageUpdatesState } from "./stage.logic";
+import { actView } from "./act";
+import { HQ_UNFOLLOWED, useAccountOperations } from "./accountOperations";
+import { OPERATION_PRESS_REFUSED } from "./useOperationPresses";
 import { useAccountData } from "./ZeropsAccountData";
-import { submitZeropsWrite } from "./zeropsWrite";
+
+/** One Stage's Update: on its way, or why its last one did not land. */
+export type StageUpdateState =
+  | { readonly kind: "updating" }
+  | { readonly kind: "failed"; readonly words: string };
 
 export interface StageUpdates {
   readonly update: (environment: string) => void;
   /** Each Stage's Update on its way, or why its last one failed, by its environment name. */
-  readonly stages: StageUpdatesState;
+  readonly stages: Readonly<Record<string, StageUpdateState>>;
 }
 
-export function useStageUpdate(appId: string): StageUpdates {
+const WORDS = {
+  label: "Update",
+  working: "Updating…",
+  waitsOn: "HQ",
+  unconfirmed: HQ_UNFOLLOWED,
+  failed: ({ reason }: { readonly reason: string | null }) => reason ?? OPERATION_PRESS_REFUSED,
+};
+
+/** A Stage's Update as its press stands: on its way, or its failure or lost answer in words. */
+export function stageUpdateOf(state: ActState | null): StageUpdateState | undefined {
+  const view = actView(WORDS, state, 0);
+  if (view.busy) return { kind: "updating" };
+  const words = view.failure ?? view.line;
+  return words === null ? undefined : { kind: "failed", words };
+}
+
+const NONE = Atom.make<Readonly<Record<string, ActState | null>>>({});
+
+/** `environments`: the Stages of application `appId` the page shows, by environment name. */
+export function useStageUpdate(appId: string, environments: ReadonlyArray<string>): StageUpdates {
   const operations = useAccountOperations();
   const { orgId } = useAccountData();
-  const [stages, setStages] = useState<StageUpdatesState>({});
-  const update = useCallback(
-    (environment: string) => {
-      const next = stageUpdateStarted(stages, environment);
-      if (next === null) return;
-      // A sign-out mid-flight must not write state back onto the next account.
-      const isCurrent = captureAccountLifetime();
-      setStages((current) => stageUpdateStarted(current, environment) ?? current);
-      void submitZeropsWrite(operations, orgId, { kind: "update-stage", appId, name: environment })
-        .then(
-          () => null,
-          (cause: unknown) => zeropsErrorMessage(cause),
-        )
-        .then((words) => {
-          if (isCurrent()) setStages((current) => stageUpdateEnded(current, environment, words));
-        });
-    },
-    [appId, operations, orgId, stages],
+  const intentOf = (name: string) =>
+    ({ kind: "update-stage", orgId: orgId ?? "", appId, name }) as const;
+  const key = environments.join("\n");
+  const acts = useAtomValue(
+    useMemo(
+      () =>
+        orgId === null
+          ? NONE
+          : Atom.make((get) =>
+              Object.fromEntries(
+                environments.map((name) => [name, get(operations.actOf(intentOf(name)))]),
+              ),
+            ),
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- the names are the key's
+      [operations, orgId, appId, key],
+    ),
   );
-  return { update, stages };
+  const stages: Record<string, StageUpdateState> = {};
+  for (const [name, act] of Object.entries(acts)) {
+    const stage = stageUpdateOf(act);
+    if (stage !== undefined) stages[name] = stage;
+  }
+  return {
+    stages,
+    update: (environment) => {
+      if (orgId === null || stages[environment]?.kind === "updating") return;
+      // Its state is the account's record of it; the promise says nothing more.
+      void operations.press(intentOf(environment)).catch(() => undefined);
+    },
+  };
 }

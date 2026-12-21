@@ -229,6 +229,7 @@ export default defineConfig({
       "t3code/engine-boundary": "error",
       "t3code/engine-domain-pure": "error",
       "t3code/run-admission-door": "error",
+      "t3code/press-door": "error",
       "t3code/no-arbitrary-values": "error",
       "t3code/no-restyle": "error",
       "t3code/no-legacy-notice-api": "error",

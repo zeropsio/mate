@@ -223,8 +223,9 @@ export function accountOperations(
   };
   const bodyOf = (intent: PressIntent) => (typeof intent === "function" ? intent("") : intent);
   /**
-   * What a press acts on: its kind, in its organization, on its project or application, and on
-   * the application's repository where it names one.
+   * What a press acts on: its kind, in its organization, on its project or application, on the
+   * application's repository where it names one, and on the Stage or environment of the
+   * application it names, so one Stage's Update never stands in for another's.
    */
   const subjectOf = (intent: PressIntent) => {
     const body = bodyOf(intent) as OperationIntent & {
@@ -232,6 +233,7 @@ export function accountOperations(
       readonly projectId?: string;
       readonly appId?: string;
       readonly repo?: string;
+      readonly name?: unknown;
       readonly link?: { readonly appId: string; readonly number: number };
     };
     return JSON.stringify([
@@ -240,6 +242,7 @@ export function accountOperations(
       body.orgId ?? null,
       body.projectId ?? body.appId ?? body.link?.appId ?? null,
       ...(body.repo === undefined ? [] : [body.repo]),
+      ...(body.appId !== undefined && typeof body.name === "string" ? [body.name] : []),
       // A change's press acts on that change, not on its whole application.
       ...(body.link === undefined ? [] : [body.link.number]),
     ]);

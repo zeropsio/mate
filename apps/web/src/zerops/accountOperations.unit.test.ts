@@ -140,3 +140,44 @@ it("CDS-ACTOF: A refused Continue shows its refusal on that operation's press, a
   expect(registry.get(operations.actOf(go("op-1")))).toMatchObject({ stage: "failed" });
   expect(registry.get(operations.actOf(go("op-2")))).toBeNull();
 });
+
+// witness: apps/web/src/zerops/accountOperations.ts |       ...(body.appId !== undefined && typeof body.name === "string" ? [body.name] : []), → ...[],
+it("CDS-STAGE-UPDATE-EACH: Each Stage's Update is its own press: Update pressed on a second Stage while the first is on its way leaves the first on its way, and each ends on its own answer; breaks: Update B pressed while A builds silently does nothing, or A's Update stops showing once B is pressed", async () => {
+  const registry = AtomRegistry.make();
+  const store = makeAccountStore(registry);
+  const answers = new Map<string, () => void>();
+  const submit: OperationExecutor["submit"] = (id) =>
+    Effect.promise(
+      () =>
+        new Promise<void>((resolve) => {
+          answers.set(id, resolve);
+        }),
+    ).pipe(
+      Effect.as({
+        requestId: id,
+        operationId: id,
+        executor: "hq",
+        affected: [],
+        handles: [],
+        acceptance: { kind: "accepted" },
+        outcome: { kind: "succeeded", evidence: "HQ builds it." },
+      } as const),
+    );
+  const operations = accountOperations(store, registry, {
+    ...kitExecutors,
+    hq: { ...kitExecutors.hq, submit },
+  });
+  const update = (name: string) =>
+    ({ kind: "update-stage", orgId: "example", appId: "shop", name }) as const;
+  const first = operations.press(update("stage"));
+  const second = operations.press(update("stage-2"));
+  expect(answers.size).toBe(2);
+  expect(registry.get(operations.actOf(update("stage")))).toMatchObject({ stage: "working" });
+  expect(registry.get(operations.actOf(update("stage-2")))).toMatchObject({ stage: "working" });
+  answers.get(operations.pressId(update("stage")).requestId)?.();
+  await first;
+  expect(registry.get(operations.actOf(update("stage")))?.stage).not.toBe("working");
+  expect(registry.get(operations.actOf(update("stage-2")))).toMatchObject({ stage: "working" });
+  for (const answer of answers.values()) answer();
+  await second;
+});

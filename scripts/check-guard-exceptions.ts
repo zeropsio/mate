@@ -202,6 +202,7 @@ const RATCHET_RULES = [
   "protected-roots-render-only",
   "owner-map",
   "zerops-runtime-zones",
+  "press-door",
 ] as const;
 
 /**
@@ -229,6 +230,7 @@ const BORN_WITH_FINDINGS: ReadonlySet<string> = new Set([
   "reduced-motion-home",
   "protected-roots-render-only",
   "owner-map",
+  "press-door",
 ]);
 
 // The owner map's finding kinds whose fingerprint is the mapped name itself.

@@ -312,7 +312,10 @@ function ProjectPlaces<T>({
       : environments.find(
           (row) => row.target.kind === "zerops" && row.target.projectId === projectId,
         )?.stage;
-  const stageUpdates = useStageUpdate(groupId);
+  const stageUpdates = useStageUpdate(
+    groupId,
+    environments.flatMap((row) => (row.stage === undefined ? [] : [row.stage.environment])),
+  );
   /**
    * What a calm place holds, in the words every release surface uses: Production, Live and its
    * version (or the roll back it runs) and when; the Stage that follows main, the next release,

@@ -14,6 +14,7 @@ import type { HqEndpoint } from "@t3tools/client-runtime/zerops/hq";
 import { Atom } from "effect/reactivity";
 import { useEffect, useMemo } from "react";
 import { create } from "zustand";
+import { noticeDoor } from "~/lib/notices";
 import { randomUUID } from "~/lib/utils";
 
 import { onAccountLifetimeClose } from "./accountLifetime";
@@ -32,6 +33,7 @@ import {
 } from "./newProjectBirth";
 import { useSharedBirthState } from "./sharedBirths";
 import { useProjection } from "./ZeropsAccountData";
+import { writeTrouble } from "./zeropsWrite";
 
 interface CreationAsksState {
   readonly asks: Readonly<Record<string, CreationAsk>>;
@@ -141,7 +143,8 @@ function startAddOver(creation: NewProjectBirth): void {
 /**
  * *Dismiss* and *Start over* as a stopped creation's surfaces offer them: each lets go of the HQ
  * birth an Add refused for certain recorded (`refusedAddBirth`), so Add pressed again leaves no
- * second row. A delete HQ refuses leaves the row in the menu with its own Delete.
+ * second row. A delete HQ refuses leaves the row in the menu with its own Delete, and its words are
+ * said in a notice.
  */
 export function useCreationEnds(): {
   readonly dismiss: (creation: NewProjectBirth) => void;
@@ -153,9 +156,13 @@ export function useCreationEnds(): {
       const birth = refusedAddBirth(creation);
       if (birth === null || operations === null) return;
       const orgId = creation.organizationId;
-      operations
+      void operations
         .submit({ kind: "delete-birth", orgId, ...birth, id: randomUUID() })
-        .catch(() => undefined);
+        .then(({ progress, evidence }) => {
+          const trouble = writeTrouble(progress, evidence);
+          if (trouble !== null)
+            noticeDoor.add({ type: "error", title: "The setup stays in HQ", description: trouble });
+        });
     };
     return {
       dismiss: (creation) => {
