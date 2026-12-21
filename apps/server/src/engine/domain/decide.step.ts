@@ -44,6 +44,8 @@ const EFFECT_KINDS = {
   "lease.task": { lane: "workspace", class: "replay-safe" },
   // HQ's writes by the Mate's own key, beside the lease's: a wait on HQ holds no session's work.
   "task.started": { lane: "workspace", class: "replay-safe" },
+  // zcp's origin tell: it keeps the answer however often told.
+  "origin.answered": { lane: "workspace", class: "replay-safe" },
 } as const satisfies Record<string, { lane: ConversationLane; class: EffectClass }>;
 export type EngineEffectKind = keyof typeof EFFECT_KINDS;
 

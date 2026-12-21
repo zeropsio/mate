@@ -27,6 +27,7 @@ import {
   TrimmedNonEmptyString,
   type LeaseReleaseResult,
   type LeaseTaskResult,
+  type OriginAnsweredResult,
 } from "@t3tools/contracts";
 import { InventoryLine } from "@t3tools/shared/mateLink";
 
@@ -185,6 +186,16 @@ const decodeLeaseTaskAnswer = Schema.decodeUnknownOption(
   ),
 );
 
+const decodeOriginAnsweredAnswer = Schema.decodeUnknownOption(
+  Schema.fromJsonString(
+    Schema.Union([
+      Schema.Struct({ repo: Schema.String, url: Schema.String, ended: Schema.Boolean }),
+      Schema.Struct({ refused: Schema.Struct({ code: Schema.String }) }),
+      Schema.Struct({ error: Schema.String }),
+    ]),
+  ),
+);
+
 const decodeWhereAnswer = Schema.decodeUnknownOption(
   Schema.fromJsonString(
     Schema.Union([
@@ -333,6 +344,14 @@ export class ZeropsCli extends Context.Service<
       readonly pool: string;
       readonly branch: string;
     }) => Effect.Effect<LeaseAcquireResult>;
+    /**
+     * Tells zcp the person kept `url` in Mate for `repo` outside GitHub (The origin tell), so it
+     * ends its open ask of that address. Call only with the installed zcp's `origin-answered`.
+     */
+    readonly originAnswered: (input: {
+      readonly repo: string;
+      readonly url: string;
+    }) => Effect.Effect<OriginAnsweredResult>;
     /** Tells zcp the task of one lease holding, which zcp keeps until release. */
     readonly leaseTask: (input: {
       readonly leaseId: string;
@@ -840,6 +859,33 @@ export const make = (options: ZeropsCliOptions) =>
         return { outcome: "unreachable", reason: "zcp did not confirm the lease task tell" };
       });
 
+    const originAnswered: ZeropsCli["Service"]["originAnswered"] = ({ repo, url }) =>
+      Effect.gen(function* (): Effect.fn.Return<OriginAnsweredResult> {
+        const result = yield* processRunner
+          .run({
+            command,
+            args: [...baseArgs, "origin", "answered", "--repo", repo, "--url", url, "--json"],
+            cwd,
+            stdin: "",
+            timeout: LEASE_CALL_TIMEOUT,
+            maxOutputBytes: LEASE_MAX_OUTPUT_BYTES,
+            outputMode: "error",
+          })
+          .pipe(Effect.result);
+        if (result._tag === "Failure")
+          return { outcome: "unreachable", reason: "zcp did not answer the origin tell" };
+        const { stdout, code } = result.success;
+        const answer = Option.getOrUndefined(lastAnswer(stdout, decodeOriginAnsweredAnswer));
+        if (code === 0 && answer !== undefined && "ended" in answer)
+          return { outcome: "told", ended: answer.ended };
+        if (code === LEASE_REFUSED_EXIT && answer !== undefined && "refused" in answer)
+          return { outcome: "refused", code: answer.refused.code };
+        // Its usage or the address refused, or its ask record unread: said, not told again.
+        if (answer !== undefined && "error" in answer)
+          return { outcome: "failed", reason: answer.error.slice(0, 280) };
+        return { outcome: "unreachable", reason: "zcp did not confirm the origin tell" };
+      });
+
     const leaseReleaseTimeout = options.leaseReleaseTimeout ?? LEASE_CALL_TIMEOUT;
     const runRelease = (target: ReadonlyArray<string>) =>
       processRunner
@@ -958,6 +1004,7 @@ export const make = (options: ZeropsCliOptions) =>
       gitFetchContents,
       gitPush,
       leaseTask,
+      originAnswered,
       leaseReleaseCopy,
       leaseReleaseHeld,
       leaseRelease,

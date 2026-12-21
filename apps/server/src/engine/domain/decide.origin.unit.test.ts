@@ -258,3 +258,36 @@ it("ED-ORIGINWAKE: HQ's origin answering an ask an earlier run opened wakes the 
       .map((wake) => wake.principal),
   ).toEqual([ana]);
 });
+
+/** The effects the person's answer to the first origin ask asks for. */
+const answeredEffects = (url: string, outcome: "connected" | "declined") => {
+  const { state } = play([...running, asked(origin("apidev", url))]);
+  const command: Command = {
+    _tag: "Answer",
+    requestId: requestId(r(1), 1),
+    answer: { outcome },
+    summary: outcome === "connected" ? "Kept on GitHub" : "Kept in Mate",
+  };
+  const decided = decide(
+    state,
+    { commandId: CommandId.make("answer"), conversationId: conversation, principal: ana, command },
+    T0 + 100,
+  );
+  if (decided._tag === "Reject") throw new Error("the answer was refused");
+  return decided.step.effects.map(({ kind, payload }) => ({ kind, payload }));
+};
+
+// witness: apps/server/src/engine/domain/decide.asks.ts | if (outcome === "declined" && !onGithubAddress(request.origin.url)) { → if (false) {
+it("ED-ORIGINTELL: the person keeping an address outside GitHub in Mate tells zcp (origin.answered with the asked repository and address), since HQ records no origin there; an address on GitHub, kept in Mate or on GitHub, tells zcp nothing, as HQ's record ends that ask; breaks: zcp's ask outside GitHub holds the parts' birth forever", () => {
+  const GITLAB = "https://gitlab.com/acme/kiln";
+  expect(answeredEffects(GITLAB, "declined")).toContainEqual({
+    kind: "origin.answered",
+    payload: { repo: "apidev", url: GITLAB },
+  });
+  expect(answeredEffects(KILN, "declined").map(({ kind }) => kind)).not.toContain(
+    "origin.answered",
+  );
+  expect(answeredEffects(KILN, "connected").map(({ kind }) => kind)).not.toContain(
+    "origin.answered",
+  );
+});

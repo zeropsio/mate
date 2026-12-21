@@ -19,7 +19,7 @@ import * as Stream from "effect/Stream";
 import type { ServerProvider } from "@t3tools/contracts";
 
 import { ServerConfig } from "../config.ts";
-import { writeServing, zcpReadsServingAsk } from "../mateServing.ts";
+import { writeServing, zcpHearsOriginAnswered, zcpReadsServingAsk } from "../mateServing.ts";
 import { LoaderStateReader } from "./loaderState.ts";
 import * as ZeropsTakenTasks from "./ZeropsTakenTasks.ts";
 import {
@@ -32,6 +32,7 @@ import {
   LeaseRelease,
   LeaseTask,
   MateServing,
+  OriginAnswered,
   MessagePictures,
   PicturesRefused,
   ProviderUsageFeed,
@@ -234,6 +235,23 @@ const zeropsWorkWhere = Layer.effect(
   Effect.map(ZeropsCli, (cli) => WorkWhere.of({ read: (leases) => cli.where(leases) })),
 );
 
+/** The origin tell, to a zcp that lists `origin-answered`; an older one is not told. */
+const zeropsOriginAnswered = Layer.effect(
+  OriginAnswered,
+  Effect.gen(function* () {
+    const cli = yield* ZeropsCli;
+    const loader = yield* LoaderStateReader;
+    return OriginAnswered.of({
+      tell: (input) =>
+        Effect.flatMap(loader.current, (read) =>
+          read.kind === "read" && zcpHearsOriginAnswered(read.state.capabilities["zcp"])
+            ? cli.originAnswered(input)
+            : Effect.succeed({ outcome: "older-zcp" } as const),
+        ),
+    });
+  }),
+);
+
 const zeropsAdapters = Layer.mergeAll(
   zeropsRunAdmission,
   zeropsLeaseRelease,
@@ -246,6 +264,7 @@ const zeropsAdapters = Layer.mergeAll(
     Effect.map(ZeropsTakenTasks.make, (told) => TakenTasks.of(told)),
   ),
   zeropsWorkWhere,
+  zeropsOriginAnswered,
   Layer.effect(
     RestartEvidence,
     Effect.map(ZeropsRestartRead, (reader) =>

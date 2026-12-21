@@ -80,6 +80,15 @@ const originAddressKey = (url: string): string =>
 export const sameOriginAddress = (a: string, b: string): boolean =>
   originAddressKey(a) === originAddressKey(b);
 
+/** An address on GitHub, whose origin HQ records; zcp hears no answer of one from the Mate. */
+const onGithubAddress = (url: string): boolean => originAddressKey(url).startsWith("github.com/");
+
+/** What the `origin.answered` effect tells zcp: the person kept `url` in Mate for `repo`. */
+export interface OriginAnsweredPayload {
+  readonly repo: string;
+  readonly url: string;
+}
+
 /**
  * Closes the open origin asks `settled` picks, none of them answered by the person: their card
  * draws nothing and the conversation waits on them no more.
@@ -528,6 +537,14 @@ export const answerOrigin = (
     summary: outcome === "connected" ? "Kept on GitHub" : "Kept in Mate",
     tell: { wake: ORIGIN_ANSWER_WAKE, text: originAnswerWords(request.origin, outcome) },
   });
+  // Outside GitHub HQ records no origin: the card's Keep in Mate is the only record, and zcp
+  // hears it from here (zcp mate-contract "The origin tell"), so its ask of the address ends.
+  if (outcome === "declined" && !onGithubAddress(request.origin.url)) {
+    b.effect("origin.answered", request.id, 1, null, {
+      repo: request.origin.repo,
+      url: request.origin.url,
+    } satisfies OriginAnsweredPayload);
+  }
 };
 
 /**
