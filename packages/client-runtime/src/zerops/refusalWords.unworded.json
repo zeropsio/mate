@@ -196,7 +196,7 @@
   },
   {
     "code": "conflict",
-    "reason": "may_release",
+    "reason": "mate_inside",
     "expires": "refusal-words"
   },
   {
@@ -207,11 +207,6 @@
   {
     "code": "conflict",
     "reason": "no_live_link",
-    "expires": "refusal-words"
-  },
-  {
-    "code": "conflict",
-    "reason": "no_releaser",
     "expires": "refusal-words"
   },
   {
@@ -232,6 +227,11 @@
   {
     "code": "conflict",
     "reason": "not_first_change",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "not_kept_on_github",
     "expires": "refusal-words"
   },
   {
@@ -351,11 +351,6 @@
   },
   {
     "code": "conflict",
-    "reason": "release_not_offered",
-    "expires": "refusal-words"
-  },
-  {
-    "code": "conflict",
     "reason": "repo_being_deleted",
     "expires": "refusal-words"
   },
@@ -396,6 +391,21 @@
   },
   {
     "code": "conflict",
+    "reason": "stage_removal_running",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "stage_rollout_running",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "tag_not_refused",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
     "reason": "take_moved",
     "expires": "refusal-words"
   },
@@ -411,17 +421,7 @@
   },
   {
     "code": "conflict",
-    "reason": "task_not_handable",
-    "expires": "refusal-words"
-  },
-  {
-    "code": "conflict",
     "reason": "task_not_retryable",
-    "expires": "refusal-words"
-  },
-  {
-    "code": "conflict",
-    "reason": "task_on_this_mate",
     "expires": "refusal-words"
   },
   {
@@ -442,6 +442,11 @@
   {
     "code": "conflict",
     "reason": "unknown_verb",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "unrelated_history",
     "expires": "refusal-words"
   },
   {
@@ -487,11 +492,6 @@
   {
     "code": "forbidden",
     "reason": "automated",
-    "expires": "refusal-words"
-  },
-  {
-    "code": "forbidden",
-    "reason": "may_release",
     "expires": "refusal-words"
   },
   {
@@ -771,11 +771,6 @@
   },
   {
     "code": "invalid",
-    "reason": "number",
-    "expires": "refusal-words"
-  },
-  {
-    "code": "invalid",
     "reason": "outcome_is_hqs",
     "expires": "refusal-words"
   },
@@ -831,7 +826,17 @@
   },
   {
     "code": "invalid",
+    "reason": "serving",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "invalid",
     "reason": "state",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "invalid",
+    "reason": "tag",
     "expires": "refusal-words"
   },
   {
@@ -1051,6 +1056,11 @@
   },
   {
     "code": "project_not_found",
+    "reason": "",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "release_tag_not_found",
     "reason": "",
     "expires": "refusal-words"
   },

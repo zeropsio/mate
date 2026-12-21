@@ -2128,7 +2128,7 @@ const mateDeletion = (operation: Partial<HqOperation>) =>
     "mate_deletion",
   );
 
-// witness: apps/web/src/components/zerops/deletion.logic.ts | if (placement === undefined) continue; → if (placement !== undefined) continue;
+// witness: apps/web/src/components/zerops/deletion.logic.ts | if (placement === undefined && birth === undefined) continue; → if (placement !== undefined || birth !== undefined) continue;
 it("MN521: A project's deletion page lists every Mate that works on the project under Mates as going, the one it was opened from included, opens Delete once the project's name is typed, and its press sends the project's one deletion naming every live Mate, the page's own first, which HQ's job deletes before the rest; a birth goes in that one deletion, which takes it, and only a Mate HQ deletes already is waited for; breaks: a project with several Mates cannot be deleted, its other Mates are deleted from the tab so a tab closed mid-press leaves them gone and the project standing, or HQ is asked to delete a Mate it deletes already.", () => {
   const oat = { projectId: "Z_OAT", kind: "mate", name: "bakery - Oat", deletable: true };
   const spelt = { projectId: "Z_SPELT", kind: "devstage", name: "Spelt", deletable: true };
@@ -2283,7 +2283,7 @@ it("MN-NOTHINGLEFT: An application with nothing left to list (its projects delet
 });
 
 // witness: apps/web/src/components/zerops/deletion.logic.ts | const mateOnly = onlyMates && named.length <= 1 && mates.every((each) => each.live); → const mateOnly = onlyMates && named.length <= 1;
-it("MN-BIRTH-ONEPRESS: A project's deletion takes its Mates being born in its one press: a birth, however far its setup is, never holds Delete closed nor goes first by its own Delete from the tab, the start names no birth among its Mates and names a birth's project by its Zerops name, and a Mate beside a birth goes in the project's deletion rather than its own; breaks: a project whose Mate is being set up cannot be deleted until the setup ends, closing the tab mid-press leaves a birth gone and the project standing, or the birth's project outlives the deletion.", () => {
+it("MN-BIRTH-ONEPRESS: A project's deletion takes its Mates being born in its one press: a birth other than an adoption, however far its setup is, never holds Delete closed nor goes first by its own Delete from the tab, the start names no birth among its Mates and names a birth's project by its Zerops name, and a Mate beside a birth goes in the project's deletion rather than its own; breaks: a project whose Mate is being set up cannot be deleted until the setup ends, closing the tab mid-press leaves a birth gone and the project standing, or the birth's project outlives the deletion.", () => {
   const structure = {
     can: { delete_app: { allow: true } },
     apps: [
@@ -2351,4 +2351,41 @@ it("MN-BIRTH-ONEPRESS: A project's deletion takes its Mates being born in its on
     null,
     { kind: "start-app-deletion", stages: [] },
   ]);
+});
+
+// witness: apps/web/src/components/zerops/deletion.logic.ts | : { id: each.id, name: each.name, body: each.delete }, → : { id: each.id, name: each.name },
+it("MN-ADOPTION-FIRST: An adoption under way, which HQ's deletion refuses beside (app_has_mate), goes first by the Delete offered on it and the project's start waits for it; one offered no Delete yet holds Delete closed with HQ's setup named, and appBirthsOf marks only an adopted birth; breaks: an application with a Mate being added to an existing project answers app_has_mate at every press, or a born project's Delete waits on a birth HQ takes itself.", () => {
+  const shared = (id: string, adopted: boolean, deletes: "birth" | "held") =>
+    ({
+      id,
+      appId: "app-bakery",
+      projectId: `Z_${id}`,
+      intent: { projectName: `bakery-${id}`, placement: { name: id } },
+      deletes,
+      ...(adopted ? { adopted: true } : {}),
+    }) as unknown as SharedBirth;
+  const read = appBirthsOf(
+    [shared("kept", true, "birth"), shared("held", true, "held"), shared("born", false, "held")],
+    "app-bakery",
+  );
+  expect(read.map((each) => each.adoption)).toEqual(["birth", null, undefined]);
+  const adopting = { ...birth("Z_KEPT"), adoption: "birth" as const };
+  const offered = review(bakery({ births: [adopting] }), MATE);
+  expect([offered.missing, offered.first]).toEqual([
+    null,
+    [
+      {
+        id: "Z_KEPT",
+        name: "Bran",
+        body: { kind: "delete-birth", appId: "app-bakery", birthId: "birth-Z_KEPT" },
+      },
+    ],
+  ]);
+  const held = review(bakery({ births: [{ ...adopting, adoption: null }] }), MATE);
+  expect([held.missing, held.first]).toEqual([
+    "HQ is setting up or deleting Bran. Delete opens once it is done.",
+    [],
+  ]);
+  const born = review(bakery({ births: [birth("Z_BORN")] }), MATE);
+  expect([born.missing, born.first]).toEqual([null, []]);
 });

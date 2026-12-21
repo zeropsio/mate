@@ -349,6 +349,9 @@ const STRUCTURE_WORDS: Readonly<Record<string, string>> = {
   // A write HQ sent to a Zerops project is not answered yet: a birth's create, a deploy's submit.
   project_write_in_flight:
     "Zerops has not yet answered a change HQ sent to one of its projects. Try again in a few seconds.",
+  // A birth whose job ended before HQ placed the project it made: only its own Delete reaches it.
+  birth_project_unplaced:
+    "A Mate being set up here has a Zerops project HQ never took in. Delete that Mate on its own first, then delete this again.",
   mate_not_found: "HQ has no such Mate.",
   placed_or_production_taken:
     "This Zerops project is in a project already, or that project has its production.",
@@ -366,7 +369,7 @@ const STRUCTURE_WORDS: Readonly<Record<string, string>> = {
   admin_required: "Only an owner or admin of the organization changes who is on the team.",
   already_member: "That address is already on the team or invited.",
   not_invited: "They are no longer waiting on an invitation: they joined, or it was withdrawn.",
-  operation_in_flight: "A change for this person is still running. Try again once it ends.",
+  operation_in_flight: "Something else is still running here. Try again once it ends.",
   operation_running: "It's still running.",
   // An organization's persona templates (`@t3tools/shared/personaTemplates`).
   revision_conflict: "Someone else changed this template meanwhile.",
