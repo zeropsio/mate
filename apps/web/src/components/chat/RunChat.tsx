@@ -73,6 +73,7 @@ import {
 import { slotBurst, slotCompact, slotHoldsIn } from "./liveSlot.logic";
 import { useLiveSlot } from "./useLiveSlot";
 import { useRunFold } from "./useRunFold";
+import { readStandingLog, type StandingLog } from "./standingLog";
 import { foldWork } from "./foldWork";
 import { usePace } from "./usePace";
 import { KeptTimelineContext } from "./keptTimelineContext";
@@ -190,6 +191,8 @@ export function RunChat({ row }: { readonly row: RecordRow }) {
   const aboveRef = useRef<HTMLDivElement>(null);
   // How tall the card stood as last painted while live: its settle's fold starts there.
   const liveHeightRef = useRef<number | null>(null);
+  // Its log as last painted while live: the settle's fold shuts over it where it stood.
+  const standingLogRef = useRef<StandingLog | null>(null);
   // Whether its turn's answer is on its way, as last drawn (`liveHeightOf`).
   const answeringRef = useRef(row.answering);
   answeringRef.current = row.answering;
@@ -222,6 +225,7 @@ export function RunChat({ row }: { readonly row: RecordRow }) {
     rootRef,
     aboveRef,
     liveHeightRef,
+    standingLogRef,
     roomsRef: cardRoomsRef,
     onFoldWork: ctx.onFoldWork ?? foldWork,
   });
@@ -280,6 +284,7 @@ export function RunChat({ row }: { readonly row: RecordRow }) {
       const head = root.querySelector<HTMLElement>(":scope > [data-run-head]");
       if (head !== null) headStood(head, head.getBoundingClientRect().top);
       liveHeightRef.current = liveHeightOf(root, slotRef.current, answeringRef.current);
+      standingLogRef.current = readStandingLog(root);
     });
   }, [live]);
   const { onTurnLands } = ctx;

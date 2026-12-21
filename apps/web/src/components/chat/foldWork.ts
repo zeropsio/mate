@@ -1,5 +1,9 @@
 /** Measured work folding shut into its run's line; the list owns the outer handoff. */
 import { ROOM_TAU_MS, approach } from "./runMotion.logic";
+
+/** How long the fold takes to gather its speed: at full speed from rest, its first frame leapt 27 px. */
+const FOLD_GATHER_MS = 120;
+
 /** The list executes the fold's effects outside the measured child. */
 export interface FoldOuter {
   readonly ready: () => boolean;
@@ -28,6 +32,7 @@ export function foldWork({
   let drawn = from;
   let frame = 0;
   let last = 0;
+  let began = 0;
   let finished = false;
   above.style.height = `${from}px`;
   const step = (now: number) => {
@@ -37,7 +42,10 @@ export function foldWork({
       return;
     }
     if (last === 0) outer?.start();
-    const next = approach(height, 0, last === 0 ? 1000 / 60 : now - last, ROOM_TAU_MS);
+    if (last === 0) began = now;
+    const frameMs = last === 0 ? 1000 / 60 : now - last;
+    const pace = Math.min(1, (now - began + 1000 / 60) / FOLD_GATHER_MS);
+    const next = approach(height, 0, frameMs * pace, ROOM_TAU_MS);
     last = now;
     height = next;
     const shown = next === 0 ? 0 : from - Math.round(from - next);
