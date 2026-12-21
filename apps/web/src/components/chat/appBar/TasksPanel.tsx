@@ -39,7 +39,6 @@ import { cn } from "~/lib/utils";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "~/components/ui/collapsible";
-import { SectionHeader } from "~/components/ui/section";
 import { Separator } from "~/components/ui/separator";
 import { Spinner } from "~/components/ui/spinner";
 import { WaitsOnYou } from "~/components/ui/stops";
@@ -302,7 +301,6 @@ function WorkLane({
           <Text className="min-w-0" id={id} render={<h3 />} truncate variant="heading">
             {name}
           </Text>
-          {group.rows.length === 0 ? null : <Badge count>{group.rows.length}</Badge>}
           {action ?? (!others && group.id === "queued" ? content.newTask("lane") : null)}
         </div>
       )}
@@ -425,16 +423,19 @@ export function TasksList({
     return (
       <Collapsible key={key} onOpenChange={(next) => onLane(key, next)} open={open}>
         <section aria-labelledby={`${lanes}-fold-${key}`} className="grid min-w-0 gap-1">
-          <SectionHeader
-            action={<Badge count>{count}</Badge>}
-            className="ms-2 me-2"
-            data-board-fold={key}
-            folds
-            id={`${lanes}-fold-${key}`}
-            level={3}
-            size="panel"
-            title={title}
-          />
+          <h3 className="m-0 min-w-0" id={`${lanes}-fold-${key}`}>
+            <CollapsibleTrigger
+              className="group/fold flex h-8 w-full min-w-0 items-center gap-1.5 rounded-control ps-2 pe-1.5 text-start text-body font-medium text-foreground pointer-fine:hover:bg-item-hover"
+              data-board-fold={key}
+            >
+              <ChevronRightIcon
+                aria-hidden="true"
+                className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 ease-out-strong group-aria-expanded/fold:rotate-90 motion-reduce:transition-none"
+              />
+              <span className="min-w-0 flex-1 truncate">{title}</span>
+              <Badge count>{count}</Badge>
+            </CollapsibleTrigger>
+          </h3>
           <CollapsiblePanel>{body}</CollapsiblePanel>
         </section>
       </Collapsible>
@@ -453,7 +454,7 @@ export function TasksList({
         <XIcon aria-hidden="true" />
       </Button>
       <div
-        className="flex min-h-0 flex-1 flex-col gap-8 overflow-y-auto px-3 pt-3 pb-4 *:shrink-0"
+        className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-3 pt-3 pb-4 *:shrink-0"
         data-review-body=""
       >
         {content.places((places) => (
@@ -472,59 +473,63 @@ export function TasksList({
             shown={way.shown}
           />
         ))}
-        {workOpen ? (
-          <section aria-labelledby={titleId} className="grid min-w-0 gap-3">
-            <div className={cn(SECTION_HEAD, "h-10")}>
+        {/* One section that folds in place: a Task Board lane open folds the Mate's work to its
+            title line, its counts and a chevron, its lanes sliding shut under it. */}
+        <Collapsible onOpenChange={setWorkOpen} open={workOpen}>
+          <section aria-labelledby={titleId} className="grid min-w-0">
+            <CollapsibleTrigger className="group/work flex h-9 w-full min-w-0 items-center gap-2.5 rounded-control ps-2 pe-1.5 text-start pointer-fine:hover:bg-item-hover">
+              <Text className="min-w-0" id={titleId} render={<h2 />} truncate variant="lead">
+                {MATE_BAR_WORDS.work(mateName)}
+              </Text>
               <Text
-                className="min-w-0 flex-1"
-                id={titleId}
-                render={<h2 />}
+                aria-hidden={workOpen}
+                className={cn(
+                  "min-w-0 flex-1 transition-opacity duration-200 motion-reduce:transition-none",
+                  workOpen ? "opacity-0" : "opacity-100",
+                )}
+                render={<span />}
                 truncate
-                variant="title"
+                variant="meta"
               >
-                {MATE_BAR_WORDS.work(mateName)}
-              </Text>
-            </div>
-            {hold === undefined ? null : (
-              <p className="flex items-center justify-between gap-3 px-2">
-                <Text render={<span />} variant="remark">
-                  {hold.cause}
-                </Text>
-                <Button onClick={hold.onPress} size="sm" variant="secondary">
-                  {hold.press}
-                </Button>
-              </p>
-            )}
-            {/* Drafts and Pull requests stand whether they hold work or none, each saying so. */}
-            <div className={LANES}>
-              {lane(own("progress"), drafts === 0 ? askPress : undefined)}
-              {lane(own("review"))}
-            </div>
-          </section>
-        ) : (
-          // A Task Board lane open: the Mate's work folds to one line, its counts, until pressed.
-          <Collapsible onOpenChange={(next) => setWorkOpen(next)} open={false}>
-            <CollapsibleTrigger className="flex h-10 w-full min-w-0 items-center gap-2.5 rounded-control ps-2 pe-1.5 text-start pointer-fine:hover:bg-item-hover">
-              <Text className="min-w-0" id={titleId} render={<h2 />} truncate variant="title">
-                {MATE_BAR_WORDS.work(mateName)}
-              </Text>
-              <Text className="min-w-0 flex-1" render={<span />} truncate variant="meta">
                 {MATE_BAR_WORDS.workFolded(drafts, review)}
               </Text>
               <ChevronDownIcon
                 aria-hidden="true"
-                className="size-4 shrink-0 text-muted-foreground"
+                className={cn(
+                  "size-4 shrink-0 text-muted-foreground transition-[opacity,rotate] duration-200 motion-reduce:transition-none",
+                  workOpen ? "opacity-0 pointer-fine:group-hover/work:opacity-100" : "opacity-100",
+                  workOpen && "rotate-180",
+                )}
               />
             </CollapsibleTrigger>
-          </Collapsible>
-        )}
+            <CollapsiblePanel>
+              <div className="grid min-w-0 gap-3 pt-3">
+                {hold === undefined ? null : (
+                  <p className="flex items-center justify-between gap-3 px-2">
+                    <Text render={<span />} variant="remark">
+                      {hold.cause}
+                    </Text>
+                    <Button onClick={hold.onPress} size="sm" variant="secondary">
+                      {hold.press}
+                    </Button>
+                  </p>
+                )}
+                {/* Drafts and Pull requests stand whether they hold work or none, each saying so. */}
+                <div className={LANES}>
+                  {lane(own("progress"), drafts === 0 ? askPress : undefined)}
+                  {lane(own("review"))}
+                </div>
+              </div>
+            </CollapsiblePanel>
+          </section>
+        </Collapsible>
         {/* Inset by the rows' own edge; the rule itself spans its parent, so a margin would overflow. */}
         <div className="px-2">
           <Separator />
         </div>
         <section aria-labelledby={boardId} className="grid min-w-0 gap-3">
-          <div className={cn(SECTION_HEAD, "h-10")}>
-            <Text className="min-w-0 flex-1" id={boardId} render={<h2 />} truncate variant="title">
+          <div className={SECTION_HEAD}>
+            <Text className="min-w-0 flex-1" id={boardId} render={<h2 />} truncate variant="lead">
               {MATE_BAR_WORDS.projectBoard}
             </Text>
             <Button
