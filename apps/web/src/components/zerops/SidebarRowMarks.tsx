@@ -74,8 +74,9 @@ const MARKS =
   "inline-flex flex-none items-center gap-1.5 in-data-[slot=row-title]:ms-1.75 in-data-[slot=row-title]:me-px in-data-[slot=row-title]:h-5 in-data-[slot=row-title]:min-w-0 in-data-[slot=row-title]:flex-[0_1000000000_auto] in-data-[slot=row-title]:flex-wrap in-data-[slot=row-title]:overflow-hidden in-data-[slot=row-title]:before:-me-1.5 in-data-[slot=row-title]:before:h-full in-data-[slot=row-title]:before:w-0";
 
 /**
- * The release mark: a rocket and how many merged changes wait for production, a plain fact that
- * opens the release review; the press goes no further than the mark (the owner, 2026-10-18: "it
+ * The release mark: a rocket and how many merged changes wait for production, in the Needs-you tone
+ * since it stands only where the reader may release (`releaseWaits`): it waits for them. It opens
+ * the release review; the press goes no further than the mark (the owner, 2026-10-18: "it
  * should be accessible from the left menu").
  */
 function ProjectReleaseMark({
@@ -93,6 +94,7 @@ function ProjectReleaseMark({
         aria-label={`Release: ${releaseTagTip(release)}`}
         data-zerops-surface="sidebar-project-release-mark"
         door
+        tone="warning"
         onClick={(event) => {
           event.stopPropagation();
           openNextRelease(event.currentTarget);

@@ -315,9 +315,10 @@ const RELEASE_MARK: Readonly<Record<MateBarRelease["look"], ReactNode>> = {
 };
 
 /**
- * What waits for a release, as Tasks marks its own: the count of changes in the kit's neutral
- * count, and the reader's mark on the rocket where the release is theirs to make. No count where
- * none would be true; a run or a failure says itself in the mark and the word.
+ * What waits for a release: the count of changes, in the Needs-you tone (the kit's warning, as
+ * Overview's Needs you counts it) where the release waits for the reader to make it, in the neutral
+ * count where it waits for someone else's. No count where none would be true; a run or a failure
+ * says itself in the mark and the word, red only for the failure.
  */
 function ReleaseCount({ waits }: { readonly waits: ReleaseWaitMark | null }) {
   if (waits === null || waits.count === null) return null;
@@ -327,7 +328,7 @@ function ReleaseCount({ waits }: { readonly waits: ReleaseWaitMark | null }) {
       className="contents"
       data-zerops-release-waits={waits.can ? "can" : "waits"}
     >
-      <Badge count tone="neutral">
+      <Badge count tone={waits.can ? "warning" : "neutral"}>
         {String(waits.count)}
       </Badge>
     </span>
@@ -360,7 +361,13 @@ function ReleasePart({
   };
   const { opens } = release;
   const mark = RELEASE_MARK[release.look];
-  const glyph = mark ?? <RocketIcon aria-hidden="true" />;
+  // A release that waits for the reader inks the rocket as its count: something waits for you.
+  const glyph = mark ?? (
+    <RocketIcon
+      aria-hidden="true"
+      className={release.waits?.can === true ? "text-status-attention-text" : undefined}
+    />
+  );
   const words = (
     <>
       {glyph}
