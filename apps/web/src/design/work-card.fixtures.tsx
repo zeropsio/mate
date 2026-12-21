@@ -56,7 +56,6 @@ function handed(key: string, title: string, process: PieceProcess, acts: boolean
       <HandedPieceCard
         acts={acts}
         doneAt="10:12 AM"
-        ordinal={{ at: 1, of: 2 }}
         onAccept={nothing}
         onChange={nothing}
         onOpen={nothing}
