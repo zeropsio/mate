@@ -605,14 +605,6 @@ export interface HqPutLiveStart {
 
 /** What a start on an application says while another of its operations runs there. */
 const ENVIRONMENT_IN_FLIGHT = "Another setup on this application is running.";
-/** A Stage's removal refused by what its Stage is doing now (S17c), by HQ's reason. */
-const STAGE_REMOVAL_REFUSED = {
-  stage_rollout_running: "A deploy to this Stage is under way. Remove it once that ends.",
-  stage_apply_in_flight: "This Stage is still taking its last change. Remove it once that ends.",
-  stage_removal_running: "This Stage is already being removed.",
-  mate_inside:
-    "This Stage holds its own Mate, so it isn't removed on its own. Delete that Mate and the Stage goes with it.",
-} as const;
 
 /**
  * A birth's start (`POST /api/births`), which HQ runs as its operation: a new project in a new
@@ -2552,7 +2544,6 @@ export function makeHqApi(input: {
           inFlight: "Another change on this project is running. Remove the Stage once it ends.",
           heldChanged:
             "This Stage changed since you opened it. Read what goes again, then remove it.",
-          refused: STAGE_REMOVAL_REFUSED,
         },
       ),
     startAppDeletion: (appId, start) =>

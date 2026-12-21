@@ -233,16 +233,6 @@ const PUSH_TAG_WORDS: { readonly [R in PushTagRefusal]: string } = {
   not_kept_on_github: "This repository is no longer kept on GitHub, so the tag has nowhere to go.",
 };
 
-/** HQ's refusal of Push tag again in its words; `undefined`: HQ's own words stand. */
-export function pushTagRefusalWords(refusal: {
-  readonly code: string;
-  readonly reason: string | undefined;
-}): string | undefined {
-  const { code, reason } = refusal;
-  if (code === "release_tag_not_found") return "This release has no tag in that repository.";
-  return code === "conflict" && isPushTagRefusal(reason) ? PUSH_TAG_WORDS[reason] : undefined;
-}
-
 const isPushTagRefusal = (reason: string | undefined): reason is PushTagRefusal =>
   reason !== undefined && Object.hasOwn(PUSH_TAG_WORDS, reason);
 
@@ -327,6 +317,22 @@ const STRUCTURE_WORDS: Readonly<Record<string, string>> = {
   mate_cannot_hold_stage:
     "This Mate's computer can't keep its merged app as it is yet: update the Mate, then try again.",
   stage_follows: "The merged app already stays up to date, so there is nothing to update.",
+  // A Stage's removal (S17c) refused by what the Stage is doing now; a deploy refused while it goes.
+  stage_rollout_running: "A deploy to this Stage is under way. Remove it once that ends.",
+  stage_apply_in_flight: "This Stage is still taking its last change. Try again once that ends.",
+  stage_removal_running: "This Stage is already being removed.",
+  mate_inside:
+    "This Stage holds its own Mate, so it isn't removed on its own. Delete that Mate and the Stage goes with it.",
+  // A project's deletion that meets a Create whose Zerops project HQ never placed (mate-hq start_admission.go).
+  birth_project_unplaced:
+    "A Mate being set up here has a Zerops project HQ never placed. Delete it from that Create first.",
+  // A change opened on a branch that shares no history with main (mate-hq internal/changes/mate.go).
+  unrelated_history:
+    "This branch shares no history with main, so it can't become a change. Ask your Mate to start it from main.",
+  // A Mate's ask naming the message it serves in a shape HQ can't read (mate-hq matelink/messages_routes.go).
+  serving: "HQ could not read which message this Mate's ask answers.",
+  // Push tag again with a tag HQ can't read as one (mate-hq internal/releases/codetags.go).
+  tag: "HQ could not read this release's tag. Reload the page and try again.",
   mode_not_allowed: "This project no longer offers that mode.",
   name_length: NAME_LENGTH,
   face_length: "A face has at most 64 characters.",
@@ -714,6 +720,9 @@ function refusalWords(refusal: Said): string | undefined {
   const { reason } = refusal;
   if (refusal.code === CREATION_UNRESOLVED)
     return creationUnresolvedWords(refusal.tag, refusal.services);
+  if (refusal.code === "release_tag_not_found")
+    return "This release has no tag in that repository.";
+  if (refusal.code === "conflict" && isPushTagRefusal(reason)) return PUSH_TAG_WORDS[reason];
   if (refusal.zerops !== undefined)
     return zeropsRefusedWords(reason ?? refusal.code, refusal.zerops.words);
   if (refusal.code === "remote_refused") {

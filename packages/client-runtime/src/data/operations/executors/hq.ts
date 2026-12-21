@@ -34,7 +34,6 @@ import {
   HQ_NOT_OPEN,
   mergersRefusalWords,
   outsideProductionRefusalWords,
-  pushTagRefusalWords,
 } from "../../../zerops/hq/refusals.ts";
 import { HQ_PROTOCOL_MISMATCH, hqProtocolOf, supportsHqCore } from "../../families/hqProtocol.ts";
 import { observeCredentialId, observeRequestScope } from "../../families/hqObserveCredential.ts";
@@ -286,7 +285,7 @@ function flowWrite(
       return Effect.map(
         Effect.tryPromise({
           try: () => api.pushTagAgain(intent.appId, intent.tag, intent.repo),
-          catch: pushTagAgainFault,
+          catch: (cause) => faultOf(cause, true),
         }),
         ({ committed, ...answer }) => answered(requestId, intent.appId, answer, committed),
       );
@@ -433,14 +432,6 @@ function mergersFault(cause: unknown): StreamFault | UncertainAcceptance {
   const words =
     cause instanceof HqError && cause.kind === "refused" ? mergersRefusalWords(cause) : undefined;
   return words === undefined ? fault : { ...fault, message: words };
-}
-
-/** HQ's answer to Push tag again as a fault: its refusal in the press's words. */
-function pushTagAgainFault(cause: unknown): StreamFault | UncertainAcceptance {
-  const fault = faultOf(cause, true);
-  if (!(cause instanceof HqError) || cause.kind !== "refused") return fault;
-  const said = pushTagRefusalWords(cause);
-  return said === undefined ? fault : { ...fault, message: said };
 }
 
 /** HQ's answer to a Create as a fault: its refusal, or its not answering, in the route's own words. */
