@@ -34,8 +34,6 @@ import { noticeDoor } from "~/lib/notices";
 /** Adding, changing and deleting the active project's actions, with their keybindings (`ConversationView`'s action editor). */
 export function useProjectScriptEditing({
   updateProjectScriptSettings,
-  removeKeybinding,
-  upsertKeybinding,
   environmentId,
   environmentById,
   allProjects,
@@ -46,14 +44,6 @@ export function useProjectScriptEditing({
   updateProjectScriptSettings: (value: {
     readonly environmentId: EnvironmentId;
     readonly input: MateActionInput<"updateSettings">;
-  }) => Promise<AtomCommandResult<unknown, unknown>>;
-  removeKeybinding: (value: {
-    readonly environmentId: EnvironmentId;
-    readonly input: MateActionInput<"removeKeybinding">;
-  }) => Promise<AtomCommandResult<unknown, unknown>>;
-  upsertKeybinding: (value: {
-    readonly environmentId: EnvironmentId;
-    readonly input: MateActionInput<"upsertKeybinding">;
   }) => Promise<AtomCommandResult<unknown, unknown>>;
   environmentId: EnvironmentId;
   environmentById: Map<EnvironmentId, EnvironmentPresentation>;
@@ -95,13 +85,7 @@ export function useProjectScriptEditing({
                   resolveProjectScripts(settings, other).some((script) => script.id === scriptId),
               ),
           });
-      // A Mate that writes the shortcut with its action (`settingsKeybindings`) gets both in one
-      // request: a tab closed between them never leaves the action with its old shortcut.
-      const together =
-        writes !== null &&
-        environmentById.get(environmentId)?.serverConfig?.environment?.capabilities
-          ?.settingsKeybindings === true;
-      const updateResult = mapAtomCommandResult(
+      return mapAtomCommandResult(
         await updateProjectScriptSettings({
           environmentId,
           input: {
@@ -110,7 +94,7 @@ export function useProjectScriptEditing({
                 [input.projectId]: input.nextScripts,
               },
             },
-            ...(together
+            ...(writes !== null
               ? {
                   keybindings: {
                     remove: writes.remove,
@@ -122,29 +106,8 @@ export function useProjectScriptEditing({
         }),
         () => undefined,
       );
-      if (updateResult._tag === "Failure" || writes === null || together) {
-        return updateResult;
-      }
-      for (const rule of writes.remove) {
-        const removed = await removeKeybinding({ environmentId, input: rule });
-        if (removed._tag === "Failure") return mapAtomCommandResult(removed, () => undefined);
-      }
-      return writes.upsert === null
-        ? updateResult
-        : mapAtomCommandResult(
-            await upsertKeybinding({ environmentId, input: writes.upsert }),
-            () => undefined,
-          );
     },
-    [
-      allProjects,
-      environmentById,
-      environmentId,
-      removeKeybinding,
-      settings,
-      updateProjectScriptSettings,
-      upsertKeybinding,
-    ],
+    [allProjects, environmentById, environmentId, settings, updateProjectScriptSettings],
   );
   const saveProjectScript = useCallback(
     async (input: NewProjectScriptInput): Promise<AtomCommandResult<void, unknown>> => {
