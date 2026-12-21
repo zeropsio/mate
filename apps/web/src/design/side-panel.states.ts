@@ -23,6 +23,7 @@ export default {
     { id: "files-reading", label: "Files while the Mate lists them", group: "Files" },
     { id: "files-failed", label: "Files the Mate didn't list", group: "Files" },
     { id: "files-phone", label: "Files of a Draft on a phone", group: "Files" },
+    { id: "terminal-opening", label: "Terminal the moment it is pressed", group: "Places" },
     { id: "terminal-none", label: "Terminal with every shell closed", group: "Places" },
     { id: "visit", label: "A set-up page visited from the Mate's menu", group: "Visits" },
     { id: "visit-from-chat", label: "Subagents opened from the chat, on a phone", group: "Visits" },

@@ -25,6 +25,9 @@ import { terminalStartCwd } from "@t3tools/client-runtime/zerops/terminalCwd";
 import { useMateRepositories } from "../zerops/useMateRepositories";
 import { useThreadLeases } from "../zerops/useThreadLeases";
 import ThreadTerminalDrawer, { type TerminalFiles } from "./ThreadTerminalDrawer";
+import { PanelPageBar } from "./sidePanel/PanelPageParts";
+import { Spinner } from "./ui/spinner";
+import { Text } from "./ui/text";
 
 export interface TerminalLaunchContext {
   threadId: ThreadId;
@@ -480,6 +483,36 @@ interface PersistentThreadTerminalPanelProps {
   closeShortcutLabel?: string | undefined;
   /** The thread's Files tab, where a clicked path opens; null when it has none. */
   files: TerminalFiles | null;
+  /** Whose computer the shells run on, at the page bar's end. */
+  whose?: string | undefined;
+}
+
+/**
+ * The Terminal page while a shell opens: its bar stands at once with what is happening, so the
+ * press is answered before the Mate's computer is; the shell takes the page when it opens.
+ */
+export function ShellOpening({ whose }: { readonly whose: string | undefined }) {
+  return (
+    <div className="flex min-h-0 flex-1 flex-col" data-terminal-opening="">
+      <PanelPageBar
+        end={
+          whose === undefined ? null : (
+            <Text render={<span />} variant="meta">
+              {whose}
+            </Text>
+          )
+        }
+      >
+        <span className="flex items-center gap-2" role="status">
+          <Spinner size="sm" tone="muted" />
+          <Text render={<span />} variant="meta">
+            Opening a shell
+          </Text>
+        </span>
+      </PanelPageBar>
+      <div className="min-h-0 flex-1 bg-(--terminal-background)" />
+    </div>
+  );
 }
 
 export const PersistentThreadTerminalPanel = memo(function PersistentThreadTerminalPanel({
@@ -500,6 +533,7 @@ export const PersistentThreadTerminalPanel = memo(function PersistentThreadTermi
   newShortcutLabel,
   closeShortcutLabel,
   files,
+  whose,
 }: PersistentThreadTerminalPanelProps) {
   const draftThread = useComposerDraftStore((store) => store.getDraftThreadByRef(threadRef));
   const serverThread = useTerminalThread(threadRef, draftThread === null);
@@ -610,11 +644,12 @@ export const PersistentThreadTerminalPanel = memo(function PersistentThreadTermi
     threadWorktreePath,
   ]);
 
-  if (!project || !cwd) return null;
+  if (!project || !cwd) return <ShellOpening whose={whose} />;
 
   return (
     <ThreadTerminalDrawer
       mode="panel"
+      whose={whose}
       visible={visible}
       threadRef={threadRef}
       threadId={threadRef.threadId}

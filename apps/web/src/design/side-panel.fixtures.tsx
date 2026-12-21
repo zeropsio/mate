@@ -8,6 +8,7 @@
 import type { ReactNode } from "react";
 import type { HqChange, RecordedChangeFile } from "@t3tools/shared/hqChanges";
 
+import { ShellOpening } from "~/components/PersistentThreadTerminals";
 import { PanelReading } from "~/components/sidePanel/PanelPageParts";
 import {
   AppNothingRuns,
@@ -423,6 +424,11 @@ export const sidePanelFixtures = {
   "files-reading": filesScene(DRAFT, "reading"),
   "files-failed": filesScene(DRAFT, "failed"),
   "files-phone": filesScene(DRAFT, STOREFRONT, { phone: true, read: DRAFT_READ }),
+  "terminal-opening": scene({
+    head: places({ kind: "main" }, "terminal"),
+    page: "terminal",
+    children: <ShellOpening whose="Wren's computer" />,
+  }),
   "terminal-none": scene({
     head: places({ kind: "main" }, "terminal"),
     page: "terminal",

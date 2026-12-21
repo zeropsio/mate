@@ -46,7 +46,9 @@ import { Popover, PopoverPopup, PopoverTrigger } from "~/components/ui/popover";
 import { Button } from "~/components/ui/button";
 import { PanelTabCloseButton } from "~/components/ui/panel-tab-close-button";
 import { Row } from "~/components/ui/row";
-import { Tab, TabPress } from "~/components/ui/tab-strip";
+import { PanelPageBar } from "~/components/sidePanel/PanelPageParts";
+import { Tab, TabPress, TabRow } from "~/components/ui/tab-strip";
+import { Text } from "~/components/ui/text";
 import { readTextFromClipboard, writeTextToClipboard } from "~/hooks/useCopyToClipboard";
 import { cn } from "~/lib/utils";
 import type { TerminalContextSelection } from "~/lib/terminalContext";
@@ -1246,6 +1248,8 @@ interface ThreadTerminalDrawerProps {
   terminalLaunchLocationsById?: ReadonlyMap<string, TerminalLaunchLocation>;
   /** The thread's Files tab; a clicked path opens there when it is known. */
   files?: TerminalFiles | null;
+  /** In the side panel: whose computer the shells run on, at the page bar's end. */
+  whose?: string | undefined;
 }
 
 interface TerminalActionButtonProps {
@@ -1358,6 +1362,7 @@ export default function ThreadTerminalDrawer({
   terminalLabelsById,
   terminalLaunchLocationsById,
   files = null,
+  whose,
 }: ThreadTerminalDrawerProps) {
   const isPanel = mode === "panel";
   const [advancedTypography] = typographyAdvancedPreference.useValue();
@@ -1504,7 +1509,8 @@ export default function ThreadTerminalDrawer({
     (normalizedTerminalIds.length > 0 ? [resolvedActiveTerminalId] : []);
   const splitDirection =
     resolvedTerminalGroups[resolvedActiveGroupIndex]?.splitDirection ?? "horizontal";
-  const hasTerminalSidebar = normalizedTerminalIds.length > 1;
+  // In the side panel the shells are tabs in the page's bar instead.
+  const hasTerminalSidebar = !isPanel && normalizedTerminalIds.length > 1;
   const isSplitView = visibleTerminalIds.length > 1;
   const showGroupHeaders =
     resolvedTerminalGroups.length > 1 ||
@@ -1738,17 +1744,69 @@ export default function ThreadTerminalDrawer({
     >
       {resizeHandle}
 
-      {!hasTerminalSidebar && (
-        <div
-          className={
-            isPanel
-              ? // In the panel the toolbar takes its own row: floated over the
-                // terminal it covered the end of the first output line.
-                "flex justify-end bg-(--terminal-background) px-2 pt-2 pb-1"
-              : // On a phone it takes its own row too: the drawer is one screen wide, and floated
-                // it covered the prompt's end.
-                "pointer-events-none absolute right-2 top-2 z-20 max-sm:static max-sm:flex max-sm:justify-end max-sm:bg-(--terminal-background) max-sm:px-2 max-sm:pt-2 max-sm:pb-1"
+      {isPanel ? (
+        <PanelPageBar
+          end={
+            <>
+              {whose === undefined ? null : (
+                <Text className="me-1 max-sm:hidden" render={<span />} variant="meta">
+                  {whose}
+                </Text>
+              )}
+              {/* Half a phone's width is no terminal: the splits stay off it. */}
+              <span className="contents max-sm:hidden">
+                <TerminalActionButton
+                  unavailable={hasReachedSplitLimit}
+                  onClick={onSplitTerminalAction}
+                  label={splitTerminalActionLabel}
+                >
+                  <SquareSplitHorizontal />
+                </TerminalActionButton>
+                <TerminalActionButton
+                  unavailable={hasReachedSplitLimit}
+                  onClick={onSplitTerminalVerticalAction}
+                  label={splitTerminalVerticalActionLabel}
+                >
+                  <SquareSplitVertical />
+                </TerminalActionButton>
+              </span>
+              <TerminalActionButton
+                onClick={() => confirmCloseTerminal(resolvedActiveTerminalId)}
+                label={closeTerminalActionLabel}
+              >
+                <Trash2 />
+              </TerminalActionButton>
+            </>
           }
+        >
+          <TabRow aria-label="Shells" className="min-w-0 overflow-x-auto">
+            {normalizedTerminalIds.map((terminalId) => (
+              <Tab
+                active={terminalId === resolvedActiveTerminalId}
+                key={terminalId}
+                tabId={terminalId}
+              >
+                <TabPress
+                  aria-pressed={terminalId === resolvedActiveTerminalId}
+                  onClick={() => onActiveTerminalChange(terminalId)}
+                >
+                  <span className="max-w-32 truncate">
+                    {terminalLabelById.get(terminalId) ?? "Terminal"}
+                  </span>
+                </TabPress>
+              </Tab>
+            ))}
+          </TabRow>
+          <TerminalActionButton onClick={onNewTerminalAction} label={newTerminalActionLabel}>
+            <Plus />
+          </TerminalActionButton>
+        </PanelPageBar>
+      ) : null}
+      {!isPanel && !hasTerminalSidebar && (
+        <div
+          // On a phone it takes its own row: the drawer is one screen wide, and floated it covered
+          // the prompt's end.
+          className="pointer-events-none absolute right-2 top-2 z-20 max-sm:static max-sm:flex max-sm:justify-end max-sm:bg-(--terminal-background) max-sm:px-2 max-sm:pt-2 max-sm:pb-1"
         >
           <Toolbar aria-label="Terminal" className="pointer-events-auto">
             {/* Half a phone's width is no terminal: the splits stay off it. */}

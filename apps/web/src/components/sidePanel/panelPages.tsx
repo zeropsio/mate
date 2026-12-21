@@ -51,7 +51,7 @@ import {
   ZeropsMacSurface,
   ZeropsProjectsPage,
 } from "../ConversationLazyPanels";
-import { PersistentThreadTerminalPanel } from "../PersistentThreadTerminals";
+import { PersistentThreadTerminalPanel, ShellOpening } from "../PersistentThreadTerminals";
 import { panelDraws } from "../zerops/panelDoors.logic";
 import { PanelEmpty, PanelReading } from "./PanelPageParts";
 import {
@@ -416,7 +416,10 @@ function DataPlace({ threadRef, mate, may }: PanelPageInput) {
   );
 }
 
-/** The shells on the Mate's computer; a place with none starts one, once, as it opens. */
+/**
+ * The shells on the Mate's computer. A place with none starts one, once, as it opens, and stands at
+ * once with its bar while it does; with every shell closed by the person it offers a new one.
+ */
 function TerminalPlace({ threadRef, mate, may }: PanelPageInput) {
   const terminal = usePanelConversation()?.terminal;
   const started = useRef(false);
@@ -428,18 +431,25 @@ function TerminalPlace({ threadRef, mate, may }: PanelPageInput) {
     start();
   }, [may.work, start, terminals]);
   if (!may.work) return <NotYours mark={<TerminalSquareIcon />} mate={mate} />;
-  if (terminal === undefined) return <PanelReading label="The shell" />;
-  if (terminals === undefined) return <NoShellOpen mate={mate} onOpen={terminal.onNewTerminal} />;
+  const whose = mate.name === undefined ? undefined : `${mate.name}'s computer`;
+  if (terminal === undefined) return <ShellOpening whose={whose} />;
+  if (terminals === undefined)
+    return started.current ? (
+      <NoShellOpen mate={mate} onOpen={terminal.onNewTerminal} />
+    ) : (
+      <ShellOpening whose={whose} />
+    );
   const { terminals: _terminals, ...panel } = terminal;
   return (
-    <PageLoading>
+    <Suspense fallback={<ShellOpening whose={whose} />}>
       <PersistentThreadTerminalPanel
         {...panel}
         terminals={terminals}
         threadRef={threadRef}
         visible
+        whose={whose}
       />
-    </PageLoading>
+    </Suspense>
   );
 }
 
