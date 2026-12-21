@@ -1,7 +1,7 @@
 import { expect, it } from "vite-plus/test";
 import * as Option from "effect/Option";
 
-import { decodeMateDetail } from "./hqNavigation.ts";
+import { decodeMateDetail } from "../families/hqNavigation.ts";
 
 const RAW = {
   identity: {},
