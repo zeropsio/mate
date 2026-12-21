@@ -1235,6 +1235,22 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     inputs: { reader: `${PROJECTIONS}/birthProgress.ts`, fields: ["HqBirth.offers"] },
   },
   {
+    // Navigation's rows, or its held detail's open ones until navigation is first read.
+    concept: "an application's open changes",
+    owner: [`${PROJECTIONS}/appOpenChanges.ts`, `${WEB}/zerops/useOpenChanges.ts`],
+    answer: ["appOpenChanges", "appsOpenChanges", "openChangesListed", "useOpenChanges"],
+    derive: [],
+    read: "`appOpenChanges` in a projection, `useOpenChanges` from `zerops/useOpenChanges.ts`",
+  },
+  {
+    // As HQ places it, or as the last visit had it until HQ's navigation is read.
+    concept: "which application a Mate is of, and its changes as its conversation draws them",
+    owner: [`${WEB}/zerops/useMateGroup.ts`, `${WEB}/zerops/useMateWork.ts`],
+    answer: ["useMateGroup", "useMateWork"],
+    derive: [],
+    read: "`useMateGroup` from `zerops/useMateGroup.ts`, `useMateWork` from `zerops/useMateWork.ts`",
+  },
+  {
     concept: "an application's births as its deletion reads them",
     owner: [`${PROJECTIONS}/birthProgress.ts`, `${WEB}/zerops/sharedBirths.ts`],
     answer: ["appBirthsOf", "useAppBirths"],

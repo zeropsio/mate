@@ -16,7 +16,8 @@ import { useZeropsSessionOptional } from "../../zerops/sessionContext";
 import type { OutcomeModel } from "./conversation.logic";
 import type { MessagesTimelineRow } from "./MessagesTimeline.logic";
 import { changeRows, changesUnread, type ResultFacts, type ResultRow } from "./runResult.logic";
-import { HandedResultFactsContext, useMateGroup } from "./runResultFacts";
+import { useMateGroup } from "../../zerops/useMateGroup";
+import { HandedResultFactsContext } from "./runResultFacts";
 
 /**
  * Whether a run's change draws its work card (`ChangeWorkCard`): a change HQ gives no moment

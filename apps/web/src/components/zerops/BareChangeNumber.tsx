@@ -1,8 +1,6 @@
 /**
  * Review doors for bare change numbers and the bold change verbs in a turn's answer.
  */
-import { useAtomValue } from "@effect/atom-react";
-import { shownHqAppChangesAtom } from "@t3tools/client-runtime/data";
 import type { ScopedThreadRef, ServerProviderSkill } from "@t3tools/contracts";
 import type { ZeropsOperationPullRequest } from "@t3tools/client-runtime/zerops/model";
 import {
@@ -30,7 +28,8 @@ import {
   resolveChangeNumbers,
   turnChangeTarget,
 } from "./BareChangeNumber.logic";
-import { useMateRow } from "~/zerops/useMateRow";
+import { useMateGroup } from "~/zerops/useMateGroup";
+import { useOpenChanges } from "~/zerops/useOpenChanges";
 
 interface ConversationChanges {
   readonly appId: string;
@@ -56,11 +55,9 @@ function ConversationChangesProvider({
   const mate = useKnownMate(threadRef.environmentId);
   const location = useMateOfEnvironment(threadRef.environmentId);
   const mateProjectId = location?.projectId ?? mate?.projectId;
-  const appId = useMateRow(mateProjectId).application?.id;
+  const appId = useMateGroup(mateProjectId).groupId;
   const appIds = useMemo(() => (appId === undefined ? [] : [appId]), [appId]);
-  const listed = useAtomValue(shownHqAppChangesAtom, (open) =>
-    appId === undefined ? undefined : open[appId],
-  );
+  const listed = useOpenChanges(appIds)[appId ?? ""];
   const detail = useHqAppDetails(appIds)[appId ?? ""];
   const recent = detail?.failure === null ? detail.changes : undefined;
   const byNumber = useMemo(() => indexChangeNumbers(listed, recent), [listed, recent]);

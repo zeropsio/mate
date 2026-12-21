@@ -117,6 +117,7 @@ export {
   environmentById,
   type AppEnvironmentsRead,
 } from "./projections/appEnvironments.ts";
+export { appOpenChanges, appsOpenChanges } from "./projections/appOpenChanges.ts";
 export {
   hqAppDetail,
   hqAppDetails,
