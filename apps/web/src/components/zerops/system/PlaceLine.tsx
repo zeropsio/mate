@@ -108,7 +108,9 @@ export function PlaceLine({
                   density === "compact"
                     ? "@container ms-2 min-w-4 grow basis-0 justify-end"
                     : density === "row"
-                      ? "ms-auto min-w-0 shrink"
+                      ? // A narrow row gives it a line of its own under its words, as its tiles:
+                        // beside them Live and its version stood under it (390).
+                        "ms-auto min-w-0 shrink @max-md/place:order-last @max-md/place:ms-4 @max-md/place:basis-full @max-md/place:justify-start"
                       : "min-w-0 shrink",
                 )}
                 data-zerops-place-address=""
@@ -133,9 +135,7 @@ export function PlaceLine({
       <span
         className={cn(
           "flex items-center gap-x-1.5 *:data-[slot=inline-button]:relative *:data-[slot=inline-button]:z-10",
-          // Beside an address what runs reads whole and the address is cut (390: Live and its
-          // version stood under the address).
-          address === undefined ? "min-w-0" : "shrink-0",
+          "min-w-0",
         )}
         data-zerops-place-says=""
       >
@@ -146,7 +146,7 @@ export function PlaceLine({
     says !== undefined && view.pill === undefined ? (
       <>
         {words}
-        {addressLink}
+        {density === "row" ? null : addressLink}
       </>
     ) : (
       <>
@@ -199,7 +199,7 @@ export function PlaceLine({
         ) : line.clock === undefined ? null : (
           <PlaceClock since={line.clock.since} />
         )}
-        {addressLink}
+        {density === "row" ? null : addressLink}
       </>
     );
   const dot = (
@@ -228,6 +228,7 @@ export function PlaceLine({
         <span className="flex min-w-0 flex-1 items-center gap-x-2 whitespace-nowrap">
           {wordsDrawn}
         </span>
+        {addressLink}
         {drawsTiles ? (
           // Where the line is narrow its tiles (and a fix before them) take a line of their own
           // under its words, indented past the dot: how it stands and what it runs read whole.
