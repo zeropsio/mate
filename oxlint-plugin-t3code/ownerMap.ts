@@ -1103,6 +1103,14 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "HQ's `ReleaseRollout.steps` through `rolloutStepsOf` or `releaseMeter` from `@t3tools/client-runtime/zerops/work/releaseSteps`",
   },
   {
+    // Who a person recorded by their Zerops user id (an approver, a commenter, a press) is to the
+    // reader: "you", a colleague by the name the organization's member list gives, or nobody known.
+    concept: "a recorded person as the reader names them",
+    owner: [`${WEB}/zerops/useZeropsMateOwners.ts`],
+    answer: ["useRecordedPerson"],
+    derive: [],
+  },
+  {
     // Who a page draws as signed in: Zerops' answer, and until it comes the person this browser
     // keeps for the account the session host opened. The session provider draws from this answer.
     concept: "the person a page draws",

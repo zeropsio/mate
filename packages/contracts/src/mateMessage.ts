@@ -56,10 +56,14 @@ export const MateMessageFrom = Schema.Struct({
 export type MateMessageFrom = typeof MateMessageFrom.Type;
 
 /**
- * HQ's mark that the person approved sending an ask, named by its approval's id: shown, never acted
- * on; it grants nothing.
+ * HQ's mark that a person approved sending an ask, named by its approval's id, and who approved it
+ * (`by`, their Zerops user id; absent from an HQ that names none): shown, never acted on; it grants
+ * nothing.
  */
-export const MateMessageApproval = Schema.Struct({ id: Schema.String });
+export const MateMessageApproval = Schema.Struct({
+  id: Schema.String,
+  by: Schema.optionalKey(Schema.String),
+});
 
 const noticeChangeFields = {
   appId: Schema.String,
@@ -147,6 +151,8 @@ const messageFields = {
   hop: Schema.Int,
   words: Schema.String,
   attachment: Schema.optionalKey(Schema.Struct({ title: Schema.String, text: Schema.String })),
+  /** The Zerops user id of the asking Mate's owner when it was sent; absent from an older HQ. */
+  fromOwner: Schema.optionalKey(Schema.String),
   sentAt: Schema.String,
 };
 
@@ -191,7 +197,12 @@ export const mateMessageItemOf = (message: MateMessage): MateMessageItem => {
     from: message.from,
     ...(message.end === undefined ? {} : { end: message.end }),
     ...(message.kind === "ask" && message.approval !== undefined
-      ? { approval: { id: message.approval.id } }
+      ? {
+          approval: {
+            id: message.approval.id,
+            ...(message.approval.by === undefined ? {} : { by: message.approval.by }),
+          },
+        }
       : {}),
   };
 };

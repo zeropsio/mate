@@ -290,6 +290,15 @@ const STRUCTURE_WORDS: Readonly<Record<string, string>> = {
   try_port:
     "A page to try has a port outside 1 to 65535, or a port beside a page. Ask your Mate to fix it.",
   try_caption: "A page to try has a caption HQ can't read. Ask your Mate to fix it.",
+  // An ask between Mates, or its approval (`mate-hq spec/mate-link.md`, Who may ask a Mate): who lacks
+  // access, and the way on.
+  project_not_reached:
+    "Someone who can use the asking Mate can't open the asked Mate's project in Zerops, so nothing was sent. Give them Basic user or above there, or ask from a Mate only people with access use.",
+  not_same_owner: "That Mate belongs to another person, so this ask can't be sent to it.",
+  // Claiming a Mate (`POST /api/mates/:projectId/owner`) another person owns already.
+  mate_owned: "Another person owns this Mate now.",
+  // Put it live before the project's setup is merged (`mate-hq spec/structure.md` S13d).
+  setup_not_merged: "Waits for this project's setup to be merged into main.",
   combine_not_own:
     "A change can only combine with its own Mate's other open changes in the same repository. Ask your Mate to combine others.",
   not_behind: "This Stage already runs its source's newest commit. There is nothing to update.",

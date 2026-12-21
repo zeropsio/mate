@@ -231,11 +231,6 @@
   },
   {
     "code": "conflict",
-    "reason": "not_same_owner",
-    "expires": "refusal-words"
-  },
-  {
-    "code": "conflict",
     "reason": "not_stacked",
     "expires": "refusal-words"
   },

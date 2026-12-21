@@ -107,6 +107,10 @@ import { WorkspacePageHeader } from "~/components/WorkspacePageHeader";
 import type { TimelineEntry, WorkLogEntry } from "~/session-logic";
 import { RegistryContext } from "@effect/atom-react";
 import { emptyInventoryRegistry } from "./harnessKit";
+import { AtomRegistry } from "effect/reactivity";
+import { hqPeopleAtom } from "~/state/zerops";
+import { ZeropsSessionContext } from "~/zerops/sessionContext";
+import type { ZeropsSessionValue } from "~/zerops/ZeropsSessionProvider";
 import { harnessRunCards } from "~/components/chat/__fixtures__/runCards";
 import { GivenRunCards } from "~/components/chat/useEngineCardPaging";
 import "../index.css";
@@ -125,6 +129,8 @@ const DRAFT = Number(params.get("draft") ?? 0);
 const ACK = Number(params.get("ack") ?? 1.5);
 /** A conversation that begins with the run before the send: shorter than the page until its card grows. */
 const SHORT = params.has("short");
+/** `?approver=`: who approved the `mate-approved` ask or pressed the `panel-ask` send: `you` (the reader, Dana), `ada` (a colleague) or `none` (unrecorded). */
+const APPROVER = { you: "dana", ada: "ada", none: undefined }[params.get("approver") ?? "you"];
 /** The run before the send is watched to its end here, its answer landing under the person's eyes. */
 const WATCHED = params.has("watched");
 /** When the person sends (`send`): a second in, or once the watched run before it has settled. */
@@ -292,6 +298,8 @@ interface Run {
   readonly eventKey?: (t: number) => string;
   /** Its ask is another Mate's message, drawn as that Mate's row (`mateMessage`). */
   readonly askFrom?: MateMessageItem;
+  /** Its ask is a panel's request (`fromPanel`), sent by this recorded person (`panelBy`). */
+  readonly askPanel?: { readonly by: string | undefined };
   /** What stands above its ask in place of the earlier exchange, made as the run is drawn. */
   readonly before?: () => ReadonlyArray<TimelineEntry>;
   /** Its open calls are the engine's live calls, as a Mate's engine hands them: the slot holds them. */
@@ -451,6 +459,25 @@ const MATE_ASK: Run = {
   write: 3.4,
   end: 4.5,
   answer: "Yes: /pricing is in the build that went out this morning, and it resolves.",
+};
+
+/** Another Mate's ask that a person approved before it was sent (`?approver=`). */
+const MATE_APPROVED: Run = {
+  ...MATE_ASK,
+  askFrom: {
+    id: "message-harness-0",
+    kind: "ask",
+    from: FEN,
+    approval: { id: "approval-harness-0", ...(APPROVER === undefined ? {} : { by: APPROVER }) },
+  },
+};
+
+/** A request a panel sent into the conversation, pressed by a person (`?approver=`). */
+const { askFrom: _askFrom, ...MATE_ASK_WORK } = MATE_ASK;
+const PANEL_ASK: Run = {
+  ...MATE_ASK_WORK,
+  ask: "From Fen in Acme Docs:\nDoes the docs site build have the new pricing page yet?",
+  askPanel: { by: APPROVER },
 };
 
 /** The person's run that asks another Mate: its call names whom, then the answer is awaited. */
@@ -1578,6 +1605,8 @@ const RUN: Run =
     failures: FAILURES,
     "setup-stopped": SETUP_STOPPED,
     "mate-ask": MATE_ASK,
+    "mate-approved": MATE_APPROVED,
+    "panel-ask": PANEL_ASK,
     "mate-sent": MATE_SENT,
     "mate-answer": { ...MATE_ANSWER, before: messageMateBefore },
   }[SCRIPT] ?? MAIN;
@@ -2041,9 +2070,20 @@ function entriesAt(t: number): TimelineEntry[] {
   if (t >= (RUN.sendAt ?? 0)) {
     const ask = message("ask", "user", RUN.sendAt ?? 0, RUN.ask);
     entries.push(
-      RUN.askFrom === undefined || ask.kind !== "message"
+      ask.kind !== "message"
         ? ask
-        : { ...ask, message: { ...ask.message, mateMessage: RUN.askFrom } },
+        : RUN.askPanel !== undefined
+          ? {
+              ...ask,
+              message: {
+                ...ask.message,
+                fromPanel: true,
+                ...(RUN.askPanel.by === undefined ? {} : { panelBy: RUN.askPanel.by }),
+              },
+            }
+          : RUN.askFrom === undefined
+            ? ask
+            : { ...ask, message: { ...ask.message, mateMessage: RUN.askFrom } },
     );
   }
   for (const item of RUN.items) {
@@ -2570,11 +2610,27 @@ function Harness() {
   );
 }
 
-const inventoryRegistry = emptyInventoryRegistry();
+/** The reader's colleague, so a row a colleague approved names them. */
+const inventoryRegistry = emptyInventoryRegistry(
+  AtomRegistry.make({
+    initialValues: [[hqPeopleAtom, { ada: { name: "Ada King", called: "Ada K." } }]],
+  }),
+);
+inventoryRegistry.mount(hqPeopleAtom);
+
+/** The person reading, as the app's session names them. */
+const HARNESS_VIEWER = {
+  user: { id: "dana" },
+  activeOrganization: null,
+} as unknown as ZeropsSessionValue;
 
 /** The markdown's commands ask the account's grant what they may do: stand-ins that answer nothing. */
 function Standins({ children }: { readonly children: ReactNode }) {
-  return <RegistryContext value={inventoryRegistry}>{children}</RegistryContext>;
+  return (
+    <RegistryContext value={inventoryRegistry}>
+      <ZeropsSessionContext value={HARNESS_VIEWER}>{children}</ZeropsSessionContext>
+    </RegistryContext>
+  );
 }
 
 rememberLeftMidRead(`${ENVIRONMENT}:live-0`);

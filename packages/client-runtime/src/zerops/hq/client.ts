@@ -2477,6 +2477,9 @@ export function makeHqApi(input: {
           refused: {
             hq_project:
               "This value is read in HQ's own project, whose services Mate doesn't restart.",
+            // The approver is the one behind an approved ask: their own access decides.
+            project_not_reached:
+              "You can't open the asked Mate's project in Zerops, so your approval can't send this ask. Ask someone with access to that project to approve it, or to give you access.",
           },
         },
         approval.effect.kind !== "mate.message" && approval.effect.kind !== "chief.message",
