@@ -9,7 +9,7 @@
  */
 import * as Schema from "effect/Schema";
 import { HqGitBranch, HqTargetTimestamp } from "./hqEnvironment.ts";
-import { HqRemoteIdentity, RepoName, Sha } from "./hqChanges.ts";
+import { HqPushCi, HqRemoteIdentity, RepoName, Sha } from "./hqChanges.ts";
 
 /** The retained owner facts and the next actor/action of one deploy operation. */
 export const HqDeployEvidence = Schema.Struct({
@@ -109,38 +109,8 @@ export const HqPushReceipt = Schema.Struct({
 });
 export type HqPushReceipt = typeof HqPushReceipt.Type;
 
-/** A check that did not pass, with the host page that says why. */
-export const HqPushCiFailure = Schema.Struct({
-  name: Schema.String,
-  url: Schema.NullOr(Schema.String),
-});
-export type HqPushCiFailure = typeof HqPushCiFailure.Type;
-
-/**
- * What the origin's CI reported for the pushed commit, as HQ last read it (`mate-hq spec/protocol.md` § Git
- * remotes, environments and delivery, `HqPushCi`): `none` (no check reported), `running` (`done` of `total`
- * counted checks complete), `passed`, `failed` (`failed` names each counted check that did not pass) or
- * `unreadable` (`reason` says why). `required` lists the branch rules' required checks, which alone count;
- * null counts every check. `missing` names the required checks a release's gate saw no run of. `watch` is
- * `watching` until every counted check completed (`finished`) or HQ stopped reading before that (`stopped`,
- * `reason` says why); `until` is when watching stops at the latest and `readAt` when HQ first read what the
- * record now says (HQ writes only what changed). Absent where HQ does not read CI: before the hand-over is
- * confirmed or on a host other than GitHub.
- */
-export const HqPushCi = Schema.Struct({
-  sha: Sha,
-  verdict: Schema.Literals(["none", "running", "passed", "failed", "unreadable"]),
-  done: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
-  total: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
-  failed: Schema.Array(HqPushCiFailure),
-  required: Schema.NullOr(Schema.Array(Schema.String)),
-  missing: Schema.optionalKey(Schema.Array(Schema.String)),
-  reason: Schema.NullOr(Schema.String),
-  watch: Schema.Literals(["watching", "finished", "stopped"]),
-  readAt: HqTargetTimestamp,
-  until: HqTargetTimestamp,
-});
-export type HqPushCi = typeof HqPushCi.Type;
+// HqPushCi is HQ's change record's too (a forced merge's main), so it lives with the change.
+export { HqPushCi, HqPushCiFailure } from "./hqChanges.ts";
 
 export const HqPushEvidence = Schema.Struct({
   attempt: Schema.optionalKey(HqPushAttempt),

@@ -377,6 +377,40 @@ export type HqMergeRepoState = typeof HqMergeRepoState.Type;
  * one at a time in the change's merge order, and stops at the first refusal, which `repo` names;
  * the repositories merged before it stay merged.
  */
+/** A check that did not pass, with the host page that says why. */
+export const HqPushCiFailure = Schema.Struct({
+  name: Schema.String,
+  url: Schema.NullOr(Schema.String),
+});
+export type HqPushCiFailure = typeof HqPushCiFailure.Type;
+
+/**
+ * What the origin's CI reported for the pushed commit, as HQ last read it (`mate-hq spec/protocol.md` § Git
+ * remotes, environments and delivery, `HqPushCi`): `none` (no check reported), `running` (`done` of `total`
+ * counted checks complete), `passed`, `failed` (`failed` names each counted check that did not pass) or
+ * `unreadable` (`reason` says why). `required` lists the branch rules' required checks, which alone count;
+ * null counts every check. `missing` names the required checks a release's gate saw no run of. `watch` is
+ * `watching` until every counted check completed (`finished`) or HQ stopped reading before that (`stopped`,
+ * `reason` says why); `until` is when watching stops at the latest and `readAt` when HQ first read what the
+ * record now says (HQ writes only what changed). Absent where HQ does not read CI: before the hand-over is
+ * confirmed or on a host other than GitHub. On a forced merge's repository (`merge.repos[].ci`), main's
+ * CI on the merged commit; absent before HQ's first read, on an unforced merge and on an HQ-only landing.
+ */
+export const HqPushCi = Schema.Struct({
+  sha: Sha,
+  verdict: Schema.Literals(["none", "running", "passed", "failed", "unreadable"]),
+  done: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+  total: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+  failed: Schema.Array(HqPushCiFailure),
+  required: Schema.NullOr(Schema.Array(Schema.String)),
+  missing: Schema.optionalKey(Schema.Array(Schema.String)),
+  reason: Schema.NullOr(Schema.String),
+  watch: Schema.Literals(["watching", "finished", "stopped"]),
+  readAt: HqTargetTimestamp,
+  until: HqTargetTimestamp,
+});
+export type HqPushCi = typeof HqPushCi.Type;
+
 const HqMergeAttempt = Schema.Struct({
   id: Schema.String,
   version: HqAcceptedVersionNumber,
@@ -391,6 +425,8 @@ const HqMergeAttempt = Schema.Struct({
       state: HqMergeRepoState,
       reason: Schema.optionalKey(Schema.String),
       mergedSha: Schema.optionalKey(Sha),
+      /** A forced merge's repository: main's CI on the merged commit, as HQ last read it. */
+      ci: Schema.optionalKey(HqPushCi),
     }),
   ),
 });

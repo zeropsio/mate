@@ -69,6 +69,7 @@ import type {
   ProcessWho,
   ProcessPress,
   ProcessReader,
+  ProcessMainCheck,
   ProcessRepoMerge,
   ProcessWorkStep,
   WorkProcess,
@@ -693,6 +694,8 @@ export interface WorkChangeFacts {
   readonly mergedAt?: string | null | undefined;
   /** It merged through GitHub, as HQ's merge record says (`via`). */
   readonly mergedOnGithub?: boolean | undefined;
+  /** Merged unchecked: main's GitHub checks on each repository HQ reads them on. */
+  readonly mainChecks?: ReadonlyArray<ProcessMainCheck> | undefined;
   /** The application's next release, which may carry it once merged. */
   readonly nextRelease?: WorkNextRelease | undefined;
   /** Its way through Production's releases (`changeReleaseHistory`). */
@@ -923,6 +926,7 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
         at: "merged",
         ...(change.mergedAt == null ? {} : { inMainAt: change.mergedAt }),
         ...(change.mergedOnGithub === true ? { onGithub: true } : {}),
+        ...(change.mainChecks === undefined ? {} : { mainChecks: change.mainChecks }),
         ...(change.repoMerges === undefined ? {} : { repoMerges: change.repoMerges }),
         ...(stage === undefined ? {} : { stage }),
         ...(before.length === 0 ? {} : { history: before }),
@@ -943,6 +947,7 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
         at: "live",
         ...(change.mergedAt == null ? {} : { inMainAt: change.mergedAt }),
         ...(change.mergedOnGithub === true ? { onGithub: true } : {}),
+        ...(change.mainChecks === undefined ? {} : { mainChecks: change.mainChecks }),
         ...(change.repoMerges === undefined ? {} : { repoMerges: change.repoMerges }),
         ...(stage === undefined ? {} : { stage }),
         ...(before.length === 0 ? {} : { history: before }),

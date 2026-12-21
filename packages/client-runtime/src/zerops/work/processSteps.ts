@@ -23,6 +23,7 @@ import type { ClashTurn } from "./workStep.ts";
 import { CREW_PROCESS_WORDS, CREW_ROW_VERBS, crewRowVerbLine } from "../crew/phrases.ts";
 import {
   LINK_WORDS,
+  MAIN_CHECK_WORDS,
   PLACE_WORDS,
   PROCESS_PRESS_WORDS as PROCESS_PRESS,
   PROCESS_STEP_WORDS as PROCESS_STEP,
@@ -149,6 +150,20 @@ export interface ProcessCheckPart {
 export interface ProcessRepoMerge {
   readonly repo: string;
   readonly merged?: "in Mate" | "on GitHub" | undefined;
+}
+
+/**
+ * Main's GitHub checks on a forced merge's commit, one repository's, as HQ last read them
+ * (`merge.repos[].ci`): `repo` only where the change has several.
+ */
+export interface ProcessMainCheck {
+  readonly repo?: string | undefined;
+  readonly verdict: "none" | "running" | "passed" | "failed" | "unreadable";
+  readonly done: number;
+  readonly total: number;
+  readonly failed: ReadonlyArray<{ readonly name: string; readonly url: string | null }>;
+  readonly reason: string | null;
+  readonly watch: "watching" | "finished" | "stopped";
 }
 
 /** Where Stage stands with a merged change; none where HQ holds no Stage evidence: it draws no row. */
@@ -328,6 +343,8 @@ type WorkMoment =
       readonly onGithub?: boolean | undefined;
       /** Its repositories, where it has several: In main says who merged each where GitHub merged one. */
       readonly repoMerges?: ReadonlyArray<ProcessRepoMerge> | undefined;
+      /** Merged unchecked: main's GitHub checks on what it merged, each repository HQ reads them on. */
+      readonly mainChecks?: ReadonlyArray<ProcessMainCheck> | undefined;
       readonly stage?: ProcessStage | undefined;
       readonly stageBuildMs?: number | undefined;
       /** Each time a release took it live and a roll back took it out, oldest first. */
@@ -358,6 +375,8 @@ type WorkMoment =
       readonly onGithub?: boolean | undefined;
       /** Its repositories, where it has several: In main says who merged each where GitHub merged one. */
       readonly repoMerges?: ReadonlyArray<ProcessRepoMerge> | undefined;
+      /** Merged unchecked: main's GitHub checks on what it merged, each repository HQ reads them on. */
+      readonly mainChecks?: ReadonlyArray<ProcessMainCheck> | undefined;
       readonly stage?: ProcessStage | undefined;
       readonly stageBuildMs?: number | undefined;
       /** Each time a release took it live and a roll back took it out before, oldest first. */
@@ -1303,6 +1322,7 @@ function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<Proc
           time: work.inMainAt === undefined ? undefined : reader.clock(work.inMainAt),
           presses: [whatChanged],
         }),
+        ...(work.mainChecks ?? []).flatMap(mainCheckStep),
         ...(work.stage === undefined
           ? []
           : [
@@ -1360,6 +1380,46 @@ function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<Proc
         },
       ];
     }
+  }
+}
+
+/**
+ * Main's GitHub checks after a merge nobody checked first: running with its count, the first check
+ * that failed linked to its page on GitHub, unreadable or no longer watched with HQ's reason, passed
+ * a quiet tick; nothing where no check reported and HQ is done watching.
+ */
+function mainCheckStep(ci: ProcessMainCheck): ReadonlyArray<ProcessStepView> {
+  const key = `main-checks${ci.repo === undefined ? "" : `-${ci.repo}`}`;
+  const remark = ci.repo;
+  const reason = ci.reason ?? undefined;
+  const count = ci.total > 0 ? { done: ci.done, total: ci.total } : undefined;
+  switch (ci.verdict) {
+    case "passed":
+      return [step(key, "done", MAIN_CHECK_WORDS.passed, { remark })];
+    case "failed": {
+      const first = ci.failed[0];
+      return [
+        step(key, "failed", MAIN_CHECK_WORDS.failed(first?.name, ci.failed.length - 1), {
+          remark,
+          ...(first?.url == null ? {} : { tag: MAIN_CHECK_WORDS.details, tagUrl: first.url }),
+        }),
+      ];
+    }
+    case "unreadable":
+      return [step(key, "stopped", MAIN_CHECK_WORDS.unreadable, { remark, cause: reason })];
+    case "none":
+    case "running":
+      if (ci.watch === "watching")
+        return [step(key, "running", MAIN_CHECK_WORDS.running, { remark, meter: count })];
+      if (ci.watch === "stopped")
+        return [
+          step(key, "stopped", MAIN_CHECK_WORDS.stopped(ci.verdict === "none"), {
+            remark,
+            meter: count,
+            cause: reason,
+          }),
+        ];
+      return [];
   }
 }
 

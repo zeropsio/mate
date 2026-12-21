@@ -8,7 +8,7 @@ const a = "a".repeat(40);
 const b = "b".repeat(40);
 
 // witness: packages/client-runtime/src/zerops/whereItRuns.ts |   if (by.kind === "change") return WHERE_IT_RUNS_WORDS.movedBy.change(by.number); →   if (by.kind === "change") return WHERE_IT_RUNS_WORDS.movedBy.push;
-it("WIR-MAIN: Main's row in Where it runs names the GitHub branch main follows, its head and when and by which change it moved, and a repository with no commit yet says the first merge puts one there; breaks: a person whose default branch is trunk cannot tell where Mate merges or what moved it (Karel 12-21 GitHub)", () => {
+it("ZV-WIR-MAIN: Main's row in Where it runs names the GitHub branch main follows, its head and when and by which change it moved, and a repository with no commit yet says the first merge puts one there; breaks: a person whose default branch is trunk cannot tell where Mate merges or what moved it (Karel 12-21 GitHub)", () => {
   const movedAt = "2026-12-21T02:00:00.000Z";
   const rows = mainRows([
     {
@@ -51,7 +51,7 @@ it("WIR-MAIN: Main's row in Where it runs names the GitHub branch main follows, 
 });
 
 // witness: packages/client-runtime/src/zerops/whereItRuns.ts |   return merges.length - 1 - from; →   return 0;
-it("WIR-DRAFT: A Draft Preview's row names the main commit it was built on and how many merges main took since, and leaves the count out where HQ's merges do not reach main's head; breaks: a Draft Preview looks current while main moved past it", () => {
+it("ZV-WIR-DRAFT: A Draft Preview's row names the main commit it was built on and how many merges main took since, and leaves the count out where HQ's merges do not reach main's head; breaks: a Draft Preview looks current while main moved past it", () => {
   const merged = (number: number, sha: string, at: string) => ({
     number,
     mateProjectId: "mate",

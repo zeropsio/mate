@@ -555,3 +555,72 @@ it("WSA-OPENSAT: A release's Live step names production's front door before it a
     presses: [],
   });
 });
+
+// witness: packages/client-runtime/src/zerops/work/processSteps.ts | ...(work.mainChecks ?? []).flatMap(mainCheckStep), → ...[],
+it("WSA-MAIN-CI: Work merged unchecked says under Merged what GitHub's checks on main do: running with its count, the first that failed linked to its page, unreadable or no longer watched with HQ's reason, a quiet tick once passed, nothing once no check reported; breaks: a forced merge that broke main reads as merged and fine", () => {
+  const ci = (check: Partial<import("./processSteps.ts").ProcessMainCheck>) =>
+    processSteps(
+      {
+        process: "work",
+        mate: lark,
+        owner: dana,
+        step: { state: "merged", word: "", tone: "quiet", waits: false },
+        at: "merged",
+        inMainAt: "2026-12-06T14:30:00Z",
+        mainChecks: [
+          {
+            verdict: "running",
+            done: 0,
+            total: 0,
+            failed: [],
+            reason: null,
+            watch: "watching",
+            ...check,
+          },
+        ],
+      },
+      reader(dana),
+    ).steps.flatMap((step) =>
+      step.kind === "step" && step.key.startsWith("main-checks")
+        ? [[step.mark, step.act, step.meter, step.tagUrl, step.cause]]
+        : [],
+    );
+  expect(ci({ done: 1, total: 3 })).toEqual([
+    ["running", "GitHub checks running on main", { done: 1, total: 3 }, undefined, undefined],
+  ]);
+  expect(
+    ci({
+      verdict: "failed",
+      done: 3,
+      total: 3,
+      watch: "finished",
+      failed: [{ name: "build", url: "https://github.com/o/r/actions/runs/1" }],
+    }),
+  ).toEqual([
+    [
+      "failed",
+      "GitHub's build failed on main",
+      undefined,
+      "https://github.com/o/r/actions/runs/1",
+      undefined,
+    ],
+  ]);
+  expect(ci({ verdict: "unreadable", watch: "stopped", reason: "GitHub answered 403" })).toEqual([
+    ["stopped", "GitHub's checks on main unreadable", undefined, undefined, "GitHub answered 403"],
+  ]);
+  expect(
+    ci({ verdict: "none", watch: "stopped", reason: "No check reported in 30 minutes" }),
+  ).toEqual([
+    [
+      "stopped",
+      "No GitHub check reported on main",
+      undefined,
+      undefined,
+      "No check reported in 30 minutes",
+    ],
+  ]);
+  expect(ci({ verdict: "passed", done: 2, total: 2, watch: "finished" })).toEqual([
+    ["done", "GitHub's checks passed on main", undefined, undefined, undefined],
+  ]);
+  expect(ci({ verdict: "none", watch: "finished" })).toEqual([]);
+});

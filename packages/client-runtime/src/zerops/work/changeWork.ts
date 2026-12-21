@@ -16,6 +16,7 @@ import { standingFacts } from "../standingTable.ts";
 import type {
   ProcessCrew,
   ProcessHold,
+  ProcessMainCheck,
   ProcessMate,
   ProcessMateWait,
   ProcessNamedDraft,
@@ -264,6 +265,7 @@ export function changeWorkProcess(
     ...(change.merge?.repos.some(({ via }) => via === "github") === true
       ? { mergedOnGithub: true }
       : {}),
+    ...mainChecksOf(change),
     ...(change.nextRelease === undefined ? {} : { nextRelease: change.nextRelease }),
     ...(change.releases === undefined ? {} : { releases: change.releases }),
     ...(hold === undefined ? {} : { hold }),
@@ -295,4 +297,31 @@ export function changeWorkProcess(
     process: workMoment({ mate: reader.mate, owner: people.owner, crew: local.crew }, facts),
     hold,
   };
+}
+
+/**
+ * Main's GitHub checks after a forced merge, each repository HQ reads them on (`merge.repos[].ci`),
+ * the repository named where the change merged several; none before HQ's first read.
+ */
+function mainChecksOf(change: Pick<ChangeWorkRecord, "merge">): {
+  readonly mainChecks?: ReadonlyArray<ProcessMainCheck>;
+} {
+  const repos = change.merge?.repos ?? [];
+  const several = repos.length > 1;
+  const mainChecks = repos.flatMap(({ repo, ci }) =>
+    ci === undefined
+      ? []
+      : [
+          {
+            ...(several ? { repo } : {}),
+            verdict: ci.verdict,
+            done: ci.done,
+            total: ci.total,
+            failed: ci.failed,
+            reason: ci.reason,
+            watch: ci.watch,
+          },
+        ],
+  );
+  return mainChecks.length === 0 ? {} : { mainChecks };
 }

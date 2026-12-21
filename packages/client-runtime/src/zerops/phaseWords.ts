@@ -323,6 +323,21 @@ export type NamingWords = ReadonlyArray<string | { readonly code: string }>;
  * A piece of work's steps by their act, done steps in the past where the
  * step's name is the act. Merge and Accept as presses are `changePressWords`'.
  */
+/** Main's GitHub checks on what a merge nobody checked first put there (`merge.repos[].ci`). */
+export const MAIN_CHECK_WORDS = {
+  running: "GitHub checks running on main",
+  passed: "GitHub's checks passed on main",
+  /** The first check that failed, and how many more did. */
+  failed: (name: string | undefined, more: number) =>
+    `GitHub's ${name ?? "check"} failed on main${more > 0 ? ` (and ${String(more)} more)` : ""}`,
+  /** Its page on GitHub, which says why. */
+  details: "Details",
+  unreadable: "GitHub's checks on main unreadable",
+  /** HQ stopped watching before every check finished, or before any reported. */
+  stopped: (none: boolean) =>
+    none ? "No GitHub check reported on main" : "Stopped watching GitHub's checks on main",
+} as const;
+
 export const PROCESS_STEP_WORDS = {
   plan: "Plan",
   /**
