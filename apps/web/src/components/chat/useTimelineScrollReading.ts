@@ -1,11 +1,4 @@
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  type Dispatch,
-  type RefObject,
-  type SetStateAction,
-} from "react";
+import { useCallback, useEffect, useRef, type RefObject } from "react";
 import type { LegendListRef } from "@legendapp/list/react";
 import {
   classifyTimelineScroll,
@@ -17,16 +10,11 @@ import {
 } from "@t3tools/client-runtime/zerops/timelineFollow";
 import { takeOwnScroll } from "./timelineEndFollow";
 import { wheelHandedToList } from "./timelineScrollTarget";
-import { resolveTimelineRowHeight, resolveTimelineRowTop } from "./timelineRowGeometry";
-import {
-  resolveTimelineMinimapCurrentIndex,
-  type MessagesTimelineRow,
-} from "./MessagesTimeline.logic";
-import type { TimelineMinimapItem } from "./timelineMinimapItems";
+import type { MessagesTimelineRow } from "./MessagesTimeline.logic";
 import type { useTimelineMotion } from "./useTimelineMotion";
 import type { useTimelinePersonInput } from "./useTimelinePersonInput";
 
-/** Each scroll of the list, read: whose it was, whether it left the end, where the person reads, the minimap's marks. */
+/** Each scroll of the list, read: whose it was, whether it left the end, where the person reads. */
 export function useTimelineScrollReading({
   listRef,
   motion,
@@ -35,9 +23,6 @@ export function useTimelineScrollReading({
   rows,
   rememberPosition,
   onIsAtEndChange,
-  minimapItems,
-  minimapStripMap,
-  setMinimapCurrentIndex,
 }: {
   listRef: RefObject<LegendListRef | null>;
   motion: ReturnType<typeof useTimelineMotion>;
@@ -53,9 +38,6 @@ export function useTimelineScrollReading({
       readonly jumped?: boolean;
     },
   ) => void;
-  minimapItems: TimelineMinimapItem[];
-  minimapStripMap: Map<string, HTMLSpanElement>;
-  setMinimapCurrentIndex: Dispatch<SetStateAction<number | null>>;
 }) {
   const { followingEndRef, listPlacedRef, followEnd } = motion;
   const { personSessionRef, notePersonSession, wheelLatchRef, onPersonInputRef } = person;
@@ -113,55 +95,9 @@ export function useTimelineScrollReading({
       if (isAtEnd !== undefined) {
         onIsAtEndChange(isAtEnd, scroll);
       }
-      if (!state || minimapItems.length === 0) {
-        return own;
-      }
-
-      const scrollTop = state.scroll ?? 0;
-      const scrollBottom = scrollTop + (state.scrollLength ?? 0);
-
-      const itemBounds = minimapItems.map((item) => ({
-        top: resolveTimelineRowTop(state, item.rowIndex),
-        height: resolveTimelineRowHeight(state, item.rowIndex),
-      }));
-
-      for (const [index, item] of minimapItems.entries()) {
-        const strip = minimapStripMap.get(item.id);
-        const bounds = itemBounds[index];
-        const rowTop = bounds?.top ?? null;
-        const rowHeight = bounds?.height ?? null;
-        const inView =
-          rowTop !== null &&
-          rowTop < scrollBottom &&
-          rowTop + Math.max(1, rowHeight ?? 1) > scrollTop;
-
-        // Written only on a change: a write restyles the mark even when it
-        // says what it said, and this runs on every scroll event.
-        const said = inView ? "true" : "false";
-        if (strip && strip.dataset.inView !== said) {
-          strip.dataset.inView = said;
-        }
-      }
-      const nextCurrentIndex = resolveTimelineMinimapCurrentIndex({
-        scrollTop,
-        scrollBottom,
-        itemBounds,
-      });
-      setMinimapCurrentIndex((current) =>
-        current === nextCurrentIndex ? current : nextCurrentIndex,
-      );
       return own;
     },
-    [
-      listRef,
-      minimapItems,
-      minimapStripMap,
-      notePersonSession,
-      onIsAtEndChange,
-      rememberPosition,
-      restoringReadingPosition,
-      rows,
-    ],
+    [listRef, notePersonSession, onIsAtEndChange, rememberPosition, restoringReadingPosition, rows],
   );
   // A move the page made itself (`scrollOwn`: a glide, a fold) is never the
   // person's, however recently they touched the list.

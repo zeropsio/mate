@@ -8,7 +8,6 @@ import { useChatDraftlessWork } from "./runResultFacts";
 import { rowCardAnchors } from "./conversationCards.logic";
 import { useMateUpNext } from "./useMateUpNext";
 import { useCrewRunsIn } from "~/zerops/crew/useCrew";
-import { deriveTimelineMinimapItems } from "./timelineMinimapItems";
 import { selectedTimelineRowSpan, useSelectedTimelineRowIds } from "./useSelectedTimelineRows";
 import type { EnvironmentId, MessageId, ServerProviderSkill, TurnId } from "@t3tools/contracts";
 import { parseScopedThreadKey } from "@t3tools/client-runtime/environment";
@@ -46,8 +45,6 @@ import { AsPainted } from "./AsPainted";
 import { useMovedMessageGlide } from "./useMovedMessageGlide";
 import { TimelineLoadEarlierHeader } from "./TimelineLoadEarlierHeader";
 import { TimelineProviders } from "./TimelineEarlierSeam";
-import { TimelineMinimap } from "./TimelineMinimap";
-import { forwardWheelToTimeline } from "./timelineScrollTarget";
 import { opensRoom, TimelineRowContent } from "./TimelineRowFrame";
 import { TimelineEmptyState } from "./TimelineEmptyState";
 import { TimelineDraftRows } from "./TimelineDraftRows";
@@ -72,8 +69,6 @@ import {
   livePauseId,
   livePauseStageId,
   helperFinishesOf,
-  resolveTimelineMinimapHasPersistentGutter,
-  resolveTimelineMinimapHitStripWidth,
   type MessagesTimelineRow,
   type TimelineLatestTurn,
   type MateAway,
@@ -436,7 +431,6 @@ export const MessagesTimeline = memo(function MessagesTimeline({
     () => rememberedPosition?.atEnd !== false,
   );
   const restoringReadingPosition = !positionRestored;
-  const [minimapStripMap] = useState(() => new Map<string, HTMLSpanElement>());
 
   // The ask's room as the list has it: it opens at once and stays, once answered, until the
   // conversation has come back out of it (`useAskRoom`).
@@ -686,7 +680,6 @@ export const MessagesTimeline = memo(function MessagesTimeline({
     () => livePauseStageId(rows, limit, usagePause),
     [limit, rows, usagePause],
   );
-  const minimapItems = useMemo(() => deriveTimelineMinimapItems(rows), [rows]);
   // The rows a reading position may land on stay drawn while it is put
   // back: its own and the row above it.
   const restoringAlwaysRender = useMemo(() => {
@@ -731,9 +724,6 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   // Rows still reading what they show keep the conversation out of sight while it is placed.
   const [rowReads] = useState(makeTimelineRowReads);
   useLayoutEffect(() => (footReading ? rowReads.hold() : undefined), [footReading, rowReads]);
-  const [minimapHasPersistentGutter, setMinimapHasPersistentGutter] = useState(false);
-  const [minimapHitStripWidth, setMinimapHitStripWidth] = useState(0);
-  const [minimapCurrentIndex, setMinimapCurrentIndex] = useState<number | null>(null);
   const handleAnchorReady = useCallback(
     (info: { anchorIndex: number | undefined }) => {
       if (anchorMessageId !== null && info.anchorIndex !== undefined) {
@@ -866,9 +856,6 @@ export const MessagesTimeline = memo(function MessagesTimeline({
     rows,
     rememberPosition,
     onIsAtEndChange,
-    minimapItems,
-    minimapStripMap,
-    setMinimapCurrentIndex,
   });
 
   useEffect(() => {
@@ -877,13 +864,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
     }
 
     const measure = () => {
-      const { width: viewportWidth, height } = timelineViewportElement.getBoundingClientRect();
-      setPauseViewportHeight(height);
-      const nextHasPersistentGutter = resolveTimelineMinimapHasPersistentGutter(viewportWidth);
-      setMinimapHasPersistentGutter((current) =>
-        current === nextHasPersistentGutter ? current : nextHasPersistentGutter,
-      );
-      setMinimapHitStripWidth(resolveTimelineMinimapHitStripWidth(viewportWidth));
+      setPauseViewportHeight(timelineViewportElement.getBoundingClientRect().height);
     };
 
     const frame = requestAnimationFrame(measure);
@@ -1266,13 +1247,6 @@ export const MessagesTimeline = memo(function MessagesTimeline({
     const node = listRef.current?.getScrollableNode();
     return node ? ownListScrolls(node) : undefined;
   }, [listRef, showsList]);
-  const forwardMinimapWheel = useCallback(
-    (event: WheelEvent) => {
-      const node = listRef.current?.getScrollableNode();
-      if (node) forwardWheelToTimeline(event, node);
-    },
-    [listRef],
-  );
   useTimelinePlacing({
     rows,
     showsList,
@@ -1419,25 +1393,6 @@ export const MessagesTimeline = memo(function MessagesTimeline({
                     {draftRows.length > 0 ? (
                       <TimelineDraftRows rows={draftRows} renderItem={renderItem} />
                     ) : null}
-                    <TimelineMinimap
-                      items={minimapItems}
-                      hasPersistentGutter={minimapHasPersistentGutter}
-                      hitStripWidth={minimapHitStripWidth}
-                      currentIndex={minimapCurrentIndex}
-                      stripMap={minimapStripMap}
-                      onWheel={forwardMinimapWheel}
-                      onSelect={(item) => {
-                        onManualNavigation();
-                        // The person picked where to go: the list's way there is
-                        // theirs, and landing on the latest follows it.
-                        notePersonSession({ type: "input", at: performance.now() });
-                        void listRef.current?.scrollToIndex({
-                          index: item.rowIndex,
-                          animated: !prefersReducedMotion(),
-                          viewOffset: 24,
-                        });
-                      }}
-                    />
                   </TooltipScrollDismissArea>
                 </TimelineWorkingCtx>
               </TimelineRowActivityCtx>
