@@ -136,6 +136,8 @@ import {
   HqAppTasksView,
   HqSnoozesView,
   HqBellDeviceKept,
+  type HqBellMate,
+  HqBellMatesView,
   HqBellView,
   type HqBellDeviceRequest,
   HqPlanAnswer,
@@ -1275,6 +1277,10 @@ export interface HqApi {
   /** Has HQ ring this device, seen now; its id (`PUT /api/me/bell/devices`). */
   readonly keepBellDevice: (request: HqBellDeviceRequest) => Promise<string>;
   readonly forgetBellDevice: (id: string) => Promise<void>;
+  /** The organization's Mates that are the person's own or ring them (`GET /api/me/bell/mates`). */
+  readonly bellMates: () => Promise<ReadonlyArray<HqBellMate>>;
+  /** Whether the Mate rings the person, on every device of theirs (`PUT /api/me/bell/mates/:id`). */
+  readonly setBellMate: (projectId: string, rings: boolean) => Promise<void>;
   /** The organization's limits on each task (`GET /api/org/task-limits`). */
   readonly taskLimits: () => Promise<HqTaskLimitsView>;
   readonly setTaskLimits: (limits: HqTaskLimitsRequest) => Promise<HqTaskLimitsView>;
@@ -1872,6 +1878,7 @@ const readPlanAnswer = decoded(HqPlanAnswer, "a plan's tasks");
 const readSnoozes = decoded(HqSnoozesView, "what you set aside");
 const readBell = decoded(HqBellView, "your devices");
 const readBellDevice = decoded(HqBellDeviceKept, "this device");
+const readBellMates = decoded(HqBellMatesView, "the Mates that ring you");
 
 /**
  * The Board's opt-in on a read of an application's tasks: an HQ that knows the Board answers its
@@ -3255,6 +3262,14 @@ export function makeHqApi(input: {
       await authorized(
         `/api/me/bell/devices?id=${encodeURIComponent(id)}`,
         { method: "DELETE" },
+        true,
+      );
+    },
+    bellMates: async () => (await readBellMates(await authorized("/api/me/bell/mates"))).mates,
+    setBellMate: async (projectId, rings) => {
+      await authorized(
+        `/api/me/bell/mates/${encodeURIComponent(projectId)}`,
+        { method: "PUT", body: JSON.stringify({ rings }) },
         true,
       );
     },

@@ -178,6 +178,7 @@ import { CrewAskSignInContext } from "./ask/CrewAsk";
 import { PictureAskContext, usePictureAsks } from "./ask/PictureAsk";
 import { ScheduleAskContext, useScheduleAsksSetAside } from "./ask/ScheduleAsk";
 import { expressAvailable } from "./express/expressSdk";
+import { whenShown } from "../zerops/browserSignals";
 import { useThreadOnScreen } from "../zerops/threadOnScreen";
 import { startAskPlaces, startAskPlacesKey } from "./ask/startAsk.logic";
 import { useZeropsMateStanding } from "~/components/zerops/SidebarProjectReview.logic";
@@ -1255,10 +1256,11 @@ function ConversationView(props: ChatViewProps) {
   // stamped at the turn's completion time — not now/updatedAt — so it clears
   // exactly the completion the user is looking at: a wake or completion that
   // lands later still gets its signal (markThreadVisited never moves the
-  // timestamp backwards).
+  // timestamp backwards). A hidden tab reads nothing: the visit waits until
+  // it is shown, or the result would be seen on every device by nobody.
   useEffect(() => {
     if (serverThreadKey === null || !completedAt) return;
-    markThreadVisited(serverThreadKey, completedAt);
+    return whenShown(() => markThreadVisited(serverThreadKey, completedAt));
   }, [completedAt, markThreadVisited, serverThreadKey]);
   useEffect(() => {
     setMountedTerminalThreadKeys((currentThreadIds) => {

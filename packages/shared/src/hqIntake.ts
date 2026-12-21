@@ -799,7 +799,9 @@ export type HqSnoozesView = typeof HqSnoozesView.Type;
  * - `GET /api/me/bell` → {@link HqBellView};
  * - `PUT /api/me/bell/devices` {@link HqBellDeviceRequest} → {@link HqBellDeviceKept}: the device
  *   as it is now, seen now; HQ forgets one not seen for 60 days;
- * - `DELETE /api/me/bell/devices?id=…` → `204`.
+ * - `DELETE /api/me/bell/devices?id=…` → `204`;
+ * - `GET /api/me/bell/mates` → {@link HqBellMatesView}, the session's organization's;
+ * - `PUT /api/me/bell/mates/:projectId` `{rings}` → `204`.
  */
 export const HqBellDevice = Schema.Struct({
   id: Schema.String,
@@ -817,6 +819,19 @@ export const HqBellView = Schema.Struct({
   devices: Schema.Array(HqBellDevice),
 });
 export type HqBellView = typeof HqBellView.Type;
+
+/** A Mate the person's bell has to do with: their own, or another's they set to ring them. */
+export const HqBellMate = Schema.Struct({
+  projectId: Schema.String,
+  /** `""` while HQ knows none. */
+  name: Schema.String,
+  face: Schema.String,
+  own: Schema.Boolean,
+  rings: Schema.Boolean,
+});
+export type HqBellMate = typeof HqBellMate.Type;
+
+export const HqBellMatesView = Schema.Struct({ mates: Schema.Array(HqBellMate) });
 
 export const HqBellDeviceKept = Schema.Struct({ id: Schema.String });
 
