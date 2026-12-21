@@ -510,7 +510,7 @@ const tasksOf = (
   press: (row) =>
     row.act === undefined ? null : (
       <TaskPress
-        affirm={row.act.press === "accept" || row.act.press === "merge"}
+        turn={row.act.press === "accept" || row.act.press === "merge" ? "affirming" : undefined}
         busyLabel="Working"
         held={undefined}
         label={row.act.word}
@@ -525,6 +525,7 @@ const tasksOf = (
         busyLabel="Assigning"
         held={undefined}
         label="Assign to Lark"
+        turn="inverting"
         onPress={nothing}
         pending={false}
         said={undefined}

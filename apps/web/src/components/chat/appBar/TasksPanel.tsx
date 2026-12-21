@@ -103,12 +103,15 @@ export function TaskPress({
   pending,
   held,
   said,
-  affirm = false,
+  turn,
   onPress,
 }: {
   readonly label: string;
-  /** It moves the work on to a good end (Accept, Merge): it turns green under the pointer. */
-  readonly affirm?: boolean;
+  /**
+   * How it turns under the pointer: green where it moves the work on to a good end (Accept, Merge),
+   * to the page's ink where it starts the work (a Backlog task's Assign); else it stays secondary.
+   */
+  readonly turn?: "affirming" | "inverting" | undefined;
   readonly busyLabel: string;
   readonly pending: boolean;
   /** Why it cannot be sent now; its reason is its tooltip, and pressed it says so. */
@@ -141,7 +144,7 @@ export function TaskPress({
       onPointerEnter={() => way?.onPressPoint(held === undefined)}
       onPointerLeave={() => way?.onPressPoint(false)}
       size="xs"
-      variant={affirm ? "affirming" : "secondary"}
+      variant={turn ?? "secondary"}
     >
       {label}
     </Button>

@@ -59,7 +59,7 @@ const controlVariants = cva(
         /**
          * `secondary` that turns to `primary` under the pointer: the page's ink as its ground. For
          * the one small press an empty state offers (the empty Backlog's Add task), where the turn
-         * says it is the one way on.
+         * says it is the one way on, and a Backlog task's Assign, which starts its work.
          */
         inverting:
           "[--control-icon-color:currentColor] border-input bg-popover text-foreground shadow-xs/5 transition-colors [:disabled,[aria-disabled=true],:active,[data-pressed]]:shadow-none [&:where(:not(:disabled,[aria-disabled=true])):is(:hover,[data-pressed])]:border-foreground [&:where(:not(:disabled,[aria-disabled=true])):is(:hover,[data-pressed])]:bg-foreground [&:where(:not(:disabled,[aria-disabled=true])):is(:hover,[data-pressed])]:text-background [:is(:disabled,[aria-disabled=true])]:bg-muted [:is(:disabled,[aria-disabled=true])]:text-muted-foreground",

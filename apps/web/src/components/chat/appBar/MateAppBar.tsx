@@ -404,7 +404,7 @@ function DraftRowPress({
   const { press, pending, held, said } = useChangeAskPress(link, act.press);
   return (
     <TaskPress
-      affirm={act.press === "accept" || act.press === "merge"}
+      turn={act.press === "accept" || act.press === "merge" ? "affirming" : undefined}
       busyLabel={BUSY_WORDS[act.press] ?? act.word}
       held={held}
       label={act.word}
@@ -770,6 +770,7 @@ export function MateAppBar({
             const write = take.writeOf(taskId);
             return (
               <TaskPress
+                turn="inverting"
                 busyLabel={MATE_BAR_WORDS.assigning}
                 held={undefined}
                 key={row.key}
