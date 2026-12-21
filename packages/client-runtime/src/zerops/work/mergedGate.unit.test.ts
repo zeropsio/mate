@@ -382,3 +382,9 @@ it("WSA-PASTLINE: A past release's card says no line of the gate's own release: 
     next: "v0.4.2",
   });
 });
+
+// witness: packages/client-runtime/src/zerops/work/mergedGate.ts |   if (work === "reading") return { g: "unread" }; →   if (work === "reading") return { g: "nothing", runs: null };
+it("WSA-WORKFIRST: While the Work answer is still coming, the gate says nothing, though HQ's offer already counts nine merged changes the reader may not release; breaks: a project whose nine changes all run in Production opens on '9 changes wait' and takes it back", () => {
+  const offer = { ...open, offered: false, refused: true, count: 9 };
+  expect(mergedGateOf(offer, "reading")).toEqual({ g: "unread" });
+});

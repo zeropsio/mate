@@ -157,9 +157,13 @@ export type FirstReleaser =
  */
 export function mergedGateOf(
   release: MergedGateRelease,
-  work: Pick<HqWork, "release" | "live" | "phases"> | undefined,
+  /** `undefined` where HQ has none to give; `"reading"` while its answer is still coming. */
+  work: Pick<HqWork, "release" | "live" | "phases"> | "reading" | undefined,
   reader: MergedGateReader = NO_READER,
 ): MergedGateState {
+  // The offer's count is of everything merged; only the Work answer says what of it Production runs.
+  // Said on the offer alone, a project with nothing to release opened on "9 changes wait".
+  if (work === "reading") return { g: "unread" };
   const person = (id: string): GatePerson => ({
     id,
     name: reader.nameOf(id) ?? "Someone",
