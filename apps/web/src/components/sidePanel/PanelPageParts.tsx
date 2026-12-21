@@ -1,8 +1,9 @@
 /**
- * The bones every side-panel page is built from, so no page draws its own: its bar of tools, what
- * it says while it holds nothing (on the quiet ground of a well, never floating), while it reads,
- * and when its own source failed, with Try again. A page has no head: the frame names its place or
- * its visit.
+ * The bones every side-panel page is built from, so no page draws its own: its bar of tools, its
+ * body under it, what it says while it holds nothing (on the quiet ground of a well, never
+ * floating), while it reads, and when its own source failed, with Try again. Every part stands at
+ * one inset from the panel's edges (`PAGE_INSET`), the head's own text edge, so a page that fills
+ * keeps its edge. A page has no head: the frame names its place or its visit.
  */
 import type { ReactNode } from "react";
 
@@ -13,6 +14,10 @@ import { Failure } from "~/components/ui/failure";
 import { Loading, type LoadingShape } from "~/components/ui/loading";
 import { LogoTile } from "~/components/ui/logo-tile";
 import { PanelBar } from "~/components/ui/panel-bar";
+import { cn } from "~/lib/utils";
+
+/** The one inset of every part: 20 px from the panel's edges, where the head's words start. */
+const PAGE_INSET = "p-5";
 
 /**
  * A page's tools across its top, under the frame's head: where it is (an address, a path, a
@@ -38,6 +43,32 @@ export function PanelPageBar({
 }
 
 /**
+ * A page's content under its bar: its sections and their cards at the page's inset, the sections
+ * 32 px apart, scrolling inside the page. `fill` gives one pane the page's whole height (a tree, a
+ * table) instead.
+ */
+export function PanelPageBody({
+  children,
+  fill = false,
+}: {
+  readonly children: ReactNode;
+  readonly fill?: boolean;
+}) {
+  return (
+    <div
+      className={cn(
+        "flex min-h-0 flex-1 flex-col",
+        PAGE_INSET,
+        fill ? "overflow-hidden" : "gap-8 overflow-y-auto",
+      )}
+      data-panel-page-body=""
+    >
+      {children}
+    </div>
+  );
+}
+
+/**
  * A page that holds nothing yet: its mark, what will be here and how it comes, and at most one
  * press, on a well's quiet ground inset from the page's edges.
  */
@@ -55,7 +86,7 @@ export function PanelEmpty({
   readonly action?: ReactNode;
 }) {
   return (
-    <div className="flex min-h-0 flex-1 flex-col p-3" data-panel-page-state="empty">
+    <div className={cn("flex min-h-0 flex-1 flex-col", PAGE_INSET)} data-panel-page-state="empty">
       <Card className="flex-1 justify-center" variant="well">
         <EmptyState
           action={action}
@@ -81,7 +112,7 @@ export function PanelReading({
   readonly shape?: LoadingShape;
 }) {
   return (
-    <div className="flex min-h-0 flex-1 flex-col p-5" data-panel-page-state="reading">
+    <div className={cn("flex min-h-0 flex-1 flex-col", PAGE_INSET)} data-panel-page-state="reading">
       <Loading label={label} shape={shape} />
     </div>
   );
@@ -99,7 +130,7 @@ export function PanelFailure({
   readonly onRetry?: (() => void) | undefined;
 }) {
   return (
-    <div className="flex min-h-0 flex-1 flex-col p-3" data-panel-page-state="failed">
+    <div className={cn("flex min-h-0 flex-1 flex-col", PAGE_INSET)} data-panel-page-state="failed">
       <Failure
         action={
           onRetry === undefined ? undefined : (
