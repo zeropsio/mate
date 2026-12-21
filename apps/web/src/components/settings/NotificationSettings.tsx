@@ -141,7 +141,8 @@ function ThisDevice({
       : ability === "none" && !byWindow
         ? "This browser can’t receive notifications. Open Mate in another browser to turn them on."
         : null;
-  const on = listed || alerts;
+  // The browser shows nothing it was refused, whatever HQ still lists.
+  const on = blocked === null && (listed || alerts);
 
   const set = async (wanted: boolean) => {
     setSaving(true);
