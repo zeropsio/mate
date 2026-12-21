@@ -1,5 +1,5 @@
 /**
- * Settings → Billing: the chosen organization's money, read here, acted on in HQ (hq.zerops.io).
+ * Settings → Billing & spend: the chosen organization's money, read here, acted on in HQ (hq.zerops.io).
  *
  * The balance leads, at the size of a figure people check: what Zerops spends from, how it splits
  * between topped-up and promo credit, and what keeps it going — the automatic top-up, or how long

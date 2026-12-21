@@ -37,7 +37,7 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
   "/settings/archived": "Archive",
   "/settings/zerops": "Zerops",
   "/settings/team": "Team",
-  "/settings/billing": "Billing",
+  "/settings/billing": "Billing & spend",
   "/settings/activity": "Activity",
   "/settings/automation": "Automation",
   "/settings/personas": "Personas",
