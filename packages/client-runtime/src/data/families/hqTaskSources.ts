@@ -20,7 +20,7 @@ import type {
   HqTaskLimitsView,
   HqWebhookView,
 } from "@t3tools/shared/hqIntake";
-import type { HqGithubView } from "@t3tools/shared/hqGithub";
+import type { HqGithubReachView, HqGithubView } from "@t3tools/shared/hqGithub";
 import type { LinkKey, ScopeKey } from "../model.ts";
 import type { FamilySpec } from "./spec.ts";
 
@@ -40,6 +40,8 @@ declare module "../model.ts" {
     readonly hqSnoozes: ReadonlyArray<HqSnooze>;
     /** The organization's GitHub app: where it is installed, never its key. */
     readonly hqGithub: HqGithubView;
+    /** Whether each of the organization's apps reaches one repository now, as GitHub answers. */
+    readonly hqGithubReach: HqGithubReachView;
     readonly hqAppSlack: { readonly channel: HqChannelView | null };
     readonly hqAppDiscord: { readonly channel: HqDiscordChannelView | null };
     /** Never with a secret: HQ shows one only as the webhook is made. */
@@ -79,6 +81,12 @@ export interface AppSettingKey {
   readonly orgId: string;
   readonly appId: string;
 }
+/** A setting read per GitHub repository of the organization: `repository` is `owner/name`. */
+export interface RepoSettingKey {
+  readonly orgId: string;
+  readonly repository: string;
+}
+export type SettingKey = OrgSettingKey | AppSettingKey | RepoSettingKey;
 
 /** What is read per organization, and per application. */
 const ORG_SETTINGS = [
@@ -98,12 +106,16 @@ const APP_SETTINGS = [
   "hqAppTasks",
   "hqAppNamedTasks",
 ] as const;
+const REPO_SETTINGS = ["hqGithubReach"] as const;
 export type OrgSetting = (typeof ORG_SETTINGS)[number];
 export type AppSetting = (typeof APP_SETTINGS)[number];
-export type TaskSourceSetting = OrgSetting | AppSetting;
+export type RepoSetting = (typeof REPO_SETTINGS)[number];
+export type TaskSourceSetting = OrgSetting | AppSetting | RepoSetting;
 export type SettingKeyOf<F extends TaskSourceSetting> = F extends OrgSetting
   ? OrgSettingKey
-  : AppSettingKey;
+  : F extends RepoSetting
+    ? RepoSettingKey
+    : AppSettingKey;
 
 const SUFFIX: Readonly<Record<TaskSourceSetting, string>> = {
   hqSlack: "slack",
@@ -112,6 +124,7 @@ const SUFFIX: Readonly<Record<TaskSourceSetting, string>> = {
   hqDiscord: "discord",
   hqTaskLimits: "task-limits",
   hqGithub: "github",
+  hqGithubReach: "github-reach",
   hqSnoozes: "snoozes",
   hqAppSlack: "app-slack",
   hqAppDiscord: "app-discord",
@@ -121,23 +134,23 @@ const SUFFIX: Readonly<Record<TaskSourceSetting, string>> = {
   hqAppNamedTasks: "app-named-tasks",
 };
 
-export const settingId = (key: OrgSettingKey | AppSettingKey): string =>
-  "appId" in key ? JSON.stringify([key.orgId, key.appId]) : JSON.stringify([key.orgId]);
-export const settingScope = (family: TaskSourceSetting, key: OrgSettingKey | AppSettingKey) =>
+export const settingId = (key: SettingKey): string =>
+  "appId" in key
+    ? JSON.stringify([key.orgId, key.appId])
+    : "repository" in key
+      ? JSON.stringify([key.orgId, "repository", key.repository.toLowerCase()])
+      : JSON.stringify([key.orgId]);
+export const settingScope = (family: TaskSourceSetting, key: SettingKey) =>
   `hq:${key.orgId}:${SUFFIX[family]}:${settingId(key)}` satisfies ScopeKey;
 /** The link a setting is read on: its fault is the read's own. */
-export const settingLink = (family: TaskSourceSetting, key: OrgSettingKey | AppSettingKey) =>
+export const settingLink = (family: TaskSourceSetting, key: SettingKey) =>
   `hq:${SUFFIX[family]}-${encodeURIComponent(settingId(key))}` satisfies LinkKey;
 
 /** The request record's id: which setting it was written to. */
-export const settingRequestId = (
-  family: TaskSourceSetting,
-  key: OrgSettingKey | AppSettingKey,
-): string => JSON.stringify([family, settingId(key)]);
-export const settingRequestScope = (
-  family: TaskSourceSetting,
-  key: OrgSettingKey | AppSettingKey,
-): ScopeKey => `hq:${key.orgId}:task-source-request:${settingRequestId(family, key)}`;
+export const settingRequestId = (family: TaskSourceSetting, key: SettingKey): string =>
+  JSON.stringify([family, settingId(key)]);
+export const settingRequestScope = (family: TaskSourceSetting, key: SettingKey): ScopeKey =>
+  `hq:${key.orgId}:task-source-request:${settingRequestId(family, key)}`;
 /**
  * A write to one of an application's tasks (a take, release, done or stop) has a request
  * record of its own, by the task: every surface showing the task reads the same one, and a write to
@@ -191,6 +204,11 @@ export const hqTaskLimitsFamily = detail("hqTaskLimits", SUFFIX.hqTaskLimits);
  * sheet after Settings), it draws what HQ said while it asks again (`checking`). Memory only.
  */
 export const hqGithubFamily = detail("hqGithub", SUFFIX.hqGithub, "kept");
+/**
+ * Kept through a release as the apps are: an origin card shown again draws the reach HQ said while
+ * it asks GitHub again (`checking`). Memory only, never a copy of GitHub kept past the page.
+ */
+export const hqGithubReachFamily = detail("hqGithubReach", SUFFIX.hqGithubReach, "kept");
 export const hqSnoozesFamily = detail("hqSnoozes", SUFFIX.hqSnoozes);
 export const hqAppSlackFamily = detail("hqAppSlack", SUFFIX.hqAppSlack);
 export const hqAppDiscordFamily = detail("hqAppDiscord", SUFFIX.hqAppDiscord);

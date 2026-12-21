@@ -23,7 +23,8 @@ import { threadEnvironment } from "~/state/threads";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { useMateOfEnvironment } from "~/zerops/accountEnvironments";
 import { useMateRow } from "~/zerops/useMateRow";
-import { useGitMirrorApps } from "~/zerops/useGitMirrorApps";
+import { useGithubReach, useGitMirrorApps } from "~/zerops/useGitMirrorApps";
+import { githubName } from "@t3tools/client-runtime/zerops/repoState";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 import { hqOfferWords } from "@t3tools/client-runtime/zerops/hq";
 import { HQ_REMOTE_WRITE_VERB, type HqOfferState, hqOffer } from "@t3tools/shared/hqOffers";
@@ -33,7 +34,7 @@ import { useHqAppDetail, useHqAppFailure } from "~/zerops/useHqAppDetail";
 import { useHqStructure, useOrgOffers } from "~/zerops/useHqOffers";
 import { dropPress, holdPress, type HeldPress, useRepoPress } from "../github/repoPress";
 import { useKnownMate } from "~/zerops/useZeropsMates";
-import { useGithubVisibility } from "./originVisibility";
+import { originAppReach, useGithubVisibility } from "./originVisibility";
 import { usePersonNames } from "~/zerops/useZeropsMateOwners";
 import { useAnsweredAt } from "../../ask/answeredAt";
 import { OriginAskCard } from "./OriginAskCard";
@@ -112,9 +113,13 @@ function AskCard({
     [structure],
   );
   const follow = appId === null ? undefined : target.actions?.follow;
-  // The apps are read while the GitHub way can still be picked.
-  const github = useGitMirrorApps(!watching && ask.state === "open");
-  const visibility = useGithubVisibility(ask.url, !watching && ask.state === "open");
+  const asking = !watching && ask.state === "open";
+  // The card asks GitHub about this repository alone; the organization's apps, every installation
+  // and what it reaches, are read only while the sheet that picks the GitHub way is open.
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const github = useGitMirrorApps(asking && sheetOpen);
+  const reach = useGithubReach(asking ? githubName(ask.url) : null);
+  const visibility = useGithubVisibility(ask.url, asking);
   const session = useZeropsSession();
   const admin = useOrgOffers()("origin_remote").kind === "allowed";
   const navigate = useNavigate();
@@ -261,6 +266,7 @@ function AskCard({
               },
               onCheckAgain: () => {
                 github.again();
+                reach.again();
                 rules.again();
                 failure?.again();
               },
@@ -277,6 +283,8 @@ function AskCard({
       mateName={mate?.name ?? "Your Mate"}
       onAnswer={onAnswer}
       visibility={visibility}
+      reach={originAppReach(reach.reach)}
+      onSheet={setSheetOpen}
       settings={appId ?? undefined}
       state={originAskState({
         state: ask.state,

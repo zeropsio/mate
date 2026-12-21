@@ -14,6 +14,7 @@ import {
   taskSourceSetting,
   type AppSetting,
   type OrgSetting,
+  type RepoSetting,
   type TaskSourceSettingRead,
   type TaskSourceSettingValue,
   type TaskSourceWrite,
@@ -52,7 +53,7 @@ function useHost() {
   return { host, store, orgId };
 }
 
-export interface TaskSourceControls<F extends OrgSetting | AppSetting> {
+export interface TaskSourceControls<F extends OrgSetting | AppSetting | RepoSetting> {
   readonly read: TaskSourceSettingValue<F>;
   /** A write to it; a connection's tokens and secrets go with it to HQ alone. */
   readonly write: (change: TaskSourceWrite, secrets?: Readonly<Record<string, string>>) => void;
@@ -79,6 +80,35 @@ export function useOrgTaskSource<F extends OrgSetting>(
     write: (change, secrets) => {
       if (host !== null && key !== null) void host.write(key, change, secrets);
     },
+    again: () => {
+      if (host !== null && key !== null) host.again(family, key);
+    },
+  };
+}
+
+/**
+ * One of the organization's GitHub repositories' settings (`repository`: `owner/name`), read while
+ * `repository` is given; no writes go through it.
+ */
+export function useRepoTaskSource<F extends RepoSetting>(
+  family: F,
+  repository: string | null,
+): Pick<TaskSourceControls<F>, "read" | "again"> {
+  const { host, store, orgId } = useHost();
+  const key = useMemo(
+    () => (orgId === null || repository === null ? null : { orgId, repository }),
+    [orgId, repository],
+  );
+  const read = useAtomValue(
+    store === null || key === null
+      ? UNREAD
+      : store.data.project(taskSourceSetting, { family, ...key }),
+  ) as TaskSourceSettingValue<F>;
+  useEffect(() => {
+    if (host !== null && key !== null) return host.demandRepo(family, key);
+  }, [family, host, key]);
+  return {
+    read,
     again: () => {
       if (host !== null && key !== null) host.again(family, key);
     },

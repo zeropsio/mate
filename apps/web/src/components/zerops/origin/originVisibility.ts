@@ -16,7 +16,7 @@ import { useContext, useEffect } from "react";
 
 import { AccountStoreContext } from "~/zerops/accountData";
 import { useProjection } from "~/zerops/ZeropsAccountData";
-import type { GitMirrorApps } from "~/zerops/useGitMirrorApps";
+import type { GithubReach } from "~/zerops/useGitMirrorApps";
 import { originAddress } from "./originAsk.logic";
 
 /** The card's reading of GitHub's answer: `public`, `hidden` (private or gone) or `unknown`. */
@@ -45,43 +45,33 @@ export function useGithubVisibility(url: string, enabled: boolean): GithubVisibi
 }
 
 /**
- * Whether the organization's GitHub app reaches the repository at `url`, as HQ lists its
- * installations: `reached` by an accepted installation of an app set up for Mate, `not-reached`
- * when every installation answered and none does, else `unknown` (still read, unanswered, waiting
- * to be remade). HQ reads a private repository only through the app, either way it is kept.
+ * Whether the organization's GitHub apps reach the repository, as GitHub answers for it alone
+ * (`useGithubReach`): `reached` by an installation an Owner or Admin accepted, `not-reached` when
+ * every app answered and none reaches it (or there is none), else `unknown` (still read, unanswered,
+ * or reached only by an installation that waits, is suspended or HQ has no record of). HQ reads a
+ * private repository only through an app, either way it is kept.
  */
 export type OriginAppReach = "reached" | "not-reached" | "unknown";
 
-export function originAppReach(url: string, apps: GitMirrorApps | null): OriginAppReach {
-  const wanted = githubName(url)?.toLowerCase();
-  if (wanted === undefined || apps === null || apps.kind === "unknown") return "unknown";
-  const sealed = new Set(apps.apps.filter((app) => app.setUpBy !== null).map((app) => app.appId));
-  const reaching = apps.installations.filter((installation) =>
-    installation.repositories.some((each) => each.fullName.toLowerCase() === wanted),
-  );
-  if (
-    reaching.some(
-      (installation) => installation.standing === "accepted" && sealed.has(installation.appId),
-    )
-  )
-    return "reached";
-  if (reaching.length > 0 || apps.apps.some((app) => app.unanswered > 0)) return "unknown";
-  return "not-reached";
+export function originAppReach(reach: GithubReach): OriginAppReach {
+  if (reach.kind !== "known") return "unknown";
+  if (reach.apps.some((app) => app.state === "accepted")) return "reached";
+  return reach.apps.every((app) => app.state === "not_reached") ? "not-reached" : "unknown";
 }
 
 /**
  * What the waiting card says each choice means, for a public, private or unread repository, and
  * whether Keep the code in Mate can work (`inMate`): not for a private repository the
- * organization's app is known not to reach, which HQ could not read. `apps` is the organization's
- * apps as HQ lists them, `null` while read.
+ * organization's app is known not to reach, which HQ could not read. `reach` is the apps' reach of
+ * it (`originAppReach`).
  */
 export function originAskDetails(input: {
   readonly url: string;
   readonly mateName: string;
   readonly visibility: OriginVisibility;
-  readonly apps: GitMirrorApps | null;
+  readonly reach: OriginAppReach;
 }): { readonly words: string; readonly inMate: boolean } {
-  const reach = originAppReach(input.url, input.apps);
+  const { reach } = input;
   return {
     words: detailWords(input, reach),
     inMate: !(input.visibility === "hidden" && reach === "not-reached"),

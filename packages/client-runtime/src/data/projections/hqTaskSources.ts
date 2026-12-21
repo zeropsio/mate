@@ -26,6 +26,8 @@ interface TaskSourceSettingKey {
   readonly orgId: string;
   /** For an application's setting. */
   readonly appId?: string;
+  /** For a setting of one GitHub repository (`owner/name`). */
+  readonly repository?: string;
 }
 
 /** A setting as HQ last answered it. */
@@ -123,7 +125,11 @@ export function taskWriteAnswer(
 }
 
 const keyOfSetting = (key: TaskSourceSettingKey) =>
-  key.appId === undefined ? { orgId: key.orgId } : { orgId: key.orgId, appId: key.appId };
+  key.appId !== undefined
+    ? { orgId: key.orgId, appId: key.appId }
+    : key.repository !== undefined
+      ? { orgId: key.orgId, repository: key.repository }
+      : { orgId: key.orgId };
 
 export const taskSourceSetting: Projection<
   TaskSourceSettingKey,

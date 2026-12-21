@@ -30,6 +30,7 @@ import { HqActivityPage } from "@t3tools/shared/hqActivity";
 import {
   HqGithubInstallView,
   HqGithubManifestView,
+  HqGithubReachView,
   HqGithubView,
   type HqGithubInstallRequest,
   type HqGithubManifestRequest,
@@ -1234,6 +1235,11 @@ export interface HqApi {
   /** `signal`: the reader left; the read stays bounded by {@link CALL_TIMEOUT_MS} either way. */
   readonly github: (signal?: AbortSignal) => Promise<HqGithubView>;
   /**
+   * Whether each of the organization's apps reaches the repository `owner/name` now, as GitHub
+   * answers each (`GET /api/org/github/reach`): one bounded read, nothing kept.
+   */
+  readonly githubReach: (repository: string, signal?: AbortSignal) => Promise<HqGithubReachView>;
+  /**
    * The manifest GitHub makes another of the organization's apps from (`POST
    * /api/org/github/manifest`): the browser posts it to `postUrl` as a form, and GitHub's page
    * takes over. It never replaces an app the organization holds.
@@ -1831,6 +1837,7 @@ const readCreatedBirth = decoded(
 );
 const readStartedAccessChanges = decoded(HqStartedAccessChanges, "a start of access changes");
 const readGithub = decoded(HqGithubView, "the organization's GitHub apps");
+const readGithubReach = decoded(HqGithubReachView, "the GitHub apps' reach of a repository");
 const readGithubManifest = decoded(HqGithubManifestView, "a GitHub app's manifest");
 const readGithubInstall = decoded(HqGithubInstallView, "a GitHub app's install link");
 const readCreatedRemote = decoded(
@@ -3150,6 +3157,13 @@ export function makeHqApi(input: {
       ),
     github: async (signal) =>
       readGithub(await authorized("/api/org/github", detailReadInit(signal))),
+    githubReach: async (repository, signal) =>
+      readGithubReach(
+        await authorized(
+          `/api/org/github/reach?repository=${encodeURIComponent(repository)}`,
+          detailReadInit(signal),
+        ),
+      ),
     githubManifest: async (request) =>
       readGithubManifest(
         await authorized(

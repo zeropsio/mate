@@ -5,12 +5,12 @@
  * A repository connects through one app; an account may have more than one app installed on it,
  * so the picker reads installations, each naming its app.
  */
-import { appName, installationStanding } from "@t3tools/shared/hqGithub";
+import { appName, type HqGithubReach, installationStanding } from "@t3tools/shared/hqGithub";
 import { viewerOffers } from "@t3tools/client-runtime/zerops/teamRoles";
 
 import { postManifest } from "./githubManifestPost";
 import { useZeropsSessionOptional } from "./ZeropsSessionProvider";
-import { useGithubApp } from "./useTaskSourceSettings";
+import { useGithubApp, useRepoTaskSource } from "./useTaskSourceSettings";
 
 export interface GitMirrorRepository {
   /** GitHub's repository id. */
@@ -185,4 +185,36 @@ export function useGitMirrorApps(shown = true): {
     },
     installing,
   };
+}
+
+/**
+ * Whether each of the organization's apps reaches one repository now, as GitHub answers it for that
+ * repository alone: `reading` while HQ is first asked, `unknown` where it could not say (`words`:
+ * what failed, where known), else each app's answer (`checking` while asked again).
+ */
+export type GithubReach =
+  | { readonly kind: "reading" }
+  | { readonly kind: "unknown"; readonly words?: string }
+  | {
+      readonly kind: "known";
+      readonly apps: ReadonlyArray<HqGithubReach>;
+      readonly checking: boolean;
+    };
+
+/** The reach of `repository` (`owner/name`), read while it is given (`null`: not asked). */
+export function useGithubReach(repository: string | null): {
+  readonly reach: GithubReach;
+  readonly again: () => void;
+} {
+  const { read, again } = useRepoTaskSource("hqGithubReach", repository);
+  const setting = read.setting;
+  const reach: GithubReach =
+    setting.state === "known"
+      ? { kind: "known", apps: setting.held.apps, checking: setting.checking }
+      : setting.state === "failed"
+        ? { kind: "unknown", words: setting.words }
+        : setting.state === "unread" || setting.state === "reading"
+          ? { kind: "reading" }
+          : { kind: "unknown" };
+  return { reach, again };
 }

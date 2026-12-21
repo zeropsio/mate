@@ -8,7 +8,7 @@
  */
 import { useRouter } from "@tanstack/react-router";
 import { CircleAlertIcon } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import type { AskState } from "../../ask/ask.logic";
 import { AskCard, AskFooter } from "../../ask/AskCard";
@@ -27,7 +27,7 @@ import {
   originSheetMark,
 } from "./originAsk.logic";
 import { takeOriginReturn } from "../github/githubReturn";
-import { type OriginVisibility, originAskDetails } from "./originVisibility";
+import { type OriginAppReach, type OriginVisibility, originAskDetails } from "./originVisibility";
 import type { OriginAskActivityPayload } from "@t3tools/client-runtime/data";
 import { Text } from "~/components/ui/text";
 
@@ -45,6 +45,10 @@ export interface OriginAskCardProps {
   readonly onAnswer: (outcome: OriginAskSaid) => Promise<string | null>;
   /** Whether GitHub shows the repository to anyone: a private one is given access on GitHub. */
   readonly visibility?: OriginVisibility | undefined;
+  /** Whether the organization's GitHub apps reach the repository now (`originAppReach`). */
+  readonly reach?: OriginAppReach | undefined;
+  /** The sheet opened or closed: what it reads is asked only while it is open. */
+  readonly onSheet?: ((open: boolean) => void) | undefined;
   /** The application whose Code settings change the answer, named under the answered line; `undefined` while HQ has not placed the Mate. */
   readonly settings?: string | undefined;
 }
@@ -56,6 +60,8 @@ export function OriginAskCard({
   github,
   onAnswer,
   visibility = "unknown",
+  reach = "unknown",
+  onSheet,
   settings,
 }: OriginAskCardProps) {
   // Open on the way back from HQ's trip to GitHub, which left from this card's sheet, with what
@@ -66,6 +72,9 @@ export function OriginAskCard({
       : takeOriginReturn(originSheetMark(ask.url)),
   );
   const [sheet, setSheet] = useState(back !== null);
+  useEffect(() => {
+    onSheet?.(sheet);
+  }, [onSheet, sheet]);
   const [refusal, setRefusal] = useState<string | null>(null);
   const answer = async (outcome: OriginAskSaid) => {
     setRefusal(null);
@@ -79,7 +88,7 @@ export function OriginAskCard({
     url: ask.url,
     mateName,
     visibility,
-    apps: github?.apps ?? null,
+    reach,
   });
   const inMate = {
     label: "Keep the code in Mate",

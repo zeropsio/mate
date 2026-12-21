@@ -8,6 +8,8 @@
  * that app's, never a person's.
  *
  * - `GET /api/org/github` → {@link HqGithubView}, any member;
+ * - `GET /api/org/github/reach?repository=owner/name` → {@link HqGithubReachView}, any member: each
+ *   app's reach of that one repository as GitHub answers it now, nothing kept;
  * - `POST /api/org/github/manifest` {@link HqGithubManifestRequest} → {@link HqGithubManifestView},
  *   owner or admin: the browser posts `manifest` to `postUrl` as a form, and GitHub's page creates
  *   the app; GitHub sends the browser back to HQ, which adds it (never replacing another) and sends
@@ -145,6 +147,36 @@ export const HqGithubView = Schema.Struct({
   apps: Schema.Array(HqGithubApp),
 });
 export type HqGithubView = typeof HqGithubView.Type;
+
+/**
+ * One app's reach of one repository now: `state` is HQ's standing of the installation that reaches
+ * it (`accepted`, `waiting`), `suspended` where GitHub says so, `unrecorded` for an installation HQ
+ * holds no record of yet, `not_reached` where no installation of the app reaches it, `unknown`
+ * where GitHub did not answer within HQ's bound.
+ */
+export const HqGithubReach = Schema.Struct({
+  appId: Schema.Number,
+  reached: Schema.Boolean,
+  installationId: Schema.optionalKey(Schema.Number),
+  /** The GitHub account the reaching installation is on. */
+  account: Schema.optionalKey(Schema.String),
+  suspended: Schema.optionalKey(Schema.Boolean),
+  state: Schema.Literals([
+    "accepted",
+    "waiting",
+    "suspended",
+    "unrecorded",
+    "not_reached",
+    "unknown",
+  ]),
+});
+export type HqGithubReach = typeof HqGithubReach.Type;
+
+export const HqGithubReachView = Schema.Struct({
+  /** Per app, oldest first; empty while the organization has none. */
+  apps: Schema.Array(HqGithubReach),
+});
+export type HqGithubReachView = typeof HqGithubReachView.Type;
 
 export const HqGithubManifestRequest = Schema.Struct({
   /** The GitHub organization that will own the app; `null`: the person's own account. */

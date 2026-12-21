@@ -910,6 +910,13 @@ function Choose() {
         }
         settings="app-shop"
         visibility={CHOOSE_PRIVATE.has(state) || state === "keep-refused" ? "hidden" : "public"}
+        reach={
+          state === "private"
+            ? "reached"
+            : state === "private-unreached"
+              ? "not-reached"
+              : "unknown"
+        }
         state={originAskState({
           state:
             state === "pending" ||
