@@ -936,6 +936,19 @@ export const MATE_BAR_WORDS = {
   work: (mateName: string) => `${mateName}'s work`,
   workSaid: (mateName: string, count: number, waits: boolean) =>
     `${mateName}'s work, ${countWords(count, "open", "open")}${waits ? ", waiting for you" : ""}`,
+  /** The Mate's work folded to one line while a Task Board lane is open: its Drafts and PRs. */
+  workFolded: (drafts: number, review: number) =>
+    `${countWords(drafts, "draft", "drafts")} · ${countWords(review, "PR", "PRs")}`,
+  /** The Task Board's landed lanes by their folds' names: merged into main, then released. */
+  mergedTo: "Merged to",
+  released: "Released",
+  /** A lane that holds nothing, its words under its name. */
+  emptyLane: {
+    progress: "No drafts",
+    review: "No pull requests",
+    merged: "Nothing merged yet",
+    live: "Nothing released yet",
+  },
   /** The way back from a work to the panel's list. */
   workBack: "Work",
   /** The panel's part below the Mate's own work: the project's Board, and its press. */
