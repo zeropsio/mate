@@ -125,6 +125,8 @@ export interface MateComingInput {
     | undefined;
   /** Now, wall ms: how long its first build has taken, and whether its arrival still shows. */
   readonly nowMs?: number | undefined;
+  /** HQ reads it `no_container` (`mateRow.noContainer`): its computer is gone. */
+  readonly noContainer?: boolean | undefined;
   readonly firstBuild: FirstBuildState;
   readonly tab?: MateComingTab | undefined;
 }
@@ -394,6 +396,8 @@ export function mateComingPage(input: {
   readonly complete: boolean;
   /** Its conversation's environment is registered and worth a link (`mateLink`). */
   readonly linked: boolean;
+  /** HQ reads it `no_container`: its computer is gone, whatever link this browser still holds. */
+  readonly noContainer?: boolean | undefined;
   /** What its machine says of it (`mateLink`); null while no machine names it. */
   readonly reachability: Reachability | null;
 }): MateComingPage | undefined {
@@ -403,8 +407,12 @@ export function mateComingPage(input: {
   if (reachability !== null && isTerminalReachability(reachability)) {
     return { kind: "unreachable", reachability };
   }
-  if (input.linked || candidate?.group === "connected") return { kind: "up" };
+  // HQ reading its computer gone outranks a link this browser still holds to it; a new one coming
+  // up outranks both.
+  if (input.noContainer !== true && (input.linked || candidate?.group === "connected"))
+    return { kind: "up" };
   if (input.coming !== undefined) return { kind: "coming", coming: input.coming };
+  if (input.noContainer === true) return { kind: "no-container" };
   if (candidate?.missingContainer === true) return { kind: "no-container" };
   if (candidate === undefined) {
     if (input.complete) return { kind: "unreachable", reachability: null };
@@ -685,6 +693,7 @@ export function mateArrival(
         !bringing &&
         made === undefined),
     linked: !unavailable && !listedOnly && input.link?.environmentId !== undefined,
+    noContainer: !unavailable && !listedOnly && input.noContainer === true,
     reachability,
   });
   const arrival = mateArrivalShown({

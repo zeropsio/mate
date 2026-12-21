@@ -66,7 +66,10 @@ import { environmentShell } from "~/state/shell";
 import { chiefRegistrationOffered } from "./chief/chiefRegistration.logic";
 import { useProjectCapabilities } from "~/zerops/usePlatformCapabilities";
 import { useMateOffers, useOrgOffers } from "~/zerops/useHqOffers";
-import { mayRemoveMate, NO_CONTAINER_LINE } from "./ZeropsProjectRow.logic";
+import { mayRemoveMate } from "./ZeropsProjectRow.logic";
+import { NO_CONTAINER_LINE } from "@t3tools/client-runtime/zerops/candidates";
+import { useMateSetUpPress } from "./useMateSetUpPress";
+import { useMateRow } from "~/zerops/useMateRow";
 import {
   comingDeletionStage,
   comingHandOverDestination,
@@ -719,8 +722,12 @@ function ExistingMateComingPage({
   const listed = useAtomValue(
     environmentId === null ? NOT_LISTED : environmentShell.threadsListedAtom(environmentId),
   );
+  // It has no computer (`mateRow.noContainer`): the page says so and offers Set up Mate.
+  const { noContainer } = useMateRow(projectId);
+  const setUp = useMateSetUpPress(noContainer ? projectId : null, candidate);
   const { page, arrival, projectUnavailable } = mateArrival({
     ...arrivalInput,
+    noContainer,
     listing: { complete: held.complete, wholeForPerson },
     listedOnly,
     recovery,
@@ -985,11 +992,20 @@ function ExistingMateComingPage({
               kind: "unreachable",
               face: "sleep",
               headline: NO_CONTAINER_LINE,
-              below: (
-                <Button render={<Link to="/zerops" />} size="md" variant="primary">
-                  Go to projects
-                </Button>
-              ),
+              below:
+                setUp.press === undefined ? (
+                  <Button render={<Link to="/zerops" />} size="md" variant="primary">
+                    Go to projects
+                  </Button>
+                ) : (
+                  <>
+                    {setUp.failure}
+                    <Button disabled={setUp.busy} onClick={setUp.press} size="md" variant="primary">
+                      {setUp.busy ? "Setting up…" : "Set up Mate"}
+                    </Button>
+                    {setUp.dialog}
+                  </>
+                ),
             }
           : page.kind === "unreachable"
             ? {

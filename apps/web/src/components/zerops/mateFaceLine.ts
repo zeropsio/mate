@@ -17,7 +17,6 @@ import {
 import { mateStatusOf } from "@t3tools/client-runtime/data/mateStatus";
 import { mateArrivingUntil, type MateLineStanding } from "@t3tools/client-runtime/zerops";
 import { mateSignInAttention, mateSignInLine } from "@t3tools/client-runtime/zerops/mateSignIn";
-import { mateHasNoContainer } from "@t3tools/client-runtime/zerops/candidates";
 import { mateState } from "@t3tools/client-runtime/data/mateState";
 import type { CandidateRow } from "@t3tools/client-runtime/zerops/projections";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
@@ -248,7 +247,7 @@ export function useMateFaceLine<T extends CandidateRow>({
     away,
     stop,
     outsideHq,
-    noContainer: mateHasNoContainer(candidate),
+    noContainer: row.noContainer,
     mine: row.mine === undefined ? undefined : row.actsForViewer,
     startQuestion: activity?.asksFor === "start",
     asks,

@@ -214,7 +214,8 @@ import {
   groupMemberFactsOf,
   type GroupMemberHolding,
 } from "./projects/projectsView.logic";
-import { NO_CONTAINER_LINE, NOT_IN_HQ_LINE } from "./ZeropsProjectRow.logic";
+import { NO_CONTAINER_LINE } from "@t3tools/client-runtime/zerops/candidates";
+import { NOT_IN_HQ_LINE } from "./ZeropsProjectRow.logic";
 import { sidebarMenuShown } from "./SidebarStage";
 import { type MateRowKeys, typedIntoField } from "./sidebarRowKeys";
 import { SidebarEmptyPlace } from "./SidebarEmptyPlace";

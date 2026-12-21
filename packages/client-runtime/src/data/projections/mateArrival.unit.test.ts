@@ -435,3 +435,27 @@ it("PJ191: The menu, the Mate's page and the projects page read one answer for o
     });
   }
 });
+
+// witness: packages/client-runtime/src/data/projections/mateArrival.ts | if (input.noContainer !== true && (input.linked || candidate?.group === "connected")) → if (input.linked || candidate?.group === "connected")
+it("PJ-COMPUTERGONE: A Mate HQ reads with no computer has a conversation that says so, though this browser still holds its link and the listing has not caught up, and says it is coming once a birth brings one; breaks: the conversation of a Mate whose zcp service was deleted waits for it to answer, or offers nothing to set it up (Karel 12-21)", () => {
+  const listed = { group: "connected" } as const;
+  const link = { environmentId: "env-1" } as never;
+  const gone = mateArrival({
+    ...emptyArrival,
+    candidate: listed,
+    link,
+    noContainer: true,
+    nowMs: 1,
+  });
+  expect(gone.page?.kind).toBe("no-container");
+  const still = mateArrival({ ...emptyArrival, candidate: listed, link, nowMs: 1 });
+  expect(still.page?.kind).not.toBe("no-container");
+  const coming = mateArrival({
+    ...emptyArrival,
+    candidate: { group: "unavailable" },
+    noContainer: true,
+    nowMs: 1,
+    tab: { press: {} },
+  });
+  expect(coming.page?.kind).toBe("coming");
+});

@@ -23,6 +23,7 @@ import { AutomatedAgentSettingsRow } from "~/components/zerops/AutomatedAgentSet
 import { ZeropsAgentSettings } from "~/components/zerops/ZeropsAgentSettings";
 import { PlaceAddressesPage } from "~/components/zerops/addresses/PlaceAddressesPage";
 import { useMateActions } from "~/components/zerops/mateActions/useMateActions";
+import { useMateSetUpPress } from "~/components/zerops/useMateSetUpPress";
 import { mateSpent } from "~/components/zerops/project/projectPage.logic";
 import { useAutomatedSpend } from "~/components/zerops/projects/ProjectSpend";
 import { useZeropsAgentSignInDialog } from "~/components/zerops/useZeropsAgentSignInDialog";
@@ -263,8 +264,16 @@ function ExistingMatePage({
       ? { word: chip.label, tone: chip.tone, cause: undefined, fix: undefined }
       : mateCardState(card, chip.canWork ?? chip);
   const { press, fixedBy } = matePageFix(state);
+  // No computer: Set up Mate, the projects screen's own, confirmed as its card confirms it.
+  const setUp = useMateSetUpPress(reading.noContainer ? projectId : null, candidate);
   const fixAction =
-    press?.verb === "start" ? offers.start : press?.verb === "restart" ? offers.restart : undefined;
+    press?.verb === "start"
+      ? offers.start
+      : press?.verb === "restart"
+        ? offers.restart
+        : press?.verb === "setUp" && setUp.press !== undefined
+          ? { disabled: setUp.busy, onSelect: setUp.press }
+          : undefined;
   const { version } = useProjection(
     matePage,
     orgId === null ? null : { orgId, projectId },
@@ -402,6 +411,8 @@ function ExistingMatePage({
         <>
           {actions.dialogs}
           {signIn.dialog}
+          {setUp.dialog}
+          {setUp.failure}
         </>
       }
       face={face}

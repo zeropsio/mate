@@ -70,7 +70,7 @@ import {
 import type { MateLink } from "@t3tools/client-runtime/zerops/environments";
 import { mateEntryVisibility } from "@t3tools/client-runtime/zerops/mateAccess";
 import type { HqMateEntry } from "@t3tools/shared/hqStream";
-import { NO_CONTAINER_LINE } from "~/components/zerops/ZeropsProjectRow.logic";
+import { NO_CONTAINER_LINE } from "@t3tools/client-runtime/zerops/candidates";
 import { sharedBirthPresentation } from "~/zerops/sharedBirths";
 import type { ZeropsMateIdentity } from "~/zerops/mateIdentities";
 import {

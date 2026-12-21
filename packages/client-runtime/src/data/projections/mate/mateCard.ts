@@ -77,7 +77,7 @@ export interface MateCardsRead {
 
 /** A Mate's one fix, and whether the reader may press it, else who may. */
 export interface MateFix {
-  readonly verb: "start" | "restart" | "signIn" | "topUp";
+  readonly verb: "start" | "restart" | "signIn" | "topUp" | "setUp";
   readonly label: string;
   readonly offered: boolean;
   /** Who may press it, where the reader may not. */
@@ -101,6 +101,7 @@ const MATE_CARD_WORDS = {
   restart: "Restart",
   signIn: "Sign in",
   topUp: "Top up credit",
+  setUp: "Set up Mate",
   byDeveloper: "A Developer, Admin or Owner fixes it",
   byAdmin: "An Owner or Admin fixes it",
 } as const;
@@ -172,6 +173,7 @@ const FIX_VERBS: Readonly<Record<NonNullable<MateChip["kind"]>, MateFix["verb"] 
   "sign-in": "signIn",
   "out-of-credit": "topUp",
   "not-answering": "restart",
+  "no-container": "setUp",
   "restart-failed": "restart",
   "update-failed": "restart",
   "work-stopped": "restart",

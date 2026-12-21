@@ -14,6 +14,7 @@ import type { ZeropsAgentActivity } from "./agentActivity.ts";
 import { admissionRefusalWords } from "../agentAdmission.ts";
 import { projectLimitError } from "../mateLimit.ts";
 import type { AgentAdmissionAttention } from "../../../zerops/agentAdmissionAttention.ts";
+import { NO_CONTAINER_LINE } from "../../../zerops/candidates.ts";
 import { mateStartQuestion } from "../../../zerops/mateNextStep.ts";
 import { mateNoAgentSignedIn, type MateSignInStanding } from "../../../zerops/mateSignIn.ts";
 import type { MateStopStanding } from "./index.ts";
@@ -234,6 +235,7 @@ export type MateChip = {
     | "waits-on"
     | "stopped"
     | "not-answering"
+    | "no-container"
     | "restart-failed"
     | "update-failed"
     | "sign-in"
@@ -382,6 +384,7 @@ export function mateStateChip(
 function placedStateChip({
   name,
   operation,
+  noContainer,
   stop,
   updateFailed,
   connection,
@@ -398,6 +401,8 @@ function placedStateChip({
 }: {
   readonly name: string;
   readonly operation: MateOperationLine | undefined;
+  /** It has no computer (`mateWithoutComputer`): no presence, stop or sign-in of its own stands. */
+  readonly noContainer?: boolean | undefined;
   readonly stop: MateStopStanding | undefined;
   /** HQ's state says its last automatic update failed (`mateRow.updateFailed`). */
   readonly updateFailed?: boolean | undefined;
@@ -443,6 +448,18 @@ function placedStateChip({
         operationText,
       );
     }
+  }
+  if (noContainer === true) {
+    return mateNotice(
+      {
+        label: "No computer",
+        kind: "no-container",
+        tone: "neutral",
+        needsAttention: true,
+        cannotWork: true,
+      },
+      NO_CONTAINER_LINE,
+    );
   }
   if (stop !== undefined) {
     return mateNotice({

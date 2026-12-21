@@ -30,6 +30,7 @@ import {
 } from "@t3tools/client-runtime/zerops";
 import {
   mateHasNoContainer,
+  NO_CONTAINER_LINE,
   type ZeropsCandidate,
 } from "@t3tools/client-runtime/zerops/candidates";
 import type { HqMateOfferStates, HqStructure } from "@t3tools/client-runtime/zerops/hq";
@@ -64,9 +65,6 @@ const awaitsEnable = (input: ZeropsRowInput): boolean =>
   input.health === "predates-mate" && input.mateFlag === false;
 
 export const NOT_IN_HQ_LINE = "Not in this HQ";
-
-/** A Mate whose project holds no container: its body is gone, the tag declares it, nothing runs it. */
-export const NO_CONTAINER_LINE = "This Mate has no computer yet.";
 
 export interface ZeropsRowInput {
   readonly coming?: import("@t3tools/client-runtime/data").MateComing | undefined;

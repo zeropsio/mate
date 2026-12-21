@@ -114,6 +114,14 @@ export const DOOR_ONLY: ReadonlyArray<string> = [`${WEB}/components/zerops/revie
 
 export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   {
+    // Set up Mate on a Mate with no computer (Karel 12-21): its page's fix and its conversation
+    // press this one, the projects screen's own Create confirmed in its card's words.
+    concept: "setting up a Mate with no computer",
+    owner: [`${WEB}/components/zerops/useMateSetUpPress.tsx`],
+    answer: ["useMateSetUpPress"],
+    derive: [],
+  },
+  {
     // What a running Zerops call runs now (Karel 2026-12-20): the working row's step reads the
     // project's running processes the call started from this one answer, never on its own.
     concept: "what a Zerops step runs now",

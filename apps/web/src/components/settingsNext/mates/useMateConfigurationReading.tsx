@@ -123,10 +123,14 @@ function useSettingsMateState(
     mateHandOverLine(mateHandOverOf(operation)) ??
     mateMoveLine(projectMoveOf(operation), candidate?.project.name ?? name);
   // Where its computer stands in a stop and a start, as its row says it (`mateRow.stop`).
-  const { stop } = useMateRow(projectId);
+  const row = useMateRow(projectId);
+  const { stop } = row;
+  // No computer, as HQ or the listing reads it: its menu row and page say so, not Not answering.
+  const { noContainer } = row;
   const chip = mateStateChip({
     name,
     operation: inFlight,
+    noContainer,
     stop,
     updateFailed: configuration?.updateFailed === true,
     running: configuration?.up === true,
@@ -150,6 +154,7 @@ function useSettingsMateState(
     projectChange,
     restart,
     stop,
+    noContainer,
   };
 }
 
