@@ -1048,6 +1048,8 @@ export const StartAskValue = Schema.Struct({
   repo: TrimmedNonEmptyString,
   /** The new work the question is about, in the agent's few words; absent from a zcp that sends none. */
   work: Schema.optionalKey(TrimmedNonEmptyString),
+  /** The branch the asking acquire named, which an acquire of it starts; absent from a zcp that sends none. */
+  branch: Schema.optionalKey(TrimmedNonEmptyString),
   candidates: Schema.Array(
     Schema.Struct({
       ...ChangeStartVersion.fields,

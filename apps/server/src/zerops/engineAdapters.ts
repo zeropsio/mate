@@ -19,6 +19,7 @@ import * as Stream from "effect/Stream";
 import type { ServerProvider } from "@t3tools/contracts";
 
 import { ServerConfig } from "../config.ts";
+import { writeServing } from "../mateServing.ts";
 import * as ZeropsTakenTasks from "./ZeropsTakenTasks.ts";
 import {
   claimMessageAttachments,
@@ -29,6 +30,7 @@ import {
   AgentWorkspace,
   LeaseRelease,
   LeaseTask,
+  MateServing,
   MessagePictures,
   PicturesRefused,
   ProviderUsageFeed,
@@ -255,6 +257,18 @@ const zeropsAdapters = Layer.mergeAll(
   ),
 );
 
+/** The thread's serving file zcp reads (mateServing.ts), under the server's state. */
+const serverMateServing = Layer.effect(
+  MateServing,
+  Effect.gen(function* () {
+    const config = yield* ServerConfig;
+    return MateServing.of({
+      tell: ({ thread, message }) =>
+        writeServing(config.stateDir, thread, message).pipe(Effect.provide(NodeServices.layer)),
+    });
+  }),
+);
+
 /**
  * The ports for this process: Zerops's inside a Zerops project, open everywhere else; the agent
  * works in the server's directory either way.
@@ -269,4 +283,5 @@ export const engineAdaptersLayer = Layer.mergeAll(
   serverMessagePictures,
   serverThreadResume,
   serverProviderUsage,
+  serverMateServing,
 );

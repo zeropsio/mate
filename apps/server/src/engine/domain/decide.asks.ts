@@ -115,6 +115,37 @@ export const settleMirrors = (b: StepBuilder, repo: string): void => {
   }
 };
 
+/**
+ * Closes the open asks where to start work that `by` settles, none of them answered by the person:
+ * a newer ask for the same branch (for the same repository where either names no branch) replaces
+ * them, and the conversation's own acquire of their branch (of any, for an ask naming none) started
+ * the work. Their cards draw nothing and the conversation waits on them no more.
+ */
+export const settleStarts = (
+  b: StepBuilder,
+  by:
+    | { readonly asked: { readonly repo: string; readonly branch?: string | undefined } }
+    | { readonly acquired: string | null },
+): void => {
+  for (const request of Object.values(b.state.requests)) {
+    const open = request.start;
+    if (open === undefined) continue;
+    const settled =
+      "asked" in by
+        ? open.branch !== undefined && by.asked.branch !== undefined
+          ? open.branch === by.asked.branch
+          : open.repo === undefined || open.repo === by.asked.repo
+        : open.branch === undefined || open.branch === by.acquired;
+    if (!settled) continue;
+    b.emit({
+      _tag: "RequestClosed",
+      runId: request.runId,
+      requestId: request.id,
+      state: "dismissed",
+    });
+  }
+};
+
 const sameScope = (left: VaultAsk["scope"], right: VaultAsk["scope"]): boolean =>
   left.kind === "shared"
     ? right.kind === "shared"

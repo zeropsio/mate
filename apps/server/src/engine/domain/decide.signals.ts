@@ -57,6 +57,7 @@ import {
   sameOriginAddress,
   settleOrigins,
   settleMirrors,
+  settleStarts,
   vaultAskOpen,
   secretAskOpen,
   vaultPlace,
@@ -295,6 +296,9 @@ const signalOne = (b: StepBuilder, sessionId: SessionId, signal: ProviderSignal)
       // A repository asked again to be connected to GitHub is the one question: the new ask
       // replaces the earlier one.
       if (signal.ask.kind === "mirror") settleMirrors(b, signal.ask.repo);
+      // A start asked again for the same branch is the one question: the newer ask, on the work
+      // as it stands now, replaces the earlier one (Pipa kept two open, 2026-12-20).
+      if (signal.ask.kind === "start") settleStarts(b, { asked: signal.ask.start });
       const live = isLive(run);
       // Asked by message: the agent does not wait on it, and a message answers it after its turn.
       // An ask on a card is not waited on either: the person answers it there after the turn.

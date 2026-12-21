@@ -49,6 +49,7 @@ export const makeProviderSteer = Effect.gen(function* () {
           mode: "steer",
           text: payload.text,
           attachments: payload.attachments ?? [],
+          serving: payload.principal?.kind === "mate" ? payload.principal.messageId : "",
         });
         if (!sent.live) return failed(sent.words, { undelivered: true });
         const evidence = sent.evidence;

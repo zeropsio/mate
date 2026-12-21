@@ -265,3 +265,92 @@ it.effect(
       expect(opened).not.toHaveProperty("ask.start.places");
     }).pipe(Effect.provide(engine)),
 );
+
+// witness: apps/server/src/engine/domain/decide.signals.ts | if (signal.ask.kind === "start") settleStarts(b, { asked: signal.ask.start }); → if (signal.ask.kind === "board") settleStarts(b, { asked: signal.ask.start });
+it.effect(
+  "ES-ASKED-AGAIN: A newer ask where to start a branch closes the conversation's older ask for that branch, unanswered, and leaves another branch's open; breaks: the Mate shows a question waiting that its agent no longer asks (Pipa, 2026-12-20)",
+  () =>
+    Effect.gen(function* () {
+      const store = yield* EngineStore;
+      const ask = (id: string, branch?: string) => ({
+        requested: { start: { ...start, id, ...(branch === undefined ? {} : { branch }) } },
+      });
+      yield* drive(store, initialState(conversation), [
+        ...starting,
+        ...leaseCalls(
+          ask("export", "export"),
+          ask("copy", "copy-revision"),
+          ask("copy-again", "copy-revision"),
+        ),
+        ended(),
+      ]);
+      expect(yield* readRequests).toMatchObject([
+        { id: requestId(r(1), 1), state: "open", ask: { start: { id: "export" } } },
+        { id: requestId(r(1), 2), state: "dismissed", ask: { start: { id: "copy" } } },
+        { id: requestId(r(1), 3), state: "open", ask: { start: { id: "copy-again" } } },
+      ]);
+    }).pipe(Effect.provide(engine)),
+);
+
+// witness: apps/server/src/engine/domain/decide.asks.ts | : open.repo === undefined || open.repo === by.asked.repo → : open.repo === undefined
+it.effect(
+  "ES-ASKED-AGAIN-UNNAMED: Asks naming no branch (a zcp before it named one): the newer ask where to start in a repository closes the older one; breaks: today's zcp's repeated asks keep two cards open",
+  () =>
+    Effect.gen(function* () {
+      const store = yield* EngineStore;
+      yield* drive(store, initialState(conversation), [
+        ...starting,
+        ...leaseCalls({ requested: { start: { ...start, id: "older" } } }, requested),
+        ended(),
+      ]);
+      expect(yield* readRequests).toMatchObject([
+        { id: requestId(r(1), 1), state: "dismissed" },
+        { id: requestId(r(1), 2), state: "open" },
+      ]);
+    }).pipe(Effect.provide(engine)),
+);
+
+// witness: apps/server/src/engine/domain/decide.lease.ts | if (command.task === undefined) settleStarts(b, { acquired: command.lease.branch }); → if (command.task === "never") settleStarts(b, { acquired: command.lease.branch });
+it.effect(
+  "ES-ACQUIRED: The conversation's own acquire of a branch closes its open ask where to start that branch, unanswered, an acquire of another branch leaves it open, and an ask naming no branch closes on any; breaks: a Mate that started its work shows a question waiting on the person (Pipa and Fido, 2026-12-20)",
+  () =>
+    Effect.gen(function* () {
+      const store = yield* EngineStore;
+      const asked = yield* drive(store, initialState(conversation), [
+        ...starting,
+        ...leaseCalls({ requested: { start: { ...start, branch: "copy-revision" } } }),
+        ended(),
+      ]);
+      const bind = (alias: string, branch: string) =>
+        envelope({
+          _tag: "BindLease",
+          lease: { alias, pool: "apppool", branch, repo: "https://hq.example/git/app" },
+        });
+      const other = yield* drive(store, asked.state, [bind("apppool-1", "export")]);
+      expect(yield* readRequests).toMatchObject([{ id, state: "open" }]);
+      yield* drive(store, other.state, [bind("apppool-2", "copy-revision")]);
+      expect(yield* readRequests).toMatchObject([{ id, state: "dismissed" }]);
+      expect(yield* readRow).not.toMatchObject({ kind: "waiting", on: "start" });
+    }).pipe(Effect.provide(engine)),
+);
+
+// witness: apps/server/src/engine/domain/decide.asks.ts | : open.branch === undefined || open.branch === by.acquired; → : open.branch === by.acquired;
+it.effect(
+  "ES-ACQUIRED-ANY: An ask where to start that names no branch (a zcp before it named one) closes on the conversation's own acquire of any branch; breaks: today's zcp's cards stay open after their work started",
+  () =>
+    Effect.gen(function* () {
+      const store = yield* EngineStore;
+      const asked = yield* drive(store, initialState(conversation), [
+        ...starting,
+        ...leaseCalls(requested),
+        ended(),
+      ]);
+      yield* drive(store, asked.state, [
+        envelope({
+          _tag: "BindLease",
+          lease: { alias: "apppool-1", pool: "apppool", branch: "copy-revision" },
+        }),
+      ]);
+      expect(yield* readRequests).toMatchObject([{ id, state: "dismissed" }]);
+    }).pipe(Effect.provide(engine)),
+);

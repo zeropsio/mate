@@ -617,6 +617,10 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
               ? {
                   start: {
                     id: event.ask.start.id,
+                    repo: event.ask.start.repo,
+                    ...(event.ask.start.branch === undefined
+                      ? {}
+                      : { branch: event.ask.start.branch }),
                     candidates: event.ask.start.candidates,
                     ...(event.ask.start.places === undefined
                       ? {}

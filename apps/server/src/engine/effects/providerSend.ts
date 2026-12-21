@@ -23,6 +23,7 @@ import { ProviderService } from "../../provider/Services/ProviderService.ts";
 import type { SendMode, SessionId } from "../bridge/spi3.ts";
 import type { EffectHandler } from "../outbox/EffectWorker.ts";
 import type { EffectRow } from "../outbox/EffectOutbox.ts";
+import { MateServing } from "../ports.ts";
 import { TurnPump } from "../pump/TurnPump.ts";
 import { failed, isSessionGone, liveHost, ok, recovering, wordsOf } from "./shared.ts";
 
@@ -39,12 +40,15 @@ interface SendPayload {
   readonly modelSelection?: ModelSelection;
   /** Absent: default. */
   readonly interactionMode?: ProviderInteractionMode;
+  /** The HQ Mate message the turn serves; absent: none. */
+  readonly serving?: string;
 }
 
 /** Records a send, makes the call in the session's scope, and waits on the bridge's evidence. */
 export const makeDeliver = Effect.gen(function* () {
   const provider = yield* ProviderService;
   const pump = yield* TurnPump;
+  const serving = yield* Effect.serviceOption(MateServing);
   return Effect.fnUntraced(function* (
     row: EffectRow,
     input: {
@@ -55,6 +59,8 @@ export const makeDeliver = Effect.gen(function* () {
       readonly attachments: ReadonlyArray<ChatAttachment>;
       readonly modelSelection?: ModelSelection | undefined;
       readonly interactionMode?: ProviderInteractionMode | undefined;
+      /** The HQ Mate message the words serve, `""` for none. */
+      readonly serving: string;
     },
   ) {
     const existing = yield* pump.existing(row.conversationId);
@@ -64,6 +70,10 @@ export const makeDeliver = Effect.gen(function* () {
       const words =
         existing === undefined ? undefined : yield* existing.exitWords(input.session as SessionId);
       return { live: false as const, words: words ?? NO_LIVE_SESSION };
+    }
+    // Told before the words go: the turn they start or steer asks other Mates on their behalf.
+    if (serving._tag === "Some") {
+      yield* serving.value.tell({ thread: host.thread, message: input.serving });
     }
     const evidence = yield* host.beginSend(input.turn, input.mode);
     const trimmed = input.text.trim();
@@ -121,6 +131,7 @@ export const makeProviderSend = Effect.gen(function* () {
           attachments: payload.attachments ?? [],
           modelSelection: payload.modelSelection,
           interactionMode: payload.interactionMode,
+          serving: payload.serving ?? "",
         });
         if (!sent.live) return failed(sent.words, { undelivered: true });
         const evidence = sent.evidence;

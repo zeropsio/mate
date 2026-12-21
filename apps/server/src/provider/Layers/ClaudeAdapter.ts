@@ -43,6 +43,7 @@ import * as Ref from "effect/Ref";
 import * as Stream from "effect/Stream";
 
 import { ServerConfig } from "../../config.ts";
+import { servingFileOf } from "../../mateServing.ts";
 import {
   applyClaudeQueryOptionsPatch,
   claudeProfileModelSelection,
@@ -540,6 +541,8 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             command: "zcp",
             args: ["serve"],
             alwaysLoad: true,
+            // Which HQ Mate message the thread's turn serves (mateServing.ts).
+            env: { ZCP_SERVING_FILE: servingFileOf(serverConfig.stateDir, threadId) },
           },
         },
       };

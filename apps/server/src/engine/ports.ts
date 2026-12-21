@@ -226,6 +226,21 @@ export class LeaseRelease extends Context.Service<
   }
 >()("t3/engine/ports/LeaseRelease") {}
 
+/**
+ * Which HQ Mate message the agent's turn in a provider thread serves: zcp reads it when the agent
+ * messages another Mate, so HQ counts that message in the chain it answers, and a turn serving no
+ * message (`""`, a person's words or a task) starts a chain of its own.
+ */
+export class MateServing extends Context.Service<
+  MateServing,
+  {
+    readonly tell: (input: {
+      readonly thread: string;
+      readonly message: string;
+    }) => Effect.Effect<void>;
+  }
+>()("t3/engine/ports/MateServing") {}
+
 /** zcp keeps the task of this holding and includes it when opening the branch's Draft. */
 export class LeaseTask extends Context.Service<
   LeaseTask,

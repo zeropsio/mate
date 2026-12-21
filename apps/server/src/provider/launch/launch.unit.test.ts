@@ -587,11 +587,16 @@ it.effect(
       yield* adapter.startSession({ threadId: ordinary, runtimeMode: "full-access" });
       yield* adapter.startSession({ threadId: crew, runtimeMode: "full-access" });
 
-      for (const options of [queryOptions[0], queryOptions[1]]) {
+      // Each thread's zcp reads which HQ Mate message its turn serves from its own file.
+      for (const [options, thread] of [
+        [queryOptions[0], ordinary],
+        [queryOptions[1], crew],
+      ] as const) {
         expect(options?.mcpServers?.zerops).toEqual({
           command: "zcp",
           args: ["serve"],
           alwaysLoad: true,
+          env: { ZCP_SERVING_FILE: expect.stringMatching(new RegExp(`/mate-serving/${thread}$`)) },
         });
       }
       expect(queryOptions[1]?.mcpServers?.crew).toMatchObject({ type: "sdk", name: "crew" });

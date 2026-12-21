@@ -15,6 +15,7 @@ import {
 } from "@t3tools/contracts";
 
 import type { Command, HeldTask } from "./command.ts";
+import { settleStarts } from "./decide.asks.ts";
 import { isLive, type StepBuilder } from "./decide.step.ts";
 import { activeRun, leaseHoldingId, type ConversationState, type RunRecord } from "./state.ts";
 
@@ -77,6 +78,9 @@ export const bindLease = (
   // An archived conversation binds a late acquisition and asks for its release. Replacements for
   // ended holdings require an unarchived conversation.
   if (b.state.archived && command.task !== undefined) return;
+  // The conversation's own acquire started its work: an ask where to start it waits on nothing
+  // (Pipa acquired from main on the Chief's word while its card stayed open, 2026-12-20).
+  if (command.task === undefined) settleStarts(b, { acquired: command.lease.branch });
   if (b.state.leases.some(({ lease }) => lease.alias === command.lease.alias)) return;
   const run =
     command.task === undefined ? acquiringRun(b.state, command.providerTurnId) : undefined;
