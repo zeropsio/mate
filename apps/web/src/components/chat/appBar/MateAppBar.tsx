@@ -404,6 +404,7 @@ function DraftRowPress({
   const { press, pending, held, said } = useChangeAskPress(link, act.press);
   return (
     <TaskPress
+      affirm={act.press === "accept" || act.press === "merge"}
       busyLabel={BUSY_WORDS[act.press] ?? act.word}
       held={held}
       label={act.word}

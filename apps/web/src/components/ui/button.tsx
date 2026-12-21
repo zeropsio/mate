@@ -64,6 +64,12 @@ const controlVariants = cva(
         inverting:
           "[--control-icon-color:currentColor] border-input bg-popover text-foreground shadow-xs/5 transition-colors [:disabled,[aria-disabled=true],:active,[data-pressed]]:shadow-none [&:where(:not(:disabled,[aria-disabled=true])):is(:hover,[data-pressed])]:border-foreground [&:where(:not(:disabled,[aria-disabled=true])):is(:hover,[data-pressed])]:bg-foreground [&:where(:not(:disabled,[aria-disabled=true])):is(:hover,[data-pressed])]:text-background [:is(:disabled,[aria-disabled=true])]:bg-muted [:is(:disabled,[aria-disabled=true])]:text-muted-foreground",
         /**
+         * `secondary` that turns green under the pointer: the status ok surface, ink and edge. For a
+         * row's press that moves work on to a good end (a Draft's Accept and Merge).
+         */
+        affirming:
+          "[--control-icon-color:currentColor] border-input bg-popover text-foreground shadow-xs/5 [:disabled,[aria-disabled=true],:active,[data-pressed]]:shadow-none [&:where(:not(:disabled,[aria-disabled=true])):is(:hover,[data-pressed])]:border-status-ok/50 [&:where(:not(:disabled,[aria-disabled=true])):is(:hover,[data-pressed])]:bg-status-ok-surface [&:where(:not(:disabled,[aria-disabled=true])):is(:hover,[data-pressed])]:text-status-ok-text [:is(:disabled,[aria-disabled=true])]:bg-muted [:is(:disabled,[aria-disabled=true])]:text-muted-foreground",
+        /**
          * A press on a ground of its own: under the pointer it keeps that ground and the item's
          * hover step (`--color-item-hover`) lies over it, an inset shade, so it lights like every
          * pressable item and never swaps its ground for another.

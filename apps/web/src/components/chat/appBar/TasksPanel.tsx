@@ -102,9 +102,12 @@ export function TaskPress({
   pending,
   held,
   said,
+  affirm = false,
   onPress,
 }: {
   readonly label: string;
+  /** It moves the work on to a good end (Accept, Merge): it turns green under the pointer. */
+  readonly affirm?: boolean;
   readonly busyLabel: string;
   readonly pending: boolean;
   /** Why it cannot be sent now; its reason is its tooltip, and pressed it says so. */
@@ -137,7 +140,7 @@ export function TaskPress({
       onPointerEnter={() => way?.onPressPoint(held === undefined)}
       onPointerLeave={() => way?.onPressPoint(false)}
       size="xs"
-      variant="secondary"
+      variant={affirm ? "affirming" : "secondary"}
     >
       {label}
     </Button>

@@ -510,6 +510,7 @@ const tasksOf = (
   press: (row) =>
     row.act === undefined ? null : (
       <TaskPress
+        affirm={row.act.press === "accept" || row.act.press === "merge"}
         busyLabel="Working"
         held={undefined}
         label={row.act.word}
