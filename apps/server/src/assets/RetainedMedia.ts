@@ -18,7 +18,7 @@ import { mediaMimeTypeFromExtension } from "@t3tools/shared/filePreview";
 import { openMediaFile, streamMediaFile } from "./MediaFile.ts";
 
 /** Tests can distinguish disposable screenshots from workspace fixtures on the same temp volume. */
-const TemporaryMediaRoots = Context.Reference<ReadonlyArray<string>>(
+export const TemporaryMediaRoots = Context.Reference<ReadonlyArray<string>>(
   "t3/assets/TemporaryMediaRoots",
   { defaultValue: () => [NodeOS.tmpdir()] },
 );
@@ -151,8 +151,8 @@ export const keepAnswerPictures = Effect.fn("keepAnswerPictures")(function* (
       ),
     );
   }
-  // A temporary picture it shows by its path is kept too, as the chat asks for it, so whoever
-  // reads the conversation sees what it showed, also once the file is gone.
+  // A picture it shows by its path is kept too, wherever it lies, as the chat asks for it: whoever
+  // can read the answer can open its pictures, also once a temporary file is gone.
   const path = yield* Path.Path;
   const targets = new Set(
     Array.from(text.matchAll(ANSWER_PATH_PICTURE), (match) => match[1] ?? match[2] ?? ""),
@@ -161,8 +161,6 @@ export const keepAnswerPictures = Effect.fn("keepAnswerPictures")(function* (
     if (mediaMimeTypeFromExtension(path.extname(target))?.startsWith("image/") !== true) continue;
     const canonicalFile = yield* fs.realPath(target).pipe(Effect.orElseSucceed(() => null));
     if (canonicalFile === null) continue;
-    if (!(yield* isTemporaryMediaPath(canonicalFile).pipe(Effect.orElseSucceed(() => false))))
-      continue;
     yield* retainMedia({
       resource: { _tag: "workspace-file", threadId, path: target },
       sourcePath: target,

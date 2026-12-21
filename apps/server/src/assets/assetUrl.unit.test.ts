@@ -17,7 +17,7 @@ import * as T3ProjectFileLoader from "../project/T3ProjectFileLoader.ts";
 import * as WorkspacePaths from "../workspace/WorkspacePaths.ts";
 import { AssetSigningKey } from "./AssetSigningKey.ts";
 import { createAssetUrl } from "./assetUrl.ts";
-import { keepAnswerPictures } from "./RetainedMedia.ts";
+import { keepAnswerPictures, TemporaryMediaRoots } from "./RetainedMedia.ts";
 
 const thread = ThreadId.make("thread-1");
 const SVG = '<svg xmlns="http://www.w3.org/2000/svg"><text>canary</text></svg>';
@@ -112,5 +112,25 @@ it.effect(
         expect(yield* asked(WORKER, { _tag: "media-file", path: secret })).toBe("signed");
         expect(yield* asked(READER, { _tag: "media-file", path: secret })).toBe("signed");
       }),
+    ),
+);
+
+// witness: apps/server/src/assets/RetainedMedia.ts | for (const target of targets) { → for (const target of targets) { if (!(yield* isTemporaryMediaPath(target).pipe(Effect.orElseSucceed(() => false)))) continue;
+it.effect(
+  "AS-ANSWERPICS: A reader who can read an answer can open every picture it shows by its path, wherever the file lies, and still no other file; breaks: a Read-only watcher sees a broken picture where the answer showed a screenshot saved outside the temporary directory",
+  () =>
+    provided(
+      Effect.gen(function* () {
+        const { root, secret, shot } = yield* disk;
+        workspaceRoot = root;
+        yield* keepAnswerPictures(thread, `Here: ![Stage](<${shot}> "stage")`);
+        expect(yield* asked(READER, { _tag: "workspace-file", path: shot }, "reference")).toBe(
+          "signed",
+        );
+        expect(yield* asked(READER, { _tag: "media-file", path: shot })).toBe("signed");
+        expect(yield* asked(READER, { _tag: "workspace-file", path: secret }, "reference")).toBe(
+          "AssetWorkspaceAssetNotFoundError",
+        );
+      }).pipe(Effect.provideService(TemporaryMediaRoots, [])),
     ),
 );
