@@ -219,6 +219,36 @@ function handedAt(state: CrewTask["state"]): PieceProcess["at"] {
 }
 
 /**
+ * Where a handed piece stands this moment: by its state, and whether anything holds its builder
+ * from building it (its run stopped, an answer, the Mate's update, no turn of its own running).
+ * The one answer its card and the crews card's row read.
+ */
+export function handedPieceMoment(
+  task: Pick<CrewTask, "state">,
+  input: {
+    /** Its run stopped: a piece not built yet ends with it. */
+    readonly stopped: boolean;
+    /** Its builder's next turn waits for the Mate's update (`Crewmate.heldForUpdate`). */
+    readonly heldForUpdate: boolean;
+    /**
+     * Its builder has a turn running now, as its crew's pulse says (`crewPulseWho`); `null` where
+     * its Mate sends no pulse, and the piece's state alone says whether it is built.
+     */
+    readonly working: boolean | null;
+  },
+): PieceProcess["at"] {
+  const handed = handedAt(task.state);
+  const stopped = input.stopped;
+  const at = stopped && (handed === "building" || handed === "queued") ? "stopped" : handed;
+  // Its builder asked and waits for the answer, or its next turn waits for the Mate's update: it
+  // builds nothing meanwhile.
+  const moment =
+    at !== "building" ? at : task.state === "blocked" ? "waits" : input.heldForUpdate ? "held" : at;
+  // Nor while its crew's pulse names it in no turn: under way on paper, nobody builds it now.
+  return moment === "building" && input.working === false ? "next-turn" : moment;
+}
+
+/**
  * A handed piece as its card's process: its builder's Build, then the owner's Review, whose Accept
  * adds it to the task's work. Build has taken from its attempt's start until now while it builds,
  * and until it landed once in; nothing where its start is not recorded.
@@ -241,18 +271,21 @@ export function handedPieceProcess(input: {
   readonly mate: string;
   /** Its builder's next turn waits for the Mate's update (`Crewmate.heldForUpdate`). */
   readonly heldForUpdate: boolean;
+  /**
+   * Its builder has a turn running now, as its crew's pulse says (`crewPulseWho`); `null` where its
+   * Mate sends no pulse, and the piece's state alone says whether it is built.
+   */
+  readonly working: boolean | null;
 }): PieceProcess {
   const { task, crew } = input;
-  const handed = handedAt(task.state);
-  const stopped = crew?.run?.state === "stopped";
-  const at = stopped && (handed === "building" || handed === "queued") ? "stopped" : handed;
-  // Its builder asked and waits for the answer, or its next turn waits for the Mate's update: it
-  // builds nothing meanwhile.
-  const moment =
-    at !== "building" ? at : task.state === "blocked" ? "waits" : input.heldForUpdate ? "held" : at;
+  const moment = handedPieceMoment(task, {
+    stopped: crew?.run?.state === "stopped",
+    heldForUpdate: input.heldForUpdate,
+    working: input.working,
+  });
   const started = task.startedAt === undefined ? Number.NaN : Date.parse(task.startedAt);
   const until =
-    moment === "building" || moment === "waits" || moment === "held"
+    moment === "building" || moment === "waits" || moment === "held" || moment === "next-turn"
       ? input.nowMs
       : moment === "done" && task.landedAt !== null
         ? Date.parse(task.landedAt)

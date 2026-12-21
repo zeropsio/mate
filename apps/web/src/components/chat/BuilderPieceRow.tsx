@@ -34,6 +34,7 @@ import type {
   WorkProcess,
 } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { crewPieceOrdinal } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
+import { crewPulseWho } from "@t3tools/client-runtime/zerops/crew/crewPulse";
 import { workReading, type WorkReading } from "@t3tools/client-runtime/data/projections/work";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import { Atom } from "effect/reactivity";
@@ -120,6 +121,8 @@ export function BuilderPieceRow({
   // Work's time moves on by the second while the piece builds.
   const nowMs = useSecondsNowMs(task !== undefined && builderPieceBuilds(task));
   const { snapshot, view } = useCrewValue(environmentId, crewId);
+  // Who of the crew has a turn running, as its pulse says: only they build anything now.
+  const pulseWho = snapshot === null ? null : crewPulseWho(snapshot);
   const door = useCrewAccess(environmentId, snapshot);
   // The Mate's open Draft that carries its own piece, as the conversation holds its application.
   const openDrafts = useHeldHqAppDetail(groupId ?? null).openChanges;
@@ -191,6 +194,7 @@ export function BuilderPieceRow({
       crew: snapshot,
       mate: mate?.name ?? MATE_FALLBACK,
       heldForUpdate: builder.heldForUpdate === true,
+      working: pulseWho === null ? null : pulseWho.has(builder.handle),
     });
     const card = (stopped: CrewPieceStopped | null) => (
       <HandedPieceCard
@@ -374,6 +378,11 @@ export function HandedPieceCard({
       // Its next turn waits for its Mate's update: it builds nothing until then.
       <Text render={<p />} variant="remark">
         {CREW_PROCESS_WORDS.pieceHeld(process.waitsFor ?? MATE_FALLBACK)}
+      </Text>
+    ) : at === "next-turn" ? (
+      // Under way, its builder in no turn: nothing of it is built this moment.
+      <Text render={<p />} variant="remark">
+        {CREW_PROCESS_WORDS.pieceNextTurn}
       </Text>
     ) : at === "queued" ? (
       <Text render={<p />} variant="remark">

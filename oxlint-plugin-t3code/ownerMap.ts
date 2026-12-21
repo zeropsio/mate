@@ -1395,6 +1395,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "mateCrewPulse",
       "digestCrewPulses",
       "snapshotCrewPulse",
+      "crewPulseWho",
     ],
     derive: [],
     read: "`crewPulseLine` from `@t3tools/client-runtime/zerops/crew/crewPulse` (`digestCrewPulses` from HQ's digest, `snapshotCrewPulse` from the Mate's own frame, `mateCrewPulse` for a Mate with several crews), drawn by `CrewPulseRow`",

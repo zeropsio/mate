@@ -16,6 +16,7 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import { crewMenuFailureWord } from "@t3tools/client-runtime/zerops/crew/phrases";
 import { builderPieces } from "@t3tools/client-runtime/zerops/crew/builderWork";
+import { crewPulseWho } from "@t3tools/client-runtime/zerops/crew/crewPulse";
 import { crewAsking } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import {
   MATE_BAR_WORDS,
@@ -581,7 +582,12 @@ export function MateAppBar({
       const held = crew.snapshot;
       if (held?.crew == null) return [];
       const working = crewAtWork && held.crewId === snapshot?.crewId;
-      const roster = working ? (card?.roster ?? []) : [];
+      // The crew at work wears its run card's moods (their working its pulse's); every other crew
+      // its own pulse's, so a crew working while another is read stands working too.
+      const who = crewPulseWho(held);
+      const roster = working
+        ? (card?.roster ?? [])
+        : [...(who ?? [])].map((handle) => ({ handle, state: "working" }));
       return [
         {
           id: crewId,

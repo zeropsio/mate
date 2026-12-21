@@ -268,3 +268,13 @@ export function snapshotCrewPulse(input: {
     owner,
   });
 }
+
+/**
+ * Who of a crew has a turn running now, as its pulse says: the one answer to whether a crewmate
+ * works, which a piece's card, the run's card and the crews' faces read; `null` where its Mate
+ * sends no pulse, and each reads what it read before.
+ */
+export function crewPulseWho(snapshot: Pick<CrewSnapshot, "pulse">): ReadonlySet<string> | null {
+  const pulse = snapshot.pulse;
+  return pulse === undefined || pulse.kind === "unknown" ? null : new Set(pulse.who);
+}

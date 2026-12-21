@@ -582,9 +582,18 @@ export interface PieceProcess {
    * `queued`: its builder has not started it (it waits its turn, or goes again after a turn that
    * broke off); `waits`: its builder asked and waits for the answer (`waitsFor`), building nothing;
    * `held`: its builder's next turn waits for its Mate's update (`waitsFor`), building nothing;
+   * `next-turn`: under way, its builder in no turn as its crew's pulse says, building nothing;
    * `stopped`: it stopped, or its run did, before it was built.
    */
-  readonly at: "queued" | "building" | "waits" | "held" | "stopped" | "review" | "done";
+  readonly at:
+    | "queued"
+    | "building"
+    | "waits"
+    | "held"
+    | "next-turn"
+    | "stopped"
+    | "review"
+    | "done";
   /** Whose answer it `waits` for, or whose update it is `held` for: its Mate's, by name; absent: the person's answer. */
   readonly waitsFor?: string | undefined;
   /** The crewmate who judges it at `review`, its Accept asked of nobody meanwhile; absent: the person's. */
@@ -1923,10 +1932,16 @@ function pieceSteps(piece: PieceProcess, reader: ProcessReader): ReadonlyArray<P
         actor: personActor(piece.owner, reader),
       }),
     ];
-  if (piece.at === "building" || piece.at === "waits" || piece.at === "held")
+  if (
+    piece.at === "building" ||
+    piece.at === "waits" ||
+    piece.at === "held" ||
+    piece.at === "next-turn"
+  )
     return [
       step("build", "running", PROCESS_STEP.build, {
-        // Waiting for an answer or an update, its builder is not at work: no ring on its face.
+        // Waiting for an answer, an update or its next turn, its builder is not at work: no ring
+        // on its face.
         actor: mateActor(piece.builder, piece.at === "building" ? "working" : undefined),
         time: tookOf(piece.tookMs),
       }),

@@ -434,6 +434,11 @@ export const CREW_PROCESS_WORDS = {
    * only the crew's work keeps the Mate busy (`Crewmate.heldForUpdate`). Never said as building.
    */
   pieceHeld: (mate: string) => `Waits for ${mate}'s update`,
+  /**
+   * Under way on paper, its builder in no turn and nothing named holding it: its crew's pulse says
+   * nobody builds it this moment. Never said as building.
+   */
+  pieceNextTurn: "Waits for its next turn",
   /** Handed and not started: it waits its turn, or goes again after a turn that broke off. */
   pieceQueued: (builder: string) => `Waits for ${builder} to start it`,
   /**
