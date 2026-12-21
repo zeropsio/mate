@@ -577,6 +577,30 @@ it("SH-PUT-LIVE-HQ: The doors' Put it live offer is HQ's verdict on the reader's
   expect(offer(undefined).kind).toBe("unknown");
 });
 
+// witness: packages/shared/src/zeropsPermissions.ts |     app.listed === true && →     false &&
+it("SH-P5-CREATOR: A member with no other access who made an application, listed to them while it holds no project, is offered its changes and Add Mate where they may create projects, as HQ's P5 allows; one HQ does not list them, or one holding a project they can't read, stays unseen; breaks: the Git page drops the maker's own application and New Mate stays closed although HQ lets them add one", () => {
+  const facts: PermissionFacts = {
+    member: { roleCode: "NO_ACCESS", status: "ACTIVE", canCreateProjects: true, userId: "U1" },
+    project: (id) => (id === "p" ? {} : undefined),
+  };
+  const offers = (projectIds: ReadonlyArray<string>, listed: boolean) => {
+    const can = applicationOffers(facts, {
+      projectIds,
+      placements: projectIds.map((projectId) => ({ projectId, kind: "plain" })),
+      production: null,
+      listed,
+    });
+    return (["read_change", "comment_change", "add_mate"] as const).map((verb) => {
+      return hqOffer(can, verb).kind;
+    });
+  };
+  expect([offers([], true), offers([], false), offers(["p"], true)]).toEqual([
+    ["allowed", "allowed", "allowed"],
+    ["refused", "refused", "refused"],
+    ["refused", "refused", "refused"],
+  ]);
+});
+
 // witness: packages/shared/src/zeropsPermissions.ts | return attachPermission(facts, { projectId, projectIds, kind: "mate", held, slotTaken: false }); → return adds;
 it("SH9: Set up Mate on a held Mate is offered exactly to whom HQ's start admits: who may create projects and owns the project's attach, an owner or admin of the organization or an Admin grant on it; breaks: a Basic user presses it and HQ refuses, or an Admin has no way to set it up", () => {
   const table = [

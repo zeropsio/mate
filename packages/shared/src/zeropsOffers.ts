@@ -17,6 +17,7 @@ import {
   deleteProjectPermission,
   deployPermission,
   detachPermission,
+  madeByReader,
   mateRecordPermission,
   operateMatePermission,
   setUpMatePermission,
@@ -55,6 +56,8 @@ export interface ApplicationFacts {
   readonly mergers?: MergeLimit | null | undefined;
   /** HQ's verdict on this reader starting Put it live (navigation's `putLive`), where it sent one. */
   readonly putLive?: HqDecision | undefined;
+  /** HQ lists it to this reader, by its see-an-application rule (`madeByReader`). */
+  readonly listed?: boolean | undefined;
 }
 
 /**
@@ -79,16 +82,17 @@ function newStageOffer(facts: PermissionFacts, app: ApplicationFacts): HqDecisio
  */
 export function applicationOffers(facts: PermissionFacts, app: ApplicationFacts): HqOffers {
   const structure = structurePermission(facts);
+  const creator = madeByReader(facts, app);
   return {
-    add_mate: addMatePermission(facts, app.projectIds),
+    add_mate: addMatePermission(facts, app.projectIds, creator),
     structure,
     connect_remote: structure,
     replace_remote_token: structure,
     update_remote_address: structure,
     disconnect_remote: structure,
-    read_change: changePermission(facts, "read_change", app.projectIds),
-    comment_change: changePermission(facts, "comment_change", app.projectIds),
-    merge_change: changePermission(facts, "merge_change", app.projectIds, app.mergers),
+    read_change: changePermission(facts, "read_change", app.projectIds, null, creator),
+    comment_change: changePermission(facts, "comment_change", app.projectIds, null, creator),
+    merge_change: changePermission(facts, "merge_change", app.projectIds, app.mergers, creator),
     add_stage: newStageOffer(facts, app),
     // A production is made by Put it live alone: its offer is HQ's verdict on this reader's start
     // (`putLive`), unsaid where HQ sends none, as where a production stands.
