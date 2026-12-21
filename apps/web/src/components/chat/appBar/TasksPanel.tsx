@@ -19,6 +19,7 @@ import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import {
   ChevronDownIcon,
   ChevronRightIcon,
+  CircleIcon,
   GitBranchIcon,
   SquareKanbanIcon,
   XIcon,
@@ -38,6 +39,7 @@ import { cn } from "~/lib/utils";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
+import { Chip } from "~/components/ui/chip";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "~/components/ui/collapsible";
 import { Separator } from "~/components/ui/separator";
 import { Spinner } from "~/components/ui/spinner";
@@ -197,8 +199,7 @@ function TaskRow({
   readonly press: ReactNode;
   /** A landed change's row: its title quieter than the work under way. */
   readonly muted?: boolean;
-  /** A Backlog task's row: a card of its own in the Backlog's well, its title alone with no mark
-   * before it, its open always shown and its press only under the pointer. */
+  /** A Backlog task's row: a card of its own in the Backlog's well, led by an open ring, its open always shown and its press only under the pointer. */
   readonly bare?: boolean;
   /** What stands at its end in place of where it stands (another Mate's row: that Mate). */
   readonly end?: ReactNode;
@@ -240,10 +241,16 @@ function TaskRow({
         <span
           className={cn(
             "flex min-w-0 flex-1 items-center gap-2.5",
-            bare ? "min-h-10 ps-4" : "min-h-10 ps-2",
+            bare ? "min-h-10 ps-3" : "min-h-10 ps-2",
           )}
         >
-          {bare ? null : row.act === undefined && row.waits ? (
+          {bare ? (
+            // A task not started yet: an open ring on the number's ground, where its Draft's number
+            // will stand, dimmer than the ink a mark takes.
+            <Chip form="mark" muted>
+              <CircleIcon aria-hidden="true" className="opacity-60" />
+            </Chip>
+          ) : row.act === undefined && row.waits ? (
             <WaitsOnYou>
               <WorkLead row={row} />
             </WaitsOnYou>
