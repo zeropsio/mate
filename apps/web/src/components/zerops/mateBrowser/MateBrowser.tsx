@@ -193,7 +193,7 @@ export function MateBrowser({
       aria-label={version?.label ?? "Browser"}
       className={cn(
         "flex min-h-0 min-w-0 flex-col bg-background",
-        overApp ? "fixed inset-0 z-50" : "h-full",
+        overApp ? "fixed inset-0 z-50 pt-safe" : "h-full",
       )}
       data-mate-browser={overApp ? "full" : "panel"}
       ref={browserRef}

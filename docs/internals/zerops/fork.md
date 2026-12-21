@@ -41,12 +41,16 @@ reaches conversations through the engine. Zerops services enter the engine throu
 
 Repair a changed provider shape at the SPI boundary, never by teaching product consumers its raw
 format. A changed public SPI expectation requires explicit contract/version review; do not silently
-regenerate goldens. Shared changes preserve affected desktop compilation. Synthetic
+regenerate goldens. Synthetic
 fixtures prove translation, not native CLI enforcement.
 
 ## 4. Product constraints
 
-Keep desktop source. Release only the hosted web client.
+The Mac app (`apps/desktop`) is one window over the hosted web client: it bundles no client and no
+server, so a web release reaches it as it reaches a browser. It is released by hand
+([how](../../../apps/desktop/README.md)) as a pre-release of this repository, `desktop-vX.Y.Z`, never
+a full one: Mates and HQ read the latest release here for the server package. People download it, and
+it updates itself, from get.zerops.io.
 Do not offer upstream desktop or mobile packages to users.
 
 The mobile client (upstream's Expo and React Native app, the workspace's `mobile` app) was deleted

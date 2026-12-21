@@ -3,6 +3,7 @@ import { Visitor } from "oxc-parser";
 // Repository-relative filesystem inputs join the import graph without traversing their imports.
 // An empty declaration means the test reads only disposable files, not checkout inputs.
 export const fileReadInputs: Readonly<Record<string, ReadonlyArray<string>>> = {
+  "apps/desktop/src/latest.test.ts": ["apps/web/public/install-mac.sh"],
   "apps/server/src/attachments/attachments.unit.test.ts": [],
   "apps/server/src/atomicWrite.unit.test.ts": [],
   "apps/server/src/auth/auth.unit.test.ts": [],

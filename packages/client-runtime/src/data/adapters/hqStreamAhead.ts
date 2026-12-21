@@ -296,7 +296,6 @@ export function openHqStreamAhead(
               platform: navigator.platform,
               maxTouchPoints: navigator.maxTouchPoints,
             },
-            desktopBridge: undefined,
           }),
         ).socketUrl,
     );

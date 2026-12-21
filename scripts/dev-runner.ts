@@ -27,7 +27,6 @@ const BASE_SERVER_PORT = 13773;
 const BASE_WEB_PORT = 5733;
 const MAX_HASH_OFFSET = 3000;
 const MAX_PORT = 65535;
-const DESKTOP_DEV_LOOPBACK_HOST = "127.0.0.1";
 // HTTP(S) requests to these ports are blocked by the Fetch standard before a
 // browser reaches the network. Keep the complete list here so explicit or
 // future wider offsets cannot produce a URL that curl accepts but browsers
@@ -80,7 +79,6 @@ const MODE_ARGS = {
   ],
   "dev:server": ["run", "--filter=t3", "dev"],
   "dev:web": ["run", "--filter=@t3tools/web", "dev"],
-  "dev:desktop": ["run", "--filter=@t3tools/desktop", "--filter=@t3tools/web", "dev"],
 } as const satisfies Record<string, ReadonlyArray<string>>;
 
 type DevMode = keyof typeof MODE_ARGS;
@@ -149,7 +147,7 @@ export class DevRunnerProcessError extends Schema.TaggedError<DevRunnerProcessEr
   "DevRunnerProcessError",
   {
     operation: Schema.Literals(["spawn", "wait-for-exit"]),
-    mode: Schema.Literals(["dev", "dev:server", "dev:web", "dev:desktop"]),
+    mode: Schema.Literals(["dev", "dev:server", "dev:web"]),
     executable: Schema.Literal("vp"),
     argumentCount: Schema.Number,
     shell: Schema.Boolean,
@@ -164,7 +162,7 @@ export class DevRunnerProcessError extends Schema.TaggedError<DevRunnerProcessEr
 export class DevRunnerProcessExitError extends Schema.TaggedError<DevRunnerProcessExitError>()(
   "DevRunnerProcessExitError",
   {
-    mode: Schema.Literals(["dev", "dev:server", "dev:web", "dev:desktop"]),
+    mode: Schema.Literals(["dev", "dev:server", "dev:web"]),
     executable: Schema.Literal("vp"),
     argumentCount: Schema.Number,
     shell: Schema.Boolean,
@@ -311,18 +309,13 @@ export function createDevRunnerEnv({
     // by the caller; an unset t3Home here genuinely means "use the default".
     const configuredBaseDir = t3Home?.trim() || undefined;
     const resolvedBaseDir = yield* resolveBaseDir(configuredBaseDir);
-    const isDesktopMode = mode === "dev:desktop";
 
     const output: NodeJS.ProcessEnv = {
       ...baseEnv,
       PORT: String(webPort),
-      // The NAME localhost, never the IP literal, even though the desktop's
-      // dev server binds the loopback address below. Two contracts outside
-      // this repo key on the spelling: a Zerops container's CORS allowlist
-      // trusts the hostname `localhost`, and the platform grants a loopback
-      // sign-in callback only to that hostname. Handing the desktop
-      // `http://127.0.0.1:<port>` leaves both silently refusing it — a healthy
-      // container reads as "still starting" and sign-in never comes back.
+      // The NAME localhost, never the IP literal. Two contracts outside this repo key on the
+      // spelling: a Zerops container's CORS allowlist trusts the hostname `localhost`, and the
+      // platform grants a loopback sign-in callback only to that hostname.
       VITE_DEV_SERVER_URL: devUrl?.toString() ?? `http://localhost:${webPort}`,
     };
 
@@ -332,61 +325,39 @@ export function createDevRunnerEnv({
       delete output.T3CODE_HOME;
     }
 
-    if (!isDesktopMode) {
-      output.T3CODE_PORT = String(serverPort);
-      // HOST is Vite's own bind address, and the desktop branch below is the
-      // only place we set it. An inherited one (an exported HOST, a container,
-      // a `HOST=0.0.0.0 npm start` habit) would otherwise reach Vite and pin
-      // its HMR socket to that address — see the `explicitHost` gate in
-      // apps/web/vite.config.ts. Over a shared origin that is invisible: the
-      // page loads and only HMR quietly dials the wrong machine.
-      delete output.HOST;
-      if (mode === "dev" || mode === "dev:web") {
-        // Browser dev is single-origin: everything (including /ws) is proxied
-        // through Vite, so the client must resolve its backend from
-        // window.location.origin rather than a baked-in localhost URL. See
-        // resolveConfiguredPrimaryTarget in apps/web/src/environments/primary/target.ts
-        // — it only defers to the origin when both of these are absent. Baking
-        // localhost here is what breaks any non-localhost origin (LAN, phone):
-        // the remote browser dials its own machine.
-        delete output.VITE_HTTP_URL;
-        delete output.VITE_WS_URL;
-        // Deleting is not enough on its own: vite.config.ts calls loadRepoEnv,
-        // which merges `.env`/`.env.local` *under* this env, so a developer
-        // with either URL in their `.env` would get it back and silently lose
-        // single-origin mode. This states the intent positively so Vite can
-        // ignore those values rather than infer from their absence.
-        output.T3CODE_SINGLE_ORIGIN_DEV = "1";
-      } else {
-        output.VITE_HTTP_URL = `http://localhost:${serverPort}`;
-        output.VITE_WS_URL = `ws://localhost:${serverPort}`;
-        delete output.T3CODE_SINGLE_ORIGIN_DEV;
-      }
-    } else {
-      output.T3CODE_PORT = String(serverPort);
-      // The desktop no longer runs its own backend in dev — dev:desktop's
-      // MODE_ARGS never starts one — so it loads the Vite dev server the
-      // same way DesktopEnvironment.applicationUrl loads the hosted client
-      // in production: no backend url baked in, and the client is told it
-      // is the hosted app the same way stageHostedWebBundle tells it for a
-      // packaged build.
+    output.T3CODE_PORT = String(serverPort);
+    // HOST is Vite's own bind address. An inherited one (an exported HOST, a container, a
+    // `HOST=0.0.0.0 npm start` habit) would reach Vite and pin its HMR socket to that address
+    // (`explicitHost` in apps/web/vite.config.ts). Over a shared origin that is invisible: the page
+    // loads and only HMR quietly dials the wrong machine.
+    delete output.HOST;
+    if (mode === "dev" || mode === "dev:web") {
+      // Browser dev is single-origin: everything (including /ws) is proxied
+      // through Vite, so the client must resolve its backend from
+      // window.location.origin rather than a baked-in localhost URL. See
+      // resolveConfiguredPrimaryTarget in apps/web/src/environments/primary/target.ts
+      // — it only defers to the origin when both of these are absent. Baking
+      // localhost here is what breaks any non-localhost origin (LAN, phone):
+      // the remote browser dials its own machine.
       delete output.VITE_HTTP_URL;
       delete output.VITE_WS_URL;
-      output.VITE_HOSTED_APP_CHANNEL = "latest";
-      output.T3CODE_DESKTOP_APP_URL = output.VITE_DEV_SERVER_URL;
+      // Deleting is not enough on its own: vite.config.ts calls loadRepoEnv,
+      // which merges `.env`/`.env.local` *under* this env, so a developer
+      // with either URL in their `.env` would get it back and silently lose
+      // single-origin mode. This states the intent positively so Vite can
+      // ignore those values rather than infer from their absence.
+      output.T3CODE_SINGLE_ORIGIN_DEV = "1";
+    } else {
+      output.VITE_HTTP_URL = `http://localhost:${serverPort}`;
+      output.VITE_WS_URL = `ws://localhost:${serverPort}`;
       delete output.T3CODE_SINGLE_ORIGIN_DEV;
-      delete output.T3CODE_MODE;
-      delete output.T3CODE_NO_BROWSER;
-      delete output.T3CODE_HOST;
     }
 
-    if (!isDesktopMode && host !== undefined) {
+    if (host !== undefined) {
       output.T3CODE_HOST = host;
     }
 
-    if (!isDesktopMode) {
-      output.T3CODE_NO_BROWSER = browser === true ? "0" : "1";
-    }
+    output.T3CODE_NO_BROWSER = browser === true ? "0" : "1";
 
     if (autoBootstrapProjectFromCwd !== undefined) {
       output.T3CODE_AUTO_BOOTSTRAP_PROJECT_FROM_CWD = autoBootstrapProjectFromCwd ? "1" : "0";
@@ -402,17 +373,10 @@ export function createDevRunnerEnv({
 
     if (mode === "dev") {
       output.T3CODE_MODE = "web";
-      delete output.T3CODE_DESKTOP_WS_URL;
     }
 
     if (mode === "dev:server" || mode === "dev:web") {
       output.T3CODE_MODE = "web";
-      delete output.T3CODE_DESKTOP_WS_URL;
-    }
-
-    if (isDesktopMode) {
-      output.HOST = DESKTOP_DEV_LOOPBACK_HOST;
-      delete output.T3CODE_DESKTOP_WS_URL;
     }
 
     return output;
@@ -448,14 +412,14 @@ export function checkPortAvailabilityOnHosts<R>(
 /**
  * Hosts to probe for a dev server bound to `configuredHost`.
  *
- * Loopback is always checked because the web server and the desktop renderer
- * target reach it there. When `--host`/`T3CODE_HOST` moves the backend onto
+ * Loopback is always checked because the web server reaches it
+ * there. When `--host`/`T3CODE_HOST` moves the backend onto
  * another interface, that interface decides whether the bind actually
  * succeeds — probing only loopback would hand back a port that is free here
  * and taken there, and the server would fail to start.
  *
  * `configuredHost` applies to the *backend* only. Vite takes its bind address
- * from `HOST`, which the runner sets for desktop alone, so the web port stays
+ * from `HOST`, which the runner clears, so the web port stays
  * on loopback and must not be judged against the backend's interface —
  * a port free on loopback but busy on that interface would otherwise be
  * rejected for a server that was never going to bind there.
@@ -635,7 +599,7 @@ export function runDevRunnerWithInput(input: DevRunnerCliInput) {
     // bind still answers there; a specific non-loopback interface does not,
     // which breaks every proxied request in a way that reads as "server is
     // broken" rather than "flag combination is unsupported". Reject it up
-    // front instead. (dev:server and dev:desktop don't proxy — untouched.)
+    // front instead. (dev:server doesn't proxy — untouched.)
     if (
       (input.mode === "dev" || input.mode === "dev:web") &&
       input.host !== undefined &&

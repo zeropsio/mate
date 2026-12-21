@@ -15,7 +15,7 @@ import {
 import type { SidebarAccountDestination } from "../zerops/SidebarZeropsAccount.logic";
 import { SidebarZeropsAccountRow } from "../zerops/SidebarZeropsAccount";
 import type { ReactNode } from "react";
-import { memo, Suspense, useCallback } from "react";
+import { memo, useCallback } from "react";
 import { Link, useLocation } from "@tanstack/react-router";
 
 import { cn } from "../../lib/utils";
@@ -36,18 +36,6 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { isSidebarUtilityPage, useNavigateToMainApp } from "./mainAppLocation";
 import { SidebarNewVersionPill } from "./SidebarNewVersionPill";
 import { SidebarProviderUpdatePill } from "./SidebarProviderUpdatePill";
-import { isElectron as onDesktop } from "../../env";
-import { appLazy } from "~/lib/appChunks";
-
-/** The desktop app's update pill and warning (`SidebarUpdatePill.tsx`): loaded on the desktop only, where they draw. */
-const SidebarUpdatePill = appLazy(() =>
-  import("./SidebarUpdatePill").then((module) => ({ default: module.SidebarUpdatePill })),
-);
-const SidebarUpdateArchitectureWarning = appLazy(() =>
-  import("./SidebarUpdatePill").then((module) => ({
-    default: module.SidebarUpdateArchitectureWarning,
-  })),
-);
 
 export const SidebarChromeHeader = memo(function SidebarChromeHeader({
   isElectron,
@@ -211,8 +199,7 @@ export function SidebarCreateButton({
 function SidebarBrand() {
   return (
     // The mark leads to the overview. It stands on the menu's faces' column, its centre theirs (the
-    // owner, 2026-10-11: "alignment of Mate logo against mates below is shit") — except on macOS,
-    // where the traffic lights push the whole titlebar's content right.
+    // owner, 2026-10-11: "alignment of Mate logo against mates below is shit").
     <Link
       aria-label={APP_BASE_NAME}
       className="ml-[max(var(--workspace-controls-left),22px)] flex h-9 w-7.5 min-w-0 shrink-0 items-center rounded-control text-foreground outline-hidden ring-ring focus-visible:ring-2"
@@ -236,7 +223,7 @@ export function SidebarCornerMark() {
     // row, and in a box the size of a titlebar control, which insets it by
     // half the difference: its left edge stands where the open mark's does.
     <div
-      className="pointer-events-none fixed left-[var(--workspace-controls-left)] top-[var(--workspace-controls-top)] z-50 flex h-[var(--workspace-topbar-height)] items-center"
+      className="pointer-events-none fixed left-[var(--workspace-controls-left)] top-[calc(var(--workspace-controls-top)+var(--safe-area-top))] z-50 flex h-[var(--workspace-topbar-height)] items-center"
       data-sidebar-control=""
     >
       <Link
@@ -349,11 +336,6 @@ export const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
           />
         </SidebarMenuItem>
       )}
-      {onDesktop ? (
-        <Suspense fallback={null}>
-          <SidebarUpdatePill />
-        </Suspense>
-      ) : null}
       {/* Peeking out of the rail, the menu docks where it stands. */}
       <SidebarUtilityItem
         className="ml-auto"
@@ -370,11 +352,6 @@ export const SidebarChromeFooter = memo(function SidebarChromeFooter() {
     <SidebarFooter>
       <SidebarNewVersionPill />
       <SidebarProviderUpdatePill />
-      {onDesktop ? (
-        <Suspense fallback={null}>
-          <SidebarUpdateArchitectureWarning />
-        </Suspense>
-      ) : null}
       <SidebarUtilityMenu />
     </SidebarFooter>
   );

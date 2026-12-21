@@ -1078,7 +1078,7 @@ export function KeybindingsSettingsPanel() {
     readonly command: string;
     readonly words: string;
   } | null>(null);
-  const hosted = !isElectron && isHostedStaticApp();
+  const hosted = isHostedStaticApp();
   const rows = useMemo(
     () =>
       buildKeybindingRows(

@@ -1877,12 +1877,6 @@ const ORGANIZATION = {
  * one of it, as in the app. `?w=` sets its width (`MENU_WIDTH`).
  */
 /**
- * Where the window's own controls end: nothing on the web, where the logo
- * row's mark stands 16 px in; `?inset=` px beside a desktop's traffic lights.
- */
-const CONTROLS = new URLSearchParams(location.search).get("inset");
-
-/**
  * `?reload=1500`: a reload, as the app's menu goes through it (`menuRows`) — HQ's first answer
  * coming for that many ms, then answered; until then the menu's loading rows (`MenuSkeleton`). Each
  * row's top at the first frame and once HQ answered are on `window.__menuReload`, for the audit
@@ -2105,14 +2099,9 @@ function SidebarFrame({
     <aside
       className="flex h-screen shrink-0 flex-col border-e border-border bg-sidebar text-sidebar-foreground"
       data-sidebar="sidebar"
-      style={
-        CONTROLS === null
-          ? { width }
-          : ({ width, "--workspace-controls-left": `${CONTROLS}px` } as CSSProperties)
-      }
+      style={{ width }}
     >
-      {/* The app's top row: Overview and what waits on you counted beside it, then the squares;
-          `?inset=90` beside macOS's traffic lights. */}
+      {/* The app's top row: Overview and what waits on you counted beside it, then the squares. */}
       <SidebarChromeHeader
         isElectron={false}
         brand={<SidebarOverviewLink current={overviewOpen} waiting={waitsShown(items.length)} />}
@@ -2654,7 +2643,6 @@ function RailFrame({
       onSelect={setOpen}
       openShortcut="⌘B"
       overviewCurrent={open === ""}
-      showMark
       tiles={rail.tiles}
       waitingCount={waitsShown(items.length)}
     />

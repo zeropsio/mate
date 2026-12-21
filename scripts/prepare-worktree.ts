@@ -4,7 +4,7 @@ import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
-import { failureSummary, gateLogDirectory, runLogged } from "./gate-log.ts";
+import { gateLogDirectory, runLogged } from "./gate-log.ts";
 import {
   git,
   idleDecision,
@@ -184,24 +184,6 @@ async function prepare(root: string): Promise<void> {
     );
   if (installed === 0) {
     console.error(`Dependencies ready (${((Date.now() - started) / 1000).toFixed(2)}s).`);
-    const electronLog = NodePath.join(logs, "electron.log");
-    const ready = runLogged(
-      process.execPath,
-      [
-        NodePath.resolve(
-          import.meta.dirname,
-          "../apps/desktop/scripts/ensure-electron-runtime.mjs",
-        ),
-        "--workspace",
-        root,
-      ],
-      { cwd: root, env },
-      electronLog,
-    );
-    if (ready !== 0)
-      failures.push(
-        `Electron runtime failed; ${failureSummary(NodeFS.readFileSync(electronLog, "utf8"), electronLog).split("\n")[0]}; full log ${electronLog}.`,
-      );
   }
   failures.push(...(await readinessFailures(root)));
   for (const failure of failures) console.error(`FAIL ${failure}`);

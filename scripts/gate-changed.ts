@@ -1149,7 +1149,7 @@ const nodeCheck = (name: string, script: string, args: string[] = []): GateStage
   args: [script, ...args],
 });
 /**
- * A stage only CI on main runs: T1, the builds, the lockfile policy, release smoke and
+ * A stage only CI on main runs: T1, the builds, the lockfile policy and
  * the resource monitor's checks. A ship runs on the laptop only the cheap checks scoped to its diff
  * that catch what CI would otherwise turn red for everyone; the rest runs once, in CI, and is fixed
  * forward by the bench that broke it (owner's testing rules, "What runs where", 2026-12-11).
@@ -1158,10 +1158,13 @@ const ciOnly =
   (make: (context: StageContext) => GateStage[]) =>
   (context: StageContext): GateStage[] =>
     context.ci ? make(context) : [];
-/** One typecheck per package that declares one. */
+/**
+ * One typecheck per package that declares one; the Mac app's is its own workflow's
+ * (`desktop.yml`), so a red one holds no landing and no release of the web or the Mate.
+ */
 const typecheckStages = (packages: ReadonlyArray<GatePackage>): GateStage[] =>
   packages
-    .filter((pkg) => pkg.typecheck)
+    .filter((pkg) => pkg.typecheck && pkg.name !== "@t3tools/desktop")
     .map((pkg) => ({
       name: `typecheck ${pkg.name}`,
       command: "vp",
@@ -1276,9 +1279,6 @@ const gateStageTable = {
           },
         ]
       : [],
-  "release-smoke": ciOnly((): GateStage[] => [
-    nodeCheck("release smoke", "scripts/release-smoke.ts"),
-  ]),
   "lockfile-policy": ciOnly((): GateStage[] => [
     {
       name: "lockfile policy",
@@ -1575,8 +1575,8 @@ export async function runGate(root: string, args: ReadonlyArray<string>): Promis
         "Default: the ship's gate, the cheap checks scoped to the diff that catch what CI would otherwise\n" +
         "turn red for everyone: sentences, touched files, owner map, guard and data-path ledgers, the\n" +
         "tree's static checks, typecheck of the touched packages, the runtime cycle ratchet when an import\n" +
-        "was added and the replay of new or changed witnesses. T1, the builds, the lockfile policy and\n" +
-        "release smoke run only in CI on main (--stage).\n" +
+        "was added and the replay of new or changed witnesses. T1, the builds and the lockfile policy\n" +
+        "run only in CI on main (--stage).\n" +
         "--tests adds changed-test witness replay and related units.\n" +
         "--item is a whole's part checking its items: sentences, touched files, owner map, typecheck of the\n" +
         "touched packages and T1's cases of the units the diff touches.\n" +
@@ -1689,10 +1689,7 @@ export async function runGate(root: string, args: ReadonlyArray<string>): Promis
     console.log(
       `Item check: ${steps.map((step) => step.name).join(", ")}; the ship's gate and CI check the rest.`,
     );
-  else
-    console.log(
-      "T1, the builds, the lockfile policy and release smoke run in CI on main, not here.",
-    );
+  else console.log("T1, the builds and the lockfile policy run in CI on main, not here.");
   if (args.includes("--list")) {
     console.log(`Diff from ${base}: ${paths.length} files`);
     for (const step of steps)

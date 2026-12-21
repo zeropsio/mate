@@ -14,7 +14,6 @@ import { useLocation, useMatch, useRouter } from "@tanstack/react-router";
 
 import { isElectron } from "../env";
 import { shortcutLabelForCommand } from "../keybindings";
-import { isMacPlatform } from "~/lib/utils";
 import { openCommandPalette } from "../commandPaletteBus";
 import { useClientSettings } from "../hooks/useSettings";
 import { shareEqual } from "@t3tools/shared/structuralSharing";
@@ -556,7 +555,6 @@ export default function Sidebar() {
       onSelect={openZeropsMate}
       openShortcut={shortcutLabelForCommand(keybindings, "sidebar.toggle") ?? undefined}
       overviewCurrent={zeropsOverviewOpen}
-      showMark={!(isElectron && isMacPlatform(navigator.platform))}
       tiles={zeropsRailTiles.tiles}
       // Counted on the rail's Overview, as on the open menu's.
       waitingCount={zeropsListHeld ? 0 : zeropsWaiting.count}

@@ -134,7 +134,6 @@ function resolveRenameCommit(input: {
 // OS double-click interval. The browser fallback menu keeps seeing DOM
 // events (the second click dismisses it and dblclick still fires), so it
 // opens immediately.
-const TITLE_MENU_OPEN_DELAY_MS = 500;
 
 function shouldShowOpenInPicker(input: {
   readonly activeProjectName: string | undefined;
@@ -357,58 +356,25 @@ export const ChatHeader = memo(function ChatHeader({
     automatedMate: automated,
   });
   const titleButtonRef = useRef<HTMLButtonElement | null>(null);
-  const titleMenuTimerRef = useRef<number | null>(null);
-  const cancelPendingTitleMenu = useCallback(() => {
-    if (titleMenuTimerRef.current === null) return;
-    clearTimeout(titleMenuTimerRef.current);
-    titleMenuTimerRef.current = null;
-  }, []);
-  // Drop a pending menu-open when the thread changes or the header unmounts,
-  // so it can never fire for a thread the user already left.
-  useEffect(
-    () => () => {
-      cancelPendingTitleMenu();
-    },
-    [activeThreadId, cancelPendingTitleMenu],
-  );
-  const openTitleMenuNow = useCallback(() => {
-    cancelPendingTitleMenu();
-    const rect = titleButtonRef.current?.getBoundingClientRect();
-    if (!rect) return;
-    openMenu({ x: rect.left, y: rect.bottom + 4 });
-  }, [cancelPendingTitleMenu, openMenu]);
   const openMenuFromTitle = useCallback(
     (event: ReactMouseEvent<HTMLButtonElement>) => {
       // The trailing click of a double-click belongs to rename, not the menu.
       if (isTrailingDoubleClick(event.detail)) return;
-      // Keyboard activation and the explicit chevron affordance can never be
-      // the first half of a double-click, so they open without waiting.
-      const clickedChevron =
-        (event.target as HTMLElement).closest("[data-thread-title-chevron]") !== null;
-      if (event.detail === 0 || clickedChevron || window.desktopBridge === undefined) {
-        openTitleMenuNow();
-        return;
-      }
-      // Stay pending long enough for dblclick to cancel the open before the
-      // native menu appears and swallows the second click.
-      cancelPendingTitleMenu();
-      titleMenuTimerRef.current = window.setTimeout(() => {
-        titleMenuTimerRef.current = null;
-        openTitleMenuNow();
-      }, TITLE_MENU_OPEN_DELAY_MS);
+      const rect = titleButtonRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      openMenu({ x: rect.left, y: rect.bottom + 4 });
     },
-    [cancelPendingTitleMenu, openTitleMenuNow],
+    [openMenu],
   );
   const handleTitleDoubleClick = useCallback(
     (event: ReactMouseEvent) => {
       if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       // The chevron is the explicit menu affordance; only the title text renames.
       if ((event.target as HTMLElement).closest("[data-thread-title-chevron]") !== null) return;
-      cancelPendingTitleMenu();
       closeMenu();
       startRename();
     },
-    [cancelPendingTitleMenu, closeMenu, startRename],
+    [closeMenu, startRename],
   );
   const handleHeaderContextMenu = useCallback(
     (event: ReactMouseEvent) => {
@@ -419,7 +385,6 @@ export const ChatHeader = memo(function ChatHeader({
       if ((event.target as HTMLElement).closest("[data-chat-header-actions]")) return;
       if ((event.target as HTMLElement).closest("[data-conversation-crew]")) return;
       if (!isServerThread && onOpenProjectSettings === undefined) return;
-      cancelPendingTitleMenu();
       event.preventDefault();
       if (!isServerThread) {
         const api = readLocalApi();
@@ -436,15 +401,7 @@ export const ChatHeader = memo(function ChatHeader({
       }
       openMenu({ x: event.clientX, y: event.clientY });
     },
-    [
-      cancelPendingTitleMenu,
-      crewOrigin,
-      isServerThread,
-      onOpenProjectSettings,
-      openMenu,
-      renamingTitle,
-      watching,
-    ],
+    [crewOrigin, isServerThread, onOpenProjectSettings, openMenu, renamingTitle, watching],
   );
   const handleRenameKeyDown = useCallback(
     (event: ReactKeyboardEvent<HTMLInputElement>) => {
@@ -505,7 +462,6 @@ export const ChatHeader = memo(function ChatHeader({
             aria-haspopup="menu"
             onClick={openMenuFromTitle}
             onDoubleClick={handleTitleDoubleClick}
-            onBlur={cancelPendingTitleMenu}
             className="group/thread-title min-w-0 max-w-full shrink text-left"
             tone="plain"
           />

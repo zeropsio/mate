@@ -23,15 +23,12 @@ import { watchBootFiles } from "./lib/staleChunk";
 watchBootFiles();
 
 try {
-  // A desktop window's sign-in is not this origin's storage.
-  if (window.desktopBridge === undefined) {
-    openHqStreamAhead(
-      import.meta.env.VITE_HQ_ORIGIN ?? "",
-      window.localStorage,
-      window.location.pathname,
-      { appVersion: APP_VERSION, hosted: isHostedStaticApp() },
-    );
-  }
+  openHqStreamAhead(
+    import.meta.env.VITE_HQ_ORIGIN ?? "",
+    window.localStorage,
+    window.location.pathname,
+    { appVersion: APP_VERSION, hosted: isHostedStaticApp() },
+  );
 } catch {
   // Storage the browser refuses to hand out: the app opens its own stream.
 }

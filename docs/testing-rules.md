@@ -49,8 +49,8 @@ or test machinery.
   ledgers, typecheck of the touched packages and their dependents, replay of new or changed
   witnesses). A cheap local check that catches bugs stays even
   when CI repeats it; per-repo placement lives in that repo's testing contract (its `AGENTS.md`
-  and testing guide). The whole suite, the builds, whole-tree static analysis, the lockfile policy
-  and release smoke run in CI, fixed forward by whoever broke them. A whole-tree ratchet runs in
+  and testing guide). The whole suite, the builds, whole-tree static analysis and the lockfile
+  policy run in CI, fixed forward by whoever broke them. A whole-tree ratchet runs in
   the gate too, only when the diff can grow what it counts (the runtime cycle ratchet: a new
   runtime import, a removed source file or a changed manifest), because a red main blocks every
   release. While developing, run

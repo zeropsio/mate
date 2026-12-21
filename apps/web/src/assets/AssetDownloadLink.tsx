@@ -23,6 +23,7 @@ export function AssetDownloadLink({
           const image = destination.current.document.createElement("img");
           image.src = original.url;
           image.alt = typeof props.children === "string" ? props.children : "Image";
+          destination.current.document.title = image.alt;
           destination.current.document.body.replaceChildren(image);
         } else destination.current.location.href = original.url;
       destination.current = null;

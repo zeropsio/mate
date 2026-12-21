@@ -2,26 +2,12 @@ import type {
   AuthClientMetadataDeviceType,
   AuthClientPresentationMetadata,
   ClientOs,
-  DesktopBridge,
 } from "@t3tools/contracts";
 
 interface BrowserIdentity {
   readonly userAgent: string;
   readonly platform: string;
   readonly maxTouchPoints: number;
-}
-
-function clientOsFromElectronPlatform(platform: string | undefined): ClientOs {
-  switch (platform) {
-    case "darwin":
-      return "macOS";
-    case "win32":
-      return "Windows";
-    case "linux":
-      return "Linux";
-    default:
-      return platform ? "other" : "unknown";
-  }
 }
 
 function isIpadosDesktopUserAgent(identity: BrowserIdentity): boolean {
@@ -73,13 +59,13 @@ export function clientPresentationMetadata(input: {
   readonly appVersion: string;
   readonly hosted: boolean;
   readonly identity: BrowserIdentity;
-  readonly desktopBridge: Pick<DesktopBridge, "getClientPlatform"> | undefined;
 }): AuthClientPresentationMetadata {
-  if (input.desktopBridge !== undefined) {
+  // The app runs the hosted web and names itself in the browser's own line.
+  if (/ electron\//i.test(input.identity.userAgent)) {
     return {
-      label: "Zerops Mate Desktop",
+      label: `Zerops Mate app on ${browserClientOs(input.identity)}`,
       deviceType: "desktop",
-      os: clientOsFromElectronPlatform(input.desktopBridge.getClientPlatform?.()),
+      os: browserClientOs(input.identity),
       surface: "desktop",
       ...(input.appVersion === "0.0.0" ? {} : { appVersion: input.appVersion }),
     };

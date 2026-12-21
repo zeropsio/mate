@@ -57,7 +57,7 @@ function SheetViewport({
   ...props
 }: SheetPrimitive.Viewport.Props & {
   side?: "right" | "left" | "top" | "bottom";
-  variant?: "default" | "inset";
+  variant?: "default" | "inset" | "page";
 }) {
   return (
     <SheetPrimitive.Viewport
@@ -89,7 +89,8 @@ function SheetPopup({
   showCloseButton?: boolean;
   keepMounted?: boolean;
   side?: "right" | "left" | "top" | "bottom";
-  variant?: "default" | "inset";
+  /** `page` stands on the page's ground, so the room above its head is the head's own colour. */
+  variant?: "default" | "inset" | "page";
   /**
    * A phone's bottom sheet: its top corners rounded, on the card's ground over a dark scrim, and a
    * grab bar over its content that closes it, dragged down or pressed (`SheetGrab`). Only with
@@ -113,6 +114,7 @@ function SheetPopup({
               "data-ending-style:-translate-x-8 data-starting-style:-translate-x-8 w-[calc(100%-(--spacing(12)))] max-w-md border-e",
             side === "right" &&
               "col-start-2 w-[calc(100%-(--spacing(12)))] max-w-md border-s pt-safe data-ending-style:translate-x-8 data-starting-style:translate-x-8",
+            variant === "page" && "bg-background",
             variant === "inset" &&
               "before:hidden sm:rounded-sheet sm:border sm:before:rounded-[calc(var(--radius-sheet)-1px)] sm:**:data-[slot=sheet-footer]:rounded-b-[calc(var(--radius-sheet)-1px)]",
             grabs &&

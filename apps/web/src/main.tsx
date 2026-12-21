@@ -1,6 +1,6 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
-import { createHashHistory, createBrowserHistory } from "@tanstack/react-router";
+import { createBrowserHistory } from "@tanstack/react-router";
 
 import "./index.css";
 
@@ -30,17 +30,14 @@ configureZeropsGui(import.meta.env.VITE_ZEROPS_APP_URL);
 
 // A chat account link's code leaves the address before anything reads it: signed out, no route runs
 // until a sign-in returns to `/chat-link`, which it does without the fragment (`chatLinkCode.ts`).
-if (!isElectron && window.location.pathname.replace(/\/+$/u, "") === `${appBasePath()}/chat-link`)
+if (window.location.pathname.replace(/\/+$/u, "") === `${appBasePath()}/chat-link`)
   keepChatLinkCode();
 
 // GitHub's way back (`keep-on-github=`, `connect-seen=`, HQ's `github=`) is read once and leaves the
 // address before the router reads it, whether or not a surface that left for GitHub draws again.
-if (!isElectron) githubReturn();
+githubReturn();
 
-// Electron loads the app from a file-backed shell, so hash history avoids path resolution issues.
-const history = isElectron ? createHashHistory() : createBrowserHistory();
-
-const router = getRouter(history);
+const router = getRouter(createBrowserHistory());
 // Each conversation open, timed from here to its painted messages, for HQ's open line.
 markOpens(router);
 
@@ -82,10 +79,10 @@ window.addEventListener("vite:preloadError", (event) => {
   staleChunkRecovery.recover(event.payload);
 });
 
-// The surfaces of what the person opened load once the page settles (`appChunks.ts`). A desktop
-// window's bundle is its own files, never replaced under it. A dev server serves each surface as
-// its modules, one request each, on the page's one connection: there a surface loads when opened.
-if (!isElectron && !import.meta.env.DEV) warmAppChunksAfterSettling();
+// The surfaces of what the person opened load once the page settles (`appChunks.ts`). A dev
+// server serves each surface as its modules, one request each, on the page's one connection: there a
+// surface loads when opened.
+if (!import.meta.env.DEV) warmAppChunksAfterSettling();
 
 // The hosted client's worker keeps its page for offline loads and its chunks for open tabs
 // (`appShell/appShellClient.ts`).
@@ -95,7 +92,6 @@ startAppShellWorker(
     production: import.meta.env.PROD,
     hosted: isHostedStaticApp(),
     basePath: appBasePath(),
-    electron: isElectron,
     serviceWorkers: "serviceWorker" in navigator,
   }),
 );

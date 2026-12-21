@@ -5,5 +5,11 @@
     "types": ["node", "electron"],
     "lib": ["ESNext", "DOM", "esnext.disposable"]
   },
-  "include": ["src", "vite.config.ts", "../../scripts/lib", "../../scripts/gate-log.ts"]
+  "include": [
+    "scripts",
+    "src",
+    "vite.config.ts",
+    "../../scripts/lib/check-reporter.ts",
+    "../../scripts/gate-log.ts"
+  ]
 }

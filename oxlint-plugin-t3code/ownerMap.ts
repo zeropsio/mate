@@ -1324,7 +1324,6 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "zoneDay",
       "personClock",
       "useHourClock",
-      "resolveTimestampLocale",
       "formatTimestamp",
       "formatChatTimestampTooltip",
       "formatShortTimestamp",

@@ -54,8 +54,9 @@ release loader in each container and HQ read), `SHA256SUMS`, `server-inputs.json
 do not install it themselves: the release loader owns the installation. The hosted web client is released by
 `web-v*` tags.
 
-Nothing is published to npm under the `zerops-mate` name, and no desktop client is
-released; package-manager builds with the upstream T3 Code name are not Zerops Mate releases.
+The Mac app is one window over the hosted web client: [how to install it](https://mate.zerops.io/mac),
+[how it is released](apps/desktop/README.md). Nothing is published to npm under the `zerops-mate`
+name; package-manager builds with the upstream T3 Code name are not Zerops Mate releases.
 Runbook: [`docs/operations/release-and-deploy.md`](docs/operations/release-and-deploy.md).
 
 ## What is Zerops-specific here

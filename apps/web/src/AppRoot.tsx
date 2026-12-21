@@ -11,7 +11,6 @@ import { resolveZeropsAccountGate } from "./routes/-accountGate";
 import { mateProjectIdFromPathname } from "./routes/-environmentRoute";
 import { RouterProvider } from "@tanstack/react-router";
 
-import { QuitHoldOverlay } from "./components/QuitHoldOverlay";
 import { RenderErrorBoundary } from "./components/RenderErrorBoundary";
 import { TooltipProvider } from "./components/ui/tooltip";
 import { ZeropsAppFailed } from "./components/zerops/landing/ZeropsAppFailed";
@@ -21,17 +20,7 @@ import { AppAtomRegistryProvider } from "./rpc/atomRegistry";
 import type { AppRouter } from "./router";
 import { useMateScreenLease } from "./zerops/accountEnvironments";
 import { sharedBirthPresentation, useSharedBirthState } from "./zerops/sharedBirths";
-import {
-  ZeropsSessionProvider,
-  type ZeropsSessionStatus,
-  useZeropsSession,
-} from "./zerops/ZeropsSessionProvider";
-
-function ZeropsProductHosts({ status }: { readonly status: ZeropsSessionStatus }) {
-  if (status !== "signed-in") return null;
-
-  return <QuitHoldOverlay />;
-}
+import { ZeropsSessionProvider, useZeropsSession } from "./zerops/ZeropsSessionProvider";
 
 function RoutedMateScreen({ projectId }: { readonly projectId: string | null }) {
   const births = useSharedBirthState();
@@ -81,7 +70,7 @@ function AccountProductBoundary({ router }: { readonly router: AppRouter }) {
     () => router.history.location.pathname,
   );
   const productPath = pathname.slice(appBasePath().length);
-  // The hand-over's callback and the component kit route with no account data beneath them.
+  // The hand-over's callback, the component kit and the Mac app's page route with no account data beneath them.
   const preAccount = resolveZeropsAccountGate({ pathname: productPath, status }) === "pre-account";
   if (status !== "signed-in" && !preAccount) {
     return <ZeropsHostedLanding />;
@@ -94,7 +83,6 @@ function AccountProductBoundary({ router }: { readonly router: AppRouter }) {
         <ZeropsAccountData>
           <ZeropsAccountDataBoundary mateProjectId={mateProjectIdFromPathname(productPath)}>
             <RouterProvider router={router} />
-            <ZeropsProductHosts status={status} />
           </ZeropsAccountDataBoundary>
         </ZeropsAccountData>
       )}

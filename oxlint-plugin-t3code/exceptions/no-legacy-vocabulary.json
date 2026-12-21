@@ -1,4 +1,1 @@
-[
-  {"path":"apps/desktop/src/app/DesktopEnvironment.ts","kind":"Literal","fingerprint":"\"T3 Code (Alpha)\"","owner":"maintainers","reason":"persisted user-data directory name; renaming it strands existing desktop profiles","expires":"no-legacy-vocabulary"},
-  {"path":"apps/desktop/src/app/DesktopEnvironment.ts","kind":"Literal","fingerprint":"\"T3 Code (Dev)\"","owner":"maintainers","reason":"persisted user-data directory name; renaming it strands existing desktop profiles","expires":"no-legacy-vocabulary"}
-]
+[]

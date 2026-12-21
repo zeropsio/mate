@@ -132,9 +132,6 @@ export const ClientSettingsSchema = Schema.Struct({
   ),
   diffColorScheme: clientPreference(DiffColorScheme, "red-green"),
   appearanceContrast: clientPreference(AppearanceContrast, DEFAULT_APPEARANCE_CONTRAST),
-  // Desktop-only: require holding the quit shortcut (Cmd/Ctrl+Q) before the
-  // app quits; a quick tap only shows a hint. Browser clients ignore it.
-  confirmQuit: clientPreference(Schema.Boolean, true),
   dismissedProviderUpdateNotificationKeys: clientPreference(
     ForwardCompatibleArray(TrimmedNonEmptyString),
     [],
@@ -873,7 +870,6 @@ export const ClientSettingsPatch = Schema.Struct({
   sendShortcut: Schema.optionalKey(Schema.Literals(["enter", "mod-enter-multiline", "mod-enter"])),
   appearanceContrast: Schema.optionalKey(AppearanceContrast),
   diffColorScheme: Schema.optionalKey(DiffColorScheme),
-  confirmQuit: Schema.optionalKey(Schema.Boolean),
   diffIgnoreWhitespace: Schema.optionalKey(Schema.Boolean),
   glassOpacity: Schema.optionalKey(GlassOpacity),
   fontSizeInterface: Schema.optionalKey(InterfaceFontSize),

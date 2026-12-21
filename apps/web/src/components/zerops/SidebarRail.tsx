@@ -642,7 +642,6 @@ export function SidebarRail({
   headline,
   waitingCount,
   account,
-  showMark,
   openShortcut,
   onOverview,
   onSelect,
@@ -665,8 +664,6 @@ export function SidebarRail({
   readonly waitingCount: number;
   /** The viewer's photo, opening the account menu (`SidebarZeropsAccountRow`, collapsed). */
   readonly account: ReactNode;
-  /** The top cell is the rail's; beside macOS's traffic lights that cell is theirs. */
-  readonly showMark: boolean;
   readonly openShortcut: string | undefined;
   readonly onOverview: () => void;
   readonly onSelect: (projectId: string) => void;
@@ -713,21 +710,12 @@ export function SidebarRail({
         className="flex size-full min-h-0 flex-col items-center [--menu-ground:var(--color-sidebar)] [--menu-rail-hover:var(--color-sidebar-row-hover)]"
         data-zerops-surface="sidebar-rail"
       >
-        {showMark ? (
-          <div className="grid h-(--workspace-topbar-height) w-full flex-none place-items-center">
-            {head}
-          </div>
-        ) : (
-          <>
-            <div className="h-(--workspace-topbar-height) w-full flex-none" />
-            <div className="grid flex-none place-items-center pb-1">{head}</div>
-          </>
-        )}
+        <div className="grid h-(--workspace-topbar-height) w-full flex-none place-items-center">
+          {head}
+        </div>
         {find === undefined ? null : (
           // Straight under Overview and the +, as the design stacks the two rows.
-          <div className={cn("flex flex-none justify-center gap-0.5 px-1", showMark && "-mt-3")}>
-            {find}
-          </div>
+          <div className="-mt-3 flex flex-none justify-center gap-0.5 px-1">{find}</div>
         )}
         <div className="flex min-h-0 w-full flex-auto scrollbar-none flex-col items-center gap-0.5 overflow-y-auto overscroll-contain pt-2 pb-3">
           {chief}

@@ -122,7 +122,7 @@ const keybindings: ResolvedKeybindingsConfig = [
   { command: "usage.cost", shortcut: { ...mod, modKey: false, key: "c" }, whenAst: usagePageOpen },
 ];
 
-// witness: apps/web/src/keybindings.ts | if (browserKeepsShortcut(binding.shortcut, platform)) return false; → if (browserKeepsShortcut(binding.shortcut, platform)) return true;
+// witness: apps/web/src/keybindings.ts | if (!isElectron && browserKeepsShortcut(binding.shortcut, platform)) return false; → if (!isElectron && browserKeepsShortcut(binding.shortcut, platform)) return true;
 it("TI4: the shortcut list omits commands the hosted web does not bind", () => {
   const rows = hostedKeybindings(keybindings, "MacIntel");
   expect(

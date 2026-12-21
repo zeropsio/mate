@@ -77,10 +77,6 @@ function getClientId(): string {
   }
 }
 
-function resolveClientKind(): ClientActivityReportInput["clientKind"] {
-  return window.desktopBridge ? "desktop-renderer" : "web";
-}
-
 /**
  * The person's last interaction as this client tells the server: every report carries how long ago
  * it was, and the server decides on its own clock how long that counts. An interaction asks for a
@@ -119,7 +115,7 @@ function createActivityReport(
   return {
     environmentId,
     clientId: getClientId(),
-    clientKind: resolveClientKind(),
+    clientKind: "web",
     visible,
     focused: document.hasFocus(),
     idleMs,

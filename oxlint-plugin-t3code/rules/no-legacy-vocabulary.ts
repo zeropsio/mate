@@ -56,14 +56,9 @@ const COPY_MODULES = [
   "apps/web/src/components/settings/settingsSearch.ts",
   "apps/web/src/components/RightPanelTabs.tsx",
   "apps/web/src/rightPanelKinds.ts",
-  "apps/web/src/components/desktopUpdate.logic.ts",
   "apps/web/src/components/settings/providerStatus.ts",
   "apps/web/src/connection/platform.ts",
   "apps/web/src/connection/clientMetadata.ts",
-  "apps/desktop/src/app/DesktopApp.ts",
-  "apps/desktop/src/app/DesktopEnvironment.ts",
-  "apps/desktop/src/linuxSecretStorage.ts",
-  "apps/desktop/src/window/DesktopApplicationMenu.ts",
 ] as const;
 
 const ledgerDirectory = globalThis.process.env[LEDGER_DIRECTORY_ENV];

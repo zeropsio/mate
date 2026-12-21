@@ -1,5 +1,3 @@
-import { isElectron } from "~/env";
-
 export type SettingsPath =
   | "/settings/general"
   | "/settings/appearance"
@@ -21,9 +19,6 @@ export interface SettingsSearchItem {
   readonly targetId?: string;
   /** Descriptions, option labels, and aliases people may remember instead of the title. */
   readonly searchTerms?: ReadonlyArray<string>;
-  // Its row only renders in the desktop app, so a browser result would land on
-  // an anchor that isn't there.
-  readonly desktopOnly?: boolean;
 }
 
 /**
@@ -223,12 +218,6 @@ export const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/general",
   },
   {
-    id: "quit-confirmation",
-    title: "Hold to quit",
-    to: "/settings/general",
-    desktopOnly: true,
-  },
-  {
     id: "diagnostics",
     title: "Diagnostics",
     to: "/settings/general",
@@ -392,9 +381,5 @@ export function searchSettings(
   const normalizedQuery = normalizeSearchText(query);
   if (normalizedQuery.length === 0) return [];
 
-  return items.filter(
-    (item) =>
-      (isElectron || item.desktopOnly !== true) &&
-      normalizeSearchText(item.title).includes(normalizedQuery),
-  );
+  return items.filter((item) => normalizeSearchText(item.title).includes(normalizedQuery));
 }

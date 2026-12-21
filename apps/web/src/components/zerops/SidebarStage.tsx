@@ -7,6 +7,7 @@
  *   we should do tiles and just not do reveal").
  * - Opened — from the rail or ⌘B — the menu grows out of the rail's edge and docks, and only the
  *   page slides, its edge travelling with the menu's (`Sidebar`'s `layered`). Closing reverses it.
+ * - Each draws its ground up to the screen's top, with its content below `--safe-area-top`.
  */
 import { memo, type ReactNode } from "react";
 
@@ -40,8 +41,8 @@ export function SidebarStage({
       <div
         className={
           open
-            ? "pointer-events-none absolute inset-y-0 left-0 z-1 flex w-(--sidebar-width-icon) flex-col border-r border-sidebar-border bg-sidebar bg-(image:--surface-grain) opacity-0 transition-opacity duration-150 ease-out-strong motion-reduce:transition-none"
-            : "absolute inset-y-0 left-0 z-1 flex w-(--sidebar-width-icon) flex-col border-r border-sidebar-border bg-sidebar bg-(image:--surface-grain) transition-opacity duration-150 ease-out-strong motion-reduce:transition-none"
+            ? "pointer-events-none absolute inset-y-0 left-0 z-1 flex w-(--sidebar-width-icon) flex-col border-r border-sidebar-border bg-sidebar bg-(image:--surface-grain) pt-safe opacity-0 transition-opacity duration-150 ease-out-strong motion-reduce:transition-none"
+            : "absolute inset-y-0 left-0 z-1 flex w-(--sidebar-width-icon) flex-col border-r border-sidebar-border bg-sidebar bg-(image:--surface-grain) pt-safe transition-opacity duration-150 ease-out-strong motion-reduce:transition-none"
         }
         inert={open}
       >
@@ -61,8 +62,8 @@ export function SidebarStage({
         <div
           className={
             open
-              ? "flex min-h-0 flex-auto flex-col transition-opacity duration-150 ease-out-strong motion-reduce:transition-none"
-              : "flex min-h-0 flex-auto flex-col opacity-0 transition-opacity duration-150 ease-out-strong motion-reduce:transition-none"
+              ? "flex min-h-0 flex-auto flex-col pt-safe transition-opacity duration-150 ease-out-strong motion-reduce:transition-none"
+              : "flex min-h-0 flex-auto flex-col pt-safe opacity-0 transition-opacity duration-150 ease-out-strong motion-reduce:transition-none"
           }
         >
           {children}

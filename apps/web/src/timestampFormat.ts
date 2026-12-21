@@ -4,32 +4,12 @@ import {
   clockWords,
   dayWords,
   type HourClock,
-  knownLocale,
   localeClock,
 } from "@t3tools/shared/dateWords";
 import { compactAgoParts } from "@t3tools/shared/timeWords";
 
-/**
- * Pick the locale to format wall-clock times in, given the locale the host
- * reports. Hosts that report nothing fall back to `undefined`, which is the
- * runtime default and the right answer in a browser.
- *
- * A host reports a locale only when it knows better than the runtime does —
- * see `getSystemLocale` on the desktop bridge for why desktop does.
- */
-export function resolveTimestampLocale(
-  systemLocale: string | null | undefined,
-): string | undefined {
-  return knownLocale(systemLocale);
-}
-
-function readHostSystemLocale(): string | null {
-  if (typeof window === "undefined") return null;
-  return window.desktopBridge?.getSystemLocale?.() ?? null;
-}
-
-/** The host's own clock, which the "locale" setting follows: the desktop's where it names one. */
-const hostClock = localeClock(resolveTimestampLocale(readHostSystemLocale()));
+/** The browser's own clock, which the "locale" setting follows. */
+const hostClock = localeClock(undefined);
 
 /** The clock a time of day is said on for this person's setting (`useHourClock` reads it). */
 export const personClock = (timestampFormat: TimestampFormat): HourClock =>

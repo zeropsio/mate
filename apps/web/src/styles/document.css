@@ -23,12 +23,12 @@ body {
   touch-action: manipulation;
 }
 
-/* The web installed from Safari counts its screen without the status bar. In the iPhone app's
-   window it is counted in, and a document taller than the screen slides under the clock. */
+/* The web installed from Safari counts its screen without the status bar. In an app's window it is
+   counted in, and a document taller than the screen slides under the clock. */
 @media (display-mode: standalone) {
   html,
   body {
-    min-height: calc(100svh + env(safe-area-inset-top));
+    min-height: calc(100svh + var(--safe-area-top));
   }
 }
 
@@ -40,8 +40,17 @@ body {
   overflow-x: clip;
   overflow-y: hidden;
   overscroll-behavior-y: none;
-  padding-top: max(env(safe-area-inset-top), 0px);
+  padding-top: var(--safe-area-top);
   padding-right: var(--desktop-window-right-resize-inset);
+}
+
+/* The strip with the Mac app's window buttons drags the window, whatever stands under it. */
+.electron body::after {
+  content: "";
+  position: fixed;
+  inset: 0 0 auto;
+  height: var(--window-bar, 0px);
+  -webkit-app-region: drag;
 }
 
 pre,

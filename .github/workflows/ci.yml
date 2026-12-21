@@ -213,7 +213,7 @@ jobs:
           PNPM_CONFIG_FROZEN_LOCKFILE: "true"
           PNPM_CONFIG_CACHE_DIR: ${{ runner.temp }}/pnpm-metadata
           PNPM_CONFIG_TRUST_LOCKFILE: "true"
-        run: &full_dependencies vp install --frozen-lockfile
+        run: vp install --frozen-lockfile
 
       - name: Save pnpm store
         if: steps.store.outputs.cache-hit != 'true'
@@ -469,9 +469,6 @@ jobs:
       - name: Check runtime cycle ratchet
         run: node scripts/gate-changed.ts --stage runtime-cycles
 
-      - name: Exercise release-only workflow steps
-        run: node scripts/gate-changed.ts --stage release-smoke
-
   check_build:
     name: Check Build
     needs: [selection, verification, changes]
@@ -545,7 +542,7 @@ jobs:
 
   test_packages:
     name: Test Packages
-    needs: [selection, verification, changes]
+    needs: [selection, verification]
     if: ${{ !cancelled() && needs.verification.outputs.hq_ref_valid == 'success' && needs.selection.result == 'success' && contains(fromJSON(needs.selection.outputs.jobs), 'test_packages') }}
     runs-on: ubuntu-latest
     timeout-minutes: 12
@@ -573,57 +570,10 @@ jobs:
         env: &verified_lockfile
           PNPM_CONFIG_FROZEN_LOCKFILE: "true"
           PNPM_CONFIG_TRUST_LOCKFILE: "true"
-        run: *full_dependencies
-
-      - name: Ensure Electron runtime is installed
-        run: vp run --filter @t3tools/desktop ensure:electron
+        run: &cross_client_dependencies vp install --frozen-lockfile --filter='!@t3tools/desktop'
 
       - name: Test
-        run: vp run --parallel --concurrency-limit 4 --filter '!t3' --filter '!@t3tools/web' --filter '!@t3tools/monorepo' --filter '!@t3tools/scripts' --filter '!@t3tools/client-runtime' test
-
-      # Reuse Packages' Electron install for the complete Linux runtime smoke.
-      - name: Build desktop pipeline
-        if: needs.changes.outputs.native_clients != 'false'
-        env:
-          VITE_HTTP_URL: ""
-          VITE_WS_URL: ""
-        run: |
-          VITE_HOSTED_APP_CHANNEL="$(node --input-type=module -e 'import { resolveDesktopUpdateChannel } from "./scripts/stage-desktop-web.ts"; import pkg from "./apps/server/package.json" with { type: "json" }; process.stdout.write(resolveDesktopUpdateChannel(pkg.version));')"
-          export VITE_HOSTED_APP_CHANNEL
-          vp run build:desktop
-
-      - name: Verify preload bundle output
-        if: needs.changes.outputs.native_clients != 'false'
-        run: node apps/desktop/scripts/verify-preload-bundle.mjs
-
-      - name: Stage desktop web bundle
-        if: needs.changes.outputs.native_clients != 'false'
-        run: node scripts/stage-desktop-web.ts --skip-build
-
-      - name: Diagnose Linux Electron runtime
-        if: needs.changes.outputs.native_clients != 'false'
-        continue-on-error: true
-        run: |
-          electron_binary="$(cd apps/desktop && node -e 'process.stdout.write(require("electron"))')"
-          ldd "$electron_binary" | grep "not found" || true
-          xvfb-run -a -s "-screen 0 1440x900x24" "$electron_binary" --version
-
-      - name: Smoke test desktop
-        if: needs.changes.outputs.native_clients != 'false'
-        run: |
-          xvfb-run -a -s "-screen 0 1440x900x24" vp run --filter @t3tools/desktop smoke-test 2>&1 |
-            tee "${{ runner.temp }}/desktop-smoke-log.txt"
-
-      - name: Upload desktop smoke capture
-        if: always() && needs.changes.outputs.native_clients != 'false'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: desktop-smoke-capture
-          path: |
-            ${{ runner.temp }}/desktop-smoke-*/smoke.png
-            ${{ runner.temp }}/desktop-smoke-log.txt
-          if-no-files-found: warn
-          retention-days: 7
+        run: vp run --parallel --concurrency-limit 4 --filter '!t3' --filter '!@t3tools/web' --filter '!@t3tools/monorepo' --filter '!@t3tools/scripts' --filter '!@t3tools/client-runtime' --filter '!@t3tools/desktop' test
 
   test_scripts:
     name: Test Scripts ${{ matrix.shard }}
@@ -656,7 +606,7 @@ jobs:
 
       - name: Install dependencies
         env: *verified_lockfile
-        run: &cross_client_dependencies vp install --frozen-lockfile --filter='!@t3tools/desktop'
+        run: *cross_client_dependencies
 
       - name: Test
         run: vp run --filter @t3tools/scripts test --shard ${{ matrix.shard }}/${{ matrix.total }}
@@ -806,7 +756,7 @@ jobs:
             echo "Transfer budget report was not produced." >> "$GITHUB_STEP_SUMMARY"
           fi
 
-  # Changed paths select native checks. An unresolved diff enables both areas.
+  # Changed paths select native checks. An unresolved diff enables them.
   changes:
     name: Changes
     needs: [selection, verification]
@@ -818,15 +768,12 @@ jobs:
       pull-requests: read
     outputs:
       resource_monitor: ${{ steps.detect.outputs.resource_monitor }}
-      native_clients: ${{ steps.detect.outputs.native_clients }}
     steps:
       - name: Checkout workspace manifest
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           sparse-checkout: |
             /package.json
-            /apps/desktop/package.json
-            /packages/*/package.json
             /scripts/ci-blame.ts
           sparse-checkout-cone-mode: false
 
@@ -845,7 +792,7 @@ jobs:
         run: |
           set -uo pipefail
 
-          areas=(resource_monitor native_clients)
+          areas=(resource_monitor)
 
           fail_open() {
             echo "$* Running every gated job."

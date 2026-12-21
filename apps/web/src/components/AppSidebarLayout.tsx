@@ -17,7 +17,6 @@ import { isTerminalFocused } from "../lib/terminalFocus";
 import { isModelPickerOpen } from "../modelPickerVisibility";
 import { selectThreadTerminalUiState, useTerminalUiStateStore } from "../terminalUiStateStore";
 import { resolveThreadRouteRef } from "../threadRoutes";
-import { isMacPlatform } from "../lib/utils";
 import { primaryServerKeybindingsAtom } from "../state/server";
 import MateSidebar from "./Sidebar";
 import { SettingsSidebarNav } from "./settings/SettingsSidebarNav";
@@ -49,8 +48,6 @@ import { SidebarAccountMenuProvider } from "./zerops/SidebarZeropsAccount";
 
 /** The browser full screen over this layout (`BrowserOverAppHost.tsx`), which the root mounts beside it. */
 export { BrowserOverAppHost } from "./zerops/mateBrowser/BrowserOverAppHost";
-
-const MACOS_TRAFFIC_LIGHTS_LEFT_INSET = "var(--desktop-window-controls-inset, 90px)";
 
 // The window's width as its last resize left it. Reading `innerWidth` lays the page out first, so a
 // render that read it (every render of the layout, through useSyncExternalStore) laid out the page
@@ -127,7 +124,7 @@ function SidebarControl({ rail }: { readonly rail: boolean }) {
   if (placement === "top") {
     return (
       <div
-        className="fixed left-[var(--workspace-controls-left)] top-[calc(var(--workspace-controls-top)+env(safe-area-inset-top,0px))] z-50 flex h-[var(--workspace-topbar-height)] items-center"
+        className="fixed left-[var(--workspace-controls-left)] top-[calc(var(--workspace-controls-top)+var(--safe-area-top))] z-50 flex h-[var(--workspace-topbar-height)] items-center"
         data-sidebar-open-control=""
       >
         <SidebarTrigger
@@ -234,7 +231,6 @@ export function AppSidebarLayout({
   // Settings routes show the settings nav in place of the thread sidebar.
   const pathname = useLocation({ select: (location) => location.pathname });
   const isOnSettings = pathname === "/settings" || pathname.startsWith("/settings/");
-  const isMacosDesktop = isElectron && isMacPlatform(navigator.platform);
   const [sidebarWidth, setSidebarWidth] = useState(readInitialThreadSidebarWidth);
   // Subscribed rather than read once: the clamp must track live window size,
   // and a clamped drag ends with an unchanged width, which skips the re-render
@@ -249,12 +245,6 @@ export function AppSidebarLayout({
     }
     setSidebarWidth(resolveInitialThreadSidebarWidth(null, viewportWidth));
   };
-  const [isWindowFullscreen, setIsWindowFullscreen] = useState(() => {
-    const getWindowFullscreenState = window.desktopBridge?.getWindowFullscreenState;
-    return isMacosDesktop && typeof getWindowFullscreenState === "function"
-      ? getWindowFullscreenState()
-      : false;
-  });
   // Closed on a desktop, the menu is a 76 px rail of tiles (`SidebarRail`) the open menu docks
   // from (`SidebarStage`); settings closes it away.
   const rail = !isOnSettings;
@@ -263,54 +253,23 @@ export function AppSidebarLayout({
   const sidebarProviderStyle = {
     "--sidebar-width": `${sidebarWidth}px`,
     "--sidebar-width-icon": "76px",
-    ...(isMacosDesktop && !isWindowFullscreen
-      ? { "--workspace-controls-left": MACOS_TRAFFIC_LIGHTS_LEFT_INSET }
-      : {}),
   } as CSSProperties;
 
-  useEffect(() => {
-    if (!isMacosDesktop) return;
-    const bridge = window.desktopBridge;
-    if (!bridge) return;
-    const { getWindowFullscreenState, onWindowFullscreenStateChange } = bridge;
-    if (
-      typeof getWindowFullscreenState !== "function" ||
-      typeof onWindowFullscreenStateChange !== "function"
-    ) {
-      return;
-    }
-
-    const unsubscribe = onWindowFullscreenStateChange(setIsWindowFullscreen);
-    setIsWindowFullscreen(getWindowFullscreenState());
-    return unsubscribe;
-  }, [isMacosDesktop]);
-
-  useEffect(() => {
-    const onMenuAction = window.desktopBridge?.onMenuAction;
-    if (typeof onMenuAction !== "function") {
-      return;
-    }
-
-    const unsubscribe = onMenuAction((action) => {
-      if (action === "open-settings") {
-        const isSettingsRoute = /^\/settings(\/|$)/.test(pathname);
-        if (!isSettingsRoute) {
-          void navigate({ to: "/settings" });
-        }
-      }
-    });
-
-    return () => {
-      unsubscribe?.();
-    };
-  }, [navigate, pathname]);
+  // The Mac app's own menu: Settings…
+  useEffect(
+    () =>
+      window.desktopBridge?.onOpenSettings(() => {
+        if (!isOnSettings) void navigate({ to: "/settings" });
+      }),
+    [navigate, isOnSettings],
+  );
 
   return (
     <SidebarProvider
-      // The screen under the status bar `#root` pads for: a whole screen's height below that
+      // The screen under the status bar (or the Mac app's strip) `#root` pads for: a whole screen's height below that
       // padding ran past the bottom by the status bar's height, cutting off the composer's edge
       // where a phone gives the status bar room (an installed app).
-      className="h-[calc(100dvh_-_env(safe-area-inset-top))]! min-h-0!"
+      className="h-[calc(100dvh_-_var(--safe-area-top))]! min-h-0!"
       data-sidebar-rail={rail ? "" : undefined}
       defaultOpen={!rail || leftOpen}
       style={sidebarProviderStyle}

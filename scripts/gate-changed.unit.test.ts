@@ -40,7 +40,7 @@ function stageFixture() {
 }
 
 // witness: scripts/gate-changed.ts | context.ci ? make(context) : []; → make(context);
-it("GA66: A ship's gate runs the cheap checks scoped to its diff and leaves T1, the builds, kit render, release smoke, the lockfile policy and the resource monitor's checks to CI on main; breaks: a ship runs a CI stage on the laptop again, so every landing pays for what CI runs anyway", () => {
+it("GA66: A ship's gate runs the cheap checks scoped to its diff and leaves T1, the builds, kit render, the lockfile policy and the resource monitor's checks to CI on main; breaks: a ship runs a CI stage on the laptop again, so every landing pays for what CI runs anyway", () => {
   const { root, select } = stageFixture();
   try {
     const names = select(["scripts/gate-changed.ts"]).steps.map((stage) => stage.name);
@@ -58,7 +58,6 @@ it("GA66: A ship's gate runs the cheap checks scoped to its diff and leaves T1, 
       "build web client",
       "kit render",
       "pack server",
-      "release smoke",
       "lockfile policy",
       "resource monitor formatting",
       "resource monitor tests",
