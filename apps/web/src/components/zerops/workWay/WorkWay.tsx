@@ -142,7 +142,7 @@ function CountStep({
         cx={x}
         cy={y}
         r={mainRing(count)}
-        strokeWidth="1.5"
+        strokeWidth="1"
       />
       {/* No number known: a commit's ring, the branch's head; its name says it is a branch. An empty
           step says its 0, quieter than a count of work. */}
@@ -276,7 +276,7 @@ function PlaceRow({
         cx={plan.place}
         cy={y}
         r={PLACE_R}
-        strokeWidth="1.5"
+        strokeWidth="1"
       />
       <circle
         className={cn(

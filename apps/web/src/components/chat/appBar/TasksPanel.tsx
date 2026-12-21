@@ -460,14 +460,14 @@ export function TasksList({
   return (
     <div className="relative flex min-h-0 flex-auto flex-col">
       {/* Over the drawing's corner, where a sheet's close stands, cut out of the drawing's well in
-          the panel's own ground: a 40 px notch whose inner corner and both joins to the well's
+          the panel's own ground: a 36 px notch whose inner corner and both joins to the well's
           edges run on the card radius (12 px). */}
       <svg
         aria-hidden="true"
-        className="pointer-events-none absolute end-3 top-3 z-10 size-13 fill-popover"
-        viewBox="0 0 52 52"
+        className="pointer-events-none absolute end-3 top-3 z-10 size-12 fill-popover"
+        viewBox="0 0 48 48"
       >
-        <path d="M0 0H52V52Q52 40 40 40H24Q12 40 12 28V12Q12 0 0 0Z" />
+        <path d="M0 0H48V48Q48 36 36 36H24Q12 36 12 24V12Q12 0 0 0Z" />
       </svg>
       <Button
         aria-label="Close"
