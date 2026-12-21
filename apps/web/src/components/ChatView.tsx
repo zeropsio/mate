@@ -25,6 +25,7 @@ import { useThreadLeases } from "../zerops/useThreadLeases";
 import { terminalStartCwd } from "@t3tools/client-runtime/zerops/terminalCwd";
 import { useHqProjectPerson, zeropsMateOwnerOf } from "../zerops/useZeropsMateOwners";
 import { useEngineRunCards } from "./chat/useEngineCardPaging";
+import { askedKey } from "./chat/questionDraft.logic";
 import { useQuestionAttachments } from "./chat/useQuestionAttachments";
 import { usePendingUserInputDraft } from "./chat/usePendingUserInputDraft";
 import { agentContext } from "@t3tools/client-runtime/data";
@@ -1666,8 +1667,9 @@ function ConversationView(props: ChatViewProps) {
     [activeThreadId, threadErrorIn],
   );
   const questionAttachments = useQuestionAttachments({
-    scope: activePendingUserInput ? `${activeThreadKey}:${activePendingUserInput.requestId}` : null,
     environmentId,
+    threadId,
+    asked: activePendingUserInput ? askedKey(activePendingUserInput.questions) : null,
     questionId:
       activePendingUserInput?.questions[
         pendingUserInputQuestionIndexByRequestId[activePendingUserInput.requestId] ?? 0

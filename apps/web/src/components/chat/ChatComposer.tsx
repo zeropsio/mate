@@ -3218,6 +3218,19 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       onInterrupt={handleInterruptPrimaryAction}
     />
   );
+  // In the toolbar, and on a phone beside the answer's own actions, where the toolbar is not shown.
+  const attachFilesButton = (
+    <ComposerAttachFilesButton
+      disabled={composerInputClosed("paperclip", {
+        connecting: false,
+        projectMissing: projectSelectionRequired,
+        waits: composerWaits,
+      })}
+      pickerRef={composerFilePickerRef}
+      onFiles={attachComposerFiles}
+      onPicking={onComposerFilePicking}
+    />
+  );
   // The turn's ask in the composer's top, unless the folded composer's drawer holds it.
   const askTop =
     isComposerCollapsedMobile || turnAsk === null ? null : turnAsk === "question" ? (
@@ -3521,6 +3534,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     >
                       {inlineTasksBadge}
                       {inlineStashBadge}
+                      {attachFilesButton}
                       {phonePendingAnswerActions}
                     </div>
                   ) : null}
@@ -3704,16 +3718,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                         onAdded={insertVaultKey}
                       />
                     </span>
-                    <ComposerAttachFilesButton
-                      disabled={composerInputClosed("paperclip", {
-                        connecting: false,
-                        projectMissing: projectSelectionRequired,
-                        waits: composerWaits,
-                      })}
-                      pickerRef={composerFilePickerRef}
-                      onFiles={attachComposerFiles}
-                      onPicking={onComposerFilePicking}
-                    />
+                    {showMobilePendingAnswerActions ? null : attachFilesButton}
                     {boardTaskReading && activePendingProgress === null ? (
                       <ComposerModeRoom />
                     ) : null}

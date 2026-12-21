@@ -6,37 +6,42 @@ export function ComposerQuestionAttachments(props: {
 }) {
   return (
     <>
-      {props.questionAttachments?.current.map(({ attachment }) => (
-        <div key={attachment.id} className="flex items-center gap-2 px-3 pb-2">
-          <span>{attachment.name}</span>
-          <span>
-            {props.questionAttachments?.uploads[attachment.id]?.status === "ready"
-              ? "Attached to this answer"
-              : props.questionAttachments?.uploads[attachment.id]?.status === "failed"
-                ? "Upload failed"
-                : "Uploading"}
-          </span>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            aria-label={`Remove ${attachment.name} from this answer`}
-            onClick={() => props.questionAttachments?.remove(attachment.id)}
-          >
-            Remove
-          </Button>
-          {props.questionAttachments?.uploads[attachment.id]?.status === "failed" && (
+      {props.questionAttachments?.current.map(({ attachment }) => {
+        const upload = props.questionAttachments?.uploads[attachment.id];
+        return (
+          <div key={attachment.id} className="flex items-center gap-2 px-3 pb-2">
+            <span>{attachment.name}</span>
+            <span>
+              {upload?.status === "ready"
+                ? "Attached to this answer"
+                : upload?.status === "failed"
+                  ? upload.lasting
+                    ? upload.reason
+                    : "Upload failed"
+                  : "Uploading"}
+            </span>
             <Button
               type="button"
               variant="ghost"
               size="sm"
-              onClick={() => props.questionAttachments?.retry(attachment.id)}
+              aria-label={`Remove ${attachment.name} from this answer`}
+              onClick={() => props.questionAttachments?.remove(attachment.id)}
             >
-              Retry upload
+              Remove
             </Button>
-          )}
-        </div>
-      ))}
+            {upload?.status === "failed" && !upload.lasting && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => props.questionAttachments?.retry(attachment.id)}
+              >
+                Retry upload
+              </Button>
+            )}
+          </div>
+        );
+      })}
     </>
   );
 }

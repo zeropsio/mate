@@ -147,16 +147,25 @@ export const accountEntryStorage = createEntryStorage(accountLocalStorage);
 
 /**
  * How far the person answered the agent's open question in one conversation
- * (`components/chat/usePendingUserInputDraft.ts`), under the signed-in account: raw JSON for its
+ * (`components/chat/usePendingUserInputDraft.ts`, its files `useQuestionAttachments.ts`), under the signed-in account: raw JSON for its
  * owner to judge; `null` for none or an unreadable one. Storage that throws reads as none, and a
  * write that throws leaves the question working without its answers kept.
  */
-const questionDraftKey = (environmentId: string, threadId: string) =>
-  `t3code:question-draft:v1:${environmentId}:${threadId}`;
+type QuestionDraftPart = "answers" | "files";
+const QUESTION_DRAFT_KEYS: Record<QuestionDraftPart, string> = {
+  answers: "t3code:question-draft:v1",
+  files: "mate:question-files",
+};
+const questionDraftKey = (part: QuestionDraftPart, environmentId: string, threadId: string) =>
+  `${QUESTION_DRAFT_KEYS[part]}:${environmentId}:${threadId}`;
 
-export function readQuestionDraft(environmentId: string, threadId: string): unknown {
+export function readQuestionDraft(
+  part: QuestionDraftPart,
+  environmentId: string,
+  threadId: string,
+): unknown {
   try {
-    const raw = accountLocalStorage.getItem(questionDraftKey(environmentId, threadId));
+    const raw = accountLocalStorage.getItem(questionDraftKey(part, environmentId, threadId));
     return raw === null ? null : JSON.parse(raw);
   } catch {
     return null;
@@ -164,11 +173,16 @@ export function readQuestionDraft(environmentId: string, threadId: string): unkn
 }
 
 /** Keeps `draft` for the conversation, or forgets it with `null`. */
-export function writeQuestionDraft(environmentId: string, threadId: string, draft: unknown): void {
+export function writeQuestionDraft(
+  part: QuestionDraftPart,
+  environmentId: string,
+  threadId: string,
+  draft: unknown,
+): void {
+  const key = questionDraftKey(part, environmentId, threadId);
   try {
-    if (draft === null) accountLocalStorage.removeItem(questionDraftKey(environmentId, threadId));
-    else
-      accountLocalStorage.setItem(questionDraftKey(environmentId, threadId), JSON.stringify(draft));
+    if (draft === null) accountLocalStorage.removeItem(key);
+    else accountLocalStorage.setItem(key, JSON.stringify(draft));
   } catch {
     // The question still works without its answers kept.
   }
