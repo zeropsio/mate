@@ -503,10 +503,10 @@ const CHANGE_ACT_WORDS: Readonly<Record<string, string>> = {
   app_not_found: "This project is gone, or you can no longer reach it.",
   change_not_found: "This change is gone, or you can no longer reach it.",
   branch_protected:
-    "GitHub's rules keep this branch for pull requests, so HQ can't push to it. Use another branch.",
+    "GitHub's rules keep this branch for pull requests, so Mate can't push to it. Use another branch.",
   change_held: "Another open change carries this one: it lands and closes with that change.",
   repository_without_id:
-    "GitHub named a repository without its id, so HQ couldn't tell which repository it was.",
+    "GitHub named a repository without its id, so Mate couldn't tell which repository it was.",
 };
 
 /** What a refusal says when this build has no words for HQ's code or reason: never the bare code. */
@@ -528,8 +528,7 @@ const AUTOMATION_WORDS = {
     "The repository on GitHub is no longer the one connected. Connect it again under Repositories.",
   // The organization's GitHub app (`mate-hq spec/protocol.md` § GitHub).
   // GitHub did not answer HQ: setting an app up, adding it, or saying who owns it.
-  github_unavailable:
-    "GitHub didn't answer HQ just now, so nothing changed. Try again in a moment.",
+  github_unavailable: "GitHub didn't answer just now, so nothing changed. Try again in a moment.",
   // An app a person's own GitHub account owns: GitHub lets only that person add it.
   personal_app:
     "Only the person who set this GitHub app up can add it on GitHub: it belongs to their own GitHub account. Ask them to add it, or have an Owner or Admin set up an app on your organization's GitHub account in Settings › Automation.",

@@ -284,7 +284,7 @@ function Automation({
       checking
         ? { state: "reading" }
         : view === "failed"
-          ? { state: "failed", words: "HQ is taking long to answer." }
+          ? { state: "failed", words: "Mate is taking long to answer." }
           : known(value),
     );
   const app = (

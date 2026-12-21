@@ -6,9 +6,9 @@
  */
 import type { RepoListEntry } from "@t3tools/shared/hqChanges";
 import { ArrowUpRightIcon } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
-import { Button, InlineButton } from "../../ui/button";
+import { Button } from "../../ui/button";
 import {
   DialogDescription,
   DialogFooter,
@@ -129,7 +129,8 @@ export function OriginGithubSheet({
   // The pick made before leaving for GitHub, carried out once: back in this tab, or from GitHub's
   // page in another tab, which this one reads again on return.
   const [carrying, setCarrying] = useState(carry);
-  const carried = useRef(false);
+  // The carried pick is under way: the sheet says so, and its press waits with it.
+  const [carried, setCarried] = useState(false);
   const step = originMountStep({
     ask,
     apps,
@@ -156,6 +157,8 @@ export function OriginGithubSheet({
     setBusy(false);
   };
   const connectingNow = busy || connecting.kind === "working";
+  // Back with a pick: said as under way until its press settles, never beside a press still to make.
+  const carryingNow = carrying || (carried && connectingNow);
   const ready = step.kind === "ready" ? step : null;
   // In Mate, HQ only reads the repository: an app that sees it is enough, whatever keeps it.
   const inMate = pick === "declined";
@@ -171,9 +174,10 @@ export function OriginGithubSheet({
     else setAnswer(refused);
   };
   useEffect(() => {
-    if (!carrying || carried.current || connectingNow) return;
+    if (!carrying || connectingNow) return;
     if (inMate ? sees === null : ready === null) return;
-    carried.current = true;
+    setCarrying(false);
+    setCarried(true);
     if (inMate) void keep();
     else if (ready !== null) void mount(ready.repository, ready.appId);
   });
@@ -251,32 +255,35 @@ export function OriginGithubSheet({
             </Text>
           ) : inMate && sees !== null ? (
             <p className="text-body leading-5.5 text-pretty">
-              {carrying
+              {carryingNow
                 ? `Back from GitHub: your organization's GitHub app may see ${sees.repository}. Keeping the code in Mate…`
                 : `Your organization's GitHub app may see ${sees.repository}.`}
             </p>
           ) : step.kind === "ready" ? (
             <p className="text-body leading-5.5 text-pretty">
-              {carrying
+              {carryingNow
                 ? `Back from GitHub: ${step.name} may see ${step.repository}. Connecting it…`
                 : `${step.name} may see ${step.repository}.`}
             </p>
           ) : words === null ? null : (
             <>
               <p className="text-body leading-5.5 text-pretty">{words.cause}</p>
-              {words.next === undefined && !checkInline ? null : (
+              {words.next === undefined ? null : (
                 <Text render={<p />} variant="description">
                   {words.next}
-                  {checkInline ? (
-                    <>
-                      {" "}
-                      <InlineButton disabled={checking} onClick={onCheckAgain}>
-                        {checking ? "Checking…" : "Check again"}
-                      </InlineButton>
-                    </>
-                  ) : null}
                 </Text>
               )}
+              {checkInline ? (
+                <Button
+                  className="justify-self-start"
+                  disabled={checking}
+                  onClick={onCheckAgain}
+                  size="sm"
+                  variant="secondary"
+                >
+                  {checking ? "Checking…" : "Check again"}
+                </Button>
+              ) : null}
             </>
           )}
           {/* HQ's record shows the mount: a refusal the connect heard (a dropped answer) is past. */}
@@ -299,15 +306,15 @@ export function OriginGithubSheet({
               Cancel
             </Button>
             {inMate && sees !== null ? (
-              <Button disabled={busy} onClick={() => void keep()}>
-                {busy ? "Keeping…" : "Keep the code in Mate"}
+              <Button disabled={busy || carrying} onClick={() => void keep()}>
+                {busy || carrying ? "Keeping…" : "Keep the code in Mate"}
               </Button>
             ) : step.kind === "ready" ? (
               <Button
-                disabled={connectingNow}
+                disabled={connectingNow || carrying}
                 onClick={() => void mount(step.repository, step.appId)}
               >
-                {connectingNow ? "Connecting…" : `Connect ${step.repository}`}
+                {connectingNow || carrying ? "Connecting…" : `Connect ${step.repository}`}
               </Button>
             ) : words?.press === undefined || press === null ? null : press.kind === "page" ? (
               <Button
@@ -364,7 +371,7 @@ function ReadingLine({
   return (
     <Text className="mt-1.5" render={<p role="status" />} variant="description">
       {of === "hq"
-        ? "Reading the project's repositories from HQ…"
+        ? "Reading the project's repositories…"
         : `Asking GitHub which repositories ${organization ?? "your organization"}'s GitHub apps may see…`}{" "}
       <ElapsedSince since={since} />
     </Text>

@@ -276,7 +276,7 @@ export function GithubConnectPicker({
                   return cause instanceof OperationStopped ||
                     (cause instanceof HqError && cause.code === "git_probe_refused")
                     ? cause.message
-                    : "HQ couldn't confirm the connection. Check the repository's row before trying again.";
+                    : "The connection wasn't confirmed. Check the repository's row before trying again.";
                 }
               },
             }),
@@ -760,7 +760,7 @@ const pickable = (project: string, repo: string) => (account: PickerAccount) =>
 /** HQ's refusal of a connect, in its words; a lost answer says to check before trying again. */
 function refusalWords(cause: unknown): string {
   if (cause instanceof OperationStopped) return cause.message;
-  return "HQ couldn't confirm the connection. Check the repository's row before trying again.";
+  return "The connection wasn't confirmed. Check the repository's row before trying again.";
 }
 
 function Refusal({ words }: { readonly words: string | null }) {
@@ -864,8 +864,8 @@ function pickStep(
     return {
       body: (
         <p className={cn(words, "text-muted-foreground")}>
-          HQ didn't say which GitHub accounts Mate works in for {orgName ?? "your organization"}.
-          Try again, or connect with a token.
+          Mate couldn't read which GitHub accounts Mate works in for{" "}
+          {orgName ?? "your organization"}. Try again, or connect with a token.
         </p>
       ),
       foot: (

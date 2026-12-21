@@ -322,7 +322,7 @@ const githubRefused = {
     who: you,
     press: { act: "check-github", label: "Check again", look: "primary", target: "app" },
     reason:
-      "GitHub said “push declined due to repository rule violations”. Change that on GitHub in app, then Check again.",
+      "Fix it on GitHub, then Check again. GitHub said “push declined due to repository rule violations”.",
   },
 } as const satisfies WorkProcess;
 

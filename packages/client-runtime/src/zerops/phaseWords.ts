@@ -1091,7 +1091,8 @@ export const WORK_CELLS = {
           "GitHub refused the push",
           githubSaid === undefined
             ? `GitHub refused this version on its branch${repo === undefined ? "" : ` in ${repo}`}. Change that on GitHub, then Check again.`
-            : `GitHub said “${githubSaid}”. Change that on GitHub${repo === undefined ? "" : ` in ${repo}`}, then Check again.`,
+            : // What to do leads: a narrow line cut at its end still says it; GitHub's words follow.
+              `Fix it on GitHub, then Check again. GitHub said “${githubSaid}”.`,
         )
       : reason === "unrelated_history"
         ? failed(

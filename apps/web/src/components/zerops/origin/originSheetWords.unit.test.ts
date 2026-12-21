@@ -156,10 +156,10 @@ it("OASK-SHEET-HQ-FIRST: HQ's refusal is said before GitHub's read, an unknown v
   expect(stepOf({ on: [], apps: null, mountable: false }).kind).toBe("refused");
   expect(stepOf({ on: [], mountable: undefined })).toMatchObject({ kind: "reading", of: "hq" });
   expect(stepOf({ on: [], apps: null })).toMatchObject({ kind: "reading", of: "github" });
-  const failed = stepOf({ on: [], repos: undefined, unreadable: "HQ is taking long to answer." });
+  const failed = stepOf({ on: [], repos: undefined, unreadable: "Mate is taking long to answer." });
   expect(failed).toMatchObject({ kind: "unreadable", press: { kind: "again" } });
   expect(failed.words?.cause).toBe(
-    "HQ can't say the project's repositories now: HQ is taking long to answer.",
+    "The project's repositories can't be read now: Mate is taking long to answer.",
   );
 });
 
@@ -175,7 +175,7 @@ it("OASK-SHEET-MEMBER: Someone who isn't an Owner or Admin is told GitHub opens 
 it("OASK-SHEET-UNKNOWN: A read of the organization's apps that failed or ran past HQ's deadline says what failed, in the read's own words, with Try again as its press; breaks: the sheet says only that HQ didn't say, never why", () => {
   const step = originMountStep({
     ask: { url: "https://github.com/krls2020/jouda", repo: "app" },
-    apps: { kind: "unknown", words: "HQ is taking long to answer." },
+    apps: { kind: "unknown", words: "Mate is taking long to answer." },
     repos: [{ name: "app" }] as never,
     mountable: true,
     viewerId: "u-ada",
@@ -184,7 +184,7 @@ it("OASK-SHEET-UNKNOWN: A read of the organization's apps that failed or ran pas
   });
   expect(wordsOf(step)).toEqual({
     cause:
-      "Mate couldn't learn which repositories Acme's GitHub apps may see: HQ is taking long to answer.",
+      "Mate couldn't learn which repositories Acme's GitHub apps may see: Mate is taking long to answer.",
     press: "Try again",
   });
 });

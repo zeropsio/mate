@@ -15,6 +15,6 @@ it("MN-GATEUNREAD: A main whose GitHub rules did not answer says its protection 
   }
   expect(mirrorGateLine(remote, { kind: "reading" }, app)).toBeUndefined();
   expect(mirrorGateLine(remote, { kind: "read", governance: "governed" }, app)).toMatch(
-    /^Main is protected by Mate/,
+    /^Main is protected:/,
   );
 });

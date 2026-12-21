@@ -915,14 +915,14 @@ function Choose() {
         settings="app-shop"
         untold={
           state === "untold"
-            ? { words: "The Mate did not take the answer.", onAgain: NOTHING }
+            ? { words: "Juno didn't hear that its code is kept on GitHub.", onAgain: NOTHING }
             : state === "follow-unconfirmed"
-              ? { words: FOLLOW_NOT_CONFIRMED, onAgain: NOTHING, again: "Keep in Mate again" }
+              ? { words: FOLLOW_NOT_CONFIRMED }
               : undefined
         }
         protection={
           state === "connected" || state === "untold"
-            ? "Main is protected by Mate. Nothing reaches main on GitHub without Mate's approval: mate/gate from app ID 41."
+            ? "Main is protected: nothing reaches main on GitHub without Mate's approval."
             : undefined
         }
         visibility={CHOOSE_PRIVATE.has(state) || state === "keep-refused" ? "hidden" : "public"}
@@ -1255,7 +1255,7 @@ function sheetProps(asked: SheetState): Parameters<typeof OriginGithubSheet>[0] 
                             ),
                           }
                         : state === "unknown"
-                          ? { kind: "unknown", words: "HQ is taking long to answer." }
+                          ? { kind: "unknown", words: "Mate is taking long to answer." }
                           : MIRROR_READY;
   const onAcme =
     state === "ready" ||
@@ -1293,12 +1293,12 @@ function sheetProps(asked: SheetState): Parameters<typeof OriginGithubSheet>[0] 
       state === "opening"
         ? { kind: "working" }
         : state === "trip-refused"
-          ? { kind: "refused", words: "GitHub didn't answer HQ in time. Try again." }
+          ? { kind: "refused", words: "GitHub didn't answer in time. Try again." }
           : { kind: "idle" },
     viewerId: "u-ada",
     organization: "Acme",
     repos,
-    unreadable: state === "unreadable" ? "HQ is taking long to answer." : undefined,
+    unreadable: state === "unreadable" ? "Mate is taking long to answer." : undefined,
     projectNameOf: (id) => (id === "app-blog" ? "Blog" : undefined),
     press:
       state === "connecting"
@@ -1316,7 +1316,8 @@ function sheetProps(asked: SheetState): Parameters<typeof OriginGithubSheet>[0] 
     mountable: state !== "refused",
     refusal:
       state === "refused" ? "Only an Owner or Admin of Acme connects repositories." : undefined,
-    onMount: async () => null,
+    // Back from GitHub: the carried press is under way, as it is until HQ's record answers.
+    onMount: state === "back-ready" ? () => new Promise<never>(NOTHING) : async () => null,
     onCheckAgain: NOTHING,
     onOpenAutomation: NOTHING,
     admin: !member,
@@ -1327,7 +1328,7 @@ function sheetProps(asked: SheetState): Parameters<typeof OriginGithubSheet>[0] 
     pressedTrip: state === "opening" || state === "trip-refused",
     carry: state === "back-ready",
     pick,
-    onKeep: async () => null,
+    onKeep: state === "back-ready" ? () => new Promise<never>(NOTHING) : async () => null,
   };
 }
 

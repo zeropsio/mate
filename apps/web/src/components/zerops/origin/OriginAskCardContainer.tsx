@@ -146,7 +146,7 @@ function AskCard({
     readonly outcome: OriginAskSaid;
     readonly until: number;
   } | null>(null);
-  // It never showed in HQ's record: the card says so, with Keep in Mate again.
+  // It never showed in HQ's record: the card says so, and its answers stay to choose again.
   const [unconfirmed, setUnconfirmed] = useState<OriginAskSaid | null>(null);
   const pendingRef = useRef<OriginAskSaid | null>(null);
   const nameOf = usePersonNames(location?.orgId ?? undefined, "you");
@@ -274,11 +274,6 @@ function AskCard({
     );
     return () => window.clearTimeout(timer);
   }, [followWait, followed, tell]);
-  const keepAgain = useCallback(() => {
-    if (unconfirmed === null) return;
-    setUnconfirmed(null);
-    void onAnswer(unconfirmed).then(setUntold);
-  }, [onAnswer, unconfirmed]);
   const holderEntry = repos?.find((entry) => entry.name === holding);
   return (
     <OriginAskCard
@@ -301,7 +296,7 @@ function AskCard({
               press,
               refusal: hqOfferWords(offer),
               onMount: async (repository, githubAppId) => {
-                if (send === undefined) return "HQ doesn't let you connect a repository here.";
+                if (send === undefined) return "You can't connect a repository here.";
                 // The holder, through the app, to the GitHub repository, held as the picker holds
                 // its press: its row and this sheet follow it.
                 for (const repo of unmounted) {
@@ -324,7 +319,7 @@ function AskCard({
                     dropPress(target.orgId, appId, repo, held);
                     return cause instanceof OperationStopped
                       ? cause.message
-                      : "HQ couldn't confirm the repository. Check it before trying again.";
+                      : "Connecting the repository wasn't confirmed. Check it before trying again.";
                   }
                 }
                 return null;
@@ -360,12 +355,16 @@ function AskCard({
             }
       }
       mateName={mate?.name ?? "Your Mate"}
-      onAnswer={onAnswer}
+      onAnswer={(said) => {
+        // Choosing again answers the follow that was never confirmed.
+        setUnconfirmed(null);
+        return onAnswer(said);
+      }}
       visibility={visibility}
       reach={reached}
       untold={
         unconfirmed !== null
-          ? { words: FOLLOW_NOT_CONFIRMED, onAgain: keepAgain, again: "Keep in Mate again" }
+          ? { words: FOLLOW_NOT_CONFIRMED }
           : untold === null
             ? undefined
             : { words: untold, onAgain: tellAgain }

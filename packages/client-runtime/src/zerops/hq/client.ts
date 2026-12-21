@@ -1548,7 +1548,7 @@ const CALL_TIMEOUT_MS = 20_000;
  */
 const MATE_TICKET_TIMEOUT_MS = 70_000;
 /** A read HQ left unanswered past {@link CALL_TIMEOUT_MS}. */
-const HQ_TAKING_LONG = "HQ is taking long to answer.";
+const HQ_TAKING_LONG = "Mate is taking long to answer.";
 /**
  * How long the door and every write wait for HQ's answer. HQ reads the org from Zerops for each,
  * which took tens of seconds on a slow Zerops (measured 2026-10-03): a door given up at 20 s threw

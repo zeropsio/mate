@@ -84,7 +84,7 @@ export type GitMirrorApps =
     }
   /**
    * HQ's answer could not be read: nothing is said of apps that may be there. `words`: what failed,
-   * as HQ or the read said it (its 20 s bound: "HQ is taking long to answer."), where known.
+   * as HQ or the read said it (its 20 s bound: "Mate is taking long to answer."), where known.
    */
   | { readonly kind: "unknown"; readonly words?: string };
 

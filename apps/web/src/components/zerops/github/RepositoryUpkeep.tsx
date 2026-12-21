@@ -250,10 +250,7 @@ function useRepositoryUpkeepSlots(
     sent.catch((cause: unknown) => {
       dropPress(orgId, project, entry.name, held);
       setAnswer(
-        stoppedWords(
-          cause,
-          "HQ couldn't confirm the disconnect. Check the row before trying again.",
-        ),
+        stoppedWords(cause, "The disconnect wasn't confirmed. Check the row before trying again."),
       );
     });
   };
@@ -409,7 +406,7 @@ function useRepositoryUpkeepSlots(
                   setAnswer(
                     stoppedWords(
                       cause,
-                      "HQ couldn't confirm it stopped following. Check it before trying again.",
+                      "Stopping the follow wasn't confirmed. Check it before trying again.",
                     ),
                   );
                   setPanel(null);
@@ -419,7 +416,7 @@ function useRepositoryUpkeepSlots(
               }}
               title={`Stop following ${state.destination?.label ?? "it"}?`}
             >
-              Its Mates no longer fetch it and HQ alone keeps the code. The repository stays on
+              Its Mates no longer fetch it and Mate alone keeps the code. The repository stays on
               GitHub.
             </Confirm>
           ) : panel === "delete" ? (
@@ -437,7 +434,7 @@ function useRepositoryUpkeepSlots(
                   setAnswer(
                     cause instanceof OperationStopped
                       ? cause.message
-                      : "HQ couldn't confirm the deletion. Check the repository list before trying again.",
+                      : "The deletion wasn't confirmed. Check the repository list before trying again.",
                   );
                   setPanel(null);
                 } finally {
@@ -502,7 +499,7 @@ function useRepositoryUpkeepSlots(
                 check(entry.name)
                   .catch((cause: unknown) =>
                     setAnswer(
-                      stoppedWords(cause, "HQ couldn't confirm it asked GitHub again. Try again."),
+                      stoppedWords(cause, "Asking GitHub again wasn't confirmed. Try again."),
                     ),
                   )
                   .finally(() => setChecking(false));
@@ -722,7 +719,7 @@ function ReplaceToken({
         cause instanceof OperationStopped ||
           (cause instanceof HqError && cause.code === "git_probe_refused")
           ? cause.message
-          : "HQ couldn't confirm the token change. Check the row before trying again.",
+          : "The token change wasn't confirmed. Check the row before trying again.",
       );
     } finally {
       setBusy(false);

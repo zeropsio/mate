@@ -136,16 +136,16 @@ export function useRepoPress(
         words:
           progress.reason ??
           (progress.taken
-            ? `HQ didn't finish the ${verb}. Check the row before trying again.`
-            : `HQ didn't take the ${verb}. Try again.`),
+            ? `The ${verb} didn't finish. Check the row before trying again.`
+            : `The ${verb} didn't go through. Try again.`),
       };
     case "unconfirmed":
       return {
         kind: "unconfirmed",
         press,
         words: progress.taken
-          ? `HQ took the ${verb}, but its record doesn't show it yet. Check again in a moment.`
-          : `HQ couldn't confirm the ${verb}. Check the row before trying again.`,
+          ? `The ${verb} went through, but the repository's row doesn't show it yet. Check again in a moment.`
+          : `The ${verb} wasn't confirmed. Check the row before trying again.`,
       };
     default:
       // On its way, or applied while the record catches up: shown, it is dropped above.

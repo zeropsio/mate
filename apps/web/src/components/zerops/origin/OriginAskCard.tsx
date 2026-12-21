@@ -58,14 +58,12 @@ export interface OriginAskCardProps {
   readonly onSheet?: ((open: boolean) => void) | undefined;
   /** The application whose Code settings change the answer, named under the answered line; `undefined` while HQ has not placed the Mate. */
   readonly settings?: string | undefined;
-  /** The Mate did not take the answer HQ's mount gave: why, and the press that tells it again. */
+  /**
+   * What the Mate was not told: why, and the press that tells it again; none where the card's own
+   * answers are that press.
+   */
   readonly untold?:
-    | {
-        readonly words: string;
-        readonly onAgain: () => void;
-        /** Its press's label; Tell ‹Mate› again by default. */
-        readonly again?: string | undefined;
-      }
+    | { readonly words: string; readonly onAgain?: (() => void) | undefined }
     | undefined;
   /** Whether GitHub lets only what Mate approved reach main (`mirrorGateLine`), under the folded line. */
   readonly protection?: string | undefined;
@@ -273,18 +271,22 @@ export function OriginAskCard({
             </Text>
           )}
           {untold === undefined ? null : (
-            <Text
-              className="flex flex-wrap items-center gap-1.5"
-              render={<p />}
-              variant="error"
-              role="alert"
-            >
-              <CircleAlertIcon aria-hidden="true" className="size-3.5 shrink-0" />
-              {untold.words}{" "}
-              <InlineButton onClick={untold.onAgain}>
-                {untold.again ?? `Tell ${mateName} again`}
-              </InlineButton>
-            </Text>
+            <div className="grid justify-items-start gap-2">
+              <Text
+                className="flex items-start gap-1.5"
+                render={<p />}
+                variant="error"
+                role="alert"
+              >
+                <CircleAlertIcon aria-hidden="true" className="mt-1 size-3.5 shrink-0" />
+                {untold.words}
+              </Text>
+              {untold.onAgain === undefined ? null : (
+                <Button onClick={untold.onAgain} size="sm" variant="secondary">
+                  {`Tell ${mateName} again`}
+                </Button>
+              )}
+            </div>
           )}
           {said === null ? null : <Refusal words={said} />}
         </AskCard>

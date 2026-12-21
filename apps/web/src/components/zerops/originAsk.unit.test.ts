@@ -79,7 +79,7 @@ it("MN-ORIGIN-OUTCOME: An origin HQ mounted on GitHub ends copied, paused on mai
   expect(stateOf("open", listed(null, { invalidSince: "2026-12-12T15:00:00Z" }))).toEqual({
     kind: "failed",
     words:
-      "Stopped: HQ can't reach github.com/acme/docs any more. Reconnect it from the project's Code, and Ezra starts from its code.",
+      "Stopped: Mate can't reach github.com/acme/docs any more. Reconnect it from the project's Code, and Ezra starts from its code.",
   });
 });
 

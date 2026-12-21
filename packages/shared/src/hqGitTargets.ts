@@ -149,13 +149,13 @@ const REMOTE_WORDS: Record<KnownRemoteRefusalReason, string> = {
   archived:
     "This repository is archived on GitHub, so Mate can't push there. Unarchive it on GitHub, then connect it.",
   repository_without_id:
-    "GitHub named this repository without its id, so HQ can't tell which repository it is. Try again in a moment.",
+    "GitHub named this repository without its id, so Mate can't tell which repository it is. Try again in a moment.",
   unrelated_history:
-    "This repository in Mate already holds code that shares no history with the one asked for, so HQ left it as it is. Ask your Mate to bring the asked code in as a Draft.",
+    "This repository in Mate already holds code that shares no history with the one asked for, so Mate left it as it is. Ask your Mate to bring the asked code in as a Draft.",
   ref_missing:
     "The repository has no branch or tag by the name asked for. Ask your Mate to ask again with the right name.",
   origin_unreadable:
-    "HQ couldn't read this repository. If it is private, your organization's GitHub app can't reach it yet: choose Keep the code on GitHub to give it access. Otherwise try again in a moment.",
+    "Mate couldn't read this repository. If it is private, your organization's GitHub app can't reach it yet: choose Keep the code on GitHub to give it access. Otherwise try again in a moment.",
 };
 
 /** The same explanation reaches HTTP clients and internal Git consumers. */

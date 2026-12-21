@@ -37,7 +37,7 @@ export function mirrorGateLine(
     return "Mate can't tell now whether main is protected: GitHub's rules for it didn't answer. Open the repository's rules on GitHub to see them.";
   switch (governance) {
     case "governed":
-      return `Main is protected by Mate. Nothing reaches main on GitHub without Mate's approval: mate/gate from ${source}.`;
+      return "Main is protected: nothing reaches main on GitHub without Mate's approval.";
     // An app made before it asked for statuses has none to approve until its owner adds them.
     case "permission_not_approved":
       return `Main is not protected. ${id === undefined ? name : `${name} (${id})`} can't set mate/gate yet. On GitHub, its owner adds Commit statuses: write and Workflows: write to its permissions where they're missing, then an organization owner approves them.`;

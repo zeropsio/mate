@@ -9,7 +9,7 @@ import { useGitTargetOperations } from "./useGitTargetOperations";
 
 export const CHECK_GITHUB_ASKED =
   "Mate asked GitHub again. This moves on once GitHub takes the push.";
-const CHECK_GITHUB_LOST = "HQ couldn't confirm it asked GitHub again. Try again.";
+const CHECK_GITHUB_LOST = "Asking GitHub again wasn't confirmed. Try again.";
 
 export interface CheckGithubSaid {
   readonly line: string;

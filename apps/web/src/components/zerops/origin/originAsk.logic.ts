@@ -134,7 +134,7 @@ export function originAskState(input: {
         case "refused":
           return {
             kind: "failed",
-            words: `Stopped: HQ can't reach ${originAddress(input.url)} any more. Reconnect it from the project's Code, and ${input.mateName} starts from its code.`,
+            words: `Stopped: Mate can't reach ${originAddress(input.url)} any more. Reconnect it from the project's Code, and ${input.mateName} starts from its code.`,
           };
         case "copying":
           return { kind: "working", words: "Bringing the code in from GitHub…", pressed: null };
@@ -194,7 +194,7 @@ export async function keepInMate(
   answer: () => Promise<string | null>,
 ): Promise<string | null | typeof FOLLOW_UNANSWERED> {
   if (githubName(url) !== null) {
-    if (follow === undefined) return "HQ can't record this yet. Try again in a moment.";
+    if (follow === undefined) return "Mate can't record this yet. Try again in a moment.";
     // HQ records the follow only for an Owner or Admin: the Mate is told nothing it would take as
     // kept, and the ask stays open for one of them (audit item 2).
     if (follow === "owner-or-admin")
@@ -220,7 +220,7 @@ export const FOLLOW_UNANSWERED = Symbol("follow-unanswered");
 export const FOLLOW_MAY_LAND_MS = 3 * 120_000 + 30_000;
 
 export const FOLLOW_NOT_CONFIRMED =
-  "HQ didn't confirm it brought the code in from GitHub. Nothing was told to your Mate.";
+  "Bringing the code in from GitHub wasn't confirmed, so your Mate was told nothing. Choose again.";
 
 /**
  * HQ follows `url` for every repository the asks name, as its record says: the follow whose answer
@@ -642,13 +642,13 @@ function originStepWords(
       };
     case "unreadable":
       return {
-        cause: `HQ can't say the project's repositories now: ${step.failure}`,
+        cause: `The project's repositories can't be read now: ${step.failure}`,
         press: "Try again",
       };
     case "refused":
       return {
         // HQ's words say who may; without them, the person learns whom to ask.
-        cause: context.refusal ?? `HQ doesn't let you connect a repository of this project.`,
+        cause: context.refusal ?? `You can't connect a repository of this project.`,
         ...(context.refusal === undefined
           ? { next: `Ask ${okBy} to keep the code on GitHub.` }
           : {}),
