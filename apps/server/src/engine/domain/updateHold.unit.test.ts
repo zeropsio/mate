@@ -9,6 +9,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import * as Conversations from "../Conversations.ts";
 import * as EngineSignals from "../EngineSignals.ts";
 import * as LiveBus from "../LiveBus.ts";
+import * as EffectOutbox from "../outbox/EffectOutbox.ts";
 import * as TurnPump from "../pump/TurnPump.ts";
 import * as EngineStore from "../store/EngineStore.ts";
 import {
@@ -353,7 +354,9 @@ it.effect(
         Layer.provideMerge(
           Layer.mergeAll(Conversations.layer(), LiveBus.layer, scriptedProviderLayer(provider)),
         ),
-        Layer.provideMerge(Layer.mergeAll(EngineStore.layer, EngineSignals.layer)),
+        Layer.provideMerge(
+          Layer.mergeAll(EngineStore.layer, EngineSignals.layer, EffectOutbox.layer),
+        ),
       );
       yield* Effect.gen(function* () {
         const drain = yield* makeEngineUpdateDrain;
@@ -377,32 +380,36 @@ it.effect(
     }).pipe(Effect.provide(sqliteWithEngineTables)),
 );
 
-// witness: apps/server/src/engine/updateDrain.ts | if (pending.some((row) => !held.has(row.effect_id))) → if (pending.length > 0)
+// witness: apps/server/src/engine/outbox/EffectOutbox.ts | OR (e.state = 'pending' AND ${sql.literal(LANE_HEAD)} → OR (e.state = 'pending'
 it.effect(
-  "ED183: An effect an update holds back holds none of that update's idle proof, while a pending effect it does not hold still does; breaks: the crew's next turn, held for the update, holds the update itself, and a Mate whose crew works never updates",
+  "ED183: An effect an update holds back holds none of that update's idle proof, nor does one queued behind it in its lane, while a pending effect elsewhere still does; breaks: the crew's next turn, or the one queued behind it, holds the update itself, and a Mate whose crew works never updates while its crew waits on the hold",
   () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
-      const queued = (id: string) => sql`
+      const queued = (id: string, lane: string) => sql`
         INSERT INTO engine_effect (effect_id, conversation_id, owner_kind, lane, kind, class, payload_json, state, available_at, cause_id, created_seq)
-        VALUES (${id}, 'crew/main', 'crew', 'deliver/rhea', 'crew.deliver', 'replay-safe', '{}', 'pending', ${T0}, 'cause', 1)
+        VALUES (${id}, 'crew/main', 'crew', ${lane}, 'crew.deliver', 'replay-safe', '{}', 'pending', ${T0}, 'cause', 1)
       `;
       const provider = yield* makeScriptedProvider({ driver: "codex" });
       const runtime = TurnPump.layer.pipe(
         Layer.provideMerge(
           Layer.mergeAll(Conversations.layer(), LiveBus.layer, scriptedProviderLayer(provider)),
         ),
-        Layer.provideMerge(Layer.mergeAll(EngineStore.layer, EngineSignals.layer)),
+        Layer.provideMerge(
+          Layer.mergeAll(EngineStore.layer, EngineSignals.layer, EffectOutbox.layer),
+        ),
       );
       yield* Effect.gen(function* () {
         const drain = yield* makeEngineUpdateDrain;
         assert.isDefined(drain);
         const hold = (yield* Conversations.Conversations).updateHold!;
-        yield* queued("turn");
+        yield* queued("turn", "deliver/rhea");
         yield* drain.hold;
         expect(yield* hold.park(EffectId.make("turn"))).toBe(true);
         expect(yield* drain.facts).toMatchObject({ idle: true, blockers: [] });
-        yield* queued("land");
+        yield* queued("question", "deliver/rhea");
+        expect(yield* drain.facts).toMatchObject({ idle: true, blockers: [] });
+        yield* queued("land", "git/rhea");
         expect(yield* drain.facts).toMatchObject({
           idle: false,
           blockers: ["unsettled worker receipt"],

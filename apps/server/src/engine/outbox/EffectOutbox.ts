@@ -119,6 +119,12 @@ export interface EffectOutboxShape {
     pool?: EffectPool,
     held?: ReadonlyArray<EffectId>,
   ) => Effect.Effect<Option.Option<number>, EngineStoreError>;
+  /**
+   * Whether work is in flight, as an update's idle proof reads it: a row running or settling, or a
+   * pending lane head none of `held` is. A row behind a lane head starts after it, so the head
+   * answers for it: behind one an update holds back, it waits for the restart as well.
+   */
+  readonly inFlight: (held: ReadonlyArray<EffectId>) => Effect.Effect<boolean, EngineStoreError>;
   readonly row: (effect: EffectId) => Effect.Effect<Option.Option<EffectRow>, EngineStoreError>;
   /** Boot: requeues replay-safe rows another boot was running; returns how many. */
   readonly requeueReplaySafe: (
@@ -315,6 +321,18 @@ export const makeEffectOutbox = Effect.fn("makeEffectOutbox")(function* () {
       `.pipe(
         Effect.map((rows) => Option.fromNullishOr(rows[0]?.at)),
         Effect.mapError(failed("nextAvailableAt")),
+      ),
+    inFlight: (held) =>
+      sql<{ readonly busy: number }>`
+        SELECT EXISTS (
+          SELECT 1 FROM engine_effect e
+          WHERE e.state IN ('running', 'settling')
+            OR (e.state = 'pending' AND ${sql.literal(LANE_HEAD)}
+              AND e.effect_id NOT IN (SELECT value FROM json_each(${JSON.stringify(held)})))
+        ) AS busy
+      `.pipe(
+        Effect.map((rows) => rows[0]?.busy === 1),
+        Effect.mapError(failed("inFlight")),
       ),
     requeueReplaySafe: (boot, now) =>
       sql<{ readonly effect_id: string }>`
