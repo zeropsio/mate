@@ -55,7 +55,7 @@ export type TreeRead =
   | { readonly kind: "pool"; readonly fetched: false; readonly detail: string }
   /**
    * The Mate's own checkout on a dev service, which the engine switches only from a settled branch
-   * to main, at a run's start on main (`CrewIntegration.treeBranch`).
+   * to the run's branch, main or the Draft's, at a run's start (`CrewIntegration.treeBranch`).
    */
   | { readonly kind: "classic"; readonly branch: string | null };
 
@@ -408,7 +408,8 @@ export const placeRefusalWords = (
     case "fetch-refused":
       return `Couldn't get ${facts.title}'s code. ${TRY_AGAIN}`;
     case "other-branch":
-      return `${facts.host} is on ${answer.branch ?? "no branch"}, not on ${facts.title}.`;
+      // The crew switches only a settled checkout: the Mate moves or ships what holds it.
+      return `${facts.host} is on ${answer.branch ?? "no branch"}, not on ${facts.title}. Ask your Mate to switch it to ${facts.title}, then start again.`;
   }
 };
 

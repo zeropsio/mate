@@ -172,14 +172,16 @@ export interface RefChange {
 
 export interface CrewIntegrationService {
   /**
-   * The branch your tree is on; `null` while it is on none. At a run's start on main (`run`), a
-   * tree on another branch that is settled (`SETTLED_SCRIPT`) is switched to main first, under its
-   * landing lock: its local main, else one made from the origin's; the branch it left stays as it
-   * is, and a switch Git refuses, or one onto files the tree lacks, leaves it there.
+   * The branch your tree is on; `null` while it is on none. At a run's start (`run`), a tree on
+   * another branch that is settled (`SETTLED_SCRIPT`) is switched to the run's branch first, under
+   * its landing lock: on main, its local main, else one made from the origin's; in a Draft, a local
+   * branch of the Draft's name set to the origin's as the start fetched it, unless that local
+   * branch holds commits the origin's lacks. The branch it left stays as it is, and a switch Git
+   * refuses, or one onto files the tree lacks, leaves it there.
    */
   readonly treeBranch: (
     host: string,
-    run: "draft" | "main",
+    run: { readonly kind: "main" } | { readonly kind: "draft"; readonly branch: string },
   ) => Effect.Effect<string | null, CrewIntegrationError>;
   /** The origin's `branch` as a tree's remote-tracking ref holds it; `null` where it holds none. */
   readonly originHead: (
@@ -595,15 +597,36 @@ export const make = Effect.gen(function* () {
       switchTo(origin, ["-c", MAIN_BRANCH, origin]) +
       `fi\n` +
       `branch=${MAIN_BRANCH}\n`;
-    const read = run(
-      host,
-      "treeBranch",
-      `ref=$(${git("integration", ["symbolic-ref", "-q", "HEAD"])}) || { status=$?; [ "$status" -eq 1 ] && exit 0; exit "$status"; }\n` +
-        `branch="\${ref#refs/heads/}"\n` +
-        (onRun === "main" ? `if [ "$branch" != ${MAIN_BRANCH} ]; then\n${toMain}fi\n` : "") +
-        `printf 'branch\\t%s\\n' "$branch"\n`,
-    ).pipe(Effect.map((out) => field(out, "branch") ?? null));
-    return onRun === "main" ? Semaphore.withPermits(landingLock(host), 1)(read) : read;
+    // A local branch of the Draft's name moves to the origin's head only as a fast-forward.
+    const toDraft = (draft: string) => {
+      const ownDraft = `refs/heads/${draft}`;
+      const originDraft = `refs/remotes/origin/${draft}`;
+      return (
+        SETTLED_SCRIPT +
+        `[ "$settled" = yes ] || ${keep}\n` +
+        `${git("integration", ["rev-parse", "-q", "--verify", `${originDraft}^{commit}`])} >/dev/null || ${keep}\n` +
+        `if ${git("integration", ["rev-parse", "-q", "--verify", ownDraft])} >/dev/null; then\n` +
+        `  ${git("integration", ["merge-base", "--is-ancestor", ownDraft, originDraft])} || ${keep}\n` +
+        `fi\n` +
+        switchTo(originDraft, ["-C", draft, originDraft]) +
+        `branch=${shellQuote(draft)}\n`
+      );
+    };
+    return Semaphore.withPermits(
+      landingLock(host),
+      1,
+    )(
+      run(
+        host,
+        "treeBranch",
+        `ref=$(${git("integration", ["symbolic-ref", "-q", "HEAD"])}) || { status=$?; [ "$status" -eq 1 ] && exit 0; exit "$status"; }\n` +
+          `branch="\${ref#refs/heads/}"\n` +
+          (onRun.kind === "main"
+            ? `if [ "$branch" != ${MAIN_BRANCH} ]; then\n${toMain}fi\n`
+            : `if [ "$branch" != ${shellQuote(onRun.branch)} ]; then\n${toDraft(onRun.branch)}fi\n`) +
+          `printf 'branch\\t%s\\n' "$branch"\n`,
+      ).pipe(Effect.map((out) => field(out, "branch") ?? null)),
+    );
   };
 
   const originHead: CrewIntegrationService["originHead"] = (host, branch) =>

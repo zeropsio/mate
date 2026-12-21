@@ -6,10 +6,11 @@
  * A leased copy's tree takes in the Draft's branch through zcp, then moves to the Draft's head
  * under its landing lock (`CrewIntegration.placeTree`), so no landing runs beside it; the file
  * contents its blobless clone lacks come through zcp too, the one way its git reaches the origin. A dev
- * service's tree is the Mate's own checkout: for a run in a Draft it is only read; for a run on main,
- * one on another branch holding nothing main lacks (the Mate's working branch once its Draft merged)
- * is switched to main, the only switch the crew makes (`CrewIntegration.treeBranch`), and its
- * checked-out main moves to the origin's main (`CrewIntegration.mainTree`).
+ * service's tree is the Mate's own checkout: one on another branch holding nothing main lacks (main
+ * itself, or the Mate's working branch once its Draft merged) is switched to the run's branch, the
+ * only switch the crew makes (`CrewIntegration.treeBranch`): in a Draft, onto the Draft's branch as
+ * a fetch of every branch of the origin through zcp brings it, and nothing more moves; on main, to
+ * main, and its checked-out main moves to the origin's main (`CrewIntegration.mainTree`).
  * On main either tree fetches every branch of the origin through zcp first, so the last run's
  * work, shipped to its branch of its own, is not built on again, and work no branch holds refuses
  * the start. Each copy on a tree that moved then
@@ -48,15 +49,30 @@ export const makeTreeStart = Effect.gen(function* () {
             answer.kind === "reset"
               ? Effect.map(workspace.followTree(host), (held) => held ?? answer)
               : Effect.succeed(answer);
+          const refused = (detail: string) =>
+            decideDraft("place", {
+              draft: { branch, head: asked ?? "" },
+              landed,
+              read: { kind: "pool", fetched: false, detail },
+            });
           if (!pool) {
             const draft = { branch, head: asked ?? "" };
-            // On main, a checkout on another branch holding nothing main lacks goes to main first.
+            // In a Draft, the origin's branch first: its remote-tracking ref is what the switch
+            // takes, written whatever branches the checkout's own remote names.
+            if (asked !== null) {
+              const fetched = yield* cli.gitFetchBranches({ alias: host });
+              if (fetched.outcome === "refused") return done(refused(fetched.detail));
+            }
+            // A checkout on another branch holding nothing main lacks goes to the run's branch first.
             const read = {
               kind: "classic",
-              branch: yield* integration.treeBranch(host, asked === null ? "main" : "draft"),
+              branch: yield* integration.treeBranch(
+                host,
+                asked === null ? { kind: "main" } : { kind: "draft", branch },
+              ),
             } as const;
             const answer = decideDraft("place", { draft, landed, read });
-            // In a Draft, or a dev service still off main: read only.
+            // In a Draft, or a dev service still off main: nothing more moves.
             if (asked !== null || answer.kind !== "already-there") {
               return done((yield* followed(answer)) satisfies PlaceDraftAnswer);
             }
@@ -67,12 +83,6 @@ export const makeTreeStart = Effect.gen(function* () {
             asked === null
               ? yield* cli.gitFetchBranches({ alias: host })
               : yield* cli.gitFetch({ alias: host, branch });
-          const refused = (detail: string) =>
-            decideDraft("place", {
-              draft: { branch, head: asked ?? "" },
-              landed,
-              read: { kind: "pool", fetched: false, detail },
-            });
           if (fetched.outcome === "refused") return done(refused(fetched.detail));
           // Main's head is the one this fetch brought.
           const head = asked ?? (yield* integration.originHead(host, branch));

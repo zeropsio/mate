@@ -346,7 +346,7 @@ export type CrewEffectPayload =
       readonly kind: "crew.tree.start";
       readonly handle: string;
       readonly host: string;
-      /** A leased copy's own tree; otherwise the Mate's checkout, switched only to main (`treeStart`). */
+      /** A leased copy's own tree; otherwise the Mate's checkout, which only `treeStart` switches. */
       readonly pool: boolean;
       readonly branch: string;
       /** `null`: the branch's head as its fetch brings it (main's, for a run on main). */

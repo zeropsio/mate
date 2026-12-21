@@ -2442,7 +2442,7 @@ interface DraftRig {
   readonly zcp: Array<ReadonlyArray<string>>;
   /** The head a fetch of a branch brings, read back as `FETCH_HEAD` or its remote-tracking ref. */
   fetched?: string;
-  /** A dev service's checkout off main, and whether it holds nothing main lacks; absent: on main. */
+  /** A dev service's checkout, and whether it holds nothing main lacks; absent: on main. */
   checkout?: { branch: string; readonly settled: boolean };
 }
 
@@ -2481,10 +2481,11 @@ const runDraftEffect = (
           rig.tree.head = move[3]!;
           rig.tree.outside = [];
         }
-        // A checkout off main goes to main only by the start on main's switch, and only settled.
-        if (/'?switch'?/u.test(body) && rig.checkout?.settled === true) {
+        // A checkout off the run's branch goes there only by the start's switch, and only settled.
+        const onto = /'?switch'? '?-q'? (?:'?-[cC]'? )?'?([^'\s]+)/u.exec(body);
+        if (onto && rig.checkout?.settled === true) {
           rig.moves.push(`switch ${rig.checkout.branch}`);
-          rig.checkout.branch = "main";
+          rig.checkout.branch = onto[1]!;
         }
         const stdout = move
           ? "moved\tyes\n"
@@ -3480,7 +3481,7 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/zerops/crew/engine/effects/treeStart.ts | asked === null ? "main" : "draft" → "draft"
+// witness: apps/server/src/zerops/crew/CrewIntegration.ts | then\n${toMain}fi → then\n:\nfi
 it.effect(
   "CD-DEVMAINSWITCH: A run on main whose dev service stands on another branch holding nothing main lacks (the Mate's working branch once its Draft merged) switches it to main and goes on from there; one whose branch holds work main lacks is switched nowhere, fetches nothing, and is refused as off main; breaks: a start the press let through stops at the dev service's branch, or the crew moves the Mate's unshipped work off its checkout",
   () =>
@@ -3501,6 +3502,44 @@ it.effect(
       ]).toEqual([
         [{ kind: "already-there" }, ["switch mate/lark"], "main", 1],
         [{ kind: "other-branch", branch: "mate/lark" }, [], "mate/lark", 0],
+      ]);
+    }),
+);
+
+// witness: apps/server/src/zerops/crew/engine/effects/treeStart.ts | : { kind: "draft", branch } → : { kind: "main" }
+it.effect(
+  "CD-DEVDRAFTSWITCH: A run in a Draft whose dev service stands on another branch holding nothing main lacks (main itself) fetches the origin's branches, switches it onto the Draft's branch and goes on from there; one whose branch holds work main lacks is switched nowhere and is refused as off the Draft; breaks: the start stops at the dev service's checkout on main, and nothing the person can press moves it",
+  () =>
+    Effect.gen(function* () {
+      const rig = (settled: boolean) => ({
+        ...draftRig(),
+        checkout: { branch: "main", settled },
+      });
+      const start = () => {
+        const w = new CrewWorld().apply(home(lead(), writer("backend")));
+        w.tell({
+          _tag: "Press",
+          press: { _tag: "start", ...OPTIONS, draft: { number: 3 } },
+          door: { refusal: null },
+          changes: [DRAFT],
+        });
+        return w;
+      };
+      const settled = rig(true);
+      const answer = yield* runDraftEffect(start(), "crew.tree.start", "appdev", settled);
+      const holding = rig(false);
+      const refused = yield* runDraftEffect(start(), "crew.tree.start", "appdev", holding);
+      expect([
+        [answer, settled.moves, settled.checkout.branch, settled.zcp],
+        [refused, holding.moves, holding.checkout.branch],
+      ]).toEqual([
+        [
+          { kind: "already-there" },
+          ["switch main"],
+          "first-page",
+          [["git", "appdev", "fetch", "origin", "+refs/heads/*:refs/remotes/origin/*"]],
+        ],
+        [{ kind: "other-branch", branch: "main" }, [], "main"],
       ]);
     }),
 );
