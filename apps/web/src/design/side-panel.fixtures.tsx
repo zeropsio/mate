@@ -23,8 +23,10 @@ import type {
   PanelPlace,
   PanelSubject,
   PanelVersions,
+  PanelVisit,
 } from "~/components/sidePanel/sidePanel.logic";
 import { SubjectMenu } from "~/components/sidePanel/SubjectMenu";
+import { MateServicesPage } from "~/components/settingsNext/mates/MateServices";
 import {
   DataPicker,
   type DataPickerState,
@@ -37,6 +39,7 @@ import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 
 import type { FlowEvidence } from "./mount";
 import { MATE_BROWSER_ADDRESSES as A } from "./mate-browser.fixtures";
+import { projectMateFixtures } from "./project-mate.fixtures";
 import { projectFixtureBaseline, projectFixtureOrg } from "./project-page.fixtures";
 import type { WorkspaceFixture } from "./workspace.fixtures";
 
@@ -328,6 +331,21 @@ function dataScene(
   });
 }
 
+/** A set-up page visited from the Mate's menu, back to Draft #2. */
+const visitScene = (visit: PanelVisit, children: ReactNode, phone = false) =>
+  scene({
+    head: { kind: "visit", visit, backTo: "#2", onBack: ignore },
+    page: visit,
+    phone,
+    children,
+  });
+
+const TAM_SERVICES = projectMateFixtures["kanboard-mate-tam"].services;
+const SERVICES =
+  TAM_SERVICES === undefined
+    ? undefined
+    : { ...TAM_SERVICES, mate: "Wren", projectUrl: "https://app.zerops.io/project/fixture" };
+
 /** The Files place over a folder, as the panel draws it under a version. */
 function filesScene(
   subject: PanelSubject,
@@ -445,6 +463,9 @@ export const sidePanelFixtures = {
     phone: true,
     children: <App addresses={A.all} url={A.draft.url} />,
   }),
+  "services-full": visitScene("services", <MateServicesPage services={SERVICES} />),
+  "services-reading": visitScene("services", <MateServicesPage services={undefined} />),
+  "services-phone": visitScene("services", <MateServicesPage services={SERVICES} />, true),
   "visit-from-chat": scene({
     head: { kind: "visit", visit: "subagents", backTo: "Chat", onBack: ignore },
     phone: true,
