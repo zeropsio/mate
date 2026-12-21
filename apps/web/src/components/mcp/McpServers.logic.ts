@@ -88,12 +88,8 @@ export interface McpServerRow {
   readonly marks: ReadonlyArray<McpAgentMark>;
   /** The neutral tile's letters. */
   readonly initials: string;
-  readonly managed: boolean;
-  /**
-   * Who keeps it: `builtin` (Zerops wrote it), `repo` (the repo's `.mcp.json`,
-   * edited there) or `mate` (added here, for every agent).
-   */
-  readonly origin: "builtin" | "repo" | "mate";
+  /** Who keeps it: `repo` (the repo's `.mcp.json`, edited there) or `mate` (added here). */
+  readonly origin: "repo" | "mate";
   readonly state: McpRowState;
   readonly tone: ServiceStatusToneId;
   /** The dot's name, for its tooltip and assistive technology. */
@@ -422,9 +418,8 @@ function unreportedNote(entry: McpServerEntry, driver: ProviderDriverKind | null
   return `May need a sign-in. ${agentDisplayName(driver)} checks when this conversation next runs.`;
 }
 
-/** The tile's letters: Zerops' own "Z"; else two, the second a camel hump's where there is one. */
-export function mcpTileInitials(name: string, managed: boolean): string {
-  if (managed) return "Z";
+/** The tile's letters: two, the second a camel hump's where there is one. */
+export function mcpTileInitials(name: string): string {
   const letters = name.replace(/[^A-Za-z0-9]/g, "");
   if (letters.length === 0) return "?";
   const first = letters[0]!.toUpperCase();
@@ -547,7 +542,7 @@ function buildRow(
     state === "absent"
       ? entry.agents.some((candidate) => candidate.state !== "disabled")
       : state !== "disabled";
-  const origin = entry.managed ? "builtin" : entry.scope === "project" ? "repo" : "mate";
+  const origin = entry.scope === "project" ? "repo" : "mate";
   const unable = new Map((entry.cannot ?? []).map((item) => [item.driver, item.reason]));
   // The conversation's own agent leads; the rest keep their installed order.
   const marks: McpAgentMark[] = [...installed, ...entry.agents.map((found) => found.driver)]
@@ -618,8 +613,7 @@ function buildRow(
             : "ready",
     right,
     marks,
-    initials: mcpTileInitials(entry.name, entry.managed),
-    managed: entry.managed,
+    initials: mcpTileInitials(entry.name),
     origin,
     state,
     tone: STATE_TONE[state],
@@ -666,7 +660,10 @@ function buildRow(
   };
 }
 
-/** Zerops' own first, the rest in the server's order. */
+/**
+ * The tools the person added, in the server's order. Mate's own built-in tool, which every Mate
+ * has, takes no row: it is never theirs to add, sign in or turn off.
+ */
 export function buildMcpRows(
   list: McpServersList,
   driver: ProviderDriverKind | null,
@@ -674,11 +671,9 @@ export function buildMcpRows(
   /** The Mate's logins, which name a login where its agent has more than one. */
   logins: McpLogins = [],
 ): ReadonlyArray<McpServerRow> {
-  const ordered = [
-    ...list.servers.filter((entry) => entry.managed),
-    ...list.servers.filter((entry) => !entry.managed),
-  ];
-  return ordered.map((entry) => buildRow(entry, list.agents, driver, writable, logins));
+  return list.servers
+    .filter((entry) => !entry.managed)
+    .map((entry) => buildRow(entry, list.agents, driver, writable, logins));
 }
 
 // ── The add form ──────────────────────────────────────────────────────
