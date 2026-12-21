@@ -27,6 +27,7 @@ export const NO_MATE_ROW = Atom.make<MateRowFacts>({
   deleting: false,
   mine: undefined,
   actsForViewer: false,
+  crewWorks: false,
 });
 
 export const NO_MATE_ROWS = Atom.make<Readonly<Record<string, MateRowFacts>>>({});

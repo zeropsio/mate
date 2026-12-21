@@ -1394,6 +1394,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "crewPulseLine",
       "mateCrewPulse",
       "digestCrewPulses",
+      "digestCrewWorks",
       "snapshotCrewPulse",
       "crewPulseWho",
       "crewPulsePieces",

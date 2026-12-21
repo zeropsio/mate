@@ -200,6 +200,19 @@ export function mateCrewPulse(lines: ReadonlyArray<CrewPulseLine>): CrewPulseLin
 const crewOfRow = (id: string, first: string | undefined) =>
   id.includes("/") ? id.slice(0, id.indexOf("/")) : first;
 
+/**
+ * Whether a crew of the Mate's moves now (`works`), as HQ's digest of it last said: any of them, or
+ * the crew a row or piece of the digest is of (`of`, its id). The overview's *Working* and the
+ * notice of a finished piece read this one answer; a Mate that sends no pulse has none at work.
+ */
+export function digestCrewWorks(digest: CrewDigest, of?: string): boolean {
+  const crews = digest.crews ?? [];
+  const crew = of === undefined ? undefined : crewOfRow(of, crews[0]?.crew);
+  return crews.some(
+    ({ crew: id, pulse }) => pulse.kind === "works" && (crew === undefined || id === crew),
+  );
+}
+
 /** A Mate's crews from HQ's digest of it, open or not: a line each, the crew at work first. */
 export function digestCrewPulses(input: {
   readonly digest: CrewDigest;

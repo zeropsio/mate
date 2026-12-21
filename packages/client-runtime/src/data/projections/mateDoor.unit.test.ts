@@ -482,3 +482,39 @@ it("PJ279: A Mate's row reads deleting while HQ's deletion of it runs or Zerops 
   expect(deleting("DELETING", false)).toBe(true);
   expect(deleting("ACTIVE", false)).toBe(false);
 });
+
+// witness: packages/client-runtime/src/data/projections/mate/index.ts |   return overview?.presence.overview === "live" && overview.crew?.status === "applied" →   return overview?.crew?.status === "applied"
+it("PJ-CREWWORKS: A Mate's row says one of its crews works only while that crew's pulse says it moves and HQ's word of the Mate is of now; breaks: a Mate asleep since its crew last worked keeps its project under the overview's Working for good", () => {
+  const registry = AtomRegistry.make();
+  const store = makeAccountStore(registry);
+  const mate = (overview: "live" | "none", kind: "works" | "waits") =>
+    ({
+      presence: { online: overview === "live", since: "2026-12-21T20:00:00Z", overview },
+      crew: {
+        status: "applied",
+        crewmates: [],
+        attention: [],
+        readyTasks: [],
+        personLands: false,
+        crews: [
+          {
+            crew: "main",
+            name: "Harvest crew",
+            pulse: { kind, since: "2026-12-21T20:00:00Z", who: [] },
+          },
+        ],
+      },
+    }) as const;
+  seedHqNavigation(store, "org", {
+    mates: {
+      works: mate("live", "works"),
+      asleep: mate("none", "works"),
+      rests: mate("live", "waits"),
+    },
+  });
+  const rows = registry.get(store.data.project(orgMateRows, "org"));
+  expect(
+    Object.fromEntries(["works", "asleep", "rests"].map((id) => [id, rows[id]?.crewWorks])),
+  ).toEqual({ works: true, asleep: false, rests: false });
+  registry.dispose();
+});

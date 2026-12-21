@@ -9,9 +9,15 @@ import { mateDetailDemand, mateDetailOwner, mateRunsRead } from "../../families/
 import type { MessageAbout, PersonAttachment } from "@t3tools/contracts";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import type { ZeropsMateFace } from "@t3tools/shared/mateFaces";
+import type { MateLiveView } from "@t3tools/shared/hqMates";
 import type { MateReach } from "@t3tools/shared/mateReach";
 
 import { mateConversationOffers, mateDoors } from "../../../zerops/mateAccess.ts";
+import {
+  digestCrewPulses,
+  digestCrewWorks,
+  type CrewPulseLine,
+} from "../../../zerops/crew/crewPulse.ts";
 import { recordedMateFace } from "../../../zerops/mateTints.ts";
 import { MATE_WORD } from "../../../zerops/mateWord.ts";
 import {
@@ -19,6 +25,7 @@ import {
   type MainPreviewHost,
   type StageHold,
 } from "../../../zerops/changeSites.ts";
+import { hqMatesScope } from "../../families/hqMate.ts";
 import { placementsScope, type MatePartsValue } from "../../families/hqNavigation.ts";
 import { MATE_PROJECT_LINKS } from "../../families/mateLink.ts";
 import { projectsScope } from "../../families/project.ts";
@@ -113,6 +120,11 @@ export interface MateRowFacts {
    * question, its change's review. Another's waits on its owner; nobody's before HQ says.
    */
   readonly actsForViewer: boolean;
+  /**
+   * One of its crews moves now by its pulse (`digestCrewWorks`), as HQ's word of it says while that
+   * word is of now: a sleeping Mate's last-known pulse says nothing.
+   */
+  readonly crewWorks: boolean;
 }
 
 /** Where a Mate's computer stands in a stop and a start, as the platform says it. */
@@ -186,6 +198,7 @@ const unplaced = (
   ...zerops,
   mine: undefined,
   actsForViewer: false,
+  crewWorks: false,
 });
 
 /**
@@ -230,6 +243,7 @@ export const mateRow: Projection<MateProjectKey, MateRowFacts> = {
       return unplaced(mateAwake(container, false), zeropsName, { stop, deleting: deleting() });
     const named = placedMateName(read, key.projectId, zeropsName);
     const appId = placement.value.appId;
+    const crew = liveCrewOf(read.derived(hqMateOverview, key));
     return {
       mate: placement.value.mate != null,
       name: named?.name || MATE_WORD,
@@ -248,10 +262,61 @@ export const mateRow: Projection<MateProjectKey, MateRowFacts> = {
       deleting: deleting(placement.value.operation ?? undefined),
       mine: placement.value.person?.mine,
       actsForViewer: placement.value.person?.waitsOnViewer === true,
+      crewWorks: crew !== null && digestCrewWorks(crew),
     };
   },
   equals: sameValue,
 };
+
+/**
+ * Facts: HQ's summaries of the organization's Mates. Question: has HQ answered them, or refused?
+ * What draws a Mate's crews with its first fill (an overview card) waits for this. Demand:
+ * navigation.
+ */
+export const hqMatesAnswered: Projection<string, boolean> = {
+  name: "hqMatesAnswered",
+  keyOf: (orgId) => orgId,
+  derive: (read, orgId) =>
+    read.coverage(hqMatesScope(orgId)) !== "unknown" ||
+    read.phase(hqMatesScope(orgId)) === "refused",
+  equals: Object.is,
+};
+
+/** A Mate's applied crews as HQ's word of it says them, while that word is of now. */
+function liveCrewOf(overview: MateLiveView | null) {
+  return overview?.presence.overview === "live" && overview.crew?.status === "applied"
+    ? overview.crew
+    : null;
+}
+
+const NO_CREW_LINES: ReadonlyArray<CrewPulseLine> = [];
+
+/**
+ * Facts: `mate.crews`' pulses. Question: what does each of its crews say of itself now, one line
+ * each (`digestCrewPulses`), as HQ's word of it says while that word is of now? None from a Mate
+ * that sends no pulse. What of a crew waits on its person is the reader's ask only where the Mate
+ * waits on the reader; another's names its owner. Demand: navigation.
+ */
+export const mateCrewLines: Projection<MateProjectKey, ReadonlyArray<CrewPulseLine>> = {
+  name: "mateCrewLines",
+  keyOf: ({ orgId, projectId }) => `${orgId}/${projectId}`,
+  derive: (read, key) => {
+    const crew = liveCrewOf(read.derived(hqMateOverview, key));
+    if (crew === null) return NO_CREW_LINES;
+    const row = read.derived(mateRow, key);
+    return digestCrewPulses({
+      digest: crew,
+      mateName: row.name,
+      owner: row.actsForViewer
+        ? null
+        : (read.derived(hqProjectPerson, key)?.owner?.called ?? CREW_OWNER_UNNAMED),
+    });
+  },
+  equals: sameValue,
+};
+
+/** Whose a colleague's crew is where HQ names no owner of its Mate. */
+const CREW_OWNER_UNNAMED = "its owner";
 
 /**
  * Facts: `mateRow` for every project the reader's menu can list as a Mate: those HQ places and
