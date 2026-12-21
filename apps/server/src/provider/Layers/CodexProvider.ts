@@ -260,6 +260,7 @@ function parseCodexModelListResponse(
   return response.data.map((model) => ({
     slug: model.model,
     name: toDisplayName(model),
+    ...(model.description.trim() ? { description: model.description.trim() } : {}),
     isCustom: false,
     ...(model.isDefault ? { isDefault: true } : {}),
     capabilities: mapCodexModelCapabilities(
