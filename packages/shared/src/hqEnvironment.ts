@@ -84,9 +84,6 @@ export const HqEnvironmentAttachment = Schema.Struct({
 });
 export type HqEnvironmentAttachment = typeof HqEnvironmentAttachment.Type;
 
-export const RemoveGitEnvironmentRequest = Schema.Struct({ environmentId: HqEnvironmentId });
-export type RemoveGitEnvironmentRequest = typeof RemoveGitEnvironmentRequest.Type;
-
 export const HqEnvironmentIdentity = Schema.Struct({
   id: HqEnvironmentId,
   target: HqEnvironmentTarget,

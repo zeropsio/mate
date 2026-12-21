@@ -211,10 +211,6 @@
       "types": "./src/hqOffers.ts",
       "import": "./src/hqOffers.ts"
     },
-    "./hqAppReads": {
-      "types": "./src/hqAppReads.ts",
-      "import": "./src/hqAppReads.ts"
-    },
     "./hqRecipe": {
       "types": "./src/hqRecipe.ts",
       "import": "./src/hqRecipe.ts"

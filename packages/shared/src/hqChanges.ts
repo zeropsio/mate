@@ -47,7 +47,6 @@
  *   {@link HqChangeComment};
  * - `GET` {@link attachmentPath} → the picture with its detected raster Content-Type;
  * - the structure socket carries changes too: {@link ChangesSnapshot}, {@link ChangesMessage};
- *   and its load data (`hqAppReads.ts`);
  * - a change's address, {@link changeUrl}, is HQ's: `GET /changes/<appId>/<n>` redirects
  *   (`302`) to the first client origin HQ answers, at {@link changeRoutePath}.
  *
@@ -1368,14 +1367,6 @@ export const tokenExpiryLabel = (expiresAt: string | null, now?: number) =>
     ? "Expiry not reported"
     : `Token ${now !== undefined && Date.parse(expiresAt) <= now ? "expired" : "expires"} ${expiresAt.slice(0, 10)}`;
 
-/** Candidate token input is confined to the person-facing mutating remote verbs. */
-const RemoteToken = Schema.String.check(Schema.isMinLength(1));
-export const KeepRepoRemoteRequest = Schema.Struct({ url: HqRemoteUrl, token: RemoteToken });
-export type KeepRepoRemoteRequest = typeof KeepRepoRemoteRequest.Type;
-export const ReplaceRepoRemoteTokenRequest = Schema.Struct({ token: RemoteToken });
-export type ReplaceRepoRemoteTokenRequest = typeof ReplaceRepoRemoteTokenRequest.Type;
-export const UpdateRepoRemoteAddressRequest = Schema.Struct({ url: HqRemoteUrl });
-export type UpdateRepoRemoteAddressRequest = typeof UpdateRepoRemoteAddressRequest.Type;
 /** `ref`: the branch or tag the person asked for; HQ makes `main` its commit, else the default branch's. */
 export const FollowRepoUpstreamRequest = Schema.Struct({
   url: HqRemoteUrl,
