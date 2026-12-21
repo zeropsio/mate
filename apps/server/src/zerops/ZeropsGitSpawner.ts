@@ -401,8 +401,8 @@ const returnsAbsolutePath = (args: ReadonlyArray<string>): boolean => {
     if (token === undefined) {
       continue;
     }
-    if (PATH_VALUED_FLAGS.has(token)) {
-      // Skip the flag's value, which is a path and not the subcommand.
+    if (PATH_VALUED_FLAGS.has(token) || token === "-c") {
+      // Skip the flag's value (a path, or a -c config pair), which is not the subcommand.
       index += 1;
       continue;
     }

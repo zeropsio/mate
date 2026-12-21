@@ -365,6 +365,29 @@ it.effect(
           false,
         );
         assert.strictEqual(rewrite(["-C", "/var/www/kanbandev", "status"])?.mapsStdoutPaths, false);
+        assert.strictEqual(
+          rewrite([
+            "-c",
+            "core.fsmonitor=false",
+            "-C",
+            "/var/www/kanbandev",
+            "rev-parse",
+            "--show-toplevel",
+          ])?.mapsStdoutPaths,
+          true,
+        );
+        assert.strictEqual(
+          rewrite([
+            "-c",
+            "core.fsmonitor=false",
+            "-C",
+            "/var/www/kanbandev",
+            "worktree",
+            "list",
+            "--porcelain",
+          ])?.mapsStdoutPaths,
+          true,
+        );
 
         assert.strictEqual(mapRemotePathsToMount("/var/www\n", kanban), "/var/www/kanbandev\n");
         assert.strictEqual(
