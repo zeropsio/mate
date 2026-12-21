@@ -430,7 +430,25 @@ export const make = Effect.gen(function* () {
     if (!withinRoot(realParent)) {
       return yield* escape(realWorkspaceRoot, realParent);
     }
-    const realTarget = path.join(realParent, path.basename(target.absolutePath));
+    // A file that is a link inside the root saves to where it points, as its read does.
+    const linkPath = path.join(realParent, path.basename(target.absolutePath));
+    const realTarget = yield* Effect.tryPromise({
+      try: () =>
+        NodeFSP.realpath(linkPath).catch((cause: unknown) => {
+          if (
+            typeof cause === "object" &&
+            cause !== null &&
+            "code" in cause &&
+            cause.code === "ENOENT"
+          )
+            return linkPath;
+          throw cause;
+        }),
+      catch: operationError("realpath-target", linkPath),
+    });
+    if (!withinRoot(realTarget)) {
+      return yield* escape(realWorkspaceRoot, realTarget);
+    }
     // readFile decodes a UTF-8 BOM away, so a save would otherwise drop it from the file.
     const keepsBom =
       !input.contents.startsWith(UTF8_BOM) &&

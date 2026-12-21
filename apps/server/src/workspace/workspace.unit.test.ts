@@ -347,9 +347,9 @@ it.effect(
     }).pipe(Effect.provide(NodeServices.layer)),
 );
 
-// witness: apps/server/src/workspace/WorkspaceFileSystem.ts | NodeFS.constants.O_NOFOLLOW, → 0,
+// witness: apps/server/src/workspace/WorkspaceFileSystem.ts | if (!withinRoot(realTarget)) { → if (false) {
 it.effect(
-  "WS-NOFOLLOW: A workspace save through a symlink out of the root, the file's own or a folder's on its way, is refused and the file outside keeps its contents",
+  "WS-NOFOLLOW: A workspace save through a symlink out of the root, the file's own or a folder's on its way, is refused and the file outside keeps its contents, while a link to a file inside the root saves to that file",
   () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
@@ -372,6 +372,15 @@ it.effect(
       expect(failureTag(yield* save("linked/deeper/new.md"))).toBe("WorkspaceFilePathEscapeError");
       expect(yield* fs.readFileString(path.join(outside, "authorized_keys"))).toBe("kept\n");
       expect(yield* fs.exists(path.join(outside, "deeper"))).toBe(false);
+
+      yield* fs.makeDirectory(path.join(root, "docs"));
+      yield* fs.writeFileString(path.join(root, "docs", "AGENTS.md"), "old\n");
+      yield* fs.symlink(path.join(root, "docs", "AGENTS.md"), path.join(root, "CLAUDE.md"));
+      expect(failureTag(yield* save("CLAUDE.md"))).toBe("Success");
+      expect(yield* fs.readFileString(path.join(root, "docs", "AGENTS.md"))).toBe("planted\n");
+      expect(yield* fs.readLink(path.join(root, "CLAUDE.md"))).toBe(
+        path.join(root, "docs", "AGENTS.md"),
+      );
     }).pipe(Effect.provide(NodeServices.layer)),
 );
 
