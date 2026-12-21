@@ -160,7 +160,7 @@ it("PJ184: A new Mate's first unreachable address holds its arrival during addre
 });
 
 // witness: packages/client-runtime/src/data/projections/mateArrival.ts | (reachability?.kind === "refused-role" || → (false ||
-it("PJ121: A viewer refused a Mate, or one who may not operate its project while it is not up, is told of their access and offered only Go to projects, whatever its container's state, and only one who may operate a stopped Mate is told to start it; breaks: a Read only viewer of a stopped Mate is told to Start it and offered Try again", () => {
+it("PJ121: A viewer refused a Mate, or one who may not operate its project while it is not up for another reason than a stop, is told of their access and offered only Go to projects, whatever its container's state, and only one who may operate a stopped Mate is told to start it; breaks: a Read only viewer of a stopped Mate is told to Start it and offered Try again", () => {
   const stopped = {
     standing: { kind: "unknown" },
     status: "STOPPED",
@@ -176,10 +176,42 @@ it("PJ121: A viewer refused a Mate, or one who may not operate its project while
   expect(
     mateNoticeDecision({ ...on, reachability: { kind: "refused-role" }, operates: true }),
   ).toMatchObject(access);
-  expect(mateNoticeDecision({ ...on, reachability: down, operates: false })).toMatchObject(access);
+  expect(
+    mateNoticeDecision({
+      ...on,
+      recovery: { ...stopped, stop: undefined },
+      reachability: down,
+      operates: false,
+    }),
+  ).toMatchObject(access);
   expect(mateNoticeDecision({ ...on, reachability: down, operates: true })).toMatchObject({
     phase: "recovery",
     actions: ["start"],
+  });
+});
+
+// witness: packages/client-runtime/src/data/projections/mateArrival.ts |     !stoppedOnly && →     true &&
+it("PJ-STOPPEDREAD: A stopped Mate is said stopped to a viewer who may not operate its project, with Go to projects and no Start, never that it isn't available with their access; breaks: a colleague opening a stopped Mate is told their access is why it does not open", () => {
+  const stopped = {
+    standing: { kind: "unknown" },
+    status: "STOPPED",
+    process: undefined,
+    stop: "stopped",
+  } as const;
+  const down = { kind: "container", container: { level: "inactive", status: "STOPPED" } } as const;
+  expect(
+    mateNoticeDecision({
+      recovery: stopped,
+      mateName: "Lark",
+      conversationShown: false,
+      nowMs: 0,
+      reachability: down,
+      operates: false,
+    }),
+  ).toMatchObject({
+    phase: "recovery",
+    recovery: { headline: "Lark is stopped.", secondary: "" },
+    actions: ["go-to-projects"],
   });
 });
 

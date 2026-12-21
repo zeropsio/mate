@@ -20,6 +20,7 @@ import {
 } from "../../zerops/environments/reachability.ts";
 import type { MateLink } from "../../zerops/environments/mateLink.ts";
 import type { MateRecovery } from "./mateRecovery.ts";
+import { mateStoppedWords } from "../../zerops/mateWord.ts";
 import { startsAgain } from "./mate/mateState.ts";
 import type { ActivityProcess } from "../../zerops/activity/dto.ts";
 import type { ReachabilityAction } from "../../zerops/environments/index.ts";
@@ -610,7 +611,7 @@ export function recoveryNotice(read: MateRecovery, mateName: string): RecoveryNo
   if (read.stop === "stopping") return say(`${name} is stopping.`, "", [], "default");
   if (read.stop === "stopped")
     return say(
-      `${name} is stopped.`,
+      `${mateStoppedWords(name)}.`,
       "Start it to pick up where it left off.",
       ["start"],
       "default",
@@ -733,17 +734,36 @@ export function mateNoticeDecision(input: {
     namedRefusal || input.recovery === undefined
       ? null
       : recoveryNotice(input.recovery, input.mateName);
-  // A viewer refused the Mate, or one who may not operate it while it is not up, hears its access
-  // and goes to the projects — never its container's words and verbs (Start, Try again). A project
-  // deleted or denied keeps its own words.
+  // A stopped Mate is said stopped to whoever reaches it, as its row says it: who may not operate
+  // it hears that alone and goes to the projects, its Start being an operator's.
+  const stoppedOnly =
+    input.operates === false &&
+    !namedRefusal &&
+    reachability?.kind !== "refused-role" &&
+    input.recovery?.stop === "stopped" &&
+    containerRecovery?.recovering === undefined &&
+    containerRecovery?.actions.includes("start") === true;
+  // A viewer refused the Mate, or one who may not operate it while it is not up for any other
+  // reason, hears its access and goes to the projects — never its container's words and verbs
+  // (Start, Try again). A project deleted or denied keeps its own words.
   const access =
+    !stoppedOnly &&
     !namedRefusal &&
     !mateProjectUnavailable(input.recovery?.standing) &&
     (reachability?.kind === "refused-role" ||
       (input.operates === false &&
         reachability?.kind !== "ready" &&
         (containerRecovery !== null || reachability?.kind === "container")));
-  const recovery = access ? null : containerRecovery;
+  const recovery = access
+    ? null
+    : stoppedOnly && containerRecovery !== null
+      ? {
+          ...containerRecovery,
+          secondary: "",
+          text: containerRecovery.headline,
+          actions: ["go-to-projects" as const],
+        }
+      : containerRecovery;
   const recovering = recovery?.recovering !== undefined;
   const phase =
     input.limit !== undefined
