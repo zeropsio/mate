@@ -1,0 +1,45 @@
+import { ConversationId } from "@t3tools/contracts";
+import * as Effect from "effect/Effect";
+import * as SqlClient from "effect/sql/SqlClient";
+import { expect, it } from "@effect/vitest";
+
+import { sqliteWithEngineTables } from "../testing/fixtures.ts";
+import { readRecordTexts } from "./recordTexts.ts";
+
+const mate = ConversationId.make("mate");
+
+// witness: apps/server/src/engine/read/recordTexts.ts |     WHERE conversation_id = ${conversationId} → WHERE 1 = 1
+it.effect(
+  "RS-RECORD-TEXTS: What a reader asks to open is looked up in the texts of this conversation's record that hold its name as JSON stores it, its words (a person's message, a note) told from its rows (a call, its data), never in another conversation's; breaks: a Read-only watcher opens a picture only another conversation shows, or a file a call merely read counts as shown (Jan's re-audit L-1)",
+  () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      let seq = 0;
+      const item = (id: string, kind: string, body: object, conversation: string = mate) => {
+        seq += 1;
+        return sql`
+          INSERT INTO engine_item
+            (item_id, conversation_id, run_id, kind, state, by_json, body_json, opened_seq, rev, at)
+          VALUES (${id}, ${conversation}, NULL, ${kind}, 'closed', '{"kind":"mate"}',
+            ${JSON.stringify({ kind, ...body })}, ${seq}, 1, ${seq})
+        `;
+      };
+      yield* item("item-ask", "person", { text: 'Use "my pic.png"', attachments: [] });
+      yield* item("item-answer", "note", { text: "Done: ![Home](/tmp/shot.png)" });
+      yield* item("item-read", "call", { toolName: "read", input: { path: "/srv/app/.env" } });
+      yield* sql`
+        INSERT INTO engine_item_data (item_id, conversation_id, data_json, at)
+        VALUES ('item-read', ${mate}, ${JSON.stringify({ imagePath: "/tmp/take.png" })}, 9)
+      `;
+      yield* item("item-other", "note", { text: "![y](/srv/other.png)" }, "other");
+      expect(yield* readRecordTexts(mate, [])).toEqual([]);
+      expect((yield* readRecordTexts(mate, ["shot.png"])).map((row) => row.words)).toEqual([true]);
+      expect((yield* readRecordTexts(mate, ['"my pic.png"'])).map((row) => row.words)).toEqual([
+        true,
+      ]);
+      expect((yield* readRecordTexts(mate, [".env"])).map((row) => row.words)).toEqual([false]);
+      expect((yield* readRecordTexts(mate, ["take.png"])).map((row) => row.words)).toEqual([false]);
+      expect(yield* readRecordTexts(mate, ["other.png"])).toEqual([]);
+      expect((yield* readRecordTexts(ConversationId.make("other"), ["other.png"])).length).toBe(1);
+    }).pipe(Effect.provide(sqliteWithEngineTables)),
+);

@@ -45,8 +45,15 @@ what it reads, and none takes a folder, path, ref or commit of the caller's choo
   is read from disk.
 
 The review (`review.getDiffPreview`, `review.getDiffFileContents`, scope `review:write`) is the
-work door: it reads the working tree, refs and history (`AU-H1`). A reader's pictures are the ones
-the conversation's record shows (`assets.createUrl`, see `readerMayOpen`).
+work door: it reads the working tree, refs and history (`AU-H1`).
+
+A reader's files (`assets.createUrl`, `readerMayOpen`) are exactly what the conversation's record
+shows: a picture it stored (`mate-asset:`), any picture or link in a person's message or the Mate's
+note, a picture a row holds (a call's screenshot, a test's picture), by its absolute path or relative
+to the workspace (`AS-READER`, `RS-RECORD-TEXTS`). Never a file a call only read or wrote, a file a
+worker previewed, the workspace by its folder, or another conversation's file. Its link opens the one
+file, never the folder beside it, so a shown page loads nothing else (`AS-READER-PAGE`); an upload
+not yet claimed by a conversation stays closed to it.
 
 ## HTTP routes
 

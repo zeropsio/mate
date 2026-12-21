@@ -72,6 +72,7 @@ import { recoverV1HistoryAtStart } from "./history/v1Recover.ts";
 import { watchProviderUsage } from "./usageWatch.ts";
 import { makeEngineWire, type EngineWireOptions } from "./wire/EngineWire.ts";
 import { makeHeldConversations } from "./read/heldConversations.ts";
+import { readRecordTexts, type RecordText } from "./read/recordTexts.ts";
 import { readLastDrawn } from "./read/lastDrawn.ts";
 
 const ENGINE = { kind: "engine" } as const;
@@ -747,6 +748,16 @@ const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
             workspaceRoot: (yield* workspace.of(id)).cwd,
             ownsThread: (owner: ThreadId) =>
               (TurnPumpModule.conversationOfThread(owner) ?? owner) === id,
+            recordTexts: (needles: ReadonlyArray<string>) =>
+              readRecordTexts(id, needles).pipe(
+                Effect.provideService(SqlClient.SqlClient, sql),
+                Effect.catchCause((cause) =>
+                  Effect.logWarning(
+                    "Mate engine: a conversation's record could not be read",
+                    cause,
+                  ).pipe(Effect.as<ReadonlyArray<RecordText>>([])),
+                ),
+              ),
           };
         }).pipe(Effect.mapError(() => new ViewUnreadable({ conversationId: id })));
       },

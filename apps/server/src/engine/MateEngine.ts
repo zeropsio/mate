@@ -11,6 +11,8 @@ import type * as Effect from "effect/Effect";
 import type * as Option from "effect/Option";
 import type * as Scope from "effect/Scope";
 import type * as Stream from "effect/Stream";
+import type { RecordText } from "./read/recordTexts.ts";
+export type { RecordText } from "./read/recordTexts.ts";
 
 import type {
   CallRecord,
@@ -179,6 +181,14 @@ export interface MateEngineService {
     | {
         readonly workspaceRoot: string;
         readonly ownsThread: (thread: ThreadId) => boolean;
+        /**
+         * The stored texts (as JSON) of the conversation's record that hold any of `needles` as
+         * JSON writes it (`engine/read/recordTexts.ts`): what a reader asks to open is
+         * checked against them (`assets/assetUrl.ts`, readerMayOpen). None when unread.
+         */
+        readonly recordTexts: (
+          needles: ReadonlyArray<string>,
+        ) => Effect.Effect<ReadonlyArray<RecordText>>;
       }
     | undefined,
     ViewUnreadable

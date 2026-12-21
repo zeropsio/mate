@@ -1,6 +1,7 @@
 import {
   type AssetCreateUrlInput,
   type AssetResource,
+  AssetAttachmentNotFoundError,
   AssetImageAccessError,
   AssetWorkspaceAssetNotFoundError,
   AssetWorkspaceContextNotFoundError,
@@ -8,17 +9,19 @@ import {
 } from "@t3tools/contracts";
 import type { MateReach } from "@t3tools/shared/mateReach";
 import * as Effect from "effect/Effect";
-import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 
-import { ServerConfig } from "../config.ts";
 import { resolveAssetContext } from "../engineSessionDirectory.ts";
 import type { ProjectionSnapshotQuery } from "../orchestration/Services/ProjectionSnapshotQuery.ts";
+import { isWorkspaceImagePreviewPath } from "@t3tools/shared/filePreview";
+
 import { issueAssetUrl } from "./AssetAccess.ts";
 import { resolveImageAsset } from "./ImageAsset.ts";
-import { findRetainedMedia } from "./RetainedMedia.ts";
-import { keptPictureFile } from "../zerops/zcpPictures.ts";
+import {
+  parseThreadSegmentFromAttachmentId,
+  PENDING_ATTACHMENT_THREAD_SEGMENT,
+} from "../attachmentStore.ts";
 
 interface CreateAssetUrlDeps {
   readonly projectionSnapshotQuery: ProjectionSnapshotQuery["Service"];
@@ -26,39 +29,93 @@ interface CreateAssetUrlDeps {
   readonly reach?: Effect.Effect<MateReach>;
 }
 
+/** The places a record's text names a file: Markdown destinations, HTML sources and links. */
+const MARKDOWN_DESTINATION = /\]\(\s*(?:<([^>\n]+)>|([^)\s]+))/g;
+const HTML_DESTINATION = /\b(?:src|href)\s*=\s*(?:"([^"\n]+)"|'([^'\n]+)')/gi;
+
+const safeDecode = (value: string) => {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+};
+
+/** Every string a stored record holds, at any depth. */
+const stringsOf = (value: unknown, into: Array<string> = []): Array<string> => {
+  if (typeof value === "string") into.push(value);
+  else if (Array.isArray(value)) for (const entry of value) stringsOf(entry, into);
+  else if (typeof value === "object" && value !== null)
+    for (const entry of Object.values(value)) stringsOf(entry, into);
+  return into;
+};
+
 /**
- * What a person who only reads a conversation may open of its files: one under its workspace,
- * every link resolved, one the conversation kept for itself when it was shown (a temporary
- * screenshot, a zcp picture), or a picture it stored (`mate-asset:`). A path is the client's
- * word, so any other file of the container stays closed to them, as its terminal is.
+ * What a record's strings name as a file: each Markdown or HTML destination in its text, and a
+ * whole string that is one path (a row's picture, `imagePath`), as the chat reads them (query
+ * and fragment dropped, percent-escapes decoded, `file://` read as its path).
+ */
+export const recordDestinations = (texts: ReadonlyArray<string>): ReadonlyArray<string> => {
+  const found = new Set<string>();
+  const add = (raw: string | undefined) => {
+    if (raw === undefined) return;
+    let target = raw.trim().replace(/[?#].*$/, "");
+    if (/^file:\/\//i.test(target)) target = target.replace(/^file:\/\/(?:localhost)?/i, "");
+    target = safeDecode(target);
+    if (target !== "") found.add(target);
+  };
+  for (const text of texts) {
+    for (const match of text.matchAll(MARKDOWN_DESTINATION)) add(match[1] ?? match[2]);
+    for (const match of text.matchAll(HTML_DESTINATION)) add(match[1] ?? match[2]);
+    if (!/\s/.test(text.trim())) add(text);
+  }
+  return [...found];
+};
+
+/**
+ * What a person who only reads a conversation may open of its files: what its record shows
+ * (Jan's re-audit L-1). A picture it stored (`mate-asset:`) is bound to its conversation by its
+ * occurrence (`ImageAsset.ts`); any other path opens only when the conversation's record shows
+ * it: a person's message or the Mate's note by any picture or link in its words, any other row
+ * (a call, its result, an ask) only by a picture it holds, never by a file it read or wrote.
+ * Absolute, or relative to the workspace as the chat joins it
+ * (`packages/client-runtime/src/markdownImages.ts`). Neither the workspace's folder nor a copy
+ * kept when a worker opened a file opens anything to a reader: the container's files are the
+ * work door's (mate-hq spec/sign-in.md, "Read only").
  */
 export const readerMayOpen = Effect.fnUntraced(function* (
   resource: Extract<AssetResource, { readonly _tag: "media-file" | "workspace-file" }>,
-  workspaceRoot: string,
+  context: {
+    readonly workspaceRoot: string;
+    readonly recordTexts?: (
+      needles: ReadonlyArray<string>,
+    ) => Effect.Effect<ReadonlyArray<{ readonly text: string; readonly words: boolean }>>;
+  },
 ) {
   if (/^mate-asset:[a-f0-9-]{36}(?::[a-z-]+)?$/.test(resource.path)) return true;
-  const fileSystem = yield* FileSystem.FileSystem;
+  if (context.recordTexts === undefined) return false;
   const path = yield* Path.Path;
-  const requested = path.resolve(workspaceRoot, resource.path);
-  const root = yield* Effect.option(fileSystem.realPath(workspaceRoot));
-  const canonical = yield* Effect.option(fileSystem.realPath(requested));
-  if (Option.isSome(root) && Option.isSome(canonical)) {
-    const relative = path.relative(root.value, canonical.value);
-    if (relative !== "" && relative.split(path.sep)[0] !== ".." && !path.isAbsolute(relative))
-      return true;
-  }
-  const source =
-    (resource._tag === "workspace-file"
-      ? keptPictureFile((yield* ServerConfig).cwd, resource.path, workspaceRoot)
-      : null) ?? requested;
-  // Kept as the chat asks for it (`workspace-file`) or as a strip or a card does (`media-file`).
-  for (const _tag of ["workspace-file", "media-file"] as const) {
-    const retained = yield* findRetainedMedia({ ...resource, _tag }, source).pipe(
-      Effect.orElseSucceed(() => null),
-    );
-    if (retained !== null) return true;
-  }
-  return false;
+  const root = path.resolve(context.workspaceRoot);
+  const requested = path.resolve(root, resource.path);
+  const name = path.basename(requested);
+  if (name === "" || requested === root) return false;
+  const picture = isWorkspaceImagePreviewPath(name);
+  const needles = [...new Set([name, encodeURIComponent(name), encodeURI(name)])];
+  const shown = (yield* context.recordTexts(needles)).flatMap((record) => {
+    if (!record.words && !picture) return [];
+    try {
+      return stringsOf(JSON.parse(record.text));
+    } catch {
+      return [record.text];
+    }
+  });
+  return recordDestinations(shown).some((target) => {
+    if (target.startsWith("mate-asset:")) return false;
+    if (path.isAbsolute(target)) return path.resolve(target) === requested;
+    const relative = path.normalize(target);
+    if (relative.startsWith("..")) return false;
+    return path.resolve(root, relative) === requested;
+  });
 });
 
 export const createAssetUrl =
@@ -66,6 +123,15 @@ export const createAssetUrl =
   (input: AssetCreateUrlInput) =>
     Effect.gen(function* () {
       if (input.resource._tag === "attachment") {
+        // A reader opens what a conversation claimed, never an upload still waiting for one.
+        if (
+          reach !== undefined &&
+          !(yield* reach).work &&
+          parseThreadSegmentFromAttachmentId(input.resource.attachmentId) ===
+            PENDING_ATTACHMENT_THREAD_SEGMENT
+        ) {
+          return yield* new AssetAttachmentNotFoundError({ resource: input.resource });
+        }
         const image =
           input.imageMode === "reference"
             ? yield* resolveImageAsset(input).pipe(
@@ -165,11 +231,8 @@ export const createAssetUrl =
       if (context === undefined) {
         return yield* new AssetWorkspaceContextNotFoundError({ resource: input.resource });
       }
-      if (
-        reach !== undefined &&
-        !(yield* reach).work &&
-        !(yield* readerMayOpen(input.resource, context.workspaceRoot))
-      ) {
+      const reader = reach !== undefined && !(yield* reach).work;
+      if (reader && !(yield* readerMayOpen(input.resource, context))) {
         return yield* new AssetWorkspaceAssetNotFoundError({ resource: input.resource });
       }
       const image =
@@ -209,5 +272,6 @@ export const createAssetUrl =
       return yield* issueAssetUrl({
         resource: input.resource,
         workspaceRoot: context.workspaceRoot,
+        ...(reader ? { exactFile: true } : {}),
       });
     });
