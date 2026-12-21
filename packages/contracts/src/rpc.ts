@@ -391,18 +391,32 @@ const WsProviderConsumeResetCreditRpc = Rpc.make(WS_METHODS.providerConsumeReset
   error: Schema.Union([ProviderSetupError, UsageLimitSourceError, EnvironmentAuthorizationError]),
 });
 
+/**
+ * The keybinding changes a settings write makes with it (a project action's shortcut): the Mate
+ * writes them after the settings, in the same request, so a tab closed between the two never
+ * leaves the action saved with its old shortcut. Sent only where `capabilities.settingsKeybindings`.
+ */
+const settingsKeybindingWrites = Schema.Struct({
+  remove: Schema.Array(ServerRemoveKeybindingInput),
+  upsert: Schema.optionalKey(ServerUpsertKeybindingInput),
+});
+
 const WsServerUpdateSettingsRpc = Rpc.make(WS_METHODS.serverUpdateSettings, {
   // The written persona travels only in `personaPatch`: a Mate older than it requires `patch`, so
   // it refuses the whole request instead of switching the persona and dropping the text.
   payload: Schema.Union([
-    Schema.Struct({ patch: ServerSettingsPatch, personaPatch: Schema.optionalKey(Schema.Never) }),
+    Schema.Struct({
+      patch: ServerSettingsPatch,
+      personaPatch: Schema.optionalKey(Schema.Never),
+      keybindings: Schema.optionalKey(settingsKeybindingWrites),
+    }),
     Schema.Struct({
       personaPatch: ServerPersonaPatch,
       patch: Schema.optionalKey(Schema.Never),
     }),
   ]),
   success: ServerSettings,
-  error: Schema.Union([ServerSettingsError, EnvironmentAuthorizationError]),
+  error: Schema.Union([ServerSettingsError, KeybindingsConfigError, EnvironmentAuthorizationError]),
 });
 
 const WsServerGetTraceDiagnosticsRpc = Rpc.make(WS_METHODS.serverGetTraceDiagnostics, {

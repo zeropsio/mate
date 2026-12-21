@@ -71,6 +71,36 @@ export function useProjectScriptEditing({
       keybinding?: string | null;
       keybindingCommand: KeybindingCommand | null;
     }): Promise<AtomCommandResult<void, unknown>> => {
+      const keybindingRule = decodeProjectScriptKeybindingRule({
+        keybinding: input.keybinding,
+        command: input.keybindingCommand,
+      });
+      const scriptId =
+        input.keybindingCommand === null
+          ? null
+          : projectScriptIdFromCommand(input.keybindingCommand);
+      // Shortcuts are the desktop app's: the browser writes the action alone.
+      const writes = !isElectron
+        ? null
+        : projectScriptKeybindingWrites({
+            rule: keybindingRule,
+            command: input.keybindingCommand,
+            bound: environmentById.get(environmentId)?.serverConfig?.keybindings ?? [],
+            retainedElsewhere:
+              scriptId !== null &&
+              allProjects.some(
+                (other) =>
+                  other.environmentId === environmentId &&
+                  other.id !== input.projectId &&
+                  resolveProjectScripts(settings, other).some((script) => script.id === scriptId),
+              ),
+          });
+      // A Mate that writes the shortcut with its action (`settingsKeybindings`) gets both in one
+      // request: a tab closed between them never leaves the action with its old shortcut.
+      const together =
+        writes !== null &&
+        environmentById.get(environmentId)?.serverConfig?.environment?.capabilities
+          ?.settingsKeybindings === true;
       const updateResult = mapAtomCommandResult(
         await updateProjectScriptSettings({
           environmentId,
@@ -80,37 +110,21 @@ export function useProjectScriptEditing({
                 [input.projectId]: input.nextScripts,
               },
             },
+            ...(together
+              ? {
+                  keybindings: {
+                    remove: writes.remove,
+                    ...(writes.upsert === null ? {} : { upsert: writes.upsert }),
+                  },
+                }
+              : {}),
           },
         }),
         () => undefined,
       );
-      if (updateResult._tag === "Failure") {
+      if (updateResult._tag === "Failure" || writes === null || together) {
         return updateResult;
       }
-
-      const keybindingRule = decodeProjectScriptKeybindingRule({
-        keybinding: input.keybinding,
-        command: input.keybindingCommand,
-      });
-
-      if (!isElectron) return updateResult;
-      const scriptId =
-        input.keybindingCommand === null
-          ? null
-          : projectScriptIdFromCommand(input.keybindingCommand);
-      const writes = projectScriptKeybindingWrites({
-        rule: keybindingRule,
-        command: input.keybindingCommand,
-        bound: environmentById.get(environmentId)?.serverConfig?.keybindings ?? [],
-        retainedElsewhere:
-          scriptId !== null &&
-          allProjects.some(
-            (other) =>
-              other.environmentId === environmentId &&
-              other.id !== input.projectId &&
-              resolveProjectScripts(settings, other).some((script) => script.id === scriptId),
-          ),
-      });
       for (const rule of writes.remove) {
         const removed = await removeKeybinding({ environmentId, input: rule });
         if (removed._tag === "Failure") return mapAtomCommandResult(removed, () => undefined);

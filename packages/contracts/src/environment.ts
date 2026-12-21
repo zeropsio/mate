@@ -75,6 +75,10 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   /** Server's engine send and steer take `settings` (agent, model, mode) and set them in the
       message's own step. Absent on older servers, which drop them, so a client sets them first. */
   sendSettings: Schema.optionalKey(Schema.Boolean),
+  /** Server's settings write takes `keybindings` (shortcuts to remove and one to set) and writes
+      them in the same request. Absent on older servers, which drop them, so a client writes the
+      shortcuts after the settings, as requests of their own. */
+  settingsKeybindings: Schema.optionalKey(Schema.Boolean),
 });
 export type ExecutionEnvironmentCapabilities = typeof ExecutionEnvironmentCapabilities.Type;
 

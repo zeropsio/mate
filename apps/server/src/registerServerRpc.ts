@@ -62,6 +62,23 @@ interface RegisterServerRpcDeps {
   readonly admit: RpcAdmit;
 }
 
+const writeKeybindings = (
+  keybindings: RegisterServerRpcDeps["keybindings"],
+  writes: {
+    readonly remove: ReadonlyArray<
+      Parameters<RegisterServerRpcDeps["keybindings"]["removeKeybindingRule"]>[0]
+    >;
+    readonly upsert?: Parameters<RegisterServerRpcDeps["keybindings"]["upsertKeybindingRule"]>[0];
+  },
+) =>
+  Effect.forEach(writes.remove, (rule) => keybindings.removeKeybindingRule(rule), {
+    discard: true,
+  }).pipe(
+    Effect.andThen(
+      writes.upsert === undefined ? Effect.void : keybindings.upsertKeybindingRule(writes.upsert),
+    ),
+  );
+
 export const registerServerRpc = ({
   configFeed,
   keybindings,
@@ -83,12 +100,18 @@ export const registerServerRpc = ({
       admit(WS_METHODS.serverUpsertKeybinding, keybindings.upsertKeybindingRule(rule)),
     [WS_METHODS.serverRemoveKeybinding]: (rule) =>
       admit(WS_METHODS.serverRemoveKeybinding, keybindings.removeKeybindingRule(rule)),
-    [WS_METHODS.serverUpdateSettings]: ({ patch, personaPatch }) =>
+    [WS_METHODS.serverUpdateSettings]: (input) =>
       admit(
         WS_METHODS.serverUpdateSettings,
-        serverSettings
-          .updateSettings(personaPatch ?? patch)
-          .pipe(Effect.map(ServerSettings.redactServerSettingsForClient)),
+        serverSettings.updateSettings(input.personaPatch ?? input.patch).pipe(
+          // A project action's shortcut, written with its action in this one request.
+          Effect.tap(() =>
+            "keybindings" in input && input.keybindings !== undefined
+              ? writeKeybindings(keybindings, input.keybindings)
+              : Effect.void,
+          ),
+          Effect.map(ServerSettings.redactServerSettingsForClient),
+        ),
       ),
     [WS_METHODS.serverGetTraceDiagnostics]: (_input) =>
       TraceDiagnostics.readTraceDiagnostics({
