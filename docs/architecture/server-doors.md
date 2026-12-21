@@ -1,0 +1,50 @@
+# The server's doors
+
+Who may call the Mate server, and where that is declared. Read this before adding an RPC or an HTTP
+route, or changing who may call one. The doors themselves (`mateReach`) are defined in the
+glossary of `docs/internals/zerops/primer.md`; the roles they read are HQ's contract
+(`zeropsio/mate-hq:spec/sign-in.md`, "Read only").
+
+## Callers
+
+A Zerops connection is opened by an HQ ticket, which carries an `entry` (operates or watches) and
+the person's Zerops `role` on the Mate's project. The callers every check is held against:
+
+| Caller                  | Ticket                              | Doors                           |
+| ----------------------- | ----------------------------------- | ------------------------------- |
+| Owner                   | operates, acts in the Mate          | read, work, administer, operate |
+| Admin, Developer        | watches, ADMIN or BASIC_USER        | read, work, administer          |
+| Read only               | watches, READ_ONLY                  | read                            |
+| Owner after a hand-over | operates, HQ names another who acts | read, work, administer          |
+| No ticket               | none                                | none                            |
+
+## RPCs
+
+Each RPC's callers are declared once, in `RPC_ACCESS` in `apps/server/src/auth/RpcAuthorization.ts`:
+its door, and the scope a session outside Zerops needs. The table is typed over the whole RPC group,
+so an RPC without an entry does not compile, and a name outside it runs for no one. One middleware
+admits every call from that entry; no handler decides who may call it. An entry whose scope is not a
+Zerops client scope admits no Zerops caller.
+
+The walk (`AU-WALK` in `apps/server/src/auth/rpcAuthorization.unit.test.ts`) calls every RPC with
+each caller above through the real connection registry and middleware, and expects exactly the
+callers whose doors reach the declared door. A new RPC needs only its entry; the walk covers it.
+The walk checks the door, not what an admitted call returns: a call that filters by role (a path, a
+thread, a secret) keeps its own case.
+
+## HTTP routes
+
+A Zerops connection's HTTP request carries the scopes its ticket's doors give
+(`zeropsSessionScopes`, walked by `AU-WALK-HTTP`); the operate scope admits only while its person
+acts. Each route is one of:
+
+- **By scope:** the shell snapshot and asset objects (read), browser traces (operate while acting),
+  the paired-clients list and its revocations (access scopes, so no Zerops caller).
+- **By the session alone:** sign-out and the websocket ticket.
+- **Public:** the environment descriptor, the session probe, the setup document, the MCP sign-in
+  callback (bound to its state) and the static web.
+- **By capability:** signed asset URLs and attachment uploads, valid for one object and a time.
+- **Loopback only:** the Mate update's drain, readiness, cancel, exit, commit and abandon, refused
+  with any forwarded header or Origin.
+
+A new route takes one of these and says which in its review.

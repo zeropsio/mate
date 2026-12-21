@@ -45,7 +45,6 @@ import * as ProviderService from "./provider/Services/ProviderService.ts";
 import * as ProviderMaintenanceRunner from "./provider/providerMaintenanceRunner.ts";
 import * as DefectReporter from "./observability/DefectReporter.ts";
 import { ProviderInstanceRegistry } from "./provider/Services/ProviderInstanceRegistry.ts";
-import { authAccessStream } from "./auth/accessStream.ts";
 import { registerServerRpc } from "./registerServerRpc.ts";
 import { makeConversationOpenings } from "./conversationOpenings.ts";
 import { makeServerConfigFeed } from "./serverConfigFeed.ts";
@@ -98,7 +97,6 @@ import { engineStreamWindows, registerEngineRpc } from "./engine/registerEngineR
 import { registerZeropsRpc } from "./zerops/registerZeropsRpc.ts";
 import { ZeropsMateAttention } from "./zerops/ZeropsMateAttention.ts";
 import * as UsageLimitSources from "./usage/UsageLimitSources.ts";
-import * as PairingGrantStore from "./auth/PairingGrantStore.ts";
 import * as SessionStore from "./auth/SessionStore.ts";
 import { awaitSessionEnd } from "./auth/sessionLifetime.ts";
 import { failEnvironmentCredentialRejected, failEnvironmentInternal } from "./auth/http.ts";
@@ -180,8 +178,6 @@ const makeWsRpcLayer = (
         ),
       );
       const serverAuth = yield* EnvironmentAuth.EnvironmentAuth;
-      const bootstrapCredentials = yield* Effect.serviceOption(PairingGrantStore.PairingGrantStore);
-      const sessions = yield* Effect.serviceOption(SessionStore.SessionStore);
       const processDiagnostics = yield* ProcessDiagnostics.ProcessDiagnostics;
       const processResourceMonitor = yield* ProcessResourceMonitor.ProcessResourceMonitor;
       const resourceTelemetry = yield* ResourceTelemetry.ResourceTelemetry;
@@ -237,12 +233,6 @@ const makeWsRpcLayer = (
         withZeropsAgentAuth,
         openings,
       });
-      const accessStream = authAccessStream({
-        serverAuth,
-        bootstrapCredentials,
-        sessions,
-        currentSessionId,
-      });
 
       return WsRpcGroup.of({
         ...registerOrchestrationRpc({ projectionSnapshotQuery }),
@@ -259,7 +249,6 @@ const makeWsRpcLayer = (
           ),
         ...registerServerRpc({
           configFeed,
-          accessStream,
           keybindings,
           serverSettings,
           config,

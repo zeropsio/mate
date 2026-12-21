@@ -1,7 +1,11 @@
 import { expect, it } from "@effect/vitest";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import {
+  AuthExecOperateScope,
   AuthOrchestrationReadScope,
+  AuthReviewWriteScope,
+  AuthTerminalOperateScope,
+  AuthZeropsClientScopes,
   ORCHESTRATION_WS_METHODS,
   EnvironmentAuthorizationError,
   RpcScopeAuthorization,
@@ -28,7 +32,11 @@ import * as TestClock from "effect/testing/TestClock";
 import * as Connections from "../zerops/ZeropsConnections.ts";
 import type { MateActing } from "../zerops/ZeropsHqLink.ts";
 import * as Tickets from "../zerops/ZeropsTicketDoor.ts";
-import { requiredScopeForRpcMethod, rpcScopeAuthorizationLayer } from "./RpcAuthorization.ts";
+import {
+  rpcAccessOf,
+  rpcScopeAuthorizationLayer,
+  zeropsSessionScopes,
+} from "./RpcAuthorization.ts";
 
 const metadata = (rpc: NonNullable<ReturnType<typeof WsRpcGroup.requests.get>>) => ({
   client: new Rpc.ServerClient(0),
@@ -204,7 +212,7 @@ it.effect(
     }).pipe(Effect.scoped),
 );
 
-// witness: apps/server/src/auth/RpcAuthorization.ts | if (!Object.hasOwn(RPC_REQUIRED_SCOPES, method)) { → if (!(method in RPC_REQUIRED_SCOPES)) {
+// witness: apps/server/src/auth/RpcAuthorization.ts | if (!Object.hasOwn(RPC_ACCESS, method)) { → if (!(method in RPC_ACCESS)) {
 it.effect(
   "AU15: Every RPC of the server's group declares exactly one scope, checked before its handler runs, and an RPC name without one is refused",
   () =>
@@ -212,7 +220,7 @@ it.effect(
       const unscoped = (methods: Iterable<string>) =>
         [...methods].filter((method) => {
           try {
-            requiredScopeForRpcMethod(method);
+            rpcAccessOf(method);
             return false;
           } catch {
             return true;
@@ -230,7 +238,7 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/auth/RpcAuthorization.ts | [ORCHESTRATION_WS_METHODS.getWorkflowScript]: "work", → [ORCHESTRATION_WS_METHODS.getWorkflowScript]: "read",
+// witness: apps/server/src/auth/RpcAuthorization.ts | [ORCHESTRATION_WS_METHODS.getWorkflowScript]: { scope: AuthOrchestrationReadScope, door: "work" }, → [ORCHESTRATION_WS_METHODS.getWorkflowScript]: { scope: AuthOrchestrationReadScope, door: "read" },
 it.effect(
   "AU-SCRIPT: A workflow's script is a file of the container, so a Read-only connection is refused it and a Basic-user one reads it; breaks: a Read-only colleague reads any script of the container's Claude projects",
   () =>
@@ -295,3 +303,95 @@ it.effect(
       expect(terminal.pollUnsafe()).toBeUndefined();
     }).pipe(Effect.scoped),
 );
+
+/**
+ * The doors each caller of a Mate reaches, as Zerops and HQ grant them (mate-hq spec/sign-in.md,
+ * "Read only"): the ticket's role decides the project, its entry and who acts decide the
+ * conversation, and no ticket reaches nothing.
+ */
+const CALLER_DOORS = {
+  owner: ["read", "work", "administer", "operate"],
+  admin: ["read", "work", "administer"],
+  developer: ["read", "work", "administer"],
+  "read-only": ["read"],
+  "handed-over owner": ["read", "work", "administer"],
+  "no ticket": [],
+} as const;
+type Caller = keyof typeof CALLER_DOORS;
+
+// witness: apps/server/src/auth/RpcAuthorization.ts | throw new Error(`RPC method ${method} has no declared callers.`); → return { scope: AuthOrchestrationReadScope, door: "read" };
+it.effect(
+  "AU-WALK: Every RPC of the server's group, called by a Mate's owner, an Admin, a Developer, a Read-only watcher, an owner after the hand-over and a socket without a ticket, runs for exactly the callers whose doors reach the door it declares, while its scope is one a Zerops client carries, and a name it does not declare runs for no one; breaks: a call admits a caller its declared door shuts, or a call nobody declared runs",
+  () =>
+    Effect.gen(function* () {
+      const connections = yield* registry({
+        owner: { entry: "operates", role: "OWNER" },
+        admin: { entry: "watches", role: "ADMIN" },
+        developer: { entry: "watches", role: "BASIC_USER" },
+        "read-only": { entry: "watches", role: "READ_ONLY" },
+        "handed-over owner": { entry: "operates", role: "OWNER" },
+      });
+      const callers: ReadonlyArray<
+        readonly [Caller, Parameters<typeof rpcScopeAuthorizationLayer>[0], MateActing]
+      > = [
+        ["owner", yield* admitted(connections, "owner"), "acts"],
+        ["admin", yield* admitted(connections, "admin"), "acts"],
+        ["developer", yield* admitted(connections, "developer"), "acts"],
+        ["read-only", yield* admitted(connections, "read-only"), "acts"],
+        ["handed-over owner", yield* admitted(connections, "handed-over owner"), "reads-along"],
+        ["no ticket", { connection: undefined }, "acts"],
+      ];
+      const undeclared = Rpc.make("server.notDeclared");
+      const rpcs = [...WsRpcGroup.requests.values(), undeclared];
+      const ran: Record<string, Array<Caller>> = {};
+      for (const [caller, access, acting] of callers)
+        yield* Effect.gen(function* () {
+          const authorize = yield* RpcScopeAuthorization;
+          for (const rpc of rpcs) {
+            let handled = false;
+            const handler = Effect.suspend(() => {
+              handled = true;
+              return Effect.die("handled");
+            });
+            // A name without callers throws before any handler; the exit records only that none ran.
+            yield* Effect.exit(
+              Effect.scoped(Effect.suspend(() => authorize(handler, metadata(rpc as never)))),
+            );
+            if (handled) (ran[rpc._tag] ??= []).push(caller);
+          }
+        }).pipe(Effect.provide(rpcScopeAuthorizationLayer(access, Effect.succeed(acting))));
+
+      const zeropsScopes: ReadonlyArray<string> = AuthZeropsClientScopes;
+      const expected = Object.fromEntries(
+        [...WsRpcGroup.requests.keys()].flatMap((method) => {
+          const { scope, door } = rpcAccessOf(method);
+          const admitted = zeropsScopes.includes(scope)
+            ? callers
+                .map(([caller]) => caller)
+                .filter((caller) => (CALLER_DOORS[caller] as ReadonlyArray<string>).includes(door))
+            : [];
+          return admitted.length ? [[method, admitted]] : [];
+        }),
+      );
+      expect(ran).toEqual(expected);
+    }).pipe(Effect.scoped),
+);
+
+// witness: apps/server/src/auth/RpcAuthorization.ts | [AuthTerminalOperateScope]: "work", → [AuthTerminalOperateScope]: "read",
+it("AU-WALK-HTTP: The scopes a Zerops connection's HTTP requests carry give each caller only its doors: an owner's ticket every client scope, an Admin's and a Developer's the reads, the review and the container's terminal and commands, a Read-only watcher's the reads and the review only; breaks: a Read-only watcher's request reaches the container, or a colleague's request operates the owner's Mate", () => {
+  const reads = [AuthOrchestrationReadScope, AuthReviewWriteScope];
+  const container = [AuthTerminalOperateScope, AuthExecOperateScope];
+  const scopes = (admission: Tickets.TicketAdmission) =>
+    [...zeropsSessionScopes(admission)].toSorted();
+  expect({
+    owner: scopes({ entry: "operates", role: "OWNER" }),
+    admin: scopes({ entry: "watches", role: "ADMIN" }),
+    developer: scopes({ entry: "watches", role: "BASIC_USER" }),
+    "read-only": scopes({ entry: "watches", role: "READ_ONLY" }),
+  }).toEqual({
+    owner: [...AuthZeropsClientScopes].toSorted(),
+    admin: [...reads, ...container].toSorted(),
+    developer: [...reads, ...container].toSorted(),
+    "read-only": [...reads].toSorted(),
+  });
+});

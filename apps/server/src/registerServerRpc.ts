@@ -5,7 +5,6 @@ import type * as Rpc from "effect/rpc/Rpc";
 import type * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Stream from "effect/Stream";
 
-import type { authAccessStream } from "./auth/accessStream.ts";
 import type { BackgroundPolicy } from "./background/BackgroundPolicy.ts";
 import type { ServerConfig } from "./config.ts";
 import type { ProcessDiagnostics } from "./diagnostics/ProcessDiagnostics.ts";
@@ -34,7 +33,6 @@ type ServerRpcTag =
   | typeof WS_METHODS.shellOpenInEditor
   | typeof WS_METHODS.subscribeServerConfig
   | typeof WS_METHODS.subscribeServerLifecycle
-  | typeof WS_METHODS.subscribeAuthAccess
   | typeof WS_METHODS.subscribeResourceTelemetry;
 
 type ServerRpc = Extract<RpcGroup.Rpcs<typeof WsRpcGroup>, { readonly _tag: ServerRpcTag }>;
@@ -50,7 +48,6 @@ type ServerRpcHandlers = {
 
 interface RegisterServerRpcDeps {
   readonly configFeed: ReturnType<typeof makeServerConfigFeed>;
-  readonly accessStream: ReturnType<typeof authAccessStream>;
   readonly keybindings: Keybindings["Service"];
   readonly serverSettings: ServerSettings.ServerSettingsService["Service"];
   readonly config: ServerConfig["Service"];
@@ -67,7 +64,6 @@ interface RegisterServerRpcDeps {
 
 export const registerServerRpc = ({
   configFeed,
-  accessStream,
   keybindings,
   serverSettings,
   config,
@@ -137,7 +133,6 @@ export const registerServerRpc = ({
           return Stream.concat(Stream.fromIterable(snapshotEvents), liveEvents);
         }),
       ),
-    [WS_METHODS.subscribeAuthAccess]: () => accessStream,
     [WS_METHODS.subscribeResourceTelemetry]: (_input) =>
       Stream.unwrap(
         Effect.map(resourceTelemetry.subscribe, ({ latest, changes }) =>

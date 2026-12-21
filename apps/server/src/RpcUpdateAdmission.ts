@@ -5,7 +5,7 @@ import * as Layer from "effect/Layer";
 import * as PubSub from "effect/PubSub";
 import * as Stream from "effect/Stream";
 
-import { requiredScopeForRpcMethod } from "./auth/RpcAuthorization.ts";
+import { rpcAccessOf } from "./auth/RpcAuthorization.ts";
 import { isUpdateCandidate } from "./update/UpdateCandidate.ts";
 
 export type RpcAdmit = <A, E, R>(
@@ -68,13 +68,13 @@ export const rpcAdmitOf =
     effect: Effect.Effect<A, E, R>,
     updateContinuation = false,
   ): Effect.Effect<A, E | EnvironmentAuthorizationError, R> =>
-    updateAdmission === undefined || requiredScopeForRpcMethod(method).endsWith(":read")
+    updateAdmission === undefined || rpcAccessOf(method).scope.endsWith(":read")
       ? effect
       : updateAdmission.run(
           effect,
           new EnvironmentAuthorizationError({
             message: "Update ready; waiting for your work to finish. Try again after the update.",
-            requiredScope: requiredScopeForRpcMethod(method),
+            requiredScope: rpcAccessOf(method).scope,
           }),
           updateContinuation ||
             [

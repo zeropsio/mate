@@ -110,7 +110,7 @@ Get consent before using the person's desktop.
   Effect read `.repos/effect-smol/LLMS.md`: `.repos/` holds read-only Effect and Alchemy
   references, fetched at the pinned versions with `vp run sync:repos` (again after bumping their dependencies).
 - What reaches an agent run from the composer, and the context meter →
-  `docs/architecture/agent-run-options.md`. Terminal renderers → `docs/architecture/terminal-renderers.md`. What the web says about a change's GitHub side → `docs/architecture/github-surface.md`. Instrumentation rules →
+  `docs/architecture/agent-run-options.md`. Terminal renderers → `docs/architecture/terminal-renderers.md`. What the web says about a change's GitHub side → `docs/architecture/github-surface.md`. Who may call the server, before adding an RPC or HTTP route → `docs/architecture/server-doors.md`. Instrumentation rules →
   `docs/operations/observability.md`. Runbooks → `docs/operations/`.
 - `apps/web/src/styles/` holds foundation styles and `motion-*.css` keyframes; draw surfaces with
   the kit and utilities in the component (design system R13). Levels, lowest first:

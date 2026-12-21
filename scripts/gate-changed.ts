@@ -1217,6 +1217,12 @@ const gateStageTable = {
     nodeCheck("generated theme tokens", "scripts/generate-theme-tokens.ts", ["--check"]),
   ],
   "doc-paths": (): GateStage[] => [nodeCheck("doc paths", "scripts/check-doc-paths.ts")],
+  // The registry's advisories over the shipped dependencies: CI on every run, since one published
+  // since the last run reaches main too; a ship only when its diff changes the lockfile.
+  "dependency-advisories": (c: StageContext): GateStage[] =>
+    c.ci || c.changed.includes("pnpm-lock.yaml")
+      ? [nodeCheck("dependency advisories", "scripts/check-dependency-advisories.ts")]
+      : [],
   "web-build": ciOnly((c): GateStage[] => [
     deployedBuild(c.root, buildStages[0]!.stage),
     // Kit render drives Chrome for Testing, which a fresh CI runner lacks; a cached one is kept.
