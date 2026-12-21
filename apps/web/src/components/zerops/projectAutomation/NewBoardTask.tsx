@@ -89,14 +89,14 @@ export function NewTaskPress({
 }) {
   if (at === "fold")
     return (
-      <Button aria-label="Add task to Backlog" onClick={onClick} {...NEW_TASK_LOOK[at]}>
+      <Button aria-label="Add task to backlog" onClick={onClick} {...NEW_TASK_LOOK[at]}>
         <PlusIcon aria-hidden="true" />
       </Button>
     );
   return (
     <Button onClick={onClick} {...NEW_TASK_LOOK[at]}>
       <PlusIcon aria-hidden="true" />
-      {at === "backlog" ? "Add task to Backlog" : "New task"}
+      {at === "backlog" ? "Add task to backlog" : "New task"}
     </Button>
   );
 }
