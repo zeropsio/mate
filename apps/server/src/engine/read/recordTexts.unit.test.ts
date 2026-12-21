@@ -10,7 +10,7 @@ const mate = ConversationId.make("mate");
 
 // witness: apps/server/src/engine/read/recordTexts.ts | WHERE engine_item.conversation_id = ${conversationId} → WHERE 1 = 1
 it.effect(
-  "RS-RECORD-TEXTS: What a reader asks to open is looked up in the texts of this conversation's record that hold its name as JSON stores it, its words (a person's message, a note) told from its rows (a call, its data), never in another conversation's; breaks: a Read-only watcher opens a picture only another conversation shows, or a file a call merely read counts as shown (Jan's re-audit L-1)",
+  "RS-RECORD-TEXTS: What a reader asks to open is looked up in the texts of this conversation's record that hold its name as JSON stores it, its words (a person's message, a note, a long answer kept whole beside its preview) told from its rows (a call, its data), never in another conversation's; breaks: a Read-only watcher opens a picture only another conversation shows, or a file a call merely read counts as shown (Jan's re-audit L-1)",
   () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
@@ -31,6 +31,12 @@ it.effect(
         INSERT INTO engine_item_data (item_id, conversation_id, data_json, at)
         VALUES ('item-read', ${mate}, ${JSON.stringify({ imagePath: "/tmp/take.png" })}, 9)
       `;
+      // A long answer: its whole text beside the preview, as written.
+      yield* item("item-long", "note", { text: "Preview only" });
+      yield* sql`
+        INSERT INTO engine_item_detail (item_id, body)
+        VALUES ('item-long', 'All of it: ![Tail](docs/"tail".png)')
+      `;
       yield* item("item-other", "note", { text: "![y](/srv/other.png)" }, "other");
       expect(yield* readRecordTexts(mate, [])).toEqual([]);
       expect((yield* readRecordTexts(mate, ["shot.png"])).map((row) => row.words)).toEqual([true]);
@@ -39,6 +45,9 @@ it.effect(
       ]);
       expect((yield* readRecordTexts(mate, [".env"])).map((row) => row.words)).toEqual([false]);
       expect((yield* readRecordTexts(mate, ["take.png"])).map((row) => row.words)).toEqual([false]);
+      expect(yield* readRecordTexts(mate, ['"tail".png'])).toEqual([
+        { text: 'All of it: ![Tail](docs/"tail".png)', words: true, plain: true },
+      ]);
       expect(yield* readRecordTexts(mate, ["other.png"])).toEqual([]);
       expect((yield* readRecordTexts(ConversationId.make("other"), ["other.png"])).length).toBe(1);
     }).pipe(Effect.provide(sqliteWithEngineTables)),

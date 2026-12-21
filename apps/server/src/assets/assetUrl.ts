@@ -11,6 +11,8 @@ import type { MateReach } from "@t3tools/shared/mateReach";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import remarkParse from "remark-parse";
+import { unified } from "unified";
 
 import { resolveAssetContext } from "../engineSessionDirectory.ts";
 import type { ProjectionSnapshotQuery } from "../orchestration/Services/ProjectionSnapshotQuery.ts";
@@ -29,8 +31,7 @@ interface CreateAssetUrlDeps {
   readonly reach?: Effect.Effect<MateReach>;
 }
 
-/** The places a record's text names a file: Markdown destinations, HTML sources and links. */
-const MARKDOWN_DESTINATION = /\]\(\s*(?:<([^>\n]+)>|([^)\s]+))/g;
+/** An HTML source or link written raw in a record's Markdown (the chat draws raw HTML). */
 const HTML_DESTINATION = /\b(?:src|href)\s*=\s*(?:"([^"\n]+)"|'([^'\n]+)')/gi;
 
 const safeDecode = (value: string) => {
@@ -50,6 +51,34 @@ const stringsOf = (value: unknown, into: Array<string> = []): Array<string> => {
   return into;
 };
 
+interface MarkdownNode {
+  readonly type: string;
+  readonly url?: string;
+  readonly value?: string;
+  readonly children?: ReadonlyArray<MarkdownNode>;
+}
+
+const markdown = unified().use(remarkParse);
+
+/**
+ * Each destination a Markdown text names, parsed as the chat parses it (CommonMark, remark): a
+ * picture's or link's, inline or by reference (its definition), and an HTML source or link in
+ * raw HTML. A destination holding parentheses (`docs/plot(2).png`) is read whole.
+ */
+const markdownDestinations = (text: string, into: (raw: string) => void) => {
+  const visit = (node: MarkdownNode) => {
+    if (
+      (node.type === "image" || node.type === "link" || node.type === "definition") &&
+      typeof node.url === "string"
+    )
+      into(node.url);
+    if (node.type === "html" && typeof node.value === "string")
+      for (const match of node.value.matchAll(HTML_DESTINATION)) into(match[1] ?? match[2] ?? "");
+    node.children?.forEach(visit);
+  };
+  visit(markdown.parse(text) as MarkdownNode);
+};
+
 /**
  * What a record's strings name as a file: each Markdown or HTML destination in its text, and a
  * whole string that is one path (a row's picture, `imagePath`), as the chat reads them (query
@@ -65,8 +94,7 @@ export const recordDestinations = (texts: ReadonlyArray<string>): ReadonlyArray<
     if (target !== "") found.add(target);
   };
   for (const text of texts) {
-    for (const match of text.matchAll(MARKDOWN_DESTINATION)) add(match[1] ?? match[2]);
-    for (const match of text.matchAll(HTML_DESTINATION)) add(match[1] ?? match[2]);
+    if (/[\]<]/.test(text)) markdownDestinations(text, add);
     if (!/\s/.test(text.trim())) add(text);
   }
   return [...found];
@@ -78,8 +106,8 @@ export const recordDestinations = (texts: ReadonlyArray<string>): ReadonlyArray<
  * occurrence (`ImageAsset.ts`); any other path opens only when the conversation's record shows
  * it: a person's message or the Mate's note by any picture or link in its words, any other row
  * (a call, its result, an ask) only by a picture it holds, never by a file it read or wrote.
- * Absolute, or relative to the workspace as the chat joins it
- * (`packages/client-runtime/src/markdownImages.ts`). Neither the workspace's folder nor a copy
+ * Absolute, or relative to the conversation's code folder as the chat joins it
+ * (`packages/client-runtime/src/markdownImages.ts`, `conversationCodeFolder`). Neither the workspace's folder nor a copy
  * kept when a worker opened a file opens anything to a reader: the container's files are the
  * work door's (mate-hq spec/sign-in.md, "Read only").
  */
@@ -87,9 +115,16 @@ export const readerMayOpen = Effect.fnUntraced(function* (
   resource: Extract<AssetResource, { readonly _tag: "media-file" | "workspace-file" }>,
   context: {
     readonly workspaceRoot: string;
+    /**
+     * The folder the chat joins a relative picture to (`conversationCodeFolder`: a conversation's
+     * sole lease's checkout, else its workspace); the workspace when absent.
+     */
+    readonly markdownRoot?: string;
     readonly recordTexts?: (
       needles: ReadonlyArray<string>,
-    ) => Effect.Effect<ReadonlyArray<{ readonly text: string; readonly words: boolean }>>;
+    ) => Effect.Effect<
+      ReadonlyArray<{ readonly text: string; readonly words: boolean; readonly plain?: true }>
+    >;
   },
 ) {
   if (/^mate-asset:[a-f0-9-]{36}(?::[a-z-]+)?$/.test(resource.path)) return true;
@@ -97,12 +132,14 @@ export const readerMayOpen = Effect.fnUntraced(function* (
   const path = yield* Path.Path;
   const root = path.resolve(context.workspaceRoot);
   const requested = path.resolve(root, resource.path);
+  const markdownRoot = path.resolve(context.markdownRoot ?? context.workspaceRoot);
   const name = path.basename(requested);
   if (name === "" || requested === root) return false;
   const picture = isWorkspaceImagePreviewPath(name);
   const needles = [...new Set([name, encodeURIComponent(name), encodeURI(name)])];
   const shown = (yield* context.recordTexts(needles)).flatMap((record) => {
     if (!record.words && !picture) return [];
+    if (record.plain) return [record.text];
     try {
       return stringsOf(JSON.parse(record.text));
     } catch {
@@ -114,7 +151,7 @@ export const readerMayOpen = Effect.fnUntraced(function* (
     if (path.isAbsolute(target)) return path.resolve(target) === requested;
     const relative = path.normalize(target);
     if (relative.startsWith("..")) return false;
-    return path.resolve(root, relative) === requested;
+    return path.resolve(markdownRoot, relative) === requested;
   });
 });
 

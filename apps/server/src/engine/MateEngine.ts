@@ -180,6 +180,8 @@ export interface MateEngineService {
   readonly assetContext: (thread: ThreadId) => Effect.Effect<
     | {
         readonly workspaceRoot: string;
+        /** The folder the chat joins a relative picture to (`conversationCodeFolder`). */
+        readonly markdownRoot?: string;
         readonly ownsThread: (thread: ThreadId) => boolean;
         /**
          * The stored texts (as JSON) of the conversation's record that hold any of `needles` as

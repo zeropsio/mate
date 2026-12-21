@@ -38,7 +38,8 @@ const disk = Effect.gen(function* () {
 
 // The conversation's workspace and its record's stored texts, as the engine names them.
 let workspaceRoot = "";
-let record: Array<{ readonly text: string; readonly words: boolean }> = [];
+let markdownRoot: string | undefined;
+let record: Array<{ readonly text: string; readonly words: boolean; readonly plain?: true }> = [];
 const said = (text: string) =>
   record.push({ text: JSON.stringify({ kind: "note", text }), words: true });
 const called = (body: object) =>
@@ -59,6 +60,7 @@ const provided = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
             assetContext: () =>
               Effect.succeed({
                 workspaceRoot,
+                ...(markdownRoot === undefined ? {} : { markdownRoot }),
                 ownsThread: (owner) => owner === thread,
                 recordTexts: (needles) =>
                   Effect.succeed(
@@ -226,5 +228,52 @@ it.effect(
           "AssetWorkspaceAssetNotFoundError",
         );
       }).pipe(Effect.provideService(TemporaryMediaRoots, [])),
+    ),
+);
+
+// witness: apps/server/src/assets/assetUrl.ts | return path.resolve(markdownRoot, relative) === requested; → return path.resolve(root, relative) === requested;
+it.effect(
+  "AS-READER-ROUTES: A reader opens every picture the chat draws from an answer, as the chat parses and joins it: relative to the conversation's sole checkout, a destination holding parentheses, a picture by reference, raw HTML, and an answer kept whole beside its preview; breaks: a Read-only watcher sees a broken picture the Owner sees (Jan's re-audit L-1, review of b86)",
+  () =>
+    provided(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const { root } = yield* disk;
+        const checkout = path.join(root, "app");
+        yield* fs.makeDirectory(path.join(checkout, "docs"), { recursive: true });
+        for (const name of ["plot(2).svg", "ref.svg", "raw.svg", "beside.svg"])
+          yield* fs.writeFileString(path.join(checkout, "docs", name), SVG);
+        workspaceRoot = root;
+        markdownRoot = checkout;
+        record = [];
+        // The chat joins a relative picture to the sole lease's checkout, never the workspace.
+        said(
+          "![Plot](docs/plot(2).svg)\n\n![Ref][r]\n\n[r]: docs/ref.svg\n\n<img src='docs/raw.svg'>",
+        );
+        for (const name of ["plot(2).svg", "ref.svg", "raw.svg"])
+          expect(
+            yield* asked(READER, {
+              _tag: "workspace-file",
+              path: path.join(checkout, "docs", name),
+            }),
+          ).toBe("signed");
+        // The text of a long answer is kept whole beside its preview, as plain text.
+        record.push({ text: "Long answer ![Beside](docs/beside.svg)", words: true, plain: true });
+        expect(
+          yield* asked(READER, {
+            _tag: "workspace-file",
+            path: path.join(checkout, "docs", "beside.svg"),
+          }),
+        ).toBe("signed");
+        // Still exactly those: the workspace's same-named path is another file.
+        expect(
+          yield* asked(READER, {
+            _tag: "workspace-file",
+            path: path.join(root, "docs", "ref.svg"),
+          }),
+        ).toBe("AssetWorkspaceAssetNotFoundError");
+        markdownRoot = undefined;
+      }),
     ),
 );

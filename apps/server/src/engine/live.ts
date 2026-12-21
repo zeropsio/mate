@@ -73,6 +73,7 @@ import { watchProviderUsage } from "./usageWatch.ts";
 import { makeEngineWire, type EngineWireOptions } from "./wire/EngineWire.ts";
 import { makeHeldConversations } from "./read/heldConversations.ts";
 import { readRecordTexts, type RecordText } from "./read/recordTexts.ts";
+import { conversationCodeFolder } from "@t3tools/client-runtime/zerops";
 import { readLastDrawn } from "./read/lastDrawn.ts";
 
 const ENGINE = { kind: "engine" } as const;
@@ -744,8 +745,15 @@ const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
             WHERE conversation_id = ${id} AND owner_kind = 'conversation' LIMIT 1
           `;
           if (rows.length === 0) return undefined;
+          const workspaceRoot = (yield* workspace.of(id)).cwd;
+          // The folder the chat joins a relative picture to: the sole lease's checkout.
+          const leases = yield* conversations.state(id).pipe(
+            Effect.map((state) => state.leases.map(({ lease }) => lease)),
+            Effect.orElseSucceed(() => []),
+          );
           return {
-            workspaceRoot: (yield* workspace.of(id)).cwd,
+            workspaceRoot,
+            markdownRoot: conversationCodeFolder({ workspaceRoot, leases, worktreePath: null }),
             ownsThread: (owner: ThreadId) =>
               (TurnPumpModule.conversationOfThread(owner) ?? owner) === id,
             recordTexts: (needles: ReadonlyArray<string>) =>
