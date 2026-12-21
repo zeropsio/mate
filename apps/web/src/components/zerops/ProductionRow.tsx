@@ -89,7 +89,7 @@ export function ProductionRowView({
    * Its Continue as the press draws it (`useOperationPresses`): its working word and hold while
    * HQ takes it, and HQ's refusal beside it, where the row's words give way, never under the row.
    */
-  readonly continuing?: Pick<OperationPresses, "continue" | "failure" | "line">;
+  readonly continuing?: Pick<OperationPresses, "continue" | "failure" | "line"> | undefined;
   /**
    * The reader may say production already runs elsewhere: where HQ refuses Put it live or nothing
    * is merged, the row's *Put it live…* still opens its dialog, whose first question offers that
