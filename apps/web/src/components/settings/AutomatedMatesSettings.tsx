@@ -26,6 +26,27 @@ import { Text } from "~/components/ui/text";
 // A project's GitHub issues form lives on its page (`projectAutomation/sourceForms`); importable from here.
 export { AppIntakeView };
 
+/**
+ * What a person who cannot set the key needs: who sets it, and that it is not theirs alone. HQ hands
+ * the key to every Mate of the organization that asks (mate-hq spec/automation.md, POST /api/mate/ai-key).
+ */
+export const MODEL_KEY_REACH =
+  "The Owner or an Admin sets this key. Every Mate in the organization can use it.";
+
+/** The model key's row for a member who is not the organization's Owner or an Admin. */
+export function MemberModelKeyRow() {
+  return (
+    <IntegrationRow
+      line={MODEL_KEY_REACH}
+      mark={<KeyRoundIcon className="size-5" />}
+      name="Model key"
+      open={false}
+      state={{ kind: "none" }}
+      surface="settings-org-ai-key"
+    />
+  );
+}
+
 /** The organization's key for one provider: its row, from what is read. */
 export function OrganizationKeyView({
   provider,
@@ -64,7 +85,7 @@ export function OrganizationKeyView({
     ) : read.keys.state === "failed" ? (
       couldntRead(`the organization's ${provider.name} key`, read.keys.words)
     ) : read.keys.state === "withheld" ? (
-      "Only the organization's Owner and Admins see its key."
+      MODEL_KEY_REACH
     ) : working ? (
       read.action.kind === "working" && read.action.verb === "remove" ? (
         "Removing…"
@@ -141,10 +162,10 @@ export function OrganizationKeyView({
           type="password"
           value={value}
         />
-        {/* The Mates' agents can reach the key: one made for Mate alone, with a limit. */}
+        {/* HQ hands the key to every Mate that asks: one made for Mate alone, its limit at the provider. */}
         <Text render={<p />} variant="note" id={`${keyId}-hint`}>
-          Use a key made only for Mate, with a spending limit. HQ keeps it sealed and never shows it
-          again.
+          Every Mate in the organization can use this key: make one only for Mate and set its
+          spending limit at {provider.name}.
         </Text>
         <div className="flex items-center gap-2">
           <Button disabled={value.trim().length === 0} size="sm" type="submit">

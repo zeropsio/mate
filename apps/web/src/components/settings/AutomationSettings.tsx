@@ -6,7 +6,7 @@
  * The Owner and Admins see each part's state and its controls; anyone else sees the GitHub app's
  * state, and that the rest is theirs to set.
  */
-import { KeyRoundIcon, TimerIcon } from "lucide-react";
+import { TimerIcon } from "lucide-react";
 import { roleAtLeast } from "@t3tools/shared/zeropsRoles";
 import { OPENCODE_KEY_PROVIDERS } from "@t3tools/shared/openCodeKeyProviders";
 
@@ -14,7 +14,7 @@ import { useOrgAiKeys } from "~/zerops/useAutomationSettings";
 import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 
-import { OrganizationKeyView } from "./AutomatedMatesSettings";
+import { MemberModelKeyRow, OrganizationKeyView } from "./AutomatedMatesSettings";
 import type { GithubReturn } from "./automationSettings.logic";
 import { GithubAppSettings } from "./GithubAppSettings";
 import { SettingsPageContainer, SettingsSection } from "./settingsLayout";
@@ -55,14 +55,7 @@ export function AutomationSettings({
         ) : (
           <>
             <IntegrationList>
-              <IntegrationRow
-                line={ADMINS_ONLY}
-                mark={<KeyRoundIcon className="size-5" />}
-                name="Model key"
-                open={false}
-                state={{ kind: "none" }}
-                surface="settings-org-ai-key"
-              />
+              <MemberModelKeyRow />
               <GithubAppSettings admin={false} returned={returned} returnedApp={returnedApp} />
               <IntegrationRow
                 line={ADMINS_ONLY}
