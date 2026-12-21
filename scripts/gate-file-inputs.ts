@@ -31,6 +31,7 @@ export const fileReadInputs: Readonly<Record<string, ReadonlyArray<string>>> = {
   ],
   "scripts/deploy-web.unit.test.ts": [],
   "scripts/hq-ref.ts": [".mate-hq-ref"],
+  "scripts/web-headers.unit.test.ts": ["zerops.yml"],
 };
 
 // Inspect calls, not source text: comments and scripts held in strings are not filesystem reads.

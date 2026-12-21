@@ -98,11 +98,16 @@ zerops:
         # longer location keeps them out of `no-cache` (left without a header
         # they took Cloudflare's 4-hour default). nosniff is stated in both,
         # since a location's own add_header drops any inherited from above.
+        # The page is framed by no other site (its own design kit frames it, so 'self'), and
+        # it tells another site at most its origin.
         headers:
           - for: "/*"
-            values:
+            values: &document-headers
               Cache-Control: "'no-cache' always"
               X-Content-Type-Options: "'nosniff' always"
+              Content-Security-Policy: '"frame-ancestors ''self''" always'
+              X-Frame-Options: "'SAMEORIGIN' always"
+              Referrer-Policy: "'strict-origin-when-cross-origin' always"
           - for: "/assets/*"
             values:
               Cache-Control: "'public, max-age=31536000, immutable' always"
@@ -142,9 +147,7 @@ zerops:
       routing:
         headers:
           - for: "/*"
-            values:
-              Cache-Control: "'no-cache' always"
-              X-Content-Type-Options: "'nosniff' always"
+            values: *document-headers
           - for: "/assets/*"
             values:
               Cache-Control: "'public, max-age=31536000, immutable' always"
