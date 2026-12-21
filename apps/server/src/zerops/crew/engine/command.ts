@@ -643,7 +643,10 @@ export interface CrewEffectValues {
   readonly "crew.check":
     | { readonly _tag: "passed"; readonly tail: string; readonly tip: string | null }
     | { readonly _tag: "failed"; readonly tail: string }
-    | { readonly _tag: "timed-out" | "killed" | "lane-missing" | "setup-failed" }
+    /** What the command printed before its timeout or a signal stopped it. */
+    | { readonly _tag: "timed-out"; readonly tail: string }
+    | { readonly _tag: "killed"; readonly signal: number; readonly tail: string }
+    | { readonly _tag: "lane-missing" | "setup-failed" }
     /** The copy is no longer the tree the check was asked for: nothing was checked. */
     | { readonly _tag: "moved" };
   readonly "crew.land":

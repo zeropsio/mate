@@ -55,6 +55,41 @@ import { acquireCopy, copyBaseWords, setupFailedWords } from "./decide.copies.ts
 
 const isConversationId = Schema.is(ConversationId);
 
+/** Linux's names for the signals a check dies of; a number past them is said as a number. */
+const SIGNAL_NAMES = [
+  "SIGHUP",
+  "SIGINT",
+  "SIGQUIT",
+  "SIGILL",
+  "SIGTRAP",
+  "SIGABRT",
+  "SIGBUS",
+  "SIGFPE",
+  "SIGKILL",
+  "SIGUSR1",
+  "SIGSEGV",
+  "SIGUSR2",
+  "SIGPIPE",
+  "SIGALRM",
+  "SIGTERM",
+];
+
+const endedBySignal = (signal: number): string => {
+  const name = SIGNAL_NAMES[signal - 1];
+  return `Ended by signal ${signal}${name === undefined ? "" : ` (${name})`}.`;
+};
+
+const TIMED_OUT = "Stopped at its timeout.";
+
+/**
+ * A stopped check's output: what it printed (bounded where the check cut it), then how it ended,
+ * as its last line, the line the piece's rows and its builder's memory read.
+ */
+const endedWith = (tail: string, ending: string): string => {
+  const printed = tail.trimEnd();
+  return printed === "" ? ending : `${printed}\n${ending}`;
+};
+
 const valueOf = <K extends keyof CrewEffectValues>(_kind: K, value: unknown): CrewEffectValues[K] =>
   value as CrewEffectValues[K];
 
@@ -388,14 +423,31 @@ export const settled = (
           );
           return;
         case "timed-out":
-          park(b, task, "the check timed out");
+          step(
+            b,
+            task,
+            { type: "park", reason: "the check timed out" },
+            { check: { state: "failed", output: endedWith(checked.tail, TIMED_OUT), tip: null } },
+          );
           return;
         case "killed": {
-          // A signal is the host's word, not the piece's: another copy's build on the same service
-          // took the memory. The check runs once more on its own; a second kill stops the piece.
+          // A signal says nothing of the piece, and its exit not who sent it: the kernel freeing
+          // memory, a person, another copy's process. The check runs once more on its own; a
+          // second kill stops the piece, its check holding what it printed and the signal.
           const asked = pending.payload as Extract<CrewEffectPayload, { kind: "crew.check" }>;
           if (asked.again === true || member === undefined) {
-            park(b, task, "the check was killed twice");
+            step(
+              b,
+              task,
+              { type: "park", reason: "the check was killed twice" },
+              {
+                check: {
+                  state: "failed",
+                  output: endedWith(checked.tail, endedBySignal(checked.signal)),
+                  tip: null,
+                },
+              },
+            );
             return;
           }
           b.effect({ ...asked, again: true }, member.handle, {

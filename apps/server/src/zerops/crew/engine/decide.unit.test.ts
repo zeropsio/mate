@@ -1218,7 +1218,7 @@ it("CD18: A discard while the check runs is refused as busy, and the check is no
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.effects.ts | if (asked.again === true || member === undefined) { → if (asked.again !== true || member === undefined) {
-it("CD-KILLEDAGAIN: A check a signal killed runs once more on its own, and only a second kill stops its piece; breaks: a check the host's memory killed stops the piece until a person asks its builder to try again", () => {
+it("CD-KILLEDAGAIN: A check a signal killed runs once more on its own, and only a second kill stops its piece; breaks: a check killed once by something outside its piece stops the piece until a person asks its builder to try again", () => {
   const w = new CrewWorld();
   w.apply(home(writer("backend")));
   newTask(w, "backend", "First");
@@ -1229,17 +1229,39 @@ it("CD-KILLEDAGAIN: A check a signal killed runs once more on its own, and only 
   w.settle("crew.mergeIn", "backend", { _tag: "merged", head: "h".repeat(40) });
   const checks = () =>
     Object.values(w.state.effects).filter((effect) => effect.kind === "crew.check").length;
-  w.settle("crew.check", "backend", { _tag: "killed" });
+  w.settle("crew.check", "backend", { _tag: "killed", signal: 9, tail: "" });
   expect([w.task(1).state, checks()]).toEqual(["checking", 1]);
-  w.settle("crew.check", "backend", { _tag: "killed" });
+  w.settle("crew.check", "backend", { _tag: "killed", signal: 9, tail: "" });
   expect([w.task(1).state, w.task(1).wait?.reason]).toEqual([
     "parked",
     "the check was killed twice",
   ]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.effects.ts | output: endedWith(checked.tail, endedBySignal(checked.signal)), → output: endedWith("", endedBySignal(checked.signal)),
+it("CD-KILLEDEVIDENCE: A check killed twice stops its piece with what the check printed before it died and the signal that ended it as its output's last line; breaks: a killed check's piece reads an empty output and nobody can tell what killed it", () => {
+  const w = new CrewWorld();
+  w.apply(home(writer("backend")));
+  newTask(w, "backend", "First");
+  w.start("backend");
+  w.tool("backend", { tool: "report", input: { status: "done", summary: "Done." } });
+  w.end("backend");
+  w.checkpoint("backend");
+  w.settle("crew.mergeIn", "backend", { _tag: "merged", head: "h".repeat(40) });
+  w.settle("crew.check", "backend", { _tag: "killed", signal: 9, tail: "first run\n" });
+  w.settle("crew.check", "backend", {
+    _tag: "killed",
+    signal: 9,
+    tail: " RUN  v3.2.4\n ✓ src/app.test.ts (12 tests)\n",
+  });
+  expect([w.task(1).state, w.task(1).check?.output]).toEqual([
+    "parked",
+    " RUN  v3.2.4\n ✓ src/app.test.ts (12 tests)\nEnded by signal 9 (SIGKILL).",
+  ]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.step.ts | ...(moved.to === "parked" && task.check?.state === "running" ? UNFINISHED_CHECK : {}), → ...{},
-it("CD-CHECKSTOPPED: A piece its check stopped, by a timeout or a second kill, holds a check that did not pass, while a check killed once and running again still runs; breaks: a stopped piece's snapshot says its check runs while nothing runs it", () => {
+it("CD-CHECKSTOPPED: A piece stopped while its check runs, its copy gone or a second kill, holds a check that did not pass, while a check killed once and running again still runs; breaks: a stopped piece's snapshot says its check runs while nothing runs it", () => {
   const checking = () => {
     const w = new CrewWorld();
     w.apply(home(writer("backend")));
@@ -1251,14 +1273,14 @@ it("CD-CHECKSTOPPED: A piece its check stopped, by a timeout or a second kill, h
     w.settle("crew.mergeIn", "backend", { _tag: "merged", head: "h".repeat(40) });
     return w;
   };
-  const timedOut = checking();
-  timedOut.settle("crew.check", "backend", { _tag: "timed-out" });
+  const gone = checking();
+  gone.settle("crew.check", "backend", { _tag: "lane-missing" });
   const killed = checking();
-  killed.settle("crew.check", "backend", { _tag: "killed" });
+  killed.settle("crew.check", "backend", { _tag: "killed", signal: 9, tail: "" });
   const killedOnce = killed.task(1).check?.state;
-  killed.settle("crew.check", "backend", { _tag: "killed" });
+  killed.settle("crew.check", "backend", { _tag: "killed", signal: 9, tail: "" });
   expect([
-    [timedOut.task(1).state, timedOut.task(1).check?.state],
+    [gone.task(1).state, gone.task(1).check?.state],
     killedOnce,
     [killed.task(1).state, killed.task(1).check?.state],
   ]).toEqual([["parked", "failed"], "running", ["parked", "failed"]]);

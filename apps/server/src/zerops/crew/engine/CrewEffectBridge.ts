@@ -155,12 +155,11 @@ const bridged = <K extends CrewEffectKind, P, V>(
 ): EffectHandler => {
   const told = (outcome: EffectOutcome, asked: Asked<K>, row: EffectRow) => {
     if (outcome.kind === "ok") {
+      // The verdict goes on as the outbox's unknown value: relating each verdict of every kind to
+      // the outcome's union is more than the checker can represent (TS2590).
       return Effect.map(
         translation.verdict(outcome.value as V, asked, row),
-        (value): EffectOutcome => ({
-          kind: "ok",
-          value,
-        }),
+        (value: unknown): EffectOutcome => ({ kind: "ok", value }),
       );
     }
     return Effect.succeed(
@@ -599,9 +598,12 @@ export const makeCrewEngineEffectHandlers = Effect.gen(function* () {
             case "passed":
               return settle({ _tag: "passed", tail: outcome.tail, tip: value.tip });
             case "failed":
-              return settle({ _tag: "failed", tail: outcome.tail });
-            default:
-              return settle({ _tag: outcome._tag });
+            case "timed-out":
+              return settle({ _tag: outcome._tag, tail: outcome.tail });
+            case "killed":
+              return settle({ _tag: "killed", signal: outcome.signal, tail: outcome.tail });
+            case "lane-missing":
+              return settle({ _tag: "lane-missing" });
           }
         }),
     };
