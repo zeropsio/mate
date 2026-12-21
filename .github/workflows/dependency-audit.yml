@@ -1,0 +1,60 @@
+# The daily dependency audit (Karel 12-21): the CI step's own check, also on a day nothing lands,
+# since an advisory is published against code that did not change. A red opens one issue that
+# mails the maintainer (.github/actions/red-issue); a bench then reviews and updates, nothing is
+# bumped here. 01:17 UTC is 02:17 CET: off the full hour, which GitHub's scheduler delays most.
+name: Dependency audit
+run-name: Dependency audit · ${{ github.ref_name }}
+
+on:
+  schedule:
+    - cron: "17 1 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One group for every ref: two red runs at once would each open the shared issue.
+concurrency:
+  group: dependency-audit
+
+jobs:
+  audit:
+    name: Audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - name: Setup Vite+ and install dependencies
+        uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb # v1.15.0
+        env:
+          PNPM_CONFIG_FROZEN_LOCKFILE: "true"
+          PNPM_CONFIG_TRUST_LOCKFILE: "true"
+        with:
+          node-version-file: package.json
+          cache: true
+          run-install: true
+
+      - name: Check dependency advisories
+        run: node scripts/check-dependency-advisories.ts
+
+  report:
+    name: Report
+    needs: [audit]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Checkout the report action
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          sparse-checkout: .github/actions
+
+      - uses: ./.github/actions/red-issue
+        with:
+          title: Daily dependency audit is red
+          result: ${{ needs.audit.result }}
