@@ -379,15 +379,6 @@
       content: "";
     }
   }
-
-  .chat-composer-glass-shell:is(
-      .chat-composer-glass-shell-attached,
-      :has(.chat-composer-top-drawer)
-    )
-    .chat-composer-glass-host
-    [data-chat-composer-mobile-collapsed="true"] {
-    min-height: var(--chat-composer-attachment-overlap);
-  }
 }
 
 /* Safe-area inset utilities for surfaces that opt into edge-to-edge rendering.

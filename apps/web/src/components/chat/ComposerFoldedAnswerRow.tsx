@@ -21,7 +21,7 @@ export function ComposerFoldedAnswerRow({
   readonly actions: ReactNode;
 }) {
   return (
-    <div className="px-3 pb-3 sm:px-4">
+    <div className="p-3 sm:px-4">
       <Card data-chat-composer-mobile-pending-compact="true" variant="inset">
         <div className={cn("flex min-w-0 items-center gap-2", multiSelect && "p-1.5 pl-3")}>
           <Button

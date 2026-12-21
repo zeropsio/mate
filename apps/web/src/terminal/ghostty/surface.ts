@@ -719,7 +719,7 @@ export class GhosttyTerminalSurface {
     input.autocapitalize = "off";
     input.autocomplete = "off";
     input.spellcheck = false;
-    input.style.cssText = `position:absolute;left:${TERMINAL_CONTENT_PADDING}px;top:${TERMINAL_CONTENT_PADDING}px;width:1px;height:1px;opacity:0;padding:0;border:0;resize:none;pointer-events:none;`;
+    input.style.cssText = `position:absolute;left:${TERMINAL_CONTENT_PADDING}px;top:${TERMINAL_CONTENT_PADDING}px;width:1px;height:1px;opacity:0;font-size:16px;padding:0;border:0;resize:none;pointer-events:none;`;
 
     const scrollbar = document.createElement("div");
     scrollbar.className =
