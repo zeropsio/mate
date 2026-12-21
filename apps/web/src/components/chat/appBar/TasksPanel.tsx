@@ -277,8 +277,11 @@ function WorkLane({
   onClose,
   headless = false,
   action,
+  mateName,
 }: {
   readonly group: MateTaskGroup;
+  /** The Mate by its name, for an empty lane's line. */
+  readonly mateName: string;
   readonly id: string;
   readonly content: TasksPanelContent;
   readonly way: WorkWayFollow;
@@ -291,7 +294,8 @@ function WorkLane({
 }) {
   const name = mateTaskGroupName(group.id);
   const others = group.others === true;
-  const empty = group.id === "queued" || others ? undefined : MATE_BAR_WORDS.emptyLane[group.id];
+  const empty =
+    group.id === "queued" || others ? undefined : MATE_BAR_WORDS.emptyLane(mateName)[group.id];
   return (
     <section
       aria-labelledby={id}
@@ -418,6 +422,7 @@ export function TasksList({
       headless={headless}
       id={laneId(group)}
       key={laneId(group)}
+      mateName={mateName}
       onClose={onClose}
       onOpenDraft={onOpenDraft}
       way={way}
@@ -436,7 +441,7 @@ export function TasksList({
             folds
             id={`${lanes}-fold-${key}`}
             level={3}
-            size="group"
+            size="panel"
             title={title}
           />
           <CollapsiblePanel>{body}</CollapsiblePanel>

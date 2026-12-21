@@ -943,12 +943,12 @@ export const MATE_BAR_WORDS = {
   mergedTo: "Merged to",
   released: "Released",
   /** A lane that holds nothing, its words under its name. */
-  emptyLane: {
+  emptyLane: (mate: string) => ({
     progress: "No drafts",
-    review: "No pull requests",
+    review: `${mate} has no open pull requests`,
     merged: "Nothing merged yet",
     live: "Nothing released yet",
-  },
+  }),
   /** The way back from a work to the panel's list. */
   workBack: "Work",
   /** The panel's part below the Mate's own work: the project's Board, and its press. */
