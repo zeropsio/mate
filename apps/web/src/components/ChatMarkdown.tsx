@@ -3129,6 +3129,10 @@ function ChatMarkdown({
     if (cacheable) sharedRenderer.remember(text, rendered);
   }, [cacheable, rendered, sharedRenderer, text]);
 
+  // Its words streamed in while it stood here: they keep the lines they were read on.
+  const [streamed, setStreamed] = useState(componentState.isStreaming);
+  if (componentState.isStreaming && !streamed) setStreamed(true);
+
   // Unparsed HTML nodes render as text, as react-markdown's skipHtml={false} does: literal mode
   // depends on escaping the complete source token instead of dropping it from the message.
   return (
@@ -3144,6 +3148,7 @@ function ChatMarkdown({
       data-variant={variant}
       // Gates the fade-in for blocks that arrive while the response streams.
       data-streaming={componentState.isStreaming ? "" : undefined}
+      data-streamed={streamed ? "" : undefined}
       onCopy={handleCopy}
     >
       <ChatMarkdownRendererContext value={componentState}>
