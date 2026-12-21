@@ -955,7 +955,7 @@ export const MATE_BAR_WORDS = {
   taskBoard: "Task Board",
   openBoard: "Open Task Board",
   /** The Task Board's heading in the Mate's work panel. */
-  projectTasks: "Project tasks",
+  projectOverview: "Project overview",
   /** The Task Board's one fold of the other Mates' work under way, closed until opened. */
   otherMates: "Other Mates' work",
   /**

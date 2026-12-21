@@ -530,7 +530,7 @@ export function TasksList({
         <section aria-labelledby={boardId} className="grid min-w-0 gap-3">
           <div className={SECTION_HEAD}>
             <Text className="min-w-0 flex-1" id={boardId} render={<h2 />} truncate variant="lead">
-              {MATE_BAR_WORDS.projectTasks}
+              {MATE_BAR_WORDS.projectOverview}
             </Text>
             <Button
               onClick={() => {
