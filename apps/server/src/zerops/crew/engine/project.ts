@@ -36,7 +36,6 @@ import { crewTints } from "@t3tools/shared/crewHome";
 import * as DateTime from "effect/DateTime";
 
 import { CREW_OFF_SNAPSHOT } from "../crewSnapshot.ts";
-import { QUESTION_TO_PERSON_MS } from "./decide.tools.ts";
 import { UNATTENDED_MS } from "./decide.land.ts";
 import {
   dependencyWait,
@@ -267,10 +266,8 @@ const taskAttention = (
     case "blocked":
       // Asked of the Mate, it waits on nobody here: the Mate gives its copy what it needs.
       if (task.report?.needs === "mate") return undefined;
-      // The lead takes the question first; the person sees it once the lead passes it on, or after 15 minutes.
-      return leadAnswers(state) &&
-        state.lead.escalated[questionKey(task)] === undefined &&
-        nowMs - (task.askedAt ?? task.updatedAt) < QUESTION_TO_PERSON_MS
+      // The lead takes the question first; the person sees it only once the lead passes it on.
+      return leadAnswers(state) && state.lead.escalated[questionKey(task)] === undefined
         ? undefined
         : {
             ...row("question", { text: task.report?.question ?? null }),

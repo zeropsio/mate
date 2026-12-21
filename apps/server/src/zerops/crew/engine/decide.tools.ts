@@ -20,6 +20,7 @@ import {
   copyWriting,
   earlierRunsOpenPiece,
   leadAnswered,
+  leadAnswers,
   leadReviews,
   membersInOrder,
   openTaskOf,
@@ -49,9 +50,6 @@ import {
 import { requestClaim, releaseClaim } from "./decide.claims.ts";
 import { discard, editTask } from "./decide.presses.ts";
 import { continueTask, sendTurn } from "./decide.turns.ts";
-
-/** How long a crewmate's question waits on the lead before the person sees it too. */
-export const QUESTION_TO_PERSON_MS = 15 * 60_000;
 
 /** A question asked of the Mate (`askMate`). */
 const MATE_HAS_IT =
@@ -316,10 +314,11 @@ const report = (b: Builder, member: MemberRecord, input: CrewReportInput): void 
           set: { escalated: { ...b.state.lead.escalated, [questionKey(blocked)]: true } },
         });
       }
-      b.arm("question", questionKey(blocked), b.now + QUESTION_TO_PERSON_MS, b.envelope.principal);
+      // With a lead at work, the lead takes it first: the person sees it only once the lead
+      // passes it on.
       return replyText(
         b,
-        "Your question is with the person. Stop here; the answer arrives as a message.",
+        `Your question is with the ${leadAnswers(b.state) && !answered ? "lead" : "person"}. Stop here; the answer arrives as a message.`,
       );
     }
     case "done": {

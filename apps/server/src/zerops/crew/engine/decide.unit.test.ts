@@ -41,7 +41,6 @@ import {
   type CrewEffectValues,
   type CrewPieceHead,
 } from "./command.ts";
-import { QUESTION_TO_PERSON_MS } from "./decide.tools.ts";
 import {
   LEAD_WAKE_SPACING_MS,
   RUN_START_WAIT_MS,
@@ -782,6 +781,31 @@ it("CD134: A crewmate that reports blocked again after the lead answered its que
   ]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/project.ts | return leadAnswers(state) && state.lead.escalated[questionKey(task)] === undefined → return leadAnswers(state) && state.lead.escalated[questionKey(task)] === undefined && nowMs - (task.askedAt ?? task.updatedAt) < 15 * 60_000
+it("CD-LEADASKS: With a lead at work, a crewmate's question is the lead's: its asker is told the lead has it, it is never on the person's Needs you however long the lead takes, and it is there once the lead passes it on; breaks: a question about how the crew does the work lands on the person while the lead is busy reviewing", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), reader("reviewer")));
+  newTask(w, "reviewer", "Prices");
+  w.press({ _tag: "start", ...LEAD_LANDS }, OTHER);
+  w.run("reviewer");
+  asks(w, "reviewer", "Fix these in the same rework or after?");
+  const told = w.reply()?.text;
+  w.end("reviewer");
+  w.run("lead");
+  w.advance(60 * 60_000);
+  const needs = () => crewNeedsYou(w.state, w.now).map((row) => row.kind);
+  const waiting = needs();
+  w.tool("lead", {
+    tool: "report",
+    input: { status: "blocked", summary: "?", question: "Should the prices show VAT?" },
+  });
+  expect([told, waiting, needs()]).toEqual([
+    "Your question is with the lead. Stop here; the answer arrives as a message.",
+    [],
+    ["question"],
+  ]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.presses.ts | if (runOn(b.state) !== undefined && member.kind !== "lead" && question != null) { → if (runOn(b.state) === undefined && member.kind !== "lead" && question != null) {
 it("CD152: The person's answer to a crewmate's question during a run reaches the lead too, with the lead's next turn, once; breaks: the lead rejects work the person's decision allowed, because only the asker heard it", () => {
   const w = new CrewWorld();
@@ -841,10 +865,10 @@ const toMateCards = (w: CrewWorld) =>
   );
 
 // witness: apps/server/src/zerops/crew/engine/decide.tools.ts | if (input.needs === "mate" && mateAskable(b.state, open)) { → if (input.needs !== "mate" && mateAskable(b.state, open)) {
-it("CD-MATEASK: A builder's question about what its copy lacks of the platform goes to the Mate's conversation as a turn there, never to the lead or onto Needs you, even after the person's fifteen minutes, and its piece says it waits for the Mate; breaks: the person is asked to give a builder's copy a variable, and their answer reaches a builder that cannot set one", () => {
+it("CD-MATEASK: A builder's question about what its copy lacks of the platform goes to the Mate's conversation as a turn there, never to the lead or onto Needs you, even an hour later, and its piece says it waits for the Mate; breaks: the person is asked to give a builder's copy a variable, and their answer reaches a builder that cannot set one", () => {
   const w = new CrewWorld();
   asksMateFor(w, "mate");
-  w.advance(QUESTION_TO_PERSON_MS + LEAD_WAKE_SPACING_MS);
+  w.advance(60 * 60_000);
   w.tell({ _tag: "Gauge", login: "claudeAgent", usagePercent: 10 });
   const snapshot = crewSnapshotOf(w.state, { ...VIEW, nowMs: w.now });
   expect([

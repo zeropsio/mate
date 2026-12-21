@@ -1,5 +1,5 @@
 /**
- * A wake on the crew owner fired: a question's or a task's wait, a run's start, a claim's request, a frozen host's offer.
+ * A wake on the crew owner fired: a task's wait, a run's start, a claim's request, a frozen host's offer.
  *
  * @module crew/engine/decide.wakes
  */
@@ -18,7 +18,6 @@ export const wakeFired = (b: Builder, wakeId: WakeId): void => {
   const key = wakeKey(b.state, wakeId, wake.kind);
   b.emit({ _tag: "WakeFired", wakeId, dueAt: wake.dueAt });
   switch (wake.kind) {
-    case "question":
     case "unattended":
       b.emit({ _tag: "Due", key: `${wake.kind}:${key}` });
       return;

@@ -35,6 +35,7 @@ import {
   CREW_WORKING_WITH_YOU,
   CREW_WORKS_WHEN_ASKED,
   CREW_WRAPPING_UP,
+  crewAskedLeadWord,
   crewLeadFinishesWords,
   crewBrokenCopyWord,
   crewBrokeWords,
@@ -1359,6 +1360,13 @@ export function crewRunPieceWords(
         // Its copy waits for what only the Mate's platform gives: the Mate's to give, not the reader's.
         if (piece.task.state === "blocked" && piece.task.waitsFor === "mate")
           return CREW_PROCESS_WORDS.pieceWaits(mateName);
+        // Asked with no row for the reader: the lead has the question until it passes it on.
+        if (
+          piece.task.state === "blocked" &&
+          !stopped &&
+          snapshot.crewmates.some((mate) => mate.kind === "lead")
+        )
+          return crewAskedLeadWord(piece.task.question);
         return after === null ? null : `Waits for ${after}`;
       case "next":
         // A piece it waits for that stopped holds it: that piece's own row is the problem.
