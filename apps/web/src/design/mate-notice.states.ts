@@ -6,6 +6,14 @@ export default {
     { id: "N-checks", label: "GitHub's checks failed on a change" },
     { id: "N-checks-many", label: "Many of GitHub's checks failed, one with a long name" },
     { id: "N-checks-unread", label: "GitHub's checks failed, from an HQ that lists none" },
+    {
+      id: "N-merged-checks",
+      label: "Merged unchecked, and GitHub's checks on the merged code then failed",
+    },
+    {
+      id: "N-merged-checks-unread",
+      label: "Merged unchecked, and its checks on the merged code were not read",
+    },
     { id: "N-settled", label: "Conflict notice after a merge" },
     { id: "N-dropped", label: "Conflict notice after a drop" },
     { id: "N-repair-dropped", label: "Dropped after a conflict notice" },

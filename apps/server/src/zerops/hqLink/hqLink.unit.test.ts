@@ -2800,6 +2800,16 @@ it.effect(
           sentAt: "2026-12-21T00:00:00.000Z",
         };
         socket.hear({ type: "message", message });
+        // A notice this build reads, a conflict's, is not refused.
+        const { newer: _, ...read } = message.about;
+        socket.hear({
+          type: "message",
+          message: {
+            ...message,
+            id: "0b6f3c1e-2d4a-4e5f-8a7b-000000000382",
+            about: { ...read, conflict: { version: 1, paths: ["a.ts"] } },
+          },
+        });
         yield* TestClock.adjust(Duration.zero);
         expect(socket.sent.filter(({ type }) => type === "message-refused")).toEqual([
           {

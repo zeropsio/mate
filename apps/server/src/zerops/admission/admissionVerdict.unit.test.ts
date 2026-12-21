@@ -281,7 +281,7 @@ it("TA19: HQ's conflict notice runs on a login its owner signed in here, on a pr
     expect(answers(conflict, [target], true)).toEqual(["wait for sign-in"]);
 });
 
-// witness: apps/server/src/zerops/admission/admissionVerdict.ts |   return refusalOf(message) === undefined ? "check" : "refusal"; →   return "check";
+// witness: apps/server/src/zerops/admission/admissionVerdict.ts |   if (refusalOf(message) !== undefined) return "refusal"; →   if (message === undefined) return "refusal";
 it("TA-REFUSALCLASS: HQ's notice that Core refused the Mate's setup change runs as a conflict notice does: on a login its owner signed in here, a project token or OpenCode, and waits on any other, never ended; breaks: the refusal is ended no-agent on another member's login and the change hangs with nobody fixing it", () => {
   for (const target of [...own, ...project]) expect(answers(refusal, [target])).toEqual(["run"]);
   for (const target of [...refused, ...signingIn, unlisted])

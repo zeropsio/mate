@@ -1453,7 +1453,8 @@ export const noticeQuote: Projection<NoticeKey, string> = {
         : "refused" in about
           ? about.refused
           : "mergedChecks" in about
-            ? `merged-${about.mergedChecks}`
+            ? // One notice per repository merged: each its own words.
+              [about.repo, about.branch, about.mergedChecks, about.checks?.[0]?.name ?? null]
             : about.failed,
       "buildId" in about ? about.buildId : null,
     ]),

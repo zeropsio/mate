@@ -106,7 +106,8 @@ export type MateRefusalNotice = typeof MateRefusalNotice.Type;
 export const MateMergedChecksNotice = Schema.Struct({
   ...noticeChangeFields,
   mergedChecks: Schema.Literals(["failed", "unread"]),
-  checks: Schema.optionalKey(Schema.Array(MateNoticeCheck)),
+  /** The failing checks on the merge commit, in HQ's order, as a check notice lists them. */
+  checks: CheckNotice.fields.checks,
 });
 export type MateMergedChecksNotice = typeof MateMergedChecksNotice.Type;
 
@@ -224,19 +225,21 @@ export const mateMessageNoticeHeading = (
     | Pick<typeof CheckNotice.Type, "number" | "failed">
     | Pick<MateConflictNotice, "number" | "conflict">
     | Pick<MateRefusalNotice, "number" | "refused">
-    | Pick<MateMergedChecksNotice, "number" | "branch" | "mergedChecks" | "checks">,
+    | Pick<MateMergedChecksNotice, "number" | "repo" | "branch" | "mergedChecks" | "checks">,
   title?: string,
   settled?: MateNoticeSettlement,
 ): string => {
   const name = title?.trim();
   const change = name || `#${about.number}`;
   const reference = name ? `"${name}"` : change;
-  // A forced Merge's checks: the change is merged whatever they did, so no settlement words it.
+  // A forced Merge's checks, per repository: that repository merged whatever they did (another of
+  // the change's may not have), so no settlement words it.
   if ("mergedChecks" in about) {
     const check = about.checks?.[0]?.name;
+    const merged = `Merged ${reference} in ${about.repo}`;
     return about.mergedChecks === "failed"
-      ? `Merged ${change} · GitHub's ${check ?? "checks"} failed on ${about.branch}`
-      : `Merged ${change} · GitHub's checks on ${about.branch} not read`;
+      ? `${merged} · GitHub's ${check ?? "checks"} failed on ${about.branch}`
+      : `${merged} · GitHub's checks on ${about.branch} not read`;
   }
   if (settled === "merged" || settled === "closed")
     return settled === "merged" ? `Merged ${reference}` : `${reference} was dropped`;

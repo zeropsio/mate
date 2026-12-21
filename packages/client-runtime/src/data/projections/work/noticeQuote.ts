@@ -19,8 +19,8 @@ export function noticeQuoteOf(
   if ("mergedChecks" in about) {
     const check = about.checks?.[0]?.name;
     return about.mergedChecks === "failed"
-      ? `merged, and GitHub's ${check ?? "checks"} failed on ${about.branch}.`
-      : `merged, and its GitHub checks on ${about.branch} were not read.`;
+      ? `merged in ${about.repo}, and GitHub's ${check ?? "checks"} failed on ${about.branch}.`
+      : `merged in ${about.repo}, and its GitHub checks on ${about.branch} were not read.`;
   }
   const github = about.failed.includes("github");
   if (!about.failed.includes("preview-build")) return "failed its GitHub checks.";

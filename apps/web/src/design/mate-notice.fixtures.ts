@@ -118,6 +118,44 @@ export const checkNotices = {
   unread: checkNotice("colours-checks-unread", ["github"]),
 };
 
+/** The branch a change merged into, as HQ names it in the notice's about and words. */
+const mergedInto = "main";
+
+/** HQ's notice of a change merged unchecked (Merge now, unchecked): what GitHub's checks then did on the merged code. */
+const mergedChecksNotice = (
+  id: string,
+  mergedChecks: "failed" | "unread",
+  checks?: ReadonlyArray<MateNoticeCheck>,
+): NoticeProps => ({
+  ...repairNotice,
+  item: {
+    id,
+    kind: "notice",
+    about: {
+      appId,
+      repo,
+      number,
+      branch: mergedInto,
+      head,
+      mergedChecks,
+      ...(checks === undefined ? {} : { checks }),
+    },
+  },
+  text:
+    mergedChecks === "failed"
+      ? `Merged · GitHub's Release smoke failed on ${mergedInto}: change #${number} merged to ${mergedInto} in ${repo} without waiting for checks (Merge now, unchecked). Fix it in a new Draft only when asked.`
+      : `Merged · GitHub's checks on ${mergedInto} not read: change #${number} merged to ${mergedInto} in ${repo} without waiting for checks (Merge now, unchecked).`,
+});
+
+export const mergedChecksNotices = {
+  failed: mergedChecksNotice(
+    "colours-merged-checks",
+    "failed",
+    checksOf([["Release smoke", "failure", 7201]]),
+  ),
+  unread: mergedChecksNotice("colours-merged-checks-unread", "unread"),
+};
+
 const conflictingRepo: HqChangeRepo = {
   repo,
   head,

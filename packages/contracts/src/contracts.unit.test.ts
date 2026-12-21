@@ -101,7 +101,7 @@ it("CT9: A check notice keeps the failing checks HQ lists, in HQ's order, into t
   );
 });
 
-// witness: packages/contracts/src/mateMessage.ts | Schema.Union([CheckNotice, MateConflictNotice, MateRefusalNotice]) → Schema.Union([CheckNotice, MateConflictNotice])
+// witness: packages/contracts/src/mateMessage.ts |   MateRefusalNotice, →   MateConflictNotice,
 it("CT-REFUSAL: A notice of Core's refusal to merge a setup change decodes with the change and the refusal HQ names, and is headed as HQ not merging that change; breaks: the Mate server never takes the notice that asks it to repair its setup change, so the change stays open with nobody asked", () => {
   const message = decoded(
     decodeMessage({
@@ -158,7 +158,7 @@ it("CT-MERGEDCHECKS: HQ's notice that a change merged unchecked and GitHub's che
     );
   const failed = notice(about);
   expect(failed.kind === "notice" ? mateMessageNoticeHeading(failed.about) : undefined).toBe(
-    "Merged #3 · GitHub's verdict failed on main",
+    "Merged #3 in fm-ci · GitHub's verdict failed on main",
   );
   const unread = notice({
     appId: about.appId,
@@ -169,7 +169,7 @@ it("CT-MERGEDCHECKS: HQ's notice that a change merged unchecked and GitHub's che
     mergedChecks: "unread",
   });
   expect(unread.kind === "notice" ? mateMessageNoticeHeading(unread.about) : undefined).toBe(
-    "Merged #3 · GitHub's checks on main not read",
+    "Merged #3 in fm-ci · GitHub's checks on main not read",
   );
 });
 
