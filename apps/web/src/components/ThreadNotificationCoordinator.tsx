@@ -121,6 +121,7 @@ export function ThreadNotificationCoordinator() {
     (settings) => settings.inAppNotificationsEnabled,
   );
   const hq = useOfficialHq();
+  const ringsHere = useRingsHere() !== null;
   // Which Mates ring the person changes with whose Mates they are: asked again as they change.
   const listed = projectIds.join(" ");
   useEffect(() => {
