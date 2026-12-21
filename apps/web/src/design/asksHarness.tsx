@@ -845,6 +845,7 @@ const CHOOSE_STATES = [
   ["paused", "Paused: mains differ"],
   ["refused", "Can't reach it"],
   ["connected", "Kept on GitHub"],
+  ["not-connected", "Picked GitHub, not connected now"],
   ["untold", "Kept on GitHub, the Mate didn't hear it"],
   ["follow-unconfirmed", "Keep in Mate: HQ never confirmed the follow"],
   ["member", "Needs an Owner or Admin"],
@@ -948,21 +949,29 @@ function Choose() {
             state === "follow-unconfirmed" ||
             state === "member"
               ? "open"
-              : state,
+              : state === "not-connected"
+                ? "connected"
+                : state,
           pending: state === "pending" ? "declined" : null,
           since: state === "pending" ? PRESSED_AT : null,
           outcome:
             state === "copying" || state === "paused"
               ? { kind: state }
-              : state === "untold"
+              : state === "untold" || state === "connected"
                 ? { kind: "copied" }
                 : state === "refused"
                   ? { kind: "refused" }
                   : { kind: "mounting" },
           url: ORIGIN.url,
           mateName: MATE,
-          by: state === "connected" || state === "declined" ? "Ada" : null,
-          at: state === "connected" || state === "declined" ? "15:44" : null,
+          by:
+            state === "connected" || state === "not-connected" || state === "declined"
+              ? "Ada"
+              : null,
+          at:
+            state === "connected" || state === "not-connected" || state === "declined"
+              ? "15:44"
+              : null,
         })}
       />
     </Specimen>
