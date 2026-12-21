@@ -76,6 +76,29 @@ export const makeGitReviewFiles = (git: GitProcess) => {
       );
     }
 
+    // The working-tree diff shows tracked files and untracked ones Git does not ignore, so a file
+    // outside that set (an ignored .env, a credential) is no file of the diff and is not read.
+    const realRelativePath = path
+      .relative(realRepositoryRoot, realTarget)
+      .split(path.sep)
+      .join("/");
+    const listed = yield* runGitStdout(
+      "GitVcsDriver.getReviewDiffFileContents.workingTree.listed",
+      repositoryRoot,
+      [
+        "ls-files",
+        "-z",
+        "--cached",
+        "--others",
+        "--exclude-standard",
+        "--",
+        `:(top,literal)${realRelativePath}`,
+      ],
+    );
+    if (!listed.split("\0").includes(realRelativePath)) {
+      return yield* fileError("ls-files", `Diff file '${input.newPath}' is not part of the diff.`);
+    }
+
     const info = yield* fileSystem
       .stat(realTarget)
       .pipe(

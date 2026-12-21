@@ -10,6 +10,8 @@ import * as Result from "effect/Result";
 import * as ServerConfig from "../config.ts";
 import * as ReviewService from "../review/ReviewService.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
+import type { GitProcess } from "../vcs/gitProcess.ts";
+import { makeGitReviewFiles } from "../vcs/gitReviewFiles.ts";
 import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";
 import * as VcsProcess from "../vcs/VcsProcess.ts";
 import * as WorkspaceEntries from "./WorkspaceEntries.ts";
@@ -284,4 +286,56 @@ it.effect(
       ),
     );
   },
+);
+
+// witness: apps/server/src/vcs/gitReviewFiles.ts | if (!listed.split("\0").includes(realRelativePath)) { → if (false) {
+it.effect(
+  "WS-DIFFONLY: Review's working-tree file contents serve only a file the diff shows, so a file Git ignores is refused even asked as a new file",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const { root } = yield* scopedDisk;
+      yield* fs.writeFileString(path.join(root, ".env"), "TOKEN=secret\n");
+      yield* fs.writeFileString(path.join(root, "new.ts"), "export const x = 1;\n");
+      const realRoot = yield* fs.realPath(root);
+      // Git as the repository has it: .env is ignored, new.ts is an untracked file of the diff.
+      const shown = new Set(["new.ts"]);
+      const stdout = (args: ReadonlyArray<string>) => {
+        if (args[0] === "rev-parse") return `${realRoot}\n`;
+        if (args[0] === "ls-files") {
+          const asked = String(args.at(-1)).replace(":(top,literal)", "");
+          return shown.has(asked) ? `${asked}\0` : "";
+        }
+        throw new Error(`unexpected git ${args.join(" ")}`);
+      };
+      const files = makeGitReviewFiles({
+        fileSystem: fs,
+        path,
+        runGitStdout: (_operation: string, _cwd: string, args: ReadonlyArray<string>) =>
+          Effect.sync(() => stdout(args)),
+        executeGit: () => Effect.die("unexpected git show"),
+      } as unknown as GitProcess);
+      const ask = (newPath: string) =>
+        Effect.result(
+          files.getReviewDiffFileContents({
+            cwd: root,
+            sourceKind: "working-tree",
+            changeType: "new",
+            baseRef: null,
+            headRef: null,
+            oldPath: newPath,
+            newPath,
+          }),
+        );
+
+      const ignored = yield* ask(".env");
+      assert(Result.isFailure(ignored));
+      expect(ignored.failure.detail).toBe("Diff file '.env' is not part of the diff.");
+      expect(JSON.stringify(ignored.failure)).not.toContain("secret");
+
+      expect(yield* ask("new.ts")).toEqual(
+        Result.succeed({ oldContents: "", newContents: "export const x = 1;\n" }),
+      );
+    }).pipe(Effect.provide(NodeServices.layer)),
 );
