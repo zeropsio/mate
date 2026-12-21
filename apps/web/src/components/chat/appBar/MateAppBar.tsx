@@ -84,6 +84,7 @@ import { useOpenMate } from "~/zerops/useOpenMate";
 import { useMateTasksAsked } from "~/zerops/mateTasksAsk";
 
 import { ConversationOpeningAvatar } from "../ConversationOpeningStage";
+import { mateSetupStates } from "./MateSetupStates";
 import {
   MateSetupItems,
   MateSetupRows,
@@ -707,17 +708,20 @@ export function MateAppBar({
     said: saidOf(row),
     onOpen: () => openRow(row),
   });
-  // How each set-up page stands, where its owner already holds it: the crew at work as its card
-  // counts it. The rest says nothing rather than reading on every open.
+  // How each set-up page stands, from its owner while the menu is open (`mateSetupStates`): the
+  // crew at work as its card counts it.
   const crewState =
     card !== null && crewAtWork ? (
       <CrewRunSaid meter={card.meter} word={card.phaseWords} />
     ) : bar.crew === null ? undefined : (
       MATE_BAR_WORDS.crewFree
     );
-  const setupStates: MateSetupStates = {
+  const setupStates: MateSetupStates = mateSetupStates({
+    environmentId,
+    threadId,
+    projectId: mate.projectId,
     crew: crewState,
-  };
+  });
   const panelSheet = useCallback(
     (close: () => void) =>
       sidePanel === null ? null : (

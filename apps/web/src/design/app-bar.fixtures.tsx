@@ -554,8 +554,17 @@ const SETUP: MateSetupPages = {
   onVisit: nothing,
 };
 const SETUP_WITH_EXPRESS: MateSetupPages = { ...SETUP, visits: [...SETUP.visits, "express"] };
-/** How the rows stand where their owners hold it: the crew at rest, the persona chosen. */
-const SETUP_STATES: MateSetupStates = { crew: "Free", persona: "Guide" };
+/**
+ * How the rows stand, each from its owner: two values in the vault, no tool added, the persona
+ * chosen, the crew at rest, the month's cost. The Mac has no owner the menu reads.
+ */
+const SETUP_STATES: MateSetupStates = {
+  vault: "2 values",
+  tools: "None",
+  persona: "Guide",
+  crew: "Free",
+  services: "$0.20 in 30 days",
+};
 
 /** The set-up pages a colleague watching the Mate opens by their project role (`PANEL_DOORS`). */
 const colleagueSetup = (): MateSetupPages => ({
