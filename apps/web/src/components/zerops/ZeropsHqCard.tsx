@@ -1,6 +1,7 @@
 /**
  * The organization's HQ at the projects page's end (SPEC §3.1, §4): its state and what it holds,
- * for everybody; for an owner or an admin, the day of the Core it runs, what is wrong with it, and — opened — that Core whole (`ZeropsHqCard.logic.ts`).
+ * for everybody; for an owner or an admin, the day of the Core it runs, what is wrong with it, and
+ * — opened — that Core whole (`ZeropsHqCard.logic.ts`).
  *
  * Everything it shows comes from what the account observes — HQ's structure stream, which says
  * where HQ stands, the Core it runs and how its parts stand (`hqStandingAtom`). The HQ every

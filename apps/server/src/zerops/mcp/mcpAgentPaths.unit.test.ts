@@ -19,7 +19,7 @@ const pathsOf = (settings: unknown) =>
 
 // witness: apps/server/src/provider/Layers/ProviderInstanceRegistryHydration.ts | if (instanceId in merged) { → if (false) {
 it.effect(
-  "RH-MCPHOMES: MCP lists and edits the servers of the homes the agents run in, as the provider registry derives them: a default instance in its slot replaces the legacy home, which counts only where no instance holds the slot, and every other instance's home follows; breaks: with a custom default home the old home's same-named server shows first and Remove edits a home no agent runs in",
+  "MCPP-HOMES: MCP lists and edits the servers of the homes the agents run in, as the provider registry derives them: a default instance in its slot replaces the legacy home, which counts only where no instance holds the slot, and every other instance's home follows; breaks: with a custom default home the old home's same-named server shows first and Remove edits a home no agent runs in",
   () =>
     Effect.gen(function* () {
       const legacy = {
@@ -49,7 +49,7 @@ it.effect(
 );
 
 // witness: apps/server/src/serverSettings.ts | if (providerInstances[slot] === undefined) → if (true)
-it("RH-LEGACYFOLD: A driver's changed legacy settings become its default instance where none holds the slot and return to their default, an instance already in the slot is kept as it is, and legacy settings at their default stay; breaks: a Mate's old settings file keeps two owners of one agent's home, or folding them overwrites the instance the person configured", () => {
+it("MCPP-LEGACYFOLD: A driver's changed legacy settings become its default instance where none holds the slot and return to their default, an instance already in the slot is kept as it is, and legacy settings at their default stay; breaks: a Mate's old settings file keeps two owners of one agent's home, or folding them overwrites the instance the person configured", () => {
   const folded = foldLegacyProviderSettings(
     decodeSettings({
       providers: {

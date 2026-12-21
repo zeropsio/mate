@@ -6,6 +6,7 @@
 import type { ProcessReader } from "@t3tools/client-runtime/zerops/work/processSteps";
 import type { ReleaseCardLine } from "@t3tools/client-runtime/zerops/work/mergedGate";
 import type { ReactElement } from "react";
+import { HqEnvironmentId } from "@t3tools/contracts";
 import type { FlowReleaseRow, ReviewPress } from "@t3tools/client-runtime/zerops";
 import type { HqJob } from "@t3tools/client-runtime/zerops/hq";
 import type { HqDeployAnswer } from "@t3tools/shared/hqDeploys";
@@ -269,6 +270,66 @@ const DEPLOY_PLAN: ReleasePlan = {
 const APP_ALONE = {
   services: ["app"],
 } satisfies Partial<ReleaseProps>;
+/** A Git production on fernwood-labs/shop's production branch, as its review reads it. */
+const GIT_REMOTE = {
+  url: "https://github.com/fernwood-labs/shop.git",
+  repositoryId: "41",
+  keptAt: "2026-12-21T10:00:00Z",
+  keptBy: "Zerops custodian",
+  expiresAt: null,
+  invalidSince: null,
+  via: "token",
+  githubAppId: null,
+} as const;
+/** HQ's ready preflight of `app` at v0.1.57's commit, with what tagging v0.1.57 there may start. */
+const gitProduction = (workflows: ReadonlyArray<string>) =>
+  ({
+    ...APP_ALONE,
+    rows: [RELEASE_ROWS[1]!],
+    git: {
+      attachment: {
+        environmentId: HqEnvironmentId.make("env-fernwood-production"),
+        createdAt: "2026-12-17T09:00:00Z",
+        target: { kind: "git", branch: "production", delivery: "direct" },
+      },
+      delivery: {
+        kind: "git",
+        standing: "not-released",
+        line: "Not released yet",
+        version: undefined,
+        activeVersion: undefined,
+        queuedVersion: undefined,
+        previousVersion: undefined,
+        repositories: [],
+        remotes: [{ repo: "app", url: GIT_REMOTE.url }],
+        pushed: 0,
+        total: 1,
+        lastPushed: new Map(),
+        nextActor: "person",
+        nextAction: "Release",
+        blocked: false,
+        recheck: false,
+        release: { allowed: true, reason: undefined, actions: ["release"] },
+      },
+      replaceTokenPermission: undefined,
+      repositories: [
+        { repository: "app", sha: SEVEN_E, remote: GIT_REMOTE, included: true, reason: undefined },
+      ],
+      preflight: [
+        {
+          repo: "app",
+          remote: GIT_REMOTE,
+          ref: "refs/heads/production",
+          before: null,
+          sha: SEVEN_E,
+          verdict: "ready",
+          reason: null,
+          checkedAt: "2026-12-21T10:00:00Z",
+          tag: { name: "v0.1.57", repository: "fernwood-labs/shop", workflows, known: true },
+        },
+      ],
+    },
+  }) satisfies Partial<ReleaseProps>;
 /** A value the release's code reads that production's vault lacks, as its step stands. */
 const lackingValue = (write: ReleaseValueWrite) =>
   ({
@@ -1029,6 +1090,11 @@ const RELEASE_SHEETS = [
       },
     },
   },
+  {
+    id: "release-git-tag-workflows",
+    props: { over: gitProduction(["release.yml", "publish.yml"]) },
+  },
+  { id: "release-git-tag-quiet", props: { over: gitProduction([]) } },
   {
     id: "release-tag-quiet",
     props: {

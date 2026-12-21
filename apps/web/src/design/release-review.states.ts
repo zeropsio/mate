@@ -29,6 +29,14 @@ export default {
       label: "Release · its tag push to GitHub may start two workflows: named",
     },
     {
+      id: "release-git-tag-workflows",
+      label: "Release to a Git branch · HQ's preflight says its tag may start two workflows: named",
+    },
+    {
+      id: "release-git-tag-quiet",
+      label: "Release to a Git branch · its tag starts no workflow: nothing said",
+    },
+    {
       id: "release-tag-quiet",
       label: "Release · its tag push to GitHub starts no workflow: nothing said",
     },
