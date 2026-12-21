@@ -58,7 +58,16 @@ it("SR-READ: each service's restart Zerops lists after the start says how HQ's r
   expect(serviceRestartsRead(onlyApp, before, [app, api], false).running).toBe(true);
   expect(serviceRestartsRead(onlyApp, before, [app, api], true)).toEqual({
     restarted: [app],
-    failed: null,
+    failed: { hostname: "api", reason: "HQ ended its restarts before restarting it", left: [api] },
+    running: false,
+  });
+});
+
+// witness: serviceRestarts.ts | restart === undefined ? "HQ ended its restarts before restarting it" → restart === undefined ? (continue)
+it("SR-NONE: HQ's restarts over with no restart Zerops lists read as not restarted, never as done", () => {
+  expect(serviceRestartsRead([], new Set(), [app], true)).toEqual({
+    restarted: [],
+    failed: { hostname: "app", reason: "HQ ended its restarts before restarting it", left: [app] },
     running: false,
   });
 });

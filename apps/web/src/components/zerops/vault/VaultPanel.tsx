@@ -355,6 +355,9 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
   const write = (scope: VaultScope, change: VaultWrite): Promise<boolean> => {
     const plan = props.restartsOf?.(scope.ref, [change]);
     if (plan === undefined || plan.restart.length === 0) return writeOne(scope, change, true);
+    // Busy from the press: a second save of the row waits for this one's restarts to start.
+    const rowKey = vaultRowKey(scope.id, change.key);
+    setLocal((current) => ({ ...current, sending: new Set(current.sending).add(rowKey) }));
     return new Promise<boolean>((resolve) => {
       void restartAround(plan, { scope: scope.ref, keys: [change.key] }, async () => {
         const ok = await writeOne(scope, change, true);

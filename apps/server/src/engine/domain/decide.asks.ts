@@ -205,7 +205,7 @@ type NotRestartedService = { readonly hostname: string; readonly reason: string 
  * message says saved does not restart them again — and the one that did not restart, with why.
  */
 const restartWords = ({ restarted, notRestarted, stopped }: SavedRestarts): string =>
-  `${restarted === undefined || restarted.length === 0 ? "" : `; the person's card restarted ${restarted.join(", ")}, which run it — do not restart ${restarted.length === 1 ? "it" : "them"} again`}${stopped === undefined || stopped.length === 0 ? "" : `; ${stopped.join(", ")} ${stopped.length === 1 ? "is" : "are"} stopped and read it when started`}${notRestarted === undefined ? "" : `; ${notRestarted.hostname} didn't restart: ${notRestarted.reason}`}`;
+  `${restarted === undefined || restarted.length === 0 ? "" : `; the save restarted ${restarted.join(", ")}, which run it — do not restart ${restarted.length === 1 ? "it" : "them"} again`}${stopped === undefined || stopped.length === 0 ? "" : `; ${stopped.join(", ")} ${stopped.length === 1 ? "is" : "are"} stopped and read it when started`}${notRestarted === undefined ? "" : `; ${notRestarted.hostname} didn't restart: ${notRestarted.reason}`}`;
 
 /**
  * The agent's line on a secret it asked for in stage or production: where it went, what restarted

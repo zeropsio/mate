@@ -12,6 +12,8 @@
 import type { EnvironmentId } from "@t3tools/contracts";
 import {
   NOT_READ_VAULT,
+  SERVICE_RESTARTS_MAX_KEYS,
+  SERVICE_RESTARTS_MAX_SERVICES,
   vaultAtom,
   vaultImpact,
   vaultRestarts,
@@ -235,56 +237,78 @@ export function ProjectVaultPanel({
           ? notRestarted("this environment's project is not known yet")
           : null;
       const { orgId, projectId } = project;
-      const id = randomUUID();
       const before = operations.restartsListed(orgId, projectId);
-      const started = await run({
-        kind: "start-vault-restarts",
-        orgId,
-        projectId,
-        start: {
-          id,
-          serviceIds: plan.restart.map((service) => service.serviceId),
-          writes: {
-            serviceIds: save.scope.kind === "shared" ? [] : [save.scope.serviceId],
-            shared: save.scope.kind === "shared",
+      // HQ takes a bounded number of services at once: more go as several, run one after another.
+      const parts: Array<ReadonlyArray<VaultRestarts["restart"][number]>> = [];
+      for (let at = 0; at < plan.restart.length; at += SERVICE_RESTARTS_MAX_SERVICES)
+        parts.push(plan.restart.slice(at, at + SERVICE_RESTARTS_MAX_SERVICES));
+      const started: Array<{ readonly id: string; readonly services: (typeof parts)[number] }> = [];
+      let refused: { readonly reason: string; readonly left: VaultRestarts["restart"] } | null =
+        null;
+      for (const [at, services] of parts.entries()) {
+        const id = randomUUID();
+        const answer = await run({
+          kind: "start-vault-restarts",
+          orgId,
+          projectId,
+          start: {
+            id,
+            serviceIds: services.map((service) => service.serviceId),
+            writes: {
+              serviceIds: save.scope.kind === "shared" ? [] : [save.scope.serviceId],
+              shared: save.scope.kind === "shared",
+            },
+            // HQ keeps the names only to tell a Mate, and the panel tells none.
+            keys: [...new Set(save.keys)].slice(0, SERVICE_RESTARTS_MAX_KEYS),
           },
-          keys: [...new Set(save.keys)],
-        },
-      });
-      // Refused (another change on the project still runs): the save stands, its readers unrestarted.
-      if (!started.ok) {
-        const written = await writeAll();
-        return written ? notRestarted(started.message ?? "HQ did not start the restarts") : null;
+        });
+        // Refused (another change on the project still runs): the save stands, these unrestarted.
+        if (!answer.ok) {
+          refused = {
+            reason: answer.message ?? "HQ did not start the restarts",
+            left: parts.slice(at).flat(),
+          };
+          break;
+        }
+        started.push({ id, services });
       }
       if (!(await writeAll())) {
-        void run({ kind: "end-operation", orgId, projectId, id });
+        for (const { id } of started) void run({ kind: "end-operation", orgId, projectId, id });
         return null;
       }
       // Without the mark HQ reads Zerops for the write itself: the restarts follow either way.
-      void run({ kind: "mark-restarts-written", orgId, projectId, id });
-      const ended = await operations.untilServiceRestarts(
-        orgId,
-        projectId,
-        id,
-        plan.restart,
-        before,
-      );
-      // Every change any of them read hears which restarted, a batch's each one.
-      waiting.current = waiting.current.flatMap((entry) => {
-        const now = ended.restarted.filter((service) => entry.services.has(service.serviceId));
-        if (now.length === 0) return [entry];
-        const next = {
-          change: entry.change,
-          services: new Set(
-            [...entry.services].filter((id) => !now.some((service) => service.serviceId === id)),
-          ),
-          restarted: [...entry.restarted, ...now],
-        };
-        onWritten?.({ ...entry.change, restarted: next.restarted });
-        return next.services.size === 0 ? [] : [next];
-      });
-      return { restarted: ended.restarted, failed: ended.failed };
+      for (const { id } of started)
+        void run({ kind: "mark-restarts-written", orgId, projectId, id });
+      const restarted: Array<VaultRestarts["restart"][number]> = [];
+      let failed: RestartsEnded["failed"] = null;
+      for (const { id, services } of started) {
+        const ended = await operations.untilServiceRestarts(orgId, projectId, id, services, before);
+        restarted.push(...ended.restarted);
+        failed = joinFailed(failed, ended.failed);
+        // Every change any of them read hears which restarted, a batch's each one.
+        waiting.current = waiting.current.flatMap((entry) => {
+          const now = ended.restarted.filter((service) => entry.services.has(service.serviceId));
+          if (now.length === 0) return [entry];
+          const next = {
+            change: entry.change,
+            services: new Set(
+              [...entry.services].filter((id) => !now.some((service) => service.serviceId === id)),
+            ),
+            restarted: [...entry.restarted, ...now],
+          };
+          onWritten?.({ ...entry.change, restarted: next.restarted });
+          return next.services.size === 0 ? [] : [next];
+        });
+      }
+      if (refused !== null)
+        failed = joinFailed(failed, {
+          hostname: refused.left[0]?.hostname ?? "",
+          reason: refused.reason,
+          left: refused.left,
+        });
+      return { restarted, failed };
     },
+
     [onWritten, operations, project, run],
   );
   const onRestart = useCallback(
@@ -311,6 +335,15 @@ export function ProjectVaultPanel({
       {...(offerOf === undefined ? {} : { offerOf })}
     />
   );
+}
+
+/** The first that did not restart, with every one any part left. */
+function joinFailed(
+  first: RestartsEnded["failed"],
+  then: RestartsEnded["failed"],
+): RestartsEnded["failed"] {
+  if (first === null) return then;
+  return then === null ? first : { ...first, left: [...first.left, ...then.left] };
 }
 
 /**

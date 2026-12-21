@@ -17,6 +17,7 @@ import {
   type VaultScopeRef,
   type VaultView,
   projectOperator,
+  SERVICE_RESTARTS_MAX_SERVICES,
   serviceRestartsOf,
   vaultAtom,
   vaultRestarts,
@@ -308,7 +309,11 @@ function VaultAskHome({
    * the Mate hears saved from HQ, with how they ended.
    */
   const restartAtHq = useCallback(
-    async (scope: VaultScopeRef, write: () => Promise<string | null>): Promise<string | null> => {
+    async (
+      scope: VaultScopeRef,
+      write: () => Promise<string | null>,
+      written = true,
+    ): Promise<string | null> => {
       const restart = ask.restart ?? [];
       if (project === undefined || home === undefined)
         return "This environment's project is not known yet.";
@@ -340,14 +345,24 @@ function VaultAskHome({
         void run({ kind: "end-operation", orgId, projectId, id });
         return refused;
       }
-      // Without the mark HQ reads Zerops for the write itself: the restarts follow either way.
-      void run({ kind: "mark-restarts-written", orgId, projectId, id });
+      const marked = run({ kind: "mark-restarts-written", orgId, projectId, id });
       stepTo("restart");
+      // Without the mark HQ reads Zerops for a write itself; a value given before has none to
+      // read, so its restarts wait on the mark, and a mark HQ did not take frees the press.
+      if (!written) {
+        const mark = await marked;
+        if (!mark.ok) return mark.message ?? "HQ did not hear that the value is there.";
+      }
       return null;
     },
     [ask.key, ask.restart, home, project, requestId, run, stepTo, threadRef.threadId],
   );
-  const viaHq = hqTells && (ask.restart ?? []).length > 0;
+  // HQ takes at most SERVICE_RESTARTS_MAX_SERVICES readers at once, and the Mate hears one end:
+  // more readers keep the card's own restarts.
+  const viaHq =
+    hqTells &&
+    (ask.restart ?? []).length > 0 &&
+    (ask.restart ?? []).length <= SERVICE_RESTARTS_MAX_SERVICES;
   /** The Mate hears saved once the value runs: restarted where it names readers. */
   const savedAndTold = useCallback(async (): Promise<string | null> => {
     setUnrestarted(null);
@@ -383,7 +398,7 @@ function VaultAskHome({
     const scope = askScopeRef(view, ask);
     void press(
       "useGiven",
-      viaHq && scope !== null ? () => restartAtHq(scope, async () => null) : savedAndTold,
+      viaHq && scope !== null ? () => restartAtHq(scope, async () => null, false) : savedAndTold,
     );
   }, [ask, press, restartAtHq, savedAndTold, view, viaHq]);
   const vault = vaultAskState(view, ask);

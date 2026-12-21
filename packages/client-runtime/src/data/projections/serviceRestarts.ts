@@ -17,6 +17,12 @@ import { sameValue } from "./equal.ts";
 /** HQ's kind of a vault change's restarts. */
 export const SERVICE_RESTARTS = "service_restarts";
 
+/** The most services one of HQ's restarts takes; more go as several, which HQ runs one after another. */
+export const SERVICE_RESTARTS_MAX_SERVICES = 20;
+
+/** The most key names one of HQ's restarts carries, which HQ keeps only to tell a Mate. */
+export const SERVICE_RESTARTS_MAX_KEYS = 100;
+
 /**
  * Where HQ's restarts `id` stand on the project as navigation shows them: `shown` while open,
  * `gone` once navigation shows the project without them, `unread` before it shows the project.
@@ -76,7 +82,8 @@ export interface ServiceRestartsRead<Service extends RestartedService> {
 /**
  * Each service's restart after the start, read off the process history: the newest
  * `stack.restart` of the service Zerops lists that was not listed at the start (`before`). A
- * service with none once HQ's restarts are over (`over`) did not restart: stopped, or left by HQ.
+ * service with none once HQ's restarts are over (`over`) did not restart: HQ ended them before it
+ * (a service gone, its token lapsed), and it still runs what it read before.
  */
 export function serviceRestartsRead<Service extends RestartedService>(
   processes: ReadonlyArray<ActivityProcess>,
@@ -107,15 +114,18 @@ export function serviceRestartsRead<Service extends RestartedService>(
       running = true;
       continue;
     }
-    if (restart === undefined) continue;
     return {
       restarted,
       failed: {
         hostname: service.hostname,
         reason:
-          restart.failReason ??
-          restart.error?.message ??
-          (restart.status === "CANCELED" ? "Zerops canceled its restart" : "Zerops did not do it"),
+          restart === undefined
+            ? "HQ ended its restarts before restarting it"
+            : (restart.failReason ??
+              restart.error?.message ??
+              (restart.status === "CANCELED"
+                ? "Zerops canceled its restart"
+                : "Zerops did not do it")),
         left: services.slice(at),
       },
       running: false,

@@ -1124,12 +1124,6 @@ export const KeyLinkDown = Schema.Union([
     delivery: DeliveryId,
   }),
   /**
-   * A delivery: a person put work on the Board from the Mate's conversation `conversationId`,
-   * answering its board ask `ask` (the put's `from.ask`), in the put's or plan's own write:
-   * `taskIds` the tasks it made in the order asked, `putBy` the person's Zerops user id. The Mate
-   * answers that ask by it only when `putBy` may act in the conversation (mate-link.md).
-   */
-  /**
    * A delivery: a vault change's restarts HQ ran for the person `by` (their `service_restarts`
    * operation) ended, in project `projectId` after the values `keys` were written. `ask` is the
    * restarts' `tell.ask` ({@link encodeVaultRestartAsk}: the conversation, its ask and the services'
@@ -1153,6 +1147,12 @@ export const KeyLinkDown = Schema.Union([
     by: Schema.String,
     delivery: DeliveryId,
   }),
+  /**
+   * A delivery: a person put work on the Board from the Mate's conversation `conversationId`,
+   * answering its board ask `ask` (the put's `from.ask`), in the put's or plan's own write:
+   * `taskIds` the tasks it made in the order asked, `putBy` the person's Zerops user id. The Mate
+   * answers that ask by it only when `putBy` may act in the conversation (mate-link.md).
+   */
   Schema.Struct({
     type: Schema.Literal("board-put"),
     conversationId: Schema.String,

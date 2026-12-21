@@ -345,6 +345,8 @@ export {
   serviceRestartsRead,
   serviceRestartsOf,
   serviceRestartsShown,
+  SERVICE_RESTARTS_MAX_KEYS,
+  SERVICE_RESTARTS_MAX_SERVICES,
   type RestartedService,
   type ServiceRestartsRead,
 } from "./projections/serviceRestarts.ts";
