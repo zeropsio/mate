@@ -62,6 +62,9 @@ export function useAssetUrlStates(
             ...(result.value.sourcePath === undefined
               ? {}
               : { sourcePath: result.value.sourcePath }),
+            ...(result.value.imageDimensions === undefined
+              ? {}
+              : { imageDimensions: result.value.imageDimensions }),
           };
     });
   }, [environmentId, httpBaseUrl, results, targets]);

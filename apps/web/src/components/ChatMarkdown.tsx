@@ -1603,11 +1603,15 @@ const ChatMarkdownWorkspaceImage = memo(function ChatMarkdownWorkspaceImage(prop
     path: props.path,
   });
   const size = useMateImageSize(assetUrl._tag === "Success" ? assetUrl.url : undefined);
-  const room = useImageRoom(props.path, true, undefined, size.kind === "known" ? size : undefined);
+  // A picture its Mate kept (`shot-3`) comes by a link of its own, its size told with the link.
+  const told = assetUrl._tag === "Success" ? assetUrl.imageDimensions : undefined;
+  const room = useImageRoom(props.path, true, undefined, size.kind === "known" ? size : told);
   // Drawn before its Mate has told its size, it would take its shape under the reader once shown:
   // the conversation is placed out of sight until it has (`useTimelineRowReading`). A row drawn
   // far from the view reads its size too, so it holds the conversation only for that read.
-  useTimelineRowReading(room.width === undefined && size.kind === "reading");
+  useTimelineRowReading(
+    room.width === undefined && (size.kind === "reading" || assetUrl._tag === "Loading"),
+  );
   // A room drawn while its picture was read stays when the read fails, the words that say so in
   // it. Taken down to the words' line after the conversation had shown, two rooms took 236 px
   // off their row, and the list, sizing its rows anew for it, stood the rows under a page
