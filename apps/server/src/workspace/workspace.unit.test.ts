@@ -1,6 +1,9 @@
 import { assert, expect, it } from "@effect/vitest";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import * as TestClock from "effect/testing/TestClock";
+import { ACTING_RECHECK } from "../auth/RpcAuthorization.ts";
 import { ChildProcessSpawner } from "effect/process";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -384,7 +387,7 @@ it.effect(
     }).pipe(Effect.provide(NodeServices.layer)),
 );
 
-// witness: apps/server/src/vcs/registerVcsRpc.ts |             bound → true
+// witness: apps/server/src/vcs/registerVcsRpc.ts | if (!caller.work && !(yield* bound)) return yield* Effect.fail(outsideRefused); → if (false) return yield* Effect.fail(outsideRefused);
 it.effect(
   "WS-STATUSBOUND: A VCS status subscription for a folder outside the workspace and worktree roots is refused to a caller without the work door before any status is read, and one inside is streamed; breaks: a Read-only colleague learns branches, changed-file counts and remotes of any repository in the container",
   () =>
@@ -468,5 +471,46 @@ it.effect(
       expect(spawned).toEqual([
         ["-c", "core.fsmonitor=false", "status", "--porcelain=2", "--branch", "-z"],
       ]);
+    }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+// witness: apps/server/src/vcs/registerVcsRpc.ts | ? Stream.merge(status, Stream.fromEffect(workKept), { haltStrategy: "left" }) → ? status
+it.effect(
+  "WS-STATUSDEMOTED: A status stream of a folder outside the workspace roots ends once its caller loses the work door, and one inside stays open; breaks: a colleague demoted to Read only keeps watching another repository's status on a socket opened before",
+  () =>
+    Effect.gen(function* () {
+      const { root, outside } = yield* scopedDisk;
+      let reach = mateReach({ conversation: "reads", role: "BASIC_USER" });
+      // The roots are the workspace alone here.
+      const review = {
+        workspaceBound: (cwd: string) => Effect.succeed(cwd === root),
+      } as unknown as ReviewService.ReviewService["Service"];
+      const subscribe = registerVcsRpc({
+        review,
+        vcsStatusBroadcaster: {
+          streamStatus: () => Stream.never,
+        } as unknown as VcsStatusBroadcaster["Service"],
+        gitCheckout: {} as never,
+        serverSettings: { getSettings: Effect.die("unused") } as never,
+        admit: (_method, effect) => effect,
+        reach: Effect.sync(() => reach),
+      })[WS_METHODS.subscribeVcsStatus];
+      const outsideStream = yield* Effect.forkChild(
+        Effect.result(Stream.runDrain(subscribe({ cwd: outside }))),
+      );
+      const insideStream = yield* Effect.forkChild(
+        Effect.result(Stream.runDrain(subscribe({ cwd: root }))),
+      );
+      yield* TestClock.adjust(ACTING_RECHECK);
+      expect(outsideStream.pollUnsafe()).toBeUndefined();
+
+      reach = mateReach({ conversation: "reads", role: "READ_ONLY" });
+      yield* TestClock.adjust(ACTING_RECHECK);
+      const ended = yield* Effect.raceFirst(
+        Effect.map(Fiber.join(outsideStream), failureTag),
+        Effect.as(TestClock.adjust("1 minute"), "still open"),
+      );
+      expect(ended).toBe("GitCommandError");
+      expect(insideStream.pollUnsafe()).toBeUndefined();
     }).pipe(Effect.provide(NodeServices.layer)),
 );

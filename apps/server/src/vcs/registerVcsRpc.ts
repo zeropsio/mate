@@ -10,6 +10,7 @@ import * as Stream from "effect/Stream";
 import type * as Rpc from "effect/rpc/Rpc";
 import type * as RpcGroup from "effect/rpc/RpcGroup";
 
+import { ACTING_RECHECK } from "../auth/RpcAuthorization.ts";
 import type { GitCheckout } from "../git/GitCheckout.ts";
 import type { ReviewService } from "../review/ReviewService.ts";
 import type { RpcAdmit } from "../RpcUpdateAdmission.ts";
@@ -67,38 +68,46 @@ export const registerVcsRpc = ({
 
   return {
     // A status is the workspace's: a folder elsewhere in the container is the work door's.
-    [WS_METHODS.subscribeVcsStatus]: (input) =>
-      Stream.unwrap(
-        Effect.flatMap(reach, (caller) =>
-          caller.work ? Effect.succeed(true) : review.workspaceBound(input.cwd),
-        ).pipe(
-          Effect.mapError(
-            (cause) =>
-              new GitCommandError({
-                operation: "VcsStatus.subscribe",
-                command: "git status",
-                cwd: input.cwd,
-                detail: cause.detail,
-              }),
-          ),
-          Effect.flatMap((bound) =>
-            bound
-              ? Effect.succeed(
-                  vcsStatusBroadcaster.streamStatus(input, {
-                    automaticRemoteRefreshInterval: automaticGitFetchInterval,
-                  }),
-                )
-              : Effect.fail(
-                  new GitCommandError({
-                    operation: "VcsStatus.subscribe",
-                    command: "git status",
-                    cwd: input.cwd,
-                    detail: "A status is read only within the workspace and its worktrees.",
-                  }),
-                ),
-          ),
+    [WS_METHODS.subscribeVcsStatus]: (input) => {
+      const outsideRefused = new GitCommandError({
+        operation: "VcsStatus.subscribe",
+        command: "git status",
+        cwd: input.cwd,
+        detail: "A status is read only within the workspace and its worktrees.",
+      });
+      const bound = review.workspaceBound(input.cwd).pipe(
+        Effect.mapError(
+          (cause) =>
+            new GitCommandError({
+              operation: "VcsStatus.subscribe",
+              command: "git status",
+              cwd: input.cwd,
+              detail: cause.detail,
+            }),
         ),
-      ),
+      );
+      // A folder outside the roots stays the caller's only while the work door stays open to them.
+      const workKept = Effect.gen(function* () {
+        for (;;) {
+          yield* Effect.sleep(ACTING_RECHECK);
+          if ((yield* reach).work) continue;
+          if (yield* bound) return yield* Effect.never;
+          return yield* Effect.fail(outsideRefused);
+        }
+      });
+      return Stream.unwrap(
+        Effect.gen(function* () {
+          const caller = yield* reach;
+          if (!caller.work && !(yield* bound)) return yield* Effect.fail(outsideRefused);
+          const status = vcsStatusBroadcaster.streamStatus(input, {
+            automaticRemoteRefreshInterval: automaticGitFetchInterval,
+          });
+          return caller.work
+            ? Stream.merge(status, Stream.fromEffect(workKept), { haltStrategy: "left" })
+            : status;
+        }),
+      );
+    },
     [WS_METHODS.vcsRefreshStatus]: (input) => vcsStatusBroadcaster.refreshStatus(input.cwd),
     [WS_METHODS.vcsPull]: (input) =>
       admit(
