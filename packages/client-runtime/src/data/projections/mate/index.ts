@@ -72,6 +72,17 @@ export interface MateRowFacts {
   readonly version: string | undefined;
   /** `mate.state` is `update_failed`: the last automatic update named a version it failed to start. */
   readonly updateFailed: boolean;
+  /**
+   * `mate.state` is `no_container`: HQ reads its computer gone (its zcp service deleted, or never
+   * made) and offers Set up Mate, seconds after the deletion. A surface that holds the listing's
+   * row adds its read (`mateHasNoContainer`), which never counts services still unread.
+   */
+  readonly noContainer: boolean;
+  /**
+   * `mate.state` is `being_born` on a placed Mate: Set up Mate makes it a computer again, and its
+   * screens say it comes up, not Not answering, until the birth ends. Absent on an unplaced row.
+   */
+  readonly settingUp?: boolean;
   /** `mate.automated`: HQ marks it automated, a member of its project the organization's key runs. */
   readonly automated: boolean;
   /**
@@ -168,6 +179,7 @@ const unplaced = (
   up,
   version: undefined,
   updateFailed: false,
+  noContainer: false,
   automated: false,
   moment: undefined,
   face: recordedMateFace(undefined),
@@ -230,6 +242,8 @@ export const mateRow: Projection<MateProjectKey, MateRowFacts> = {
       up: mateAwake(container, read.derived(hqMatePresence, key)?.online === true),
       version: read.derived(hqMateOverview, key)?.identity?.serverVersion,
       updateFailed: placement.value.mate?.state === "update_failed",
+      noContainer: placement.value.mate?.state === "no_container",
+      settingUp: placement.value.mate?.state === "being_born",
       automated: placement.value.mate?.automated === true,
       moment:
         placement.value.mate == null ? undefined : mateMomentOf(read, key, placement.value.mate),
@@ -260,6 +274,25 @@ export const orgMateRows: Projection<string, Readonly<Record<string, MateRowFact
     return Object.fromEntries(
       [...ids].map((projectId) => [projectId, read.derived(mateRow, { orgId, projectId })]),
     );
+  },
+  equals: sameValue,
+};
+
+/**
+ * Facts: `mate.state`'s stop (`mateRow.stop`). Question: which of the organization's Mates are
+ * stopped, by project id: Zerops lists their project or container stopped, so nothing of theirs
+ * runs, answers or takes work until they start, whatever HQ last kept of them (their runs, their
+ * work, their tasks)? Every surface that reads those records reads this. Demand: navigation and the
+ * organization's Zerops listing.
+ */
+export const matesStopped: Projection<string, Readonly<Record<string, true>>> = {
+  name: "matesStopped",
+  keyOf: (orgId) => orgId,
+  derive: (read, orgId) => {
+    const stopped: Record<string, true> = {};
+    for (const [projectId, row] of Object.entries(read.derived(orgMateRows, orgId)))
+      if (row.stop === "stopped") stopped[projectId] = true;
+    return stopped;
   },
   equals: sameValue,
 };
@@ -564,6 +597,18 @@ export const readerReach: Projection<MateProjectKey, MateReachReading> = {
       conversation: mateConversationOffers(person?.entry),
     };
   },
+  equals: sameValue,
+};
+
+/**
+ * Facts: `project.people`'s owner. Question: does HQ say this Mate has no owner, so the reader's
+ * press that signs in its agent claims it first (`claim-mate`)? `false` while unread or owned.
+ * Demand: navigation.
+ */
+export const mateOwnerless: Projection<MateProjectKey, boolean> = {
+  name: "mateOwnerless",
+  keyOf: ({ orgId, projectId }) => `${orgId}/${projectId}`,
+  derive: (read, key) => read.derived(hqProjectPerson, key)?.owned === false,
   equals: sameValue,
 };
 

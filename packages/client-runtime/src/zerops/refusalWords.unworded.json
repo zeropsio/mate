@@ -196,22 +196,12 @@
   },
   {
     "code": "conflict",
-    "reason": "may_release",
-    "expires": "refusal-words"
-  },
-  {
-    "code": "conflict",
     "reason": "name_taken",
     "expires": "refusal-words"
   },
   {
     "code": "conflict",
     "reason": "no_live_link",
-    "expires": "refusal-words"
-  },
-  {
-    "code": "conflict",
-    "reason": "no_releaser",
     "expires": "refusal-words"
   },
   {
@@ -237,11 +227,6 @@
   {
     "code": "conflict",
     "reason": "not_offers_chief",
-    "expires": "refusal-words"
-  },
-  {
-    "code": "conflict",
-    "reason": "not_same_owner",
     "expires": "refusal-words"
   },
   {
@@ -341,22 +326,12 @@
   },
   {
     "code": "conflict",
-    "reason": "project_write_in_flight",
-    "expires": "refusal-words"
-  },
-  {
-    "code": "conflict",
     "reason": "protected_ref",
     "expires": "refusal-words"
   },
   {
     "code": "conflict",
     "reason": "recipe_repo",
-    "expires": "refusal-words"
-  },
-  {
-    "code": "conflict",
-    "reason": "release_not_offered",
     "expires": "refusal-words"
   },
   {
@@ -396,11 +371,6 @@
   },
   {
     "code": "conflict",
-    "reason": "stage_apply_in_flight",
-    "expires": "refusal-words"
-  },
-  {
-    "code": "conflict",
     "reason": "take_moved",
     "expires": "refusal-words"
   },
@@ -416,17 +386,7 @@
   },
   {
     "code": "conflict",
-    "reason": "task_not_handable",
-    "expires": "refusal-words"
-  },
-  {
-    "code": "conflict",
     "reason": "task_not_retryable",
-    "expires": "refusal-words"
-  },
-  {
-    "code": "conflict",
-    "reason": "task_on_this_mate",
     "expires": "refusal-words"
   },
   {
@@ -492,11 +452,6 @@
   {
     "code": "forbidden",
     "reason": "automated",
-    "expires": "refusal-words"
-  },
-  {
-    "code": "forbidden",
-    "reason": "may_release",
     "expires": "refusal-words"
   },
   {
@@ -776,11 +731,6 @@
   },
   {
     "code": "invalid",
-    "reason": "number",
-    "expires": "refusal-words"
-  },
-  {
-    "code": "invalid",
     "reason": "outcome_is_hqs",
     "expires": "refusal-words"
   },
@@ -1056,11 +1006,6 @@
   },
   {
     "code": "project_not_found",
-    "reason": "",
-    "expires": "refusal-words"
-  },
-  {
-    "code": "project_write_in_flight",
     "reason": "",
     "expires": "refusal-words"
   },

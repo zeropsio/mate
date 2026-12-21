@@ -13,7 +13,7 @@ import { mateCards } from "@t3tools/client-runtime/data/projections/work";
 import { mateOutOfCredit } from "@t3tools/client-runtime/data/mateStatus";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
-import { Suspense, type ReactElement } from "react";
+import { Suspense, useState, type ReactElement } from "react";
 
 import { McpPanel, MatePersonaPanel } from "~/components/ConversationLazyPanels";
 import { Card } from "~/components/ui/card";
@@ -23,6 +23,7 @@ import { AutomatedAgentSettingsRow } from "~/components/zerops/AutomatedAgentSet
 import { ZeropsAgentSettings } from "~/components/zerops/ZeropsAgentSettings";
 import { PlaceAddressesPage } from "~/components/zerops/addresses/PlaceAddressesPage";
 import { useMateActions } from "~/components/zerops/mateActions/useMateActions";
+import { useMateSetUpPress } from "~/components/zerops/useMateSetUpPress";
 import { mateSpent } from "~/components/zerops/project/projectPage.logic";
 import { useAutomatedSpend } from "~/components/zerops/projects/ProjectSpend";
 import { useZeropsAgentSignInDialog } from "~/components/zerops/useZeropsAgentSignInDialog";
@@ -87,7 +88,7 @@ const NO_REACH = Atom.make<ReturnType<typeof readerReach.derive>>({
  */
 export function MateSettingsPage({
   groupId,
-  mateKey,
+  mateKey: routeKey,
   sub,
   addresses,
 }: {
@@ -98,7 +99,25 @@ export function MateSettingsPage({
   readonly addresses: Pick<SettingsSearch, "domain" | "intent">;
 }) {
   const tree = useAtomValue(menuTreeAtom);
-  const target = mateSettingsTarget(tree, groupId, mateKey);
+  // The project of the Mate it last showed: Set up Mate's birth lists it by a new key until it ends.
+  // Kept per link, so another Mate's link never falls back to this one.
+  const [shown, setShown] = useState<{ readonly routeKey: string; readonly projectId: string }>();
+  const target = mateSettingsTarget(
+    tree,
+    groupId,
+    routeKey,
+    shown?.routeKey === routeKey ? shown.projectId : null,
+  );
+  const mateKey = target.kind === "mate" || target.kind === "coming" ? target.member.key : routeKey;
+  const shownNow =
+    target.kind === "mate"
+      ? target.projectId
+      : target.kind === "coming"
+        ? target.member.projectId
+        : null;
+  if (shownNow !== null && (shown?.routeKey !== routeKey || shown.projectId !== shownNow)) {
+    setShown({ routeKey, projectId: shownNow });
+  }
   const orgId = useAccountOrgId();
   // The page's Mate as the project's Mates list marks it (`projectMates`).
   const member = useProjection(
@@ -263,8 +282,16 @@ function ExistingMatePage({
       ? { word: chip.label, tone: chip.tone, cause: undefined, fix: undefined }
       : mateCardState(card, chip.canWork ?? chip);
   const { press, fixedBy } = matePageFix(state);
+  // No computer: Set up Mate, the projects screen's own, confirmed as its card confirms it.
+  const setUp = useMateSetUpPress(reading.noContainer ? projectId : null, candidate);
   const fixAction =
-    press?.verb === "start" ? offers.start : press?.verb === "restart" ? offers.restart : undefined;
+    press?.verb === "start"
+      ? offers.start
+      : press?.verb === "restart"
+        ? offers.restart
+        : press?.verb === "setUp" && setUp.press !== undefined
+          ? { disabled: setUp.busy, onSelect: setUp.press }
+          : undefined;
   const { version } = useProjection(
     matePage,
     orgId === null ? null : { orgId, projectId },
@@ -402,6 +429,8 @@ function ExistingMatePage({
         <>
           {actions.dialogs}
           {signIn.dialog}
+          {setUp.dialog}
+          {setUp.failure}
         </>
       }
       face={face}

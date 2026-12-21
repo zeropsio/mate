@@ -52,7 +52,7 @@
  * name: Game team                   # the crew's display name
  * briefTitle: Space shooter MVP     # the brief's title (brief.md holds only its body)
  * ask: 1x9k2b                       # the crew card it was set up from (`askKeyOf`); unset otherwise
- * leadAsksFirst: false              # its lead starts its plan without asking; unset = it asks first
+ * leadAsksFirst: true               # its lead's plan waits for the person's Accept; unset = it starts
  * members:
  *   - handle: backend               # required; a crewmate of crewmates.yaml; unique in the crew
  *     kind: writer                  # writer (default) | reader | lead
@@ -179,10 +179,10 @@ export interface CrewDefinition {
   /** The crew card (a `crew-ask` fence's key) whose press set this crew up; absent otherwise. */
   readonly ask?: string;
   /**
-   * `false`: its lead starts the pieces it plans without asking the person first. Absent: the lead
-   * asks first, the crew's default; a run reads it as it starts.
+   * `true`: the pieces its lead plans wait for the person's Accept. Absent: they start as planned,
+   * the crew's default; a run reads it as it starts.
    */
-  readonly leadAsksFirst?: false;
+  readonly leadAsksFirst?: true;
   readonly brief: CrewBrief;
   readonly members: ReadonlyArray<CrewMemberSpec>;
 }
@@ -707,7 +707,7 @@ export const renderCrewHome = (definition: CrewDefinition): ReadonlyArray<CrewHo
         name: definition.name,
         briefTitle: definition.brief.title,
         ...(definition.ask === undefined ? {} : { ask: definition.ask }),
-        ...(definition.leadAsksFirst === false ? { leadAsksFirst: false } : {}),
+        ...(definition.leadAsksFirst === true ? { leadAsksFirst: true } : {}),
         members,
       }),
     },
@@ -1142,7 +1142,7 @@ export const parseCrewHome = (crew: string, files: ReadonlyArray<CrewHomeFile>):
       crew,
       name: name ?? "",
       ...(ask === undefined || ask === "" ? {} : { ask }),
-      ...(leadAsksFirst === false ? { leadAsksFirst: false } : {}),
+      ...(leadAsksFirst === true ? { leadAsksFirst: true } : {}),
       brief: parseBrief(briefTitle ?? "", briefText),
       members,
     },

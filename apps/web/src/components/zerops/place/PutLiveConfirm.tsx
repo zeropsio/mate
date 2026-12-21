@@ -9,11 +9,11 @@
  * (`putLiveSays`). Drawn the same by the app's sheet host and by the design pages.
  */
 import { ChevronDownIcon, TriangleAlertIcon } from "lucide-react";
-import { useId, useState, type Ref } from "react";
+import { useId, useState, type ReactNode, type Ref } from "react";
 import { oneOrMany } from "@t3tools/shared/listWords";
 
 import {
-  placeCreates,
+  placeProject,
   PUT_LIVE_WORDS,
   putLiveSays,
   type PutLiveWay,
@@ -44,21 +44,21 @@ const WAY_WORDS: {
   readonly [W in PutLiveWay]: { readonly title: string; readonly line: string };
 } = {
   zerops: {
-    title: "Mate runs it on Zerops",
-    line: "A new Zerops project. Every release goes out from Mate.",
+    title: "Run it on Zerops",
+    line: "Nothing to set up: Mate puts every release live.",
   },
   repository: {
-    title: "Mate pushes to your repository",
-    line: "Your own pipeline deploys it from the branch Mate pushes on every release.",
+    title: "Deploy with your own pipeline",
+    line: "Mate pushes each release to a branch your pipeline deploys.",
   },
   outside: {
-    title: "Something else releases it",
-    line: "Mate creates and releases nothing here. It shows where Production runs.",
+    title: "It's already live elsewhere",
+    line: "Mate shows where it runs and changes nothing there.",
   },
 };
 
 /** The Zerops way's line where it cannot go yet. */
-const ZEROPS_UNMERGED = "Nothing is merged yet. Putting it live creates Production.";
+const ZEROPS_UNMERGED = "Merge a change into main first.";
 
 /** What the press does by the other ways: say where it runs, or go on to the repository's token. */
 const OTHER_PRESS = {
@@ -96,6 +96,7 @@ export function PutLiveConfirm({
   onPress,
   onCancel,
   headingRef,
+  plan,
 }: {
   readonly project: string;
   readonly view: PutLiveSheetView;
@@ -125,6 +126,11 @@ export function PutLiveConfirm({
   readonly onPress: () => void;
   readonly onCancel: () => void;
   readonly headingRef?: Ref<HTMLHeadingElement> | undefined;
+  /**
+   * Production's services with their settings (`ProductionServices`), in place of what the picked
+   * answer runs and costs in words; a prototype (Karel 12-21 14:07, #1545).
+   */
+  readonly plan?: ReactNode;
 }) {
   const id = useId();
   const { outside, repositories, addressOf } = elsewhere;
@@ -160,7 +166,13 @@ export function PutLiveConfirm({
           hold: view.hold,
           stopped: onDetails !== undefined,
         });
-  const made = placeCreates(zeropsName, creates);
+  // With the services listed under it, the line names only the project, its name kept whole.
+  const made =
+    plan === undefined || zeropsName === undefined || creates === undefined ? (
+      placeProject(zeropsName, creates)
+    ) : (
+      <span className="inline-block max-w-full">{zeropsName}</span>
+    );
   const chosen = shapes?.find((choice) => choice.shape === shape);
   const busy = sending || saving;
   const submitOther = () => {
@@ -262,8 +274,8 @@ export function PutLiveConfirm({
                   <GoesOut changes={changes} />
                 </Fact>
               )}
-              {made === undefined ? null : <Fact label="Creates">{made}</Fact>}
-              {made === undefined || chosen === undefined ? null : (
+              {made === undefined ? null : <Fact label="Zerops project">{made}</Fact>}
+              {made === undefined || chosen === undefined || plan !== undefined ? null : (
                 <>
                   <Fact label="Runs">{chosen.runs}</Fact>
                   {chosen.needs === undefined ? null : <Fact label="Needs">{chosen.needs}</Fact>}
@@ -271,6 +283,7 @@ export function PutLiveConfirm({
                 </>
               )}
             </Facts>
+            {made === undefined || chosen === undefined ? null : plan}
           </div>
         )
       }

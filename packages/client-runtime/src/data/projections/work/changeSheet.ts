@@ -37,7 +37,7 @@ import {
   type ProcessReader,
 } from "../../../zerops/work/processSteps.ts";
 import { sheetSendsBack } from "../../../zerops/work/changeCard.ts";
-import { sheetFootPresses } from "../../../zerops/work/sheetPresses.ts";
+import { sheetFootPresses } from "../../../zerops/work/actPresses.ts";
 import {
   changeWorkPeople,
   previewCheckSteps,
@@ -55,7 +55,7 @@ import {
 import type { ProjectionReads } from "../../store.ts";
 import { appEnvironments } from "../appEnvironments.ts";
 import { hqAppDetail } from "../hqAppDetail.ts";
-import { mainPreviewBuilding, mateRow } from "../mate/index.ts";
+import { mainPreviewBuilding, mateRow, matesStopped } from "../mate/index.ts";
 import { projectPlacesOf } from "../project/places.ts";
 import { releasesLanded } from "../releasesEnded.ts";
 import { zeropsPeople } from "../zeropsPeople.ts";
@@ -175,6 +175,7 @@ export function changeSheetOf(
     canViewBase: ask.canViewBase,
     conflictCount: detail.review.conflictPaths.length,
     delivery: sources.delivery,
+    mate: sources.mate,
     mateName,
     mirrorPaused: pausedRepo !== undefined,
     nameOf,
@@ -420,7 +421,15 @@ export function changeSheetSourcesOf(
     title: changeWorkTitle(change),
   }));
   return {
-    mate: { id: mateProjectId, name: row.name, tint: row.face.tint, shape: row.face.shape },
+    mate: {
+      id: mateProjectId,
+      name: row.name,
+      tint: row.face.tint,
+      shape: row.face.shape,
+      ...(read.derived(matesStopped, orgId)[mateProjectId] === true
+        ? { stopped: true as const }
+        : {}),
+    },
     people,
     pictures,
     delivery: {

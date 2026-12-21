@@ -17,7 +17,7 @@ export const LIVE_SHAPES = [
     shape: "small",
     title: "Trying it out",
     figures:
-      "Lower cost: one copy of each part. The app is down for a while when a server fails or Zerops does maintenance.",
+      "Lower cost: the app is down for a while when a server fails or Zerops does maintenance.",
     runs: "db and app on one copy each, on the Lightweight core. The core can be upgraded later, but db can't be made highly available.",
     costs: "What its 2 copies use; the Lightweight core adds no monthly fee.",
   },
@@ -25,7 +25,7 @@ export const LIVE_SHAPES = [
     shape: "available",
     title: "For real customers",
     figures:
-      "Higher cost: 5 copies, every part highly available. The app keeps running when a server fails or Zerops does maintenance.",
+      "Higher cost: every part highly available, so the app keeps running when a server fails or Zerops does maintenance.",
     runs: "db on 3 servers, app on at least 2 copies, on the highly available Serious core.",
     needs:
       "An app that works as several copies at once: sessions and uploads in the database or storage, not in one copy; jobs and migrations run once; a reconnect when the database switches servers.",
@@ -63,7 +63,7 @@ export const LIVE_VIEW = {
   moved: {
     ...READY,
     press: { act: "check-again", label: "Check again", held: false },
-    hold: "What goes out changed, so check it again.",
+    hold: "Something new was merged since. Check it again.",
   },
   otherSetup: { ...READY, hold: "Waits for another change on this project to finish." },
   findings: { ...READY, press: { act: "ask-to-fix", label: "Ask Lark to fix it", held: false } },

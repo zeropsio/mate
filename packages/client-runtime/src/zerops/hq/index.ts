@@ -11,8 +11,6 @@ export {
   type HqMate,
   type HqEndpoint,
   type HqEnvironmentStart,
-  type HqBackup,
-  type HqBackupUsage,
   type HqKeys,
   type HqParts,
   type HqBirthLeft,
@@ -23,6 +21,7 @@ export {
   type HqProposalEffect,
   type HqSocket,
   type HqStructure,
+  type HqVaultRestartsStart,
   type HqAppContents,
   type OpenHqSocket,
 } from "./client.ts";
@@ -67,7 +66,6 @@ export {
   ASK_TO_CREATE_PROJECTS,
   birthRefusalWords,
   couldntRead,
-  enrollmentRefusalWords,
   HQ_NOT_OPEN,
   hqMergeOfferWords,
   hqOfferWords,
@@ -78,8 +76,8 @@ export {
   mergeLimitWords,
   MERGERS_WRITERS,
   mergeTooLargeWords,
-  NO_HQ_WORDS,
   NOBODY_RELEASES,
+  NOBODY_ROLLS_BACK,
   projectNameWords,
 } from "./refusals.ts";
 export { EMPTY_REGISTRY, registryFromHq, type ZeropsRegistry } from "./registry.ts";

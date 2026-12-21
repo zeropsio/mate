@@ -4,8 +4,9 @@
  * crew it has, a crew that cannot be given a task now (`crewTabLine`: its line is not Give it a
  * task, or is off, or its answer is not current, or the Mate would refuse its start) listed off with
  * why in a few words. A plain press only for one Mate with no crew, so one Mate's Take is always the
- * same press whatever its crews are doing. Every crew picked from it starts as its Give on the Crew
- * tab starts it (`crewStartOptions`).
+ * same press whatever its crews are doing. A stopped Mate is listed off, its crews with it, with
+ * why: a task taken into it waits until it starts, so a plain press never takes one there. Every
+ * crew picked from it starts as its Give on the Crew tab starts it (`crewStartOptions`).
  *
  * A give to a crew is said on the task's row as a take is, and its refusal in the Crew tab's words.
  *
@@ -13,6 +14,7 @@
  */
 import { crewStartOptions } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import { CREW_WORDS } from "@t3tools/client-runtime/zerops/crew/phrases";
+import { MATE_STOP_WORDS } from "@t3tools/client-runtime/data/mateStatus";
 import type { TaskWriteAction } from "@t3tools/client-runtime/data";
 import type { CrewCommand } from "@t3tools/contracts";
 
@@ -37,6 +39,11 @@ interface TakeMenuMate {
   readonly face: BoardFace | undefined;
   /** It is at work now (its menu face's mood): the task waits until that work ends, up next. */
   readonly busy: boolean;
+  /**
+   * Why it cannot take the task now, in a word: stopped (`matesStopped`), so a task taken into it
+   * would wait until it starts; `null` where it can.
+   */
+  readonly off: string | null;
   readonly crews: ReadonlyArray<TakeMenuCrew>;
 }
 
@@ -78,16 +85,22 @@ export function takeMenu(input: {
   readonly faceOf: (projectId: string) => BoardFace | undefined;
   /** Whether a Mate is at work now, as the menu draws its face (`matesWorkingAtom`). */
   readonly working: (projectId: string) => boolean;
+  /** Whether Zerops lists a Mate stopped (`matesStopped`). */
+  readonly stopped: (projectId: string) => boolean;
   /** Each Mate's made crews, in their order; absent: none known. */
   readonly crewsOf: (projectId: string) => ReadonlyArray<TakeCrew> | undefined;
 }): TakeMenu {
-  const listed = input.takeInto.map((projectId) => ({
-    projectId,
-    name: input.mateName(projectId),
-    face: input.faceOf(projectId),
-    busy: input.working(projectId),
-    crews: input.crewsOf(projectId) ?? [],
-  }));
+  const listed = input.takeInto.map((projectId) => {
+    const stopped = input.stopped(projectId);
+    return {
+      projectId,
+      name: input.mateName(projectId),
+      face: input.faceOf(projectId),
+      busy: input.working(projectId),
+      off: stopped ? MATE_STOP_WORDS.stopped : null,
+      crews: stopped ? [] : (input.crewsOf(projectId) ?? []),
+    };
+  });
   const mates = listed.map((mate) => ({
     ...mate,
     crews: mate.crews.map((crew) => ({
@@ -98,7 +111,7 @@ export function takeMenu(input: {
     })),
   }));
   const [only] = mates;
-  if (mates.length === 1 && only !== undefined && only.crews.length === 0)
+  if (mates.length === 1 && only !== undefined && only.off === null && only.crews.length === 0)
     return { kind: "press", mate: only };
   return { kind: "menu", mates };
 }

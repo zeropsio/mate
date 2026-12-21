@@ -126,8 +126,9 @@ export interface CrewCardPresses {
   readonly creating: boolean;
   readonly onCancel: () => void;
   /**
-   * The crew's *Lead asks before building* (its home's `leadAsksFirst`, `crewAsksFirst`), on its
-   * line while it is edited or made; not `offered` for a crew nobody leads.
+   * The crew's *Lead asks before building* (its home's `leadAsksFirst`, `crewAsksFirst`), off
+   * unless the person turns it on, on its line while it is edited or made; not `offered` for a
+   * crew nobody leads.
    */
   readonly asksFirst: {
     readonly on: boolean;

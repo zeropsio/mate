@@ -110,6 +110,8 @@ import {
   takenCrewIds,
   type ShownCrewChoice,
 } from "./crewIds.ts";
+import { makeCrewTakenGive } from "./crewTakenGive.ts";
+import { writeThenPress } from "./crewWriteApply.ts";
 import { parsePieceDiff } from "../crewPieceDiff.ts";
 import { CrewIntegration } from "../CrewIntegration.ts";
 import { makeOver, type CrewMemoryRecords } from "../CrewMemory.ts";
@@ -126,7 +128,7 @@ import { CrewShell } from "../CrewShell.ts";
 import { CrewStoreError, type CrewMemoryRow } from "../CrewStore.ts";
 import { CLOSED_SEAM_WORDS, landedSeamWords, sweptSeamWords } from "../crewCards.ts";
 import { decideDraft, isStartRefusal, startRefusalWords } from "../crewDraft.ts";
-import type { CrewEffectValues, CrewInput, CrewPieceHead, HostRead } from "./command.ts";
+import type { CrewEffectValues, CrewInput, CrewPieceHead, HostRead, LandTree } from "./command.ts";
 import { CrewDeliveryContext, type CrewDeliveryContextShape } from "./CrewDeliveryContext.ts";
 import { CrewPlatformProcesses } from "../crewDeployState.ts";
 import { CrewInputUnrecorded, observeCrew } from "./CrewObserver.ts";
@@ -769,7 +771,7 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
         const epochOf = yield* crewEpochReader(sql, ownerId).pipe(Effect.orDie);
 
         /**
-         * The branches the writers' dev services have checked out and the Mate's changes, read now
+         * The trees the writers' dev services hold and the Mate's changes, read now
          * and kept as the crew's last read: its snapshot says where a start would land
          * (`landsVerdict`) by them, as the start press does. Read at each start, as a feed opens,
          * as each run of the Mate's own ends (`landsMoves`) and when a surface saying a dev service
@@ -784,13 +786,15 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
           }>,
         ) =>
           Effect.gen(function* () {
-            const branches: Record<string, string | null> = {};
+            const trees: Record<string, LandTree> = {};
             for (const { kind, host, pool } of writers) {
-              if (kind !== "writer" || host === null || pool !== null || host in branches) continue;
+              if (kind !== "writer" || host === null || pool !== null || host in trees) continue;
               const read = yield* Effect.option(reads.integration(host));
-              if (Option.isSome(read)) branches[host] = read.value.branch;
+              if (Option.isSome(read)) {
+                trees[host] = { branch: read.value.branch, settled: read.value.settled };
+              }
             }
-            const read = { branches, changes: yield* mateChanges };
+            const read = { trees, changes: yield* mateChanges };
             yield* SubscriptionRef.set(landsRead, Option.some(read));
             return read;
           });
@@ -1394,8 +1398,8 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
           });
 
         /**
-         * A start in no Draft, a crew's first run included: the branch each builder's dev service has
-         * checked out now, and HQ's link state, which the crew judges where the run lands by.
+         * A start in no Draft, a crew's first run included: each builder's dev service's tree now,
+         * and HQ's link state, which the crew judges where the run lands by.
          */
         const startReads = (
           current: CrewState,
@@ -1875,6 +1879,8 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
 
     const frontsMade = yield* Semaphore.make(1);
     /** A crew's front, made the first time anything asks for that crew. */
+    /** A crew just written, as its put's Apply acts on it. */
+    type WrittenCrew = { readonly crewId: string; readonly front: FrontOfOne };
     const frontOf = (crewId: string): Effect.Effect<FrontOfOne> =>
       Semaphore.withPermits(
         frontsMade,
@@ -2045,9 +2051,11 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
       openApp: (member, input) => frontOfMember(member)?.toolHost.openApp(member, input) ?? gone,
       showOnDev: (member, input) =>
         frontOfMember(member)?.toolHost.showOnDev(member, input) ?? gone,
+      takeLanded: (member) => frontOfMember(member)?.toolHost.takeLanded(member) ?? gone,
       propose: (member, plan) => frontOfMember(member)?.toolHost.propose(member, plan) ?? gone,
       withdraw: (member, tasks) => frontOfMember(member)?.toolHost.withdraw(member, tasks) ?? gone,
       edit: (member, input) => frontOfMember(member)?.toolHost.edit(member, input) ?? gone,
+      retry: (member, input) => frontOfMember(member)?.toolHost.retry(member, input) ?? gone,
       message: (member, input) => frontOfMember(member)?.toolHost.message(member, input) ?? gone,
       review: (member, input) => frontOfMember(member)?.toolHost.review(member, input) ?? gone,
       finish: (member, input) => frontOfMember(member)?.toolHost.finish(member, input) ?? gone,
@@ -2194,6 +2202,11 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
         Effect.flatMap(allFronts, (all) =>
           Effect.forEach(all, (front) => front.service.letGoOfTask(task)),
         ).pipe(Effect.map((recorded) => recorded.every(Boolean))),
+      // Through the service's own doors, as a tab's put would go.
+      giveTakenTask: makeCrewTakenGive({
+        readFiles: (crewId) => service.readFiles(crewId),
+        writeFiles: (files, principal) => service.writeFiles(files, principal),
+      }),
       updateFacts: Effect.map(
         Effect.flatMap(allFronts, (all) =>
           Effect.forEach(all, (front) => front.service.updateFacts),
@@ -2208,28 +2221,54 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
       readFiles: (crewId) => Effect.flatMap(frontOf(crewId), (front) => front.service.readFiles),
       writeFiles: (files, principal) => {
         const named = files.crewId;
+        const then = files.presses ?? [];
+        const press = ({ front }: WrittenCrew, command: CrewCommand) =>
+          front.service.command(command, principal);
         if (named !== undefined) {
           // Judged before the crew's front boots: booting records a crew, a removed one included.
           return Effect.gen(function* () {
             const refusal = crewWriteRefusal(named, yield* home.list, yield* recordedIds);
             if (refusal !== null) return yield* refuse("wrong-state", refusal);
             const front = yield* frontOf(named);
-            yield* front.service.writeFiles({ crewId: named, files: files.files }, principal);
+            yield* writeThenPress(
+              {
+                // A put of no files writes nothing: only its presses run.
+                write: Effect.as(
+                  files.files.length === 0
+                    ? Effect.void
+                    : front.service.writeFiles({ crewId: named, files: files.files }, principal),
+                  { crewId: named, front },
+                ),
+                presses: then,
+                press,
+                takeBack: undefined,
+              },
+              scope,
+            );
             return { crewId: named };
           });
         }
-        // A new crew: the Mate names it, one name at a time, from every id it ever used.
-        return Semaphore.withPermits(
-          naming,
-          1,
-        )(
-          Effect.gen(function* () {
-            const crewId = nextCrewId(yield* usedCrewIds);
-            const front = yield* frontOf(crewId);
-            yield* front.service.writeFiles({ crewId, files: files.files }, principal);
-            return { crewId };
-          }),
-        );
+        // A new crew: the Mate names it, one name at a time, from every id it ever used; its Apply
+        // runs past the naming lock.
+        return writeThenPress(
+          {
+            write: Semaphore.withPermits(
+              naming,
+              1,
+            )(
+              Effect.gen(function* () {
+                const crewId = nextCrewId(yield* usedCrewIds);
+                const front = yield* frontOf(crewId);
+                yield* front.service.writeFiles({ crewId, files: files.files }, principal);
+                return { crewId, front };
+              }),
+            ),
+            presses: then,
+            press,
+            takeBack: ({ front }) => front.service.command({ _tag: "removeCrew" }, principal),
+          },
+          scope,
+        ).pipe(Effect.map(({ crewId }) => ({ crewId })));
       },
       command: (press, principal) =>
         Effect.flatMap(frontOf(press.crewId), (front) => front.service.command(press, principal)),

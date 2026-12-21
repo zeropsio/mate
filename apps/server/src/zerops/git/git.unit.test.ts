@@ -24,7 +24,7 @@ import {
   type ZeropsRepositories,
   type ZeropsRepository,
 } from "../ZeropsRepositorySource.ts";
-import { shellQuote, SSH_PINNED_OPTIONS, withRepository } from "../ZeropsWorkspaceAccess.ts";
+import { shellQuote, SSH_PINNED_OPTIONS } from "../ZeropsWorkspaceAccess.ts";
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -453,38 +453,6 @@ it.effect("GT8: A pipeline that names a mount is refused before anything runs", 
       assert.deepStrictEqual(yield* Ref.get(inner.calls), []);
     }),
   ),
-);
-
-// witness: apps/server/src/zerops/ZeropsGitSpawner.ts | ...(scoped ? [scoped] : []), → ...[],
-it.effect(
-  "GT9: Git run for an unmounted earlier binding goes over ssh guarded by that binding's own service identity, never the current one's",
-  () =>
-    Effect.scoped(
-      Effect.gen(function* () {
-        const inner = yield* makeInnerSpawner();
-        const current = { ...kanban, identity: { projectId: "project", serviceId: "new-service" } };
-        const historical = {
-          ...kanban,
-          identity: { projectId: "project", serviceId: "old-service" },
-        };
-        const spawner = makeZeropsGitSpawner({
-          enabled: true,
-          repositories: available([]),
-          known: Effect.succeed([current]),
-          inner: inner.spawner,
-        });
-
-        yield* withRepository(
-          historical,
-          spawner.spawn(ChildProcess.make("git", ["show", "abc"], { cwd: kanban.mountPath })),
-        );
-
-        const [call] = yield* Ref.get(inner.calls);
-        assert.strictEqual(call?.command, "ssh");
-        assert.include(call?.args.at(-1) ?? "", '"${serviceId-}" = old-service');
-        assert.notInclude(call?.args.at(-1) ?? "", "new-service");
-      }),
-    ),
 );
 
 // witness: apps/server/src/zerops/ZeropsGitSpawner.ts | if (!options.enabled) { → if (false) {

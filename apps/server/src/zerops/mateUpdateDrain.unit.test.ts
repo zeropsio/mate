@@ -1,13 +1,16 @@
+import { EffectId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as TestClock from "effect/testing/TestClock";
 import { expect, it } from "@effect/vitest";
 
+import { makeUpdateHold } from "../engine/updateAdmission.ts";
 import { forcedUpdateFacts } from "../update/NativeResume.ts";
 import {
   awaitUpdateQuiet,
   drainMateUpdate,
   holdUntilNextDrain,
+  updateCrewHold,
   updateHeldWhy,
 } from "./mateUpdateDrain.ts";
 
@@ -172,5 +175,26 @@ it.effect(
       yield* Fiber.interrupt(older);
       yield* TestClock.adjust("10 minutes");
       expect(taken).toEqual([]);
+    }),
+);
+
+// witness: apps/server/src/zerops/mateUpdateDrain.ts |     now - update.firstDrainAt >= Duration.toMillis(MATE_UPDATE_CREW_PATIENCE) →     now - update.firstDrainAt < Duration.toMillis(MATE_UPDATE_CREW_PATIENCE)
+it.effect(
+  "RH-CREWPATIENCE: The organisation's automatic update holds a working crew only once it has waited an hour since this server's first drain request, a person's update at once; inside the hour a turn the crew sends on its own goes, also past a hold an older drain left; breaks: every release published mid-piece freezes a working crew's reviews and next pieces until all its running turns end",
+  () =>
+    Effect.gen(function* () {
+      const crew = yield* makeUpdateHold;
+      const send = EffectId.make("crew-send");
+      const sendWaitsAfter = (automatic: boolean) =>
+        Effect.gen(function* () {
+          const hold = yield* updateCrewHold({ automatic, force: false, firstDrainAt: 0 }, crew);
+          yield* drainMateUpdate({ ...drainPorts(["c1: active run"], []), ...hold });
+          return yield* crew.park(send);
+        });
+      expect(yield* sendWaitsAfter(false)).toBe(true);
+      yield* TestClock.adjust("59 minutes");
+      expect(yield* sendWaitsAfter(true)).toBe(false);
+      yield* TestClock.adjust("1 minute");
+      expect(yield* sendWaitsAfter(true)).toBe(true);
     }),
 );

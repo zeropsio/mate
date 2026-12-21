@@ -210,6 +210,7 @@ const HQ_CLIENT_VERBS = [
   "repoRemoteViaApp",
   "followRepoUpstream",
   "unfollowRepoUpstream",
+  "checkRepoRemote",
   "deleteRepo",
   "gitBrowse",
   "gitBrowseBytes",

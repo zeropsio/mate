@@ -263,10 +263,30 @@ export interface HeldTask {
   readonly title: string | null;
 }
 
+/** A person's pick of an agent as the engine takes it (`ChooseAgent`'s fields). */
+type AgentPick = {
+  readonly instanceId: string;
+  readonly driver: string;
+  readonly model: string;
+  readonly options?: ReadonlyArray<ProviderOptionSelection>;
+  readonly resumes: boolean;
+};
+
+/** What a message carries of the person's settings: its agent or model, and how freely it works. */
+type TurnSettings = {
+  readonly on?: AgentPick;
+  readonly runtimeMode?: RuntimeMode;
+};
+
 export type Command =
   | {
       readonly _tag: "Send";
       readonly text: string;
+      /**
+       * The agent, model and mode the person picked for this message, set in the same step before
+       * it is taken (a ChooseAgent and a SetRuntimeMode): never set without the message.
+       */
+      readonly settings?: TurnSettings;
       /**
        * Pictures by reference, captured into the asset store before the command is told; files by
        * the id they were uploaded under.
@@ -330,8 +350,14 @@ export type Command =
    * (`queue_after_this`): another task, run as a turn of its own when this one ends.
    */
   | { readonly _tag: "Requeue"; readonly itemId: ItemId }
-  /** The person asks the work a usage limit holds to try the provider now. */
-  | { readonly _tag: "Continue" }
+  /**
+   * The person asks the work a usage limit holds to try the provider now; `on`: on another agent
+   * or model, picked as a ChooseAgent first, so the work goes on there in the same step.
+   */
+  | {
+      readonly _tag: "Continue";
+      readonly on?: AgentPick;
+    }
   /** What the provider reports now of the usage of the account the agent is signed in to. */
   | { readonly _tag: "ProviderUsage"; readonly usage: ProviderUsageReport }
   | {
@@ -355,6 +381,8 @@ export type Command =
       readonly about?: MessageAbout;
       /** Sent to be put on the Board (`/board`): its item keeps it, as a send's does. */
       readonly board?: true;
+      /** As `Send`'s: the person's agent, model and mode for the next run, set in this step. */
+      readonly settings?: TurnSettings;
     }
   /** The next model and, when given, its options: they apply from the next run on. */
   | {
@@ -421,6 +449,52 @@ export type Command =
    * where it did not open here (`MateAnswerHeard`); nothing where it no longer waits on it.
    */
   | { readonly _tag: "ForgetMateAnswer"; readonly messageId: string }
+  /**
+   * The Zerops side's: HQ's origin of the application's repository `repo` (its `origin`
+   * delivery), `null` for none. The open origin and mirror asks of `repo` it settles are answered
+   * from it; any other, and an ask already answered, is left as it is.
+   */
+  | {
+      readonly _tag: "OriginTold";
+      readonly repo: string;
+      readonly origin: {
+        readonly url: string;
+        readonly mode: string;
+        readonly main: string;
+      } | null;
+    }
+  /**
+   * The Zerops side's, as the person who put it: HQ put the work of the board ask `requestId` on
+   * the Board (its `board-put` delivery), as the tasks `taskIds` in the order asked. The open ask
+   * is answered put with them; an ask answered already, or none, is left as it is.
+   */
+  | {
+      readonly _tag: "BoardPutTold";
+      readonly requestId: RequestId;
+      readonly taskIds: ReadonlyArray<string>;
+    }
+  /**
+   * The Zerops side's, as the person who saved: HQ ended the restarts of the person's save for the
+   * vault or secret ask `requestId` (its `vault-restarted` delivery), in project `projectId`
+   * after `keys` were written. Service ids, named by `names` where the ask carried them. The open
+   * ask is answered saved with them; one HQ found nothing written for is left open.
+   */
+  | {
+      readonly _tag: "VaultRestartedTold";
+      readonly requestId: RequestId;
+      readonly projectId: string;
+      /** Whether `projectId` is the Mate's own project, where its vault asks' values live. */
+      readonly ownProject: boolean;
+      readonly keys: ReadonlyArray<string>;
+      readonly restarted: ReadonlyArray<string>;
+      readonly stopped: ReadonlyArray<string>;
+      readonly failed: {
+        readonly serviceId: string | null;
+        readonly code: string;
+        readonly left: ReadonlyArray<string>;
+      } | null;
+      readonly names: Readonly<Record<string, string>>;
+    }
   /** Records a settled conflict notice as a conversation item without a run. */
   | {
       readonly _tag: "RecordSettledNotice";

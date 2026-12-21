@@ -20,6 +20,7 @@ import {
 import { currentWorkLine } from "../../zerops/mateLine.ts";
 import { seedHqNavigation } from "../__fixtures__/hqNavigation.ts";
 import { membershipInputs } from "../__fixtures__/membership.ts";
+import { liveZerops } from "../__fixtures__/account.ts";
 import { hqAppDetailScope } from "../families/hqAppDetail.ts";
 import { appWorkRecordId, hqAppWorkScope } from "../families/hqAppWork.ts";
 import { engineRowsScope, engineFactId } from "../families/mateEngine.ts";
@@ -40,7 +41,7 @@ import type { Row } from "../reducer.ts";
 import { crewFeedDelivery } from "../__fixtures__/mateCrew.ts";
 import { crewSnapshotFixture } from "../../zerops/crew/testing/fixtures.ts";
 import { makeAccountStore, readsOfState, type AccountStore, type Projection } from "../store.ts";
-import { needsYou } from "./viewer/index.ts";
+import { changeWaitsOnYou, needsYou } from "./viewer/index.ts";
 import { mateTurnsAtWork } from "./work/atWork.ts";
 import { draftMark, draftMarks, mateWorkMarks } from "./work/index.ts";
 
@@ -109,6 +110,30 @@ function app(
     },
   ]);
 }
+
+/** Wren's project and container as the organization's Zerops listing holds them, running or stopped. */
+const wrenOnZerops = (status: "ACTIVE" | "STOPPED") =>
+  liveZerops({
+    projects: [
+      {
+        id: projectId,
+        status,
+        publicZone: "fte8c51d7.prg1-zerops.zone",
+        zeropsSubdomainHost: "7f49",
+      },
+    ],
+    services: [
+      {
+        id: "zcp",
+        projectId,
+        base: "zcp@1",
+        status,
+        activeAppVersion: { id: "v1" },
+        ports: [{ port: 8080, scheme: "http" }],
+      },
+    ],
+    running: [],
+  });
 
 const person = {
   entry: "operates",
@@ -279,7 +304,7 @@ it("PJ207: Needs you shows the crew question and the ready task once each", () =
   });
 });
 
-// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | if (mateSignInNeeded(signIn) && signIn.waitsOnViewer) → if (mateSignInNeeded(signIn))
+// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | if (mateSignInNeeded(signIn) && signIn.asksViewer === true) → if (mateSignInNeeded(signIn))
 it("PJ208: Needs you lists a Mate sign-in only for the person the sign-in waits on", () => {
   const { store, read } = account();
   for (const input of membershipInputs("OWNER")) store.dispatch(input);
@@ -306,6 +331,35 @@ it("PJ208: Needs you lists a Mate sign-in only for the person the sign-in waits 
     person: { ...person, mine: false, ownerUserId: colleague, waitsOnViewer: false },
   });
   expect(read()).toEqual({ items: [], count: 0, byMate: {} });
+});
+
+// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | if (mateSignInNeeded(signIn) && signIn.asksViewer === true) → if (mateSignInNeeded(signIn) && signIn.waitsOnViewer)
+it("PJ-SIGNINDOWN: Needs you lists a sign-in needed again only while its Mate's container runs, as the Mate's row asks it, and not while Zerops lists it stopped; breaks: Needs you counts a sign-in its menu row hides, which nothing can take while its Mate is stopped", () => {
+  const listed = (status: "ACTIVE" | "STOPPED") => {
+    const { store, read } = account();
+    for (const input of membershipInputs("OWNER")) store.dispatch(input);
+    wrenOnZerops(status).forEach(store.dispatch);
+    seedHqNavigation(store, orgId, {
+      mates: {
+        [projectId]: {
+          presence,
+          identity: {
+            environmentId: EnvironmentId.make("wren-environment"),
+            serverVersion: "0.16.400",
+            signIn: "needed",
+            runsWithoutSignIn: false,
+          },
+          logins: {
+            codex: { state: "needs-reauth", signedInBy: viewer, present: true, token: false },
+          },
+        },
+      },
+      person,
+    });
+    return read().items.map(({ kind }) => kind);
+  };
+  expect(listed("ACTIVE")).toEqual(["sign-in"]);
+  expect(listed("STOPPED")).toEqual([]);
 });
 
 // witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | sourceKey: failed.key, tag: failed.tag }); → sourceKey: failed.key, tag: failed.key });
@@ -665,7 +719,12 @@ function wrenAsks() {
       const mark = readsOfState(store.state()).derived(draftMark, { orgId, appId, number });
       return { number, word: mark?.word, atWork: mark?.atWork === true };
     });
-  return { turn, copies, waiting, atWork, marks };
+  /** Which Drafts' cards wear the reader's mark on their stop (`changeWaitsOnYou`). */
+  const cardWaits = () =>
+    [3, 4].filter((number) =>
+      readsOfState(store.state()).derived(changeWaitsOnYou, { orgId, appId, number }),
+    );
+  return { turn, copies, waiting, atWork, marks, cardWaits };
 }
 
 // witness: packages/client-runtime/src/data/projections/work/index.ts |             const atWork = draftAtWork({ appId, number: change.number }, turns); →             const atWork = null;
@@ -676,6 +735,17 @@ it("PJ307: Needs you leaves out a Draft while its Mate's turn is at work on it a
   expect(waiting()).toEqual(["c:4"]);
   turn({ kind: "idle" }, 2);
   expect(waiting()).toEqual(["c:3", "c:4"]);
+});
+
+// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts |       .derived(needsOfViewer, orgId) →       .derived(needsOfViewer, "")
+it("PJ-CARDMARK: A Draft's card wears the reader's mark exactly while Needs you lists it: not while its Mate is at work on it, again once the turn stops; breaks: the card says the Draft waits on the reader while the menu counts nothing for them", () => {
+  const { turn, waiting, cardWaits } = wrenAsks();
+  expect(cardWaits()).toEqual([3, 4]);
+  turn({ kind: "working", since: 0, waitsOnHelpers: false, about: [d(3)] }, 1);
+  expect(waiting()).toEqual(["c:4"]);
+  expect(cardWaits()).toEqual([4]);
+  turn({ kind: "idle" }, 2);
+  expect(cardWaits()).toEqual([3, 4]);
 });
 
 // witness: packages/client-runtime/src/zerops/work/turnSubject.ts |       : conversationRunsOn(state) && (state?.kind === "queued" || state?.kind === "working") →       : false
@@ -1216,10 +1286,65 @@ it("PJ-SIGNIN: A change whose ask would wake its Mate waits on the reader's Sign
   expect(Object.fromEntries(work)).toEqual({ "c:1": true, "c:2": false });
 });
 
+// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts |           stopped[work.projectId] === true →           stopped[work.projectId] !== true
+it("PJ-STOPPEDASK: A change whose ask would have its Mate act (Fix, Try again) asks the reader nothing while Zerops lists that Mate stopped, while an ask the reader answers alone (Merge) still waits; breaks: Needs you counts a Fix that nothing moves until its Mate starts", () => {
+  const { store, read } = account();
+  for (const input of membershipInputs("OWNER")) store.dispatch(input);
+  wrenOnZerops("STOPPED").forEach(store.dispatch);
+  seedHqNavigation(store, orgId, { mates: { [projectId]: { presence } }, person });
+  const change = (number: number) =>
+    ({
+      repos: [{ repo: "api", hasHead: true }],
+      number,
+      title: `Change ${String(number)}`,
+      mateProjectId: projectId,
+      state: "open",
+      standing: { draft: { kind: "ready" }, change: null },
+      asks: true,
+      may: ["review", "accept"],
+      updatedAt: at,
+    }) as const;
+  const apps = hqAppChangesScope(orgId);
+  store.dispatch({ kind: "stream", key: apps, event: { kind: "attempt" }, now: 0 });
+  store.dispatch({ kind: "stream", key: apps, event: { kind: "handshake" }, now: 0 });
+  store.dispatch({
+    kind: "baseline-commit",
+    scope: apps,
+    generation: store.state().streams.get(apps)?.generation ?? 0,
+    via: "hq-stream",
+    members: [appId],
+    rows: [
+      {
+        family: "hqAppChanges",
+        id: appId,
+        revision,
+        value: {
+          id: appId,
+          asks: {
+            "c:1": { kind: "fix", since: at },
+            "c:2": { kind: "retry", since: at },
+            "c:3": { kind: "merge", since: at },
+          },
+          changes: [change(1), change(2), change(3)],
+        },
+      },
+    ],
+  });
+  store.dispatch({ kind: "stream", key: apps, event: { kind: "baseline-committed" }, now: 0 });
+  expect(read().items.map(({ sourceKey }) => sourceKey)).toEqual(["c:3"]);
+  // The card's mark agrees: only the Merge HQ asks wears it.
+  const cardWaits = [1, 2, 3].filter((number) =>
+    readsOfState(store.state()).derived(changeWaitsOnYou, { orgId, appId, number }),
+  );
+  expect(cardWaits).toEqual([3]);
+});
+
 // witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | (item) => item.kind !== "sign-in" || !signedInByWork.has(item.projectId), → (item) => item.kind !== "sign-in" || !signedInByWork.has(""),
 it("PJ-SIGNONCE: A Mate whose sign-in waits on the reader is asked it once: by its own row, or by its change's row where that change's ask ends in its Sign in; breaks: Needs you asks the same sign-in twice", () => {
   const { store, read } = account();
   for (const input of membershipInputs("OWNER")) store.dispatch(input);
+  // A sign-in needed again asks while its container runs (`asksViewer`).
+  wrenOnZerops("ACTIVE").forEach(store.dispatch);
   seedHqNavigation(store, orgId, {
     mates: {
       [projectId]: {

@@ -488,6 +488,34 @@ it("WSA32: C7 lets the reader distinguish sending from merging", () => {
   );
 });
 
+// witness: packages/client-runtime/src/zerops/work/workStep.ts |     if (unpublished !== undefined) →     if (unpublished === "never")
+it("WSA-GITHUB-REFUSED: GitHub's refusal of the accepted version's push reads as GitHub refused it, in GitHub's own words, with Check again for the refused repository; breaks: the card says Mate is still putting it on GitHub while GitHub refused it and nothing will move", () => {
+  const refused = {
+    ...accepted,
+    ...standingLiterals.sendingPending,
+    repos: accepted.repos.map((repo) => ({
+      ...repo,
+      mergeRoute: {
+        via: "github" as const,
+        publicationRefusal: "github_refused",
+        githubSaid: "push declined due to repository rule violations",
+      },
+    })),
+  };
+  check(
+    { ...change, detail: refused },
+    {
+      cell: "C7",
+      tone: "failed",
+      primary: "check-github",
+      menu: ["drop"],
+      explains: "“push declined due to repository rule violations”",
+    },
+  );
+  const step = workStep({ standing: refused.standing, ...change, detail: refused }, reader);
+  expect(step.primary?.action).toEqual({ kind: "check-github", repo: accepted.repos[0]?.repo });
+});
+
 // witness: packages/client-runtime/src/zerops/work/workStep.ts | "C8", → "C3",
 it("WSA33: C8 reads a conflict HQ reports as its Mate bringing main in, with no press of the reader's for it; breaks: the card asks a person to press for a repair HQ already told the Mate to make", () => {
   check(

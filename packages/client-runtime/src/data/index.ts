@@ -178,6 +178,7 @@ export { mateLink, mateLinks } from "./projections/mateLinks.ts";
 export { historyScope, runningScope } from "./families/process.ts";
 export { projectsScope, type ProjectValue } from "./families/project.ts";
 export { servicesScope } from "./families/service.ts";
+export { serviceTypeOf, type ServiceTypeLimits } from "./families/serviceTypeLimits.ts";
 export { PROJECT_ROUTINGS_LISTING } from "./families/publicRouting.ts";
 export {
   applicationPlaces,
@@ -266,7 +267,7 @@ export { SLOW_AFTER_MS, STILL_WAITING } from "../zerops/personWait.ts";
 export { projectCreations } from "./projections/creation.ts";
 export { creationImports } from "./projections/creationImports.ts";
 export {
-  appBirthDeletes,
+  appBirthsOf,
   birthStopped,
   birthAddressOf,
   birthPresentation,
@@ -340,6 +341,16 @@ export {
   type ProposalOperation,
 } from "./projections/proposalEffect.ts";
 export {
+  SERVICE_RESTARTS,
+  serviceRestartsRead,
+  serviceRestartsOf,
+  serviceRestartsShown,
+  SERVICE_RESTARTS_MAX_KEYS,
+  SERVICE_RESTARTS_MAX_SERVICES,
+  type RestartedService,
+  type ServiceRestartsRead,
+} from "./projections/serviceRestarts.ts";
+export {
   creationStepId,
   creationSteps,
   creationsSteps,
@@ -351,6 +362,7 @@ export {
   organizationLocations,
   organizationMembers,
   servicesAgents,
+  serviceTypesLimits,
   type LocationsRead,
   type MembersRead,
   type SampledRead,
@@ -533,9 +545,19 @@ export {
 } from "./operations/mateUpdate.ts";
 export { mateUpdate, type MateUpdateState } from "./projections/mateUpdate.ts";
 export { composerControl, type ComposerControlLook } from "./projections/composerControl.ts";
-export { mateImage, mateImagePreview, mateImageDimensions } from "./projections/mateImage.ts";
-export type { MateImageRead } from "./projections/mateImage.ts";
-export { mateImageSource, parseMateImageSource, demandedImageSize } from "./families/mateImage.ts";
+export {
+  mateImage,
+  mateImagePreview,
+  mateImageDimensions,
+  mateImageSize,
+} from "./projections/mateImage.ts";
+export type { MateImageRead, MateImageSizeRead } from "./projections/mateImage.ts";
+export {
+  mateImageSource,
+  mateImageSizeKey,
+  parseMateImageSource,
+  demandedImageSize,
+} from "./families/mateImage.ts";
 export type { MateImageKey, MateImageReference } from "./families/mateImage.ts";
 export { makeMateImages, makeMateImageWire } from "./adapters/mateImages.ts";
 
@@ -595,7 +617,7 @@ export {
   type AutomationAction,
   type OrgAiKeysRead,
 } from "./projections/hqAutomation.ts";
-export type { AppSetting, OrgSetting } from "./families/hqTaskSources.ts";
+export type { AppSetting, OrgSetting, RepoSetting } from "./families/hqTaskSources.ts";
 export type { TaskSourceWrite } from "./operations/hqTaskSources.ts";
 export {
   appTaskPut,

@@ -370,11 +370,11 @@ function PieceMark({ piece }: { readonly piece: CrewRunPiece }) {
 function PieceLine({
   piece,
   builder,
-  onPiece,
+  press,
 }: {
   readonly piece: CrewRunPiece;
   readonly builder: CrewOnCard["roster"][number] | undefined;
-  readonly onPiece: (piece: CrewRunPiece, from: HTMLElement) => void;
+  readonly press: ((from: HTMLElement) => void) | null;
 }) {
   const named = [piece.title, builder?.name, piece.words].filter(Boolean).join(" · ");
   const body = (
@@ -415,20 +415,20 @@ function PieceLine({
     <Tooltip disabled={piece.words === null}>
       <TooltipTrigger
         render={
-          piece.opens === null ? (
+          press === null ? (
             <div aria-label={named} className={grid} role="listitem" />
           ) : (
             <Button
               aria-label={named}
               className="group/piece flex w-full"
-              onClick={(event) => onPiece(piece, event.currentTarget)}
+              onClick={(event) => press(event.currentTarget)}
               role="listitem"
               variant="bare"
             />
           )
         }
       >
-        {piece.opens === null ? (
+        {press === null ? (
           body
         ) : (
           <span
@@ -452,18 +452,27 @@ function PieceLine({
 /** The rows the list shows before "N more", which shows them all. */
 const PIECES_SHOWN = 6;
 
-/** Every piece of the plan as a row, in the plan's order; the first few, then the rest. */
+/**
+ * Every piece of the plan as a row, in the plan's order; the first few, then the rest. A row opens
+ * its review where it waits for the reader's, else the conversation of whom it is about, by the
+ * door its face on the crew's line opens (`faceOpens`).
+ */
 export function CrewPieceList({
   crew,
-  onPiece,
+  actions: { onPiece, faceOpens },
   all: whole = false,
 }: {
   readonly crew: CrewOnCard;
-  readonly onPiece: (piece: CrewRunPiece, from: HTMLElement) => void;
+  readonly actions: Pick<CrewCardActions, "onPiece" | "faceOpens">;
   /** Every row from the first frame: the panel's fold. */
   readonly all?: boolean;
 }) {
   const [more, setMore] = useState(false);
+  const piecePress = (piece: CrewRunPiece): ((from: HTMLElement) => void) | null => {
+    if (piece.opens !== null) return (from) => onPiece(piece, from);
+    const opens = faceOpens?.(piece.who) ?? null;
+    return opens === null ? null : () => opens();
+  };
   const all = whole || more || crew.pieces.length <= PIECES_SHOWN + 1;
   const rows = all ? crew.pieces : crew.pieces.slice(0, PIECES_SHOWN);
   return (
@@ -472,8 +481,8 @@ export function CrewPieceList({
         <PieceLine
           builder={crew.roster.find((face) => face.handle === piece.who)}
           key={piece.id}
-          onPiece={onPiece}
           piece={piece}
+          press={piecePress(piece)}
         />
       ))}
       {all ? null : (
@@ -511,7 +520,7 @@ export function CrewPieces({
             />
           </div>
         ) : (
-          <CrewPieceList crew={crew} onPiece={actions.onPiece} />
+          <CrewPieceList actions={actions} crew={crew} />
         )}
       </div>
     </CrewFold>
@@ -645,7 +654,12 @@ export function CrewPresses({
       {crew.presses.length === 0 ? null : (
         <div className="flex flex-wrap gap-2">
           {crew.presses.map((press) => (
-            <CrewPressButton key={press.label} onPress={actions.onPress} press={press} />
+            // Two broken pieces of one builder each offer its retry: their label alone is no key.
+            <CrewPressButton
+              key={`${press.label}:${press.does ?? ""}`}
+              onPress={actions.onPress}
+              press={press}
+            />
           ))}
         </div>
       )}

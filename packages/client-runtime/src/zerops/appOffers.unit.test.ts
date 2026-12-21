@@ -3,6 +3,7 @@ import { expect, it } from "vite-plus/test";
 import {
   firstReleaseByOthers,
   firstReleaseEmpty,
+  firstReleaseRefusal,
   releaseOthersOf,
   releaseOfferWords,
   releaserOf,
@@ -129,4 +130,26 @@ it("ZV-FIRSTEMPTY: Before Production, nothing waits for the first release when t
     asks: firstReleaseEmpty(refused("not_app_merger"), 2),
     unsaid: firstReleaseEmpty(undefined, 0),
   }).toEqual({ authority: true, nothing: true, allowed: false, asks: false, unsaid: true });
+});
+
+// witness: packages/client-runtime/src/zerops/appOffers.ts |   if (putLive !== undefined && !putLive.allow && codeOf(putLive) === SETUP_NOT_MERGED) return false; →   if (putLive === null) return false;
+it("ZV-FIRSTSETUP: Before Production, a Put it live HQ refuses setup_not_merged (code on main, the project's setup not yet) is no empty first release, whatever the count, and says what it waits for in HQ's sentence, or in the web's where HQ sends only the code; a refusal for nothing merged or for who releases says no why of its own; breaks: a person whose code is merged is told to merge a change first", () => {
+  const refused = (code: string, reason = "HQ's sentence.") =>
+    ({ allow: false, reason, code }) as const;
+  const named = refused("setup_not_merged", "Waits for Lark's setup to be merged into main.");
+  expect({
+    empty: firstReleaseEmpty(named, 0),
+    named: firstReleaseRefusal(named),
+    bare: firstReleaseRefusal(refused("setup_not_merged", "setup_not_merged")),
+    nothing: firstReleaseRefusal(refused("nothing_merged")),
+    authority: firstReleaseRefusal(refused("cannot_create_projects")),
+    allowed: firstReleaseRefusal({ allow: true }),
+  }).toEqual({
+    empty: false,
+    named: "Waits for Lark's setup to be merged into main",
+    bare: "Waits for this project's setup to be merged into main",
+    nothing: null,
+    authority: null,
+    allowed: null,
+  });
 });

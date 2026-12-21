@@ -71,6 +71,7 @@ import {
   type PutLiveStanding,
 } from "~/zerops/putLive.logic";
 import { harnessPlaceVersion } from "./placeSitesFixtures";
+import { OPERATION_PRESS_REFUSED, type OperationPresses } from "~/zerops/useOperationPresses";
 import "../index.css";
 
 const params = new URLSearchParams(location.search);
@@ -80,6 +81,43 @@ const RECIPE_READING = params.get("recipe") === "loading";
 const STAGE = params.get("stage") ?? "ready";
 /** Under the sheet's title: the missing Stage, or with `&seat=stage` Stage's tiles; once live, Production's. */
 const SEAT_STAGE = params.get("seat") === "stage";
+/**
+ * A waiting run's presses after a press (`&press=continuing|ending|refused`): its Continue on its
+ * way, its End on its way, or HQ's refusal under them; untouched without it.
+ */
+const PRESS = params.get("press");
+const pressOf = (word: string, busy: boolean, held: boolean) => ({
+  word,
+  busy,
+  held,
+  press: () => {},
+});
+const WAITING: OperationPresses | undefined =
+  PRESS === "continuing"
+    ? {
+        continue: pressOf("Continuing…", true, true),
+        end: pressOf("End", false, true),
+        busy: true,
+        failure: null,
+        line: null,
+      }
+    : PRESS === "ending"
+      ? {
+          continue: pressOf("Continue", false, true),
+          end: pressOf("Ending…", true, true),
+          busy: true,
+          failure: null,
+          line: null,
+        }
+      : PRESS === "refused"
+        ? {
+            continue: pressOf("Continue", false, false),
+            end: pressOf("End", false, false),
+            busy: false,
+            failure: OPERATION_PRESS_REFUSED,
+            line: null,
+          }
+        : undefined;
 
 /** Tea shop's parts as tiles at a place, each serving at its host. */
 const seatSites = (place: "stage" | "production", hosts: ReadonlyArray<string>): ChangeSites => ({
@@ -417,6 +455,7 @@ function Composed({
           beside={rows.own}
           density={page ? "page" : "card"}
           onContinue={noop}
+          continuing={WAITING}
           onOpen={noop}
           onReview={noop}
           slot={slot}
@@ -435,6 +474,7 @@ function Doors() {
             <ProductionRowView
               density="card"
               onContinue={noop}
+              continuing={WAITING}
               onOpen={noop}
               onReview={noop}
               slot={slot}
@@ -444,6 +484,7 @@ function Doors() {
             <ProductionRowView
               density="page"
               onContinue={noop}
+              continuing={WAITING}
               elsewhere="allowed"
               onOpen={noop}
               onReview={noop}
@@ -858,6 +899,7 @@ function Sheet() {
           onProject={noop}
           onEnd={noop}
           onGit={model.gitOnly === true ? noop : undefined}
+          waiting={WAITING}
           process={{
             process: "add-stage",
             ...(started === undefined ? {} : { started }),
@@ -945,6 +987,7 @@ function Sheet() {
           shape={shape}
           shapes={shapes}
           view={view}
+          waiting={WAITING}
         />
       )}
     </DialogPopup>

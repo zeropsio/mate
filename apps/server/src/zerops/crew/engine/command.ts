@@ -5,7 +5,8 @@
  *   admission for the logins {@link "./decide.home.ts".doorLogins} names and hands its answer in, so
  *   `decide` stays pure. A press that applies or saves the crew home carries the home as parsed.
  * - **A crewmate's tool** mid-turn (`crew_report`, `crew_review`, `crew_propose`, `crew_withdraw`,
- *   `crew_edit`, `crew_message`, `crew_finish`, `crew_show_on_dev`, `crew_memory`), under the
+ *   `crew_edit`, `crew_retry`, `crew_message`, `crew_finish`, `crew_show_on_dev`, `crew_take_landed`,
+ *   `crew_memory`), under the
  *   run's principal; a refusal is an `isError` reply.
  * - **The engine**: a cursor's batch of an observed conversation's events, a redeploy the Mate's
  *   conversation showed, a usage gauge, a login's sign-in changing, a wake, an effect's settle,
@@ -62,6 +63,14 @@ export interface HostRead {
   readonly integration: { readonly branch: string | null; readonly head: string } | null;
 }
 
+/** A builder's dev service's tree, as a start in no Draft judges where it lands (`landsVerdict`). */
+export interface LandTree {
+  /** The branch it has checked out; `null`: none, its head detached. */
+  readonly branch: string | null;
+  /** It holds nothing the origin's main lacks, so the start moves it to main (`treeStart`). */
+  readonly settled: boolean;
+}
+
 /**
  * The revision of a task a person edits from: its state and attempts as their board showed them
  * (`CrewTask.state`, `CrewTask.attempts`). An edit is refused once the task moved since.
@@ -84,10 +93,13 @@ export type CrewToolCall =
   | { readonly tool: "propose"; readonly plan: ReadonlyArray<CrewProposedTask> }
   | { readonly tool: "withdraw"; readonly tasks: ReadonlyArray<number> }
   | { readonly tool: "edit"; readonly input: CrewEditInput }
+  /** The lead's *Try again* on a piece, or with `afresh` its *Start afresh*. */
+  | { readonly tool: "retry"; readonly piece: number; readonly afresh: boolean }
   | { readonly tool: "message"; readonly input: CrewMessageInput }
   /** `summary`: the lead's words of how the brief is met, or why nothing was needed. */
   | { readonly tool: "finish"; readonly summary: string }
   | { readonly tool: "show-on-dev"; readonly reason: string | null }
+  | { readonly tool: "take-landed" }
   | { readonly tool: "memory"; readonly op: unknown };
 
 /** A host's branch and immutable head checked against that host's landing receipts. */
@@ -125,10 +137,10 @@ export type CrewInput =
       readonly finishRead?: FinishRead;
       readonly changes?: MateChangesRead;
       /**
-       * For a start in no Draft: the branch each builder's dev service has checked out, as read
-       * now (`null`: none, its head detached); a service that could not be read is left out.
+       * For a start in no Draft: each builder's dev service's tree as read now; a service that
+       * could not be read is left out.
        */
-      readonly branches?: Readonly<Record<string, string | null>>;
+      readonly trees?: Readonly<Record<string, LandTree>>;
       /** For `start`: another of the Mate's crews works now, so the start waits for it. */
       readonly otherAtWork?: true;
       /** For `message`: the Mate's main conversation as read now, which opens a builder's Draft. */
@@ -186,7 +198,7 @@ export type CrewInput =
   | {
       readonly _tag: "YourTurn";
       readonly changes?: MateChangesRead;
-      readonly branches?: Readonly<Record<string, string | null>>;
+      readonly trees?: Readonly<Record<string, LandTree>>;
       /** Each writer's service as read now: the crew ports left to this crew there. */
       readonly hosts?: Readonly<Record<string, HostRead>>;
     }
@@ -218,6 +230,12 @@ type CrewEffectClass = "replay-safe";
  */
 export const CHANGED_OUTSIDE_WORDS = {
   copy: "its copy of the code was changed outside the crew",
+  /**
+   * The copy no longer holds what the crew last saved there, so it is not taken as it stands:
+   * *Start afresh* puts the copy aside as it stands and starts the piece again.
+   */
+  rewritten:
+    "its copy of the code was changed outside the crew and no longer holds what the crew last saved there; Start afresh puts the copy aside and starts the piece again",
   target: "the code it goes into was changed outside the crew at the same time",
 } as const;
 
@@ -338,7 +356,7 @@ export type CrewEffectPayload =
       readonly kind: "crew.tree.start";
       readonly handle: string;
       readonly host: string;
-      /** A leased copy's own tree; otherwise the Mate's checkout, which the engine never switches. */
+      /** A leased copy's own tree; otherwise the Mate's checkout, which only `treeStart` switches. */
       readonly pool: boolean;
       readonly branch: string;
       /** `null`: the branch's head as its fetch brings it (main's, for a run on main). */
@@ -414,6 +432,8 @@ export type CrewEffectPayload =
       readonly handle: string;
       readonly taskId: string;
       readonly attempt: number;
+      /** *Start afresh* on a piece its copy's outside change stopped: the copy is kept as it stands. */
+      readonly adopt?: true;
     } & Omit<TaskRefs, "attempt">)
   | {
       readonly kind: "crew.lane.remove";
@@ -588,7 +608,11 @@ export interface CrewEffectValues {
       };
   readonly "crew.lane.reset":
     | { readonly _tag: "ready"; readonly resetTo: string | null; readonly stats?: LaneStatsValue }
-    | { readonly _tag: "dirty" | "frozen" | "lane-missing" | "moved" };
+    /**
+     * `rewritten`: the copy no longer holds what the crew last saved there; `moved`: it moved again
+     * while its start read it.
+     */
+    | { readonly _tag: "dirty" | "frozen" | "lane-missing" | "moved" | "rewritten" };
   readonly "crew.lane.keep":
     | { readonly _tag: "kept" }
     /** `detail`, why in the person's words; `reason`, a failure's own words, for diagnosis only. */
@@ -619,7 +643,10 @@ export interface CrewEffectValues {
   readonly "crew.check":
     | { readonly _tag: "passed"; readonly tail: string; readonly tip: string | null }
     | { readonly _tag: "failed"; readonly tail: string }
-    | { readonly _tag: "timed-out" | "killed" | "lane-missing" | "setup-failed" }
+    /** What the command printed before its timeout or a signal stopped it. */
+    | { readonly _tag: "timed-out"; readonly tail: string }
+    | { readonly _tag: "killed"; readonly signal: number; readonly tail: string }
+    | { readonly _tag: "lane-missing" | "setup-failed" }
     /** The copy is no longer the tree the check was asked for: nothing was checked. */
     | { readonly _tag: "moved" };
   readonly "crew.land":

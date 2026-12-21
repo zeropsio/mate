@@ -1,6 +1,6 @@
 /** One application's flow from keyed owner facts; reading it holds no app detail. */
 import { ProjectId } from "@t3tools/contracts";
-import { changePermission } from "@t3tools/shared/zeropsPermissions";
+import { changePermission, madeByReader } from "@t3tools/shared/zeropsPermissions";
 import { canonicalGroupStopsOf } from "../../zerops/groupDeploys.ts";
 import { flowReleaseOf, appRecipeOf, summarizeEnvironmentServices } from "../../zerops/index.ts";
 import { nameUnderApp } from "../../zerops/groups.ts";
@@ -96,9 +96,11 @@ export const projectSummary: Projection<
       changesRefused:
         listed &&
         structure.kind === "known" &&
-        decided(livePermissionFacts(read, orgId), structure.value.projectIds ?? [], (live) =>
-          changePermission(live, "read_change", structure.value.projectIds ?? []),
-        )?.allow === false,
+        decided(livePermissionFacts(read, orgId), structure.value.projectIds ?? [], (live) => {
+          const projectIds = structure.value.projectIds ?? [];
+          const creator = madeByReader(live, { projectIds, listed });
+          return changePermission(live, "read_change", projectIds, null, creator);
+        })?.allow === false,
     };
   },
   equals: sameValue,

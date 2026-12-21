@@ -40,6 +40,7 @@ import { recordVaultWrite } from "~/zerops/vaultTurnNotes";
 import { VaultPanelBody, type VaultPanelBodyProps, type VaultWriteOutcome } from "./VaultPanel";
 import { vaultOutcome } from "./vaultOutcome.logic";
 import { restartInTurn } from "./readerRestarts";
+import { useRestartReadersAtHq, type VaultSave } from "~/zerops/vaultRestartsAtHq";
 
 const UNREAD = Atom.make(NOT_READ_VAULT);
 
@@ -212,35 +213,27 @@ export function ProjectVaultPanel({
       ),
     [byName, shown],
   );
+  const restartAtHq = useRestartReadersAtHq(run, project);
+  // HQ restarts the readers (Karel 12-21 #1579 R5); every change any of them read hears which
+  // restarted, a batch's each one.
   const onRestartReaders = useCallback(
-    async (plan: VaultRestarts) => {
-      if (project === undefined)
-        return {
-          restarted: [],
-          failed: {
-            hostname: plan.restart[0]?.hostname ?? "",
-            reason: "this environment's project is not known yet",
-            left: plan.restart,
-          },
-        };
-      const ended = await restartInTurn(run, project, plan.restart);
-      // Every change any of them read hears which restarted, a batch's each one.
-      waiting.current = waiting.current.flatMap((entry) => {
-        const now = ended.restarted.filter((service) => entry.services.has(service.serviceId));
-        if (now.length === 0) return [entry];
-        const next = {
-          change: entry.change,
-          services: new Set(
-            [...entry.services].filter((id) => !now.some((service) => service.serviceId === id)),
-          ),
-          restarted: [...entry.restarted, ...now],
-        };
-        onWritten?.({ ...entry.change, restarted: next.restarted });
-        return next.services.size === 0 ? [] : [next];
-      });
-      return ended;
-    },
-    [onWritten, project, run],
+    (plan: VaultRestarts, save: VaultSave, writeAll: () => Promise<boolean>) =>
+      restartAtHq(plan, save, writeAll, (restarted) => {
+        waiting.current = waiting.current.flatMap((entry) => {
+          const now = restarted.filter((service) => entry.services.has(service.serviceId));
+          if (now.length === 0) return [entry];
+          const next = {
+            change: entry.change,
+            services: new Set(
+              [...entry.services].filter((id) => !now.some((service) => service.serviceId === id)),
+            ),
+            restarted: [...entry.restarted, ...now],
+          };
+          onWritten?.({ ...entry.change, restarted: next.restarted });
+          return next.services.size === 0 ? [] : [next];
+        });
+      }),
+    [onWritten, restartAtHq],
   );
   const onRestart = useCallback(
     async (serviceId: string): Promise<void> => {

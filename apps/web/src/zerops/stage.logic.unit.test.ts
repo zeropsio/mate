@@ -9,12 +9,12 @@ import {
   stageDraftProblem,
   stageRowOf,
   stageRuleChoices,
-  stageDraftWords,
   newStageName,
   stageRemovalSaid,
   stageSaid,
   stageStartOf,
   stageDeploysOf,
+  stageRemovalStands,
 } from "./stage.logic";
 
 const demo: HqStage = {
@@ -154,20 +154,6 @@ it("CDS-STAGE-NAMED: a new Stage starts with a real name, Stage for the first an
   expect(newStageName(["production", "Stage 2"], 1)).toBe("Stage 3");
 });
 
-// witness: apps/web/src/zerops/stage.logic.ts |   return `${sourceNameOf(draftSource(draft))} · ${stageRuleWord(draft.rule)}`; →   return `main · ${stageRuleWord(draft.rule)}`;
-it("CDS-STAGE-CARRIED: Set up the Stage yourself says the sheet's source and rule as its row will, so the form asks for neither again; breaks: a Stage typed from release is shown as main in the form it opens", () => {
-  expect(stageDraftWords(NEW_STAGE_DRAFT)).toBe("main · every push");
-  expect(
-    stageDraftWords({
-      name: "Demo",
-      source: "branch",
-      branch: " release ",
-      rule: "manual",
-      ownMate: false,
-    }),
-  ).toBe("release · manually");
-});
-
 // witness: apps/web/src/zerops/stage.logic.ts |   const goes = whole → const goes = !whole
 it("CDS-STAGE-REMOVAL: a Stage's removal says in its row and its delete dialog what goes with it, its project with its services and data only where HQ created it, and what stays; breaks: an adopted Stage's dialog says its project goes", () => {
   expect(stageRemovalSaid({ name: "Demo", project: "almanac-demo", deleteProject: true })).toEqual({
@@ -249,4 +235,31 @@ it("CDS-STAGE-DEPLOYS: a Stage that builds a branch lists in Deploys what it run
     )?.[0]?.line,
   ).toBe("Update pressed · by Ada · behind release");
   expect(stageDeploysOf({ ...branch, source: { kind: "main" } }, nameOf)).toBeUndefined();
+});
+
+// witness: apps/web/src/zerops/stage.logic.ts |   const going = standing.kind === "going" || (started !== undefined && failed === undefined); →   const going = started !== undefined && failed === undefined;
+it("CDS-STAGE-REMOVAL-STANDS: A Stage HQ shows being removed holds its Remove for every reader and after a reload, and a removal HQ shows failed is said until this page starts a newer one; breaks: a reload during removal offers Remove again", () => {
+  // Reloaded, or another device: HQ's standing alone holds it.
+  expect(stageRemovalStands({ kind: "going", id: "op-1" }, undefined).going).toBe(true);
+  // Taken here, before HQ's navigation shows it.
+  expect(stageRemovalStands({ kind: "none" }, "op-2")).toEqual({ going: true, failed: undefined });
+  const failure = {
+    kind: "failed",
+    id: "op-1",
+    failure: {
+      step: "delete_project",
+      code: "zerops_refused",
+      at: "2026-12-21T10:00:00Z",
+      origin: "zerops",
+    },
+  } as const;
+  // The failure HQ shows, to whoever reads the page.
+  expect(stageRemovalStands(failure, undefined)).toEqual({ going: false, failed: failure });
+  expect(stageRemovalStands(failure, "op-1")).toEqual({ going: false, failed: failure });
+  // A newer start of this page is going, the old failure no longer said.
+  expect(stageRemovalStands(failure, "op-2")).toEqual({ going: true, failed: undefined });
+  expect(stageRemovalStands({ kind: "none" }, undefined)).toEqual({
+    going: false,
+    failed: undefined,
+  });
 });

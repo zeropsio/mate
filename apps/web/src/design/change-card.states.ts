@@ -149,6 +149,10 @@ export default {
       label:
         "Checked, GitHub disconnected, not yours: Waits for an Owner or Admin to reconnect GitHub",
     },
+    {
+      id: "github-refused",
+      label: "Checked, GitHub refused its push: GitHub's words, Check again",
+    },
     { id: "failed", label: "Its check failed: Ask to fix" },
     { id: "failed-told", label: "Its check failed, its Mate told: no press" },
     {

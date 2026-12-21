@@ -13,6 +13,7 @@ import {
   type AddressCopy,
 } from "@t3tools/client-runtime/zerops/addressFirst";
 import { framedPlace } from "@t3tools/client-runtime/zerops/addressFirst";
+import { mateStoppedWords } from "@t3tools/client-runtime/zerops/mateWord";
 import type { CopyFollow } from "@t3tools/client-runtime/zerops/changeSites";
 import type { AppAddressesRead } from "~/zerops/useAppAddresses";
 
@@ -142,6 +143,8 @@ export const DRAFT_AWAY_WORDS = {
 } as const satisfies Record<Exclude<CopyFollow["kind"], "runs">, string>;
 
 function closedAddressMessage(address: AppAddress): string {
+  // Its Mate stopped, nothing of it serves or wakes until the Mate starts: said of the Mate.
+  if (address.mate?.stopped === true) return `${mateStoppedWords(address.mate.name)}.`;
   if (address.answers === "stopped") return `${address.tab} is stopped.`;
   if (address.state !== "live") return `${address.host} isn’t answering yet.`;
   if (address.kind === "preview" && address.mate !== undefined) {

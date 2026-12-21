@@ -8,6 +8,7 @@ import {
   type SetStateAction,
 } from "react";
 import type { LegendListRef } from "@legendapp/list/react";
+import { MOTION } from "@t3tools/shared/brand";
 import type { MessagesTimelineRow } from "./MessagesTimeline.logic";
 import type { useTimelineMotion } from "./useTimelineMotion";
 import { scrollOwn } from "./timelineEndFollow";
@@ -25,6 +26,22 @@ function headUnderEnd(
 ): number {
   const end = scroller.scrollHeight - room - scroller.clientHeight;
   return landing.at - (landing.element.getBoundingClientRect().top - (end - scroller.scrollTop));
+}
+
+/**
+ * An answer's words slide from the left edge they were read at to their own: the slot's stand one
+ * mark column in, and cut across they jumped 27 px in the frame their run ended.
+ */
+function slideToEdge(words: HTMLElement, stood: WordsStood): void {
+  if (typeof words.animate !== "function" || prefersReducedMotion()) return;
+  const edge =
+    words.getBoundingClientRect().left + Number.parseFloat(getComputedStyle(words).paddingLeft);
+  const off = stood.left - edge;
+  if (Math.abs(off) < 0.5) return;
+  words.animate([{ translate: `${off}px 0` }, { translate: "0 0" }], {
+    duration: WORDS_LAND_MS,
+    easing: MOTION.easing.out,
+  });
 }
 
 /** How long the words of an answer travel from where they were read to where they land. */
@@ -278,6 +295,7 @@ export function useAnswerLanding({
     (words: HTMLElement, stood: WordsStood) => {
       const scroller = listRef.current?.getScrollableNode();
       if (scroller) easeGroundFoot(scroller, words, stood);
+      slideToEdge(words, stood);
       const head = stood.head?.element.isConnected === true ? stood.head : null;
       const holding = landingRef.current;
       if (holding !== null && holding.edge === "top" && holding.element === head?.element) {

@@ -46,6 +46,13 @@ declare module "../model.ts" {
       /** The branch or tag the person asked for, which HQ makes `main`; absent for the default one. */
       readonly ref?: string;
     };
+    /** HQ asks GitHub again for the repository's refused pushes (`POST …/remote/check`). */
+    readonly "check-github-repository": {
+      readonly orgId: string;
+      readonly appId: string;
+      /** HQ's repository: `appdev`. */
+      readonly repo: string;
+    };
     readonly "stop-following-github-repository": {
       readonly orgId: string;
       readonly appId: string;
@@ -120,6 +127,13 @@ export const createGitRemoteViaApp: OperationKind<"create-git-remote-via-app"> =
 
 export const followGithubRepository: OperationKind<"follow-github-repository"> = {
   kind: "follow-github-repository",
+  executor: "hq",
+  reflected: () => true,
+};
+
+/** Its answer ends it: HQ queued the follow, whose push moves the change or the row later. */
+export const checkGithubRepository: OperationKind<"check-github-repository"> = {
+  kind: "check-github-repository",
   executor: "hq",
   reflected: () => true,
 };

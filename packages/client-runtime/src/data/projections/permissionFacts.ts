@@ -154,6 +154,8 @@ export function applicationFacts(
   return {
     projectIds: placements.map((row) => row.projectId),
     placements,
+    // Each application read here is one HQ's structure lists to this reader (`madeByReader`).
+    listed: true,
     ...(structure?.mergers == null ? {} : { mergers: structure.mergers }),
     ...(releases?.putLive === undefined ? {} : { putLive: releases.putLive }),
     production:

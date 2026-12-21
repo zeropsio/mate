@@ -3,7 +3,7 @@ import { failedTryOnMain } from "@t3tools/client-runtime/zerops/__fixtures__/cha
 import { noticeStackLiterals } from "@t3tools/client-runtime/zerops/standingLiterals";
 import { expect, it } from "vite-plus/test";
 import { noticeChanges, repairNotice } from "../../design/mate-notice.fixtures.ts";
-import { mateNoticeLook, noticePersonSentence } from "./MateMessageRow.logic.ts";
+import { approvedByWords, mateNoticeLook, noticePersonSentence } from "./MateMessageRow.logic.ts";
 
 // witness: packages/contracts/src/mateMessage.ts | if (previewBuild && github) → if (previewBuild || github)
 it("MN116: A delivered check notice names which checks failed, whether the change has a title or only a number; breaks: a Preview build failure looks like a GitHub failure", () => {
@@ -134,4 +134,11 @@ it("MN-REFUSALNOTASKED: A refusal notice settled as never its Mate's is not draw
     mateNoticeLook(refusal, at).hidden,
     mateNoticeLook({ ...refusal, settled: "not-asked" }, at).hidden,
   ]).toEqual([false, true]);
+});
+
+// witness: apps/web/src/components/zerops/MateMessageRow.logic.ts | `approved by ${approver}` → "approved by you"
+it('MN-APPROVEDBY: A request another Mate sent with a person\'s approval says "approved by you" only to the approver, names a colleague who approved it, and names no one where the approver is unknown; breaks: every reader reads approved by you', () => {
+  expect(approvedByWords("you")).toBe("approved by you");
+  expect(approvedByWords("Ana")).toBe("approved by Ana");
+  expect(approvedByWords(null)).toBe("approved");
 });

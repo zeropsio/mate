@@ -25,14 +25,6 @@ import {
   CREW_BROKE_WORDS,
   CREW_COPIES_READYING,
   CREW_PIECE_HISTORY_WORDS,
-  crewSentBackWord,
-  crewLeadCheckingWord,
-  crewLeadAnsweringWord,
-  crewGoingInWord,
-  crewDoneGoingInWord,
-  crewDoneCheckedWord,
-  crewAskedLeadWord,
-  CREW_CHECKING_ITS_WORK,
   CREW_COPY_READYING,
   CREW_MINI_NEEDS_WORD,
   CREW_MODE_PRESS,
@@ -43,6 +35,8 @@ import {
   CREW_WORKING_WITH_YOU,
   CREW_WORKS_WHEN_ASKED,
   CREW_WRAPPING_UP,
+  crewAskedLeadWord,
+  crewStoppedWithLeadWord,
   crewLeadFinishesWords,
   crewBrokenCopyWord,
   crewBrokeWords,
@@ -358,6 +352,8 @@ function placePiece(
 ): PlacedPiece {
   if (offPlan(task)) return { task, lane: "off", kind: null };
   if (task.state === "landed") return { task, lane: "code", kind: "added" };
+  // Stopped, and its lead has it first: nothing of it waits on the reader while the lead decides.
+  if (task.withLead === true) return { task, lane: "build", kind: "waits" };
   const broke = needs.find((need) => BROKE.has(need.kind));
   if (broke !== undefined || task.state === "parked")
     return { task, lane: "build", kind: "broke", need: broke };
@@ -468,6 +464,19 @@ export function crewStartHeld(
   if (offMain !== null) return { kind: "offMain", refusal: offMain };
   const unshipped = crewStartUnshipped(snapshot, ask);
   return unshipped === null ? null : { kind: "unshipped", refusal: unshipped };
+}
+
+/**
+ * A crew still to be made, whose create and start the crew refused for where the run lands
+ * (`off-main`): held off main on the crew's words, as a standing crew's start is
+ * (`crewStartHeld`), never a bare error; `null` for any other failure.
+ */
+export function crewCreateHeld(
+  failure: { readonly reason: string | null; readonly detail: string | null } | null,
+): CrewStartHeld | null {
+  return failure?.reason === "off-main" && failure.detail !== null
+    ? { kind: "offMain", refusal: failure.detail }
+    : null;
 }
 
 function waitWords(wait: WaitAbout): string {
@@ -669,94 +678,7 @@ function copyStanding(mate: Pick<Crewmate, "lane">, mateName: string) {
   };
 }
 
-export function crewSetupStanding(
-  crewmates: ReadonlyArray<Pick<Crewmate, "handle" | "lane">>,
-  mateName: string,
-) {
-  const copies = new Map(crewmates.map((mate) => [mate.handle, copyStanding(mate, mateName)]));
-  return {
-    copies,
-    ready: copies.size > 0 && [...copies.values()].every((copy) => copy.ready),
-  };
-}
-
 const AT_WORK = { writer: "Building", reader: "Reviewing", lead: "Planning" } as const;
-
-export function crewSetupSeat(
-  mate: Pick<Crewmate, "kind" | "lane" | "openTaskId" | "jobFirstLine">,
-  input: {
-    readonly working: boolean;
-    readonly tasks: ReadonlyArray<Pick<CrewTask, "id" | "state" | "title" | "question">>;
-    readonly mateName: string;
-  },
-) {
-  const copy = copyStanding(mate, input.mateName);
-  const row = (words: string, tone: "working" | "waiting" | "failed" | "quiet") => ({
-    words,
-    tone,
-    readying: copy.readying !== null,
-    retry: copy.retry,
-  });
-  if (copy.readying !== null) return row(copy.readying, "working");
-  if (copy.broken !== null) return row(copy.broken, "failed");
-  const task = input.tasks.find((candidate) => candidate.id === mate.openTaskId);
-  const question = task?.state === "blocked" ? task.question?.trim() : undefined;
-  if (question) return row(`Asks: ${question}`, "waiting");
-  if (input.working) {
-    const doing = AT_WORK[mate.kind];
-    return row(task === undefined ? doing : `${doing} “${task.title}”`, "working");
-  }
-  return row(mate.jobFirstLine, "quiet");
-}
-
-/** Where an open task stands while its crewmate is not at it, when nothing about it needs you. */
-export function crewOpenPieceWords(
-  task: CrewTask,
-  view: { readonly lead: { readonly crewmate: Crewmate } | null; readonly personLands: boolean },
-  mateName: string,
-): string | null {
-  switch (task.state) {
-    case "merging":
-    case "checking":
-      return CREW_CHECKING_ITS_WORK;
-    case "review":
-      return crewDoneCheckedWord(view.lead !== null);
-    case "ready":
-      return view.personLands ? crewReadyWords(mateName) : crewDoneGoingInWord(mateName);
-    case "landing":
-      return crewGoingInWord(mateName);
-    case "blocked":
-      return crewAskedLeadWord(task.question);
-    case "rework":
-      return crewSentBackWord(task.reason);
-    case "proposed":
-    case "queued":
-    case "working":
-    case "waiting-on-you":
-    case "landed":
-    case "answered":
-    case "reviewed":
-    case "parked":
-    case "discarded":
-      return null;
-  }
-}
-
-/** The lead's work from the board while its turn runs. */
-export function crewLeadWorkWords(
-  snapshot: Pick<CrewSnapshot, "board" | "crewmates" | "attention">,
-): string | null {
-  const reviewing = snapshot.board.tasks.find((task) => task.state === "review");
-  if (reviewing !== undefined) return crewLeadCheckingWord(reviewing.title);
-  // A question the lead takes first is one the person has not been handed.
-  const asking = snapshot.board.tasks.find(
-    (task) =>
-      task.state === "blocked" &&
-      !snapshot.attention.some((row) => row.kind === "question" && row.taskId === task.id),
-  );
-  const asker = snapshot.crewmates.find((mate) => mate.handle === asking?.owner);
-  return asker === undefined ? null : crewLeadAnsweringWord(asker.displayName);
-}
 
 export function crewRowStanding(input: {
   readonly mate: Crewmate;
@@ -1438,9 +1360,17 @@ export function crewRunPieceWords(
       case "broke":
         return crewBrokeWords(piece.need, piece.task, snapshot, mateName, clock).detail;
       case "waits":
+        if (piece.task.withLead === true) return crewStoppedWithLeadWord(piece.task.reason);
         // Its copy waits for what only the Mate's platform gives: the Mate's to give, not the reader's.
         if (piece.task.state === "blocked" && piece.task.waitsFor === "mate")
           return CREW_PROCESS_WORDS.pieceWaits(mateName);
+        // Asked with no row for the reader: the lead has the question until it passes it on.
+        if (
+          piece.task.state === "blocked" &&
+          !stopped &&
+          snapshot.crewmates.some((mate) => mate.kind === "lead")
+        )
+          return crewAskedLeadWord(piece.task.question);
         return after === null ? null : `Waits for ${after}`;
       case "next":
         // A piece it waits for that stopped holds it: that piece's own row is the problem.
@@ -1486,6 +1416,7 @@ export function crewRunPieceWords(
       case "builds":
         return crewCountsAsPiece(piece.task) ? "Building" : "Reviewing";
       case "waits":
+        if (piece.task.withLead === true) return CREW_BROKE_WORDS.parked;
         return crewCountsAsPiece(piece.task) ? "Started" : "Reviewing";
       // Its question and its review are the reader's (`acts`): the row says whose move it is.
       case "asks":

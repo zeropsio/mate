@@ -7,6 +7,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { flushSync } from "react-dom";
 
 import { afterLayout } from "~/lib/afterLayout";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
@@ -116,6 +117,31 @@ export function CappedBox(props: CappedBoxProps) {
 }
 
 /**
+ * The log's closed boxes, by what each holds: read together as their observer reports, once the
+ * page is laid out, and what changed drawn in that same frame. Said by a draw of its own a frame
+ * later, a row landing from the working row was painted once with nothing to open, then again
+ * with its press, in another element 3 px lower.
+ */
+const logBoxes = new Map<Element, () => (() => void) | null>();
+let logBoxesObserver: ResizeObserver | undefined;
+
+function watchLogBox(content: Element, read: () => (() => void) | null): () => void {
+  logBoxesObserver ??= new ResizeObserver((entries) => {
+    const draws = entries.flatMap(({ target }) => logBoxes.get(target)?.() ?? []);
+    if (draws.length === 0) return;
+    flushSync(() => {
+      for (const draw of draws) draw();
+    });
+  });
+  logBoxes.set(content, read);
+  logBoxesObserver.observe(content);
+  return () => {
+    logBoxes.delete(content);
+    logBoxesObserver?.unobserve(content);
+  };
+}
+
+/**
  * An item's box in the log: it never scrolls (the owner, 2026-10-05: "it
  * should show the start and then on expand it should show everything, no
  * scroll inside in either case"). A scroll there caught the wheel of a person
@@ -146,6 +172,8 @@ function LogBox({
     part ?? (detail ? "detail-end" : "capped-end"),
     () => false,
   );
+  // Whether the slot had to cut it: one it showed whole keeps its first lines where they stand.
+  const [stoodPast] = useCarried(pastPart(part, detail), () => false);
   // Whether what it holds runs past the cap: measured while it stands closed
   // and kept while it is open — one drawn open was cut, or it would not open.
   const [cut, setCut] = useState(whole);
@@ -153,39 +181,42 @@ function LogBox({
   // Its height as last measured closed: where a person's open eases from.
   const closedHeightRef = useRef<number | null>(null);
   const measureRef = useRef(() => {});
+  const tellCut = useEffectEvent((next: boolean) => onCut?.(next));
   useLayoutEffect(() => {
     const box = boxRef.current;
     const content = contentRef.current;
     if (box === null || content === null) return;
-    const measure = () => {
-      if (wholeRef.current) return;
+    let drawn: boolean | null = null;
+    const read = () => {
+      if (wholeRef.current) return null;
       const next = content.offsetHeight > box.clientHeight + 1;
       closedHeightRef.current = box.offsetHeight;
-      // Its fade at once, before the frame paints; the draw that says so follows.
-      if (typeof box.toggleAttribute === "function") box.toggleAttribute("data-more-below", next);
-      setCut(next);
+      if (next === drawn) return null;
+      drawn = next;
+      return () => {
+        setCut(next);
+        tellCut(next);
+      };
     };
-    measureRef.current = measure;
+    measureRef.current = () => read()?.();
     // Measured once the page is laid out, as its observer first reports it:
     // read as it mounts, each box of a history drawing its lines forced the
     // page's layout in the middle of the draw.
     if (typeof ResizeObserver === "undefined") {
-      measure();
+      measureRef.current();
       return;
     }
-    const resized = new ResizeObserver(measure);
-    resized.observe(content);
-    return () => resized.disconnect();
+    return watchLogBox(content, read);
   }, []);
   useLayoutEffect(() => {
     // Opened after it mounted: a person's press. One drawn whole as it mounts stands still.
     const opened = whole && !wholeRef.current;
+    const closed = !whole && wholeRef.current;
     wholeRef.current = whole;
-    // Closed again: what runs past the cap is measured anew, once laid out.
-    if (!whole) {
-      afterLayout(() => measureRef.current());
-      return;
-    }
+    // Closed again: what runs past the cap is measured anew, once laid out. As it mounts its
+    // observer reads it, and draws what it read in the same frame.
+    if (closed) afterLayout(() => measureRef.current());
+    if (!whole) return;
     // It eases open from the height it showed closed, as a call's detail rises in: the
     // words being read stay where they stood, the rest comes into sight below them.
     const box = boxRef.current;
@@ -199,18 +230,18 @@ function LogBox({
       easing: MOTION.easing.out,
     });
   }, [whole]);
-  const tellCut = useEffectEvent((next: boolean) => onCut?.(next));
   useEffect(() => tellCut(cut), [cut]);
   // Once, as it lands: the carried end is spent.
   const settleAtHead = useEffectEvent(() => {
     if (!stoodAtEnd) return;
     setStoodAtEnd(false);
+    if (!stoodPast) return;
     const box = boxRef.current;
     const content = contentRef.current;
     if (box === null || content === null || typeof content.animate !== "function") return;
     const past = content.offsetHeight - box.clientHeight;
     if (past < 1 || prefersReducedMotion()) return;
-    content.animate([{ opacity: 0 }, { opacity: 1 }], {
+    content.animate([{ opacity: HEAD_SETTLE_FROM }, { opacity: 1 }], {
       duration: HEAD_SETTLE_MS,
       easing: MOTION.easing.out,
     });
@@ -231,6 +262,11 @@ function LogBox({
 
 /** How long a box that stood at its end takes to show its head as it lands in the log. */
 const HEAD_SETTLE_MS = 150;
+/** Its words never leave the row blank: from nothing, the row read as a flash. */
+const HEAD_SETTLE_FROM = 0.4;
+/** Where the slot says it had to cut what a line's box holds (`useCarried`). */
+const pastPart = (part: string | undefined, detail: boolean) =>
+  `${part ?? (detail ? "detail-end" : "capped-end")}:past`;
 /** How long a box a person opens takes to ease to its whole height: a call's detail rising in. */
 const OPEN_EASE_MS = 220;
 
@@ -294,10 +330,13 @@ function SlotBox({
     part ?? (detail ? "detail-end" : "capped-end"),
     () => follows,
   );
+  const [past, setPast] = useCarried(pastPart(part, detail), () => false);
+  const pastRef = useRef(past);
   const stickRef = useRef(atEnd);
   // Where it last scrolled itself: a scroll that lands there is its own,
   // any other the person's — even in the same frame as its own.
   const ownTopRef = useRef<number | null>(null);
+  const tellPast = useEffectEvent((next: boolean) => setPast(next));
   useLayoutEffect(() => {
     const box = boxRef.current;
     const content = contentRef.current;
@@ -313,6 +352,11 @@ function SlotBox({
         }
       }
       markCappedEdges(box);
+      const runsPast = box.scrollHeight > box.clientHeight + 1;
+      if (runsPast !== pastRef.current) {
+        pastRef.current = runsPast;
+        tellPast(runsPast);
+      }
     };
     settle();
     const observers: Array<{ disconnect: () => void }> = [];
@@ -352,6 +396,7 @@ function SlotBox({
           null;
         wordsStood(stood, {
           bottom: lastLineBottom(box),
+          left: (contentRef.current ?? box).getBoundingClientRect().left,
           whole: box.scrollHeight <= box.clientHeight + 1,
           head: head === null ? null : { element: head, top: head.getBoundingClientRect().top },
           // The card's parts in one box: its foot is the ground's, sliced or whole.

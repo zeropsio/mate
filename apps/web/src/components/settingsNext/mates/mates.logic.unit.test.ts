@@ -181,6 +181,42 @@ it("SNM17: A saved Mate settings link follows a move only when the Mate opens fo
   expect(mateSettingsTarget(tree("unknown"), "orchard", member.key)).toEqual({ kind: "loading" });
 });
 
+// witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | listedBy("projectId", shownProject) → listedBy("key", shownProject)
+it("SNM-FOLLOW: A Mate's open settings page follows it when Set up Mate lists it under a new birth's key.", () => {
+  const member: MenuMate = {
+    kind: "mate",
+    key: "birth-new",
+    projectId: "amos",
+    bornAt: undefined,
+    birth: null,
+    intent: undefined,
+    placement: { mate: {}, appId: "orchard" },
+    name: "Amos",
+    automated: false,
+    visibility: "open",
+  };
+  const other: MenuMate = { ...member, key: "fern", projectId: "fern", name: "Fern" };
+  const tree = {
+    state: "known",
+    groups: [
+      {
+        id: "orchard",
+        name: "Orchard",
+        createdAt: undefined,
+        hiddenEnvironments: [],
+        members: [other, member],
+      },
+    ],
+  } as const;
+  expect(mateSettingsTarget(tree, "orchard", "birth-old", "amos")).toEqual({
+    kind: "mate",
+    member,
+    projectId: "amos",
+  });
+  expect(mateSettingsTarget(tree, "orchard", "fern", "amos")).toMatchObject({ projectId: "fern" });
+  expect(mateSettingsTarget(tree, "orchard", "birth-old")).toEqual({ kind: "missing" });
+});
+
 // witness: apps/web/src/components/zerops/mateActions/mateMenu.logic.ts | if (orgId !== undefined && actions.includes("continue-operation")) { → if (orgId !== undefined && actions.includes("end-operation")) {
 it("SNM3: The tab and Mate page show only the actions offered to the viewer at that stage of the Mate's life.", () => {
   const allowed = { kind: "allowed" } as const;

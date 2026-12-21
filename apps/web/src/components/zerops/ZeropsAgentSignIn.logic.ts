@@ -269,7 +269,6 @@ export function agentSignInWords(agentId: ZeropsAgentId, mateName: string | null
         ? `Starting ${agentId === "grok" ? name : site}'s sign-in…`
         : `Starting ${agentId === "grok" ? name : site}'s sign-in on ${mateName}'s computer…`,
     opened: `${site} is open in a new tab.`,
-    openAgain: "Open again",
     // Antigravity's code shows on the page Google sends the person to once they agree.
     paste:
       agentId === "claude-code"
@@ -294,3 +293,34 @@ export const signInFoot = (mateName: string | null): string =>
 
 export const SHOW_WHATS_HAPPENING = "Show what's happening";
 export const HIDE_WHATS_HAPPENING = "Hide what's happening";
+
+/** How long a sign-in's press waits on HQ's claim of the Mate before the sign-in starts anyway. */
+export const CLAIM_WAIT_MS = 10_000;
+
+/**
+ * The press that starts signing in a Mate's agent: on a Mate whose state names no owner (`claim`,
+ * `useMateClaim`), the person claims it at HQ first (`claim-mate`), then the sign-in starts
+ * whatever HQ answered — another owner, a Read-only role, no answer within {@link CLAIM_WAIT_MS} —
+ * since the signer is kept either way and HQ alone names an owner (zeropsio/mate-hq
+ * `spec/sign-in.md`, Claiming a Mate). An owned Mate (`claim` `null`) starts at once. A card
+ * closed while the claim was asked (`wanted` false) starts nothing.
+ */
+export async function claimThenSignIn(input: {
+  readonly claim: (() => Promise<unknown>) | null;
+  readonly start: () => void;
+  readonly wanted?: () => boolean;
+  readonly waitMs?: number;
+}): Promise<void> {
+  if (input.claim !== null) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([
+      Promise.allSettled([input.claim()]),
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, input.waitMs ?? CLAIM_WAIT_MS);
+      }),
+    ]);
+    clearTimeout(timer);
+    if (input.wanted?.() === false) return;
+  }
+  input.start();
+}

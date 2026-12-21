@@ -20,7 +20,7 @@ const taskOf = (card: TaskRecord["card"]): TaskRecord => ({
   dependsOn: [],
   fresh: false,
   card,
-  counters: { attempt: 1, reworks: 0, remerges: 0, requeues: 0, rotations: 0 },
+  counters: { attempt: 1, reworks: 0, failedRounds: 0, remerges: 0, requeues: 0, rotations: 0 },
   started: false,
   wait: null,
   report: null,

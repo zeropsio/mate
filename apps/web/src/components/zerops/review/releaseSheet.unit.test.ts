@@ -1,4 +1,3 @@
-import type { RollbackAsk } from "@t3tools/client-runtime/zerops/appOffers";
 import { expect, it } from "vite-plus/test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createElement } from "react";
@@ -10,6 +9,7 @@ import {
 } from "@t3tools/client-runtime/zerops";
 import { HqEnvironmentId, ProjectId } from "@t3tools/contracts";
 import type { HqNavigationEnvironment } from "@t3tools/shared/hqStream";
+import type { HqGitReleasePreflight } from "@t3tools/shared/hqRelease";
 import type { HqJob } from "@t3tools/client-runtime/zerops/hq";
 import { processSteps } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { rolloutStepsOf } from "@t3tools/client-runtime/zerops/work/releaseSteps";
@@ -248,14 +248,12 @@ it("RV-DEPLOY-KEY: A release stopped in production on its deploy key is told so 
 });
 
 // witness: apps/web/src/zerops/releaseSheet.logic.ts |   const pressed = input.press === "running" || input.press === "done"; →   const pressed = input.press === "running";
-it("RV-OFFERS: A release sheet offers another version only until its press, shows a roll back the reader may not make without steps, with the ask to roll back to it, or that the ask for it stands, where they develop, and offers Roll back… under a live release with an earlier one to go back to; breaks: a release pressed and on its way shows its version field, red, or a developer refused a roll back has no way to ask for it", () => {
+it("RV-OFFERS: A release sheet offers another version only until its press, shows a roll back the reader may not make without steps, and offers Roll back… under a live release with an earlier one to go back to; breaks: a release pressed and on its way shows its version field, red, or a roll back the reader may not make shows steps none of which would run", () => {
   const version = { changing: false, invalid: false };
-  const asked = { tag: "v0.1.55", by: "u2", at: "2026-12-11T09:00:00.000Z" };
-  const back = (ask: RollbackAsk) => ({ tag: "v0.1.55", ask });
   const cases = [
     [
       { kind: "release", outcome: "offered", press: "idle", allowed: true, version },
-      { steps: true, version: "another", rollBackOffer: false, ask: null, reviewAgain: false },
+      { steps: true, version: "another", rollBackOffer: false, reviewAgain: false },
     ],
     [
       {
@@ -265,7 +263,7 @@ it("RV-OFFERS: A release sheet offers another version only until its press, show
         allowed: true,
         version: { changing: false, invalid: true },
       },
-      { steps: true, version: "field", rollBackOffer: false, ask: null, reviewAgain: false },
+      { steps: true, version: "field", rollBackOffer: false, reviewAgain: false },
     ],
     [
       {
@@ -275,85 +273,35 @@ it("RV-OFFERS: A release sheet offers another version only until its press, show
         allowed: true,
         version: { changing: true, invalid: true },
       },
-      { steps: true, version: null, rollBackOffer: false, ask: null, reviewAgain: false },
+      { steps: true, version: null, rollBackOffer: false, reviewAgain: false },
     ],
     [
       { kind: "release", outcome: "offered", press: "running", allowed: true, version },
-      { steps: true, version: null, rollBackOffer: false, ask: null, reviewAgain: false },
+      { steps: true, version: null, rollBackOffer: false, reviewAgain: false },
     ],
     [
       { kind: "release", outcome: "releasing", press: "done", allowed: true, version },
-      { steps: true, version: null, rollBackOffer: false, ask: null, reviewAgain: false },
+      { steps: true, version: null, rollBackOffer: false, reviewAgain: false },
     ],
     [
       { kind: "release", outcome: "released", press: "done", allowed: true, rollBackTo: "v0.1.0" },
-      { steps: true, version: null, rollBackOffer: true, ask: null, reviewAgain: false },
+      { steps: true, version: null, rollBackOffer: true, reviewAgain: false },
     ],
     [
       { kind: "release", outcome: "released", press: "idle", allowed: true },
-      { steps: true, version: null, rollBackOffer: false, ask: null, reviewAgain: false },
+      { steps: true, version: null, rollBackOffer: false, reviewAgain: false },
     ],
     [
       { kind: "rollback", outcome: "offered", press: "idle", allowed: false },
-      { steps: false, version: null, rollBackOffer: false, ask: null, reviewAgain: false },
-    ],
-    [
-      {
-        kind: "rollback",
-        outcome: "offered",
-        press: "idle",
-        allowed: false,
-        rollback: back({ kind: "ask", asked: null }),
-      },
-      { steps: false, version: null, rollBackOffer: false, ask: "ask", reviewAgain: false },
-    ],
-    [
-      {
-        kind: "rollback",
-        outcome: "offered",
-        press: "idle",
-        allowed: false,
-        rollback: back({ kind: "ask", asked }),
-      },
-      { steps: false, version: null, rollBackOffer: false, ask: "asked", reviewAgain: false },
-    ],
-    [
-      {
-        kind: "rollback",
-        outcome: "offered",
-        press: "idle",
-        allowed: false,
-        rollback: back({ kind: "ask", asked: { ...asked, tag: "v0.1.54" } }),
-      },
-      { steps: false, version: null, rollBackOffer: false, ask: "ask", reviewAgain: false },
-    ],
-    [
-      {
-        kind: "rollback",
-        outcome: "offered",
-        press: "idle",
-        allowed: false,
-        rollback: back({ kind: "none" }),
-      },
-      { steps: false, version: null, rollBackOffer: false, ask: null, reviewAgain: false },
-    ],
-    [
-      {
-        kind: "rollback",
-        outcome: "offered",
-        press: "idle",
-        allowed: true,
-        rollback: back({ kind: "ask", asked }),
-      },
-      { steps: true, version: null, rollBackOffer: false, ask: null, reviewAgain: false },
+      { steps: false, version: null, rollBackOffer: false, reviewAgain: false },
     ],
     [
       { kind: "rollback", outcome: "offered", press: "idle", allowed: true },
-      { steps: true, version: null, rollBackOffer: false, ask: null, reviewAgain: false },
+      { steps: true, version: null, rollBackOffer: false, reviewAgain: false },
     ],
     [
       { kind: "rollback", outcome: "released", press: "done", allowed: false },
-      { steps: true, version: null, rollBackOffer: false, ask: null, reviewAgain: false },
+      { steps: true, version: null, rollBackOffer: false, reviewAgain: false },
     ],
   ] as const;
   for (const [input, offers] of cases) expect(releaseSheetOffers(input)).toEqual(offers);
@@ -696,34 +644,54 @@ const tagOn = (
   },
 });
 
+const GIT_REVIEW: HqGitReleasePreflight = {
+  repo: "shop",
+  remote: {
+    url: "https://github.com/acme/shop.git",
+    repositoryId: "41",
+    keptAt: "2026-12-21T10:00:00Z",
+    keptBy: "Zerops custodian",
+    expiresAt: null,
+    invalidSince: null,
+    via: "token",
+    githubAppId: null,
+  },
+  ref: "refs/heads/production",
+  before: null,
+  sha: "7dd06ee1c2b3a4d5e6f708192a3b4c5d6e7f8091",
+  verdict: "ready",
+  reason: null,
+  checkedAt: "2026-12-21T10:00:00Z",
+};
+
 // witness: apps/web/src/zerops/releaseSheet.logic.ts |     const pushing = input.pushing?.has(repo) === true; →     const pushing = false;
-it("RV-TAGS: A release's sheet says, per code repository, the tag push its review names with the workflows it starts there (none, or not read), and once pressed whether GitHub has the tag: pushing, pushed, refused with GitHub's reason, deleted or moved since, each of the last three offering Push tag again in that repository; a repository kept off GitHub says nothing and one of mixed commits says it has no tag; breaks: a person releases without knowing a customer workflow starts on the tag, or Mate claims a tag GitHub refused and offers no way to push it again", () => {
+it("RV-TAGS: A release's sheet speaks of its tags on GitHub only where a reader must act or would be surprised: before the press a tag push that may start workflows names them (never 'starts'), one starting none or not read says nothing; once pressed a tag pushing or pushed says nothing, one refused with GitHub's reason, deleted or moved since offers Push tag again in that repository, the person's own push again says it is on its way, one of mixed commits says it has no tag; breaks: a person releases without knowing a customer workflow may start on the tag, Mate claims a tag GitHub refused and offers no way to push it again, or every release repeats that its tag reached GitHub (Karel 12-21)", () => {
   const said = (input: Parameters<typeof releaseTagsSaid>[0]) =>
     releaseTagsSaid(input).map(({ words, failed, again }) => [words, failed, again ?? null]);
-  const plan = (tags: NonNullable<ReleaseSheetServicePlan>["tags"]) =>
-    ({ vault: "v", hash: "h", operations: [], tags }) as unknown as ReleaseSheetServicePlan;
   const push = { repo: "shop", repository: "acme/shop", repositoryId: "41" };
   expect([
     said({
       tag: "v1.2.0",
-      plan: plan([
-        { ...push, workflows: ["release.yml", ".github/workflows/deploy.yml"], known: true },
-      ]),
+      pushes: [{ ...push, workflows: ["release.yml", ".github/workflows/deploy.yml"] }],
     }),
-    said({ tag: "v1.2.0", plan: plan([{ ...push, workflows: [], known: true }]) }),
-    said({ tag: "v1.2.0", plan: plan([{ ...push, workflows: [], known: false }]) }),
-    said({ tag: "v1.2.0", plan: plan(undefined) }),
-  ]).toEqual([
-    [["Tags v1.2.0 in acme/shop on GitHub, which starts release.yml and deploy.yml.", false, null]],
-    [["Tags v1.2.0 in acme/shop on GitHub; that starts no workflow.", false, null]],
-    [
-      [
-        "Tags v1.2.0 in acme/shop on GitHub; which workflows that starts could not be read.",
-        false,
-        null,
+    said({ tag: "v1.2.0", pushes: [{ ...push, workflows: [] }] }),
+    said({ tag: "v1.2.0", pushes: undefined }),
+    // A Git production's, from HQ's preflight of the tag: a repository it keeps elsewhere says nothing.
+    said({
+      tag: "v1.2.0",
+      preflight: [
+        {
+          ...GIT_REVIEW,
+          tag: { name: "v1.2.0", repository: "acme/shop", workflows: ["tag.yml"], known: true },
+        },
+        { ...GIT_REVIEW, repo: "web" },
       ],
-    ],
+    }),
+  ]).toEqual([
+    [["Tagging v1.2.0 in acme/shop on GitHub may start release.yml and deploy.yml.", false, null]],
     [],
+    [],
+    [["Tagging v1.2.0 in acme/shop on GitHub may start tag.yml.", false, null]],
   ]);
   expect([
     said({ tag: "v1.2.0", tags: [tagOn("pending")] }),
@@ -743,8 +711,8 @@ it("RV-TAGS: A release's sheet says, per code repository, the tag push its revie
       pushing: new Set(["shop"]),
     }),
   ]).toEqual([
-    [["Tagging v1.2.0 on GitHub in acme/shop.", false, null]],
-    [["Tagged v1.2.0 on GitHub in acme/shop.", false, null]],
+    [],
+    [],
     [
       [
         "Not tagged v1.2.0 on GitHub in acme/shop: GitHub already has v1.2.0 at 85a654c.",

@@ -50,21 +50,10 @@ const STAND_UP_FAILURES: ReadonlySet<string> = new Set<MateSetupStandUpFailure>(
   "stage_not_built",
 ]);
 
-/**
- * Why the Mate's Git access — its enrollment with HQ — failed, as zcp said: no official HQ in the
- * organization, or HQ's refusal with its code.
- */
-export type MateSetupGitFailure =
-  | { readonly reason: "no_hq" }
-  | { readonly reason: "credential_unavailable" }
-  | { readonly reason: "refused"; readonly code?: string };
-
 export interface MateSetup {
   readonly at: string;
   readonly container?: "done";
   readonly git?: "waiting" | "done" | "failed";
-  /** Why, with `git: "failed"` and a reason this build knows; never guessed. */
-  readonly gitFailure?: MateSetupGitFailure;
   readonly runtimes?: MateSetupRuntimesState;
   readonly signin?: "waiting" | "done";
   /**
@@ -103,24 +92,8 @@ export function parseMateSetup(body: unknown): MateSetup | undefined {
       if (typeof reason === "string" && STAND_UP_FAILURES.has(reason))
         read["standupFailure"] = reason;
     }
-    if (id === "git" && state === "failed") {
-      const failure = gitFailureOf(step as { reason?: unknown; code?: unknown });
-      if (failure !== undefined) read["gitFailure"] = failure;
-    }
   }
   return { at: typeof at === "string" ? at : "", ...read } as MateSetup;
-}
-
-function gitFailureOf(step: {
-  readonly reason?: unknown;
-  readonly code?: unknown;
-}): MateSetupGitFailure | undefined {
-  if (step.reason === "no_hq" || step.reason === "credential_unavailable")
-    return { reason: step.reason };
-  if (step.reason !== "refused") return undefined;
-  return typeof step.code === "string"
-    ? { reason: "refused", code: step.code }
-    : { reason: "refused" };
 }
 
 export type MateSetupReading =

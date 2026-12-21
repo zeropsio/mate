@@ -140,24 +140,82 @@ export const engineCreateThread =
       .pipe(Effect.flatMap(() => engineSetRuntimeMode(environmentId, input)(host)));
 
 /**
+ * The settings a message carries to the engine: a new conversation's agent and mode as created,
+ * else exactly what the person changed in the composer at submission (`changed`), as given: no
+ * comparison with what the conversation holds by the time it runs, so a send queued behind
+ * another change never turns a stale value into one. Of two changes to one field the later
+ * wins. A message with no change (the jump box, a resend) carries none.
+ */
+const turnSettingsOf = (
+  host: MateEngineHost,
+  environmentId: string,
+  input: Parameters<typeof engineStartTurn>[1],
+  carries: { readonly capabilitiesOf: (selection: ModelSelection) => ModelCapabilities | null },
+) => {
+  const created = input.bootstrap?.createThread;
+  if (created !== undefined)
+    return { on: agentAskedOf(created.modelSelection), runtimeMode: created.runtimeMode };
+  const changed = input.changed;
+  if (changed === undefined) return undefined;
+  const selection = changed.modelSelection;
+  const change =
+    selection === undefined
+      ? null
+      : agentChangeOf(host, environmentId, input.threadId, selection, carries.capabilitiesOf);
+  // The pick as an ask (the same instance's options as changes over its defaults); one the
+  // conversation already holds still goes, so the later of two changes wins.
+  const on =
+    selection === undefined
+      ? undefined
+      : change === "closed" || change === null
+        ? agentAskedOf(selection)
+        : change.on;
+  const settings = {
+    ...(on === undefined ? {} : { on }),
+    ...(changed.runtimeMode === undefined ? {} : { runtimeMode: changed.runtimeMode }),
+  };
+  return Object.keys(settings).length === 0 ? undefined : settings;
+};
+
+const agentAskedOf = (selection: ModelSelection) => ({
+  instanceId: selection.instanceId,
+  model: selection.model,
+  ...(selection.options === undefined ? {} : { options: selection.options }),
+});
+
+/**
  * A turn's start as the engine's send or steer: the message's own id is the command id. A send
  * carries its files and pictures, and its interaction mode with it (the engine keeps no
- * thread-wide mode).
+ * thread-wide mode). `carries` (a Mate with `capabilities.sendSettings`): what the person
+ * changed in the composer (`changed`: the agent or model, the mode) goes with the message and the
+ * Mate sets it in its step, a new conversation's agent and mode too; else they are set before it,
+ * as separate commands. The turn's `modelSelection` and `runtimeMode` are what the sender read,
+ * never a change by themselves. Old separate path: goes once every Mate says `sendSettings`.
  */
 export const engineStartTurn =
-  (environmentId: string, input: Command<"thread.turn.start">) => (host: MateEngineHost) =>
+  (
+    environmentId: string,
+    input: Command<"thread.turn.start"> & {
+      readonly changed?: {
+        readonly modelSelection?: ModelSelection;
+        readonly runtimeMode?: Command<"thread.turn.start">["runtimeMode"];
+      };
+    },
+    carries?: { readonly capabilitiesOf: (selection: ModelSelection) => ModelCapabilities | null },
+  ) =>
+  (host: MateEngineHost) =>
     Effect.gen(function* () {
       const attachments = input.message.attachments.filter(isReferenced);
       if (attachments.length !== input.message.attachments.length)
         return yield* Effect.fail(
           new EngineOperationFailed({ outcome: "refused", message: PICTURES_BY_REFERENCE }),
         );
-      if (input.bootstrap?.createThread !== undefined) {
-        yield* engineCreateThread(environmentId, {
-          ...input.bootstrap.createThread,
-          threadId: input.threadId,
-        })(host);
+      const created = input.bootstrap?.createThread;
+      if (created !== undefined && carries === undefined) {
+        yield* engineCreateThread(environmentId, { ...created, threadId: input.threadId })(host);
       }
+      const settings =
+        carries === undefined ? undefined : turnSettingsOf(host, environmentId, input, carries);
       const target = { environmentId, conversationId: input.threadId };
       // What the agent hears with the words that the person did not type (what merged, the vault's
       // key names): the engine tells it in front of them, and the record keeps the words alone.
@@ -179,6 +237,7 @@ export const engineStartTurn =
           ...(input.about === undefined ? {} : { about: input.about }),
           ...(input.continues === undefined ? {} : { continues: RunId.make(input.continues) }),
           ...(input.taken === undefined ? {} : { taken: input.taken }),
+          ...(settings === undefined ? {} : { settings }),
           commandId,
         });
       // Into the run that works, as V1 sends a message into its running turn, its pictures and files
@@ -202,6 +261,7 @@ export const engineStartTurn =
           ...(attachments.length === 0 ? {} : { attachments }),
           ...(input.about === undefined ? {} : { about: input.about }),
           ...(input.forBoard === true ? { forBoard: true as const } : {}),
+          ...(settings === undefined ? {} : { settings }),
           commandId: input.message.messageId,
         })
         .pipe(
@@ -264,10 +324,24 @@ export const engineWithdrawMessage =
       ...(input.itemId === undefined ? {} : { itemId: input.itemId }),
     });
 
-/** The notice's Continue: the work a usage limit holds tries the provider now. */
+/**
+ * The notice's Continue: the work a usage limit holds tries the provider now; `on`: on another
+ * agent or model, which the Mate picks in the same step.
+ */
 export const engineContinueAfterLimit =
-  (environmentId: string, input: { readonly threadId: string }) => (host: MateEngineHost) =>
-    host.operations.continue({ environmentId, conversationId: input.threadId });
+  (
+    environmentId: string,
+    input: {
+      readonly threadId: string;
+      readonly on?: Parameters<MateEngineHost["operations"]["continue"]>[0]["on"];
+    },
+  ) =>
+  (host: MateEngineHost) =>
+    host.operations.continue({
+      environmentId,
+      conversationId: input.threadId,
+      ...(input.on === undefined ? {} : { on: input.on }),
+    });
 
 export const engineSetArchived =
   (
@@ -538,38 +612,71 @@ export const engineUpdateMetadata =
       return refused(ENGINE_BRANCH_REFUSAL);
     const selection = input.modelSelection;
     if (selection === undefined) return Effect.succeed({ seq: 0 });
-    const conversation = host.store
-      .state()
-      .facts.get(
-        `mateEngineConversation:${engineConversationId({ environmentId, conversationId: input.threadId })}`,
-      )?.content;
-    if (conversation?.kind !== "value")
-      return refused("Open this conversation before changing its model.");
-    const { header } = conversation.value as { readonly header: ConversationHeader };
-    const agent = header.agent;
-    if (agent === null || selection.instanceId !== agent.instanceId)
-      return host.operations.assignAgent({
-        environmentId,
-        conversationId: input.threadId,
+    const change = agentChangeOf(host, environmentId, input.threadId, selection, capabilitiesOf);
+    if (change === "closed") return refused("Open this conversation before changing its model.");
+    if (change === null) return Effect.succeed({ seq: 0 });
+    const target = { environmentId, conversationId: input.threadId };
+    return change.assigns
+      ? host.operations.assignAgent({ ...target, ...change.on })
+      : host.operations.switchModel({
+          ...target,
+          model: change.on.model,
+          ...(change.on.options === undefined ? {} : { options: change.on.options }),
+        });
+  };
+
+/** An engine conversation's header as this client holds it: `null` while it is not open. */
+const headerOf = (host: MateEngineHost, environmentId: string, threadId: string) => {
+  const conversation = host.store
+    .state()
+    .facts.get(
+      `mateEngineConversation:${engineConversationId({ environmentId, conversationId: threadId })}`,
+    )?.content;
+  return conversation?.kind === "value"
+    ? (conversation.value as { readonly header: ConversationHeader }).header
+    : null;
+};
+
+/**
+ * What a person's model selection changes on an engine conversation: another agent (`assigns`),
+ * a model or an option really changed on the agent it runs (only what changed, so the engine's
+ * session never reopens for an option left as it was), nothing (`null`), or unknown while the
+ * conversation is not open (`closed`). An option either side leaves out is the driver's default.
+ */
+const agentChangeOf = (
+  host: MateEngineHost,
+  environmentId: string,
+  threadId: string,
+  selection: ModelSelection,
+  capabilitiesOf: (selection: ModelSelection) => ModelCapabilities | null,
+) => {
+  const header = headerOf(host, environmentId, threadId);
+  if (header === null) return "closed" as const;
+  const agent = header.agent;
+  if (agent === null || selection.instanceId !== agent.instanceId)
+    return {
+      assigns: true,
+      on: {
         instanceId: selection.instanceId,
         model: selection.model,
         ...(selection.options === undefined ? {} : { options: selection.options }),
-      });
-    const capabilities = capabilitiesOf(selection);
-    const changed = changedModelOptionIds(capabilities, agent.options, selection.options);
-    if (selection.model === (header.model ?? agent.model ?? null) && changed.length === 0)
-      return Effect.succeed({ seq: 0 });
-    return host.operations.switchModel({
-      environmentId,
-      conversationId: input.threadId,
+      },
+    };
+  const capabilities = capabilitiesOf(selection);
+  const changed = changedModelOptionIds(capabilities, agent.options, selection.options);
+  if (selection.model === (header.model ?? agent.model ?? null) && changed.length === 0)
+    return null;
+  return {
+    assigns: false,
+    on: {
+      instanceId: agent.instanceId,
       model: selection.model,
-      // The conversation's options with only what really changed: the engine's session never
-      // reopens for an option the person left as it was.
       ...(changed.length === 0
         ? {}
         : { options: withChanges(capabilities, agent.options, selection.options, changed) }),
-    });
+    },
   };
+};
 
 /** How freely the agent works, set on the engine conversation: it applies from the next run on. */
 export const engineSetRuntimeMode =

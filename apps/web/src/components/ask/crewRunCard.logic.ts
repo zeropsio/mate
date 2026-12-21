@@ -172,10 +172,15 @@ export interface CrewRunMenuItem {
 
 export interface CrewRunPiece {
   readonly id: string;
+  /**
+   * The task whose state the row says: the piece's own id, or a review of it that broke or asks
+   * the reader, which its row draws.
+   */
+  readonly shows: string;
   /** Its title up to the first colon, and its whole title. */
   readonly name: string;
   readonly title: string;
-  /** Its builder, by handle. */
+  /** Whom the row is about, by handle: its builder, or the reviewer whose review it draws. */
   readonly who: string;
   /** Its builder is at it now: the face works. */
   readonly busy: boolean;
@@ -190,9 +195,7 @@ export interface CrewRunPiece {
   readonly tone: "attention" | "failed" | "busy" | "off" | null;
   /** What pressing it opens: the piece's review, or nothing here. */
   readonly opens: { readonly kind: "review"; readonly taskId: string } | null;
-  /** A piece of work, counted on the meter; a review of one is drawn, never counted. */
-  readonly counts: boolean;
-  /** It is in the Mate's code, or finished with nothing of its own to add (a review given). */
+  /** It is in the Mate's code, or finished with nothing of its own to add. */
   readonly done: boolean;
   /** It is built and waits to go in: its review, its Accept or its landing. */
   readonly built: boolean;
@@ -265,6 +268,12 @@ export interface CrewRunCard {
   readonly press: CrewRunPress | null;
   /** A second press beside it, where what waits offers two (Let it, Not now); `null` for none. */
   readonly beside: CrewRunPress | null;
+  /**
+   * Every other way on that is open while something else waits first: each broken piece's (its
+   * entry in `fixes`) that the press does not offer, so a question asked after a piece broke never
+   * hides that piece's retry. The line still says the first wait alone.
+   */
+  readonly also: ReadonlyArray<CrewRunPress>;
   /** A question of the crew's this reader answers here, in the press's place; `null` for none. */
   readonly reply: CrewRunReply | null;
   /** The quiet ways on, behind ···. */
@@ -284,6 +293,12 @@ export interface CrewRunCard {
   readonly goal: string | null;
   /** Every piece of the run, what waits on this reader first, then by where it stands. */
   readonly pieces: ReadonlyArray<CrewRunPiece>;
+  /**
+   * Each piece that broke while the run works, its way on by its id, as the card's press offers it
+   * once that piece waits first (Ask its builder to try again): its builder's piece card offers it
+   * too. None once the run stopped, and none for a reader who may not run the crew.
+   */
+  readonly fixes: Readonly<Record<string, CrewRunPress>>;
   /**
    * What the run used of its limits while it runs within them — under way, paused, at a limit;
    * empty once it ended, finished or stopped, and with no run of this card on the crew.
@@ -429,7 +444,7 @@ function crewRunLook(
         words: face.words,
       })),
   })).filter((seat) => seat.faces.length > 0);
-  const work = card.pieces.filter((piece) => piece.counts && piece.tone !== "off");
+  const work = card.pieces.filter((piece) => piece.tone !== "off");
   const segment = (piece: CrewRunPiece): CrewRunSegment =>
     piece.done
       ? "done"
@@ -549,6 +564,7 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
     waits: null,
     press: null,
     beside: null,
+    also: [],
     reply: null,
     menu: [],
     crew: members,
@@ -557,6 +573,7 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
     terms: null,
     goal: null,
     pieces: [],
+    fixes: {},
     usage: [],
     standing: null,
     end: null,
@@ -721,11 +738,8 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
                 taskId: waits.taskId,
               });
         case "fails":
-        case "stuck": {
-          const piece = placed.find(({ task }) => task.id === waits.taskId);
-          const fix = fixOf(piece?.task ?? null, piece?.need);
-          return fix === undefined ? null : press(fix.label, fix.does, fix.action);
-        }
+        case "stuck":
+          return pieceFix(placed.find(({ task }) => task.id === waits.taskId));
         case "copy":
           return waits.face === null
             ? null
@@ -799,6 +813,12 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
                         ? "failed"
                         : "held",
             );
+    const fixes = placed.flatMap((piece) => {
+      const fix = pieceFix(piece);
+      return fix === null ? [] : [[piece.task.id, fix] as const];
+    });
+    // The broken piece the press itself offers its way on for, where it waits first.
+    const fixed = waits?.kind === "fails" || waits?.kind === "stuck" ? waits.taskId : null;
     return {
       ...base,
       progress: standing.runProgress,
@@ -806,11 +826,13 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
       waits,
       press: thePress,
       beside: besidePress(),
+      also: fixes.flatMap(([taskId, fix]) => (taskId === fixed ? [] : [fix])),
       reply: replyOf(),
       menu,
       fold: placed.length === 0 ? "crew" : "pieces",
       unfolds: waits?.kind === "plan" && thePress !== null,
       pieces: pieceRows(phase === "stopped"),
+      fixes: Object.fromEntries(fixes),
       usage: standing.limits.parts,
       standing: finished ? phaseWords : null,
       end,
@@ -887,25 +909,30 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
     return need === undefined ? [] : needCommands(need);
   }
 
+  /** A piece's way on where it broke while the run works (`fixOf`); `null` for any other. */
+  function pieceFix(piece: Placed | undefined): CrewRunPress | null {
+    if (piece?.kind !== "broke" || (phase !== "running" && phase !== "planning")) return null;
+    const fix = fixOf(piece.task, piece.need);
+    return fix === undefined ? null : press(fix.label, fix.does, fix.action);
+  }
+
   /**
    * A broken piece's press: its row's first command, said as asking its builder; for a piece its
    * builder's agent refused, its builder's page, where another model is picked.
    */
   function fixOf(
-    task: Placed["task"] | null,
+    task: Placed["task"],
     need: CrewAttention | undefined,
   ):
     | { readonly label: string; readonly does: string; readonly action: CrewRunPressAction }
     | undefined {
-    const who = nameOf(task?.owner ?? need?.handle ?? null);
+    const who = nameOf(task.owner);
     if (need === undefined)
-      return task === null
-        ? undefined
-        : {
-            label: CREW_RUN_PRESS.retry(who),
-            does: CREW_RUN_PRESS.retryLine(who, crewReportPiece(task.title).name),
-            action: { kind: "command", command: { _tag: "taskRetry", taskId: task.id } },
-          };
+      return {
+        label: CREW_RUN_PRESS.retry(who),
+        does: CREW_RUN_PRESS.retryLine(who, crewReportPiece(task.title).name),
+        action: { kind: "command", command: { _tag: "taskRetry", taskId: task.id } },
+      };
     if (need.handle !== null && crewAgentRefusal(need) !== null)
       return {
         label: CREW_RUN_PRESS.changeModel(who),
@@ -932,42 +959,44 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
   }
 
   /**
-   * Every piece as a row, in the plan's order, each review under the piece it reviews: a row
-   * keeps its place as its piece moves on, and what waits on the reader is told by its mark.
+   * Every piece of work as a row, in the plan's order: a row keeps its place as its piece moves
+   * on, and what waits on the reader is told by its mark. A review is no row of its own, as it is
+   * no piece the meter counts (`crewCountsAsPiece`): it is drawn in the row of the piece it reviews,
+   * whose words name its reviewers while they judge it, and whose row says the review's own state
+   * where it broke or asks the reader.
    */
   function pieceRows(stopped: boolean): ReadonlyArray<CrewRunPiece> {
     const inPlan = placed.toSorted((a, b) => a.task.number - b.task.number);
-    const shown = new Set(inPlan.map((piece) => piece.task.id));
-    const reviewsOf = (id: string) => inPlan.filter((piece) => piece.task.reviews === id);
+    const needsReader = (piece: Placed) => piece.kind === "broke" || piece.kind === "asks";
     return inPlan
-      .flatMap((piece) =>
-        piece.task.reviews !== undefined && shown.has(piece.task.reviews)
-          ? []
-          : [piece, ...reviewsOf(piece.task.id)],
-      )
+      .filter((piece) => crewCountsAsPiece(piece.task))
       .map((piece) => {
         const { name, title } = crewReportPiece(piece.task.title);
+        const drawn =
+          needsReader(piece) || piece.lane === "off"
+            ? piece
+            : (inPlan.find((each) => each.task.reviews === piece.task.id && needsReader(each)) ??
+              piece);
         return {
           id: piece.task.id,
+          shows: drawn.task.id,
           name,
           title,
-          who: piece.task.owner,
-          busy: piece.kind === "builds",
-          ...pieceWords(piece, stopped),
+          who: drawn.task.owner,
+          busy: drawn.kind === "builds",
+          ...pieceWords(drawn, stopped),
           tone:
-            piece.kind === "broke"
+            drawn.kind === "broke"
               ? "failed"
-              : runs && (piece.kind === "ready" || piece.kind === "asks")
+              : runs && (drawn.kind === "ready" || drawn.kind === "asks")
                 ? "attention"
-                : piece.kind === "builds"
+                : drawn.kind === "builds"
                   ? "busy"
-                  : piece.lane === "off"
+                  : drawn.lane === "off"
                     ? "off"
                     : null,
           opens: piece.kind === "ready" && runs ? { kind: "review", taskId: piece.task.id } : null,
-          counts: crewCountsAsPiece(piece.task),
-          // In the Mate's code, or off the plan finished with nothing of its own to add: a review
-          // given.
+          // In the Mate's code, or off the plan finished with nothing of its own to add.
           done: piece.lane === "code" || (piece.lane === "off" && piece.task.state !== "discarded"),
           built: piece.lane === "review",
           dropped: piece.lane === "off" && piece.task.state === "discarded",

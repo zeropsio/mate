@@ -37,7 +37,19 @@ const facts = {
   behind: false,
   failure: undefined,
   builds: false,
+  stopped: false,
 } as const;
+
+// witness: packages/client-runtime/src/zerops/mainPreview.ts |   if (facts.stopped) return "stopped"; →   if (facts.stopped && facts.builds) return "stopped";
+it("ZV-MAINSTOPPED: A stopped Mate's main preview says its Mate is stopped, ahead of Behind main, a failure and Up to date, whatever its last runs report said; with nothing merged it still says so; breaks: a stopped Mate's merged app reads Up to date and offers tiles to pages nothing serves", () => {
+  const stopped = { ...facts, stopped: true };
+  expect([
+    mainPreviewStanding(stopped),
+    mainPreviewStanding({ ...stopped, behind: true }),
+    mainPreviewStanding({ ...stopped, failure: { parts: ["api"] } }),
+    mainPreviewStanding({ ...stopped, runs: false }),
+  ]).toEqual(["stopped", "stopped", "stopped", "none"]);
+});
 
 // witness: packages/client-runtime/src/zerops/mainPreview.ts |   if (facts.behind) return "behind"; →   if (facts.behind && facts.builds) return "behind";
 it("ZV-MAINSTANDING: A Mate's main preview says Behind main whenever HQ holds it behind main, before a failed or building part, so its Update is offered; with nothing merged it says so, and only one that runs main, building nothing, says Up to date; breaks: a held copy reads Up to date and its Update is never offered", () => {

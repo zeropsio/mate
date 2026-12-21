@@ -10,8 +10,10 @@
  * tests reach its own database when one is declared.
  *
  * The outcome is classified, not just passed through: a command stopped by
- * its timeout, or killed by a signal (the OOM killer), ends with that reason
- * and waits for a person to choose what continues.
+ * its timeout, or killed by a signal before it (whose sender the exit does not
+ * say: the kernel's memory killer, a person, another process), ends with that
+ * reason and the output it printed, and waits for a person to choose what
+ * continues.
  *
  * @module CrewChecks
  */
@@ -77,14 +79,27 @@ const HIGHEST_SIGNAL = 64;
 /**
  * 124 is `timeout`'s own; 128 + n is death by signal n. A code past the signals is the command's
  * own failure: npm ends with 254 when it finds no `package.json`.
+ *
+ * A death by signal at or past the timeout is the timeout's: `timeout -k 5` sends TERM at the
+ * limit and exits 124 only when the command dies of it; a command that outlives TERM (npm waiting
+ * on a slow vitest) gets KILL five seconds later and `timeout` exits 137. `elapsed` is whole
+ * seconds the script read from `date +%s` around the command, so a KILL from `timeout` reads at
+ * least `limit + 4`, and a signal from anyone else before the limit at most `limit`.
  */
-export const classifyExit = (code: number, tail: string): CheckOutcome =>
+export const classifyExit = (
+  code: number,
+  tail: string,
+  elapsed: number,
+  limit: number,
+): CheckOutcome =>
   code === 0
     ? { _tag: "passed", tail }
     : code === 124
       ? { _tag: "timed-out", tail }
       : code > 128 && code <= 128 + HIGHEST_SIGNAL
-        ? { _tag: "killed", signal: code - 128, tail }
+        ? elapsed > limit
+          ? { _tag: "timed-out", tail }
+          : { _tag: "killed", signal: code - 128, tail }
         : { _tag: "failed", code, tail };
 
 export interface CrewChecksService {
@@ -128,10 +143,12 @@ export const make = Effect.gen(function* () {
           laneEnvironment(input.crewPort, input.env) +
           (input.kind === "check" ? SET_ASIDE_UNTRACKED : "") +
           `log=$(mktemp) || exit 1\n` +
+          `start=$(date +%s)\n` +
           `timeout -k 5 ${seconds} sh -c ${shellQuote(input.command)} > "$log" 2>&1 < /dev/null\n` +
           `code=$?\n` +
+          `elapsed=$(($(date +%s) - start))\n` +
           (input.kind === "check" ? PUT_BACK_UNTRACKED : "") +
-          `printf '%s %s\\n' ${EXIT_MARKER} "$code"\n` +
+          `printf '%s %s %s\\n' ${EXIT_MARKER} "$code" "$elapsed"\n` +
           `tail -c ${CHECK_TAIL_BYTES} "$log"\n` +
           `rm -f "$log"\n`,
       );
@@ -144,10 +161,18 @@ export const make = Effect.gen(function* () {
       const newline = result.stdout.indexOf("\n");
       const header = result.stdout.slice(0, newline === -1 ? undefined : newline);
       const tail = newline === -1 ? "" : result.stdout.slice(newline + 1);
-      const code = header.startsWith(`${EXIT_MARKER} `)
-        ? Number(header.slice(EXIT_MARKER.length + 1))
-        : result.code;
-      return classifyExit(Number.isFinite(code) ? code : result.code, tail);
+      const [code = Number.NaN, elapsed = 0] = header.startsWith(`${EXIT_MARKER} `)
+        ? header
+            .slice(EXIT_MARKER.length + 1)
+            .split(" ")
+            .map(Number)
+        : [];
+      return classifyExit(
+        Number.isFinite(code) ? code : result.code,
+        tail,
+        Number.isFinite(elapsed) ? elapsed : 0,
+        seconds,
+      );
     });
 
   return CrewChecks.of({ run });

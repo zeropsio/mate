@@ -49,7 +49,7 @@ const KEY_SET: OrgAiKeysRead = {
   },
   action: { kind: "idle" },
 };
-const known = (value: unknown) => ({ state: "known", held: value, stale: false });
+const known = (value: unknown) => ({ state: "known", held: value, stale: false, checking: false });
 const controls = (setting: unknown) => ({
   read: { setting, action: { kind: "idle" }, revealed: null } as TaskSourceSettingValue<never>,
   write: nothing,
@@ -284,7 +284,7 @@ function Automation({
       checking
         ? { state: "reading" }
         : view === "failed"
-          ? { state: "failed", words: "HQ is taking long to answer." }
+          ? { state: "failed", words: "Mate is taking long to answer." }
           : known(value),
     );
   const app = (
@@ -310,6 +310,7 @@ function Automation({
       organization="Acme"
       returnTo="https://acme.example/mate/settings/automation?github=connected"
       returned={view === "requested" ? "requested" : null}
+      question={view === "requested" ? "https://acme.example/mate/t/juno?keep-on-github=x" : null}
     />
   );
   return (

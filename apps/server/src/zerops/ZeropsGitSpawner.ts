@@ -47,12 +47,7 @@ import {
   type ZeropsRepository,
 } from "./ZeropsRepositorySource.ts";
 
-import {
-  CurrentZeropsRepository,
-  identityGuard,
-  shellQuote,
-  SSH_PINNED_OPTIONS,
-} from "./ZeropsWorkspaceAccess.ts";
+import { identityGuard, shellQuote, SSH_PINNED_OPTIONS } from "./ZeropsWorkspaceAccess.ts";
 import {
   ZeropsWorkspaceObserver,
   type ZeropsWorkspaceObservation,
@@ -488,10 +483,8 @@ export const makeZeropsGitSpawner = (
       }
 
       const repositories = yield* options.repositories;
-      const scoped = yield* CurrentZeropsRepository;
       const known = options.known ? yield* options.known : [];
       const candidates = [
-        ...(scoped ? [scoped] : []),
         ...known.filter((entry) => entry.identity !== undefined),
         ...(repositories._tag === "available" ? repositories.repositories : []),
         ...known,

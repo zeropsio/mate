@@ -80,6 +80,15 @@ const originAddressKey = (url: string): string =>
 export const sameOriginAddress = (a: string, b: string): boolean =>
   originAddressKey(a) === originAddressKey(b);
 
+/** An address on GitHub, whose origin HQ records; zcp hears no answer of one from the Mate. */
+const onGithubAddress = (url: string): boolean => originAddressKey(url).startsWith("github.com/");
+
+/** What the `origin.answered` effect tells zcp: the person kept `url` in Mate for `repo`. */
+export interface OriginAnsweredPayload {
+  readonly repo: string;
+  readonly url: string;
+}
+
 /**
  * Closes the open origin asks `settled` picks, none of them answered by the person: their card
  * draws nothing and the conversation waits on them no more.
@@ -194,6 +203,8 @@ type SecretOutcome = ({ readonly kind: "saved" } & SavedRestarts) | { readonly k
 interface SavedRestarts {
   readonly restarted?: ReadonlyArray<string>;
   readonly notRestarted?: NotRestartedService;
+  /** Services that run nothing: they read the value when they next start. */
+  readonly stopped?: ReadonlyArray<string>;
 }
 
 type NotRestartedService = { readonly hostname: string; readonly reason: string };
@@ -202,8 +213,8 @@ type NotRestartedService = { readonly hostname: string; readonly reason: string 
  * After "saved to …": the services the card restarted — so an agent told to restart them once the
  * message says saved does not restart them again — and the one that did not restart, with why.
  */
-const restartWords = ({ restarted, notRestarted }: SavedRestarts): string =>
-  `${restarted === undefined || restarted.length === 0 ? "" : `; the person's card restarted ${restarted.join(", ")}, which run it — do not restart ${restarted.length === 1 ? "it" : "them"} again`}${notRestarted === undefined ? "" : `; ${notRestarted.hostname} didn't restart: ${notRestarted.reason}`}`;
+const restartWords = ({ restarted, notRestarted, stopped }: SavedRestarts): string =>
+  `${restarted === undefined || restarted.length === 0 ? "" : `; the save restarted ${restarted.join(", ")}, which run it — do not restart ${restarted.length === 1 ? "it" : "them"} again`}${stopped === undefined || stopped.length === 0 ? "" : `; ${stopped.join(", ")} ${stopped.length === 1 ? "is" : "are"} stopped and read it when started`}${notRestarted === undefined ? "" : `; ${notRestarted.hostname} didn't restart: ${notRestarted.reason}`}`;
 
 /**
  * The agent's line on a secret it asked for in stage or production: where it went, what restarted
@@ -298,8 +309,21 @@ export const vaultAnswerWords = (
  * `zerops_origin` names (kept on GitHub, kept in Mate, followed), and connected or not, which a zcp
  * older than those words reads. Never a token.
  */
-const originAnswerWords = (ask: Pick<OriginAsk, "url" | "repo">, outcome: OriginOutcome): string =>
-  `Origin request for ${ask.url}: ${outcome === "connected" ? `kept on GitHub, connected as ${ask.repo}` : "kept in Mate and only followed, not connected"}.`;
+const originAnswerWords = (
+  ask: Pick<OriginAsk, "url" | "repo">,
+  outcome: OriginOutcome | "followed",
+): string => {
+  switch (outcome) {
+    case "connected":
+      return `Origin request for ${ask.url}: kept on GitHub, connected as ${ask.repo}.`;
+    case "followed":
+      // HQ's origin delivery says the follow is recorded: nothing is left for anyone to record.
+      return `Origin request for ${ask.url}: kept in Mate; HQ recorded the follow into ${ask.repo} and takes its main in, GitHub not connected.`;
+    case "declined":
+      // The card's Keep in Mate: sent after HQ's follow, or at once for an address outside GitHub.
+      return `Origin request for ${ask.url}: kept in Mate, not connected to GitHub.`;
+  }
+};
 
 /** The agent's line on a repository it asked to connect to GitHub: where it went, or that it did not. */
 const mirrorAnswerWords = (ask: Pick<MirrorAsk, "repo">, outcome: MirrorOutcome): string =>
@@ -386,7 +410,12 @@ const answerOnCard = (
     kind: ended.tell.wake,
     dueAt: b.now,
     cron: null,
-    principal: joins === null ? b.envelope.principal : request.principal,
+    // An answer the engine records (HQ's delivery) wakes the agent for the person who asked: the
+    // engine is never a run's principal.
+    principal:
+      joins === null && b.envelope.principal.kind !== "engine"
+        ? b.envelope.principal
+        : request.principal,
     joins,
     text: ended.tell.text,
   });
@@ -508,6 +537,56 @@ export const answerOrigin = (
     summary: outcome === "connected" ? "Kept on GitHub" : "Kept in Mate",
     tell: { wake: ORIGIN_ANSWER_WAKE, text: originAnswerWords(request.origin, outcome) },
   });
+  // Outside GitHub HQ records no origin: the card's Keep in Mate is the only record, and zcp
+  // hears it from here (zcp mate-contract "The origin tell"), so its ask of the address ends.
+  if (outcome === "declined" && !onGithubAddress(request.origin.url)) {
+    b.effect("origin.answered", request.id, 1, null, {
+      repo: request.origin.repo,
+      url: request.origin.url,
+    } satisfies OriginAnsweredPayload);
+  }
+};
+
+/**
+ * HQ's origin of a repository (its `origin` delivery) answers the open asks of that repository it
+ * settles, as the person's pick would: an origin ask once HQ keeps the asked address on GitHub
+ * with main copied or paused (kept on GitHub) or followed (kept in Mate); a mirror ask once HQ keeps
+ * it on GitHub with main copied or paused (a follow mirrors nothing, as zcp's mirror reads it). A
+ * main still copying or refused by GitHub, another address and an ask answered already are left as
+ * they are: the open card shows GitHub's refusal from HQ's list, and the copy HQ makes once the
+ * person fixes GitHub answers it then. HQ telling the same origin again answers nothing twice.
+ */
+export const originTold = (
+  b: StepBuilder,
+  told: Extract<Command, { _tag: "OriginTold" }>,
+): void => {
+  const origin = told.origin;
+  if (origin === null) return;
+  const onGithub =
+    origin.mode === "github" && (origin.main === "copied" || origin.main === "paused");
+  for (const request of Object.values(b.state.requests)) {
+    if (request.mirror?.repo === told.repo) {
+      if (!onGithub) continue;
+      answerOnCard(b, request, {
+        declined: false,
+        summary: `Connected to ${origin.url}`,
+        tell: {
+          wake: MIRROR_ANSWER_WAKE,
+          text: mirrorAnswerWords(request.mirror, { kind: "connected", url: origin.url }),
+        },
+      });
+      continue;
+    }
+    const asked = request.origin;
+    if (asked?.repo !== told.repo || !sameOriginAddress(asked.url, origin.url)) continue;
+    const settled = origin.mode === "follow" ? "followed" : onGithub ? "connected" : null;
+    if (settled === null) continue;
+    answerOnCard(b, request, {
+      declined: settled !== "connected",
+      summary: settled === "connected" ? "Kept on GitHub" : "Kept in Mate",
+      tell: { wake: ORIGIN_ANSWER_WAKE, text: originAnswerWords(asked, settled) },
+    });
+  }
 };
 
 export const answerMirror = (
@@ -603,6 +682,121 @@ const answerBoardPlan = (
     summary: outcome.kind === "put" ? "On the board" : "Not put on the board",
     tell: null,
     ...(outcome.kind === "put" ? { taskIds: outcome.taskIds } : {}),
+  });
+};
+
+/**
+ * HQ's `board-put` delivery answers the board ask it names as the person's put would: put, with
+ * the one task of a single put or a plan's tasks in the order asked. An ask answered already, none,
+ * or tasks that do not fit it (another count, a blank or repeated id) are left as they are, so HQ
+ * telling it again answers nothing twice.
+ */
+export const boardPutTold = (
+  b: StepBuilder,
+  told: Extract<Command, { _tag: "BoardPutTold" }>,
+): void => {
+  const request = b.state.requests[told.requestId];
+  if (request === undefined) return;
+  if (request.boardPlan !== undefined) {
+    const outcome = boardPlanOutcome(
+      { outcome: "put", taskIds: told.taskIds },
+      request.boardPlan.titles.length,
+    );
+    if (outcome?.kind !== "put") return;
+    answerOnCard(b, request, {
+      declined: false,
+      summary: "On the board",
+      tell: null,
+      taskIds: outcome.taskIds,
+    });
+    return;
+  }
+  if (request.board === undefined || told.taskIds.length !== 1) return;
+  const outcome = boardOutcome({ outcome: "put", taskId: told.taskIds[0] });
+  if (outcome?.kind !== "put") return;
+  answerOnCard(b, request, {
+    declined: false,
+    summary: "On the board",
+    tell: null,
+    taskId: outcome.taskId,
+  });
+};
+
+/** HQ's or Zerops' code a vault change's restarts ended with, in the agent's and the card's words. */
+const restartsEndWords = (code: string): string => {
+  switch (code) {
+    case "token_expired":
+      return "the person's Zerops sign-in ended before it";
+    case "zerops_not_answering":
+      return "Zerops did not answer";
+    case "service_not_in_project":
+      return "the project no longer holds it";
+    default:
+      return `Zerops ended its restart: ${code}`;
+  }
+};
+
+/**
+ * HQ's `vault-restarted` delivery answers the vault or secret ask it names as the person's save
+ * would: saved, with the services restarted, those stopped, and the one the restarts stopped at
+ * with the ones left. An ask answered already, none, another project's secret, keys that do not
+ * hold the ask's, or restarts HQ ended finding nothing written (`not_written`: the person saved
+ * nothing, so the ask stays open) are left as they are.
+ */
+export const vaultRestartedTold = (
+  b: StepBuilder,
+  told: Extract<Command, { _tag: "VaultRestartedTold" }>,
+): void => {
+  const request = b.state.requests[told.requestId];
+  if (request === undefined || told.failed?.code === "not_written") return;
+  const ask = request.vault ?? request.secret;
+  if (ask === undefined || !told.keys.includes(ask.key)) return;
+  if (
+    request.secret === undefined
+      ? !told.ownProject
+      : told.projectId !== request.secret.environment.projectId
+  )
+    return;
+  const named = (id: string) => (told.names[id] ?? id).slice(0, HOSTNAME_MAX);
+  const failed = told.failed;
+  const others = failed === null ? [] : failed.left.filter((id) => id !== failed.serviceId);
+  const notRestarted =
+    failed === null
+      ? undefined
+      : {
+          hostname: named(failed.serviceId ?? failed.left[0] ?? "a service"),
+          reason:
+            `${restartsEndWords(failed.code)}${others.length === 0 ? "" : `; ${others.map(named).join(", ")} not restarted either`}`.slice(
+              0,
+              RESTART_REASON_MAX,
+            ),
+        };
+  const restarts: SavedRestarts = {
+    ...(told.restarted.length === 0
+      ? {}
+      : { restarted: told.restarted.slice(0, RESTARTED_MAX).map(named) }),
+    ...(told.stopped.length === 0
+      ? {}
+      : { stopped: told.stopped.slice(0, RESTARTED_MAX).map(named) }),
+    ...(notRestarted === undefined ? {} : { notRestarted }),
+  };
+  const didNot = notRestarted === undefined ? "" : `; ${notRestarted.hostname} didn't restart`;
+  if (request.secret !== undefined) {
+    answerOnCard(b, request, {
+      declined: false,
+      summary: `Saved to ${secretPlace(request.secret)}${didNot}`,
+      tell: {
+        wake: VAULT_ANSWER_WAKE,
+        text: secretAnswerWords(request.secret, { kind: "saved", ...restarts }),
+      },
+    });
+    return;
+  }
+  if (request.vault === undefined) return;
+  answerOnCard(b, request, {
+    declined: false,
+    summary: `Saved to ${vaultPlace(request.vault)}${didNot}`,
+    tell: { wake: VAULT_ANSWER_WAKE, text: vaultAnswerWords(request.vault, "saved", restarts) },
   });
 };
 

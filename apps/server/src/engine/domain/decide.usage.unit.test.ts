@@ -268,6 +268,34 @@ it("ED57: Continue during a usage limit tries the provider now, sending a held m
   });
 });
 
+const claude = {
+  instanceId: "claude",
+  driver: "claudeAgent",
+  model: "opus",
+  profile: { kind: "mate" },
+} as const;
+// witness: apps/server/src/engine/domain/decide.ts | if (command.on !== undefined) chooseAgent → if (command.on === undefined) chooseAgent
+it("ED-CONTINUEON: Continue on another agent during a usage limit picks that agent and tries it now, in one step: the limited work goes on there; breaks: the pause's Continue on another agent switched the agent and continued as two presses of the page, so a closed tab between them left the agent switched and the work held", () => {
+  const assigned: Command = { _tag: "AssignAgent", agent: claude };
+  const on: Command = {
+    _tag: "Continue",
+    on: { instanceId: "codex", driver: "codex", model: "gpt", resumes: false },
+  };
+  const { state, events } = play([assigned, ...pausedOn, on]);
+  expect(state.agent).toMatchObject({ instanceId: "codex", driver: "codex", model: "gpt" });
+  expect(events.map((event) => event._tag).slice(0, 2)).toEqual([
+    "AgentAssigned",
+    "UsagePauseLifted",
+  ]);
+  expect(shape(state)).toEqual({
+    paused: null,
+    runs: [
+      [1, "ended", "person"],
+      [2, "admitted", "usage-resume"],
+    ],
+  });
+});
+
 // witness: apps/server/src/engine/domain/decide.send.ts | if (!isLive(run) || run.sessionId === null) { → if (!isLive(run) && run.sessionId !== null) {
 it("ED58: A held message withdrawn ends stopped, unsent, and the next held message moves up", () => {
   const { state } = play([...held, send("and this"), stop(2)]);

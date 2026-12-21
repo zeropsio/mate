@@ -67,6 +67,7 @@ import storedStateOwner from "./rules/stored-state-owner.ts";
 import noUnknownClasses from "./rules/no-unknown-classes.ts";
 import noThemeEscapeHatches from "./rules/no-theme-escape-hatches.ts";
 import runAdmissionDoor from "./rules/run-admission-door.ts";
+import pressDoor from "./rules/press-door.ts";
 import requireStaticClasses from "./rules/require-static-classes.ts";
 import noUnscopedHas from "./rules/no-unscoped-has.ts";
 import preferCatchTags from "./rules/prefer-catch-tags.ts";
@@ -148,5 +149,6 @@ export default definePlugin({
     "require-suppression-reason": requireSuppressionReason,
     "prefer-catch-tags": preferCatchTags,
     "run-admission-door": runAdmissionDoor,
+    "press-door": pressDoor,
   },
 });

@@ -122,6 +122,29 @@ it("MB2: An explicit address of a known empty Preview shows why nothing runs the
   }
 });
 
+// witness: apps/web/src/components/zerops/mateBrowser/mateBrowser.logic.ts |   if (address.mate?.stopped === true) return `${mateStoppedWords(address.mate.name)}.`; →   if (address.mate?.stopped === false) return `${mateStoppedWords(address.mate.name)}.`;
+it("MB-MATESTOPPED: A stopped Mate's Preview, opened in the browser, says its Mate is stopped, never that the Preview is or that nothing runs on it yet; breaks: a stopped Mate's Preview reads as a stopped part a wake would start", () => {
+  const preview: AppAddress = {
+    key: "lark.sprig.example",
+    host: "lark.sprig.example",
+    url: "https://lark.sprig.example",
+    place: "preview",
+    kind: "preview",
+    mate: { projectId: "sprig-lark", name: "Lark", stopped: true },
+    state: "live",
+    answers: "stopped",
+    open: false,
+    listed: false,
+    tab: "In review #12",
+    line: ["In review", "stopped"],
+    versionKey: undefined,
+  };
+  expect(browserView([...addresses, preview], preview.host, "ready", application)).toEqual({
+    kind: "closed-address",
+    message: "Lark is stopped.",
+  });
+});
+
 // witness: apps/web/src/components/zerops/mateBrowser/mateBrowser.logic.ts | addressView(address).kind !== "closed-address" → true
 it("MB-SHOWS: A press offers to open an address beside the chat only where the browser shows it, a page of it or its wake, and an address the browser does not list or that serves nothing opens in a new tab; breaks: a part's tile opens beside the chat onto a browser that shows only why it cannot", () => {
   const preview: AppAddress = {

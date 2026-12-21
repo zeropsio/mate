@@ -123,6 +123,7 @@ export function useMateWrite(
     const toldVault = notes.length > 0 ? context.told : [];
     return act.press(
       which,
+      JSON.stringify(["send", text]),
       (commandId) =>
         startTurn({
           environmentId,
@@ -158,6 +159,7 @@ export function useMateWrite(
     if (environmentId === null || threadId === null) return false;
     return act.press(
       which,
+      JSON.stringify(["answer", requestId, questionId, text]),
       (commandId) =>
         respondToUserInput({
           environmentId,
@@ -179,7 +181,7 @@ export function useMateWrite(
     which: string = decision,
   ) => {
     if (environmentId === null || threadId === null) return false;
-    return act.press(which, (commandId) =>
+    return act.press(which, JSON.stringify(["decide", requestId, decision]), (commandId) =>
       respondToApproval({
         environmentId,
         input: {

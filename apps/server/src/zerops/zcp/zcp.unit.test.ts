@@ -972,3 +972,44 @@ it("ZC27: zcp's protocol 2 updater reading, a phase this Mate does not know incl
   );
   expect(status?.updater).toEqual(updater);
 });
+
+// witness: apps/server/src/zerops/ZeropsCli.ts | if (code === LEASE_REFUSED_EXIT && answer !== undefined && "refused" in answer) → if (false)
+it.effect(
+  "ZC-ORIGINTELL: The origin tell runs `origin answered --repo --url --json` with stdin closed; exit 0 reads told (ended as zcp says), exit 3 with a refusal reads refused with its code, an error answer reads failed, and no answer, a timeout or a missing zcp read unreachable, which the effect retries; breaks: a refusal is retried forever, or an unanswered tell is dropped",
+  () =>
+    Effect.gen(function* () {
+      const input = { repo: "apidev", url: "https://gitlab.com/acme/kiln" };
+      const timeout = new ProcessRunner.ProcessTimeoutError({
+        command: "zcp",
+        argumentCount: 0,
+        timeoutMs: 5000,
+      });
+      const cases: ReadonlyArray<readonly [ZcpAnswer, string]> = [
+        [{ stdout: JSON.stringify({ ...input, ended: true }) }, "told:true"],
+        [{ stdout: JSON.stringify({ ...input, ended: false }) }, "told:false"],
+        [
+          { stdout: JSON.stringify({ refused: { code: "on_github", message: "x" } }), code: 3 },
+          "refused:on_github",
+        ],
+        [{ stdout: JSON.stringify({ error: "no such ask" }), code: 1 }, "failed"],
+        [{ stdout: "not an answer" }, "unreachable"],
+        [timeout, "unreachable"],
+        [missingZcp(), "unreachable"],
+      ];
+      for (const [answer, expected] of cases) {
+        const zcp = zcpAnswering(answer, "9.613.0");
+        const result = yield* (yield* zcp.cli).originAnswered(input);
+        const read =
+          result.outcome === "told"
+            ? `told:${String(result.ended)}`
+            : result.outcome === "refused"
+              ? `refused:${result.code}`
+              : result.outcome;
+        expect(read).toBe(expected);
+        expect(zcp.calls.at(-1)).toEqual({
+          args: ["origin", "answered", "--repo", "apidev", "--url", input.url, "--json"],
+          stdin: "",
+        });
+      }
+    }),
+);

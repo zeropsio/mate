@@ -17,6 +17,7 @@ export const NO_MATE_ROW = Atom.make<MateRowFacts>({
   up: false,
   version: undefined,
   updateFailed: false,
+  noContainer: false,
   automated: false,
   moment: undefined,
   face: UNREAD_FACE,

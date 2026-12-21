@@ -10,18 +10,36 @@ import type {
   MateOpeningView as EagerMateOpeningView,
 } from "./MateLinkStage";
 
-const stage = () => import("./MateLinkStage");
-const LazyMateLinkStage = appLazy(() =>
-  stage().then((module) => ({ default: module.MateLinkStage })),
-);
-const LazyMateOpeningView = appLazy(() =>
-  stage().then((module) => ({ default: module.MateOpeningView })),
-);
+type StageProps =
+  | { readonly view: "link"; readonly of: ComponentProps<typeof EagerMateLinkStage> }
+  | { readonly view: "opening"; readonly of: ComponentProps<typeof EagerMateOpeningView> };
+
+/**
+ * Both views behind one load. A load of its own each, the opening view that follows the link stage
+ * waited on code already here, and React holds what stands in for a wait 300 ms: the page a Mate
+ * was arriving on went blank, its app bar with it, before its conversation came.
+ */
+const loadStage = () =>
+  import("./MateLinkStage").then(({ MateLinkStage, MateOpeningView }) => ({
+    default: function MateStage(props: StageProps) {
+      return props.view === "link" ? (
+        <MateLinkStage {...props.of} />
+      ) : (
+        <MateOpeningView {...props.of} />
+      );
+    },
+  }));
+const LazyStage = appLazy(loadStage);
+
+/** Starts fetching the stage's code at boot: a page opened on a conversation draws it first. */
+export function preloadMateStage(): void {
+  import("./MateLinkStage").catch(() => undefined);
+}
 
 export function LazyLinkStage(props: ComponentProps<typeof EagerMateLinkStage>) {
   return (
     <Suspense fallback={null}>
-      <LazyMateLinkStage {...props} />
+      <LazyStage of={props} view="link" />
     </Suspense>
   );
 }
@@ -35,7 +53,7 @@ export function LazyOpeningView({
 }) {
   return (
     <Suspense fallback={standIn}>
-      <LazyMateOpeningView {...props} />
+      <LazyStage of={props} view="opening" />
     </Suspense>
   );
 }

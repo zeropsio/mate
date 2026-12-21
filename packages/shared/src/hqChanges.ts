@@ -47,7 +47,6 @@
  *   {@link HqChangeComment};
  * - `GET` {@link attachmentPath} → the picture with its detected raster Content-Type;
  * - the structure socket carries changes too: {@link ChangesSnapshot}, {@link ChangesMessage};
- *   and its load data (`hqAppReads.ts`);
  * - a change's address, {@link changeUrl}, is HQ's: `GET /changes/<appId>/<n>` redirects
  *   (`302`) to the first client origin HQ answers, at {@link changeRoutePath}.
  *
@@ -1100,6 +1099,16 @@ export function withoutUnknownStandingOffers<
 export const HqMergeRoute = Schema.Struct({
   via: Schema.Literals(["hq", "github"]),
   awaits: Schema.optionalKey(Schema.Literal("pull_request")),
+  /**
+   * Why GitHub does not hold the accepted head: `github_refused`, GitHub refused the push to the
+   * change's branch (a ruleset, push protection, a missing grant), in its own words `githubSaid`,
+   * pushed again once the head moves or a person asks HQ to check again (`POST …/remote/check`);
+   * `unrelated_history`, the head shares no history with the GitHub repository's base. Open.
+   */
+  publicationRefusal: Schema.optionalKey(Schema.String),
+  githubSaid: Schema.optionalKey(Schema.String),
+  /** Its published branch was observed absent from GitHub. */
+  branchMissing: Schema.optionalKey(Schema.Boolean),
 });
 export type HqMergeRoute = typeof HqMergeRoute.Type;
 
@@ -1368,14 +1377,6 @@ export const tokenExpiryLabel = (expiresAt: string | null, now?: number) =>
     ? "Expiry not reported"
     : `Token ${now !== undefined && Date.parse(expiresAt) <= now ? "expired" : "expires"} ${expiresAt.slice(0, 10)}`;
 
-/** Candidate token input is confined to the person-facing mutating remote verbs. */
-const RemoteToken = Schema.String.check(Schema.isMinLength(1));
-export const KeepRepoRemoteRequest = Schema.Struct({ url: HqRemoteUrl, token: RemoteToken });
-export type KeepRepoRemoteRequest = typeof KeepRepoRemoteRequest.Type;
-export const ReplaceRepoRemoteTokenRequest = Schema.Struct({ token: RemoteToken });
-export type ReplaceRepoRemoteTokenRequest = typeof ReplaceRepoRemoteTokenRequest.Type;
-export const UpdateRepoRemoteAddressRequest = Schema.Struct({ url: HqRemoteUrl });
-export type UpdateRepoRemoteAddressRequest = typeof UpdateRepoRemoteAddressRequest.Type;
 /** `ref`: the branch or tag the person asked for; HQ makes `main` its commit, else the default branch's. */
 export const FollowRepoUpstreamRequest = Schema.Struct({
   url: HqRemoteUrl,

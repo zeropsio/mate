@@ -22,6 +22,7 @@ import type {
   LeaseReleaseResult,
   LeaseTaskResult,
   MateRestart,
+  OriginAnsweredResult,
   RunAdmissionRefusal,
 } from "@t3tools/contracts";
 import type {
@@ -243,6 +244,20 @@ export class MateServing extends Context.Service<
     }) => Effect.Effect<boolean>;
   }
 >()("t3/engine/ports/MateServing") {}
+
+/**
+ * zcp hears that the person kept an address outside GitHub in Mate (`zcp origin answered`): HQ
+ * records no origin there, so this answer is the only record of it, and zcp's ask of it ends.
+ */
+export class OriginAnswered extends Context.Service<
+  OriginAnswered,
+  {
+    readonly tell: (input: {
+      readonly repo: string;
+      readonly url: string;
+    }) => Effect.Effect<OriginAnsweredResult>;
+  }
+>()("t3/engine/ports/OriginAnswered") {}
 
 /** zcp keeps the task of this holding and includes it when opening the branch's Draft. */
 export class LeaseTask extends Context.Service<

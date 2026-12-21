@@ -36,6 +36,7 @@ import * as Stream from "effect/Stream";
 import type { UpdateIdleFacts } from "../../update/MateUpdateDrain.ts";
 import type { TurnPrincipal } from "../ZeropsTurnAdmission.ts";
 import { CREW_OFF_SNAPSHOT } from "./crewSnapshot.ts";
+import type { CrewTakenGive } from "./engine/crewTakenGive.ts";
 
 export interface CrewEngineService {
   readonly booted: Effect.Effect<void>;
@@ -59,6 +60,8 @@ export interface CrewEngineService {
    * (`boardTaskStopped`). Whether every crew recorded it.
    */
   readonly letGoOfTask?: (task: string) => Effect.Effect<boolean>;
+  /** A person's Take onto a crew, from HQ's taken frame: the crew starts on it (`crewTakenGive`). */
+  readonly giveTakenTask?: CrewTakenGive;
   readonly updateFacts?: Effect.Effect<UpdateIdleFacts>;
   readonly updateChanges?: Stream.Stream<void>;
   readonly subscribeUpdateChanges?: SubscribeUpdateChanges;

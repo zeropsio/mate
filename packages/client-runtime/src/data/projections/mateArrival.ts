@@ -20,6 +20,7 @@ import {
 } from "../../zerops/environments/reachability.ts";
 import type { MateLink } from "../../zerops/environments/mateLink.ts";
 import type { MateRecovery } from "./mateRecovery.ts";
+import { mateStoppedWords } from "../../zerops/mateWord.ts";
 import { startsAgain } from "./mate/mateState.ts";
 import type { ActivityProcess } from "../../zerops/activity/dto.ts";
 import type { ReachabilityAction } from "../../zerops/environments/index.ts";
@@ -124,6 +125,8 @@ export interface MateComingInput {
     | undefined;
   /** Now, wall ms: how long its first build has taken, and whether its arrival still shows. */
   readonly nowMs?: number | undefined;
+  /** HQ reads it `no_container` (`mateRow.noContainer`): its computer is gone. */
+  readonly noContainer?: boolean | undefined;
   readonly firstBuild: FirstBuildState;
   readonly tab?: MateComingTab | undefined;
 }
@@ -393,6 +396,8 @@ export function mateComingPage(input: {
   readonly complete: boolean;
   /** Its conversation's environment is registered and worth a link (`mateLink`). */
   readonly linked: boolean;
+  /** HQ reads it `no_container`: its computer is gone, whatever link this browser still holds. */
+  readonly noContainer?: boolean | undefined;
   /** What its machine says of it (`mateLink`); null while no machine names it. */
   readonly reachability: Reachability | null;
 }): MateComingPage | undefined {
@@ -402,8 +407,12 @@ export function mateComingPage(input: {
   if (reachability !== null && isTerminalReachability(reachability)) {
     return { kind: "unreachable", reachability };
   }
-  if (input.linked || candidate?.group === "connected") return { kind: "up" };
+  // HQ reading its computer gone outranks a link this browser still holds to it; a new one coming
+  // up outranks both.
+  if (input.noContainer !== true && (input.linked || candidate?.group === "connected"))
+    return { kind: "up" };
   if (input.coming !== undefined) return { kind: "coming", coming: input.coming };
+  if (input.noContainer === true) return { kind: "no-container" };
   if (candidate?.missingContainer === true) return { kind: "no-container" };
   if (candidate === undefined) {
     if (input.complete) return { kind: "unreachable", reachability: null };
@@ -610,7 +619,7 @@ export function recoveryNotice(read: MateRecovery, mateName: string): RecoveryNo
   if (read.stop === "stopping") return say(`${name} is stopping.`, "", [], "default");
   if (read.stop === "stopped")
     return say(
-      `${name} is stopped.`,
+      `${mateStoppedWords(name)}.`,
       "Start it to pick up where it left off.",
       ["start"],
       "default",
@@ -684,6 +693,7 @@ export function mateArrival(
         !bringing &&
         made === undefined),
     linked: !unavailable && !listedOnly && input.link?.environmentId !== undefined,
+    noContainer: !unavailable && !listedOnly && input.noContainer === true,
     reachability,
   });
   const arrival = mateArrivalShown({
@@ -733,17 +743,36 @@ export function mateNoticeDecision(input: {
     namedRefusal || input.recovery === undefined
       ? null
       : recoveryNotice(input.recovery, input.mateName);
-  // A viewer refused the Mate, or one who may not operate it while it is not up, hears its access
-  // and goes to the projects — never its container's words and verbs (Start, Try again). A project
-  // deleted or denied keeps its own words.
+  // A stopped Mate is said stopped to whoever reaches it, as its row says it: who may not operate
+  // it hears that alone and goes to the projects, its Start being an operator's.
+  const stoppedOnly =
+    input.operates === false &&
+    !namedRefusal &&
+    reachability?.kind !== "refused-role" &&
+    input.recovery?.stop === "stopped" &&
+    containerRecovery?.recovering === undefined &&
+    containerRecovery?.actions.includes("start") === true;
+  // A viewer refused the Mate, or one who may not operate it while it is not up for any other
+  // reason, hears its access and goes to the projects — never its container's words and verbs
+  // (Start, Try again). A project deleted or denied keeps its own words.
   const access =
+    !stoppedOnly &&
     !namedRefusal &&
     !mateProjectUnavailable(input.recovery?.standing) &&
     (reachability?.kind === "refused-role" ||
       (input.operates === false &&
         reachability?.kind !== "ready" &&
         (containerRecovery !== null || reachability?.kind === "container")));
-  const recovery = access ? null : containerRecovery;
+  const recovery = access
+    ? null
+    : stoppedOnly && containerRecovery !== null
+      ? {
+          ...containerRecovery,
+          secondary: "",
+          text: containerRecovery.headline,
+          actions: ["go-to-projects" as const],
+        }
+      : containerRecovery;
   const recovering = recovery?.recovering !== undefined;
   const phase =
     input.limit !== undefined

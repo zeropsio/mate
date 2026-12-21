@@ -5,7 +5,11 @@
  * other answer, *Already live elsewhere…* (who may say so, and the repositories Mate may push to);
  * and the Git form's inputs for a repository's branch. The sheet's faces draw this answer.
  */
-import { applicationEnvironments, openFrontDoor } from "@t3tools/client-runtime/zerops";
+import {
+  applicationEnvironments,
+  openFrontDoor,
+  recipeTierRunning,
+} from "@t3tools/client-runtime/zerops";
 import { RELEASE_STEPS_AHEAD } from "@t3tools/client-runtime/zerops/work/releaseSteps";
 import type {
   ProcessPress,
@@ -48,6 +52,7 @@ import {
   putLiveCause,
   reviewMoved,
   putLiveCorePackage,
+  putLivePlanServices,
   putLiveServices,
   putLiveShapes,
   putLiveSheetOf,
@@ -56,6 +61,16 @@ import {
   type PutLiveStanding,
 } from "~/zerops/putLive.logic";
 import { useReleaseServicePlan } from "~/zerops/useReleaseServicePlan";
+import {
+  editPlan,
+  productionPlan,
+  productionServicesOf,
+  shapesSaying,
+  limitsOf,
+  type PlanEdits,
+  type ServiceSettings,
+} from "~/zerops/productionPlan.logic";
+import { useServiceTypeLimits } from "~/zerops/useServiceTypeLimits";
 import { useApplicationEnvironmentFacts, useEnvironmentOffers } from "~/zerops/useAddEnvironment";
 import { useAppOutsideProduction } from "~/zerops/useAppOutsideProduction";
 import { useAppWork } from "~/zerops/useAppWork";
@@ -68,7 +83,9 @@ import { releaseFailureFix, wayOutStepPresses } from "~/zerops/releaseSheet.logi
 import { useReleaseWayOut } from "~/zerops/useReleaseWayOut";
 import { useZeropsReviewMates } from "~/zerops/useZeropsReviewMates";
 import { writeTrouble } from "~/zerops/zeropsWrite";
+import { useOperationPresses } from "~/zerops/useOperationPresses";
 import { useHeldUntilShown } from "./place/useHeldUntilShown";
+import { endOperationIntent } from "./ZeropsOperationEnd.logic";
 
 const NOTHING_ON_MAIN = "Nothing is merged yet, so there is nothing to release.";
 const RECIPE_READING = "Reading how the project runs…";
@@ -127,6 +144,15 @@ export function usePutLiveSheet(groupId: string) {
   const orgId = useAccountOrgId();
   const git = useGitEnvironmentFormInputs(orgId, groupId);
   const standing = usePutLiveStanding(groupId);
+  // Its maker's Continue of a run that waits for them, and the End HQ offers of it: one press
+  // each, said and held from the account's state of it (`useOperationPresses`).
+  const waiting = useOperationPresses(
+    standing.kind === "waiting" && orgId !== null
+      ? { kind: "continue-operation", orgId, id: standing.id, appId: groupId }
+      : undefined,
+    endOperationIntent(standing, orgId ?? undefined, groupId),
+    standing.kind === "waiting" ? standing.press : undefined,
+  );
   const [pressed, setPress] = useState<PutLivePress>({ kind: "idle" });
   const press: PutLivePress =
     pressed.kind === "refused" && !startRefusalStands(pressed.under, standing)
@@ -158,6 +184,31 @@ export function usePutLiveSheet(groupId: string) {
     [recipe.tier],
   );
   const shape = picked ?? (shapes !== undefined && shapes.length > 0 ? "small" : undefined);
+  // Each service's settings as the person set them over the answer (Karel 12-21 14:39, 14:40): the
+  // press creates production with them, every row as shown.
+  // Each within what Zerops lets this organization set its type to.
+  const planTypes = useMemo(
+    () =>
+      recipe.tier === undefined
+        ? []
+        : (recipeTierRunning(recipe.tier.yaml) ?? []).map((service) => service.type),
+    [recipe.tier],
+  );
+  const typeLimits = useServiceTypeLimits(planTypes);
+  const planServices = useMemo(
+    () =>
+      recipe.tier === undefined
+        ? []
+        : putLivePlanServices(recipe.tier.yaml, (type) =>
+            limitsOf(typeLimits.of(type), typeLimits.freeTier),
+          ),
+    [recipe.tier, typeLimits],
+  );
+  const [planEdits, setPlanEdits] = useState<PlanEdits>({});
+  const plan =
+    shape === undefined || planServices.length === 0
+      ? undefined
+      : productionPlan(planServices, shape, planEdits);
   // Asked to fix what HQ found: the reader's own Mate in the project, the one they used last (`fixMates.ts`).
   const [asker] = useFixMates({ projectId: groupId, groupId });
   const askMateToFix = useAskMateToFix();
@@ -288,6 +339,7 @@ export function usePutLiveSheet(groupId: string) {
                 groupHead: release.groupHead,
                 entries: release.entries.map(({ service, commit }) => ({ service, sha: commit })),
                 ...(shape === undefined ? {} : { shape }),
+                ...(plan === undefined ? {} : { services: productionServicesOf(plan) }),
               },
               // The press approves what the sheet named, and nothing else.
               approves: putLiveApproves(
@@ -429,9 +481,18 @@ export function usePutLiveSheet(groupId: string) {
         );
     },
     reader,
-    shapes,
+    /** The answers, the picked one saying what the person changed of it. */
+    shapes: shapesSaying(shapes, shape, plan),
     shape,
     setShape,
+    /** Production's services as they will be created, the person's edits over the answer. */
+    plan,
+    editPlan: (hostname: string, change: Partial<ServiceSettings>) => {
+      const service = planServices.find((each) => each.hostname === hostname);
+      if (service !== undefined && shape !== undefined)
+        setPlanEdits((now) => editPlan(now, service, shape, change));
+    },
+    resetPlan: () => setPlanEdits({}),
     changes,
     putLive,
     /** What HQ's review of the first release found, where it stops the release. */
@@ -447,15 +508,9 @@ export function usePutLiveSheet(groupId: string) {
       if (asker !== undefined && fix !== undefined) askMateToFix(asker.mateProjectId, fix.problem);
     },
     /** Its maker's Continue of a run that waits for them. */
-    proceed: () => {
-      if (standing.kind === "waiting" && orgId !== null)
-        void operations.submit({
-          kind: "continue-operation",
-          orgId,
-          id: standing.id,
-          appId: groupId,
-        });
-    },
+    proceed: () => waiting.continue?.press(),
+    /** The Continue and End of a run that waits: their words, hold and what HQ said of them. */
+    waiting,
     elsewhere: {
       outside: outside.editable === true ? outside : undefined,
       repositories: gitOffered ? (git?.repos ?? []) : undefined,

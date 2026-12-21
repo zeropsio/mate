@@ -62,8 +62,14 @@ import { LineMark } from "../chat/LineMark";
 import { FOLD_FADE_MASK, foldsLikeAMessage } from "../chat/messageFold";
 import { InlineButton } from "../ui/button";
 import { Text } from "../ui/text";
+import { useRecordedPerson } from "../../zerops/useZeropsMateOwners";
 import { MateFace } from "./primitives";
-import { mateNoticeLook, noticeCheckWord, noticePersonSentence } from "./MateMessageRow.logic";
+import {
+  approvedByWords,
+  mateNoticeLook,
+  noticeCheckWord,
+  noticePersonSentence,
+} from "./MateMessageRow.logic";
 
 /**
  * Opens another Mate's conversation by its project: the conversation pane gives it (`OpenMateProvider`
@@ -79,19 +85,21 @@ export function OpenMateProvider({ children }: { readonly children: ReactNode })
 }
 
 /**
- * What follows the sender's name: for a message its project, and HQ's mark that the person approved
- * sending it (the sender stays the Mate that wrote it); that it answered for an answer.
+ * What follows the sender's name: for a message its project, and HQ's mark that a person approved
+ * sending it, named as `approver` (the sender stays the Mate that wrote it); that it answered for an
+ * answer.
  */
 function headingRest(
   item: Exclude<MateMessageItem, { kind: "notice" }>,
   name: string,
+  approver: "you" | string | null,
 ): string | null {
   if (item.kind === "answer") return "answered";
   if (item.kind === "follow-up") return "followed up";
   const project = item.from.projectName.trim();
   const parts = [
     ...(project === "" || project === name ? [] : [project]),
-    ...(item.approval === undefined ? [] : ["approved by you to send"]),
+    ...(item.approval === undefined ? [] : [`${approvedByWords(approver)} to send`]),
   ];
   return parts.length === 0 ? null : parts.join(" · ");
 }
@@ -317,7 +325,8 @@ function PeerMessageRow({
 }) {
   const look = useMateLook(item.from.projectId);
   const name = mateMessageSenderName(item.from);
-  const rest = headingRest(item, name);
+  const approver = useRecordedPerson(item.approval?.by ?? null);
+  const rest = headingRest(item, name, approver);
   // Another Mate's answer to what this Mate asked it folds into the asking turn when it stands
   // right under it: the Mate goes through it in its own words there, so it is never a second full
   // copy. Standing alone (it came while the Mate worked on), it is read whole, as any message.
@@ -532,8 +541,9 @@ export function MateAnswerWait({
 }
 
 /**
- * A request a panel sent into this conversation (`fromPanel`): another Mate's proposal the person
- * approved, drawn as that request under whom it stands for, never as the person's own words.
+ * A request a panel sent into this conversation (`fromPanel`): another Mate's proposal a person
+ * approved, drawn as that request under whom it stands for and who approved it, never as the
+ * person's own words.
  */
 export function PanelMessageRow({
   row,
@@ -541,10 +551,11 @@ export function PanelMessageRow({
   readonly row: Extract<MessagesTimelineRow, { kind: "panel-message" }>;
 }) {
   const ctx = use(TimelineRowCtx);
+  const approver = useRecordedPerson(row.by);
   return (
     <SpeakerTurn
       face={<SendIcon aria-hidden="true" className="size-4 text-muted-foreground" />}
-      meta="approved by you"
+      meta={approvedByWords(approver)}
       name={row.name === null ? "A request" : `${row.name}'s request`}
       other={{}}
       surface="panel-message"

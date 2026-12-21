@@ -150,11 +150,11 @@ export function CrewChangeSheet({
     >
       {crew.pieces.length === 0 ? null : (
         <ReviewSection
-          count={String(crew.pieces.filter((piece) => piece.counts).length)}
+          count={String(crew.pieces.length)}
           fold={piecesFold}
           title={CREW_TASK_WORDS.pieces}
         >
-          <CrewPieceList all crew={crew} onPiece={actions.onPiece} />
+          <CrewPieceList actions={actions} all crew={crew} />
         </ReviewSection>
       )}
       {usage.length === 0 ? null : (

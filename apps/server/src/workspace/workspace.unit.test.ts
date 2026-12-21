@@ -16,8 +16,6 @@ import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import type { GitProcess } from "../vcs/gitProcess.ts";
 import { makeGitReviewFiles } from "../vcs/gitReviewFiles.ts";
 import { registerVcsRpc } from "../vcs/registerVcsRpc.ts";
-import { makeGitSpawn } from "../vcs/gitSpawn.ts";
-import * as Sink from "effect/Sink";
 import type { VcsStatusBroadcaster } from "../vcs/VcsStatusBroadcaster.ts";
 import * as Stream from "effect/Stream";
 import { WS_METHODS } from "@t3tools/contracts";
@@ -428,49 +426,6 @@ it.effect(
       reach = mateReach({ conversation: "reads", role: "BASIC_USER" });
       yield* Stream.runCollect(subscribe({ cwd: outside }));
       expect(streamed).toEqual([root, outside]);
-    }).pipe(Effect.provide(NodeServices.layer)),
-);
-
-// witness: apps/server/src/vcs/gitSpawn.ts | const GIT_HARDENED_CONFIG_ARGS = ["-c", "core.fsmonitor=false"] as const; → const GIT_HARDENED_CONFIG_ARGS = [] as const;
-it.effect(
-  "WS-FSMONITOR: Every Git the server spawns, a status poll included, runs with the repository's file-system monitor hook off; breaks: a core.fsmonitor an agent writes into a workspace's config runs as the Mate each time a Read-only watcher's view polls its status",
-  () =>
-    Effect.gen(function* () {
-      const { root } = yield* scopedDisk;
-      const spawned: Array<ReadonlyArray<string>> = [];
-      const spawner = ChildProcessSpawner.make((command) =>
-        Effect.sync(() => {
-          if (command._tag === "StandardCommand") spawned.push(command.args.map(String));
-          return ChildProcessSpawner.makeHandle({
-            pid: ChildProcessSpawner.ProcessId(1),
-            exitCode: Effect.succeed(ChildProcessSpawner.ExitCode(0)),
-            exitStatus: Effect.succeed({
-              _tag: "Exited" as const,
-              code: ChildProcessSpawner.ExitCode(0),
-            }),
-            isRunning: Effect.succeed(false),
-            kill: () => Effect.void,
-            unref: Effect.succeed(Effect.void),
-            stdin: Sink.drain,
-            stdout: Stream.empty,
-            stderr: Stream.empty,
-            all: Stream.empty,
-            getInputFd: () => Sink.drain,
-            getOutputFd: () => Stream.empty,
-          });
-        }),
-      );
-      const execute = yield* makeGitSpawn().pipe(
-        Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
-      );
-      yield* execute({
-        operation: "GitVcsDriver.statusDetailsLocal",
-        cwd: root,
-        args: ["status", "--porcelain=2", "--branch", "-z"],
-      });
-      expect(spawned).toEqual([
-        ["-c", "core.fsmonitor=false", "status", "--porcelain=2", "--branch", "-z"],
-      ]);
     }).pipe(Effect.provide(NodeServices.layer)),
 );
 

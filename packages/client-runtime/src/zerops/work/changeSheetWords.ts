@@ -35,6 +35,7 @@ import {
   standingTitle,
 } from "../mateNextStep.ts";
 import { repoListWords } from "../mergeRefusal.ts";
+import type { StandingReader } from "../standingReader.ts";
 import {
   missedMergeOf,
   requestedChangesOf,
@@ -50,7 +51,7 @@ import {
   WAIT_FOR_GITHUB,
 } from "../standingTable.ts";
 import { changeReviewWriteOffers, workRevisionInProgress } from "./changeReviewOffers.ts";
-import { changeHoldRepo } from "./workStep.ts";
+import { changeHoldRepo, publicationRefusalOf } from "./workStep.ts";
 
 /** Reconciliation brings both histories into one change on Mate. */
 export function reconcileMirrorAsk(repo: string): string {
@@ -285,6 +286,7 @@ export function changeSheetVerdict(
     canViewBase,
     conflictCount,
     delivery,
+    mate,
     mateName,
     mirrorPaused,
     nameOf,
@@ -299,6 +301,8 @@ export function changeSheetVerdict(
     readonly canViewBase: boolean;
     readonly conflictCount: number;
     readonly delivery?: ChangeReviewDelivery | undefined;
+    /** Its Mate, where it is stopped (`StandingReader.mate`). */
+    readonly mate?: StandingReader["mate"];
     readonly mateName: string;
     readonly mirrorPaused?: boolean | undefined;
     readonly nameOf: (userId: string) => string | undefined;
@@ -327,6 +331,7 @@ export function changeSheetVerdict(
   });
   const reader = {
     mateName,
+    mate,
     userId: viewerId,
     person: nameOf,
     clock,
@@ -601,6 +606,9 @@ export function changeSheetVerdict(
       return sheet({ body: step.explain ?? "" });
     case "C7": {
       const reason = changeSide?.kind === "sending" ? changeSide.reason : undefined;
+      // GitHub does not hold the accepted head: the step's own words (GitHub's, quoted).
+      if (publicationRefusalOf(change.repos) !== undefined)
+        return sheet({ body: step.explain ?? "" });
       return sheet({
         body:
           reason === "diverged"

@@ -23,6 +23,7 @@ import {
 } from "../ui/menu";
 import { MateFace } from "../zerops/primitives/MateFace";
 import {
+  ANY_MATE_NORMAL,
   composerModeChip,
   composerModeEntries,
   type ComposerMode,
@@ -34,6 +35,21 @@ const ANY = "any";
 
 function TakerFace({ face }: { readonly face: BoardFace }) {
   return <MateFace shape={face.shape} size={16} state="idle" tint={face.tint} />;
+}
+
+/**
+ * The chip's place while what the person may do on the Board is still read: its own box in Chat,
+ * unseen. Come late into no place, it pushed the presses beside it 67 px left on every page load.
+ */
+export function ComposerModeRoom() {
+  return (
+    <span aria-hidden="true" className="invisible flex min-w-0">
+      <Button className="min-w-0" size="xs" tabIndex={-1} type="button" variant="ghost-muted">
+        <span className="truncate">{composerModeChip("chat", "", ANY_MATE_NORMAL).label}</span>
+        <ChevronDownIcon />
+      </Button>
+    </span>
+  );
 }
 
 export function ComposerModeChip({

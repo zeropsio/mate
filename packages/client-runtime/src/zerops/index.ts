@@ -233,6 +233,8 @@ export {
 export {
   compareForRelease,
   flowReleaseOf,
+  gitPreflightOfTag,
+  gitTagPushes,
   releaseRunBy,
   nameStopByRelease,
   releaseEntries,
@@ -442,7 +444,6 @@ export {
   flowNavigationChange,
   flowVerbKey,
   flowVerbLabel,
-  ROLLBACK_ASK_PRESS,
   PUSH_TAG_AGAIN_PRESS,
   pullRequestsByMate,
   agentLastSpokeAt,

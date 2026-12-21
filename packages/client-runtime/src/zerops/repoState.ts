@@ -158,9 +158,9 @@ function pausedWords(
       return undefined;
     case "main_refused":
       return {
-        line: "Paused · GitHub refused Mate's push of main (branch rules). Allow the app on main, or merge by hand",
+        line: "Paused · GitHub refused Mate's push of main (branch rules). Allow the app on main there, then Check again",
         tone: "warn",
-        fix: null,
+        fix: "check",
       };
     case "github_unreachable":
       return {
@@ -187,6 +187,8 @@ export type RepoFix =
   | "replace-token"
   | "set-up-github"
   | "disconnect"
+  /** HQ asks GitHub again now, after the person changed what GitHub refused (`POST …/remote/check`). */
+  | "check"
   | null;
 
 /** A code repository's state as its row, the dialog and the ask card say it. */
@@ -211,6 +213,8 @@ export interface RepoStateApps {
     readonly appId: number;
     readonly account: string;
     readonly standing: string;
+    /** The repositories GitHub lets the installation see, as HQ listed them. */
+    readonly repositories?: ReadonlyArray<{ readonly fullName: string }>;
   }>;
 }
 
@@ -290,18 +294,27 @@ export function repoState(
         tone: "warn",
         fix: "reconnect",
       };
-    const account = destination.label.split("/")[0]?.toLowerCase();
-    const installed = apps.installations.some(
+    const owner = destination.label.split("/")[0] ?? "its account";
+    const account = owner.toLowerCase();
+    const installed = apps.installations.find(
       (each) =>
         each.appId === app.appId &&
         each.standing === "accepted" &&
         each.account.toLowerCase() === account,
     );
+    const wanted = destination.label.toLowerCase();
+    // Installed there, but the repository left what GitHub lets the installation see.
+    const unseen =
+      installed?.repositories !== undefined &&
+      !installed.repositories.some((each) => each.fullName.toLowerCase() === wanted);
     return {
       destination,
-      line: installed
-        ? `${stopped} · GitHub refused ${app.name}'s access`
-        : `${stopped} · ${app.name} isn't installed on ${destination.label.split("/")[0] ?? "its account"}`,
+      line:
+        installed === undefined
+          ? `${stopped} · ${app.name} isn't installed on ${owner}`
+          : unseen
+            ? `${stopped} · ${app.name} on ${owner} may no longer see ${destination.label}`
+            : `${stopped} · GitHub refused ${app.name}'s access`,
       tone: "warn",
       fix: "reconnect",
     };

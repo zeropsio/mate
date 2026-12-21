@@ -20,6 +20,7 @@ import type {
 } from "../update/MateUpdateDrain.ts";
 import { Conversations } from "./Conversations.ts";
 import { EngineSignals } from "./EngineSignals.ts";
+import { EffectOutbox } from "./outbox/EffectOutbox.ts";
 import { providerThreadOf, TurnPump } from "./pump/TurnPump.ts";
 import { isEngineStoreError } from "./store/EngineStore.ts";
 import {
@@ -34,6 +35,7 @@ export const makeEngineUpdateDrain = Effect.gen(function* () {
   const pump = yield* TurnPump;
   const provider = yield* ProviderService;
   const signals = yield* EngineSignals;
+  const outbox = yield* EffectOutbox;
   const sql = yield* SqlClient.SqlClient;
   const admission = conversations.updateAdmission;
   const hold = conversations.updateHold;
@@ -76,14 +78,9 @@ export const makeEngineUpdateDrain = Effect.gen(function* () {
       });
       if (reason !== undefined) blockers.push(`${row.conversation_id}: ${reason}`);
     }
-    // A row the update holds back is not in flight: it starts after the restart. One row past
-    // the held ones is enough to find any other.
-    const held = new Set<string>(yield* hold.parked);
-    const pending = yield* sql<{
-      readonly effect_id: string;
-    }>`SELECT effect_id FROM engine_effect WHERE state IN ('pending', 'running', 'settling')
-      LIMIT ${held.size + 1}`;
-    if (pending.some((row) => !held.has(row.effect_id))) blockers.push("unsettled worker receipt");
+    // A row the update holds back is not in flight: it starts after the restart, and so does
+    // every row queued behind it in its lane.
+    if (yield* outbox.inFlight(yield* hold.parked)) blockers.push("unsettled worker receipt");
     blockers.push(
       ...(yield* pump.updateBlockers ?? Effect.succeed(["provider pump state unknown"])),
     );

@@ -30,7 +30,8 @@ export function useMateWriteAccess(projectId: string | null) {
     NO_REACH,
   );
   const writes = reach.said && reach.doors.work;
-  return { rows, candidate, writes };
+  // `said`: HQ has answered what this person may do here, so a missing door is a no, not a wait.
+  return { rows, candidate, writes, said: reach.said };
 }
 
 /** The same admitted platform operations used by the menu, from the disconnected Mate's notice. */

@@ -26,7 +26,7 @@ import { HQ_MERGERS_MAX } from "@t3tools/shared/hqMergers";
 import { fileSize } from "../gitBrowse/blob.ts";
 import type { HqOfferState } from "@t3tools/shared/hqOffers";
 import type { HqGateReason } from "@t3tools/shared/hqWork";
-import type { PushTagRefusal, ReleaseRefusal, RollbackAskRefusal } from "@t3tools/shared/hqRelease";
+import type { PushTagRefusal, ReleaseRefusal } from "@t3tools/shared/hqRelease";
 import type { HqZeropsAnswer } from "@t3tools/shared/hqOperationFailure";
 import type { Reason } from "@t3tools/shared/zeropsPermissions";
 
@@ -215,37 +215,14 @@ const creationUnresolvedWords = (
 /** What a release says where the application's merge limit names nobody who may release now. */
 export const NOBODY_RELEASES = "Nobody can release this now.";
 
+/** What a roll back says where the application's merge limit names nobody who may roll back now. */
+export const NOBODY_ROLLS_BACK = "Nobody can roll this back now.";
+
 /**
  * Why the release permission keeps a person from rolling production back (`not_releaser`), as the
  * roll back says it: the permission's own words name a release.
  */
 export const NOT_ROLLBACKER = "You need more than Read access to production to roll back.";
-
-/**
- * Why HQ took no ask to roll back (`ROLLBACK_ASK_REFUSALS`), in words; an unknown release is
- * `release_not_found`'s own. A refusal left out does not compile.
- */
-const ROLLBACK_ASK_WORDS: { readonly [R in RollbackAskRefusal]: string } = {
-  ask_not_needed: "You may roll this back yourself now.",
-  release_not_approved: RELEASE_WORDS.release_not_approved,
-  production_moved: "Production can't go back to that release, so there is nothing to ask.",
-  no_releaser: "Nobody can roll this back now, so there is nobody to ask.",
-};
-
-/** HQ's refusal of an ask to roll back in its words; `undefined`: HQ's own words stand. */
-export function rollbackAskRefusalWords(refusal: {
-  readonly code: string;
-  readonly reason: string | undefined;
-}): string | undefined {
-  const { code, reason } = refusal;
-  if (code === "release_not_found") return STRUCTURE_WORDS.release_not_found;
-  return code === "conflict" && isRollbackAskRefusal(reason)
-    ? ROLLBACK_ASK_WORDS[reason]
-    : undefined;
-}
-
-const isRollbackAskRefusal = (reason: string | undefined): reason is RollbackAskRefusal =>
-  reason !== undefined && Object.hasOwn(ROLLBACK_ASK_WORDS, reason);
 
 /**
  * Why HQ pushed no tag again (`PUSH_TAG_REFUSALS`), in words; a release or repository with no tag
@@ -255,16 +232,6 @@ const PUSH_TAG_WORDS: { readonly [R in PushTagRefusal]: string } = {
   tag_not_refused: "GitHub has this tag already, or Mate is pushing it now.",
   not_kept_on_github: "This repository is no longer kept on GitHub, so the tag has nowhere to go.",
 };
-
-/** HQ's refusal of Push tag again in its words; `undefined`: HQ's own words stand. */
-export function pushTagRefusalWords(refusal: {
-  readonly code: string;
-  readonly reason: string | undefined;
-}): string | undefined {
-  const { code, reason } = refusal;
-  if (code === "release_tag_not_found") return "This release has no tag in that repository.";
-  return code === "conflict" && isPushTagRefusal(reason) ? PUSH_TAG_WORDS[reason] : undefined;
-}
 
 const isPushTagRefusal = (reason: string | undefined): reason is PushTagRefusal =>
   reason !== undefined && Object.hasOwn(PUSH_TAG_WORDS, reason);
@@ -323,6 +290,15 @@ const STRUCTURE_WORDS: Readonly<Record<string, string>> = {
   try_port:
     "A page to try has a port outside 1 to 65535, or a port beside a page. Ask your Mate to fix it.",
   try_caption: "A page to try has a caption HQ can't read. Ask your Mate to fix it.",
+  // An ask between Mates, or its approval (`mate-hq spec/mate-link.md`, Who may ask a Mate): who lacks
+  // access, and the way on.
+  project_not_reached:
+    "Someone who can use the asking Mate can't open the asked Mate's project in Zerops, so nothing was sent. Give them Basic user or above there, or ask from a Mate only people with access use.",
+  not_same_owner: "That Mate belongs to another person, so this ask can't be sent to it.",
+  // Claiming a Mate (`POST /api/mates/:projectId/owner`) another person owns already.
+  mate_owned: "Another person owns this Mate now.",
+  // Put it live before the project's setup is merged (`mate-hq spec/structure.md` S13d).
+  setup_not_merged: "Waits for this project's setup to be merged into main.",
   combine_not_own:
     "A change can only combine with its own Mate's other open changes in the same repository. Ask your Mate to combine others.",
   not_behind: "This Stage already runs its source's newest commit. There is nothing to update.",
@@ -347,9 +323,21 @@ const STRUCTURE_WORDS: Readonly<Record<string, string>> = {
   client_outdated: "This page is from an older version of Mate. Reload it, then try again.",
   // A Mate's stage (`mate-hq spec/structure.md`, Stage): Hold on a Mate whose zcp cannot hold it, Update on one
   // that follows main.
+  // A task given to a Mate with its crew (mate-hq internal/tasks/takers.go).
+  crew: "HQ can't read the crew this task names. Reload the page and give it again.",
+  mate_cannot_take_crew:
+    "This Mate can't take a task with its crew yet: update the Mate, then try again.",
+  // A vault change's restarts (mate-hq internal/structure/vault_restarts.go): the page sends them.
+  service_ids:
+    "HQ can't read the services this vault change restarts. Reload the page and save again.",
+  writes: "HQ can't read where this vault change writes. Reload the page and save again.",
+  keys: "HQ can't read the names this vault change writes. Reload the page and save again.",
+  tell: "HQ can't read which Mate this vault change tells, or what. Reload the page and save again.",
   mate_cannot_hold_stage:
     "This Mate's computer can't keep its merged app as it is yet: update the Mate, then try again.",
   stage_follows: "The merged app already stays up to date, so there is nothing to update.",
+  // A deploy to a Stage refused while that Stage still takes its last change.
+  stage_apply_in_flight: "This Stage is still taking its last change. Try again once that ends.",
   mode_not_allowed: "This project no longer offers that mode.",
   name_length: NAME_LENGTH,
   face_length: "A face has at most 64 characters.",
@@ -363,13 +351,34 @@ const STRUCTURE_WORDS: Readonly<Record<string, string>> = {
   before: "Mate asked HQ for an earlier page it cannot read. Reload this page and try again.",
   since:
     "Mate asked HQ for the work of a version it does not know. Reload this page and try again.",
-  hq_project: "HQ's own project belongs to no project.",
+  // HQ's own project named where a write changes a project (a restart, a start, a rename, an
+  // approved value or restart): HQ keeps it out of every project's writes.
+  hq_project: "That is HQ's own project, which Mate doesn't change.",
   mate_record_missing: "HQ has no record of this Mate yet.",
   app_name_taken: `Another project in this organization already has this name. ${NAMES_UNIQUE}`,
   app_not_found: "That project is gone from HQ.",
   app_has_mate:
     "A Mate still works on this project. Delete it first, or try again in a minute if it was just deleted.",
+  // A write HQ sent to a Zerops project is not answered yet: a birth's create, a deploy's submit.
+  project_write_in_flight:
+    "Zerops has not yet answered a change HQ sent to one of its projects. Try again in a few seconds.",
+  // A birth whose job ended before HQ placed the project it made: only its own Delete reaches it.
+  birth_project_unplaced:
+    "A Mate being set up here has a Zerops project HQ never took in. Delete that Mate on its own first, then delete this again.",
   mate_not_found: "HQ has no such Mate.",
+  // A Stage's removal (mate-hq structure lifecycle, start admission, deploys reconcile).
+  mate_inside: "This Stage holds its own Mate. Delete that Mate, and the Stage goes with it.",
+  stage_rollout_running: "A deploy to this Stage is running. Remove it once the deploy ends.",
+  stage_removal_running: "This Stage is being removed, so nothing more is sent to it.",
+  // A change whose branch shares no history with main (mate-hq changes).
+  unrelated_history: "This branch shares no history with main, so it can't be merged into it.",
+  // Push tag again, said by its own words wherever it reaches a person (`PUSH_TAG_WORDS`).
+  tag_not_refused: PUSH_TAG_WORDS.tag_not_refused,
+  not_kept_on_github: PUSH_TAG_WORDS.not_kept_on_github,
+  release_tag_not_found: "This release has no tag in that repository.",
+  tag: "That is not a release tag HQ can push.",
+  // A Mate's ask naming a message it does not serve (mate-hq matelink chainOf).
+  serving: "The Mate named a message that was not sent to it, so HQ sent nothing.",
   placed_or_production_taken:
     "This Zerops project is in a project already, or that project has its production.",
   production_taken:
@@ -386,7 +395,7 @@ const STRUCTURE_WORDS: Readonly<Record<string, string>> = {
   admin_required: "Only an owner or admin of the organization changes who is on the team.",
   already_member: "That address is already on the team or invited.",
   not_invited: "They are no longer waiting on an invitation: they joined, or it was withdrawn.",
-  operation_in_flight: "A change for this person is still running. Try again once it ends.",
+  operation_in_flight: "Something else is still running here. Try again once it ends.",
   operation_running: "It's still running.",
   // An organization's persona templates (`@t3tools/shared/personaTemplates`).
   revision_conflict: "Someone else changed this template meanwhile.",
@@ -503,10 +512,10 @@ const CHANGE_ACT_WORDS: Readonly<Record<string, string>> = {
   app_not_found: "This project is gone, or you can no longer reach it.",
   change_not_found: "This change is gone, or you can no longer reach it.",
   branch_protected:
-    "GitHub's rules keep this branch for pull requests, so HQ can't push to it. Use another branch.",
+    "GitHub's rules keep this branch for pull requests, so Mate can't push to it. Use another branch.",
   change_held: "Another open change carries this one: it lands and closes with that change.",
   repository_without_id:
-    "GitHub named a repository without its id, so HQ couldn't tell which repository it was.",
+    "GitHub named a repository without its id, so Mate couldn't tell which repository it was.",
 };
 
 /** What a refusal says when this build has no words for HQ's code or reason: never the bare code. */
@@ -527,7 +536,11 @@ const AUTOMATION_WORDS = {
   repository_changed:
     "The repository on GitHub is no longer the one connected. Connect it again under Repositories.",
   // The organization's GitHub app (`mate-hq spec/protocol.md` § GitHub).
-  github_unavailable: "HQ could not set the GitHub app up just now. Try again.",
+  // GitHub did not answer HQ: setting an app up, adding it, or saying who owns it.
+  github_unavailable: "GitHub didn't answer just now, so nothing changed. Try again in a moment.",
+  // An app a person's own GitHub account owns: GitHub lets only that person add it.
+  personal_app:
+    "Only the person who set this GitHub app up can add it on GitHub: it belongs to their own GitHub account. Ask them to add it, or have an Owner or Admin set up an app on your organization's GitHub account in Settings › Automation.",
   needs_owner_seal:
     "Nobody is recorded to have set this GitHub app up, so Mate uses it for nothing. An Owner or Admin makes it again.",
   // Slack.
@@ -578,33 +591,6 @@ const AUTOMATION_WORDS = {
 
 const isAutomationRefusal = (reason: string): reason is keyof typeof AUTOMATION_WORDS =>
   Object.hasOwn(AUTOMATION_WORDS, reason);
-
-/**
- * Why HQ did not enroll a Mate (zcp's `~/.zcp/hq/outcome.json`), in words: what stands, and what the
- * person can do — or that zcp tries again on its own, which it does for every refusal but
- * `not_this_projects_mate`.
- */
-const ENROLLMENT_WORDS: Readonly<Record<string, string>> = {
-  not_a_mate: "HQ has no record of this Mate yet.",
-  project_not_in_org: "Its Zerops project is not in this HQ's organization.",
-  project_gone: "Its Zerops project is gone.",
-  // HQ reads zcp's proof off the project a moment later than zcp writes it.
-  env_mismatch: "HQ could not check its Zerops project yet. It tries again on its own.",
-  expired: "HQ could not check its Zerops project yet. It tries again on its own.",
-  unknown_nonce: "HQ could not check its Zerops project yet. It tries again on its own.",
-  // One Mate per project (audit D2): zcp stops asking once HQ names another as its project's Mate.
-  not_this_projects_mate:
-    "Another Zerops Control Plane in its project is the project's Mate, and a project holds one. Delete this one in Platform, or delete the other and restart this one.",
-};
-
-/** HQ's refusal of a Mate's enrollment, in words; a code this build has none for is named. */
-export function enrollmentRefusalWords(code: string | undefined): string {
-  if (code === undefined) return "HQ refused it. It tries again on its own.";
-  return ENROLLMENT_WORDS[code] ?? `HQ refused it (${code}). It tries again on its own.`;
-}
-
-/** Where zcp found no official HQ in the organization: an admin sets one up. */
-export const NO_HQ_WORDS = "This organization has no HQ yet. Ask an admin to set it up.";
 
 /**
  * What a write HQ refused says when Zerops did not answer the roles it is decided over
@@ -745,6 +731,9 @@ function refusalWords(refusal: Said): string | undefined {
   const { reason } = refusal;
   if (refusal.code === CREATION_UNRESOLVED)
     return creationUnresolvedWords(refusal.tag, refusal.services);
+  if (refusal.code === "release_tag_not_found")
+    return "This release has no tag in that repository.";
+  if (refusal.code === "conflict" && isPushTagRefusal(reason)) return PUSH_TAG_WORDS[reason];
   if (refusal.zerops !== undefined)
     return zeropsRefusedWords(reason ?? refusal.code, refusal.zerops.words);
   if (refusal.code === "remote_refused") {

@@ -30,6 +30,7 @@ import { HqActivityPage } from "@t3tools/shared/hqActivity";
 import {
   HqGithubInstallView,
   HqGithubManifestView,
+  HqGithubReachView,
   HqGithubView,
   type HqGithubInstallRequest,
   type HqGithubManifestRequest,
@@ -87,15 +88,14 @@ import {
   TakeBackMergeReceipt,
 } from "@t3tools/shared/hqChanges";
 import { GitCredential, GitCredentialList, type GitCredentialRecord } from "@t3tools/shared/hqGit";
-import { RecipeTierResponse } from "@t3tools/shared/hqRecipe";
 import { type HqDeployAnswer, WithDeploys } from "@t3tools/shared/hqDeploys";
 import {
   Release,
   ReleaseListResponse,
-  RollbackAskAnswer,
   PushTagAgainAnswer,
   ReleaseServicePlan,
   type CreateReleaseRequest,
+  type ProductionServiceChoices,
   type ProductionShape,
   type RollbackRequest,
 } from "@t3tools/shared/hqRelease";
@@ -530,6 +530,12 @@ export type HqProposalEffect =
     }
   | { readonly kind: "access.set"; readonly changes: ReadonlyArray<HqStartedAccessChange> }
   | {
+      /** A value the browser already wrote: HQ restarts the services that read it, in turn. */
+      readonly kind: "env.set";
+      readonly projectId: string;
+      readonly serviceIds: ReadonlyArray<string>;
+    }
+  | {
       readonly kind: "mate.message" | "chief.message";
       readonly toProjectId: string;
       readonly words: string;
@@ -539,6 +545,18 @@ export type HqProposalEffect =
  * An approval's start: its operation's `id` (made by the client; for `access.set` one of its
  * changes' ids), the proposal's own project (the conversation's) and the reviewed effect.
  */
+/** A vault change's restarts as the tab starts them at HQ; never a value. */
+export interface HqVaultRestartsStart {
+  readonly id: string;
+  /** The running services that read the values, restarted in this order. */
+  readonly serviceIds: ReadonlyArray<string>;
+  /** Where the values are written: services' own vaults, and Shared. */
+  readonly writes: { readonly serviceIds: ReadonlyArray<string>; readonly shared: boolean };
+  readonly keys: ReadonlyArray<string>;
+  /** The Mate told `vault-restarted` at the end, and the ask it answers. */
+  readonly tell?: { readonly mateProjectId: string; readonly ask: string };
+}
+
 export interface HqProposalApproval {
   readonly id: string;
   readonly projectId: string;
@@ -600,6 +618,8 @@ export interface HqPutLiveStart {
     readonly groupHead: string;
     readonly entries: ReadonlyArray<{ readonly service: string; readonly sha: string }>;
     readonly shape?: ProductionShape;
+    /** Each created service as the person set it (`ProductionServiceChoices`). */
+    readonly services?: ProductionServiceChoices;
   };
   /** The services the pressed sheet named, by hostname. */
   readonly approves: ReadonlyArray<string>;
@@ -607,14 +627,6 @@ export interface HqPutLiveStart {
 
 /** What a start on an application says while another of its operations runs there. */
 const ENVIRONMENT_IN_FLIGHT = "Another setup on this application is running.";
-/** A Stage's removal refused by what its Stage is doing now (S17c), by HQ's reason. */
-const STAGE_REMOVAL_REFUSED = {
-  stage_rollout_running: "A deploy to this Stage is under way. Remove it once that ends.",
-  stage_apply_in_flight: "This Stage is still taking its last change. Remove it once that ends.",
-  stage_removal_running: "This Stage is already being removed.",
-  mate_inside:
-    "This Stage holds its own Mate, so it isn't removed on its own. Delete that Mate and the Stage goes with it.",
-} as const;
 
 /**
  * A birth's start (`POST /api/births`), which HQ runs as its operation: a new project in a new
@@ -854,7 +866,6 @@ export interface HqApi {
   readonly recordReveal: HqChiefCalls["recordReveal"];
   /** What HQ offers the viewer on each Vault id named (`chief.ts`). */
   readonly vaultOffers: HqChiefCalls["vaultOffers"];
-  readonly autoUpdatePolicy: (signal?: AbortSignal) => Promise<HqAutoUpdatePolicy>;
   readonly setAutoUpdatePolicy: (enabled: boolean) => Promise<HqAutoUpdatePolicy>;
   /**
    * `PUT /api/persona-templates/{id}`, the id the client made: the template as saved, at its new
@@ -933,6 +944,20 @@ export interface HqApi {
    * and starts it, as its `mate_restart` operation. `id` as `startMateDeletion`'s.
    */
   readonly startMateRestart: (projectId: string, start: { readonly id: string }) => Promise<void>;
+  /**
+   * Starts a vault change's restarts with the person's access token (`POST
+   * /api/projects/{projectId}/restarts`), before the tab writes its values: HQ restarts
+   * `serviceIds` one at a time once the values are written (`markRestartsWritten`, else its own
+   * read of Zerops), as its `service_restarts` operation, and tells `tell`'s Mate at the end.
+   */
+  readonly startVaultRestarts: (projectId: string, start: HqVaultRestartsStart) => Promise<void>;
+  /** The maker's mark that the values are written: HQ's restarts go on at once. */
+  readonly markRestartsWritten: (projectId: string, id: string) => Promise<void>;
+  /**
+   * The maker's mark that Zerops refused the values (`POST …/restarts/{id}/unwritten`): HQ ends
+   * the restarts `not_written` at once and tells the Mate so. The first mark holds.
+   */
+  readonly markRestartsUnwritten: (projectId: string, id: string) => Promise<void>;
   /** HQ starts or stops the services of a Mate's project on the carried access token (S13d). */
   readonly startMatePower: (
     projectId: string,
@@ -982,7 +1007,8 @@ export interface HqApi {
     start: {
       readonly id: string;
       readonly stages: ReadonlyArray<string>;
-      readonly mate?: string;
+      /** Every live Mate of the application, deleted first in the same operation. */
+      readonly mates?: ReadonlyArray<string>;
       readonly plains?: ReadonlyArray<string>;
       readonly productions?: ReadonlyArray<string>;
       readonly keepRepos?: ReadonlyArray<string>;
@@ -1128,6 +1154,13 @@ export interface HqApi {
    * theirs in the organization from now on (`POST /api/chat-links`).
    */
   readonly takeChatLink: (code: string) => Promise<HqChatLink>;
+  /**
+   * Claims a Mate whose state names no owner for the person (`POST /api/mates/:projectId/owner`,
+   * no body): HQ reads their role at Zerops and records them the owner only while the Mate has
+   * none. `409 conflict` `mate_owned` while another person owns it; its owner asking again is
+   * answered again, and nothing changes.
+   */
+  readonly claimMate: (projectId: string) => Promise<{ readonly ownerUserId: string }>;
   /** Whether the organization's Slack app is connected, and to which workspace (`GET /api/org/slack`). */
   readonly slack: () => Promise<HqSlackView>;
   /** The manifest the organization's Slack app is made from (`GET /api/org/slack/manifest`). */
@@ -1238,7 +1271,13 @@ export interface HqApi {
   readonly taskLimits: () => Promise<HqTaskLimitsView>;
   readonly setTaskLimits: (limits: HqTaskLimitsRequest) => Promise<HqTaskLimitsView>;
   /** The organization's GitHub apps, never their keys (`GET /api/org/github`). */
-  readonly github: () => Promise<HqGithubView>;
+  /** `signal`: the reader left; the read stays bounded by {@link CALL_TIMEOUT_MS} either way. */
+  readonly github: (signal?: AbortSignal) => Promise<HqGithubView>;
+  /**
+   * Whether each of the organization's apps reaches the repository `owner/name` now, as GitHub
+   * answers each (`GET /api/org/github/reach`): one bounded read, nothing kept.
+   */
+  readonly githubReach: (repository: string, signal?: AbortSignal) => Promise<HqGithubReachView>;
   /**
    * The manifest GitHub makes another of the organization's apps from (`POST
    * /api/org/github/manifest`): the browser posts it to `postUrl` as a form, and GitHub's page
@@ -1295,6 +1334,12 @@ export interface HqApi {
   ) => Promise<void>;
   /** Its Mates no longer fetch the followed GitHub repository (`DELETE …/upstream`). */
   readonly unfollowRepoUpstream: (appId: string, repo: string) => Promise<void>;
+  /**
+   * HQ asks GitHub again now for a repository mirrored through the app (`POST …/remote/check`,
+   * 202), after a person fixed what GitHub refused: it drops the refused pushes of change branches
+   * and queues the repository's follow, which pushes a refused `main` again too.
+   */
+  readonly checkRepoRemote: (appId: string, repo: string) => Promise<void>;
   /** The repository and its code are deleted from Mate (`DELETE /api/apps/:appId/repos/:repo`). */
   readonly deleteRepo: (appId: string, repo: string) => Promise<void>;
   /**
@@ -1445,12 +1490,6 @@ export interface HqApi {
    * (`hqLiveWorkFamily`), as HQ answered it: the family reads it.
    */
   readonly liveWorkPage: (path: string, signal?: AbortSignal) => Promise<unknown>;
-  /**
-   * The Mate tier, as the person (`GET /api/apps/:appId/recipe/mate`): read on demand only where
-   * HQ's stream does not carry it — a Core from before it did, or one that could not read it —
-   * or while the stream is down.
-   */
-  readonly mateRecipe: (appId: string, signal?: AbortSignal) => Promise<RecipeTierResponse>;
   /** A release made in HQ as the person, of what its offer showed; HQ tags and deploys it. */
   readonly reviewRelease: (
     appId: string,
@@ -1458,8 +1497,6 @@ export interface HqApi {
     signal?: AbortSignal,
   ) => Promise<ReleaseServicePlan>;
   readonly release: (appId: string, request: CreateReleaseRequest) => Promise<Asked<Release>>;
-  /** Asks the people who may roll back to roll production back to `tag`, as the person. */
-  readonly askRollback: (appId: string, tag: string) => Promise<CommittedAnswer<RollbackAskAnswer>>;
   /**
    * Push tag again: one more create-only push of the release `tag`'s tag in `repo` to GitHub, as
    * the person; HQ answers the tag, now pending.
@@ -1511,7 +1548,7 @@ const CALL_TIMEOUT_MS = 20_000;
  */
 const MATE_TICKET_TIMEOUT_MS = 70_000;
 /** A read HQ left unanswered past {@link CALL_TIMEOUT_MS}. */
-const HQ_TAKING_LONG = "HQ is taking long to answer.";
+const HQ_TAKING_LONG = "Mate is taking long to answer.";
 /**
  * How long the door and every write wait for HQ's answer. HQ reads the org from Zerops for each,
  * which took tens of seconds on a slow Zerops (measured 2026-10-03): a door given up at 20 s threw
@@ -1845,6 +1882,7 @@ const readCreatedBirth = decoded(
 );
 const readStartedAccessChanges = decoded(HqStartedAccessChanges, "a start of access changes");
 const readGithub = decoded(HqGithubView, "the organization's GitHub apps");
+const readGithubReach = decoded(HqGithubReachView, "the GitHub apps' reach of a repository");
 const readGithubManifest = decoded(HqGithubManifestView, "a GitHub app's manifest");
 const readGithubInstall = decoded(HqGithubInstallView, "a GitHub app's install link");
 const readCreatedRemote = decoded(
@@ -1856,7 +1894,6 @@ const readMerged = decodedAsked(HqChange, "a merged change");
 
 const readGitCredential = decoded(GitCredential, "a Git password");
 const readGitCredentialList = decoded(GitCredentialList, "Git passwords");
-const readRecipeTier = decoded(RecipeTierResponse, "a recipe's tier");
 const readReleases = decoded(ReleaseListResponse, "an application's releases");
 const readRelease = decodedAsked(Release, "a release");
 const readDeploys = decoded(WithDeploys, "deploys");
@@ -1887,42 +1924,17 @@ const changePath = ({ appId, number }: ChangeLink): string =>
   `/api/apps/${encodeURIComponent(appId)}/changes/${String(number)}`;
 
 /**
- * How HQ's parts stand while it serves, as its health reports them (`mate-hq spec/protocol.md` § Health):
- * `db` its database's answer to a fresh probe, `quarantined` the repositories it withholds until
- * they converge (`<appId>/<repo>`), `backup` its newest set's outcome, `keys` where its key for
- * deploy tokens stands. A part an older Core does not report, or reports in a shape this build
- * cannot read, is absent.
+ * How HQ's parts stand while it serves, as its health and its structure stream report them
+ * (`mate-hq spec/protocol.md` § Health): `db` its database's answer to a fresh probe, `git` whether
+ * its repositories are `open` or still `opening` (its boxes not reached or started yet), `keys`
+ * where its key for deploy tokens stands. A part an older Core does not report, or reports in a shape
+ * this build cannot read, is absent.
  */
 export interface HqParts {
   readonly db?: "up" | "down";
-  readonly quarantined: ReadonlyArray<string>;
-  readonly backup?: HqBackup;
+  readonly git?: "open" | "opening";
   readonly keys?: HqKeys;
 }
-
-/** What a backup set needed beside what the backup bucket holds. */
-export interface HqBackupUsage {
-  readonly usedBytes: number;
-  readonly neededBytes: number;
-  readonly quotaBytes: number;
-}
-
-/**
- * HQ's backup by its newest set: `off` with no bucket,
- * `pending` before a first set, `ok` with the time the newest set was taken (wall ms), `degraded`
- * when that set cost a set the retention targets keep, `failed` with HQ's reason — a quarantined
- * repository's name, or the bucket's usage when it is full.
- */
-export type HqBackup =
-  | { readonly state: "off" | "pending" }
-  | { readonly state: "ok"; readonly takenAt: number }
-  | { readonly state: "degraded"; readonly takenAt: number; readonly usage: HqBackupUsage }
-  | {
-      readonly state: "failed";
-      readonly reason: string;
-      readonly repo?: string;
-      readonly usage?: HqBackupUsage;
-    };
 
 /**
  * HQ's key for deploy tokens (`mate-hq spec/protocol.md` § Health, `keys`): none, one that is no key,
@@ -1932,78 +1944,14 @@ export type HqKeys = "ok" | "no_secret" | "bad_secret" | "other_secret";
 
 const HQ_KEYS: ReadonlySet<string> = new Set(["ok", "no_secret", "bad_secret", "other_secret"]);
 
-/** A set's id is the time it was taken, ISO without its separators: `20261004T120000.000Z`. */
-const SET_ID = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})(?:\.(\d{3}))?Z$/u;
-
-function setTakenAt(set: unknown): number | undefined {
-  const match = typeof set === "string" ? SET_ID.exec(set) : null;
-  if (match === null) return undefined;
-  const [, year, month, day, hour, minute, second, ms] = match.map(Number);
-  return Date.UTC(year!, month! - 1, day!, hour!, minute!, second!, ms ?? 0);
-}
-
-function readUsage(backup: Record<string, unknown>): HqBackupUsage | undefined {
-  const { usedBytes, neededBytes, quotaBytes } = backup;
-  return typeof usedBytes === "number" &&
-    typeof neededBytes === "number" &&
-    typeof quotaBytes === "number"
-    ? { usedBytes, neededBytes, quotaBytes }
-    : undefined;
-}
-
-function readBackup(raw: unknown): HqBackup | undefined {
-  if (typeof raw !== "object" || raw === null) return undefined;
-  const backup = raw as Record<string, unknown>;
-  switch (backup.state) {
-    case "off":
-    case "pending":
-      return { state: backup.state };
-    case "ok": {
-      const takenAt = setTakenAt(backup.set);
-      return takenAt === undefined ? undefined : { state: "ok", takenAt };
-    }
-    case "degraded": {
-      const takenAt = setTakenAt(backup.set);
-      const usage = readUsage(backup);
-      return takenAt === undefined || usage === undefined
-        ? undefined
-        : { state: "degraded", takenAt, usage };
-    }
-    case "failed": {
-      if (typeof backup.reason !== "string") return undefined;
-      const usage = readUsage(backup);
-      return {
-        state: "failed",
-        reason: backup.reason,
-        ...(typeof backup.repo === "string" ? { repo: backup.repo } : {}),
-        ...(usage === undefined ? {} : { usage }),
-      };
-    }
-    default:
-      return undefined;
-  }
-}
-
-/** The repositories HQ withholds, by name: `[{ repo, reason }]` on the wire. */
-function readQuarantined(raw: unknown): ReadonlyArray<string> {
-  if (!Array.isArray(raw)) return [];
-  return raw.flatMap((entry: unknown) => {
-    const repo =
-      typeof entry === "object" && entry !== null ? (entry as { repo?: unknown }).repo : undefined;
-    return typeof repo === "string" ? [repo] : [];
-  });
-}
-
 /**
  * How HQ's parts stand, as its health or its structure stream reports them: a part this build
  * cannot read is absent.
  */
 export function readHqParts(body: Record<string, unknown>): HqParts {
-  const backup = readBackup(body.backup);
   return {
     ...(body.db === "up" || body.db === "down" ? { db: body.db } : {}),
-    quarantined: readQuarantined(body.quarantined),
-    ...(backup === undefined ? {} : { backup }),
+    ...(body.git === "open" || body.git === "opening" ? { git: body.git } : {}),
     ...(typeof body.keys === "string" && HQ_KEYS.has(body.keys)
       ? { keys: body.keys as HqKeys }
       : {}),
@@ -2526,9 +2474,39 @@ export function makeHqApi(input: {
         {
           signIn: "Sign in with your Zerops account to approve this.",
           inFlight: "Another change on this project is running. Approve this once it ends.",
+          refused: {
+            hq_project:
+              "This value is read in HQ's own project, whose services Mate doesn't restart.",
+            // The approver is the one behind an approved ask: their own access decides.
+            project_not_reached:
+              "You can't open the asked Mate's project in Zerops, so your approval can't send this ask. Ask someone with access to that project to approve it, or to give you access.",
+          },
         },
         approval.effect.kind !== "mate.message" && approval.effect.kind !== "chief.message",
       ),
+    startVaultRestarts: (projectId, start) =>
+      startOperation(`/api/projects/${encodeURIComponent(projectId)}/restarts`, start, {
+        signIn: "Sign in with your Zerops account to save and restart.",
+        inFlight:
+          "Another change on this project is still running, a save's restarts among them. Save once it ends.",
+        refused: {
+          hq_project: "HQ's own project is not changed from here.",
+        },
+      }),
+    markRestartsWritten: async (projectId, id) => {
+      await authorized(
+        `/api/projects/${encodeURIComponent(projectId)}/restarts/${encodeURIComponent(id)}/written`,
+        { method: "POST", body: JSON.stringify({}) },
+        true,
+      );
+    },
+    markRestartsUnwritten: async (projectId, id) => {
+      await authorized(
+        `/api/projects/${encodeURIComponent(projectId)}/restarts/${encodeURIComponent(id)}/unwritten`,
+        { method: "POST" },
+        true,
+      );
+    },
     startMateRestart: (projectId, start) =>
       startOperation(`/api/projects/${encodeURIComponent(projectId)}/restart`, start, {
         signIn: "Sign in with your Zerops account to restart this Mate.",
@@ -2562,7 +2540,6 @@ export function makeHqApi(input: {
           inFlight: "Another change on this project is running. Remove the Stage once it ends.",
           heldChanged:
             "This Stage changed since you opened it. Read what goes again, then remove it.",
-          refused: STAGE_REMOVAL_REFUSED,
         },
       ),
     startAppDeletion: (appId, start) =>
@@ -2593,6 +2570,7 @@ export function makeHqApi(input: {
         refused: {
           production_exists: "This project has a production already.",
           nothing_merged: "Merge a code change before putting this project live.",
+          setup_not_merged: "Waits for this project's setup to be merged into main.",
         },
       }),
     startProjectMove: (projectId, start) =>
@@ -2663,11 +2641,6 @@ export function makeHqApi(input: {
           ),
         )
       ).deploys,
-    autoUpdatePolicy: async (signal) =>
-      decoded(
-        HqAutoUpdatePolicy,
-        "automatic Mate updates",
-      )(await authorized("/api/auto-update", signal === undefined ? {} : { signal })),
     savePersonaTemplate: async (id, template) => {
       try {
         return await decoded(
@@ -2987,6 +2960,17 @@ export function makeHqApi(input: {
         throw cause;
       }
     },
+    claimMate: async (projectId) => {
+      const answer = await json<{ readonly ownerUserId?: unknown }>(
+        await authorized(
+          `/api/mates/${encodeURIComponent(projectId)}/owner`,
+          { method: "POST", signal: AbortSignal.timeout(MATE_TICKET_TIMEOUT_MS) },
+          true,
+        ),
+      );
+      if (typeof answer.ownerUserId !== "string") throw uncertain();
+      return { ownerUserId: answer.ownerUserId };
+    },
     slack: async () => readSlack(await authorized("/api/org/slack")),
     slackManifest: async () =>
       bodyOf(await authorized("/api/org/slack/manifest"), "the Slack app's manifest"),
@@ -3258,7 +3242,15 @@ export function makeHqApi(input: {
           true,
         ),
       ),
-    github: async () => readGithub(await authorized("/api/org/github")),
+    github: async (signal) =>
+      readGithub(await authorized("/api/org/github", detailReadInit(signal))),
+    githubReach: async (repository, signal) =>
+      readGithubReach(
+        await authorized(
+          `/api/org/github/reach?repository=${encodeURIComponent(repository)}`,
+          detailReadInit(signal),
+        ),
+      ),
     githubManifest: async (request) =>
       readGithubManifest(
         await authorized(
@@ -3344,6 +3336,13 @@ export function makeHqApi(input: {
       await authorized(
         `/api/apps/${encodeURIComponent(appId)}/repos/${encodeURIComponent(repo)}/upstream`,
         { method: "DELETE", body: JSON.stringify({}) },
+        true,
+      );
+    },
+    checkRepoRemote: async (appId, repo) => {
+      await authorized(
+        `/api/apps/${encodeURIComponent(appId)}/repos/${encodeURIComponent(repo)}/remote/check`,
+        { method: "POST", body: JSON.stringify({}) },
         true,
       );
     },
@@ -3638,20 +3637,6 @@ export function makeHqApi(input: {
           ),
         ["tag_taken"],
       ),
-    // As an ask to release: a repeat answers the ask that stands and moves nothing.
-    askRollback: async (appId, tag) => {
-      const response = await authorized(
-        `/api/apps/${encodeURIComponent(appId)}/releases/${encodeURIComponent(tag)}/rollback/ask`,
-        { method: "POST" },
-        true,
-      );
-      return decodeChangeWrite(
-        RollbackAskAnswer,
-        "an ask to roll back",
-      )(response).catch(() => {
-        throw uncertain();
-      });
-    },
     // HQ makes the tag pending once; a repeat while it is pending is refused `tag_not_refused`.
     pushTagAgain: async (appId, tag, repo) => {
       const response = await authorized(
@@ -3684,13 +3669,6 @@ export function makeHqApi(input: {
             newest?.rollbackOf === tag && newest.sha === request.groupHead ? newest : undefined,
           );
         },
-      ),
-    mateRecipe: async (appId, signal) =>
-      readRecipeTier(
-        await authorized(
-          `/api/apps/${encodeURIComponent(appId)}/recipe/mate`,
-          signal === undefined ? {} : { signal },
-        ),
       ),
   };
 }

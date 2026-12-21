@@ -2,6 +2,7 @@ import { expect, it } from "vite-plus/test";
 import type { ZeropsProposal } from "@t3tools/client-runtime/zerops/model";
 
 import {
+  approvalFailureWords,
   proposalAskState,
   proposalAskWhere,
   proposalCardStage,
@@ -9,24 +10,45 @@ import {
 
 const at = "2026-11-23T10:00:00.000Z";
 
-// witness: apps/web/src/components/zerops/proposal/proposal.logic.ts | input.runningHere || hqCarriesApproval(input.kind) → input.runningHere
-it("MN34: An approval HQ carries out reads running in every tab from the press until HQ records its end, and only a value's approval another tab writes reads unseen; breaks: a second tab says the end of a restart HQ runs was not seen, or a press sent twice", () => {
+// witness: apps/web/src/components/zerops/proposal/proposal.logic.ts | return proposalStage(input.decision, true); → return proposalStage(input.decision, false);
+it("MN34: An approval HQ carries out, a value's among them, reads running in every tab from the press until HQ records its end; breaks: a second tab says the end of a restart HQ runs was not seen, or a press sent twice", () => {
   const running = { state: "running", at } as const;
   const cases = [
-    ["sent, not answered", "service.restart", undefined, false, true, "running"],
-    ["restart, another tab", "service.restart", running, false, false, "running"],
-    ["message, another tab", "mate.message", running, false, false, "running"],
-    ["access, another tab", "access.set", running, false, false, "running"],
-    ["value, another tab", "env.set", running, false, false, "unseen"],
-    ["value, this tab", "env.set", running, true, false, "running"],
-    ["undecided", "domain.add", undefined, false, false, "open"],
-    ["ended", "service.stop", { state: "done", at } as const, false, false, "done"],
+    ["sent, not answered", undefined, true, "running"],
+    ["restart, another tab", running, false, "running"],
+    ["value, another tab", running, false, "running"],
+    ["undecided", undefined, false, "open"],
+    ["ended", { state: "done", at } as const, false, "done"],
   ] as const;
-  for (const [standing, kind, decision, runningHere, sending, stage] of cases)
+  for (const [standing, decision, sending, stage] of cases)
     expect({
       standing,
-      stage: proposalCardStage({ kind, decision, runningHere, sending }),
+      stage: proposalCardStage({ decision, sending }),
     }).toEqual({ standing, stage });
+});
+
+const VALUE: ZeropsProposal = {
+  id: "value",
+  kind: "env.set",
+  summary: "Set API_HOST on app in Production",
+  reason: "The landing page needs the API's address.",
+  projectId: "p-prod",
+  projectName: "Shop Front",
+  params: { scope: "service", key: "API_HOST", value: "api", secret: false },
+};
+
+// witness: apps/web/src/components/zerops/proposal/proposal.logic.ts |   if (!/^[a-z][a-zA-Z0-9_]*$/u.test(words)) return words; →   return words;
+it("MN-APPROVALENDS: A failed approval HQ carried out says its code as a sentence, a value's that its value is in the vault and where the rest restart, and a tab's own words stay as written; breaks: the card says restart_failed", () => {
+  expect(approvalFailureWords(VALUE, "restart_failed")).toBe(
+    "API_HOST is in the vault. Zerops could not restart a service that reads it. Restart what still runs the previous value from the Vault.",
+  );
+  expect(approvalFailureWords(access(["Shop Front"]), "effect_failed")).toBe(
+    "Zerops could not finish it.",
+  );
+  expect(approvalFailureWords(access(["Shop Front"]), "new_code")).toBe(
+    "Zerops could not finish it (new_code).",
+  );
+  expect(approvalFailureWords(VALUE, "Zerops did not do it.")).toBe("Zerops did not do it.");
 });
 
 const access = (projects: ReadonlyArray<string>): ZeropsProposal => ({

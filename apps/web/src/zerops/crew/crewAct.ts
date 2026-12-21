@@ -135,7 +135,7 @@ export interface CrewAct {
 export function useCrewAct(
   subject: string | null,
   snapshot: CrewSnapshot | null,
-  commands: Pick<UseCrewCommand, "send" | "lastFailure">,
+  commands: Pick<UseCrewCommand, "send" | "sendAll" | "lastFailure">,
 ): CrewAct {
   const press = useCrewPresses((state) =>
     subject === null ? null : (state.presses[subject] ?? null),
@@ -175,15 +175,17 @@ export function useCrewAct(
       };
       setPress(subject, pressed);
       void (async () => {
-        for (const each of [...before, command]) {
-          const result = await commands.send(each);
-          if (useCrewPresses.getState().presses[subject] !== pressed) return;
-          if (result === null)
-            return setPress(subject, {
-              ...pressed,
-              failure: crewPressFailedWords(commands.lastFailure()),
-            });
-        }
+        // What goes before it and the press, one job of the Mate's: a closed tab cuts none of it.
+        const taken =
+          before.length === 0
+            ? (await commands.send(command)) !== null
+            : await commands.sendAll([...before, command]);
+        if (useCrewPresses.getState().presses[subject] !== pressed) return;
+        if (!taken)
+          return setPress(subject, {
+            ...pressed,
+            failure: crewPressFailedWords(commands.lastFailure()),
+          });
         // Taken, it stays under way until the crew's record shows it (`crewPressState`).
         setPress(subject, { ...pressed, taken: true });
       })();

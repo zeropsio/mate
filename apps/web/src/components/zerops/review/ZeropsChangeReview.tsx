@@ -23,6 +23,7 @@ import {
 } from "~/zerops/useChangeSheet";
 import { useOpenNextRelease } from "~/zerops/putLive";
 import { useOpenReview } from "~/zerops/review";
+import { useCheckGithub, type CheckGithubSaid } from "~/zerops/useCheckGithub";
 import {
   BASE_NOTE_WORDS,
   type BaseNote,
@@ -80,7 +81,7 @@ import { ReviewDescription } from "./ReviewDescription";
 import { ReviewConversation } from "./ReviewConversation";
 import { ReviewCommits } from "./ReviewCommits";
 import { sheetFilesOpen, sheetFoldsOpen, versionTime } from "./ZeropsChangeReview.logic";
-import { stepPressWrite } from "@t3tools/client-runtime/zerops/work/sheetPresses";
+import { stepPressWrite } from "@t3tools/client-runtime/zerops/work/actPresses";
 import { githubConnectLocation, githubSettingsOf, repoPageLocation } from "../gitMirror.logic";
 import { projectRepositories } from "@t3tools/client-runtime/data/projections/project";
 import { UNREAD_REPOSITORIES } from "~/zerops/projectDoor";
@@ -205,6 +206,8 @@ function AdmittedChangeReview({
     unarchives && orgId !== null ? { orgId, appId: detail.change.appId } : null,
     UNREAD_REPOSITORIES,
   );
+  // Check again, where GitHub refused the accepted version's push and the person fixed it there.
+  const checkGithub = useCheckGithub(detail.change.appId);
   const side = useChangeSheetSide({
     target,
     detail,
@@ -247,6 +250,8 @@ function AdmittedChangeReview({
             }
           : undefined
       }
+      onCheckGithub={checkGithub.check}
+      checkGithub={checkGithub}
       onViewBase={side.onViewBase}
       onOpenRun={side.onOpenRun}
       onPress={operation.press}
@@ -411,6 +416,12 @@ export interface ChangeReviewViewProps {
   readonly onOpenConversation?: (() => void) | undefined;
   /** Sign in, where its Mate needs the reader's sign-in before it can be asked: its agents page. */
   readonly onSignIn?: (() => void) | undefined;
+  /** Check again: HQ asks GitHub again for the repository's refused push. */
+  readonly onCheckGithub?: ((repo: string) => void) | undefined;
+  /** Its Check again on its way, and what it came to. */
+  readonly checkGithub?:
+    | { readonly busy: boolean; readonly said?: CheckGithubSaid | undefined }
+    | undefined;
   /** A repository's GitHub settings page, where the sheet holds it (Unarchive on GitHub opens it). */
   readonly githubSettingsOf?: ((repo: string) => string | null) | undefined;
   readonly now?: number | undefined;
@@ -684,14 +695,21 @@ export function ChangeReviewView({
   const pressState = props.operation?.stateOf(true);
   const outcome = props.operation?.outcome;
   // A moved press says so in its own words below.
+  const checked = props.checkGithub?.said;
   const said =
-    outcome === undefined || outcome.kind === "moved" ? undefined : changePressSaid(outcome);
+    checked !== undefined
+      ? checked
+      : outcome === undefined || outcome.kind === "moved"
+        ? undefined
+        : changePressSaid(outcome);
   const failure =
     baseRefusal !== undefined
       ? { what: CHANGE_PRESS_WORDS.refused, reason: baseRefusal }
-      : outcome === undefined
-        ? undefined
-        : changePressFailure(outcome);
+      : checked?.failed === true
+        ? { what: "Check again didn't go.", reason: checked.line }
+        : outcome === undefined
+          ? undefined
+          : changePressFailure(outcome);
   const refused = failure?.reason;
   const pressWrite = (action: WriteAction) => {
     setBaseRefusal(undefined);
@@ -831,6 +849,9 @@ export function ChangeReviewView({
         return;
       case "sign-in":
         props.onSignIn?.();
+        return;
+      case "check-github":
+        if (press.target !== undefined) props.onCheckGithub?.(press.target);
         return;
       // The hold's Reconnect GitHub goes where the sheet's own Reconnect GitHub goes.
       case "reconnect-github":

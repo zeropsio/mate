@@ -87,11 +87,9 @@ import {
   pickerAccounts,
   type PickerCreator,
   pickerRepositories,
-  readAfterReturn,
   rememberLeaving,
   rememberSeen,
   returnWithSeen,
-  SEEN_PARAM,
   seenBefore,
   type PickerRepository,
   unansweredCount,
@@ -99,6 +97,7 @@ import {
   usedAppIds,
   waitingAccounts,
 } from "./githubConnect.logic";
+import { githubReturn } from "./githubReturn";
 import { GithubTokenFields, tokenAddressReady } from "./GithubTokenFields";
 import {
   dropPress,
@@ -171,19 +170,12 @@ export function GithubConnectPicker({
   const press = useRepoPress(orgId, project, repo, entry);
   const router = useRouter();
   // Back from GitHub, what came back is told apart from what was there before the person left.
+  // The return is a new page, whose first read of the apps is already what GitHub now says.
   const [before, setBefore] = useState(() => {
-    // Back from an install trip to a page that keeps its address (a conversation).
-    const here = new URL(window.location.href).searchParams;
-    rememberSeen(here.get(SEEN_PARAM), here.get("github"));
+    const back = githubReturn();
+    rememberSeen(back.seen, back.github);
     return seenBefore(project, repo);
   });
-  // Back from GitHub, HQ is asked once for what GitHub now says; after that, only on Check again or Try again.
-  const again = mirror.again;
-  useEffect(() => {
-    if (seenBefore(project, repo)?.fresh !== true) return;
-    readAfterReturn(project, repo);
-    again();
-  }, [again, project, repo]);
   const writes = hqOffer(git.can, HQ_REMOTE_WRITE_VERB);
   const leave = () => {
     rememberLeaving(project, repo, apps);
@@ -284,7 +276,7 @@ export function GithubConnectPicker({
                   return cause instanceof OperationStopped ||
                     (cause instanceof HqError && cause.code === "git_probe_refused")
                     ? cause.message
-                    : "HQ couldn't confirm the connection. Check the repository's row before trying again.";
+                    : "The connection wasn't confirmed. Check the repository's row before trying again.";
                 }
               },
             }),
@@ -296,7 +288,8 @@ export function GithubConnectPicker({
           leave();
           return mirror.make(owner, name, back());
         },
-        again,
+        again: mirror.again,
+        checking: mirror.checking,
         leaving: leave,
         dismiss: () => {
           if (press.kind !== "none") dropPress(orgId, project, repo, press.press);
@@ -376,6 +369,8 @@ interface GithubConnectActions {
   readonly make?: (owner: string | null, name: string) => Promise<boolean>;
   /** Asks HQ again what the organization's apps reach. */
   readonly again: () => void;
+  /** HQ is asked again: Check again and Try again wait for it. */
+  readonly checking: boolean;
   /** The person opens GitHub in another tab: what is there now is remembered. */
   readonly leaving: () => void;
   /** Lets a refused or unconfirmed press go. */
@@ -765,7 +760,7 @@ const pickable = (project: string, repo: string) => (account: PickerAccount) =>
 /** HQ's refusal of a connect, in its words; a lost answer says to check before trying again. */
 function refusalWords(cause: unknown): string {
   if (cause instanceof OperationStopped) return cause.message;
-  return "HQ couldn't confirm the connection. Check the repository's row before trying again.";
+  return "The connection wasn't confirmed. Check the repository's row before trying again.";
 }
 
 function Refusal({ words }: { readonly words: string | null }) {
@@ -861,16 +856,16 @@ function pickStep(
     </Button>
   );
   const tryNow = (
-    <Button onClick={actions.again} size={size}>
-      Try again
+    <Button disabled={actions.checking} onClick={actions.again} size={size}>
+      {actions.checking ? "Checking…" : "Try again"}
     </Button>
   );
   if (apps.kind === "unknown")
     return {
       body: (
         <p className={cn(words, "text-muted-foreground")}>
-          HQ didn't say which GitHub accounts Mate works in for {orgName ?? "your organization"}.
-          Try again, or connect with a token.
+          Mate couldn't read which GitHub accounts Mate works in for{" "}
+          {orgName ?? "your organization"}. Try again, or connect with a token.
         </p>
       ),
       foot: (
@@ -890,13 +885,13 @@ function pickStep(
   const unanswered = unansweredCount(apps);
   // GitHub's silence is a read to run again; what the person changes on GitHub is checked again.
   const tryAgain = (
-    <InlineButton onClick={actions.again} tone="muted">
-      Try again
+    <InlineButton disabled={actions.checking} onClick={actions.again} tone="muted">
+      {actions.checking ? "Checking…" : "Try again"}
     </InlineButton>
   );
   const checkAgain = (
-    <InlineButton onClick={actions.again} tone="muted">
-      Check again
+    <InlineButton disabled={actions.checking} onClick={actions.again} tone="muted">
+      {actions.checking ? "Checking…" : "Check again"}
     </InlineButton>
   );
   const returnedNote = <ReturnedNote returned={input.returned} />;
@@ -1446,8 +1441,8 @@ function explainStep(
               <>
                 {" "}
                 Back from GitHub?{" "}
-                <InlineButton onClick={actions.again} tone="muted">
-                  Check again
+                <InlineButton disabled={actions.checking} onClick={actions.again} tone="muted">
+                  {actions.checking ? "Checking…" : "Check again"}
                 </InlineButton>
               </>
             ) : null}

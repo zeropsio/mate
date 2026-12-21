@@ -50,7 +50,8 @@ import type {
   MateRowSecond,
   MateRowView,
 } from "../SidebarMateRow.logic";
-import { NO_CONTAINER_LINE, NOT_IN_HQ_LINE } from "../ZeropsProjectRow.logic";
+import { NO_CONTAINER_LINE } from "@t3tools/client-runtime/zerops/candidates";
+import { NOT_IN_HQ_LINE } from "../ZeropsProjectRow.logic";
 import {
   changeNeedPhrase,
   isMateWait,

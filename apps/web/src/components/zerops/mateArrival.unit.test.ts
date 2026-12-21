@@ -1,6 +1,5 @@
 import { expect, it } from "vite-plus/test";
 import {
-  arrivalHeadline,
   arrivalLink,
   arrivalSentence,
   mateArrivalKind,
@@ -138,7 +137,6 @@ it("MN256: A Mate nobody signed in offers its sign-in only to a person HQ lets o
       `${phase} ${signIn.kind} ${addedBy}`,
     ).toBe(kind);
 
-  expect(arrivalHeadline(mate, "sign-in-watching")).toBe("Wren isn't signed in yet.");
   const named = arrivalSentence(mate, "sign-in-watching", { addedBy: "Karl", ownerName: "Mira" });
   const unnamed = arrivalSentence(mate, "sign-in-watching", { addedBy: "Karl" });
   expect(named).toBe("Only Mira can sign it in. You can watch.");

@@ -388,6 +388,12 @@ export const CrewTask = Schema.Struct({
    * it waits for the Mate, never on the person. Absent otherwise, and from a Mate older than it.
    */
   waitsFor: Schema.optionalKey(Schema.Literal("mate")),
+  /**
+   * `parked`, its run's lead has it first: the lead tries it again, starts it afresh or changes the
+   * plan, and the person is asked (an `attention` row) only once the lead's turn for it ended with
+   * it still stopped. Absent otherwise, and from a Mate older than it.
+   */
+  withLead: Schema.optionalKey(Schema.Literal(true)),
   /** Paths edited in your tree that its landing waits on (`waiting-on-you`). */
   waitingOn: Schema.Array(Schema.String),
   /** Its change against your tree; `null` before the first commit. */
@@ -505,6 +511,21 @@ export const CrewRunDraftKey = Schema.Struct({
 export type CrewRunDraftKey = typeof CrewRunDraftKey.Type;
 
 /**
+ * A crew's start as a person's Take carries it to HQ (`HqTakeTaskRequest.crew`), which hands it
+ * back to the Mate with the taken task: the run's options and its Draft. The Mate adds where it
+ * came from (its main conversation and the task) and the task's title as the goal.
+ */
+export const CrewTakeStart = Schema.Struct({
+  ...CrewRunOptions.fields,
+  draft: Schema.optionalKey(CrewRunDraftKey),
+});
+export type CrewTakeStart = typeof CrewTakeStart.Type;
+
+/** A Take onto a crew of the Mate: the crew's id and its start. */
+export const CrewTake = Schema.Struct({ crewId: CrewId, start: CrewTakeStart });
+export type CrewTake = typeof CrewTake.Type;
+
+/**
  * A run its Start recorded that waits for its builders' copies to hold its code: the card its press
  * came from, the Draft (absent: main), and how many builders' copies are still on their way there.
  */
@@ -530,14 +551,17 @@ export type CrewRunStarting = typeof CrewRunStarting.Type;
  * A task given to a crew while another crew of its Mate has its turn (a Mate's crews work one at a
  * time, and a crew's turn lasts until its Mate has shipped what it landed): its run begins once
  * that turn ends. When it was given, its title, and where its start came from: the conversation,
- * the Board task it is for (`from.task`), as its run's will be, and the crew-run card pressed
- * (`ask`). `behind`: the crew whose turn it waits out, by name. Each is absent from an older server.
+ * the Board task it is for (`from.task`), as its run's will be, the crew-run card pressed
+ * (`ask`), and the open Draft its run will work in (`draft`; absent: main), which it holds from
+ * the press on. `behind`: the crew whose turn it waits out, by name. Each is absent from an older
+ * server.
  */
 export const CrewUpNext = Schema.Struct({
   at: IsoDateTime,
   task: Schema.optionalKey(TrimmedNonEmptyString),
   from: Schema.optionalKey(CrewRunFrom),
   ask: Schema.optionalKey(TrimmedNonEmptyString),
+  draft: Schema.optionalKey(CrewRunDraftKey),
   behind: Schema.optionalKey(TrimmedNonEmptyString),
 });
 export type CrewUpNext = typeof CrewUpNext.Type;
@@ -732,11 +756,11 @@ export const CrewSummary = Schema.Struct({
   /** When the crew was created (first applied); absent where its server did not record it. */
   createdAt: Schema.optionalKey(IsoDateTime),
   /**
-   * `false`: the crew's lead starts the pieces it plans without asking the person first
-   * (`crew.yaml`'s `leadAsksFirst`). Absent: it asks first, the crew's default. A run keeps what
-   * its crew said as it started.
+   * `true`: the crew's lead asks the person to accept the pieces it plans before they start
+   * (`crew.yaml`'s `leadAsksFirst`). Absent: they start as planned, the crew's default. A run keeps
+   * what its crew said as it started.
    */
-  leadAsksFirst: Schema.optionalKey(Schema.Literal(false)),
+  leadAsksFirst: Schema.optionalKey(Schema.Literal(true)),
 });
 export type CrewSummary = typeof CrewSummary.Type;
 
@@ -1323,6 +1347,14 @@ export type CrewFiles = typeof CrewFiles.Type;
 export const CrewFilesPut = Schema.Struct({
   crewId: Schema.optionalKey(CrewId),
   files: CrewFiles.fields.files,
+  /**
+   * What the Mate does with the files once written, in the same request (`capabilities.crewCreate`):
+   * these presses in order, as one job of the Mate's that a closed tab does not cut (Apply for a new
+   * crew; `briefSave` then `start` for a saved goal). The first refused ends it and fails the put
+   * with that refusal; a new crew whose first press was refused goes with its home. Absent: files
+   * only.
+   */
+  presses: Schema.optionalKey(Schema.Array(CrewCommand)),
 });
 export type CrewFilesPut = typeof CrewFilesPut.Type;
 
@@ -1429,6 +1461,11 @@ export const CrewRefusalReason = Schema.Literals([
   "unknown-task",
   /** The task, run or claim is not in a state the command applies to. */
   "wrong-state",
+  /**
+   * A start in no Draft would land on a builder's dev service that is off main (its snapshot's
+   * `landing.refusal`); `detail` says which and where, and the Mate is asked to move it.
+   */
+  "off-main",
   /** Admission refused the turn (D6: not this login's signer, or not an active member). */
   "not-allowed",
   /** `removeCrewmate` on a copy with unlanded commits, without `discardUnlanded`. */

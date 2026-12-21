@@ -7,8 +7,8 @@
  *   in its copy as a chain (`crew.checkpoint → crew.mergeIn → crew.check → crew.land`).
  * - **In**, it reads each crewmate's conversation through a cursor: a run admitted, reached, ended
  *   (with its cost and why), the agent's last message, a compaction.
- * - **Timers** are wakes on the crew owner: the lead's spacing, a question's 15 minutes, a task
- *   left unattended, the run's working time, a claim's request, a redeploy's reads.
+ * - **Timers** are wakes on the crew owner: the lead's spacing, a task left unattended, the run's
+ *   working time, a claim's request, a redeploy's reads.
  *
  * After every accepted input the crew advances: each free crewmate's open task goes on in a
  * running run (rework, a nudge, a landing, a pause's carry-on), or its next queued task starts;

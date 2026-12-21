@@ -177,6 +177,34 @@ export function readyGitPreflight(input: {
 }
 
 /**
+ * A ready preflight (`readyGitPreflight`) as the review of a release named `tag`: none while a
+ * repository's answer is of another tag, as when the person changed the version since it was asked,
+ * since its tag push and the workflows it may start are that answer's.
+ */
+export function gitPreflightOfTag(
+  preflight: ReadonlyArray<HqGitReleasePreflight> | undefined,
+  tag: string | undefined,
+): ReadonlyArray<HqGitReleasePreflight> | undefined {
+  if (preflight === undefined || tag === undefined) return undefined;
+  return preflight.every((review) => review.tag === undefined || review.tag.name === tag)
+    ? preflight
+    : undefined;
+}
+
+/** A Git release's tag pushes to GitHub, as its preflight answered them (`releaseTagsSaid`). */
+export function gitTagPushes(
+  preflight: ReadonlyArray<HqGitReleasePreflight> | undefined,
+): ReadonlyArray<{
+  readonly repo: string;
+  readonly repository: string;
+  readonly workflows: ReadonlyArray<string>;
+}> {
+  return (preflight ?? []).flatMap(({ repo, tag }) =>
+    tag === undefined ? [] : [{ repo, repository: tag.repository, workflows: tag.workflows }],
+  );
+}
+
+/**
  * What a release would list, from the application's repositories as HQ answers them (C01): each
  * production runtime at its repository's `main` — a runtime whose repository has nothing on `main`
  * yet lists nothing — and the recipe repository's `main`, which the release tags; `undefined` where

@@ -35,11 +35,13 @@ type WsRpcMethod = RpcGroup.Rpcs<typeof WsRpcGroup>["_tag"];
  *
  * `door`: what a Zerops connection must reach (`mateReach`).
  *
- * - `read`: the conversation and what Zerops shows Read only — engine reads, receipts, the
- *   thread's own file writes and its change's diff, assets, the server's config and its settings
+ * - `read`: the conversation and what Zerops shows Read only, never a byte of the container's
+ *   files or Git objects — engine reads, receipts, the thread's own recorded file writes, the
+ *   pictures its record shows, the workspace's Git structure (branch, changed paths and counts, no
+ *   content), the server's config and its settings
  *   (secrets masked), lifecycle, health, attention, telemetry, the crew's feed and pages, the
  *   tools list, update checks and grant extension.
- * - `work`: what Zerops' Full access gives — the container's files, refs and data, its live
+ * - `work`: what Zerops' Full access gives — the container's files, refs, diffs and data, its live
  *   browser view, the terminal, commands and personal runs, a workflow's script, process
  *   diagnostics.
  * - `administer`: deploying a new version of the Mate.
@@ -184,8 +186,10 @@ const RPC_ACCESS = {
   [WS_METHODS.vcsRefreshStatus]: { scope: AuthOrchestrationReadScope, door: "work" },
   [WS_METHODS.vcsPull]: { scope: AuthOrchestrationOperateScope, door: "operate" },
   [WS_METHODS.vcsListRefs]: { scope: AuthOrchestrationReadScope, door: "work" },
-  [WS_METHODS.reviewGetDiffPreview]: { scope: AuthReviewWriteScope, door: "read" },
-  [WS_METHODS.reviewGetDiffFileContents]: { scope: AuthReviewWriteScope, door: "read" },
+  // The review reads the container's Git (its working tree, refs and history): Full access, as
+  // Zerops gives its files (mate-hq spec/sign-in.md, "Read only").
+  [WS_METHODS.reviewGetDiffPreview]: { scope: AuthReviewWriteScope, door: "work" },
+  [WS_METHODS.reviewGetDiffFileContents]: { scope: AuthReviewWriteScope, door: "work" },
   [WS_METHODS.terminalOpen]: { scope: AuthTerminalOperateScope, door: "work" },
   [WS_METHODS.terminalAttach]: { scope: AuthTerminalOperateScope, door: "work" },
   [WS_METHODS.terminalWrite]: { scope: AuthTerminalOperateScope, door: "work" },
@@ -222,10 +226,20 @@ const rpcAuthorizationError = (requiredScope: AuthEnvironmentScope) =>
  */
 const ZEROPS_SCOPE_DOORS = {
   [AuthOrchestrationReadScope]: "read",
-  [AuthReviewWriteScope]: "read",
+  [AuthReviewWriteScope]: "work",
   [AuthTerminalOperateScope]: "work",
   [AuthExecOperateScope]: "work",
   [AuthOrchestrationOperateScope]: "operate",
+} as const satisfies Readonly<Record<(typeof AuthZeropsClientScopes)[number], MateDoor>>;
+
+/**
+ * The door a session outside Zerops reaches by each scope it holds: as a Zerops connection's, except
+ * that the review scope opens only the read door. It admits the review RPCs by scope alone, and
+ * never stands for the container's files, as the terminal's and the commands' scopes do.
+ */
+const SESSION_SCOPE_DOORS = {
+  ...ZEROPS_SCOPE_DOORS,
+  [AuthReviewWriteScope]: "read",
 } as const satisfies Readonly<Record<(typeof AuthZeropsClientScopes)[number], MateDoor>>;
 
 /**
@@ -384,8 +398,8 @@ export const rpcCallerReach = (
       const opens = (door: MateDoor) =>
         current.scopes.some(
           (scope) =>
-            Object.hasOwn(ZEROPS_SCOPE_DOORS, scope) &&
-            ZEROPS_SCOPE_DOORS[scope as keyof typeof ZEROPS_SCOPE_DOORS] === door,
+            Object.hasOwn(SESSION_SCOPE_DOORS, scope) &&
+            SESSION_SCOPE_DOORS[scope as keyof typeof SESSION_SCOPE_DOORS] === door,
         );
       return Effect.succeed({
         read: opens("read"),

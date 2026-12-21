@@ -17,6 +17,7 @@ import type { WaitingWords } from "@t3tools/client-runtime/data";
 import type { ProductionShape } from "@t3tools/shared/hqRelease";
 import type { HqOperationFailure } from "@t3tools/shared/hqOperationFailure";
 import type { ProcessPerson } from "@t3tools/client-runtime/zerops/work/processSteps";
+import type { PlanService, ServiceLimits } from "./productionPlan.logic";
 import {
   recipeTierRunning,
   recipeTierServiceTypes,
@@ -206,10 +207,10 @@ export const PRODUCTION_SLOT_WORDS = {
   /** The row's press, which opens the confirm (`PutLiveConfirm`). */
   putLiveOpen: "Put live…",
   /**
-   * How Production comes, where nothing is merged yet: with the first release, never empty
-   * (Karel 12-20 15:00, "aby ty lidi teda chápali, že pokud chtějí produkci, … mají dělat release").
+   * The one thing to do where nothing is merged yet, beside "Not live yet": what putting it live
+   * creates is said beside its press, once there is something to put live (Karel 12-21 17:41).
    */
-  firstRelease: "Putting it live creates Production.",
+  mergeFirst: "Merge a change into main first.",
   /** The row's press after a stop: the confirm again, its answers kept. */
   againOpen: "Start again…",
   /** The run's one word on the row, from the press until its first release is live (F2). */
@@ -556,7 +557,7 @@ export function putLiveApproves(
 
 const CHECK_AGAIN = "Check again";
 const FIRST_RELEASE_CHECKING = "Checking that its first release can go out…";
-const FIRST_RELEASE_MOVED = "What goes out changed, so check it again.";
+const FIRST_RELEASE_MOVED = "Something new was merged since. Check it again.";
 
 /** The sheet's titles, by where it stands; a live one names its version. */
 const SHEET_TITLE: { readonly [At in Exclude<PutLiveAt, "live">]: string } = {
@@ -815,7 +816,7 @@ export interface PutLiveShapeChoice {
   readonly title: string;
   /**
    * What differs, cost first, then what a server's failure or Zerops' maintenance does to the app:
-   * "Lower cost: one copy of each part. The app is down for a while when …".
+   * "Lower cost: the app is down for a while when …". The copies are the rows' to say.
    */
   readonly figures: string;
   /** What runs, part by part, and on which core: "app on at least 2 copies, db on 3 servers, …". */
@@ -842,6 +843,30 @@ export function putLiveServices(yaml: string): ReadonlyArray<PutLiveService> {
   return (recipeTierServiceTypes(yaml) ?? []).map(({ hostname, type }) => ({
     hostname,
     kind: type === undefined ? hostname : serviceKindWords(type),
+  }));
+}
+
+/** Managed types with `:ha` and `:single` variants (zcp's schema versions, 2026-12-21). */
+const HA_VARIANTS =
+  /^(?:postgresql|mariadb|valkey|clickhouse|elasticsearch|kafka|nats|qdrant|typesense)\b/u;
+
+/**
+ * Each service production's first release creates, as its plan sets it (`productionPlan`): what
+ * it is, whether it is managed, whether it is offered highly available, and the servers it then
+ * runs on, within what the organization may set its type to. Object storage runs no container of
+ * the project's: it is not among them.
+ */
+export function putLivePlanServices(
+  yaml: string,
+  limitsOf: (importType: string) => ServiceLimits,
+): ReadonlyArray<PlanService> {
+  return (recipeTierRunning(yaml) ?? []).map((service) => ({
+    hostname: service.hostname,
+    kind: service.type === "" ? service.hostname : serviceKindWords(service.type),
+    managed: !service.runtime,
+    haOffered: service.runtime || HA_VARIANTS.test(service.type),
+    servers: service.runtime ? undefined : highlyAvailableCopies(service.type),
+    limits: limitsOf(service.type),
   }));
 }
 
@@ -890,7 +915,7 @@ export function putLiveShapes(yaml: string): ReadonlyArray<PutLiveShapeChoice> {
       shape: "small",
       title: "Trying it out",
       figures:
-        "Lower cost: one copy of each part. The app is down for a while when a server fails or Zerops does maintenance.",
+        "Lower cost: the app is down for a while when a server fails or Zerops does maintenance.",
       runs: `${hostnames(running)} on one copy${oneOrMany(running.length, "", " each")}, on the Lightweight core.${
         managed.length === 0
           ? ""
@@ -901,11 +926,10 @@ export function putLiveShapes(yaml: string): ReadonlyArray<PutLiveShapeChoice> {
     {
       shape: "available",
       title: "For real customers",
-      figures: `Higher cost: ${atLeast}${copies(forCustomers)}, ${
+      figures:
         single.length === 0
-          ? "every part highly available. The app keeps running when a server fails or Zerops does maintenance."
-          : `highly available but for ${hostnames(single)}. The app keeps running when one of its servers fails; ${hostnames(single)} on one copy can still stop it.`
-      }`,
+          ? "Higher cost: every part highly available, so the app keeps running when a server fails or Zerops does maintenance."
+          : `Higher cost: the app keeps running when a server fails, unless it runs ${hostnames(single)}.`,
       runs: `${partsRunning(running)}, on the highly available Serious core.`,
       needs: running.some((service) => service.runtime)
         ? "An app that works as several copies at once: sessions and uploads in the database or storage, not in one copy; jobs and migrations run once; a reconnect when the database switches servers."

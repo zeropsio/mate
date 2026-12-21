@@ -2,6 +2,7 @@ import { HQ_GIT_TARGET_KINDS } from "./hqGitTargets.ts";
 import { issueGitCredential, revokeGitCredential } from "./hqGitCredentials.ts";
 import { HQ_AUTOMATION_KINDS } from "./hqAutomation.ts";
 import { takeChatLink } from "./hqChatLink.ts";
+import { claimMate } from "./hqClaimMate.ts";
 import { takeOverToken } from "./hqTakeOver.ts";
 import { HQ_TASK_SOURCE_KINDS } from "./hqTaskSources.ts";
 import { WORKSPACE_MUTATION_KINDS } from "./mateWorkspace.ts";
@@ -19,6 +20,7 @@ import { MATE_ENGINE_KINDS } from "./mateEngine.ts";
 import type { OperationIntent } from "../model.ts";
 import { cancelBuild } from "./cancelBuild.ts";
 import { HQ_CHIEF_KINDS } from "./hqChief.ts";
+import { HQ_VAULT_RESTARTS_KINDS } from "./hqVaultRestarts.ts";
 import { authorizeObserve } from "./hqObserveAuthorization.ts";
 import { askReadAccess, closeReadAccess } from "./hqReadAccess.ts";
 import { deleteAccessChange, startAccessChanges } from "./hqAccess.ts";
@@ -29,6 +31,7 @@ import {
   connectGitRemoteViaApp,
   createGitRemoteViaApp,
   deleteRepository,
+  checkGithubRepository,
   followGithubRepository,
   stopFollowingGithubRepository,
 } from "./hqGithubRemote.ts";
@@ -66,6 +69,7 @@ export const OPERATION_KINDS = defineOperationKinds([
   ...HQ_AUTOMATION_KINDS,
   takeOverToken,
   takeChatLink,
+  claimMate,
   ...HQ_TASK_SOURCE_KINDS,
   ...WORKSPACE_MUTATION_KINDS,
   mateWriteFile,
@@ -80,6 +84,7 @@ export const OPERATION_KINDS = defineOperationKinds([
   ...HQ_WRITE_KINDS,
   ...PERSONA_TEMPLATE_KINDS,
   ...HQ_CHIEF_KINDS,
+  ...HQ_VAULT_RESTARTS_KINDS,
   authorizeObserve,
   askReadAccess,
   closeReadAccess,
@@ -89,6 +94,7 @@ export const OPERATION_KINDS = defineOperationKinds([
   connectGitRemoteViaApp,
   createGitRemoteViaApp,
   followGithubRepository,
+  checkGithubRepository,
   stopFollowingGithubRepository,
   deleteRepository,
   setRepoCap,

@@ -40,6 +40,8 @@ export interface ProcessMate {
   readonly name: string;
   readonly tint: MateTintId;
   readonly shape?: MateShapeId | undefined;
+  /** Zerops lists it stopped (`matesStopped`): what waits on it says so. */
+  readonly stopped?: true | undefined;
 }
 
 export interface ProcessPerson {
@@ -672,6 +674,7 @@ export type ProcessAct =
   | "reconnect-github"
   | "disconnect-github"
   | "unarchive-github"
+  | "check-github"
   | "open-review"
   | "rebuild-copy"
   | "sign-in"

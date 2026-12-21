@@ -22,6 +22,10 @@ export const MIGRATIONS = {
     by: "2027-03-31",
     end: "Each read keeps unreadable apart from empty in its own state, and the rule needs no row.",
   },
+  "press-door": {
+    by: "2027-01-31",
+    end: "Each press reads where it stands from the account's press door (operations.press and operations.actOf), and the rule needs no row.",
+  },
   "no-frame-per-tick": {
     by: "2027-01-31",
     end: "Pictures load through one near-view image part, which the rule knows.",

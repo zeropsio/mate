@@ -1,9 +1,11 @@
 import { useImageIntent } from "~/assets/MateImages";
+import { useMateImageSize } from "~/assets/mateImageSize";
 import { AssetImage } from "~/assets/AssetImage";
 import { ServiceBrowserLink, useLinkDestination } from "./ServiceBrowserLink";
 import { renderBareChangeNumbers } from "./zerops/BareChangeNumber";
 import { ChangeToken } from "./zerops/ChangeToken";
 import { namesChangeElsewhere } from "./chat/changeMentions";
+import { useTimelineRowReading } from "./chat/timelineRowReads";
 import { ZeropsChangeLinkChip } from "./zerops/ZeropsChangeLinkChip";
 import { CrewAskFence } from "./ask/CrewAsk";
 import { CrewRunAskFence } from "./ask/CrewRunAsk";
@@ -1303,16 +1305,24 @@ const KNOWN_IMAGE_SIZES_MAX = 256;
  * Seen for the first time, a picture that holds a place (a workspace one)
  * takes the room a picture usually takes, 16:9 across the text, its opener
  * as wide as that room: a width in percent inside a button that shrinks to
- * its content is no width at all. Decoded pixels are revealed by AssetImage.
+ * its content is no width at all. Once its Mate has told its size it stands
+ * at its shape within that room, its bytes still to come. Decoded pixels are
+ * revealed by AssetImage.
  */
 function useImageRoom(
   key: string,
   holdsPlace: boolean,
-  /** Its size as its Mate read it from the file's header: its box before its bytes. */
+  /** Its size as the text gives it (its width and height): it stands at that size, up to 30rem. */
   given?: { readonly width: number; readonly height: number },
+  /**
+   * Its size as its Mate read it from the file's header: its box before its bytes, fitted to the
+   * room it holds, so it stands the same whether its size came before its first frame or after.
+   */
+  read?: { readonly width: number; readonly height: number },
 ) {
   const row = use(MarkdownPictureRowContext);
   const givenSize = given !== undefined && given.width > 0 && given.height > 0 ? given : undefined;
+  const readSize = read !== undefined && read.width > 0 && read.height > 0 ? read : undefined;
   const fresh = () => {
     const known = knownImageSizes.get(key);
     return {
@@ -1329,7 +1339,7 @@ function useImageRoom(
   const current = room.key === key ? room : fresh();
   if (current !== room) setRoom(current);
   const { loaded } = current;
-  const size = current.size ?? givenSize;
+  const size = current.size ?? givenSize ?? readSize;
   const placeholder = holdsPlace && size === undefined && !loaded;
   return {
     width: size?.width,
@@ -1423,9 +1433,15 @@ function openableAddress(url: string): string | undefined {
   return /^https?:\/\//iu.test(url) ? url : undefined;
 }
 
+/** A picture's frame while it has no size: as wide as the room it stands in (`AssetImage`). */
+const PICTURE_FRAME_FULL_WIDTH = { width: "100%" } as const;
+
 /**
  * The room a text's picture stood in, kept while its file is read and once it cannot be shown,
- * the words that say so in it: nothing under it moves when it comes or never does.
+ * the words that say so in it: nothing under it moves when it comes or never does. It is the
+ * picture's own box, box for box — its opener's width, its frame (`AssetImage`), and inside the
+ * frame the picture's edge and margins: a room of its own, its margins meeting the paragraph's,
+ * stood 8 px shorter than the picture it took over from.
  */
 function PictureRoom({
   room,
@@ -1445,17 +1461,26 @@ function PictureRoom({
         ? { role: "status", "aria-busy": true, "aria-label": alt || "The picture" }
         : {})}
       className={cn(
-        "my-1 block max-w-full rounded-control",
-        room.width === undefined &&
-          (row ? "aspect-video w-120" : "aspect-video w-full max-w-[30rem]"),
+        "block max-w-full",
+        room.openerRoomed && (row ? "w-120" : "w-full max-w-[30rem]"),
       )}
-      style={
-        room.width === undefined || room.height === undefined
-          ? undefined
-          : { ...room.style, aspectRatio: `${room.width} / ${room.height}` }
-      }
     >
-      {children}
+      <span
+        className="inline-block max-w-full align-top"
+        style={room.style ?? PICTURE_FRAME_FULL_WIDTH}
+      >
+        <span
+          className={cn(
+            CHAT_MARKDOWN_WORKSPACE_IMAGE_CLASS_NAME,
+            room.className,
+            // At the room's height whatever it says: words taller than a small picture stay in it.
+            "flex! items-center justify-center overflow-hidden border-transparent",
+          )}
+          style={room.style === undefined ? undefined : { ...room.style, width: "100%" }}
+        >
+          {children}
+        </span>
+      </span>
     </span>
   );
 }
@@ -1577,11 +1602,12 @@ const ChatMarkdownWorkspaceImage = memo(function ChatMarkdownWorkspaceImage(prop
     threadId: props.threadRef.threadId,
     path: props.path,
   });
-  const room = useImageRoom(
-    props.path,
-    true,
-    assetUrl._tag === "Success" ? assetUrl.imageDimensions : undefined,
-  );
+  const size = useMateImageSize(assetUrl._tag === "Success" ? assetUrl.url : undefined);
+  const room = useImageRoom(props.path, true, undefined, size.kind === "known" ? size : undefined);
+  // Drawn before its Mate has told its size, it would take its shape under the reader once shown:
+  // the conversation is placed out of sight until it has (`useTimelineRowReading`). A row drawn
+  // far from the view reads its size too, so it holds the conversation only for that read.
+  useTimelineRowReading(room.width === undefined && size.kind === "reading");
   // A room drawn while its picture was read stays when the read fails, the words that say so in
   // it. Taken down to the words' line after the conversation had shown, two rooms took 236 px
   // off their row, and the list, sizing its rows anew for it, stood the rows under a page
@@ -1619,6 +1645,9 @@ const ChatMarkdownWorkspaceImage = memo(function ChatMarkdownWorkspaceImage(prop
         decoding="async"
         draggable={false}
         className={cn(CHAT_MARKDOWN_WORKSPACE_IMAGE_CLASS_NAME, room.className)}
+        // From an address of its own its frame holds the room too: without it a picture coming into
+        // view went 181, 24 and 278 px tall before its own height.
+        reserved
         data-markdown-image
         height={room.height}
         onError={() => setUnshown(url)}
@@ -1677,7 +1706,17 @@ function DirectMarkdownImage({
         data-markdown-src={source}
         loading="lazy"
         decoding="async"
-        className={cn(className, CHAT_MARKDOWN_IMAGE_SIZE_CLASS_NAME, room.className)}
+        // A Mate's own picture stands as its workspace pictures do, its room the same box
+        // (`PictureRoom`), held while its bytes come: its frame never shrinks to the bytes it has
+        // not got (a room 181 px tall stood 10 px for the frame its address was set).
+        className={cn(
+          className,
+          mateAsset
+            ? CHAT_MARKDOWN_WORKSPACE_IMAGE_CLASS_NAME
+            : CHAT_MARKDOWN_IMAGE_SIZE_CLASS_NAME,
+          room.className,
+        )}
+        reserved={mateAsset}
         data-markdown-image
         height={room.height ?? props.height}
         onError={() => setUnshown(uri)}

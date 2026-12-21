@@ -24,6 +24,7 @@ import { useHeldFor } from "~/zerops/useHeldFor";
 import { type MateScope, projectShownInScope, useMineMates } from "~/zerops/mateScope";
 import { hqNavigationAtom } from "~/state/zerops";
 import { fadeFillOver } from "~/lib/loadFills";
+import { afterPaint } from "~/lib/afterPaint";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { useAccountOrgId } from "../../zerops/ZeropsAccountData";
 import { useProjection } from "../../zerops/accountData";
@@ -213,7 +214,8 @@ import {
   groupMemberFactsOf,
   type GroupMemberHolding,
 } from "./projects/projectsView.logic";
-import { NO_CONTAINER_LINE, NOT_IN_HQ_LINE } from "./ZeropsProjectRow.logic";
+import { NO_CONTAINER_LINE } from "@t3tools/client-runtime/zerops/candidates";
+import { NOT_IN_HQ_LINE } from "./ZeropsProjectRow.logic";
 import { sidebarMenuShown } from "./SidebarStage";
 import { type MateRowKeys, typedIntoField } from "./sidebarRowKeys";
 import { SidebarEmptyPlace } from "./SidebarEmptyPlace";
@@ -1693,7 +1695,8 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
           const chosen = ordered.find((entry) => entry.projectId === press.select);
           if (chosen === undefined) return;
           slideSelectedBandTo(chosen.projectId);
-          onSelect(chosen.item);
+          // Its conversation is drawn once the press's frame, the band setting off, is painted.
+          afterPaint(() => onSelect(chosen.item));
         }}
         onToggle={() => {
           toggle(!open);
@@ -2806,9 +2809,10 @@ function MateRowView<T extends RosterCandidate>({
         onClick={() => {
           if (drag.swallowClick()) return;
           if (!mayOpen) return;
-          // The band leaves for this row in the press's own frame (`slideSelectedBandTo`).
+          // The band leaves for this row in the press's own frame (`slideSelectedBandTo`), and the
+          // conversation is drawn once that frame is painted (`afterPaint`).
           slideSelectedBandTo(candidate.project.id);
-          onSelect(candidate);
+          afterPaint(() => onSelect(candidate));
         }}
         onKeyDown={(event) => {
           // Esc while armed is the row's own (`onKeyDown` on the row, above).

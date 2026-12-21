@@ -29,6 +29,7 @@ import { GithubIcon, MoreHorizontalIcon } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
 import { appBasePath } from "~/basePath";
+import { originTripBack } from "~/components/zerops/github/githubTripPress";
 import { postManifest } from "~/zerops/githubManifestPost";
 import { useGithubApp } from "~/zerops/useTaskSourceSettings";
 import { usePersonNames } from "~/zerops/useZeropsMateOwners";
@@ -98,6 +99,7 @@ export function GithubAppSettings({
   readonly returnedApp?: number | null;
 }) {
   const { read, write, manifest, install, again, forget } = useGithubApp();
+  const [question] = useState(() => originTripBack());
   const { activeOrganization, user } = useZeropsSession();
   const nameOf = usePersonNames(activeOrganization?.id);
   const navigation = useAtomValue(shownHqListNavigationAtom);
@@ -136,6 +138,7 @@ export function GithubAppSettings({
       returnTo={githubReturnTo(window.location.origin, appBasePath())}
       returned={returned}
       returnedApp={returnedApp}
+      question={returned === null ? null : question}
       viewerId={user?.id ?? null}
     />
   );
@@ -161,8 +164,14 @@ export function GithubAppView({
   applicationOf = NO_APPLICATIONS,
   defaultCreating = false,
   defaultRemoving = null,
+  question = null,
 }: {
   readonly controls: GithubAppControls;
+  /**
+   * The origin card a trip to GitHub left from in the last 15 minutes, to go back to: GitHub's own
+   * page brings the person here, not to the question it was opened for.
+   */
+  readonly question?: string | null;
   /** The create form opened from the start: the harness's. */
   readonly defaultCreating?: boolean;
   /** The remove guard of this bot opened from the start: the harness's. */
@@ -252,6 +261,14 @@ export function GithubAppView({
     >
       {section.kind === "apps" ? (
         <>
+          {back === null || question === null ? null : (
+            <Text data-github-question="" render={<p />} variant="note">
+              You came here from a Mate's question about its code.{" "}
+              <InlineButton className="inline" render={<a href={question} />}>
+                Back to the question
+              </InlineButton>
+            </Text>
+          )}
           {apps.length === 0 ? null : (
             <ul className="grid gap-5" data-zerops-surface="settings-github-apps">
               {apps.map((app) => (

@@ -68,3 +68,34 @@ it("CA-CREWHISTORY: A crew's run names the Draft it works in while it is on, and
     { run: undefined, built: { pieces: 2, environmentId: "wren", crewId: "main" } },
   ]);
 });
+
+// witness: packages/client-runtime/src/zerops/crew/crewWork.ts |     const starting = snapshot.starting?.draft?.number ?? snapshot.upNext?.draft?.number; →     const starting = snapshot.upNext?.draft?.number;
+it("CA-STARTINDRAFT: A crew whose start is under way in a Draft works in it from the press, before its run begins, while its last run's Draft stays its history; breaks: the Draft's card offers Accept while the crew is still being set up to land into it", () => {
+  const crews = crewsInDrafts(
+    [
+      crewSnapshotFixture({
+        run: run("finished", { draft: { number: 12, branch: "gift-wrap" } }),
+        starting: { run: "run-2", draft: { number: 14 }, waiting: 2 },
+      }),
+    ],
+    "wren",
+  );
+  expect([crews.get(14)?.run, crews.get(12)?.built?.crewId]).toEqual([
+    { environmentId: "wren", crewId: "main" },
+    "main",
+  ]);
+});
+
+// witness: packages/client-runtime/src/zerops/crew/crewWork.ts |     const starting = snapshot.starting?.draft?.number ?? snapshot.upNext?.draft?.number; →     const starting = snapshot.starting?.draft?.number;
+it("CA-UPNEXTINDRAFT: A crew whose start waits up next behind another crew's turn works in its Draft from the press, as a start under way does; breaks: the Draft's card offers Accept while a crew waits its turn to land into it", () => {
+  const crews = crewsInDrafts(
+    [
+      crewSnapshotFixture({
+        run: null,
+        upNext: { at: "2026-09-27T09:00:00.000Z", draft: { number: 14 } },
+      }),
+    ],
+    "wren",
+  );
+  expect(crews.get(14)?.run).toEqual({ environmentId: "wren", crewId: "main" });
+});

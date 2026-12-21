@@ -181,6 +181,8 @@ interface EngineMessage extends OrchestrationMessage {
   readonly mateFollowUp?: true;
   /** Sent by a press on a page (an ask a side panel wrote), never typed by the person. */
   readonly fromPanel?: true;
+  /** With `fromPanel`: who pressed its send, as the engine recorded them (a person's subject). */
+  readonly panelBy?: string;
   readonly about?: MessageAbout;
   /** Sent to be put on the Board (Put on board, `/board`): its bubble says so. */
   readonly forBoard?: true;
@@ -394,6 +396,12 @@ function messageOf(
         role: "user",
         text: item.text,
         ...fromKeys(item.from, mateNamesOf),
+        ...(item.from.kind === "aimed" &&
+        item.from.panel === true &&
+        item.by.kind === "person" &&
+        item.by.principal.kind === "person"
+          ? { panelBy: item.by.principal.subject }
+          : {}),
         attachments: item.attachments.filter(
           (attachment): attachment is Extract<ChatAttachment, { type: "image" | "file" }> =>
             attachment.type === "image" || attachment.type === "file",

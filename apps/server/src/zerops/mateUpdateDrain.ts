@@ -15,6 +15,13 @@ export const MATE_UPDATE_DRAIN_DEADLINE = Duration.minutes(MATE_UPDATE_DRAIN_MIN
  */
 const MATE_UPDATE_QUIET = Duration.minutes(1);
 
+/**
+ * How long the organisation's automatic update waits on this server before it holds a working
+ * crew ({@link updateCrewHold}): until then the crew works on and the update takes the first idle,
+ * quiet moment, so a release published mid-piece never freezes reviews and next pieces.
+ */
+const MATE_UPDATE_CREW_PATIENCE = Duration.hours(1);
+
 /** The blocker an automatic update waits on through that quiet minute. */
 const QUIET = "a quiet minute after the last turn";
 
@@ -37,10 +44,10 @@ function quietWaitMs(input: {
 
 export interface DrainPorts {
   /**
-   * From the drain's start until it is called off: a turn the crew sends on its own waits, so a
-   * Mate whose crew works finds a moment with no turn running. A turn running is never cut. Under
-   * the loader a busy answer keeps it: the wait behind that answer ({@link holdUntilNextDrain})
-   * owns it from there.
+   * The drain's crew hold, as {@link updateCrewHold} chose it. Held, from the drain's start until
+   * it is called off: a turn the crew sends on its own waits, so a Mate whose crew works finds a
+   * moment with no turn running. A turn running is never cut. Under the loader a busy answer keeps
+   * it: the wait behind that answer ({@link holdUntilNextDrain}) owns it from there.
    */
   readonly hold: Effect.Effect<void>;
   readonly release: Effect.Effect<void>;
@@ -58,7 +65,8 @@ export interface DrainPorts {
   /**
    * The release loader's drain (rev 7): answered at once. Where the drain would wait (on work, or
    * on the quiet minute) it answers not drained with what it would wait on; the server's own wait
-   * ({@link holdUntilNextDrain}) then wakes the loader, the crew held meanwhile.
+   * ({@link holdUntilNextDrain}) then wakes the loader, the crew held meanwhile when the drain
+   * holds it.
    */
   readonly atOnce?: boolean;
 }
@@ -193,13 +201,13 @@ export const awaitUpdateQuiet = (
   });
 
 /**
- * The wait behind a busy answer to the loader's drain, holding the crew the drain held: a turn the
- * crew sends on its own waits, so the turns running end, the Mate goes quiet ({@link
- * awaitUpdateQuiet}) and the loader is woken (`wake`). Without the hold a crew that hands its next
- * turn on as one ends is never quiet and the Mate never updates. The hold lasts until a newer drain
- * takes it over, which interrupts this wait and so releases nothing, or until `deadline`; then the
- * crew goes on and the wait goes on without it. A person's work is never held, a running turn never
- * cut.
+ * The wait behind a busy answer to the loader's drain, holding the crew the drain held, if it held
+ * it ({@link updateCrewHold}): a turn the crew sends on its own waits, so the turns running end,
+ * the Mate goes quiet ({@link awaitUpdateQuiet}) and the loader is woken (`wake`). Without the hold
+ * a crew that hands its next turn on as one ends may never be quiet: an automatic update waits so
+ * only through its patience. The hold lasts until a newer drain takes it over, which interrupts
+ * this wait and so releases nothing, or until `deadline`; then the crew goes on and the wait goes
+ * on without it. A person's work is never held, a running turn never cut.
  */
 export const holdUntilNextDrain = (
   ports: {
@@ -221,6 +229,32 @@ export const holdUntilNextDrain = (
       // Held until the loader's drain, which the wake brings, takes the hold over.
       yield* Fiber.join(bound);
     }),
+  );
+
+/**
+ * The crew hold a drain takes. An update the person asked for, or a forced one, holds a working
+ * crew at once. The organisation's automatic update holds it only once it has waited {@link
+ * MATE_UPDATE_CREW_PATIENCE} on this server, counted from `firstDrainAt`, the first drain request
+ * this server process received: an update applies by restarting the server, so a restart starts
+ * the count afresh, and a newer release does not. Before that the drain and the wait behind its
+ * busy answer run without a hold, and the update takes the first moment the Mate is idle and
+ * quiet.
+ *
+ * A drain without the hold starts by letting go of any hold left before it: the route ended the
+ * older wait that owned it, and this drain takes its place. Its own release is nothing: the crew
+ * hold is one flag, so a release from this drain's end, its deadline or the wait behind its answer
+ * would otherwise let go of the hold a later drain, past its patience, took.
+ */
+export const updateCrewHold = (
+  update: { readonly automatic: boolean; readonly force: boolean; readonly firstDrainAt: number },
+  crew: { readonly hold: Effect.Effect<void>; readonly release: Effect.Effect<void> },
+): Effect.Effect<{ readonly hold: Effect.Effect<void>; readonly release: Effect.Effect<void> }> =>
+  Effect.map(Clock.currentTimeMillis, (now) =>
+    !update.automatic ||
+    update.force ||
+    now - update.firstDrainAt >= Duration.toMillis(MATE_UPDATE_CREW_PATIENCE)
+      ? crew
+      : { hold: crew.release, release: Effect.void },
   );
 
 /**

@@ -136,6 +136,7 @@ const PAGE_STATES = [
   "page-gone",
   "start-refused",
   "delete-again",
+  "birth-setup",
 ];
 const PAGE = PAGE_STATES.includes(STATE);
 const LAST = PAGE || STATE === "last-member";
@@ -276,7 +277,18 @@ const ACME_PROJECT: DeletionProject = {
       ? [{ projectId: "acme-docs-plain", kind: "plain", name: "acme-docs-plain", deletable: true }]
       : []),
   ],
-  births: [],
+  // A Mate still being set up beside Quinn, its project made: the project's one deletion takes it.
+  births:
+    STATE === "birth-setup"
+      ? [
+          {
+            id: "birth-wren",
+            projectId: "acme-docs-wren",
+            name: "Wren",
+            projectName: "acme-docs-wren",
+          },
+        ]
+      : [],
   deleteApp:
     STATE !== "last-member" && STATE !== "page-refused" && STATE !== "stopped-member"
       ? "allowed"

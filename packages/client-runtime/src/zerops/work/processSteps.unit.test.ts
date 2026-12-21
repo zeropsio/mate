@@ -11,7 +11,7 @@ import {
   type WorkProcess,
 } from "./processSteps.ts";
 import { sheetSendsBack } from "./changeCard.ts";
-import { sheetFootPresses } from "./sheetPresses.ts";
+import { sheetFootPresses } from "./actPresses.ts";
 import { PROCESS_STEP_WORDS } from "../phaseWords.ts";
 
 const dana: ProcessPerson = { id: "dana", name: "Dana" };

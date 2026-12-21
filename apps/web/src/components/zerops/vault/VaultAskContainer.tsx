@@ -5,8 +5,10 @@
  * (only the outcome reaches the engine); Not now answers it declined. A secret asked for in the
  * application's stage or production (`zerops_propose_env secret=true`) is the same ask in that
  * project, its vault read and written with the person's own access there. Either way the running
- * services that read the value are restarted through their own restart before the engine hears
- * saved; a value for the Mate's own vault, which no service reads, restarts none. Nothing the person
+ * services that read the value are restarted: by HQ's `service_restarts`, started before the write
+ * and telling the Mate how they ended, where the Mate reads that (`vaultRestartedTold`), else by
+ * this card before it tells the engine saved; a value for the Mate's own vault, which no service
+ * reads, restarts none. Nothing the person
  * said is kept here: a press under way and its refusal are the only things this tab holds.
  */
 import {
@@ -36,6 +38,11 @@ import { useDetailDemand, useProjection } from "~/zerops/ZeropsAccountData";
 import { usePersonNames } from "~/zerops/useZeropsMateOwners";
 import { useKnownMate } from "~/zerops/useZeropsMates";
 import { useZeropsEnvironmentProject } from "~/zerops/useZeropsEnvironmentProject";
+import {
+  restartAskAtHq,
+  useVaultAskRestartsAtHq,
+  useVaultRestartsOpen,
+} from "~/zerops/vaultRestartsAtHq";
 import { useVaultWriter } from "./VaultPanelContainer";
 import { type NotRestarted, restartInTurn } from "./readerRestarts";
 import { refusalWords } from "./vault.logic";
@@ -285,6 +292,37 @@ function VaultAskHome({
     ];
     return failed === null ? null : { hostname: failed.hostname, reason: failed.reason };
   }, [ask.restart, project, run, stepTo]);
+  // HQ restarts the readers and tells the Mate how they ended (`vault-restarted`), so the answer
+  // waits on no tab (Karel 12-21 #1579 R5); an older Mate is told by this card after its restarts.
+  const viaHq = useVaultAskRestartsAtHq(environmentId, (ask.restart ?? []).length);
+  const hqRestarting = useVaultRestartsOpen(project);
+  const restartAtHq = useCallback(
+    async (
+      scope: Parameters<typeof write>[0],
+      writeValue: () => Promise<string | null>,
+      written = true,
+    ): Promise<string | null> => {
+      if (project === undefined || home === undefined)
+        return "This environment's project is not known yet.";
+      return restartAskAtHq(
+        run,
+        {
+          orgId: project.orgId,
+          projectId: project.projectId,
+          mateProjectId: home.projectId,
+          conversationId: threadRef.threadId,
+          requestId,
+          key: ask.key,
+          scope,
+          restart: ask.restart ?? [],
+        },
+        writeValue,
+        written,
+        () => stepTo("restart"),
+      );
+    },
+    [ask.key, ask.restart, home, project, requestId, run, stepTo, threadRef.threadId],
+  );
   /** The Mate hears saved once the value runs: restarted where it names readers. */
   const savedAndTold = useCallback(async (): Promise<string | null> => {
     setUnrestarted(null);
@@ -298,23 +336,31 @@ function VaultAskHome({
     return refused === null ? null : `It's saved, but ${mateName} wasn't told: ${refused}`;
   }, [answer, elsewhere, mateName, restartReaders, stepTo]);
   const onSave = useCallback(
-    (scope: Parameters<typeof write>[0], vaultWrite: Parameters<typeof write>[1]) =>
-      press("save", async () => {
+    (scope: Parameters<typeof write>[0], vaultWrite: Parameters<typeof write>[1]) => {
+      const writeIt = async (): Promise<string | null> => {
         const { outcome } = await write(scope, vaultWrite);
-        if (!outcome.ok) {
-          // The vault it went to words its own refusal, as the Vault's rows do.
-          const part = view.scopes.find(
-            (each) => each.id === (scope.kind === "shared" ? "shared" : scope.serviceId),
-          );
-          return part === undefined
-            ? (outcome.message ?? "Zerops did not take it.")
-            : refusalWords(outcome.code, part, vaultWrite.key, outcome.message, mateName);
-        }
-        return savedAndTold();
-      }),
-    [mateName, press, savedAndTold, view, write],
+        if (outcome.ok) return null;
+        // The vault it went to words its own refusal, as the Vault's rows do.
+        const part = view.scopes.find(
+          (each) => each.id === (scope.kind === "shared" ? "shared" : scope.serviceId),
+        );
+        return part === undefined
+          ? (outcome.message ?? "Zerops did not take it.")
+          : refusalWords(outcome.code, part, vaultWrite.key, outcome.message, mateName);
+      };
+      return press("save", async () =>
+        viaHq ? restartAtHq(scope, writeIt) : ((await writeIt()) ?? savedAndTold()),
+      );
+    },
+    [mateName, press, restartAtHq, savedAndTold, view, viaHq, write],
   );
-  const onUseGiven = useCallback(() => void press("useGiven", savedAndTold), [press, savedAndTold]);
+  const onUseGiven = useCallback(() => {
+    const scope = askScopeRef(view, ask);
+    void press(
+      "useGiven",
+      viaHq && scope !== null ? () => restartAtHq(scope, async () => null, false) : savedAndTold,
+    );
+  }, [ask, press, restartAtHq, savedAndTold, view, viaHq]);
   const vault = vaultAskState(view, ask);
   // Saved but not restarted (a restart failed, or a reload since the save): finishing says so —
   // never declined, for the value is there.
@@ -346,7 +392,11 @@ function VaultAskHome({
         record,
         vault,
         matesOwn: vaultAskIsMates(view, ask),
-        pending,
+        pending:
+          pending ??
+          (viaHq && hqRestarting && vault.kind === "filled"
+            ? { pressed: "save", step: "restart" }
+            : null),
         refusal,
         nameOf,
         clock: answeredAt,

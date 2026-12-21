@@ -1,0 +1,47 @@
+import { assert, it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import { ConversationId } from "@t3tools/contracts";
+
+import { makeOriginTold, type OriginToldDeps } from "./ZeropsOriginTold.ts";
+
+const a = ConversationId.make("a");
+const b = ConversationId.make("b");
+const origin = { url: "https://github.com/acme/kiln", mode: "github", main: "copied" };
+
+const tell = (
+  listed: { conversationIds: ReadonlyArray<ConversationId>; complete: boolean },
+  refuses?: ConversationId,
+) => {
+  const told: Array<string> = [];
+  const deps: OriginToldDeps = {
+    asks: (repo) =>
+      Effect.succeed(repo === "app" ? listed : { conversationIds: [], complete: true }),
+    deliver: (conversationId, command, commandId) =>
+      conversationId === refuses
+        ? Effect.fail({ message: "unrecorded" })
+        : Effect.sync(() => void told.push(`${commandId} ${command.repo} ${command.origin?.main}`)),
+  };
+  return Effect.map(
+    makeOriginTold(deps)({ repo: "app", origin, delivery: "d1" as never }),
+    (ack) => ({
+      ack,
+      told,
+    }),
+  );
+};
+
+// witness: apps/server/src/zerops/ZeropsOriginTold.ts | let recorded = complete; → let recorded = true;
+it.effect(
+  "RH-ORIGINTOLD: HQ's origin delivery is told to every conversation holding an ask of its repository, each under one id of the delivery and the conversation, and may be acked only once each one recorded it and every record was read; breaks: an answer waits on a tab, a delivery told again acts twice, or one a conversation missed is acked and lost",
+  () =>
+    Effect.gen(function* () {
+      const all = yield* tell({ conversationIds: [a, b], complete: true });
+      assert.deepStrictEqual(all, {
+        ack: true,
+        told: ["origin:d1:a app copied", "origin:d1:b app copied"],
+      });
+      assert.strictEqual((yield* tell({ conversationIds: [a], complete: false })).ack, false);
+      const missed = yield* tell({ conversationIds: [a, b], complete: true }, a);
+      assert.deepStrictEqual(missed, { ack: false, told: ["origin:d1:b app copied"] });
+    }),
+);

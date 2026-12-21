@@ -899,6 +899,29 @@ const lifeOf = (
 const stopOf = (life: ReturnType<typeof taskLife>) =>
   life.at === -1 ? "none" : (life.stops[life.at]?.name ?? "none");
 
+// witness: apps/web/src/components/zerops/board/taskLife.logic.ts |       if (stopped) return { words: mateStoppedWords(mate), tone: "neutral", fact: null }; →       if (!stopped) return { words: mateStoppedWords(mate), tone: "neutral", fact: null };
+it("MN-MATESTOPPED: A task next in line for a stopped Mate, or held by one, says that Mate is stopped in place of its place in line, Up next, at work or With it, and nothing breathes; one whose Mate runs says where it stands; breaks: a stopped Mate's task reads Next in line or With Fern for ever, as if it would move", () => {
+  const [queued] = lifeRows([task({ id: "q", state: "queued", position: 1, mate: sol })]);
+  const [held] = lifeRows([taken]);
+  if (queued === undefined || held === undefined) throw new Error("Missing the Board's rows");
+  const life = (row: typeof queued, stopped: boolean) => {
+    const said = taskLife({
+      proposal: null,
+      row,
+      holder: row.holder?.kind === "pool" ? row.holder.name : (row.holder?.mate ?? null),
+      mood: "working",
+      stopped,
+    });
+    return [said.words, said.pulse];
+  };
+  expect([life(queued, true), life(held, true), life(queued, false), life(held, false)]).toEqual([
+    ["Sol is stopped", false],
+    ["Fern is stopped", false],
+    ["Next in line", false],
+    ["Fern is at work", true],
+  ]);
+});
+
 // witness: apps/web/src/components/zerops/board/taskLife.logic.ts |   if (life.stops.length === 0) return null; →   if (life.stops.length < 0) return null;
 it("MN-DONE-NO-PATH: A task marked done with no change stands its outcome in its sheet with no path of stops, as its card does, while a task a Mate works on lights its path's first stop and one in Backlog leaves it unlit; breaks: the sheet says Done just now under four hollow stops that say nothing was reached", () => {
   const rows = lifeRows([
@@ -1256,7 +1279,38 @@ it("MN502: The Board mounts the project's pill standing on the Board: with the p
   expect(projectPagePill("board", undefined)).toEqual({ bar: "project", here: "board" });
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/takeMenu.logic.ts |     crews: input.crewsOf(projectId) ?? [], →     crews: (input.crewsOf(projectId) ?? []).filter((crew) => offOf(crew) === null),
+// witness: apps/web/src/components/zerops/projectAutomation/takeMenu.logic.ts |       off: stopped ? MATE_STOP_WORDS.stopped : null, →       off: null,
+it("MN-TAKESTOPPED: Take lists a stopped Mate of the reader's off, with Stopped under its name and none of its crews, and never takes a task into it with a plain press, while a running Mate beside it takes the task; breaks: a task taken into a stopped Mate waits for ever with nothing saying why", () => {
+  const menuOf = (takeInto: ReadonlyArray<string>) =>
+    takeMenu({
+      takeInto,
+      mateName: (projectId) => projectId,
+      faceOf: () => undefined,
+      working: () => false,
+      stopped: (projectId) => projectId === "lark",
+      crewsOf: () => [],
+    });
+  const offs = (menu: ReturnType<typeof menuOf>) =>
+    menu.kind === "press"
+      ? { press: menu.mate.projectId }
+      : { mates: menu.mates.map(({ projectId, off }) => [projectId, off]) };
+  expect([
+    offs(menuOf(["lark"])),
+    offs(menuOf(["quill", "lark"])),
+    offs(menuOf(["quill"])),
+  ]).toEqual([
+    { mates: [["lark", "Stopped"]] },
+    {
+      mates: [
+        ["quill", null],
+        ["lark", "Stopped"],
+      ],
+    },
+    { press: "quill" },
+  ]);
+});
+
+// witness: apps/web/src/components/zerops/projectAutomation/takeMenu.logic.ts |       crews: stopped ? [] : (input.crewsOf(projectId) ?? []), →       crews: stopped ? [] : (input.crewsOf(projectId) ?? []).filter((crew) => offOf(crew) === null),
 it("MN505: A Backlog task's Take lists under each of the reader's Mates every crew it has, those that cannot be given a task now (no lead, at work, up next, setting up, unread, or a start the Mate would refuse) listed off, and is a plain press only for one Mate with no crew at all; breaks: one Mate's Take is a plain press or a menu by what its crews are doing, or offers a crew whose work would land outside main", () => {
   const crew = (
     crewId: string,
@@ -1295,6 +1349,7 @@ it("MN505: A Backlog task's Take lists under each of the reader's Mates every cr
       mateName: (projectId) => projectId,
       faceOf: () => undefined,
       working: () => false,
+      stopped: () => false,
       crewsOf: (projectId) => crews[projectId],
     });
     return menu.kind === "press"

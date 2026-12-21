@@ -52,24 +52,45 @@ export function proposalStage(
   return decision.state;
 }
 
-/** HQ carries the approval out for every tab: all but a value's, which this tab writes. */
-export const hqCarriesApproval = (kind: ZeropsProposal["kind"]): boolean => kind !== "env.set";
-
 /**
- * The stage of a card whose approval HQ carries out for every tab (all but a value's, which this
- * tab writes): running from the press on, and as long as HQ's decision has no end, wherever it was
- * pressed; a value's approval this tab does not run reads unseen.
+ * The stage of a card whose approval HQ carries out for every tab: running from the press on (a
+ * value's write from this tab first, then its start at HQ), and as long as HQ's decision has no
+ * end, wherever it was pressed.
  */
 export function proposalCardStage(input: {
-  readonly kind: ZeropsProposal["kind"];
   readonly decision: ProposalDecision | undefined;
-  /** This tab runs its approval (a value's write). */
-  readonly runningHere: boolean;
-  /** Its approval is sent to HQ and not answered yet. */
+  /** Its approval is under way here and HQ has not answered its start yet. */
   readonly sending: boolean;
 }): ProposalStage {
   if (input.sending) return "running";
-  return proposalStage(input.decision, input.runningHere || hqCarriesApproval(input.kind));
+  return proposalStage(input.decision, true);
+}
+
+/** The most services an approved value's restarts name at HQ (mate-hq effects.MaxReaders). */
+export const ENV_SET_MAX_READERS = 20;
+
+/** How an approval HQ carried out ended, by the code HQ wrote as its outcome's words. */
+const APPROVAL_ENDS: Readonly<Record<string, string>> = {
+  service_failed: "Zerops shows the service as failed, and a failed service is not restarted.",
+  domain_taken: "Another service already holds some of these addresses.",
+  effect_failed: "Zerops could not finish it.",
+  restart_failed: "Zerops could not restart a service that reads it.",
+  busy: "A service that reads it was busy in Zerops, so HQ stopped without restarting it.",
+  token_expired: "Your Zerops sign-in ran out before it finished.",
+};
+
+/**
+ * A failed approval in words: HQ writes the code its end failed with, which this says as a
+ * sentence (a code this build does not know as itself); words a person's tab wrote stay as they
+ * are. A value is in the vault whatever its restarts did, so its card says so and where the rest
+ * restart.
+ */
+export function approvalFailureWords(proposal: ZeropsProposal, words: string): string {
+  if (!/^[a-z][a-zA-Z0-9_]*$/u.test(words)) return words;
+  const said = APPROVAL_ENDS[words] ?? `Zerops could not finish it (${words}).`;
+  return proposal.kind === "env.set"
+    ? `${proposal.params.key} is in the vault. ${said} Restart what still runs the previous value from the Vault.`
+    : said;
 }
 
 /** The message another Mate is sent: the words, then the attachment titled and quoted whole. */

@@ -17,6 +17,7 @@ import {
   type LiveSlot as LiveSlotState,
 } from "./liveSlot.logic";
 import { ChecksBubble } from "./RunOperationBubbles";
+import { warmCommandGrammar } from "./CommandScript";
 import { easeRooms, type Rooms } from "./runRoom";
 import { slotOpenDeployLine } from "./operationBar.logic";
 import type { RecordItem, RunStatus } from "./MessagesTimeline.logic";
@@ -398,6 +399,8 @@ export function LiveSlot({
   const slotted = slotEntries(lines, cards);
   if (!sameCards(cards, slotted.cards)) setCards(slotted.cards);
   const listRef = useRef<HTMLOListElement>(null);
+  // A run at work reaches for a command soon: its colours are there as the first one is drawn.
+  useEffect(() => warmCommandGrammar(), []);
   // What enters after the slot's first draw arrived while the person watched.
   const shownRef = useRef(false);
   useLayoutEffect(() => {

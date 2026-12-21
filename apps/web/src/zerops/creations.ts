@@ -5,16 +5,16 @@
  * alone, forgotten with its account or a reload.
  */
 import {
-  birthStopped,
   creationsSteps,
   type CreationRead,
   type CreationStepRead,
-  type SharedBirth,
+  type SharedBirthState,
 } from "@t3tools/client-runtime/data";
 import type { HqEndpoint } from "@t3tools/client-runtime/zerops/hq";
 import { Atom } from "effect/reactivity";
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { create } from "zustand";
+import { noticeDoor } from "~/lib/notices";
 import { randomUUID } from "~/lib/utils";
 
 import { onAccountLifetimeClose } from "./accountLifetime";
@@ -25,12 +25,15 @@ import {
   creationEnds,
   creationOf,
   creationRunId,
+  creationsHqAnswers,
   refusedAddBirth,
   type CreationAsk,
   type NewProjectAsk,
   type NewProjectBirth,
 } from "./newProjectBirth";
+import { useSharedBirthState } from "./sharedBirths";
 import { useProjection } from "./ZeropsAccountData";
+import { writeTrouble } from "./zeropsWrite";
 
 interface CreationAsksState {
   readonly asks: Readonly<Record<string, CreationAsk>>;
@@ -114,12 +117,19 @@ export function dismissCreation(birthId: string): void {
 
 /**
  * Release this tab's Create, Add or Chief setup once HQ's birth, which runs its project step, has
- * answered: it places the Mate with its project, or it reports its run failed (Zerops refused).
- * Either way HQ's birth alone then states the creation.
+ * answered (`creationsHqAnswers`): HQ's birth, or the Mate it ended in, alone then states it.
  */
-export function dismissSharedCreation(birth: SharedBirth): void {
-  if (birth.projectId === null && !birthStopped(birth.state)) return;
-  if (readCreationAsk(birth.id) !== undefined) dismissCreation(birth.id);
+function releaseHqAnsweredCreations(births: SharedBirthState): void {
+  for (const birthId of creationsHqAnswers(births))
+    if (readCreationAsk(birthId) !== undefined) dismissCreation(birthId);
+}
+
+/** Lets go of this tab's creations once HQ's births answer for them, run once at the root. */
+export function useReleaseHqAnsweredCreations(): void {
+  const births = useSharedBirthState();
+  useEffect(() => {
+    releaseHqAnsweredCreations(births);
+  }, [births]);
 }
 
 /** *Start over*: an Add refused for certain (`creationEnds`) is let go of, and asked for again, prefilled. */
@@ -133,7 +143,8 @@ function startAddOver(creation: NewProjectBirth): void {
 /**
  * *Dismiss* and *Start over* as a stopped creation's surfaces offer them: each lets go of the HQ
  * birth an Add refused for certain recorded (`refusedAddBirth`), so Add pressed again leaves no
- * second row. A delete HQ refuses leaves the row in the menu with its own Delete.
+ * second row. A delete HQ refuses leaves the row in the menu with its own Delete, and its words are
+ * said in a notice.
  */
 export function useCreationEnds(): {
   readonly dismiss: (creation: NewProjectBirth) => void;
@@ -145,9 +156,13 @@ export function useCreationEnds(): {
       const birth = refusedAddBirth(creation);
       if (birth === null || operations === null) return;
       const orgId = creation.organizationId;
-      operations
+      void operations
         .submit({ kind: "delete-birth", orgId, ...birth, id: randomUUID() })
-        .catch(() => undefined);
+        .then(({ progress, evidence }) => {
+          const trouble = writeTrouble(progress, evidence);
+          if (trouble !== null)
+            noticeDoor.add({ type: "error", title: "The setup stays in HQ", description: trouble });
+        });
     };
     return {
       dismiss: (creation) => {

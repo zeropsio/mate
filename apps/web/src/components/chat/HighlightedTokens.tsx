@@ -1,8 +1,8 @@
-import { use, useMemo, type CSSProperties } from "react";
+import type { DiffsHighlighter } from "@pierre/diffs";
+import { useMemo, type CSSProperties } from "react";
 
 import { resolveDiffThemeName } from "../../lib/diffPresentation";
 import type { EmbeddedScript } from "../../lib/embeddedScripts";
-import { getSyntaxHighlighterPromise } from "../../lib/syntaxHighlighting";
 
 interface SyntaxToken {
   readonly content: string;
@@ -39,13 +39,14 @@ function syntaxTokenStyle(token: SyntaxToken, muted = false): CSSProperties {
 
 /**
  * Colors `code` inside the caller's `<pre>` without changing its text, so
- * selection and copy match the plain version. Suspends while the grammar
- * loads; wrap it in Suspense with the plain text as the fallback.
+ * selection and copy match the plain version. `highlighter` holds every
+ * grammar the code needs.
  * `wordClassName` goes on each whitespace-separated word. `embedded`
  * scripts are colored with their own grammar inside `code`.
  */
 export function HighlightedTokens({
   code,
+  highlighter,
   language,
   embedded = NO_EMBEDDED_SCRIPTS,
   theme,
@@ -53,15 +54,13 @@ export function HighlightedTokens({
   muted = false,
 }: {
   code: string;
+  highlighter: DiffsHighlighter;
   language: string;
   embedded?: ReadonlyArray<EmbeddedScript>;
   theme: "light" | "dark";
   wordClassName?: string;
   muted?: boolean;
 }) {
-  const highlighter = use(getSyntaxHighlighterPromise(language));
-  // Every grammar loads into the same shared highlighter.
-  for (const script of embedded) use(getSyntaxHighlighterPromise(script.language));
   const lines = useMemo(() => {
     const themeName = resolveDiffThemeName(theme);
     const tokenize = (text: string, lang: string) =>

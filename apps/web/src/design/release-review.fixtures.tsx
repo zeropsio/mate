@@ -6,6 +6,7 @@
 import type { ProcessReader } from "@t3tools/client-runtime/zerops/work/processSteps";
 import type { ReleaseCardLine } from "@t3tools/client-runtime/zerops/work/mergedGate";
 import type { ReactElement } from "react";
+import { HqEnvironmentId } from "@t3tools/contracts";
 import type { FlowReleaseRow, ReviewPress } from "@t3tools/client-runtime/zerops";
 import type { HqJob } from "@t3tools/client-runtime/zerops/hq";
 import type { HqDeployAnswer } from "@t3tools/shared/hqDeploys";
@@ -13,6 +14,7 @@ import type { ReleaseStep } from "@t3tools/shared/hqRelease";
 import {
   releaseOutcome57,
   releasersOnly,
+  rollbackersOnly,
   KIT_RELEASE_REFUSALS,
   releaseTagOf,
   secondsAgo,
@@ -22,7 +24,6 @@ import {
   ReleaseReviewView,
   RollbackReviewView,
   type ReleaseSheetProject,
-  type RollbackAskView,
   type RollbackList,
 } from "~/components/zerops/review/ZeropsReleaseReview";
 import type {
@@ -71,18 +72,6 @@ const NOT_RELEASER = {
     reason: "You need more than Read access to production to release.",
   },
 } as const;
-/** The ask to roll back where HQ does not let the reader roll back (`rollbackAskOf`). */
-const rollbackAsk = (
-  asked: Extract<RollbackAskView["ask"], { kind: "ask" }>["asked"],
-  over: Partial<RollbackAskView> = {},
-): RollbackAskView => ({
-  ask: { kind: "ask", asked },
-  askedBy: asked === null ? null : "you",
-  asking: false,
-  refused: undefined,
-  onAsk: () => {},
-  ...over,
-});
 const NOT_ROLLBACKER = {
   allowed: false,
   reason: "You need more than Read access to production to roll back.",
@@ -196,11 +185,11 @@ function Rollback({
   press = IDLE,
   outcome = OFFERED,
   permission = ALLOWED,
-  ask,
+  others,
   steps,
 }: {
   readonly permission?: Parameters<typeof RollbackReviewView>[0]["permission"];
-  readonly ask?: RollbackAskView;
+  readonly others?: Parameters<typeof RollbackReviewView>[0]["others"];
   readonly steps?: Parameters<typeof RollbackReviewView>[0]["steps"];
   readonly press?: ReviewPress;
   readonly outcome?: Parameters<typeof RollbackReviewView>[0]["outcome"];
@@ -214,7 +203,7 @@ function Rollback({
       comingBack={comingBack}
       leaving={leaving}
       permission={permission}
-      ask={ask}
+      others={others}
       steps={steps}
       nextTag="v0.1.58"
       project={FERNWOOD}
@@ -281,6 +270,66 @@ const DEPLOY_PLAN: ReleasePlan = {
 const APP_ALONE = {
   services: ["app"],
 } satisfies Partial<ReleaseProps>;
+/** A Git production on fernwood-labs/shop's production branch, as its review reads it. */
+const GIT_REMOTE = {
+  url: "https://github.com/fernwood-labs/shop.git",
+  repositoryId: "41",
+  keptAt: "2026-12-21T10:00:00Z",
+  keptBy: "Zerops custodian",
+  expiresAt: null,
+  invalidSince: null,
+  via: "token",
+  githubAppId: null,
+} as const;
+/** HQ's ready preflight of `app` at v0.1.57's commit, with what tagging v0.1.57 there may start. */
+const gitProduction = (workflows: ReadonlyArray<string>) =>
+  ({
+    ...APP_ALONE,
+    rows: [RELEASE_ROWS[1]!],
+    git: {
+      attachment: {
+        environmentId: HqEnvironmentId.make("env-fernwood-production"),
+        createdAt: "2026-12-17T09:00:00Z",
+        target: { kind: "git", branch: "production", delivery: "direct" },
+      },
+      delivery: {
+        kind: "git",
+        standing: "not-released",
+        line: "Not released yet",
+        version: undefined,
+        activeVersion: undefined,
+        queuedVersion: undefined,
+        previousVersion: undefined,
+        repositories: [],
+        remotes: [{ repo: "app", url: GIT_REMOTE.url }],
+        pushed: 0,
+        total: 1,
+        lastPushed: new Map(),
+        nextActor: "person",
+        nextAction: "Release",
+        blocked: false,
+        recheck: false,
+        release: { allowed: true, reason: undefined, actions: ["release"] },
+      },
+      replaceTokenPermission: undefined,
+      repositories: [
+        { repository: "app", sha: SEVEN_E, remote: GIT_REMOTE, included: true, reason: undefined },
+      ],
+      preflight: [
+        {
+          repo: "app",
+          remote: GIT_REMOTE,
+          ref: "refs/heads/production",
+          before: null,
+          sha: SEVEN_E,
+          verdict: "ready",
+          reason: null,
+          checkedAt: "2026-12-21T10:00:00Z",
+          tag: { name: "v0.1.57", repository: "fernwood-labs/shop", workflows, known: true },
+        },
+      ],
+    },
+  }) satisfies Partial<ReleaseProps>;
 /** A value the release's code reads that production's vault lacks, as its step stands. */
 const lackingValue = (write: ReleaseValueWrite) =>
   ({
@@ -1041,6 +1090,11 @@ const RELEASE_SHEETS = [
       },
     },
   },
+  {
+    id: "release-git-tag-workflows",
+    props: { over: gitProduction(["release.yml", "publish.yml"]) },
+  },
+  { id: "release-git-tag-quiet", props: { over: gitProduction([]) } },
   {
     id: "release-tag-quiet",
     props: {
@@ -1840,13 +1894,17 @@ export const releaseReviewFixtures = {
       untold={["web"]}
     />,
   ),
-  "rollback-no-access": withSession(
-    <Rollback ask={rollbackAsk(null)} permission={NOT_ROLLBACKER} />,
-  ),
-  "rollback-asked": withSession(
+  "rollback-no-access": withSession(<Rollback others={THEIRS} permission={NOT_ROLLBACKER} />),
+  "rollback-limited": withSession(
     <Rollback
-      ask={rollbackAsk({ tag: "v0.1.55", by: "you", at: minutesAgo(3) })}
-      permission={NOT_ROLLBACKER}
+      others={THEIRS}
+      permission={{ allowed: false, reason: rollbackersOnly(2), refusedBy: "hq" }}
+    />,
+  ),
+  "rollback-nobody": withSession(
+    <Rollback
+      others={{ kind: "nobody" }}
+      permission={{ allowed: false, reason: rollbackersOnly(1), refusedBy: "hq" }}
     />,
   ),
   "rolled-back": withSession(

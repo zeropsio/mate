@@ -163,8 +163,9 @@ export function mateLineOf(input: {
   readonly stop?: MateStopStanding | undefined;
   readonly outsideHq: boolean;
   /**
-   * Its project holds no Mate container (`mateHasNoContainer`): nothing asked or said of it before
-   * stands over that, on its menu row or its card.
+   * It has no computer (`mateRow.noContainer`, HQ's `no_container`, else `mateHasNoContainer`): no
+   * restart, stop or absence of the computer that was, nor anything it said before, stands over
+   * that on its menu row or its card.
    */
   readonly noContainer: boolean;
   /** The viewer's own Mate; `false` for a colleague's; `undefined` where nobody can say yet. */
@@ -192,6 +193,8 @@ export function mateLineOf(input: {
   if (deletionLine !== undefined) return deletionLine;
   const changeLine = mateProjectChangeLine(input.projectChange);
   if (changeLine !== undefined) return changeLine;
+  // No computer: no restart, stop or absence of the one that was stands over that.
+  if (input.noContainer) return { kind: "no-container" };
   // A project shows one HQ operation at a time: its hand-over, its restart or its move.
   const moveLine =
     mateHandOverLine(input.handOver) ??
@@ -208,7 +211,6 @@ export function mateLineOf(input: {
   const stopLine = mateStopLine(input.stop);
   if (stopLine !== undefined) return stopLine;
   if (input.outsideHq) return { kind: "outside" };
-  if (input.noContainer) return { kind: "no-container" };
   // HQ keeps an ended move or restart on its project until the next start there: it is said only
   // at rest, where the Mate has nothing more urgent of its own.
   const restLine = moveEnded && view.state === "idle" ? moveLine : undefined;

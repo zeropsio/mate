@@ -440,8 +440,6 @@ interface SeenBefore {
    * the app first, or installed it where nobody here started it, so it waits for an OK.
    */
   readonly returned?: "requested" | "waiting";
-  /** Back from GitHub and not yet read again: the picker asks HQ once. */
-  readonly fresh?: boolean;
   /** The address parameter it was read from: read once, however often the picker opens. */
   readonly from?: string;
 }
@@ -499,15 +497,8 @@ export function rememberSeen(value: string | null | undefined, github?: unknown)
         .filter((id) => Number.isSafeInteger(id) && id > 0),
     ),
     names: null,
-    fresh: true,
     ...(github === "requested" || github === "waiting" ? { returned: github } : {}),
   });
-}
-
-/** The picker read HQ again after the return: it asks no more. */
-export function readAfterReturn(project: string, repo: string): void {
-  const held = seen.get(seenKey(project, repo));
-  if (held?.fresh === true) seen.set(seenKey(project, repo), { ...held, fresh: false });
 }
 
 export const seenBefore = (project: string, repo: string): SeenBefore | null =>

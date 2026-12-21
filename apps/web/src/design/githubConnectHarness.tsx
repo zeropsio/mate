@@ -357,7 +357,7 @@ function Upkeep({ kind }: { readonly kind: string }) {
               ? {
                   kind: "unconfirmed",
                   press: held,
-                  words: "HQ couldn't confirm the disconnect. Check the row before trying again.",
+                  words: "The disconnect wasn't confirmed. Check the row before trying again.",
                 }
               : { kind: "none" }
       }
@@ -413,6 +413,7 @@ const PICKER: Omit<GithubConnectPickerViewProps, "apps" | "line"> = {
     connectToken: never,
     install: never,
     again: nothing,
+    checking: false,
     leaving: nothing,
     dismiss: nothing,
     make: async () => false,

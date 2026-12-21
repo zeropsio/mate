@@ -28,7 +28,15 @@ export interface AppAddress {
   readonly kind: AddressKind;
   readonly environmentId?: string;
   readonly projectId?: string;
-  readonly mate?: { readonly projectId: string; readonly name: string };
+  /**
+   * The Mate whose site it is; `stopped` where Zerops lists that Mate stopped (`matesStopped`):
+   * nothing of it serves or wakes until it starts.
+   */
+  readonly mate?: {
+    readonly projectId: string;
+    readonly name: string;
+    readonly stopped?: true;
+  };
   readonly part?: string;
   /** A place address on the project's own domain, as `applicationPlaces` says it. */
   readonly ownDomain?: boolean;

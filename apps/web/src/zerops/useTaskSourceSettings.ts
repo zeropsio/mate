@@ -14,6 +14,7 @@ import {
   taskSourceSetting,
   type AppSetting,
   type OrgSetting,
+  type RepoSetting,
   type TaskSourceSettingRead,
   type TaskSourceSettingValue,
   type TaskSourceWrite,
@@ -30,6 +31,7 @@ import type {
   HqEditTaskRequest,
   HqPlanTasksRequest,
   HqPutTaskRequest,
+  HqTakeTaskRequest,
 } from "@t3tools/shared/hqIntake";
 import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
@@ -52,7 +54,7 @@ function useHost() {
   return { host, store, orgId };
 }
 
-export interface TaskSourceControls<F extends OrgSetting | AppSetting> {
+export interface TaskSourceControls<F extends OrgSetting | AppSetting | RepoSetting> {
   readonly read: TaskSourceSettingValue<F>;
   /** A write to it; a connection's tokens and secrets go with it to HQ alone. */
   readonly write: (change: TaskSourceWrite, secrets?: Readonly<Record<string, string>>) => void;
@@ -79,6 +81,35 @@ export function useOrgTaskSource<F extends OrgSetting>(
     write: (change, secrets) => {
       if (host !== null && key !== null) void host.write(key, change, secrets);
     },
+    again: () => {
+      if (host !== null && key !== null) host.again(family, key);
+    },
+  };
+}
+
+/**
+ * One of the organization's GitHub repositories' settings (`repository`: `owner/name`), read while
+ * `repository` is given; no writes go through it.
+ */
+export function useRepoTaskSource<F extends RepoSetting>(
+  family: F,
+  repository: string | null,
+): Pick<TaskSourceControls<F>, "read" | "again"> {
+  const { host, store, orgId } = useHost();
+  const key = useMemo(
+    () => (orgId === null || repository === null ? null : { orgId, repository }),
+    [orgId, repository],
+  );
+  const read = useAtomValue(
+    store === null || key === null
+      ? UNREAD
+      : store.data.project(taskSourceSetting, { family, ...key }),
+  ) as TaskSourceSettingValue<F>;
+  useEffect(() => {
+    if (host !== null && key !== null) return host.demandRepo(family, key);
+  }, [family, host, key]);
+  return {
+    read,
     again: () => {
       if (host !== null && key !== null) host.again(family, key);
     },
@@ -287,8 +318,12 @@ export interface BoardTaskWrites {
   readonly dropNeed: (taskId: string, neededId: string) => Promise<HqAppTask | null>;
   /** Changes a person's put's title or brief while no Mate works on it. */
   readonly edit: (taskId: string, request: HqEditTaskRequest) => Promise<HqAppTask | null>;
-  /** Takes a queued task for one of the person's own Mates. */
-  readonly take: (taskId: string, mateProjectId: string) => Promise<TaskWriteAnswer>;
+  /** Takes a queued task for one of the person's own Mates, or onto its `crew`. */
+  readonly take: (
+    taskId: string,
+    mateProjectId: string,
+    crew?: HqTakeTaskRequest["crew"],
+  ) => Promise<TaskWriteAnswer>;
   /** Puts a taken task back on the Board's queue, for another. */
   readonly release: (taskId: string) => Promise<TaskWriteAnswer>;
   readonly done: (taskId: string) => Promise<HqAppTask | null>;
@@ -314,7 +349,7 @@ export function useBoardTaskWrites(appId: string | null): BoardTaskWrites | null
       plan: (card, request) => host.planTasks(key, card, request),
       dropNeed: (taskId, neededId) => host.dropNeed(key, taskId, neededId),
       edit: (taskId, request) => host.editTask(key, taskId, request),
-      take: (taskId, mateProjectId) => host.takeTask(key, taskId, mateProjectId),
+      take: (taskId, mateProjectId, crew) => host.takeTask(key, taskId, mateProjectId, crew),
       release: (taskId) => host.releaseTask(key, taskId),
       done: (taskId) => host.doneTask(key, taskId),
       approve: (taskId) => host.approveTask(key, taskId),

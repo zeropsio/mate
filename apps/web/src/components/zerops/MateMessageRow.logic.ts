@@ -78,3 +78,11 @@ export function noticeCheckWord(conclusion: string): string | null {
       return conclusion.replaceAll("_", " ");
   }
 }
+
+/**
+ * Who approved a request another Mate sent, as its row says it: "you" only to the approver, a
+ * colleague by name, and no one where the approver is unknown (an older HQ, a person the member list
+ * does not hold).
+ */
+export const approvedByWords = (approver: "you" | string | null): string =>
+  approver === null ? "approved" : `approved by ${approver}`;

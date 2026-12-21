@@ -55,8 +55,8 @@ import { randomUUID } from "~/lib/utils";
 import {
   beginCreation,
   dismissCreation,
-  dismissSharedCreation,
   tryCreationAgain,
+  useReleaseHqAnsweredCreations,
   useCreation,
 } from "~/zerops/creations";
 import {
@@ -109,12 +109,9 @@ const UNREAD_LOCATIONS = Atom.make<LocationsRead>({
   locations: [],
 });
 
-/** Clears dismissed creations when HQ's shared births move on. */
+/** Lets go of this tab's creations once HQ's births answer for them. */
 export function ZeropsNewProjectCleanup() {
-  const births = useSharedBirths();
-  useEffect(() => {
-    for (const birth of births) dismissSharedCreation(birth);
-  }, [births]);
+  useReleaseHqAnsweredCreations();
   return null;
 }
 

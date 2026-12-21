@@ -21,6 +21,7 @@ import { hqNavigationAtom } from "~/state/zerops";
 import { useAccountOperationsOptional, type AccountOperations } from "./accountOperations";
 import { keyRenewalOf, keyRenewOffer, type KeyRenewal } from "./renewDeployKey.logic";
 import { useKeepDeployKeyOffer } from "./useChangeOffers";
+import { useOperationPresses } from "./useOperationPresses";
 import { writeTrouble } from "./zeropsWrite";
 import { useZeropsSession } from "./ZeropsSessionProvider";
 
@@ -176,7 +177,6 @@ export function useDeployKeyRenewal(
     | undefined,
 ): DeployKeyRenewal {
   const { activeOrganization } = useZeropsSession();
-  const operations = useAccountOperationsOptional();
   const { startDeployKey, operation } = useEnvironmentOperation(environment?.appId);
   const mayKeepKey = useKeepDeployKeyOffer();
   const standing = hqOperationOf(operation, "deploy_key");
@@ -198,39 +198,39 @@ export function useDeployKeyRenewal(
     else if (!shown && asked.seen === true) setAsked({ ...asked, ended: true });
   }, [asked, operation?.id]);
 
+  const orgId = activeOrganization?.id;
+  // Its Continue, where the renewal waits for this person: said and held from the account's state
+  // of it (`useOperationPresses`), HQ's refusal in its words.
+  const continuing = useOperationPresses(
+    offer === "continue" &&
+      standing.kind === "waiting" &&
+      environment !== undefined &&
+      orgId !== undefined
+      ? { kind: "continue-operation", orgId, id: standing.id, appId: environment.appId }
+      : undefined,
+    undefined,
+    standing.kind === "waiting" ? standing.press : undefined,
+  );
+  const continued = continuing.busy
+    ? "pending"
+    : continuing.failure !== null
+      ? { refused: continuing.failure }
+      : undefined;
   const run = keyRenewalOf(
     standing,
-    asked === undefined
-      ? undefined
-      : "refused" in asked
-        ? asked
-        : asked.ended === true
-          ? "ended"
-          : asked.seen === true
-            ? undefined
-            : "pending",
+    continued !== undefined
+      ? continued
+      : asked === undefined
+        ? undefined
+        : "refused" in asked
+          ? asked
+          : asked.ended === true
+            ? "ended"
+            : asked.seen === true
+              ? undefined
+              : "pending",
   );
-  const orgId = activeOrganization?.id;
-  const continueRenewal =
-    offer === "continue" &&
-    standing.kind === "waiting" &&
-    environment !== undefined &&
-    operations !== null &&
-    orgId !== undefined
-      ? () => {
-          void operations
-            .submit({
-              kind: "continue-operation",
-              orgId,
-              id: standing.id,
-              appId: environment.appId,
-            })
-            .then(({ progress, evidence }) => {
-              const said = writeTrouble(progress, evidence);
-              if (said !== null) setAsked({ refused: said });
-            });
-        }
-      : undefined;
+  const continueRenewal = continuing.continue?.press;
   const renew =
     environment === undefined || offer !== "start"
       ? undefined

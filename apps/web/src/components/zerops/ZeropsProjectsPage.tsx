@@ -1053,6 +1053,7 @@ export function ZeropsProjectsContent({
     action: ZeropsRowAction,
     live: ZeropsAgentActivity | undefined,
     busy: boolean,
+    withVerb = true,
   ): React.ReactNode => {
     const birth = sharedBirths.find((entry) => entry.projectId === candidate.project.id);
     if (birth !== undefined)
@@ -1080,6 +1081,27 @@ export function ZeropsProjectsContent({
           {presentation.detail}
         </span>
       );
+    const verb = renderLineVerb(candidate, action, busy);
+    return verb === undefined || !withVerb ? (
+      detail
+    ) : (
+      <>
+        {detail}
+        {verb}
+      </>
+    );
+  };
+
+  /**
+   * The verb a Mate's line holds (`mateLineHoldsVerb`): Turn on, Set up Mate, Try again. On its
+   * project's card it stands on the card's own verb line, under its words, so a narrow card cuts
+   * the words and never the verb.
+   */
+  const renderLineVerb = (
+    candidate: Parameters<typeof renderMateLine>[0],
+    action: ZeropsRowAction,
+    busy: boolean,
+  ): React.ReactNode | undefined => {
     switch (action.kind) {
       // "start" is a trailing button on the card, not a verb on this line —
       // the line only says the detail (e.g. "Stopped").
@@ -1092,34 +1114,28 @@ export function ZeropsProjectsContent({
             ? setUpMateVerb({ candidateKey: candidate.key, settingUpKey })
             : { disabled: busy, label: action.label };
         return (
-          <>
-            {detail}
-            <ZeropsMateVerb
-              disabled={verb.disabled}
-              label={verb.label}
-              onClick={() => {
-                runRowAction(candidate, action.kind);
-              }}
-            />
-          </>
+          <ZeropsMateVerb
+            disabled={verb.disabled}
+            label={verb.label}
+            onClick={() => {
+              runRowAction(candidate, action.kind);
+            }}
+          />
         );
       }
       // A re-probe, nothing that writes (H9) — never disabled by any
       // in-flight platform write, since it starts none.
       case "retry-probe":
         return (
-          <>
-            {detail}
-            <ZeropsMateVerb
-              label={action.label}
-              onClick={() => {
-                runRowAction(candidate, action.kind);
-              }}
-            />
-          </>
+          <ZeropsMateVerb
+            label={action.label}
+            onClick={() => {
+              runRowAction(candidate, action.kind);
+            }}
+          />
         );
       default:
-        return detail;
+        return undefined;
     }
   };
 
@@ -1462,7 +1478,6 @@ export function ZeropsProjectsContent({
       if (!isSignInAgain(item)) work.add(groupId);
       const review =
         item.kind === "release" ||
-        item.kind === "rollback" ||
         item.kind === "change" ||
         item.kind === "work" ||
         (item.kind === "crew" && item.crew.need.kind === "ready");
@@ -1697,7 +1712,9 @@ export function ZeropsProjectsContent({
       ) : undefined;
     const name = rowName(mateFacts, candidate.project.id);
     const { tint, shape } = rowFace(mateFacts, candidate.project.id);
-    const line = renderMateLine(candidate, presentation, action, live, busy);
+    // On its project's page card its line's verb stands on the card's verb line (`renderLineVerb`).
+    const verbApart = layout === "page-card" && mateLineHoldsVerb(action);
+    const line = renderMateLine(candidate, presentation, action, live, busy, !verbApart);
 
     // On its project's card: read as its menu row reads it — one face, one line 2, one time.
     if (layout === "row" || layout === "page-card") {
@@ -1711,7 +1728,9 @@ export function ZeropsProjectsContent({
           containerActions={
             mateCardHoldsMenu(input.coming)
               ? renderEnvironmentMenu(candidate, true)
-              : (startAction ?? removeAction)
+              : verbApart
+                ? renderLineVerb(candidate, action, busy)
+                : (startAction ?? removeAction)
           }
           containerLine={
             (!connected && activityOf(candidate) === undefined) || mateLineHoldsVerb(action)

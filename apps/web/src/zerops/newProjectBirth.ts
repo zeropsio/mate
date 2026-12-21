@@ -6,10 +6,14 @@
  * progress").
  *
  * Create, Chief setup and Add a Mate each submit the project and its first Mate to HQ together. The
- * local creation holds the ask until HQ's navigation places its birth with a project. Retrying
- * submits the same ask under the same id.
+ * local creation holds the ask until HQ's navigation answers for its birth (`creationsHqAnswers`).
+ * Retrying submits the same ask under the same id.
  */
-import type { CreationRead } from "@t3tools/client-runtime/data";
+import {
+  birthStopped,
+  type CreationRead,
+  type SharedBirthState,
+} from "@t3tools/client-runtime/data";
 import {
   appProjectName,
   recipeTierServices,
@@ -301,6 +305,22 @@ export function newProjectIntent(ask: NewProjectAsk) {
     location: ask.locationId,
     userRoles,
   } satisfies BirthIntent;
+}
+
+/**
+ * The creations whose births HQ's navigation now answers for, which this tab lets go of: one open
+ * with its project or stopped, and one already ended in its Mate (`born`). A birth can end within
+ * seconds, between two navigation answers, so a tab may never see it open with its project: its
+ * Mate's record is then the only answer, and a creation held past it keeps its page on
+ * "Creating …" with nothing left to wait for.
+ */
+export function creationsHqAnswers(births: SharedBirthState): ReadonlyArray<string> {
+  return [
+    ...births.open.flatMap((birth) =>
+      birth.projectId !== null || birthStopped(birth.state) ? [birth.id] : [],
+    ),
+    ...births.born.map((born) => born.birthId),
+  ];
 }
 
 /** The creation this tab made whose first Mate's project this is, while the tab holds it. */

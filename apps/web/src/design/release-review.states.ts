@@ -26,9 +26,20 @@ export default {
     { id: "release-create", label: "Release · ready, with a service to create first" },
     {
       id: "release-tag-workflows",
-      label: "Release · its tag push to GitHub names the two workflows it starts",
+      label: "Release · its tag push to GitHub may start two workflows: named",
     },
-    { id: "release-tag-quiet", label: "Release · its tag push to GitHub starts no workflow" },
+    {
+      id: "release-git-tag-workflows",
+      label: "Release to a Git branch · HQ's preflight says its tag may start two workflows: named",
+    },
+    {
+      id: "release-git-tag-quiet",
+      label: "Release to a Git branch · its tag starts no workflow: nothing said",
+    },
+    {
+      id: "release-tag-quiet",
+      label: "Release · its tag push to GitHub starts no workflow: nothing said",
+    },
     {
       id: "release-create-reading",
       label: "Release · the plan is still read, the changes are listed",
@@ -167,7 +178,7 @@ export default {
     },
     { id: "release-late", label: "Releasing · taking longer than usual" },
     { id: "released", label: "Released" },
-    { id: "released-tag-pushed", label: "Released · its tag pushed to GitHub" },
+    { id: "released-tag-pushed", label: "Released · its tag pushed to GitHub: nothing said" },
     {
       id: "released-tag-refused",
       label: "Released · GitHub refused its tag, in GitHub's words, with Push tag again",
@@ -211,9 +222,17 @@ export default {
     { id: "rollback-uncompared", label: "Roll back, HQ could not compare" },
     {
       id: "rollback-no-access",
-      label: "Roll back · not this person's to press: HQ's words, no steps, the ask to roll back",
+      label:
+        "Roll back · not this person's to press: HQ's words, no steps, where who releases is chosen",
     },
-    { id: "rollback-asked", label: "Roll back · asked: the ask stands in the press's place" },
+    {
+      id: "rollback-limited",
+      label: "Roll back · the merge limit's: HQ's words name who may roll back, no steps",
+    },
+    {
+      id: "rollback-nobody",
+      label: "Roll back · nobody the merge limit names may now: no steps, nobody can",
+    },
     { id: "rolled-back", label: "Rolled back · what left, and the version it was saved as" },
     { id: "rollback-deploy-answer", label: "Roll back · queued deploy" },
   ],

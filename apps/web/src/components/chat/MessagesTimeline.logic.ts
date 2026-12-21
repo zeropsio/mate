@@ -650,6 +650,8 @@ type MessagesTimelineRowBody =
       id: string;
       createdAt: string;
       name: string | null;
+      /** Who pressed its send, as the engine recorded them (`panelBy`); null where none is known. */
+      by: string | null;
       text: string;
     }
   /**
@@ -3698,7 +3700,14 @@ export function deriveMessagesTimelineRows(input: {
     // A request a panel sent stands as that request, never as the person's own words.
     if (entry.message.fromPanel === true) {
       const { name, words } = panelSenderOf(entry.message.text);
-      return { kind: "panel-message", id: entry.id, createdAt: entry.createdAt, name, text: words };
+      return {
+        kind: "panel-message",
+        id: entry.id,
+        createdAt: entry.createdAt,
+        name,
+        by: entry.message.panelBy ?? null,
+        text: words,
+      };
     }
     const fromMate = entry.message.mateMessage;
     if (fromMate !== undefined) {

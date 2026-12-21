@@ -132,3 +132,9 @@ A check that changes updates its row here in the same commit.
 - **R28** — A key state has one name
   - _Enforced by:_ the typechecker (`defineFlow` in `apps/web/src/design/mount.tsx`: a state without a fixture, a
     fixture without a state, a kind of the surface's closed set that no state shows)
+
+- **R29** — A press says HQ's answer, from the account's record
+  - _Enforced by:_ `t3code/press-door` (in `apps/web/src`: an `operations.submit` or `submitZeropsWrite`
+    whose answer is dropped, a `void` or bare statement whose chain takes neither its answer nor its
+    refusal; or one whose function sets a `useState` around it, where `operations.press` and
+    `operations.actOf` hold the press); its ledger counts down to its migration and only shrinks

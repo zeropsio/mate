@@ -194,7 +194,7 @@ export interface MemberRecord {
   readonly claimLapsed?: { readonly host: string; readonly at: number } | null;
   /**
    * Others' pieces that landed in the code its open piece goes into while it was not in a turn:
-   * that piece's next turn tells it, as its copy takes them in once it reports done.
+   * that piece's next turn tells it, as its copy takes them in once it reports done or asks.
    */
   readonly landedMeanwhile: ReadonlyArray<LandedMeanwhile>;
 }
@@ -330,6 +330,11 @@ export interface TaskRecord {
   readonly landRetriedAttempt: number | null;
   /** A turn end waits for its checkpoint before the task moves. */
   readonly checkpointing: boolean;
+  /**
+   * The attempt whose builder asked for the code landed meanwhile (`crew_take_landed`): its merge
+   * sends it back to work, not to its check. `null` once that merge settled or it reported done.
+   */
+  readonly takeLanded?: number | null;
   /** The crew run it was created in. */
   readonly runId: string | null;
   /**
@@ -408,11 +413,11 @@ export interface RunRecord {
   readonly startedAt: number;
   readonly options: CrewRunOptions;
   /**
-   * `false`: its lead starts the pieces it plans without asking, as its crew said when it started
-   * (`CrewDefinition.leadAsksFirst`); absent: the lead asks first. An edit of the crew's setting
+   * `true`: the pieces its lead plans wait for the person's Accept, as its crew said when it started
+   * (`CrewDefinition.leadAsksFirst`); absent: they start as planned. An edit of the crew's setting
    * reaches the next run.
    */
-  readonly leadAsksFirst?: false;
+  readonly leadAsksFirst?: true;
   readonly spentUsd: number;
   /** The time the crew worked and the run kept; `since` counts on while a crew turn runs. */
   readonly keptMs: number;
@@ -529,17 +534,22 @@ export interface MissedTurn {
 
 /**
  * A wake the lead was given, by its key; the lead's next run serves it: a piece to review, a
- * crewmate's question, the run's planned work all landed (`finish`), or the run with nothing
- * planned and nothing under way (`plan`); the last two are about no task.
+ * crewmate's question, a piece that stopped (`stopped`), the run's planned work all landed
+ * (`finish`), or the run with nothing planned and nothing under way (`plan`); the last two are
+ * about no task.
  */
 export type LeadWake =
-  | { readonly key: string; readonly kind: "review" | "question"; readonly taskId: string }
+  | {
+      readonly key: string;
+      readonly kind: "review" | "question" | "stopped";
+      readonly taskId: string;
+    }
   | { readonly key: string; readonly kind: "finish" | "plan"; readonly taskId: null };
 
 export interface LeadRecord {
   /** The engine's last wake of the lead; a person's Start or Resume clears it. */
   readonly lastWakeAt: number | null;
-  /** Reviews, questions and moments of all work landed the lead was woken for. */
+  /** Reviews, questions, stops and moments of all work landed the lead was woken for. */
   readonly woken: Readonly<Record<string, true>>;
   /** The wake the lead's running (or next) turn serves. */
   readonly serving: LeadWake | null;
@@ -875,6 +885,17 @@ export const usesPort = (state: CrewState, member: MemberRecord): boolean =>
   Object.values(state.tasks).some(
     (task) => task.owner === member.handle && (task.starting !== null || isOpenTask(task.state)),
   );
+
+/** A piece merging the code landed meanwhile because its builder asked, not to be checked. */
+export const takingLanded = (task: TaskRecord): boolean =>
+  task.state === "merging" && task.takeLanded === task.counters.attempt;
+
+/**
+ * The state a piece is shown in, and a press made from what was shown is checked against: at work
+ * while its copy takes in the landed code its builder asked for, as it is not done.
+ */
+export const shownStateOf = (task: TaskRecord): CrewTaskState =>
+  takingLanded(task) ? "working" : task.state;
 
 export const tasksInOrder = (state: CrewState): ReadonlyArray<TaskRecord> =>
   Object.values(state.tasks).toSorted((a, b) => a.number - b.number);
@@ -1229,6 +1250,30 @@ export const mateAsksOf = (
       ? [{ number: task.number, handle: task.owner, taskId: task.id }]
       : [],
   );
+
+/**
+ * A stopped piece's key, once per attempt. A stop its lead takes leaves only by *Try again* or
+ * *Start afresh*, which open the next attempt, or by a discard: *Continue* goes on only from a stop
+ * with a failed step, which the lead never takes (`leadTakesStop`). So one attempt holds at most
+ * one stop of the lead's.
+ */
+export const stopKey = (task: Pick<TaskRecord, "id" | "counters">): string =>
+  `stopped:${task.id}:${task.counters.attempt}`;
+
+/**
+ * Its agent refused the stopped piece's turns, and its crewmate still runs on that login and
+ * model: another model is its way on, never the same again.
+ */
+export const agentRefused = (state: CrewState, task: TaskRecord): boolean => {
+  const refusedOn = task.wait?.refusedOn;
+  const owner = state.members[task.owner];
+  return (
+    refusedOn !== undefined &&
+    owner !== undefined &&
+    owner.login === refusedOn.login &&
+    owner.model === refusedOn.model
+  );
+};
 
 /** A review's key, once per attempt. */
 export const reviewKey = (task: Pick<TaskRecord, "id" | "counters">): string =>

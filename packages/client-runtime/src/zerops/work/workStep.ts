@@ -331,6 +331,33 @@ export function changeHoldRepo(change: {
     ?.repo;
 }
 
+/**
+ * The first repository whose accepted head GitHub does not hold, by HQ's merge route: GitHub
+ * refused its push (`github_refused`, with GitHub's words), else it shares no history with the
+ * repository it follows (`unrelated_history`). Other refusals HQ may name later are not read.
+ */
+export function publicationRefusalOf(
+  repos: ReadonlyArray<{
+    readonly repo: string;
+    readonly mergeRoute?:
+      | { readonly publicationRefusal?: string; readonly githubSaid?: string }
+      | undefined;
+  }>,
+):
+  | {
+      readonly repo: string;
+      readonly refusal: "github_refused" | "unrelated_history";
+      readonly said?: string | undefined;
+    }
+  | undefined {
+  for (const refusal of ["github_refused", "unrelated_history"] as const) {
+    const entry = repos.find(({ mergeRoute }) => mergeRoute?.publicationRefusal === refusal);
+    if (entry !== undefined)
+      return { repo: entry.repo, refusal, said: entry.mergeRoute?.githubSaid?.trim() || undefined };
+  }
+  return undefined;
+}
+
 /** One press frees both holds' works: the same ask, in the same repository. */
 export function sameHold(left: SharedHold, right: SharedHold): boolean {
   return left.need === right.need && left.repo === right.repo;
@@ -361,6 +388,8 @@ export type WorkStepAction =
   | { readonly kind: "reconnect" }
   | { readonly kind: "disconnect" }
   | { readonly kind: "unarchive" }
+  /** HQ asks GitHub again for the repository's refused push (`POST …/remote/check`). */
+  | { readonly kind: "check-github"; readonly repo: string }
   | { readonly kind: "places" }
   | { readonly kind: "open"; readonly url: string }
   | { readonly kind: "open-base"; readonly repo: string; readonly number: number }
@@ -994,6 +1023,26 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
     const notMergedBecauseOfConflict =
       change?.kind === "not-merged" && change.reason === "conflict";
     if (change?.kind === "conflict" || notMergedBecauseOfConflict) return clash();
+    // GitHub does not hold the accepted head: it refused the push (its own words, Check again once
+    // the person fixed it there), or the head shares no history with the repository it follows.
+    const unpublished = publicationRefusalOf(repos);
+    if (unpublished !== undefined)
+      return cell(
+        "C7",
+        {
+          reason: unpublished.refusal,
+          repo: unpublished.repo,
+          ...(unpublished.said === undefined ? {} : { githubSaid: unpublished.said }),
+        },
+        writesWith(
+          unpublished.refusal === "github_refused" && !watcher
+            ? offered("check-github", "Check again", {
+                kind: "check-github",
+                repo: unpublished.repo,
+              })
+            : undefined,
+        ),
+      );
     const waiting =
       change?.kind === "merge-waits" || change?.kind === "github-wait"
         ? change.reason

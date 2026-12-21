@@ -106,7 +106,7 @@ const refusedFor = (reason: string) =>
   new SettledAtOnce({ _tag: "Done", outcome: { kind: "failed", reason, refused: true } });
 
 /** The words for a guard that stopped a WIP commit. */
-const GUARD_WORDS: Readonly<Record<Exclude<LaneParkReason, "unknown-tip">, string>> = {
+const GUARD_WORDS: Readonly<Record<Exclude<LaneParkReason, "rewritten">, string>> = {
   dependencies: "an unignored dependency directory",
   secrets: "a secret file",
   size: "a file over the size cap",
@@ -155,12 +155,11 @@ const bridged = <K extends CrewEffectKind, P, V>(
 ): EffectHandler => {
   const told = (outcome: EffectOutcome, asked: Asked<K>, row: EffectRow) => {
     if (outcome.kind === "ok") {
+      // The verdict goes on as the outbox's unknown value: relating each verdict of every kind to
+      // the outcome's union is more than the checker can represent (TS2590).
       return Effect.map(
         translation.verdict(outcome.value as V, asked, row),
-        (value): EffectOutcome => ({
-          kind: "ok",
-          value,
-        }),
+        (value: unknown): EffectOutcome => ({ kind: "ok", value }),
       );
     }
     return Effect.succeed(
@@ -324,7 +323,9 @@ export const makeCrewEngineEffectHandlers = Effect.gen(function* () {
               resetTo: dispatched.reset ? dispatched.dispatchCommit : null,
             } as const);
           case "parked":
-            return Effect.succeed({ _tag: "moved" });
+            return Effect.succeed({
+              _tag: dispatched.reason === "rewritten" ? "rewritten" : "moved",
+            });
           default:
             return Effect.succeed({ _tag: dispatched._tag });
         }
@@ -346,6 +347,7 @@ export const makeCrewEngineEffectHandlers = Effect.gen(function* () {
           assignment: asked.assignment,
           attempt: asked.attempt,
           abortMerge: true,
+          ...(asked.adopt === true ? { adopt: true } : {}),
         }),
       verdict: (value) => {
         const kept = value as KeepOutcome;
@@ -362,8 +364,8 @@ export const makeCrewEngineEffectHandlers = Effect.gen(function* () {
             return Effect.succeed({
               _tag: "failed",
               detail:
-                kept.reason === "unknown-tip"
-                  ? CHANGED_OUTSIDE_WORDS.copy
+                kept.reason === "rewritten"
+                  ? CHANGED_OUTSIDE_WORDS.rewritten
                   : `its work could not be kept: ${GUARD_WORDS[kept.reason]}: ${kept.paths.join(", ")}`,
             });
         }
@@ -509,8 +511,8 @@ export const makeCrewEngineEffectHandlers = Effect.gen(function* () {
             return withStats(laneKey(row, asked.handle), {
               _tag: "park",
               detail:
-                commit.reason === "unknown-tip"
-                  ? CHANGED_OUTSIDE_WORDS.copy
+                commit.reason === "rewritten"
+                  ? CHANGED_OUTSIDE_WORDS.rewritten
                   : `the WIP commit stopped on ${GUARD_WORDS[commit.reason]}: ${commit.paths.join(", ")}`,
             } as const);
           case "rework":
@@ -595,9 +597,12 @@ export const makeCrewEngineEffectHandlers = Effect.gen(function* () {
             case "passed":
               return settle({ _tag: "passed", tail: outcome.tail, tip: value.tip });
             case "failed":
-              return settle({ _tag: "failed", tail: outcome.tail });
-            default:
-              return settle({ _tag: outcome._tag });
+            case "timed-out":
+              return settle({ _tag: outcome._tag, tail: outcome.tail });
+            case "killed":
+              return settle({ _tag: "killed", signal: outcome.signal, tail: outcome.tail });
+            case "lane-missing":
+              return settle({ _tag: "lane-missing" });
           }
         }),
     };

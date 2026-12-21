@@ -28,6 +28,7 @@ export const HqRemoteRefusalReason = openLiterals([
   "held",
   "credential_invalid",
   "disconnect_required",
+  "followed_elsewhere",
   "address_review",
   "repository_changed",
   "changed",
@@ -45,6 +46,7 @@ export const HqRemoteRefusalReason = openLiterals([
   "bad_name",
   "creation_not_granted",
   "creation_refused",
+  "personal_app",
   "archived",
   "repository_without_id",
   "unrelated_history",
@@ -113,6 +115,8 @@ const REMOTE_WORDS: Record<KnownRemoteRefusalReason, string> = {
     "The saved token was refused. Replace it with a token that can write to this repository.",
   disconnect_required:
     "Another repository is connected here. Remove its Git environments and disconnect it before connecting this one.",
+  followed_elsewhere:
+    "This repository already follows another GitHub repository. Stop following it on its page in Mate, then pick this one.",
   address_review:
     "The repository address changed. Review and confirm its new address before continuing.",
   repository_changed:
@@ -140,16 +144,18 @@ const REMOTE_WORDS: Record<KnownRemoteRefusalReason, string> = {
   creation_not_granted:
     "That account hasn't let Mate create repositories yet. Create it on GitHub instead.",
   creation_refused: "GitHub refused to create the repository. Try again, or create it on GitHub.",
+  personal_app:
+    "Only the person who set this GitHub app up can add it on GitHub: it belongs to their own GitHub account. Ask them to add it, or have an Owner or Admin set up an app on your organization's GitHub account in Settings › Automation.",
   archived:
     "This repository is archived on GitHub, so Mate can't push there. Unarchive it on GitHub, then connect it.",
   repository_without_id:
-    "GitHub named this repository without its id, so HQ can't tell which repository it is. Try again in a moment.",
+    "GitHub named this repository without its id, so Mate can't tell which repository it is. Try again in a moment.",
   unrelated_history:
-    "This repository in Mate already holds code that shares no history with the one asked for, so HQ left it as it is. Ask your Mate to bring the asked code in as a Draft.",
+    "This repository in Mate already holds code that shares no history with the one asked for, so Mate left it as it is. Ask your Mate to bring the asked code in as a Draft.",
   ref_missing:
     "The repository has no branch or tag by the name asked for. Ask your Mate to ask again with the right name.",
   origin_unreadable:
-    "HQ couldn't read this repository. If it is private, keep it on GitHub instead; otherwise try again in a moment.",
+    "Mate couldn't read this repository. If it is private, your organization's GitHub app can't reach it yet: choose Keep the code on GitHub to give it access. Otherwise try again in a moment.",
 };
 
 /** The same explanation reaches HTTP clients and internal Git consumers. */
@@ -210,6 +216,11 @@ export const HqGitTargetIntent = Schema.Union([
      * (HQ `spec/protocol.md` S18b-1), never at `main`; the release names the same `selection`.
      */
     cut: Schema.optionalKey(HqGitReleaseCut),
+    /**
+     * The release's tag: HQ answers each repository the application keeps on GitHub with that tag's
+     * push and the workflows it may start there (`HqGitReleasePreflight.tag`).
+     */
+    tag: Schema.optionalKey(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(128))),
   }),
   Schema.Struct({ kind: Schema.Literal("run-git-again"), ...repo, environmentId: HqEnvironmentId }),
 ]);

@@ -41,11 +41,14 @@ import {
   type MouseEvent,
   type ReactNode,
   use,
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
 } from "react";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
+import { subscribeSecond } from "~/lib/secondTicker";
+import { formatWorkDuration } from "../chat/conversation.logic";
 import { ConversationWatchContext } from "../chat/conversationWatch";
 
 import { Button } from "../ui/button";
@@ -374,22 +377,31 @@ function pressOnGround(event: MouseEvent<HTMLElement>): boolean {
 function useToldEase(told: boolean) {
   const box = useRef<HTMLDivElement | null>(null);
   const under = useRef<HTMLDivElement | null>(null);
-  const stood = useRef<{ readonly told: boolean; readonly height: number } | null>(null);
+  // Its laid-out height as the browser last reported it, which an ease under way sets: what stood
+  // stays until the ease ends. Read on every draw instead, each card forced a layout of the page in
+  // every commit (11% of a Mate switch's press, 2026-12-21); it is read only as the card turns told.
+  const stood = useRef<number | null>(null);
+  const wasTold = useRef(told);
   const easing = useRef<Animation | null>(null);
   useLayoutEffect(() => {
     const node = box.current;
     if (node === null) return;
-    const before = stood.current;
-    // Its laid-out height, which an ease under way sets: what stood stays until the ease ends.
+    const observer = new ResizeObserver(() => {
+      if (easing.current?.playState !== "running") stood.current = node.offsetHeight;
+    });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+  useLayoutEffect(() => {
+    const node = box.current;
+    if (node === null || wasTold.current === told) return;
+    wasTold.current = told;
     const eased = easing.current?.playState === "running";
-    if (before === null || before.told === told) {
-      if (!eased) stood.current = { told, height: node.offsetHeight };
-      return;
-    }
-    const from = eased ? node.offsetHeight : before.height;
+    const from = eased ? node.offsetHeight : stood.current;
     easing.current?.cancel();
     const to = node.offsetHeight;
-    stood.current = { told, height: to };
+    stood.current = to;
+    if (from === null) return;
     const timing = { duration: MOTION.duration.base, easing: MOTION.easing.out };
     under.current?.animate([{ opacity: 0 }, { opacity: 1 }], timing);
     if (prefersReducedMotion() || Math.abs(to - from) < 1) return;
@@ -400,7 +412,7 @@ function useToldEase(told: boolean) {
       ],
       timing,
     );
-  });
+  }, [told]);
   return { boxRef: box, underRef: under };
 }
 
@@ -723,6 +735,28 @@ function ConversationPresses(props: AskFooterProps) {
   );
 }
 
+/** How long a press has worked: its text node counts each second, the card never re-renders. */
+function CountingUp({ since }: { readonly since: string }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const update = () => {
+      if (ref.current) ref.current.textContent = countedFrom(since);
+    };
+    update();
+    // The one second clock: every counting duration writes in the same pass.
+    return subscribeSecond(update);
+  }, [since]);
+  return (
+    <span className="text-muted-foreground tabular-nums" ref={ref}>
+      {countedFrom(since)}
+    </span>
+  );
+}
+
+function countedFrom(since: string): string {
+  return formatWorkDuration(Date.now() - Date.parse(since));
+}
+
 /** The one grey line of a settled or someone else's ask; a failed one's in the error ink. */
 function Line({ state }: { readonly state: AskState }) {
   switch (state.kind) {
@@ -737,6 +771,7 @@ function Line({ state }: { readonly state: AskState }) {
         <Text className="flex min-w-0 items-center gap-2" render={<p />} variant="remark">
           <Spinner size="xs" />
           {state.words}
+          {state.since === undefined ? null : <CountingUp since={state.since} />}
         </Text>
       );
     case "done":

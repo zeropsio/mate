@@ -147,6 +147,8 @@ export class CrewToolHost extends Context.Service<
       member: CrewThreadMember,
       input: { readonly reason: string },
     ) => Effect.Effect<CrewToolText>;
+    /** A writer only: the code landed meanwhile into its copy at its turn's end, with no check. */
+    readonly takeLanded: (member: CrewThreadMember) => Effect.Effect<CrewToolText>;
     /** Phase C, the lead only. */
     readonly propose: (
       member: CrewThreadMember,
@@ -159,6 +161,11 @@ export class CrewToolHost extends Context.Service<
     ) => Effect.Effect<CrewToolText>;
     /** The lead only: one of its pieces that has not started. */
     readonly edit: (member: CrewThreadMember, input: CrewEditInput) => Effect.Effect<CrewToolText>;
+    /** The lead only: a piece of its run moved on, as the person's *Try again* or *Start afresh*. */
+    readonly retry: (
+      member: CrewThreadMember,
+      input: { readonly task: number; readonly afresh: boolean },
+    ) => Effect.Effect<CrewToolText>;
     /** The lead only: a crewmate's open piece. */
     readonly message: (
       member: CrewThreadMember,

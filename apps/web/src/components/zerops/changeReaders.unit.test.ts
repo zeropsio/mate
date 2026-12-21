@@ -1,4 +1,3 @@
-import { mateStandingRows } from "./SidebarProjectReview.logic";
 import { mergedChangeWords } from "./system/ChangeRow.logic";
 import { projectProduction } from "@t3tools/client-runtime/data/projections/project";
 import { workCellText } from "@t3tools/client-runtime/zerops/phaseWords";
@@ -481,9 +480,6 @@ it("MN182: The overview, menu and chat use the strip's standing phrase and offer
   expect(overview.map((row) => row.number)).toEqual(
     navigationStandingLiterals.map((row) => row.number),
   );
-  const strip = new Map(
-    mateStandingRows(navigationStandingLiterals, reader).map((row) => [row.number, row]),
-  );
   for (const [index, change] of navigationStandingLiterals.entries()) {
     const standing = changeStandingLine(change, reader)!;
     const menu = menus[index];
@@ -491,8 +487,6 @@ it("MN182: The overview, menu and chat use the strip's standing phrase and offer
     expect(overview[index]).toMatchObject({ step: standing.step, words: standing.words });
     expect(menu?.standingLine).toMatchObject({ step: standing.step, words: standing.words });
     expect(chat?.words).toBe(standing.words ?? null);
-    const stripRow = strip.get(change.number);
-    if (stripRow !== undefined) expect(stripRow.step).toEqual(standing.step);
     if (standing.button === undefined) {
       expect(overview[index]?.button).toBeUndefined();
       expect(menu?.standingLine?.button).toBeUndefined();
@@ -500,7 +494,6 @@ it("MN182: The overview, menu and chat use the strip's standing phrase and offer
     } else {
       const button = overview[index]?.button;
       expect(button).toBeDefined();
-      if (stripRow !== undefined) expect(button).toBe(stripRow.button);
       expect(menu?.standingLine?.button).toBe(button);
       // An ended change's box offers nothing in the chat: its number in the words opens it.
       if (["ended", "merged", "live"].includes(standing.step.state ?? ""))
@@ -620,7 +613,6 @@ it("MN181: Each reader surface shows an HQ Draft with View and no author presses
   const titled = reader;
   const [overview] = overviewStandingRows([change], "mate", titled);
   const named = { ...titled, person: () => "Dana" };
-  const standing = mateStandingRows([{ ...change, authorUserId: "dana" }], named);
   const menu = menuItem(change, titled)!;
   const yourApp = { runs: undefined, changes: [change], history: [detail] };
   const { sites } = mateAddressSites({
@@ -643,7 +635,7 @@ it("MN181: Each reader surface shows an HQ Draft with View and no author presses
     yourApp,
   });
   const site = sites.find((service) => service.url === lease.devServers![0]!.url);
-  const doors = [standing[0], overview, menu.standingLine];
+  const doors = [overview, menu.standingLine];
   // Its title is HQ's Work title, which only its detail record carries: these doors read navigation.
   for (const door of doors) {
     expect(door).toMatchObject({ number: change.number, button: "View" });
@@ -714,7 +706,7 @@ it("MN557: A change wears the ink its card stands it in on every compact row: th
       evidence: { remoteReachable: true },
     });
     return {
-      menu: mateStandingRows([change], reader)[0]?.tone,
+      menu: menuItem(change)?.standingLine.ink,
       card: cardChanges({ open: [pull], merged: [], limit: 1, production: undefined })[0]?.tone,
       chat: chatStandingRow(change, groupId, reader)?.tone,
       panel: gitWorkRows(block, { pull, landedWords: undefined, standing }).find(

@@ -103,6 +103,7 @@ export const FREE_NAMES: ReadonlyArray<FreeName> = [
   },
   { kind: "verb", module: `${WEB}/threadRoutes.ts`, names: ["useOpenMate"] },
   { kind: "verb", module: `${WEB}/zerops/useOpenMate.ts`, names: ["useOpenMate"] },
+  { kind: "verb", module: `${WEB}/zerops/useMateClaim.ts`, names: ["useMateClaim"] },
 ];
 
 /**
@@ -113,6 +114,14 @@ export const FREE_NAMES: ReadonlyArray<FreeName> = [
 export const DOOR_ONLY: ReadonlyArray<string> = [`${WEB}/components/zerops/review`];
 
 export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
+  {
+    // Set up Mate on a Mate with no computer (Karel 12-21): its page's fix and its conversation
+    // press this one, the projects screen's own Create confirmed in its card's words.
+    concept: "setting up a Mate with no computer",
+    owner: [`${WEB}/components/zerops/useMateSetUpPress.tsx`],
+    answer: ["useMateSetUpPress", "mateNoComputer"],
+    derive: [],
+  },
   {
     // What a running Zerops call runs now (Karel 2026-12-20): the working row's step reads the
     // project's running processes the call started from this one answer, never on its own.
@@ -284,7 +293,12 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     // operation record, one display function words it at 0, 1 and 10 s, and a surface draws only
     // that view; it keeps no working flag and no failure words of its own.
     concept: "act state",
-    owner: [`${PROJECTIONS}/act.ts`, `${WEB}/zerops/act.ts`, `${WEB}/zerops/crew/crewAct.ts`],
+    owner: [
+      `${PROJECTIONS}/act.ts`,
+      `${WEB}/zerops/act.ts`,
+      `${WEB}/zerops/crew/crewAct.ts`,
+      `${WEB}/zerops/useOperationPresses.ts`,
+    ],
     answer: [
       "actState",
       "ActState",
@@ -296,6 +310,29 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "CrewAct",
       "CrewPressing",
       "crewCommandKey",
+      "useOperationPresses",
+      "OperationPresses",
+      "OperationPress",
+      "OPERATION_PRESS_REFUSED",
+    ],
+    derive: [],
+  },
+  {
+    // The restarts after a vault change: one `service-restart` per running reader, one after
+    // another and each to its end, one lane per service in the tab, so every surface that
+    // restarts readers (the Vault, an ask's card, a proposal, a result row) shares them.
+    concept: "the restarts after a vault change",
+    owner: [`${WEB}/components/zerops/vault/readerRestarts.ts`, `${WEB}/zerops/vaultRun.ts`],
+    answer: [
+      "restartInTurn",
+      "restartLane",
+      "useRestartLanes",
+      "notRestartedWords",
+      "restartedWords",
+      "restartingWords",
+      "NotRestarted",
+      "RestartsEnded",
+      "useVaultRun",
     ],
     derive: [],
   },
@@ -590,6 +627,8 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       `${WEB}/zerops/putLive.ts`,
       `${WEB}/zerops/putLive.logic.ts`,
       `${WEB}/components/zerops/usePutLiveSheet.ts`,
+      `${WEB}/zerops/productionPlan.logic.ts`,
+      `${WEB}/zerops/useProductionPlan.ts`,
     ],
     answer: [
       "ElsewhereRepositories",
@@ -603,6 +642,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "useProductionSlot",
       "usePutLiveSheet",
       "usePutLiveStanding",
+      "useProductionPlan",
     ],
     derive: [],
     read: "production's row reads `useProductionSlot`, the sheet `usePutLiveSheet`, and the app bar `usePutLiveStanding`",
@@ -694,6 +734,13 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "which sites a text's picture loads from at once comes from `useOwnPictureOrigins`; any other waits for the person's Show",
   },
   {
+    concept: "a Mate picture's size",
+    owner: [`${WEB}/assets/mateImageSize.ts`],
+    answer: ["useMateImageSize"],
+    derive: [],
+    read: "the size a Mate's picture stands at before its bytes comes from `useMateImageSize`, which asks it while the picture is drawn",
+  },
+  {
     // A new Mate's addresses (Karel #1172): where a birth's address leads once HQ answers, and
     // where a ready opening shows its conversation, so no address holds an id only one browser has.
     concept: "a new Mate's address",
@@ -756,7 +803,6 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "draftSource",
       "sourceNameOf",
       "stageDraftProblem",
-      "stageDraftWords",
       "newStageName",
       "stageStartOf",
       "stageSlug",
@@ -1064,6 +1110,14 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "HQ's `ReleaseRollout.steps` through `rolloutStepsOf` or `releaseMeter` from `@t3tools/client-runtime/zerops/work/releaseSteps`",
   },
   {
+    // Who a person recorded by their Zerops user id (an approver, a commenter, a press) is to the
+    // reader: "you", a colleague by the name the organization's member list gives, or nobody known.
+    concept: "a recorded person as the reader names them",
+    owner: [`${WEB}/zerops/useZeropsMateOwners.ts`],
+    answer: ["useRecordedPerson"],
+    derive: [],
+  },
+  {
     // Who a page draws as signed in: Zerops' answer, and until it comes the person this browser
     // keeps for the account the session host opened. The session provider draws from this answer.
     concept: "the person a page draws",
@@ -1095,6 +1149,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "placedMateName",
       "mateRow",
       "orgMateRows",
+      "matesStopped",
       "matePage",
       "mateSignInAsks",
       "asksViewerToSignIn",
@@ -1108,7 +1163,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     ],
     derive: [],
     wireTypes: [],
-    read: "`mateRow`, `orgMateRows`, `matePage`, `mateSignInAsks`, `projectMates`, `projectMatesInOrder`, `orgMateOrder`, `mateSigners` or `readerReach` from `@t3tools/client-runtime/data/projections/mate`",
+    read: "`mateRow`, `orgMateRows`, `matesStopped`, `matePage`, `mateSignInAsks`, `projectMates`, `projectMatesInOrder`, `orgMateOrder`, `mateSigners` or `readerReach` from `@t3tools/client-runtime/data/projections/mate`",
   },
   {
     concept: "Mate face and line",
@@ -1175,9 +1230,15 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   {
     concept: "the Delete a person is offered on a birth",
     owner: [`${PROJECTIONS}/birthProgress.ts`, `${WEB}/zerops/sharedBirths.ts`],
-    answer: ["birthDeleteOf", "SharedBirth.deletes", "appBirthDeletes", "useAppBirthDeletes"],
+    answer: ["birthDeleteOf", "SharedBirth.deletes"],
     derive: [],
     inputs: { reader: `${PROJECTIONS}/birthProgress.ts`, fields: ["HqBirth.offers"] },
+  },
+  {
+    concept: "an application's births as its deletion reads them",
+    owner: [`${PROJECTIONS}/birthProgress.ts`, `${WEB}/zerops/sharedBirths.ts`],
+    answer: ["appBirthsOf", "useAppBirths"],
+    derive: [],
   },
   {
     concept: "every date and time a person reads, on their hour clock",
@@ -1230,6 +1291,12 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       `${WEB}/components/zerops/place/releaseSummary.logic.ts`,
     ],
     answer: ["useNextReleaseSummary", "nextReleaseSummary"],
+    derive: [],
+  },
+  {
+    concept: "when this tab lets go of a creation it holds: once HQ's births answer for it",
+    owner: [`${WEB}/zerops/creations.ts`],
+    answer: ["useReleaseHqAnsweredCreations"],
     derive: [],
   },
   {
@@ -1408,9 +1475,9 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   {
     concept: "a held task's needs that broke",
     owner: [`${WEB}/components/zerops/projectAutomation/taskBoard.logic.ts`],
-    answer: ["brokenNeedsOf", "brokenWords"],
+    answer: ["brokenWords"],
     derive: [],
-    read: "`brokenNeedsOf` and `brokenWords` from `components/zerops/projectAutomation/taskBoard.logic.ts`: the Board row, the task's sheet and its Needs you row say what broke",
+    read: "`brokenWords` from `components/zerops/projectAutomation/taskBoard.logic.ts`: the Board row, the task's sheet and its Needs you row say what broke",
   },
   {
     // A row claims a change's card (`rowCardAnchors`) only where it draws it: a press on the
@@ -1480,6 +1547,29 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     answer: ["useMateMakesCrews"],
     derive: [],
     read: "`useMateMakesCrews` from `zerops/crew/useMateMakesCrews.ts`: the Crew tab offers New crew, or the Mate's update in its place",
+  },
+  {
+    concept: "a Mate that hears HQ's board-put",
+    owner: [`${WEB}/zerops/useHqTellsBoardPut.ts`],
+    answer: ["useHqTellsBoardPut"],
+    derive: [],
+    read: "`useHqTellsBoardPut` from `zerops/useHqTellsBoardPut.ts`: the Board ask and plan cards leave the put's answer to HQ, or tell an older Mate themselves",
+  },
+  {
+    concept: "a vault save's restarts at HQ",
+    owner: [`${WEB}/zerops/vaultRestartsAtHq.ts`],
+    answer: [
+      "useVaultAskRestartsAtHq",
+      "useVaultRestartsOpen",
+      "restartAskAtHq",
+      "restartReadersAtHq",
+      "useRestartReadersAtHq",
+      "VaultSave",
+      "VaultRestartsEnded",
+      "VaultRestartsRun",
+    ],
+    derive: [],
+    read: "`restartAskAtHq` and `restartReadersAtHq` from `zerops/vaultRestartsAtHq.ts`: the vault ask card and the Vault panel hand a save's restarts to HQ, started before the write and marked written or unwritten",
   },
   {
     concept: "where a crew run started from a card comes from",
@@ -1720,6 +1810,20 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     ],
     derive: [],
     read: "`useComposerBoardTask`, `useManualTaskPut`, `usePutBackInLine` and `useBoardPutsHere` from `zerops/useComposerTask.ts`; the mode chip's words and `putBackRequest` from `zerops/composerTask.ts`",
+  },
+  {
+    concept: "asking GitHub again for a refused push",
+    owner: [`${WEB}/zerops/useCheckGithub.ts`],
+    answer: ["useCheckGithub", "CheckGithubSaid"],
+    derive: [],
+    read: "`useCheckGithub` from `zerops/useCheckGithub.ts`",
+  },
+  {
+    concept: "a follow HQ answered after the web stopped waiting",
+    owner: [`${WEB}/components/zerops/origin/originAsk.logic.ts`],
+    answer: ["originFollowed", "FOLLOW_UNANSWERED", "FOLLOW_MAY_LAND_MS", "FOLLOW_NOT_CONFIRMED"],
+    derive: [],
+    read: "`originFollowed` and the `FOLLOW_*` words from `components/zerops/origin/originAsk.logic.ts`",
   },
   {
     concept: "change token",

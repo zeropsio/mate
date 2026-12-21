@@ -34,8 +34,6 @@ import {
   HQ_NOT_OPEN,
   mergersRefusalWords,
   outsideProductionRefusalWords,
-  rollbackAskRefusalWords,
-  pushTagRefusalWords,
 } from "../../../zerops/hq/refusals.ts";
 import { HQ_PROTOCOL_MISMATCH, hqProtocolOf, supportsHqCore } from "../../families/hqProtocol.ts";
 import { observeCredentialId, observeRequestScope } from "../../families/hqObserveCredential.ts";
@@ -44,6 +42,7 @@ import type { OperationIntent, OperationReceipt, OperationResult } from "../../m
 import type { StreamFault } from "../../streamMachine.ts";
 import type { OperationExecutor, SubmissionFault, UncertainAcceptance } from "../coordinator.ts";
 import { REVEAL_UNRECORDABLE, PROPOSAL_DECIDED_ELSEWHERE, type HqChiefIntent } from "../hqChief.ts";
+import type { HqVaultRestartsIntent } from "../hqVaultRestarts.ts";
 import type { HqWriteIntent } from "../hqWrites.ts";
 
 import {
@@ -62,7 +61,6 @@ type FlowWrites = Pick<
   | "rollback"
   | "redeploy"
   | "addService"
-  | "askRollback"
   | "pushTagAgain"
   | "acceptRevision"
   | "stopAutomaticMerge"
@@ -90,6 +88,9 @@ export type HqWrites = Pick<
   | "endOperation"
   | "startMateDeletion"
   | "startMateRestart"
+  | "startVaultRestarts"
+  | "markRestartsWritten"
+  | "markRestartsUnwritten"
   | "startMatePower"
   | "startMateRename"
   | "startProductionRemoval"
@@ -104,6 +105,7 @@ export type HqWrites = Pick<
   | "acknowledgeBirthDeletion"
   | "establishZcpAuthorization"
   | "takeChatLink"
+  | "claimMate"
   | "askReadAccess"
   | "closeReadAccess"
   | "startAccessChanges"
@@ -121,6 +123,7 @@ export type HqWrites = Pick<
   | "repoRemoteCreateViaApp"
   | "followRepoUpstream"
   | "unfollowRepoUpstream"
+  | "checkRepoRemote"
   | "deleteRepo"
   | "setRepoCap"
   | "gitTargetWrite"
@@ -284,19 +287,11 @@ function flowWrite(
             { kind: "succeeded", evidence: "HQ answered the write." },
           ),
       );
-    case "ask-rollback":
-      return Effect.map(
-        Effect.tryPromise({
-          try: () => api.askRollback(intent.appId, intent.tag),
-          catch: rollbackAskFault,
-        }),
-        ({ committed, ...answer }) => answered(requestId, intent.appId, answer, committed),
-      );
     case "push-tag-again":
       return Effect.map(
         Effect.tryPromise({
           try: () => api.pushTagAgain(intent.appId, intent.tag, intent.repo),
-          catch: pushTagAgainFault,
+          catch: (cause) => faultOf(cause, true),
         }),
         ({ committed, ...answer }) => answered(requestId, intent.appId, answer, committed),
       );
@@ -443,22 +438,6 @@ function mergersFault(cause: unknown): StreamFault | UncertainAcceptance {
   const words =
     cause instanceof HqError && cause.kind === "refused" ? mergersRefusalWords(cause) : undefined;
   return words === undefined ? fault : { ...fault, message: words };
-}
-
-/** HQ's answer to an ask to roll back as a fault: its refusal in the ask's words. */
-function rollbackAskFault(cause: unknown): StreamFault | UncertainAcceptance {
-  const fault = faultOf(cause, true);
-  if (!(cause instanceof HqError) || cause.kind !== "refused") return fault;
-  const said = rollbackAskRefusalWords(cause);
-  return said === undefined ? fault : { ...fault, message: said };
-}
-
-/** HQ's answer to Push tag again as a fault: its refusal in the press's words. */
-function pushTagAgainFault(cause: unknown): StreamFault | UncertainAcceptance {
-  const fault = faultOf(cause, true);
-  if (!(cause instanceof HqError) || cause.kind !== "refused") return fault;
-  const said = pushTagRefusalWords(cause);
-  return said === undefined ? fault : { ...fault, message: said };
 }
 
 /** HQ's answer to a Create as a fault: its refusal, or its not answering, in the route's own words. */
@@ -701,6 +680,36 @@ export function makeHqExecutor(ports: {
     }
   };
 
+  /** A vault change's restarts at HQ: their start and the mark that the values are written. */
+  const vaultRestartsWrite = (requestId: string, api: HqWrites, intent: HqVaultRestartsIntent) => {
+    switch (intent.kind) {
+      case "start-vault-restarts":
+        return Effect.as(
+          Effect.tryPromise({
+            try: () => api.startVaultRestarts(intent.projectId, intent.start),
+            catch: (cause) => faultOf(cause, true),
+          }),
+          answered(requestId, intent.start.id),
+        );
+      case "mark-restarts-written":
+        return Effect.as(
+          Effect.tryPromise({
+            try: () => api.markRestartsWritten(intent.projectId, intent.id),
+            catch: (cause) => faultOf(cause, true),
+          }),
+          answered(requestId, intent.id),
+        );
+      case "mark-restarts-unwritten":
+        return Effect.as(
+          Effect.tryPromise({
+            try: () => api.markRestartsUnwritten(intent.projectId, intent.id),
+            catch: (cause) => faultOf(cause, true),
+          }),
+          answered(requestId, intent.id),
+        );
+    }
+  };
+
   const creationWrite = (requestId: string, api: HqWrites, intent: HqWriteIntent) => {
     switch (intent.kind) {
       case "set-auto-update-policy":
@@ -863,7 +872,9 @@ export function makeHqExecutor(ports: {
               api.startAppDeletion(intent.appId, {
                 id: intent.id,
                 stages: intent.stages,
-                ...(intent.mate === undefined ? {} : { mate: intent.mate }),
+                ...(intent.mates === undefined || intent.mates.length === 0
+                  ? {}
+                  : { mates: intent.mates }),
                 ...(intent.plains === undefined || intent.plains.length === 0
                   ? {}
                   : { plains: intent.plains }),
@@ -1165,6 +1176,24 @@ export function makeHqExecutor(ports: {
             outcome: { kind: "succeeded", evidence: "HQ answered the write." },
           };
         }
+        if (intent.kind === "check-github-repository") {
+          const api = ports.apiOf(intent.orgId);
+          if (api === null)
+            return yield* Effect.fail<StreamFault>({
+              outcome: "definitive-refusal",
+              message: HQ_NOT_OPEN,
+            });
+          yield* Effect.tryPromise({
+            try: () => api.checkRepoRemote(intent.appId, intent.repo),
+            catch: faultOf,
+          });
+          // HQ queued the repository's follow (202); the change or the row moves once it pushed.
+          return {
+            ...answered(requestId, intent.appId),
+            affected: [{ family: "hqAppDetail", id: `${intent.appId}/repos` }],
+            outcome: { kind: "succeeded", evidence: "HQ queued the repository's follow." },
+          };
+        }
         if (intent.kind === "stop-following-github-repository") {
           const api = ports.apiOf(intent.orgId);
           if (api === null)
@@ -1282,6 +1311,8 @@ export function makeHqExecutor(ports: {
             outcome: "definitive-refusal",
             message: HQ_NOT_OPEN,
           });
+        if (intent.kind === "start-vault-restarts" || intent.kind === "mark-restarts-written")
+          return yield* vaultRestartsWrite(requestId, api, intent);
         if (
           intent.kind === "set-chief" ||
           intent.kind === "decide-proposal" ||
@@ -1302,6 +1333,13 @@ export function makeHqExecutor(ports: {
             catch: chatLinkFault,
           });
           return answered(requestId, intent.orgId, link);
+        }
+        if (intent.kind === "claim-mate") {
+          const claimed = yield* Effect.tryPromise({
+            try: () => api.claimMate(intent.projectId),
+            catch: (cause) => faultOf(cause, true),
+          });
+          return answered(requestId, intent.projectId, claimed);
         }
         if (intent.kind === "authorize-observe") {
           const answer = yield* Effect.tryPromise({

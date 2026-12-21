@@ -3,11 +3,17 @@
  * through the store. Each operation kind names the executor that takes it.
  */
 import {
+  actState,
   creationSteps,
   makeOperations,
   readsOfState,
   recordedEnvironment,
+  projectProcesses,
   runToEnd,
+  serviceRestartsRead,
+  serviceRestartsShown,
+  type RestartedService,
+  type ServiceRestartsRead,
   type RunToEnd,
   operationEnd,
   operationProgress,
@@ -15,6 +21,8 @@ import {
   waitForOperationApplied,
   repositoryPress,
   type RepositoryPressRead,
+  type ActEnd,
+  type ActState,
   type AccountStore,
   type CreationRead,
   type HqGitCandidateIntent,
@@ -99,6 +107,13 @@ export interface AccountOperations {
    */
   readonly progressOf: (intent: PressIntent) => Atom.Atom<RepositoryPressRead | null>;
   /**
+   * Where the last press of this very intent stands (`actState`, ending as `end` says, once the
+   * account holds what HQ's answer names by default); `null` before one, or where its subject's
+   * last press was of another body (another operation's Continue in the same application). Every
+   * surface pressing it draws this one state: none keeps a "working" of its own.
+   */
+  readonly actOf: (intent: PressIntent, end?: ActEnd) => Atom.Atom<ActState | null>;
+  /**
    * The last press on one change (`pressId`'s, of any kind, whatever its body and wherever it was
    * made): its request id and its kind; `null` before any. Every surface of the change follows
    * the same press by it, so a press made on one holds it on all.
@@ -144,6 +159,23 @@ export interface AccountOperations {
     appId: string,
     projectId: string,
   ) => Promise<{ readonly name: string; readonly keyed: boolean }>;
+  /**
+   * The restarts Zerops lists on the project now: what a vault change's restarts started after
+   * this are read against (`untilServiceRestarts`). The caller holds the project's history.
+   */
+  readonly restartsListed: (orgId: string, projectId: string) => ReadonlySet<string>;
+  /**
+   * How HQ's restarts `id` ended on the project, service by service, once Zerops lists each
+   * service's restart after `before` or HQ's navigation no longer shows them: they run on at HQ
+   * whether this waits or not. The caller holds the project's history.
+   */
+  readonly untilServiceRestarts: <Service extends RestartedService>(
+    orgId: string,
+    projectId: string,
+    id: string,
+    services: ReadonlyArray<Service>,
+    before: ReadonlySet<string>,
+  ) => Promise<ServiceRestartsRead<Service>>;
   /** Where a creation's steps stand now, read off their operations (`creationSteps`). */
   readonly readCreation: (orgId: string, creationId: string) => CreationRead;
 }
@@ -201,6 +233,52 @@ export function accountOperations(
       );
       if (ended) cancel();
     });
+  const restartsListed: AccountOperations["restartsListed"] = (orgId, projectId) =>
+    new Set(
+      (registry.get(store.data.project(projectProcesses, { orgId, projectId })).processes ?? [])
+        .filter((process) => process.actionName === "stack.restart")
+        .map((process) => process.id),
+    );
+  const untilServiceRestarts: AccountOperations["untilServiceRestarts"] = (
+    orgId,
+    projectId,
+    id,
+    services,
+    before,
+  ) =>
+    new Promise((resolve) => {
+      const shownAtom = store.data.project(serviceRestartsShown, { orgId, projectId, id });
+      const processesAtom = store.data.project(projectProcesses, { orgId, projectId });
+      // Navigation may never show restarts that end at once: a minute after the start they are over.
+      let late = false;
+      let seen = false;
+      let ended = false;
+      const cancels: Array<() => void> = [];
+      const check = () => {
+        if (ended) return;
+        const shown = registry.get(shownAtom);
+        if (shown === "shown") seen = true;
+        const over = shown !== "shown" && (seen || late);
+        const read = serviceRestartsRead(
+          registry.get(processesAtom).processes ?? [],
+          before,
+          services,
+          over,
+        );
+        if (read.running) return;
+        ended = true;
+        for (const cancel of cancels) cancel();
+        clearTimeout(clock);
+        resolve(read);
+      };
+      const clock = setTimeout(() => {
+        late = true;
+        check();
+      }, 60_000);
+      cancels.push(registry.subscribe(shownAtom, check, { immediate: true }));
+      cancels.push(registry.subscribe(processesAtom, check, { immediate: true }));
+      if (ended) for (const cancel of cancels) cancel();
+    });
   const answerOf = (requestId: string): PressAnswer => {
     // Read from the store's state, never the registry: the account may have closed meanwhile.
     const state = store.state();
@@ -213,8 +291,9 @@ export function accountOperations(
   };
   const bodyOf = (intent: PressIntent) => (typeof intent === "function" ? intent("") : intent);
   /**
-   * What a press acts on: its kind, in its organization, on its project or application, and on
-   * the application's repository where it names one.
+   * What a press acts on: its kind, in its organization, on its project or application, on the
+   * application's repository where it names one, and on the Stage or environment of the
+   * application it names, so one Stage's Update never stands in for another's.
    */
   const subjectOf = (intent: PressIntent) => {
     const body = bodyOf(intent) as OperationIntent & {
@@ -222,6 +301,7 @@ export function accountOperations(
       readonly projectId?: string;
       readonly appId?: string;
       readonly repo?: string;
+      readonly name?: unknown;
       readonly link?: { readonly appId: string; readonly number: number };
     };
     return JSON.stringify([
@@ -230,6 +310,7 @@ export function accountOperations(
       body.orgId ?? null,
       body.projectId ?? body.appId ?? body.link?.appId ?? null,
       ...(body.repo === undefined ? [] : [body.repo]),
+      ...(body.appId !== undefined && typeof body.name === "string" ? [body.name] : []),
       // A change's press acts on that change, not on its whole application.
       ...(body.link === undefined ? [] : [body.link.number]),
     ]);
@@ -283,6 +364,16 @@ export function accountOperations(
       return get(store.data.project(repositoryPress, { requestId: attempt.id, orgId }));
     }),
   );
+  const actOf = Atom.family((key: string) =>
+    Atom.make((get): ActState | null => {
+      const [subject, body, end] = JSON.parse(key) as [string, string, ActEnd];
+      const attempt = get(attempts(subject));
+      if (attempt === null || attempt.body !== body) return null;
+      const { orgId } = JSON.parse(body) as { readonly orgId?: string };
+      if (orgId === undefined) return null;
+      return get(store.data.project(actState, { requestId: attempt.id, orgId, end }));
+    }),
+  );
   return {
     pressId,
     lastChangePressOf: (change) => changePresses(changeKey(change)),
@@ -302,11 +393,15 @@ export function accountOperations(
       return answerOf(requestId);
     },
     progressOf: (intent) => progressOf(subjectOf(intent)),
+    actOf: (intent, end = "applied") =>
+      actOf(JSON.stringify([subjectOf(intent), JSON.stringify(bodyOf(intent)), end])),
     sendBaseRepair: hqExecutor.sendBaseRepair,
     readProgress: (requestId) => registry.get(store.data.project(operationProgress, requestId)),
     untilApplied: (requestId) => waitForOperationApplied(store, requestId),
     untilEnd,
     untilEnvironment,
+    restartsListed,
+    untilServiceRestarts,
     readCreation: (orgId, creationId) =>
       registry.get(store.data.project(creationSteps, { orgId, creationId })),
     run,

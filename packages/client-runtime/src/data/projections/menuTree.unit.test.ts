@@ -75,7 +75,12 @@ function treeOf(
       reset: true,
       rows: [
         ...(records.some((row) => row.family === "hqOrganization") ? [] : [org([])]),
-        { family: "hqStatus", id: ORG, revision, value: { parts: { quarantined: [] } } },
+        {
+          family: "hqStatus",
+          id: ORG,
+          revision,
+          value: { parts: { db: "up", git: "open", keys: "ok" } },
+        },
         ...records,
       ],
       removals: [],
@@ -470,7 +475,7 @@ it("PJ122: HQ listing nothing for the person is their first run, and it moves on
             family: "hqStatus",
             id: ORG,
             revision: revisionAt,
-            value: { parts: { quarantined: [] } },
+            value: { parts: { db: "up", git: "open", keys: "ok" } },
           },
           ...rows.map((row) => ({ ...row, revision: revisionAt })),
         ],

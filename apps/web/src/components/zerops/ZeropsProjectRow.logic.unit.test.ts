@@ -680,3 +680,22 @@ it("MN50: Every project of an application HQ offers Set up Mate on has its own S
     "two",
   ]);
 });
+
+// witness: apps/web/src/components/zerops/mateFaceLine.logic.ts | if (input.noContainer) return { kind: "no-container" }; → if (input.noContainer && input.stop === undefined && input.away === undefined) return { kind: "no-container" };
+it("MN-NOCOMPUTER: A Mate with no computer says so on its menu row and its card over the restart, stop or absence its deleted computer left; breaks: a Mate whose zcp service was deleted reads Restarting on its row (Karel 12-21)", () => {
+  const line = (left: Partial<Parameters<typeof mateLineOf>[0]>) =>
+    mateLineOf({
+      view: { state: "idle", reply: undefined, slot: { kind: "age" } },
+      askLine: { kind: "ask", text: "Fix the oven" },
+      outsideHq: false,
+      noContainer: true,
+      mine: true,
+      change: undefined,
+      ...left,
+    }).kind;
+  expect([line({ away: "restarting" }), line({ stop: "stopped" }), line({})]).toEqual([
+    "no-container",
+    "no-container",
+    "no-container",
+  ]);
+});

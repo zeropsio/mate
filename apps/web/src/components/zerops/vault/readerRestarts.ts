@@ -173,7 +173,3 @@ export const restartingWords = (services: ReadonlyArray<Service | string>): stri
 /** A restart that failed: "app didn't restart: <Zerops' words>". */
 export const notRestartedWords = (failed: NotRestarted): string =>
   `${failed.hostname} didn't restart: ${failed.reason.replace(/\.$/u, "")}`;
-
-/** Finished without the restart: what still runs the old value. */
-export const unrestartedWords = (left: ReadonlyArray<Service | string>): string =>
-  `${listWords(hostnames(left))} ${oneOrMany(left.length, "runs", "run")} the previous value until ${oneOrMany(left.length, "it restarts", "they restart")}`;

@@ -4,13 +4,7 @@
  * polled), the structure and the Mates' presence the same stream keeps.
  */
 import { countWords } from "@t3tools/shared/listWords";
-import type {
-  HqBackup,
-  HqBackupUsage,
-  HqKeys,
-  HqParts,
-  HqStructure,
-} from "@t3tools/client-runtime/zerops/hq";
+import type { HqKeys, HqParts, HqStructure } from "@t3tools/client-runtime/zerops/hq";
 import type { UnavailableReason } from "@t3tools/client-runtime/data";
 import type { ServiceStatusToneId } from "@t3tools/shared/brand";
 
@@ -51,8 +45,6 @@ export interface HqCardInput {
     | null;
   /** How many of the Mates the viewer observes are online; `undefined` while not live. */
   readonly online: number | undefined;
-  /** A wall time (ms) as the person reads it. */
-  readonly time: (ms: number) => string;
 }
 
 export interface HqCardView {
@@ -70,11 +62,6 @@ export interface HqCardView {
   readonly coreDay: string | null;
   /** The Core HQ runs, to an admin while HQ serves. */
   readonly core: string | null;
-  /**
-   * When HQ last took a whole backup, for the header line: an admin's while HQ serves and has one,
-   * or has none yet.
-   */
-  readonly backup: string | null;
   /** What is wrong, a line each: an admin's to act on, so nobody else's to read. */
   readonly troubles: ReadonlyArray<string>;
   /**
@@ -92,96 +79,6 @@ const REFUSED_WORDS: Readonly<Record<UnavailableReason, string>> = {
 };
 
 /**
- * A repository as HQ names it, `<appId>/<repo>`, as a person reads it: its project's name and its
- * own, or its own alone where the viewer's structure holds no such project.
- */
-function repositoryName(
-  repo: string,
-  structure:
-    | (Pick<HqStructure, "ungrouped"> & {
-        readonly apps: ReadonlyArray<Pick<HqStructure["apps"][number], "id" | "name" | "projects">>;
-      })
-    | null,
-): string {
-  const slash = repo.indexOf("/");
-  const app = structure?.apps.find((entry) => entry.id === repo.slice(0, slash));
-  return app === undefined ? repo.slice(slash + 1) : `${app.name}/${repo.slice(slash + 1)}`;
-}
-
-function quarantineTrouble(names: ReadonlyArray<string>): ReadonlyArray<string> {
-  if (names.length === 0) return [];
-  if (names.length === 1) return [`Repository ${names[0]} is closed while HQ retries it.`];
-  return [
-    `${String(names.length)} repositories are closed while HQ retries them: ${names.join(", ")}.`,
-  ];
-}
-
-/** Bytes as HQ's backup counts them (1 GB = 10⁹), in whole GB past 10. */
-function gigabytes(bytes: number): string {
-  const gb = bytes / 1e9;
-  return gb >= 10 ? String(Math.round(gb)) : gb.toFixed(1).replace(/\.0$/u, "");
-}
-
-const used = (usage: HqBackupUsage) =>
-  `${gigabytes(usage.usedBytes)} of ${gigabytes(usage.quotaBytes)} GB used`;
-
-/** HQ's reasons a person can act on or report, in words; any other is HQ's log's to say. */
-const BACKUP_FAILURES: Readonly<Record<string, string>> = {
-  pg_dump_older: "HQ's backup tool is older than its database.",
-  store: "the backup bucket didn't take it.",
-  database: "HQ's database didn't answer.",
-};
-
-/**
- * Why HQ's newest set failed, by HQ's reason; `undefined`
- * where only HQ's log says it.
- */
-function backupFailure(
-  backup: Extract<HqBackup, { readonly state: "failed" }>,
-  structure:
-    | (Pick<HqStructure, "ungrouped"> & {
-        readonly apps: ReadonlyArray<Pick<HqStructure["apps"][number], "id" | "name" | "projects">>;
-      })
-    | null,
-): string | undefined {
-  if (backup.reason === "quota" && backup.usage !== undefined) {
-    return `the backup bucket is full. ${used(backup.usage)}; a backup needs ${gigabytes(backup.usage.neededBytes)} GB.`;
-  }
-  if (backup.reason === "repo_quarantined" && backup.repo !== undefined) {
-    return `repository ${repositoryName(backup.repo, structure)} is closed.`;
-  }
-  return BACKUP_FAILURES[backup.reason];
-}
-
-function backupTrouble(
-  backup: HqBackup | undefined,
-  structure:
-    | (Pick<HqStructure, "ungrouped"> & {
-        readonly apps: ReadonlyArray<Pick<HqStructure["apps"][number], "id" | "name" | "projects">>;
-      })
-    | null,
-): ReadonlyArray<string> {
-  switch (backup?.state) {
-    case "off":
-      return ["Backup is off: HQ has no backup bucket."];
-    case "degraded":
-      return [
-        `The backup bucket is nearly full: older backups were removed early. ${used(backup.usage)}.`,
-      ];
-    case "failed": {
-      const why = backupFailure(backup, structure);
-      return [
-        why === undefined
-          ? "The last backup failed. HQ's log in Platform says why."
-          : `The last backup failed: ${why}`,
-      ];
-    }
-    default:
-      return [];
-  }
-}
-
-/**
  * Where HQ's key for deploy tokens stands, where that is wrong: HQ refuses every stage or
  * production deploy whose token it cannot open (`mate-hq spec/protocol.md` § Structure, lifecycle, deploys,
  * recipes and Mate observation).
@@ -193,19 +90,14 @@ const KEYS_TROUBLES: Readonly<Partial<Record<HqKeys, string>>> = {
 };
 
 /** What HQ's own health says is wrong with its parts. */
-function partsTroubles(
-  parts: HqParts,
-  structure:
-    | (Pick<HqStructure, "ungrouped"> & {
-        readonly apps: ReadonlyArray<Pick<HqStructure["apps"][number], "id" | "name" | "projects">>;
-      })
-    | null,
-): ReadonlyArray<string> {
+function partsTroubles(parts: HqParts): ReadonlyArray<string> {
   const keys = parts.keys === undefined ? undefined : KEYS_TROUBLES[parts.keys];
   return [
     ...(parts.db === "down" ? ["HQ's database isn't answering."] : []),
-    ...quarantineTrouble(parts.quarantined.map((repo) => repositoryName(repo, structure))),
-    ...backupTrouble(parts.backup, structure),
+    // HQ's repositories wait for their boxes: no push, no Draft's code, no release reads them yet.
+    ...(parts.git === "opening"
+      ? ["HQ's repositories are still opening, so code can't be pushed or read yet."]
+      : []),
     ...(keys === undefined ? [] : [keys]),
   ];
 }
@@ -239,19 +131,6 @@ function holdings(
   ].join(" · ");
 }
 
-/** When HQ last took a whole backup, where it has. */
-function lastBackup(backup: HqBackup | undefined, time: (ms: number) => string): string | null {
-  switch (backup?.state) {
-    case "ok":
-    case "degraded":
-      return `Last backup ${time(backup.takenAt)}`;
-    case "pending":
-      return "No backup yet";
-    default:
-      return null;
-  }
-}
-
 /**
  * HQ's state in one dot and word: an admin's weighs `troubles`; anybody else's says whether HQ
  * serves, and never reads as degraded.
@@ -279,7 +158,7 @@ export function hqCardView(input: HqCardInput): HqCardView {
   const build = serving ? standing.build : undefined;
   const troubles =
     admin && standing.kind === "healthy" && standing.parts !== undefined
-      ? partsTroubles(standing.parts, input.structure)
+      ? partsTroubles(standing.parts)
       : [];
   return {
     state: headline(input, troubles),
@@ -287,7 +166,6 @@ export function hqCardView(input: HqCardInput): HqCardView {
     counts: holdings(input.structure, input.online),
     coreDay: build === undefined ? null : coreDayLabel(build),
     core: build === undefined ? null : coreLabel(build),
-    backup: serving ? lastBackup(standing.parts?.backup, input.time) : null,
     troubles,
     press:
       standing.kind === "refused" && standing.reason === "expired-session" ? "sign-in-again" : null,

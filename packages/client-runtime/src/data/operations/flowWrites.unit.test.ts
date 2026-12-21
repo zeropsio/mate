@@ -12,7 +12,12 @@ import * as Fiber from "effect/Fiber";
 import * as Schema from "effect/Schema";
 import { AtomRegistry } from "effect/reactivity";
 import { mountRoster } from "../../zerops/testing/accountRoster.ts";
-import { GIT_PREFLIGHT_PENDING, readyGitPreflight } from "../../zerops/release.ts";
+import {
+  GIT_PREFLIGHT_PENDING,
+  gitPreflightOfTag,
+  gitTagPushes,
+  readyGitPreflight,
+} from "../../zerops/release.ts";
 import { makeHqApi } from "../../zerops/hq/client.ts";
 import { changeReviewActions, changeReviewReceipt } from "../../zerops/changeAct.ts";
 import { changeReviewLook } from "../../zerops/draftLook.ts";
@@ -294,7 +299,37 @@ function gitProduction(preflight: ReadonlyArray<HqGitReleasePreflight>) {
     }
   });
 
-  // witness: packages/client-runtime/src/data/operations/flowWrites.ts | const preflight = gitCut === undefined ? offer.git?.preflight : gitCut.preflight; → const preflight = gitCut?.preflight ?? offer.git?.preflight;
+  // witness: packages/client-runtime/src/zerops/release.ts | review.tag === undefined || review.tag.name === tag → true
+  it("OP-PREFLIGHTTAG: A Git production's release sends HQ's preflight of the very tag it names, whose push names the GitHub workflows it may start, and waits while the answer is of another version; breaks: a person changes the version to one a customer workflow runs on and releases on the old version's review, never told the workflow may start", () => {
+    const tagged = {
+      ...READY,
+      tag: {
+        name: "v0.1.0",
+        repository: "acme/api",
+        workflows: [".github/workflows/release.yml"],
+        known: true,
+      },
+    };
+    const flow = gitProduction([tagged]);
+    if (flow === undefined) throw new Error("The Git production's flow must be read");
+    const named = releaseRequestOf(flow.release, "v0.1.0");
+    if ("refused" in named) throw new Error("The release of the asked tag must be sent");
+    expect({
+      sent: named.git?.preflight,
+      pushes: gitTagPushes(flow.release.git?.preflight),
+      other: releaseRequestOf(flow.release, "v0.2.0"),
+      unasked: gitPreflightOfTag(flow.release.git?.preflight, "v0.2.0"),
+    }).toEqual({
+      sent: [tagged],
+      pushes: [
+        { repo: "api", repository: "acme/api", workflows: [".github/workflows/release.yml"] },
+      ],
+      other: { refused: GIT_PREFLIGHT_PENDING, says: false },
+      unasked: undefined,
+    });
+  });
+
+  // witness: packages/client-runtime/src/data/operations/flowWrites.ts | gitCut === undefined ? offer.git?.preflight : gitCut.preflight, → gitCut?.preflight ?? offer.git?.preflight,
   it("OP141: A Git production's release of chosen merges names their selection and sends HQ's ready preflight of that cut, never main's, and waits while the cut has none; breaks: a Git production's Board cannot leave a merged change in main, or a release of part of main goes out on main's preflight", () => {
     const flow = gitProduction([READY]);
     if (flow === undefined) throw new Error("The Git production's flow must be read");

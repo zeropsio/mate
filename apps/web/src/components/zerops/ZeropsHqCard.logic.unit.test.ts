@@ -20,3 +20,18 @@ it("MN-SIGNINAGAIN: HQ refusing the person's sign-in offers Sign in again on its
   ]);
   expect(hqCardView({ ...input, standing: { kind: "healthy" } }).press).toBeNull();
 });
+
+// witness: apps/web/src/components/zerops/ZeropsHqCard.logic.ts | parts.git === "opening" → parts.git === "open"
+it("MN-HQGITOPENING: an admin reads HQ's repositories still opening as a trouble that needs attention, and open repositories add none; breaks: HQ serving while its Git can't be reached reads as Running", () => {
+  const admin = (git: "open" | "opening") =>
+    hqCardView({ ...input, admin: true, standing: { kind: "healthy", parts: { db: "up", git } } });
+  expect(
+    [admin("opening"), admin("open")].map((view) => [view.state?.word, view.troubles]),
+  ).toEqual([
+    [
+      "Needs attention",
+      ["HQ's repositories are still opening, so code can't be pushed or read yet."],
+    ],
+    ["Running", []],
+  ]);
+});

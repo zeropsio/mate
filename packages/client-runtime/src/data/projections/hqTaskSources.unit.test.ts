@@ -10,7 +10,7 @@ import {
 } from "../families/hqTaskSources.ts";
 import { readsOfState } from "../store.ts";
 import { hqFiled } from "../../zerops/__fixtures__/hqTaskFiled.ts";
-import { appTaskWrites } from "./hqTaskSources.ts";
+import { appTaskWrites, taskSourceSetting } from "./hqTaskSources.ts";
 
 const key = { orgId: "org", appId: "app" };
 const taskId = "task";
@@ -122,4 +122,19 @@ it("PJ182: A task HQ shows outside the queue drops the pending Take even before 
   } finally {
     store.close();
   }
+});
+
+// witness: packages/client-runtime/src/data/projections/hqTaskSources.ts |             checking: stream.phase === "connecting" || stream.phase === "baselining", →             checking: false,
+it("PJ-CHECKING: A setting HQ is asked again for stays what HQ said and says it is being checked until the read answers; breaks: Check again shows nothing while it runs, and the person presses it again and again (audit 7)", () => {
+  const { store } = taking();
+  const read = readsOfState(store.state());
+  // The read loop's Check again: the stream goes connecting, then baselining, then live.
+  const setting = (phase: "connecting" | "baselining" | "live") =>
+    taskSourceSetting.derive(
+      { ...read, stream: (scope) => ({ ...read.stream(scope), phase }) },
+      { family: "hqAppTasks", ...key },
+    ).setting;
+  expect(setting("live")).toMatchObject({ state: "known", checking: false });
+  expect(setting("connecting")).toMatchObject({ state: "known", checking: true });
+  expect(setting("baselining")).toMatchObject({ state: "known", checking: true });
 });

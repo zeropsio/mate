@@ -87,9 +87,10 @@ export function pressShown(press: HeldPress, entry: RepoListEntry | undefined): 
   const remote = entry.remote;
   if (press.kind === "disconnect") return remote == null;
   if (remote == null || press.target === null) return false;
+  // An app's connect is shown by an app remote to that repository, never a token's to the same one.
   return press.via === "app"
-    ? githubName(remote.url)?.toLowerCase() === press.target.toLowerCase()
-    : sameAddress(remote.url, press.target);
+    ? remote.via === "app" && githubName(remote.url)?.toLowerCase() === press.target.toLowerCase()
+    : remote.via !== "app" && sameAddress(remote.url, press.target);
 }
 
 /** Two remote addresses name one repository: case, `.git` and a trailing slash aside. */
@@ -135,16 +136,16 @@ export function useRepoPress(
         words:
           progress.reason ??
           (progress.taken
-            ? `HQ didn't finish the ${verb}. Check the row before trying again.`
-            : `HQ didn't take the ${verb}. Try again.`),
+            ? `The ${verb} didn't finish. Check the row before trying again.`
+            : `The ${verb} didn't go through. Try again.`),
       };
     case "unconfirmed":
       return {
         kind: "unconfirmed",
         press,
         words: progress.taken
-          ? `HQ took the ${verb}, but its record doesn't show it yet. Check again in a moment.`
-          : `HQ couldn't confirm the ${verb}. Check the row before trying again.`,
+          ? `The ${verb} went through, but the repository's row doesn't show it yet. Check again in a moment.`
+          : `The ${verb} wasn't confirmed. Check the row before trying again.`,
       };
     default:
       // On its way, or applied while the record catches up: shown, it is dropped above.

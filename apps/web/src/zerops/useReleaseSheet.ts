@@ -39,6 +39,7 @@ import {
   releaseVersionSuggestions,
   offersMoreThan,
   RELEASE_CHECKING,
+  gitPreflightOfTag,
   reviewAge,
   rollbackFromHistories,
   rollbackOnItsWay,
@@ -54,7 +55,6 @@ import {
   type ReleaseReplaces,
   type ReviewPress,
 } from "@t3tools/client-runtime/zerops";
-import type { RollbackAsk } from "@t3tools/client-runtime/zerops/appOffers";
 import {
   deployAnswerSaid,
   deployLogTarget,
@@ -111,6 +111,8 @@ import { useNowMs, useSecondsNowMs } from "~/zerops/useNowMs";
 import { usePlaceAddresses } from "~/zerops/usePlaceAddresses";
 import { useProjectName, useProjectOffers, useProjectRelease } from "~/zerops/projectDoor";
 import { useAppTaskSource } from "~/zerops/useTaskSourceSettings";
+import { useHqNavigation } from "~/zerops/useHqOffers";
+import { hqOffer } from "@t3tools/shared/hqOffers";
 import { useMateNames, useProjectFlows, type ZeropsProjectFlow } from "~/zerops/projectFlows";
 import { useReleaseComparisons, type ComparedCommits } from "~/zerops/useReleaseComparisons";
 import {
@@ -461,24 +463,46 @@ export interface ReleaseSheetProject {
   readonly board: number | null;
   readonly onProject: () => void;
   readonly onBoard: () => void;
-  /** Where an Owner or Admin chooses who releases: the project's Access, at Who merges and releases. */
-  readonly onAccess: () => void;
+  /**
+   * Where who releases is chosen, the project's Access: only for a reader HQ lets change it (an
+   * Owner or Admin, its structure verb); `undefined` for everyone else, who can't go there.
+   */
+  readonly onAccess: (() => void) | undefined;
+}
+
+/**
+ * Access, where who releases is chosen, for the reader HQ's structure verb lets set it (an Owner or
+ * Admin); a member, and a reader whose role is not read yet, get none: their line is whole without it.
+ */
+function accessFor(
+  structure: ReturnType<typeof hqOffer>,
+  toAccess: () => void,
+): (() => void) | undefined {
+  switch (structure.kind) {
+    case "allowed":
+      return toAccess;
+    case "refused":
+    case "unknown":
+      return undefined;
+  }
 }
 
 export function useReleaseSheetProject(groupId: string, onClose: () => void): ReleaseSheetProject {
   const navigate = useNavigate();
   const tasks = useAppTaskSource("hqAppTasks", groupId).read.setting;
+  const app = useHqNavigation()?.structure?.apps.find((candidate) => candidate.id === groupId);
+  const toAccess = () => {
+    onClose();
+    void navigate({
+      to: "/group/$groupId/settings",
+      params: { groupId },
+      search: { tab: "access" },
+    });
+  };
   return {
     name: useProjectName(groupId),
     board: boardCount(tasks.state === "known" ? tasks.held : null),
-    onAccess: () => {
-      onClose();
-      void navigate({
-        to: "/group/$groupId/settings",
-        params: { groupId },
-        search: { tab: "access" },
-      });
-    },
+    onAccess: accessFor(hqOffer(app?.can, "structure"), toAccess),
     onProject: () => {
       onClose();
       void navigate({ to: "/group/$groupId/settings", params: { groupId } });
@@ -502,16 +526,6 @@ export type ReleaseSheetDataProps = {
 
 export type RollbackSheetDataProps = ReleaseSheetDataProps & {
   readonly tag: string;
-};
-
-/** The ask to roll back where HQ does not let the reader roll back (`rollbackAskOf`). */
-export type RollbackAskView = {
-  readonly ask: RollbackAsk;
-  /** Who made the ask that stands: "you", their name, `null` for a name not known. */
-  readonly askedBy: "you" | string | null;
-  readonly asking: boolean;
-  readonly refused: string | undefined;
-  readonly onAsk: () => void;
 };
 
 export type ReleaseSheetValues =
@@ -745,25 +759,28 @@ export function useReleaseSheetData({
   );
 
   // A branch production releases only what HQ just found ready on its remote branch: the review
-  // asks HQ to check it on opening and whenever what goes out changes, until it is pressed, and
-  // again once HQ refuses the press: what goes out may have moved since it was checked.
+  // asks HQ to check it, for the version it names, on opening and whenever what goes out or that
+  // version changes, until it is pressed, and again once HQ refuses the press: what goes out may
+  // have moved since it was checked. Its answer for that version says which workflows its tag may
+  // start on GitHub; one for another version is no answer yet (`gitPreflightOfTag`).
   const preflight = useGitTargetOperations(flow.groupId).actions?.preflight;
   const preflightRef = useRef(preflight);
   preflightRef.current = preflight;
   const [check, setCheck] = useState<{ readonly of: string; readonly why: string }>();
+  const checkedTag = chosen.error === undefined ? (chosen.tag ?? suggestion) : undefined;
   const checked =
-    flow.release.git === undefined
+    flow.release.git === undefined || checkedTag === undefined
       ? undefined
-      : flow.release.entries.map(({ service, commit }) => `${service}@${commit}`).join(" ");
+      : `${checkedTag} ${flow.release.entries.map(({ service, commit }) => `${service}@${commit}`).join(" ")}`;
   // A press is on its way between them, so a refused one checks anew.
   const checking = press.kind === "idle" || press.kind === "refused" ? checked : undefined;
   const canCheck = preflight !== undefined;
   useEffect(() => {
-    if (checking === undefined || !canCheck) return;
-    preflightRef.current?.().catch((error: unknown) => {
+    if (checking === undefined || checkedTag === undefined || !canCheck) return;
+    preflightRef.current?.({ tag: checkedTag }).catch((error: unknown) => {
       setCheck({ of: checking, why: failureWords(error, String(error)) });
     });
-  }, [canCheck, checking]);
+  }, [canCheck, checking, checkedTag]);
 
   const reviewing = press.kind === "idle" || press.kind === "refused";
   const listedServices = useMemo(
@@ -1124,6 +1141,7 @@ export function useReleaseSheetData({
         ? undefined
         : {
             ...flow.release.git,
+            preflight: gitPreflightOfTag(flow.release.git.preflight, checkedTag),
             check: check !== undefined && check.of === checked ? check.why : undefined,
           },
     changesPending: !contentsKnown,
@@ -1425,22 +1443,7 @@ export function useRollbackSheetData({
   const mates = useZeropsReviewMates(flow.groupId);
   const askMateToFix = useAskMateToFix();
   const now = useNowMs();
-  const { readerAt, viewer, nameOf, personOf } = useReleaseSheetReader();
-  const [askRefused, setAskRefused] = useState<string>();
-  const rollbackAsk = flow.release.rollback.ask;
-  const askedBy = rollbackAsk.kind === "ask" ? rollbackAsk.asked?.by : undefined;
-  const ask: RollbackAskView = {
-    ask: rollbackAsk,
-    askedBy: askedBy === undefined ? null : askedBy === viewer ? "you" : (nameOf(askedBy) ?? null),
-    asking: verbs.pending.has(flowVerbKey({ kind: "ask-rollback", groupId: flow.groupId, tag })),
-    refused: askRefused,
-    onAsk: () => {
-      setAskRefused(undefined);
-      void verbs.askRollback(flow, tag).then((answer) => {
-        if (!answer.ok) setAskRefused(answer.reason);
-      });
-    },
-  };
+  const { readerAt, viewer, personOf } = useReleaseSheetReader();
   const [press, setPress] = useState<ReviewPress>({ kind: "idle" });
   // When this review's press went: its first step's time until HQ lists the roll back it made.
   const [pressedAt, setPressedAt] = useState<string>();
@@ -1593,7 +1596,7 @@ export function useRollbackSheetData({
     live: (keep ?? current).live,
     permission: flow.release.rollback.permission,
     tags: followedTags,
-    ask,
+    others: flow.release.rollback.others,
     started: releaseStarted({ tagged, pressedAt, viewer, personOf }),
     nextTag: followed ?? suggestion,
     now,

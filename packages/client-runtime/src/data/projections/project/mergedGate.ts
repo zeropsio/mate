@@ -24,10 +24,15 @@ export const gateOfMerged: Projection<
   keyOf: ({ orgId, appId }) => JSON.stringify([orgId, appId]),
   derive: (read, key) => {
     const people = zeropsPeople(read, key.orgId);
-    return mergedGateOf(read.derived(releaseOfProject, key), read.derived(appWork, key).answer, {
-      id: zeropsViewerId(read, key.orgId),
-      nameOf: (userId) => people.get(userId)?.called,
-    });
+    const work = read.derived(appWork, key);
+    return mergedGateOf(
+      read.derived(releaseOfProject, key),
+      work.answer ?? (work.unavailable ? undefined : "reading"),
+      {
+        id: zeropsViewerId(read, key.orgId),
+        nameOf: (userId) => people.get(userId)?.called,
+      },
+    );
   },
   equals: sameValue,
   demand: (_read, { appId }) => [{ family: "hqAppWork", ownerId: appId }],

@@ -82,7 +82,7 @@ const rows: ReadonlyArray<Row> = [
     family: "hqStatus",
     id: ORG,
     revision,
-    value: { parts: { quarantined: [] } },
+    value: { parts: { db: "up", git: "open", keys: "ok" } },
   },
   {
     family: "hqApp",

@@ -84,6 +84,37 @@ const reviewLines = (work: ReviewedWork): ReadonlyArray<string> => [
         ]),
 ];
 
+/** The files a piece stopped on as conflicts: its merge is still open in its copy. */
+const conflictLines = (task: TaskRecord): ReadonlyArray<string> =>
+  (task.wait?.paths ?? []).map((path) => `- ${path}`);
+
+/** What a stopped piece's check printed; none where the stop is a conflict's. */
+const checkPrinted = (task: TaskRecord): string =>
+  task.check?.state === "failed" && conflictLines(task).length === 0
+    ? task.check.output.trimEnd()
+    : "";
+
+/** Why a piece tried again had stopped: its builder was told of no failure past the last round. */
+const stoppedBefore = (task: TaskRecord): ReadonlyArray<string> => {
+  if (task.wait?.on !== "triage") return [];
+  const conflicts = conflictLines(task);
+  const printed = checkPrinted(task);
+  return [
+    `It stopped before: ${task.wait.reason ?? "no reason given"}.`,
+    ...(conflicts.length === 0
+      ? []
+      : [
+          "Merging what landed into your copy left conflicts, still open there. Resolve them, " +
+            "keeping what both sides meant:",
+          ...conflicts,
+        ]),
+    ...(printed === "" ? [] : ["Its check printed last:", "```", printed, "```"]),
+    ...(conflicts.length === 0 && printed === ""
+      ? []
+      : ["Your copy still holds your work: put this right in it, then report with crew_report."]),
+  ];
+};
+
 export const taskCard = (
   task: TaskRecord,
   resetTo: string | null,
@@ -97,6 +128,7 @@ export const taskCard = (
       ...(resetTo === null
         ? []
         : [`Your copy starts again from your tree's head (${short(resetTo)}).`]),
+      ...stoppedBefore(task),
       ...(reviews === undefined ? [] : reviewLines(reviews)),
       "",
       task.card.brief.trim(),
@@ -150,7 +182,8 @@ export const resolveCard = (task: TaskRecord, paths: ReadonlyArray<string>): Sen
     "Merging your tree's head into your copy stopped on conflicts in:",
     ...paths.map((path) => `- ${path}`),
     "Resolve them in your copy, keeping what both sides meant. The merge is committed once no " +
-      "conflict marker is left; then report with crew_report.",
+      "conflict marker is left; then go on with your piece, and report done with crew_report once " +
+      "it is finished.",
   ]),
   card: taskCardOf(task, "resolve", paths.join("\n"), {
     links: paths.map((path) => ({ kind: "path" as const, path })),
@@ -243,21 +276,69 @@ export const questionCard = (task: TaskRecord, question: string): SentCard => ({
   }),
 });
 
+/** The last lines of a stopped check's output the lead reads: what it printed, then how it ended. */
+const CHECK_LINES_TO_LEAD = 12;
+
+/**
+ * The lead's wake for a piece that stopped: why, the last lines its check printed where the stop
+ * came from its check, and the lead's ways on. The person hears of it only if the lead's turn ends
+ * with the piece still stopped.
+ */
+export const stoppedCard = (task: TaskRecord): SentCard => {
+  const why = task.wait?.reason ?? "";
+  const conflicts = conflictLines(task);
+  const printed = checkPrinted(task).split("\n").slice(-CHECK_LINES_TO_LEAD).join("\n");
+  return {
+    text: lines(`Piece ${task.number} “${task.title}” · @${task.owner}'s piece stopped`, [
+      why === "" ? "It stopped with no reason given." : `It stopped: ${why}.`,
+      ...(conflicts.length === 0 ? [] : ["Conflicts still open in its copy:", ...conflicts]),
+      ...(printed.trim() === "" ? [] : ["Its check printed last:", printed]),
+      "",
+      "Decide how it goes on:",
+      `- Try it again, its work kept: crew_retry with piece ${task.number}.`,
+      `- Start it afresh, its copy's work put aside: crew_retry with piece ${task.number} and afresh true.`,
+      "- Change the plan instead: crew_edit the pieces that wait on it, or crew_withdraw it.",
+      "If none of these moves it on, end your turn saying why in one or two sentences: the person " +
+        "reads them and decides.",
+    ]),
+    card: taskCardOf(task, "message", why, {
+      links: [{ kind: "crewmate", handle: task.owner }],
+    }),
+  };
+};
+
 /**
  * The lead's wake once every piece of its run has landed and nothing waits: only its finish ends
  * the run, and with it the Mate's step after the crew.
  */
-export const finishCard = (landed: ReadonlyArray<string>): SentCard => {
+export const finishCard = (
+  landed: ReadonlyArray<string>,
+  usage: { readonly used: number | null; readonly stop: number | null },
+): SentCard => {
   const title = "Everything planned has landed";
   const why =
     landed.length === 0
       ? "Every piece of the run is done."
       : `Landed: ${landed.map((name) => `“${name}”`).join(", ")}.`;
+  const room =
+    usage.used === null
+      ? []
+      : [
+          `The crew has used ${usage.used}% of its logins' usage; ` +
+            (usage.stop === null
+              ? "the run has no usage stop."
+              : `the run stops at ${usage.stop}%.`),
+        ];
   return {
     text: lines(title, [
       why,
-      "If the brief is met, finish the run with crew_finish: the Mate that started it then gets " +
-        "the landed work together. If the brief still needs work, plan it with crew_propose instead.",
+      "Hold the result against every quality the brief names, one by one, by what the running " +
+        "result shows (a reader's look, your reviews, its pages), never by the pieces' reports. A " +
+        "quality the pieces only touched, or that nobody saw or measured, is not met.",
+      ...room,
+      "While one falls short and the run has room, plan the next round for it with crew_propose. " +
+        "Finish with crew_finish once every one is met, or once the room is spent: then your finish " +
+        "names each that still falls short. The Mate that started the run gets the landed work together.",
     ]),
     card: { kind: "message", taskId: null, number: null, title, why, doneWhen: null, links: [] },
   };
@@ -310,15 +391,33 @@ export const messageCard = (task: TaskRecord, from: string, message: string): Se
 
 /**
  * Others' pieces that landed in the code a piece under way goes into: the piece takes them in when
- * it reports done, before its check, so it builds on them rather than on what it started from.
+ * it reports done, before its check, or sooner when its builder asks (`crew_take_landed`), so it
+ * builds on them rather than on what it started from.
  */
 export const landedWords = (landed: ReadonlyArray<Omit<LandedMeanwhile, "taskId">>): string =>
-  landed
-    .map(
+  [
+    ...landed.map(
       (piece) =>
-        `Meanwhile @${piece.handle}'s piece ${piece.number} “${piece.title}” landed in the code your piece goes into. Your copy takes it in when you report done, before its check: build on it.`,
-    )
-    .join("\n");
+        `Meanwhile @${piece.handle}'s piece ${piece.number} “${piece.title}” landed in the code your piece goes into.`,
+    ),
+    "Landed code comes into your copy when you report done, before its check. If your piece needs it sooner, take it in with crew_take_landed and stop your turn.",
+  ].join("\n");
+
+/**
+ * What a builder's next turn says its copy took in, once the code landed meanwhile that it asked
+ * for (`crew_take_landed`) is merged: there, or nothing new, and the setup to run again when a
+ * lockfile came with it (a check would have run it).
+ */
+export const takenLandedWords = (
+  merged: { readonly _tag: "merged" | "current"; readonly lockfileChanged?: boolean },
+  setup: string | null,
+): string =>
+  merged._tag === "current"
+    ? "You asked for the code landed meanwhile: nothing had landed that your copy lacks, so it already holds all the code your piece goes into."
+    : "You asked for the code landed meanwhile: it is merged into your copy now, so build on it." +
+      (merged.lockfileChanged === true && setup !== null
+        ? ` A lockfile changed with it: run ${setup} in your copy first.`
+        : "");
 
 /** Landings told at once into the turn a piece under way is running. */
 export const landedCard = (

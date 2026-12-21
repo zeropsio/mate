@@ -209,6 +209,9 @@ export function mateHasNoContainer(
     candidate.missingContainer === true
   );
 }
+
+/** What every surface says of a Mate with no computer, in one wording. */
+export const NO_CONTAINER_LINE = "This Mate has no computer yet.";
 const SERVICE_PROVISIONING_STATUSES: ReadonlySet<BareServiceWord> = new Set([
   "NEW",
   "CREATING",

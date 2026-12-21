@@ -16,7 +16,12 @@
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-import { MateTaskSource, mateBoardProtocolOf, TrimmedNonEmptyString } from "@t3tools/contracts";
+import {
+  CrewTake,
+  MateTaskSource,
+  mateBoardProtocolOf,
+  TrimmedNonEmptyString,
+} from "@t3tools/contracts";
 
 import { HqWorkVerdict } from "./hqWorkVerdict.ts";
 import { openLiterals } from "./openLiterals.ts";
@@ -575,6 +580,8 @@ export const BOARD_TITLE_MAX = 120;
 export const BOARD_BRIEF_MAX = 8_000;
 /** The longest item id a put names as where in its conversation it was put (`from.itemId`). */
 export const TASK_ITEM_MAX = 256;
+/** The longest board ask a put names as the one it answers (`from.ask`). */
+export const TASK_ASK_MAX = 256;
 /** The maximum length of a task message (`HqTaskMessageRequest`). */
 export const BOARD_MESSAGE_MAX = 8_000;
 
@@ -593,6 +600,11 @@ export const HqPutTaskRequest = Schema.Struct({
       conversationId: TrimmedNonEmptyString,
       /** The conversation's item it is put at, where its trace card stands; HQ keeps up to 256. */
       itemId: Schema.optionalKey(TrimmedNonEmptyString.check(Schema.isMaxLength(TASK_ITEM_MAX))),
+      /**
+       * The conversation's board ask the put answers, by its request id: HQ tells the Mate the
+       * task(s) it made for it in the put's own write (`board-put`), so no tab tells it after.
+       */
+      ask: Schema.optionalKey(TrimmedNonEmptyString.check(Schema.isMaxLength(TASK_ASK_MAX))),
     }),
   ),
   /**
@@ -695,10 +707,15 @@ export const HqPlanAnswer = Schema.Struct({ tasks: Schema.Array(HqAppTask) });
 export type HqPlanAnswer = typeof HqPlanAnswer.Type;
 
 /**
- * `POST /api/apps/:appId/tasks/:taskId/take` `{mateProjectId}`: a queued task taken for one of the
- * person's own Mates in the application; `taken`, its taker that person and Mate.
+ * `POST /api/apps/:appId/tasks/:taskId/take` `{mateProjectId, crew?}`: a queued task taken for one of
+ * the person's own Mates in the application; `taken`, its taker that person and Mate. `crew`: a
+ * crew of that Mate starts on it, which HQ keeps with the take and hands the Mate in the taken
+ * task's frame; a Mate below Board protocol 6 is refused it (`409 mate_cannot_take_crew`).
  */
-export const HqTakeTaskRequest = Schema.Struct({ mateProjectId: TrimmedNonEmptyString });
+export const HqTakeTaskRequest = Schema.Struct({
+  mateProjectId: TrimmedNonEmptyString,
+  crew: Schema.optionalKey(CrewTake),
+});
 export type HqTakeTaskRequest = typeof HqTakeTaskRequest.Type;
 
 /**

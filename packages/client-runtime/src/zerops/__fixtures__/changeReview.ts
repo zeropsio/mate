@@ -382,6 +382,10 @@ export function reviewCrewTask(over: Partial<CrewTask> = {}): CrewTask {
 export const releasersOnly = (named: number) =>
   mergeLimitWords(["Ada K.", "Sam R.", "Lee P."].slice(0, named), (name) => name, "release");
 
+/** A roll back the application's merge limit keeps to the people it names, in a roll back's words. */
+export const rollbackersOnly = (named: number) =>
+  mergeLimitWords(["Ada K.", "Sam R.", "Lee P."].slice(0, named), (name) => name, "roll back");
+
 /** The refusals a release sheet words as the app does. */
 export const KIT_RELEASE_REFUSALS = {
   noAnswer: NO_ANSWER_IN_TIME,

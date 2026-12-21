@@ -20,6 +20,7 @@ import { MateDot } from "../MateDot";
 import { MateOwnerMark } from "../MateOwnerMark";
 import { ownerMark } from "../SidebarMateRow.logic";
 import { chiefNameParts, type ChiefSetupRowState } from "./chiefTop.logic";
+import { afterPaint } from "~/lib/afterPaint";
 import { carryBandToChief } from "./chiefLitTravel";
 import { RAIL_NAME_CLASS, RailControl } from "../SidebarRail";
 import { RailTip } from "../SidebarRailTip";
@@ -92,7 +93,8 @@ export function SidebarChiefRow({
           setTimeout(() => {
             delete row.dataset["pressed"];
           }, 600);
-          onOpen();
+          // Its conversation is drawn once the frame that lights it is painted (`afterPaint`).
+          afterPaint(onOpen);
         }}
         ground="menu"
         pressable="band"

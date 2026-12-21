@@ -64,8 +64,17 @@ export interface CrewRunDialogAsk {
    * own presses, so a failure shows in it and a cancel changes nothing.
    */
   readonly card?: CrewRunSource & {
-    readonly before: (commands: UseCrewCommand) => Promise<boolean>;
+    /** Writes what goes first and has the Mate press `then` after it, one job; absent: nothing first. */
+    readonly before?: (
+      commands: UseCrewCommand,
+      then: ReadonlyArray<NonNullable<CrewRunDialogAsk["after"]>>,
+    ) => Promise<boolean>;
   };
+  /**
+   * The start handed to the screen that opened the dialog, which presses it with what follows
+   * (a plan's Accept) and says it in place; whether it took the press. Absent: the dialog presses.
+   */
+  readonly press?: (start: NonNullable<CrewRunDialogAsk["after"]>) => boolean;
 }
 
 export function CrewRunDialog({
@@ -76,7 +85,6 @@ export function CrewRunDialog({
   mateName,
   ask,
   onClose,
-  onDone,
 }: {
   readonly environmentId: EnvironmentId;
   /** The crew as the screen that opens the dialog shows it; `null` keeps it closed. */
@@ -88,8 +96,6 @@ export function CrewRunDialog({
   /** `null` keeps it closed. */
   readonly ask: CrewRunDialogAsk | null;
   readonly onClose: () => void;
-  /** The run is on: what the ask said follows. */
-  readonly onDone: (after: CrewCommand | null) => void;
 }) {
   // Closed without a snapshot: no press goes, so the crew it names is never empty when one does.
   const commands = useCrewCommand(environmentId, undefined, snapshot?.crewId ?? "");
@@ -108,13 +114,20 @@ export function CrewRunDialog({
     const sent: CrewCommand =
       card !== undefined ? crewStartFromCard(command, card, onMain) : { ...command, ...fromMain };
     setDropped(null);
+    if (ask?.press !== undefined) {
+      if (ask.press(sent)) onClose();
+      return;
+    }
+    // The start and what follows it, one job of the Mate's: a closed tab cuts neither.
+    const after = ask?.after ?? null;
+    const presses = after === null ? [sent] : [sent, after];
     void (async () => {
-      if (card !== undefined && !(await card.before(commands))) return setDropped(failedWords());
-      const result = await commands.send(sent);
-      if (result === null) return setDropped(failedWords());
-      const after = ask?.after ?? null;
+      const taken =
+        card?.before !== undefined
+          ? await card.before(commands, presses)
+          : await commands.sendAll(presses);
+      if (!taken) return setDropped(failedWords());
       onClose();
-      onDone(after);
     })();
   };
   return (

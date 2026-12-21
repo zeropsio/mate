@@ -27,7 +27,7 @@ import { useProjection } from "~/zerops/accountData";
 import { changeHeld } from "@t3tools/client-runtime/data/projections/project";
 import { useHqAppDetail, useHqAppFailure } from "~/zerops/useHqAppDetail";
 import { useHqStructure } from "~/zerops/useHqOffers";
-import { useAppBirthDeletes } from "~/zerops/sharedBirths";
+import { useAppBirths } from "~/zerops/sharedBirths";
 import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
 import { useCandidateHolding, useZeropsCandidates } from "~/zerops/useZeropsCandidates";
 import { writeTrouble } from "~/zerops/zeropsWrite";
@@ -497,9 +497,9 @@ export function ZeropsDeletionPageContainer({
   const identities = useAtomValue(shownHqMateIdentitiesAtom);
   const { listing } = useZeropsCandidates();
   const candidates = heldCandidates(listing).rows;
-  const births = useAppBirthDeletes(appId);
+  const births = useAppBirths(appId);
   const project = deletionProjectOf(structure, appId, deletion, environmentRead, births);
-  // The births as they stand now, so each Delete sent after the review still meets its offer.
+  // The births as they stand now, so an adoption's Delete sent after the review still meets its offer.
   const birthsNow = useRef(births);
   useEffect(() => {
     birthsNow.current = births;
@@ -626,9 +626,10 @@ export function ZeropsDeletionPageContainer({
     );
   };
   /**
-   * The Mates a press deletes first, with the review whose start follows once none of them stands
-   * in HQ's structure. The chain lives in this tab: a person who leaves before it ends has those
-   * Mates deleted and the project still standing, with its page offering the rest.
+   * What a press waits for before the project's one deletion (`review.first`): an adoption under
+   * way, deleted by its own Delete, or a Mate HQ deletes already. Every other Mate, and every one
+   * being born, goes in HQ's deletion itself, so leaving the tab here leaves at most an adoption
+   * gone and the project standing.
    */
   const [chain, setChain] = useState<{
     readonly orgId: string;
@@ -673,7 +674,7 @@ export function ZeropsDeletionPageContainer({
           const { body } = mate;
           if (
             body.kind === "delete-birth" &&
-            birthsNow.current.find((birth) => birth.id === body.birthId)?.deletes !== "birth"
+            birthsNow.current.find((birth) => birth.id === body.birthId)?.adoption !== "birth"
           )
             throw new Error(
               `${mate.name} can no longer be deleted on its own. ${state.project.name} stays.`,
@@ -764,7 +765,6 @@ export function ZeropsDeletionPageContainer({
       return;
     setChain(undefined);
     if (chainStanding.kind === "failed") setError(chainStanding.line);
-    else if (chain.review.start === undefined) back();
     else sendStart(chain.review, chain.formId);
   }, [back, chain, chainStanding, sendStart]);
   return (

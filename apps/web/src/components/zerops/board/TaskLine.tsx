@@ -20,6 +20,7 @@ import {
 import type { ReactNode } from "react";
 
 import { draftMark, type DraftMark } from "@t3tools/client-runtime/data/projections/work";
+import { matesStopped } from "@t3tools/client-runtime/data/projections/mate";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { mateActivityAtom } from "~/zerops/mateActivityAtoms";
 import type { ZeropsAgentActivity } from "@t3tools/client-runtime/data";
@@ -48,6 +49,7 @@ import {
 
 const NO_ACTIVITY = Atom.make<ZeropsAgentActivity | undefined>(undefined);
 const NO_MARK = Atom.make<DraftMark | undefined>(undefined);
+const NONE_STOPPED = Atom.make<Readonly<Record<string, true>>>({});
 
 /**
  * The Mate that has a task, as the reader's menu draws it: its face's state and what that says of
@@ -415,6 +417,8 @@ export function useTaskLife(
     row?.holder === null || row?.holder === undefined
       ? null
       : (face?.name ?? (row.holder.kind === "pool" ? row.holder.name : row.holder.mate));
+  // Whether the Mate it is for or held by is stopped: its line says so.
+  const stopped = useProjection(matesStopped, orgId, NONE_STOPPED);
   return {
     life: taskLife({
       proposal,
@@ -425,6 +429,7 @@ export function useTaskLife(
       stage,
       crewOn,
       mateUpdate: mark?.mateUpdate === true,
+      stopped: projectId !== null && stopped[projectId] === true,
     }),
     state,
     holder,

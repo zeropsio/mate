@@ -3,7 +3,7 @@ import type {
   ProviderApprovalDecision,
   ProviderApprovalOption,
 } from "@t3tools/contracts";
-import { memo } from "react";
+import { memo, useState } from "react";
 import { EllipsisIcon, TriangleAlertIcon } from "lucide-react";
 import { NOT_NOW } from "../ask/ask.logic";
 import { Button } from "../ui/button";
@@ -19,6 +19,9 @@ interface ComposerPendingApprovalActionsProps {
     decision: ProviderApprovalDecision,
   ) => Promise<unknown>;
 }
+
+/** One decision on the ask, as the row sends it. */
+type Decision = Parameters<ComposerPendingApprovalActionsProps["onRespondToApproval"]>[1];
 
 const DEFAULT_APPROVAL_OPTIONS = [
   { decision: "cancel", label: "Cancel" },
@@ -38,6 +41,13 @@ export const ComposerPendingApprovalActions = memo(function ComposerPendingAppro
   // behind the overflow menu.
   const rowOptions = options.filter(isRowDecision);
   const moreOptions = options.filter((option) => !isRowDecision(option));
+  // Which decision this row sent, so its own button says it is on its way while the rest hold.
+  const [pressed, setPressed] = useState<Decision | null>(null);
+  const working = (decision: Decision) => isResponding && pressed === decision;
+  const respond = (decision: Decision) => {
+    setPressed(decision);
+    void onRespondToApproval(requestId, decision);
+  };
 
   return (
     <>
@@ -56,7 +66,11 @@ export const ComposerPendingApprovalActions = memo(function ComposerPendingAppro
             {option.warning ? <TriangleAlertIcon className="size-3 shrink-0 text-warning" /> : null}
             <span className="max-w-48 whitespace-normal break-words text-center">
               {/* The way out of every ask is said one way, whatever the agent calls it. */}
-              {option.decision === "decline" ? NOT_NOW : option.label}
+              {working(option.decision)
+                ? workingWord(option.decision)
+                : option.decision === "decline"
+                  ? NOT_NOW
+                  : option.label}
             </span>
           </>
         );
@@ -70,8 +84,9 @@ export const ComposerPendingApprovalActions = memo(function ComposerPendingAppro
             data-approval-decision={option.decision}
             data-approval-action-tone={actionTone}
             disabled={isResponding}
+            aria-busy={working(option.decision)}
             aria-description={option.warning}
-            onClick={() => void onRespondToApproval(requestId, option.decision)}
+            onClick={() => respond(option.decision)}
           >
             {label}
           </Button>
@@ -112,7 +127,7 @@ export const ComposerPendingApprovalActions = memo(function ComposerPendingAppro
                   disabled={isResponding}
                   aria-description={option.warning}
                   data-approval-decision={option.decision}
-                  onClick={() => void onRespondToApproval(requestId, option.decision)}
+                  onClick={() => respond(option.decision)}
                   variant="ghost"
                   className="mb-1 last:mb-0"
                 >
@@ -145,4 +160,11 @@ function isRowDecision(option: ProviderApprovalOption): boolean {
     option.decision === "acceptAlways" ||
     option.decision === "decline"
   );
+}
+
+/** The pressed decision's word while it is on its way: "Approving…", "Allowing…", "Declining…". */
+function workingWord(decision: Decision): string {
+  if (decision === "accept") return "Approving…";
+  if (decision === "acceptForSession" || decision === "acceptAlways") return "Allowing…";
+  return "Declining…";
 }

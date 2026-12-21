@@ -1,4 +1,5 @@
 import { readerReach } from "@t3tools/client-runtime/data/projections/mate";
+import { useMateClaim } from "~/zerops/useMateClaim";
 import * as DateTime from "effect/DateTime";
 import { Atom } from "effect/reactivity";
 import { useProjection } from "~/zerops/accountData";
@@ -93,6 +94,7 @@ import {
   abbreviatedCode,
   agentSignInSteps,
   agentSignInWords,
+  claimThenSignIn,
   currentAttempt,
   HIDE_WHATS_HAPPENING,
   loginRunning,
@@ -147,6 +149,8 @@ interface AgentSignInViewProps {
   /** Leave the replacement confirmation without starting a login. */
   readonly onDismiss?: (() => void) | undefined;
   readonly onCancel: (agentId: ZeropsAgentId) => void;
+  /** The open card folds: a sign-in still waiting on its Mate's claim does not start. */
+  readonly onFold?: (() => void) | undefined;
   /** Resolves whether the Mate took the code. */
   readonly onSubmitCode: (agentId: ZeropsAgentId, code: string) => Promise<boolean>;
   /** The login's own terminal, for *Show what's happening*; null where there is none to show. */
@@ -197,6 +201,7 @@ export function AgentSignInView(props: AgentSignInViewProps) {
 
   // Folds the open card: a login it started stops, so another can start.
   const fold = () => {
+    props.onFold?.();
     if (openAgent !== undefined && loginRunning(openAgent.login)) props.onCancel(openAgent.agentId);
     setChosen(null);
     setSince(null);
@@ -337,7 +342,7 @@ export function AgentSignInView(props: AgentSignInViewProps) {
       {fixed ? (
         <div className="flex w-full flex-col">{opened === null ? null : renderOpen(opened)}</div>
       ) : (
-        <div className="flex w-full max-w-88 flex-col items-center gap-3">
+        <div className="flex w-full max-w-96 flex-col items-center gap-3">
           <div className="flex w-full flex-col gap-2">
             {shown.map((option) =>
               option === opened ? (
@@ -386,7 +391,7 @@ const OPEN_BODY_CLASS = "flex flex-col gap-3.5 px-4 pt-4 pb-4.5";
 
 /**
  * A step: its number, its words, and under the words what it asks for (a press, a field). The
- * press stands under the words (`STEP_PRESS_CLASS`); "Open again" takes the account line's size.
+ * press stands under the words (`STEP_PRESS_CLASS`), and stays there once its page is open.
  */
 const STEP_CLASS = "grid grid-cols-[24px_minmax(0,1fr)] items-center gap-x-3 gap-y-2.5 text-body";
 const STEP_PRESS_CLASS = "col-start-2 justify-self-start";
@@ -802,15 +807,15 @@ function OpenCardSteps({
           {pageDone ? words.opened : page.state === "preparing" ? words.preparing : words.open}
         </span>
         {pageDone ? (
-          // The press's height, so the step does not shrink as the page opens.
-          <span className={cn(STEP_PRESS_CLASS, "flex h-7 items-center")}>
-            <InlineButton
-              render={<a href={page.url} rel="noopener noreferrer" target="_blank" />}
-              tone="muted"
-            >
-              {words.openAgain}
-            </InlineButton>
-          </span>
+          // Opened, the press stays as it was: it opens the page again.
+          <Button
+            className={STEP_PRESS_CLASS}
+            render={<a href={page.url} rel="noopener noreferrer" target="_blank" />}
+            size="sm"
+          >
+            {words.openPress}
+            <ArrowUpRightIcon aria-hidden="true" />
+          </Button>
         ) : page.state === "preparing" ? (
           <Button className={STEP_PRESS_CLASS} data-sign-in-open={agentId} disabled size="sm">
             {words.openPress}
@@ -1057,13 +1062,39 @@ export function ZeropsAgentSignIn({
   const loginId = login?.id;
   // It waited for the project's order: its cards arrive rather than stand there.
   const waited = useRef(!usual.settled);
+  // A Mate that names no owner is claimed at the press, before its sign-in (`claimThenSignIn`).
+  const claim = useMateClaim(project);
+  // The press waiting on the claim; a fold, a cancel or a closed card clears it.
+  const pressed = useRef<object | null>(null);
+  useEffect(
+    () => () => {
+      pressed.current = null;
+    },
+    [],
+  );
   const onStart = useCallback(
     (id: ZeropsAgentId) => {
-      if (available) start(id, loginId);
+      if (!available) return;
+      const press = {};
+      pressed.current = press;
+      void claimThenSignIn({
+        claim,
+        wanted: () => pressed.current === press,
+        start: () => start(id, loginId),
+      });
     },
-    [available, loginId, start],
+    [available, claim, loginId, start],
   );
-  const onCancel = useCallback((id: ZeropsAgentId) => cancel(id, loginId), [cancel, loginId]);
+  const onFold = useCallback(() => {
+    pressed.current = null;
+  }, []);
+  const onCancel = useCallback(
+    (id: ZeropsAgentId) => {
+      pressed.current = null;
+      cancel(id, loginId);
+    },
+    [cancel, loginId],
+  );
   const onSubmitCode = useCallback(
     (id: ZeropsAgentId, code: string) =>
       available ? submitCode(id, code, loginId) : Promise.resolve(false),
@@ -1099,6 +1130,7 @@ export function ZeropsAgentSignIn({
       mateName={mateName}
       nameOf={nameOf}
       onCancel={onCancel}
+      onFold={onFold}
       onStart={onStart}
       onDismiss={onDismiss}
       onAddLogin={onAddLogin}

@@ -24,6 +24,8 @@ import { Collapsible, CollapsibleTrigger } from "../../ui/collapsible";
 import { Spinner } from "../../ui/spinner";
 import { MateFace } from "../primitives";
 import { ZeropsOperationEnd } from "../ZeropsOperationEnd";
+import { OperationPressSaid } from "../OperationPressSaid";
+import type { OperationPresses } from "~/zerops/useOperationPresses";
 import { blockedNote } from "./BlockedNote";
 import {
   chiefMessageTarget,
@@ -71,6 +73,11 @@ export interface ProposalCardProps {
   readonly onEnd?: (() => void) | undefined;
   /** The word on that Continue's button, by what HQ's operation waits on. */
   readonly continuePress?: string | undefined;
+  /**
+   * That Continue and End as they stand (`useOperationPresses`): working words and hold while HQ
+   * takes one, and what HQ said of it under the card's words.
+   */
+  readonly waiting?: Pick<OperationPresses, "continue" | "end" | "failure" | "line"> | undefined;
   /** `mate.message` and `chief.message`: opens the Mate it went to. */
   readonly onOpenRecipient?: (() => void) | undefined;
   /** `chief.message` where the person has no Chief: setting one up stands in for Approve. */
@@ -106,19 +113,8 @@ export interface ProposalCardProps {
   readonly restarts?:
     | { readonly restart: ReadonlyArray<string>; readonly notRunning: ReadonlyArray<string> }
     | undefined;
-  /**
-   * `env.set`, approved and written: its readers restarting, or a restart that failed — Try again
-   * restarts the rest, Finish without restart settles it saying what runs the previous value.
-   */
-  readonly restartPhase?:
-    | { readonly kind: "restarting"; readonly words: string }
-    | {
-        readonly kind: "failed";
-        readonly words: string;
-        readonly onTryAgain: () => void;
-        readonly onFinish: () => void;
-      }
-    | undefined;
+  /** `env.set`, approved and written: HQ restarting its readers. */
+  readonly restartPhase?: { readonly kind: "restarting"; readonly words: string } | undefined;
 }
 
 /** Readers that run nothing now, said before the press: nothing restarts them. */
@@ -136,22 +132,19 @@ export function ProposalCard(props: ProposalCardProps) {
       ? (props.chiefTarget ?? { kind: "unknown" as const })
       : undefined;
   const where = proposalAskWhere(proposal, tier, props.homeProjectId ?? null);
-  // An approval whose end a reload hid still shows its restarts, read off the vault.
-  const phase = stage === "running" || stage === "unseen" ? props.restartPhase : undefined;
+  const phase = stage === "running" ? props.restartPhase : undefined;
   const state: ReturnType<typeof proposalAskState> =
-    phase?.kind === "restarting"
+    phase !== undefined
       ? { kind: "working", words: phase.words, pressed: "main" }
-      : phase?.kind === "failed"
-        ? { kind: "failed", words: phase.words }
-        : proposalAskState({
-            proposal,
-            stage,
-            failure: props.failure,
-            readOnlyReason: props.readOnlyReason,
-            by: props.decidedBy ?? null,
-            at: props.decidedAt ?? null,
-            doneWords: props.doneWords,
-          });
+      : proposalAskState({
+          proposal,
+          stage,
+          failure: props.failure,
+          readOnlyReason: props.readOnlyReason,
+          by: props.decidedBy ?? null,
+          at: props.decidedAt ?? null,
+          doneWords: props.doneWords,
+        });
   const restartNames = props.restarts?.restart ?? [];
   const title =
     stage === "open" && proposal.kind === "chief.message" && chiefTarget?.kind === "none"
@@ -173,24 +166,22 @@ export function ProposalCard(props: ProposalCardProps) {
           };
   const decided = stage === "done" || stage === "unseen";
   const action =
-    phase?.kind === "failed" ? (
-      <>
-        <Button onClick={phase.onTryAgain} variant="secondary">
-          Try again
-        </Button>
-        <Button onClick={phase.onFinish} variant="ghost">
-          Finish without restart
-        </Button>
-      </>
-    ) : stage === "running" && (props.onContinue !== undefined || props.onEnd !== undefined) ? (
+    stage === "running" && (props.onContinue !== undefined || props.onEnd !== undefined) ? (
       <>
         {props.onContinue === undefined ? null : (
-          <Button onClick={props.onContinue} variant="secondary">
-            {props.continuePress ?? "Continue"}
+          <Button
+            aria-busy={props.waiting?.continue?.busy === true || undefined}
+            disabled={props.waiting?.continue?.held === true}
+            onClick={props.onContinue}
+            variant="secondary"
+          >
+            {props.waiting?.continue?.word ?? props.continuePress ?? "Continue"}
           </Button>
         )}
         {props.onEnd === undefined ? null : (
           <ZeropsOperationEnd
+            busy={props.waiting?.end?.busy}
+            disabled={props.waiting?.end?.held}
             kind="proposal_effect"
             name="this approved action"
             onEnd={props.onEnd}
@@ -255,6 +246,7 @@ export function ProposalCard(props: ProposalCardProps) {
             {notRunningWords(props.restarts?.notRunning ?? [])}
           </Text>
         ) : null}
+        {stage === "running" ? <OperationPressSaid presses={props.waiting} /> : null}
         {stage === "open" && props.refusal !== undefined ? (
           <Text render={<p />} variant="error" role="alert">
             {props.refusal}

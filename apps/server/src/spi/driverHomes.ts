@@ -16,7 +16,14 @@
  *
  * @module driverHomes
  */
-import type { ClaudeSettings, CodexSettings, ProviderInstanceConfig } from "@t3tools/contracts";
+import type {
+  ClaudeSettings,
+  CodexSettings,
+  ProviderDriverKind,
+  ProviderInstanceConfig,
+  ProviderInstanceConfigMap,
+  ServerSettings,
+} from "@t3tools/contracts";
 import type * as Effect from "effect/Effect";
 import type * as FileSystem from "effect/FileSystem";
 import type * as Path from "effect/Path";
@@ -27,6 +34,22 @@ import {
   resolveCodexHomeLayout,
 } from "../provider/Drivers/CodexHomeLayout.ts";
 import { mergeProviderInstanceEnvironment } from "../provider/ProviderInstanceEnvironment.ts";
+import { deriveProviderInstanceConfigMap } from "../provider/Layers/ProviderInstanceRegistryHydration.ts";
+
+/**
+ * The instances of `drivers` the provider registry runs, as it derives them from the settings:
+ * every configured instance, and a driver's legacy settings only where no instance holds its
+ * default slot. A home read here is one an agent runs in.
+ */
+export function runningInstanceConfigs(
+  settings: Pick<ServerSettings, "providers" | "providerInstances">,
+  drivers: ReadonlyArray<ProviderDriverKind>,
+): ProviderInstanceConfigMap {
+  return deriveProviderInstanceConfigMap(
+    settings,
+    drivers.map((driverKind) => ({ driverKind })),
+  );
+}
 
 /**
  * The resolved location of a Codex "home" (config/session/auth directory)

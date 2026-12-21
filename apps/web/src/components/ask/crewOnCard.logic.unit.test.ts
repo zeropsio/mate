@@ -158,7 +158,7 @@ it("AK-TASKWAYS: A crew's card that is its Board task's one card in its chapter 
   };
   expect([drawn(ended), drawn(asking)]).toEqual([
     { done: true, presses: 1, menu: ["board"] },
-    { done: false, presses: 2, menu: ["done", "board"] },
+    { done: false, presses: 3, menu: ["done", "board"] },
   ]);
 });
 
@@ -296,7 +296,8 @@ it("AK-PLANWAITS: The lead's plan waits on the task's one card — its pieces op
   const taken = (snapshot: CrewSnapshot) =>
     crewTaskCardHold(choice(snapshot), key, null, false).kind === "taken";
   const coming = { rows: [{ handle: "frontend", name: "Pax", state: "running" as const }] };
-  const waits = { held: true, unfolds: true, presses: ["planAccept", "chat"] };
+  // The fixture's stopped piece keeps its retry beside the plan's presses.
+  const waits = { held: true, unfolds: true, presses: ["planAccept", "chat", "taskRetry"] };
   expect([
     drawn(taken(made), read(made, { key, proposal: null })),
     drawn(taken(made), read(made, { key, proposal: null }), coming),

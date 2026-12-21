@@ -781,7 +781,7 @@ export function releaseContentsSummary(
 export type FlowVerb =
   | { readonly kind: "release"; readonly groupId: string }
   | {
-      readonly kind: "roll-back" | "ask-rollback";
+      readonly kind: "roll-back";
       readonly groupId: string;
       readonly tag: string;
     }
@@ -813,7 +813,6 @@ export function flowVerbKey(verb: FlowVerb): string {
     case "release":
       return `${verb.kind} ${verb.groupId}`;
     case "roll-back":
-    case "ask-rollback":
       return `${verb.kind} ${verb.groupId} ${verb.tag}`;
     case "push-tag-again":
       return `${verb.kind} ${verb.groupId} ${verb.tag} ${verb.repo}`;
@@ -823,20 +822,12 @@ export function flowVerbKey(verb: FlowVerb): string {
   }
 }
 
-/** The ask to roll back (`rollbackAskOf`): what its press says, and that the ask stands. */
-export const ROLLBACK_ASK_PRESS = {
-  label: "Ask to roll back",
-  running: "Asking…",
-  sentence: "The people who may roll back see that you asked to go back to this release.",
-  asked: "Asked",
-} as const;
-
 /** Push tag again (`releaseTagsSaid`): what its press says. */
 export const PUSH_TAG_AGAIN_PRESS = { label: "Push tag again", running: "Pushing…" } as const;
 
 /** The wording of a release or environment press. */
 export function flowVerbLabel(
-  kind: Exclude<FlowVerb["kind"], "ask-rollback" | "push-tag-again">,
+  kind: Exclude<FlowVerb["kind"], "push-tag-again">,
   running: boolean,
 ): string {
   switch (kind) {

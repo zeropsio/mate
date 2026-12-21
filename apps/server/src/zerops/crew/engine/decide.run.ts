@@ -47,15 +47,18 @@ import {
   nothingPlannedCard,
   questionCard,
   reviewCard,
+  stoppedCard,
   type SentCard,
 } from "./cards.ts";
 import type {
   CrewEffectPayload,
   CrewEffectValues,
   CrewPieceHead,
+  LandTree,
   MateChangesRead,
 } from "./command.ts";
 import {
+  agentRefused,
   handsOver,
   isAtWork,
   isFree,
@@ -71,6 +74,7 @@ import {
   reviewUnderWay,
   runElapsedMs,
   runningRun,
+  stopKey,
   tasksInOrder,
   usagePercentOf,
   type CrewState,
@@ -193,11 +197,55 @@ export const leftUnfinished = (
   return { lead, at: lead.lastEnd?.at ?? run.startedAt, run };
 };
 
+/**
+ * A piece of the running run that stopped, which its lead takes first: a crewmate's, with no failed
+ * step the person's *Continue* goes on from, and not refused by its agent on the model its crewmate
+ * still runs (another model is the person's to give).
+ */
+const leadTakesStop = (state: CrewState, task: TaskRecord): boolean => {
+  const run = runningRun(state);
+  return (
+    task.state === "parked" &&
+    run !== undefined &&
+    task.runId === run.id &&
+    leadOf(state) !== undefined &&
+    state.members[task.owner]?.kind !== "lead" &&
+    !state.attention.some(
+      (entry) => entry.taskId === task.id && entry.operation?.redo !== undefined,
+    ) &&
+    !agentRefused(state, task)
+  );
+};
+
+/**
+ * A stopped piece its lead holds: the lead is woken for this stop, or will be, and its turn for it
+ * has not ended. The person is asked only once that turn ended with the piece still stopped, or
+ * when the lead can be woken no more: its wakes spent, or its login at its limit.
+ */
+export const stopWithLead = (state: CrewState, task: TaskRecord): boolean => {
+  if (!leadTakesStop(state, task)) return false;
+  const key = stopKey(task);
+  if (state.lead.serving?.key === key) return true;
+  const lead = leadOf(state)!;
+  const run = runningRun(state)!;
+  return (
+    state.lead.woken[key] === undefined &&
+    run.leadWakes < LEAD_WAKES_MAX &&
+    !loginAtLimit(state, lead.login)
+  );
+};
+
 const nextWake = (
   state: CrewState,
   waitsOnPerson: boolean,
 ): { wake: LeadWake; card: SentCard } | undefined => {
   for (const task of tasksInOrder(state)) {
+    if (leadTakesStop(state, task) && state.lead.woken[stopKey(task)] === undefined) {
+      return {
+        wake: { key: stopKey(task), kind: "stopped", taskId: task.id },
+        card: stoppedCard(task),
+      };
+    }
     if (
       task.state === "review" &&
       state.lead.woken[reviewKey(task)] === undefined &&
@@ -228,7 +276,13 @@ const nextWake = (
   const done = allLanded(state);
   if (done !== undefined) {
     if (state.lead.woken[done.key] !== undefined) return undefined;
-    return { wake: { key: done.key, kind: "finish", taskId: null }, card: finishCard(done.landed) };
+    return {
+      wake: { key: done.key, kind: "finish", taskId: null },
+      card: finishCard(done.landed, {
+        used: usagePercentOf(state),
+        stop: runningRun(state)?.options.stopAtUsagePercent ?? null,
+      }),
+    };
   }
   const idle = waitsOnPerson ? undefined : nothingPlanned(state);
   if (idle === undefined || state.lead.woken[idle.key] !== undefined) return undefined;
@@ -236,7 +290,7 @@ const nextWake = (
 };
 
 /**
- * Wakes a free lead for the next review or question, or once per moment its run's planned work all
+ * Wakes a free lead for the next review, question or stopped piece, or once per moment its run's planned work all
  * landed (`allLanded`), or once per moment it has nothing planned while nothing waits on the
  * person (`nothingPlanned`), in a running run, at most 30 times; the engine's own wakes stand two
  * minutes apart (a person's Start or Resume wakes it at once).
@@ -269,7 +323,7 @@ export const wakeLead = (b: Builder, waitsOnPerson: boolean): void => {
 
 /**
  * The wakes a run takes up again when it starts, resumes or goes on after a restart: each review,
- * each question the lead has not passed on to the person, the moment its planned work all landed
+ * each question the lead has not passed on to the person, each piece still stopped, the moment its planned work all landed
  * and the moment it has nothing planned, that the lead was woken for and no running turn of the
  * lead's serves — a pause, a stop or a restart cut that turn off, or it ended without an answer,
  * a plan or a finish.
@@ -284,7 +338,9 @@ const leadWakesToRenew = (state: CrewState): ReadonlyArray<string> => {
         ? reviewKey(task)
         : task.state === "blocked"
           ? questionKey(task)
-          : undefined,
+          : task.state === "parked"
+            ? stopKey(task)
+            : undefined,
     ),
     allLanded(state)?.key,
     nothingPlanned(state)?.key,
@@ -488,7 +544,7 @@ export const startRun = (
     startedBy: userOf(source.as ?? b.envelope.principal),
     startedAt: b.now,
     options,
-    ...(definition.leadAsksFirst === false ? { leadAsksFirst: false } : {}),
+    ...(definition.leadAsksFirst === true ? { leadAsksFirst: true } : {}),
     spentUsd: 0,
     keptMs: 0,
     since: null,
@@ -546,18 +602,21 @@ export const startRun = (
 const withoutTitle = ({ title: _title, ...draft }: OpenDraft): NonNullable<RunRecord["draft"]> =>
   draft;
 
-/** The branches builders' dev services have checked out and the Mate's changes, as last read. */
+/** The trees builders' dev services hold and the Mate's changes, as last read. */
 export interface LandsRead {
-  readonly branches: Readonly<Record<string, string | null>> | undefined;
+  readonly trees: Readonly<Record<string, LandTree>> | undefined;
   readonly changes: MateChangesRead;
 }
 
 /**
- * Where a run in no Draft lands: each builder's dev service and the branch it has checked out, as
- * `read` holds it (else as Apply read it). One writer at a time on a dev service: one standing on
- * any branch but main refuses the start (`refusal`), an open Draft's (what the run lands would go
- * into that Draft, though the run works in none) or any other the Mate works on. One whose branch
- * could not be read is not refused. The start press and the crew's snapshot read this one verdict.
+ * Where a run in no Draft lands: each builder's dev service and the branch it lands on, as `read`
+ * holds its tree (else as Apply read its branch). One writer at a time on a dev service: one
+ * standing on an open Draft's branch refuses the start (`refusal`), as what the run lands would go
+ * into that Draft though the run works in none; one on any other branch but main refuses it unless
+ * it is settled, holding nothing main lacks (the Mate's working branch once its Draft merged): that
+ * one lands on main, which the start moves it to (`treeStart`). Apply's read says nothing of
+ * settled. One whose branch could not be read is not refused. The start press and the crew's
+ * snapshot read this one verdict.
  */
 export const landsVerdict = (
   state: CrewState,
@@ -566,27 +625,26 @@ export const landsVerdict = (
   readonly lands: ReadonlyArray<{ readonly host: string; readonly branch: string | null }>;
   readonly refusal: string | null;
 } => {
-  const lands = [...builderHosts(state)]
+  const trees = [...builderHosts(state)]
     .filter(([, member]) => member.pool === null)
-    .map(([host]) => ({
-      host,
-      branch:
-        read.branches !== undefined && host in read.branches
-          ? (read.branches[host] ?? null)
-          : (state.hosts[host]?.integration?.branch ?? null),
-    }));
-  for (const { host, branch } of lands) {
+    .map(([host]): { readonly host: string } & LandTree => {
+      const tree = read.trees?.[host];
+      return tree === undefined
+        ? { host, branch: state.hosts[host]?.integration?.branch ?? null, settled: false }
+        : { host, ...tree };
+    });
+  const lands = trees.map(({ host, branch, settled }) => ({
+    host,
+    branch: settled && branch !== null ? MAIN_BRANCH : branch,
+  }));
+  for (const { host, branch, settled } of trees) {
     if (branch === null || branch === MAIN_BRANCH) continue;
     const draft = read.changes?.find(
       (change) => change.state === "open" && change.branch === branch,
     );
-    return {
-      lands,
-      refusal:
-        draft === undefined
-          ? `${host} isn't on main`
-          : `${host} is on Draft #${draft.number}'s work`,
-    };
+    if (draft !== undefined)
+      return { lands, refusal: `${host} is on Draft #${draft.number}'s work` };
+    if (!settled) return { lands, refusal: `${host} isn't on main` };
   }
   return { lands, refusal: null };
 };
@@ -596,9 +654,9 @@ const landsOf = (
   b: Builder,
 ): ReadonlyArray<{ readonly host: string; readonly branch: string | null }> => {
   const input = b.envelope.input;
-  const branches = input._tag === "Press" || input._tag === "YourTurn" ? input.branches : undefined;
-  const verdict = landsVerdict(b.state, { branches, changes: changesRead(b) });
-  if (verdict.refusal !== null) throw wrongState(verdict.refusal);
+  const trees = input._tag === "Press" || input._tag === "YourTurn" ? input.trees : undefined;
+  const verdict = landsVerdict(b.state, { trees, changes: changesRead(b) });
+  if (verdict.refusal !== null) throw new Rejected("off-main", verdict.refusal);
   return verdict.lands;
 };
 

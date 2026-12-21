@@ -26,7 +26,6 @@ import { hqMatesScope } from "../../families/hqMate.ts";
 import {
   hqAppChangesScope,
   hqAppReleasesScope,
-  knownAppReleases,
   hqAppsScope,
   knownAppChanges,
   placementsScope,
@@ -38,7 +37,8 @@ import { sameValue } from "../equal.ts";
 import { hqMateOverview } from "../hqMates.ts";
 import { matesAttention } from "../mateAttention.ts";
 import { mateSignIn } from "../mate/mateSignIn.ts";
-import { zeropsPeople, zeropsViewerId } from "../zeropsPeople.ts";
+import { matesStopped } from "../mate/index.ts";
+import { zeropsViewerId } from "../zeropsPeople.ts";
 import { draftMark, type DraftMark } from "../work/index.ts";
 
 type CrewWait = {
@@ -74,7 +74,7 @@ export interface NeedsYouStand {
 /**
  * An owner's key and the evidence needed to open that wait. Only asks wait: an offer (a ready
  * release, a merge another merger may make) is never one. A failed release asks whoever pressed
- * Release; an ask to roll back asks whoever may roll back.
+ * Release.
  */
 export type NeedsYouItem = { readonly sourceKey: string } & (
   | {
@@ -103,16 +103,6 @@ export type NeedsYouItem = { readonly sourceKey: string } & (
       readonly appId: string;
       /** The version whose release failed. */
       readonly tag: string;
-    }
-  /** A developer's ask that the reader, who may roll back, roll production back to `tag`. */
-  | {
-      readonly kind: "rollback-ask";
-      readonly appId: string;
-      readonly tag: string;
-      /** Who asked, by Zerops user id and as the member list calls them where it does, and when. */
-      readonly by: string;
-      readonly byName: string | undefined;
-      readonly at: string;
     }
   | {
       readonly kind: "mate";
@@ -154,8 +144,7 @@ export interface NeedsYouRead extends NeedsYouList {
 
 /** When a wait began asking; one that asks now (a question, a crew's need, a sign-in) is newest. */
 function askedAt(item: NeedsYouItem): number {
-  const at =
-    item.kind === "work" ? item.ask.since : item.kind === "rollback-ask" ? item.at : undefined;
+  const at = item.kind === "work" ? item.ask.since : undefined;
   const time = at === undefined ? Number.NaN : Date.parse(at);
   return Number.isNaN(time) ? Number.POSITIVE_INFINITY : time;
 }
@@ -213,6 +202,7 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
     const viewer = zeropsViewerId(read, orgId);
     const attention = read.derived(matesAttention, orgId);
     const currentWork = currentWorkOf(read, orgId);
+    const stopped = read.derived(matesStopped, orgId);
     const signInOf = (projectId: string) => read.derived(mateSignIn, { orgId, projectId, viewer });
     const answered = (scope: ScopeKey) =>
       read.coverage(scope) !== "unknown" || read.phase(scope) === "refused";
@@ -246,8 +236,10 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
         );
       }
 
+      // The one verdict its row reads (`asksViewer`): a sign-in its container cannot take now asks
+      // nobody.
       const signIn = signInOf(projectId);
-      if (mateSignInNeeded(signIn) && signIn.waitsOnViewer)
+      if (mateSignInNeeded(signIn) && signIn.asksViewer === true)
         items.push({ kind: "sign-in", projectId, sourceKey: projectId, need: signIn.need });
     }
 
@@ -331,6 +323,14 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
         const told =
           change === null ? undefined : listed?.changes?.find((each) => each.number === change);
         const { title: rowTitle, ...work } = workOf(appId, sourceKey, mark, told);
+        // An ask whose press asks its Mate to act (`MATE_WAKING_ASKS`) asks nobody while that Mate
+        // is stopped: nothing moves it until the Mate starts, which its row and page offer.
+        if (
+          work.projectId !== null &&
+          MATE_WAKING_ASKS.has(ask.kind) &&
+          stopped[work.projectId] === true
+        )
+          continue;
         const title = ask.title ?? rowTitle;
         const repo = told === undefined ? undefined : changeHoldRepo(told);
         const mateSignIn =
@@ -356,22 +356,6 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
       const fact = read.fact("hqApp", appId);
       if (fact.kind !== "known") continue;
       const app = fact.value;
-      // An ask to roll back waits on everyone HQ lets roll back, never on whoever may not.
-      const offer = knownAppReleases(read, appId)?.releaseOffer;
-      if (offer?.rollbackAsked !== undefined && offer.releaser?.allow === true) {
-        const { tag, by, at } = offer.rollbackAsked;
-        const byName = zeropsPeople(read, orgId).get(by)?.called;
-        items.push({
-          kind: "rollback-ask",
-          appId,
-          sourceKey: `rollback:${tag}`,
-          tag,
-          by,
-          byName,
-          at,
-        });
-      }
-
       const failed = viewer === undefined ? undefined : failedRelease(read, app, appId, viewer);
       if (failed !== undefined)
         items.push({ kind: "release-failed", appId, sourceKey: failed.key, tag: failed.tag });
@@ -418,21 +402,29 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
   equals: sameValue,
 };
 
-/** One change of one application, as the reader sees it. */
+/** One change of one application in one organization, as the reader sees it. */
 export interface ReaderChangeKey {
+  readonly orgId: string;
   readonly appId: string;
   readonly number: number;
 }
 
 /**
- * HQ asks the reader for this change's next step: its application's ask of the reader for the
- * change's Work. It is the reader's mark on the change's phase glyph (`WaitsOnYou`).
+ * The change waits on the reader: Needs you lists its Work, the reader's mark on the change's
+ * phase glyph (`WaitsOnYou`). Read from Needs you's own answer, so a Draft it leaves out (its Mate
+ * at work on it, its Accept held for a Mate update, its failed check the Mate's to repair, its
+ * Mate stopped) wears no mark either.
  */
 export const changeWaitsOnViewer: Projection<ReaderChangeKey, boolean> = {
   name: "changeWaitsOnYou",
-  keyOf: ({ appId, number }) => `${appId}#${String(number)}`,
-  derive: (read, { appId, number }) => {
-    return knownAppChanges(read, appId)?.asks?.[changeWorkKey(number)] !== undefined;
+  keyOf: ({ orgId, appId, number }) => JSON.stringify([orgId, appId, number]),
+  derive: (read, { orgId, appId, number }) => {
+    const sourceKey = changeWorkKey(number);
+    return read
+      .derived(needsOfViewer, orgId)
+      .items.some(
+        (item) => item.kind === "work" && item.appId === appId && item.sourceKey === sourceKey,
+      );
   },
   equals: (left, right) => left === right,
 };

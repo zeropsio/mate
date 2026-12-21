@@ -561,6 +561,48 @@ it("ZV596: A preview of a Mate that wakes previews stands by its run: asleep or 
   ]);
 });
 
+// witness: packages/client-runtime/src/data/projections/place/appAddresses.ts |               if (stopped === true) return { answers: "stopped", open: false }; →               if (stopped === false) return { answers: "stopped", open: false };
+it("ZV-MATESTOPPED: A stopped Mate's previews and main's preview are closed and wake nothing, whatever its last runs report said, and name their Mate stopped; breaks: a stopped Mate's Preview offers a wake that never comes, or opens a page nothing serves", () => {
+  const runAt = (slot: "preview" | "main", host: string, state: HqRun["state"]): HqRun => ({
+    slot,
+    repo,
+    part: "webstage",
+    host,
+    ...(slot === "preview" ? { change: 12, role: "changed" as const } : {}),
+    commit: null,
+    address: `https://${host}.sprig.example`,
+    state,
+  });
+  const sites = mateAddressSites({
+    projectId: "lark",
+    routes: [],
+    hostnames: [],
+    controlPlane: undefined,
+    pools: [],
+    leases: [],
+    poolPairs: [],
+    yourApp: {
+      runs: [runAt("preview", "webc12", "asleep"), runAt("main", "webstage", "running")],
+      changes: [],
+      history: undefined,
+    },
+    wakesPreviews: true,
+  }).sites;
+  const addresses = appAddresses({
+    places: [],
+    mates: [{ projectId: "lark", name: "Lark", stopped: true, sites, deployments: new Map() }],
+    services: {},
+    formatMoment,
+  });
+  expect(
+    addresses.map(({ host, open, sleep, mate }) => [host, open, sleep, mate?.stopped]),
+  ).toEqual([
+    ["webc12.sprig.example", false, undefined, true],
+    ["webstage.sprig.example", false, undefined, true],
+  ]);
+  expect(addresses.filter(isListed)).toEqual([]);
+});
+
 // witness: packages/client-runtime/src/data/projections/place/appAddresses.ts | input.services[projectId]?.find(({ name }) => name === service)?.base → input.services[projectId]?.[0]?.base
 it("ZV488: A Preview, Stage or Production address carries the type of the service its route names.", () => {
   const addresses = appAddresses({

@@ -17,6 +17,7 @@ import {
   opensApp,
   reviewedWorkOf,
   runningRun,
+  takingLanded,
   tasksInOrder,
   DEFAULT_CREW_TIMING,
   frozenHosts,
@@ -301,7 +302,8 @@ export const recovered = (b: Builder): void => {
   // V1's words; the work itself goes on as its effect is taken up again.
   for (const task of tasksInOrder(b.state)) {
     const stage = AFTER_TURN_STAGES[task.state];
-    if (stage === undefined) continue;
+    // A merge its builder asked for to build on ends no attempt: the builder goes on after it.
+    if (stage === undefined || takingLanded(task)) continue;
     const rows = task.attemptRows ?? [];
     const at = rows.findIndex((row) => row.attempt === task.counters.attempt);
     if (at === -1 || rows[at]!.endedAt !== null) continue;

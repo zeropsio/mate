@@ -19,6 +19,8 @@ export function crewGiveRefusalWords(why: CrewGiveRefusal, mateName: string): st
       return why.words;
     case "unanswered":
       return CREW_GIVE_REFUSED.unanswered;
+    case "take-unanswered":
+      return CREW_GIVE_REFUSED.takeUnanswered;
     case "crew":
       return crewNamingTheMate(crewPressFailedWords(why.failure), mateName);
     case "task-gone":

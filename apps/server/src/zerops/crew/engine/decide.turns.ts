@@ -212,8 +212,9 @@ export const sendTurn = (
 /**
  * Pieces that landed where other writers' pieces under way take their code from (`reaches`): each
  * such piece hears of them, into the turn it runs now, else with its next turn. Its copy takes them
- * in when it reports done (`mergeIn`); told early, it builds on them rather than on what it started
- * from. A piece not yet started starts from them.
+ * in when it reports done (`mergeIn`), or sooner when its builder asks (`crew_take_landed`); told
+ * early, it builds on them rather than on what it started from. A piece not yet started starts
+ * from them.
  */
 export const tellLanded = (
   b: Builder,

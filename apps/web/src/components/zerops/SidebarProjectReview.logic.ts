@@ -2,7 +2,6 @@ import { oneOrMany } from "@t3tools/shared/listWords";
 import { useAtomValue } from "@effect/atom-react";
 import {
   accountReadsAtom,
-  changeWorkKey,
   shownHqAppChangesAtom,
   shownHqNavigationAtom,
 } from "@t3tools/client-runtime/data";
@@ -13,10 +12,7 @@ import type { ZeropsMateIdentity } from "~/zerops/mateIdentities";
 import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
 
-import type { HqWorkAsk } from "@t3tools/shared/hqWork";
-import { type ChangeStatus, changeReference } from "@t3tools/client-runtime/zerops";
-import { workNeedWord, type WorkStep } from "@t3tools/client-runtime/zerops/work/workStep";
-import { isRecipeChange, type MateFlowChange } from "@t3tools/client-runtime/zerops/projectFlow";
+import { isRecipeChange } from "@t3tools/client-runtime/zerops/projectFlow";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import {
   changeStandingLine,
@@ -89,94 +85,6 @@ export function releaseTagTip(release: ReleaseWaiting): string {
     return release.first === true ? "Ready for the first production" : "Ready for production";
   const waits = oneOrMany(count, "1 change waits", `${String(count)} changes wait`);
   return release.first === true ? `${waits} for the first production` : `${waits} for production`;
-}
-
-type RowButton = "Review" | "View";
-export interface MateStandingLine {
-  readonly number: number;
-  readonly title: string;
-  readonly kind: "draft" | "change";
-  readonly step: WorkStep;
-  readonly status: ChangeStatus;
-  /**
-   * Where it stands in a few words, as a row says it after the change's number: whom it asks, whose
-   * draft it is, else its short state; `undefined` where HQ says nothing more than its title.
-   */
-  readonly state: string | undefined;
-  /** The ink of Work standing. */
-  readonly tone: "attention" | "busy" | "quiet";
-  readonly asks: boolean;
-  readonly busy: boolean;
-  readonly button: RowButton;
-  readonly waitingVersion?: number;
-  readonly viewBase?: { readonly number: number; readonly label: `View ${string}` };
-  /** The act HQ's Work ask needs of the reader (`workNeedWord`). */
-  readonly need?: string;
-  readonly words: NonNullable<ChangeStandingLine["review"]>;
-}
-
-export function mateStandingRows(
-  changes: ReadonlyArray<MateFlowChange>,
-  reader: StandingReader,
-  crewmatesFor?: (change: MateFlowChange) => ReadonlyArray<string | undefined> | undefined,
-  workAsks?: ReadonlyMap<string, HqWorkAsk>,
-): ReadonlyArray<MateStandingLine> {
-  const lines = changes.flatMap((change) => {
-    const row = changeStandingLine(change, reader);
-    if (row?.workKind === undefined) return [];
-    const { step, status, title, presses, review } = row;
-    if (step.state === "ended" || step.state === "merged" || step.state === "live") return [];
-    const crewmates = step.cell === "D1" ? crewmatesFor?.(change) : undefined;
-    const ask = workAsks?.get(changeWorkKey(change.number));
-    const waitingVersion = presses.includes("not-now") ? change.acceptedVersion?.number : undefined;
-    const workingNames = crewmates?.filter((name) => name !== undefined).slice(0, 2) ?? [];
-    const others = (crewmates?.length ?? 0) - workingNames.length;
-    const state =
-      workingNames.length > 0
-        ? `${workingNames.join(", ")}${others > 0 ? ` +${others}` : ""} building`
-        : others > 0
-          ? "Crew building"
-          : row.words;
-    const words = { ...review, title: state ?? title, detail: review?.detail ?? title };
-    const titleOf = (number: number) =>
-      reader.relatedChange?.(number)?.title ??
-      changes.find((other) => other.number === number)?.title;
-    const viewBase = row.basePresses?.find((press) => press.kind === "view-base");
-    const inked = row.ink;
-    const line: MateStandingLine = {
-      number: change.number,
-      title,
-      kind: row.workKind,
-      step,
-      status,
-      state,
-      tone: inked === "attention" ? "attention" : inked === "busy" ? "busy" : "quiet",
-      asks: ask !== undefined,
-      busy: crewmates !== undefined || inked === "busy",
-      button: row.button ?? "View",
-      ...(waitingVersion === undefined ? {} : { waitingVersion }),
-      ...(ask === undefined ? {} : { need: workNeedWord(ask.kind) }),
-      ...(viewBase === undefined
-        ? {}
-        : {
-            viewBase: {
-              number: viewBase.number,
-              label: `View ${changeReference(viewBase.number, titleOf)}`,
-            },
-          }),
-      words,
-    };
-    return [{ line, updatedAt: change.updatedAt }];
-  });
-  return lines
-    .sort(
-      (left, right) =>
-        Number(right.line.asks) - Number(left.line.asks) ||
-        Number(right.line.busy) - Number(left.line.busy) ||
-        right.updatedAt.localeCompare(left.updatedAt) ||
-        right.line.number - left.line.number,
-    )
-    .map(({ line }) => line);
 }
 
 /**

@@ -371,6 +371,30 @@ export function makeMateFeeds(options: {
   const seen = new Map<string, Map<string, MateFeedKey>>();
   const watches = new Map<string, Fiber.Fiber<void>>();
   const withheld = new Map<string, StreamFault>();
+  /**
+   * Each crew's brief version as its feed last said, by environment and crew. The crew's files are
+   * read once, so a brief the Mate itself wrote (a Board Take onto the crew) would leave an editor
+   * holding the old one, and its next save would write the old title back: a new version reads
+   * them again.
+   */
+  const briefVersions = new Map<string, number>();
+  const briefMoved = (environmentId: string, frame: unknown) => {
+    if (typeof frame !== "object" || frame === null || !("crewId" in frame)) return;
+    const crewId = frame.crewId;
+    const crew = "crew" in frame ? frame.crew : undefined;
+    const version =
+      typeof crew === "object" && crew !== null && "briefVersion" in crew
+        ? crew.briefVersion
+        : undefined;
+    if (typeof crewId !== "string" || typeof version !== "number") return;
+    const at = `${environmentId}\u0000${crewId}`;
+    const had = briefVersions.get(at);
+    briefVersions.set(at, version);
+    if (had !== undefined && had !== version)
+      held
+        .get(mateFeedScope({ family: "mateCrewFiles", environmentId, input: { crewId } }))
+        ?.refresh();
+  };
   const receiveAccess = (environmentId: string, fault: StreamFault | null) => {
     if (closed) return;
     if (fault !== null) {
@@ -484,6 +508,7 @@ export function makeMateFeeds(options: {
                   const frame = event.value as Parameters<typeof crewFrameMark>[0];
                   if (!isNewerCrewFrame(crewMark, frame)) return;
                   crewMark = crewFrameMark(frame);
+                  briefMoved(key.environmentId, event.value);
                 }
                 const now = yield* Clock.currentTimeMillis;
                 const prior = store.state().facts.get(`${key.family}:${mateFeedId(key)}`)?.revision;

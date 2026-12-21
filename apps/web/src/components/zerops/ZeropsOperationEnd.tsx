@@ -39,26 +39,30 @@ export function ZeropsOperationEnd({
   kind,
   name,
   disabled = false,
+  busy = false,
   onEnd,
 }: {
   /** The operation's kind, which decides what the confirmation says stays. */
   readonly kind: string;
   /** What the person knows it by. */
   readonly name: string;
-  readonly disabled?: boolean;
+  readonly disabled?: boolean | undefined;
+  /** Its End is on its way to HQ: it says *Ending…* and holds (`useOperationPresses`). */
+  readonly busy?: boolean | undefined;
   readonly onEnd: () => void;
 }) {
   const [asking, setAsking] = useState(false);
   return (
     <>
       <Button
-        disabled={disabled}
+        aria-busy={busy || undefined}
+        disabled={disabled || busy}
         onClick={() => setAsking(true)}
         size="sm"
         type="button"
         variant="destructive-ghost"
       >
-        End
+        {busy ? "Ending…" : "End"}
       </Button>
       <ZeropsOperationEndDialog
         kind={kind}

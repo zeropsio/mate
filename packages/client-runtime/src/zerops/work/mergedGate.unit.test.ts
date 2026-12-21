@@ -7,6 +7,7 @@ import {
   mergedGateRuns,
   mergedGateView,
   releaseCardLine,
+  releaseCardLineFor,
   type MergedGateReader,
   type MergedGateRelease,
 } from "./mergedGate.ts";
@@ -56,7 +57,7 @@ function gate(release: Partial<MergedGateRelease>, reason?: HqWork["release"]["r
 }
 
 // witness: packages/client-runtime/src/zerops/work/mergedGate.ts |   if (release.offered) →   if (release.known)
-it("WSA197: The Merged gate offers Release only where HQ's gate lets the reader release: open, it says You can release with its press; closed over merged work, what waits with HQ's why and no press; closed with nothing merged, nothing new to release; breaks: a reader HQ refuses is offered Release, or merged work reads as nothing new", () => {
+it("WSA197: The Merged gate offers Release only where HQ's gate lets the reader release: open, it says Ready to release with its press; closed over merged work, what waits with HQ's why and no press; closed with nothing merged, nothing new to release; breaks: a reader HQ refuses is offered Release, or merged work reads as nothing new", () => {
   const closed = { offered: false, refused: true, says: "Only a releaser may release." };
   expect({
     open: gate({}),
@@ -64,7 +65,7 @@ it("WSA197: The Merged gate offers Release only where HQ's gate lets the reader 
     nothing: gate({ ...closed, count: 0, says: null }, "nothing-new"),
   }).toEqual({
     open: {
-      head: "You can release v0.4.2 · 3 changes",
+      head: "Ready to release v0.4.2 · 3 changes",
       detail: "to Production, which runs v0.4.1",
       presses: ["Release v0.4.2…"],
     },
@@ -110,7 +111,7 @@ it("WSA198: A release on its way outranks the last one that failed; a failed rel
     },
     noProduction: {
       head: "Nothing to release yet",
-      detail: "Merge a change first · putting it live creates Production",
+      detail: "Merge a change into main first",
       presses: [],
     },
   });
@@ -125,17 +126,17 @@ it("WSA-FIRSTRELEASE: Before Production, the gate offers Put live, the first rel
   }).toEqual({
     yours: {
       head: "Ready to put live",
-      detail: "2 changes merged · putting it live creates Production",
+      detail: "2 changes merged",
       presses: ["Put live…"],
     },
     uncounted: {
       head: "Ready to put live",
-      detail: "Putting it live creates Production",
+      detail: null,
       presses: ["Put live…"],
     },
     team: {
       head: "Ready to put live",
-      detail: "2 changes merged · putting it live creates Production",
+      detail: "2 changes merged",
       presses: [],
     },
   });
@@ -206,7 +207,7 @@ it("WSA199: Where HQ's gate refuses the reader, the Merged gate names who may re
     noLimit: { detail: "Only Ben and Ana release here.", presses: [], pill: null },
     many: { detail: "Ben, Ana and 3 others can release", presses: [], pill: null },
     nobody: {
-      detail: "Nobody can release this now · an Owner or Admin can change who releases here",
+      detail: "Nobody can release this now · an Owner or Admin sets who releases",
       presses: [],
       pill: null,
     },
@@ -239,14 +240,14 @@ it("WSA201: The pill's Release segment says the Merged gate's state: Release wit
 });
 
 // witness: packages/client-runtime/src/zerops/work/mergedGate.ts |   if (release.offered && release.fromRoot) →   if (release.offered && release.hidden)
-it("WSA202: Where HQ records nothing some Production part runs, the gate says a release takes all of main and that Mate can't tell which of the merged changes Production already has, still with its Release press; where Production is hidden from the reader it says so with no press; breaks: an unknown Production reads as a plain release of the merged changes, or a reader who cannot see Production is told what it runs", () => {
+it("WSA202: Where HQ records nothing some Production part runs, the gate says everything merged goes live and that some of the merged changes may be live already, still with its Release press; where Production is hidden from the reader it says so with no press; breaks: an unknown Production reads as a plain release of the merged changes, or a reader who cannot see Production is told what it runs", () => {
   expect({
     unknown: gate({ fromRoot: true }),
     hidden: gate({ hidden: true, offered: false, refused: true }),
   }).toEqual({
     unknown: {
-      head: "You can release v0.4.2 · it takes everything merged",
-      detail: "Mate can't tell which of these 3 changes Production already has · it runs v0.4.1",
+      head: "Ready to release v0.4.2",
+      detail: "Everything merged goes live · some of these 3 changes may be live already",
       presses: ["Release v0.4.2…"],
     },
     hidden: {
@@ -259,13 +260,13 @@ it("WSA202: Where HQ records nothing some Production part runs, the gate says a 
 });
 
 // witness: packages/client-runtime/src/zerops/work/mergedGate.ts |     return { g: "unknown", next: release.suggestion, count, runs, halves: release.halves }; →     return { g: "unknown", next: release.suggestion, count, runs, halves: null };
-it("WSA-HALVES: HQ's words on a change merged in only some of its repositories stand in the gate's detail wherever its gate is open: beside Mate can't tell what Production has, and alone on a plain open gate; breaks: an unknown Production drops \"#5 merged in web, not in api\"", () => {
+it("WSA-HALVES: HQ's words on a change merged in only some of its repositories stand in the gate's detail wherever its gate is open: beside everything merged going live, and alone on a plain open gate; breaks: an unknown Production drops \"#5 merged in web, not in api\"", () => {
   const halves = "#5 merged in web, not in api";
   expect({
     unknown: gate({ fromRoot: true, halves })?.detail,
     ready: gate({ halves })?.detail,
   }).toEqual({
-    unknown: `Mate can't tell which of these 3 changes Production already has · it runs v0.4.1 · ${halves}`,
+    unknown: `Everything merged goes live · some of these 3 changes may be live already · ${halves}`,
     ready: halves,
   });
 });
@@ -287,7 +288,7 @@ it("WSA203: For a day after Production's latest release landed, with nothing new
 });
 
 // witness: packages/client-runtime/src/zerops/work/mergedGate.ts |   if (names.length <= NAMED_AT_MOST) return { words: listWords(names, "or") }; →   if (names.length > 0) return { words: listWords(names, "or") };
-it("WSA-CARDLINE: The Release card's line starts with whether the reader can release, You can release or You can't release, then who can, by name for a few and past three two names and a count with everyone listed, or what Production runs; before Production it says the same of putting it live; a release on its way or stopped names its version first, a landed one its version and when it landed; breaks: a reader HQ refuses reads as one who may release, many releasers run on as one long line, or a landed release says no version", () => {
+it("WSA-CARDLINE: The Release card's line says permission only where it is missing: a reader who may release reads what Production runs (the press says the rest), one who can't reads You can't release, then who can, by name for a few and past three two names and a count with everyone listed; before Production the same of putting it live, and HQ's why where it waits for more than a merge (its setup not merged); a release on its way or stopped names its version first, a landed one its version and when it landed; breaks: a reader HQ refuses reads as one who may release, many releasers run on as one long line, or a landed release says no version", () => {
   const line = (release: Partial<MergedGateRelease>, reader?: MergedGateReader, live?: boolean) => {
     const gateOf = mergedGateOf(
       { ...open, ...release },
@@ -340,19 +341,50 @@ it("WSA-CARDLINE: The Release card's line starts with whether the reader can rel
       releasers: ["ana"],
     }),
     firstEmpty: first(false, { putLiveByOthers: false, putLiveEmpty: true, count: 0 }),
+    firstSetup: first(false, {
+      putLiveEmpty: false,
+      count: 0,
+      putLiveSays: "Waits for Lark's setup to be merged into main",
+    }),
+    unknown: line({ fromRoot: true }),
   }).toEqual({
-    yours: ["You can release", "Production runs v0.4.1"],
+    yours: ["Production runs v0.4.1", null],
     ana: ["You can't release", "Ana can"],
     three: ["You can't release", "Ana, Bo or Cy can"],
     five: ["You can't release", "Ana, Bo and 3 others can", ["Ana", "Bo", "Cy", "Dee", "Eve"]],
-    going: ["v0.4.2", "Production runs v0.4.1 until it's live"],
+    going: ["v0.4.2", "Your users stay on v0.4.1 until it's live"],
     failed: ["v0.4.2 didn't go live", "last full release v0.4.1"],
     landed: "v0.4.2",
-    firstYours: ["You can put it live", "it creates Production"],
-    firstTeam: ["You can't put it live", "it creates Production"],
+    firstYours: null,
+    firstTeam: ["You can't put it live", null],
     firstTheirs: ["You can't put it live", "Ana can"],
     firstNobody: ["Nobody can put it live now", "an Owner or Admin sets who releases"],
-    firstEmptyOthers: ["Merge a change first", "putting it live creates Production"],
-    firstEmpty: ["Merge a change first", "putting it live creates Production"],
+    firstEmptyOthers: ["Merge a change into main first", null],
+    firstEmpty: ["Merge a change into main first", null],
+    firstSetup: ["Waits for Lark's setup to be merged into main", null],
+    unknown: ["Everything merged goes live", "some of these 3 changes may be live already"],
   });
+});
+
+// witness: packages/client-runtime/src/zerops/work/mergedGate.ts |   return own === shown ? releaseCardLine(gate, clock) : null; →   return releaseCardLine(gate, clock);
+it("WSA-PASTLINE: A past release's card says no line of the gate's own release: v0.4.0's card, with v0.4.2 live, says nothing under its title, while v0.4.2's card and the next release's say v0.4.2 and when it landed; breaks: an older release's sheet reads as the live one (Release v0.4.0 · v0.4.2 Today)", () => {
+  const gate = mergedGateOf(open, {
+    ...work("nothing-new"),
+    live: { tag: "v0.4.2", at: "2026-12-03T09:59:00Z" },
+  });
+  const words = (shown: string | undefined) => {
+    const said = releaseCardLineFor(gate, shown, "24-hour");
+    return said === null ? null : said.who;
+  };
+  expect({ past: words("v0.4.0"), live: words("v0.4.2"), next: words(undefined) }).toEqual({
+    past: null,
+    live: "v0.4.2",
+    next: "v0.4.2",
+  });
+});
+
+// witness: packages/client-runtime/src/zerops/work/mergedGate.ts |   if (work === "reading") return { g: "unread" }; →   if (work === "reading") return { g: "nothing", runs: null };
+it("WSA-WORKFIRST: While the Work answer is still coming, the gate says nothing, though HQ's offer already counts nine merged changes the reader may not release; breaks: a project whose nine changes all run in Production opens on '9 changes wait' and takes it back", () => {
+  const offer = { ...open, offered: false, refused: true, count: 9 };
+  expect(mergedGateOf(offer, "reading")).toEqual({ g: "unread" });
 });

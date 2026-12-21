@@ -312,3 +312,32 @@ it.effect(
       ]);
     }),
 );
+
+// witness: apps/server/src/zerops/ZeropsTakenTasks.ts | if (yield* crewTake(main.conversationId, person)) return; → if (false) return;
+it.effect(
+  "RH-TAKE-CREW: A taken task whose Take names a crew goes to that crew as the owner, from the main conversation, and starts no turn there; one the crew refused is the main conversation's own; breaks: a Board Take onto a crew also runs the task in the main conversation, or a refused crew leaves the taken task with nobody on it",
+  () =>
+    Effect.gen(function* () {
+      const { world, engine, receive } = yield* inMate;
+      yield* engine.assignAgent(mate, agent);
+      const asked: Array<{ main: string; startedBy: string }> = [];
+      const crewTake = (answer: boolean) => (main: string, startedBy: ZeropsUserId) =>
+        Effect.sync(() => {
+          asked.push({ main, startedBy });
+          return answer;
+        });
+      yield* receive(task, noCrews, crewTake(true));
+      yield* world.settle;
+      const whileCrew = yield* world.runs;
+      yield* receive(task, noCrews, crewTake(false));
+      yield* world.settle;
+      expect([whileCrew, asked, (yield* world.runs).length]).toEqual([
+        [],
+        [
+          { main: mate, startedBy: "ana" },
+          { main: mate, startedBy: "ana" },
+        ],
+        1,
+      ]);
+    }),
+);

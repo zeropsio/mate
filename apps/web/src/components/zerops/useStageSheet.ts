@@ -18,7 +18,6 @@ import { Atom } from "effect/reactivity";
 import { useMemo, useState } from "react";
 
 import { useAccountOrgId } from "~/zerops/accountData";
-import { useAccountOperations } from "~/zerops/accountOperations";
 import {
   sheetOperation,
   stageSheet,
@@ -55,6 +54,7 @@ import { useDraftPeople } from "./projects/ProjectPeople";
 import type { StageSheet } from "./StageSheet";
 import { endOperationIntent } from "./ZeropsOperationEnd.logic";
 import { useHeldUntilShown } from "./place/useHeldUntilShown";
+import { useOperationPresses } from "~/zerops/useOperationPresses";
 
 /** A press on its way to HQ: no operation of HQ's is its yet. */
 const NO_STANDING: HqOperationStanding = { kind: "none" };
@@ -210,7 +210,6 @@ export function useStageSheet(groupId: string, follows: boolean | string = false
   const pressedKey = `${orgId ?? ""}:${groupId}`;
   const lastPressed = useAtomValue(pressedStageAtom(pressedKey));
   const keepPressed = useAtomSet(pressedStageAtom(pressedKey));
-  const operations = useAccountOperations();
   // The Stage's set-up as HQ shows it to every device, whoever pressed it.
   const pressed = press.kind === "sending" || press.kind === "started";
   // This sheet's own Stage's creation (`sheetOperation`); another Stage being created goes on
@@ -221,6 +220,15 @@ export function useStageSheet(groupId: string, follows: boolean | string = false
     follows: press.kind === "sending" ? false : follows,
   });
   const standing = press.kind === "sending" ? NO_STANDING : stageStandingOf(operation);
+  // Its maker's Continue of a set-up that waits for them, and the End HQ offers the reader of it:
+  // one press each, said and held from the account's state of it (`useOperationPresses`).
+  const waiting = useOperationPresses(
+    standing.kind === "waiting" && orgId !== null
+      ? { kind: "continue-operation", orgId, id: standing.id, appId: groupId }
+      : undefined,
+    endOperationIntent(standing, orgId ?? undefined, groupId),
+    standing.kind === "waiting" ? standing.press : undefined,
+  );
   const stageOperation = standing.kind === "none" ? undefined : operation;
   const going = standing.kind === "going" || standing.kind === "needs";
   // Stopped, on any device: why, on its step, and the press offered again. One stopped before the
@@ -345,23 +353,9 @@ export function useStageSheet(groupId: string, follows: boolean | string = false
     parts: sheet.stage.creates?.map(({ hostname }) => hostname) ?? [],
   };
   /** Its maker's Continue of a set-up that waits for them. */
-  const proceed = () => {
-    if (standing.kind === "waiting" && orgId !== null)
-      void operations.submit({
-        kind: "continue-operation",
-        orgId,
-        id: standing.id,
-        appId: groupId,
-      });
-  };
+  const proceed = () => waiting.continue?.press();
   /** The End HQ offers of a set-up that waits for its maker, where it offers it to the reader. */
-  const endIntent = endOperationIntent(standing, orgId ?? undefined, groupId);
-  const end =
-    endIntent === undefined
-      ? undefined
-      : () => {
-          void operations.submit(endIntent);
-        };
+  const end = waiting.end?.press;
   const form = {
     draft,
     onDraft: setDraft,
@@ -388,6 +382,8 @@ export function useStageSheet(groupId: string, follows: boolean | string = false
     askToFix,
     proceed,
     end,
+    /** The Continue and End of a set-up that waits: their words, hold and what HQ said of them. */
+    waiting,
     form,
     access: { chosen: grants, choose },
   };

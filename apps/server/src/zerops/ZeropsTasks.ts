@@ -535,10 +535,14 @@ type TaskMessageHeard = "recorded" | "unrecorded";
 export interface TaskLink {
   /** HQ's `task` frame for an automated assignment. */
   readonly receive: (task: MateTask) => Effect.Effect<void>;
-  /** HQ's `task` frame for a person's Take, with the Board tasks the Mate's crews hold now. */
+  /**
+   * HQ's `task` frame for a person's Take, with the Board tasks the Mate's crews hold now, and
+   * where the Take names a crew, that crew's give (whether it holds the task now).
+   */
   readonly receiveTaken: (
     task: MateTaskBrief,
     crewsHold: Effect.Effect<ReadonlyMap<string, CrewTaskHold>>,
+    crewTake?: (main: string, startedBy: ZeropsUserId) => Effect.Effect<boolean>,
   ) => Effect.Effect<void>;
   /**
    * HQ's `task-message` frame: heard once in the task's conversation, then how it stands — with

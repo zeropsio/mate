@@ -8,7 +8,7 @@
  */
 import { useRouter } from "@tanstack/react-router";
 import { CircleAlertIcon } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import type { AskState } from "../../ask/ask.logic";
 import { AskCard, AskFooter } from "../../ask/AskCard";
@@ -24,8 +24,12 @@ import {
   originAskSubject,
   originKeptWords,
   originNotConnected,
+  originMountStep,
+  originSheetMark,
 } from "./originAsk.logic";
-import { type OriginVisibility, originAskDetails } from "./originVisibility";
+import { takeOriginReturn } from "../github/githubReturn";
+import { type OriginTripPick, takeOriginTrip } from "../github/githubTripPress";
+import { type OriginAppReach, type OriginVisibility, originAskDetails } from "./originVisibility";
 import type { OriginAskActivityPayload } from "@t3tools/client-runtime/data";
 import { Text } from "~/components/ui/text";
 
@@ -39,12 +43,30 @@ export interface OriginAskCardProps {
    * HQ has not placed the Mate, and the GitHub way waits.
    */
   readonly github: OriginGithubProps | undefined;
+  /**
+   * HQ leaves a GitHub repository's code to an Owner or Admin (audit item 2): a member reads who
+   * answers before any press, and the ask stays open for them.
+   */
+  readonly member?: boolean;
   /** Tells the engine the pick; `null` once it took it, else why not. */
   readonly onAnswer: (outcome: OriginAskSaid) => Promise<string | null>;
   /** Whether GitHub shows the repository to anyone: a private one is given access on GitHub. */
   readonly visibility?: OriginVisibility | undefined;
+  /** Whether the organization's GitHub apps reach the repository now (`originAppReach`). */
+  readonly reach?: OriginAppReach | undefined;
+  /** The sheet opened or closed: what it reads is asked only while it is open. */
+  readonly onSheet?: ((open: boolean) => void) | undefined;
   /** The application whose Code settings change the answer, named under the answered line; `undefined` while HQ has not placed the Mate. */
   readonly settings?: string | undefined;
+  /**
+   * What the Mate was not told: why, and the press that tells it again; none where the card's own
+   * answers are that press.
+   */
+  readonly untold?:
+    | { readonly words: string; readonly onAgain?: (() => void) | undefined }
+    | undefined;
+  /** Whether GitHub lets only what Mate approved reach main (`mirrorGateLine`), under the folded line. */
+  readonly protection?: string | undefined;
 }
 
 export function OriginAskCard({
@@ -52,11 +74,32 @@ export function OriginAskCard({
   state,
   mateName,
   github,
+  member = false,
   onAnswer,
   visibility = "unknown",
+  reach = "unknown",
+  onSheet,
   settings,
+  untold,
+  protection,
 }: OriginAskCardProps) {
-  const [sheet, setSheet] = useState(false);
+  // Open on the way back from HQ's trip to GitHub, which left from this card's sheet, with what
+  // GitHub answered; the address is cleaned of the return as it is read.
+  const [back] = useState(() =>
+    state.kind === "done" || state.kind === "replaced"
+      ? null
+      : takeOriginReturn(originSheetMark(ask.url)),
+  );
+  // The trip was pressed in this tab: the sheet carries the pick out by itself (D1).
+  const [carried] = useState(() =>
+    back === null ? null : takeOriginTrip(originSheetMark(ask.url)),
+  );
+  const [sheet, setSheet] = useState(back !== null);
+  // What the sheet is open for: on GitHub, or in Mate for a private repository the app must see first.
+  const [pick, setPick] = useState<OriginTripPick>(carried ?? "connected");
+  useEffect(() => {
+    onSheet?.(sheet);
+  }, [onSheet, sheet]);
   const [refusal, setRefusal] = useState<string | null>(null);
   const answer = async (outcome: OriginAskSaid) => {
     setRefusal(null);
@@ -65,7 +108,50 @@ export function OriginAskCard({
   const repository = githubName(ask.url);
   const waiting = state.kind === "waiting";
   const kept = originKeptWords(state);
-  const inMate = { label: "Keep the code in Mate", onPress: () => void answer("declined") };
+  // What each choice means, as far as GitHub and the organization's GitHub app say.
+  const details = originAskDetails({
+    url: ask.url,
+    mateName,
+    visibility,
+    reach,
+  });
+  // Reached, and HQ lets the person connect: the sheet's own step, said on the card (D3).
+  const step =
+    github !== undefined && reach === "reached" && github.mountable === true && waiting
+      ? originMountStep({ ...github, ask })
+      : null;
+  const ready = step?.kind === "ready" ? step : null;
+  const [connecting, setConnecting] = useState(false);
+  const pressed = github?.press;
+  const connectingNow = connecting || pressed?.kind === "working";
+  const connect = async (repository: string, appId: number) => {
+    if (github === undefined) return;
+    setConnecting(true);
+    setRefusal(null);
+    setRefusal(await github.onMount(repository, appId));
+    setConnecting(false);
+  };
+  const pressWords =
+    pressed?.kind === "refused" || pressed?.kind === "unconfirmed" ? pressed.words : null;
+  const said = refusal ?? pressWords;
+  // A step the card says, which no trip changes.
+  const stops =
+    step !== null && CARD_STOPS.has(step.kind) && step.words !== null ? step.words : null;
+  // A private repository the app can't reach yet HQ can't read: the press first lets the app see
+  // it on GitHub, and back here the sheet keeps the code in Mate by itself (D7).
+  // A member answers neither way on GitHub's side: an Owner or Admin does, from this question.
+  const leftToAdmin = member && waiting && repository !== null;
+  const inMate = {
+    label: "Keep the code in Mate",
+    onPress: () => {
+      if (details.inMate || github === undefined) void answer("declined");
+      else {
+        setPick("declined");
+        setSheet(true);
+      }
+    },
+    disabled: leftToAdmin || (!details.inMate && github === undefined),
+  };
 
   // The sheet outlives the card's answer: HQ's mount answers on GitHub, and the sheet goes on to
   // say what GitHub still lets through, so it stands at one place whatever the card draws.
@@ -81,6 +167,7 @@ export function OriginAskCard({
                   repository === null ? undefined : (
                     <Button
                       className="@max-md:flex-1"
+                      disabled={inMate.disabled}
                       onClick={inMate.onPress}
                       size="md"
                       variant="secondary"
@@ -92,11 +179,24 @@ export function OriginAskCard({
                 main={
                   repository === null
                     ? inMate
-                    : {
-                        label: "Keep the code on GitHub",
-                        onPress: () => setSheet(true),
-                        disabled: github === undefined,
-                      }
+                    : ready !== null
+                      ? {
+                          label: connectingNow ? "Connecting…" : "Keep the code on GitHub",
+                          onPress: () => void connect(ready.repository, ready.appId),
+                          disabled: connectingNow,
+                        }
+                      : {
+                          label: "Keep the code on GitHub",
+                          onPress: () => {
+                            setPick("connected");
+                            setSheet(true);
+                          },
+                          disabled:
+                            leftToAdmin ||
+                            github === undefined ||
+                            step?.kind === "archived" ||
+                            step?.kind === "used",
+                        }
                 }
                 state={state}
               />
@@ -104,9 +204,9 @@ export function OriginAskCard({
           }
           // What each choice means, one press away while it waits.
           details={
-            waiting && visibility !== "hidden" ? (
+            waiting && visibility !== "hidden" && ready === null && !leftToAdmin ? (
               <Text render={<p />} variant="description">
-                {originAskDetails({ url: ask.url, mateName, visibility })}
+                {details.words}
               </Text>
             ) : undefined
           }
@@ -138,12 +238,57 @@ export function OriginAskCard({
               : { who: mateName, words: ask.reason }
           }
         >
-          {waiting && visibility === "hidden" ? (
-            <Text data-origin-private="" render={<p />} variant="description">
-              {originAskDetails({ url: ask.url, mateName, visibility })}
+          {leftToAdmin ? (
+            <Text data-origin-member="" render={<p />} variant="description">
+              Only an Owner or Admin of {github?.organization ?? "your organization"} connects a
+              Mate's code to GitHub. Ask one: they find this question in {mateName}'s conversation
+              and connect it with one press.
             </Text>
           ) : null}
-          {refusal === null ? null : <Refusal words={refusal} />}
+          {waiting && visibility === "hidden" && ready === null && !leftToAdmin ? (
+            <Text data-origin-private="" render={<p />} variant="description">
+              {details.words}
+            </Text>
+          ) : null}
+          {ready === null ? null : (
+            <Text data-origin-ready="" render={<p />} variant="description">
+              On GitHub: one press connects {ready.repository}, and {mateName} pushes its branches
+              there; merges land on {ready.branch}. In Mate: {mateName} brings {ready.branch} in and
+              only reads {ready.repository}.
+            </Text>
+          )}
+          {stops === null ? null : (
+            <Text data-origin-stop={step?.kind} render={<p />} variant="description">
+              {stops.cause}
+              {stops.next === undefined ? "" : ` ${stops.next}`}
+            </Text>
+          )}
+          {kept === null ||
+          protection === undefined ||
+          !kept.startsWith("Kept on GitHub") ? null : (
+            <Text data-origin-protection="" render={<p />} variant="description">
+              {protection}
+            </Text>
+          )}
+          {untold === undefined ? null : (
+            <div className="grid justify-items-start gap-2">
+              <Text
+                className="flex items-start gap-1.5"
+                render={<p />}
+                variant="error"
+                role="alert"
+              >
+                <CircleAlertIcon aria-hidden="true" className="mt-1 size-3.5 shrink-0" />
+                {untold.words}
+              </Text>
+              {untold.onAgain === undefined ? null : (
+                <Button onClick={untold.onAgain} size="sm" variant="secondary">
+                  {`Tell ${mateName} again`}
+                </Button>
+              )}
+            </div>
+          )}
+          {said === null ? null : <Refusal words={said} />}
         </AskCard>
       </div>
       {github === undefined ? null : (
@@ -154,6 +299,10 @@ export function OriginAskCard({
               ask={ask}
               mateName={mateName}
               onClose={() => setSheet(false)}
+              returned={back?.github ?? null}
+              carry={carried !== null}
+              onKeep={() => onAnswer("declined")}
+              pick={pick}
             />
           </DialogPopup>
         </Dialog>
@@ -161,6 +310,9 @@ export function OriginAskCard({
     </>
   );
 }
+
+/** Steps the card says itself once the app reaches the repository: no trip changes them here. */
+const CARD_STOPS: ReadonlySet<string> = new Set(["archived", "used", "unsealed", "suspended"]);
 
 /** Where an answered card's choice is changed later: the project's Code settings, one small line. */
 function ChangeInSettings({

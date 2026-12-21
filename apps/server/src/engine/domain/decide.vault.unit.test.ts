@@ -197,3 +197,52 @@ it("ED29: The agent storing the key it asked the person for, in the vault it ask
   // The key in another service's vault.
   staysOpen(apiOwn, stored(["STRIPE_SECRET_KEY"], { kind: "service", hostname: "web" }));
 });
+
+const restartedTold = (
+  over: Partial<Extract<Command, { _tag: "VaultRestartedTold" }>> = {},
+): Command => ({
+  _tag: "VaultRestartedTold",
+  requestId: requestId(r(1), 1),
+  projectId: "p-own",
+  ownProject: true,
+  keys: ["STRIPE_SECRET_KEY"],
+  restarted: ["s-api"],
+  stopped: ["s-worker"],
+  failed: null,
+  names: { "s-api": "api", "s-worker": "worker" },
+  ...over,
+});
+
+// witness: apps/server/src/engine/domain/decide.asks.ts | if (request === undefined || told.failed?.code === "not_written") return; → if (request === undefined) return;
+it("ED-VAULTRESTARTED: HQ's vault-restarted answers the vault ask it names saved, telling the agent what restarted, what is stopped and where the restarts stopped; HQ telling it again, a save HQ found nothing written for, another project's or another key's restarts answer nothing; breaks: the ask waits on the tab that saved, or an unwritten save reads as saved", () => {
+  const answered = (...steps: ReadonlyArray<Command>) => {
+    const { state, log } = play([...afterTurn, ...steps, fire]);
+    return {
+      open: Object.keys(state.requests).length,
+      summaries: of(log, "RequestAnswered").map((each) => each.summary),
+      text: of(log, "RunQueued").at(-1)?.text,
+    };
+  };
+  expect(answered(restartedTold(), restartedTold())).toEqual({
+    open: 0,
+    summaries: ["Saved to Shared/STRIPE_SECRET_KEY"],
+    text: vaultAnswerWords(stripe, "saved", { restarted: ["api"], stopped: ["worker"] }),
+  });
+  const failed = answered(
+    restartedTold({
+      restarted: [],
+      stopped: [],
+      failed: { serviceId: "s-api", code: "token_expired", left: ["s-api", "s-worker"] },
+    }),
+  );
+  expect(failed.summaries).toEqual(["Saved to Shared/STRIPE_SECRET_KEY; api didn't restart"]);
+  expect(failed.text).toContain(
+    "api didn't restart: the person's Zerops sign-in ended before it; worker not restarted either",
+  );
+  const open = (told: Command) => answered(told).summaries;
+  expect(
+    open(restartedTold({ failed: { serviceId: null, code: "not_written", left: ["s-api"] } })),
+  ).toEqual([]);
+  expect(open(restartedTold({ ownProject: false }))).toEqual([]);
+  expect(open(restartedTold({ keys: ["OTHER"] }))).toEqual([]);
+});

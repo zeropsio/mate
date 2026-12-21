@@ -140,7 +140,7 @@ function StageRemovalAt({ at }: { readonly at: RemovalView }) {
   );
 }
 
-/** HQ's `mate_inside` refusal, as the HQ client says it. */
+/** HQ's `mate_inside` refusal, in the words `hq/refusals.ts` gives it. */
 const STAGE_HOLDS_ITS_MATE =
   "This Stage holds its own Mate, so it isn't removed on its own. Delete that Mate and the Stage goes with it.";
 

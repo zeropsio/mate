@@ -278,7 +278,13 @@ export function useChangeReviewPress(read: HqChangeMetadata, drawn?: ChangePress
       setRequest({ id: operations.pressId(intent).requestId, action: next });
       setAcknowledged(undefined);
       setLast(undefined);
-      operations.press(intent).catch(() => undefined);
+      // Its end is the attempt's (the effect above); a press that broke before it was sent frees
+      // the Merge and says so, as any other press does.
+      operations.press(intent).catch(() => {
+        setRequest(null);
+        sending.current = false;
+        setLast({ outcome: { kind: "unanswered", reason: undefined }, press: next.press });
+      });
       return;
     }
     // Under the change's press id (`pressId`), so every surface of the change follows it.

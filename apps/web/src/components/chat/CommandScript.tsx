@@ -2,7 +2,8 @@ import {
   commandHighlightLanguage,
   withVisibleControlCharacters,
 } from "@t3tools/client-runtime/work-log/command-label";
-import { Suspense, use, useEffect, useMemo, useState } from "react";
+import type { DiffsHighlighter } from "@pierre/diffs";
+import { use, useEffect, useMemo, useState } from "react";
 
 import { getSyntaxHighlighterPromise } from "../../lib/syntaxHighlighting";
 import { RenderErrorBoundary } from "../RenderErrorBoundary";
@@ -24,13 +25,35 @@ function loadEmbeddedScripts() {
 }
 /** Grammars whose highlighter has loaded, shared by every command. */
 const loadedGrammars = new Set<string>();
+/** The one highlighter every grammar loads into; null until the first has. */
+let loadedHighlighter: DiffsHighlighter | null = null;
+
+/** Loads `grammars`, so a command that needs only them is drawn in its colours at once. */
+function loadGrammars(grammars: readonly string[]): Promise<unknown> {
+  return Promise.all(
+    grammars.map((grammar) =>
+      getSyntaxHighlighterPromise(grammar).then((highlighter) => {
+        loadedHighlighter = highlighter;
+        loadedGrammars.add(grammar);
+      }),
+    ),
+  );
+}
+
+/** Loads what a shell command needs before a run's first one: drawn plain, it changed colour. */
+export function warmCommandGrammar(): void {
+  // One that cannot load leaves its commands plain, as they are drawn without it.
+  void Promise.all([loadEmbeddedScripts(), loadGrammars(["shellscript"])]).catch(() => undefined);
+}
 
 function Highlighted({
   code,
+  highlighter,
   theme,
   embeddedScripts,
 }: {
   code: string;
+  highlighter: DiffsHighlighter;
   theme: "light" | "dark";
   embeddedScripts: EmbeddedScriptsModule["embeddedScripts"];
 }) {
@@ -41,7 +64,14 @@ function Highlighted({
     [code, embeddedScripts, language],
   );
   return (
-    <HighlightedTokens code={code} language={language} embedded={embedded} theme={theme} muted />
+    <HighlightedTokens
+      code={code}
+      highlighter={highlighter}
+      language={language}
+      embedded={embedded}
+      theme={theme}
+      muted
+    />
   );
 }
 
@@ -49,8 +79,8 @@ function Highlighted({
  * A command's code, syntax highlighted in its box's muted ink: the grammar's
  * hues mixed into it, never louder than the plain code. It first paints as
  * the plain code, the same text, so it wraps, cuts and selects exactly as
- * before the grammar arrives; the grammar loads after the row has painted
- * and never suspends the conversation. Its colours turn on the grammars it
+ * before the grammar arrives; the grammar loads after the row has painted,
+ * or as its run went live (`warmCommandGrammar`), and never suspends the conversation. Its colours turn on the grammars it
  * needs, not its text, so a command streaming in keeps them from one delta
  * to the next. A `bash -lc` script or a Python heredoc gets its own grammar.
  */
@@ -68,14 +98,7 @@ export function CommandScript({ script }: { script: string }) {
     if (ready) return;
     let live = true;
     void loadEmbeddedScripts()
-      .then(({ embeddedScripts }) => {
-        const needed = commandGrammars(code, embeddedScripts);
-        return Promise.all(
-          needed.map((grammar) =>
-            getSyntaxHighlighterPromise(grammar).then(() => loadedGrammars.add(grammar)),
-          ),
-        );
-      })
+      .then(({ embeddedScripts }) => loadGrammars(commandGrammars(code, embeddedScripts)))
       .then(() => {
         if (live) setLoads((count) => count + 1);
       })
@@ -88,12 +111,18 @@ export function CommandScript({ script }: { script: string }) {
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, grammarsKey]);
 
-  if (!ready || module === null) return code;
+  // Read from what has loaded, never awaited: a loaded grammar's promise still suspended its first
+  // command, which stood plain for the 300 ms React holds a fallback.
+  const highlighter = loadedHighlighter;
+  if (!ready || module === null || highlighter === null) return code;
   return (
     <RenderErrorBoundary fallback={code}>
-      <Suspense fallback={code}>
-        <Highlighted code={code} theme={theme} embeddedScripts={module.embeddedScripts} />
-      </Suspense>
+      <Highlighted
+        code={code}
+        highlighter={highlighter}
+        theme={theme}
+        embeddedScripts={module.embeddedScripts}
+      />
     </RenderErrorBoundary>
   );
 }

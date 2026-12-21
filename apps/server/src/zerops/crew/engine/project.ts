@@ -36,7 +36,6 @@ import { crewTints } from "@t3tools/shared/crewHome";
 import * as DateTime from "effect/DateTime";
 
 import { CREW_OFF_SNAPSHOT } from "../crewSnapshot.ts";
-import { QUESTION_TO_PERSON_MS } from "./decide.tools.ts";
 import { UNATTENDED_MS } from "./decide.land.ts";
 import {
   dependencyWait,
@@ -46,11 +45,13 @@ import {
   landsVerdict,
   leftUnfinished,
   leftWithNothing,
+  stopWithLead,
   type LandsRead,
 } from "./decide.run.ts";
 import { attemptsOf } from "./decide.step.ts";
 import { landingsToRead } from "./shipReads.ts";
 import {
+  agentRefused,
   builtReviewOf,
   hostFrozen,
   isOpenTask,
@@ -61,6 +62,7 @@ import {
   questionKey,
   reviewUnderWay,
   reviewsUnderWay,
+  shownStateOf,
   tasksInOrder,
   usagePercentOf,
   type AttentionRecord,
@@ -157,7 +159,7 @@ const toTask = (state: CrewState, task: TaskRecord): CrewTask => {
     number: task.number,
     title: task.title,
     owner: task.owner,
-    state: task.state,
+    state: shownStateOf(task),
     source: task.source,
     createdBy: task.createdBy,
     createdAt: iso(task.createdAt),
@@ -172,6 +174,7 @@ const toTask = (state: CrewState, task: TaskRecord): CrewTask => {
         ? (task.wait?.reason ?? null)
         : null,
     question: task.state === "blocked" ? (task.report?.question ?? null) : null,
+    ...(task.state === "parked" && stopWithLead(state, task) ? { withLead: true as const } : {}),
     ...(task.state === "blocked" && task.report?.needs === "mate"
       ? { waitsFor: "mate" as const }
       : {}),
@@ -267,10 +270,8 @@ const taskAttention = (
     case "blocked":
       // Asked of the Mate, it waits on nobody here: the Mate gives its copy what it needs.
       if (task.report?.needs === "mate") return undefined;
-      // The lead takes the question first; the person sees it once the lead passes it on, or after 15 minutes.
-      return leadAnswers(state) &&
-        state.lead.escalated[questionKey(task)] === undefined &&
-        nowMs - (task.askedAt ?? task.updatedAt) < QUESTION_TO_PERSON_MS
+      // The lead takes the question first; the person sees it only once the lead passes it on.
+      return leadAnswers(state) && state.lead.escalated[questionKey(task)] === undefined
         ? undefined
         : {
             ...row("question", { text: task.report?.question ?? null }),
@@ -281,23 +282,17 @@ const taskAttention = (
     case "waiting-on-you":
       return row("landing-wait", { paths: wait?.paths ?? [] });
     case "parked": {
+      // Its lead has it first (`stopWithLead`): the person is asked once the lead could not move it.
+      if (stopWithLead(state, task)) return undefined;
       // A step of its way that failed for good: its row continues it from that step.
       const failed = state.attention.find(
         (entry) => entry.taskId === task.id && entry.operation?.redo !== undefined,
       );
       const operation = failed === undefined ? undefined : operationOf(state, failed);
-      // Its agent refused it, and its crewmate still runs on that login and model: another model
-      // is its way on, never the same again.
-      const owner = state.members[task.owner];
-      const refused =
-        wait?.refusedOn !== undefined &&
-        owner !== undefined &&
-        owner.login === wait.refusedOn.login &&
-        owner.model === wait.refusedOn.model;
       return {
         ...row("parked", { text: wait?.reason ?? null }),
         ...(operation === undefined ? {} : { operation }),
-        ...(refused ? { agentRefused: true as const } : {}),
+        ...(agentRefused(state, task) ? { agentRefused: true as const } : {}),
       };
     }
     case "rework":
@@ -708,6 +703,9 @@ export const crewSnapshotOf = (state: CrewState, view: CrewView): CrewSnapshot =
             ...(state.upNext.press.goal === undefined ? {} : { task: state.upNext.press.goal }),
             ...(state.upNext.press.from === undefined ? {} : { from: state.upNext.press.from }),
             ...(state.upNext.press.ask === undefined ? {} : { ask: state.upNext.press.ask }),
+            ...(state.upNext.press.draft === undefined
+              ? {}
+              : { draft: { number: state.upNext.press.draft.number } }),
             ...(view.behind === undefined ? {} : { behind: view.behind }),
           },
         };
@@ -753,7 +751,7 @@ export const crewSnapshotOf = (state: CrewState, view: CrewView): CrewSnapshot =
       briefExcerpt: firstLines(applied.definition.brief.text, 2),
       ...(applied.createdAt === undefined ? {} : { createdAt: iso(applied.createdAt) }),
       ...(applied.definition.ask === undefined ? {} : { ask: applied.definition.ask }),
-      ...(applied.definition.leadAsksFirst === false ? { leadAsksFirst: false } : {}),
+      ...(applied.definition.leadAsksFirst === true ? { leadAsksFirst: true } : {}),
     },
     crewmates: members.map((member) =>
       toCrewmate(state, member, all, view, tints.get(member.handle)!),

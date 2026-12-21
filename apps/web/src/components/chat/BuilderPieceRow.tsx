@@ -10,7 +10,8 @@
  * - One it was handed (`handedPieceProcess`) is a piece of its crew's run: at its chapter's foot,
  *   the conversation's card with its builder's face, its title (which opens its sheet), one line of
  *   where it stands, and Accept, which adds it to the task's work (`land`), where it waits on a
- *   reader who may run the crew.
+ *   reader who may run the crew. Stopped, it says why and offers its way on as the crew's card
+ *   says them (`CrewRunPiece`): Ask its builder to try again.
  */
 import { useNowMs } from "~/zerops/useNowMs";
 import {
@@ -53,6 +54,7 @@ import { useZeropsSessionOptional } from "../../zerops/sessionContext";
 import { zeropsMateAt } from "../../zerops/mateIdentities";
 import { useZeropsMateDirectory } from "../../zerops/useZeropsMates";
 import { useCrewValue } from "../../zerops/crew/useCrew";
+import { type CrewPieceStopped, CrewStoppedPiece } from "../ask/CrewRunCard";
 import { useCrewAccess } from "../../zerops/crew/useCrewAccess";
 import { useCrewCommand } from "../../zerops/crew/useCrewCommand";
 import { useHeldHqAppDetail } from "../../zerops/useHqAppDetail";
@@ -181,53 +183,64 @@ export function BuilderPieceRow({
     // Whoever may run the crew accepts its pieces; one who reads along watches.
     const land = crewLandCommand(task);
     const acts = !door.reading && door.command(land) === null;
+    const process = handedPieceProcess({
+      task,
+      builder: { id: builder.handle, name: builder.displayName, tint: builder.tint },
+      owner: you,
+      nowMs,
+      run: snapshot?.run ?? null,
+      mate: mate?.name ?? MATE_FALLBACK,
+    });
+    const card = (stopped: CrewPieceStopped | null) => (
+      <HandedPieceCard
+        acts={acts}
+        acceptWaits={(() => {
+          if (view === null) return null;
+          const waits = crewAcceptWaits(
+            task,
+            view.crewmates.map((row) => ({
+              handle: row.crewmate.handle,
+              name: row.crewmate.displayName,
+              working: row.working,
+            })),
+          );
+          return waits === null ? null : crewAcceptWaitsWords(waits);
+        })()}
+        onAccept={() => void commands.send(land)}
+        // The piece's builder is this conversation's: the ask is written into its composer.
+        onChange={() => {
+          const threadRef = row?.threadRef ?? null;
+          if (threadRef !== null) writePieceChangeAsk(threadRef, task.title);
+        }}
+        onOpen={openSheet}
+        ordinal={
+          snapshot === null ? null : crewPieceOrdinal(snapshot.board.tasks, snapshot.run, task.id)
+        }
+        reviewer={(() => {
+          const reviewing = snapshot?.crewmates.find((crewmate) =>
+            task.reviewing?.includes(crewmate.handle),
+          );
+          return reviewing === undefined
+            ? null
+            : { name: reviewing.displayName, tint: reviewing.tint };
+        })()}
+        doneAt={task.landedAt === null ? null : reader.clock(task.landedAt)}
+        process={process}
+        owner={owner?.name ?? null}
+        stopped={stopped}
+        // Named as the Mate's card names the piece.
+        title={crewTaskName(task.title)}
+      />
+    );
     return (
       <div className={TEXT_EDGE_OUT}>
-        <HandedPieceCard
-          acts={acts}
-          acceptWaits={(() => {
-            if (view === null) return null;
-            const waits = crewAcceptWaits(
-              task,
-              view.crewmates.map((row) => ({
-                handle: row.crewmate.handle,
-                name: row.crewmate.displayName,
-                working: row.working,
-              })),
-            );
-            return waits === null ? null : crewAcceptWaitsWords(waits);
-          })()}
-          onAccept={() => void commands.send(land)}
-          // The piece's builder is this conversation's: the ask is written into its composer.
-          onChange={() => {
-            const threadRef = row?.threadRef ?? null;
-            if (threadRef !== null) writePieceChangeAsk(threadRef, task.title);
-          }}
-          onOpen={openSheet}
-          ordinal={
-            snapshot === null ? null : crewPieceOrdinal(snapshot.board.tasks, snapshot.run, task.id)
-          }
-          reviewer={(() => {
-            const reviewing = snapshot?.crewmates.find((crewmate) =>
-              task.reviewing?.includes(crewmate.handle),
-            );
-            return reviewing === undefined
-              ? null
-              : { name: reviewing.displayName, tint: reviewing.tint };
-          })()}
-          doneAt={task.landedAt === null ? null : reader.clock(task.landedAt)}
-          process={handedPieceProcess({
-            task,
-            builder: { id: builder.handle, name: builder.displayName, tint: builder.tint },
-            owner: you,
-            nowMs,
-            run: snapshot?.run ?? null,
-            mate: mate?.name ?? MATE_FALLBACK,
-          })}
-          owner={owner?.name ?? null}
-          // Named as the Mate's card names the piece.
-          title={crewTaskName(task.title)}
-        />
+        {process.at === "stopped" ? (
+          <CrewStoppedPiece run={{ environmentId, crewId }} taskId={task.id}>
+            {card}
+          </CrewStoppedPiece>
+        ) : (
+          card(null)
+        )}
       </div>
     );
   }
@@ -303,6 +316,7 @@ export function HandedPieceCard({
   ordinal = null,
   reviewer = null,
   doneAt = null,
+  stopped = null,
 }: {
   readonly process: PieceProcess;
   readonly title: string;
@@ -322,6 +336,8 @@ export function HandedPieceCard({
   readonly reviewer?: { readonly name: string; readonly tint: MateTintId } | null;
   /** When it went into the task's work, said on its row; `null` while unknown. */
   readonly doneAt?: string | null;
+  /** Stopped: why, and its way on, as its crew's card says them; `null` where none is read. */
+  readonly stopped?: CrewPieceStopped | null;
 }) {
   const { at, builder } = process;
   const lead =
@@ -352,6 +368,7 @@ export function HandedPieceCard({
       </Card>
     );
   const yours = acts && at === "review" && acceptWaits === null && reviewer === null;
+  const fix = at === "stopped" ? (stopped?.fix ?? null) : null;
   const line =
     at === "building" ? (
       <WhoIsAt
@@ -369,7 +386,7 @@ export function HandedPieceCard({
       </Text>
     ) : at === "stopped" ? (
       <Text render={<p />} variant="remark">
-        {STOPPED_WORD}
+        {stopped?.words ?? STOPPED_WORD}
       </Text>
     ) : reviewer !== null ? (
       <WhoIsAt face={reviewer} words={CREW_PROCESS_WORDS.pieceReviewing(reviewer.name)} />
@@ -415,6 +432,22 @@ export function HandedPieceCard({
               </TooltipPopup>
             </Tooltip>
           </>
+        ) : fix !== null ? (
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  className="@max-md:flex-1"
+                  disabled={fix.disabled}
+                  onClick={(event) => fix.onPress(event.currentTarget)}
+                  size="md"
+                />
+              }
+            >
+              {fix.label}
+            </TooltipTrigger>
+            <TooltipPopup className="max-w-xs">{fix.does}</TooltipPopup>
+          </Tooltip>
         ) : null
       }
       mark={lead}

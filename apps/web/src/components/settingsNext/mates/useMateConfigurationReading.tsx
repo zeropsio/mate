@@ -9,6 +9,7 @@ import {
   shownHqMateDirectoryAtom,
 } from "@t3tools/client-runtime/data";
 import { useMateRow } from "~/zerops/useMateRow";
+import { mateNoComputer } from "../../zerops/useMateSetUpPress";
 import { projectMates, type ProjectMate } from "@t3tools/client-runtime/data/projections/mate";
 import { mateWorkMarks, type MateWorkMark } from "@t3tools/client-runtime/data/projections/work";
 import type { ZeropsCandidate } from "@t3tools/client-runtime/zerops/candidates";
@@ -116,17 +117,26 @@ function useSettingsMateState(
   });
   const projectChange = mateProjectChangeOf(operation.hq.operation);
   const restart = mateRestartOf(operation);
+  // Where its computer stands in a stop and a start, as its row says it (`mateRow.stop`).
+  const row = useMateRow(projectId);
   const inFlight =
     mateDeletionLine(deletion) ??
     mateRestartLine(restart) ??
     mateProjectChangeLine(projectChange) ??
     mateHandOverLine(mateHandOverOf(operation)) ??
-    mateMoveLine(projectMoveOf(operation), candidate?.project.name ?? name);
-  // Where its computer stands in a stop and a start, as its row says it (`mateRow.stop`).
-  const { stop } = useMateRow(projectId);
+    mateMoveLine(projectMoveOf(operation), candidate?.project.name ?? name) ??
+    // Set up Mate makes it a computer: it comes up, as its menu row says, not Not answering.
+    (row.settingUp === true
+      ? { kind: "setting-up", text: `Starting ${name}'s computer…` }
+      : undefined);
+  const { stop } = row;
+  // No computer, as HQ or the held listing reads it (a computer deleted while its Mate was already
+  // offline, which HQ keeps offline): its menu row and page say so, not Not answering.
+  const noContainer = mateNoComputer(row.noContainer, candidate);
   const chip = mateStateChip({
     name,
     operation: inFlight,
+    noContainer,
     stop,
     updateFailed: configuration?.updateFailed === true,
     running: configuration?.up === true,
@@ -150,6 +160,7 @@ function useSettingsMateState(
     projectChange,
     restart,
     stop,
+    noContainer,
   };
 }
 

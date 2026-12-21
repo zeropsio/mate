@@ -59,6 +59,7 @@ const FIX_WORDS: Readonly<Record<Exclude<RepoFix, null>, string>> = {
   "replace-token": "Replace token…",
   "set-up-github": "Set up GitHub…",
   disconnect: "Disconnect…",
+  check: "Check again…",
 };
 
 /** A repository's state in a line's parts: Code's row and the Overview's card say the same. */

@@ -77,11 +77,48 @@ export default {
     },
     {
       id: "live-way-repository",
-      label: "First release, Mate pushes to your repository: the repository asked",
+      label: "First release, Deploy with your own pipeline: the repository asked",
     },
     {
       id: "live-way-outside",
-      label: "First release, something else releases it: where it runs asked",
+      label: "First release, already live elsewhere: where it runs asked",
+    },
+    {
+      id: "plan-untouched",
+      label: "Put live with its services: the tile's preset, nothing opened",
+    },
+    {
+      id: "plan-runtime",
+      label:
+        "Put live with its services, For real customers: the app opened, HA on up to 4 containers",
+    },
+    {
+      id: "plan-database-ha",
+      label: "Put live with its services: the database made not highly available, the tile says so",
+    },
+    {
+      id: "plan-dedicated",
+      label:
+        "Put live with its services: the app on a dedicated processor up to 4 cores, its price moved",
+    },
+    {
+      id: "plan-free-tier",
+      label:
+        "Put live before the organization's first top-up: Zerops' free-tier bounds, Dedicated not offered",
+    },
+    {
+      id: "plan-many",
+      label: "Put live with five services: the worker made non-HA, Meilisearch has no HA",
+    },
+    {
+      id: "plan-crowded",
+      label:
+        "Put live with eleven services of many kinds: runtimes, databases, a cache, a queue, search; two runtimes non-HA",
+    },
+    {
+      id: "plan-max",
+      label:
+        "Put live with the app's widest values: 10 containers, 8 dedicated cores, 47.875 GB of memory",
     },
     { id: "live-sending", label: "First release pressed: on its way to HQ" },
     { id: "live-creating", label: "Production being created: its row opens its steps" },

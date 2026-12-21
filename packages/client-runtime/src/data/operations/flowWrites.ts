@@ -38,7 +38,6 @@ import {
   type ProductionShape,
   type Release,
   type ReleaseServicePlan,
-  type RollbackAskAnswer,
 } from "@t3tools/shared/hqRelease";
 import * as Schema from "effect/Schema";
 import type { HqNavigationEnvironment } from "@t3tools/shared/hqStream";
@@ -47,10 +46,10 @@ import { jobsByService } from "../../zerops/hq/environments.ts";
 import { committedReached, hqDeliveryKey } from "./committed.ts";
 import { hqAppWorkScope } from "../families/hqAppWork.ts";
 import { appDeliveriesDemand, environmentsWithJobs } from "../families/hqAppDeliveries.ts";
-import { knownAppChanges, knownAppReleases } from "../families/hqNavigation.ts";
+import { knownAppChanges } from "../families/hqNavigation.ts";
 import { navigationRowDrawn } from "../projections/work/changeRecordDrawn.ts";
 import { hqRefusalWords } from "../../zerops/hq/refusals.ts";
-import { GIT_PREFLIGHT_PENDING } from "../../zerops/release.ts";
+import { GIT_PREFLIGHT_PENDING, gitPreflightOfTag } from "../../zerops/release.ts";
 import type { ZeropsReleaseOffer } from "../projections/projectFlowJoin.ts";
 import type { DetailDemand } from "../demand.ts";
 import type { OperationReceipt } from "../model.ts";
@@ -113,12 +112,6 @@ declare module "../model.ts" {
       readonly environment: string;
       readonly service: string;
     };
-    /** Asks the people who may roll back to roll production back to the release `tag`. */
-    readonly "ask-rollback": {
-      readonly orgId: string;
-      readonly appId: string;
-      readonly tag: string;
-    };
     /**
      * Push tag again: one more create-only push to GitHub of the release `tag`'s tag in the code
      * repository `repo`, refused, deleted or moved there.
@@ -152,8 +145,6 @@ declare module "../model.ts" {
     readonly "roll-back": FlowAnswer;
     readonly redeploy: { readonly deploys: HqDeployAnswer | undefined };
     readonly "add-service": { readonly deploys: HqDeployAnswer | undefined };
-    /** The ask to roll back that stands: perhaps another person's, made first. */
-    readonly "ask-rollback": RollbackAskAnswer;
     /** The tag as HQ names it once asked again: pending. */
     readonly "push-tag-again": PushTagAgainAnswer;
     readonly "accept-revision": AcceptChangeReceipt;
@@ -253,8 +244,13 @@ export function releaseRequestOf(
   const productionShape = reviewed?.productionShape ?? shape;
   const releaseTarget = reviewed?.releaseTarget ?? offer.releaseTarget;
   if (groupHead === undefined) return { refused: NO_GROUP_MAIN, says: true };
+  const named = reviewed?.tag ?? tag ?? offer.suggestion;
   // A cut waits for its own preflight: the offer's is of `main`, which HQ refuses for a selection.
-  const preflight = gitCut === undefined ? offer.git?.preflight : gitCut.preflight;
+  // Either is of the tag it was asked for: one of another tag waits for the tag's own.
+  const preflight = gitPreflightOfTag(
+    gitCut === undefined ? offer.git?.preflight : gitCut.preflight,
+    named,
+  );
   if (offer.git !== undefined && preflight === undefined)
     return { refused: offer.git.check ?? GIT_PREFLIGHT_PENDING, says: false };
   const selection = reviewed?.selection ?? gitCut?.selection;
@@ -262,7 +258,7 @@ export function releaseRequestOf(
     kind: "release",
     ...(candidateKey === undefined ? {} : { candidateKey }),
     ...(selection === undefined ? {} : { selection }),
-    tag: reviewed?.tag ?? tag ?? offer.suggestion,
+    tag: named,
     groupHead,
     entries:
       reviewed?.entries ?? offer.entries.map(({ service, commit }) => ({ service, sha: commit })),
@@ -349,21 +345,6 @@ const addServiceWrite: OperationKind<"add-service"> = {
   settledBy: (read, intent) => (added(read, intent) ? { kind: "succeeded" } : null),
   effectHandles: (read, intent) => (added(read, intent) ? [environmentHandle(intent)] : []),
   observedIn: (intent) => appDeliveriesDemand(intent.appId),
-};
-
-/** Whether HQ's navigation carries an ask to roll the application back to `tag`. */
-const rollbackAsked = (read: ProjectionReads, appId: string, tag: string) =>
-  knownAppReleases(read, appId)?.releaseOffer?.rollbackAsked?.tag === tag;
-
-const askRollbackWrite: OperationKind<"ask-rollback"> = {
-  kind: "ask-rollback",
-  executor: "hq",
-  reflected: (read, intent) => rollbackAsked(read, intent.appId, intent.tag),
-  settledBy: (read, intent) =>
-    rollbackAsked(read, intent.appId, intent.tag) ? { kind: "succeeded" } : null,
-  // After a lost answer: the ask that stands for the tag, whoever's, is the one this press asked for.
-  effectHandles: (read, intent) =>
-    rollbackAsked(read, intent.appId, intent.tag) ? [intent.appId] : [],
 };
 
 const isPushTagAgainAnswer = Schema.is(PushTagAgainAnswer);
@@ -523,7 +504,6 @@ export const FLOW_WRITE_KINDS = [
   rollBackWrite,
   redeployWrite,
   addServiceWrite,
-  askRollbackWrite,
   pushTagAgainWrite,
   wakePreviewsWrite,
   ...changePresses,

@@ -26,13 +26,23 @@ interface TaskSourceSettingKey {
   readonly orgId: string;
   /** For an application's setting. */
   readonly appId?: string;
+  /** For a setting of one GitHub repository (`owner/name`). */
+  readonly repository?: string;
 }
 
 /** A setting as HQ last answered it. */
 export type SettingValue<T> =
   | { readonly state: "unread" | "reading" | "withheld" }
-  /** `stale`: its last read failed, and this is what HQ said before. */
-  | { readonly state: "known"; readonly held: T; readonly stale: boolean }
+  /**
+   * `stale`: its last read failed, and this is what HQ said before. `checking`: HQ is asked
+   * again (Check again, a reconnect), and this is what it said before.
+   */
+  | {
+      readonly state: "known";
+      readonly held: T;
+      readonly stale: boolean;
+      readonly checking: boolean;
+    }
   | { readonly state: "failed"; readonly words: string };
 
 export interface TaskSourceSettingRead<T> {
@@ -115,7 +125,11 @@ export function taskWriteAnswer(
 }
 
 const keyOfSetting = (key: TaskSourceSettingKey) =>
-  key.appId === undefined ? { orgId: key.orgId } : { orgId: key.orgId, appId: key.appId };
+  key.appId !== undefined
+    ? { orgId: key.orgId, appId: key.appId }
+    : key.repository !== undefined
+      ? { orgId: key.orgId, repository: key.repository }
+      : { orgId: key.orgId };
 
 export const taskSourceSetting: Projection<
   TaskSourceSettingKey,
@@ -130,7 +144,12 @@ export const taskSourceSetting: Projection<
     const stream = read.stream(settingScope(key.family, owner));
     const setting: SettingValue<FamilyValues[TaskSourceSetting]> =
       fact.kind === "known"
-        ? { state: "known", held: fact.value, stale: stream.fault !== null }
+        ? {
+            state: "known",
+            held: fact.value,
+            stale: stream.fault !== null,
+            checking: stream.phase === "connecting" || stream.phase === "baselining",
+          }
         : fact.kind === "withheld"
           ? { state: "withheld" }
           : stream.fault !== null

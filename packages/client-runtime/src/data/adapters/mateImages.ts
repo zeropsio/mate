@@ -91,7 +91,7 @@ export const makeMateImageWire = (registry: EnvironmentRegistry["Service"]) => (
                 ? { ...key.resource, occurrenceId: key.resource.originalOccurrenceId }
                 : key.resource,
             imageMode: "reference",
-            ...(key.rendition === "original" ? {} : { preview: key.rendition }),
+            ...(typeof key.rendition === "string" ? {} : { preview: key.rendition }),
           }).pipe(
             Effect.catchCause((cause) => {
               const error = Option.getOrUndefined(Cause.findErrorOption(cause)) as
@@ -128,6 +128,15 @@ export const makeMateImageWire = (registry: EnvironmentRegistry["Service"]) => (
                 metadata.occurrence.original.code,
               ),
             );
+          // Its size alone: what its Mate read from the file's header, and none of its bytes.
+          if (key.rendition === "size")
+            return {
+              blob: null,
+              ...(metadata.imageDimensions === undefined
+                ? {}
+                : { dimensions: metadata.imageDimensions }),
+              ...(metadata.occurrence === undefined ? {} : { occurrence: metadata.occurrence }),
+            };
           if (metadata.renditionFailure)
             return {
               blob: null,

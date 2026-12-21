@@ -6,6 +6,7 @@
  *
  * Pure.
  */
+import type { HqOperationStanding } from "@t3tools/client-runtime/data";
 import type { StageOfRow } from "@t3tools/client-runtime/zerops";
 import { environmentTitle } from "@t3tools/client-runtime/zerops/work/placeLine";
 import type { HqFollowSetting, HqFollowValue } from "@t3tools/shared/hqFollow";
@@ -199,11 +200,6 @@ export function newStageName(taken: ReadonlyArray<string>, stages: number): stri
   }
 }
 
-/** A draft's source and rule as its row will say them: `main · every push`, `release · manually`. */
-export function stageDraftWords(draft: StageDraft): string {
-  return `${sourceNameOf(draftSource(draft))} · ${stageRuleWord(draft.rule)}`;
-}
-
 /**
  * What a new Stage's start sends HQ beside its project, all inside `environment` as HQ reads it:
  * its name, its source (`{}` is main, so a gone Stage's branch is not taken over it) and its rule.
@@ -353,4 +349,25 @@ export function stageDeploysOf(
     ].join(" · "),
     at: entry.at,
   }));
+}
+
+/**
+ * Where a Stage's removal stands for the person reading its page: HQ's own standing of
+ * `stage_removal` on the Stage's environment, the same on every device and after a reload, and
+ * `started`, the start this page made and HQ took, until HQ's navigation shows it. `going` holds
+ * its Remove; `failed` is the removal HQ shows failed, unless this page started a newer one.
+ */
+export function stageRemovalStands(
+  standing: HqOperationStanding,
+  started: string | undefined,
+): {
+  readonly going: boolean;
+  readonly failed: Extract<HqOperationStanding, { kind: "failed" }> | undefined;
+} {
+  const failed =
+    standing.kind === "failed" && (started === undefined || standing.id === started)
+      ? standing
+      : undefined;
+  const going = standing.kind === "going" || (started !== undefined && failed === undefined);
+  return { going, failed };
 }

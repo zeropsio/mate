@@ -2,6 +2,7 @@ import { expect, it } from "vite-plus/test";
 import { TurnId } from "@t3tools/contracts";
 
 import { UNKNOWN_MATE_SIGN_IN } from "../../zerops/mateSignIn.ts";
+import { NO_CONTAINER_LINE } from "../../zerops/candidates.ts";
 import { mateStateChip, mateStoppedLine } from "./mate/mateStatus.ts";
 
 const auto = {
@@ -50,4 +51,36 @@ it("PJ254: A running Mate whose last automatic update failed says Update failed 
   expect(
     mateStateChip({ ...auto, running: false, stop: "stopped", updateFailed: true }).label,
   ).not.toBe("Update failed");
+});
+
+// witness: packages/client-runtime/src/data/projections/mate/mateStatus.ts | "setting-up": "Coming up…", → "setting-up": undefined,
+it("PJ-SETTINGUP: A Mate whose computer Set up Mate is making says Coming up on its page, as its menu row does, not Not answering or No computer; breaks: the page reads Not answering while its menu row counts Coming up (Karel 12-21)", () => {
+  const chip = mateStateChip({
+    ...auto,
+    running: false,
+    connection: "not-answering",
+    noContainer: true,
+    operation: { kind: "setting-up", text: "Starting Gone's computer…" },
+  });
+  expect([chip.label, chip.row?.text]).toEqual(["Coming up…", "Starting Gone's computer…"]);
+});
+
+// witness: packages/client-runtime/src/data/projections/mate/mateStatus.ts | if (noContainer === true) { → if (noContainer === true && connection === undefined && stop === undefined) {
+it("PJ-NOCOMPUTER: A Mate with no computer says No computer and This Mate has no computer yet. on its menu row and its page, whatever presence, stop or sign-in its last computer left; breaks: a Mate whose zcp service was deleted reads Not answering or Stopped on its row while its card says it has no computer (Karel 12-21)", () => {
+  for (const left of [
+    { connection: "not-answering" },
+    { stop: "stopped" },
+    { running: false },
+    { updateFailed: true },
+    {},
+  ] as const) {
+    const chip = mateStateChip({ ...auto, ...left, noContainer: true });
+    expect([chip.label, chip.kind, chip.row?.text, chip.canWork.kind]).toEqual([
+      "No computer",
+      "no-container",
+      NO_CONTAINER_LINE,
+      "no-container",
+    ]);
+  }
+  expect(mateStateChip({ ...auto, connection: "not-answering" }).label).toBe("Not answering");
 });

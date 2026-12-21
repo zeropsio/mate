@@ -12,11 +12,13 @@ import { Text } from "~/components/ui/text";
 import { PlaceSheetDialog } from "~/components/zerops/PlaceSheetHost";
 import { ProductionRowView } from "~/components/zerops/ProductionRow";
 import { PutLiveConfirm } from "~/components/zerops/place/PutLiveConfirm";
+import { PutLivePlanned } from "~/components/zerops/place/PutLivePlanned";
 import { StageConfirm } from "~/components/zerops/place/StageConfirm";
 import { FirstStageSeat } from "~/components/zerops/place/StageMissing";
 import { StageDraftForm, StageOwnMateField } from "~/components/zerops/stage/StageForm";
 import { CreditForecastLine } from "~/components/zerops/ZeropsCreditForecast";
 import type { PutLiveWay } from "~/zerops/addPlace.logic";
+import type { PlanEdits, PlanService, ServiceLimits } from "~/zerops/productionPlan.logic";
 import type { StageSheetModel } from "~/zerops/addStage.logic";
 import type { StageDraft } from "~/zerops/stage.logic";
 
@@ -241,6 +243,187 @@ function LiveDialog({ state }: { readonly state: State }) {
   );
 }
 
+/** Almanac's two services as the before shots have them, and a project of five. */
+/** An organization past its first top-up: Zerops' paid bounds. */
+const PAID: ServiceLimits = {
+  containers: { most: 10 },
+  cores: { least: 1, most: 8 },
+  memory: { least: 0.25, most: 48 },
+  freeTier: false,
+};
+/** An organization before its first top-up, as Zerops answers it (2026-12-21): 3 containers, 3 cores, 6 GB. */
+const FREE_RUNTIME: ServiceLimits = {
+  containers: { most: 3 },
+  cores: { least: 1, most: 3 },
+  memory: { least: 0.125, most: 6 },
+  freeTier: true,
+};
+const FREE_POSTGRESQL: ServiceLimits = { ...FREE_RUNTIME, memory: { least: 1, most: 6 } };
+const PLAN_ALMANAC: ReadonlyArray<PlanService> = [
+  {
+    hostname: "db",
+    kind: "PostgreSQL 18",
+    managed: true,
+    haOffered: true,
+    servers: 3,
+    limits: PAID,
+  },
+  { hostname: "app", kind: "Bun 1.4", managed: false, haOffered: true, limits: PAID },
+];
+const PLAN_FREE: ReadonlyArray<PlanService> = [
+  { ...PLAN_ALMANAC[0]!, limits: FREE_POSTGRESQL },
+  { ...PLAN_ALMANAC[1]!, limits: FREE_RUNTIME },
+];
+const PLAN_MANY: ReadonlyArray<PlanService> = [
+  { hostname: "app", kind: "Bun 1.4", managed: false, haOffered: true, limits: PAID },
+  { hostname: "jobs", kind: "Bun 1.4", managed: false, haOffered: true, limits: PAID },
+  {
+    hostname: "db",
+    kind: "PostgreSQL 18",
+    managed: true,
+    haOffered: true,
+    servers: 3,
+    limits: PAID,
+  },
+  {
+    hostname: "cache",
+    kind: "Valkey 7.2",
+    managed: true,
+    haOffered: true,
+    servers: 3,
+    limits: PAID,
+  },
+  { hostname: "search", kind: "Meilisearch 1.20", managed: true, haOffered: false, limits: PAID },
+];
+/** A project of eleven services of many kinds, a long hostname among them. */
+const PLAN_CROWDED: ReadonlyArray<PlanService> = [
+  { hostname: "web", kind: "Static 1.0", managed: false, haOffered: true, limits: PAID },
+  { hostname: "app", kind: "Node.js 22", managed: false, haOffered: true, limits: PAID },
+  { hostname: "api", kind: "Bun 1.4", managed: false, haOffered: true, limits: PAID },
+  {
+    hostname: "notificationsworker",
+    kind: "Bun 1.4",
+    managed: false,
+    haOffered: true,
+    limits: PAID,
+  },
+  { hostname: "cron", kind: "Python 3.12", managed: false, haOffered: true, limits: PAID },
+  {
+    hostname: "db",
+    kind: "PostgreSQL 18",
+    managed: true,
+    haOffered: true,
+    servers: 3,
+    limits: PAID,
+  },
+  {
+    hostname: "cache",
+    kind: "Valkey 7.2",
+    managed: true,
+    haOffered: true,
+    servers: 3,
+    limits: PAID,
+  },
+  {
+    hostname: "queue",
+    kind: "NATS 2.10",
+    managed: true,
+    haOffered: true,
+    servers: 3,
+    limits: PAID,
+  },
+  { hostname: "search", kind: "Meilisearch 1.20", managed: true, haOffered: false, limits: PAID },
+  {
+    hostname: "analytics",
+    kind: "ClickHouse 25.3",
+    managed: true,
+    haOffered: true,
+    servers: 3,
+    limits: PAID,
+  },
+  {
+    hostname: "vectors",
+    kind: "Qdrant 1.12",
+    managed: true,
+    haOffered: true,
+    servers: 3,
+    limits: PAID,
+  },
+];
+
+const PLANS: Partial<
+  Record<
+    State,
+    {
+      readonly services: ReadonlyArray<PlanService>;
+      readonly shape: "small" | "available";
+      readonly edits?: PlanEdits;
+      readonly opened?: string;
+    }
+  >
+> = {
+  "plan-untouched": { services: PLAN_ALMANAC, shape: "small" },
+  "plan-runtime": { services: PLAN_ALMANAC, shape: "available", opened: "app" },
+  "plan-database-ha": {
+    services: PLAN_ALMANAC,
+    shape: "available",
+    edits: { db: { ha: false } },
+    opened: "db",
+  },
+  "plan-dedicated": {
+    services: PLAN_ALMANAC,
+    shape: "available",
+    edits: { app: { cpu: "dedicated", cores: 4 } },
+    opened: "app",
+  },
+  "plan-free-tier": { services: PLAN_FREE, shape: "available", opened: "app" },
+  "plan-many": {
+    services: PLAN_MANY,
+    shape: "available",
+    edits: { jobs: { ha: false } },
+    opened: "jobs",
+  },
+  "plan-crowded": {
+    services: PLAN_CROWDED,
+    shape: "available",
+    edits: { notificationsworker: { ha: false, upTo: 1 }, cron: { ha: false, upTo: 1 } },
+  },
+  "plan-max": {
+    services: PLAN_ALMANAC,
+    shape: "available",
+    edits: { app: { upTo: 10, cpu: "dedicated", cores: 8, memory: 47.875 } },
+    opened: "app",
+  },
+};
+
+function PlanDialog({ state }: { readonly state: State }) {
+  const plan = PLANS[state];
+  if (plan === undefined) return null;
+  return (
+    <PutLivePlanned
+      changes={LIVE_CHANGES}
+      edits={plan.edits}
+      elsewhere={{ addressOf, outside: OUTSIDE, repositories: LIVE_REPOS }}
+      onCancel={noop}
+      onContinue={noop}
+      onPress={noop}
+      onSaved={noop}
+      onWay={noop}
+      nothingMerged={false}
+      opened={plan.opened}
+      project="Almanac"
+      sending={false}
+      setupMissing={false}
+      way={undefined}
+      services={plan.services}
+      shape={plan.shape}
+      shapes={LIVE_SHAPES}
+      view={LIVE_VIEW.picked}
+      zeropsName="Almanac - production"
+    />
+  );
+}
+
 const dialogOf = (state: State): "stage" | "live" | undefined =>
   state === "rows" || state === "stage-creating" || state === "live-creating"
     ? undefined
@@ -256,7 +439,8 @@ function AddPlaceAt({ state }: { readonly state: State }) {
       <PlaceSheetDialog onClose={noop} open={dialog !== undefined}>
         <DialogPopup initialFocus={false} key={state} showCloseButton={false}>
           {dialog === "stage" ? <StageDialog state={state} /> : null}
-          {dialog === "live" ? <LiveDialog state={state} /> : null}
+          {dialog === "live" && PLANS[state] === undefined ? <LiveDialog state={state} /> : null}
+          {dialog === "live" ? <PlanDialog state={state} /> : null}
         </DialogPopup>
       </PlaceSheetDialog>
     </div>

@@ -661,7 +661,7 @@ it("AK-LAPSED: A crew run card says once a builder's ask to show its work on the
 });
 
 // witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |         return waits === null ? null : crewAcceptWaitsWords(waits); →         return null;
-it("AK-REVIEWROW: A crew run card counts only the pieces of work, never a review of one, and its rows say who reviews a piece while they do and, once they did, nothing on hover, the verdict being the piece's sheet's; breaks: the card says 0 of 2 pieces while the sheet says Piece 1/1, its rows read Checking while the sheet names the reviewer, or a given review's whole note pops up on hover", () => {
+it("AK-REVIEWROW: A crew run card lists and counts only the pieces of work, never a review of one, and a piece's row says who reviews it while they do and nothing once they did, the verdict being the piece's sheet's; breaks: the card lists two rows under a count of one, or its rows read Checking while the sheet names the reviewer", () => {
   const built: CrewTask = {
     ...taskOf("task-12"),
     id: "task-built",
@@ -693,23 +693,17 @@ it("AK-REVIEWROW: A crew run card counts only the pieces of work, never a review
   ]).toEqual([
     {
       total: 1,
-      rows: [
-        ["task-built", crewAcceptWaitsWords({ kind: "reviewing", names: ["Erik"] })],
-        ["task-review", null],
-      ],
+      rows: [["task-built", crewAcceptWaitsWords({ kind: "reviewing", names: ["Erik"] })]],
     },
     {
       total: 1,
-      rows: [
-        ["task-built", null],
-        ["task-review", null],
-      ],
+      rows: [["task-built", null]],
     },
   ]);
 });
 
 // witness: apps/web/src/components/ask/crewRunCard.logic.ts |     const inPlan = placed.toSorted((a, b) => a.task.number - b.task.number); →     const inPlan = placed.toSorted((a, b) => b.task.number - a.task.number);
-it("AK-PIECEORDER: A crew run card lists its pieces in the plan's order, each review under the piece it reviews, whatever each stands at, and a review given reads done; breaks: the rows reorder on every move of a piece, and a review given keeps an empty mark", () => {
+it("AK-PIECEORDER: A crew run card lists its pieces in the plan's order whatever each stands at; breaks: the rows reorder on every move of a piece", () => {
   const piece = (id: string, number: number, fields: Partial<CrewTask>): CrewTask => ({
     ...taskOf("task-12"),
     id,
@@ -737,12 +731,30 @@ it("AK-PIECEORDER: A crew run card lists its pieces in the plan's order, each re
       }),
     ),
   );
-  expect(card?.pieces.map((row) => [row.id, row.done])).toEqual([
-    ["clock", false],
-    ["reviews-clock", true],
-    ["weather", false],
-    ["reviews-weather", false],
-  ]);
+  expect(card?.pieces.map((row) => row.id)).toEqual(["clock", "weather"]);
+});
+
+// witness: apps/web/src/components/ask/crewRunCard.logic.ts |             : (inPlan.find((each) => each.task.reviews === piece.task.id && needsReader(each)) ?? →             : (inPlan.find((each) => each.task.reviews === piece.task.id && false) ??
+it("AK-REVIEWDRAWN: A review that stopped is drawn in the row of the piece it reviews, with its reviewer and its stop, so the card lists as many rows as its meter counts and still shows what stopped; breaks: a reviewer's stopped review vanishes from the card, its piece reading Checking", () => {
+  const built: CrewTask = {
+    ...taskOf("task-12"),
+    id: "task-built",
+    state: "review",
+    reviewing: ["erik"],
+  };
+  const review: CrewTask = {
+    ...taskOf("task-12"),
+    id: "task-review",
+    number: 40,
+    owner: "erik",
+    state: "parked",
+    reviews: built.id,
+  };
+  const card = crewRunCard(input(crewOn({ board: { tasks: [built, review] }, attention: [] })));
+  expect({
+    total: card?.meter?.total,
+    rows: card?.pieces.map((row) => [row.id, row.shows, row.who, row.tone]),
+  }).toEqual({ total: 1, rows: [["task-built", "task-review", "erik", "failed"]] });
 });
 
 // witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |     if (showFailed !== null) return showFailed; →     if (false) return showFailed;
@@ -913,4 +925,50 @@ it("AK-YOURROW: A built piece's row on a crew run card says whose move it is to 
   const place = (viewer: CrewRunViewer) =>
     crewRunCard(input(BUILT(), { viewer }))?.pieces.find((piece) => piece.id === "task-13")?.place;
   expect([place(OWNER), place(READS_ALONG)]).toEqual([CREW_YOUR_ROW.review, "Ready"]);
+});
+
+// witness: apps/web/src/components/ask/crewRunCard.logic.ts |     if (piece?.kind !== "broke" || (phase !== "running" && phase !== "planning")) return null; →     if (piece?.kind !== "broke") return null;
+it("AK-PIECEFIX: A piece that broke while its run works carries its own way on, the press the card offers once it waits first, even while something else waits first, so its builder's page offers it too; once the run stopped no piece does; breaks: a stopped piece's builder page says Stopped with no way on while the Mate's card holds the press far up, or offers a retry on a run that is over", () => {
+  const card = (run: CrewRun) => crewRunCard(input(crewOn({ run })));
+  const fixOf = (run: CrewRun) => {
+    const fix = card(run)?.fixes["task-17"];
+    return fix?.kind === "command" ? fix.command : null;
+  };
+  const press = card(RUN)?.press;
+  expect([
+    press?.kind === "command" ? press.command._tag : null,
+    fixOf(RUN),
+    fixOf({ ...RUN, state: "stopped" }),
+  ]).toEqual(["planAccept", { _tag: "taskRetry", taskId: "task-17" }, null]);
+});
+
+// witness: apps/web/src/components/ask/crewRunCard.logic.ts |       also: fixes.flatMap(([taskId, fix]) => (taskId === fixed ? [] : [fix])), →       also: [],
+it("AK-EVERYPRESS: A crew run card whose lead asks the person after a builder's piece stopped offers the answer and that piece's retry together, and offers a retry once where the stopped piece waits first; breaks: the lead's question takes the retry off the card, so the person can answer but no longer retry", () => {
+  const parked = FIXTURE.attention.find((need) => need.id === "parked:task-17")!;
+  const asked: CrewAttention = {
+    id: "question:lead",
+    kind: "question",
+    handle: "lead",
+    taskId: null,
+    text: "Should the export include archived entries?",
+    paths: [],
+    host: null,
+    at: "2026-09-27T09:40:00.000Z",
+  };
+  const presses = (attention: ReadonlyArray<CrewAttention>) => {
+    const card = crewRunCard(
+      input(crewOn({ attention: [...attention], board: { tasks: [taskOf("task-17")] } })),
+    );
+    return {
+      reply: card?.reply?.handle ?? null,
+      presses: [card?.press, ...(card?.also ?? [])].flatMap((press) =>
+        press?.kind === "command" ? [press.command] : [],
+      ),
+    };
+  };
+  const retry = { _tag: "taskRetry", taskId: "task-17" };
+  expect([presses([parked, asked]), presses([parked])]).toEqual([
+    { reply: "lead", presses: [retry] },
+    { reply: null, presses: [retry] },
+  ]);
 });

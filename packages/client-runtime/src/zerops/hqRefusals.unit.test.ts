@@ -79,8 +79,8 @@ it("ZV-FOLLOWREFUSALS: A follow HQ refuses because the repository in Mate holds 
       hqRefusalWords({ code: "remote_refused", reason }),
     ),
   ).toEqual([
-    "This repository in Mate already holds code that shares no history with the one asked for, so HQ left it as it is. Ask your Mate to bring the asked code in as a Draft.",
+    "This repository in Mate already holds code that shares no history with the one asked for, so Mate left it as it is. Ask your Mate to bring the asked code in as a Draft.",
     "The repository has no branch or tag by the name asked for. Ask your Mate to ask again with the right name.",
-    "HQ couldn't read this repository. If it is private, keep it on GitHub instead; otherwise try again in a moment.",
+    "Mate couldn't read this repository. If it is private, your organization's GitHub app can't reach it yet: choose Keep the code on GitHub to give it access. Otherwise try again in a moment.",
   ]);
 });

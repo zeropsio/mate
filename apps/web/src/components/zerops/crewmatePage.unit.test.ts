@@ -83,17 +83,17 @@ it("MN498: A crewmate's persona is offered wherever its Mate keeps one, crewmate
   expect(crewPersonaKept([])).toBe(true);
 });
 
-// witness: apps/web/src/components/zerops/crew/CrewEditors.logic.ts |   return { on: definition.leadAsksFirst !== false, offered: hasLead }; →   return { on: hasLead && definition.leadAsksFirst !== false, offered: hasLead };
-it("MN-ASKS-FIRST: A crew's Lead asks before building shows the setting its home holds whether or not a lead sits, and is pressable only once one does, so adding a lead never turns it under the person; breaks: a new crew's switch shows off and turns itself on as its lead is added", () => {
+// witness: apps/web/src/components/zerops/crew/CrewEditors.logic.ts |   return { on: definition.leadAsksFirst === true, offered: hasLead }; →   return { on: hasLead && definition.leadAsksFirst === true, offered: hasLead };
+it("MN-ASKS-FIRST: A crew's Lead asks before building is off unless its home turns it on, shows that setting whether or not a lead sits, and is pressable only once one does, so adding a lead never turns it under the person; breaks: a crew that asks first shows off and turns itself on as its lead is added", () => {
   expect([
     crewAsksFirst({}, false),
     crewAsksFirst({}, true),
-    crewAsksFirst({ leadAsksFirst: false }, false),
-    crewAsksFirst({ leadAsksFirst: false }, true),
+    crewAsksFirst({ leadAsksFirst: true }, false),
+    crewAsksFirst({ leadAsksFirst: true }, true),
   ]).toEqual([
-    { on: true, offered: false },
-    { on: true, offered: true },
     { on: false, offered: false },
     { on: false, offered: true },
+    { on: true, offered: false },
+    { on: true, offered: true },
   ]);
 });

@@ -165,6 +165,15 @@ export function slotBurst(slot: LiveSlot): { readonly at: number; readonly of: n
   return { at: Math.min(of, slot.burst.passed + 1), of };
 }
 
+/**
+ * Whether the working row is the burst's one compact line: from the first item that enters in
+ * it. The one standing as it begins keeps its form until it leaves — redrawn compact in place,
+ * a call that had just entered was painted whole for a single frame.
+ */
+export function slotCompact(slot: LiveSlot): boolean {
+  return slot.burst !== null && slot.burst.passed > 0;
+}
+
 /** How long an item stands once shown: less while three or more wait behind it, less again past eight. */
 function showFor(slot: Queue): number {
   const behind = waiting(slot);

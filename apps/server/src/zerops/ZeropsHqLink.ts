@@ -146,7 +146,7 @@ import {
   type VersionOnlyKind,
   ZeropsLinkValues,
 } from "./ZeropsLinkValues.ts";
-import { type MateOwner, ZeropsMateOwner } from "./ZeropsMateOwner.ts";
+import { type MateOwner, ownerLetsAct, ZeropsMateOwner } from "./ZeropsMateOwner.ts";
 import {
   type LinkReport,
   mateOverviewFeed,
@@ -172,7 +172,11 @@ import type { ZeropsKeyRefusal } from "./ZeropsKeyRefusal.ts";
 import { ZeropsAutomation } from "./ZeropsAutomation.ts";
 import { ZeropsMateState } from "./ZeropsMateState.ts";
 import { makeDraftMerged, type DraftMerged } from "./draftMerged.ts";
+import { makeOriginTold } from "./ZeropsOriginTold.ts";
+import { makeBoardPut } from "./ZeropsBoardPut.ts";
+import { makeVaultRestarted } from "./ZeropsVaultRestarted.ts";
 import { ZeropsTasks } from "./ZeropsTasks.ts";
+import type { TakenCrewGive, TakenCrewGiveInput } from "./ZeropsTakenTasks.ts";
 import { ZeropsMateMessages } from "./ZeropsMateMessages.ts";
 import { makeLinkCommands } from "./zeropsLinkCommand.ts";
 import {
@@ -207,6 +211,11 @@ type ConnectLinkSocket = (url: string, headers: Readonly<Record<string, string>>
 const NO_HELD_TASKS: Effect.Effect<ReadonlyMap<string, CrewTaskHold>> = Effect.succeed(new Map());
 /** A Mate with no crews has no hold to let go of. */
 const NOTHING_TO_LET_GO = () => Effect.succeed(true);
+/** A taken frame's crew, given to the Mate's crews once the Mate knows its main conversation and owner. */
+const crewTakeOf =
+  (give: TakenCrewGive, task: TakenCrewGiveInput["task"], crew: unknown) =>
+  (main: string, startedBy: ZeropsUserId) =>
+    give({ task, crew, main, startedBy });
 
 /** How a link closed: HQ's code and reason, or none where the socket failed without one. */
 interface LinkClose {
@@ -305,7 +314,7 @@ export const actingIn = (
   const person = zeropsUserIdOf(subject);
   if (person === undefined) return "acts";
   if (standing.kind === "not-linked" && keyUnsafe(standing.refusal)) return standing.refusal;
-  return typeof owner === "string" && person !== owner ? "reads-along" : "acts";
+  return ownerLetsAct(owner, person) ? "acts" : "reads-along";
 };
 
 /** What the people in the Mate are told of HQ's word on its key (`ServerConfig.hqKey`); none while none stands. */
@@ -358,6 +367,8 @@ interface ZeropsHqLinkOptions {
   readonly crewsHold?: Effect.Effect<ReadonlyMap<string, CrewTaskHold>>;
   /** The Mate's crews let go of a task HQ stopped; whether every crew recorded it. */
   readonly crewsLetGo?: (taskId: string) => Effect.Effect<boolean>;
+  /** A person's Take onto a crew: the crew starts on it; none: the Mate takes every Take itself. */
+  readonly crewTakes?: TakenCrewGive;
   /** The Mate's attention now, then each new revision (`ZeropsMateAttention.changes`). */
   readonly attention: Stream.Stream<MateAttention>;
   /** Ends a session HQ closed, or everyone's once the key is dead (`ZeropsConnections.end`). */
@@ -388,6 +399,27 @@ interface ZeropsHqLinkOptions {
   readonly mateState?: MateStateFile;
   /** Wakes the conversation that handed over a Draft HQ says merged once main's previews run it (`draftMerged`). */
   readonly draftMerged?: DraftMerged;
+  /**
+   * Answers the open asks HQ's origin of a repository settles (`ZeropsOriginTold`); true once the
+   * delivery may be acked. None: the delivery is left unacked, as a Mate before it leaves it.
+   */
+  readonly originTold?: (
+    told: Omit<Extract<KeyLinkDown, { type: "origin" }>, "type">,
+  ) => Effect.Effect<boolean>;
+  /**
+   * Answers the board ask HQ's `board-put` names (`ZeropsBoardPut`); true once the delivery may be
+   * acked. None: the delivery is left unacked, as a Mate before it leaves it.
+   */
+  readonly boardPut?: (
+    put: Omit<Extract<KeyLinkDown, { type: "board-put" }>, "type">,
+  ) => Effect.Effect<boolean>;
+  /**
+   * Answers the vault or secret ask HQ's `vault-restarted` names (`ZeropsVaultRestarted`); true
+   * once the delivery may be acked. None: the delivery is left unacked.
+   */
+  readonly vaultRestarted?: (
+    told: Omit<Extract<KeyLinkDown, { type: "vault-restarted" }>, "type">,
+  ) => Effect.Effect<boolean>;
   /** Hands on HQ's `chief` value at its version: the project its mark names, or none. */
   readonly chief?: (version: number, projectId: string | null) => Effect.Effect<void>;
   /** Hands on HQ's word on the Mate and the organization's keys (`ZeropsAutomation`). */
@@ -1210,6 +1242,34 @@ export const makeZeropsHqLink = (
                 stageHead: frame.stageHead,
               }) ?? Effect.succeed(true)
             ).pipe(Effect.flatMap((woken) => (woken ? ackDelivery(frame.delivery) : Effect.void)));
+          case "origin": {
+            // Told to each conversation holding an open ask of the repository first, off the frame
+            // loop, which its reads of every conversation's record would hold up; one a
+            // conversation could not record, or a record unread, is told again on the next link.
+            const { repo, origin, delivery } = frame;
+            const told = (
+              options.originTold?.({ repo, origin, delivery }) ?? Effect.succeed(false)
+            ).pipe(Effect.flatMap((recorded) => (recorded ? ackDelivery(delivery) : Effect.void)));
+            return Effect.asVoid(Effect.forkChild(told, { startImmediately: true }));
+          }
+          case "board-put": {
+            // Told to its conversation off the frame loop, as the person who put it; one the
+            // conversation could not record, or put before the owner was heard, is told again.
+            const { type: _, ...put } = frame;
+            const told = (options.boardPut?.(put) ?? Effect.succeed(false)).pipe(
+              Effect.flatMap((recorded) => (recorded ? ackDelivery(frame.delivery) : Effect.void)),
+            );
+            return Effect.asVoid(Effect.forkChild(told, { startImmediately: true }));
+          }
+          case "vault-restarted": {
+            // Told to its conversation off the frame loop, as the person who saved; one the
+            // conversation could not record, or told before the owner was heard, is told again.
+            const { type: _, ...restarted } = frame;
+            const told = (options.vaultRestarted?.(restarted) ?? Effect.succeed(false)).pipe(
+              Effect.flatMap((recorded) => (recorded ? ackDelivery(frame.delivery) : Effect.void)),
+            );
+            return Effect.asVoid(Effect.forkChild(told, { startImmediately: true }));
+          }
           case "preview-closed":
             // Named in the file first: zcp's preview pass, woken by the new id, stops the change's
             // previews; one the file could not name is told again.
@@ -1264,7 +1324,13 @@ export const makeZeropsHqLink = (
               ? Effect.void
               : taskFrame(
                   frame.taken === true
-                    ? tasks.receiveTaken(frame.task, options.crewsHold ?? NO_HELD_TASKS)
+                    ? tasks.receiveTaken(
+                        frame.task,
+                        options.crewsHold ?? NO_HELD_TASKS,
+                        frame.crew === undefined || options.crewTakes === undefined
+                          ? undefined
+                          : crewTakeOf(options.crewTakes, frame.task, frame.crew),
+                      )
                     : tasks.receive(frame.task).pipe(Effect.andThen(ackDelivery(frame.delivery))),
                 );
           case "task-message":
@@ -1614,6 +1680,8 @@ export const layer = (
     readonly heldTasks?: Effect.Effect<ReadonlyMap<string, CrewTaskHold>>;
     /** The Mate's crews let go of a task HQ stopped (`CrewEngine.letGoOfTask`). */
     readonly letGoOfTask?: (task: string) => Effect.Effect<boolean>;
+    /** A person's Take onto a crew starts that crew on it (`CrewEngine.giveTakenTask`). */
+    readonly giveTakenTask?: TakenCrewGive;
   },
 ) =>
   Layer.effect(
@@ -1761,6 +1829,17 @@ export const layer = (
         observeCredential: observeCredential.write,
         ...(mateState === undefined ? {} : { mateState }),
         draftMerged,
+        ...(engine.originAsks === undefined
+          ? {}
+          : {
+              originTold: makeOriginTold({ asks: engine.originAsks, deliver: engine.deliver }),
+            }),
+        boardPut: makeBoardPut({ owner: owner.owner, deliver: engine.deliver }),
+        vaultRestarted: makeVaultRestarted({
+          owner: owner.owner,
+          projectId: zerops.projectId,
+          deliver: engine.deliver,
+        }),
         observeFingerprint: observeCredential.fingerprint,
         // A moved Chief mark rotates every session on this engine, so each runs a fresh zcp.
         chief: (yield* makeChiefRestart({
@@ -1776,6 +1855,7 @@ export const layer = (
         tasks: yield* ZeropsTasks,
         crewsHold: crew.heldTasks ?? NO_HELD_TASKS,
         crewsLetGo: crew.letGoOfTask ?? NOTHING_TO_LET_GO,
+        ...(crew.giveTakenTask === undefined ? {} : { crewTakes: crew.giveTakenTask }),
         messages: yield* ZeropsMateMessages,
         command: yield* makeLinkCommands,
         loaderWake: makeLoaderWake(yield* ProcessRunner.ProcessRunner),

@@ -11,6 +11,8 @@ import type * as Effect from "effect/Effect";
 import type * as Option from "effect/Option";
 import type * as Scope from "effect/Scope";
 import type * as Stream from "effect/Stream";
+import type { RecordText } from "./read/recordTexts.ts";
+export type { RecordText } from "./read/recordTexts.ts";
 
 import type {
   CallRecord,
@@ -38,6 +40,7 @@ import type { WakeKind } from "./ports.ts";
 import type {
   ConversationLeases,
   ConversationList,
+  ConversationOriginAsks,
   MateTurn,
   ConversationView,
 } from "./read/conversationView.ts";
@@ -168,11 +171,26 @@ export interface MateEngineService {
    * every change of zcp's leases), and whether every record was read: never a whole view.
    */
   readonly leases: Effect.Effect<ConversationLeases>;
+  /**
+   * The conversations holding an open origin or mirror ask of the repository `repo`, from their
+   * records alone (HQ's `origin` delivery answers them), and whether every record was read.
+   */
+  readonly originAsks?: (repo: string) => Effect.Effect<ConversationOriginAsks>;
   /** A retained image's conversation and workspace, from its conversation or provider-session id. */
   readonly assetContext: (thread: ThreadId) => Effect.Effect<
     | {
         readonly workspaceRoot: string;
+        /** The folder the chat joins a relative picture to (`conversationCodeFolder`). */
+        readonly markdownRoot?: string;
         readonly ownsThread: (thread: ThreadId) => boolean;
+        /**
+         * The stored texts (as JSON) of the conversation's record that hold any of `needles` as
+         * JSON writes it (`engine/read/recordTexts.ts`): what a reader asks to open is
+         * checked against them (`assets/assetUrl.ts`, readerMayOpen). None when unread.
+         */
+        readonly recordTexts: (
+          needles: ReadonlyArray<string>,
+        ) => Effect.Effect<ReadonlyArray<RecordText>>;
       }
     | undefined,
     ViewUnreadable

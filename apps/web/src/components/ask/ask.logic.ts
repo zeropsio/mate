@@ -12,7 +12,7 @@ import { listWords } from "@t3tools/shared/listWords";
  * The only states an ask stands in, with the words its footer says. `waiting`: the main action
  * and "Not now". `working`: the press under way, as the pressed control (`main`, `notNow`), or as
  * a line while something outside the card finishes (`null`: a device to confirm on, a sign-in
- * tab). `done`: the real result and who; `told` is what the Mate hears of it. `notNow`: who and
+ * tab), counting up from `since` where the wait has no step to show. `done`: the real result and who; `told` is what the Mate hears of it. `notNow`: who and
  * when. `failed`: the source's own sentence. `othersToAnswer`: who can, by name. `replaced`: what
  * took its place. `reading`: its source has not answered yet, so it offers nothing and says nothing.
  */
@@ -23,6 +23,8 @@ export type AskState =
       readonly kind: "working";
       readonly words: string;
       readonly pressed: "main" | "notNow" | null;
+      /** When the press began: the line counts up from it, so a long wait shows it is alive. */
+      readonly since?: string;
     }
   | { readonly kind: "done"; readonly words: string; readonly told: string | null }
   | { readonly kind: "notNow"; readonly words: string }

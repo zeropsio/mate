@@ -29,6 +29,10 @@ export const servingFileOf = (stateDir: string, thread: string): string =>
 export const zcpReadsServingAsk = (capabilities: ReadonlyArray<string> | undefined) =>
   capabilities?.includes("serving-ask") === true;
 
+/** Whether the committed zcp hears an origin kept in Mate outside GitHub (`origin answered`). */
+export const zcpHearsOriginAnswered = (capabilities: ReadonlyArray<string> | undefined) =>
+  capabilities?.includes("origin-answered") === true;
+
 /** What a serving file holds: the message id, and `ask` below it for an ask's turn. */
 export const servingContents = (served: { readonly message: string; readonly asks: boolean }) =>
   served.asks && served.message !== "" ? `${served.message}\nask` : served.message;

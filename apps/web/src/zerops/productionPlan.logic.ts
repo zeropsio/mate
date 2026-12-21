@@ -1,0 +1,365 @@
+/**
+ * Production's services before it is created, service by service: what each runs on as the answer
+ * to who it is for sets it (*Trying it out*, *For real customers*), the few settings a person may
+ * change over it, and what that costs by Zerops' price list (Karel 12-21 14:07, 14:39, 14:40;
+ * #1545, #1540). The press sends every row as shown (`productionServicesOf`), so production is
+ * created with what the person saw; HQ applies it to the services the release creates.
+ *
+ * Edits are kept per hostname over the answer's preset: a value equal to the preset is no edit, so
+ * switching the answer keeps what the person changed and drops nothing silently.
+ */
+import type { ProductionServiceChoices } from "@t3tools/shared/hqRelease";
+import type { PutLiveShapeChoice } from "./putLive.logic";
+
+type ProductionShape = PutLiveShapeChoice["shape"];
+import { listWords, oneOrMany } from "@t3tools/shared/listWords";
+
+/** A service the release creates, by what a person may set on it. */
+export interface PlanService {
+  readonly hostname: string;
+  /** "PostgreSQL 18", "Bun 1.4". */
+  readonly kind: string;
+  /** A database, cache, search or storage Zerops runs: highly available by its variant, not copies. */
+  readonly managed: boolean;
+  /**
+   * A managed service whose type has `:ha` and `:single` variants (zcp's schema versions:
+   * PostgreSQL, MariaDB, Valkey, ClickHouse, Elasticsearch, Kafka, NATS, Qdrant, Typesense); a
+   * runtime is always offered it, Meilisearch never.
+   */
+  readonly haOffered: boolean;
+  /** The servers a highly available managed service runs on; `undefined` where it is not counted. */
+  readonly servers?: number | undefined;
+  /** What the organization may set it to (`serviceTypeLimits`, `useServiceTypeLimits`). */
+  readonly limits: ServiceLimits;
+}
+
+/**
+ * The bounds of a service's settings in this organization, as Zerops answers them for its type;
+ * until it did, Zerops' own platform bounds, which Zerops then clamps to the organization's as
+ * its own scaling form does.
+ */
+export interface ServiceLimits {
+  readonly containers: { readonly most: number };
+  readonly cores: { readonly least: number; readonly most: number };
+  readonly memory: { readonly least: number; readonly most: number };
+  /** On Zerops' free tier: shared processors only until the organization's first top-up. */
+  readonly freeTier: boolean;
+}
+
+export type CpuMode = "shared" | "dedicated";
+
+export interface ServiceSettings {
+  /**
+   * Highly available: a runtime on at least two containers, a managed service on its `:ha`
+   * variant. Off, one container (a worker, cron or runner that must run once).
+   */
+  readonly ha: boolean;
+  /** Containers a runtime may grow to under load (Zerops: 1 to 10). */
+  readonly upTo: number;
+  readonly cpu: CpuMode;
+  /** Cores a container may grow to, whole cores (Zerops' `maxCpu`, an integer). */
+  readonly cores: number;
+  /** Memory a container may grow to, in GB, in Zerops' step of 0.125 GB (`maxRam`). */
+  readonly memory: number;
+}
+
+/** Zerops' units (docs features/scaling, import reference; read 2026-12-21). */
+export const UNITS = {
+  /** RAM moves in 0.125 GB; the steppers move by 0.5 GB, typing takes any 0.125 GB step. */
+  memory: { unit: 0.125, step: 0.5 },
+} as const;
+
+/** Zerops' paid-tier bounds (docs billing/overview, Limits): what a type unread yet is offered. */
+export const PLATFORM_LIMITS: ServiceLimits = {
+  containers: { most: 10 },
+  cores: { least: 1, most: 8 },
+  memory: { least: 0.25, most: 48 },
+  freeTier: false,
+};
+
+/** A type's bounds as Zerops answered them, on the organization's tier. */
+export function limitsOf(
+  answered:
+    | (Pick<ServiceLimits, "cores" | "memory"> & {
+        readonly containers: { readonly most: number } | undefined;
+      })
+    | undefined,
+  freeTier: boolean,
+): ServiceLimits {
+  if (answered === undefined) return { ...PLATFORM_LIMITS, freeTier };
+  return {
+    cores: answered.cores,
+    memory: answered.memory,
+    containers: answered.containers ?? PLATFORM_LIMITS.containers,
+    freeTier,
+  };
+}
+
+/** The containers a runtime grows to For real customers (Karel 14:39: more containers). */
+const CUSTOMERS_UP_TO = 4;
+
+/** The containers a highly available runtime starts with: Zerops keeps it up through maintenance. */
+const HA_CONTAINERS = 2;
+
+export type PlanEdits = Readonly<Record<string, Partial<ServiceSettings>>>;
+
+/**
+ * What an answer sets. Trying it out: every service on one container, non-HA. For real customers
+ * (Karel 14:39: everything highly available, and more containers): every service HA, a runtime on
+ * 2 containers growing to 4. Either way shared processors up to 2 cores and 2 GB a container: the
+ * cap keeps the bill known; the person raises it here.
+ */
+export function presetOf(service: PlanService, shape: ProductionShape): ServiceSettings {
+  const customers = shape === "available";
+  return {
+    ha: customers && service.haOffered,
+    upTo: !service.managed && customers ? CUSTOMERS_UP_TO : 1,
+    cpu: "shared",
+    cores: 2,
+    memory: 2,
+  };
+}
+
+const KEYS = ["ha", "upTo", "cpu", "cores", "memory"] as const;
+
+const clamp = (value: number, least: number, most: number) =>
+  Math.min(most, Math.max(least, value));
+
+/** Typed memory on Zerops' grid: the nearest 0.125 GB within the service's bounds. */
+export const memoryOf = (typed: number, limits: ServiceLimits) =>
+  clamp(
+    Math.round(typed / UNITS.memory.unit) * UNITS.memory.unit,
+    limits.memory.least,
+    limits.memory.most,
+  );
+
+/** The fewest containers a runtime runs on: two when highly available. */
+export const leastContainers = (settings: Pick<ServiceSettings, "ha">) =>
+  settings.ha ? HA_CONTAINERS : 1;
+
+/** The settings a service runs with: the answer's preset under the person's edits. */
+export function settingsOf(
+  service: PlanService,
+  shape: ProductionShape,
+  edits: PlanEdits,
+): ServiceSettings {
+  const merged = { ...presetOf(service, shape), ...edits[service.hostname] };
+  const { limits } = service;
+  return {
+    ha: service.haOffered && merged.ha,
+    upTo: service.managed ? 1 : clamp(merged.upTo, leastContainers(merged), limits.containers.most),
+    cpu: limits.freeTier ? "shared" : merged.cpu,
+    cores: clamp(Math.round(merged.cores), limits.cores.least, limits.cores.most),
+    memory: memoryOf(merged.memory, limits),
+  };
+}
+
+/** The edits after one change: a value back at the preset is no edit any more. */
+export function editPlan(
+  edits: PlanEdits,
+  service: PlanService,
+  shape: ProductionShape,
+  change: Partial<ServiceSettings>,
+): PlanEdits {
+  const preset = settingsOf(service, shape, {});
+  // HA switched on a runtime moves its containers with it: off, one container (a worker, runner or
+  // cron runs its jobs once); on, at least what For real customers grows to.
+  const now = settingsOf(service, shape, edits);
+  const moved =
+    service.managed || change.ha === undefined || change.upTo !== undefined || change.ha === now.ha
+      ? {}
+      : { upTo: change.ha ? Math.max(now.upTo, CUSTOMERS_UP_TO) : 1 };
+  const next: Record<string, unknown> = { ...edits[service.hostname], ...change, ...moved };
+  for (const key of KEYS) if (next[key] === preset[key]) delete next[key];
+  const rest = Object.fromEntries(
+    Object.entries(edits).filter(([hostname]) => hostname !== service.hostname),
+  );
+  return Object.keys(next).length === 0
+    ? rest
+    : { ...rest, [service.hostname]: next as Partial<ServiceSettings> };
+}
+
+/**
+ * Zerops' price list (docs billing/pricing, read 2026-12-21), per 30 days: a core $0.60 shared or
+ * $6 dedicated, RAM $0.75 per 0.25 GB, disk $0.05 per 0.5 GB, the Serious core $10. A container at
+ * rest is taken at 1 core, its least RAM and 1 GB of disk; a highly available database's proxies
+ * are free.
+ */
+export const PRICE_LIST = {
+  source: "https://docs.zerops.io/billing/pricing",
+  core: { shared: 0.6, dedicated: 6 },
+  ramPerGb: 3,
+  diskPerGb: 0.1,
+  serious: 10,
+  rest: { cores: 1, memoryGb: 0.5, diskGb: 1 },
+} as const;
+
+/** The containers a service runs on: at rest and when it has grown to its limit. */
+export function containersOf(
+  service: PlanService,
+  settings: ServiceSettings,
+): { readonly rest: number; readonly grown: number } | undefined {
+  if (!service.managed) return { rest: leastContainers(settings), grown: settings.upTo };
+  if (!settings.ha) return { rest: 1, grown: 1 };
+  return service.servers === undefined
+    ? undefined
+    : { rest: service.servers, grown: service.servers };
+}
+
+export interface Price {
+  readonly from: number;
+  readonly upTo: number;
+}
+
+/** A month of the service in dollars; `undefined` where its containers are not counted. */
+export function priceOf(service: PlanService, settings: ServiceSettings): Price | undefined {
+  const containers = containersOf(service, settings);
+  if (containers === undefined) return undefined;
+  const core = PRICE_LIST.core[settings.cpu];
+  const container = (cores: number, memoryGb: number) =>
+    cores * core + memoryGb * PRICE_LIST.ramPerGb + PRICE_LIST.rest.diskGb * PRICE_LIST.diskPerGb;
+  return {
+    from:
+      containers.rest *
+      container(PRICE_LIST.rest.cores, Math.min(PRICE_LIST.rest.memoryGb, settings.memory)),
+    upTo: containers.grown * container(settings.cores, settings.memory),
+  };
+}
+
+export const gigabytes = (value: number) => `${String(value)} GB`;
+const cores = (count: number) => `${count} ${oneOrMany(count, "core", "cores")}`;
+
+/** How many containers: "2–4 containers", "1 container", "3 servers". */
+function containerWords(service: PlanService, settings: ServiceSettings): string {
+  if (service.managed) {
+    if (!settings.ha) return "1 server";
+    return service.servers === undefined ? "several servers" : `${service.servers} servers`;
+  }
+  const least = leastContainers(settings);
+  return settings.upTo > least
+    ? `${least}–${settings.upTo} containers`
+    : `${least} ${oneOrMany(least, "container", "containers")}`;
+}
+
+/** A row's plan in words: "HA · 2–4 containers · Shared, up to 2 cores · up to 2 GB". */
+export function planWords(service: PlanService, settings: ServiceSettings): string {
+  return [
+    settings.ha ? "HA" : "Non-HA",
+    containerWords(service, settings),
+    `${settings.cpu === "shared" ? "Shared" : "Dedicated"}, up to ${cores(settings.cores)}`,
+    `up to ${gigabytes(settings.memory)}`,
+  ].join(" · ");
+}
+
+export interface PlanRow {
+  readonly service: PlanService;
+  readonly settings: ServiceSettings;
+  readonly words: string;
+  readonly price: Price | undefined;
+  readonly edited: boolean;
+}
+
+export interface ProductionPlan {
+  readonly rows: ReadonlyArray<PlanRow>;
+  /** The services together with the core the answer sets, a month. */
+  readonly total: Price;
+  /** The project's monthly fee: the Serious core's for customers, none on Lightweight. */
+  readonly core: { readonly usd: number };
+  /** Some row has no price: the total is a floor. */
+  readonly partial: boolean;
+  /** How many services the person changed from the answer. */
+  readonly changed: number;
+  /** What runs apart from the picked answer, said on it: "worker and cron: 1 container." */
+  readonly edited: string | undefined;
+  /** Some runtime may run as several containers: what the app must handle stands under the rows. */
+  readonly severalContainers: boolean;
+}
+
+/** Only what differs from the answer, as it will run: "1 container, dedicated, up to 4 GB". */
+function changeWords(
+  service: PlanService,
+  shape: ProductionShape,
+  settings: ServiceSettings,
+): string {
+  const preset = settingsOf(service, shape, {});
+  const words: string[] = [];
+  // What it runs on, never "non-HA": the person's question is whether their app runs as several
+  // containers at once, so the answer says how many it gets (Karel 12-21 19:27).
+  if (settings.ha !== preset.ha || settings.upTo !== preset.upTo)
+    words.push(containerWords(service, settings));
+  if (settings.cpu !== preset.cpu) words.push(settings.cpu);
+  if (settings.cores !== preset.cores) words.push(`up to ${cores(settings.cores)}`);
+  if (settings.memory !== preset.memory) words.push(`up to ${gigabytes(settings.memory)}`);
+  // A quantity keeps its unit on one line where the answer wraps: "8 cores", never "8 / cores".
+  return words.map((word) => word.replace(/(\d) /g, "$1 ")).join(", ");
+}
+
+export function productionPlan(
+  services: ReadonlyArray<PlanService>,
+  shape: ProductionShape,
+  edits: PlanEdits,
+): ProductionPlan {
+  const rows = services.map((service) => {
+    const settings = settingsOf(service, shape, edits);
+    const preset = settingsOf(service, shape, {});
+    return {
+      service,
+      settings,
+      words: planWords(service, settings),
+      price: priceOf(service, settings),
+      edited: KEYS.some((key) => settings[key] !== preset[key]),
+    };
+  });
+  const core = { usd: shape === "available" ? PRICE_LIST.serious : 0 };
+  const total = rows.reduce<Price>(
+    (sum, row) => ({
+      from: sum.from + (row.price?.from ?? 0),
+      upTo: sum.upTo + (row.price?.upTo ?? 0),
+    }),
+    { from: core.usd, upTo: core.usd },
+  );
+  const edited = rows.filter((row) => row.edited);
+  return {
+    rows,
+    total,
+    core,
+    partial: rows.some((row) => row.price === undefined),
+    changed: edited.length,
+    edited:
+      edited.length === 0
+        ? undefined
+        : `${[...Map.groupBy(edited, (row) => changeWords(row.service, shape, row.settings))].map(([words, rows]) => `${listWords(rows.map((row) => row.service.hostname))}: ${words}`).join("; ")}.`,
+    // By the most a runtime grows to, HA or not: a non-HA worker growing to 4 runs its jobs four times.
+    severalContainers: rows.some((row) => !row.service.managed && row.settings.upTo > 1),
+  };
+}
+
+/** The answers with the picked one saying what the person changed of it. */
+export function shapesSaying<
+  T extends { readonly shape: ProductionShape; readonly figures: string },
+>(
+  shapes: ReadonlyArray<T> | undefined,
+  shape: ProductionShape | undefined,
+  plan: ProductionPlan | undefined,
+): ReadonlyArray<T> | undefined {
+  const edited = plan?.edited;
+  return edited === undefined
+    ? shapes
+    : shapes?.map((choice) => (choice.shape === shape ? { ...choice, figures: edited } : choice));
+}
+
+/** The rows as the press sends them (HQ, production services): what each service is created with. */
+export function productionServicesOf(plan: ProductionPlan): ProductionServiceChoices {
+  return Object.fromEntries(
+    plan.rows.map(({ service, settings }) => [
+      service.hostname,
+      {
+        ...(service.haOffered ? { ha: settings.ha } : {}),
+        ...(service.managed ? {} : { maxContainers: settings.upTo }),
+        cpuMode: settings.cpu === "shared" ? ("SHARED" as const) : ("DEDICATED" as const),
+        maxCpu: settings.cores,
+        maxRam: settings.memory,
+      },
+    ]),
+  );
+}

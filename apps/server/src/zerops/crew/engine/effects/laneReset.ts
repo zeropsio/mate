@@ -3,9 +3,11 @@
  *
  * - `dispatch`, before a task's first turn: a copy with no work of its own is reset to your tree's
  *   head, its dispatch commit recorded and its policed refs snapshotted
- *   (`prepareDispatch` and `snapshotRefs`, unchanged).
+ *   (`prepareDispatch` and `snapshotRefs`, unchanged); a copy changed outside the crew that still
+ *   holds its recorded tip is taken as it stands.
  * - `discard`, the person's ordinary task discard: the attempt's work kept as a WIP commit under
- *   its attempt ref, the copy reset to where the attempt began (`keepAndReset`, unchanged).
+ *   its attempt ref, the copy reset to where the attempt began (`keepAndReset`, unchanged). With
+ *   `adopt`, *Start afresh* on a copy changed outside the crew, the copy is kept as it stands.
  *
  * A reset writes no commit, so it carries no trailer; its evidence is where it leaves the copy. Run
  * again after a crash, the handler first adopts what its earlier attempt finished: a dispatch's
@@ -49,6 +51,8 @@ export type LaneResetPayload =
       readonly attempt: number;
       /** The conflict-rework cap was reached: abort the open merge first. */
       readonly abortMerge?: boolean;
+      /** *Start afresh* on a copy changed outside the crew: kept aside as it stands. */
+      readonly adopt?: boolean;
     };
 
 export type LaneResetValue = DispatchOutcome | KeepOutcome;
@@ -141,6 +145,7 @@ export const makeLaneReset = Effect.gen(function* () {
               assignment: payload.assignment,
               attempt: payload.attempt,
               abortMerge: payload.abortMerge,
+              adopt: payload.adopt,
             });
             return done(kept satisfies LaneResetValue);
           }

@@ -61,14 +61,14 @@ const running: ReadonlyArray<Command> = [
 ];
 
 /** Decides each command under a literal clock and folds what it emits. */
-const play = (steps: ReadonlyArray<Command>) => {
+const play = (steps: ReadonlyArray<Command>, by: (command: Command) => Principal = () => ana) => {
   let state: ConversationState = initialState(conversation);
   const log: Array<KnownEngineEvent> = [];
   steps.forEach((command, index) => {
     const envelope = {
       commandId: CommandId.make(`c${index}`),
       conversationId: conversation,
-      principal: ana,
+      principal: by(command),
       command,
     };
     const decided = decide(state, envelope, T0 + index);
@@ -146,4 +146,148 @@ it("ED3: An origin ask the person answered stays as the person answered it", () 
   ]);
   expect(of(log, "RequestAnswered")).toMatchObject([{ summary: "Kept on GitHub" }]);
   expect(of(log, "RequestClosed")).toEqual([]);
+});
+
+const mirror = (repo: string): RequestAsk => ({ kind: "mirror", repo, reason: null });
+const askedAny = (ask: RequestAsk) =>
+  signal({ kind: "request-opened", turn: T(1), key: `ask:call-${String(++calls)}`, ask });
+const told = (repo: string, mode: string | null, main = "copied", url = KILN): Command => ({
+  _tag: "OriginTold",
+  repo,
+  origin: mode === null ? null : { url, mode, main },
+});
+/** What each ask of the conversation ended as, by repository: answered summaries and closes. */
+const ended = (steps: ReadonlyArray<Command>) => {
+  const { state, log } = play([...running, ...steps]);
+  return {
+    open: Object.values(state.requests).flatMap((request) =>
+      request.origin !== undefined
+        ? [request.origin.repo]
+        : request.mirror !== undefined
+          ? [`mirror:${request.mirror.repo}`]
+          : [],
+    ),
+    answered: of(log, "RequestAnswered").map((answered) => answered.summary),
+    closed: of(log, "RequestClosed").map((closed) => closed.state),
+    woken: of(log, "WakeArmed").map((wake) => wake.kind),
+  };
+};
+
+// witness: apps/server/src/engine/domain/decide.asks.ts | origin.main === "copied" || origin.main === "paused" → origin.main === "copied" || origin.main === "paused" || origin.main === "copying"
+it("ED-ORIGINTOLD: HQ's origin of a repository answers its open origin ask as kept on GitHub once HQ keeps the asked address on GitHub with main copied or paused, and tells the agent; a main still copying, another repository's ask and HQ telling the same origin again answer nothing more; breaks: the ask waits on a tab that shows the conversation, or is answered before GitHub holds main", () => {
+  const copying = ended([
+    asked(origin("apidev")),
+    asked(origin("webdev")),
+    told("apidev", "github", "copying"),
+  ]);
+  expect(copying).toMatchObject({ open: ["apidev", "webdev"], answered: [] });
+  const copied = ended([
+    asked(origin("apidev")),
+    asked(origin("webdev")),
+    told("apidev", "github", "copying"),
+    told("apidev", "github", "copied", `${KILN}.git`),
+    told("apidev", "github", "paused"),
+  ]);
+  expect(copied.open).toEqual(["webdev"]);
+  expect(copied.answered).toEqual(["Kept on GitHub"]);
+  expect(copied.closed).toEqual([]);
+  expect(copied.woken.filter((kind) => kind === ORIGIN_ANSWER_WAKE)).toHaveLength(1);
+  expect(
+    ended([
+      asked(origin("apidev")),
+      told("apidev", "github", "copied", "https://github.com/acme/other"),
+    ]).open,
+  ).toEqual(["apidev"]);
+});
+
+// witness: apps/server/src/engine/domain/decide.asks.ts | origin.mode === "follow" ? "followed" → origin.mode === "followed" ? "followed"
+it("ED-ORIGINFOLLOW: HQ following the asked address answers the origin ask as kept in Mate, while GitHub refusing the copy leaves it open, so the copy HQ makes once the person fixes GitHub still answers it; breaks: an ask kept in Mate waits forever, or a refused copy closes the ask as kept in Mate", () => {
+  expect(ended([asked(origin("apidev")), told("apidev", "follow")])).toMatchObject({
+    open: [],
+    answered: ["Kept in Mate"],
+    closed: ["declined"],
+  });
+  expect(
+    ended([
+      asked(origin("apidev")),
+      told("apidev", "github", "refused"),
+      told("apidev", "github", "copied"),
+    ]),
+  ).toMatchObject({ open: [], answered: ["Kept on GitHub"], closed: [] });
+  expect(ended([asked(origin("apidev")), told("apidev", "github", "refused")]).open).toEqual([
+    "apidev",
+  ]);
+});
+
+// witness: apps/server/src/engine/domain/decide.asks.ts | if (!onGithub) continue; → if (false) continue;
+it("ED-ORIGINMIRROR: HQ keeping a repository on GitHub with main copied or paused answers its open ask to connect it to GitHub as connected at that address; no origin, a follow, a copy still running or refused, or another repository's leaves it open; breaks: the mirror card waits on a tab that shows the conversation, or a follow reads as a mirror", () => {
+  expect(ended([askedAny(mirror("app")), told("app", null)]).open).toEqual(["mirror:app"]);
+  expect(ended([askedAny(mirror("app")), told("api", "github")]).open).toEqual(["mirror:app"]);
+  expect(ended([askedAny(mirror("app")), told("app", "follow")]).open).toEqual(["mirror:app"]);
+  expect(ended([askedAny(mirror("app")), told("app", "github", "refused")]).open).toEqual([
+    "mirror:app",
+  ]);
+  expect(ended([askedAny(mirror("app")), told("app", "github")])).toMatchObject({
+    open: [],
+    answered: [`Connected to ${KILN}`],
+    closed: [],
+  });
+});
+
+// witness: apps/server/src/engine/domain/decide.asks.ts | joins === null && b.envelope.principal.kind !== "engine" → joins === null
+it("ED-ORIGINWAKE: HQ's origin answering an ask an earlier run opened wakes the agent for the person who asked, never for the engine, which no run acts for; breaks: the card is answered while the agent's wake is refused", () => {
+  const { state, log } = play(
+    [
+      ...running,
+      asked(origin("apidev")),
+      signal({
+        kind: "turn-ended",
+        turn: T(1),
+        outcome: { kind: "completed" },
+        source: "agent",
+      }),
+      { _tag: "Send", text: "and something else" },
+      told("apidev", "follow"),
+    ],
+    (command) => (command._tag === "OriginTold" ? { kind: "engine" } : ana),
+  );
+  expect(state.latestRunId).toBe(r(2));
+  expect(
+    of(log, "WakeArmed")
+      .filter((wake) => wake.kind === ORIGIN_ANSWER_WAKE)
+      .map((wake) => wake.principal),
+  ).toEqual([ana]);
+});
+
+/** The effects the person's answer to the first origin ask asks for. */
+const answeredEffects = (url: string, outcome: "connected" | "declined") => {
+  const { state } = play([...running, asked(origin("apidev", url))]);
+  const command: Command = {
+    _tag: "Answer",
+    requestId: requestId(r(1), 1),
+    answer: { outcome },
+    summary: outcome === "connected" ? "Kept on GitHub" : "Kept in Mate",
+  };
+  const decided = decide(
+    state,
+    { commandId: CommandId.make("answer"), conversationId: conversation, principal: ana, command },
+    T0 + 100,
+  );
+  if (decided._tag === "Reject") throw new Error("the answer was refused");
+  return decided.step.effects.map(({ kind, payload }) => ({ kind, payload }));
+};
+
+// witness: apps/server/src/engine/domain/decide.asks.ts | if (outcome === "declined" && !onGithubAddress(request.origin.url)) { → if (false) {
+it("ED-ORIGINTELL: the person keeping an address outside GitHub in Mate tells zcp (origin.answered with the asked repository and address), since HQ records no origin there; an address on GitHub, kept in Mate or on GitHub, tells zcp nothing, as HQ's record ends that ask; breaks: zcp's ask outside GitHub holds the parts' birth forever", () => {
+  const GITLAB = "https://gitlab.com/acme/kiln";
+  expect(answeredEffects(GITLAB, "declined")).toContainEqual({
+    kind: "origin.answered",
+    payload: { repo: "apidev", url: GITLAB },
+  });
+  expect(answeredEffects(KILN, "declined").map(({ kind }) => kind)).not.toContain(
+    "origin.answered",
+  );
+  expect(answeredEffects(KILN, "connected").map(({ kind }) => kind)).not.toContain(
+    "origin.answered",
+  );
 });

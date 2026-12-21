@@ -20,13 +20,13 @@ import { PutLiveSheet } from "./PutLiveSheet";
 import { StageSheet } from "./StageSheet";
 import { ProjectLimit } from "./ZeropsCreditForecast";
 import { ZeropsOperationEnd } from "./ZeropsOperationEnd";
-import { endOperationIntent } from "./ZeropsOperationEnd.logic";
 import { ZeropsUnplacedProject } from "./ZeropsUnplacedProject";
 import { ReleaseSeatRead } from "./review/ReleaseSeat";
 import { ProjectAccessDraft } from "./projects/ProjectPeople";
 import { proposedEnvironmentName } from "./ZeropsEnvironmentCreationDialog.logic";
 import { StageDraftForm, StageOwnMateField, stageProblemAt } from "./stage/StageForm";
 import { PutLiveConfirm } from "./place/PutLiveConfirm";
+import { ProductionServices } from "./place/ProductionServices";
 import { StageConfirm } from "./place/StageConfirm";
 import type { PutLiveWay } from "~/zerops/addPlace.logic";
 
@@ -56,7 +56,7 @@ export function PutLiveSheetContainer({ ask }: { readonly ask: PlaceSheetAsk }) 
     close();
     void navigate({ to: "/group/$groupId/settings", params: { groupId } });
   };
-  const end = endOperationIntent(standing, sheet.orgId ?? undefined, groupId);
+  const end = sheet.waiting.end;
   // HQ took the press and production's row says Being created: the confirm closes.
   useEffect(() => {
     if (sheet.pressed === "taken") close();
@@ -130,6 +130,16 @@ export function PutLiveSheetContainer({ ask }: { readonly ask: PlaceSheetAsk }) 
           onShape={sheet.setShape}
           project={project}
           sending={sending}
+          plan={
+            sheet.plan === undefined ? undefined : (
+              <ProductionServices
+                disabled={sending}
+                onEdit={sheet.editPlan}
+                onReset={sheet.resetPlan}
+                plan={sheet.plan}
+              />
+            )
+          }
           setupMissing={sheet.setupMissing}
           shape={sheet.shape}
           shapes={sheet.shapes}
@@ -148,16 +158,17 @@ export function PutLiveSheetContainer({ ask }: { readonly ask: PlaceSheetAsk }) 
               <ZeropsUnplacedProject projectId={standing.unplacedProjectId} />
             ) : end === undefined ? undefined : (
               <ZeropsOperationEnd
+                busy={end.busy}
+                disabled={end.held}
                 kind="put_live"
                 name={project}
-                onEnd={() => {
-                  void sheet.submit(end);
-                }}
+                onEnd={end.press}
               />
             )
           }
           headingRef={heading}
           onClose={close}
+          waiting={sheet.waiting}
           onElsewhere={() => setFace({ kind: "ways" })}
           stepPresses={sheet.stepPresses}
           onStepPress={(press) => {
@@ -232,6 +243,7 @@ export function StageSheetContainer({ ask }: { readonly ask: PlaceSheetAsk }) {
     askToFix,
     proceed,
     end,
+    waiting,
     form,
     access,
     onRow,
@@ -361,6 +373,7 @@ export function StageSheetContainer({ ask }: { readonly ask: PlaceSheetAsk }) {
               }
               onClose={close}
               onEnd={end}
+              waiting={waiting}
               onPress={() => {
                 // A stop's steps: its press goes back to the confirm, its answers kept.
                 if (stopped && sheet.press?.act === "add") setFace("sheet");

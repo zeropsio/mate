@@ -14,7 +14,6 @@ import type {
 } from "@t3tools/client-runtime/zerops";
 import type { HqJob } from "@t3tools/client-runtime/zerops/hq";
 import type { HqZeropsAnswer } from "@t3tools/shared/hqOperationFailure";
-import type { RollbackAsk } from "@t3tools/client-runtime/zerops/appOffers";
 import type { RolloutStep } from "@t3tools/client-runtime/zerops/work/releaseSteps";
 import type { NextReleaseLinks } from "@t3tools/client-runtime/data/projections/work";
 import type { ChangeSites } from "@t3tools/client-runtime/zerops/changeSites";
@@ -36,7 +35,8 @@ import {
   type NamingWords,
   type SettingLine,
 } from "@t3tools/client-runtime/zerops/phaseWords";
-import { flowVerbLabel } from "@t3tools/client-runtime/zerops";
+import { flowVerbLabel, gitTagPushes } from "@t3tools/client-runtime/zerops";
+import type { HqGitReleasePreflight } from "@t3tools/shared/hqRelease";
 import type { WayOut } from "@t3tools/client-runtime/zerops/flow";
 import { serviceKindWords } from "@t3tools/client-runtime/zerops";
 import { problemsFix } from "@t3tools/client-runtime/zerops/hq";
@@ -75,18 +75,6 @@ export const servicePlanUnanswered = (failure: string | undefined): boolean =>
 
 /** Words with the names in them — a service, a version — set apart as code. */
 export type Words = NamingWords;
-
-const code = (text: string) => ({ code: text });
-
-const VERSION = /(v\d+\.\d+\.\d+[\w.+-]*)/u;
-
-/** A sentence with the versions in it set apart: "Release v0.1.6" → "Release ", `v0.1.6`. */
-export function wordsNaming(sentence: string): Words {
-  return sentence
-    .split(VERSION)
-    .filter((part) => part !== "")
-    .map((part) => (VERSION.test(part) ? code(part.replace(/\.$/u, "")) : part));
-}
 
 /** What a release does to Production besides its deploys, as HQ records it (`Release.effects`). */
 export type ReleaseSheetEffects = FlowRelease["effects"];
@@ -161,16 +149,31 @@ const short = (sha: string) => sha.slice(0, 7);
 const fileName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
 /**
- * The release's tags on GitHub, one line per code repository, before its press as HQ's review
- * names the pushes (`plan`: where each goes and the workflows it starts there, the one thing a tag
- * push does beyond the tag), and once pressed as HQ records each (`tags`): pushing, pushed, refused
- * with GitHub's reason, deleted or moved since; one of the last three may be pushed again. A
- * repository kept on no GitHub repository says nothing; one whose services carry different commits
- * says it has no tag. Nothing where neither is known.
+ * The release's tags on GitHub where they ask for a reader's eye, one line per code repository. A
+ * tag GitHub holds as Mate does is what a release is assumed to leave, so it says nothing (Karel
+ * 12-21): before the press only a push that may start workflows there is named — a Zerops
+ * production's from HQ's plan, a Git production's from its preflight (`gitTagPushes`); HQ's review errs to
+ * "may start" when unsure, so the line never says they will); once pressed (`tags`) a tag GitHub
+ * refused, deleted or moved since says so and may be pushed again, the person's own Push tag again
+ * says it is on its way, and a repository whose services carry different commits says it has no tag.
  */
 export function releaseTagsSaid(
   input:
-    | { readonly tag: string; readonly plan: ReleaseSheetServicePlan | undefined }
+    | {
+        readonly tag: string;
+        readonly pushes:
+          | ReadonlyArray<{
+              readonly repo: string;
+              readonly repository: string;
+              readonly workflows: ReadonlyArray<string>;
+            }>
+          | undefined;
+      }
+    | {
+        readonly tag: string;
+        /** A Git production's preflight of this tag (`gitPreflightOfTag`). */
+        readonly preflight: ReadonlyArray<HqGitReleasePreflight> | undefined;
+      }
     | {
         readonly tag: string;
         readonly tags: ReadonlyArray<ReleaseCodeTag> | undefined;
@@ -179,16 +182,19 @@ export function releaseTagsSaid(
       },
 ): ReadonlyArray<ReleaseTagLine> {
   const { tag } = input;
-  if ("plan" in input)
-    return (input.plan?.tags ?? []).map(({ repo, repository, workflows, known }) => {
-      const where = `Tags ${tag} in ${repository} on GitHub`;
-      const starts = !known
-        ? `${where}; which workflows that starts could not be read.`
-        : workflows.length === 0
-          ? `${where}; that starts no workflow.`
-          : `${where}, which starts ${listWords(workflows.map(fileName))}.`;
-      return { key: `tag:${repo}`, words: starts, failed: false };
-    });
+  if ("pushes" in input || "preflight" in input)
+    return ("pushes" in input ? (input.pushes ?? []) : gitTagPushes(input.preflight)).flatMap(
+      ({ repo, repository, workflows }) =>
+        workflows.length === 0
+          ? []
+          : [
+              {
+                key: `tag:${repo}`,
+                words: `Tagging ${tag} in ${repository} on GitHub may start ${listWords(workflows.map(fileName))}.`,
+                failed: false,
+              },
+            ],
+    );
   return (input.tags ?? []).flatMap(({ repo, sha, github }): ReadonlyArray<ReleaseTagLine> => {
     const key = `tag:${repo}`;
     if (sha === null)
@@ -202,11 +208,11 @@ export function releaseTagsSaid(
     if (github === null) return [];
     const where = `${tag} on GitHub in ${github.fullName}`;
     const pushing = input.pushing?.has(repo) === true;
-    switch (pushing ? "pending" : github.state) {
+    if (pushing) return [{ key, words: `Tagging ${where}.`, failed: false }];
+    switch (github.state) {
       case "pending":
-        return [{ key, words: `Tagging ${where}.`, failed: false }];
       case "pushed":
-        return [{ key, words: `Tagged ${where}.`, failed: false }];
+        return [];
       case "refused":
         return [
           {
@@ -803,11 +809,6 @@ export interface ReleaseSheetOffers {
   /** Under a live release: Roll back…, to the release before it. */
   readonly rollBackOffer: boolean;
   /**
-   * Under a roll back the reader may not make, whom the release permission refuses as a developer
-   * (`rollbackAskOf`): the ask to roll back to it, or that one stands for it. Gone once pressed.
-   */
-  readonly ask: "ask" | "asked" | null;
-  /**
    * Beside a press HQ refused because what goes out moved since it was read (`movedSinceRead`):
    * Review again, which reads it again and reviews it.
    */
@@ -852,22 +853,13 @@ export function releaseSheetOffers(input: {
   readonly version?: { readonly changing: boolean; readonly invalid: boolean } | undefined;
   /** The earlier release production may go back to (`rollBackTarget`), where there is one. */
   readonly rollBackTo?: string | undefined;
-  /** A roll back's: the release it goes back to, and what its reader may ask (`rollbackAskOf`). */
-  readonly rollback?: { readonly tag: string; readonly ask: RollbackAsk } | undefined;
   /** HQ's code for the refused press (`candidate_moved`), where it named one. */
   readonly refusal?: string | undefined;
 }): ReleaseSheetOffers {
   const pressed = input.press === "running" || input.press === "done";
   const unpressedOffer = input.outcome === "offered" && !pressed;
   const refusedRollback = input.kind === "rollback" && unpressedOffer && input.allowed === false;
-  const ask = input.rollback?.ask;
   return {
-    ask:
-      !refusedRollback || ask?.kind !== "ask"
-        ? null
-        : ask.asked?.tag === input.rollback?.tag
-          ? "asked"
-          : "ask",
     steps: !refusedRollback,
     version:
       input.kind !== "release" || !unpressedOffer || input.version === undefined

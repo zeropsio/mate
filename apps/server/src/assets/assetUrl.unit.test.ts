@@ -36,8 +36,14 @@ const disk = Effect.gen(function* () {
   return { root, secret: path.join(outside, "secret.svg"), shot: path.join(outside, "shot.svg") };
 });
 
-// The conversation's workspace, as the engine names it.
+// The conversation's workspace and its record's stored texts, as the engine names them.
 let workspaceRoot = "";
+let markdownRoot: string | undefined;
+let record: Array<{ readonly text: string; readonly words: boolean; readonly plain?: true }> = [];
+const said = (text: string) =>
+  record.push({ text: JSON.stringify({ kind: "note", text }), words: true });
+const called = (body: object) =>
+  record.push({ text: JSON.stringify({ kind: "call", ...body }), words: false });
 const provided = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
   effect.pipe(
     Effect.provide(
@@ -52,7 +58,19 @@ const provided = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
           MateEngine.of({
             ...inertMateEngine,
             assetContext: () =>
-              Effect.succeed({ workspaceRoot, ownsThread: (owner) => owner === thread }),
+              Effect.succeed({
+                workspaceRoot,
+                ...(markdownRoot === undefined ? {} : { markdownRoot }),
+                ownsThread: (owner) => owner === thread,
+                recordTexts: (needles) =>
+                  Effect.succeed(
+                    record.filter((entry) =>
+                      needles.some((needle) =>
+                        entry.text.includes(JSON.stringify(needle).slice(1, -1)),
+                      ),
+                    ),
+                  ),
+              }),
           }),
         ),
       ).pipe(
@@ -84,38 +102,114 @@ const asked = (
     Effect.catch((error) => Effect.succeed(error._tag)),
   );
 
-// witness: apps/server/src/assets/assetUrl.ts | !(yield* readerMayOpen(input.resource, context.workspaceRoot)) → false
+// witness: apps/server/src/assets/assetUrl.ts | if (context.recordTexts === undefined) return false; → return true;
 it.effect(
-  "AS-READER: A person who only reads a conversation gets a link to a file of its workspace or one the conversation showed, never to another file of the container by its path; breaks: a Read-only watcher downloads any picture or diagram of the Mate's other projects by naming its path",
+  "AS-READER: A person who only reads a conversation opens exactly the files its record shows (an answer's picture by its absolute, relative or escaped path, a link), never another file of its workspace or of the container, nor one a worker previewed, nor one another conversation shows; breaks: a Read-only watcher downloads the project's .env or source by naming a path in its workspace (Jan's re-audit L-1)",
   () =>
     provided(
       Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
         const { root, secret, shot } = yield* disk;
         workspaceRoot = root;
+        record = [];
+        yield* fs.writeFileString(path.join(root, ".env"), "TOKEN=canary");
+        yield* fs.writeFileString(path.join(root, "my pic.svg"), SVG);
+        yield* fs.makeDirectory(path.join(root, "site"));
+        yield* fs.writeFileString(path.join(root, "site", "index.html"), "<p>canary</p>");
+        yield* fs.writeFileString(path.join(root, "site", "app.js"), "canary()");
+        // Nothing recorded: no file of the workspace, nor of the container.
+        for (const asking of [".env", "diagram.svg", secret])
+          for (const _tag of ["media-file", "workspace-file"] as const)
+            expect(yield* asked(READER, { _tag, path: asking })).toBe(
+              "AssetWorkspaceAssetNotFoundError",
+            );
+        // A worker previews a file: the reader still gets nothing of it.
+        expect(yield* asked(WORKER, { _tag: "media-file", path: secret })).toBe("signed");
+        expect(yield* asked(WORKER, { _tag: "workspace-file", path: "diagram.svg" })).toBe(
+          "signed",
+        );
         expect(yield* asked(READER, { _tag: "media-file", path: secret })).toBe(
           "AssetWorkspaceAssetNotFoundError",
         );
-        expect(yield* asked(READER, { _tag: "workspace-file", path: secret })).toBe(
+        expect(yield* asked(READER, { _tag: "workspace-file", path: "diagram.svg" })).toBe(
           "AssetWorkspaceAssetNotFoundError",
         );
-        expect(yield* asked(READER, { _tag: "media-file", path: "diagram.svg" })).toBe("signed");
-        // An answer shows a temporary screenshot: its reader, asking first as the chat asks, sees it.
-        yield* keepAnswerPictures(thread, `Done: ![Home](${shot})`);
+        // The answer shows them: by absolute path, relative, escaped, and a page by its link.
+        said(
+          `Done: ![Home](${shot}), ![Diagram](./diagram.svg) ![Mine](my%20pic.svg) [page](site/index.html)`,
+        );
         expect(yield* asked(READER, { _tag: "workspace-file", path: shot }, "reference")).toBe(
           "signed",
         );
-        expect(yield* asked(READER, { _tag: "workspace-file", path: secret }, "reference")).toBe(
-          "AssetWorkspaceAssetNotFoundError",
+        expect(yield* asked(READER, { _tag: "media-file", path: shot })).toBe("signed");
+        expect(yield* asked(READER, { _tag: "media-file", path: "diagram.svg" })).toBe("signed");
+        expect(
+          yield* asked(READER, { _tag: "workspace-file", path: path.join(root, "my pic.svg") }),
+        ).toBe("signed");
+        expect(yield* asked(READER, { _tag: "workspace-file", path: "site/index.html" })).toBe(
+          "signed",
         );
-        // The person working in it is shown the temporary file; the conversation keeps it, so its
-        // reader sees the same picture.
-        expect(yield* asked(WORKER, { _tag: "media-file", path: secret })).toBe("signed");
+        // Still nothing else: the file beside the page, the secret, the workspace's .env.
+        for (const asking of ["site/app.js", ".env", secret])
+          expect(yield* asked(READER, { _tag: "workspace-file", path: asking })).toBe(
+            "AssetWorkspaceAssetNotFoundError",
+          );
+        // A call reads the .env and the page's script and takes a screenshot: its row shows the
+        // picture, never the files it read.
+        called({ input: { path: path.join(root, ".env") }, output: "site/app.js read" });
+        called({ input: { url: "https://example.com" }, imagePath: secret });
+        for (const asking of [".env", "site/app.js"])
+          expect(yield* asked(READER, { _tag: "workspace-file", path: asking })).toBe(
+            "AssetWorkspaceAssetNotFoundError",
+          );
         expect(yield* asked(READER, { _tag: "media-file", path: secret })).toBe("signed");
+        // A name that only contains a named one, or climbs out of the workspace, is not named.
+        said("See ![x](../outside/secret.svg) and ![y](iagram.svg)");
+        expect(
+          yield* asked(READER, {
+            _tag: "workspace-file",
+            path: path.join(root, "..", "outside", "secret.svg"),
+          }),
+        ).toBe("AssetWorkspaceAssetNotFoundError");
       }),
     ),
 );
 
-// witness: apps/server/src/assets/RetainedMedia.ts | for (const target of targets) { → for (const target of targets) { if (!(yield* isTemporaryMediaPath(target).pipe(Effect.orElseSucceed(() => false)))) continue;
+// witness: apps/server/src/assets/assetUrl.ts | ...(reader ? { exactFile: true } : {}), → ...{},
+it.effect(
+  "AS-READER-PAGE: The link a reader gets to a page the conversation shows opens that page alone, never a file beside it; breaks: a Read-only watcher opens a shown index.html and reads the folder's other files through its link (Jan's re-audit L-1)",
+  () =>
+    provided(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const { root } = yield* disk;
+        workspaceRoot = root;
+        record = [];
+        yield* fs.makeDirectory(path.join(root, "site"));
+        yield* fs.writeFileString(path.join(root, "site", "index.html"), "<p>canary</p>");
+        said("Open [the page](site/index.html)");
+        const claimsOf = (reach: typeof READER) =>
+          createAssetUrl({
+            projectionSnapshotQuery: {} as ProjectionSnapshotQuery["Service"],
+            reach: Effect.succeed(reach),
+          })({
+            resource: { _tag: "workspace-file", path: "site/index.html", threadId: thread },
+          }).pipe(
+            Effect.map((issued) => {
+              const token = issued.relativeUrl.split("/")[3] ?? "";
+              return JSON.parse(atob(token.split(".")[0]!.replace(/-/g, "+").replace(/_/g, "/")))
+                .kind;
+            }),
+          );
+        expect(yield* claimsOf(READER)).toBe("workspace-file-exact");
+        expect(yield* claimsOf(WORKER)).toBe("workspace-file");
+      }),
+    ),
+);
+
+// witness: apps/server/src/assets/assetUrl.ts | if (path.isAbsolute(target)) return path.resolve(target) === requested; → if (path.isAbsolute(target)) return false;
 it.effect(
   "AS-ANSWERPICS: A reader who can read an answer can open every picture it shows by its path, wherever the file lies, and still no other file; breaks: a Read-only watcher sees a broken picture where the answer showed a screenshot saved outside the temporary directory",
   () =>
@@ -123,6 +217,8 @@ it.effect(
       Effect.gen(function* () {
         const { root, secret, shot } = yield* disk;
         workspaceRoot = root;
+        record = [];
+        said(`Here: ![Stage](<${shot}> "stage")`);
         yield* keepAnswerPictures(thread, `Here: ![Stage](<${shot}> "stage")`);
         expect(yield* asked(READER, { _tag: "workspace-file", path: shot }, "reference")).toBe(
           "signed",
@@ -132,5 +228,52 @@ it.effect(
           "AssetWorkspaceAssetNotFoundError",
         );
       }).pipe(Effect.provideService(TemporaryMediaRoots, [])),
+    ),
+);
+
+// witness: apps/server/src/assets/assetUrl.ts | return path.resolve(markdownRoot, relative) === requested; → return path.resolve(root, relative) === requested;
+it.effect(
+  "AS-READER-ROUTES: A reader opens every picture the chat draws from an answer, as the chat parses and joins it: relative to the conversation's sole checkout, a destination holding parentheses, a picture by reference, raw HTML, and an answer kept whole beside its preview; breaks: a Read-only watcher sees a broken picture the Owner sees (Jan's re-audit L-1, review of b86)",
+  () =>
+    provided(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const { root } = yield* disk;
+        const checkout = path.join(root, "app");
+        yield* fs.makeDirectory(path.join(checkout, "docs"), { recursive: true });
+        for (const name of ["plot(2).svg", "ref.svg", "raw.svg", "beside.svg"])
+          yield* fs.writeFileString(path.join(checkout, "docs", name), SVG);
+        workspaceRoot = root;
+        markdownRoot = checkout;
+        record = [];
+        // The chat joins a relative picture to the sole lease's checkout, never the workspace.
+        said(
+          "![Plot](docs/plot(2).svg)\n\n![Ref][r]\n\n[r]: docs/ref.svg\n\n<img src='docs/raw.svg'>",
+        );
+        for (const name of ["plot(2).svg", "ref.svg", "raw.svg"])
+          expect(
+            yield* asked(READER, {
+              _tag: "workspace-file",
+              path: path.join(checkout, "docs", name),
+            }),
+          ).toBe("signed");
+        // The text of a long answer is kept whole beside its preview, as plain text.
+        record.push({ text: "Long answer ![Beside](docs/beside.svg)", words: true, plain: true });
+        expect(
+          yield* asked(READER, {
+            _tag: "workspace-file",
+            path: path.join(checkout, "docs", "beside.svg"),
+          }),
+        ).toBe("signed");
+        // Still exactly those: the workspace's same-named path is another file.
+        expect(
+          yield* asked(READER, {
+            _tag: "workspace-file",
+            path: path.join(root, "docs", "ref.svg"),
+          }),
+        ).toBe("AssetWorkspaceAssetNotFoundError");
+        markdownRoot = undefined;
+      }),
     ),
 );

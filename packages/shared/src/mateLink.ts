@@ -411,8 +411,9 @@ export const CrewDigest = Schema.Struct({
     ).check(atMost(MATE_CREW_BOUNDS.crewmates)),
   ),
   /**
-   * Each of the Mate's crews whose run is on (running, paused or finishing) in a Draft: the crew,
-   * its name and the Draft's number, which the run's next landing changes. A reader that holds no
+   * Each of the Mate's crews whose run is on (running, paused or finishing) in a Draft, or whose
+   * start is under way in one: the crew, its name and the Draft's number, which the run's next
+   * landing changes. A reader that holds no
    * crew feed of the Mate reads the run here. Absent when none is, and from a Mate older than it.
    */
   runs: Schema.optionalKey(
@@ -678,6 +679,12 @@ const TakenTaskDown = Schema.Struct({
   type: Schema.Literal("task"),
   taken: Schema.Literal(true),
   task: MateTaskBrief,
+  /**
+   * The crew the take names (`HqTakeTaskRequest.crew`), which the Mate starts on the task itself
+   * (Board protocol 6). Read as it comes: one the Mate cannot read is delivered as a take onto the
+   * Mate, never left unheard.
+   */
+  crew: Schema.optionalKey(Schema.Unknown),
 });
 
 /** Something said about a task its Mate took (`MateTaskMessage`): heard in its conversation. */
@@ -1107,6 +1114,59 @@ export const KeyLinkDown = Schema.Union([
   Schema.Struct({ type: Schema.Literal("acked"), run: Schema.String, values: LinkVersions }),
   /** HQ recorded the Mate's delivery `id`: the Mate stops telling it. */
   Schema.Struct({ type: Schema.Literal("delivery-ack"), id: DeliveryId }),
+  /**
+   * A delivery: the origin of the application's repository `repo` as HQ keeps it now, `null` for
+   * none, replacing the one delivered before for that repository. `mode` is `github` (kept on
+   * GitHub) or `follow` (kept in Mate, GitHub followed); `main` how GitHub's copy of main stands
+   * (`copying`, `copied`, `paused`, `refused`). Words a later HQ adds are read as none known.
+   * The Mate answers its open origin and mirror asks of `repo` from it (mate-link.md).
+   */
+  Schema.Struct({
+    type: Schema.Literal("origin"),
+    repo: Schema.String,
+    origin: Schema.NullOr(
+      Schema.Struct({ url: Schema.String, mode: Schema.String, main: Schema.String }),
+    ),
+    delivery: DeliveryId,
+  }),
+  /**
+   * A delivery: a vault change's restarts HQ ran for the person `by` (their `service_restarts`
+   * operation) ended, in project `projectId` after the values `keys` were written. `ask` is the
+   * restarts' `tell.ask` ({@link encodeVaultRestartAsk}: the conversation, its ask and the services'
+   * names); `restarted` and `stopped` (skipped, they read the value at their next start) are
+   * service ids, `failed` the service it reached, Zerops' or HQ's code and the services left.
+   */
+  Schema.Struct({
+    type: Schema.Literal("vault-restarted"),
+    ask: Schema.String,
+    projectId: Schema.String,
+    keys: Schema.Array(Schema.String),
+    restarted: Schema.Array(Schema.String),
+    stopped: Schema.Array(Schema.String),
+    failed: Schema.NullOr(
+      Schema.Struct({
+        serviceId: Schema.optionalKey(Schema.String),
+        code: Schema.String,
+        left: Schema.Array(Schema.String),
+      }),
+    ),
+    by: Schema.String,
+    delivery: DeliveryId,
+  }),
+  /**
+   * A delivery: a person put work on the Board from the Mate's conversation `conversationId`,
+   * answering its board ask `ask` (the put's `from.ask`), in the put's or plan's own write:
+   * `taskIds` the tasks it made in the order asked, `putBy` the person's Zerops user id. The Mate
+   * answers that ask by it only when `putBy` may act in the conversation (mate-link.md).
+   */
+  Schema.Struct({
+    type: Schema.Literal("board-put"),
+    conversationId: Schema.String,
+    ask: Schema.String,
+    taskIds: Schema.Array(Schema.String),
+    putBy: Schema.String,
+    delivery: DeliveryId,
+  }),
   TakenTaskDown,
   TaskDown,
   TaskMessageDown,
@@ -1177,3 +1237,42 @@ const utf8 = new TextEncoder();
 export function linkFrameBytes(frame: string): number {
   return utf8.encode(frame).byteLength;
 }
+
+/** The longest `tell.ask` HQ keeps with a vault change's restarts. */
+export const VAULT_RESTART_ASK_MAX = 256;
+
+/**
+ * Which ask a vault change's restarts answer, as HQ carries it back to the Mate in
+ * `vault-restarted`: the conversation, its request, and the restarted services' names by id
+ * (`names`), which a long list leaves out, so the Mate then names services by id.
+ */
+export interface VaultRestartAsk {
+  readonly conversationId: string;
+  readonly requestId: string;
+  readonly names: Readonly<Record<string, string>>;
+}
+
+/** The ask as `tell.ask`; `null` where even without names it is longer than HQ keeps. */
+export const encodeVaultRestartAsk = (ask: VaultRestartAsk): string | null => {
+  const named = JSON.stringify({ c: ask.conversationId, r: ask.requestId, n: ask.names });
+  if (named.length <= VAULT_RESTART_ASK_MAX) return named;
+  const bare = JSON.stringify({ c: ask.conversationId, r: ask.requestId });
+  return bare.length <= VAULT_RESTART_ASK_MAX ? bare : null;
+};
+
+/** The ask a `tell.ask` names; `null` for one this Mate did not write. */
+export const decodeVaultRestartAsk = (text: string): VaultRestartAsk | null => {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return null;
+  const { c, r, n } = parsed as Record<string, unknown>;
+  if (typeof c !== "string" || typeof r !== "string" || c === "" || r === "") return null;
+  const names: Record<string, string> = {};
+  if (typeof n === "object" && n !== null && !Array.isArray(n))
+    for (const [id, name] of Object.entries(n)) if (typeof name === "string") names[id] = name;
+  return { conversationId: c, requestId: r, names };
+};

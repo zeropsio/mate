@@ -145,7 +145,7 @@ import { mateStageWrite } from "~/zerops/useMainPreviewUpdate";
 import { submitZeropsWrite, writeTrouble } from "~/zerops/zeropsWrite";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 import { useZeropsContainers } from "~/zerops/zeropsContainers";
-import { appBirthDeletes, sharedBirthsAtom } from "@t3tools/client-runtime/data";
+import { appBirthsOf, sharedBirthsAtom } from "@t3tools/client-runtime/data";
 import { useBirthActions } from "~/zerops/useBirthActions";
 import { useSharedBirths } from "~/zerops/sharedBirths";
 import { ZeropsOperationEndDialog } from "../ZeropsOperationEnd";
@@ -464,7 +464,7 @@ export function useMateActions(input?: MateActionsInput): MateActions {
         groupId,
         hqOperationOf(operation, "app_deletion"),
         groupId === deleteAppId ? deleteEnvironments : EMPTY_ENVIRONMENTS,
-        appBirthDeletes(births, groupId),
+        appBirthsOf(births, groupId),
       );
       return {
         project,

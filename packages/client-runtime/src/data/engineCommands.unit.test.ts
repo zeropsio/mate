@@ -243,6 +243,137 @@ it.effect(
     }),
 );
 
+// witness: packages/client-runtime/src/data/engineCommands.ts | if (created !== undefined && carries === undefined) { → if (created !== undefined) {
+it.effect(
+  "ST-SETTINGS: To a Mate that sets them in the message's step, a message carries the person's agent, model and mode, a new conversation's too, and nothing is set before it; breaks: the tab set the agent and mode first, so a tab closed or a send refused after it left them changed with no message",
+  () =>
+    Effect.gen(function* () {
+      const capabilitiesOf = () => null;
+      const created = rig(1);
+      yield* Effect.addFinalizer(() => Effect.sync(() => created.registry.dispose()));
+      yield* created.run(
+        viaEngine(
+          created.registry,
+          ENV,
+          engineStartTurn(
+            ENV,
+            {
+              ...turn(),
+              bootstrap: {
+                createThread: {
+                  projectId: ProjectId.make("project-ada"),
+                  title: "First ask",
+                  createdAt: "2026-10-09T00:00:00.000Z",
+                  modelSelection: {
+                    instanceId: ProviderInstanceId.make("claude"),
+                    model: "sonnet",
+                  },
+                  runtimeMode: "approval-required",
+                  interactionMode: "default",
+                  branch: null,
+                  worktreePath: null,
+                },
+              },
+            },
+            { capabilitiesOf },
+          ),
+        ),
+      );
+      expect(created.calls).toMatchObject([
+        {
+          kind: "send",
+          settings: {
+            on: { instanceId: "claude", model: "sonnet" },
+            runtimeMode: "approval-required",
+          },
+        },
+      ]);
+      const picked = rig(1);
+      yield* Effect.addFinalizer(() => Effect.sync(() => picked.registry.dispose()));
+      picked.runs([engineRun("thread-ada", 1)], SESSION(false));
+      yield* picked.run(
+        viaEngine(
+          picked.registry,
+          ENV,
+          engineStartTurn(
+            ENV,
+            {
+              ...turn(),
+              modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt" },
+              changed: {
+                modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt" },
+              },
+            },
+            { capabilitiesOf },
+          ),
+        ),
+      );
+      expect(picked.calls.map(({ kind }) => kind)).toEqual(["send"]);
+      expect(picked.calls[0]).toMatchObject({
+        settings: { on: { instanceId: "codex", model: "gpt" } },
+      });
+    }),
+);
+
+// witness: packages/client-runtime/src/data/engineCommands.ts | const changed = input.changed; → const changed = input.changed ?? { modelSelection: input.modelSelection, runtimeMode: input.runtimeMode };
+it.effect(
+  "ST-SETTINGSPICK: A message that changes nothing (the jump box, a composer send the person did not change) carries no agent, model or mode, whatever it read of them; breaks: a send queued behind the person's Supervised pick named the Full access it had read and the Mate took it as a change, so later commands ran without approval",
+  () =>
+    Effect.gen(function* () {
+      const jump = rig(1);
+      yield* Effect.addFinalizer(() => Effect.sync(() => jump.registry.dispose()));
+      jump.runs([engineRun("thread-ada", 1)], SESSION(false));
+      yield* jump.run(
+        viaEngine(
+          jump.registry,
+          ENV,
+          engineStartTurn(
+            ENV,
+            {
+              ...turn(),
+              runtimeMode: "approval-required",
+              modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt" },
+            },
+            { capabilitiesOf: () => null },
+          ),
+        ),
+      );
+      expect(jump.calls.map(({ kind }) => kind)).toEqual(["send"]);
+      expect(jump.calls[0]).not.toHaveProperty("settings");
+    }),
+);
+
+// witness: packages/client-runtime/src/data/engineCommands.ts | const selection = changed.modelSelection; → const selection = changed.modelSelection ?? input.modelSelection;
+it.effect(
+  "ST-SETTINGSQUEUED: A message carries the field the person changed at submission as given, even one the conversation holds by the time it runs, and none it only read; breaks: a send queued while the agent moved on elsewhere carried its stale agent beside the changed mode, or its change was dropped as equal to the header",
+  () =>
+    Effect.gen(function* () {
+      const queued = rig(1);
+      yield* Effect.addFinalizer(() => Effect.sync(() => queued.registry.dispose()));
+      queued.runs([engineRun("thread-ada", 1)], SESSION(false));
+      for (const runtimeMode of ["approval-required", "full-access"] as const)
+        yield* queued.run(
+          viaEngine(
+            queued.registry,
+            ENV,
+            engineStartTurn(
+              ENV,
+              {
+                ...turn(),
+                modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt" },
+                changed: { runtimeMode },
+              },
+              { capabilitiesOf: () => null },
+            ),
+          ),
+        );
+      expect(queued.calls.map((call) => (call as { settings?: unknown }).settings)).toEqual([
+        { runtimeMode: "approval-required" },
+        { runtimeMode: "full-access" },
+      ]);
+    }),
+);
+
 // witness: packages/client-runtime/src/data/engineCommands.ts | runId: steered, → runId: input.threadId,
 it.effect("ST61: A message sent while the conversation's run is running steers that run", () =>
   Effect.gen(function* () {

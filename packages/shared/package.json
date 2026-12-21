@@ -211,10 +211,6 @@
       "types": "./src/hqOffers.ts",
       "import": "./src/hqOffers.ts"
     },
-    "./hqAppReads": {
-      "types": "./src/hqAppReads.ts",
-      "import": "./src/hqAppReads.ts"
-    },
     "./hqRecipe": {
       "types": "./src/hqRecipe.ts",
       "import": "./src/hqRecipe.ts"
@@ -282,10 +278,6 @@
     "./Net": {
       "types": "./src/Net.ts",
       "import": "./src/Net.ts"
-    },
-    "./DrainableWorker": {
-      "types": "./src/DrainableWorker.ts",
-      "import": "./src/DrainableWorker.ts"
     },
     "./KeyedCoalescingWorker": {
       "types": "./src/KeyedCoalescingWorker.ts",

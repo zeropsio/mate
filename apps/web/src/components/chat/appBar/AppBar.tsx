@@ -34,7 +34,15 @@ import {
   TriangleAlertIcon,
   GripIcon,
 } from "lucide-react";
-import { useEffect, useState, type ReactElement, type ReactNode } from "react";
+import {
+  createContext,
+  use,
+  useEffect,
+  useRef,
+  useState,
+  type ReactElement,
+  type ReactNode,
+} from "react";
 
 import { Badge } from "~/components/ui/badge";
 import { Dot } from "~/components/ui/dot";
@@ -314,6 +322,45 @@ const RELEASE_MARK: Readonly<Record<MateBarRelease["look"], ReactNode>> = {
   failed: <TriangleAlertIcon aria-hidden="true" className="size-4 text-status-failed-text" />,
 };
 
+/**
+ * Release's place while HQ has said nothing of the application's releases: its own box at rest,
+ * unseen, so the work button beside it stands where it will (it jumped 124 px left as Release came).
+ */
+function ReleaseRoom() {
+  return (
+    <span aria-hidden="true" className="invisible flex">
+      <Button tabIndex={-1} variant="secondary">
+        <RocketIcon />
+        <span className="hidden @md/app-bar:inline">{MATE_BAR_WORDS.release.rest}</span>
+        <span className="size-3.5" />
+      </Button>
+    </span>
+  );
+}
+
+/** Whether the bar was drawn once: a count that mounts after that arrived while the person looked. */
+const BarDrawnContext = createContext<{ readonly current: boolean } | null>(null);
+
+/**
+ * A count in the bar. One that comes after the bar was drawn opens its room as it fades in, so what
+ * stands beside it slides over and never jumps; one drawn with the bar is simply there.
+ */
+function BarCount({ children }: { readonly children: ReactNode }) {
+  const drawn = use(BarDrawnContext);
+  const [arrives] = useState(() => drawn?.current === true);
+  return (
+    <span
+      className={cn(
+        "grid grid-cols-[1fr]",
+        arrives &&
+          "transition-[grid-template-columns,opacity] duration-200 ease-out-strong motion-reduce:transition-none starting:grid-cols-[0fr] starting:opacity-0",
+      )}
+    >
+      <span className="min-w-0 overflow-clip">{children}</span>
+    </span>
+  );
+}
+
 /** The button's words to a screen reader: its word, then what waits. */
 const releaseLabel = (release: MateBarRelease): string => {
   const word =
@@ -442,6 +489,10 @@ export function AppBarView({
   }, [onTasksAskTaken, takesTasksAsk]);
   const tasksView = tasksPanelView(bar);
   const { open: openTasks, waits } = tasksView;
+  const drawnRef = useRef(false);
+  useEffect(() => {
+    drawnRef.current = true;
+  }, []);
 
   const mateLook = (current: BarFace) => {
     const face = <BarMateFace face={current} size={20} />;
@@ -523,173 +574,179 @@ export function AppBarView({
   );
 
   return (
-    <div
-      className="@container/app-bar flex min-w-0 flex-1 items-center justify-between gap-3"
-      data-app-bar=""
-    >
-      <PlaceSwitch label={mate === null ? "Project" : "Project and Mate"}>
-        {project === null ? null : (
-          <Button
-            aria-current={onProjectPlace ? "page" : undefined}
-            aria-label={MATE_BAR_WORDS.projectSaid(project.name, bar.version)}
-            className={
-              onProjectPlace || mate === null
-                ? PLACE_PRESS
-                : cn(MARK_PRESS, "@md/app-bar:min-w-0 @md/app-bar:shrink")
-            }
-            onClick={onProject}
-            variant="bare"
-          >
-            <PlaceSwitchItem raised={onProjectPlace}>
-              <FolderIcon aria-hidden="true" className="size-4 shrink-0" />
-              <span
-                className={cn(
-                  "max-w-48 truncate",
-                  // Beside its Mate it gives way first: its folder stands for it.
-                  mate !== null && !onProjectPlace && "hidden @md/app-bar:inline",
-                )}
-              >
-                {project.name}
-              </span>
-            </PlaceSwitchItem>
-          </Button>
-        )}
-        {mate === null ? null : here === "mate" ? (
-          <MatePlaceMenu
-            look={(chevron) => (
-              <PlaceSwitchItem data-app-bar-mate="" raised>
-                {mateLook(mate)}
-                {/* On the narrowest phone its face stands for it, so the chevron keeps its place. */}
-                <span className="hidden max-w-40 truncate @xs/app-bar:inline">{mate.name}</span>
-                {chevron ? (
-                  <ChevronDownIcon
-                    aria-hidden="true"
-                    className="size-3.5 shrink-0 text-muted-foreground transition-transform duration-200 ease-out-strong group-data-popup-open/place:rotate-180 motion-reduce:transition-none"
-                  />
-                ) : null}
-              </PlaceSwitchItem>
-            )}
-            appOnMain={appOnMain}
-            mate={mate}
-            onSettings={onSettings}
-            open={open === "mate" || open === "appOnMain"}
-            openMain={open === "appOnMain"}
-            panelMenu={panelMenu}
-            panelSheet={panelSheet}
-          />
-        ) : (
-          <Button
-            aria-label={MATE_BAR_WORDS.back(mate.name)}
-            className={MARK_PRESS}
-            onClick={onMate}
-            variant="bare"
-          >
-            <PlaceSwitchItem data-app-bar-mate="">
-              {mateLook(mate)}
-              {onProjectPlace ? (
-                // Off its conversation the Mate is its face; under the pointer or the focus its
-                // name and chevron slide out after it.
-                <span className="-ms-1.5 flex max-w-0 items-center gap-1.5 overflow-hidden opacity-0 transition-[max-width,margin,opacity] duration-200 ease-out-strong group-hover/place:ms-0 group-hover/place:max-w-48 group-hover/place:opacity-100 group-focus-visible/place:ms-0 group-focus-visible/place:max-w-48 group-focus-visible/place:opacity-100 motion-reduce:transition-none">
-                  <span className="truncate">{mate.name}</span>
-                  <ChevronDownIcon
-                    aria-hidden="true"
-                    className="size-3.5 shrink-0 text-muted-foreground"
-                  />
-                </span>
-              ) : (
-                <span className="hidden @md/app-bar:inline">{mate.name}</span>
-              )}
-            </PlaceSwitchItem>
-          </Button>
-        )}
-        {crewPlace}
-        {/* In a crewmate's conversation the Mate's part goes back to its own; its workspace's pages
-            open from beside the crewmate. */}
-        {mate !== null && crewmate !== null && panelMenu !== null ? (
-          <MatePlaceMenu
-            launcher={MATE_BAR_WORDS.workspace(mate.name)}
-            look={() => (
-              <PlaceSwitchItem>
-                <GripIcon aria-hidden="true" className="size-4 shrink-0" />
-              </PlaceSwitchItem>
-            )}
-            mate={mate}
-            onSettings={null}
-            open={false}
-            panelMenu={panelMenu}
-            panelSheet={panelSheet}
-          />
-        ) : null}
-      </PlaceSwitch>
-      <div className="flex flex-none items-center gap-2 [-webkit-app-region:no-drag]">
-        {mate === null || onProjectPlace ? (
-          // On the Board itself its press would only lead back to where the reader stands.
-          project === null || here === "board" ? null : (
-            boardPress
-          )
-        ) : (
-          <>
+    <BarDrawnContext value={drawnRef}>
+      <div
+        className="@container/app-bar flex min-w-0 flex-1 items-center justify-between gap-3"
+        data-app-bar=""
+      >
+        <PlaceSwitch label={mate === null ? "Project" : "Project and Mate"}>
+          {project === null ? null : (
             <Button
-              aria-expanded={tasksOpen}
-              aria-haspopup="dialog"
-              aria-label={MATE_BAR_WORDS.workSaid(mate.name, openTasks, waits)}
-              className="[--mark-ground:var(--color-popover)]"
-              data-pressed={tasksOpen ? "" : undefined}
-              onClick={(event) => {
-                setTasksFrom(event.currentTarget);
-                setTasksOpen(true);
-              }}
-              variant="secondary"
+              aria-current={onProjectPlace ? "page" : undefined}
+              aria-label={MATE_BAR_WORDS.projectSaid(project.name, bar.version)}
+              className={
+                onProjectPlace || mate === null
+                  ? PLACE_PRESS
+                  : cn(MARK_PRESS, "@md/app-bar:min-w-0 @md/app-bar:shrink")
+              }
+              onClick={onProject}
+              variant="bare"
             >
-              {/* Its count alone: that something waits on the reader is the Needs you count's to say. */}
-              {openTasks === 0 ? (
-                <SquareKanbanIcon aria-hidden="true" />
-              ) : (
-                // A red dot on its glyph while the Mate has Drafts or pull requests open, seen from
-                // across the screen; the button's label says how many.
-                <span className="relative inline-flex shrink-0">
-                  <SquareKanbanIcon aria-hidden="true" />
-                  <Dot corner="top-end" tone="danger" />
+              <PlaceSwitchItem raised={onProjectPlace}>
+                <FolderIcon aria-hidden="true" className="size-4 shrink-0" />
+                <span
+                  className={cn(
+                    "max-w-48 truncate",
+                    // Beside its Mate it gives way first: its folder stands for it.
+                    mate !== null && !onProjectPlace && "hidden @md/app-bar:inline",
+                  )}
+                >
+                  {project.name}
                 </span>
-              )}
-              <span className="hidden @2xl/app-bar:inline">{MATE_BAR_WORDS.work(mate.name)}</span>
-              {openTasks === 0 ? null : (
-                <span className="hidden @2xl/app-bar:inline-flex">
-                  <Badge count tone="neutral">
-                    {String(openTasks)}
-                  </Badge>
-                </span>
-              )}
-              {bar.unread === undefined ? null : (
-                // HQ sent changes this build could not read: the count beside it is not whole.
-                <TriangleAlertIcon
-                  aria-label={bar.unread}
-                  className="size-3.5 text-status-attention-text"
-                  role="img"
-                />
-              )}
+              </PlaceSwitchItem>
             </Button>
-            <TasksPanel
-              view={tasksView}
-              content={tasks}
-              face={(size) => <BarMateFace face={mate} size={size} />}
-              from={tasksFrom}
-              mateName={mate.name}
-              onOpenChange={setTasksOpen}
-              open={tasksOpen}
-              opensOn={opensTask}
+          )}
+          {mate === null ? null : here === "mate" ? (
+            <MatePlaceMenu
+              look={(chevron) => (
+                <PlaceSwitchItem data-app-bar-mate="" raised>
+                  {mateLook(mate)}
+                  {/* On the narrowest phone its face stands for it, so the chevron keeps its place. */}
+                  <span className="hidden max-w-40 truncate @xs/app-bar:inline">{mate.name}</span>
+                  {chevron ? (
+                    <ChevronDownIcon
+                      aria-hidden="true"
+                      className="size-3.5 shrink-0 text-muted-foreground transition-transform duration-200 ease-out-strong group-data-popup-open/place:rotate-180 motion-reduce:transition-none"
+                    />
+                  ) : null}
+                </PlaceSwitchItem>
+              )}
+              appOnMain={appOnMain}
+              mate={mate}
+              onSettings={onSettings}
+              open={open === "mate" || open === "appOnMain"}
+              openMain={open === "appOnMain"}
+              panelMenu={panelMenu}
+              panelSheet={panelSheet}
             />
-          </>
-        )}
-        {bar.release === null || releaseCard === null ? null : (
-          <ReleasePart
-            defaultOpen={open === "release"}
-            onReleaseSheet={onReleaseSheet}
-            release={bar.release}
-            releaseCard={releaseCard}
-          />
-        )}
+          ) : (
+            <Button
+              aria-label={MATE_BAR_WORDS.back(mate.name)}
+              className={MARK_PRESS}
+              onClick={onMate}
+              variant="bare"
+            >
+              <PlaceSwitchItem data-app-bar-mate="">
+                {mateLook(mate)}
+                {onProjectPlace ? (
+                  // Off its conversation the Mate is its face; under the pointer or the focus its
+                  // name and chevron slide out after it.
+                  <span className="-ms-1.5 flex max-w-0 items-center gap-1.5 overflow-hidden opacity-0 transition-[max-width,margin,opacity] duration-200 ease-out-strong group-hover/place:ms-0 group-hover/place:max-w-48 group-hover/place:opacity-100 group-focus-visible/place:ms-0 group-focus-visible/place:max-w-48 group-focus-visible/place:opacity-100 motion-reduce:transition-none">
+                    <span className="truncate">{mate.name}</span>
+                    <ChevronDownIcon
+                      aria-hidden="true"
+                      className="size-3.5 shrink-0 text-muted-foreground"
+                    />
+                  </span>
+                ) : (
+                  <span className="hidden @md/app-bar:inline">{mate.name}</span>
+                )}
+              </PlaceSwitchItem>
+            </Button>
+          )}
+          {crewPlace}
+          {/* In a crewmate's conversation the Mate's part goes back to its own; its workspace's pages
+            open from beside the crewmate. */}
+          {mate !== null && crewmate !== null && panelMenu !== null ? (
+            <MatePlaceMenu
+              launcher={MATE_BAR_WORDS.workspace(mate.name)}
+              look={() => (
+                <PlaceSwitchItem>
+                  <GripIcon aria-hidden="true" className="size-4 shrink-0" />
+                </PlaceSwitchItem>
+              )}
+              mate={mate}
+              onSettings={null}
+              open={false}
+              panelMenu={panelMenu}
+              panelSheet={panelSheet}
+            />
+          ) : null}
+        </PlaceSwitch>
+        <div className="flex flex-none items-center gap-2 [-webkit-app-region:no-drag]">
+          {mate === null || onProjectPlace ? (
+            // On the Board itself its press would only lead back to where the reader stands.
+            project === null || here === "board" ? null : (
+              boardPress
+            )
+          ) : (
+            <>
+              <Button
+                aria-expanded={tasksOpen}
+                aria-haspopup="dialog"
+                aria-label={MATE_BAR_WORDS.workSaid(mate.name, openTasks, waits)}
+                className="[--mark-ground:var(--color-popover)]"
+                data-pressed={tasksOpen ? "" : undefined}
+                onClick={(event) => {
+                  setTasksFrom(event.currentTarget);
+                  setTasksOpen(true);
+                }}
+                variant="secondary"
+              >
+                {/* Its count alone: that something waits on the reader is the Needs you count's to say. */}
+                {openTasks === 0 ? (
+                  <SquareKanbanIcon aria-hidden="true" />
+                ) : (
+                  // A red dot on its glyph while the Mate has Drafts or pull requests open, seen from
+                  // across the screen; the button's label says how many.
+                  <span className="relative inline-flex shrink-0">
+                    <SquareKanbanIcon aria-hidden="true" />
+                    <Dot corner="top-end" tone="danger" />
+                  </span>
+                )}
+                <span className="hidden @2xl/app-bar:inline">{MATE_BAR_WORDS.work(mate.name)}</span>
+                {openTasks === 0 ? null : (
+                  <span className="hidden @2xl/app-bar:inline-flex">
+                    <BarCount>
+                      <Badge count tone="neutral">
+                        {String(openTasks)}
+                      </Badge>
+                    </BarCount>
+                  </span>
+                )}
+                {bar.unread === undefined ? null : (
+                  // HQ sent changes this build could not read: the count beside it is not whole.
+                  <TriangleAlertIcon
+                    aria-label={bar.unread}
+                    className="size-3.5 text-status-attention-text"
+                    role="img"
+                  />
+                )}
+              </Button>
+              <TasksPanel
+                view={tasksView}
+                content={tasks}
+                face={(size) => <BarMateFace face={mate} size={size} />}
+                from={tasksFrom}
+                mateName={mate.name}
+                onOpenChange={setTasksOpen}
+                open={tasksOpen}
+                opensOn={opensTask}
+              />
+            </>
+          )}
+          {releaseCard === null ? null : bar.release === null ? (
+            <ReleaseRoom />
+          ) : (
+            <ReleasePart
+              defaultOpen={open === "release"}
+              onReleaseSheet={onReleaseSheet}
+              release={bar.release}
+              releaseCard={releaseCard}
+            />
+          )}
+        </div>
       </div>
-    </div>
+    </BarDrawnContext>
   );
 }

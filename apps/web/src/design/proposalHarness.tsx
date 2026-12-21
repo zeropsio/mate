@@ -42,7 +42,10 @@ import {
   type ProposalCardProps,
   type ProposalRecipient,
 } from "~/components/zerops/proposal/ProposalCard";
-import type { ProposalStage } from "~/components/zerops/proposal/proposal.logic";
+import {
+  approvalFailureWords,
+  type ProposalStage,
+} from "~/components/zerops/proposal/proposal.logic";
 import { RevealAskCard } from "~/components/zerops/proposal/RevealAskCard";
 import {
   revealAskState,
@@ -345,26 +348,10 @@ const RESTART_CARDS: typeof CARDS = [
   },
   {
     proposal: { ...AUTH_HOSTS, id: "auth-hosts-failed" },
-    stage: "running",
-    restartPhase: {
-      kind: "failed",
-      words:
-        "AUTH_HOSTS is in the vault, but app didn't restart: Service stack is in a state that does not allow this action",
-      onTryAgain: () => undefined,
-      onFinish: () => undefined,
-    },
+    stage: "failed",
+    failure: approvalFailureWords(AUTH_HOSTS, "restart_failed"),
   },
-  { proposal: { ...AUTH_HOSTS, id: "auth-hosts-done" }, stage: "done", doneWords: "app restarted" },
-  {
-    proposal: { ...SHARED_URL, id: "shared-url-done" },
-    stage: "done",
-    doneWords: "app and api restarted · worker reads it when it next starts",
-  },
-  {
-    proposal: { ...AUTH_HOSTS, id: "auth-hosts-unrestarted" },
-    stage: "done",
-    doneWords: "app runs the previous value until it restarts",
-  },
+  { proposal: { ...AUTH_HOSTS, id: "auth-hosts-done" }, stage: "done" },
 ];
 
 const MESSAGE: ZeropsProposal = {

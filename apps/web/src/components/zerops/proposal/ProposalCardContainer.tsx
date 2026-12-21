@@ -5,8 +5,8 @@
  * one start at HQ (`approve-proposal`): HQ writes the decision, carries the effect out on the
  * person's token — a message through its mailbox — and records how it ended, whatever becomes of
  * this tab, and every tab draws that record; its maker alone is offered Continue where it waits
- * for their sign-in. A value is the vault panel's write from this tab, its decision and its end
- * recorded here. What the person decided is kept at HQ by proposal id (`proposalRecord.ts`), so a
+ * for their sign-in. A value is the vault panel's write from this tab first, then the same one
+ * start, whose effect is the restarts of the services that read it. What the person decided is kept at HQ by proposal id (`proposalRecord.ts`), so a
  * reload draws it as it was and no card offers Approve twice. A reveal is its own card
  * (`RevealAskContainer`), as is the release offer (`ProductionAskContainers`).
  */
@@ -16,7 +16,6 @@ import {
   NOT_READ_VAULT,
   vaultAtom,
   vaultRestarts,
-  type VaultChange,
   type VaultRestarts,
   hqProjectPerson,
   projectOperator,
@@ -47,7 +46,7 @@ import { Atom } from "effect/reactivity";
 import { createContext, use, useCallback, useEffect, useMemo, useState } from "react";
 
 import { randomUUID } from "~/lib/utils";
-import { useAccountOperations } from "~/zerops/accountOperations";
+import { useOperationPresses } from "~/zerops/useOperationPresses";
 import { useOpenMate } from "~/zerops/useOpenMate";
 import { usePlacePage } from "~/zerops/usePlaceAddresses";
 import { useDetailDemand, useProjection } from "~/zerops/ZeropsAccountData";
@@ -69,17 +68,7 @@ import { useOpenAddresses } from "~/components/zerops/addresses/openAddresses";
 import { NO_ACCOUNT_LINE } from "../../settings/teamSettings.logic";
 import { hqProjectsChanges } from "@t3tools/client-runtime/zerops/projectPeople";
 import { useVaultWriter } from "../vault/VaultPanelContainer";
-import type { VaultWriteOutcome } from "../vault/VaultPanel";
-import {
-  notRestartedWords,
-  restartInTurn,
-  restartLane,
-  useRestartLanes,
-  restartedWords,
-  restartingWords,
-  unrestartedWords,
-  type RestartsEnded,
-} from "../vault/readerRestarts";
+import { restartingWords } from "../vault/readerRestarts";
 import { McpProposalCardContainer } from "./McpProposalCardContainer";
 import { ReleaseOfferAsk } from "./ProductionAskContainers";
 import { ProposalCard, type ProposalCardProps } from "./ProposalCard";
@@ -94,7 +83,8 @@ import {
   proposalMessage,
   proposalRecipient,
   proposalCardStage,
-  hqCarriesApproval,
+  approvalFailureWords,
+  ENV_SET_MAX_READERS,
   accessAskLines,
   accessPlanReading,
   accessProposalPlan,
@@ -222,48 +212,48 @@ function Proposal({
     home === undefined || ownId === undefined ? null : { orgId: home.orgId, operationId: ownId },
     NO_OWN_EFFECT,
   );
-  // A value's write is this tab's; every other approval HQ carries out for every tab.
-  const hqCarries = hqCarriesApproval(proposal.kind);
   const decisionHandle = useProposalDecision(
     proposal.id,
     home?.projectId,
     proposal.kind,
-    hqCarries ? `${proposalEffectMoved(effect)}/${proposalEffectMoved(own?.operation)}` : undefined,
+    `${proposalEffectMoved(effect)}/${proposalEffectMoved(own?.operation)}`,
   );
   const {
     decision,
     known,
-    runningHere,
     sending,
     unreachable,
     record,
     approve: startApproval,
     readAgain,
   } = decisionHandle;
-  const stage = proposalCardStage({ kind: proposal.kind, decision, runningHere, sending });
+  // A value being written from this tab, before its start at HQ: the card is running from the press.
+  const [writing, setWriting] = useState(false);
+  const stage = proposalCardStage({ decision, sending: sending || writing });
   const [refusal, setRefusal] = useState<string | undefined>(undefined);
   // Who decided it when: the card's settled line.
   const nameOf = usePersonNames(home?.orgId, "you");
   const viewer = useZeropsSessionOptional()?.user?.id;
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
-  const operations = useAccountOperations();
   // HQ's operation waiting for its maker's fresh sign-in: theirs alone to continue.
   const waiting = stage === "running" ? hqOperationOf(own?.operation, PROPOSAL_EFFECT) : undefined;
-  const onContinue =
+  // Its Continue and End: one press each, said and held from the account's state of it.
+  const waitingPresses = useOperationPresses(
     waiting?.kind === "waiting" && waiting.yours && home !== undefined && own !== undefined
-      ? () =>
-          void operations.submit({
-            kind: "continue-operation",
-            orgId: home.orgId,
-            id: waiting.id,
-            projectId: own.projectId,
-          })
-      : undefined;
-  const endIntent =
+      ? {
+          kind: "continue-operation",
+          orgId: home.orgId,
+          id: waiting.id,
+          projectId: own.projectId,
+        }
+      : undefined,
     waiting === undefined || own === undefined
       ? undefined
-      : endProjectOperationIntent(waiting, home?.orgId, own.projectId);
-  const onEnd = endIntent === undefined ? undefined : () => void operations.submit(endIntent);
+      : endProjectOperationIntent(waiting, home?.orgId, own.projectId),
+    waiting?.kind === "waiting" ? waiting.press : undefined,
+  );
+  const onContinue = waitingPresses.continue?.press;
+  const onEnd = waitingPresses.end?.press;
   const readOnlyChief = proposal.kind === "chief.message" && person?.chief?.mine !== true;
   // The card's own project, where an approval runs as the person who approves it.
   const target = useMemo(
@@ -293,7 +283,7 @@ function Proposal({
   );
   // A value's vault is read while the card offers to write it, and while the write waits to show.
   const vaultProjectId =
-    proposal.kind === "env.set" && (stage === "open" || stage === "running" || stage === "unseen")
+    proposal.kind === "env.set" && (stage === "open" || stage === "running")
       ? proposal.projectId
       : null;
   useDetailDemand("projectVariables", undefined, vaultProjectId);
@@ -307,8 +297,7 @@ function Proposal({
         : { orgId: home.orgId, projectId: proposal.projectId },
     [home, proposal],
   );
-  const { run, write } = useVaultWriter(vaultProject, view);
-  const runOperation = run;
+  const { write } = useVaultWriter(vaultProject, view);
   // A domain's project's addresses: what approving it puts in place besides it, then how far it
   // is from answering.
   const domainPlace = useMemo(
@@ -416,14 +405,8 @@ function Proposal({
     ];
     return vaultRestarts(view, [envWrite], named);
   }, [envWrite, proposal, view]);
-  useRestartLanes();
-  // An approved value's restarts, from the write on: the plan it was approved with, the vault
-  // change the Mate hears of, those restarted and how the last attempt ended.
-  const [restartRun, setRestartRun] = useState<{
-    readonly plan: VaultRestarts;
-    readonly change: VaultChange | null;
-    readonly ended: RestartsEnded | null;
-  } | null>(null);
+  // The restarts an approval from this tab sent to HQ: what the card says restarts while HQ runs them.
+  const [sentPlan, setSentPlan] = useState<VaultRestarts | null>(null);
   const approveBlocked =
     home === undefined
       ? "Reading your organization…"
@@ -435,13 +418,15 @@ function Proposal({
             ? "Finding this Mate's Chief…"
             : envWrite !== null && "refused" in envWrite
               ? envWrite.refused
-              : proposal.kind === "domain.add" && place.state === "reading"
-                ? "Reading the project's addresses…"
-                : proposal.kind === "domain.add" && place.state === "failed"
-                  ? `You can't see ${proposal.projectName ?? "this project"}'s addresses.`
-                  : accessPlan?.kind === "held"
-                    ? accessPlan.words
-                    : undefined;
+              : envRestarts !== null && envRestarts.restart.length > ENV_SET_MAX_READERS
+                ? `More than ${ENV_SET_MAX_READERS} services read ${proposal.kind === "env.set" ? proposal.params.key : "it"}: set it in the Vault, which restarts them in parts.`
+                : proposal.kind === "domain.add" && place.state === "reading"
+                  ? "Reading the project's addresses…"
+                  : proposal.kind === "domain.add" && place.state === "failed"
+                    ? `You can't see ${proposal.projectName ?? "this project"}'s addresses.`
+                    : accessPlan?.kind === "held"
+                      ? accessPlan.words
+                      : undefined;
 
   /** A decision made here, recorded as the person's. */
   const mine = useCallback(
@@ -449,118 +434,15 @@ function Proposal({
       viewer === undefined ? next : { ...next, by: viewer },
     [viewer],
   );
-  const ended = useCallback(
-    (outcome: VaultWriteOutcome & { readonly words?: string | undefined }) =>
-      void record(
-        mine(
-          outcome.ok
-            ? {
-                state: "done",
-                at: new Date().toISOString(),
-                ...(outcome.words === undefined ? {} : { words: outcome.words }),
-              }
-            : {
-                state: "failed",
-                at: new Date().toISOString(),
-                message: outcome.message ?? "Zerops did not do it.",
-              },
-        ),
-      ),
-    [mine, record],
-  );
-
   /**
-   * Restarts an approved value's readers in turn, after earlier attempts: done once each restarted,
-   * saying so (and naming what runs nothing); else the failed one, for Try again or finishing
-   * without it. The Mate's note says which restarted.
-   */
-  const restartReaders = async (
-    run: NonNullable<typeof restartRun>,
-    services: VaultRestarts["restart"],
-  ) => {
-    if (vaultProject === undefined || proposal.kind !== "env.set") return;
-    const before = run.ended?.restarted ?? [];
-    setRestartRun({ ...run, ended: { restarted: before, failed: null } });
-    const now = await restartInTurn(runOperation, vaultProject, services);
-    const restarted = [...before, ...now.restarted];
-    if (run.change !== null && restarted.length > 0)
-      recordVaultWrite(proposal.projectId, { ...run.change, restarted });
-    if (now.failed !== null) {
-      setRestartRun({ ...run, ended: { restarted, failed: now.failed } });
-      return;
-    }
-    // The card says restarting until the decision it records arrives: no frame says it is writing.
-    ended({
-      ok: true,
-      words: restartedWords(restarted, run.plan.notRunning, run.plan.deploying) ?? undefined,
-    });
-  };
-  const finishUnrestarted = (
-    run: NonNullable<typeof restartRun>,
-    left: VaultRestarts["restart"],
-  ) => {
-    ended({
-      ok: true,
-      words: [
-        restartedWords(run.ended?.restarted ?? [], run.plan.notRunning, run.plan.deploying),
-        unrestartedWords(left),
-      ]
-        .filter((part): part is string => part !== null)
-        .join(" · "),
-    });
-  };
-
-  /**
-   * An approved value's restarts as the card says them: from this card's own run, else — drawn
-   * again, or after a reload — read off the vault and this tab's restarts: the value is there and
-   * its readers restarting here, or still on the previous value (with how a restart here failed),
-   * offering Try again and Finish without restart.
+   * An approved value's restarts as the card says them while HQ runs them: those this tab sent,
+   * else, in another tab or after a reload, those the vault names now.
    */
   const envRestartPhase = (): ProposalCardProps["restartPhase"] => {
-    if (proposal.kind !== "env.set" || vaultProject === undefined) return undefined;
-    const key = proposal.params.key;
-    const plan = restartRun?.plan ?? envRestarts;
-    if (plan === null) return undefined;
-    const done = restartRun?.ended?.restarted ?? [];
-    const failed = restartRun?.ended?.failed;
-    if (restartRun !== null && failed == null)
-      return {
-        kind: "restarting",
-        words: restartingWords(
-          plan.restart.filter((each) => !done.some((one) => one.serviceId === each.serviceId)),
-        ),
-      };
-    if (restartRun !== null && failed != null)
-      return {
-        kind: "failed",
-        words: `${key} is in the vault, but ${notRestartedWords(failed)}`,
-        onTryAgain: () => void restartReaders(restartRun, failed.left),
-        onFinish: () => finishUnrestarted(restartRun, failed.left),
-      };
-    if (stage !== "running" && stage !== "unseen") return undefined;
-    const scopeId = proposal.params.scope === "project" ? "shared" : proposal.serviceId;
-    const held = view.scopes
-      .find((scope) => scope.id === scopeId)
-      ?.values.find((value) => value.key === key);
-    if (held === undefined || (!proposal.params.secret && held.value !== proposal.params.value))
-      return undefined;
-    const left = plan.restart.filter((service) =>
-      held.readers.some(
-        (reader) => reader.serviceId === service.serviceId && reader.state !== "live",
-      ),
-    );
-    if (left.length === 0) return undefined;
-    const lanes = left.map((service) => restartLane(vaultProject.projectId, service.serviceId));
-    if (lanes.some((lane) => lane.restarting))
-      return { kind: "restarting", words: restartingWords(left) };
-    const failure = lanes.find((lane) => lane.failure !== null)?.failure ?? null;
-    const run = { plan: { ...plan, restart: left }, change: null, ended: null };
-    return {
-      kind: "failed",
-      words: `${key} is in the vault, but ${failure === null ? unrestartedWords(left) : notRestartedWords(failure)}`,
-      onTryAgain: () => void restartReaders(run, left),
-      onFinish: () => finishUnrestarted(run, left),
-    };
+    if (proposal.kind !== "env.set" || stage !== "running" || writing) return undefined;
+    const plan = sentPlan ?? envRestarts;
+    if (plan === null || plan.restart.length === 0) return undefined;
+    return { kind: "restarting", words: restartingWords(plan.restart) };
   };
 
   /** Records the person's decision at HQ: false, saying why, where HQ did not keep it. */
@@ -622,32 +504,38 @@ function Proposal({
           },
         };
       default:
-        // A value is written from this tab (`approveValue`).
+        // A value is written from this tab first (`approveValue`).
         return null;
     }
   };
 
-  /** A value written from this tab, once HQ kept the approval: no card anywhere offers it twice. */
+  /**
+   * A value written from this tab, then its approval started at HQ, whose effect restarts the
+   * services that read it in turn and records how that ended: a write Zerops refused leaves the
+   * card open, saying why.
+   */
   const approveValue = async () => {
-    if (proposal.kind !== "env.set") return;
-    if (!(await decide({ state: "running", at: new Date().toISOString() }))) return;
-    if (envWrite === null || "refused" in envWrite) {
-      ended({ ok: false, code: null, message: envWrite?.refused ?? "Nothing to write." });
-      return;
-    }
+    if (proposal.kind !== "env.set" || envWrite === null || "refused" in envWrite) return;
     const plan = envRestarts ?? { restart: [], notRunning: [], deploying: [] };
-    const { outcome, change } = await write(envWrite.scope, envWrite.write);
-    // The project's own Mate hears of it with its next message, as of a write in its panel.
-    if (change !== null) recordVaultWrite(proposal.projectId, change);
-    if (!outcome.ok || plan.restart.length === 0) {
-      ended(
-        outcome.ok
-          ? { ...outcome, words: restartedWords([], plan.notRunning, plan.deploying) ?? undefined }
-          : outcome,
-      );
-      return;
+    setWriting(true);
+    try {
+      const { outcome, change } = await write(envWrite.scope, envWrite.write);
+      if (!outcome.ok) {
+        setRefusal(outcome.message ?? "Zerops did not write it.");
+        return;
+      }
+      // The project's own Mate hears of it with its next message, as of a write in its panel.
+      if (change !== null) recordVaultWrite(proposal.projectId, change);
+      setSentPlan(plan);
+      const refused = await startApproval(randomUUID(), {
+        kind: "env.set",
+        projectId: proposal.projectId,
+        serviceIds: plan.restart.map((service) => service.serviceId),
+      });
+      if (refused !== null) setRefusal(refused.words);
+    } finally {
+      setWriting(false);
     }
-    await restartReaders({ plan, change, ended: null }, plan.restart);
   };
 
   const approve = async () => {
@@ -676,13 +564,7 @@ function Proposal({
       const refused = await startApproval(approval.id, approval.effect);
       if (refused !== null) setRefusal(refused.words);
     } catch (cause) {
-      if (proposal.kind === "env.set")
-        ended({
-          ok: false,
-          code: null,
-          message: failureWords(cause, "It could not be carried out."),
-        });
-      else setRefusal(failureWords(cause, "It could not be carried out."));
+      setRefusal(failureWords(cause, "It could not be carried out."));
     } finally {
       setBusy(false);
     }
@@ -728,11 +610,14 @@ function Proposal({
       restartPhase={restartPhase}
       homeProjectId={home?.projectId ?? null}
       readOnlyReason={readOnlyReason}
-      failure={decision?.state === "failed" ? decision.message : undefined}
+      failure={
+        decision?.state === "failed" ? approvalFailureWords(proposal, decision.message) : undefined
+      }
       mateName={proposer?.name ?? "Your Mate"}
       onApprove={() => void approve()}
       onContinue={onContinue}
       onEnd={onEnd}
+      waiting={waitingPresses}
       continuePress={waiting?.kind === "waiting" ? waiting.press : undefined}
       onDecline={() => void decide({ state: "declined", at: new Date().toISOString() })}
       onOpenRecipient={

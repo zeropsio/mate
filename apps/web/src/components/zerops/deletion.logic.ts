@@ -101,8 +101,14 @@ export interface DeletionBirth {
   readonly projectId: string | null;
   /** The Mate's name its plan carries; absent where HQ's plan is unreadable. */
   readonly name: string | undefined;
-  /** The Delete the person is offered on it now (`birthDeleteOf`): the birth's own, its project's, or none. */
-  readonly deletes: "birth" | "project" | null;
+  /** The Zerops project's name its plan carries, which HQ's deletion names its part by. */
+  readonly projectName: string | undefined;
+  /**
+   * An adoption under way, which HQ's deletion refuses beside (app_has_mate): the Delete the person
+   * is offered on it now (`birthDeleteOf`), sent before the project's. Absent for a birth HQ's
+   * deletion takes itself.
+   */
+  readonly adoption?: "birth" | "project" | null;
 }
 
 export type DeletionFacts = { readonly past?: string | undefined } & (
@@ -143,15 +149,18 @@ interface DeletionMate {
   readonly id: string;
   readonly name: string;
   readonly services?: number | undefined;
-  /** Its own Delete; `null` while HQ offers none on it. */
-  readonly delete:
-    | { readonly kind: "start-mate-deletion"; readonly projectId: string }
-    | { readonly kind: "delete-birth"; readonly appId: string; readonly birthId: string }
-    | null;
   /** HQ's deletion of it shown now: one that runs is not started again. */
   readonly deletion: HqOperationStanding;
-  /** Whether HQ holds it as a live Mate, which the project's own deletion may name. */
+  /**
+   * Whether HQ holds it as a live Mate, which the project's deletion names; a birth it does not
+   * name, HQ's start takes every open birth of the project itself.
+   */
   readonly live: boolean;
+  /** An adoption's own Delete, sent before the project's; `null` while none is offered. */
+  readonly delete?:
+    | { readonly kind: "delete-birth"; readonly appId: string; readonly birthId: string }
+    | { readonly kind: "start-mate-deletion"; readonly projectId: string }
+    | null;
 }
 
 const NO_DELETION: HqOperationStanding = { kind: "none" };
@@ -186,14 +195,18 @@ function matesInProject(
   const ofBirth = (birth: DeletionBirth, name: string): DeletionMate => ({
     id: birth.projectId ?? `birth:${birth.id}`,
     name,
-    delete:
-      birth.deletes === "birth"
-        ? { kind: "delete-birth", appId: project.appId, birthId: birth.id }
-        : birth.deletes === "project" && birth.projectId !== null
-          ? { kind: "start-mate-deletion", projectId: birth.projectId }
-          : null,
     deletion: NO_DELETION,
     live: false,
+    ...(birth.adoption === undefined
+      ? {}
+      : {
+          delete:
+            birth.adoption === "birth"
+              ? { kind: "delete-birth", appId: project.appId, birthId: birth.id }
+              : birth.adoption === "project" && birth.projectId !== null
+                ? { kind: "start-mate-deletion", projectId: birth.projectId }
+                : null,
+        }),
   });
   if (mate !== undefined) {
     const birth = placementOf(mate.projectId) === undefined ? birthOf(mate.projectId) : undefined;
@@ -202,14 +215,11 @@ function matesInProject(
         ? {
             id: mate.projectId,
             name: mate.name,
-            delete: { kind: "start-mate-deletion" as const, projectId: mate.projectId },
             deletion: placementOf(mate.projectId)?.mateDeletion ?? NO_DELETION,
             live: true,
           }
         : ofBirth(birth, mate.name)),
       services: mate.services,
-      // The page's own Mate is the one the project's deletion names, as its start always has.
-      live: true,
     });
   }
   for (const placement of project.placements)
@@ -217,7 +227,6 @@ function matesInProject(
       add({
         id: placement.projectId,
         name: names[placement.projectId]?.name ?? "A Mate",
-        delete: { kind: "start-mate-deletion", projectId: placement.projectId },
         deletion: placement.mateDeletion ?? NO_DELETION,
         live: true,
       });
@@ -225,19 +234,20 @@ function matesInProject(
   return mates;
 }
 
-/** A Mate deleted before the project, by its own Delete; no `body` where HQ already deletes it. */
+/** A Mate the project's start waits for: an adoption by its own Delete, or one HQ deletes already. */
 interface DeletionFirstMate {
   readonly id: string;
   readonly name: string;
+  /** The adoption's own Delete; absent where HQ already deletes it or offers none yet. */
   readonly body?: NonNullable<DeletionMate["delete"]>;
-  /** HQ's deletion of it that runs now, which the project's start waits for. */
+  /** HQ's deletion of it that runs now. */
   readonly running?: string;
 }
 
 /**
- * Where the Mates deleted before the project stand once their Deletes were sent (`started`: each
- * Mate's operation id): all gone, the project's own start follows; one HQ stopped or refused fails
- * the press, naming it, and the project stays.
+ * Where the Mates HQ deletes already stand (`started`: each one's deletion's operation id): all gone,
+ * the project's own start follows; one HQ stopped or refused fails the press, naming it, and the
+ * project stays.
  */
 export function firstMatesStanding(
   project: DeletionProject | undefined,
@@ -399,7 +409,7 @@ export function deletionPageState(input: {
 
 /**
  * HQ's structure of the project, as `deletionOffer` reads it, with its births as the person's
- * shared births answer them (`appBirthDeletes`, the menu's own verdict); `undefined` where it holds none.
+ * shared births answer them (`appBirthsOf`); `undefined` where it holds none.
  */
 export function deletionProjectOf(
   structure: Pick<HqStructure, "can" | "apps"> | null | undefined,
@@ -568,7 +578,7 @@ type DeletionStartBody =
       readonly kind: "start-app-deletion";
       readonly appId: string;
       readonly stages: ReadonlyArray<string>;
-      readonly mate?: string;
+      readonly mates?: ReadonlyArray<string>;
       readonly plains?: ReadonlyArray<string>;
       readonly productions?: ReadonlyArray<string>;
       readonly keepRepos?: ReadonlyArray<string>;
@@ -660,18 +670,29 @@ export function deletionReview(input: {
       line: `Goes first, with its conversations and its workspace in Platform${each.services === undefined || each.services === 0 ? "" : oneOrMany(each.services, " and its 1 service", ` and its ${String(each.services)} services`)}`,
       summary: lastMateGoes(each.name, each.services),
     });
-  // HQ's deletion of a project names one live Mate: the page's own, else its first. Every other
-  // Mate goes first by its own Delete, since HQ refuses the project while another Mate holds it.
+  // HQ's one deletion of the project deletes every live Mate it names first, in its own job, and
+  // takes every Mate still being born itself, so nothing of it waits on this tab: the page's own
+  // Mate first, then the others. A Mate HQ already deletes is waited for, and an adoption under
+  // way goes first by its own Delete: HQ refuses the project beside it (app_has_mate).
   const last = mates.find((each) => each.live);
-  const first: ReadonlyArray<DeletionFirstMate> = mates
-    .filter((each) => each !== last)
-    .map((each) =>
-      each.deletion.kind === "going" || each.deletion.kind === "waiting"
-        ? { id: each.id, name: each.name, running: each.deletion.id }
-        : each.delete === null
-          ? { id: each.id, name: each.name }
-          : { id: each.id, name: each.name, body: each.delete },
-    );
+  const named = mates.filter(
+    (each) =>
+      each.live &&
+      (each === last || (each.deletion.kind !== "going" && each.deletion.kind !== "waiting")),
+  );
+  const first: ReadonlyArray<DeletionFirstMate> = mates.flatMap((each): DeletionFirstMate[] =>
+    each.delete !== undefined
+      ? [
+          each.delete === null
+            ? { id: each.id, name: each.name }
+            : { id: each.id, name: each.name, body: each.delete },
+        ]
+      : each.live &&
+          !named.includes(each) &&
+          (each.deletion.kind === "going" || each.deletion.kind === "waiting")
+        ? [{ id: each.id, name: each.name, running: each.deletion.id }]
+        : [],
+  );
   const addPart = (part: {
     kind: "plain" | "stage" | "production";
     id: string;
@@ -849,7 +870,10 @@ export function deletionReview(input: {
   const actionGone = rows.filter((row) => row.fate === "goes");
   const matesAlone = mates.length > 0 && actionGone.every((row) => row.kind === "mate");
   const onlyMates = matesAlone && (partStays || codeStays);
-  const recordsStay = partStays || onlyMates || (holdings === undefined && matesAlone);
+  // One Mate alone goes by its own deletion, which keeps the records; several, or one beside a Mate
+  // being born, go in the application's deletion, whose code step takes them where no project stays.
+  const mateOnly = onlyMates && named.length <= 1 && mates.every((each) => each.live);
+  const recordsStay = partStays || mateOnly || (holdings === undefined && matesAlone);
   const recordRows: DeletionRow[] = project.environmentRecords.map((record) => {
     const tier =
       record.tier === "stage"
@@ -924,7 +948,7 @@ export function deletionReview(input: {
         : "Open changes in the repositories that go",
     );
   const asked = gone.find((row) => row.slide !== undefined && !row.slide.confirmed);
-  // A birth HQ offers no Delete on is being set up or deleted by HQ right now.
+  // An adoption HQ offers no Delete on is being set up or deleted by HQ right now.
   const busy = first.find((each) => each.body === undefined && each.running === undefined);
   const missing =
     busy !== undefined
@@ -938,6 +962,9 @@ export function deletionReview(input: {
             : null;
   const names = Object.fromEntries(
     [
+      ...project.births.flatMap(({ projectId, projectName }) =>
+        projectId === null ? [] : [{ projectId, name: projectName }],
+      ),
       ...project.placements,
       ...project.environments.flatMap((env) => (env.kind === "zerops" ? [env] : [])),
     ].flatMap(({ projectId, name }) => {
@@ -959,15 +986,15 @@ export function deletionReview(input: {
         .map((row) => row.id)
         .sort();
   const start: DeletionStartBody | undefined =
-    missing !== null || (onlyMates && last === undefined)
+    missing !== null
       ? undefined
-      : onlyMates && last !== undefined
+      : mateOnly && last !== undefined
         ? { kind: "start-mate-deletion", projectId: last.id, keptGit: "keep" }
         : {
             kind: "start-app-deletion",
             appId: project.appId,
             stages,
-            ...(last === undefined ? {} : { mate: last.id }),
+            ...(named.length === 0 ? {} : { mates: named.map((each) => each.id) }),
             ...(plains.length === 0 ? {} : { plains }),
             ...(productions.length === 0 ? {} : { productions }),
             ...(keepRepos.length === 0 ? {} : { keepRepos }),
@@ -981,7 +1008,7 @@ export function deletionReview(input: {
     stays,
     missing,
     ready: missing === null && deleteMateConfirmed(choice.projectName, project.name),
-    /** The Mates deleted before `start`, each by its own Delete; `start` waits until none stands. */
+    /** The Mates HQ deletes already, each by its own deletion; `start` waits until none stands. */
     first: missing === null ? first : [],
     start,
     submit: `Delete ${project.name}`,
@@ -1025,7 +1052,7 @@ export function sameDeletionStart(
   if (left.kind === "start-app-deletion" && right.kind === "start-app-deletion")
     return (
       left.appId === right.appId &&
-      left.mate === right.mate &&
+      JSON.stringify(left.mates ?? []) === JSON.stringify(right.mates ?? []) &&
       JSON.stringify(left.stages) === JSON.stringify(right.stages) &&
       JSON.stringify(left.plains ?? []) === JSON.stringify(right.plains ?? []) &&
       JSON.stringify(left.productions ?? []) === JSON.stringify(right.productions ?? []) &&

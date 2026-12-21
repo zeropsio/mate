@@ -2,6 +2,11 @@ import type { HqChange } from "@t3tools/shared/hqChanges";
 
 export interface StandingReader {
   readonly mateName: string;
+  /**
+   * The Mate whose change it is, where the reader knows it: stopped (`matesStopped`), a wait on it
+   * says it is stopped, never that it is offline.
+   */
+  readonly mate?: { readonly id: string; readonly stopped?: true | undefined } | undefined;
   readonly userId?: string | undefined;
   readonly person: (userId: string) => string | undefined;
   /** The platform's picture of somebody `person` names; none where they have none or it is unread. */

@@ -59,6 +59,8 @@ export function createThreadEnvironmentAtoms<R, E>(
     readonly providersAtom?: (
       environmentId: EnvironmentId,
     ) => Atom.Atom<ReadonlyArray<ServerProvider> | null>;
+    /** Whether a Mate sets a message's agent, model and mode in its step (`sendSettings`). */
+    readonly sendsSettingsAtom?: (environmentId: EnvironmentId) => Atom.Atom<boolean>;
   } = {},
 ) {
   const scheduler = createAtomCommandScheduler();
@@ -123,8 +125,31 @@ export function createThreadEnvironmentAtoms<R, E>(
     }),
     startTurn: createEnvironmentCommand(runtime, {
       label: "environment-data:commands:thread:start-turn",
-      execute: (input: StartThreadTurnInput, registry, environmentId) =>
-        viaEngine(registry, environmentId, engineStartTurn(environmentId, input)),
+      execute: (
+        input: StartThreadTurnInput & Pick<Parameters<typeof engineStartTurn>[1], "changed">,
+        registry,
+        environmentId,
+      ) =>
+        viaEngine(
+          registry,
+          environmentId,
+          engineStartTurn(
+            environmentId,
+            input,
+            options.sendsSettingsAtom !== undefined &&
+              registry.get(options.sendsSettingsAtom(environmentId as EnvironmentId))
+              ? {
+                  capabilitiesOf: (selection) =>
+                    modelCapabilitiesIn(
+                      options.providersAtom === undefined
+                        ? null
+                        : registry.get(options.providersAtom(environmentId as EnvironmentId)),
+                      selection,
+                    ),
+                }
+              : undefined,
+          ),
+        ),
       scheduler,
       concurrency,
     }),
@@ -151,7 +176,7 @@ export function createThreadEnvironmentAtoms<R, E>(
      */
     continueAfterLimit: createEnvironmentCommand(runtime, {
       label: "environment-data:commands:thread:continue-after-limit",
-      execute: (input: { readonly threadId: string }, registry, environmentId) =>
+      execute: (input: Parameters<typeof engineContinueAfterLimit>[1], registry, environmentId) =>
         viaEngine(registry, environmentId, engineContinueAfterLimit(environmentId, input)),
       scheduler,
       concurrency,

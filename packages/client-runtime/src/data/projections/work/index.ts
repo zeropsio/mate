@@ -20,6 +20,7 @@ import {
   placeSites,
   releaseEffectParts,
   stageBehindRepos,
+  stoppedMateParts,
   turnParts,
   type ChangeCardLinks,
   type ChangePart,
@@ -83,6 +84,7 @@ import { sameValue } from "../equal.ts";
 import { hqAppDetail, mainHeadsOf, mateTierHosts } from "../hqAppDetail.ts";
 import {
   mateRow,
+  matesStopped,
   mateStageOf,
   projectMates,
   projectMatesInOrder,
@@ -239,6 +241,10 @@ const appCalledParts = (read: ProjectionReads, orgId: string, appId: string) =>
     ),
   );
 
+/** Zerops lists the Mate stopped (`matesStopped`): its runs report says nothing runs now. */
+const mateStopped = (read: ProjectionReads, orgId: string, projectId: string): boolean =>
+  read.derived(matesStopped, orgId)[projectId] === true;
+
 /** Where a change's open copy runs, by its runs' own slot (`openCopyAt`); unknown while unread. */
 function changeCopyAt(
   read: ProjectionReads,
@@ -327,10 +333,18 @@ export const changeCardLinksOf: Projection<ChangeSitesKey, ChangeCardLinks | und
     const change = detail.changes?.find((candidate) => candidate.number === number);
     const runs = mateRunsRead(read, mateProjectId, { orgId, appId });
     if (change === undefined || !runs.known) return undefined;
-    return changeCardLinks(change, runs.runs?.runs, mateAwaitsAddress(read, orgId, mateProjectId), {
-      frontDoor: knownStructure(read, appId)?.frontDoor,
-      called: appCalledParts(read, orgId, appId),
-    });
+    const links = changeCardLinks(
+      change,
+      runs.runs?.runs,
+      mateAwaitsAddress(read, orgId, mateProjectId),
+      {
+        frontDoor: knownStructure(read, appId)?.frontDoor,
+        called: appCalledParts(read, orgId, appId),
+      },
+    );
+    return links.kind === "none" || !mateStopped(read, orgId, mateProjectId)
+      ? links
+      : { ...links, parts: stoppedMateParts(links.parts) };
   },
   equals: sameValue,
   demand: (read, key) => {
@@ -519,7 +533,10 @@ export const turnPartsOf: Projection<TurnPartsKey, TurnPartsRead> = {
     });
     // A card's parts come with the detail: a tile it takes would leave under the reader.
     const cardsRead = changes.length === 0 || detail.read === "read" || detail.failure !== null;
-    return { parts, read: cardsRead };
+    return {
+      parts: mateStopped(read, orgId, projectId) ? stoppedMateParts(parts) : parts,
+      read: cardsRead,
+    };
   },
   equals: sameValue,
   demand: (read, key) => {
@@ -662,7 +679,23 @@ function mateMainRead(
     runs: all,
     changes: detail.changes,
   });
-  return { kind: "read", part: { ...part, sites }, runs, heads, stage };
+  return {
+    kind: "read",
+    part: {
+      ...part,
+      sites:
+        sites === undefined || !mateStopped(read, orgId, projectId)
+          ? sites
+          : {
+              ...sites,
+              changed: stoppedMateParts(sites.changed),
+              unchanged: stoppedMateParts(sites.unchanged),
+            },
+    },
+    runs,
+    heads,
+    stage,
+  };
 }
 
 /** One Mate's main preview, in its application. */
@@ -719,6 +752,7 @@ export const mateMainPreviewOf: Projection<MateMainPreviewKey, MateMainPreviewRe
     const behindRepos = stageBehindRepos(main.stage);
     const detail = read.derived(hqAppDetail, { orgId, appId });
     const standing = mainPreviewStanding({
+      stopped: mateStopped(read, orgId, mateProjectId),
       reading: false,
       runs: main.part.runs,
       behind: behindRepos.length > 0,
@@ -977,7 +1011,15 @@ export const workReading: Projection<WorkKey, WorkReading | undefined> = {
       unread: workUnreadOf(key.changes, { rows, ended, undecoded: detail.unreadChanges }),
       setup: setupChangeOf(rows),
       placement: read.derived(changePlacement, { orgId, appId }),
-      mate: { id: mateProjectId, name: row.name, tint: row.face.tint, shape: row.face.shape },
+      mate: {
+        id: mateProjectId,
+        name: row.name,
+        tint: row.face.tint,
+        shape: row.face.shape,
+        ...(read.derived(matesStopped, orgId)[mateProjectId] === true
+          ? { stopped: true as const }
+          : {}),
+      },
       userId: key.userId,
       people,
       pictures,

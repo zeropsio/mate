@@ -1,0 +1,31 @@
+import { expect, it } from "vite-plus/test";
+
+import { repoState } from "./repoState.ts";
+
+const NOW = Date.parse("2026-12-21T12:00:00.000Z");
+const stoppedRemote = {
+  url: "https://github.com/krls2020/jouda.git",
+  repositoryId: "1",
+  keptAt: "2026-12-20T10:00:00.000Z",
+  keptBy: "u-ada",
+  expiresAt: null,
+  invalidSince: "2026-12-20T10:00:00.000Z",
+  via: "app",
+  githubAppId: 5,
+} as const;
+const appsSeeing = (repositories: ReadonlyArray<{ readonly fullName: string }>) => ({
+  apps: [{ appId: 5, name: "Zerops Mate" }],
+  installations: [{ appId: 5, account: "KRLS2020", standing: "accepted", repositories }],
+});
+const lineOf = (apps: ReturnType<typeof appsSeeing>) =>
+  repoState({ remote: stoppedRemote as never }, { apps, orgName: "Acme", now: NOW }).line;
+
+// witness: packages/client-runtime/src/zerops/repoState.ts |           : unseen →           : false
+it("ZV-APP-UNSEEN: An app remote stopped on an account where the app is installed but no longer sees the repository says the app may no longer see it, and GitHub's refusal stays the words where it still lists it; breaks: the person reads 'GitHub refused the app's access' and looks for a broken install instead of the repository dropped from its Repository access (audit 22)", () => {
+  expect(lineOf(appsSeeing([{ fullName: "krls2020/other" }]))).toBe(
+    "Stopped Dec 20 · Zerops Mate on krls2020 may no longer see krls2020/jouda",
+  );
+  expect(lineOf(appsSeeing([{ fullName: "KRLS2020/jouda" }]))).toBe(
+    "Stopped Dec 20 · GitHub refused Zerops Mate's access",
+  );
+});

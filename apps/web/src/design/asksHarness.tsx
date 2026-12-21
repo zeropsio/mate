@@ -13,6 +13,7 @@
  */
 import { deriveZeropsThreadModel, operationLineWords } from "@t3tools/client-runtime/zerops/model";
 import type { ZeropsOperation } from "@t3tools/client-runtime/zerops/model";
+import { remoteRefusalWords } from "@t3tools/shared/hqGitTargets";
 import { type OrchestrationThreadActivity, TurnId } from "@t3tools/contracts";
 import { type ReactNode, StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -51,7 +52,10 @@ import {
 import { MirrorAskCard } from "~/components/zerops/mirror/MirrorAskCard";
 import { mirrorAskState } from "~/components/zerops/mirror/mirrorAsk.logic";
 import { OriginAskCard } from "~/components/zerops/origin/OriginAskCard";
+import { OriginGithubSheet } from "~/components/zerops/origin/OriginGithubSheet";
+import { Dialog, DialogPopup } from "~/components/ui/dialog";
 import {
+  FOLLOW_NOT_CONFIRMED,
   originAskGroup,
   originAskState,
   originAsksFromKey,
@@ -73,7 +77,8 @@ import {
   vaultAskState,
   vaultAskView,
 } from "~/components/zerops/vault/vaultRequest.logic";
-import type { GitMirrorApps } from "~/zerops/useGitMirrorApps";
+import type { GitMirrorAppEntry, GitMirrorApps } from "~/zerops/useGitMirrorApps";
+import type { RepoListEntry } from "@t3tools/shared/hqChanges";
 import "../index.css";
 import { startAskFixtures } from "./startAsk.fixtures";
 
@@ -831,12 +836,19 @@ function Reveal() {
 const CHOOSE_STATES = [
   ["open", "Needs you"],
   ["branch", "Needs you: a branch named"],
-  ["private", "Needs you: a private repository"],
+  ["private", "Needs you: private, the app reaches it"],
+  ["private-unreached", "Needs you: private, the app can't reach it"],
+  ["private-unknown", "Needs you: private, the app unread"],
   ["pending", "Working"],
+  ["keep-refused", "Keep in Mate refused"],
   ["copying", "Bringing the code in"],
   ["paused", "Paused: mains differ"],
   ["refused", "Can't reach it"],
   ["connected", "Kept on GitHub"],
+  ["not-connected", "Picked GitHub, not connected now"],
+  ["untold", "Kept on GitHub, the Mate didn't hear it"],
+  ["follow-unconfirmed", "Keep in Mate: HQ never confirmed the follow"],
+  ["member", "Needs an Owner or Admin"],
   ["declined", "Kept in Mate"],
   ["closed", "Replaced"],
 ] as const;
@@ -855,8 +867,14 @@ const BRANCH_REF = originAskGroup(
   ),
 ).ask.ref;
 
+// The press began a while ago: its line counts from here.
+const PRESSED_AT = new Date(Date.now() - 12_000).toISOString();
+const CHOOSE_PRIVATE = new Set<ChooseState>(["private", "private-unreached", "private-unknown"]);
+
 function Choose() {
-  const [state, setState] = useState<ChooseState>("open");
+  const [state, setState] = useState<ChooseState>(
+    CHOOSE_STATES.find(([each]) => each === params.get("choose"))?.[0] ?? "open",
+  );
   return (
     <Specimen
       chips={<States label="Choose" onChange={setState} states={CHOOSE_STATES} value={state} />}
@@ -867,13 +885,22 @@ function Choose() {
           state === "branch" && BRANCH_REF !== undefined ? { ...ORIGIN, ref: BRANCH_REF } : ORIGIN
         }
         github={{
-          apps: MIRROR_APPS,
+          apps:
+            state === "private-unreached"
+              ? { kind: "ready", apps: MIRROR_READY.apps, installations: [] }
+              : state === "private-unknown" || state === "keep-refused"
+                ? null
+                : MIRROR_APPS,
           viewerId: "u-ada",
           organization: "Acme",
           repos: [],
-          rules: undefined,
           mountable: true,
           refusal: undefined,
+          checking: false,
+          installing: { kind: "idle" },
+          unreadable: undefined,
+          projectNameOf: () => undefined,
+          press: { kind: "none" },
           onMount: async () => null,
           onCheckAgain: NOTHING,
           onOpenAutomation: NOTHING,
@@ -882,9 +909,31 @@ function Choose() {
           onMake: NOTHING,
         }}
         mateName={MATE}
-        onAnswer={async () => null}
+        member={state === "member"}
+        onAnswer={async () =>
+          state === "keep-refused" ? remoteRefusalWords({ reason: "origin_unreadable" }) : null
+        }
         settings="app-shop"
-        visibility={state === "private" ? "hidden" : "public"}
+        untold={
+          state === "untold"
+            ? { words: "Juno didn't hear that its code is kept on GitHub.", onAgain: NOTHING }
+            : state === "follow-unconfirmed"
+              ? { words: FOLLOW_NOT_CONFIRMED }
+              : undefined
+        }
+        protection={
+          state === "connected" || state === "untold"
+            ? "Main is protected: nothing reaches main on GitHub without Mate's approval."
+            : undefined
+        }
+        visibility={CHOOSE_PRIVATE.has(state) || state === "keep-refused" ? "hidden" : "public"}
+        reach={
+          state === "private"
+            ? "reached"
+            : state === "private-unreached"
+              ? "not-reached"
+              : "unknown"
+        }
         state={originAskState({
           state:
             state === "pending" ||
@@ -892,20 +941,37 @@ function Choose() {
             state === "copying" ||
             state === "paused" ||
             state === "refused" ||
-            state === "private"
+            state === "keep-refused" ||
+            state === "private" ||
+            state === "private-unreached" ||
+            state === "private-unknown" ||
+            state === "untold" ||
+            state === "follow-unconfirmed" ||
+            state === "member"
               ? "open"
-              : state,
+              : state === "not-connected"
+                ? "connected"
+                : state,
           pending: state === "pending" ? "declined" : null,
+          since: state === "pending" ? PRESSED_AT : null,
           outcome:
             state === "copying" || state === "paused"
               ? { kind: state }
-              : state === "refused"
-                ? { kind: "refused" }
-                : { kind: "mounting" },
+              : state === "untold" || state === "connected"
+                ? { kind: "copied" }
+                : state === "refused"
+                  ? { kind: "refused" }
+                  : { kind: "mounting" },
           url: ORIGIN.url,
           mateName: MATE,
-          by: state === "connected" || state === "declined" ? "Ada" : null,
-          at: state === "connected" || state === "declined" ? "15:44" : null,
+          by:
+            state === "connected" || state === "not-connected" || state === "declined"
+              ? "Ada"
+              : null,
+          at:
+            state === "connected" || state === "not-connected" || state === "declined"
+              ? "15:44"
+              : null,
         })}
       />
     </Specimen>
@@ -930,7 +996,7 @@ const MIRROR = {
   remote: "https://github.com/acme/shop",
 };
 
-const MIRROR_APPS: GitMirrorApps = {
+const MIRROR_READY = {
   kind: "ready",
   apps: [
     {
@@ -984,7 +1050,8 @@ const MIRROR_APPS: GitMirrorApps = {
       ],
     },
   ],
-};
+} satisfies GitMirrorApps;
+const MIRROR_APPS: GitMirrorApps = MIRROR_READY;
 const PEOPLE: Readonly<Record<string, string>> = { "u-ada": "Ada", "u-dana": "Dana K." };
 
 /**
@@ -1042,6 +1109,250 @@ const MIRROR_APPS_CREATES: GitMirrorApps =
 const MIRROR_APPS_NONE: GitMirrorApps =
   MIRROR_APPS.kind === "ready" ? { ...MIRROR_APPS, installations: [] } : MIRROR_APPS;
 
+// ── the Keep the code on GitHub sheet, over the page (`?sheet=`) ──────────────────────────────
+
+const SHEET_STATES = [
+  "reading",
+  "ready",
+  "not-reached",
+  "not-reached-installed",
+  "not-reached-member",
+  "make",
+  "ask",
+  "unanswered",
+  "no-app",
+  "no-app-member",
+  "waiting",
+  "unsealed",
+  "refused",
+  "unknown",
+  "taken",
+  "mounted",
+  "reading-hq",
+  "unreadable",
+  "checking",
+  "opening",
+  "trip-refused",
+  "connecting",
+  "requested",
+  "suspended",
+  "archived",
+  "used",
+  "not-reached-waiting",
+  "back-ready",
+  "keep-not-reached",
+  "back-keep",
+] as const;
+type SheetState = (typeof SHEET_STATES)[number];
+/** A repository on a person's own GitHub account that no installation reaches. */
+const PERSONAL = { url: "https://github.com/ada-lee/notes", repo: "appdev" };
+type ReadyApps = Extract<GitMirrorApps, { readonly kind: "ready" }>;
+const ACME_APP: GitMirrorAppEntry = MIRROR_READY.apps[0]!;
+/** The organization's app installed on ada-lee, reaching another repository of hers. */
+const ADA_INSTALLED: ReadyApps = {
+  ...MIRROR_READY,
+  installations: [
+    ...MIRROR_READY.installations,
+    {
+      installationId: 7003,
+      appId: 41,
+      account: "ada-lee",
+      accountType: "User",
+      standing: "accepted",
+      addedBy: "u-ada",
+      manageUrl: "https://github.com/settings/installations/7003",
+      createsRepositories: false,
+      repositories: [
+        { id: 5, fullName: "ada-lee/blog", private: false, defaultBranch: "main", usedBy: null },
+      ],
+    },
+  ],
+};
+const ADA_WAITING: ReadyApps = {
+  ...MIRROR_READY,
+  installations: [
+    ...MIRROR_READY.installations,
+    {
+      installationId: 7004,
+      appId: 41,
+      account: "ada-lee",
+      accountType: "User",
+      standing: "waiting",
+      addedBy: "u-ada",
+      manageUrl: "https://github.com/settings/installations/7004",
+      createsRepositories: false,
+      repositories: [
+        { id: 6, fullName: "ada-lee/notes", private: true, defaultBranch: "main", usedBy: null },
+      ],
+    },
+  ],
+};
+const SHEET_REPOS: ReadonlyArray<RepoListEntry> = [];
+
+function sheetProps(asked: SheetState): Parameters<typeof OriginGithubSheet>[0] {
+  // Keep the code in Mate of a private repository the app can't see yet: GitHub's step first (D7).
+  const pick = asked === "keep-not-reached" || asked === "back-keep" ? "declined" : "connected";
+  const state: SheetState =
+    asked === "keep-not-reached" ? "not-reached" : asked === "back-keep" ? "back-ready" : asked;
+  const member = state === "not-reached-member" || state === "ask" || state === "no-app-member";
+  const onAda = (standing: "accepted" | "waiting" | "suspended") =>
+    ({
+      ...ADA_INSTALLED,
+      installations: ADA_INSTALLED.installations.map((each) =>
+        each.installationId === 7003 ? { ...each, standing } : each,
+      ),
+    }) satisfies GitMirrorApps;
+  const seen = (repository: Record<string, unknown>) =>
+    ({
+      ...MIRROR_READY,
+      installations: MIRROR_READY.installations.map((each, index) =>
+        index === 0
+          ? {
+              ...each,
+              repositories: each.repositories.map((one) =>
+                one.fullName === "acme/shop" ? { ...one, ...repository } : one,
+              ),
+            }
+          : each,
+      ),
+    }) as GitMirrorApps;
+  const extra: GitMirrorApps | null | undefined =
+    state === "reading-hq" || state === "unreadable"
+      ? MIRROR_READY
+      : state === "checking" || state === "opening" || state === "trip-refused"
+        ? MIRROR_READY
+        : state === "requested"
+          ? MIRROR_READY
+          : state === "suspended"
+            ? onAda("suspended")
+            : state === "not-reached-waiting"
+              ? onAda("waiting")
+              : state === "archived"
+                ? seen({ archived: true })
+                : state === "used"
+                  ? seen({ usedBy: { application: "app-blog", repo: "web" } })
+                  : state === "connecting"
+                    ? MIRROR_READY
+                    : undefined;
+  const apps: GitMirrorApps | null =
+    extra !== undefined
+      ? extra
+      : state === "reading"
+        ? null
+        : state === "ready" || state === "taken" || state === "mounted"
+          ? MIRROR_READY
+          : state === "not-reached-installed"
+            ? ADA_INSTALLED
+            : state === "not-reached-member"
+              ? { ...MIRROR_READY, apps: [{ ...ACME_APP, installTrip: false }] }
+              : state === "make" || state === "ask"
+                ? MIRROR_APPS_ANOTHERS
+                : state === "unanswered"
+                  ? { ...MIRROR_READY, apps: [{ ...ACME_APP, unanswered: 1 }] }
+                  : state === "no-app" || state === "no-app-member"
+                    ? { kind: "ready", apps: [], installations: [] }
+                    : state === "waiting"
+                      ? ADA_WAITING
+                      : state === "unsealed"
+                        ? {
+                            ...ADA_INSTALLED,
+                            apps: [{ ...ACME_APP, setUpBy: null }],
+                            installations: ADA_WAITING.installations.map((each) =>
+                              each.installationId === 7004
+                                ? { ...each, standing: "accepted" }
+                                : each,
+                            ),
+                          }
+                        : state === "unknown"
+                          ? { kind: "unknown", words: "Mate is taking long to answer." }
+                          : MIRROR_READY;
+  const onAcme =
+    state === "ready" ||
+    state === "taken" ||
+    state === "mounted" ||
+    state === "connecting" ||
+    state === "archived" ||
+    state === "used" ||
+    state === "back-ready";
+  const ask = onAcme ? { url: ORIGIN.url, repo: ORIGIN.repo } : PERSONAL;
+  const repos: ReadonlyArray<RepoListEntry> | undefined =
+    state === "taken"
+      ? [{ name: ask.repo, remote: { url: "https://gitlab.com/acme/shop.git" } } as never]
+      : state === "mounted"
+        ? [
+            {
+              name: ask.repo,
+              remote: {
+                url: "https://github.com/acme/shop.git",
+                via: "app",
+                githubAppId: 41,
+                invalidSince: null,
+              },
+            } as never,
+          ]
+        : state === "reading-hq" || state === "unreadable"
+          ? undefined
+          : SHEET_REPOS;
+  return {
+    ask,
+    mateName: MATE,
+    apps,
+    checking: state === "checking",
+    installing:
+      state === "opening"
+        ? { kind: "working" }
+        : state === "trip-refused"
+          ? { kind: "refused", words: "GitHub didn't answer in time. Try again." }
+          : { kind: "idle" },
+    viewerId: "u-ada",
+    organization: "Acme",
+    repos,
+    unreadable: state === "unreadable" ? "Mate is taking long to answer." : undefined,
+    projectNameOf: (id) => (id === "app-blog" ? "Blog" : undefined),
+    press:
+      state === "connecting"
+        ? {
+            kind: "working",
+            press: {
+              kind: "connect",
+              requestId: "r-1",
+              target: "acme/shop",
+              via: "app",
+              appName: "Acme Mate",
+            },
+          }
+        : { kind: "none" },
+    mountable: state !== "refused",
+    refusal:
+      state === "refused" ? "Only an Owner or Admin of Acme connects repositories." : undefined,
+    // Back from GitHub: the carried press is under way, as it is until HQ's record answers.
+    onMount: state === "back-ready" ? () => new Promise<never>(NOTHING) : async () => null,
+    onCheckAgain: NOTHING,
+    onOpenAutomation: NOTHING,
+    admin: !member,
+    onInstall: NOTHING,
+    onMake: NOTHING,
+    onClose: NOTHING,
+    returned: state === "requested" ? "requested" : null,
+    pressedTrip: state === "opening" || state === "trip-refused",
+    carry: state === "back-ready",
+    pick,
+    onKeep: state === "back-ready" ? () => new Promise<never>(NOTHING) : async () => null,
+  };
+}
+
+/** The sheet the origin card opens, in the state `?sheet=` names, over the page. */
+function OriginSheetOver({ state }: { readonly state: SheetState }) {
+  return (
+    <Dialog onOpenChange={NOTHING} open>
+      <DialogPopup className="max-w-lg" data-origin-github-sheet="">
+        <OriginGithubSheet {...sheetProps(state)} />
+      </DialogPopup>
+    </Dialog>
+  );
+}
+const SHEET = SHEET_STATES.find((each) => each === params.get("sheet"));
+
 /** Where the picker stands while the card waits: the harness's own switch. */
 const MIRROR_PICKS = [
   ["pick", "Pick a repository"],
@@ -1091,6 +1402,7 @@ function Mirror() {
                 install: async () => false,
                 make: async () => false,
                 again: NOTHING,
+                checking: false,
                 leaving: NOTHING,
                 dismiss: NOTHING,
                 // Without it the main press is held, and the specimen shows a card nobody gets.
@@ -1312,7 +1624,7 @@ function ScheduleSetUp() {
           <AppSchedulesView
             controls={{
               read: {
-                setting: { state: "known", held: [], stale: false },
+                setting: { state: "known", held: [], stale: false, checking: false },
                 action: { kind: "idle" },
                 revealed: null,
               },
@@ -1377,6 +1689,7 @@ function Harness() {
           <OrganizationScope />
           <ScheduleSetUp />
         </div>
+        {SHEET === undefined ? null : <OriginSheetOver state={SHEET} />}
       </div>
     </div>
   );

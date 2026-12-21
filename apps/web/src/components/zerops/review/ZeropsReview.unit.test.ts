@@ -1,11 +1,10 @@
-import { mateStandingRows } from "../SidebarProjectReview.logic";
 import { expect, it } from "vite-plus/test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { stateElement } from "~/design/mount";
 import reviewFlow from "~/design/review.flow";
 import { keyRenewFailureWords, keyRenewOffer } from "../../../zerops/renewDeployKey.logic.ts";
 import { operationFailureWords, type HqOperationStanding } from "@t3tools/client-runtime/data";
-import { carriedMoved, changePressWords } from "@t3tools/client-runtime/zerops";
+import { carriedMoved, changePressWords, changeStandingLine } from "@t3tools/client-runtime/zerops";
 import type { ProcessAct, ProcessStepView } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import { previewBuildParts } from "@t3tools/client-runtime/zerops/partLook";
@@ -20,7 +19,7 @@ import {
   reviewGithubCheck,
   reviewGithubRecovery,
 } from "@t3tools/client-runtime/zerops/work/changeSheetWords";
-import { sheetFootPresses, stepPressWrite } from "@t3tools/client-runtime/zerops/work/sheetPresses";
+import { sheetFootPresses, stepPressWrite } from "@t3tools/client-runtime/zerops/work/actPresses";
 import { sheetFilesOpen, sheetFoldsOpen } from "./ZeropsChangeReview.logic.ts";
 import {
   crewLandCommand,
@@ -551,17 +550,15 @@ it("RV21: The strip and sheet share whether merge waits on checks still running 
       clock: (iso: string) => iso.slice(11, 16),
     };
     const { acceptedVersion: _version, ...listed } = change;
-    const [line] = mateStandingRows(
-      [
-        {
-          ...listed,
-          repos: change.repos.map(({ repo, pullRequest }) => ({
-            repo,
-            hasHead: true,
-            ...(pullRequest === undefined ? {} : { pullRequest }),
-          })),
-        },
-      ],
+    const line = changeStandingLine(
+      {
+        ...listed,
+        repos: change.repos.map(({ repo, pullRequest }) => ({
+          repo,
+          hasHead: true,
+          ...(pullRequest === undefined ? {} : { pullRequest }),
+        })),
+      },
       reader,
     );
     const verdict = changeSheetVerdict(change, look, {
@@ -575,7 +572,7 @@ it("RV21: The strip and sheet share whether merge waits on checks still running 
       viewerId: reader.userId,
     });
 
-    expect([line?.words.statusDetail, verdict.statusDetail]).toEqual([expected, expected]);
+    expect([line?.review?.statusDetail, verdict.statusDetail]).toEqual([expected, expected]);
     expect(line?.status.word.toLowerCase()).toBe(expected.toLowerCase());
   }
 });
@@ -811,7 +808,7 @@ it("RV43: A wide change sheet opens the first two files that change lines of the
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/sheetPresses.ts |   merge: "merge", →   merge: "rebuild",
+// witness: packages/client-runtime/src/zerops/work/actPresses.ts |   merge: "merge", →   merge: "rebuild",
 it("RV50: A press of a change's steps runs HQ's pinned offer for its act, Merge its Merge, a plain Accept HQ's first Accept, and an act that writes nothing none; breaks: Merge pressed in the sheet does nothing", () => {
   const merge = { press: "merge", label: "Merge" } as const;
   const stop = { press: "stop", label: "Stop" } as const;
@@ -821,6 +818,14 @@ it("RV50: A press of a change's steps runs HQ's pinned offer for its act, Merge 
     stepPressWrite("accept-draft", [stop, acceptMerge], "accept-merge"),
     stepPressWrite("what-changed", [stop, merge], undefined),
   ]).toEqual([merge, acceptMerge, undefined]);
+});
+
+// witness: packages/client-runtime/src/zerops/work/actPresses.ts |   "force-merge": "force-merge", →   "force-merge": null,
+it("RV-FORCE: Merge now, unchecked pressed in a Draft's sheet runs HQ's Force offer, as on its card; breaks: Merge now, unchecked in the change's sheet does nothing while the card's merges", () => {
+  const stop = { press: "stop", label: "Stop" } as const;
+  const accept = { press: "accept", label: "Accept" } as const;
+  const force = { press: "force-merge", label: "Merge now, unchecked" } as const;
+  expect(stepPressWrite("force-merge", [stop, accept, force], "accept")).toEqual(force);
 });
 
 // witness: apps/web/src/zerops/useReleaseSheet.ts |   if (recorded === undefined) return input.submitted ?? input.offer; →   return input.submitted ?? input.offer;
@@ -890,7 +895,7 @@ it("RV46: A roll back lists every change of the release Production goes back to 
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/sheetPresses.ts |       (facts.unmapped || (!PERSON_STEP_PRESSES.has(press) && !drawn.has(press))), →       (facts.unmapped || !PERSON_STEP_PRESSES.has(press)),
+// witness: packages/client-runtime/src/zerops/work/actPresses.ts |       (facts.unmapped || (!PERSON_STEP_PRESSES.has(press) && !drawn.has(press))), →       (facts.unmapped || !PERSON_STEP_PRESSES.has(press)),
 it("RV49: Under a change sheet's steps stands each of HQ's offers no step draws: no second Let it try again, and no Send back where a step asks the Draft's Mate, while a sheet that draws no steps keeps them all; breaks: the sheet offers one thing twice, Let it try again on its step and under it, or Ask Lark to fix it beside Send back", () => {
   const writes = ["accept", "try-again", "send-back", "rebuild", "drop"].map((press) => ({
     press,

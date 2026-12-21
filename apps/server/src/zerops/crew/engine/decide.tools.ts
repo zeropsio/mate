@@ -1,6 +1,7 @@
 /**
- * A crewmate's tool calls: a report, the lead's plan and its changes, the lead's message to a
- * crewmate, a question for the lead, and the replies they get.
+ * A crewmate's tool calls: a report, a builder's ask for the code landed meanwhile, the lead's plan
+ * and its changes, the lead's message to a crewmate, a question for the lead, and the replies they
+ * get.
  *
  * @module crew/engine/decide.tools
  */
@@ -20,11 +21,13 @@ import {
   copyWriting,
   earlierRunsOpenPiece,
   leadAnswered,
+  leadAnswers,
   leadReviews,
   membersInOrder,
   openTaskOf,
   questionKey,
   runningRun,
+  takingLanded,
   tasksInOrder,
   type CrewState,
   type MemberRecord,
@@ -47,11 +50,8 @@ import {
   mateAskable,
 } from "./decide.run.ts";
 import { requestClaim, releaseClaim } from "./decide.claims.ts";
-import { discard, editTask } from "./decide.presses.ts";
+import { discard, editTask, retryPiece, startAfresh } from "./decide.presses.ts";
 import { continueTask, sendTurn } from "./decide.turns.ts";
-
-/** How long a crewmate's question waits on the lead before the person sees it too. */
-export const QUESTION_TO_PERSON_MS = 15 * 60_000;
 
 /** A question asked of the Mate (`askMate`). */
 const MATE_HAS_IT =
@@ -98,6 +98,8 @@ export const tool = (b: Builder, handle: string, call: CrewToolCall): void => {
       return withdraw(b, call.tasks);
     case "edit":
       return edit(b, call.input);
+    case "retry":
+      return retry(b, call.piece, call.afresh);
     case "message":
       return messageCrewmate(b, member, call.input);
     case "finish": {
@@ -149,10 +151,56 @@ export const tool = (b: Builder, handle: string, call: CrewToolCall): void => {
         `Asked to show your copy on ${member.host}. Stop here; the answer arrives as a message.`,
       );
     }
+    case "take-landed":
+      return takeLanded(b, member);
     case "memory":
       b.emit({ _tag: "MemoryChanged", handle, op: call.op });
       return replyText(b, "Noted.");
   }
+};
+
+const NO_OPEN_PIECE =
+  "You have no open piece. The person gives you one with a message or in the crew's plan.";
+
+const TAKES_LANDED =
+  "When this turn ends, the engine commits your work and merges the code landed meanwhile into " +
+  "your copy, with no check; your next turn starts with it there, or with the conflicts to resolve. Stop here.";
+
+/**
+ * `crew_take_landed`: the builder's piece under way takes in the code landed meanwhile as its turn
+ * ends, as a report done does but with no check; the merge's settle sends it back to work
+ * (`takingLanded`). Only a working piece asks: why another does not, in the builder's words.
+ */
+const takeLanded = (b: Builder, member: MemberRecord): void => {
+  if (member.kind !== "writer") return replyError(b, "You have no copy of the code.");
+  const open = openTaskOf(b.state, member.handle);
+  if (open === undefined) return replyText(b, NO_OPEN_PIECE);
+  if (takingLanded(open)) return replyText(b, TAKES_LANDED);
+  const piece = `Piece ${open.number}`;
+  if (open.state === "merging") {
+    return replyText(
+      b,
+      `${piece} is reported done: your copy takes in the landed code as this turn ends, before its check.`,
+    );
+  }
+  if (open.state === "blocked") {
+    return replyError(
+      b,
+      `${piece} waits for the answer to your question: take the landed code in once it goes on.`,
+    );
+  }
+  if (BUILT_STATES.has(open.state)) {
+    return replyError(
+      b,
+      `${piece} is built and waits for the person's Accept: if it needs the landed code, change it and report done again, which takes that code in before its check.`,
+    );
+  }
+  if (open.state === "parked") {
+    return replyError(b, `${piece} is stopped: nothing comes into your copy until it goes on.`);
+  }
+  const asked = step(b, open, { type: "take-landed" }, { takeLanded: open.counters.attempt });
+  if (asked === undefined) return replyError(b, `${piece} is ${open.state}.`);
+  replyText(b, TAKES_LANDED);
 };
 
 const notInReview = (b: Builder, task: TaskRecord): void =>
@@ -243,12 +291,7 @@ const report = (b: Builder, member: MemberRecord, input: CrewReportInput): void 
     );
   }
   const open = openTaskOf(b.state, member.handle);
-  if (open === undefined) {
-    return replyText(
-      b,
-      "You have no open piece. The person gives you one with a message or in the crew's plan.",
-    );
-  }
+  if (open === undefined) return replyText(b, NO_OPEN_PIECE);
   // Its piece moved on: an ask of it that lapsed is behind it.
   if ((member.claimLapsed ?? null) !== null) {
     b.emit({ _tag: "CrewmateUpdated", handle: member.handle, set: { claimLapsed: null } });
@@ -269,9 +312,21 @@ const report = (b: Builder, member: MemberRecord, input: CrewReportInput): void 
       : {}),
   };
   switch (input.status) {
-    case "progress":
-      b.emit({ _tag: "TaskUpdated", taskId: open.id, set: { report: reported } });
-      return replyText(b, "Noted.");
+    case "progress": {
+      // A blocked piece keeps its question: progress on the rest answers nothing.
+      const asking = open.state === "blocked" ? open.report : null;
+      b.emit({
+        _tag: "TaskUpdated",
+        taskId: open.id,
+        set: { report: asking === null ? reported : { ...asking, summary: reported.summary } },
+      });
+      return replyText(
+        b,
+        asking === null
+          ? "Noted."
+          : "Noted. Your question still waits for its answer; if you need it no more, go on and report done.",
+      );
+    }
     case "blocked": {
       // What its copy's environment lacks is the Mate's to give: asked of it alone, where the
       // crew knows the Mate's conversation; otherwise the lead's and the person's way.
@@ -307,7 +362,9 @@ const report = (b: Builder, member: MemberRecord, input: CrewReportInput): void 
           b,
           BUILT_STATES.has(open.state)
             ? `Piece ${open.number} is built and waits for the person's Accept: say what you need in your answer, or change it and report done again.`
-            : `Piece ${open.number} is ${open.state}.`,
+            : takingLanded(open)
+              ? "You asked for the landed code: it comes into your copy as this turn ends, and your next turn goes on from there. Ask your question then, if you still need to."
+              : `Piece ${open.number} is ${open.state}.`,
         );
       }
       if (answered) {
@@ -316,24 +373,36 @@ const report = (b: Builder, member: MemberRecord, input: CrewReportInput): void 
           set: { escalated: { ...b.state.lead.escalated, [questionKey(blocked)]: true } },
         });
       }
-      b.arm("question", questionKey(blocked), b.now + QUESTION_TO_PERSON_MS, b.envelope.principal);
+      // With a lead at work, the lead takes it first: the person sees it only once the lead
+      // passes it on.
       return replyText(
         b,
-        "Your question is with the person. Stop here; the answer arrives as a message.",
+        `Your question is with the ${leadAnswers(b.state) && !answered ? "lead" : "person"}. Stop here; the answer arrives as a message.`,
       );
     }
     case "done": {
       // A piece reported again is a new version: it merges and checks again, and a verdict on the
       // one before — a send-back its rework answered — is no verdict on it. A built piece's landing
       // is asked anew too.
-      const merging = step(
-        b,
-        open,
-        { type: "report-done" },
-        BUILT_STATES.has(open.state)
-          ? { report: reported, review: null, wait: null, landAs: null }
-          : { report: reported, review: null },
-      );
+      // One that asked for the landed code in this turn merges already: done wins, so it is checked.
+      const asked = takingLanded(open);
+      if (asked) {
+        b.emit({
+          _tag: "TaskUpdated",
+          taskId: open.id,
+          set: { report: reported, review: null, takeLanded: null },
+        });
+      }
+      const merging = asked
+        ? b.task(open.id)
+        : step(
+            b,
+            open,
+            { type: "report-done" },
+            BUILT_STATES.has(open.state)
+              ? { report: reported, review: null, wait: null, landAs: null }
+              : { report: reported, review: null },
+          );
       if (merging === undefined) return replyError(b, `Piece ${open.number} is ${open.state}.`);
       if (b.state.heldLandings[open.id] !== undefined) {
         b.emit({ _tag: "LandingHeld", taskId: open.id, words: null });
@@ -438,7 +507,7 @@ const propose = (b: Builder, plan: ReadonlyArray<CrewProposedTask>): void => {
   const run = runningRun(b.state);
   const state = initialTaskState({
     source: "lead",
-    leadAsksFirst: run?.leadAsksFirst !== false,
+    leadAsksFirst: run?.leadAsksFirst === true,
   });
   const created = new Map<string, TaskRecord>();
   for (const task of plan) {
@@ -474,7 +543,7 @@ const propose = (b: Builder, plan: ReadonlyArray<CrewProposedTask>): void => {
   replyText(
     b,
     state === "proposed"
-      ? `Proposed ${listed}. They wait for the person to start them.`
+      ? `Proposed ${listed}. They wait for the person's Accept: this crew asks before building.`
       : `Queued ${listed}. Each starts when its crewmate is free and what it depends on has landed; a review once the piece it reviews is in review.`,
   );
 };
@@ -524,6 +593,27 @@ const withdraw = (b: Builder, numbers: ReadonlyArray<number>): void => {
         ? []
         : [`${waiting.join("; ")}: change them with crew_edit, or withdraw them too.`]),
     ].join(" "),
+  );
+};
+
+/**
+ * `crew_retry`: the lead moves a piece of its running run on as the person's *Try again* does, or
+ * with `afresh` as their *Start afresh*, the same steps and refusals.
+ */
+const retry = (b: Builder, number: number, afresh: boolean): void => {
+  const run = runningRun(b.state);
+  if (run === undefined) return replyError(b, "No run is on.");
+  const task = tasksInOrder(b.state).find((row) => row.number === number);
+  if (task === undefined) return replyError(b, `There is no piece ${number} in the crew's plan.`);
+  if (task.runId !== run.id) return replyError(b, `Piece ${number} is not of this run.`);
+  const as = dispatchPrincipal(b.state, task);
+  if (afresh) startAfresh(b, task, as);
+  else retryPiece(b, task, as);
+  replyText(
+    b,
+    afresh
+      ? `Piece ${number} starts afresh once its copy's work is put aside.`
+      : `Piece ${number} goes again, its work kept.`,
   );
 };
 

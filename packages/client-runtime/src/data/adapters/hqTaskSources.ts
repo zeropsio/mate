@@ -15,6 +15,7 @@ import type {
   HqEditTaskRequest,
   HqPlanTasksRequest,
   HqPutTaskRequest,
+  HqTakeTaskRequest,
   HqWebhookView,
 } from "@t3tools/shared/hqIntake";
 import * as Effect from "effect/Effect";
@@ -36,6 +37,9 @@ import {
   type AppSettingKey,
   type OrgSetting,
   type OrgSettingKey,
+  type RepoSetting,
+  type RepoSettingKey,
+  type SettingKey,
   type SettingKeyOf,
   type TaskSourceSetting,
 } from "../families/hqTaskSources.ts";
@@ -69,6 +73,7 @@ type TaskSourceApi = TaskSourceWrites &
     | "appTasks"
     | "appTask"
     | "github"
+    | "githubReach"
     | "snoozes"
   >;
 
@@ -129,10 +134,7 @@ export function makeTaskSourceSettings(options: {
     );
 
   function specOf<F extends TaskSourceSetting>(family: F, key: SettingKeyOf<F>): SettingRead<F>;
-  function specOf(
-    family: TaskSourceSetting,
-    key: OrgSettingKey | AppSettingKey,
-  ): SettingRead<TaskSourceSetting> {
+  function specOf(family: TaskSourceSetting, key: SettingKey): SettingRead<TaskSourceSetting> {
     const appId = "appId" in key ? key.appId : "";
     const read = (signal: AbortSignal): Promise<unknown> => {
       switch (family) {
@@ -147,7 +149,11 @@ export function makeTaskSourceSettings(options: {
         case "hqTaskLimits":
           return api.taskLimits();
         case "hqGithub":
-          return api.github();
+          // HQ asks GitHub for every installation: a page left cancels it.
+          return api.github(signal);
+        case "hqGithubReach":
+          // One bounded GitHub read per app for this repository alone.
+          return api.githubReach("repository" in key ? key.repository : "", signal);
         case "hqSnoozes":
           return api.snoozes();
         case "hqAppSlack":
@@ -249,10 +255,7 @@ export function makeTaskSourceSettings(options: {
       if (holders.size === 0 && named.get(id) === holders) named.delete(id);
     };
   };
-  const demandFollowed = (
-    spec: SettingRead<TaskSourceSetting>,
-    key: OrgSettingKey | AppSettingKey,
-  ) => {
+  const demandFollowed = (spec: SettingRead<TaskSourceSetting>, key: SettingKey) => {
     const release = reads.demand(spec);
     const signature =
       spec.family === "hqAppTasks" && "appId" in key
@@ -550,9 +553,19 @@ export function makeTaskSourceSettings(options: {
     /** Changes a person's put's title or brief: the task with its new words, or `null`. */
     editTask: (key: AppSettingKey, taskId: string, request: HqEditTaskRequest) =>
       taskWrite(key, { kind: "task-edit", taskId, request }),
-    /** Takes a queued task for one of the person's own Mates: how HQ answered. */
-    takeTask: (key: AppSettingKey, taskId: string, mateProjectId: string) =>
-      taskAnswer(key, { kind: "task-take", taskId, mateProjectId }),
+    /** Takes a queued task for one of the person's own Mates, or onto its `crew`: how HQ answered. */
+    takeTask: (
+      key: AppSettingKey,
+      taskId: string,
+      mateProjectId: string,
+      crew?: HqTakeTaskRequest["crew"],
+    ) =>
+      taskAnswer(key, {
+        kind: "task-take",
+        taskId,
+        mateProjectId,
+        ...(crew === undefined ? {} : { crew }),
+      }),
     /** Puts a taken task back on the Board's queue: how HQ answered. */
     releaseTask: (key: AppSettingKey, taskId: string) =>
       taskAnswer(key, { kind: "task-release", taskId }),
@@ -574,8 +587,11 @@ export function makeTaskSourceSettings(options: {
     demandOrg: (family: OrgSetting, key: OrgSettingKey) => demandFollowed(specOf(family, key), key),
     /** Reads an application's setting while a screen shows it. */
     demandApp: (family: AppSetting, key: AppSettingKey) => demandFollowed(specOf(family, key), key),
+    /** Reads a setting of one of the organization's GitHub repositories while a screen shows it. */
+    demandRepo: (family: RepoSetting, key: RepoSettingKey) =>
+      demandFollowed(specOf(family, key), key),
     wantTask,
-    again: (family: TaskSourceSetting, key: OrgSettingKey | AppSettingKey) =>
+    again: (family: TaskSourceSetting, key: SettingKey) =>
       reads.again(specOf(family, key as never)),
     write,
     /** While a screen shows an application's webhooks: a secret HQ answered there stays shown. */

@@ -130,9 +130,10 @@ export type MateTaskSource = typeof MateTaskSource.Type;
  * directly (`BoardSource`); 3, it also tells HQ a taken task's start, when its brief reaches the
  * agent (`HqTaskStartedRequest`); 4, it also shows its agent the pictures a brief names;
  * 5, it receives the briefs of tasks a person takes on it directly from HQ and acknowledges
- * their stops.
+ * their stops; 6, it starts the crew a person's Take names on the task itself
+ * (`HqTakeTaskRequest.crew`, handed back in the taken task's frame).
  */
-export const MATE_BOARD_PROTOCOL = 5;
+export const MATE_BOARD_PROTOCOL = 6;
 
 /**
  * The least Board protocol a Mate reads a task's source at (`MATE_BOARD_PROTOCOL`): 2 for one put

@@ -16,7 +16,6 @@ import { Atom } from "effect/reactivity";
 import { hqOffer } from "@t3tools/shared/hqOffers";
 
 import { useAccountOrgId, useProjection } from "./accountData";
-import { useAccountOperationsOptional } from "./accountOperations";
 import { useOpenPutLive } from "./placeSheet";
 import { useProjectRelease } from "./projectDoor";
 import { useProductionPlace } from "./projectFlows";
@@ -32,6 +31,7 @@ import { useOpenReview } from "./review";
 import { useHqStructure } from "./useHqOffers";
 import { useZeropsSessionOptional } from "./sessionContext";
 import { applicationPlaceOperationsAtom } from "./useEnvironmentOperation";
+import { useOperationPresses, type OperationPresses } from "./useOperationPresses";
 import { usePersonNames } from "./useZeropsMateOwners";
 
 const UNTOLD = Atom.make<AppEnvironmentsRead>({
@@ -63,6 +63,8 @@ export function useProductionSlot(
   readonly onOpen: () => void;
   readonly onReview: (from: HTMLElement) => void;
   readonly onContinue: (() => void) | undefined;
+  /** Its Continue as the press draws it: its working word, its hold, HQ's refusal. */
+  readonly continuing: OperationPresses;
   /** The reader may say production already runs elsewhere (HQ's structure verb), its other way. */
   readonly elsewhere: "allowed" | "refused" | "unknown";
 } {
@@ -76,8 +78,14 @@ export function useProductionSlot(
   );
   const openPutLive = useOpenPutLive();
   const openReview = useOpenReview();
-  const operations = useAccountOperationsOptional();
   const orgId = useAccountOrgId();
+  const continuing = useOperationPresses(
+    standing.kind === "waiting" && orgId !== null
+      ? { kind: "continue-operation", orgId, id: standing.id, appId: groupId }
+      : undefined,
+    undefined,
+    standing.kind === "waiting" ? standing.press : undefined,
+  );
   // HQ's navigation of the release, which every surface reads, beside the flow the caller draws.
   const release = useProjectRelease(groupId);
   // Whose a run's review is: its maker's alone, by name to anyone else.
@@ -112,17 +120,8 @@ export function useProductionSlot(
     onOpen: () => openPutLive(groupId),
     elsewhere: hqOffer(structure?.apps.find((app) => app.id === groupId)?.can, "structure").kind,
     onReview: (from) => openReview({ kind: "release", groupId }, { from }),
-    onContinue:
-      standing.kind === "waiting" && operations !== null && orgId !== null
-        ? () => {
-            void operations.submit({
-              kind: "continue-operation",
-              orgId,
-              id: standing.id,
-              appId: groupId,
-            });
-          }
-        : undefined,
+    onContinue: continuing.continue?.press,
+    continuing,
   };
 }
 

@@ -912,6 +912,8 @@ function crewStands(input: CrewOnCardInput): CrewOnCard | null {
   const presses = [
     quiet(run.press, "primary"),
     quiet(run.beside, "secondary"),
+    // Every other open way on stands beside what waits first, never hidden behind it.
+    ...run.also.map((press) => quiet(press, "secondary")),
     ...(idle
       ? (input.pick ?? []).map((crew): CrewCardPress => ({
           act: { kind: "pick", crewId: crew.crewId },

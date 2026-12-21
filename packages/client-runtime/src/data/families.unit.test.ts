@@ -29,6 +29,7 @@ import { monthWindow, organizationMonthSpendFamily } from "./families/organizati
 import { midnightIn, projectSpendFamily } from "./families/projectSpend.ts";
 import { publicRoutingFamily, routingsScope } from "./families/publicRouting.ts";
 import { serviceFamily } from "./families/service.ts";
+import { serviceTypeLimitsFamily, serviceTypeOf } from "./families/serviceTypeLimits.ts";
 import { usageFamily, usageOwnerOf } from "./families/usage.ts";
 import { activeScope } from "./families/version.ts";
 import { emptyAccount } from "./model.ts";
@@ -40,6 +41,9 @@ import {
   standingLiterals,
 } from "../zerops/standingLiterals.ts";
 import { failedTryOnMain } from "../zerops/__fixtures__/changeNotices.ts";
+
+const encodeChange = Schema.encodeSync(HqChange);
+const encodeNavigationChange = Schema.encodeSync(HqNavigationChange);
 
 const apply = (inputs: ReadonlyArray<AccountInput>) =>
   inputs.reduce((state, input) => reduceAccount(state, input).state, emptyAccount);
@@ -71,7 +75,7 @@ it("ST13: An app detail that omits its remote keeps its custody, while an explic
 // witness: packages/client-runtime/src/data/families/navigationRecord.ts | records.push(value); → if (unread === 0) records.push(value);
 it("ST88: An application's changes are read one record at a time: one this build cannot read is left out and the others are read; breaks: one record kept in an older shape takes every change card in its application away", () => {
   const sent = (number: number) =>
-    Schema.encodeSync(HqChange)(
+    encodeChange(
       changeDetailLiteral(
         navigationStandingLiteral(number, `Draft ${String(number)}`, standingLiterals.working),
       ),
@@ -84,7 +88,7 @@ it("ST88: An application's changes are read one record at a time: one this build
 // witness: packages/client-runtime/src/data/families/navigationRecord.ts | if (record === null || partial) unread += 1; → if (partial) unread += 1;
 it("ST91: An application's changes record counts the changes HQ sent that this build could not read; breaks: a change left out reads as no change at all, and the Board says nothing is on it", () => {
   const sent = (number: number) =>
-    Schema.encodeSync(HqChange)(
+    encodeChange(
       changeDetailLiteral(
         navigationStandingLiteral(number, `Draft ${String(number)}`, standingLiterals.working),
       ),
@@ -98,17 +102,17 @@ it("ST91: An application's changes record counts the changes HQ sent that this b
 
 /** A change as HQ sends it, in this build's shape. */
 const sentChange = (number: number) =>
-  Schema.encodeSync(HqChange)(
+  encodeChange(
     changeDetailLiteral(
       navigationStandingLiteral(number, `Draft ${String(number)}`, standingLiterals.working),
     ),
   );
 /** A Preview build this build reads, and the same in a shape it cannot (a part as HQ once said it). */
-const readableBuild = Schema.encodeSync(HqChange)(failedTryOnMain).previewBuild;
+const readableBuild = encodeChange(failedTryOnMain).previewBuild;
 const newerBuild = { ...readableBuild, parts: [{ part: "web", setup: "web", stage: "s" }] };
 /** An open change as HQ's navigation sends it. */
 const sentOpen = (number: number) =>
-  Schema.encodeSync(HqNavigationChange)(
+  encodeNavigationChange(
     navigationStandingLiteral(number, `Draft ${String(number)}`, standingLiterals.working),
   );
 const builtChange = (number: number, previewBuild: unknown) => ({
@@ -173,7 +177,7 @@ it("ST95: A change's section this build cannot read keeps the one read before it
 // witness: packages/client-runtime/src/data/families/hqNavigation.ts | changes: Schema.Array(Schema.Unknown), → changes: HqNavigationAppChanges.fields.changes,
 it("ST89: An application's open changes in navigation are read one record at a time: one this build cannot read is left out and the others are read; breaks: one open Draft kept in an older shape takes every change card and Draft mark in its application away", () => {
   const sent = (number: number) =>
-    Schema.encodeSync(HqNavigationChange)(
+    encodeNavigationChange(
       navigationStandingLiteral(number, `Draft ${String(number)}`, standingLiterals.working),
     );
   const read = hqAppChangesFamily.hq!.decode(
@@ -653,4 +657,74 @@ it("ST92: A Mate's summary reads into its menu state, its attention and its heal
 // witness: packages/client-runtime/src/data/families/version.ts | demand: "detail" → demand: "navigation"
 it("ST-VERSIONS: The organization's navigation registers no app versions: a project's active versions are read while its stop is drawn; breaks: every page opens by reading every active version of the organization", () => {
   expect(zeropsNavigation(ORG).filter(({ path }) => path === "/app-version/search")).toEqual([]);
+});
+
+// witness: packages/client-runtime/src/data/families/serviceTypeLimits.ts |       onSome: (version) => (version.status === "ACTIVE" ? [version.config] : []), →       onSome: (version) => [version.config],
+it("ST-TYPE-LIMITS: What an organization may set a service type to is Zerops' answer for that organization, its active versions taken together, a managed type with no container count; breaks: a free-tier person is offered more than Zerops lets the organization set, or a retired version's narrower bounds cut what the person may set", () => {
+  // Recorded shape of GET /client/{id}/settings/stack-type/{type} for a free-tier organization (2026-12-21), trimmed.
+  const runtime = {
+    serviceStackTypeVersionList: [
+      {
+        id: "x",
+        name: "x",
+        status: "ACTIVE",
+        config: {
+          verticalAutoscaling: {
+            minResource: { cpuCoreCount: 1, memoryGBytes: 0.125, diskGBytes: 1 },
+            maxResource: { cpuCoreCount: 3, memoryGBytes: 6, diskGBytes: 100 },
+            cpuMode: "SHARED",
+          },
+          horizontalAutoscaling: { maxContainerCount: 3, minContainerCount: 1 },
+        },
+      },
+      {
+        id: "x",
+        name: "x",
+        status: "DISABLED",
+        config: {
+          verticalAutoscaling: {
+            minResource: { cpuCoreCount: 1, memoryGBytes: 0.5, diskGBytes: 1 },
+            maxResource: { cpuCoreCount: 1, memoryGBytes: 1, diskGBytes: 100 },
+            cpuMode: "SHARED",
+          },
+          horizontalAutoscaling: { maxContainerCount: 1, minContainerCount: 1 },
+        },
+      },
+    ],
+  };
+  const database = {
+    serviceStackTypeVersionList: [
+      {
+        id: "x",
+        name: "x",
+        status: "ACTIVE",
+        config: {
+          verticalAutoscaling: {
+            minResource: { cpuCoreCount: 1, memoryGBytes: 1, diskGBytes: 1 },
+            maxResource: { cpuCoreCount: 3, memoryGBytes: 6, diskGBytes: 100 },
+            cpuMode: "SHARED",
+          },
+          horizontalAutoscaling: null,
+        },
+      },
+    ],
+  };
+  const decode = serviceTypeLimitsFamily.sampled!.decode;
+  expect(decode(runtime)).toEqual({
+    cores: { least: 1, most: 3 },
+    memory: { least: 0.125, most: 6 },
+    containers: { most: 3 },
+  });
+  expect(decode(database)).toEqual({
+    cores: { least: 1, most: 3 },
+    memory: { least: 1, most: 6 },
+    containers: undefined,
+  });
+  expect(decode({ serviceStackTypeVersionList: [] })).toBeNull();
+  expect(["nodejs@22", "php-nginx@8.4", "go@1", "postgresql@16"].map(serviceTypeOf)).toEqual([
+    "nodejs",
+    "php_nginx",
+    "golang",
+    "postgresql",
+  ]);
 });

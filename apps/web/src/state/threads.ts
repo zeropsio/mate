@@ -19,7 +19,16 @@ import { environmentSnapshotAtom } from "./shell";
 export const threadEnvironment = createThreadEnvironmentAtoms(
   connectionAtomRuntime,
   environmentSnapshotAtom,
-  { providersAtom: serverEnvironment.providersValueAtom },
+  {
+    providersAtom: serverEnvironment.providersValueAtom,
+    sendsSettingsAtom: Atom.family((environmentId: EnvironmentId) =>
+      Atom.make(
+        (get) =>
+          get(serverEnvironment.configValueAtom(environmentId))?.environment?.capabilities
+            ?.sendSettings === true,
+      ),
+    ),
+  },
 );
 const accountConversations = createAccountConversationAtoms(connectionAtomRuntime);
 const environmentThreads = {

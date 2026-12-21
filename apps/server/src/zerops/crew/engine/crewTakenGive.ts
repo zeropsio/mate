@@ -1,0 +1,152 @@
+/**
+ * A person's Take onto a crew (Board protocol 6): HQ hands the Mate the taken task with the crew
+ * the Take names (`HqTakeTaskRequest.crew`), and the Mate gives it to that crew itself, so a tab
+ * that closes after its Take leaves nothing half: the crew's brief becomes the task, and its run
+ * starts for it from the Mate's main conversation (`from.task`), its title the lead's goal, as one
+ * crew-files put job (`writeThenPress`). While another crew works, the start waits as this
+ * crew's Up next and holds the task as well.
+ *
+ * A Take the crew cannot start (its home unreadable, the crew gone, the start refused) has its
+ * brief written back and is answered `false`: the Mate then takes the task into its main
+ * conversation as any Take, so a task HQ holds for this Mate is never left unworked. A task being
+ * given is answered `true` while its job runs: HQ tells the frame again until the task starts.
+ *
+ * @module crew/engine/crewTakenGive
+ */
+import {
+  CrewTake,
+  type CrewCommandError,
+  type CrewFiles,
+  type CrewFilesPut,
+  type CrewFilesSaved,
+  type MateTaskBrief,
+  type ZeropsUserId,
+} from "@t3tools/contracts";
+import {
+  CREW_BRIEF_FILE,
+  CREW_HOME_FILE,
+  parseBrief,
+  parseCrewHome,
+  renderCrewHome,
+} from "@t3tools/shared/crewHome";
+import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+
+import type { TurnPrincipal } from "../../ZeropsTurnAdmission.ts";
+
+/** The crew home's files a give writes: the brief, and the home that names its title. */
+const BRIEF_FILES: ReadonlySet<string> = new Set([CREW_HOME_FILE, CREW_BRIEF_FILE]);
+
+const decodeCrewTake = Schema.decodeUnknownOption(CrewTake);
+
+export interface CrewTakenGiveDoors {
+  readonly readFiles: (crewId: string) => Effect.Effect<CrewFiles, CrewCommandError>;
+  readonly writeFiles: (
+    files: CrewFilesPut,
+    principal: TurnPrincipal,
+  ) => Effect.Effect<CrewFilesSaved, CrewCommandError>;
+}
+
+/** A taken task HQ handed with the crew its Take names (`ZeropsTakenTasks.TakenCrewGiveInput`). */
+export interface TakenCrewGiveInput {
+  readonly task: MateTaskBrief;
+  /** The taken frame's `crew`, as HQ handed it. */
+  readonly crew: unknown;
+  /** The Mate's main conversation, where the crew's card stands. */
+  readonly main: string;
+  /** The Mate's owner, who took it: the run is theirs. */
+  readonly startedBy: ZeropsUserId;
+}
+
+/** Whether the crew now holds the task, or is being given it; `false`: the Mate takes it itself. */
+export type CrewTakenGive = (input: TakenCrewGiveInput) => Effect.Effect<boolean>;
+
+export const makeCrewTakenGive = (doors: CrewTakenGiveDoors): CrewTakenGive => {
+  const giving = new Set<string>();
+  const give = ({ task, crew, main, startedBy }: TakenCrewGiveInput) =>
+    Effect.gen(function* () {
+      const take = Option.getOrUndefined(decodeCrewTake(crew));
+      if (take === undefined) {
+        yield* Effect.logWarning("crew: a take's crew could not be read", { taskId: task.id });
+        return false;
+      }
+      const principal: TurnPrincipal = { kind: "crew", startedBy };
+      const had = yield* doors.readFiles(take.crewId);
+      const definition = parseCrewHome("crew", had.files).definition;
+      if (definition === undefined) {
+        yield* Effect.logWarning("crew: a taken task's crew home is unreadable", {
+          taskId: task.id,
+          crewId: take.crewId,
+        });
+        return false;
+      }
+      const title = task.source.title;
+      const text = `${title}\n\n${task.body}`.trim();
+      const files = renderCrewHome({ ...definition, brief: parseBrief(title, `${text}\n`) }).filter(
+        (file) => BRIEF_FILES.has(file.path),
+      );
+      return yield* doors
+        .writeFiles(
+          {
+            crewId: take.crewId,
+            files,
+            presses: [
+              { _tag: "briefSave", apply: "nextTurn" },
+              {
+                _tag: "start",
+                ...take.start,
+                from: { conversationId: main, task: task.id },
+                goal: title,
+              },
+            ],
+          },
+          principal,
+        )
+        .pipe(
+          Effect.as(true),
+          Effect.catchTags({
+            CrewCommandError: (error) =>
+              Effect.logWarning("crew: a taken task was not given to its crew", {
+                taskId: task.id,
+                crewId: take.crewId,
+                reason: error.reason,
+              }).pipe(
+                // The brief it had is written back, so the crew never names a task it was not given.
+                Effect.andThen(
+                  doors.writeFiles(
+                    {
+                      crewId: take.crewId,
+                      files: had.files.filter((file) => BRIEF_FILES.has(file.path)),
+                      presses: [{ _tag: "briefSave", apply: "nextTurn" }],
+                    },
+                    principal,
+                  ),
+                ),
+                Effect.ignore,
+                Effect.as(false),
+              ),
+          }),
+        );
+    }).pipe(
+      Effect.catchTags({
+        CrewCommandError: (error) =>
+          Effect.logWarning("crew: a taken task's crew could not be read", {
+            taskId: task.id,
+            reason: error.reason,
+          }).pipe(Effect.as(false)),
+      }),
+    );
+  return (input) =>
+    Effect.suspend(() => {
+      if (giving.has(input.task.id)) return Effect.succeed(true);
+      giving.add(input.task.id);
+      // The give runs on its own: HQ's link closing while the crew's put still runs (a reconnect)
+      // stops only the wait, and a frame told again meanwhile still finds the task being given,
+      // so it starts no second run and is never the main conversation's as well.
+      return Effect.forkDetach(
+        give(input).pipe(Effect.ensuring(Effect.sync(() => giving.delete(input.task.id)))),
+      ).pipe(Effect.flatMap(Fiber.join));
+    });
+};

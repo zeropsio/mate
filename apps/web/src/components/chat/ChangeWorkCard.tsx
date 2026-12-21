@@ -14,6 +14,7 @@
  */
 import { useNowMs } from "~/zerops/useNowMs";
 import { useOpenNextRelease } from "~/zerops/putLive";
+import { useCheckGithub } from "~/zerops/useCheckGithub";
 import { changeWaitsOnYou } from "@t3tools/client-runtime/data";
 import { mainPreviewBuilding } from "@t3tools/client-runtime/data/projections/mate";
 import {
@@ -27,6 +28,7 @@ import {
   CHANGE_CARD_WORDS,
   type ChangeCardFacts,
 } from "@t3tools/client-runtime/zerops/work/changeCard";
+import { actPress } from "@t3tools/client-runtime/zerops/work/actPresses";
 import { changePressSaid } from "@t3tools/client-runtime/zerops/work/changePress";
 import type {
   ProcessPart,
@@ -39,7 +41,7 @@ import {
   type WorkCardInput,
 } from "@t3tools/client-runtime/zerops/work/workCard";
 import { workTitleOf } from "@t3tools/client-runtime/zerops/work/workTitle";
-import { changeUrl, type HqChangePress } from "@t3tools/shared/hqChanges";
+import { changeUrl } from "@t3tools/shared/hqChanges";
 import { useNavigate } from "@tanstack/react-router";
 import { Atom } from "effect/reactivity";
 import { useContext, useMemo, useState } from "react";
@@ -93,24 +95,6 @@ const NOT_WAITING = Atom.make(false);
 const NOT_TIMED = Atom.make<number | undefined>(undefined);
 const UNTOLD_PRODUCTION = Atom.make<AppProduction | undefined>(undefined);
 const NO_LINKS = Atom.make<ChangeCardLinks | undefined>(undefined);
-
-type PressMap = Partial<
-  Record<ProcessPress["act"], ReadonlyArray<Exclude<HqChangePress, "review">>>
->;
-
-/** A change card's: its Accept is HQ's plain Accept, its Merge on a Draft HQ's Accept and merge. */
-const CARD_PRESSES: PressMap = {
-  "accept-draft": ["accept"],
-  "accept-merge": ["accept-merge"],
-  "force-merge": ["force-merge"],
-  merge: ["merge"],
-  // Ask ‹Mate› to change it: offered where HQ offers its Send back, which goes once the person's
-  // aimed message is out (the aim's `onSent`), never at the press.
-  "ask-to-change": ["send-back"],
-  "try-again": ["try-again"],
-  "update-preview": ["rebuild"],
-  "update-merge": ["rebuild-merge"],
-};
 
 export interface ChangeWorkCardProps {
   readonly change: ChangeOfRow;
@@ -242,7 +226,7 @@ function targetOf(change: ChangeOfRow): ChangeTarget {
 }
 
 /**
- * An open change's presses, as its review sheet acts: Accept and Merge through HQ (`CARD_PRESSES`
+ * An open change's presses, as its review sheet acts: Accept and Merge through HQ (`actPress`
  * maps each act to HQ's), Drop, "Ask <Mate> to change it", its live site, its release and Reconnect
  * GitHub.
  */
@@ -266,6 +250,7 @@ function useChangePresses({
   const timeline = useContext(TimelineRowCtx) as TimelineRowSharedState | null;
   const review = useChangeReviewRead(link);
   const work = useWorkChange(link.appId, link);
+  const checkGithub = useCheckGithub(link.appId);
   const detail = review.pressRead.kind === "read" ? review.pressRead.detail.change : undefined;
   const actions = useMemo(() => {
     if (detail === undefined) return undefined;
@@ -278,22 +263,18 @@ function useChangePresses({
     readAfresh: review.readAfresh,
   });
   const pressing = operation.pressing;
-  // The write HQ's record of the change offers for one of the card's HQ acts.
-  const writeOf = (act: ProcessPress["act"]) => {
-    const offered = CARD_PRESSES[act];
-    const action = actions?.find(
-      (candidate) => "write" in candidate && offered?.includes(candidate.press) === true,
-    );
-    return action !== undefined && "write" in action ? action : undefined;
-  };
+  // HQ's Send back of the version on screen, where its record offers it.
+  const sendBack = actions?.find(
+    (candidate) => "write" in candidate && candidate.press === "send-back",
+  );
   // An HQ act's press is drawn by the one answer its press acts on (`changePressState`): free,
   // sent at once or once HQ's record offers it; held, drawn held and, pressed, says why; only one
   // waiting on another press on its way stands disabled. Never a press that opens the sheet
   // instead or does nothing.
   const standingOf = (act: ProcessPress["act"]): PressStanding => {
-    const presses = act === "ask-to-change" ? undefined : CARD_PRESSES[act];
-    if (presses === undefined) return "free";
-    const state = operation.stateOfAct(presses);
+    const press = actPress(act);
+    if (press === undefined) return "free";
+    const state = operation.stateOfAct([press]);
     return state.kind === "held"
       ? { held: state.why }
       : state.kind === "on-its-way"
@@ -325,11 +306,11 @@ function useChangePresses({
     if (act === "open-release") return openNextRelease();
     // HQ's Send back of the version on screen goes once the person's words are out.
     if (act === "ask-to-change") {
-      const back = writeOf(act);
+      const back = sendBack !== undefined && "write" in sendBack ? sendBack : undefined;
       return askAbout(undefined, back === undefined ? undefined : () => void operation.press(back));
     }
-    const presses = CARD_PRESSES[act];
-    if (presses !== undefined) return operation.act(presses);
+    const press = actPress(act);
+    if (press !== undefined) return operation.act([press]);
     switch (act) {
       case "drop":
         return openReview(target, { confirmDrop: true });
@@ -354,15 +335,23 @@ function useChangePresses({
       }
       case "sign-in":
         return mateSettings === null ? openReview(target) : void navigate(mateSettings);
+      // GitHub refused its push: HQ asks GitHub again, once the person fixed it there.
+      case "check-github": {
+        const repo = hold?.press?.target;
+        if (repo === undefined || checkGithub.check === undefined) return openReview(target);
+        return checkGithub.check(repo);
+      }
       default:
         return openReview(target);
     }
   };
   return {
     pressing,
-    busy: operation.busy,
+    busy: operation.busy || checkGithub.busy,
     standingOf,
-    said: operation.outcome === undefined ? undefined : changePressSaid(operation.outcome),
+    said:
+      checkGithub.said ??
+      (operation.outcome === undefined ? undefined : changePressSaid(operation.outcome)),
     // HQ offers the reader Drop.
     mayDrop: actions?.some((action) => action.press === "drop") === true,
     onAct,
@@ -401,7 +390,12 @@ function ChatChangeCard({
   const onMinimised = (next: boolean) => setOwn({ minimised: next, askedSince });
   // HQ asks the reader for its next step: the stop it stands at wears their mark.
   const { appId, number } = change.link;
-  const waits = useProjection(changeWaitsOnYou, { appId, number }, NOT_WAITING);
+  const waitsOrgId = useAccountOrgId();
+  const waits = useProjection(
+    changeWaitsOnYou,
+    waitsOrgId === null ? null : { orgId: waitsOrgId, appId, number },
+    NOT_WAITING,
+  );
   const facts = useChangeCardFacts(change, mateProjectId);
   const drawn = (crew: CrewOnCard | undefined, crewActions: CrewCardActions | undefined) => {
     const props = {

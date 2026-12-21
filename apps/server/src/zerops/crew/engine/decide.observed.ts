@@ -305,7 +305,7 @@ const passedAdmission = (b: Builder, handle: string): void => {
         type: "dispatch",
         facts: { dependenciesLanded: true, laneIdle: true, hostFrozen: false, admitted: true },
       },
-      { starting: null, cantStart: null, midway: null },
+      { starting: null, cantStart: null, midway: null, wait: null },
     );
   } else if (task !== undefined && task.midway !== null) {
     b.emit({ _tag: "TaskUpdated", taskId: task.id, set: { midway: null } });
@@ -599,7 +599,7 @@ const runEnded = (
 };
 
 /** How a turn that left its task `working` ended its attempt, and the words its row gives. */
-const midwayEnding = (
+export const midwayEnding = (
   state: CrewState,
   ending: Ending,
 ): { readonly ending: string; readonly detail: string } => {

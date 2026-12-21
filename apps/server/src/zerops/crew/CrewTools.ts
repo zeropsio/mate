@@ -1,8 +1,9 @@
 /**
  * CrewTools — the crew's in-process tools (CONCEPT §5, PRD §5.4): what a
  * crewmate calls to report, read the crew's plan and the crew's changes, open a
- * writer's app, ask for Show on dev, and — the lead — plan, change the plan,
- * message a crewmate, review and finish.
+ * writer's app, ask for Show on dev, take the code landed meanwhile into a
+ * writer's copy, and — the lead — plan, change the plan, message a crewmate,
+ * review and finish.
  *
  * Each tool decodes its input with a Schema and hands it to `CrewToolHost`
  * as the calling crewmate. The caller is resolved at every call, not when
@@ -46,9 +47,11 @@ type CrewToolName =
   | "crew_diff"
   | "crew_open_app"
   | "crew_show_on_dev"
+  | "crew_take_landed"
   | "crew_propose"
   | "crew_withdraw"
   | "crew_edit"
+  | "crew_retry"
   | "crew_message"
   | "crew_review"
   | "crew_finish"
@@ -56,10 +59,11 @@ type CrewToolName =
 
 /**
  * Every kind reads the crew's plan; only the lead changes it, messages a crewmate and finishes.
- * Those who review open the app a writer runs from its copy.
+ * Those who review open the app a writer runs from its copy; only a writer has a copy to take landed
+ * code into.
  */
 export const CREW_TOOLS_BY_KIND: Readonly<Record<CrewMemberKind, ReadonlyArray<CrewToolName>>> = {
-  writer: ["crew_report", "crew_plan", "crew_diff", "crew_show_on_dev"],
+  writer: ["crew_report", "crew_plan", "crew_diff", "crew_show_on_dev", "crew_take_landed"],
   reader: ["crew_report", "crew_plan", "crew_diff", "crew_open_app", "crew_review"],
   lead: [
     "crew_report",
@@ -69,6 +73,7 @@ export const CREW_TOOLS_BY_KIND: Readonly<Record<CrewMemberKind, ReadonlyArray<C
     "crew_propose",
     "crew_withdraw",
     "crew_edit",
+    "crew_retry",
     "crew_message",
     "crew_review",
     "crew_finish",
@@ -218,6 +223,14 @@ const showOnDev: CrewToolDefinition<typeof ShowOnDevInput.Type> = {
   run: (host, member, input) => host.showOnDev(member, input),
 };
 
+const takeLanded: CrewToolDefinition<object> = {
+  name: "crew_take_landed",
+  description:
+    "Take the code other pieces landed since your piece started into your copy now, when your piece needs it to go on, instead of when you report done. Then stop your turn: as it ends, your work is committed and that code merged into your copy, with no check, and your next turn starts from there, or with the conflicts to resolve.",
+  input: Schema.Struct({}),
+  run: (host, member) => host.takeLanded(member),
+};
+
 const ProposedTask = Schema.Struct({
   owner: Schema.String.annotate({
     description: "The crewmate who does it: a handle from crew_plan, without the @.",
@@ -250,7 +263,7 @@ const ProposeInput = Schema.Struct({
 const propose: CrewToolDefinition<typeof ProposeInput.Type> = {
   name: "crew_propose",
   description:
-    "Propose pieces for the crew's plan to the person, one area of the code per crewmate. They wait for the person to start them unless the run lets you start pieces without asking. This is the only way to add pieces to the crew's plan.",
+    "Propose pieces for the crew's plan to the person, one area of the code per crewmate. They start as their crewmates are free, unless the crew asks the person first: then they wait for the person's Accept. This is the only way to add pieces to the crew's plan.",
   input: ProposeInput,
   run: (host, member, input) => host.propose(member, input.tasks),
 };
@@ -288,6 +301,26 @@ const edit: CrewToolDefinition<typeof EditInput.Type> = {
     "Change a piece you planned that has not started: its title, brief, Done when, or the pieces it waits for, which is how you change the order pieces start in. What you leave out stays. A piece that has started is its owner's: message it with crew_message.",
   input: EditInput,
   run: (host, member, input) => host.edit(member, input),
+};
+
+const RetryInput = Schema.Struct({
+  task: Schema.Int.annotate({
+    description: "The piece's number in the crew's plan: 3 for piece 3.",
+  }),
+  afresh: Schema.optionalKey(
+    Schema.Boolean.annotate({
+      description:
+        "true starts it afresh: its copy's work is put aside and it starts again from the code as it stands. Leave it out to try it again with its work kept.",
+    }),
+  ),
+});
+const retry: CrewToolDefinition<typeof RetryInput.Type> = {
+  name: "crew_retry",
+  description:
+    "Move a stopped piece of your run on, as the person's Try again does: it goes again with its work kept, or with afresh it starts again with its copy's work put aside. A piece that should not go on is yours to change with crew_edit or crew_withdraw.",
+  input: RetryInput,
+  run: (host, member, input) =>
+    host.retry(member, { task: input.task, afresh: input.afresh === true }),
 };
 
 const MessageInput = Schema.Struct({
@@ -333,7 +366,7 @@ const FinishInput = Schema.Struct({
 const finish: CrewToolDefinition<typeof FinishInput.Type> = {
   name: "crew_finish",
   description:
-    "Finish the run's work when the brief is met. The Mate that started the run gets its landed work together and the names of any copies still holding work. Finish after any piece sent back or accepted for landing has landed.",
+    "Finish the run's work when every quality the brief names is met in the running result, or once the run's room is spent, naming what still falls short. The Mate that started the run gets its landed work together and the names of any copies still holding work. Finish after any piece sent back or accepted for landing has landed.",
   input: FinishInput,
   run: (host, member, input) => host.finish(member, input),
 };
@@ -498,9 +531,11 @@ const TOOLS: Readonly<Record<CrewToolName, CrewToolBinding>> = {
   crew_diff: prepare(diff),
   crew_open_app: prepare(openApp),
   crew_show_on_dev: prepare(showOnDev),
+  crew_take_landed: prepare(takeLanded),
   crew_propose: prepare(propose),
   crew_withdraw: prepare(withdraw),
   crew_edit: prepare(edit),
+  crew_retry: prepare(retry),
   crew_message: prepare(message),
   crew_review: prepare(review),
   crew_finish: prepare(finish),
@@ -554,7 +589,8 @@ const TellLeadInput = Schema.Struct({
 });
 const tellLead: CrewMateToolDefinition<typeof TellLeadInput.Type> = {
   name: "crew_tell_lead",
-  description: `Tell your crew's lead what the person asked you to tell it, as their Tell the crew does: the lead gets their words as a message from you on their behalf, while a run is on or not. ${ONLY_WHEN_ASKED}`,
+  description:
+    "Tell your crew's lead something, while a run is on or not: what the person asked you to tell it, as their Tell the crew does (their words, as a message from you on their behalf), or, unasked, a fact the crew works with that changed on your side (a tool, service or connection you set up, an answer, a limit). Never to change its goal or plan on your own: that is the person's to ask.",
   input: TellLeadInput,
   verb: (input) => ({ verb: "tell", words: input.words }),
 };
@@ -593,7 +629,7 @@ const AnswerInput = Schema.Struct({
 const answer: CrewMateToolDefinition<typeof AnswerInput.Type> = {
   name: "crew_answer",
   description:
-    "Answer a crewmate that asked you for what only your platform tools give its copy (a variable, a service, a lease, a deploy). Give it first, then say what you did; if you cannot, say why. Its piece waits for this answer, and nobody else is asked.",
+    "Answer a crewmate that asked you for what only your platform tools give its copy (a variable, a service, a lease, a deploy). Give it first, then say what you did; if you cannot, say why. Its piece waits for this answer, and nobody else is asked. Never commit, merge, reset, check out or rebase in its copy: a crewmate takes code the run landed after its piece started into its copy itself, with crew_take_landed, so tell it that.",
   input: AnswerInput,
   verb: (input) => ({ verb: "answer", piece: input.piece, words: input.words }),
 };

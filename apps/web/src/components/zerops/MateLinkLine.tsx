@@ -73,6 +73,45 @@ export function MateLinkProcessesView({
   );
 }
 
+/**
+ * A Mate's Start and Restart as its page offers them: its state's verbs (`mateState`), as its menu
+ * offers them, to whoever its recovery lets act, and none while that recovery says how a press went.
+ */
+function useContainerActions(projectId: string | null) {
+  const recovery = useMateRecoveryAction(projectId);
+  const stateOf = useMateStates(useZeropsContainers().levels);
+  const candidate = useHeldZeropsDetailCandidates().find((row) => row.project.id === projectId);
+  const verbs = candidate === undefined ? undefined : stateOf(candidate).verbs;
+  const act = recovery.feedback === null ? recovery.act : undefined;
+  const containerActions: ContainerActions | undefined =
+    act === undefined || verbs === undefined
+      ? undefined
+      : {
+          ...(verbs.start ? { start: () => void act("start") } : {}),
+          ...(verbs.restart ? { restart: () => void act("restart") } : {}),
+        };
+  return { recovery, containerActions };
+}
+
+/**
+ * A stopped Mate's Start where a surface away from its page says it is stopped: the same press, to
+ * the same people, as its page's line, and how that press went.
+ */
+export function MateStartPress({ projectId }: { readonly projectId: string }) {
+  const { recovery, containerActions } = useContainerActions(projectId);
+  const start = containerActions?.start;
+  return (
+    <>
+      {start === undefined ? null : (
+        <Button disabled={recovery.busy} onClick={start} size="xs" variant="secondary">
+          {mateRecoveryActionLabel("start", recovery.busy)}
+        </Button>
+      )}
+      {recovery.feedback}
+    </>
+  );
+}
+
 /** The stage's slot for its link: its one line, its verb once, and its processes when slow. */
 export function MateLinkLine({
   voice,
@@ -87,19 +126,7 @@ export function MateLinkLine({
   readonly projectUrl: string | undefined;
   readonly onTryNow: (() => void) | undefined;
 }) {
-  const recovery = useMateRecoveryAction(projectId);
-  // Its Start and Restart are its state's verbs (`mateState`), as its menu offers them.
-  const stateOf = useMateStates(useZeropsContainers().levels);
-  const candidate = useHeldZeropsDetailCandidates().find((row) => row.project.id === projectId);
-  const verbs = candidate === undefined ? undefined : stateOf(candidate).verbs;
-  const act = recovery.feedback === null ? recovery.act : undefined;
-  const containerActions: ContainerActions | undefined =
-    act === undefined || verbs === undefined
-      ? undefined
-      : {
-          ...(verbs.start ? { start: () => void act("start") } : {}),
-          ...(verbs.restart ? { restart: () => void act("restart") } : {}),
-        };
+  const { recovery, containerActions } = useContainerActions(projectId);
   const enabling = useMateEnable(projectId);
   return (
     <>

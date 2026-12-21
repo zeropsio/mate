@@ -4,8 +4,9 @@
  * id at once, before the Mate is held connected (a lease can wait seconds): the attempt exists from
  * the press. Its state is the engine operation's record (`mateActState`) once the engine recorded
  * it; before that it is working since the press, or failed with what stopped it on the way (not
- * connected, an update needed). A lost answer is unconfirmed, and pressed again it goes under the
- * same id, which the engine applies once. Every surface pressing the same subject draws the same
+ * connected, an update needed). A lost answer is unconfirmed: the same intent pressed again goes
+ * under the same id, which the engine applies once, and another intent (an edited message) is a
+ * new command under its own id (`mateCommandIdFor`). Every surface pressing the same subject draws the same
  * state; none keeps a flag or words of its own.
  *
  * @module zerops/mateAct
@@ -24,12 +25,15 @@ import { create } from "zustand";
 import { newMessageId } from "~/lib/utils";
 
 import { actView, type ActView, type ActWords } from "./act";
+import { mateCommandIdFor } from "./mateAct.logic";
 import { onAccountLifetimeClose } from "./accountLifetime";
 import { useSecondsNowMs } from "./useNowMs";
 
-/** One press of a subject's act: its command id, which press it was, and what stopped it early. */
+/** One press of a subject's act: its command id, what it sent, which press it was, and what stopped it early. */
 interface MatePress {
   readonly commandId: string;
+  /** The command it sent, as `press` was given it: a second press of it after a lost answer is a retry. */
+  readonly intent: string;
   readonly which: string;
   readonly pressedAt: number;
   /** It never reached the engine (nothing was recorded), and why where it was said; null while it may still. */
@@ -65,7 +69,8 @@ function matePressState(press: MatePress | null, recorded: ActState | null): Act
 /**
  * The act on `subject` (a conversation's key and what is done there). `which` names the press
  * that drew it (a card offers several choices), so only that press says the working word; every
- * press of the subject holds while it is under way. `send` sends the command under the press's
+ * press of the subject holds while it is under way. `intent` is the command's content (the words
+ * sent, the answer, the decision): only the same intent reuses a lost answer's id. `send` sends the command under the press's
  * command id (through `useMateCommand`), or answers `undefined` where nothing can be sent.
  */
 export function useMateAct(
@@ -76,6 +81,7 @@ export function useMateAct(
   readonly which: string | null;
   readonly press: (
     which: string,
+    intent: string,
     send: (commandId: string) => Promise<AtomCommandResult<unknown, unknown>> | undefined,
     onDone?: () => void,
     onFailed?: (words: string) => void,
@@ -99,14 +105,18 @@ export function useMateAct(
   return {
     view,
     which: press?.which ?? null,
-    press: (which, send, onDone, onFailed) => {
+    press: (which, intent, send, onDone, onFailed) => {
       if (subject === null || view.busy) return false;
-      // A lost answer goes again under its own id: the engine applies it once.
-      const id =
-        state?.stage === "unconfirmed" && press !== null ? press.commandId : newMessageId();
+      const id = mateCommandIdFor(press, state?.stage === "unconfirmed", intent, newMessageId);
       const sent = send(id);
       if (sent === undefined) return false;
-      const pressed: MatePress = { commandId: id, which, pressedAt: Date.now(), early: null };
+      const pressed: MatePress = {
+        commandId: id,
+        intent,
+        which,
+        pressedAt: Date.now(),
+        early: null,
+      };
       setPress(subject, pressed);
       void sent.then((result) => {
         if (useMatePresses.getState().presses[subject]?.commandId !== id) return;

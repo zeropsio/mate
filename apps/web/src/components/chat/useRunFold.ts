@@ -5,6 +5,7 @@ import { runFoldOf, subscribeRunFolds, transitionRunFold, type RunFold } from ".
 import { foldAway } from "./runFeedFold";
 import type { Rooms } from "./runRoom";
 import { cardHeightOf, heightOf } from "./runSlotGeometry";
+import { readStandingLog, standLog, type StandingLog } from "./standingLog";
 import type { TimelineRowSharedState } from "./timelineContext";
 
 /**
@@ -25,6 +26,7 @@ export function useRunFold({
   rootRef,
   aboveRef,
   liveHeightRef,
+  standingLogRef,
   roomsRef,
   onFoldWork,
 }: {
@@ -40,6 +42,8 @@ export function useRunFold({
   readonly aboveRef: { readonly current: HTMLElement | null };
   /** How tall the card stood in its last draw while its run was live. */
   readonly liveHeightRef: { readonly current: number | null };
+  /** Its log as last painted while its run was live: what the fold shuts over. */
+  readonly standingLogRef: { current: StandingLog | null };
   /** The card's own ease (`easeRooms`), which its fold takes over. */
   readonly roomsRef: { readonly current: Rooms | null };
   readonly onFoldWork: NonNullable<TimelineRowSharedState["onFoldWork"]>;
@@ -76,6 +80,7 @@ export function useRunFold({
   // reduced motion.
   const foldNow = () => {
     settledAtRef.current = measure(cardHeightOf(rootRef.current));
+    standingLogRef.current = rootRef.current === null ? null : readStandingLog(rootRef.current);
     transitionRunFold(conversation, run, { kind: "hide", measured: settledAtRef.current !== null });
   };
   const observe = useEffectEvent((wasLive: boolean) => {
@@ -134,12 +139,15 @@ export function useRunFold({
       foldShutsRef.current = true;
       roomsRef.current?.settle();
     }
+    const log = standingLogRef.current === null ? null : standLog(root, standingLogRef.current);
     const cancel = foldAway(above, from - (cardHeightOf(root) ?? from), done, onFoldWork);
+    log?.atFoot();
     return () => {
       active = false;
       foldShutsRef.current = false;
       cancel();
+      log?.release();
     };
-  }, [conversation, run, fold, aboveRef, rootRef, roomsRef, onFoldWork]);
+  }, [conversation, run, fold, aboveRef, rootRef, standingLogRef, roomsRef, onFoldWork]);
   return { fold, foldNow, settling, motionAllowed: motionAllowed(), foldShutsRef };
 }

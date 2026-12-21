@@ -101,20 +101,6 @@ export function useGitTargetOperations(appId: string) {
             disconnect: async (repo: string) => {
               await operations.run({ kind: "disconnect-git-remote", ...scope, repo }, options);
             },
-            // `githubAppId`: the org app to go through, where the organization holds several.
-            viaApp: async (repo: string, repository: string, githubAppId?: number) => {
-              await operations.run(
-                {
-                  kind: "connect-git-remote-via-app",
-                  orgId: scope.orgId,
-                  appId,
-                  repo,
-                  repository,
-                  ...(githubAppId === undefined ? {} : { githubAppId }),
-                },
-                options,
-              );
-            },
             // `ref`: the branch or tag the ask named, which HQ makes the repository's main.
             follow: async (repo: string, url: string, ref?: string) => {
               await operations.run(
@@ -126,6 +112,13 @@ export function useGitTargetOperations(appId: string) {
                   url,
                   ...(ref === undefined ? {} : { ref }),
                 },
+                options,
+              );
+            },
+            // HQ asks GitHub again now, after the person fixed what GitHub refused there.
+            check: async (repo: string) => {
+              await operations.run(
+                { kind: "check-github-repository", orgId: scope.orgId, appId, repo },
                 options,
               );
             },
@@ -162,13 +155,19 @@ export function useGitTargetOperations(appId: string) {
               );
             },
             /**
-             * HQ reads the release's remote branches now; its answer arrives as the app's preflight
-             * and is returned. With `cut`, HQ reviews each repository at the commit a release of
-             * that selection takes there, which only this answer names (`readyGitPreflight`'s `cut`).
+             * HQ reads the release's remote branches now, for the release's `tag`; its answer
+             * arrives as the app's preflight and is returned. With `cut`, HQ reviews each repository
+             * at the commit a release of that selection takes there, which only this answer names
+             * (`readyGitPreflight`'s `cut`).
              */
-            preflight: (cut?: HqGitReleaseCut) =>
+            preflight: (asked: { readonly tag: string; readonly cut?: HqGitReleaseCut }) =>
               operations.run(
-                { kind: "preflight-git-release", ...scope, ...(cut === undefined ? {} : { cut }) },
+                {
+                  kind: "preflight-git-release",
+                  ...scope,
+                  tag: asked.tag,
+                  ...(asked.cut === undefined ? {} : { cut: asked.cut }),
+                },
                 options,
               ),
             runAgain: async (environmentId: HqEnvironmentId, repo: string) => {

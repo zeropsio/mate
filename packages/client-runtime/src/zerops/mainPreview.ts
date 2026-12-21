@@ -41,7 +41,14 @@ export function mainPreviewFailure(
  * `behind`), which Update moves on; a part that did not build (`failed`) or one building main
  * (`building`), each said on its tile; else it runs main (`current`).
  */
-export type MainPreviewStanding = "reading" | "none" | "behind" | "failed" | "building" | "current";
+export type MainPreviewStanding =
+  | "reading"
+  | "none"
+  | "stopped"
+  | "behind"
+  | "failed"
+  | "building"
+  | "current";
 
 /** What the verdict reads, each from its one owner. */
 export interface MainPreviewFacts {
@@ -53,15 +60,19 @@ export interface MainPreviewFacts {
   readonly failure: MainPreviewFailure | undefined;
   /** One of its parts builds main now (`mainPreviewBuilds`). */
   readonly builds: boolean;
+  /** Zerops lists its Mate stopped (`matesStopped`): what its runs report says no longer runs. */
+  readonly stopped: boolean;
 }
 
 /**
- * The one verdict of how a Mate's main preview stands. Behind main leads a failure and a build: an
- * Update is what moves a held copy on, whatever its parts do on the main it holds.
+ * The one verdict of how a Mate's main preview stands. A stopped Mate's runs nothing, whatever its
+ * last report said, until it starts. Behind main leads a failure and a build: an Update is what
+ * moves a held copy on, whatever its parts do on the main it holds.
  */
 export function mainPreviewStanding(facts: MainPreviewFacts): MainPreviewStanding {
   if (facts.reading) return "reading";
   if (!facts.runs) return "none";
+  if (facts.stopped) return "stopped";
   if (facts.behind) return "behind";
   if (facts.failure !== undefined) return "failed";
   if (facts.builds) return "building";

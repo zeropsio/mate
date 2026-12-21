@@ -5,12 +5,12 @@
  * A repository connects through one app; an account may have more than one app installed on it,
  * so the picker reads installations, each naming its app.
  */
-import { appName, installationStanding } from "@t3tools/shared/hqGithub";
+import { appName, type HqGithubReach, installationStanding } from "@t3tools/shared/hqGithub";
 import { viewerOffers } from "@t3tools/client-runtime/zerops/teamRoles";
 
 import { postManifest } from "./githubManifestPost";
 import { useZeropsSessionOptional } from "./ZeropsSessionProvider";
-import { useGithubApp } from "./useTaskSourceSettings";
+import { useGithubApp, useRepoTaskSource } from "./useTaskSourceSettings";
 
 export interface GitMirrorRepository {
   /** GitHub's repository id. */
@@ -82,8 +82,11 @@ export type GitMirrorApps =
       /** Every answered installation of every app. */
       readonly installations: ReadonlyArray<GitMirrorInstallation>;
     }
-  /** HQ's answer could not be read: nothing is said of apps that may be there. */
-  | { readonly kind: "unknown" };
+  /**
+   * HQ's answer could not be read: nothing is said of apps that may be there. `words`: what failed,
+   * as HQ or the read said it (its 20 s bound: "Mate is taking long to answer."), where known.
+   */
+  | { readonly kind: "unknown"; readonly words?: string };
 
 /** Where this person's last install trip stands: asked, or refused in HQ's words. */
 export type GitMirrorInstallAction =
@@ -94,6 +97,8 @@ export type GitMirrorInstallAction =
 export function useGitMirrorApps(shown = true): {
   readonly apps: GitMirrorApps | null;
   readonly again: () => void;
+  /** HQ is asked again (Check again, a reconnect) while `apps` is what it said before. */
+  readonly checking: boolean;
   /**
    * Leaves for GitHub's install page of `appId` through HQ's trip, coming back to `returnTo`;
    * resolves `false` where HQ refused or did not answer — its words are `installing`'s.
@@ -159,10 +164,13 @@ export function useGitMirrorApps(shown = true): {
         }),
       ),
     };
-  else apps = { kind: "unknown" };
+  else
+    apps =
+      setting.state === "failed" ? { kind: "unknown", words: setting.words } : { kind: "unknown" };
   return {
     apps,
     again,
+    checking: setting.state === "known" && setting.checking,
     install: async (appId, returnTo = window.location.href) => {
       const url = await install(appId, returnTo);
       if (url === null) return false;
@@ -177,4 +185,36 @@ export function useGitMirrorApps(shown = true): {
     },
     installing,
   };
+}
+
+/**
+ * Whether each of the organization's apps reaches one repository now, as GitHub answers it for that
+ * repository alone: `reading` while HQ is first asked, `unknown` where it could not say (`words`:
+ * what failed, where known), else each app's answer (`checking` while asked again).
+ */
+export type GithubReach =
+  | { readonly kind: "reading" }
+  | { readonly kind: "unknown"; readonly words?: string }
+  | {
+      readonly kind: "known";
+      readonly apps: ReadonlyArray<HqGithubReach>;
+      readonly checking: boolean;
+    };
+
+/** The reach of `repository` (`owner/name`), read while it is given (`null`: not asked). */
+export function useGithubReach(repository: string | null): {
+  readonly reach: GithubReach;
+  readonly again: () => void;
+} {
+  const { read, again } = useRepoTaskSource("hqGithubReach", repository);
+  const setting = read.setting;
+  const reach: GithubReach =
+    setting.state === "known"
+      ? { kind: "known", apps: setting.held.apps, checking: setting.checking }
+      : setting.state === "failed"
+        ? { kind: "unknown", words: setting.words }
+        : setting.state === "unread" || setting.state === "reading"
+          ? { kind: "reading" }
+          : { kind: "unknown" };
+  return { reach, again };
 }
