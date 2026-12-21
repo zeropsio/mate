@@ -19,7 +19,7 @@ const running: SharedBirth = {
 };
 
 // witness: apps/web/src/zerops/newProjectBirth.ts | ...births.born.map((born) => born.birthId), → ...[],
-it("CHA1: A creation this tab holds is let go of once HQ answers for its birth: open with its project, stopped, or already ended in its Mate, which a birth over within seconds may be before any navigation answer showed it open with its project. Breaks: KRLS birth 88f9f8f7 ended 3.7 s after Create and its page said Creating Rex's project at 0:28 while the menu listed Rex (Karel 12-21 14:12).", () => {
+it("MN-BORN-LETS-GO: A creation this tab holds is let go of once HQ answers for its birth: open with its project, stopped, or already ended in its Mate, which a birth over within seconds may be before any navigation answer showed it open with its project. Breaks: KRLS birth 88f9f8f7 ended 3.7 s after Create and its page said Creating Rex's project at 0:28 while the menu listed Rex (Karel 12-21 14:12).", () => {
   const placed: SharedBirth = { ...running, id: "birth-placed", projectId: "project-placed" };
   const stopped: SharedBirth = { ...running, id: "birth-stopped", state: "failed" };
   expect(
