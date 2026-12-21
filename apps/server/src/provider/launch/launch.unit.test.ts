@@ -17,7 +17,7 @@ import * as Schema from "effect/Schema";
 import { ServerConfig } from "../../config.ts";
 import { ServerSettingsService } from "../../serverSettings.ts";
 import { ClaudeThreadExtensionRegistry } from "../../spi/claudeThreadProfile.ts";
-import { codexServingConfig } from "../../spi/codexThreadProfile.ts";
+import { codexServingConfig } from "../../mateServing.ts";
 import { ThreadToolPolicyRegistry } from "../../spi/threadToolPolicy.ts";
 import {
   makeClaudeCapabilitiesCacheKey,
@@ -630,7 +630,7 @@ it("PL-CODEX-ENTRY-CAP: Every entry Codex gets fits its 4,000-byte cap, and the 
   expect(entries.mate_mac_host?.value).toBe(MAC_HOST_INSTRUCTIONS);
 });
 
-// witness: apps/server/src/spi/codexThreadProfile.ts | ZCP_MCP_SERVER in readTomlServers(text, "mcp_servers") → true
+// witness: apps/server/src/mateServing.ts | ZCP_MCP_SERVER in readTomlServers(text, "mcp_servers") → true
 it.effect(
   "PL-CODEX-SERVING: A Codex thread's zcp is told its serving file by a setting laid over the thread's start, only where its home's config.toml has zcp's server; breaks: a Codex thread's turn chains to no HQ message (the person's instruction joins a foreign chain), or a home without zcp gets a server with no command and Codex refuses every thread",
   () =>

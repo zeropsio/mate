@@ -60,11 +60,10 @@ import {
 import type { CodexAdapterShape } from "../Services/CodexAdapter.ts";
 import { resolveAttachmentPath } from "../../attachmentStore.ts";
 import { ServerConfig } from "../../config.ts";
-import { servingFileOf } from "../../mateServing.ts";
+import { codexServingConfig, servingFileOf } from "../../mateServing.ts";
 import { makePersonaReader } from "../../personaInstructions.ts";
 import { ServerSettingsService } from "../../serverSettings.ts";
 import {
-  codexServingConfig,
   codexThreadStart,
   codexTurnModelSelection,
   readCodexThreadPolicies,

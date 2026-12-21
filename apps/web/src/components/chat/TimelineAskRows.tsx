@@ -154,11 +154,14 @@ function AskOfRow({ row }: { row: AskRow }) {
 }
 
 /** Which version the Mate asked to start new work from: the choices, then what was chosen. */
+/** A start card's two verbs, an answer and the person's Not now, both on the thread's request. */
+const { respondToUserInput, dismissUserInput } = threadEnvironment;
+
 function StartRequestAsk({ ask }: { ask: StartAskPlace }) {
   const watching = use(ConversationWatchContext);
   const { startAsk: reading, threadRef, speaker, timestampFormat } = use(TimelineRowCtx);
-  const reply = useAtomCommand(threadEnvironment.respondToUserInput, { reportFailure: false });
-  const dismiss = useAtomCommand(threadEnvironment.dismissUserInput, { reportFailure: false });
+  const reply = useAtomCommand(respondToUserInput, { reportFailure: false });
+  const dismiss = useAtomCommand(dismissUserInput, { reportFailure: false });
   const sent = useRef(false);
   const [sending, setSending] = useState<StartAnswer>();
   const [dismissing, setDismissing] = useState(false);
@@ -175,6 +178,7 @@ function StartRequestAsk({ ask }: { ask: StartAskPlace }) {
   if (reading === undefined) return null;
   const unavailable = watching ? "Waiting for a project operator" : reading.unavailable;
   const open = ask.state === "open";
+  const requestId = ApprovalRequestId.make(ask.requestId);
   const answer = async (choice: StartAnswer) => {
     if (threadRef === null || sent.current) return;
     sent.current = true;
@@ -184,7 +188,7 @@ function StartRequestAsk({ ask }: { ask: StartAskPlace }) {
       environmentId: threadRef.environmentId,
       input: {
         threadId: threadRef.threadId,
-        requestId: ApprovalRequestId.make(ask.requestId),
+        requestId,
         answers: startAskResponse(ask.start.id, choice),
       },
     });
@@ -201,7 +205,7 @@ function StartRequestAsk({ ask }: { ask: StartAskPlace }) {
     setFailed(undefined);
     const result = await dismiss({
       environmentId: threadRef.environmentId,
-      input: { threadId: threadRef.threadId, requestId: ApprovalRequestId.make(ask.requestId) },
+      input: { threadId: threadRef.threadId, requestId },
     });
     if (result._tag === "Failure") {
       sent.current = false;

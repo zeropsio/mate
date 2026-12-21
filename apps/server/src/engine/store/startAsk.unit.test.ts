@@ -122,7 +122,7 @@ it.effect(
 
 // witness: apps/server/src/engine/domain/decide.questions.ts | if (request.dismissible !== true && request.kind !== "start") → if (request.dismissible !== true)
 it.effect(
-  "ES-START-NOT-NOW: A person's Not now on a start card whose run ended closes it dismissed, tells the agent nothing and starts no run, and the conversation no longer waits on it; breaks: a card nothing waits on stays open on the Mate's questions for good (Pipa, Fido, Rhea, 2026-12-21)",
+  "ES-START-NOT-NOW: A person's Not now on a start card whose run ended closes it dismissed, tells the agent nothing and starts no run, and the conversation no longer waits on it; breaks: a card nothing waits on stays open on the Mate's questions for good",
   () =>
     Effect.gen(function* () {
       const store = yield* EngineStore;
