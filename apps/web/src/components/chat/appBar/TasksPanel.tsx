@@ -17,7 +17,6 @@ import {
 } from "@t3tools/client-runtime/zerops/mateBar";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import {
-  ArrowRightIcon,
   ChevronDownIcon,
   ChevronRightIcon,
   GitBranchIcon,
@@ -157,14 +156,9 @@ export function TaskPress({
   );
 }
 
-/**
- * The panel's one left edge: a section's or a toggle's glyph centred in the column its rows' marks
- * stand in, its words where their titles start.
- */
-const GLYPH_COLUMN = "flex w-8 shrink-0 justify-center";
-/** A section's head, its glyph in the rows' mark column and its words on their titles' edge. */
+/** A section's head, its title on the rows' left edge. */
 const SECTION_HEAD = "flex h-9 min-w-0 items-center gap-2.5 ps-2 pe-1.5";
-/** A lane's head, its glyph in the rows' mark column and its name on their titles' edge. */
+/** A lane's head, its name on the rows' left edge. */
 const LANE_HEAD = "ps-2 pe-1.5";
 /** A section's lanes, 24 px apart: each lane's head stands clear of the rows over it. */
 const LANES = "grid min-w-0 gap-6";
@@ -484,9 +478,6 @@ export function TasksList({
         {workOpen ? (
           <section aria-labelledby={titleId} className="grid min-w-0 gap-3">
             <div className={cn(SECTION_HEAD, "h-10")}>
-              <span aria-hidden="true" className={GLYPH_COLUMN}>
-                {face(20)}
-              </span>
               <Text
                 className="min-w-0 flex-1"
                 id={titleId}
@@ -517,9 +508,6 @@ export function TasksList({
           // A Task Board lane open: the Mate's work folds to one line, its counts, until pressed.
           <Collapsible onOpenChange={(next) => setWorkOpen(next)} open={false}>
             <CollapsibleTrigger className="flex h-10 w-full min-w-0 items-center gap-2.5 rounded-control ps-2 pe-1.5 text-start pointer-fine:hover:bg-item-hover">
-              <span aria-hidden="true" className={GLYPH_COLUMN}>
-                {face(20)}
-              </span>
               <Text className="min-w-0" id={titleId} render={<h2 />} truncate variant="title">
                 {MATE_BAR_WORDS.work(mateName)}
               </Text>
@@ -539,9 +527,6 @@ export function TasksList({
         </div>
         <section aria-labelledby={boardId} className="grid min-w-0 gap-3">
           <div className={cn(SECTION_HEAD, "h-10")}>
-            <span aria-hidden="true" className={GLYPH_COLUMN}>
-              <SquareKanbanIcon className="size-5 text-muted-foreground" />
-            </span>
             <Text className="min-w-0 flex-1" id={boardId} render={<h2 />} truncate variant="title">
               {projectName === null
                 ? MATE_BAR_WORDS.taskBoard
@@ -555,8 +540,8 @@ export function TasksList({
               size="sm"
               variant="outline"
             >
-              {MATE_BAR_WORDS.openBoard}
-              <ArrowRightIcon aria-hidden="true" />
+              <SquareKanbanIcon aria-hidden="true" />
+              {MATE_BAR_WORDS.allTasks}
             </Button>
           </div>
           {/* Every lane folded until opened, its count beside its name; the Backlog's empty state

@@ -953,7 +953,7 @@ export const MATE_BAR_WORDS = {
   workBack: "Work",
   /** The panel's part below the Mate's own work: the project's Board, and its press. */
   taskBoard: "Task Board",
-  openBoard: "Open",
+  allTasks: "All tasks",
   /** The Task Board's heading: the project's name, then the Board's. */
   projectBoard: (projectName: string) => `${projectName} Task Board`,
   /** The Task Board's one fold of the other Mates' work under way, closed until opened. */
