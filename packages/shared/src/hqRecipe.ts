@@ -8,12 +8,9 @@
  * Core lands one that only adds files by itself (HQ's `permissions.ts` `land_recipe`), a person
  * merges one that edits a file, and Core closes an empty one.
  *
- * Reading a tier, on `main`, bounded:
- *
- * - a person: `GET /api/apps/:appId/recipe/:tier`, whoever may read the application's changes;
- * - a Mate: `GET /api/mate/recipe/:tier`, its own application's recipe;
- *
- * → {@link RecipeTierResponse}: `absent` when the file is not there or declares no service; a file
+ * A person reads each tier, on `main`, in the application's stream (`recipe:<tier>`, `hqStream.ts`);
+ * a Mate reads its own application's tier at `GET /api/mate/recipe/:tier`. Both answer
+ * {@link RecipeTierResponse}: `absent` when the file is not there or declares no service; a file
  * past the read's bound is refused `413 too_large` with the reason `recipe_too_large`.
  *
  * @module hqRecipe

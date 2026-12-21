@@ -87,7 +87,6 @@ import {
   TakeBackMergeReceipt,
 } from "@t3tools/shared/hqChanges";
 import { GitCredential, GitCredentialList, type GitCredentialRecord } from "@t3tools/shared/hqGit";
-import { RecipeTierResponse } from "@t3tools/shared/hqRecipe";
 import { type HqDeployAnswer, WithDeploys } from "@t3tools/shared/hqDeploys";
 import {
   Release,
@@ -853,7 +852,6 @@ export interface HqApi {
   readonly recordReveal: HqChiefCalls["recordReveal"];
   /** What HQ offers the viewer on each Vault id named (`chief.ts`). */
   readonly vaultOffers: HqChiefCalls["vaultOffers"];
-  readonly autoUpdatePolicy: (signal?: AbortSignal) => Promise<HqAutoUpdatePolicy>;
   readonly setAutoUpdatePolicy: (enabled: boolean) => Promise<HqAutoUpdatePolicy>;
   /**
    * `PUT /api/persona-templates/{id}`, the id the client made: the template as saved, at its new
@@ -1446,12 +1444,6 @@ export interface HqApi {
    * (`hqLiveWorkFamily`), as HQ answered it: the family reads it.
    */
   readonly liveWorkPage: (path: string, signal?: AbortSignal) => Promise<unknown>;
-  /**
-   * The Mate tier, as the person (`GET /api/apps/:appId/recipe/mate`): read on demand only where
-   * HQ's stream does not carry it — a Core from before it did, or one that could not read it —
-   * or while the stream is down.
-   */
-  readonly mateRecipe: (appId: string, signal?: AbortSignal) => Promise<RecipeTierResponse>;
   /** A release made in HQ as the person, of what its offer showed; HQ tags and deploys it. */
   readonly reviewRelease: (
     appId: string,
@@ -1855,7 +1847,6 @@ const readMerged = decodedAsked(HqChange, "a merged change");
 
 const readGitCredential = decoded(GitCredential, "a Git password");
 const readGitCredentialList = decoded(GitCredentialList, "Git passwords");
-const readRecipeTier = decoded(RecipeTierResponse, "a recipe's tier");
 const readReleases = decoded(ReleaseListResponse, "an application's releases");
 const readRelease = decodedAsked(Release, "a release");
 const readDeploys = decoded(WithDeploys, "deploys");
@@ -2662,11 +2653,6 @@ export function makeHqApi(input: {
           ),
         )
       ).deploys,
-    autoUpdatePolicy: async (signal) =>
-      decoded(
-        HqAutoUpdatePolicy,
-        "automatic Mate updates",
-      )(await authorized("/api/auto-update", signal === undefined ? {} : { signal })),
     savePersonaTemplate: async (id, template) => {
       try {
         return await decoded(
@@ -3670,13 +3656,6 @@ export function makeHqApi(input: {
             newest?.rollbackOf === tag && newest.sha === request.groupHead ? newest : undefined,
           );
         },
-      ),
-    mateRecipe: async (appId, signal) =>
-      readRecipeTier(
-        await authorized(
-          `/api/apps/${encodeURIComponent(appId)}/recipe/mate`,
-          signal === undefined ? {} : { signal },
-        ),
       ),
   };
 }
