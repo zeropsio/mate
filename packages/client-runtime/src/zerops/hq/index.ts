@@ -67,7 +67,6 @@ export {
   ASK_TO_CREATE_PROJECTS,
   birthRefusalWords,
   couldntRead,
-  enrollmentRefusalWords,
   HQ_NOT_OPEN,
   hqMergeOfferWords,
   hqOfferWords,
@@ -78,7 +77,6 @@ export {
   mergeLimitWords,
   MERGERS_WRITERS,
   mergeTooLargeWords,
-  NO_HQ_WORDS,
   NOBODY_RELEASES,
   projectNameWords,
 } from "./refusals.ts";

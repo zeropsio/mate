@@ -580,33 +580,6 @@ const isAutomationRefusal = (reason: string): reason is keyof typeof AUTOMATION_
   Object.hasOwn(AUTOMATION_WORDS, reason);
 
 /**
- * Why HQ did not enroll a Mate (zcp's `~/.zcp/hq/outcome.json`), in words: what stands, and what the
- * person can do — or that zcp tries again on its own, which it does for every refusal but
- * `not_this_projects_mate`.
- */
-const ENROLLMENT_WORDS: Readonly<Record<string, string>> = {
-  not_a_mate: "HQ has no record of this Mate yet.",
-  project_not_in_org: "Its Zerops project is not in this HQ's organization.",
-  project_gone: "Its Zerops project is gone.",
-  // HQ reads zcp's proof off the project a moment later than zcp writes it.
-  env_mismatch: "HQ could not check its Zerops project yet. It tries again on its own.",
-  expired: "HQ could not check its Zerops project yet. It tries again on its own.",
-  unknown_nonce: "HQ could not check its Zerops project yet. It tries again on its own.",
-  // One Mate per project (audit D2): zcp stops asking once HQ names another as its project's Mate.
-  not_this_projects_mate:
-    "Another Zerops Control Plane in its project is the project's Mate, and a project holds one. Delete this one in Platform, or delete the other and restart this one.",
-};
-
-/** HQ's refusal of a Mate's enrollment, in words; a code this build has none for is named. */
-export function enrollmentRefusalWords(code: string | undefined): string {
-  if (code === undefined) return "HQ refused it. It tries again on its own.";
-  return ENROLLMENT_WORDS[code] ?? `HQ refused it (${code}). It tries again on its own.`;
-}
-
-/** Where zcp found no official HQ in the organization: an admin sets one up. */
-export const NO_HQ_WORDS = "This organization has no HQ yet. Ask an admin to set it up.";
-
-/**
  * What a write HQ refused says when Zerops did not answer the roles it is decided over
  * (`503 zerops_unanswered`): nothing was done, and pressing again may go through.
  */

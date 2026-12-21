@@ -19,7 +19,6 @@ import { createRoot } from "react-dom/client";
 import { EnvironmentId, MessageId, TurnId } from "@t3tools/contracts";
 import { reduceZeropsOperations, type ZeropsOperation } from "@t3tools/client-runtime/zerops/model";
 import THREE_DEV_SERVERS_RESULT from "../../../../packages/client-runtime/src/zerops/fixtures/zcp/dev-server.three-servers-one-crashed.json?raw";
-import { enrollmentRefusalWords } from "@t3tools/client-runtime/zerops/hq";
 import { emptyAgentPanelModel } from "@t3tools/client-runtime/state/subagentRuntime";
 
 import { ConversationWorking } from "~/components/chat/ConversationWorking";
@@ -1460,11 +1459,12 @@ function Harness() {
         {[
           {
             label: "A stand-up that failed before any service, its reason cut short",
-            reason: enrollmentRefusalWords("not_this_projects_mate"),
+            reason:
+              "Another Zerops Control Plane in its project is the project's Mate, and a project holds one. Delete this one in Platform, or delete the other and restart this one.",
           },
           {
             label: "A stand-up that failed before any service, its reason whole",
-            reason: enrollmentRefusalWords("project_gone"),
+            reason: "Its Zerops project is gone.",
           },
         ].map(({ label, reason }) => (
           <State key={label} label={label} note="Opening adds only what its line cut short.">
