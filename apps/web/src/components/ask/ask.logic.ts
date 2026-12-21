@@ -69,6 +69,15 @@ export function askKeyOf(source: string): string {
 /** The second button of every ask: the Mate can ask again. Never Decline or Dismiss. */
 export const NOT_NOW = "Not now";
 
+/**
+ * The second press of an ask that cannot come back and whose closing tells its Mate nothing (the
+ * start card): it says the question is not needed, never that it is put off.
+ */
+export const NOT_NEEDED = "Not needed";
+
+/** What an ask's second press is called: Not now, or Not needed where it cannot come back. */
+export type AskSecondPress = typeof NOT_NOW | typeof NOT_NEEDED;
+
 /** The word for a value the vault does not show: never "secret". */
 export const KEEP_HIDDEN = "Keep hidden";
 

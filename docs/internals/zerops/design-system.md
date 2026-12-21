@@ -411,8 +411,11 @@ numbered steps of these. Every ask is the same card, in two densities, both comp
 - **Truth lives at the source**: every state is read from where the setting lives (the vault,
   the engine's request record, HQ's decision record, the MCP list). A card remembers only a press
   under way and its refusal, never an answer.
-- **Words**: the second press is always "Not now", never Decline or Dismiss. A hidden value is
+- **Words**: the second press is "Not now", never Decline or Dismiss. A hidden value is
   "hidden" and "Keep hidden", never "secret". A title never says what the Mate needs or wants.
+  The one exception is the start card ("Where should … start?"): its second press closes it for
+  good and tells its Mate nothing, often long after its run ended, so "Not now" would promise an
+  ask that never comes back. It says "Not needed", in its menu and on its closed line.
 - **Placement**: the card stands in the conversation where it was asked and is answered there.
   Above the composer's trailing corner floats only the pointer, while a vault value asked here
   waits on the reader: the one value's title, or "N vault values wait", with an arrow the way the

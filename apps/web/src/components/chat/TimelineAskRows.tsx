@@ -154,7 +154,7 @@ function AskOfRow({ row }: { row: AskRow }) {
 }
 
 /** Which version the Mate asked to start new work from: the choices, then what was chosen. */
-/** A start card's two verbs, an answer and the person's Not now, both on the thread's request. */
+/** A start card's two verbs, an answer and the person's Not needed, both on the thread's request. */
 const { respondToUserInput, dismissUserInput } = threadEnvironment;
 
 function StartRequestAsk({ ask }: { ask: StartAskPlace }) {

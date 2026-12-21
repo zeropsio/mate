@@ -59,6 +59,7 @@ import { WaitsOnYou } from "../ui/stops";
 import {
   type AskState,
   type AskStateKind,
+  type AskSecondPress,
   type AskWhere,
   NOT_NOW,
   askStanding,
@@ -100,6 +101,8 @@ interface AskCardProps {
   readonly footer: ReactNode;
   /** Not now, under ··· on the card's head while it waits on the reader. */
   readonly onNotNow?: (() => void) | undefined;
+  /** What the ··· press is called, Not now unless the ask cannot come back (`NOT_NEEDED`). */
+  readonly notNowLabel?: AskSecondPress | undefined;
   /** Quiet words right after the title, on its line: what a folded card became. */
   readonly titleAfter?: ReactNode;
   /**
@@ -228,7 +231,11 @@ export function AskCard(props: AskCardProps) {
       marks={askMarks(props)}
       more={
         asking && !watching && props.onNotNow !== undefined ? (
-          <NotNowMenu disabled={props.state === "working"} onNotNow={props.onNotNow} />
+          <NotNowMenu
+            disabled={props.state === "working"}
+            label={props.notNowLabel ?? NOT_NOW}
+            onNotNow={props.onNotNow}
+          />
         ) : undefined
       }
       onGround={details === undefined ? open?.onOpen : undefined}
@@ -312,12 +319,14 @@ export function AskCard(props: AskCardProps) {
   );
 }
 
-/** ··· on an ask's head, holding Not now: the Mate can ask again. */
+/** ··· on an ask's head, holding its second press: Not now, or Not needed. */
 function NotNowMenu({
   disabled,
+  label,
   onNotNow,
 }: {
   readonly disabled: boolean;
+  readonly label: AskSecondPress;
   readonly onNotNow: () => void;
 }) {
   return (
@@ -330,7 +339,7 @@ function NotNowMenu({
       </MenuTrigger>
       <MenuPopup align="end">
         <MenuItem data-ask-not-now="" onClick={onNotNow}>
-          {NOT_NOW}
+          {label}
         </MenuItem>
       </MenuPopup>
     </Menu>
