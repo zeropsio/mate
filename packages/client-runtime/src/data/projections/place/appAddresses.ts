@@ -364,6 +364,11 @@ export interface AppAddressesInput {
     readonly projectId: string;
     readonly name: string;
     readonly mine?: boolean;
+    /**
+     * Zerops lists it stopped (`matesStopped`): its runs report is what it last told HQ, so none of
+     * its sites serves or wakes, and each is closed with its Mate named stopped.
+     */
+    readonly stopped?: true;
     readonly sites: ReadonlyArray<AddressSite>;
     readonly deployments: ReadonlyMap<string, string>;
     readonly copies?: Known<ZeropsMateCopies> | undefined;
@@ -544,7 +549,7 @@ export function appAddresses(input: AppAddressesInput): ReadonlyArray<AppAddress
     }
   }
   for (const kind of ["preview", "main", "draft"] as const) {
-    for (const { projectId, name, sites, deployments } of input.mates) {
+    for (const { projectId, name, stopped, sites, deployments } of input.mates) {
       for (const site of sites) {
         if (site.kind !== kind || site.url === undefined) continue;
         const change = site.kind === "main" ? undefined : site.change;
@@ -558,6 +563,7 @@ export function appAddresses(input: AppAddressesInput): ReadonlyArray<AppAddress
             service,
             projectId,
             standsAt: (host) => {
+              if (stopped === true) return { answers: "stopped", open: false };
               const run =
                 site.kind !== "main" && site.run !== undefined
                   ? previewRunStands(site.run)
@@ -578,7 +584,7 @@ export function appAddresses(input: AppAddressesInput): ReadonlyArray<AppAddress
             kind: site.kind,
             // A Mate's sites stand on its live routes only (`MateAddressFacts.routes`).
             state: "live",
-            mate: { projectId, name },
+            mate: { projectId, name, ...(stopped === true ? { stopped } : {}) },
             part: site.service,
             ...(change === undefined
               ? {}

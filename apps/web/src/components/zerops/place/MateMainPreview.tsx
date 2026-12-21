@@ -1,7 +1,8 @@
 /**
  * A Mate's main preview (`mateMainPreviewOf`): its own running copy of everything merged, which it
  * builds each change on top of. Said where it appears: one plain line of what it is, how it stands
- * (Up to date, or Behind main with its Update), its tiles, then one press to the Mate's work, the
+ * (Up to date, or Behind main with its Update), its tiles, or, its Mate stopped, that it is with the
+ * Mate's Start for whoever its page offers it to, then one press to the Mate's work, the
  * panel its app bar's "<Mate>'s work" opens. A part that builds or did not
  * build says so on its tile; with nothing merged, or running with no address to open, one line
  * says so. Its card's door opens it as a pop (`form="pop"`), titled with the Mate's name; its own
@@ -14,6 +15,7 @@ import {
   type MateMainPreviewRead as MainPreviewRead,
 } from "@t3tools/client-runtime/data/projections/work";
 import { MAIN_PREVIEW_WORDS } from "@t3tools/client-runtime/zerops/mainPreview";
+import { mateStoppedWords } from "@t3tools/client-runtime/zerops/mateWord";
 import { MATE_BAR_WORDS } from "@t3tools/client-runtime/zerops/mateBar";
 import { ChevronRightIcon, SquareKanbanIcon } from "lucide-react";
 import { Atom } from "effect/reactivity";
@@ -35,6 +37,7 @@ import { useMainPreviewUpdate, type MainPreviewUpdate } from "~/zerops/useMainPr
 
 import { ChangeSiteTiles } from "../addresses/ChangeSiteTiles";
 import { LeaveDialogContext } from "../gitBrowser/GitBrowserLink";
+import { MateStartPress } from "../MateLinkLine";
 
 const READING = Atom.make<MainPreviewRead>({
   name: "",
@@ -54,6 +57,8 @@ function MainPreviewState({
   readonly read: MainPreviewRead;
   readonly update: MainPreviewUpdate;
 }) {
+  // Its Mate stopped, its body says so once.
+  if (read.standing === "stopped") return null;
   if (read.standing === "current")
     return (
       <Text variant="meta">
@@ -78,6 +83,27 @@ function MainPreviewState({
         </Button>
       ) : null}
     </span>
+  );
+}
+
+/**
+ * Its Mate stopped (`matesStopped`): nothing of it runs, so it says so in its tiles' place, with the
+ * Mate's Start where its page offers it (`MateStartPress`).
+ */
+function MainPreviewStopped({
+  mateProjectId,
+  name,
+}: {
+  readonly mateProjectId: string;
+  readonly name: string;
+}) {
+  return (
+    <div className="flex min-w-0 flex-wrap items-center gap-3">
+      <Text render={<p />} variant="remark">
+        {`${mateStoppedWords(name)}.`}
+      </Text>
+      <MateStartPress projectId={mateProjectId} />
+    </div>
   );
 }
 
@@ -115,7 +141,9 @@ function MainPreviewBody({
         {MAIN_PREVIEW_WORDS.is(read.name)}
       </Text>
       {trouble === null ? null : <Failure cause={trouble} size="line" />}
-      {read.standing === "none" || read.sites === undefined ? (
+      {read.standing === "stopped" ? (
+        <MainPreviewStopped mateProjectId={mateProjectId} name={read.name} />
+      ) : read.standing === "none" || read.sites === undefined ? (
         // Nothing merged, or it runs with no part a tile could open.
         <Text render={<p />} variant="remark">
           {read.standing !== "none"

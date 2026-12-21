@@ -379,6 +379,21 @@ const copyPlace = (
   return slot === undefined ? undefined : slot === "dev" ? "draft" : "preview";
 };
 
+/**
+ * A stopped Mate's tiles (`matesStopped`): its runs report is what it last told HQ before it
+ * stopped, so none of its parts runs, opens or wakes until the Mate starts, and each says it is
+ * stopped. A part that did not build keeps saying so: that is its build's record, not its run's.
+ */
+export function stoppedMateParts<Part extends ChangePart>(
+  parts: ReadonlyArray<Part>,
+): ReadonlyArray<Omit<Part, "address" | "start" | "build">> {
+  return parts.map(({ address: _address, start: _start, build: _build, ...part }) =>
+    part.mark === "failed"
+      ? part
+      : { ...part, mark: "stopped" as const, words: CHANGE_SITES_WORDS.stopped },
+  );
+}
+
 /** A part on a change's card: whether the change changed it, or it runs as on main (a caller). */
 export interface CardPart extends ChangePart {
   readonly changed: boolean;

@@ -30,9 +30,12 @@ import { usePreviewStandingRead } from "./usePreviewStandingRead";
 import { useCandidateHoldings, useHeldZeropsCandidates } from "./useZeropsCandidates";
 import { useHqAppMateWork } from "./useZeropsMateNextStep";
 import { useProjectName } from "~/zerops/projectDoor";
+import { matesStopped } from "@t3tools/client-runtime/data/projections/mate";
+import { useAccountOrgId, useProjection } from "./accountData";
 
 const NO_APPS: ReadonlyArray<string> = [];
 const NO_WAKERS = Atom.make("");
+const NONE_STOPPED = Atom.make<Readonly<Record<string, true>>>({});
 
 /**
  * Which of these Mates wake what they put to sleep (`mateWakesPreviews`, `mateWakesDevCopies`),
@@ -124,6 +127,7 @@ export function useAppAddresses(
   const stops = usePlaceStops(application, stageTitle);
   const candidates = useHeldZeropsCandidates();
   const people = useAtomValue(shownHqPersonFactsAtom);
+  const stopped = useProjection(matesStopped, useAccountOrgId(), NONE_STOPPED);
   const appId = groupRead === "known" ? groupId : undefined;
   const appIds = useMemo(() => (appId === undefined ? NO_APPS : [appId]), [appId]);
   useHqAppDetailHold(appIds);
@@ -217,6 +221,7 @@ export function useAppAddresses(
       return {
         ...identity,
         mine: people[mate.projectId]?.mine === true,
+        ...(stopped[mate.projectId] === true ? { stopped: true as const } : {}),
         sites,
         drafts,
         devs,
@@ -243,7 +248,18 @@ export function useAppAddresses(
       formatMoment,
     });
     return { addresses, browserAddresses, placeVersions: versions };
-  }, [formatMoment, conversation, copies, crews, inventory, mateFacts, people, services, stops]);
+  }, [
+    formatMoment,
+    conversation,
+    copies,
+    crews,
+    inventory,
+    mateFacts,
+    people,
+    services,
+    stopped,
+    stops,
+  ]);
   const read = appAddressesRead({
     groupId,
     groupRead,
