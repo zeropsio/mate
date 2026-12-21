@@ -659,7 +659,7 @@ it("ZV423: Addresses with the same short tab label include their hostnames so pe
 });
 
 // witness: packages/client-runtime/src/zerops/phaseWords.ts | stage: WORK_PHASE_WORDS[PLACE_STOP.stage], → stage: "Stage",
-it("ZV557: A place row and an address group read the stop's ladder word; Stage reads Merged [d_db1637e1]", () => {
+it("ZV557: A place row and an address group read the stop's ladder word; Stage reads main [d_db1637e1]", () => {
   const addresses = appAddresses({
     places: [stage, production],
     mates: [wren],
