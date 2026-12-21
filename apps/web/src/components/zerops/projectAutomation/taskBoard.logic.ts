@@ -1857,14 +1857,17 @@ export const BOARD_ROW_WORDS = {
 
 /**
  * What the Board says where it holds no task: one with none at all names what is missing and how
- * work comes (`none`); an empty Backlog beside other lanes' work says only that (`backlog`).
+ * work comes (`none`); an empty Backlog beside other lanes' work names what it is for (`backlog`).
  */
 export const NO_TASKS_WORDS = {
   none: {
     title: "Nothing on the Board yet",
     line: "Add a task to keep it for later, or ask a Mate to start on something now.",
   },
-  backlog: "No tasks waiting.",
+  backlog: {
+    title: "No tasks waiting",
+    line: "Keep work here for later. A Mate takes it from here into a Draft.",
+  },
 } as const;
 
 /**

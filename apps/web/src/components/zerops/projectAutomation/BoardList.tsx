@@ -16,7 +16,7 @@ import {
 } from "@t3tools/client-runtime/zerops/phaseWords";
 import { WORK_ASK_PRESSES, type SharedHold } from "@t3tools/client-runtime/zerops/work/workStep";
 import type { MateMarkState } from "@t3tools/shared/brand";
-import { ChevronDownIcon, SquareKanbanIcon } from "lucide-react";
+import { ChevronDownIcon, InboxIcon, SquareKanbanIcon } from "lucide-react";
 
 import {
   useEffect,
@@ -1458,7 +1458,7 @@ export function BoardLanes({
         <BoardHoldPress changes={changes} hold={hold} />
       )}
       {known && !lanes.some((lane) => lane.id === "queued") ? (
-        <EmptyBacklog id={backlogId} newTask={newTask?.("lane")} />
+        <EmptyBacklog id={backlogId} newTask={newTask?.("backlog")} />
       ) : null}
       {lanes.map(laneSection)}
       {!known && changes?.reconnecting === true ? (
@@ -1480,19 +1480,39 @@ export interface BoardWayFacts {
 }
 
 /**
- * The Backlog with no task in it while other lanes hold work: its head kept, with New task, so the
- * Board's first lane stands where it always does, and one quiet line on its rows' titles' edge, as
- * an ended lane's "Show earlier" stands.
+ * The Backlog with no task in it while other lanes hold work: its head kept, so the Board's first
+ * lane stands where it always does, and its own small state under it (`BacklogEmpty`).
  */
 function EmptyBacklog({ id, newTask }: { readonly id: string; readonly newTask: ReactNode }) {
   const name = WORK_PHASE_WORDS[0];
   return (
     <section aria-labelledby={id} className={LANE} data-zerops-board={name}>
-      <LaneHeading action={newTask} id={id} lane="queued" name={name} />
-      <div className={MORE}>
-        <EmptyState size="line">{NO_TASKS_WORDS.backlog}</EmptyState>
-      </div>
+      <LaneHeading id={id} lane="queued" name={name} />
+      <BacklogEmpty newTask={newTask} />
     </section>
+  );
+}
+
+/**
+ * An empty Backlog's state under its head, on the Board and in a Mate's work panel: what the lane
+ * is for, with New task its one press (the head then carries none). Smaller and quieter than a
+ * free Mate's or an empty Board's: a tile, not a face, and no room claimed beyond its own.
+ */
+export function BacklogEmpty({ newTask }: { readonly newTask: ReactNode }) {
+  return (
+    <EmptyState
+      action={newTask}
+      level={3}
+      mark={
+        <LogoTile size="lg">
+          <InboxIcon />
+        </LogoTile>
+      }
+      size="list"
+      title={NO_TASKS_WORDS.backlog.title}
+    >
+      {NO_TASKS_WORDS.backlog.line}
+    </EmptyState>
   );
 }
 

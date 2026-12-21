@@ -40,9 +40,8 @@ import { WaitsOnYou } from "~/components/ui/stops";
 import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { MateFace } from "~/components/zerops/primitives";
-import { LaneHeading } from "~/components/zerops/projectAutomation/BoardList";
+import { BacklogEmpty, LaneHeading } from "~/components/zerops/projectAutomation/BoardList";
 import type { NewTaskAt } from "~/components/zerops/projectAutomation/NewBoardTask";
-import { NO_TASKS_WORDS } from "~/components/zerops/projectAutomation/taskBoard.logic";
 import { useReleaseSteps, ZeropsReleaseSteps } from "~/components/zerops/review/ZeropsReleaseSteps";
 import { useReviewSheet, ZeropsReviewDialog } from "~/components/zerops/review/ZeropsReviewDialog";
 import { useWorkWay, type WorkWayFollow } from "~/components/zerops/workWay/useWorkWay";
@@ -372,9 +371,9 @@ export function TasksList({
   const { hold } = content;
   // The Board holds nothing besides the Mate's own work: no task waiting, none under way or landed.
   const boardEmpty = backlog.length === 0 && others.length === 0 && landed.length === 0;
-  const askPress = (variant: "primary" | "secondary") =>
-    onAsk === undefined ? undefined : (
-      <Button onClick={onAsk} size="sm" variant={variant}>
+  const askPress =
+    onAsk === undefined ? null : (
+      <Button onClick={onAsk} size="sm" variant="primary">
         <MessageSquareIcon aria-hidden="true" />
         {MATE_BAR_WORDS.noWorkPress(mateName)}
       </Button>
@@ -450,14 +449,15 @@ export function TasksList({
           )}
           {active.length > 0 ? (
             <div className={LANES}>{active.map(lane)}</div>
-          ) : boardEmpty ? (
-            // Nothing anywhere: the Mate itself, free, on the panel's ground under its head, with
-            // its two ways to work, its chat first.
+          ) : (
+            // The Mate free: itself on the panel's ground under its head, whatever the Board holds,
+            // with its chat first. New task stands beside it only while the Board holds nothing;
+            // otherwise the Backlog's head below carries it.
             <EmptyState
               action={
                 <div className="flex flex-wrap justify-center gap-2">
-                  {askPress("primary")}
-                  {content.newTask("beside")}
+                  {askPress}
+                  {boardEmpty ? content.newTask("beside") : null}
                 </div>
               }
               className="min-h-48"
@@ -465,28 +465,20 @@ export function TasksList({
               mark={face(56)}
               title={MATE_BAR_WORDS.noWorkTitle(mateName)}
             >
-              {MATE_BAR_WORDS.noWork.empty}
-            </EmptyState>
-          ) : (
-            // Work stands elsewhere on the Board: one row where the Mate's would, its words on the
-            // rows' titles' edge and its chat at its end.
-            <EmptyState
-              action={askPress("secondary")}
-              mark={<span aria-hidden="true" className="-me-0.5 w-8 shrink-0" />}
-              size="row"
-            >
-              <Text className="block" render={<span />} variant="heading">
-                {MATE_BAR_WORDS.noWorkTitle(mateName)}
-              </Text>
-              <Text className="block" render={<span />} variant="description">
-                {backlog.length > 0
+              {boardEmpty
+                ? MATE_BAR_WORDS.noWork.empty
+                : backlog.length > 0
                   ? MATE_BAR_WORDS.noWork.backlog
                   : MATE_BAR_WORDS.noWork.elsewhere}
-              </Text>
             </EmptyState>
           )}
         </section>
-        {boardEmpty && active.length === 0 ? null : <Separator className="mx-2 w-auto" />}
+        {/* Inset by the rows' own edge; the rule itself spans its parent, so a margin would overflow. */}
+        {boardEmpty && active.length === 0 ? null : (
+          <div className="px-2">
+            <Separator />
+          </div>
+        )}
         <section aria-labelledby={boardId} className="grid min-w-0 gap-3">
           <div className={cn(SECTION_HEAD, "h-10")}>
             <span aria-hidden="true" className={GLYPH_COLUMN}>
@@ -512,21 +504,18 @@ export function TasksList({
           {boardEmpty ? null : (
             <div className={LANES}>
               {backlog.length === 0 ? (
-                // The Backlog keeps its head and New task where it holds nothing while other lanes
-                // hold work: the Board's first lane, one quiet line on its rows' titles' edge.
+                // The Backlog keeps its head where it holds nothing while other lanes hold work,
+                // the Board's first lane, with its own small state under it, as on the Board.
                 <section aria-labelledby={laneId({ id: "queued" })} className="grid min-w-0 gap-1">
                   <div className={LANE_HEAD}>
                     <LaneHeading
-                      action={content.newTask("lane")}
                       id={laneId({ id: "queued" })}
                       inPanel
                       lane="queued"
                       name={mateTaskGroupName("queued")}
                     />
                   </div>
-                  <div className="flex min-h-8 items-center ps-12.5">
-                    <EmptyState size="line">{NO_TASKS_WORDS.backlog}</EmptyState>
-                  </div>
+                  <BacklogEmpty newTask={content.newTask("backlog")} />
                 </section>
               ) : (
                 backlog.map(lane)
@@ -534,9 +523,10 @@ export function TasksList({
               {others.length === 0 ? null : (
                 <Collapsible onOpenChange={setOthersOpen} open={othersOpen}>
                   <section aria-labelledby={othersId} className="grid min-w-0 gap-2">
-                    {/* Its words on the lanes' names' edge, its chevron just before them. */}
+                    {/* Its words on the lanes' names' edge, its chevron just before them; its
+                        press reaches 8 px past its edges, so the end stays 8 px in. */}
                     <SectionHeader
-                      className="ms-7 me-1.5"
+                      className="ms-7 me-2"
                       count={
                         othersOpen ? (
                           othersCount
