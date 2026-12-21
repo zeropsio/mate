@@ -102,7 +102,6 @@ const keybindings: ResolvedKeybindingsConfig = [
   { command: "chat.new", shortcut: { ...mod, key: "n" }, whenAst: outsideTerminal },
   { command: "chat.new", shortcut: { ...shiftMod, key: "o" }, whenAst: outsideTerminal },
   { command: "chat.newLocal", shortcut: { ...shiftMod, key: "n" }, whenAst: outsideTerminal },
-  { command: "view.reopenClosed", shortcut: { ...shiftMod, key: "t" } },
   { command: "commandPalette.toggle", shortcut: { ...mod, key: "k" }, whenAst: outsideTerminal },
   { command: "composer.stash", shortcut: { ...mod, key: "s" }, whenAst: outsideTerminal },
   { command: "editor.openFavorite", shortcut: { ...mod, key: "o" } },
