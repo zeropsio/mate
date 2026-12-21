@@ -8,7 +8,7 @@ import { withStreamWindows } from "./RpcStreamWindow.ts";
 import { RpcUpdateAdmission, rpcAdmitOf } from "./RpcUpdateAdmission.ts";
 import { ZeropsSetup } from "./zerops/ZeropsSetup.ts";
 import { hqKeyOf, ZeropsHqLink } from "./zerops/ZeropsHqLink.ts";
-import { mateActingOf } from "./zerops/mateActing.ts";
+import { mateActingChanges, mateActingOf } from "./zerops/mateActing.ts";
 import { ThreadFileWrites } from "./zerops/ThreadFileWrites.ts";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -68,6 +68,7 @@ import * as BackgroundPolicy from "./background/BackgroundPolicy.ts";
 import * as EnvironmentAuth from "./auth/EnvironmentAuth.ts";
 import {
   rpcCallerReach,
+  rpcCallerReachLost,
   rpcScopeAuthorizationLayer,
   zeropsSessionScopes,
 } from "./auth/RpcAuthorization.ts";
@@ -134,6 +135,8 @@ const makeWsRpcLayer = (
   zeropsConnections: ZeropsConnections["Service"] | undefined,
   /** The doors this socket's caller reaches now, for a handler whose answer a door narrows. */
   callerReach: Effect.Effect<MateReach>,
+  /** Returns once the caller no longer reaches the work door. */
+  callerReachLost: (door: "work") => Effect.Effect<void>,
 ) =>
   WsRpcGroup.toLayer(
     Effect.gen(function* () {
@@ -324,6 +327,7 @@ const makeWsRpcLayer = (
           serverSettings,
           admit,
           reach: callerReach,
+          reachLost: callerReachLost,
         }),
         ...registerWorkspaceRpc({
           workspaceEntries,
@@ -460,6 +464,7 @@ export const websocketRpcRouteLayer = HttpRouter.add(
     // Asked on every operating ticket's call behind the operate door: HQ may name another owner,
     // or refuse the key, while the socket stays open.
     const acting = yield* mateActingOf(session.subject);
+    const actingChanges = yield* mateActingChanges;
     const rpcWebSocketHttpEffect = yield* Effect.gen(function* () {
       const { protocol, httpEffect } = yield* RpcServer.makeProtocolWithHttpEffectWebsocket;
       // Terminal output and a conversation's opening run ahead of the client's acks, each inside
@@ -470,7 +475,10 @@ export const websocketRpcRouteLayer = HttpRouter.add(
           withStreamWindows(protocol, { ...terminalOutputWindows, ...engineStreamWindows }),
         ),
         Effect.provide(
-          Layer.merge(rpcScopeAuthorizationLayer(access, acting), rpcInstrumentationLayer),
+          Layer.merge(
+            rpcScopeAuthorizationLayer(access, acting, actingChanges),
+            rpcInstrumentationLayer,
+          ),
         ),
         Effect.forkScoped,
       );
@@ -483,6 +491,7 @@ export const websocketRpcRouteLayer = HttpRouter.add(
           connectionScope,
           handle !== undefined ? Option.getOrUndefined(connections) : undefined,
           rpcCallerReach(access, acting),
+          (door) => rpcCallerReachLost(access, door),
         ).pipe(
           Layer.provideMerge(RpcSerialization.layerJson),
           // Request fibers run in the handlers' context, so this reporter sees

@@ -14,6 +14,7 @@ import * as Stream from "effect/Stream";
 import { writeFileStringAtomically } from "../atomicWrite.ts";
 import { ServerConfig } from "../config.ts";
 import { answerPictureIds, keptPictureFile } from "../zerops/zcpPictures.ts";
+import { mediaMimeTypeFromExtension } from "@t3tools/shared/filePreview";
 import { openMediaFile, streamMediaFile } from "./MediaFile.ts";
 
 /** Tests can distinguish disposable screenshots from workspace fixtures on the same temp volume. */
@@ -117,6 +118,13 @@ export const retainMedia = Effect.fn("retainMedia")(function* (input: {
 });
 
 /**
+ * An answer's pictures named by an absolute path, as a Markdown image's destination:
+ * `![Home](/tmp/v1.png)`, also in angle brackets or with a title.
+ */
+const ANSWER_PATH_PICTURE =
+  /!\[[^\]]*\]\(\s*(?:<(\/[^>]+)>|(\/[^)\s]+))(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?\s*\)/g;
+
+/**
  * The pictures zcp keeps that an answer shows, kept with the answer's conversation as it is
  * recorded: zcp prunes its store after a week, the conversation keeps its copy as long as retained
  * media is kept. The chat's ask for the id finds it by the same thread and zcp file. One zcp no
@@ -140,6 +148,28 @@ export const keepAnswerPictures = Effect.fn("keepAnswerPictures")(function* (
     }).pipe(
       Effect.catchCause((cause) =>
         Effect.logWarning("An answer's picture could not be kept.", { id, cause }),
+      ),
+    );
+  }
+  // A temporary picture it shows by its path is kept too, as the chat asks for it, so whoever
+  // reads the conversation sees what it showed, also once the file is gone.
+  const path = yield* Path.Path;
+  const targets = new Set(
+    Array.from(text.matchAll(ANSWER_PATH_PICTURE), (match) => match[1] ?? match[2] ?? ""),
+  );
+  for (const target of targets) {
+    if (mediaMimeTypeFromExtension(path.extname(target))?.startsWith("image/") !== true) continue;
+    const canonicalFile = yield* fs.realPath(target).pipe(Effect.orElseSucceed(() => null));
+    if (canonicalFile === null) continue;
+    if (!(yield* isTemporaryMediaPath(canonicalFile).pipe(Effect.orElseSucceed(() => false))))
+      continue;
+    yield* retainMedia({
+      resource: { _tag: "workspace-file", threadId, path: target },
+      sourcePath: target,
+      canonicalFile,
+    }).pipe(
+      Effect.catchCause((cause) =>
+        Effect.logWarning("An answer's picture could not be kept.", { target, cause }),
       ),
     );
   }

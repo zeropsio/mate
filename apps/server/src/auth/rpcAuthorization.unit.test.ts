@@ -16,7 +16,9 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";
+import * as PubSub from "effect/PubSub";
 import * as Ref from "effect/Ref";
+import * as Stream from "effect/Stream";
 import * as Schema from "effect/Schema";
 import * as Headers from "effect/http/Headers";
 import * as Rpc from "effect/rpc/Rpc";
@@ -26,11 +28,7 @@ import * as TestClock from "effect/testing/TestClock";
 import * as Connections from "../zerops/ZeropsConnections.ts";
 import type { MateActing } from "../zerops/ZeropsHqLink.ts";
 import * as Tickets from "../zerops/ZeropsTicketDoor.ts";
-import {
-  ACTING_RECHECK,
-  requiredScopeForRpcMethod,
-  rpcScopeAuthorizationLayer,
-} from "./RpcAuthorization.ts";
+import { requiredScopeForRpcMethod, rpcScopeAuthorizationLayer } from "./RpcAuthorization.ts";
 
 const metadata = (rpc: NonNullable<ReturnType<typeof WsRpcGroup.requests.get>>) => ({
   client: new Rpc.ServerClient(0),
@@ -251,7 +249,7 @@ it.effect(
     }).pipe(Effect.scoped),
 );
 
-// witness: apps/server/src/auth/RpcAuthorization.ts | ? Effect.raceFirst(lost, actingLeft(acting, door, requiredScope)) → ? lost
+// witness: apps/server/src/auth/RpcAuthorization.ts | ? Effect.raceFirst(lost, actingLeft(acting, actingChanges, door, requiredScope)) → ? lost
 it.effect(
   "AU-HANDOVER: An operating connection's open operate-door stream ends once HQ names another owner while its ticket still stands, and its container streams stay open; breaks: a former owner keeps receiving the Mac stream after the hand-over",
   () =>
@@ -259,6 +257,8 @@ it.effect(
       const connections = yield* registry({ operator: { entry: "operates", role: "BASIC_USER" } });
       const opened = yield* admitted(connections, "operator");
       const acting = yield* Ref.make<MateActing>("acts");
+      // As HQ's link and the owner fire: once each time who acts may have moved.
+      const moved = yield* PubSub.unbounded<void>();
       const held = (method: string) =>
         Effect.gen(function* () {
           const rpc = WsRpcGroup.requests.get(method);
@@ -269,7 +269,9 @@ it.effect(
             const body = Effect.andThen(Deferred.succeed(started, undefined), Effect.never);
             return yield* Effect.exit(authorize(body, metadata(rpc)));
           }).pipe(
-            Effect.provide(rpcScopeAuthorizationLayer(opened, Ref.get(acting))),
+            Effect.provide(
+              rpcScopeAuthorizationLayer(opened, Ref.get(acting), Stream.fromPubSub(moved)),
+            ),
             Effect.forkChild,
           );
           yield* Deferred.await(started);
@@ -277,11 +279,14 @@ it.effect(
         });
       const macStream = yield* held(WS_METHODS.subscribeZeropsMacStream);
       const terminal = yield* held(WS_METHODS.subscribeTerminalEvents);
-      yield* TestClock.adjust(ACTING_RECHECK);
+      yield* TestClock.adjust("1 second");
+      // A change that leaves the owner acting keeps the stream.
+      yield* PubSub.publish(moved, undefined);
+      yield* TestClock.adjust("1 second");
       expect(macStream.pollUnsafe()).toBeUndefined();
 
       yield* Ref.set(acting, "reads-along");
-      yield* TestClock.adjust(ACTING_RECHECK);
+      yield* PubSub.publish(moved, undefined);
       const ended = yield* Effect.raceFirst(
         Effect.map(Fiber.join(macStream), refusal),
         Effect.as(TestClock.adjust(Duration.minutes(1)), "still open"),

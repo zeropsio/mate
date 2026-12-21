@@ -51,6 +51,7 @@ import { ProviderAccentColorPicker } from "./ProviderAccentColorPicker";
 import { RedactedSensitiveText } from "./RedactedSensitiveText";
 import { environmentKeptWithKeys, environmentShownBesideKeys } from "./openCodeKeys.logic";
 import {
+  editedRow,
   environmentRowBlocksPublish,
   environmentToPublish,
   type EnvironmentDraftRow,
@@ -220,15 +221,7 @@ function ProviderEnvironmentSection(props: {
   };
 
   const updateVariable = (id: string, patch: Partial<Omit<EnvironmentDraftRow, "id">>) => {
-    const nextRows = rows.map((row) =>
-      row.id === id
-        ? {
-            ...row,
-            ...patch,
-            ...(patch.value !== undefined ? { valueRedacted: false } : {}),
-          }
-        : row,
-    );
+    const nextRows = rows.map((row) => (row.id === id ? editedRow(row, patch) : row));
     setRows(nextRows);
     publishRows(nextRows);
   };
@@ -302,10 +295,13 @@ function ProviderEnvironmentSection(props: {
                       placeholder={
                         variable.valueRedacted
                           ? "Stored secret - enter a new value to replace"
-                          : "Value"
+                          : variable.valueAsked
+                            ? "Enter the value again - a hidden value stays with its old name"
+                            : "Value"
                       }
                       spellCheck={false}
                       aria-label={`Environment variable value ${index + 1}`}
+                      aria-invalid={(variable.valueAsked && variable.value === "") || undefined}
                     />
                   </TableCell>
                   <TableCell className="w-20">

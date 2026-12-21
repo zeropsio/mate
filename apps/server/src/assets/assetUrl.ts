@@ -51,10 +51,14 @@ export const readerMayOpen = Effect.fnUntraced(function* (
     (resource._tag === "workspace-file"
       ? keptPictureFile((yield* ServerConfig).cwd, resource.path, workspaceRoot)
       : null) ?? requested;
-  const retained = yield* findRetainedMedia(resource, source).pipe(
-    Effect.orElseSucceed(() => null),
-  );
-  return retained !== null;
+  // Kept as the chat asks for it (`workspace-file`) or as a strip or a card does (`media-file`).
+  for (const _tag of ["workspace-file", "media-file"] as const) {
+    const retained = yield* findRetainedMedia({ ...resource, _tag }, source).pipe(
+      Effect.orElseSucceed(() => null),
+    );
+    if (retained !== null) return true;
+  }
+  return false;
 });
 
 export const createAssetUrl =

@@ -10,7 +10,6 @@ import * as Stream from "effect/Stream";
 import type * as Rpc from "effect/rpc/Rpc";
 import type * as RpcGroup from "effect/rpc/RpcGroup";
 
-import { ACTING_RECHECK } from "../auth/RpcAuthorization.ts";
 import type { GitCheckout } from "../git/GitCheckout.ts";
 import type { ReviewService } from "../review/ReviewService.ts";
 import type { RpcAdmit } from "../RpcUpdateAdmission.ts";
@@ -40,6 +39,8 @@ interface RegisterVcsRpcDeps {
   readonly admit: RpcAdmit;
   /** The caller's doors now: a folder outside the workspace is theirs only through the work door. */
   readonly reach: Effect.Effect<MateReach>;
+  /** Returns once the caller no longer reaches the door (`rpcCallerReachLost`). */
+  readonly reachLost?: (door: "work") => Effect.Effect<void>;
 }
 
 export const registerVcsRpc = ({
@@ -49,6 +50,7 @@ export const registerVcsRpc = ({
   serverSettings,
   admit,
   reach,
+  reachLost = () => Effect.never,
 }: RegisterVcsRpcDeps) => {
   const automaticGitFetchInterval = serverSettings.getSettings.pipe(
     Effect.map(
@@ -87,14 +89,10 @@ export const registerVcsRpc = ({
         ),
       );
       // A folder outside the roots stays the caller's only while the work door stays open to them.
-      const workKept = Effect.gen(function* () {
-        for (;;) {
-          yield* Effect.sleep(ACTING_RECHECK);
-          if ((yield* reach).work) continue;
-          if (yield* bound) return yield* Effect.never;
-          return yield* Effect.fail(outsideRefused);
-        }
-      });
+      const workKept = Effect.andThen(
+        reachLost("work"),
+        Effect.flatMap(bound, (inside) => (inside ? Effect.never : Effect.fail(outsideRefused))),
+      );
       return Stream.unwrap(
         Effect.gen(function* () {
           const caller = yield* reach;

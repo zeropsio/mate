@@ -17,6 +17,7 @@ import * as T3ProjectFileLoader from "../project/T3ProjectFileLoader.ts";
 import * as WorkspacePaths from "../workspace/WorkspacePaths.ts";
 import { AssetSigningKey } from "./AssetSigningKey.ts";
 import { createAssetUrl } from "./assetUrl.ts";
+import { keepAnswerPictures } from "./RetainedMedia.ts";
 
 const thread = ThreadId.make("thread-1");
 const SVG = '<svg xmlns="http://www.w3.org/2000/svg"><text>canary</text></svg>';
@@ -31,7 +32,8 @@ const disk = Effect.gen(function* () {
   const outside = yield* fs.makeTempDirectoryScoped({ prefix: "asset-reader-outside-" });
   yield* fs.writeFileString(path.join(root, "diagram.svg"), SVG);
   yield* fs.writeFileString(path.join(outside, "secret.svg"), SVG);
-  return { root, secret: path.join(outside, "secret.svg") };
+  yield* fs.writeFileString(path.join(outside, "shot.svg"), SVG);
+  return { root, secret: path.join(outside, "secret.svg"), shot: path.join(outside, "shot.svg") };
 });
 
 // The conversation's workspace, as the engine names it.
@@ -72,11 +74,12 @@ const provided = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
 const asked = (
   reach: typeof READER,
   resource: { readonly _tag: "media-file" | "workspace-file"; readonly path: string },
+  imageMode?: "reference",
 ) =>
   createAssetUrl({
     projectionSnapshotQuery: {} as ProjectionSnapshotQuery["Service"],
     reach: Effect.succeed(reach),
-  })({ resource: { ...resource, threadId: thread } }).pipe(
+  })({ resource: { ...resource, threadId: thread }, ...(imageMode ? { imageMode } : {}) }).pipe(
     Effect.map(() => "signed"),
     Effect.catch((error) => Effect.succeed(error._tag)),
   );
@@ -87,7 +90,7 @@ it.effect(
   () =>
     provided(
       Effect.gen(function* () {
-        const { root, secret } = yield* disk;
+        const { root, secret, shot } = yield* disk;
         workspaceRoot = root;
         expect(yield* asked(READER, { _tag: "media-file", path: secret })).toBe(
           "AssetWorkspaceAssetNotFoundError",
@@ -96,6 +99,14 @@ it.effect(
           "AssetWorkspaceAssetNotFoundError",
         );
         expect(yield* asked(READER, { _tag: "media-file", path: "diagram.svg" })).toBe("signed");
+        // An answer shows a temporary screenshot: its reader, asking first as the chat asks, sees it.
+        yield* keepAnswerPictures(thread, `Done: ![Home](${shot})`);
+        expect(yield* asked(READER, { _tag: "workspace-file", path: shot }, "reference")).toBe(
+          "signed",
+        );
+        expect(yield* asked(READER, { _tag: "workspace-file", path: secret }, "reference")).toBe(
+          "AssetWorkspaceAssetNotFoundError",
+        );
         // The person working in it is shown the temporary file; the conversation keeps it, so its
         // reader sees the same picture.
         expect(yield* asked(WORKER, { _tag: "media-file", path: secret })).toBe("signed");

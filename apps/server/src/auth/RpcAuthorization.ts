@@ -14,9 +14,10 @@ import {
   WsRpcGroup,
 } from "@t3tools/contracts";
 import { type MateDoor, type MateReach, mateReach } from "@t3tools/shared/mateReach";
-import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Stream from "effect/Stream";
 import type * as RpcGroup from "effect/rpc/RpcGroup";
 import * as RpcSchema from "effect/rpc/RpcSchema";
 
@@ -382,6 +383,8 @@ export type RpcAccess =
 export const rpcScopeAuthorizationLayer = (
   access: RpcAccess | Effect.Effect<RpcAccess>,
   acting: Effect.Effect<MateActing>,
+  /** Fires whenever `acting` may have moved (`mateActingChanges`). */
+  actingChanges: Stream.Stream<void> = Stream.never,
 ) =>
   Layer.succeed(RpcScopeAuthorization)((effect, { rpc }) => {
     const requiredScope = requiredScopeForRpcMethod(rpc._tag);
@@ -420,28 +423,48 @@ export const rpcScopeAuthorizationLayer = (
         return Effect.raceFirst(
           effect,
           door === "operate" && admission.entry === "operates"
-            ? Effect.raceFirst(lost, actingLeft(acting, door, requiredScope))
+            ? Effect.raceFirst(lost, actingLeft(acting, actingChanges, door, requiredScope))
             : lost,
         );
       });
     });
   });
 
-/** How often an operating stream asks again whether its person still acts in the Mate. */
-export const ACTING_RECHECK = Duration.seconds(2);
-
+/** Ends with the operate door's refusal at the first change after which the person no longer acts. */
 const actingLeft = (
   acting: Effect.Effect<MateActing>,
+  changes: Stream.Stream<void>,
   door: MateDoor,
   requiredScope: AuthEnvironmentScope,
 ) =>
-  Effect.gen(function* () {
-    for (;;) {
-      yield* Effect.sleep(ACTING_RECHECK);
-      const actingNow = yield* acting;
-      if (actingNow !== "acts")
-        return yield* Effect.fail(rpcDoorError(door, requiredScope, actingNow));
-    }
+  changes.pipe(
+    Stream.mapEffect(() => acting),
+    Stream.filter((actingNow) => actingNow !== "acts"),
+    Stream.runHead,
+    Effect.flatMap(
+      Option.match({
+        onNone: () => Effect.never,
+        onSome: (actingNow) => Effect.fail(rpcDoorError(door, requiredScope, actingNow)),
+      }),
+    ),
+  );
+
+/**
+ * Returns once the socket's caller no longer reaches `door`: a later ticket's admission shuts
+ * it (`ConnectionIdentity.admissionLost`), at once for a closed connection, never for a
+ * session, whose scopes do not change. The work door follows the project role alone.
+ */
+export const rpcCallerReachLost = (
+  access: RpcAccess | Effect.Effect<RpcAccess>,
+  door: Exclude<MateDoor, "operate">,
+): Effect.Effect<void> =>
+  Effect.flatMap(Effect.isEffect(access) ? access : Effect.succeed(access), (current) => {
+    if ("scopes" in current) return Effect.never;
+    const { connection } = current;
+    if (connection === undefined) return Effect.void;
+    return connection.admissionLost(
+      (next) => mateReach({ conversation: "reads", role: next.role })[door],
+    );
   });
 
 /**

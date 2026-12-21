@@ -1,9 +1,9 @@
 import { assert, expect, it } from "@effect/vitest";
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as TestClock from "effect/testing/TestClock";
-import { ACTING_RECHECK } from "../auth/RpcAuthorization.ts";
 import { ChildProcessSpawner } from "effect/process";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -481,6 +481,7 @@ it.effect(
     Effect.gen(function* () {
       const { root, outside } = yield* scopedDisk;
       let reach = mateReach({ conversation: "reads", role: "BASIC_USER" });
+      const demoted = yield* Deferred.make<void>();
       // The roots are the workspace alone here.
       const review = {
         workspaceBound: (cwd: string) => Effect.succeed(cwd === root),
@@ -494,6 +495,7 @@ it.effect(
         serverSettings: { getSettings: Effect.die("unused") } as never,
         admit: (_method, effect) => effect,
         reach: Effect.sync(() => reach),
+        reachLost: () => Deferred.await(demoted),
       })[WS_METHODS.subscribeVcsStatus];
       const outsideStream = yield* Effect.forkChild(
         Effect.result(Stream.runDrain(subscribe({ cwd: outside }))),
@@ -501,11 +503,11 @@ it.effect(
       const insideStream = yield* Effect.forkChild(
         Effect.result(Stream.runDrain(subscribe({ cwd: root }))),
       );
-      yield* TestClock.adjust(ACTING_RECHECK);
+      yield* TestClock.adjust("1 second");
       expect(outsideStream.pollUnsafe()).toBeUndefined();
 
       reach = mateReach({ conversation: "reads", role: "READ_ONLY" });
-      yield* TestClock.adjust(ACTING_RECHECK);
+      yield* Deferred.succeed(demoted, undefined);
       const ended = yield* Effect.raceFirst(
         Effect.map(Fiber.join(outsideStream), failureTag),
         Effect.as(TestClock.adjust("1 minute"), "still open"),
