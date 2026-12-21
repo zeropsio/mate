@@ -306,7 +306,8 @@ const originAnswerWords = (
     case "connected":
       return `Origin request for ${ask.url}: kept on GitHub, connected as ${ask.repo}.`;
     case "followed":
-      return `Origin request for ${ask.url}: kept in Mate and only followed, not connected.`;
+      // HQ's origin delivery says the follow is recorded: nothing is left for anyone to record.
+      return `Origin request for ${ask.url}: kept in Mate; HQ recorded the follow into ${ask.repo} and takes its main in, GitHub not connected.`;
     case "refused":
       return `Origin request for ${ask.url}: GitHub refused copying ${ask.repo} there, so it is not connected; the person sees GitHub's refusal on the card.`;
     case "declined":
