@@ -188,7 +188,7 @@ function pressOf(level: FollowLevelName, held: HqFollowSetting): FollowSourcePre
   if (level === "organisation")
     return held.set === null ? null : { label: "Use the default", value: null };
   if (held.set === null) return { label: `Keep ${words} for ${HERE[level]}`, value: held.value };
-  return { label: `Use the ${ABOVE[level]}'s`, value: null };
+  return { label: `Use the ${ABOVE[level]}'s setting`, value: null };
 }
 
 export function followRows(

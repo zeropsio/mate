@@ -14,7 +14,7 @@ import {
   mateMainPreviewOf,
   type MateMainPreviewRead as MainPreviewRead,
 } from "@t3tools/client-runtime/data/projections/work";
-import { MAIN_PREVIEW_WORDS } from "@t3tools/client-runtime/zerops/mainPreview";
+import { MAIN_PREVIEW_WORDS, mainPreviewMoves } from "@t3tools/client-runtime/zerops/mainPreview";
 import { MATE_BAR_WORDS } from "@t3tools/client-runtime/zerops/mateBar";
 import { MAIN_BRANCH_WORDS } from "@t3tools/client-runtime/zerops/repoState";
 import { ChevronRightIcon, SquareKanbanIcon } from "lucide-react";
@@ -33,6 +33,7 @@ import { Text } from "~/components/ui/text";
 import { useMateOpenTaskCount } from "~/components/chat/appBar/projectTaskReads";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { useOpenMateTasks } from "~/zerops/mateTasksAsk";
+import { useFollowSettings } from "~/zerops/useFollowSettings";
 import { useMainPreviewUpdate, type MainPreviewUpdate } from "~/zerops/useMainPreviewUpdate";
 
 import { ChangeSiteTiles } from "../addresses/ChangeSiteTiles";
@@ -101,6 +102,14 @@ function MainPreviewBody({
   const openTasks = useOpenMateTasks();
   const leave = useContext(LeaveDialogContext);
   const tasks = useMateOpenTaskCount(groupId, mateProjectId);
+  // Its Mate's own After merge says what moves it; until read, its stage's hold says it.
+  const follow = useFollowSettings(
+    read.follows === undefined ? null : { level: "mate", projectId: mateProjectId },
+  );
+  const afterMerge =
+    follow.rows.kind === "shown"
+      ? follow.rows.rows.find(({ setting }) => setting === "afterMerge")?.value
+      : undefined;
   // Its words name the Mate: until its project's Mates are read, it holds its place.
   if (read.name === "" || read.standing === "reading")
     return (
@@ -120,7 +129,7 @@ function MainPreviewBody({
             {" "}
             <span data-main-preview-follows="">
               {MAIN_BRANCH_WORDS.follows(read.follows)}{" "}
-              {MAIN_PREVIEW_WORDS.moves(read.everyPush !== false)}
+              {MAIN_PREVIEW_WORDS.moves(mainPreviewMoves(afterMerge, read.everyPush !== false))}
             </span>
           </>
         )}

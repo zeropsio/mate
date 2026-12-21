@@ -91,11 +91,11 @@ it("CDS-FOLLOW-PRESS: Under a value from above the press keeps it on this level 
     value: "build-once",
   });
   expect(press("mate", { set: "follow-main", value: "follow-main", from: "mate" })).toEqual({
-    label: "Use the project's",
+    label: "Use the project's setting",
     value: null,
   });
   expect(press("application", { set: "build-once", from: "application" })).toEqual({
-    label: "Use the organization's",
+    label: "Use the organization's setting",
     value: null,
   });
   expect(press("organisation", {})).toBeNull();

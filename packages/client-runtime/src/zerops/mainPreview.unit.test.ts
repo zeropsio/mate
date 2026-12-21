@@ -10,6 +10,7 @@ import {
   mainPreviewStanding,
   mergedMainStanding,
   mainPreviewCodeWithoutPart,
+  mainPreviewMoves,
 } from "./mainPreview.ts";
 import { MAIN_BRANCH_WORDS, mainBranchesOf } from "./repoState.ts";
 
@@ -187,14 +188,18 @@ it("ZV-FOLLOWS: A Mate's merged app names GitHub's default branch Mate's main fo
       ]),
     ),
     MAIN_BRANCH_WORDS.follows(mainBranchesOf(undefined)),
-    MAIN_PREVIEW_WORDS.moves(true),
-    MAIN_PREVIEW_WORDS.moves(false),
+    MAIN_PREVIEW_WORDS.moves(mainPreviewMoves(undefined, true)),
+    MAIN_PREVIEW_WORDS.moves(mainPreviewMoves(undefined, false)),
+    MAIN_PREVIEW_WORDS.moves(mainPreviewMoves("own-merges", false)),
+    MAIN_PREVIEW_WORDS.moves(mainPreviewMoves("manual", true)),
   ]).toEqual([
     [{ repo: "app", branch: "press" }],
     "Mate follows GitHub's default branch: press. Merges go there; a push there counts as a merge.",
     "Mate follows each repository's default branch on GitHub: api's master and web's main. Merges go there; a push there counts as a merge.",
     "Mate follows GitHub's default branch: merges go there, and a push there counts as a merge.",
     "Each change to main updates it.",
+    "It updates only when you press Update.",
+    "Its Mate's merges update it; other changes to main wait for Update.",
     "It updates only when you press Update.",
   ]);
 });
