@@ -2261,7 +2261,9 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
           />
         );
       }
-      if (imageSource._tag === "Blocked") {
+      // A picture on another site is never asked for here: the web's click to show it has no
+      // phone counterpart yet.
+      if (imageSource._tag === "Blocked" || imageSource._tag === "Remote") {
         return <ThreadMarkdownImageUnavailable alt={image.alt} />;
       }
       return (

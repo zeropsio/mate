@@ -1,9 +1,14 @@
-const DIRECT_IMAGE_SOURCE_PATTERN = /^(?:https?:|data:|blob:|\/\/)/i;
+/** Bytes the browser already holds: drawing them asks no site for anything. */
+const LOCAL_IMAGE_SOURCE_PATTERN = /^(?:data:|blob:)/i;
+/** An address on a site: drawing it asks that site for it. */
+const SITE_IMAGE_SOURCE_PATTERN = /^(?:https?:|\/\/)/i;
 const URI_SCHEME_PATTERN = /^[A-Za-z][A-Za-z0-9+.-]*:/;
 const WINDOWS_DRIVE_PATH_PATTERN = /^[A-Za-z]:[\\/]/;
 
 type MarkdownImageSource =
   | { readonly _tag: "Direct"; readonly uri: string }
+  /** On a site of someone else's: drawn only when the person asks, so it learns nothing before. */
+  | { readonly _tag: "Remote"; readonly uri: string; readonly host: string }
   | { readonly _tag: "WorkspaceFile"; readonly path: string }
   | { readonly _tag: "Blocked" };
 
@@ -67,13 +72,37 @@ function joinWorkspacePath(workspaceRoot: string, relativePath: string): string 
 }
 
 /**
+ * An address on a site, Direct when its origin is one of the reader's own (`ownOrigins`: the
+ * page's, the Mate server's), Remote on any other, whose site would learn who reads the text and
+ * when the moment it were drawn.
+ */
+function siteImageSource(source: string, ownOrigins: ReadonlyArray<string>): MarkdownImageSource {
+  const base = ownOrigins[0] ?? "https://invalid.invalid";
+  try {
+    const at = new URL(source, base);
+    const own = ownOrigins.some((origin) => {
+      try {
+        return new URL(origin).origin === at.origin;
+      } catch {
+        return false;
+      }
+    });
+    return own ? { _tag: "Direct", uri: source } : { _tag: "Remote", uri: source, host: at.host };
+  } catch {
+    return { _tag: "Blocked" };
+  }
+}
+
+/**
  * Classifies a markdown image or video source by where its bytes must be loaded from.
  * Filesystem paths belong to the environment host and must never reach a
  * browser or native image component without first becoming a signed asset URL.
+ * An address on a site outside `ownOrigins` is Remote: nothing is asked of it before a click.
  */
 export function classifyMarkdownImageSource(
   value: string | null | undefined,
   workspaceRoot?: string | null,
+  ownOrigins: ReadonlyArray<string> = [],
 ): MarkdownImageSource {
   if (value === null || value === undefined) return { _tag: "Blocked" };
 
@@ -87,9 +116,8 @@ export function classifyMarkdownImageSource(
     )
   )
     return { _tag: "WorkspaceFile", path: source };
-  if (DIRECT_IMAGE_SOURCE_PATTERN.test(source)) {
-    return { _tag: "Direct", uri: source };
-  }
+  if (LOCAL_IMAGE_SOURCE_PATTERN.test(source)) return { _tag: "Direct", uri: source };
+  if (SITE_IMAGE_SOURCE_PATTERN.test(source)) return siteImageSource(source, ownOrigins);
 
   if (/^file:/i.test(source)) {
     const path = parseFileUrl(source);

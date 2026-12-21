@@ -43,6 +43,10 @@ export default {
     { id: "asks-watched", label: "A watcher reading what became of the turn's asks" },
     { id: "put-at-item", label: "A task put on the Board, under the answer it was put at" },
     { id: "answer-pictures", label: "A Mate's answer with two screenshots, side by side" },
+    {
+      id: "answer-remote-picture",
+      label: "A Mate's screenshot beside a picture from another site, not loaded until asked",
+    },
     { id: "answer-try", label: "An answer ending on Try it, a press that opens what it built" },
     { id: "context", label: "Context beside Send" },
     { id: "context-open", label: "Context usage and actions" },

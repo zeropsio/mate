@@ -18,6 +18,7 @@ import {
   CopyIcon,
   ExternalLinkIcon,
   GlobeIcon,
+  ImageIcon,
   PlayIcon,
   TriangleAlertIcon,
   WorkflowIcon,
@@ -136,6 +137,7 @@ import {
 } from "../markdown-links";
 import { readLocalApi } from "../localApi";
 import { useAssetUrlState } from "../assets/assetUrls";
+import { useOwnPictureOrigins } from "../assets/ownPictureOrigins";
 import { cn } from "../lib/utils";
 import { useRemoteOpenResolution, type RemoteOpenMode } from "../remoteOpen";
 import { useRightPanelStore } from "../rightPanelStore";
@@ -1688,6 +1690,47 @@ function DirectMarkdownImage({
   );
 }
 
+/**
+ * Pictures from another site the person asked to see, by address, for as long as the page is open:
+ * a message scrolled away and back keeps the one they asked for.
+ */
+const shownRemotePictures = new Set<string>();
+
+/**
+ * A picture on another site: nothing is asked of that site until the person asks for it, since
+ * the request alone would tell it who reads the text and when. Then it is drawn as any picture from
+ * an address, sending no referrer.
+ */
+function RemoteMarkdownImage({
+  host,
+  ...picture
+}: React.ComponentProps<typeof DirectMarkdownImage> & { readonly host: string }) {
+  const [shown, setShown] = useState(() => shownRemotePictures.has(picture.uri));
+  if (shown) return <DirectMarkdownImage {...picture} referrerPolicy="no-referrer" />;
+  return (
+    <PictureFrame className="my-1 inline-flex max-w-full" size="control">
+      <Text className="inline-flex min-w-0 items-start gap-1.5 px-2 py-1" variant="note">
+        <ImageIcon aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+        <span className="min-w-0">
+          {`Picture from ${host} not loaded, so that site doesn't learn who's reading. `}
+          <InlineButton
+            aria-label={picture.alt.length > 0 ? `Show ${picture.alt}` : "Show the picture"}
+            onClick={(event) => {
+              // A badge often stands inside a link: showing it does not follow the link.
+              event.preventDefault();
+              event.stopPropagation();
+              shownRemotePictures.add(picture.uri);
+              setShown(true);
+            }}
+          >
+            Show
+          </InlineButton>
+        </span>
+      </Text>
+    </PictureFrame>
+  );
+}
+
 function plainHastText(node: unknown): string | null {
   if (!node || typeof node !== "object" || !("children" in node) || !Array.isArray(node.children)) {
     return null;
@@ -2170,6 +2213,7 @@ function useChatMarkdownState({
     remoteOpen.isResolved,
   );
   const serverConfig = useAtomValue(serverEnvironment.configValueAtom(environmentId));
+  const ownOrigins = useOwnPictureOrigins(environmentId);
   const projects = useProjects();
   const availableEditors = serverConfig?.availableEditors;
   const [preferredEditor] = usePreferredEditor(availableEditors);
@@ -2411,6 +2455,7 @@ function useChatMarkdownState({
       onRunShellCommand,
       onTaskListChange,
       openChangeRequestLink,
+      ownOrigins,
       resolveThreadPullRequest,
       resolvedTheme,
       skills,
@@ -2429,6 +2474,7 @@ function useChatMarkdownState({
       onRunShellCommand,
       onTaskListChange,
       openChangeRequestLink,
+      ownOrigins,
       resolveThreadPullRequest,
       resolvedTheme,
       skills,
@@ -2781,12 +2827,25 @@ const CHAT_MARKDOWN_COMPONENTS = {
     );
   },
   img: function MarkdownImage({ node: _node, title: _title, src, alt, ...props }) {
-    const { cwd, threadRef } = use(ChatMarkdownRendererContext);
+    const { cwd, threadRef, ownOrigins } = use(ChatMarkdownRendererContext);
     const drawPicture = use(MarkdownPictureContext);
     const srcString = typeof src === "string" ? normalizeMarkdownLinkDestination(src) : "";
     const altText = alt ?? "";
-    const imageSource = classifyMarkdownImageSource(srcString, cwd);
-    if (imageSource._tag === "Direct") {
+    const imageSource = classifyMarkdownImageSource(srcString, cwd, ownOrigins);
+    if (imageSource._tag === "Remote" && drawPicture === null) {
+      return (
+        <RemoteMarkdownImage
+          {...props}
+          alt={altText}
+          host={imageSource.host}
+          source={srcString}
+          uri={imageSource.uri}
+        />
+      );
+    }
+    // A host drawing pictures its own way decides about another site's itself (a change's
+    // description links to it).
+    if (imageSource._tag === "Direct" || imageSource._tag === "Remote") {
       return drawPicture === null ? (
         <DirectMarkdownImage {...props} alt={altText} source={srcString} uri={imageSource.uri} />
       ) : (

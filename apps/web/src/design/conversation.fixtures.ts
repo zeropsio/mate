@@ -148,6 +148,51 @@ export const pictureAnswerConversation: ComponentProps<typeof ConversationTransc
   },
 };
 
+/**
+ * A picture from another site, as a text an agent read can carry one: the fixture's own file at the
+ * page's IPv6 loopback address, an origin of its own that still answers a dev server on localhost.
+ */
+const foreignShot = (name: string) => {
+  const at = new URL(`/design-fixtures/${name}.svg`, origin);
+  at.hostname = "[::1]";
+  return at.href;
+};
+
+/** The Mate's own screenshot beside a picture from another site its answer quotes. */
+const remotePictureEntries: TimelineEntry[] = [
+  pictureEntries[0]!,
+  {
+    id: "reply-remote-picture",
+    kind: "message",
+    createdAt: "2026-11-20T09:14:00.000Z",
+    message: {
+      id: MessageId.make("reply-remote-picture"),
+      role: "assistant",
+      text: [
+        "Here is the status page on a phone, as I checked it:",
+        "",
+        `![The status page on a phone](${shot("status-phone")})`,
+        "",
+        "The library's README shows the same layout:",
+        "",
+        `![The layout in the README](${foreignShot("status-wide")})`,
+      ].join("\n"),
+      turnId: null,
+      createdAt: "2026-11-20T09:14:00.000Z",
+      updatedAt: "2026-11-20T09:14:00.000Z",
+      streaming: false,
+    },
+  },
+];
+
+export const remotePictureConversation: ComponentProps<typeof ConversationTranscript> = {
+  ...watchedConversation,
+  timeline: {
+    ...watchedConversation.timeline,
+    timeline: { ...watchedConversation.timeline.timeline, timelineEntries: remotePictureEntries },
+  },
+};
+
 /** The answer in one sentence, its picture, then how to try it: its last line names the page. */
 const tryEntries: TimelineEntry[] = [
   pictureEntries[0]!,

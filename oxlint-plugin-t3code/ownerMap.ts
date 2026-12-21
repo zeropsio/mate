@@ -682,6 +682,15 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "what a picture ask has had answered comes from `pictureAnswersOf`, each step's picture as the person's message carries it (`PictureAnswer`)",
   },
   {
+    // A picture on another site is shown only when asked (Karel 12-21, audit L-9): which sites
+    // are the reader's own, the page's and the Mate server's.
+    concept: "the reader's own picture sites",
+    owner: [`${WEB}/assets/ownPictureOrigins.ts`],
+    answer: ["useOwnPictureOrigins"],
+    derive: [],
+    read: "which sites a text's picture loads from at once comes from `useOwnPictureOrigins`; any other waits for the person's Show",
+  },
+  {
     // A new Mate's addresses (Karel #1172): where a birth's address leads once HQ answers, and
     // where a ready opening shows its conversation, so no address holds an id only one browser has.
     concept: "a new Mate's address",
