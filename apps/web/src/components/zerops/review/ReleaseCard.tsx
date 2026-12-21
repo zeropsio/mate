@@ -82,6 +82,8 @@ export const RELEASE_CARD_WORDS = {
   /** A release on its way or stopped: what it carries; its version is the line under the title. */
   carried: (changes: number, yours: number, onlyYours: boolean) =>
     share(changes, yours, onlyYours, "in this release"),
+  /** Under a roll back's title: the version it leaves. */
+  runs: (tag: string) => `Production runs ${tag}`,
   slide: (tag: string) => `slide to release ${tag}`,
   slideSaid: (tag: string) => `Slide to release ${tag} to production`,
   busy: "Releasing…",

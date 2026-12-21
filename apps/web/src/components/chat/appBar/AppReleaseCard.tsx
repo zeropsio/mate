@@ -30,7 +30,11 @@ import {
   ReleaseLookContext,
   ReleasersWhere,
 } from "~/components/zerops/review/ReleaseCard";
-import { ReleaseChangeRows, ReleaseData } from "~/components/zerops/review/ZeropsReleaseReview";
+import {
+  ReleaseChangeRows,
+  ReleaseData,
+  RollbackData,
+} from "~/components/zerops/review/ZeropsReleaseReview";
 import type { ReviewReleaseRow } from "~/components/zerops/review/ZeropsReviewSurface";
 import { ReleaseSeatRead } from "~/components/zerops/review/ReleaseSeat";
 import { Button } from "~/components/ui/button";
@@ -40,7 +44,8 @@ import { useHourClock } from "~/hooks/useHourClock";
 import { placeRowsAtom } from "~/zerops/applicationFlow";
 import { useOpenPutLive } from "~/zerops/placeSheet";
 import { useMergedGate } from "~/zerops/projectDoor";
-import { useOpenReview } from "~/zerops/review";
+import { useOpenReview, type ReviewTarget } from "~/zerops/review";
+import { RELEASE_SHEET_WORDS } from "~/zerops/releaseSheet.logic";
 import { useNowMs } from "~/zerops/useNowMs";
 import {
   useOfferReviewRows,
@@ -81,12 +86,14 @@ export interface FirstReleaseOffer {
 /** What the gate says where there is no release to show, and what it leads to. */
 export function ReleaseSaidCard({
   head,
+  titleId,
   line,
   first,
   onAll,
   sites,
 }: {
   readonly head: string;
+  readonly titleId?: string | undefined;
   readonly line: ReactNode;
   readonly first?: FirstReleaseOffer | undefined;
   /** Every release Production had; none where it had none. */
@@ -101,6 +108,7 @@ export function ReleaseSaidCard({
       foot={onAll === undefined ? undefined : <ReleaseCardAll onAll={onAll} />}
       line={line}
       title={head}
+      titleId={titleId}
     >
       {rows.length === 0 &&
       pressed === undefined &&
@@ -150,8 +158,11 @@ export function ReleaseCardFor({
   first,
   seat,
   release,
+  titleId,
 }: {
   readonly gate: MergedGateState;
+  /** Its title's id, where a dialog is labelled by it. */
+  readonly titleId?: string | undefined;
   readonly nowMs: number;
   readonly clock: HourClock;
   /** A release HQ made, shown instead of the next one. */
@@ -195,6 +206,7 @@ export function ReleaseCardFor({
                 }
           }
           head={view.head}
+          titleId={titleId}
           line={
             gate.g === "noProduction" && line !== null ? (
               <ReleaseCardLineText line={line} />
@@ -211,7 +223,7 @@ export function ReleaseCardFor({
     );
   if (release === undefined)
     return (
-      <ReleaseCardFrame title={RELEASE_CARD_WORDS.title.offered}>
+      <ReleaseCardFrame title={RELEASE_CARD_WORDS.title.offered} titleId={titleId}>
         <div className="px-5 pt-4 pb-5">
           <Loading label={RELEASE_CARD_WORDS.reading} shape="words" />
         </div>
@@ -220,25 +232,13 @@ export function ReleaseCardFor({
   return <ReleaseLookContext value={look}>{release}</ReleaseLookContext>;
 }
 
-export function AppReleaseCard({
-  groupId,
-  tag,
-  onClose,
-}: {
-  readonly groupId: string;
-  /** A release HQ made, shown instead of the next one. */
-  readonly tag: string | undefined;
-  readonly onClose: () => void;
-}) {
+/**
+ * Where the card leads, in every opening: its foot to Production's page with every release it had,
+ * and a change it lists to that change's review, the card going first.
+ */
+function useReleaseCardWays(groupId: string, onClose: () => void) {
   const navigate = useNavigate();
   const openReview = useOpenReview();
-  const openPutLive = useOpenPutLive();
-  const gate = useMergedGate(groupId);
-  const nowMs = useNowMs(false);
-  const clock = useHourClock();
-  const { detail, flow } = useReleaseSheetRead(groupId);
-  const project = useReleaseSheetProject(groupId, onClose);
-  const offerRows = useOfferReviewRows(groupId);
   const production = useAtomValue(placeRowsAtom(groupId, NO_ASKER)).rows.find(
     ({ kind }) => kind === "production",
   )?.page;
@@ -261,6 +261,89 @@ export function AppReleaseCard({
     },
     [groupId, onClose, openReview],
   );
+  return { onAll, onOpenChange };
+}
+
+/**
+ * A release or a roll back opened from anywhere but the head's Release (a change, the Work page, a
+ * notice): the same card, in the review's dialog where the head's popover stands.
+ */
+export function ReleaseCardReview({
+  target,
+  titleId,
+  onClose,
+}: {
+  readonly target: Extract<ReviewTarget, { readonly kind: "release" | "rollback" }>;
+  readonly titleId: string;
+  readonly onClose: () => void;
+}) {
+  return target.kind === "release" ? (
+    <AppReleaseCard groupId={target.groupId} onClose={onClose} tag={target.tag} titleId={titleId} />
+  ) : (
+    <RollbackCard groupId={target.groupId} onClose={onClose} tag={target.tag} titleId={titleId} />
+  );
+}
+
+/** A roll back to `tag`, drawn as the release's card: its slide rolls Production back. */
+function RollbackCard({
+  groupId,
+  tag,
+  titleId,
+  onClose,
+}: {
+  readonly groupId: string;
+  readonly tag: string;
+  readonly titleId: string;
+  readonly onClose: () => void;
+}) {
+  const { detail, flow } = useReleaseSheetRead(groupId);
+  const project = useReleaseSheetProject(groupId, onClose);
+  const { onAll, onOpenChange } = useReleaseCardWays(groupId, onClose);
+  const look = useMemo(() => ({ kind: "card" as const, line: null, onAll }), [onAll]);
+  if (flow === undefined)
+    return (
+      <ReleaseCardFrame title={RELEASE_SHEET_WORDS.title("rollback")} titleId={titleId}>
+        <div className="px-5 pt-4 pb-5">
+          <Loading label={RELEASE_CARD_WORDS.reading} shape="words" />
+        </div>
+      </ReleaseCardFrame>
+    );
+  return (
+    <ReleaseLookContext value={look}>
+      <RollbackData
+        detail={detail}
+        flow={flow}
+        onClose={onClose}
+        onOpenChange={onOpenChange}
+        project={project}
+        tag={tag}
+        titleId={titleId}
+      />
+    </ReleaseLookContext>
+  );
+}
+
+export function AppReleaseCard({
+  groupId,
+  tag,
+  titleId,
+  onClose,
+}: {
+  readonly groupId: string;
+  /** A release HQ made, shown instead of the next one. */
+  readonly tag: string | undefined;
+  /** Its title's id, where a dialog is labelled by it. */
+  readonly titleId?: string | undefined;
+  readonly onClose: () => void;
+}) {
+  const openPutLive = useOpenPutLive();
+  const gate = useMergedGate(groupId);
+  const nowMs = useNowMs(false);
+  const clock = useHourClock();
+  const { detail, flow } = useReleaseSheetRead(groupId);
+  const project = useReleaseSheetProject(groupId, onClose);
+  const offerRows = useOfferReviewRows(groupId);
+  const { onAll, onOpenChange } = useReleaseCardWays(groupId, onClose);
   return (
     <ReleaseCardFor
       clock={clock}
@@ -288,7 +371,7 @@ export function AppReleaseCard({
             onOpenChange={onOpenChange}
             project={project}
             tag={tag}
-            titleId={undefined}
+            titleId={titleId}
           />
         )
       }
@@ -296,6 +379,7 @@ export function AppReleaseCard({
         <ReleaseSeatRead groupId={groupId} inProduction onLeave={onClose} tag={runs} />
       )}
       tag={tag}
+      titleId={titleId}
     />
   );
 }

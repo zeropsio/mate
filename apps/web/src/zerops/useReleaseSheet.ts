@@ -146,7 +146,14 @@ export type ReleaseSheetChangeRow = {
   /** The change it landed as, whose review the row opens; none for a commit nobody reviewed. */
   readonly change: { readonly number: number } | undefined;
   /** A commit nobody reviewed: its own page in the Git browser is what the row opens. */
-  readonly commit?: { readonly repository: string; readonly sha: string } | undefined;
+  readonly commit?:
+    | {
+        readonly repository: string;
+        readonly sha: string;
+        /** Who wrote it, as git says: a person, a tool, HQ's operator; empty where git names none. */
+        readonly author: string;
+      }
+    | undefined;
   readonly mateProjectId: string | undefined;
   readonly mergedAt: string | undefined;
   readonly stage: ReleaseStageMark;
@@ -277,7 +284,9 @@ export function releaseChangeRows(input: {
             ? changeTitle(commit.subject)
             : (input.titles?.get(entry) ?? change.title),
         change: change === null ? undefined : { number: change.number },
-        ...(change === null ? { commit: { repository, sha: commit.sha } } : {}),
+        ...(change === null
+          ? { commit: { repository, sha: commit.sha, author: commit.authorName } }
+          : {}),
         mateProjectId: change?.mateProjectId,
         mergedAt: change === null ? undefined : commit.at,
         stage: input.marks.get(key) ?? "none",

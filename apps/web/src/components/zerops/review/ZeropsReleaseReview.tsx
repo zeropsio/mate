@@ -41,9 +41,8 @@ import {
   type ReleaseVersionSuggestion,
   type ReviewPress,
 } from "@t3tools/client-runtime/zerops";
-import { MATE_BAR_WORDS } from "@t3tools/client-runtime/zerops/mateBar";
-import { ChevronRightIcon } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
+import { Chip } from "~/components/ui/chip";
 import { Input } from "~/components/ui/input";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import type {
@@ -57,8 +56,7 @@ import {
   type RolloutStep,
 } from "@t3tools/client-runtime/zerops/work/releaseSteps";
 import { ProcessLine, StepPress } from "../process/ProcessLine";
-import { WorkCardSheet } from "./WorkSheet";
-import { BoardPressWords, MateFace, RunsThen, WordsOf } from "../primitives";
+import { MateFace } from "../primitives";
 import { GitHubIcon } from "~/components/Icons";
 import { cn } from "~/lib/utils";
 import {
@@ -71,7 +69,7 @@ import { Loading } from "~/components/ui/loading";
 import { Skeleton } from "~/components/ui/skeleton";
 
 import { keyRenewPress, NOT_RENEWING } from "~/zerops/renewDeployKey.logic";
-import { useOpenReview, type ReviewTarget } from "~/zerops/review";
+import { useOpenReview } from "~/zerops/review";
 import { ZeropsReadFailure } from "../ZeropsReadFailure";
 import { ReleaseChangeChip } from "../place/NextReleaseLinks";
 
@@ -87,9 +85,7 @@ import {
   useReleaseLook,
 } from "./ReleaseCard";
 import { ReleaseSeat } from "./ReleaseSeat";
-import { ZeropsChangeReview } from "./ZeropsChangeReview";
 import { ReleaseValueRows, type ReleasePlanValues, type ReleaseStepLog } from "./ZeropsReleasePlan";
-import { useReleaseSteps, ZeropsReleaseSteps } from "./ZeropsReleaseSteps";
 import {
   inProductionWords,
   releaseNoteSaid,
@@ -110,7 +106,6 @@ import {
   valuesHoldWords,
   valuesLacking,
   type ReleasePressState,
-  wordsNaming,
   type KeyRenewal,
   releaseSheetFix,
   servicePlanUnanswered,
@@ -121,7 +116,12 @@ import {
   type ReleaseSheetServicePlan,
   type ReleaseValueStep,
 } from "~/zerops/releaseSheet.logic";
-import { outsideCommitsWords, rollbackListNote, type RollbackSide } from "./ZeropsReview.logic";
+import {
+  OUTSIDE_COMMIT_WORDS,
+  outsideCommitsWords,
+  rollbackListNote,
+  type RollbackSide,
+} from "./ZeropsReview.logic";
 import type { ReleaseWayOut } from "~/zerops/useReleaseWayOut";
 import { failedDeployWayOut, wayOutInputOf } from "@t3tools/client-runtime/zerops/flow";
 import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
@@ -150,8 +150,6 @@ import {
   useReleaseDeployAnswer,
   useReleaseSeat,
   useReleaseSheetData,
-  useReleaseSheetProject,
-  useReleaseSheetRead,
   useRollbackSheetData,
   type OutsideCommits,
   type ReleaseSheetDataProps,
@@ -165,122 +163,24 @@ import {
 
 export type { ReleaseSheetProject, RollbackAskView, RollbackList } from "~/zerops/useReleaseSheet";
 
-type ReleaseTarget = Extract<ReviewTarget, { readonly kind: "release" | "rollback" }>;
-
-export function ZeropsReleaseReview({
-  target,
-  titleId,
-  onClose,
-}: {
-  readonly target: ReleaseTarget;
-  readonly titleId: string;
-  readonly onClose: () => void;
-}) {
-  const { detail, flow } = useReleaseSheetRead(target.groupId);
-  const project = useReleaseSheetProject(target.groupId, onClose);
-  const kind = target.kind === "release" ? "release" : "rollback";
-  if (flow === undefined) {
-    return <ReleaseReadingView kind={kind} onClose={onClose} project={project} titleId={titleId} />;
-  }
-  return target.kind === "release" ? (
-    <ChangeSteps
-      back="Release"
-      groupId={target.groupId}
-      onClose={onClose}
-      review={(onOpenChange, shownTitleId) => (
-        <ReleaseData
-          detail={detail}
-          flow={flow}
-          onClose={onClose}
-          onOpenChange={onOpenChange}
-          project={project}
-          tag={target.tag}
-          titleId={shownTitleId}
-        />
-      )}
-      titleId={titleId}
-    />
-  ) : (
-    <ChangeSteps
-      back="Roll back"
-      groupId={target.groupId}
-      onClose={onClose}
-      review={(onOpenChange, shownTitleId) => (
-        <RollbackData
-          detail={detail}
-          flow={flow}
-          onClose={onClose}
-          onOpenChange={onOpenChange}
-          project={project}
-          tag={target.tag}
-          titleId={shownTitleId}
-        />
-      )}
-      titleId={titleId}
-    />
-  );
-}
-
-/**
- * A release or a roll back, and a change it lists read in place, "← {back}" its way back: the
- * title is the shown step's.
- */
-function ChangeSteps({
-  back,
-  groupId,
-  titleId,
-  onClose,
-  review,
-}: {
-  readonly back: string;
-  readonly groupId: string;
-  readonly titleId: string;
-  readonly onClose: () => void;
-  /** The release's or the roll back's review, its rows opening their change, titled while shown. */
-  readonly review: (
-    onOpenChange: (row: ReviewReleaseRow) => void,
-    titleId: string | undefined,
-  ) => ReactNode;
-}) {
-  const steps = useReleaseSteps();
-  const onChange = steps.step.view === "change";
-  return (
-    <ZeropsReleaseSteps
-      change={
-        steps.shown === undefined ? null : (
-          <ZeropsChangeReview
-            back={{ label: back, onPress: steps.back }}
-            onClose={onClose}
-            target={{ kind: "change", groupId, ...steps.shown }}
-            titleId={onChange ? titleId : undefined}
-          />
-        )
-      }
-      release={review(steps.open, onChange ? undefined : titleId)}
-      steps={steps}
-    />
-  );
-}
-
 export function ReleaseData({
   project,
   ...props
 }: ReleaseSheetDataProps & { readonly project: ReleaseSheetProject }) {
   const openReview = useOpenReview();
-  const card = useReleaseLook().kind === "card";
   const data = useReleaseSheetData(props);
   const seat = useReleaseSeat(
     props.flow.groupId,
     data.outcome.kind !== "offered",
     data.tag,
-    // The app bar's card goes before what its seat opens; a sheet stays under it.
-    card ? props.onClose : undefined,
+    // The card goes before what its seat opens.
+    props.onClose,
   );
   return (
     <ReleaseReviewView
       {...data}
       onRollBack={(tag) => {
-        // The app bar's card goes as its change rows do; a sheet stays and shows the roll back.
+        // The card goes as its change rows do, and the roll back's card opens in its place.
         props.onClose();
         openReview({ kind: "rollback", groupId: props.flow.groupId, tag });
       }}
@@ -289,30 +189,6 @@ export function ReleaseData({
     />
   );
 }
-
-/** Where a release's sheet sits and leads on: its project's press over the title, the Board at its foot. */
-function ProjectWays(project: ReleaseSheetProject) {
-  return {
-    trail:
-      project.name === undefined ? undefined : (
-        <Button
-          aria-label={MATE_BAR_WORDS.projectSaid(project.name, null)}
-          onClick={project.onProject}
-          size="sm"
-          variant="ghost-muted"
-        >
-          {project.name}
-          <ChevronRightIcon aria-hidden="true" />
-        </Button>
-      ),
-    base: (
-      <Button className="w-full justify-start" onClick={project.onBoard} variant="ghost">
-        <BoardPressWords board={project.board} />
-      </Button>
-    ),
-  };
-}
-
 /** The count of commits outside changes, with Show commits to list them. */
 function OutsideCommitsList({
   outside,
@@ -521,39 +397,6 @@ export interface ReleaseReviewViewProps {
 /** How many changes stand before "Show N more". */
 const ROWS_SHOWN = 6;
 
-/**
- * A release, or a roll back, before its project is read: its sheet in the size it has once ready —
- * a step for the press and two after it, one change in What goes out. Nothing here is taken back
- * when the reads land.
- */
-export function ReleaseReadingView({
-  kind,
-  project,
-  titleId,
-  onClose,
-}: {
-  readonly kind: "release" | "rollback";
-  readonly project: ReleaseSheetProject;
-  readonly titleId: string;
-  readonly onClose: () => void;
-}) {
-  return (
-    <WorkCardSheet
-      {...ProjectWays(project)}
-      card={<ReleaseStepsSkeleton />}
-      onClose={onClose}
-      title={RELEASE_SHEET_WORDS.title(kind)}
-      titleId={titleId}
-    >
-      <WhatGoesOut outcome={OFFERED}>
-        <ReleaseRowsSkeleton count={1} />
-      </WhatGoesOut>
-    </WorkCardSheet>
-  );
-}
-
-const OFFERED = { kind: "offered" } as const;
-
 /** The fold of what goes out, open, with its count. */
 export function WhatGoesOut({
   outcome,
@@ -597,28 +440,6 @@ function WhereFold({ count, children }: { readonly count: number; readonly child
     </ReviewSection>
   );
 }
-
-/** The steps' places while nothing of the release is read: the press's, a deploy's, live's. */
-function ReleaseStepsSkeleton() {
-  return (
-    <ol aria-busy="true" className="m-0 grid min-w-0 list-none gap-4 p-0">
-      {[0, 1, 2].map((index) => (
-        <li
-          className="grid min-h-6 grid-cols-[24px_minmax(0,1fr)] items-center gap-x-3"
-          key={index}
-        >
-          <Skeleton className="size-6" shape="pill" surface="card" />
-          <Skeleton
-            className={index === 0 ? "h-7 w-32" : index === 1 ? "h-2.5 w-28" : "h-2.5 w-40"}
-            shape={index === 0 ? "block" : "pill"}
-            surface="card"
-          />
-        </li>
-      ))}
-    </ol>
-  );
-}
-
 /** The changes' places while HQ has not listed them: as many rows as it counted, in their size. */
 function ReleaseRowsSkeleton({ count }: { readonly count: number }) {
   return (
@@ -704,9 +525,15 @@ function ReleaseRowMaker({ row }: { readonly row: ReviewReleaseRow }) {
   const card = useReleaseLook().kind === "card";
   const maker = (
     <span className="flex min-w-0 items-center gap-1.5">
-      {row.face === undefined ? (
-        <GitHubIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+      {row.face !== undefined ? null : row.commit !== undefined && row.change === undefined ? (
+        // A commit no change landed: its author as git names it; where it came from is not known.
+        <Text render={<span />} truncate variant="description">
+          {row.commit.author === "" ? OUTSIDE_COMMIT_WORDS.noAuthor : row.commit.author}
+        </Text>
       ) : (
+        <GitHubIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+      )}
+      {row.face === undefined ? null : (
         <MateFace
           shape={row.face.shape}
           size={card ? 20 : 16}
@@ -743,7 +570,15 @@ function ReleaseChangeRow({
   const card = useReleaseLook().kind === "card";
   const parts = (
     <span className={cn(ROW, "pointer-fine:group-hover/row:bg-item-hover")}>
-      {row.change === undefined ? <span /> : <ReleaseChangeChip number={row.change.number} />}
+      {row.change !== undefined ? (
+        <ReleaseChangeChip number={row.change.number} />
+      ) : row.commit === undefined ? (
+        <span />
+      ) : (
+        <Chip form="version" muted>
+          {row.commit.sha.slice(0, 7)}
+        </Chip>
+      )}
       <ReleaseRowMaker row={row} />
       <Text
         className={card ? "font-normal" : undefined}
@@ -991,18 +826,6 @@ function ReleaseVersionField({
     </div>
   );
 }
-
-/** Beside the press, whose words name the version it tags: the way to name another. */
-function AnotherVersion({ onPress }: { readonly onPress: () => void }) {
-  return (
-    <Text render={<span />} variant="remark">
-      <InlineButton onClick={onPress} tone="muted">
-        {RELEASE_SHEET_WORDS.anotherVersion}
-      </InlineButton>
-    </Text>
-  );
-}
-
 /** No way out: a sheet that reads none (`ReleaseReviewViewProps.wayOut`). */
 const NO_WAY_OUT = { presses: [], heldBy: undefined } as const;
 
@@ -1073,6 +896,8 @@ const askPress = (fixer: string | undefined): ProcessPress => ({
   look: "primary",
 });
 
+const NO_CARD = { kind: "card", onAll: undefined, line: null } as const;
+
 function ReleaseSheet(props: {
   readonly project: ReleaseSheetProject;
   /** Under its title, where it can be looked at (`ReleaseSeat`). */
@@ -1131,7 +956,9 @@ function ReleaseSheet(props: {
   readonly children?: ReactNode;
 }) {
   const { reader } = props;
+  // Drawn as the card in every opening: its line and its foot's way to every release, where given.
   const look = useReleaseLook();
+  const card = look.kind === "card" ? look : NO_CARD;
   const failedStep = props.steps.find((step) => step.state === "failed");
   const stopped: StoppedStep | undefined =
     failedStep === undefined
@@ -1174,168 +1001,107 @@ function ReleaseSheet(props: {
     const press = presses.find((candidate) => candidate.act === "release");
     if (press !== undefined) onPress(press);
   };
-  const stepPresses = slides ? presses.filter((press) => press.act !== "release") : presses;
   const slideHeld = props.releaseHeld ?? props.writing;
   const slideBusy = props.pressing === true || props.releaseQueued === true;
-  if (look.kind === "card") {
-    const { outcome } = props;
-    const live = outcome.kind === "released";
-    // The steps lead, the changes under them past a rule, while it runs and once it stopped alike.
-    const stepsShown = props.alone === undefined && !live && !slides;
-    const changesShown = props.children !== undefined;
-    const steps = (
-      <ProcessLine
-        needs={props.needs}
-        onPress={onPress}
-        process={process}
-        reader={reader}
-        writing={props.writing}
-        yours={
-          presses.length === 0 ? null : (
-            <>
-              {presses.map((press) => (
-                <StepPress
-                  key={`${press.act}:${press.target ?? ""}`}
-                  onPress={onPress}
-                  press={press}
-                />
-              ))}
-              {props.beside}
-            </>
-          )
-        }
-      />
-    );
-    return (
-      <ReleaseCardFrame
-        foot={
-          (nothing || live) && look.onAll !== undefined ? (
-            <ReleaseCardAll onAll={look.onAll} />
-          ) : undefined
-        }
-        // The version is the releaser's to set: a reader HQ does not let release gets no settings.
-        action={
-          slides && props.version !== undefined && props.releaser === undefined ? (
-            <ReleaseVersionMenu>{props.version}</ReleaseVersionMenu>
-          ) : undefined
-        }
-        line={
-          look.line == null || nothing || props.rollback === true ? undefined : (
-            <ReleaseCardLineText line={look.line} />
-          )
-        }
-        live={live}
-        title={
-          nothing
-            ? title
-            : props.rollback === true
-              ? title
-              : outcome.kind === "offered" ||
-                  outcome.kind === "releasing" ||
-                  outcome.kind === "released" ||
-                  outcome.kind === "failed"
-                ? RELEASE_CARD_WORDS.title[outcome.kind]
-                : title
-        }
-        titleId={props.titleId}
-      >
-        {/* What goes out stays in the card's room, scrolling inside its list: the slide stays in reach. */}
-        <div className="flex min-h-0 flex-col gap-4 overflow-y-auto px-5 pt-4 pb-5">
-          {props.seat === undefined ? null : <ReleaseSeat seat={props.seat} />}
-          {props.alone === undefined ? null : (
-            <div className="grid gap-2">
-              <SheetLine words={props.alone} />
-              {props.aloneFoot}
-            </div>
-          )}
-          {stepsShown ? steps : null}
-          {stepsShown && changesShown ? <Separator /> : null}
-          {changesShown ? props.children : null}
-          {slides ? props.needs : null}
-          {/* Releasing, its steps and the app bar say so: no dead press repeats it under them. A
-              reader HQ does not let release gets no slide either: the line names who can, and
-              under it where who releases is chosen. */}
-          {slides && props.releaser === undefined ? (
-            <ReleaseSlide
-              beside={props.beside}
-              busy={slideBusy}
-              held={slideHeld}
-              onHeld={props.onReleaseHeld}
-              onRelease={release}
-              rollback={props.rollback}
-              tag={props.tag}
-            />
-          ) : null}
-          {/* Under the slide: what it says (the version's field once asked for) is set below it. */}
-          {props.alone !== undefined ? null : foot}
-        </div>
-      </ReleaseCardFrame>
-    );
-  }
+  const { outcome } = props;
+  const live = outcome.kind === "released";
+  // The steps lead, the changes under them past a rule, while it runs and once it stopped alike.
+  const stepsShown = props.alone === undefined && !live && !slides;
+  const changesShown = props.children !== undefined;
+  const steps = (
+    <ProcessLine
+      needs={props.needs}
+      onPress={onPress}
+      process={process}
+      reader={reader}
+      writing={props.writing}
+      yours={
+        presses.length === 0 ? null : (
+          <>
+            {presses.map((press) => (
+              <StepPress
+                key={`${press.act}:${press.target ?? ""}`}
+                onPress={onPress}
+                press={press}
+              />
+            ))}
+            {props.beside}
+          </>
+        )
+      }
+    />
+  );
   return (
-    <WorkCardSheet
-      {...ProjectWays(props.project)}
-      lead={
-        !nothing && props.replaces.kind === "release" ? (
-          <RunsThen version={props.replaces.tag} />
+    <ReleaseCardFrame
+      foot={
+        (nothing || live) && card.onAll !== undefined ? (
+          <ReleaseCardAll onAll={card.onAll} />
         ) : undefined
       }
-      sites={props.seat === undefined ? undefined : <ReleaseSeat seat={props.seat} />}
-      card={
-        props.alone !== undefined ? undefined : (
-          <div className="grid min-w-0 gap-4">
-            <ProcessLine
-              needs={props.needs}
-              onPress={onPress}
-              process={process}
-              reader={reader}
-              writing={props.writing}
-              yours={
-                stepPresses.length === 0 ? null : (
-                  <>
-                    {stepPresses.map((press) => (
-                      <StepPress
-                        key={`${press.act}:${press.target ?? ""}`}
-                        onPress={onPress}
-                        press={press}
-                      />
-                    ))}
-                    {slides ? null : props.beside}
-                  </>
-                )
-              }
-            />
-            {slides ? (
-              <ReleaseSlide
-                beside={props.beside}
-                busy={slideBusy}
-                held={slideHeld}
-                onHeld={props.onReleaseHeld}
-                onRelease={release}
-                rollback={props.rollback}
-                tag={props.tag}
-              />
-            ) : null}
-          </div>
+      // The version is the releaser's to set: a reader HQ does not let release gets no settings.
+      action={
+        slides && props.version !== undefined && props.releaser === undefined ? (
+          <ReleaseVersionMenu>{props.version}</ReleaseVersionMenu>
+        ) : undefined
+      }
+      line={
+        props.rollback === true ? (
+          // A roll back names what Production runs now; its title, the version it goes back to.
+          props.replaces.kind === "release" ? (
+            <Text render={<p />} variant="description">
+              {RELEASE_CARD_WORDS.runs(props.replaces.tag)}
+            </Text>
+          ) : undefined
+        ) : card.line == null || nothing ? undefined : (
+          <ReleaseCardLineText line={card.line} />
         )
       }
-      foot={
-        props.alone !== undefined ? (
-          <>
+      live={live}
+      title={
+        nothing
+          ? title
+          : props.rollback === true
+            ? title
+            : outcome.kind === "offered" ||
+                outcome.kind === "releasing" ||
+                outcome.kind === "released" ||
+                outcome.kind === "failed"
+              ? RELEASE_CARD_WORDS.title[outcome.kind]
+              : title
+      }
+      titleId={props.titleId}
+    >
+      {/* What goes out stays in the card's room, scrolling inside its list: the slide stays in reach. */}
+      <div className="flex min-h-0 flex-col gap-4 overflow-y-auto px-5 pt-4 pb-5">
+        {props.seat === undefined ? null : <ReleaseSeat seat={props.seat} />}
+        {props.alone === undefined ? null : (
+          <div className="grid gap-2">
             <SheetLine words={props.alone} />
             {props.aloneFoot}
-          </>
-        ) : (
-          foot
-        )
-      }
-      onClose={props.onClose}
-      title={title}
-      titleId={props.titleId}
-      titleWords={<WordsOf words={wordsNaming(title)} />}
-    >
-      {props.children}
-    </WorkCardSheet>
+          </div>
+        )}
+        {stepsShown ? steps : null}
+        {stepsShown && changesShown ? <Separator /> : null}
+        {changesShown ? props.children : null}
+        {slides ? props.needs : null}
+        {/* Releasing, its steps and the app bar say so: no dead press repeats it under them. A
+            reader HQ does not let release gets no slide either: the line names who can, and
+            under it where who releases is chosen. */}
+        {slides && props.releaser === undefined ? (
+          <ReleaseSlide
+            beside={props.beside}
+            busy={slideBusy}
+            held={slideHeld}
+            onHeld={props.onReleaseHeld}
+            onRelease={release}
+            rollback={props.rollback}
+            tag={props.tag}
+          />
+        ) : null}
+        {/* Under the slide: what it says (the version's field once asked for) is set below it. */}
+        {props.alone !== undefined ? null : foot}
+      </div>
+    </ReleaseCardFrame>
   );
 }
 
@@ -1356,11 +1122,8 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
       ? undefined
       : releaseVersionField(props.version.value, props.version.tags);
   const look = useReleaseLook();
-  const card = look.kind === "card";
-  const [allRows, setAllRows] = useState(false);
   const [onlyYours, setOnlyYours] = useState(false);
   const [logShown, setLogShown] = useState<string>();
-  const [changing, setChanging] = useState(false);
   const model = releaseReview({
     tag,
     git: undefined,
@@ -1497,11 +1260,10 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
     version:
       props.version === undefined || nothing
         ? undefined
-        : { changing, invalid: checkedVersion?.error !== undefined },
+        : { changing: false, invalid: checkedVersion?.error !== undefined },
     rollBackTo: props.rollBackTo,
     refusal: press.kind === "refused" ? press.code : undefined,
   });
-  const fieldShown = offers.version === "field";
   const rollBackTo = offers.rollBackOffer ? props.rollBackTo : undefined;
   const planWait =
     offered && props.servicePlanFailure === undefined && checkedVersion?.error === undefined
@@ -1570,14 +1332,13 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
     reasonGone: renewal.kind === "renewed",
     environmentName: props.environmentName,
   });
-  // The sheet is the list's one home and folds it; the card lists every change, scrolling inside.
-  // The reader's own changes beside the team's: the card can list only theirs where both go out.
+  // The card lists every change, scrolling inside; where the reader's own go out beside the
+  // team's, it can list only theirs.
   const yours = rows.filter((row) => row.mine === true).length;
   // The card's line names who may release; HQ's why for a refused reader would say it twice.
   const saysWho = look.kind === "card" && look.line != null && props.permission?.allowed === false;
-  const splits = card && yours > 0 && yours < rows.length;
+  const splits = yours > 0 && yours < rows.length;
   const listed = splits && onlyYours ? rows.filter((row) => row.mine === true) : rows;
-  const shown = allRows || card ? listed : listed.slice(0, ROWS_SHOWN);
   const deployed = new Set([
     ...releasePlanned(plan, services),
     ...(props.progress?.deploys ?? []).map((deploy) => deploy.service),
@@ -1637,13 +1398,6 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
             }
           />
         )}
-        {!fieldShown || card || props.version === undefined ? null : (
-          <ReleaseVersionField
-            disabled={press.kind === "running"}
-            error={checkedVersion?.error}
-            version={props.version}
-          />
-        )}
         {!renews || onRenew === undefined ? null : (
           <div className="flex items-center gap-2">
             <Button
@@ -1697,13 +1451,11 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
           <Text render={<span />} variant="remark">
             {valuesHoldWords(lacking)}
           </Text>
-        ) : offers.version === "another" && !card ? (
-          <AnotherVersion onPress={() => setChanging(true)} />
         ) : null
       }
       foot={foot}
       version={
-        !card || offers.version === null || props.version === undefined ? undefined : (
+        offers.version === null || props.version === undefined ? undefined : (
           <ReleaseVersionField
             disabled={press.kind === "running"}
             error={checkedVersion?.error}
@@ -1781,13 +1533,8 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
               <ReleaseRowsSkeleton count={props.expected ?? 1} />
             ) : null
           ) : rows.length === 0 ? null : (
-            <ReleaseChangeRows appId={props.appId} onOpen={props.onOpenChange} rows={shown} />
+            <ReleaseChangeRows appId={props.appId} onOpen={props.onOpenChange} rows={listed} />
           )}
-          {listed.length > shown.length ? (
-            <Button onClick={() => setAllRows(true)} size="sm" variant="ghost">
-              Show {listed.length - shown.length} more
-            </Button>
-          ) : null}
           {props.outside === undefined ? null : (
             <OutsideCommitsList
               appId={props.appId}
@@ -1828,8 +1575,6 @@ function GitReleaseView(
     version === undefined || !offered
       ? undefined
       : releaseVersionField(version.value, version.tags);
-  const card = useReleaseLook().kind === "card";
-  const [changing, setChanging] = useState(false);
   const model = releaseReview({
     tag,
     git: props.git,
@@ -1864,10 +1609,9 @@ function GitReleaseView(
     version:
       version === undefined
         ? undefined
-        : { changing, invalid: checkedVersion?.error !== undefined },
+        : { changing: false, invalid: checkedVersion?.error !== undefined },
     refusal: press.kind === "refused" ? press.code : undefined,
   });
-  const fieldShown = offers.version === "field";
   const asksMate = mateFixes(problems, props.fixer);
   const release: ReadonlyArray<ProcessPress> = !offered
     ? []
@@ -1880,13 +1624,8 @@ function GitReleaseView(
   return (
     <ReleaseSheet
       project={props.project}
-      beside={
-        offers.version === "another" && !card ? (
-          <AnotherVersion onPress={() => setChanging(true)} />
-        ) : null
-      }
       version={
-        !card || offers.version === null || version === undefined ? undefined : (
+        offers.version === null || version === undefined ? undefined : (
           <ReleaseVersionField
             disabled={press.kind === "running"}
             error={checkedVersion?.error}
@@ -1932,13 +1671,6 @@ function GitReleaseView(
           )}
           {props.comparisonFailure === undefined ? null : (
             <ZeropsReadFailure action="Compare again" {...props.comparisonFailure} />
-          )}
-          {!fieldShown || card || version === undefined ? null : (
-            <ReleaseVersionField
-              disabled={press.kind === "running"}
-              error={checkedVersion?.error}
-              version={version}
-            />
           )}
         </>
       }
@@ -2015,7 +1747,7 @@ function GitReleaseView(
   );
 }
 
-function RollbackData({
+export function RollbackData({
   project,
   ...props
 }: RollbackSheetDataProps & { readonly project: ReleaseSheetProject }) {

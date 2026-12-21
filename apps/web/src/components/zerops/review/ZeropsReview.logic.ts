@@ -222,7 +222,16 @@ export function rollbackListNote(
   }
 }
 
-/** The commits a release carries that no change landed: counted from HQ's offer, listed on ask. */
+/**
+ * The commits a release carries that no change landed: counted from HQ's offer, listed on ask. Such
+ * a commit was pushed to the code straight, by a person, a tool or HQ, so no Mate's review saw it.
+ */
 export function outsideCommitsWords(count: number, atLeast: boolean): string {
-  return `${String(count)}${atLeast ? "+" : ""} ${count === 1 && !atLeast ? "commit" : "commits"} outside changes`;
+  return `${String(count)}${atLeast ? "+" : ""} ${count === 1 && !atLeast ? "commit" : "commits"} pushed without a change`;
 }
+
+/** A commit outside changes, on its row. */
+export const OUTSIDE_COMMIT_WORDS = {
+  /** Its author where git names none. */
+  noAuthor: "No author",
+} as const;

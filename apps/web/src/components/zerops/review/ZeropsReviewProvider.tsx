@@ -91,8 +91,8 @@ const DraftlessWorkReview = preloadable(() =>
 const TaskReview = preloadable(() =>
   import("../projectAutomation/TaskSheet").then((module) => module.TaskReview),
 );
-const ZeropsReleaseReview = preloadable(() =>
-  import("./ZeropsReleaseReview").then((module) => module.ZeropsReleaseReview),
+const ReleaseCardReview = preloadable(() =>
+  import("../../chat/appBar/AppReleaseCard").then((module) => module.ReleaseCardReview),
 );
 
 interface ShownReview {
@@ -209,6 +209,9 @@ export function ZeropsReviewProvider({ children }: { readonly children: ReactNod
       <ZeropsReviewDialog
         from={shown?.from ?? null}
         labelledBy={titleId}
+        place={
+          shown?.target.kind === "release" || shown?.target.kind === "rollback" ? "card" : "beside"
+        }
         onClosed={() => {
           setShown(null);
         }}
@@ -249,7 +252,7 @@ function ReviewBody({
         );
       case "release":
       case "rollback":
-        return <ZeropsReleaseReview onClose={close} target={target} titleId={titleId} />;
+        return <ReleaseCardReview onClose={close} target={target} titleId={titleId} />;
       case "task":
         return <TaskReview onClose={close} target={target} />;
       case "crew-task":

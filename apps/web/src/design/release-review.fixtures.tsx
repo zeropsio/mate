@@ -18,7 +18,6 @@ import {
 } from "@t3tools/client-runtime/zerops/__fixtures__/changeReview";
 
 import {
-  ReleaseReadingView,
   ReleaseReviewView,
   RollbackReviewView,
   type ReleaseSheetProject,
@@ -243,7 +242,7 @@ const UNREVIEWED_ROW = {
   key: "c3",
   title: "Bump the VAT table",
   change: undefined,
-  commit: { repository: "appdev", sha: "c3".padEnd(40, "0") },
+  commit: { repository: "appdev", sha: "c3".padEnd(40, "0"), author: "Dana" },
   mateProjectId: undefined,
   mergedAt: undefined,
   stage: "on-stage" as const,
@@ -917,9 +916,32 @@ const PLANT_FAILED: ReleaseSheet["props"] = {
     onReviewNew: noop,
   },
 };
+/** A release that carries one commit no change landed: HQ's own, pushed by its operator. */
+const OPERATOR_COMMIT = {
+  count: 1,
+  atLeast: false,
+  list: {
+    state: "known",
+    rows: [
+      {
+        key: "2e1a09e04c",
+        title: "Write build addresses in the /git/<org>/<app>/<repo>.git form",
+        change: undefined,
+        commit: { repository: "group", sha: "2e1a09e04c7d3b9a1f6e", author: "HQ operator" },
+        mateProjectId: undefined,
+        mergedAt: undefined,
+        stage: "none",
+        sub: "",
+      },
+    ],
+  },
+} as const;
 const RELEASE_SHEETS = [
-  { id: "release-reading-project", props: {} },
   { id: "p65-ready", props: { over: PLANT } },
+  {
+    id: "release-outside-commit",
+    props: { over: { ...PLANT, rows: [], outside: OPERATOR_COMMIT, onOpenChange: noop } },
+  },
   { id: "untold-part", props: { over: { ...PLANT, untold: ["api"] } } },
   { id: "release-halves", props: { over: { ...PLANT, halves: PLANT_HALVES } } },
   { id: "p66-releasing", props: PLANT_RELEASING },
@@ -1660,17 +1682,7 @@ export const releaseReviewFixtures = {
         kind: "evidence",
         evidence: organizationEvidence,
         props: {
-          sheet:
-            sheet.id === "release-reading-project" ? (
-              <ReleaseReadingView
-                kind="release"
-                onClose={noop}
-                project={{ ...FERNWOOD, name: undefined, board: null }}
-                titleId="release-reading-project"
-              />
-            ) : (
-              <Release {...sheet.props} />
-            ),
+          sheet: <Release {...sheet.props} />,
         },
       },
     ]),

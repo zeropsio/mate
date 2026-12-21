@@ -56,7 +56,8 @@ it("RV23: A rollback sheet puts the target commits under Where so its head and s
     onRollBack: () => {},
   });
   const markup = renderToStaticMarkup(view);
-  const end = markup.indexOf("data-work-sheet-folds");
+  // The card's folds (what leaves, what comes back, Where) follow its head.
+  const end = markup.indexOf('data-slot="collapsible"');
   const head = markup.slice(0, end);
   const folds = markup.slice(end);
   expect(head).toContain("v0.1.57");

@@ -3,8 +3,11 @@ export default {
   title: "Release review",
   area: "Review",
   states: [
-    { id: "release-reading-project", label: "Release · the project is not read yet" },
     { id: "p65-ready", label: "P65 · Plant shop's v0.4.2, ready: the offer" },
+    {
+      id: "release-outside-commit",
+      label: "Release · no change, one commit HQ's operator pushed: its sha, author and subject",
+    },
     {
       id: "untold-part",
       label:
