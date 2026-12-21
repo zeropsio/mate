@@ -105,7 +105,7 @@ One word for each thing:
   (its rules, its sync with Mate), which names it as GitHub does.
 - **Merged app** — a Mate's own running copy of the merged code (code: main preview): its parts' stage halves
   (`appstage`), standing at Merged; HQ calls it the Mate's stage. Never "main preview" or "app on main", which people
-  did not understand, and never the next release, which only Stage runs. Where it appears (its card's door, the
+  did not understand, and never the next release, which only Stage runs. Where it appears (its card's door, **Open app**, the
   Mate's menu as a second level beside its settings, its page) it says in one plain line what it runs and where, the
   same in every standing ("Your app's merged code, running in Lark's workspace"): how it stands is its
   badge's alone, **Up to date**, or **Out of date** (**N changes behind**) with **Update**. Then its tiles, and one
@@ -124,7 +124,7 @@ One word for each thing:
   it**. A tile's tooltip says how its part stands and its address, never what the press does. Draft, Preview,
   merged app and Stage are never a tile's word. No place's line or header spreads tiles, wherever it stands (the
   overview card, the project page, the Places page, a place's own page): Production's and Stage's **Sites** and a
-  Mate's **Merged app** are one door each, the same quiet button beside **Vault**, whose pop holds the row of
+  Mate's **Open app** are one door each, the same quiet button beside **Vault**, whose pop holds the row of
   tiles and one row to its full home, **Domains and addresses**.
   The next release is everything merged and not live, previewed on Stage alone. Stage is optional: with none, one
   quiet line no taller than Production's stands in its place (a hollow dot, **Stage · Optional**, **Add a Stage…**,

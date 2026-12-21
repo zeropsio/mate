@@ -39,7 +39,7 @@ export interface PlaceSitesDoor {
 }
 
 export const PLACE_DOOR_WORDS = {
-  main: MAIN_PREVIEW_WORDS.section,
+  main: MAIN_PREVIEW_WORDS.door,
   sites: "Sites",
   vault: "Vault",
 } as const;

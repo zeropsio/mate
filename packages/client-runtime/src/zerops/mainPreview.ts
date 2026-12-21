@@ -103,6 +103,8 @@ export const MAIN_PREVIEW_WORDS = {
   title: (mate: string) => `${mate}'s merged app`,
   /** Its name where the Mate is named around it: its own page, the Mate's menu. */
   section: PLACE_WORDS.main,
+  /** Its door on the Mate's card, beside Vault: what the press does, since it opens addresses. */
+  door: "Open app",
   /**
    * What it runs and where, the same whatever its standing: how it stands is its badge's alone, so
    * a copy held behind main never claims every merged change beside it (#1214).
