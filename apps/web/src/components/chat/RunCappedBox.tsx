@@ -48,11 +48,10 @@ function capClassName(box: {
           ? "max-h-[1lh]"
           : "max-h-[6lh]"
         : box.lines === "thought"
-          ? box.log
-            ? // Its two lines are whole lines: the room between its paragraphs closes, so the
-              // cap never cuts a third line to a sliver under its first.
-              "max-h-[2lh] [&_.grid]:gap-0 [&_p]:my-0!"
-            : "max-h-[5lh]"
+          ? // Its lines are whole lines: the room between its paragraphs closes, so the cap never
+            // cuts one to a sliver — in the log under its first, in the working row over its last,
+            // where the box counts lines as tall as the thought's own.
+            cn("[&_.grid]:gap-0 [&_p]:my-0!", box.log ? "max-h-[2lh]" : "max-h-[5lh] leading-5.5")
           : box.detail
             ? "max-h-60"
             : box.words
@@ -61,7 +60,11 @@ function capClassName(box: {
     box.log
       ? box.lines === undefined &&
           "data-more-below:[mask-image:linear-gradient(to_top,transparent,currentColor_14px)]"
-      : "data-more-above:[mask-image:linear-gradient(to_bottom,transparent,currentColor_14px)] data-more-below:[mask-image:linear-gradient(to_top,transparent,currentColor_14px)] [&[data-more-above][data-more-below]]:[mask-image:linear-gradient(to_bottom,transparent,currentColor_14px,currentColor_calc(100%-14px),transparent)]",
+      : box.lines === "thought"
+        ? // Its first line is a whole one, so it dims whole: faded from its top, only the feet of
+          // its letters showed, and it read as cut.
+          "data-more-above:[mask-image:linear-gradient(to_bottom,color-mix(in_srgb,currentColor_40%,transparent)_1lh,currentColor_1lh)] data-more-below:[mask-image:linear-gradient(to_top,color-mix(in_srgb,currentColor_40%,transparent)_1lh,currentColor_1lh)] [&[data-more-above][data-more-below]]:[mask-image:linear-gradient(to_bottom,color-mix(in_srgb,currentColor_40%,transparent)_1lh,currentColor_1lh,currentColor_calc(100%-1lh),color-mix(in_srgb,currentColor_40%,transparent)_calc(100%-1lh))]"
+        : "data-more-above:[mask-image:linear-gradient(to_bottom,transparent,currentColor_14px)] data-more-below:[mask-image:linear-gradient(to_top,transparent,currentColor_14px)] [&[data-more-above][data-more-below]]:[mask-image:linear-gradient(to_bottom,transparent,currentColor_14px,currentColor_calc(100%-14px),transparent)]",
   );
 }
 
