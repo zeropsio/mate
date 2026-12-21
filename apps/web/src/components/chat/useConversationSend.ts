@@ -320,6 +320,7 @@ export function useConversationSend(input: ConversationSendInput) {
                 message: { messageId, role: "user", text: "/compact", attachments: [] },
                 modelSelection: context.selectedModelSelection,
                 runtimeMode,
+                picked: true,
                 interactionMode: DEFAULT_INTERACTION_MODE,
                 createdAt,
               },
@@ -1083,6 +1084,8 @@ export function useConversationSend(input: ConversationSendInput) {
           // slash command carries none.
           ...(turnAgentNotes.length > 0 ? { agentNotes: turnAgentNotes } : {}),
           runtimeMode,
+          // The composer's agent, model and mode are the person's pick (`engineStartTurn`).
+          picked: true,
           interactionMode: DEFAULT_INTERACTION_MODE,
           ...(bootstrap ? { bootstrap } : {}),
           // A page's ask never names the conversation (`ComposerSendIds.fromPanel`).

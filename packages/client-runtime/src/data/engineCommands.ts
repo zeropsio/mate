@@ -180,15 +180,17 @@ const agentAskedOf = (selection: ModelSelection) => ({
 /**
  * A turn's start as the engine's send or steer: the message's own id is the command id. A send
  * carries its files and pictures, and its interaction mode with it (the engine keeps no
- * thread-wide mode). `carries` (a Mate with `capabilities.sendSettings`): the person's agent,
- * model and mode go with the message and the Mate sets them in its step, a new conversation's
- * agent too; else they are set before it, as separate commands.
+ * thread-wide mode). `carries` (a Mate with `capabilities.sendSettings`): the agent, model and
+ * mode the person picked in the composer (`picked`) go with the message and the Mate sets them in
+ * its step, a new conversation's agent too; else they are set before it, as separate commands. A
+ * message sent from elsewhere (the jump box) names the conversation's settings as it last read
+ * them, never a pick: it carries none, so a stale mode never overrides the person's newer one.
  */
 export const engineStartTurn =
   (
     environmentId: string,
-    input: Command<"thread.turn.start">,
-    carries?: { readonly capabilitiesOf: (selection: ModelSelection) => ModelCapabilities | null },
+    input: Command<"thread.turn.start"> & { readonly picked?: true },
+    picks?: { readonly capabilitiesOf: (selection: ModelSelection) => ModelCapabilities | null },
   ) =>
   (host: MateEngineHost) =>
     Effect.gen(function* () {
@@ -197,6 +199,7 @@ export const engineStartTurn =
         return yield* Effect.fail(
           new EngineOperationFailed({ outcome: "refused", message: PICTURES_BY_REFERENCE }),
         );
+      const carries = input.picked === true ? picks : undefined;
       const created = input.bootstrap?.createThread;
       if (created !== undefined && carries === undefined) {
         yield* engineCreateThread(environmentId, { ...created, threadId: input.threadId })(host);

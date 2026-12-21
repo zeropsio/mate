@@ -259,6 +259,7 @@ it.effect(
             ENV,
             {
               ...turn(),
+              picked: true,
               bootstrap: {
                 createThread: {
                   projectId: ProjectId.make("project-ada"),
@@ -299,6 +300,7 @@ it.effect(
             ENV,
             {
               ...turn(),
+              picked: true,
               modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt" },
             },
             { capabilitiesOf },
@@ -309,6 +311,34 @@ it.effect(
       expect(picked.calls[0]).toMatchObject({
         settings: { on: { instanceId: "codex", model: "gpt" } },
       });
+    }),
+);
+
+// witness: packages/client-runtime/src/data/engineCommands.ts | const carries = input.picked === true ? picks : undefined; → const carries = picks;
+it.effect(
+  "ST-SETTINGSPICK: A message sent from outside the composer (the jump box) carries no agent, model or mode, whatever it read of them; breaks: a jump-box send queued behind the person's Supervised pick named the Full access it had read and the Mate took it as a change, so later commands ran without approval",
+  () =>
+    Effect.gen(function* () {
+      const jump = rig(1);
+      yield* Effect.addFinalizer(() => Effect.sync(() => jump.registry.dispose()));
+      jump.runs([engineRun("thread-ada", 1)], SESSION(false));
+      yield* jump.run(
+        viaEngine(
+          jump.registry,
+          ENV,
+          engineStartTurn(
+            ENV,
+            {
+              ...turn(),
+              runtimeMode: "approval-required",
+              modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt" },
+            },
+            { capabilitiesOf: () => null },
+          ),
+        ),
+      );
+      expect(jump.calls.map(({ kind }) => kind)).toEqual(["send"]);
+      expect(jump.calls[0]).not.toHaveProperty("settings");
     }),
 );
 
