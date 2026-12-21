@@ -15,6 +15,7 @@ import { type AskState, answeredWords } from "../../ask/ask.logic";
 import type { GitMirrorAppEntry, GitMirrorApps } from "~/zerops/useGitMirrorApps";
 
 import { githubName } from "@t3tools/client-runtime/zerops/repoState";
+import { countWords } from "@t3tools/shared/listWords";
 import {
   type GithubTrip,
   githubTrip,
@@ -221,12 +222,13 @@ export function originConnected(
  * reaches the repository (`ready`), unless that app waits to be remade (`unsealed`); only a waiting
  * installation reaches it; or none does, with the picker's way to add it (`githubTrip`).
  */
-type OriginMountStep =
+export type OriginMountStep =
   | { readonly kind: "reading" }
   | { readonly kind: "mounted"; readonly remote: NonNullable<RepoListEntry["remote"]> }
   | { readonly kind: "taken"; readonly url: string }
   | { readonly kind: "refused" }
-  | { readonly kind: "unknown" }
+  /** `failure`: what failed, in the read's own words, where known. */
+  | { readonly kind: "unknown"; readonly failure?: string }
   | { readonly kind: "no-app" }
   | {
       readonly kind: "ready";
@@ -237,13 +239,20 @@ type OriginMountStep =
       readonly branch: string;
     }
   | { readonly kind: "unsealed"; readonly app: GitMirrorAppEntry }
-  /** An installation reaches the repository, but it waits for an OK. */
-  | { readonly kind: "waiting"; readonly account: string }
+  /** An installation of the app `app` reaches the repository, but it waits for an OK. */
+  | { readonly kind: "waiting"; readonly account: string; readonly app: string }
   | {
       readonly kind: "not-reached";
       readonly trip: GithubTrip;
       /** Installations GitHub did not answer about: what they reach is not listed. */
       readonly unanswered: number;
+      /** The GitHub account the repository is on (`owner` of `owner/name`). */
+      readonly account: string;
+      /**
+       * The trip's app is installed on that account already, so GitHub's page is its installation's
+       * settings, where the repository is added; else GitHub installs it there first.
+       */
+      readonly installed: boolean;
     };
 
 /**
@@ -252,7 +261,7 @@ type OriginMountStep =
  * organization's apps (`null` while read), `mountable` whether HQ lets the person mount a
  * repository of the application, `admin` whether they may start HQ's make trip.
  */
-export function originMountStep(input: {
+function mountStepOf(input: {
   readonly ask: Pick<OriginAsk, "url" | "repo">;
   readonly apps: GitMirrorApps | null;
   readonly repos: ReadonlyArray<RepoListEntry> | undefined;
@@ -270,7 +279,10 @@ export function originMountStep(input: {
       : { kind: "taken", url: remote.url };
   if (apps === null) return { kind: "reading" };
   if (!input.mountable) return { kind: "refused" };
-  if (apps.kind === "unknown") return { kind: "unknown" };
+  if (apps.kind === "unknown")
+    return apps.words === undefined
+      ? { kind: "unknown" }
+      : { kind: "unknown", failure: apps.words };
   if (apps.apps.length === 0) return { kind: "no-app" };
   const wanted = githubName(ask.url)?.toLowerCase();
   const used = usedAppIds(repos, ask.repo);
@@ -292,22 +304,228 @@ export function originMountStep(input: {
       installation.standing === "waiting" &&
       installation.repositories.some((each) => each.fullName.toLowerCase() === wanted),
   );
-  if (waiting !== undefined) return { kind: "waiting", account: waiting.account };
+  if (waiting !== undefined)
+    return {
+      kind: "waiting",
+      account: waiting.account,
+      app:
+        apps.apps.find((app) => app.appId === waiting.appId)?.name ??
+        "Your organization's GitHub app",
+    };
+  const trip = githubTrip({
+    apps: apps.apps,
+    viewerId: input.viewerId,
+    used,
+    makes: input.admin,
+    organization: input.organization,
+  });
+  const account = (wanted ?? "").split("/")[0] ?? "";
   return {
     kind: "not-reached",
-    trip: githubTrip({
-      apps: apps.apps,
-      viewerId: input.viewerId,
-      used,
-      makes: input.admin,
-      organization: input.organization,
-    }),
+    trip,
     unanswered: unansweredCount(apps),
+    account: githubName(ask.url)?.split("/")[0] ?? account,
+    installed:
+      trip.kind === "install" &&
+      apps.installations.some(
+        (each) => each.appId === trip.app.appId && each.account.toLowerCase() === account,
+      ),
   };
+}
+
+/**
+ * The one press of a step that waits on the person: HQ's trip to give the app `appId` the
+ * repository, GitHub's own install page (a new tab, for anyone not an Owner or Admin), the make
+ * trip of the app `name`, Settings › Automation, or the read again.
+ */
+export type OriginStepPress =
+  | { readonly kind: "install"; readonly appId: number }
+  | { readonly kind: "page"; readonly url: string }
+  | { readonly kind: "make"; readonly name: string }
+  | { readonly kind: "automation" }
+  | { readonly kind: "again" };
+
+/**
+ * The step of keeping a GitHub origin there (`OriginMountStep`), with what the sheet says of it
+ * (`originStepWords`) and its one press, `null` where it is someone else's to do.
+ */
+export function originMountStep(
+  input: Parameters<typeof mountStepOf>[0] & {
+    /** HQ's words for why the person may not connect a repository, where it does not let them. */
+    readonly refusal?: string | undefined;
+  },
+): OriginMountStep & {
+  readonly words: OriginStepWords | null;
+  readonly press: OriginStepPress | null;
+} {
+  const step = mountStepOf(input);
+  const words = originStepWords(step, {
+    repository: githubName(input.ask.url) ?? originAddress(input.ask.url),
+    organization: input.organization,
+    admin: input.admin,
+    refusal: input.refusal,
+  });
+  return {
+    ...step,
+    words,
+    press: words?.press === undefined ? null : stepPress(step, input.admin),
+  };
+}
+
+function stepPress(step: OriginMountStep, admin: boolean): OriginStepPress | null {
+  switch (step.kind) {
+    case "not-reached":
+      switch (step.trip.kind) {
+        case "install":
+          return step.trip.app.installTrip
+            ? { kind: "install", appId: step.trip.app.appId }
+            : { kind: "page", url: step.trip.app.installUrl };
+        case "make":
+          return { kind: "make", name: step.trip.name };
+        case "ask":
+          return null;
+      }
+      return null;
+    case "no-app":
+    case "waiting":
+    case "unsealed":
+      return admin ? { kind: "automation" } : null;
+    case "unknown":
+      return { kind: "again" };
+    default:
+      return null;
+  }
+}
+
+/**
+ * What the sheet says in a step that waits on the person or someone else (Karel 12-21 16:28: "já
+ * vlastně jako uživatel teď absolutně nepoznám, co mám dělat"): what is missing (`cause`), the
+ * one press that fixes it (`press`, `undefined` where it is someone else's), and what follows it
+ * (`next`): what GitHub asks for, who OKs it, and that Mate sees it once the person is back.
+ * `repository` is `owner/name`; `organization` the organization's name.
+ */
+export interface OriginStepWords {
+  readonly cause: string;
+  readonly press?: string;
+  readonly next?: string;
+}
+
+/** Said beside a press that leaves for GitHub: the sheet reads again once the person is back. */
+export const ORIGIN_BACK_WORDS = "Mate sees it as soon as you're back here.";
+
+function originStepWords(
+  step: OriginMountStep,
+  context: {
+    readonly repository: string;
+    readonly organization: string | undefined;
+    readonly admin: boolean;
+    readonly refusal?: string | undefined;
+  },
+): OriginStepWords | null {
+  const { repository, admin } = context;
+  const org = context.organization ?? "your organization";
+  const short = repository.split("/").at(-1) ?? repository;
+  const okBy = `an Owner or Admin of ${org}`;
+  switch (step.kind) {
+    case "not-reached": {
+      const trip = step.trip;
+      const cause =
+        step.unanswered > 0
+          ? `GitHub didn't answer about ${countWords(step.unanswered, "installation")} of ${org}'s GitHub apps, so Mate can't tell whether one may see ${repository}.`
+          : trip.kind === "install"
+            ? `${trip.app.name}, ${org}'s GitHub app, isn't allowed to see ${repository} yet.`
+            : `None of ${org}'s GitHub apps is allowed to see ${repository}, and none can be added to it.`;
+      switch (trip.kind) {
+        case "install": {
+          const onGithub = step.installed
+            ? `add ${short} under Repository access of ${trip.app.name} on ${step.account}, then save`
+            : `install ${trip.app.name} on ${step.account} with ${short} picked`;
+          return trip.app.installTrip
+            ? {
+                cause,
+                press: `Give ${trip.app.name} access on GitHub`,
+                next: `GitHub opens here: ${onGithub}. ${ORIGIN_BACK_WORDS}`,
+              }
+            : {
+                cause,
+                press: `Give ${trip.app.name} access on GitHub`,
+                next: `GitHub opens in a new tab: ${onGithub}. Then ${okBy} OKs it in Settings › Automation, and Mate sees it.`,
+              };
+        }
+        case "make":
+          return {
+            cause,
+            press: `Make ${org}'s GitHub app`,
+            next: `GitHub opens here to make ${trip.name} on your own GitHub account; then you pick ${repository} for it. ${ORIGIN_BACK_WORDS}`,
+          };
+        case "ask":
+          return {
+            cause,
+            next: `Ask ${okBy} to give one access to ${repository} in Settings › Automation.`,
+          };
+      }
+      return null;
+    }
+    case "no-app":
+      return admin
+        ? {
+            cause: `${org} has no GitHub app yet, so nothing is allowed to see ${repository}.`,
+            press: "Connect GitHub in Settings › Automation",
+            next: `There you make ${org}'s app on GitHub and give it ${repository}; then come back here.`,
+          }
+        : {
+            cause: `${org} has no GitHub app yet, so nothing is allowed to see ${repository}.`,
+            next: `Ask ${okBy} to connect GitHub in Settings › Automation.`,
+          };
+    case "waiting":
+      return admin
+        ? {
+            cause: `${step.app} may see ${repository} on ${step.account}, but that waits for an Owner or Admin's OK.`,
+            press: "OK it in Settings › Automation",
+            next: ORIGIN_BACK_WORDS,
+          }
+        : {
+            cause: `${step.app} may see ${repository} on ${step.account}, but that waits for an Owner or Admin's OK.`,
+            next: `Once ${okBy} OKs it in Settings › Automation, Mate sees it.`,
+          };
+    case "unsealed":
+      return {
+        cause: `${step.app.name} sees ${repository}, but waits to be removed and added again in Settings › Automation before Mate uses it.`,
+        ...(admin
+          ? { press: "Open Settings › Automation", next: ORIGIN_BACK_WORDS }
+          : { next: `Ask ${okBy} to do it.` }),
+      };
+    case "refused":
+      return {
+        // HQ's words say who may; without them, the person learns whom to ask.
+        cause: context.refusal ?? `HQ doesn't let you connect a repository of this project.`,
+        ...(context.refusal === undefined
+          ? { next: `Ask ${okBy} to keep the code on GitHub.` }
+          : {}),
+      };
+    case "unknown":
+      return {
+        cause: `Mate couldn't learn which repositories ${org}'s GitHub apps may see${step.failure === undefined ? "." : `: ${step.failure}`}`,
+        press: "Try again",
+      };
+    default:
+      return null;
+  }
 }
 
 const sameAddress = (a: string, b: string) =>
   originAddress(a).toLowerCase() === originAddress(b).toLowerCase();
+
+/**
+ * The address HQ's trip to GitHub comes back to, so the sheet opens again on the card it left from
+ * and reads what GitHub now lets the app see: the page as it is, marked by the asked address.
+ */
+export function originSheetReturn(href: string, url: string): string {
+  return `${href.split("#")[0] ?? href}${originSheetHash(url)}`;
+}
+
+export const originSheetHash = (url: string) =>
+  `#keep-on-github=${encodeURIComponent(originAddress(url).toLowerCase())}`;
 
 /** The repository's address as people write it: `github.com/owner/repo`. */
 export function originAddress(url: string): string {

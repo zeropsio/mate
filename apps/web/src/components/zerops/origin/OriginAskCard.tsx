@@ -24,6 +24,7 @@ import {
   originAskSubject,
   originKeptWords,
   originNotConnected,
+  originSheetHash,
 } from "./originAsk.logic";
 import { type OriginVisibility, originAskDetails } from "./originVisibility";
 import type { OriginAskActivityPayload } from "@t3tools/client-runtime/data";
@@ -56,7 +57,17 @@ export function OriginAskCard({
   visibility = "unknown",
   settings,
 }: OriginAskCardProps) {
-  const [sheet, setSheet] = useState(false);
+  // Open on the way back from HQ's trip to GitHub, which left from this card's sheet.
+  const [sheet, setSheet] = useState(() => window.location.hash === originSheetHash(ask.url));
+  const toggleSheet = (open: boolean) => {
+    setSheet(open);
+    if (!open && window.location.hash === originSheetHash(ask.url))
+      window.history.replaceState(
+        window.history.state,
+        "",
+        window.location.pathname + window.location.search,
+      );
+  };
   const [refusal, setRefusal] = useState<string | null>(null);
   const answer = async (outcome: OriginAskSaid) => {
     setRefusal(null);
@@ -160,13 +171,13 @@ export function OriginAskCard({
         </AskCard>
       </div>
       {github === undefined ? null : (
-        <Dialog onOpenChange={setSheet} open={sheet}>
+        <Dialog onOpenChange={toggleSheet} open={sheet}>
           <DialogPopup className="max-w-lg" data-origin-github-sheet="">
             <OriginGithubSheet
               {...github}
               ask={ask}
               mateName={mateName}
-              onClose={() => setSheet(false)}
+              onClose={() => toggleSheet(false)}
             />
           </DialogPopup>
         </Dialog>

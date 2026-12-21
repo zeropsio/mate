@@ -48,6 +48,7 @@ import {
   keepInMate,
   originAskOf,
   originConnected,
+  originSheetReturn,
 } from "./originAsk.logic";
 import { failureWords } from "@t3tools/shared/failureWords";
 
@@ -226,9 +227,12 @@ function AskCard({
               },
               onOpenAutomation: () => void navigate({ to: "/settings/automation" }),
               admin,
-              onInstall: (githubAppId) => void github.install(githubAppId),
+              // Back from GitHub, the sheet opens again here and reads what the app now sees.
+              onInstall: (githubAppId) =>
+                void github.install(githubAppId, originSheetReturn(window.location.href, ask.url)),
               // Made on the person's own GitHub account, as the picker's make trip does by default.
-              onMake: (name) => void github.make(null, name),
+              onMake: (name) =>
+                void github.make(null, name, originSheetReturn(window.location.href, ask.url)),
             }
       }
       mateName={mate?.name ?? "Your Mate"}

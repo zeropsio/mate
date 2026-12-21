@@ -43,7 +43,7 @@ const settled = (store: AccountStore, link: LinkKey) =>
     check();
   });
 
-// witness: packages/client-runtime/src/zerops/hq/client.ts | readGithub(await authorized("/api/org/github")) → readGithub({ apps: await authorized("/api/org/github") })
+// witness: packages/client-runtime/src/zerops/hq/client.ts | readGithub(await authorized("/api/org/github", detailReadInit(signal))) → readGithub({ apps: await authorized("/api/org/github", detailReadInit(signal)) })
 it("AD2: The organization's GitHub apps, as HQ sends them, are held whole when a screen asks for them: each app, each installation and each repository with what uses it; HQ's answer is never refused as unreadable", async () => {
   const answer = recorded("GET /api/org/github 200", "mate-hq/org-github.connected");
   const store = makeAccountStore(AtomRegistry.make());
@@ -166,6 +166,42 @@ it("AD132: Settings views of the same kind share one host and outstanding reads 
     store.close();
     expect(newSignal?.aborted).toBe(true);
   } finally {
+    store.close();
+  }
+});
+
+// witness: packages/client-runtime/src/data/adapters/hqTaskSources.ts |           return api.github(signal); →           return api.github();
+it("AD-GITHUB-LEAVES: The organization's GitHub apps are read with the page's own cancellation: when the last screen asking for them goes, HQ's read of GitHub ends too, and while it waits it stays bounded by HQ's deadline; breaks: a sheet left open on a slow GitHub keeps its request running with nothing to end it (Karel 12-21 16:25)", async () => {
+  const store = makeAccountStore(AtomRegistry.make());
+  const asked = Promise.withResolvers<AbortSignal | null | undefined>();
+  const api = makeHqApi({
+    reloadRequired: () => {},
+    address: "https://hq.invalid",
+    orgId: "org",
+    fetch: (_input, init) => {
+      asked.resolve(init?.signal);
+      return new Promise(() => {});
+    },
+    accessToken: () => Promise.reject(new Error("no door")),
+    openSocket: () => {
+      throw new Error("no socket");
+    },
+    now: () => 0,
+    kept: {
+      read: () => ({ token: "session", expiresAtMs: Number.MAX_SAFE_INTEGER }),
+      keep: () => {},
+      forget: () => {},
+    },
+  });
+  const settings = makeTaskSourceSettings({ store, api, makeId: () => "request" });
+  const release = settings.demandOrg("hqGithub", { orgId: "org" });
+  try {
+    const signal = await asked.promise;
+    expect(signal?.aborted).toBe(false);
+    release();
+    expect(signal?.aborted).toBe(true);
+  } finally {
+    settings.close();
     store.close();
   }
 });

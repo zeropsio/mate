@@ -1238,7 +1238,8 @@ export interface HqApi {
   readonly taskLimits: () => Promise<HqTaskLimitsView>;
   readonly setTaskLimits: (limits: HqTaskLimitsRequest) => Promise<HqTaskLimitsView>;
   /** The organization's GitHub apps, never their keys (`GET /api/org/github`). */
-  readonly github: () => Promise<HqGithubView>;
+  /** `signal`: the reader left; the read stays bounded by {@link CALL_TIMEOUT_MS} either way. */
+  readonly github: (signal?: AbortSignal) => Promise<HqGithubView>;
   /**
    * The manifest GitHub makes another of the organization's apps from (`POST
    * /api/org/github/manifest`): the browser posts it to `postUrl` as a form, and GitHub's page
@@ -3256,7 +3257,8 @@ export function makeHqApi(input: {
           true,
         ),
       ),
-    github: async () => readGithub(await authorized("/api/org/github")),
+    github: async (signal) =>
+      readGithub(await authorized("/api/org/github", detailReadInit(signal))),
     githubManifest: async (request) =>
       readGithubManifest(
         await authorized(

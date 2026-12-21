@@ -147,7 +147,8 @@ export function makeTaskSourceSettings(options: {
         case "hqTaskLimits":
           return api.taskLimits();
         case "hqGithub":
-          return api.github();
+          // HQ asks GitHub for every installation: a page left cancels it.
+          return api.github(signal);
         case "hqSnoozes":
           return api.snoozes();
         case "hqAppSlack":

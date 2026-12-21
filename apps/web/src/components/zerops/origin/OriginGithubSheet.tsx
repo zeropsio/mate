@@ -6,9 +6,9 @@
  */
 import type { RepoGovernanceRead } from "@t3tools/client-runtime/data";
 import type { RepoListEntry } from "@t3tools/shared/hqChanges";
-import { useState } from "react";
+import { ArrowUpRightIcon } from "lucide-react";
+import { useEffect, useState } from "react";
 
-import { OutLink } from "../../settings/automationParts";
 import { Button, InlineButton } from "../../ui/button";
 import {
   DialogDescription,
@@ -20,14 +20,10 @@ import {
 import { gitRemoteLabel } from "@t3tools/client-runtime/zerops";
 import type { GitMirrorApps } from "~/zerops/useGitMirrorApps";
 
-import { mirrorGateLine, waitingWords } from "../gitMirror.logic";
-import {
-  githubName,
-  MAIN_BRANCH_WORDS,
-  mainBranchesOf,
-} from "@t3tools/client-runtime/zerops/repoState";
-import { type GithubTrip, installWay, unsealedWords } from "../github/githubConnect.logic";
+import { mirrorGateLine } from "../gitMirror.logic";
+import { MAIN_BRANCH_WORDS, mainBranchesOf } from "@t3tools/client-runtime/zerops/repoState";
 import { type OriginAsk, originAddress, originMountStep } from "./originAsk.logic";
+import { ElapsedSince } from "~/components/chat/ConversationRows";
 import { Text } from "~/components/ui/text";
 
 /** What the container reads and does for the GitHub way. */
@@ -88,14 +84,22 @@ export function OriginGithubSheet({
   // Taken by HQ: the button waits until its record shows the mount.
   const [sent, setSent] = useState(false);
   const [answer, setAnswer] = useState<string | null>(null);
-  const step = originMountStep({ ask, apps, repos, mountable, viewerId, admin, organization });
+  const step = originMountStep({
+    ask,
+    apps,
+    repos,
+    mountable,
+    viewerId,
+    admin,
+    organization,
+    refusal,
+  });
   const address = originAddress(ask.url);
   // Its default branch on GitHub: as HQ names it once mounted, before that as GitHub names it to
   // the app that reaches it; else the rule alone.
   const named = mainBranchesOf(repos?.filter((repo) => repo.name === ask.repo));
   const branches =
     named.length === 0 && step.kind === "ready" ? [{ repo: ask.repo, branch: step.branch }] : named;
-  const name = githubName(ask.url) ?? address;
   const mount = async (repository: string, githubAppId: number) => {
     setBusy(true);
     setAnswer(null);
@@ -117,6 +121,34 @@ export function OriginGithubSheet({
           through === null ? null : { name: through.name, appId: through.appId },
         )
       : undefined;
+  const { words, press } = step;
+  const run = () => {
+    switch (press?.kind) {
+      case "install":
+        return onInstall(press.appId);
+      case "make":
+        return onMake(press.name);
+      case "automation":
+        return onOpenAutomation();
+      case "again":
+        return onCheckAgain();
+    }
+  };
+  const rereads = REREAD_STEPS.has(step.kind);
+  // Back from GitHub or Settings, in this tab or another: the sheet reads what changed by itself;
+  // Check again stays for a change GitHub has not told HQ yet.
+  useEffect(() => {
+    if (!rereads) return;
+    const back = () => {
+      if (document.visibilityState === "visible") onCheckAgain();
+    };
+    window.addEventListener("focus", back);
+    document.addEventListener("visibilitychange", back);
+    return () => {
+      window.removeEventListener("focus", back);
+      document.removeEventListener("visibilitychange", back);
+    };
+  }, [rereads, onCheckAgain]);
   return (
     <>
       <DialogHeader>
@@ -127,11 +159,9 @@ export function OriginGithubSheet({
         </DialogDescription>
       </DialogHeader>
       <DialogPanel>
-        <div className="grid gap-2">
+        <div className="grid gap-2" data-origin-github-step={step.kind}>
           {step.kind === "reading" ? (
-            <Text className="mt-1.5" render={<p />} variant="description">
-              Reading your organization's GitHub app…
-            </Text>
+            <ReadingLine organization={organization} />
           ) : step.kind === "mounted" ? (
             <>
               <p className="text-body leading-5.5 text-pretty">
@@ -149,59 +179,25 @@ export function OriginGithubSheet({
               {ask.repo} already keeps its code with {gitRemoteLabel(step.url)}. Change it in the
               project's Mirror code to GitHub or GitLab.
             </Text>
-          ) : step.kind === "refused" ? (
-            <Text className="mt-1.5" render={<p />} variant="description">
-              {refusal ?? "HQ doesn't let you connect a repository of this project."}
-            </Text>
-          ) : step.kind === "no-app" ? (
-            <Text className="mt-1.5" render={<p />} variant="description">
-              Your organization has no GitHub app yet.{" "}
-              <InlineButton onClick={onOpenAutomation}>
-                Connect GitHub in Settings › Automation
-              </InlineButton>
-            </Text>
-          ) : step.kind === "unknown" ? (
-            <div className="flex flex-wrap items-center gap-2">
-              <Text className="mt-1.5" render={<p />} variant="description">
-                HQ didn't say whether your organization has a GitHub app.
-              </Text>
-              <Button onClick={onCheckAgain} size="sm" variant="secondary">
-                Try again
-              </Button>
-            </div>
-          ) : step.kind === "waiting" ? (
-            <div className="flex flex-wrap items-center gap-2">
-              <Text className="mt-1.5" render={<p />} variant="description">
-                {waitingWords(step.account)}
-              </Text>
-              {admin ? (
-                <Button onClick={onOpenAutomation} size="sm" variant="secondary">
-                  Open Settings › Automation
-                </Button>
-              ) : null}
-            </div>
-          ) : step.kind === "unsealed" ? (
-            <Text className="mt-1.5" render={<p />} variant="description">
-              {unsealedWords(step.app)}
-            </Text>
-          ) : step.kind === "not-reached" ? (
-            <div className="flex flex-wrap items-center gap-2">
-              <Text className="mt-1.5" render={<p />} variant="description">
-                {step.unanswered > 0
-                  ? "GitHub didn't answer about some installations, so the repositories they reach aren't listed."
-                  : step.trip.kind === "install"
-                    ? `${step.trip.app.name} doesn't reach ${name} yet.`
-                    : `None of your organization's GitHub apps reaches ${name} yet.`}{" "}
-                <NotReachedPress trip={step.trip} onInstall={onInstall} onMake={onMake} />
-              </Text>
-              <Button onClick={onCheckAgain} size="sm" variant="secondary">
-                Check again
-              </Button>
-            </div>
-          ) : (
-            <Text className="mt-1.5" render={<p />} variant="description">
-              {step.name} reaches {step.repository}.
-            </Text>
+          ) : step.kind === "ready" ? (
+            <p className="text-body leading-5.5 text-pretty">
+              {step.name} may see {step.repository}.
+            </p>
+          ) : words === null ? null : (
+            <>
+              <p className="text-body leading-5.5 text-pretty">{words.cause}</p>
+              {words.next === undefined && !rereads ? null : (
+                <Text render={<p />} variant="description">
+                  {words.next}
+                  {rereads ? (
+                    <>
+                      {" "}
+                      <InlineButton onClick={onCheckAgain}>Check again</InlineButton>
+                    </>
+                  ) : null}
+                </Text>
+              )}
+            </>
           )}
           {/* HQ's record shows the mount: a refusal the connect heard (a dropped answer) is past. */}
           {answer === null || step.kind === "mounted" ? null : (
@@ -226,7 +222,14 @@ export function OriginGithubSheet({
               >
                 {busy || sent ? "Connecting…" : `Connect ${step.repository}`}
               </Button>
-            ) : null}
+            ) : words?.press === undefined || press === null ? null : press.kind === "page" ? (
+              <Button render={<a href={press.url} rel="noreferrer" target="_blank" />}>
+                {words.press}
+                <ArrowUpRightIcon aria-hidden="true" />
+              </Button>
+            ) : (
+              <Button onClick={run}>{words.press}</Button>
+            )}
           </>
         )}
       </DialogFooter>
@@ -234,42 +237,16 @@ export function OriginGithubSheet({
   );
 }
 
-/**
- * How the person adds the repository, as the connect picker decides it (`githubTrip`): installs an
- * app they may be sent to — through HQ's trip, or on GitHub's own page where what they add waits
- * for an Owner or Admin's OK —, makes the organization's app, or asks an Owner or Admin.
- */
-function NotReachedPress({
-  trip,
-  onInstall,
-  onMake,
-}: {
-  readonly trip: GithubTrip;
-  readonly onInstall: (appId: number) => void;
-  readonly onMake: (name: string) => void;
-}) {
-  switch (trip.kind) {
-    case "install": {
-      const way = installWay(trip.app);
-      return way.kind === "trip" ? (
-        <InlineButton onClick={() => onInstall(trip.app.appId)}>Add it on GitHub</InlineButton>
-      ) : (
-        <>
-          <OutLink href={way.url}>Add it on GitHub</OutLink> What you add waits for an Owner or
-          Admin's OK.
-        </>
-      );
-    }
-    case "make":
-      return (
-        <>
-          <InlineButton onClick={() => onMake(trip.name)}>
-            Make your organization's app on GitHub
-          </InlineButton>{" "}
-          It is made on your own GitHub account, named {trip.name}.
-        </>
-      );
-    case "ask":
-      return "An Owner or Admin of your organization adds Mate on GitHub.";
-  }
+/** Steps that wait on something done on GitHub or in Settings: the sheet reads again on return. */
+const REREAD_STEPS: ReadonlySet<string> = new Set(["not-reached", "waiting", "unsealed", "no-app"]);
+
+/** The sheet's reading line: it names GitHub, which HQ asks, and counts up while it waits. */
+function ReadingLine({ organization }: { readonly organization: string | undefined }) {
+  const [since] = useState(() => new Date().toISOString());
+  return (
+    <Text className="mt-1.5" render={<p role="status" />} variant="description">
+      Asking GitHub which repositories {organization ?? "your organization"}'s GitHub apps may see…{" "}
+      <ElapsedSince since={since} />
+    </Text>
+  );
 }

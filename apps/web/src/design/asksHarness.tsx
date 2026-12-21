@@ -52,6 +52,8 @@ import {
 import { MirrorAskCard } from "~/components/zerops/mirror/MirrorAskCard";
 import { mirrorAskState } from "~/components/zerops/mirror/mirrorAsk.logic";
 import { OriginAskCard } from "~/components/zerops/origin/OriginAskCard";
+import { OriginGithubSheet } from "~/components/zerops/origin/OriginGithubSheet";
+import { Dialog, DialogPopup } from "~/components/ui/dialog";
 import {
   originAskGroup,
   originAskState,
@@ -74,7 +76,8 @@ import {
   vaultAskState,
   vaultAskView,
 } from "~/components/zerops/vault/vaultRequest.logic";
-import type { GitMirrorApps } from "~/zerops/useGitMirrorApps";
+import type { GitMirrorAppEntry, GitMirrorApps } from "~/zerops/useGitMirrorApps";
+import type { RepoListEntry } from "@t3tools/shared/hqChanges";
 import "../index.css";
 import { startAskFixtures } from "./startAsk.fixtures";
 
@@ -1064,6 +1067,153 @@ const MIRROR_APPS_CREATES: GitMirrorApps =
 const MIRROR_APPS_NONE: GitMirrorApps =
   MIRROR_APPS.kind === "ready" ? { ...MIRROR_APPS, installations: [] } : MIRROR_APPS;
 
+// ── the Keep the code on GitHub sheet, over the page (`?sheet=`) ──────────────────────────────
+
+const SHEET_STATES = [
+  "reading",
+  "ready",
+  "not-reached",
+  "not-reached-installed",
+  "not-reached-member",
+  "make",
+  "ask",
+  "unanswered",
+  "no-app",
+  "no-app-member",
+  "waiting",
+  "unsealed",
+  "refused",
+  "unknown",
+  "taken",
+  "mounted",
+] as const;
+type SheetState = (typeof SHEET_STATES)[number];
+/** A repository on a person's own GitHub account that no installation reaches. */
+const PERSONAL = { url: "https://github.com/ada-lee/notes", repo: "appdev" };
+type ReadyApps = Extract<GitMirrorApps, { readonly kind: "ready" }>;
+const ACME_APP: GitMirrorAppEntry = MIRROR_READY.apps[0]!;
+/** The organization's app installed on ada-lee, reaching another repository of hers. */
+const ADA_INSTALLED: ReadyApps = {
+  ...MIRROR_READY,
+  installations: [
+    ...MIRROR_READY.installations,
+    {
+      installationId: 7003,
+      appId: 41,
+      account: "ada-lee",
+      accountType: "User",
+      standing: "accepted",
+      addedBy: "u-ada",
+      manageUrl: "https://github.com/settings/installations/7003",
+      createsRepositories: false,
+      repositories: [
+        { id: 5, fullName: "ada-lee/blog", private: false, defaultBranch: "main", usedBy: null },
+      ],
+    },
+  ],
+};
+const ADA_WAITING: ReadyApps = {
+  ...MIRROR_READY,
+  installations: [
+    ...MIRROR_READY.installations,
+    {
+      installationId: 7004,
+      appId: 41,
+      account: "ada-lee",
+      accountType: "User",
+      standing: "waiting",
+      addedBy: "u-ada",
+      manageUrl: "https://github.com/settings/installations/7004",
+      createsRepositories: false,
+      repositories: [
+        { id: 6, fullName: "ada-lee/notes", private: true, defaultBranch: "main", usedBy: null },
+      ],
+    },
+  ],
+};
+const SHEET_REPOS: ReadonlyArray<RepoListEntry> = [];
+
+function sheetProps(state: SheetState): Parameters<typeof OriginGithubSheet>[0] {
+  const member = state === "not-reached-member" || state === "ask" || state === "no-app-member";
+  const apps: GitMirrorApps | null =
+    state === "reading"
+      ? null
+      : state === "ready" || state === "taken" || state === "mounted"
+        ? MIRROR_READY
+        : state === "not-reached-installed"
+          ? ADA_INSTALLED
+          : state === "not-reached-member"
+            ? { ...MIRROR_READY, apps: [{ ...ACME_APP, installTrip: false }] }
+            : state === "make" || state === "ask"
+              ? MIRROR_APPS_ANOTHERS
+              : state === "unanswered"
+                ? { ...MIRROR_READY, apps: [{ ...ACME_APP, unanswered: 1 }] }
+                : state === "no-app" || state === "no-app-member"
+                  ? { kind: "ready", apps: [], installations: [] }
+                  : state === "waiting"
+                    ? ADA_WAITING
+                    : state === "unsealed"
+                      ? {
+                          ...ADA_INSTALLED,
+                          apps: [{ ...ACME_APP, setUpBy: null }],
+                          installations: ADA_WAITING.installations.map((each) =>
+                            each.installationId === 7004 ? { ...each, standing: "accepted" } : each,
+                          ),
+                        }
+                      : state === "unknown"
+                        ? { kind: "unknown", words: "HQ is taking long to answer." }
+                        : MIRROR_READY;
+  const onAcme = state === "ready" || state === "taken" || state === "mounted";
+  const ask = onAcme ? { url: ORIGIN.url, repo: ORIGIN.repo } : PERSONAL;
+  const repos: ReadonlyArray<RepoListEntry> | undefined =
+    state === "taken"
+      ? [{ name: ask.repo, remote: { url: "https://gitlab.com/acme/shop.git" } } as never]
+      : state === "mounted"
+        ? [
+            {
+              name: ask.repo,
+              remote: {
+                url: "https://github.com/acme/shop.git",
+                via: "app",
+                githubAppId: 41,
+                invalidSince: null,
+              },
+            } as never,
+          ]
+        : SHEET_REPOS;
+  return {
+    ask,
+    mateName: MATE,
+    apps,
+    viewerId: "u-ada",
+    organization: "Acme",
+    repos,
+    rules: undefined,
+    mountable: state !== "refused",
+    refusal:
+      state === "refused" ? "Only an Owner or Admin of Acme connects repositories." : undefined,
+    onMount: async () => null,
+    onCheckAgain: NOTHING,
+    onOpenAutomation: NOTHING,
+    admin: !member,
+    onInstall: NOTHING,
+    onMake: NOTHING,
+    onClose: NOTHING,
+  };
+}
+
+/** The sheet the origin card opens, in the state `?sheet=` names, over the page. */
+function OriginSheetOver({ state }: { readonly state: SheetState }) {
+  return (
+    <Dialog onOpenChange={NOTHING} open>
+      <DialogPopup className="max-w-lg" data-origin-github-sheet="">
+        <OriginGithubSheet {...sheetProps(state)} />
+      </DialogPopup>
+    </Dialog>
+  );
+}
+const SHEET = SHEET_STATES.find((each) => each === params.get("sheet"));
+
 /** Where the picker stands while the card waits: the harness's own switch. */
 const MIRROR_PICKS = [
   ["pick", "Pick a repository"],
@@ -1399,6 +1549,7 @@ function Harness() {
           <OrganizationScope />
           <ScheduleSetUp />
         </div>
+        {SHEET === undefined ? null : <OriginSheetOver state={SHEET} />}
       </div>
     </div>
   );

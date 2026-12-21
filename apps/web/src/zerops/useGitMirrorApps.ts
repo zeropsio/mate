@@ -82,8 +82,11 @@ export type GitMirrorApps =
       /** Every answered installation of every app. */
       readonly installations: ReadonlyArray<GitMirrorInstallation>;
     }
-  /** HQ's answer could not be read: nothing is said of apps that may be there. */
-  | { readonly kind: "unknown" };
+  /**
+   * HQ's answer could not be read: nothing is said of apps that may be there. `words`: what failed,
+   * as HQ or the read said it (its 20 s bound: "HQ is taking long to answer."), where known.
+   */
+  | { readonly kind: "unknown"; readonly words?: string };
 
 /** Where this person's last install trip stands: asked, or refused in HQ's words. */
 export type GitMirrorInstallAction =
@@ -159,7 +162,9 @@ export function useGitMirrorApps(shown = true): {
         }),
       ),
     };
-  else apps = { kind: "unknown" };
+  else
+    apps =
+      setting.state === "failed" ? { kind: "unknown", words: setting.words } : { kind: "unknown" };
   return {
     apps,
     again,

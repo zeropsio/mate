@@ -59,5 +59,7 @@ it("OASK-MOUNT-BRANCH: Before a GitHub repository is connected, the connect shee
     appId: 7,
     repository: "krls2020/ri-trunk",
     branch: "trunk",
+    words: null,
+    press: null,
   });
 });
