@@ -554,7 +554,8 @@ const TellLeadInput = Schema.Struct({
 });
 const tellLead: CrewMateToolDefinition<typeof TellLeadInput.Type> = {
   name: "crew_tell_lead",
-  description: `Tell your crew's lead what the person asked you to tell it, as their Tell the crew does: the lead gets their words as a message from you on their behalf, while a run is on or not. ${ONLY_WHEN_ASKED}`,
+  description:
+    "Tell your crew's lead something, while a run is on or not: what the person asked you to tell it, as their Tell the crew does (their words, as a message from you on their behalf), or, unasked, a fact the crew works with that changed on your side (a tool, service or connection you set up, an answer, a limit). Never to change its goal or plan on your own: that is the person's to ask.",
   input: TellLeadInput,
   verb: (input) => ({ verb: "tell", words: input.words }),
 };
