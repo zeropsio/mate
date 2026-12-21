@@ -15,6 +15,7 @@ import {
   type MateMainPreviewRead as MainPreviewRead,
 } from "@t3tools/client-runtime/data/projections/work";
 import { MAIN_PREVIEW_WORDS, mainPreviewMoves } from "@t3tools/client-runtime/zerops/mainPreview";
+import { WORK_PLACE_WORDS } from "@t3tools/client-runtime/zerops";
 import { MATE_BAR_WORDS } from "@t3tools/client-runtime/zerops/mateBar";
 import { MAIN_BRANCH_WORDS } from "@t3tools/client-runtime/zerops/repoState";
 import { ChevronRightIcon, SquareKanbanIcon } from "lucide-react";
@@ -41,6 +42,8 @@ import { LeaveDialogContext } from "../gitBrowser/GitBrowserLink";
 import { DraftWhereLine, mergedAppRow, useWhereRows, WhereRowLine } from "../project/WhereItRuns";
 import { PlaceLine } from "../system/PlaceLine";
 import { useApplicationPlaces } from "../system/useApplicationPlaces";
+import { StageMissing } from "./StageMissing";
+import type { PlaceLine as PlaceLineData } from "../projects/projectCard.logic";
 
 const READING = Atom.make<MainPreviewRead>({
   name: "",
@@ -147,7 +150,7 @@ function MainPreviewBody({
           <WhereRowLine key={row.key} row={row} />
         ))}
         {own === undefined || (read.commits ?? []).length === 0 ? null : <WhereRowLine row={own} />}
-        {places.map((line) => (
+        {menuPlaces(places).map((line) => (
           // Its name opens the place's page: the menu holding it closes as it goes.
           <div
             className="flex min-h-8 min-w-0 items-center"
@@ -161,6 +164,7 @@ function MainPreviewBody({
             <PlaceLine density="compact" groupId={groupId} line={line} />
           </div>
         ))}
+        {places.some((line) => line.kind === "stage") ? null : <StageMissing />}
         {where.drafts.map((row) => (
           <DraftWhereLine groupId={groupId} key={row.key} row={row} />
         ))}
@@ -253,5 +257,17 @@ export function MateMainPreview({
       </div>
       {body}
     </div>
+  );
+}
+
+/**
+ * The places as the project page's *Where it runs* says them: a Production not made yet is "Not
+ * live yet" there (its slot, with *Put live…*), never "not added".
+ */
+function menuPlaces(places: ReadonlyArray<PlaceLineData>): ReadonlyArray<PlaceLineData> {
+  return places.map((line) =>
+    line.kind === "production" && line.words[0] === WORK_PLACE_WORDS.none
+      ? { ...line, words: [WORK_PLACE_WORDS.first, ...line.words.slice(1)] }
+      : line,
   );
 }

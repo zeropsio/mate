@@ -131,7 +131,12 @@ export function PlaceLine({
       // Its presses (Live's, the next release's door) stand over the line's own press, as its
       // address does.
       <span
-        className="flex min-w-0 items-center gap-x-1.5 *:data-[slot=inline-button]:relative *:data-[slot=inline-button]:z-10"
+        className={cn(
+          "flex items-center gap-x-1.5 *:data-[slot=inline-button]:relative *:data-[slot=inline-button]:z-10",
+          // Beside an address what runs reads whole and the address is cut (390: Live and its
+          // version stood under the address).
+          address === undefined ? "min-w-0" : "shrink-0",
+        )}
         data-zerops-place-says=""
       >
         {says}
