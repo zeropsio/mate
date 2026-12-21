@@ -848,7 +848,11 @@ export {
   type OutsideProductionPress,
 } from "./projections/outsideProductionPress.ts";
 
-export { hqChangeMetadata, type HqChangeMetadata } from "./projections/hqChangeMetadata.ts";
+export {
+  changePressRecord,
+  hqChangeMetadata,
+  type HqChangeMetadata,
+} from "./projections/hqChangeMetadata.ts";
 export { changeMetadataScope } from "./families/hqChangeMetadata.ts";
 
 export { hqChangeCommits, type HqChangeCommits } from "./projections/hqChangeCommits.ts";

@@ -8,6 +8,7 @@
  * @module zerops/useChangeSheet
  */
 import {
+  changePressRecord,
   changeReadOwner,
   hqChangeMetadata,
   type HqChangeMetadata,
@@ -440,8 +441,12 @@ export function useChangeReviewRead(
       Promise.resolve<ReadAfresh>("unanswered"),
     [owner, readAfreshOf],
   );
+  // What a press acts on: the change as the application's detail lists it, its review read or not.
+  const listed = app.changes?.find(({ number }) => number === link.number);
+  const pressRead = useMemo(() => changePressRecord(read, listed), [read, listed]);
   return {
     read,
+    pressRead,
     readAgain,
     readAfresh,
     openChanges: app.openChanges,
@@ -517,7 +522,7 @@ export function useChangeAskPress(
   readonly said: string | undefined;
   readonly press: () => void;
 } {
-  const { read, readAfresh } = useChangeReviewRead(link);
+  const { pressRead: read, readAfresh } = useChangeReviewRead(link);
   const work = useWorkChange(link.appId, link);
   const offers = useMemo(() => {
     if (read.kind !== "read") return undefined;

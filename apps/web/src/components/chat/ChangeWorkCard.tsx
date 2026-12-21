@@ -266,14 +266,14 @@ function useChangePresses({
   const timeline = useContext(TimelineRowCtx) as TimelineRowSharedState | null;
   const review = useChangeReviewRead(link);
   const work = useWorkChange(link.appId, link);
-  const detail = review.read.kind === "read" ? review.read.detail.change : undefined;
+  const detail = review.pressRead.kind === "read" ? review.pressRead.detail.change : undefined;
   const actions = useMemo(() => {
     if (detail === undefined) return undefined;
     const current = work === undefined ? detail : { ...detail, work };
     return changeReviewActions(current, changeReviewLook(current, undefined));
   }, [detail, work]);
   // Its presses are drawn from the change's Work: they go once HQ's record offers them.
-  const operation = useChangeReviewPress(review.read, {
+  const operation = useChangeReviewPress(review.pressRead, {
     offers: actions,
     readAfresh: review.readAfresh,
   });

@@ -10,6 +10,8 @@ import {
   type ChangePressRead,
   mergeAttemptOutcome,
 } from "./changePress.ts";
+import { changePressRecord } from "../../data/projections/hqChangeMetadata.ts";
+import { KIT_CHANGE } from "../../data/projections/work/__fixtures__/changeSheet.ts";
 
 const settled: ChangePressRead = { kind: "read", refreshing: false, unavailable: false };
 const idle = { connected: true, hqAway: false, underWay: false, offered: true };
@@ -163,4 +165,24 @@ it("WSA-PRESSSAID: A press the change moved under is never said as failed; a ref
       changePressSaid({ kind: "unanswered", reason: undefined }),
     ].map(({ failed }) => failed),
   ).toEqual([false, true, true]);
+});
+
+// witness: packages/client-runtime/src/data/projections/hqChangeMetadata.ts |   if (listed === undefined || (read.kind !== "reading" && read.kind !== "unavailable")) return read; →   return read;
+it("WSA-PRESSLISTED: A press acts on the change as the application's detail lists it while its review is still read or went unanswered, and on HQ's own answer once read, gone or refused; breaks: a Merge pressed as the card opens waits on the review's read and says Couldn't read it: No answer came in time, never sent", () => {
+  const listed = changePressRecord({ kind: "reading" }, KIT_CHANGE);
+  expect(listed).toMatchObject({
+    kind: "read",
+    detail: { change: KIT_CHANGE, review: { files: null, commits: null } },
+    refreshing: false,
+    unavailable: false,
+  });
+  expect(
+    changePressRecord({ kind: "unavailable", reason: "No answer came in time." }, KIT_CHANGE).kind,
+  ).toBe("read");
+  expect(
+    changePressAwaited(listed as ChangePressRead, { offered: true, asked: undefined }).kind,
+  ).toBe("send");
+  for (const read of [{ kind: "gone" }, { kind: "refused", reason: "no" }] as const)
+    expect(changePressRecord(read, KIT_CHANGE)).toBe(read);
+  expect(changePressRecord({ kind: "reading" }, undefined)).toEqual({ kind: "reading" });
 });

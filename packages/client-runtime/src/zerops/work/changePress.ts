@@ -5,7 +5,8 @@
  * sent and every press has one visible outcome.
  *
  * A press is pinned to the change's own HQ record (`changeReviewActions`), so it is sent only once
- * that record is read and still offers it. A press is never dead: one drawn from the change's Work
+ * that record is read and still offers it. That record is the change as the application's detail
+ * lists it, its review read or not (`changePressRecord`, data/projections/hqChangeMetadata). A press is never dead: one drawn from the change's Work
  * while that record is read, or lags behind Work, can be pressed and goes once the record is read
  * again (`changePressAwaited`); one held for another reason is drawn held and, pressed, says why;
  * only a press already on its way stands disabled. A record read again (each time the change's
