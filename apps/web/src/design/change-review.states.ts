@@ -6,6 +6,10 @@ export default {
     { id: "page", label: "The change's page" },
     { id: "page-pr", label: "The change's page, mirrored to GitHub" },
     { id: "page-pr-merged", label: "The change's page, merged on GitHub" },
+    {
+      id: "page-forced-merged",
+      label: "The change's page, merged unchecked while GitHub's checks still ran",
+    },
     { id: "page-by", label: "The change's page, by a colleague and merged by the reader" },
     {
       id: "page-landed-outside",

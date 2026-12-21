@@ -1411,6 +1411,17 @@ const CHECK_GLYPH = {
   failed: "failed",
 } as const satisfies Record<ProcessCheckPart["state"], ProcessSubRow["glyph"]>;
 
+/** GitHub's aggregate as its row's glyph: one that ended unfinished is stopped, not running. */
+const GITHUB_GLYPH = {
+  failed: "failed",
+  busy: "running",
+  quiet: "done",
+  ended: "stopped",
+} as const satisfies Record<
+  NonNullable<ChangeSheetRead["githubCheck"]>["tone"],
+  ProcessSubRow["glyph"]
+>;
+
 /**
  * The Checks fold's rows: the Draft's check phase by phase (`previewCheckSteps`), a failed one
  * opening on its reason, then GitHub's checks where its pull request has them.
@@ -1432,9 +1443,14 @@ function reviewCheckRows(
       : [
           {
             id: "github",
-            glyph:
-              github.tone === "failed" ? "failed" : github.tone === "busy" ? "running" : "done",
-            title: github.required ? "Required GitHub checks" : "GitHub checks",
+            glyph: GITHUB_GLYPH[github.tone],
+            // Merged, the row says how they ended, as no glyph turns any more.
+            title:
+              "ended" in github
+                ? `GitHub checks: ${github.words.toLowerCase()}`
+                : github.required
+                  ? "Required GitHub checks"
+                  : "GitHub checks",
           } satisfies ProcessSubRow,
         ]),
   ];

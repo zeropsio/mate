@@ -580,6 +580,38 @@ it("RV21: The strip and sheet share whether merge waits on checks still running 
   }
 });
 
+// witness: packages/client-runtime/src/zerops/work/changeSheetWords.ts |   if (change.mergedAt !== null) return mergedGithubCheck(change); →   if (change.mergedAt === "") return mergedGithubCheck(change);
+it("RV-MERGEDCHECKS: A merged change's GitHub checks say how they last ended, one still running when it merged ended unfinished; breaks: a forced merge's sheet shows its checks running for ever", () => {
+  const mergedWith = (checks?: "pending" | "passing" | "failing"): HqChange => {
+    const { revision: _draft, ...change } = mergeWaitsChange();
+    return {
+      ...change,
+      mergedAt: "2026-11-30T08:10:00Z",
+      repos: change.repos.map((repo) => ({
+        ...repo,
+        pullRequest: {
+          number: 358,
+          url: "https://github.com/example/site/pull/358",
+          state: "merged" as const,
+          ...(checks === undefined ? {} : { checks }),
+        },
+      })),
+    };
+  };
+  const look = changeReviewLook(mergedWith("pending"), undefined);
+  expect(
+    (["pending", "passing", "failing", undefined] as const).map((checks) => {
+      const read = reviewGithubCheck(mergedWith(checks), look);
+      return read === undefined ? undefined : [read.words, read.tone];
+    }),
+  ).toEqual([
+    ["Not finished when it merged", "ended"],
+    ["Passed", "quiet"],
+    ["Failed", "failed"],
+    undefined,
+  ]);
+});
+
 // witness: packages/client-runtime/src/zerops/work/changeSheetWords.ts | branch: change.branch, → branch: "main",
 it("RV26: Review shows GitHub's aggregate on the accepted version, and sends main reconciliation and an outside branch push to their own targets", () => {
   const { revision: _draft, ...pending } = mergeWaitsChange("pending");

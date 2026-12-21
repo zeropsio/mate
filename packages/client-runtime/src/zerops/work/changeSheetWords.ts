@@ -84,6 +84,7 @@ function githubChecksOf(change: {
 /** GitHub's aggregate belongs to the published version served by the metadata read. */
 export function reviewGithubCheck(change: HqChange, look: ChangeReviewLook) {
   if (look.draft) return undefined;
+  if (change.mergedAt !== null) return mergedGithubCheck(change);
   const side = change.standing?.change;
   const required =
     (side?.kind === "github-wait" || side?.kind === "merge-waits") && side.reason === "checks";
@@ -108,6 +109,24 @@ export function reviewGithubCheck(change: HqChange, look: ChangeReviewLook) {
       return required
         ? ({ required, words: "Waiting for GitHub", tone: "busy" } as const)
         : undefined;
+  }
+}
+
+/**
+ * A merged change's checks at their last read: nothing waits on them any more, so one still running
+ * when it merged (a forced merge does not wait) ended unfinished, never pending.
+ */
+function mergedGithubCheck(change: HqChange) {
+  const ended = { required: false, ended: true } as const;
+  switch (githubChecksOf(change)) {
+    case "failing":
+      return { ...ended, words: "Failed", tone: "failed" } as const;
+    case "passing":
+      return { ...ended, words: "Passed", tone: "quiet" } as const;
+    case "pending":
+      return { ...ended, words: "Not finished when it merged", tone: "ended" } as const;
+    case undefined:
+      return undefined;
   }
 }
 

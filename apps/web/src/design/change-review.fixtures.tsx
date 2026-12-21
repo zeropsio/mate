@@ -373,6 +373,23 @@ export const changeReviewFixtures = {
       />
     ),
   },
+  "page-forced-merged": {
+    page: true,
+    sheet: (
+      <Change
+        frame="page"
+        over={{
+          merged: true,
+          mergedAt: minutesAgo(2),
+          state: "closed",
+          repos: [
+            { repo: "appdev", pullRequest: { ...PR_14, state: "merged", checks: "pending" } },
+          ],
+        }}
+        readout={REVIEW_READ_3}
+      />
+    ),
+  },
   "page-by": {
     page: true,
     sheet: (
