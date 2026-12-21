@@ -1,5 +1,13 @@
 # Third-Party Notices
 
+## Ghostty / libghostty-vt
+
+The web terminal vendors a WebAssembly build of upstream `libghostty-vt` and uses its C ABI.
+
+- Upstream project: <https://github.com/ghostty-org/ghostty>
+- Vendored revision: the one in `native/libghostty-vt/VERSION`
+- License: MIT, its full text in `native/libghostty-vt/LICENSE`
+
 ## vscode-icons
 
 The custom file icon symbols in `src/pierre-icons.ts` are adapted from the

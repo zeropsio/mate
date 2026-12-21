@@ -26,7 +26,7 @@ detaches the PTY callback so historical device queries cannot emit replies into 
 ## Updating Ghostty
 
 Update `native/libghostty-vt/VERSION`, the single source of truth for the upstream pin (the upstream
-`LICENSE` lives beside it), and the headers next to it. Then run:
+`LICENSE` lives beside it). Then run:
 
 ```sh
 pnpm --dir apps/web build:ghostty-wasm

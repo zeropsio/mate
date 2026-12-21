@@ -11,12 +11,10 @@ export const THEME_COLOR_ROLES = [
   "surfaceRaised",
   "surfaceOverlay",
   "text",
-  "textMuted",
   "border",
   "input",
   "focus",
   "accent",
-  "accentForeground",
   "secondary",
   "secondaryForeground",
   "muted",
@@ -54,16 +52,14 @@ export const THEME_COLOR_ROLES = [
   "terminalForeground",
   "terminalCursor",
   "terminalSelection",
-  "terminalScrollbar",
-  "terminalScrollbarHover",
 ] as const;
 
 export type ThemeColorRole = (typeof THEME_COLOR_ROLES)[number];
 
 /**
  * The web stylesheet's custom properties each role paints, projected into `apps/web/src/styles/tokens.css`
- * by `scripts/generate-theme-tokens.ts`; a role with none is painted only by
- * the boot frame.
+ * by `scripts/generate-theme-tokens.ts`; a role with none (`accent`)
+ * is painted only by the boot frame.
  */
 export const WEB_THEME_ROLE_TOKENS: Readonly<Record<ThemeColorRole, ReadonlyArray<string>>> = {
   canvas: ["--background"],
@@ -75,12 +71,10 @@ export const WEB_THEME_ROLE_TOKENS: Readonly<Record<ThemeColorRole, ReadonlyArra
   surfaceRaised: ["--surface-raised"],
   surfaceOverlay: ["--popover"],
   text: ["--foreground", "--card-foreground", "--popover-foreground"],
-  textMuted: [],
   border: ["--border"],
   input: ["--input"],
   focus: ["--ring"],
   accent: [],
-  accentForeground: [],
   secondary: ["--secondary"],
   secondaryForeground: ["--secondary-foreground"],
   muted: ["--muted"],
@@ -120,8 +114,6 @@ export const WEB_THEME_ROLE_TOKENS: Readonly<Record<ThemeColorRole, ReadonlyArra
   terminalForeground: ["--terminal-foreground"],
   terminalCursor: ["--terminal-cursor"],
   terminalSelection: ["--terminal-selection-background"],
-  terminalScrollbar: [],
-  terminalScrollbarHover: [],
 };
 export type ThemeColors = Readonly<Record<ThemeColorRole, string>>;
 export type ThemeVariants = Readonly<Partial<Record<ThemeAppearance, ThemeColors>>>;
@@ -147,12 +139,10 @@ export const ZEROPS_THEME: ThemeDefinition = {
     surfaceRaised: "oklch(1 0 0)",
     surfaceOverlay: "oklch(1 0 0)",
     text: "oklch(0.217787 0 0)",
-    textMuted: "oklch(0.517771 0.01847 239.388)",
     border: "oklch(0.906701 0 0)",
     input: "oklch(0.898587 0.0192 248.042)",
     focus: "oklch(0.560114 0.15773 249.804)",
     accent: "oklch(0.560114 0.15773 249.804)",
-    accentForeground: "oklch(1 0 0)",
     secondary: "oklch(0.969196 0.003426 247.858)",
     secondaryForeground: "oklch(0.217787 0 0)",
     muted: "oklch(0.968441 0.004181 236.497)",
@@ -191,8 +181,6 @@ export const ZEROPS_THEME: ThemeDefinition = {
     terminalForeground: "oklch(0.217787 0 0)",
     terminalCursor: "oklch(0.532656 0.094683 183.341)",
     terminalSelection: "oklch(0.906438 0.034574 238.693)", // 20% #0077cc over #ffffff surface.
-    terminalScrollbar: "oklch(0.880308 0.007019 247.905)",
-    terminalScrollbarHover: "oklch(0.799069 0.008989 247.939)",
   },
   variants: {
     dark: {
@@ -205,12 +193,10 @@ export const ZEROPS_THEME: ThemeDefinition = {
       surfaceRaised: "oklch(0.244218 0.010816 176.214)",
       surfaceOverlay: "oklch(0.26005 0.011968 178.488)",
       text: "oklch(0.944756 0.005952 170.443)",
-      textMuted: "oklch(0.737586 0.018219 173.85)",
       border: "oklch(0.29592 0.012924 180.424)",
       input: "oklch(0.311898 0.012787 180.507)",
       focus: "oklch(0.744234 0.139646 246.851)",
       accent: "oklch(0.715252 0.15181 253.306)",
-      accentForeground: "oklch(0.164609 0.005276 173.621)",
       secondary: "oklch(0.280612 0.011784 178.616)",
       secondaryForeground: "oklch(0.944756 0.005952 170.443)",
       muted: "oklch(0.21557 0.009169 184.301)",
@@ -249,8 +235,6 @@ export const ZEROPS_THEME: ThemeDefinition = {
       terminalForeground: "oklch(0.944756 0.005952 170.443)",
       terminalCursor: "oklch(0.823225 0.154794 175.318)",
       terminalSelection: "oklch(0.336701 0.052155 249.615)", // 28% #58a6ff over #0c0f0e terminal.
-      terminalScrollbar: "oklch(0.311898 0.012787 180.507)",
-      terminalScrollbarHover: "oklch(0.376903 0.01351 182.176)",
     },
   },
 };

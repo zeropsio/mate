@@ -331,10 +331,6 @@
       "types": "./src/timeWords.ts",
       "import": "./src/timeWords.ts"
     },
-    "./remote": {
-      "types": "./src/remote.ts",
-      "import": "./src/remote.ts"
-    },
     "./stableStringify": {
       "types": "./src/stableStringify.ts",
       "import": "./src/stableStringify.ts"

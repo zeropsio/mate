@@ -101,8 +101,8 @@ log "building ${GHOSTTY_REVISION} for wasm32-freestanding"
 (
   cd "${GHOSTTY_SOURCE_DIR}"
   # The pinned revision rides along as semver build metadata so the artifact
-  # identifies its own provenance through ghostty_build_info(); mobile's
-  # VERSION file stays the single source of truth for the pin.
+  # identifies its own provenance through ghostty_build_info();
+  # native/libghostty-vt/VERSION stays the single source of truth for the pin.
   # The web terminal never calls the snapshot, search, or color C APIs;
   # dropping them keeps the download small.
   "${GHOSTTY_ZIG}" build \
