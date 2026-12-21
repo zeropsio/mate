@@ -93,6 +93,10 @@ export default defineConfig({
       // them; a repo-wide run here walked into them and died before analysis.
       ".claude/worktrees/**",
       ".alchemy",
+      // In the formatter's earlier layout (vite-plus 1.4): oxfmt 0.76 rewraps one call, and a change
+      // to this surface must first name it in a flow (surface-in-flow, its ledger entry). Drop this
+      // line in the change that draws it.
+      "apps/web/src/components/ChatViewBoundary.tsx",
       "dist",
       "dist-electron",
       "node_modules",
