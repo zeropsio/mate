@@ -24,8 +24,10 @@ export function useMateEnable(projectId: string | null): {
   readonly enable: (() => void) | undefined;
   readonly enabling: boolean;
   readonly refusal: string | null;
+  /** HQ has said what this person may do here: until then no `enable` is no answer yet. */
+  readonly known: boolean;
 } {
-  const { rows, candidate, writes } = useMateWriteAccess(projectId);
+  const { rows, candidate, writes, said } = useMateWriteAccess(projectId);
   const { groups } = useProjectsInventory(rows, BY_NAME);
   const createBirth = useCreateMateBirth({ candidates: rows, groups });
   const births = useSharedBirths();
@@ -64,6 +66,7 @@ export function useMateEnable(projectId: string | null): {
   const ours = press !== null && press.project === projectId ? press : null;
   return {
     enable,
+    known: said,
     enabling: ours !== null && ours.kind !== "refused",
     refusal: ours?.kind === "refused" ? ours.message : null,
   };

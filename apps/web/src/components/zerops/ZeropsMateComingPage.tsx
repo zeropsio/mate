@@ -992,20 +992,19 @@ function ExistingMateComingPage({
               kind: "unreachable",
               face: "sleep",
               headline: NO_CONTAINER_LINE,
-              below:
-                setUp.press === undefined ? (
-                  <Button render={<Link to="/zerops" />} size="md" variant="primary">
-                    Go to projects
+              below: setUp.waiting ? null : setUp.press === undefined ? (
+                <Button render={<Link to="/zerops" />} size="md" variant="primary">
+                  Go to projects
+                </Button>
+              ) : (
+                <>
+                  {setUp.failure}
+                  <Button disabled={setUp.busy} onClick={setUp.press} size="md" variant="primary">
+                    {setUp.busy ? "Setting up…" : "Set up Mate"}
                   </Button>
-                ) : (
-                  <>
-                    {setUp.failure}
-                    <Button disabled={setUp.busy} onClick={setUp.press} size="md" variant="primary">
-                      {setUp.busy ? "Setting up…" : "Set up Mate"}
-                    </Button>
-                    {setUp.dialog}
-                  </>
-                ),
+                  {setUp.dialog}
+                </>
+              ),
             }
           : page.kind === "unreachable"
             ? {

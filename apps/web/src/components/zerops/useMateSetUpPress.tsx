@@ -37,6 +37,8 @@ export function useMateSetUpPress(
   return {
     press: enable === undefined ? undefined : () => setConfirming(true),
     busy: enabling.enabling,
+    /** HQ has not said yet whether this person may set it up: offer nothing rather than another way. */
+    waiting: !enabling.known,
     /** Why its Create was refused, said where the press stands. */
     failure: enabling.refusal === null ? null : createElement(Failure, { cause: enabling.refusal }),
     dialog:
