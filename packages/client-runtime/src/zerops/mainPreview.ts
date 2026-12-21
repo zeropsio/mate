@@ -132,6 +132,8 @@ export const MAIN_PREVIEW_WORDS = {
   behindBy: (count: number) => `${countWords(count, "change")} behind`,
   update: "Update",
   updating: "Updating",
+  /** Its row in *Where it runs* while nothing of it runs; its own body says why. */
+  notRunning: "Not running",
   /** Nothing merged yet, so nothing of it runs. */
   none: LINK_WORDS.nothing,
   /**

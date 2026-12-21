@@ -198,7 +198,7 @@ it("CDS-FOLLOW-OWN-MERGES: An After merge read that offers Only my Mate's merges
   })();
   const rows = decoded === undefined ? undefined : followRows(known(decoded), "mate", names);
   expect(rows?.kind === "shown" && rows.rows[1]?.choices.map((c) => [c.label, c.checked])).toEqual([
-    ["Every push", false],
+    ["Each change to main", false],
     ["Only my Mate's merges", true],
     ["Only manually", false],
   ]);

@@ -38,6 +38,7 @@ import { useMainPreviewUpdate, type MainPreviewUpdate } from "~/zerops/useMainPr
 
 import { ChangeSiteTiles } from "../addresses/ChangeSiteTiles";
 import { LeaveDialogContext } from "../gitBrowser/GitBrowserLink";
+import { mergedAppRow, useWhereRows, WhereRowLine } from "../project/WhereItRuns";
 
 const READING = Atom.make<MainPreviewRead>({
   name: "",
@@ -102,6 +103,8 @@ function MainPreviewBody({
   const openTasks = useOpenMateTasks();
   const leave = useContext(LeaveDialogContext);
   const tasks = useMateOpenTaskCount(groupId, mateProjectId);
+  const where = useWhereRows(groupId, mateProjectId);
+  const own = mergedAppRow(read, false);
   // Its Mate's own After merge says what moves it; until read, its stage's hold says it.
   const follow = useFollowSettings(
     read.follows === undefined ? null : { level: "mate", projectId: mateProjectId },
@@ -134,6 +137,16 @@ function MainPreviewBody({
           </>
         )}
       </Text>
+      {/* Where it runs: main as GitHub keeps it, this merged app's commit, this Mate's Draft Previews. */}
+      <div className="grid min-w-0" data-zerops-surface="where-it-runs">
+        {where.main.map((row) => (
+          <WhereRowLine key={row.key} row={row} />
+        ))}
+        {own === undefined || (read.commits ?? []).length === 0 ? null : <WhereRowLine row={own} />}
+        {where.drafts.map((row) => (
+          <WhereRowLine key={row.key} row={row} />
+        ))}
+      </div>
       {trouble === null ? null : <Failure cause={trouble} size="line" />}
       {read.standing === "none" || read.sites === undefined ? (
         // Nothing merged, or it runs with no part a tile could open.
