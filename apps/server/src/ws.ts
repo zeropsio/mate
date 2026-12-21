@@ -331,6 +331,7 @@ const makeWsRpcLayer = (
           threadFileWrites,
           projectionSnapshotQuery,
           admit,
+          reach: callerReach,
         }),
         ...registerTerminalRpc({ terminalManager, currentSessionId, admit }),
       });

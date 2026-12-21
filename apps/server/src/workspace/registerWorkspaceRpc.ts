@@ -12,6 +12,7 @@ import {
   type WsRpcGroup,
 } from "@t3tools/contracts";
 import type { Digest } from "effect/crypto/Digest";
+import type { MateReach } from "@t3tools/shared/mateReach";
 import * as Effect from "effect/Effect";
 import type { FileSystem } from "effect/FileSystem";
 import type { Path } from "effect/Path";
@@ -67,6 +68,8 @@ interface RegisterWorkspaceRpcDeps {
   readonly threadFileWrites: ThreadFileWrites["Service"] | undefined;
   readonly projectionSnapshotQuery: ProjectionSnapshotQuery["Service"];
   readonly admit: RpcAdmit;
+  /** Who asks, for what a reader may open of a conversation's files. */
+  readonly reach?: Effect.Effect<MateReach>;
 }
 
 function unexpectedCompatibilityError(error: never): never {
@@ -169,8 +172,9 @@ export const registerWorkspaceRpc = ({
   threadFileWrites,
   projectionSnapshotQuery,
   admit,
+  reach,
 }: RegisterWorkspaceRpcDeps) => {
-  const assetUrl = createAssetUrl({ projectionSnapshotQuery });
+  const assetUrl = createAssetUrl({ projectionSnapshotQuery, ...(reach ? { reach } : {}) });
   const withThreadFileWrites = <A>(
     run: (service: ThreadFileWrites["Service"]) => Effect.Effect<A, ThreadFileWritesError>,
   ) =>
