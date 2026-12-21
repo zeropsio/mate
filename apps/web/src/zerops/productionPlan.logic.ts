@@ -289,7 +289,8 @@ function changeWords(
   if (settings.cpu !== preset.cpu) words.push(settings.cpu);
   if (settings.cores !== preset.cores) words.push(`up to ${cores(settings.cores)}`);
   if (settings.memory !== preset.memory) words.push(`up to ${gigabytes(settings.memory)}`);
-  return words.join(", ");
+  // A quantity keeps its unit on one line where the answer wraps: "8 cores", never "8 / cores".
+  return words.map((word) => word.replace(/(\d) /g, "$1 ")).join(", ");
 }
 
 export function productionPlan(

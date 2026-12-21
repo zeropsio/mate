@@ -386,7 +386,7 @@ const PLANS: Partial<
   "plan-crowded": {
     services: PLAN_CROWDED,
     shape: "available",
-    edits: { notificationsworker: { ha: false }, cron: { ha: false } },
+    edits: { notificationsworker: { ha: false, upTo: 1 }, cron: { ha: false, upTo: 1 } },
   },
   "plan-max": {
     services: PLAN_ALMANAC,

@@ -117,7 +117,8 @@ export default {
     },
     {
       id: "plan-max",
-      label: "Put live with the app at its largest: 10 containers, 8 dedicated cores, 47.875 GB",
+      label:
+        "Put live with the app's widest values: 10 containers, 8 dedicated cores, 47.875 GB of memory",
     },
     { id: "live-sending", label: "First release pressed: on its way to HQ" },
     { id: "live-creating", label: "Production being created: its row opens its steps" },

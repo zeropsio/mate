@@ -66,7 +66,7 @@ export function ProductionServices({
         </Text>
         {plan.changed === 0 ? null : (
           <InlineButton disabled={disabled} onClick={onReset} tone="muted">
-            Reset {plan.changed} {oneOrMany(plan.changed, "change", "changes")}
+            Reset {plan.changed} {oneOrMany(plan.changed, "service", "services")}
           </InlineButton>
         )}
       </div>
@@ -112,15 +112,15 @@ function Total({ plan }: { readonly plan: ProductionPlan }) {
   return (
     <div className="flex items-start justify-between gap-4 pt-1">
       <Text className="min-w-0" render={<p />} variant="note">
-        Estimate by Zerops prices of {PRICE_LIST.date}
-        {plan.core.usd > 0 ? `, ${plan.core.name} core ${usd(plan.core.usd)} included` : ""}.
+        Based on Zerops prices from {PRICE_LIST.date}.
+        {plan.core.usd > 0 ? ` Includes the ${usd(plan.core.usd)} ${plan.core.name} core.` : ""}
         {plan.partial ? " Storage is priced by what it stores." : ""}
       </Text>
       <div className="grid shrink-0 justify-items-end">
         <span className="text-body font-semibold tabular-nums text-foreground">
           from {usd(plan.total.from)} / month
         </span>
-        <Text variant="meta">up to {usd(plan.total.upTo)} if all grows</Text>
+        <Text variant="meta">up to {usd(plan.total.upTo)} at peak</Text>
       </div>
     </div>
   );
@@ -142,7 +142,7 @@ function ServiceRow({
   const { service } = row;
   const title = (
     <span className="flex min-w-0 items-baseline gap-2">
-      <span className="truncate">{service.hostname}</span>
+      <span className="max-w-full shrink-0 truncate">{service.hostname}</span>
       <span className="min-w-0 truncate">
         <Text variant="meta">{service.kind}</Text>
       </span>
@@ -169,6 +169,7 @@ function ServiceRow({
             line={
               <WholeParts parts={[...row.words.split(PART), ...(row.edited ? ["changed"] : [])]} />
             }
+            lineUnderControl
             lineWraps
             meta={meta}
             pressable
@@ -231,7 +232,7 @@ function Settings({
       {service.managed ? null : (
         <Setting
           label="Containers, up to"
-          note={`Zerops adds containers under load and removes them after.${freeMost(String(limits.containers.most))}`}
+          note={`Zerops adds and removes containers with load.${freeMost(String(limits.containers.most))}`}
         >
           <Stepper
             disabled={disabled}
@@ -247,7 +248,7 @@ function Settings({
       <div className="grid gap-0.5 px-3 py-2.5">
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
           <Text variant="heading">Processor</Text>
-          <div className="flex items-center gap-2">
+          <div className="ms-auto flex items-center gap-2">
             <Segments<CpuMode>
               disabled={disabled}
               label={`Processor: ${service.hostname}`}
@@ -280,8 +281,8 @@ function Settings({
         </Text>
       </div>
       <Setting
-        label="Memory, up to"
-        note={`GB each container may grow to, in steps of 0.125 GB.${freeMost(gigabytes(limits.memory.most))}`}
+        label="Memory in GB, up to"
+        note={`Per container, in steps of 0.125 GB.${freeMost(gigabytes(limits.memory.most))}`}
       >
         <Stepper
           disabled={disabled}
@@ -314,8 +315,11 @@ const PART = " · ";
 function WholeParts({ parts }: { readonly parts: ReadonlyArray<string> }) {
   return parts.map((part, index) => (
     <span key={part}>
-      {index === 0 ? null : PART}
-      <span className="whitespace-nowrap">{part}</span>
+      {index === 0 ? null : " "}
+      <span className="whitespace-nowrap">
+        {index === 0 ? null : "· "}
+        {part}
+      </span>
     </span>
   ));
 }
