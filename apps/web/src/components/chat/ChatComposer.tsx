@@ -3285,6 +3285,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           <div
             className={cn("chat-composer-top-drawer", COMPOSER_ATTACHED_OUTLINE)}
             data-chat-composer-top-drawer="true"
+            data-folded-ask=""
             data-variant="info"
           >
             <div data-chat-composer-collapsed-controls="true">

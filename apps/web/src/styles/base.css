@@ -388,6 +388,25 @@
     [data-chat-composer-mobile-collapsed="true"] {
     min-height: var(--chat-composer-attachment-overlap);
   }
+
+  /* A phone's folded ask is the whole composer: its card closes itself, with no
+     empty composer standing under it. */
+  .chat-composer-top-drawer[data-folded-ask] {
+    width: 100%;
+    max-width: 48rem;
+    margin-bottom: 0;
+    padding-bottom: 0;
+
+    &::before {
+      border-radius: var(--composer-radius);
+      -webkit-mask-image: none;
+      mask-image: none;
+    }
+
+    & ~ div [data-chat-composer-main-surface="true"] {
+      display: none;
+    }
+  }
 }
 
 /* Safe-area inset utilities for surfaces that opt into edge-to-edge rendering.
