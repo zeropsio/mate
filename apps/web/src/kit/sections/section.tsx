@@ -119,7 +119,7 @@ export default defineKitSection({
         </SpecimenGrid>
       </SpecimenBlock>
       <SpecimenBlock
-        note='A group of rows standing on a page (a Board lane) is labelled quietly too, its count a badge and its one small action right after it: size="group".'
+        note='A group of rows under the title of its section (a Board lane) is labelled a step under that title and above its rows, its count a badge and its one small action right after it: size="group".'
         title="Over a group on a page"
       >
         <SpecimenGrid size="lg">

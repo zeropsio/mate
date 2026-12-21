@@ -354,8 +354,9 @@ Nested rounded edges run parallel: the outer radius is the inner radius plus the
 - A page stands in `Page`: its width by what it holds (`column`, `page`, `wide`, `full`), the
   frame's gutter and top, its blocks 48 px apart. `PageHeader` heads it, its trail above the title;
   a section's heading is `SectionHeader`, in the foreground on a page's ground and quiet
-  (`size="panel"`) over a group inside a card, a panel or the menu; a panel's or a pane's top strip
-  is `PanelBar`.
+  (`size="panel"`) over a group inside a card, a panel or the menu; a group of rows under a
+  section's title (a Board lane) is `size="group"`, 15 px semibold, a step under the title and
+  above its rows; a panel's or a pane's top strip is `PanelBar`.
 - A page keeps one rhythm, and the kit carries it; no page or component picks a distance of its
   own. Its header and its sections stand 48 px apart: in `Page`, and in `PageBody` for a page drawn
   inside another's frame (a project's tab, a Mate's page). What needs the person stands 32 px under
