@@ -734,6 +734,13 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "which sites a text's picture loads from at once comes from `useOwnPictureOrigins`; any other waits for the person's Show",
   },
   {
+    concept: "a Mate picture's size",
+    owner: [`${WEB}/assets/mateImageSize.ts`],
+    answer: ["useMateImageSize"],
+    derive: [],
+    read: "the size a Mate's picture stands at before its bytes comes from `useMateImageSize`, which asks it while the picture is drawn",
+  },
+  {
     // A new Mate's addresses (Karel #1172): where a birth's address leads once HQ answers, and
     // where a ready opening shows its conversation, so no address holds an id only one browser has.
     concept: "a new Mate's address",

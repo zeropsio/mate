@@ -1,9 +1,11 @@
 import { useImageIntent } from "~/assets/MateImages";
+import { useMateImageSize } from "~/assets/mateImageSize";
 import { AssetImage } from "~/assets/AssetImage";
 import { ServiceBrowserLink, useLinkDestination } from "./ServiceBrowserLink";
 import { renderBareChangeNumbers } from "./zerops/BareChangeNumber";
 import { ChangeToken } from "./zerops/ChangeToken";
 import { namesChangeElsewhere } from "./chat/changeMentions";
+import { useTimelineRowReading } from "./chat/timelineRowReads";
 import { ZeropsChangeLinkChip } from "./zerops/ZeropsChangeLinkChip";
 import { CrewAskFence } from "./ask/CrewAsk";
 import { CrewRunAskFence } from "./ask/CrewRunAsk";
@@ -1303,16 +1305,24 @@ const KNOWN_IMAGE_SIZES_MAX = 256;
  * Seen for the first time, a picture that holds a place (a workspace one)
  * takes the room a picture usually takes, 16:9 across the text, its opener
  * as wide as that room: a width in percent inside a button that shrinks to
- * its content is no width at all. Decoded pixels are revealed by AssetImage.
+ * its content is no width at all. Once its Mate has told its size it stands
+ * at its shape within that room, its bytes still to come. Decoded pixels are
+ * revealed by AssetImage.
  */
 function useImageRoom(
   key: string,
   holdsPlace: boolean,
-  /** Its size as its Mate read it from the file's header: its box before its bytes. */
+  /** Its size as the text gives it (its width and height): it stands at that size, up to 30rem. */
   given?: { readonly width: number; readonly height: number },
+  /**
+   * Its size as its Mate read it from the file's header: its box before its bytes, fitted to the
+   * room it holds, so it stands the same whether its size came before its first frame or after.
+   */
+  read?: { readonly width: number; readonly height: number },
 ) {
   const row = use(MarkdownPictureRowContext);
   const givenSize = given !== undefined && given.width > 0 && given.height > 0 ? given : undefined;
+  const readSize = read !== undefined && read.width > 0 && read.height > 0 ? read : undefined;
   const fresh = () => {
     const known = knownImageSizes.get(key);
     return {
@@ -1329,7 +1339,7 @@ function useImageRoom(
   const current = room.key === key ? room : fresh();
   if (current !== room) setRoom(current);
   const { loaded } = current;
-  const size = current.size ?? givenSize;
+  const size = current.size ?? givenSize ?? readSize;
   const placeholder = holdsPlace && size === undefined && !loaded;
   return {
     width: size?.width,
@@ -1577,11 +1587,12 @@ const ChatMarkdownWorkspaceImage = memo(function ChatMarkdownWorkspaceImage(prop
     threadId: props.threadRef.threadId,
     path: props.path,
   });
-  const room = useImageRoom(
-    props.path,
-    true,
-    assetUrl._tag === "Success" ? assetUrl.imageDimensions : undefined,
-  );
+  const size = useMateImageSize(assetUrl._tag === "Success" ? assetUrl.url : undefined);
+  const room = useImageRoom(props.path, true, undefined, size.kind === "known" ? size : undefined);
+  // Drawn before its Mate has told its size, it would take its shape under the reader once shown:
+  // the conversation is placed out of sight until it has (`useTimelineRowReading`). A row drawn
+  // far from the view reads its size too, so it holds the conversation only for that read.
+  useTimelineRowReading(room.width === undefined && size.kind === "reading");
   // A room drawn while its picture was read stays when the read fails, the words that say so in
   // it. Taken down to the words' line after the conversation had shown, two rooms took 236 px
   // off their row, and the list, sizing its rows anew for it, stood the rows under a page
