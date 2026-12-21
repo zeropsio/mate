@@ -38,7 +38,6 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { useAppsChanges, useHqAddress } from "../../zerops/projectFlows";
 import { useLinkedChange } from "../../zerops/useLinkedChange";
 import { useOpenReview } from "../../zerops/review";
-import { pressDraft } from "../chat/pressDraft";
 import { useAccountOrgId, useProjection } from "../../zerops/accountData";
 import { Text } from "~/components/ui/text";
 
@@ -61,7 +60,7 @@ const TONE_GLYPH: Record<ServiceStatusToneId, string> = {
 
 export function ZeropsChangeLinkChip(props: {
   readonly href: string | undefined;
-  /** In a Mate's answer in its conversation: a press goes where every press on a Draft goes. */
+  /** In a Mate's answer in its conversation: a press opens the change's sheet. */
   readonly inAnswer: boolean;
   readonly words?: ReactNode;
   readonly children: ReactNode;
@@ -173,11 +172,12 @@ function ChangeLinkChip({
         : { word: row.words, tone: row.ink, kind };
   const leads = link === null ? null : foldLead(link.number, fold);
   const address = (leads !== link?.number ? holder?.url : undefined) ?? href;
-  // In an answer, a press goes where every press on a Draft goes (`pressDraft`); elsewhere the
+  // In an answer, a press opens the change's sheet, wherever its card stands; elsewhere the
   // address opens in the app.
   const follow =
     inAnswer && link !== null && leads !== null
-      ? (from: HTMLElement) => pressDraft({ appId: link.appId, number: leads, openReview, from })
+      ? (from: HTMLElement) =>
+          openReview({ kind: "change", groupId: link.appId, number: leads }, { from })
       : address === undefined
         ? null
         : (openInApp?.(address) ?? null);

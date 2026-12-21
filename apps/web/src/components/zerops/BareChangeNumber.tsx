@@ -105,12 +105,7 @@ function BareChangeText({
         ) : (
           // A change's number is its token (`ChangeToken`), the face its card and side panel wear;
           // bare numbers are linked only in a Mate's answer in its conversation.
-          <ChangeToken
-            appId={target.groupId}
-            data-markdown-copy={text}
-            inAnswer
-            number={target.number}
-          />
+          <ChangeToken appId={target.groupId} data-markdown-copy={text} number={target.number} />
         )}
       </Fragment>
     );

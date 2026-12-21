@@ -2647,7 +2647,7 @@ const CHAT_MARKDOWN_COMPONENTS = {
       fileLinkChip,
       text,
     } = use(ChatMarkdownRendererContext);
-    // A Mate's answer in its conversation: its Draft's token goes where a press on a Draft goes.
+    // A Mate's answer in its conversation: a change link there opens the change's sheet.
     const inAnswer = use(ChatMarkdownChangeNumbersContext);
     const {
       destination,
@@ -2670,12 +2670,7 @@ const CHAT_MARKDOWN_COMPONENTS = {
     ) {
       const { change: drafted } = addressLink;
       return (
-        <ChangeToken
-          appId={drafted.groupId}
-          data-markdown-copy={href}
-          inAnswer={inAnswer}
-          number={drafted.number}
-        />
+        <ChangeToken appId={drafted.groupId} data-markdown-copy={href} number={drafted.number} />
       );
     }
     if (!fileLinkMeta) {

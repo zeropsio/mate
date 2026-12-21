@@ -10,7 +10,6 @@ import type { ComponentProps } from "react";
 import { useChangeTokenFace } from "~/zerops/useChangeTokenFace";
 import { useOpenReview } from "~/zerops/review";
 import { cn } from "~/lib/utils";
-import { pressDraft } from "../chat/pressDraft";
 import { InlineButton } from "../ui/button";
 import { numberInk, StopGlyph, type StopGlyphTone } from "../ui/stops";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
@@ -126,21 +125,16 @@ export function ChangeTokenView({
 /**
  * A change of the conversation's application, named in the Mate's words by its number alone: its
  * card carries its title, so a reply names it once (the audit: a Draft's full title stood in one
- * answer four times, and again on its card). Pressed in its Mate's answer, it goes where every
- * press on a Draft goes (`pressDraft`): its card where it draws one, else its sheet; carried by
- * another's landing, to that change. Anywhere else (a sheet's description, a task's brief) it opens
- * the sheet.
+ * answer four times, and again on its card). Pressed, it opens that change's sheet, wherever its
+ * card stands; carried by another's landing, that change's.
  */
 export function ChangeToken({
   appId,
   number,
-  inAnswer,
   ...props
 }: {
   readonly appId: string;
   readonly number: number;
-  /** Named in its Mate's answer in the conversation (`ChatMarkdown`'s `answer`). */
-  readonly inAnswer: boolean;
 } & Omit<ComponentProps<typeof InlineButton>, "children" | "onClick">) {
   const face = useChangeTokenFace(appId, { number });
   const openReview = useOpenReview();
@@ -149,11 +143,9 @@ export function ChangeToken({
     <ChangeTokenView
       {...props}
       face={face}
-      onClick={(press) => {
-        const from = press.currentTarget;
-        if (inAnswer) pressDraft({ appId, number: leads, openReview, from });
-        else openReview({ kind: "change", groupId: appId, number: leads }, { from });
-      }}
+      onClick={(press) =>
+        openReview({ kind: "change", groupId: appId, number: leads }, { from: press.currentTarget })
+      }
       titled={false}
     />
   );

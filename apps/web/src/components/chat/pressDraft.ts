@@ -1,10 +1,11 @@
 /**
- * A press on a Draft's number, wherever a conversation names it (a reply head's chip, a word token
- * or a link chip in its Mate's answer, a carried change's ended row, a Needs you row, a crew card):
- * one rule for all of them (`revealStep`). The conversation goes to the Draft's card where a run of
- * it left the Draft, waiting only while that Draft's own Work verdict is read; else to the
- * conversation HQ says holds its card; else its sheet opens at once. The number to press is where
- * the press leads (`foldLead`): the change that carried it once another's landing did, else its own.
+ * A press on a Draft's number where a conversation names it beside its work (a reply head's chip,
+ * a carried change's ended row, a Needs you row, a crew card; a number in a Mate's words opens its
+ * sheet, `ChangeToken`): one rule for all of them (`revealStep`). The conversation goes to the
+ * Draft's card where a run of it left the Draft, waiting only while that Draft's own Work verdict
+ * is read; else to the conversation HQ says holds its card; else its sheet opens at once. The
+ * number to press is where the press leads (`foldLead`): the change that carried it once another's
+ * landing did, else its own.
  */
 import type { OpenReview } from "../../zerops/review";
 import { changeCardId, showAskInConversation } from "../ask/askReveal";
