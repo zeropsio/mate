@@ -585,7 +585,7 @@ it("CS-PICTUREFIRST: A reply whose run recorded a change leaves the pages it che
   expect([keys(undefined), keys(handedOf([]))]).toEqual([["file-1"], ["take-1", "file-1"]]);
 });
 
-// witness: apps/web/src/components/chat/runResult.logic.ts |     ((outcome.cards?.length ?? 0) > 0 && facts.changes === undefined) || →     ((outcome.cards?.length ?? 0) > 0 && facts.changes !== undefined) ||
+// witness: apps/web/src/components/chat/runResult.logic.ts |       (facts.changes === undefined || changesUnread( →       (facts.changes !== undefined || changesUnread(
 it("CS-REPORTREADS: A run's report reads until the facts it draws are read — the services where it lists one left running, HQ's changes where it recorded a change, the Mate's runs report where it draws part tiles — and reads nothing outside a Zerops project or once they are read; breaks: a reloaded report is drawn, then grows a change card or drops a deleted service under the reader", () => {
   const mate = { projectId: "opal", groupId: "app" };
   const service: OutcomeModel["live"][number] = {
@@ -619,6 +619,29 @@ it("CS-REPORTREADS: A run's report reads until the facts it draws are read — t
     resultReading({ live: [], later }, { mate }, { drawn: true, read: true }),
     resultReading({ live: [service], later, cards: [{ number: 2 }] }, {}, tiles),
   ]).toEqual([true, false, false, true, false, false, true, false, false]);
+});
+
+// witness: apps/web/src/components/chat/runResult.logic.ts |       (facts.changes === undefined || changesUnread(outcome.cards ?? [], facts).length > 0)) || →       (facts.changes === undefined)) ||
+it("CS-REPORTDETAIL: A run's report that recorded a change reads until HQ's detail has read that change, not only HQ's open changes, and is read once the detail holds it; breaks: a conversation opens with a merged change's reply bare, then its card and its #N grow under the reader", () => {
+  const mate = { projectId: "opal", groupId: "app" };
+  const later: OutcomeModel["later"] = {
+    services: [],
+    tasks: [],
+    pages: [],
+    views: [],
+    files: [],
+    answered: false,
+  };
+  const none = { drawn: false, read: false };
+  const outcome = { live: [], later, cards: [{ number: acceptedDraft.number }] };
+  expect([
+    resultReading(outcome, { mate, changes: handedOf([acceptedDraft]) }, none),
+    resultReading(
+      outcome,
+      { mate, changes: handedOf([acceptedDraft], [changeDetailLiteral(acceptedDraft)]) },
+      none,
+    ),
+  ]).toEqual([true, false]);
 });
 
 // witness: apps/web/src/components/chat/runResult.logic.ts |       ? { tryIt: { environmentId: crew.environmentId, crewId: crew.crewId, handle: now.owner } } →       ? { tryIt: { environmentId: crew.environmentId, crewId: "", handle: now.owner } }

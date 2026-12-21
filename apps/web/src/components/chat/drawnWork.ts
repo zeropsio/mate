@@ -15,7 +15,7 @@ import { useAccountOrgId, useProjection } from "../../zerops/accountData";
 import { useZeropsSessionOptional } from "../../zerops/sessionContext";
 import type { OutcomeModel } from "./conversation.logic";
 import type { MessagesTimelineRow } from "./MessagesTimeline.logic";
-import { changeRows, type ResultFacts, type ResultRow } from "./runResult.logic";
+import { changeRows, changesUnread, type ResultFacts, type ResultRow } from "./runResult.logic";
 import { HandedResultFactsContext, useMateGroup } from "./runResultFacts";
 
 /**
@@ -64,25 +64,6 @@ interface DrawnKey {
   readonly turns: ReadonlyArray<DrawnTurn>;
 }
 
-/**
- * The changes runs left whose Work verdict HQ has not read yet (`workUnreadOf`), by number: until
- * it is read, whether a card of theirs is drawn is not known. Another application's change is read
- * by its own application's reading, never this one's.
- */
-function unreadOf(
-  cards: NonNullable<OutcomeModel["cards"]>,
-  facts: ResultFacts,
-): ReadonlyArray<number> {
-  const changes = facts.changes;
-  return cards.flatMap(({ number, appId }) =>
-    changes !== undefined &&
-    (appId === undefined || appId === changes.groupId) &&
-    changes.reading.unread.includes(number)
-      ? [number]
-      : [],
-  );
-}
-
 /** Where the conversation's runs draw their changes, and which of them are still being read. */
 interface ConversationDrawn {
   /** By outcome key; none while HQ is unread. */
@@ -110,7 +91,7 @@ const drawnChanges: Projection<DrawnKey, ConversationDrawn> = {
     };
     return {
       byTurn: Object.fromEntries(turns.map(({ key, cards }) => [key, drawnWork({ cards }, facts)])),
-      unread: [...new Set(turns.flatMap(({ cards }) => unreadOf(cards, facts)))].toSorted(
+      unread: [...new Set(turns.flatMap(({ cards }) => changesUnread(cards, facts)))].toSorted(
         (a, b) => a - b,
       ),
     };
@@ -190,7 +171,7 @@ export function useDrawnWork(
     handed !== null
       ? JSON.stringify(
           (JSON.parse(turnsKey) as ReadonlyArray<DrawnTurn>).flatMap(({ cards }) =>
-            unreadOf(cards, handed),
+            changesUnread(cards, handed),
           ),
         )
       : key === null

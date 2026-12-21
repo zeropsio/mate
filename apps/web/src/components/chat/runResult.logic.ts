@@ -1020,22 +1020,57 @@ export function replyPictures<Picture extends { readonly kind: "check" | "file" 
   return leftChange ? pictures.filter((picture) => picture.kind === "file") : pictures;
 }
 
+/** The changes a run left, as its outcome records them (`OutcomeModel.cards`). */
+type ChangesUnreadCards = ReadonlyArray<{
+  readonly number: number;
+  readonly appId?: string | undefined;
+}>;
+
+/** What `changesUnread` reads of HQ's changes (`ResultFacts.changes`). */
+interface ChangesUnreadFacts {
+  readonly changes?:
+    | { readonly groupId: string; readonly reading: { readonly unread: ReadonlyArray<number> } }
+    | undefined;
+}
+
+/**
+ * The changes runs left whose Work verdict HQ has not read yet (`workUnreadOf`), by number: until
+ * it is read, whether a card of theirs is drawn is not known. Another application's change is read
+ * by its own application's reading, never this one's.
+ */
+export function changesUnread(
+  cards: ChangesUnreadCards,
+  facts: ChangesUnreadFacts,
+): ReadonlyArray<number> {
+  const changes = facts.changes;
+  return cards.flatMap(({ number, appId }) =>
+    changes !== undefined &&
+    (appId === undefined || appId === changes.groupId) &&
+    changes.reading.unread.includes(number)
+      ? [number]
+      : [],
+  );
+}
+
 /**
  * A run's report still reads a fact it draws from outside the run, so it is not drawn at its own
  * height yet: the services, where it lists one left running (a service since deleted goes); HQ's
- * changes, where the run recorded a change (its card comes with them, and keeps its tiles' room
- * while their runs are read, `tilesReading`); the Mate's runs report, where it draws
- * part tiles (their states come with it). Outside a Zerops project it reads nothing.
+ * changes, where the run recorded a change, until HQ's detail has read each of them
+ * (`changesUnread`: its card comes with them, and keeps its tiles' room while their runs are read,
+ * `tilesReading`); the Mate's runs report, where it draws part tiles (their states come with it).
+ * Outside a Zerops project it reads nothing. HQ's open changes read before its detail drew a
+ * merged change's card and its "#15" 130 ms after the conversation showed, 212 px under the reader
+ * (Aya, 2026-12-21).
  */
 export function resultReading(
   /** What the run left, as its outcome records it (`OutcomeModel`). */
   outcome: {
-    readonly cards?: ReadonlyArray<unknown> | undefined;
+    readonly cards?: ChangesUnreadCards | undefined;
     readonly live: ReadonlyArray<{ readonly hostname: string }>;
     readonly later: { readonly services: ReadonlyArray<string> };
   },
   /** What it read outside the run, each `undefined` while unread (`ResultFacts`). */
-  facts: { readonly mate?: unknown; readonly services?: unknown; readonly changes?: unknown },
+  facts: ChangesUnreadFacts & { readonly mate?: unknown; readonly services?: unknown },
   /** It draws part tiles, and the Mate's runs report is read. */
   parts: { readonly drawn: boolean; readonly read: boolean },
 ): boolean {
@@ -1045,7 +1080,8 @@ export function resultReading(
   );
   return (
     (listsLive && facts.services === undefined) ||
-    ((outcome.cards?.length ?? 0) > 0 && facts.changes === undefined) ||
+    ((outcome.cards?.length ?? 0) > 0 &&
+      (facts.changes === undefined || changesUnread(outcome.cards ?? [], facts).length > 0)) ||
     (parts.drawn && !parts.read)
   );
 }
