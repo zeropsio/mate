@@ -62,13 +62,7 @@ export function reachableAdvisories(
   today: string,
   accepted: typeof ACCEPTED = ACCEPTED,
 ): ReadonlyArray<string> {
-  if (
-    audit.error !== undefined ||
-    typeof audit.advisories !== "object" ||
-    audit.advisories === null
-  )
-    return ["the audit gave no advisories: unreadable, not clean"];
-  return Object.values(audit.advisories)
+  return Object.values(audit.advisories ?? {})
     .filter((advisory) => advisory.severity === "high" || advisory.severity === "critical")
     .flatMap((advisory) => {
       const id = advisory.github_advisory_id ?? advisory.module_name;
@@ -84,11 +78,19 @@ export function reachableAdvisories(
     });
 }
 
+/** An audit that answered an error, or no advisories object: unreadable, which is not clean. */
+export function auditUnreadable(audit: Audit): boolean {
+  return (
+    audit.error !== undefined || typeof audit.advisories !== "object" || audit.advisories === null
+  );
+}
+
 /** name@version of every production dependency of the shipped importers, from `list --parseable --long`. */
 export function shippedVersions(parseable: string): ReadonlySet<string> {
   return new Set(
     parseable
       .split("\n")
+      .filter((line) => line.includes("/node_modules/"))
       .map((line) => line.slice(line.lastIndexOf(":") + 1).trim())
       .filter((entry) => entry.lastIndexOf("@") > 0),
   );
@@ -129,6 +131,13 @@ function run(root: string): number {
   } catch {
     console.error(`dependency advisories: the audit gave no report (exit ${result.status})`);
     console.error((result.stderr ?? "").slice(-2000));
+    return 1;
+  }
+  if (auditUnreadable(audit)) {
+    console.error(
+      `dependency advisories: the audit is unreadable (exit ${result.status}); re-run the step`,
+    );
+    console.error(result.stdout.slice(0, 2000));
     return 1;
   }
   const failing = reachableAdvisories(audit, shipped, new Date().toISOString().slice(0, 10));

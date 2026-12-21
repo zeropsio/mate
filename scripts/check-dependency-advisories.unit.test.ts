@@ -1,6 +1,10 @@
 import { expect, it } from "vite-plus/test";
 
-import { reachableAdvisories, shippedVersions } from "./check-dependency-advisories.ts";
+import {
+  auditUnreadable,
+  reachableAdvisories,
+  shippedVersions,
+} from "./check-dependency-advisories.ts";
 
 const advisory = (id: string, module_name: string, severity: string, ...versions: string[]) => ({
   github_advisory_id: id,
@@ -41,13 +45,16 @@ it("GA-ADVISORIES: A High or Critical advisory on a version the server, the web 
   ).toEqual(["GHSA-server", "GHSA-shared-version", "GHSA-ended"]);
 });
 
-// witness: scripts/check-dependency-advisories.ts | return ["the audit gave no advisories: unreadable, not clean"]; → return [];
-it("GA-ADVISORIES-UNREADABLE: An audit that answers an error instead of advisories fails the check; breaks: a registry outage lets a High advisory through as a clean report", () => {
-  expect(
-    reachableAdvisories(
-      { error: { code: "pnpm", message: "fetch failed" } },
-      shipped,
-      "2026-12-21",
-    ),
-  ).toHaveLength(1);
+// witness: scripts/check-dependency-advisories.ts | audit.error !== undefined || typeof audit.advisories !== "object" || audit.advisories === null → false
+it("GA-ADVISORIES-UNREADABLE: An audit that answers an error instead of advisories is unreadable and fails the check apart from any advisory, while a report with advisories is read; breaks: a registry outage lets a High advisory through as a clean report, or asks the builder to accept an outage", () => {
+  expect([
+    auditUnreadable({ error: { code: "pnpm", message: "fetch failed" } }),
+    auditUnreadable({}),
+    auditUnreadable({ advisories: {} }),
+  ]).toEqual([true, true, false]);
+});
+
+// witness: scripts/check-dependency-advisories.ts | .filter((line) => line.includes("/node_modules/")) → .filter((line) => line.length > 0)
+it("GA-ADVISORIES-SHIPPED: The shipped versions are the installed packages only, not the importers listed beside them; breaks: the count of shipped versions overstates the tree", () => {
+  expect([...shipped].sort()).toEqual(["@x/dompurify@3.0.0", "ws@8.0.0", "yaml@2.9.0"]);
 });

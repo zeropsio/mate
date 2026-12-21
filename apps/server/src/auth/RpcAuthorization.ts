@@ -167,8 +167,8 @@ const RPC_ACCESS = {
   [WS_METHODS.engineGetArchivedShellSnapshot]: { scope: AuthOrchestrationReadScope, door: "read" },
   [WS_METHODS.engineReadRun]: { scope: AuthOrchestrationReadScope, door: "read" },
   [WS_METHODS.engineReadDetail]: { scope: AuthOrchestrationReadScope, door: "read" },
-  // A height the person's own view laid a page out at: the read scope. Its door is operate
-  //: it writes to the Mate's conversation store.
+  // A height the person's own view laid a page out at: the read scope. Its door is operate:
+  // it writes to the Mate's conversation store.
   [WS_METHODS.engineRecordPageHeight]: { scope: AuthOrchestrationReadScope, door: "operate" },
   [WS_METHODS.engineReceipt]: { scope: AuthOrchestrationReadScope, door: "read" },
   [WS_METHODS.engineSend]: { scope: AuthOrchestrationOperateScope, door: "operate" },
