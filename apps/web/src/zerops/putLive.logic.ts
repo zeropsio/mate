@@ -17,7 +17,7 @@ import type { WaitingWords } from "@t3tools/client-runtime/data";
 import type { ProductionShape } from "@t3tools/shared/hqRelease";
 import type { HqOperationFailure } from "@t3tools/shared/hqOperationFailure";
 import type { ProcessPerson } from "@t3tools/client-runtime/zerops/work/processSteps";
-import type { PlanService } from "./productionPlan.logic";
+import type { PlanService, ServiceLimits } from "./productionPlan.logic";
 import {
   recipeTierRunning,
   recipeTierServiceTypes,
@@ -853,15 +853,20 @@ const HA_VARIANTS =
 /**
  * Each service production's first release creates, as its plan sets it (`productionPlan`): what
  * it is, whether it is managed, whether it is offered highly available, and the servers it then
- * runs on. Object storage runs no container of the project's: it is not among them.
+ * runs on, within what the organization may set its type to. Object storage runs no container of
+ * the project's: it is not among them.
  */
-export function putLivePlanServices(yaml: string): ReadonlyArray<PlanService> {
+export function putLivePlanServices(
+  yaml: string,
+  limitsOf: (importType: string) => ServiceLimits,
+): ReadonlyArray<PlanService> {
   return (recipeTierRunning(yaml) ?? []).map((service) => ({
     hostname: service.hostname,
     kind: service.type === "" ? service.hostname : serviceKindWords(service.type),
     managed: !service.runtime,
     haOffered: service.runtime || HA_VARIANTS.test(service.type),
     servers: service.runtime ? undefined : highlyAvailableCopies(service.type),
+    limits: limitsOf(service.type),
   }));
 }
 

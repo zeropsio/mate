@@ -11,8 +11,9 @@ import { formatUsd } from "@t3tools/shared/usageFormat";
 import { oneOrMany } from "@t3tools/shared/listWords";
 
 import {
-  LIMITS,
   PRICE_LIST,
+  UNITS,
+  gigabytes,
   leastContainers,
   memoryOf,
   type CpuMode,
@@ -194,6 +195,9 @@ function Settings({
   readonly disabled: boolean | undefined;
 }) {
   const { service, settings } = row;
+  const { limits } = service;
+  // The free tier's bounds are said where they stop a stepper (docs billing/overview, Limits).
+  const freeMost = (words: string) => (limits.freeTier ? ` Free tier: up to ${words}.` : "");
   return (
     <>
       <Setting
@@ -220,12 +224,12 @@ function Settings({
       {service.managed ? null : (
         <Setting
           label="Containers, up to"
-          note="Zerops adds containers under load and removes them after."
+          note={`Zerops adds containers under load and removes them after.${freeMost(String(limits.containers.most))}`}
         >
           <Stepper
             disabled={disabled}
             label="Containers, up to"
-            max={LIMITS.containers.most}
+            max={limits.containers.most}
             min={leastContainers(settings)}
             onChange={(upTo) => onEdit({ upTo })}
             value={settings.upTo}
@@ -240,6 +244,7 @@ function Settings({
             <Segments<CpuMode>
               disabled={disabled}
               label={`Processor: ${service.hostname}`}
+              unavailable={limits.freeTier ? ["dedicated"] : []}
               onChange={(cpu) => onEdit({ cpu })}
               options={[
                 ["shared", "Shared"],
@@ -250,8 +255,8 @@ function Settings({
             <Stepper
               disabled={disabled}
               label="Cores, up to"
-              max={LIMITS.cores.most}
-              min={LIMITS.cores.least}
+              max={limits.cores.most}
+              min={limits.cores.least}
               onChange={(cores) => onEdit({ cores })}
               value={settings.cores}
             />
@@ -262,16 +267,22 @@ function Settings({
             ? `Shared, ${usd(PRICE_LIST.core.shared)} a core: speed may vary.`
             : `Dedicated, ${usd(PRICE_LIST.core.dedicated)} a core: steady speed.`}{" "}
           Up to {settings.cores} {oneOrMany(settings.cores, "core", "cores")} each container.
+          {limits.freeTier
+            ? ` Free tier: up to ${limits.cores.most} ${oneOrMany(limits.cores.most, "core", "cores")}, dedicated after the organization's first top-up.`
+            : ""}
         </Text>
       </div>
-      <Setting label="Memory, up to" note="GB each container may grow to, in steps of 0.125 GB.">
+      <Setting
+        label="Memory, up to"
+        note={`GB each container may grow to, in steps of 0.125 GB.${freeMost(gigabytes(limits.memory.most))}`}
+      >
         <Stepper
           disabled={disabled}
           label="Memory in GB, up to"
-          max={LIMITS.memory.most}
-          min={LIMITS.memory.least}
-          onChange={(memory) => onEdit({ memory: memoryOf(memory) })}
-          step={LIMITS.memory.step}
+          max={limits.memory.most}
+          min={limits.memory.least}
+          onChange={(memory) => onEdit({ memory: memoryOf(memory, limits) })}
+          step={UNITS.memory.step}
           value={settings.memory}
         />
       </Setting>
@@ -335,12 +346,15 @@ function Segments<V extends string | number>({
   label,
   value,
   options,
+  unavailable,
   onChange,
   disabled,
 }: {
   readonly label: string;
   readonly value: V;
   readonly options: ReadonlyArray<readonly [V, string]>;
+  /** Options the organization may not pick now, shown and not pressable. */
+  readonly unavailable: ReadonlyArray<V>;
   readonly onChange: (value: V) => void;
   readonly disabled: boolean | undefined;
 }) {
@@ -355,7 +369,7 @@ function Segments<V extends string | number>({
       value={[String(value)]}
     >
       {options.map(([each, words]) => (
-        <Toggle key={String(each)} value={String(each)}>
+        <Toggle disabled={unavailable.includes(each)} key={String(each)} value={String(each)}>
           {words}
         </Toggle>
       ))}

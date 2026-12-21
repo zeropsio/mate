@@ -5,7 +5,11 @@
  * other answer, *Already live elsewhere…* (who may say so, and the repositories Mate may push to);
  * and the Git form's inputs for a repository's branch. The sheet's faces draw this answer.
  */
-import { applicationEnvironments, openFrontDoor } from "@t3tools/client-runtime/zerops";
+import {
+  applicationEnvironments,
+  openFrontDoor,
+  recipeTierRunning,
+} from "@t3tools/client-runtime/zerops";
 import { RELEASE_STEPS_AHEAD } from "@t3tools/client-runtime/zerops/work/releaseSteps";
 import type {
   ProcessPress,
@@ -62,9 +66,11 @@ import {
   productionPlan,
   productionServicesOf,
   shapesSaying,
+  limitsOf,
   type PlanEdits,
   type ServiceSettings,
 } from "~/zerops/productionPlan.logic";
+import { useServiceTypeLimits } from "~/zerops/useServiceTypeLimits";
 import { useApplicationEnvironmentFacts, useEnvironmentOffers } from "~/zerops/useAddEnvironment";
 import { useAppOutsideProduction } from "~/zerops/useAppOutsideProduction";
 import { useAppWork } from "~/zerops/useAppWork";
@@ -180,9 +186,23 @@ export function usePutLiveSheet(groupId: string) {
   const shape = picked ?? (shapes !== undefined && shapes.length > 0 ? "small" : undefined);
   // Each service's settings as the person set them over the answer (Karel 12-21 14:39, 14:40): the
   // press creates production with them, every row as shown.
-  const planServices = useMemo(
-    () => (recipe.tier === undefined ? [] : putLivePlanServices(recipe.tier.yaml)),
+  // Each within what Zerops lets this organization set its type to.
+  const planTypes = useMemo(
+    () =>
+      recipe.tier === undefined
+        ? []
+        : (recipeTierRunning(recipe.tier.yaml) ?? []).map((service) => service.type),
     [recipe.tier],
+  );
+  const typeLimits = useServiceTypeLimits(planTypes);
+  const planServices = useMemo(
+    () =>
+      recipe.tier === undefined
+        ? []
+        : putLivePlanServices(recipe.tier.yaml, (type) =>
+            limitsOf(typeLimits.of(type), typeLimits.freeTier),
+          ),
+    [recipe.tier, typeLimits],
   );
   const [planEdits, setPlanEdits] = useState<PlanEdits>({});
   const plan =

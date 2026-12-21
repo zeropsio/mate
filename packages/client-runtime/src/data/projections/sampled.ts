@@ -10,6 +10,7 @@ import { locationsScope } from "../families/organizationLocations.ts";
 import { memberRolesScope } from "../families/memberProjectRoles.ts";
 import { membersScope } from "../families/organizationMembers.ts";
 import { agentsScope } from "../families/serviceAgents.ts";
+import { typeLimitsScope } from "../families/serviceTypeLimits.ts";
 import type { Coverage, Family, FamilyValues, PublicRead, ScopeKey, StreamKey } from "../model.ts";
 import { streamTrouble, type StreamState } from "../streamMachine.ts";
 import type { Projection, ProjectionReads } from "../store.ts";
@@ -148,6 +149,23 @@ export const servicesAgents: Projection<
       serviceIds.map((serviceId) => [
         serviceId,
         sampledRead(read, "serviceAgents", agentsScope(orgId, serviceId), serviceId),
+      ]),
+    ),
+  equals: sameValue,
+};
+
+/** What the organization may set a service of each of these Zerops types to, by type. */
+export const serviceTypesLimits: Projection<
+  { readonly orgId: string; readonly types: ReadonlyArray<string> },
+  Readonly<Record<string, SampledRead<FamilyValues["serviceTypeLimits"]>>>
+> = {
+  name: "serviceTypesLimits",
+  keyOf: ({ orgId, types }) => `${orgId}/${types.join(",")}`,
+  derive: (read, { orgId, types }) =>
+    Object.fromEntries(
+      types.map((type) => [
+        type,
+        sampledRead(read, "serviceTypeLimits", typeLimitsScope(orgId, type), type),
       ]),
     ),
   equals: sameValue,

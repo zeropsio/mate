@@ -29,6 +29,21 @@ export interface PlanService {
   readonly haOffered: boolean;
   /** The servers a highly available managed service runs on; `undefined` where it is not counted. */
   readonly servers?: number | undefined;
+  /** What the organization may set it to (`serviceTypeLimits`, `useServiceTypeLimits`). */
+  readonly limits: ServiceLimits;
+}
+
+/**
+ * The bounds of a service's settings in this organization, as Zerops answers them for its type;
+ * until it did, Zerops' own platform bounds, which Zerops then clamps to the organization's as
+ * its own scaling form does.
+ */
+export interface ServiceLimits {
+  readonly containers: { readonly most: number };
+  readonly cores: { readonly least: number; readonly most: number };
+  readonly memory: { readonly least: number; readonly most: number };
+  /** On Zerops' free tier: shared processors only until the organization's first top-up. */
+  readonly freeTier: boolean;
 }
 
 export type CpuMode = "shared" | "dedicated";
@@ -48,13 +63,37 @@ export interface ServiceSettings {
   readonly memory: number;
 }
 
-/** Zerops' units and bounds (docs features/scaling, import reference; read 2026-12-21). */
-export const LIMITS = {
+/** Zerops' units (docs features/scaling, import reference; read 2026-12-21). */
+export const UNITS = {
+  /** RAM moves in 0.125 GB; the steppers move by 0.5 GB, typing takes any 0.125 GB step. */
+  memory: { unit: 0.125, step: 0.5 },
+} as const;
+
+/** Zerops' paid-tier bounds (docs billing/overview, Limits): what a type unread yet is offered. */
+export const PLATFORM_LIMITS: ServiceLimits = {
   containers: { most: 10 },
   cores: { least: 1, most: 8 },
-  /** RAM moves in 0.125 GB; the steppers move by 0.5 GB, typing takes any 0.125 GB step. */
-  memory: { least: 0.25, most: 48, unit: 0.125, step: 0.5 },
-} as const;
+  memory: { least: 0.25, most: 48 },
+  freeTier: false,
+};
+
+/** A type's bounds as Zerops answered them, on the organization's tier. */
+export function limitsOf(
+  answered:
+    | (Pick<ServiceLimits, "cores" | "memory"> & {
+        readonly containers: { readonly most: number } | undefined;
+      })
+    | undefined,
+  freeTier: boolean,
+): ServiceLimits {
+  if (answered === undefined) return { ...PLATFORM_LIMITS, freeTier };
+  return {
+    cores: answered.cores,
+    memory: answered.memory,
+    containers: answered.containers ?? PLATFORM_LIMITS.containers,
+    freeTier,
+  };
+}
 
 /** The containers a runtime grows to For real customers (Karel 14:39: more containers). */
 const CUSTOMERS_UP_TO = 4;
@@ -86,12 +125,12 @@ const KEYS = ["ha", "upTo", "cpu", "cores", "memory"] as const;
 const clamp = (value: number, least: number, most: number) =>
   Math.min(most, Math.max(least, value));
 
-/** Typed memory on Zerops' grid: the nearest 0.125 GB within the bounds. */
-export const memoryOf = (typed: number) =>
+/** Typed memory on Zerops' grid: the nearest 0.125 GB within the service's bounds. */
+export const memoryOf = (typed: number, limits: ServiceLimits) =>
   clamp(
-    Math.round(typed / LIMITS.memory.unit) * LIMITS.memory.unit,
-    LIMITS.memory.least,
-    LIMITS.memory.most,
+    Math.round(typed / UNITS.memory.unit) * UNITS.memory.unit,
+    limits.memory.least,
+    limits.memory.most,
   );
 
 /** The fewest containers a runtime runs on: two when highly available. */
@@ -105,12 +144,13 @@ export function settingsOf(
   edits: PlanEdits,
 ): ServiceSettings {
   const merged = { ...presetOf(service, shape), ...edits[service.hostname] };
+  const { limits } = service;
   return {
-    ...merged,
     ha: service.haOffered && merged.ha,
-    upTo: service.managed ? 1 : clamp(merged.upTo, leastContainers(merged), LIMITS.containers.most),
-    cores: clamp(Math.round(merged.cores), LIMITS.cores.least, LIMITS.cores.most),
-    memory: memoryOf(merged.memory),
+    upTo: service.managed ? 1 : clamp(merged.upTo, leastContainers(merged), limits.containers.most),
+    cpu: limits.freeTier ? "shared" : merged.cpu,
+    cores: clamp(Math.round(merged.cores), limits.cores.least, limits.cores.most),
+    memory: memoryOf(merged.memory, limits),
   };
 }
 
@@ -121,7 +161,7 @@ export function editPlan(
   shape: ProductionShape,
   change: Partial<ServiceSettings>,
 ): PlanEdits {
-  const preset = presetOf(service, shape);
+  const preset = settingsOf(service, shape, {});
   // HA switched on a runtime moves its containers with it: off, one container (a worker, runner or
   // cron runs its jobs once); on, at least what For real customers grows to.
   const now = settingsOf(service, shape, edits);

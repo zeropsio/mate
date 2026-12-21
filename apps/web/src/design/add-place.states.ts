@@ -102,6 +102,11 @@ export default {
         "Put live with its services: the app on a dedicated processor up to 4 cores, its price moved",
     },
     {
+      id: "plan-free-tier",
+      label:
+        "Put live before the organization's first top-up: Zerops' free-tier bounds, Dedicated not offered",
+    },
+    {
       id: "plan-many",
       label: "Put live with five services: the worker made non-HA, Meilisearch has no HA",
     },

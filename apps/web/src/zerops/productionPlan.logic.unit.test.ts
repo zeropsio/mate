@@ -7,22 +7,32 @@ import {
   productionPlan,
   productionServicesOf,
   settingsOf,
+  limitsOf,
+  PLATFORM_LIMITS,
   type PlanService,
 } from "./productionPlan.logic";
 
-const app: PlanService = { hostname: "app", kind: "Bun 1.4", managed: false, haOffered: true };
+const app: PlanService = {
+  hostname: "app",
+  kind: "Bun 1.4",
+  managed: false,
+  haOffered: true,
+  limits: PLATFORM_LIMITS,
+};
 const db: PlanService = {
   hostname: "db",
   kind: "PostgreSQL 18",
   managed: true,
   haOffered: true,
   servers: 3,
+  limits: PLATFORM_LIMITS,
 };
 const search: PlanService = {
   hostname: "search",
   kind: "Meilisearch 1.20",
   managed: true,
   haOffered: false,
+  limits: PLATFORM_LIMITS,
 };
 
 describe("productionPlan", () => {
@@ -61,11 +71,29 @@ describe("productionPlan", () => {
     });
   });
 
-  // witness: apps/web/src/zerops/productionPlan.logic.ts |     Math.round(typed / LIMITS.memory.unit) * LIMITS.memory.unit, →     typed,
+  // witness: apps/web/src/zerops/productionPlan.logic.ts |     Math.round(typed / UNITS.memory.unit) * UNITS.memory.unit, →     typed,
   it("CDS-PLAN-MEMORY: Typed memory lands on Zerops' 0.125 GB step within 0.25–48 GB; breaks: a typed 1.3 GB is sent and HQ refuses the release", () => {
-    expect(memoryOf(1.3)).toBe(1.25);
-    expect(memoryOf(0.1)).toBe(0.25);
-    expect(memoryOf(99)).toBe(48);
+    expect(memoryOf(1.3, PLATFORM_LIMITS)).toBe(1.25);
+    expect(memoryOf(0.1, PLATFORM_LIMITS)).toBe(0.25);
+    expect(memoryOf(99, PLATFORM_LIMITS)).toBe(48);
+  });
+
+  // witness: apps/web/src/zerops/productionPlan.logic.ts |     cpu: limits.freeTier ? "shared" : merged.cpu, →     cpu: merged.cpu,
+  it("CDS-PLAN-ORG-LIMITS: Every setting stays within what Zerops answers for the organization and its type, and a free-tier organization keeps shared processors; breaks: a free-tier person sets 4 containers, 8 cores or Dedicated and production is created other than the dialog said", () => {
+    // Zerops' answer for an organization before its first top-up (GET /client/{id}/settings/stack-type, 2026-12-21).
+    const free = limitsOf(
+      { containers: { most: 3 }, cores: { least: 1, most: 3 }, memory: { least: 1, most: 6 } },
+      true,
+    );
+    const freeApp = { ...app, limits: free };
+    expect(settingsOf(freeApp, "available", {})).toMatchObject({ upTo: 3, cores: 2 });
+    expect(
+      settingsOf(freeApp, "available", {
+        app: { cpu: "dedicated", cores: 8, memory: 20, upTo: 9 },
+      }),
+    ).toEqual({ ha: true, upTo: 3, cpu: "shared", cores: 3, memory: 6 });
+    expect(memoryOf(0.5, free)).toBe(1);
+    expect(limitsOf(undefined, false)).toEqual(PLATFORM_LIMITS);
   });
 
   // witness: apps/web/src/zerops/productionPlan.logic.ts |   const core = PRICE_LIST.core[settings.cpu]; →   const core = PRICE_LIST.core.shared;

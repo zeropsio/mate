@@ -18,7 +18,7 @@ import { FirstStageSeat } from "~/components/zerops/place/StageMissing";
 import { StageDraftForm, StageOwnMateField } from "~/components/zerops/stage/StageForm";
 import { CreditForecastLine } from "~/components/zerops/ZeropsCreditForecast";
 import type { PutLiveWay } from "~/zerops/addPlace.logic";
-import type { PlanEdits, PlanService } from "~/zerops/productionPlan.logic";
+import type { PlanEdits, PlanService, ServiceLimits } from "~/zerops/productionPlan.logic";
 import type { StageSheetModel } from "~/zerops/addStage.logic";
 import type { StageDraft } from "~/zerops/stage.logic";
 
@@ -244,16 +244,56 @@ function LiveDialog({ state }: { readonly state: State }) {
 }
 
 /** Almanac's two services as the before shots have them, and a project of five. */
+/** An organization past its first top-up: Zerops' paid bounds. */
+const PAID: ServiceLimits = {
+  containers: { most: 10 },
+  cores: { least: 1, most: 8 },
+  memory: { least: 0.25, most: 48 },
+  freeTier: false,
+};
+/** An organization before its first top-up, as Zerops answers it (2026-12-21): 3 containers, 3 cores, 6 GB. */
+const FREE_RUNTIME: ServiceLimits = {
+  containers: { most: 3 },
+  cores: { least: 1, most: 3 },
+  memory: { least: 0.125, most: 6 },
+  freeTier: true,
+};
+const FREE_POSTGRESQL: ServiceLimits = { ...FREE_RUNTIME, memory: { least: 1, most: 6 } };
 const PLAN_ALMANAC: ReadonlyArray<PlanService> = [
-  { hostname: "db", kind: "PostgreSQL 18", managed: true, haOffered: true, servers: 3 },
-  { hostname: "app", kind: "Bun 1.4", managed: false, haOffered: true },
+  {
+    hostname: "db",
+    kind: "PostgreSQL 18",
+    managed: true,
+    haOffered: true,
+    servers: 3,
+    limits: PAID,
+  },
+  { hostname: "app", kind: "Bun 1.4", managed: false, haOffered: true, limits: PAID },
+];
+const PLAN_FREE: ReadonlyArray<PlanService> = [
+  { ...PLAN_ALMANAC[0]!, limits: FREE_POSTGRESQL },
+  { ...PLAN_ALMANAC[1]!, limits: FREE_RUNTIME },
 ];
 const PLAN_MANY: ReadonlyArray<PlanService> = [
-  { hostname: "app", kind: "Bun 1.4", managed: false, haOffered: true },
-  { hostname: "jobs", kind: "Bun 1.4", managed: false, haOffered: true },
-  { hostname: "db", kind: "PostgreSQL 18", managed: true, haOffered: true, servers: 3 },
-  { hostname: "cache", kind: "Valkey 7.2", managed: true, haOffered: true, servers: 3 },
-  { hostname: "search", kind: "Meilisearch 1.20", managed: true, haOffered: false },
+  { hostname: "app", kind: "Bun 1.4", managed: false, haOffered: true, limits: PAID },
+  { hostname: "jobs", kind: "Bun 1.4", managed: false, haOffered: true, limits: PAID },
+  {
+    hostname: "db",
+    kind: "PostgreSQL 18",
+    managed: true,
+    haOffered: true,
+    servers: 3,
+    limits: PAID,
+  },
+  {
+    hostname: "cache",
+    kind: "Valkey 7.2",
+    managed: true,
+    haOffered: true,
+    servers: 3,
+    limits: PAID,
+  },
+  { hostname: "search", kind: "Meilisearch 1.20", managed: true, haOffered: false, limits: PAID },
 ];
 
 const PLANS: Partial<
@@ -281,6 +321,7 @@ const PLANS: Partial<
     edits: { app: { cpu: "dedicated", cores: 4 } },
     opened: "app",
   },
+  "plan-free-tier": { services: PLAN_FREE, shape: "available", opened: "app" },
   "plan-many": {
     services: PLAN_MANY,
     shape: "available",
