@@ -353,6 +353,19 @@ const STRUCTURE_WORDS: Readonly<Record<string, string>> = {
   birth_project_unplaced:
     "A Mate being set up here has a Zerops project HQ never took in. Delete that Mate on its own first, then delete this again.",
   mate_not_found: "HQ has no such Mate.",
+  // A Stage's removal (mate-hq structure lifecycle, start admission, deploys reconcile).
+  mate_inside: "This Stage holds its own Mate. Delete that Mate, and the Stage goes with it.",
+  stage_rollout_running: "A deploy to this Stage is running. Remove it once the deploy ends.",
+  stage_removal_running: "This Stage is being removed, so nothing more is sent to it.",
+  // A change whose branch shares no history with main (mate-hq changes).
+  unrelated_history: "This branch shares no history with main, so it can't be merged into it.",
+  // Push tag again, said by its own words wherever it reaches a person (`PUSH_TAG_WORDS`).
+  tag_not_refused: PUSH_TAG_WORDS.tag_not_refused,
+  not_kept_on_github: PUSH_TAG_WORDS.not_kept_on_github,
+  release_tag_not_found: "This release has no tag in that repository.",
+  tag: "That is not a release tag HQ can push.",
+  // A Mate's ask naming a message it does not serve (mate-hq matelink chainOf).
+  serving: "The Mate named a message that was not sent to it, so HQ sent nothing.",
   placed_or_production_taken:
     "This Zerops project is in a project already, or that project has its production.",
   production_taken:

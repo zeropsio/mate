@@ -196,11 +196,6 @@
   },
   {
     "code": "conflict",
-    "reason": "mate_inside",
-    "expires": "refusal-words"
-  },
-  {
-    "code": "conflict",
     "reason": "name_taken",
     "expires": "refusal-words"
   },
@@ -227,11 +222,6 @@
   {
     "code": "conflict",
     "reason": "not_first_change",
-    "expires": "refusal-words"
-  },
-  {
-    "code": "conflict",
-    "reason": "not_kept_on_github",
     "expires": "refusal-words"
   },
   {
@@ -391,21 +381,6 @@
   },
   {
     "code": "conflict",
-    "reason": "stage_removal_running",
-    "expires": "refusal-words"
-  },
-  {
-    "code": "conflict",
-    "reason": "stage_rollout_running",
-    "expires": "refusal-words"
-  },
-  {
-    "code": "conflict",
-    "reason": "tag_not_refused",
-    "expires": "refusal-words"
-  },
-  {
-    "code": "conflict",
     "reason": "take_moved",
     "expires": "refusal-words"
   },
@@ -442,11 +417,6 @@
   {
     "code": "conflict",
     "reason": "unknown_verb",
-    "expires": "refusal-words"
-  },
-  {
-    "code": "conflict",
-    "reason": "unrelated_history",
     "expires": "refusal-words"
   },
   {
@@ -826,17 +796,7 @@
   },
   {
     "code": "invalid",
-    "reason": "serving",
-    "expires": "refusal-words"
-  },
-  {
-    "code": "invalid",
     "reason": "state",
-    "expires": "refusal-words"
-  },
-  {
-    "code": "invalid",
-    "reason": "tag",
     "expires": "refusal-words"
   },
   {
@@ -1056,11 +1016,6 @@
   },
   {
     "code": "project_not_found",
-    "reason": "",
-    "expires": "refusal-words"
-  },
-  {
-    "code": "release_tag_not_found",
     "reason": "",
     "expires": "refusal-words"
   },
