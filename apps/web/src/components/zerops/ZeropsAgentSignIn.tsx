@@ -337,7 +337,7 @@ export function AgentSignInView(props: AgentSignInViewProps) {
       {fixed ? (
         <div className="flex w-full flex-col">{opened === null ? null : renderOpen(opened)}</div>
       ) : (
-        <div className="flex w-full max-w-88 flex-col items-center gap-3">
+        <div className="flex w-full max-w-96 flex-col items-center gap-3">
           <div className="flex w-full flex-col gap-2">
             {shown.map((option) =>
               option === opened ? (
@@ -386,7 +386,7 @@ const OPEN_BODY_CLASS = "flex flex-col gap-3.5 px-4 pt-4 pb-4.5";
 
 /**
  * A step: its number, its words, and under the words what it asks for (a press, a field). The
- * press stands under the words (`STEP_PRESS_CLASS`); "Open again" takes the account line's size.
+ * press stands under the words (`STEP_PRESS_CLASS`), and stays there once its page is open.
  */
 const STEP_CLASS = "grid grid-cols-[24px_minmax(0,1fr)] items-center gap-x-3 gap-y-2.5 text-body";
 const STEP_PRESS_CLASS = "col-start-2 justify-self-start";
@@ -802,15 +802,15 @@ function OpenCardSteps({
           {pageDone ? words.opened : page.state === "preparing" ? words.preparing : words.open}
         </span>
         {pageDone ? (
-          // The press's height, so the step does not shrink as the page opens.
-          <span className={cn(STEP_PRESS_CLASS, "flex h-7 items-center")}>
-            <InlineButton
-              render={<a href={page.url} rel="noopener noreferrer" target="_blank" />}
-              tone="muted"
-            >
-              {words.openAgain}
-            </InlineButton>
-          </span>
+          // Opened, the press stays as it was: it opens the page again.
+          <Button
+            className={STEP_PRESS_CLASS}
+            render={<a href={page.url} rel="noopener noreferrer" target="_blank" />}
+            size="sm"
+          >
+            {words.openPress}
+            <ArrowUpRightIcon aria-hidden="true" />
+          </Button>
         ) : page.state === "preparing" ? (
           <Button className={STEP_PRESS_CLASS} data-sign-in-open={agentId} disabled size="sm">
             {words.openPress}

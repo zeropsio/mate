@@ -269,7 +269,6 @@ export function agentSignInWords(agentId: ZeropsAgentId, mateName: string | null
         ? `Starting ${agentId === "grok" ? name : site}'s sign-in…`
         : `Starting ${agentId === "grok" ? name : site}'s sign-in on ${mateName}'s computer…`,
     opened: `${site} is open in a new tab.`,
-    openAgain: "Open again",
     // Antigravity's code shows on the page Google sends the person to once they agree.
     paste:
       agentId === "claude-code"
