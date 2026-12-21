@@ -462,6 +462,19 @@ export function crewStartHeld(
   return unshipped === null ? null : { kind: "unshipped", refusal: unshipped };
 }
 
+/**
+ * A crew still to be made, whose create and start the crew refused for where the run lands
+ * (`off-main`): held off main on the crew's words, as a standing crew's start is
+ * (`crewStartHeld`), never a bare error; `null` for any other failure.
+ */
+export function crewCreateHeld(
+  failure: { readonly reason: string | null; readonly detail: string | null } | null,
+): CrewStartHeld | null {
+  return failure?.reason === "off-main" && failure.detail !== null
+    ? { kind: "offMain", refusal: failure.detail }
+    : null;
+}
+
 function waitWords(wait: WaitAbout): string {
   switch (wait.kind) {
     case "plan":

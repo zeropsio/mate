@@ -15,10 +15,12 @@ import { MATE_WORD } from "@t3tools/client-runtime/zerops/mateWord";
 import { resolveZeropsProviderAvailability } from "@t3tools/client-runtime/data";
 import { crewMetered } from "@t3tools/client-runtime/zerops/crew/crewMeter";
 import {
+  crewCreateHeld,
   crewRunActive,
   crewStartOptions,
   crewStartRefused,
   crewStartHeld,
+  type CrewStartHeld,
 } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import { crewCardKind } from "@t3tools/client-runtime/zerops/crew/crewTabLine";
 import {
@@ -242,6 +244,9 @@ function CrewAskCard({
   const notNow = useCrewCardNotNow((state) => state.put.has(notNowKey));
   // Why the last press was refused: kept until it is pressed again, never on a timer.
   const [refused, setRefused] = useState<string | null>(null);
+  // A crew still to be made whose start the crew refused for where it lands: held as a standing
+  // crew's start is, until its press asks the Mate to move the dev service.
+  const [createHeld, setCreateHeld] = useState<CrewStartHeld | null>(null);
 
   // The crew it proposes: the crew home once Edit wrote this card's crew there, else the card's.
   const follows = home.definition?.ask === ask.key ? home.definition : null;
@@ -349,7 +354,11 @@ function CrewAskCard({
       crewCardWrite(crew.status) === "named"
         ? (await commands.writeFiles(files)) && (await commands.send(plan.apply)) !== null
         : (await commands.createCrew(files, undefined, plan.apply)) !== null;
-    if (!created) setRefused(crewPressFailedWords(commands.lastFailure()));
+    if (created) return;
+    const failure = commands.lastFailure();
+    const held = crewCreateHeld(failure);
+    if (held === null) setRefused(crewPressFailedWords(failure));
+    else setCreateHeld(held);
   };
 
   /**
@@ -459,15 +468,16 @@ function CrewAskCard({
       };
   // What a start with the crew that stands waits on the Mate for, as the crew says it before
   // any press; a crew still to be made has said nothing, and a card proposed again offers no start.
-  const startHeld =
+  const standingHeld =
     hold.kind !== "proposedAgain" && (offersStanding || ours)
       ? crewStartHeld(snapshot, ask.key, runsIn.draft !== undefined)
       : null;
   useCrewLandingRead(
     environmentId,
     snapshot?.crewId,
-    startHeld?.kind === "offMain" ? startHeld.refusal : null,
+    standingHeld?.kind === "offMain" ? standingHeld.refusal : null,
   );
+  const startHeld = (step.kind === "propose" ? createHeld : null) ?? standingHeld;
   const drawn = (taskWays: TaskWaysRead | undefined) => (
     <CrewRunChangeCard
       {...runActions}
@@ -507,6 +517,8 @@ function CrewAskCard({
           case "ship":
             return mateAsk.ask(crewShipAsk(act.refusal));
           case "move":
+            // Asked, the card offers its Create again: a start before the Mate moved it is held anew.
+            setCreateHeld(null);
             return mateAsk.ask(crewLandingAsk(act.refusal));
           case "signIn":
             return signIn?.(act.agentId);

@@ -9,6 +9,7 @@ import {
   crewPieceStory,
   crewPiecesCounted,
   crewRunStanding,
+  crewCreateHeld,
   crewStartHeld,
   crewWaitLine,
   type CrewDetailedStanding,
@@ -635,6 +636,16 @@ it("CA-STARTHELD: A start in no Draft is held, before any press, on the crew's o
     crewStartHeld(offMain, "card-a", true),
     crewStartHeld(onMain, "card-a", false),
     crewStartHeld(null, "card-a", false),
+  ]).toEqual([{ kind: "offMain", refusal: "appdev isn't on main" }, null, null, null]);
+});
+
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |   return failure?.reason === "off-main" && failure.detail !== null →   return failure?.reason === "wrong-state" && failure.detail !== null
+it("CA-CREATEHELD: A crew still to be made whose create and start the crew refused for where its run lands is held off main on the crew's own words, as a standing crew's start is; any other refusal, or none, holds nothing; breaks: the card ends a refused create in a bare error with no way to ask the Mate to move the dev service", () => {
+  expect([
+    crewCreateHeld({ reason: "off-main", detail: "appdev isn't on main" }),
+    crewCreateHeld({ reason: "wrong-state", detail: "the run is running" }),
+    crewCreateHeld({ reason: null, detail: "The Mate went away." }),
+    crewCreateHeld(null),
   ]).toEqual([{ kind: "offMain", refusal: "appdev isn't on main" }, null, null, null]);
 });
 
