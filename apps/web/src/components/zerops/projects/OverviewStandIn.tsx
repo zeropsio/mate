@@ -18,7 +18,7 @@ import { InPhoneBar, useInPhoneBar } from "../system/PhoneBar";
 import { Card } from "~/components/ui/card";
 import { CARD_ROOM, CARD_ROW, FILTERS, RAIL, ROW_CARD } from "./overviewLayout";
 
-/** The title row, as `ZeropsProjectsHeader` stands it: its height is its buttons'. */
+/** The title row, as `ZeropsProjectsHeader` stands it: the filters' seats beside it on a desktop. */
 function TitleRow() {
   const inBar = useInPhoneBar();
   return (
@@ -26,6 +26,7 @@ function TitleRow() {
       <PageHeader
         className={inBar ? "min-w-0 flex-1" : "-mt-2"}
         data-overview-stand-in-title=""
+        summary={inBar ? undefined : <OverviewFiltersStandIn />}
         title="Overview"
       />
     </InPhoneBar>
@@ -123,12 +124,13 @@ export function OverviewFiltersStandIn() {
  */
 export function OverviewStandInBody() {
   const [drewCards] = useState(overviewDrewCards);
+  const inBar = useInPhoneBar();
   if (!drewCards) return null;
   return (
     <>
       <TitleRow />
       <div className="space-y-6 pb-12">
-        <OverviewFiltersStandIn />
+        {inBar ? <OverviewFiltersStandIn /> : null}
         <div className="flex flex-col gap-4">
           <OverviewCardsStandIn />
         </div>

@@ -151,8 +151,8 @@ V: the work ladder table (**Backlog**, **In progress**, **In review**, **Merged*
     search picks a person, never creates). Region tiles mark the nearest _Fastest_ once every
     region is measured. Who was chosen for access survives editing the Mate. An organization on
     the free tier at its project limit is told so, with Top up in HQ or Ask an owner, and
-    Start holds; below the limit nothing is said. A refused New project, first run and Overview say
-    HQ's refusal in one wording (`client-runtime/zerops/hq/refusals.ts`).
+    Start holds; below the limit nothing is said. A refused New project, first run and the menu's +
+    (New project's one press; Overview's head has no action) say HQ's refusal in one wording (`client-runtime/zerops/hq/refusals.ts`).
   - _Arrival_: the new Mate's page, its face, headline, one sentence and a slot. Coming up, its
     progress stands in the headline's place and the headline stays the page's (hidden) h1, where
     focus lands. Its agent's sign-in is the slot: each card's foot says whose account it runs on

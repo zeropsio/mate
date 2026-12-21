@@ -4,7 +4,7 @@ import { rowAppId, rowFace, rowName, rowTint } from "~/zerops/mateRowFallback";
 import { makeOrganizationRef } from "@t3tools/client-runtime/zerops/data";
 import { shownHqListNavigationAtom } from "@t3tools/client-runtime/data";
 import { useAddMateOffer } from "../../zerops/useHqOffers";
-import { useAddMateDoor, useNewProjectDoor, type AddMateDoor } from "../../zerops/addMateDoor";
+import { useAddMateDoor, useNewProjectDoor } from "../../zerops/addMateDoor";
 import { useCodeStandings } from "../../zerops/useCodeStandings";
 import { codeStandingLine } from "@t3tools/client-runtime/zerops";
 import { useNewMateGate } from "../../zerops/useNewMateGates";
@@ -40,13 +40,13 @@ import * as DateTime from "effect/DateTime";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { EnvironmentId } from "@t3tools/contracts";
 import type * as React from "react";
-import { Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { appLazy } from "~/lib/appChunks";
 import { Loading } from "~/components/ui/loading";
 import { useKeptOverviewOrder } from "./projects/useKeptOverviewOrder";
 
 import type { MateMarkState } from "@t3tools/shared/brand";
-import { PlayIcon, PlusIcon } from "lucide-react";
+import { PlayIcon } from "lucide-react";
 
 import { Button } from "../ui/button";
 import { PageHeader } from "../ui/page-header";
@@ -425,73 +425,40 @@ function SignedOutNotice({ message }: { readonly message: string }) {
 }
 
 /**
- * The overview's title row: "Overview", the list's freshness beside it while it is read again
- * (`projectsFreshnessNotice`), and New project on its end. The list keeps itself current.
+ * The overview's title row: "Overview", its filters beside it on a desktop (on a phone they stand
+ * under the bar), and the list's freshness while it is read again (`projectsFreshnessNotice`). The
+ * list keeps itself current. New project is the menu's `+`, its one press: the row has no action.
  */
 function ZeropsProjectsHeader({
-  newProject = { kind: "offered" },
+  filters = null,
   notice = null,
   onRetry,
 }: {
-  readonly newProject?: AddMateDoor;
+  readonly filters?: React.ReactNode;
   readonly notice?: ProjectsListingNotice | null;
   readonly onRetry?: (() => void) | undefined;
 }) {
   const inBar = useInPhoneBar();
-  const navigate = useNavigate();
-  const why = newProject.kind === "off" ? newProject.why : undefined;
-  const whyId = useId();
-  const reason =
-    why === undefined ? undefined : (
-      <Text className={inBar ? "text-end" : "max-w-[25cqi]"} id={whyId} variant="note">
-        {why}
-      </Text>
-    );
-  const action =
-    newProject.kind === "none" ? undefined : (
-      <Button
-        aria-describedby={why === undefined ? undefined : whyId}
-        disabled={why !== undefined}
-        onClick={
-          why === undefined
-            ? () => {
-                void navigate({ to: "/zerops/new" });
-              }
-            : undefined
-        }
-        size="sm"
-        variant="secondary"
-      >
-        <PlusIcon />
-        New project
-      </Button>
-    );
+  const freshness =
+    notice === null ? null : <ProjectsFreshness notice={notice} onRetry={onRetry} />;
   return (
-    <>
-      <InPhoneBar>
-        <PageHeader
-          actions={
-            inBar || reason === undefined ? (
-              action
-            ) : (
-              <>
-                {reason}
-                {action}
-              </>
-            )
-          }
-          // Its line stands on the menu's logo row, centre to centre, not a bar's height below it;
-          // on a phone it is the bar's line, beside the menu's button.
-          className={inBar ? "min-w-0 flex-1" : "@container -mt-2"}
-          data-zerops-project-scope="true"
-          summary={
-            notice === null ? undefined : <ProjectsFreshness notice={notice} onRetry={onRetry} />
-          }
-          title="Overview"
-        />
-      </InPhoneBar>
-      {inBar ? reason : undefined}
-    </>
+    <InPhoneBar>
+      <PageHeader
+        // Its line stands on the menu's logo row, centre to centre, not a bar's height below it;
+        // on a phone it is the bar's line, beside the menu's button.
+        className={inBar ? "min-w-0 flex-1" : "@container -mt-2"}
+        data-zerops-project-scope="true"
+        summary={
+          filters === null && freshness === null ? undefined : (
+            <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
+              {inBar ? null : filters}
+              {freshness}
+            </span>
+          )
+        }
+        title="Overview"
+      />
+    </InPhoneBar>
   );
 }
 
@@ -1270,6 +1237,7 @@ export function ZeropsProjectsContent({
   // the person a Mate here, or the project's setup files not ready for another.
   const addMateGate = useNewMateGate();
   const addMateDoor = useAddMateDoor();
+  const inBar = useInPhoneBar();
   const addMateWhy = (groupId: string, door = addMateDoor(groupId)): string | null => {
     // Refused to a person who works here: whom to ask (`addMateDoor`).
     if (door.kind === "off") return door.why;
@@ -1950,6 +1918,29 @@ export function ZeropsProjectsContent({
   const drawnUngrouped =
     project === undefined && search.show === undefined ? ungroupedRows : NO_ROWS;
 
+  // The filters stand beside the title on a desktop and under the phone's bar (`ZeropsProjectsHeader`).
+  const filters =
+    project === undefined && flowGroups.some((entry) => entry.flow.mates.length > 0) ? (
+      <OverviewFilters
+        mine={
+          flowGroups.filter((entry) =>
+            overviewKeeps({
+              show: "mine",
+              waits: false,
+              mine: filterFacts.mine.has(entry.group.groupId),
+              held: entry.flow.mates.length > 0,
+            }),
+          ).length
+        }
+        onShow={onShow}
+        ownsMates={newProjectDoor.kind === "offered"}
+        show={search.show}
+        // The things that wait on the viewer, the menu's badge's number at the same moment.
+        waiting={waiting.count}
+        withCards={painted && keptGroups.length > 0}
+      />
+    ) : null;
+
   const body = (
     // The page's end clears the app's fixed "Open main sidebar" control, so
     // the last row is never under it with the menu closed.
@@ -1989,26 +1980,7 @@ export function ZeropsProjectsContent({
           viewer={activeOrganization}
         />
       ) : null}
-      {project === undefined && flowGroups.some((entry) => entry.flow.mates.length > 0) ? (
-        <OverviewFilters
-          mine={
-            flowGroups.filter((entry) =>
-              overviewKeeps({
-                show: "mine",
-                waits: false,
-                mine: filterFacts.mine.has(entry.group.groupId),
-                held: entry.flow.mates.length > 0,
-              }),
-            ).length
-          }
-          onShow={onShow}
-          ownsMates={newProjectDoor.kind === "offered"}
-          show={search.show}
-          // The things that wait on the viewer, the menu's badge's number at the same moment.
-          waiting={waiting.count}
-          withCards={painted && keptGroups.length > 0}
-        />
-      ) : null}
+      {inBar ? <div className="-mt-1.5">{filters}</div> : null}
       {/* Said once what it says is read: HQ's projects, and for Mine whose Mates are the viewer's. */}
       {project === undefined &&
       search.show !== undefined &&
@@ -2237,7 +2209,7 @@ export function ZeropsProjectsContent({
       {/* A project's own page heads itself (`ProjectPageBody`). */}
       {painted && project === undefined ? (
         <ZeropsProjectsHeader
-          newProject={newProjectDoor}
+          filters={filters}
           notice={projectsFreshnessNotice(listing, nowMs)}
           onRetry={refreshCandidates}
         />
