@@ -53,7 +53,6 @@ import { useZeropsGroupRecipe } from "~/zerops/useZeropsGroupRecipe";
 import { useDraftPeople } from "./projects/ProjectPeople";
 import type { StageSheet } from "./StageSheet";
 import { endOperationIntent } from "./ZeropsOperationEnd.logic";
-import { useHeldUntilShown } from "./place/useHeldUntilShown";
 import { useOperationPresses } from "~/zerops/useOperationPresses";
 
 /** A press on its way to HQ: no operation of HQ's is its yet. */
@@ -243,15 +242,16 @@ export function useStageSheet(groupId: string, follows: boolean | string = false
   const grants = chosen ?? again?.chosen ?? null;
   const problem = stageDraftProblem(draft, taken);
   const done = press.kind === "started" && standing.kind === "none" && stages > press.stages;
-  // The confirm holds its press until the row shows the run (`useHeldUntilShown`): the Stage's
-  // row is drawn from HQ's environment list, which can arrive seconds after the operation itself
-  // (measured on production 12-20: the operation at 1.5 s, the row at 3.5 s), so the new Stage in
-  // that list, or its stop, lets go; never the operation alone.
-  const held = useHeldUntilShown(
-    press.kind === "started",
+  // The confirm holds its press until HQ's record shows the run, and no clock lets go of it: the
+  // Stage's row is drawn from HQ's environment list, which can arrive seconds after the operation
+  // itself (measured on production 12-20: the operation at 1.5 s, the row at 3.5 s), so the new
+  // Stage in that list lets go, or the operation's outcome: its stop, or its wait on its maker.
+  const held =
     press.kind === "started" &&
-      (press.id === undefined || stages > press.stages || stopped !== undefined),
-  );
+    press.id !== undefined &&
+    stages <= press.stages &&
+    stopped === undefined &&
+    standing.kind !== "waiting";
   const findings = press.kind === "refused" ? press.problems : undefined;
   const project = entry?.group.name ?? "the project";
   const model = stageSheet({ project, recipe: recipe.state, yaml: recipe.tier?.yaml });
