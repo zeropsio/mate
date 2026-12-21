@@ -1947,12 +1947,7 @@ export default function ThreadTerminalDrawer({
                             isActive && closeShortcutLabel ? ` (${closeShortcutLabel})` : ""
                           }`;
                           return (
-                            <Tab
-                              key={terminalId}
-                              active={isActive}
-                              className="w-full max-w-none"
-                              tabId={terminalId}
-                            >
+                            <Tab key={terminalId} active={isActive} stacked tabId={terminalId}>
                               <PanelTabCloseButton
                                 label={closeTerminalLabel}
                                 onClick={() => confirmCloseTerminal(terminalId)}

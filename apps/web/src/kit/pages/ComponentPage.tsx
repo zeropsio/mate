@@ -15,7 +15,7 @@ import {
   SelectValue,
 } from "~/components/ui/select";
 import { Switch } from "~/components/ui/switch";
-import { Tab } from "~/components/ui/tab-strip";
+import { Tab, TabRow } from "~/components/ui/tab-strip";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
 
@@ -152,9 +152,9 @@ function ComponentHeader({
             )}
           </span>
         </div>
-        <div
+        <TabRow
           aria-label={`${section.title} views`}
-          className="flex shrink-0 items-center gap-1"
+          className="shrink-0"
           onKeyDown={onKeyDown}
           ref={list}
           role="tablist"
@@ -175,7 +175,7 @@ function ComponentHeader({
               {TAB_LABEL[id]}
             </Tab>
           ))}
-        </div>
+        </TabRow>
       </div>
       <p className="m-0 max-w-4xl text-body text-muted-foreground">{section.purpose}</p>
     </header>

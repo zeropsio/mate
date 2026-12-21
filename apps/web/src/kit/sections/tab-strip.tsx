@@ -10,7 +10,7 @@ import { useState } from "react";
 
 import { MateMark } from "~/components/MateMark";
 import { Button } from "~/components/ui/button";
-import { Tab, TabLabel, TabPress, TabStrip } from "~/components/ui/tab-strip";
+import { Tab, TabCount, TabLabel, TabPress, TabRow, TabStrip } from "~/components/ui/tab-strip";
 
 import { defineKitSection } from "../kitSection";
 import { Specimen, SpecimenBlock, SpecimenGrid, Specimens } from "../Specimen";
@@ -94,32 +94,48 @@ function FoldedWithMark() {
   );
 }
 
-const VIEWS = ["Everything", "Mine", "Needs you"] as const;
+const VIEWS = [
+  { id: "All" },
+  { id: "Needs you", count: 12, waiting: true },
+  { id: "Mine", count: 28 },
+] as const;
 
-/** A page's own views: three, all in reach. */
+/** A page's own views beside its title: three, all in reach, two of them counted. */
 function PageViews() {
-  const [active, setActive] = useState<string>("Everything");
+  const [active, setActive] = useState<string>("All");
   return (
-    <div className="flex h-10 w-full max-w-[30rem] items-center">
-      <TabStrip
-        activeId={active}
-        items={VIEWS.map((view) => ({ id: view, label: view }))}
-        onSelect={setActive}
-      >
-        {VIEWS.map((view) => (
-          <Tab
-            active={view === active}
-            key={view}
-            onClick={() => setActive(view)}
-            render={<button type="button" />}
-            size="md"
-            tabId={view}
-            underline="var(--color-status-busy)"
-          >
-            {view}
-          </Tab>
-        ))}
-      </TabStrip>
+    <TabRow>
+      {VIEWS.map((view) => (
+        <Tab
+          active={view.id === active}
+          key={view.id}
+          onClick={() => setActive(view.id)}
+          render={<button type="button" />}
+          size="md"
+          tabId={view.id}
+        >
+          {view.id}
+          {"count" in view ? <TabCount waiting={"waiting" in view}>{view.count}</TabCount> : null}
+        </Tab>
+      ))}
+    </TabRow>
+  );
+}
+
+const TERMINALS = ["Terminal 1", "Terminal 2", "Build log"] as const;
+
+/** Tabs one under another: the open one stands on a row's picked ground, with no line. */
+function StackedTabs() {
+  const [active, setActive] = useState<string>("Terminal 1");
+  return (
+    <div className="flex w-48 flex-col gap-0.5">
+      {TERMINALS.map((terminal) => (
+        <Tab active={terminal === active} key={terminal} stacked tabId={terminal}>
+          <TabPress onClick={() => setActive(terminal)}>
+            <TabLabel>{terminal}</TabLabel>
+          </TabPress>
+        </Tab>
+      ))}
     </div>
   );
 }
@@ -128,7 +144,7 @@ export default defineKitSection({
   id: "tab-strip",
   title: "TabStrip",
   purpose:
-    "Tabs: the open one filled; past the strip's room the others fold to their icons, a tab's dot kept, and the cut-off ones go to an N more menu, the action never scrolling away.",
+    "Tabs: the open one in full ink over a line that slides to it; past the strip's room the others fold to their icons, a tab's dot kept, and the cut-off ones go to an N more menu, the action never scrolling away.",
   group: "Chosen",
   kind: "Navigation",
   source: "apps/web/src/components/ui/tab-strip.tsx",
@@ -146,8 +162,8 @@ export default defineKitSection({
             <ManyTabs />
           </Specimen>
           <Specimen
-            label='<TabStrip> · <Tab size="md" underline>'
-            note="A page's views with a colored selection underline"
+            label='<TabRow> · <Tab size="md"> · <TabCount waiting>'
+            note="A page's views beside its title, what waits on the person in amber"
           >
             <PageViews />
           </Specimen>
@@ -156,6 +172,9 @@ export default defineKitSection({
             note="A project's tabs in 22 rem: the others fold to their icons, Places keeps its dot"
           >
             <FoldedWithMark />
+          </Specimen>
+          <Specimen label="<Tab stacked>" note="A column of tabs, as the terminal lists its own">
+            <StackedTabs />
           </Specimen>
         </SpecimenGrid>
       </SpecimenBlock>

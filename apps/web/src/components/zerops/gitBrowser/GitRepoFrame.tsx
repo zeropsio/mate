@@ -29,7 +29,14 @@ import { Loading } from "~/components/ui/loading";
 import { Skeleton } from "~/components/ui/skeleton";
 import { LogoTile } from "~/components/ui/logo-tile";
 import { SectionHeader } from "~/components/ui/section";
-import { Tab, TabLabel, TabPress, TabStrip, useTabFolded } from "~/components/ui/tab-strip";
+import {
+  Tab,
+  TabCount,
+  TabLabel,
+  TabPress,
+  TabStrip,
+  useTabFolded,
+} from "~/components/ui/tab-strip";
 import { agoWords } from "@t3tools/shared/timeWords";
 import { GitTokenGuide } from "../GitTokenGuide";
 import { ZeropsGitCredentials } from "../ZeropsGitCredentials";
@@ -251,7 +258,7 @@ export function GitRepoTabs({
                 <GitRepoTabIcon label={tab.label} />
                 <TabLabel>{tab.label}</TabLabel>
                 {tab.label === "Changes" && openChanges !== undefined && openChanges > 0 ? (
-                  <Badge tone="info">{openChanges}</Badge>
+                  <TabCount>{openChanges}</TabCount>
                 ) : null}
               </TabPress>
             </Tab>
