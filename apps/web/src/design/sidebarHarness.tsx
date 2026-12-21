@@ -1910,7 +1910,7 @@ function SidebarFrame({
           `?inset=90` beside macOS's traffic lights. */}
       <SidebarChromeHeader
         isElectron={false}
-        brand={<SidebarOverviewLink current={overviewOpen} waiting={items.length} />}
+        brand={<SidebarOverviewLink current={overviewOpen} waiting={waitsShown(items.length)} />}
         actions={
           <>
             <SidebarScopeButton onScope={() => menuActions.push("scope")} scope="everyone" />
@@ -2106,6 +2106,10 @@ const MATE_WITH_DRAFTS: WaitingMate = {
  * here, so a question offers its conversation and a plan waits for its read.
  * `&state=wait-drafts` puts the Mate with two Drafts first, where the summary names it.
  */
+/** `?waits=N` counts N on Overview's grid, menu and rail, whatever the fixtures wait on: its one, two and three digits. */
+const WAITS_SHOWN = new URLSearchParams(location.search).get("waits");
+const waitsShown = (count: number) => (WAITS_SHOWN === null ? count : Number(WAITS_SHOWN));
+
 const WAIT_ALL: ReadonlyArray<WaitingItem> | null =
   new URLSearchParams(location.search).get("wait") === "all"
     ? harnessWaits({
@@ -2448,7 +2452,7 @@ function RailFrame({
       overviewCurrent={open === ""}
       showMark
       tiles={rail.tiles}
-      waitingCount={items.length}
+      waitingCount={waitsShown(items.length)}
     />
   );
 }

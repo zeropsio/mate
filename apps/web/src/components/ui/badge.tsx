@@ -16,7 +16,7 @@ import { Dot } from "./dot";
  * Production. The neutral pill's ground is a step of the ink, so it shows on the page, a card
  * and a tinted tray alike. A number is the `count` form: a compact pill beside a title, a row or
  * a menu's group (how many changes, how many working), or on a control's corner with `corner`,
- * solid there since it stands over an icon, cut out of `--mark-ground` like a corner `Dot`. The dot form is a `Dot` before its words.
+ * in the same tone there, cut out of `--mark-ground` like a corner `Dot`, its start fixed. The dot form is a `Dot` before its words.
  */
 const badgeVariants = cva(
   "relative inline-flex min-w-0 shrink-0 items-center gap-1 whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background [&_svg:not([class*='size-'])]:size-3 [&_svg]:pointer-events-none [&_svg]:shrink-0",
@@ -38,10 +38,12 @@ const badgeVariants = cva(
         warning: "",
         danger: "",
       },
-      // A count on a control's corner, cut out of the ground it sits on.
+      // A count on a control's corner, cut out of the ground it sits on. Its start stands where a
+      // one-figure count's does, 10 px in from the control's end, so more figures grow outward,
+      // off the control, and the count never creeps over what it counts on.
       corner: {
         false: "",
-        true: "absolute -end-1.5 -top-1.5 ring-2 ring-(--mark-ground,var(--color-background))",
+        true: "absolute start-[calc(100%-0.625rem)] -top-1.5 ring-2 ring-(--mark-ground,var(--color-background))",
       },
     },
     compoundVariants: [
@@ -49,50 +51,29 @@ const badgeVariants = cva(
       // A number is quieter than the title it counts for: the neutral count in the muted ink.
       {
         form: "count",
-        corner: false,
         tone: "neutral",
         className: "bg-foreground/6 text-muted-foreground",
       },
       {
         form: "count",
-        corner: false,
         tone: "info",
         className: "bg-status-busy-surface text-status-busy-text",
       },
       {
         form: "count",
-        corner: false,
         tone: "success",
         className: "bg-status-ok-surface text-status-ok-text",
       },
       {
         form: "count",
-        corner: false,
         tone: "warning",
         className: "bg-status-attention-surface text-status-attention-text",
       },
       {
         form: "count",
-        corner: false,
         tone: "danger",
         className: "bg-status-failed-surface text-status-failed-text",
       },
-      // On a corner it stands over an icon, so it is solid: the tone's fill, white figures.
-      {
-        form: "count",
-        corner: true,
-        tone: "neutral",
-        className: "bg-muted-foreground text-background",
-      },
-      { form: "count", corner: true, tone: "info", className: "bg-status-busy text-fill-ink" },
-      { form: "count", corner: true, tone: "success", className: "bg-status-ok text-fill-ink" },
-      {
-        form: "count",
-        corner: true,
-        tone: "warning",
-        className: "bg-status-attention text-fill-ink",
-      },
-      { form: "count", corner: true, tone: "danger", className: "bg-status-failed text-fill-ink" },
       { form: "pill", tone: "info", className: "bg-status-busy-surface text-status-busy-text" },
       { form: "pill", tone: "success", className: "bg-status-ok-surface text-status-ok-text" },
       {
