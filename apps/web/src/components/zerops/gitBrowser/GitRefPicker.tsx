@@ -207,7 +207,6 @@ export function GitRefPicker({
                     )}
                   </span>
                   {row.outsideMate ? <Badge>outside Mate</Badge> : null}
-                  {row.onGithub ? <Badge>on GitHub</Badge> : null}
                 </ComboboxItem>
               ))}
             </Fragment>

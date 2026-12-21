@@ -161,12 +161,12 @@ const short = (sha: string) => sha.slice(0, 7);
 const fileName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
 /**
- * The release's tags on GitHub, one line per code repository, before its press as HQ's review
- * names the pushes (`plan`: where each goes and the workflows it starts there, the one thing a tag
- * push does beyond the tag), and once pressed as HQ records each (`tags`): pushing, pushed, refused
- * with GitHub's reason, deleted or moved since; one of the last three may be pushed again. A
- * repository kept on no GitHub repository says nothing; one whose services carry different commits
- * says it has no tag. Nothing where neither is known.
+ * The release's tags on GitHub where they ask for a reader's eye, one line per code repository. A
+ * tag GitHub holds as Mate does is what a release is assumed to leave, so it says nothing (Karel
+ * 12-21): before the press only a push that may start workflows there is named (HQ's review errs to
+ * "may start" when unsure, so the line never says they will); once pressed (`tags`) a tag GitHub
+ * refused, deleted or moved since says so and may be pushed again, the person's own Push tag again
+ * says it is on its way, and a repository whose services carry different commits says it has no tag.
  */
 export function releaseTagsSaid(
   input:
@@ -180,15 +180,17 @@ export function releaseTagsSaid(
 ): ReadonlyArray<ReleaseTagLine> {
   const { tag } = input;
   if ("plan" in input)
-    return (input.plan?.tags ?? []).map(({ repo, repository, workflows, known }) => {
-      const where = `Tags ${tag} in ${repository} on GitHub`;
-      const starts = !known
-        ? `${where}; which workflows that starts could not be read.`
-        : workflows.length === 0
-          ? `${where}; that starts no workflow.`
-          : `${where}, which starts ${listWords(workflows.map(fileName))}.`;
-      return { key: `tag:${repo}`, words: starts, failed: false };
-    });
+    return (input.plan?.tags ?? []).flatMap(({ repo, repository, workflows }) =>
+      workflows.length === 0
+        ? []
+        : [
+            {
+              key: `tag:${repo}`,
+              words: `Tagging ${tag} in ${repository} on GitHub may start ${listWords(workflows.map(fileName))}.`,
+              failed: false,
+            },
+          ],
+    );
   return (input.tags ?? []).flatMap(({ repo, sha, github }): ReadonlyArray<ReleaseTagLine> => {
     const key = `tag:${repo}`;
     if (sha === null)
@@ -202,11 +204,11 @@ export function releaseTagsSaid(
     if (github === null) return [];
     const where = `${tag} on GitHub in ${github.fullName}`;
     const pushing = input.pushing?.has(repo) === true;
-    switch (pushing ? "pending" : github.state) {
+    if (pushing) return [{ key, words: `Tagging ${where}.`, failed: false }];
+    switch (github.state) {
       case "pending":
-        return [{ key, words: `Tagging ${where}.`, failed: false }];
       case "pushed":
-        return [{ key, words: `Tagged ${where}.`, failed: false }];
+        return [];
       case "refused":
         return [
           {

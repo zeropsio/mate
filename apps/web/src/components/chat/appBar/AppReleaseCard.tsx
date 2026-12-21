@@ -12,7 +12,7 @@ import type { HourClock } from "@t3tools/shared/dateWords";
 import { countWords, oneOrMany } from "@t3tools/shared/listWords";
 import {
   mergedGateView,
-  releaseCardLine,
+  releaseCardLineFor,
   type MergedGateState,
   type ReleaseCardLine,
 } from "@t3tools/client-runtime/zerops/work/mergedGate";
@@ -177,7 +177,10 @@ export function ReleaseCardFor({
   readonly release: ReactNode | undefined;
 }) {
   const view = mergedGateView(gate, nowMs, clock);
-  const line: ReleaseCardLine | null = useMemo(() => releaseCardLine(gate, clock), [gate, clock]);
+  const line: ReleaseCardLine | null = useMemo(
+    () => releaseCardLineFor(gate, tag, clock),
+    [gate, tag, clock],
+  );
   const look = useMemo(() => ({ kind: "card" as const, line, onAll }), [line, onAll]);
   // What Production runs, where the card says nothing waits or is read yet.
   const runs =

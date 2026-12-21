@@ -26,9 +26,12 @@ export default {
     { id: "release-create", label: "Release · ready, with a service to create first" },
     {
       id: "release-tag-workflows",
-      label: "Release · its tag push to GitHub names the two workflows it starts",
+      label: "Release · its tag push to GitHub may start two workflows: named",
     },
-    { id: "release-tag-quiet", label: "Release · its tag push to GitHub starts no workflow" },
+    {
+      id: "release-tag-quiet",
+      label: "Release · its tag push to GitHub starts no workflow: nothing said",
+    },
     {
       id: "release-create-reading",
       label: "Release · the plan is still read, the changes are listed",
@@ -167,7 +170,7 @@ export default {
     },
     { id: "release-late", label: "Releasing · taking longer than usual" },
     { id: "released", label: "Released" },
-    { id: "released-tag-pushed", label: "Released · its tag pushed to GitHub" },
+    { id: "released-tag-pushed", label: "Released · its tag pushed to GitHub: nothing said" },
     {
       id: "released-tag-refused",
       label: "Released · GitHub refused its tag, in GitHub's words, with Push tag again",

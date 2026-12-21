@@ -354,6 +354,21 @@ export function releaseCardLine(gate: MergedGateState, clock: HourClock): Releas
   }
 }
 
+/**
+ * The Release card's line where it shows `shown`, a release HQ made, rather than the gate's own:
+ * the gate's line tells its own release (the one going out or live) and who may release next, so a
+ * past release's card says none of it (12-21: v0.2.0's sheet read "v0.2.2 · Today 12:48").
+ */
+export function releaseCardLineFor(
+  gate: MergedGateState,
+  shown: string | undefined,
+  clock: HourClock,
+): ReleaseCardLine | null {
+  if (shown === undefined) return releaseCardLine(gate, clock);
+  const own = gate.g === "released" || gate.g === "releasing" ? gate.version : null;
+  return own === shown ? releaseCardLine(gate, clock) : null;
+}
+
 const CAN = "You can release";
 const CANNOT = "You can't release";
 /** Before Production, the first release is put live: the same line in its own verb. */

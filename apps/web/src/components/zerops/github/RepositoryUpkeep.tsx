@@ -108,37 +108,39 @@ export function RepositoryUpkeep({
     select: (search) =>
       "upkeep" in search && search.upkeep === "disconnect" ? "disconnect" : null,
   });
-  if (entry === undefined || flow === undefined)
-    return children({ menu: null, status: null, storage: storage.view, limit: null });
-  return (
-    <RepositoryUpkeepView
-      entry={entry}
-      project={appId}
-      projectName={project}
-      orgId={git.orgId}
-      orgName={session?.activeOrganization?.name}
-      now={now}
-      apps={mirror.apps?.kind === "ready" ? mirror.apps : null}
-      writes={hqOffer(git.can, HQ_REMOTE_WRITE_VERB).kind === "allowed"}
-      admin={viewerOffers(session).connectGithub}
-      dependencies={flow.environments
-        .filter((each) => each.target.kind === "git")
-        .map((each) => each.name)}
-      actions={{
-        ...git.actions,
-        ...(git.send === undefined ? {} : { sendDisconnect: git.send.disconnect }),
-      }}
-      storage={storage}
-      homeStorage={homeStorage}
-      pressState={pressState}
-      arrival={arrival}
-      onSetUpGithub={() => {
-        void navigate({ to: "/settings/automation" });
-      }}
-    >
-      {children}
-    </RepositoryUpkeepView>
+  // Its parts are a hook's, never a component around the page: the page under it stays mounted
+  // when the repository's row arrives (a component in its place remounted it, closing an open picker).
+  const slots = useRepositoryUpkeepSlots(
+    entry === undefined || flow === undefined
+      ? null
+      : {
+          entry,
+          project: appId,
+          projectName: project,
+          orgId: git.orgId,
+          orgName: session?.activeOrganization?.name,
+          now,
+          apps: mirror.apps?.kind === "ready" ? mirror.apps : null,
+          writes: hqOffer(git.can, HQ_REMOTE_WRITE_VERB).kind === "allowed",
+          admin: viewerOffers(session).connectGithub,
+          dependencies: flow.environments
+            .filter((each) => each.target.kind === "git")
+            .map((each) => each.name),
+          actions: {
+            ...git.actions,
+            ...(git.send === undefined ? {} : { sendDisconnect: git.send.disconnect }),
+          },
+          storage,
+          homeStorage,
+          pressState,
+          arrival,
+          onSetUpGithub: () => {
+            void navigate({ to: "/settings/automation" });
+          },
+        },
+    storage,
   );
+  return children(slots);
 }
 
 type Panel = "fix" | "disconnect" | "token" | "unfollow" | "limit" | "delete" | null;
@@ -150,26 +152,7 @@ const PANEL_LABELS: Record<Exclude<Panel, null | "limit">, (repo: string) => str
   delete: (repo) => `Delete ${repo} from Mate`,
 };
 
-/** The repository's heading menu and its state line, drawn where the frame places them. */
-export function RepositoryUpkeepView({
-  entry,
-  project,
-  projectName,
-  apps,
-  orgId,
-  orgName,
-  now,
-  writes,
-  admin,
-  dependencies,
-  actions,
-  storage,
-  homeStorage,
-  pressState,
-  arrival,
-  onSetUpGithub,
-  children,
-}: {
+type UpkeepInput = {
   readonly entry: RepoListEntry;
   readonly project: string;
   readonly projectName: string;
@@ -187,15 +170,21 @@ export function RepositoryUpkeepView({
   /** The panel the page opened with, where a link asked for one. */
   readonly arrival?: "disconnect" | null | undefined;
   readonly onSetUpGithub: () => void;
-  readonly children: (slots: Slots) => ReactNode;
-}) {
-  const press: RepoPress =
-    pressState.kind === "working"
-      ? pressState.press.kind === "connect"
-        ? "connecting"
-        : "disconnecting"
-      : null;
-  const state = repoState(entry, { apps, orgName, now, press });
+};
+
+/** The repository's heading menu and its state line, drawn where the frame places them. */
+export function RepositoryUpkeepView({
+  children,
+  ...input
+}: UpkeepInput & { readonly children: (slots: Slots) => ReactNode }) {
+  return children(useRepositoryUpkeepSlots(input, input.storage));
+}
+
+/** The upkeep's parts (its menu, status line and limit), none while its repository row is read. */
+function useRepositoryUpkeepSlots(
+  input: UpkeepInput | null,
+  storage: UpkeepInput["storage"],
+): Slots {
   const [panel, setPanel] = useState<Panel>(null);
   const [answer, setAnswer] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -210,14 +199,39 @@ export function RepositoryUpkeepView({
     setAnchor(more.current ?? from);
     setPanel(next);
   };
-  const remote = entry.remote;
   // Opened once on arrival, after its menu is drawn to anchor it.
   const arrived = useRef(false);
   useEffect(() => {
-    if (arrived.current || arrival !== "disconnect" || remote == null) return;
+    if (input === null || arrived.current) return;
+    if (input.arrival !== "disconnect" || input.entry.remote == null) return;
     arrived.current = true;
     open("disconnect", null);
   });
+  if (input === null) return { menu: null, status: null, storage: storage.view, limit: null };
+  const {
+    entry,
+    project,
+    projectName,
+    apps,
+    orgId,
+    orgName,
+    now,
+    writes,
+    admin,
+    dependencies,
+    actions,
+    homeStorage,
+    pressState,
+    onSetUpGithub,
+  } = input;
+  const press: RepoPress =
+    pressState.kind === "working"
+      ? pressState.press.kind === "connect"
+        ? "connecting"
+        : "disconnecting"
+      : null;
+  const state = repoState(entry, { apps, orgName, now, press });
+  const remote = entry.remote;
   const disconnect = () => {
     if (actions.sendDisconnect === undefined) return;
     setPanel(null);
@@ -492,7 +506,7 @@ export function RepositoryUpkeepView({
         Change limit…
       </Button>
     ) : null;
-  return children({ menu, status, storage: storage.view, limit });
+  return { menu, status, storage: storage.view, limit };
 }
 
 /** What a state's dot says where its colour is not seen. */

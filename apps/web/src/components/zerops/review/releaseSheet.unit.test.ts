@@ -697,7 +697,7 @@ const tagOn = (
 });
 
 // witness: apps/web/src/zerops/releaseSheet.logic.ts |     const pushing = input.pushing?.has(repo) === true; →     const pushing = false;
-it("RV-TAGS: A release's sheet says, per code repository, the tag push its review names with the workflows it starts there (none, or not read), and once pressed whether GitHub has the tag: pushing, pushed, refused with GitHub's reason, deleted or moved since, each of the last three offering Push tag again in that repository; a repository kept off GitHub says nothing and one of mixed commits says it has no tag; breaks: a person releases without knowing a customer workflow starts on the tag, or Mate claims a tag GitHub refused and offers no way to push it again", () => {
+it("RV-TAGS: A release's sheet speaks of its tags on GitHub only where a reader must act or would be surprised: before the press a tag push that may start workflows names them (never 'starts'), one starting none or not read says nothing; once pressed a tag pushing or pushed says nothing, one refused with GitHub's reason, deleted or moved since offers Push tag again in that repository, the person's own push again says it is on its way, one of mixed commits says it has no tag; breaks: a person releases without knowing a customer workflow may start on the tag, Mate claims a tag GitHub refused and offers no way to push it again, or every release repeats that its tag reached GitHub (Karel 12-21)", () => {
   const said = (input: Parameters<typeof releaseTagsSaid>[0]) =>
     releaseTagsSaid(input).map(({ words, failed, again }) => [words, failed, again ?? null]);
   const plan = (tags: NonNullable<ReleaseSheetServicePlan>["tags"]) =>
@@ -714,15 +714,9 @@ it("RV-TAGS: A release's sheet says, per code repository, the tag push its revie
     said({ tag: "v1.2.0", plan: plan([{ ...push, workflows: [], known: false }]) }),
     said({ tag: "v1.2.0", plan: plan(undefined) }),
   ]).toEqual([
-    [["Tags v1.2.0 in acme/shop on GitHub, which starts release.yml and deploy.yml.", false, null]],
-    [["Tags v1.2.0 in acme/shop on GitHub; that starts no workflow.", false, null]],
-    [
-      [
-        "Tags v1.2.0 in acme/shop on GitHub; which workflows that starts could not be read.",
-        false,
-        null,
-      ],
-    ],
+    [["Tagging v1.2.0 in acme/shop on GitHub may start release.yml and deploy.yml.", false, null]],
+    [],
+    [],
     [],
   ]);
   expect([
@@ -743,8 +737,8 @@ it("RV-TAGS: A release's sheet says, per code repository, the tag push its revie
       pushing: new Set(["shop"]),
     }),
   ]).toEqual([
-    [["Tagging v1.2.0 on GitHub in acme/shop.", false, null]],
-    [["Tagged v1.2.0 on GitHub in acme/shop.", false, null]],
+    [],
+    [],
     [
       [
         "Not tagged v1.2.0 on GitHub in acme/shop: GitHub already has v1.2.0 at 85a654c.",

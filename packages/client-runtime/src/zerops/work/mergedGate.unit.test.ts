@@ -7,6 +7,7 @@ import {
   mergedGateRuns,
   mergedGateView,
   releaseCardLine,
+  releaseCardLineFor,
   type MergedGateReader,
   type MergedGateRelease,
 } from "./mergedGate.ts";
@@ -354,5 +355,22 @@ it("WSA-CARDLINE: The Release card's line starts with whether the reader can rel
     firstNobody: ["Nobody can put it live now", "an Owner or Admin sets who releases"],
     firstEmptyOthers: ["Merge a change first", "putting it live creates Production"],
     firstEmpty: ["Merge a change first", "putting it live creates Production"],
+  });
+});
+
+// witness: packages/client-runtime/src/zerops/work/mergedGate.ts |   return own === shown ? releaseCardLine(gate, clock) : null; →   return releaseCardLine(gate, clock);
+it("WSA-PASTLINE: A past release's card says no line of the gate's own release: v0.4.0's card, with v0.4.2 live, says nothing under its title, while v0.4.2's card and the next release's say v0.4.2 and when it landed; breaks: an older release's sheet reads as the live one (Release v0.4.0 · v0.4.2 Today)", () => {
+  const gate = mergedGateOf(open, {
+    ...work("nothing-new"),
+    live: { tag: "v0.4.2", at: "2026-12-03T09:59:00Z" },
+  });
+  const words = (shown: string | undefined) => {
+    const said = releaseCardLineFor(gate, shown, "24-hour");
+    return said === null ? null : said.who;
+  };
+  expect({ past: words("v0.4.0"), live: words("v0.4.2"), next: words(undefined) }).toEqual({
+    past: null,
+    live: "v0.4.2",
+    next: "v0.4.2",
   });
 });
