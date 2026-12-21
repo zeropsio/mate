@@ -9,7 +9,11 @@ export interface MateImageReference {
   readonly resource: AssetResource;
 }
 export interface MateImageKey extends MateImageReference {
-  readonly rendition: "original" | { readonly width: number; readonly height: number };
+  /**
+   * What is read of the picture: its original, a rendition of a size, or its `size` alone, as its
+   * Mate reads it from the file's header, with none of its bytes.
+   */
+  readonly rendition: "original" | "size" | { readonly width: number; readonly height: number };
 }
 export interface MateImageValue {
   readonly blob: Blob | null;
@@ -45,6 +49,12 @@ export const mateImageId = (key: MateImageKey) =>
 export const mateImageScope = (key: MateImageKey) => scopeOf(mateImageFamily, mateImageId(key));
 export const mateImageReferenceId = (reference: MateImageReference) =>
   JSON.stringify({ environmentId: reference.environmentId, resource: reference.resource });
+/** The read of a picture's size alone (`rendition: "size"`): its box before its bytes. */
+export const mateImageSizeKey = (reference: MateImageReference): MateImageKey => ({
+  environmentId: reference.environmentId,
+  resource: reference.resource,
+  rendition: "size",
+});
 export const mateImageSource = (reference: MateImageReference) =>
   `mate-image:${encodeURIComponent(JSON.stringify(reference))}`;
 

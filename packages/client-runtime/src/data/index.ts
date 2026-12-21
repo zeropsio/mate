@@ -545,9 +545,19 @@ export {
 } from "./operations/mateUpdate.ts";
 export { mateUpdate, type MateUpdateState } from "./projections/mateUpdate.ts";
 export { composerControl, type ComposerControlLook } from "./projections/composerControl.ts";
-export { mateImage, mateImagePreview, mateImageDimensions } from "./projections/mateImage.ts";
-export type { MateImageRead } from "./projections/mateImage.ts";
-export { mateImageSource, parseMateImageSource, demandedImageSize } from "./families/mateImage.ts";
+export {
+  mateImage,
+  mateImagePreview,
+  mateImageDimensions,
+  mateImageSize,
+} from "./projections/mateImage.ts";
+export type { MateImageRead, MateImageSizeRead } from "./projections/mateImage.ts";
+export {
+  mateImageSource,
+  mateImageSizeKey,
+  parseMateImageSource,
+  demandedImageSize,
+} from "./families/mateImage.ts";
 export type { MateImageKey, MateImageReference } from "./families/mateImage.ts";
 export { makeMateImages, makeMateImageWire } from "./adapters/mateImages.ts";
 

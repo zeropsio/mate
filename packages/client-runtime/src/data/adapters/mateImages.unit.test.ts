@@ -3,8 +3,13 @@ import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { AtomRegistry } from "effect/reactivity";
 import { settle } from "../__fixtures__/zeropsWire.ts";
-import { mateImageId, type MateImageKey } from "../families/mateImage.ts";
-import { mateImage } from "../projections/mateImage.ts";
+import {
+  mateImageId,
+  mateImageSizeKey,
+  type MateImageKey,
+  type MateImageReference,
+} from "../families/mateImage.ts";
+import { mateImage, mateImageSize } from "../projections/mateImage.ts";
 import { makeAccountStore, readsOfState } from "../store.ts";
 import type { StreamFault } from "../streamMachine.ts";
 import { classifyImageHttp, makeMateImages } from "./mateImages.ts";
@@ -55,6 +60,53 @@ it.effect(
         Effect.ensuring(
           Effect.sync(() => {
             release();
+            images.stop();
+            store.close();
+            registry.dispose();
+          }),
+        ),
+      );
+    }),
+);
+
+// witness: packages/client-runtime/src/data/projections/mateImage.ts | return fact.kind !== "unknown" || (fault → return fact.kind === "unknown" || (fault
+it.effect(
+  "AD-PICTURESIZE: A Mate's picture reads as its size still coming from before its size is asked until its Mate answers, then as the size its Mate read, none of its bytes read; breaks: a conversation is shown before its pictures know their shape, and each shrinks from its room under the reader",
+  () =>
+    Effect.gen(function* () {
+      const registry = AtomRegistry.make();
+      const store = makeAccountStore(registry);
+      const reference: MateImageReference = {
+        environmentId: EnvironmentId.make("mate"),
+        resource: { _tag: "attachment", attachmentId: "banner", mimeType: "image/png" },
+      };
+      const asked: Array<MateImageKey["rendition"]> = [];
+      let answer: (size: { width: number; height: number }) => void = () => {};
+      const images = makeMateImages({
+        store,
+        wire: {
+          read: (read) =>
+            Effect.callback((resume) => {
+              asked.push(read.rendition);
+              answer = (dimensions) => resume(Effect.succeed({ blob: null, dimensions }));
+            }),
+          repair: () => Effect.never,
+        },
+      });
+      const size = () => mateImageSize.derive(readsOfState(store.state()), reference);
+      yield* Effect.gen(function* () {
+        expect(size()).toEqual({ kind: "reading" });
+        const release = images.demand(mateImageSizeKey(reference));
+        yield* settle;
+        expect(size()).toEqual({ kind: "reading" });
+        answer({ width: 1280, height: 577 });
+        yield* settle;
+        expect(size()).toEqual({ kind: "known", width: 1280, height: 577 });
+        expect(asked).toEqual(["size"]);
+        release();
+      }).pipe(
+        Effect.ensuring(
+          Effect.sync(() => {
             images.stop();
             store.close();
             registry.dispose();
