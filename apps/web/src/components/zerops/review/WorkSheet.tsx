@@ -43,15 +43,22 @@ const ReviewQueueSteps = appLazy(() =>
 );
 
 /**
+ * While the side panel stands beside the conversation, a sheet stands inside its one rectangle,
+ * 12 px in from its edges, and the conversation keeps its whole width (`useSidePanelRectangle`).
+ */
+export const IN_SIDE_PANEL =
+  "in-data-[side-panel=open]:top-3 in-data-[side-panel=open]:bottom-3 in-data-[side-panel=open]:max-h-none in-data-[side-panel=open]:w-[calc(var(--side-panel-width)-24px)]";
+
+/**
  * Where the sheet stands, over the page, which never narrows for it: 12 in from the window's right
  * and foot and clear of the bar over the conversation (76 from the top), 640 wide whichever place
- * opens it and whatever work it shows, and as tall as it says; wide, over the whole conversation
+ * opens it and whatever work it shows, and as tall as it says (inside the side panel where that
+ * stands open: `IN_SIDE_PANEL`); wide, over the whole conversation
  * from `--work-sheet-left` (where the conversation starts) to the window's right. On a phone it
  * takes the window's width.
  */
 export const WORK_SHEET_PLACE = {
-  beside:
-    "top-[calc(var(--safe-area-top)+76px)] right-3 max-h-[calc(100dvh-88px-var(--safe-area-top))] w-[min(640px,calc(100%-24px))] max-sm:top-[max(8px,var(--safe-area-top))] max-sm:right-2 max-sm:w-[calc(100%-16px)]",
+  beside: `top-[calc(var(--safe-area-top)+76px)] right-3 max-h-[calc(100dvh-88px-var(--safe-area-top))] w-[min(640px,calc(100%-24px))] max-sm:top-[max(8px,var(--safe-area-top))] max-sm:right-2 max-sm:w-[calc(100%-16px)] ${IN_SIDE_PANEL}`,
   wide: "top-[calc(var(--safe-area-top)+76px)] right-3 bottom-3 left-[calc(var(--work-sheet-left,0px)+12px)] max-sm:top-[max(8px,var(--safe-area-top))] max-sm:right-2 max-sm:left-2",
 } as const;
 

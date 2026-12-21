@@ -93,6 +93,7 @@ export function PreviewPanelShell(props: {
     maxWidth,
     edge: "left",
   });
+  useSidePanelRectangle(isInline && !props.maximized && props.inert !== true ? width : null);
 
   return (
     <div
@@ -114,6 +115,26 @@ export function PreviewPanelShell(props: {
       {props.children}
     </div>
   );
+}
+
+/**
+ * The one rectangle on the right: while the panel stands beside the conversation, a work's or a
+ * Draft's sheet opens inside it rather than over the chat (`WORK_SHEET_PLACE`), so nothing beside
+ * it ever narrows and no second box stands over the panel. The page's root says the panel's width
+ * (`--side-panel-width`, `data-side-panel`) for as long as it stands; closed, maximised or a sheet
+ * of its own on a narrow window, the sheets float over the conversation as before.
+ */
+function useSidePanelRectangle(width: number | null): void {
+  useLayoutEffect(() => {
+    if (width === null) return;
+    const root = document.documentElement;
+    root.dataset.sidePanel = "open";
+    root.style.setProperty("--side-panel-width", `${String(width)}px`);
+    return () => {
+      delete root.dataset.sidePanel;
+      root.style.removeProperty("--side-panel-width");
+    };
+  }, [width]);
 }
 
 /**
