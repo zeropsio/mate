@@ -149,7 +149,7 @@ const REMOTE_WORDS: Record<KnownRemoteRefusalReason, string> = {
   ref_missing:
     "The repository has no branch or tag by the name asked for. Ask your Mate to ask again with the right name.",
   origin_unreadable:
-    "HQ couldn't read this repository. If it is private, keep it on GitHub instead; otherwise try again in a moment.",
+    "HQ couldn't read this repository. If it is private, your organization's GitHub app can't reach it yet: choose Keep the code on GitHub to give it access. Otherwise try again in a moment.",
 };
 
 /** The same explanation reaches HTTP clients and internal Git consumers. */

@@ -41,11 +41,14 @@ import {
   type MouseEvent,
   type ReactNode,
   use,
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
 } from "react";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
+import { subscribeSecond } from "~/lib/secondTicker";
+import { formatWorkDuration } from "../chat/conversation.logic";
 import { ConversationWatchContext } from "../chat/conversationWatch";
 
 import { Button } from "../ui/button";
@@ -723,6 +726,28 @@ function ConversationPresses(props: AskFooterProps) {
   );
 }
 
+/** How long a press has worked: its text node counts each second, the card never re-renders. */
+function CountingUp({ since }: { readonly since: string }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const update = () => {
+      if (ref.current) ref.current.textContent = countedFrom(since);
+    };
+    update();
+    // The one second clock: every counting duration writes in the same pass.
+    return subscribeSecond(update);
+  }, [since]);
+  return (
+    <span className="text-muted-foreground tabular-nums" ref={ref}>
+      {countedFrom(since)}
+    </span>
+  );
+}
+
+function countedFrom(since: string): string {
+  return formatWorkDuration(Date.now() - Date.parse(since));
+}
+
 /** The one grey line of a settled or someone else's ask; a failed one's in the error ink. */
 function Line({ state }: { readonly state: AskState }) {
   switch (state.kind) {
@@ -737,6 +762,7 @@ function Line({ state }: { readonly state: AskState }) {
         <Text className="flex min-w-0 items-center gap-2" render={<p />} variant="remark">
           <Spinner size="xs" />
           {state.words}
+          {state.since === undefined ? null : <CountingUp since={state.since} />}
         </Text>
       );
     case "done":

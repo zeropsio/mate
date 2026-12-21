@@ -112,6 +112,8 @@ function AskCard({
   const navigate = useNavigate();
   // A pick on its way: the engine's record outranks it once it says so.
   const [pending, setPending] = useState<OriginAskSaid | null>(null);
+  // When the pick was pressed: Keep in Mate waits on HQ bringing the code in, which the line counts.
+  const [since, setSince] = useState<string | null>(null);
   const pendingRef = useRef<OriginAskSaid | null>(null);
   const nameOf = usePersonNames(location?.orgId ?? undefined, "you");
   const answeredAt = useAnsweredAt();
@@ -136,6 +138,7 @@ function AskCard({
         if (originAnswerSettled(error)) continue;
         pendingRef.current = null;
         setPending(null);
+        setSince(null);
         return failureWords(error, "The Mate did not take the answer.");
       }
       return null;
@@ -143,30 +146,39 @@ function AskCard({
     [answerOriginAsk, environmentId, open, threadRef.threadId],
   );
   const onAnswer = useCallback(
-    (outcome: OriginAskSaid): Promise<string | null> =>
-      outcome === "connected"
-        ? tell(outcome)
-        : keepInMate(
-            ask.url,
-            // HQ follows on the same verdict it connects on.
-            offer.kind === "refused"
-              ? "owner-or-admin"
-              : follow === undefined
-                ? undefined
-                : async (url) => {
-                    try {
-                      // Each repository the asks name follows the one address.
-                      // The branch the ask named comes in as main: the code the person asked for.
-                      for (const repo of asked) await follow(repo, url, ask.ref);
-                      return null;
-                    } catch (cause) {
-                      return cause instanceof OperationStopped
-                        ? cause.message
-                        : "HQ couldn't confirm it follows the repository. Check it before trying again.";
-                    }
-                  },
-            () => tell(outcome),
-          ),
+    async (outcome: OriginAskSaid): Promise<string | null> => {
+      if (outcome === "connected") return tell(outcome);
+      // The press answers at once: the card says HQ brings the code in, until HQ refuses or the
+      // engine records the pick.
+      setPending(outcome);
+      setSince(new Date().toISOString());
+      const refused = await keepInMate(
+        ask.url,
+        // HQ follows on the same verdict it connects on.
+        offer.kind === "refused"
+          ? "owner-or-admin"
+          : follow === undefined
+            ? undefined
+            : async (url) => {
+                try {
+                  // Each repository the asks name follows the one address.
+                  // The branch the ask named comes in as main: the code the person asked for.
+                  for (const repo of asked) await follow(repo, url, ask.ref);
+                  return null;
+                } catch (cause) {
+                  return cause instanceof OperationStopped
+                    ? cause.message
+                    : "HQ couldn't confirm it follows the repository. Check it before trying again.";
+                }
+              },
+        () => tell(outcome),
+      );
+      if (refused !== null && pendingRef.current === null) {
+        setPending(null);
+        setSince(null);
+      }
+      return refused;
+    },
     [ask.url, ask.ref, asked, follow, offer.kind, tell],
   );
   const outcome = group.outcome(repos);
@@ -226,6 +238,7 @@ function AskCard({
       state={originAskState({
         state: ask.state,
         pending,
+        since,
         outcome,
         url: ask.url,
         mateName: mate?.name ?? "Your Mate",

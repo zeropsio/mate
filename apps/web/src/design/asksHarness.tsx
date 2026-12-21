@@ -13,6 +13,7 @@
  */
 import { deriveZeropsThreadModel, operationLineWords } from "@t3tools/client-runtime/zerops/model";
 import type { ZeropsOperation } from "@t3tools/client-runtime/zerops/model";
+import { remoteRefusalWords } from "@t3tools/shared/hqGitTargets";
 import { type OrchestrationThreadActivity, TurnId } from "@t3tools/contracts";
 import { type ReactNode, StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -831,8 +832,11 @@ function Reveal() {
 const CHOOSE_STATES = [
   ["open", "Needs you"],
   ["branch", "Needs you: a branch named"],
-  ["private", "Needs you: a private repository"],
+  ["private", "Needs you: private, the app reaches it"],
+  ["private-unreached", "Needs you: private, the app can't reach it"],
+  ["private-unknown", "Needs you: private, the app unread"],
   ["pending", "Working"],
+  ["keep-refused", "Keep in Mate refused"],
   ["copying", "Bringing the code in"],
   ["paused", "Paused: mains differ"],
   ["refused", "Can't reach it"],
@@ -855,8 +859,14 @@ const BRANCH_REF = originAskGroup(
   ),
 ).ask.ref;
 
+// The press began a while ago: its line counts from here.
+const PRESSED_AT = new Date(Date.now() - 12_000).toISOString();
+const CHOOSE_PRIVATE = new Set<ChooseState>(["private", "private-unreached", "private-unknown"]);
+
 function Choose() {
-  const [state, setState] = useState<ChooseState>("open");
+  const [state, setState] = useState<ChooseState>(
+    CHOOSE_STATES.find(([each]) => each === params.get("choose"))?.[0] ?? "open",
+  );
   return (
     <Specimen
       chips={<States label="Choose" onChange={setState} states={CHOOSE_STATES} value={state} />}
@@ -867,7 +877,12 @@ function Choose() {
           state === "branch" && BRANCH_REF !== undefined ? { ...ORIGIN, ref: BRANCH_REF } : ORIGIN
         }
         github={{
-          apps: MIRROR_APPS,
+          apps:
+            state === "private-unreached"
+              ? { kind: "ready", apps: MIRROR_READY.apps, installations: [] }
+              : state === "private-unknown" || state === "keep-refused"
+                ? null
+                : MIRROR_APPS,
           viewerId: "u-ada",
           organization: "Acme",
           repos: [],
@@ -882,9 +897,11 @@ function Choose() {
           onMake: NOTHING,
         }}
         mateName={MATE}
-        onAnswer={async () => null}
+        onAnswer={async () =>
+          state === "keep-refused" ? remoteRefusalWords({ reason: "origin_unreadable" }) : null
+        }
         settings="app-shop"
-        visibility={state === "private" ? "hidden" : "public"}
+        visibility={CHOOSE_PRIVATE.has(state) || state === "keep-refused" ? "hidden" : "public"}
         state={originAskState({
           state:
             state === "pending" ||
@@ -892,10 +909,14 @@ function Choose() {
             state === "copying" ||
             state === "paused" ||
             state === "refused" ||
-            state === "private"
+            state === "keep-refused" ||
+            state === "private" ||
+            state === "private-unreached" ||
+            state === "private-unknown"
               ? "open"
               : state,
           pending: state === "pending" ? "declined" : null,
+          since: state === "pending" ? PRESSED_AT : null,
           outcome:
             state === "copying" || state === "paused"
               ? { kind: state }
@@ -930,7 +951,7 @@ const MIRROR = {
   remote: "https://github.com/acme/shop",
 };
 
-const MIRROR_APPS: GitMirrorApps = {
+const MIRROR_READY = {
   kind: "ready",
   apps: [
     {
@@ -984,7 +1005,8 @@ const MIRROR_APPS: GitMirrorApps = {
       ],
     },
   ],
-};
+} satisfies GitMirrorApps;
+const MIRROR_APPS: GitMirrorApps = MIRROR_READY;
 const PEOPLE: Readonly<Record<string, string>> = { "u-ada": "Ada", "u-dana": "Dana K." };
 
 /**

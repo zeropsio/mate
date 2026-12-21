@@ -84,6 +84,8 @@ export function originAskState(input: {
   readonly state: OriginAskActivityPayload["state"];
   /** The pick pressed here that the engine has not recorded yet. */
   readonly pending: OriginAskSaid | null;
+  /** When the pick was pressed here, so its line counts up while HQ brings the code in. */
+  readonly since?: string | null;
   /** HQ's outcome for the asked origin (`originOutcome`). */
   readonly outcome: OriginOutcome;
   /** The asked address, which a refusal names. */
@@ -139,13 +141,18 @@ export function originAskState(input: {
           break;
       }
       if (input.pending === null) return { kind: "waiting" };
+      const repository = githubName(input.url);
       return {
         kind: "working",
         words:
           input.pending === "connected"
             ? "Keeping the code on GitHub…"
-            : "Keeping the code in Mate…",
+            : repository === null
+              ? "Keeping the code in Mate…"
+              : // HQ copies the repository in before it follows it: that is the wait.
+                `Bringing the code of ${repository} into Mate from GitHub…`,
         pressed: null,
+        ...(input.since == null ? {} : { since: input.since }),
       };
   }
 }

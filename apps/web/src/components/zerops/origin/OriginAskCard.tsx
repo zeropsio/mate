@@ -65,7 +65,19 @@ export function OriginAskCard({
   const repository = githubName(ask.url);
   const waiting = state.kind === "waiting";
   const kept = originKeptWords(state);
-  const inMate = { label: "Keep the code in Mate", onPress: () => void answer("declined") };
+  // What each choice means, as far as GitHub and the organization's GitHub app say.
+  const details = originAskDetails({
+    url: ask.url,
+    mateName,
+    visibility,
+    apps: github?.apps ?? null,
+  });
+  const inMate = {
+    label: "Keep the code in Mate",
+    onPress: () => void answer("declined"),
+    // A private repository the app can't reach yet HQ can't read: the words say what to do.
+    disabled: !details.inMate,
+  };
 
   // The sheet outlives the card's answer: HQ's mount answers on GitHub, and the sheet goes on to
   // say what GitHub still lets through, so it stands at one place whatever the card draws.
@@ -81,6 +93,7 @@ export function OriginAskCard({
                   repository === null ? undefined : (
                     <Button
                       className="@max-md:flex-1"
+                      disabled={inMate.disabled}
                       onClick={inMate.onPress}
                       size="md"
                       variant="secondary"
@@ -106,7 +119,7 @@ export function OriginAskCard({
           details={
             waiting && visibility !== "hidden" ? (
               <Text render={<p />} variant="description">
-                {originAskDetails({ url: ask.url, mateName, visibility })}
+                {details.words}
               </Text>
             ) : undefined
           }
@@ -140,7 +153,7 @@ export function OriginAskCard({
         >
           {waiting && visibility === "hidden" ? (
             <Text data-origin-private="" render={<p />} variant="description">
-              {originAskDetails({ url: ask.url, mateName, visibility })}
+              {details.words}
             </Text>
           ) : null}
           {refusal === null ? null : <Refusal words={refusal} />}
