@@ -561,7 +561,7 @@ export function TasksList({
               mateTaskGroupName("queued"),
               backlogGroup.rows.length,
               backlogGroup.rows.length === 0 ? (
-                <div className="ps-2 pe-1.5 pt-1">
+                <div className="pt-1">
                   <BacklogEmpty mateName={mateName} newTask={content.newTask("backlog")} />
                 </div>
               ) : (
