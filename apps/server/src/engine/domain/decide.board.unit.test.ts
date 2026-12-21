@@ -89,6 +89,32 @@ it("ED150: A plan zcp proposes for the Board opens one plan ask with its tasks i
   });
 });
 
+// witness: apps/server/src/engine/pump/boardAsk.ts | if (named === null) return null; → if (named === null) return { kind: "board", title: "", brief: "" };
+it("ED-FOR-COLLEAGUE: A task the Chief proposes for another Mate keeps that Mate's project and name, trimmed, so its card puts it on that Mate's Board; a `for` without either, or a plan for another Mate, asks nothing; breaks: a Chief's proposal opens a card that puts on no Board, or on the Chief's own", () => {
+  const ask = (board: Record<string, unknown>) =>
+    boardAskOfCall(zcpCall({ proposed: { board }, nextActions: "Say it in one sentence." }));
+  const words = { title: "Cache the menu", brief: "The menu reads every visit." };
+  expect({
+    named: ask({ ...words, for: { projectId: " p-wren ", mateName: " Wren " } }),
+    noName: ask({ ...words, for: { projectId: "p-wren" } }),
+    blank: ask({ ...words, for: { projectId: "p-wren", mateName: "  " } }),
+    notARecord: ask({ ...words, for: "Wren" }),
+    plan: ask({
+      plan: [
+        { key: "a", ...words },
+        { key: "b", ...words },
+      ],
+      for: { projectId: "p-wren", mateName: "Wren" },
+    }),
+  }).toEqual({
+    named: { kind: "board", ...words, for: { projectId: "p-wren", mateName: "Wren" } },
+    noName: null,
+    blank: null,
+    notARecord: null,
+    plan: null,
+  });
+});
+
 const settled = (cause: string, kind: string, value?: unknown): Command => ({
   _tag: "EffectSettled",
   effectId: effectId(cause, kind, 1),

@@ -10,6 +10,7 @@ import {
   type TaskWriteAction,
 } from "@t3tools/client-runtime/data";
 import type { OrchestrationThreadActivity, TurnId } from "@t3tools/contracts";
+import type { MateBoardPut } from "@t3tools/client-runtime/data/projections/mate";
 import { listWords, oneOrMany } from "@t3tools/shared/listWords";
 
 import { type AskState, answeredWords, notNowWords } from "../../ask/ask.logic";
@@ -140,14 +141,35 @@ const PUTTING_ON_BOARD = "Putting on board…";
 const ON_THE_BOARD = "On the Board";
 
 /**
+ * Why the reader may not put a task proposed for another Mate on that Mate's Board, in their words;
+ * `null` where nothing stops it (ready, or still read: Put on board waits held).
+ */
+function forRefusal(put: MateBoardPut, mateName: string): string | null {
+  switch (put.kind) {
+    case "ready":
+    case "reading":
+      return null;
+    case "gone":
+      return `${mateName} is gone, so this task has no Board to go on.`;
+    case "unplaced":
+      return `${mateName} is in no project now, so it has no Board.`;
+    case "notDeveloper":
+      return `Only people who develop in ${put.appName ?? `${mateName}'s project`} put tasks on its Board.`;
+  }
+}
+
+/**
  * The card's state: the engine's record first (put, declined, closed), else this card's put to
- * HQ as it stands — working, refused (its words), or answered with the engine not told yet.
+ * HQ as it stands — working, refused (its words), or answered with the engine not told yet; before
+ * any press, a task proposed for another Mate the reader may not put says why (`forPut`).
  */
 export function boardAskState(input: {
   readonly state: BoardAskActivityPayload["state"];
   readonly put: TaskWriteAction;
   /** The engine refused the card's answer, in its words. */
   readonly refusal: string | null;
+  /** Proposed for another Mate: that Mate's name and whether the reader may put it there. */
+  readonly forPut?: { readonly mateName: string; readonly put: MateBoardPut } | undefined;
   /** Who answered and when, in the reader's words; `null` where unknown. */
   readonly by: string | null;
   readonly at: string | null;
@@ -172,8 +194,11 @@ export function boardAskState(input: {
       return { kind: "failed", words: input.put.words };
     case "done":
       return { kind: "working", words: PUTTING_ON_BOARD, pressed: "main" };
-    case "idle":
-      return { kind: "waiting" };
+    case "idle": {
+      const refused =
+        input.forPut === undefined ? null : forRefusal(input.forPut.put, input.forPut.mateName);
+      return refused === null ? { kind: "waiting" } : { kind: "othersToAnswer", words: refused };
+    }
   }
 }
 

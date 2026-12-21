@@ -1206,6 +1206,11 @@ export const RequestAsk = forwardCompatibleUnion({
       kind: Schema.Literal("board"),
       title: Schema.String,
       brief: Schema.String,
+      /**
+       * Proposed for another Mate (the Chief's): that Mate by its project and the name the agent
+       * said, whose application's Board the task goes on, put for it; absent: this Mate's own.
+       */
+      for: Schema.optionalKey(Schema.Struct({ projectId: Schema.String, mateName: Schema.String })),
     }),
     /**
      * A plan the agent proposes to put on its application's Board in one go

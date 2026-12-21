@@ -389,6 +389,7 @@ export function useTaskLife(
   proposal: TaskProposal | null,
   stage?: TaskLifeInput["stage"],
   crewOn?: CrewOnTask | null,
+  forMate?: string | null,
 ): {
   readonly life: TaskLife;
   /** The face state of the Mate that has it, as the menu draws it (`useHolderMood`). */
@@ -417,6 +418,7 @@ export function useTaskLife(
   return {
     life: taskLife({
       proposal,
+      forMate,
       row,
       holder,
       mood,

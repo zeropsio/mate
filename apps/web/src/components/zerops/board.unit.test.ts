@@ -29,7 +29,8 @@ import { takeMenu } from "./projectAutomation/takeMenu.logic.ts";
 import type { TakeCrew } from "../../zerops/crew/useBoardCrewGive.ts";
 import { APPROVAL_WORDS, sheetFacts, taskLife, taskSheetPath } from "./board/taskLife.logic.ts";
 import { taskSession } from "../../zerops/taskSession.logic.ts";
-import { taskBeside } from "./board/boardAsk.logic.ts";
+import type { MateBoardPut } from "@t3tools/client-runtime/data/projections/mate";
+import { boardAskState, taskBeside } from "./board/boardAsk.logic.ts";
 import { usageMateTasks } from "../usage/usageAutomated.logic.ts";
 import { projectPagePill } from "./projectPagePill.logic.ts";
 
@@ -1383,4 +1384,55 @@ it("MN-MATEUPDATE: A task up for review whose change's Accept HQ withholds until
     WORK_CARD_WORDS.readyToAccept,
     WORK_CARD_WORDS.mateUpdate,
   ]);
+});
+
+// witness: apps/web/src/components/zerops/board/boardAsk.logic.ts | case "notDeveloper": → case "notDeveloper": return null;
+it("MN-FOR-COLLEAGUE: A task proposed for another Mate waits on Put on board while the reader may put it there, held while that is read; where its Mate is gone, in no project, or in one the reader does not develop in, its card says so in plain words with no press to put it, and its line names whom it is for, on the Board too; breaks: a Chief's card offers Put on board where HQ refuses it, or calls a Mate gone while it is read", () => {
+  const open = {
+    state: "open" as const,
+    put: { kind: "idle" as const },
+    refusal: null,
+    by: null,
+    at: null,
+  };
+  const card = (put: MateBoardPut) => boardAskState({ ...open, forPut: { mateName: "Wren", put } });
+  expect({
+    ready: card({ kind: "ready", appId: "a-store", appName: "Store" }),
+    reading: card({ kind: "reading" }),
+    gone: card({ kind: "gone" }),
+    unplaced: card({ kind: "unplaced" }),
+    notDeveloper: card({ kind: "notDeveloper", appName: "Store" }),
+    unnamedApp: card({ kind: "notDeveloper", appName: undefined }),
+    line: taskLife({ proposal: "asking", forMate: "Wren", row: null, holder: null, mood: null })
+      .words,
+    declinedLine: taskLife({
+      proposal: "declined",
+      forMate: "Wren",
+      row: null,
+      holder: null,
+      mood: null,
+    }).words,
+  }).toEqual({
+    ready: { kind: "waiting" },
+    reading: { kind: "waiting" },
+    gone: { kind: "othersToAnswer", words: "Wren is gone, so this task has no Board to go on." },
+    unplaced: { kind: "othersToAnswer", words: "Wren is in no project now, so it has no Board." },
+    notDeveloper: {
+      kind: "othersToAnswer",
+      words: "Only people who develop in Store put tasks on its Board.",
+    },
+    unnamedApp: {
+      kind: "othersToAnswer",
+      words: "Only people who develop in Wren's project put tasks on its Board.",
+    },
+    line: "For Wren, not on the Board yet",
+    declinedLine: "Not now",
+  });
+  const landed = boardOf([task({ id: "70", state: "queued", position: 1 })], NOW, {
+    appId: "shop",
+  }).lanes.queued[0];
+  if (landed === undefined) throw new Error("Missing the put task in Backlog");
+  expect(
+    taskLife({ proposal: null, forMate: "Wren", row: landed, holder: null, mood: null }).words,
+  ).toBe("Next in line for Wren");
 });

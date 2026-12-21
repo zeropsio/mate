@@ -113,10 +113,13 @@ export function BoardAskCardView({
   const fields = editable && (editing || state.kind === "failed");
   const shownTitle = title.trim() === "" ? "A task for the Board" : title;
   const asking = state.kind === "waiting" || state.kind === "working";
+  // Still a proposal the reader may not put (one for another Mate's Board): its line says why, and
+  // its brief and Not now stand as while it asks.
+  const proposed = asking || state.kind === "othersToAnswer";
   // Its last row: Put on board and Edit while it asks, a refused put's line with Try again, and
   // on the Board the reader's one press (Take, Review), or no row where there is none.
   const end =
-    asking || state.kind === "failed" ? (
+    proposed || state.kind === "failed" ? (
       <AskFooter
         action={
           state.kind === "failed" ? (
@@ -177,7 +180,7 @@ export function BoardAskCardView({
           </>
         }
         more={
-          asking && !watching ? (
+          proposed && !watching ? (
             <Menu>
               <MenuTrigger
                 disabled={state.kind === "working"}
@@ -232,7 +235,7 @@ export function BoardAskCardView({
             room="card"
             title={title}
           />
-        ) : asking && brief.trim() !== "" ? (
+        ) : proposed && brief.trim() !== "" ? (
           // A proposal is judged by its brief: its first lines stand here, the whole of it in its
           // fields at Edit. Once on the Board the card draws where it stands instead.
           <Text className="line-clamp-2" render={<p />} variant="remark">

@@ -13,7 +13,10 @@ import { BOARD_BRIEF_MAX, BOARD_PLAN_MAX, BOARD_TITLE_MAX } from "@t3tools/share
 
 import { isRecord, zcpAnswerOfCall } from "./vaultAsk.ts";
 
-/** zcp's tool that proposes work for the Board (`{proposed:{board:{title, brief}}}` or `{…plan}`). */
+/**
+ * zcp's tool that proposes work for the Board (`{proposed:{board:{title, brief}}}` or `{…plan}`); the
+ * Chief's names the Mate it is for (`{…, for:{projectId, mateName}}`).
+ */
 const BOARD_PROPOSE_TOOL = "zerops_board_propose";
 
 /** The longest plan-local key the engine keeps (as HQ takes it). */
@@ -27,6 +30,27 @@ function said(title: unknown, brief: unknown): { title: string; brief: string } 
     brief: brief.trim().slice(0, BOARD_BRIEF_MAX),
   };
   return cut.title === "" || cut.brief === "" ? null : cut;
+}
+
+/** The longest Mate name and project id the engine keeps of a proposal's `for`. */
+const FOR_MAX = 128;
+
+/**
+ * The Mate a proposal names it for (`for`): its project id and name, trimmed; `undefined` where it
+ * names none, `null` where it names one without either.
+ */
+function forOf(value: unknown): { projectId: string; mateName: string } | null | undefined {
+  if (value === undefined) return undefined;
+  if (!isRecord(value)) return null;
+  const { projectId, mateName } = value;
+  if (typeof projectId !== "string" || typeof mateName !== "string") return null;
+  const named = { projectId: projectId.trim(), mateName: mateName.trim() };
+  return named.projectId === "" ||
+    named.mateName === "" ||
+    named.projectId.length > FOR_MAX ||
+    named.mateName.length > FOR_MAX
+    ? null
+    : named;
 }
 
 /**
@@ -63,7 +87,9 @@ function planOf(plan: ReadonlyArray<unknown>): Extract<RequestAsk, { kind: "boar
 /**
  * The ask a closed call made of the person, its titles and briefs cut to what HQ takes: a plan's
  * card for a plan of two tasks or more, a single task's for one task (a plan of one, or a title and
- * a brief); `null` for every other call, or an answer that says neither.
+ * a brief), for the Mate it names (`for`) where it names one; `null` for every other call, an answer
+ * that says neither, a `for` without its Mate's project and name, or a plan for another Mate (the
+ * Chief proposes one task at a time).
  */
 export function boardAskOfCall(
   body: ItemBody,
@@ -71,12 +97,18 @@ export function boardAskOfCall(
   const proposed = zcpAnswerOfCall(body, BOARD_PROPOSE_TOOL)?.proposed;
   const board = isRecord(proposed) ? proposed.board : undefined;
   if (!isRecord(board)) return null;
+  const named = forOf(board.for);
+  if (named === null) return null;
   if (Array.isArray(board.plan)) {
+    if (named !== undefined) return null;
     const plan = planOf(board.plan);
     const [only] = plan?.tasks ?? [];
     if (plan === null || only === undefined) return null;
     return plan.tasks.length === 1 ? { kind: "board", title: only.title, brief: only.brief } : plan;
   }
   const single = said(board.title, board.brief);
-  return single === null ? null : { kind: "board", ...single };
+  if (single === null) return null;
+  return named === undefined
+    ? { kind: "board", ...single }
+    : { kind: "board", ...single, for: named };
 }

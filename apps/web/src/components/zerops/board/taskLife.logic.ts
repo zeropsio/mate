@@ -98,6 +98,8 @@ type TaskLifeRow = Pick<
 export interface TaskLifeInput {
   /** A proposal not on the Board yet; `null` once it was put. */
   readonly proposal: TaskProposal | null;
+  /** The Mate another Mate proposed it for (the Chief's), by name: its words say whom it is for. */
+  readonly forMate?: string | null | undefined;
   /** The task as the Board reads it; `null` while not read. */
   readonly row: TaskLifeRow | null;
   /** The name the Mate that has it goes by: its face's, else HQ's; `null` where none is known. */
@@ -339,6 +341,7 @@ function standingOf(
   stage: TaskLifeInput["stage"],
   crewOn: CrewOnTask | null,
   mateUpdate = false,
+  forMate: string | null = null,
 ): Standing {
   const change = row.change?.said ?? null;
   // Merged: its change, and where it stands on Stage; a failed Stage build in the failure's ink.
@@ -388,17 +391,25 @@ function standingOf(
         fact: row.origin.full === "" ? null : row.origin.full,
       };
     }
-    case "queued":
+    case "queued": {
+      // Put for another Mate (the Chief's), its line says whose Board it waits on.
+      const place =
+        row.position === null
+          ? null
+          : row.position === NEXT_POSITION
+            ? "Next in line"
+            : `${ordinal(row.position)} in line`;
       return {
         words:
-          row.position === null
-            ? "On the Board"
-            : row.position === NEXT_POSITION
-              ? "Next in line"
-              : `${ordinal(row.position)} in line`,
+          forMate === null
+            ? (place ?? "On the Board")
+            : place === null
+              ? `On ${forMate}’s Board`
+              : `${place} for ${forMate}`,
         tone: "neutral",
         fact: row.origin.full === "" ? null : row.origin.full,
       };
+    }
     case "waiting": {
       // Whom it waits on is HQ's to say (`asks`): never the reader in words where HQ does not.
       const yours = row.asks === "you";
@@ -591,7 +602,12 @@ const PROPOSAL_WORDS: Readonly<Record<TaskProposal, string>> = {
 export function taskLife(input: TaskLifeInput): TaskLife {
   const { proposal, row } = input;
   if (proposal !== null || row === null) {
-    const words = proposal === null ? "On the Board" : PROPOSAL_WORDS[proposal];
+    const said = proposal === null ? "On the Board" : PROPOSAL_WORDS[proposal];
+    const words =
+      input.forMate == null ||
+      (proposal !== "asking" && proposal !== "putting" && proposal !== "refused")
+        ? said
+        : `For ${input.forMate}, not on the Board yet`;
     return {
       // Before the Board holds it HQ has said nothing of its reach: its line has no Live stop.
       ...workLine("notStarted", undefined),
@@ -615,6 +631,7 @@ export function taskLife(input: TaskLifeInput): TaskLife {
     input.stage,
     input.crewOn ?? null,
     input.mateUpdate === true,
+    input.forMate ?? null,
   );
   const crew = row.crew;
   const line = workLine(row.work, row.reach);

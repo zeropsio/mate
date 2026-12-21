@@ -39,7 +39,7 @@ import { useKnownMate } from "~/zerops/useZeropsMates";
 import { useHqPersonNames, usePersonNames } from "~/zerops/useZeropsMateOwners";
 import { useAnsweredAt } from "../../ask/answeredAt";
 import { useZeropsSessionOptional } from "~/zerops/sessionContext";
-import { useMateRow } from "~/zerops/useMateRow";
+import { useMateBoardPut, useMateRow } from "~/zerops/useMateRow";
 import { useReleaseStanding } from "~/zerops/useAppWork";
 import { boardOf, type BoardRow } from "../projectAutomation/taskBoard.logic";
 import { TakePress } from "../projectAutomation/TakePress";
@@ -151,11 +151,17 @@ function BoardAsk({
   // The task this card put, until the engine took it: a Try again tells the engine, never puts again.
   const [putTaskId, setPutTaskId] = useState<string | null>(null);
   const taskId = ask.taskId ?? putTaskId;
-  const place = useTaskCardPlace(environmentId, taskId);
+  // Proposed for another Mate (the Chief's): it goes on that Mate's application's Board, for it.
+  const forMate = ask.for ?? null;
+  const place = useTaskCardPlace(environmentId, taskId, forMate?.projectId);
   const { mate, location, mateProjectId, appId, writes, task, opens, faces } = place;
   const mateName = mate?.name ?? "Your Mate";
   const answered = useBoardAnswered(ask, location?.orgId ?? undefined);
-  const put = useAppTaskPut(appId, requestId);
+  const boardPut = useMateBoardPut(forMate?.projectId);
+  const forPut = forMate === null ? undefined : { mateName: forMate.mateName, put: boardPut };
+  // A direct put (no `from`) is keyed by its card alone: this conversation's ask names it.
+  const card = forMate === null ? requestId : `${threadRef.threadId}/${requestId}`;
+  const put = useAppTaskPut(appId, card);
   const answerBoardAsk = useAtomCommand(threadEnvironment.answerBoardAsk, {
     reportFailure: false,
   });
@@ -172,12 +178,21 @@ function BoardAsk({
   };
   const putOnBoard = async () => {
     if (putTaskId !== null) return tell({ outcome: "put", taskId: putTaskId });
-    if (writes === null || mateProjectId === undefined) return;
-    const made = await writes.put(requestId, {
-      title: title.trim(),
-      brief: brief.trim(),
-      from: { mateProjectId, conversationId: threadRef.threadId },
-    });
+    if (writes === null) return;
+    const words = { title: title.trim(), brief: brief.trim() };
+    // For another Mate: the person's own put on its Board, named for it; HQ refuses one from a
+    // conversation of a Mate placed in no or another application (`mate_not_in_app`).
+    const made =
+      forMate !== null
+        ? boardPut.kind === "ready"
+          ? await writes.put(card, { ...words, forMate: forMate.projectId })
+          : null
+        : mateProjectId === undefined
+          ? null
+          : await writes.put(card, {
+              ...words,
+              from: { mateProjectId, conversationId: threadRef.threadId },
+            });
     if (made === null) return;
     setPutTaskId(made.id);
     await tell({ outcome: "put", taskId: made.id });
@@ -187,17 +202,18 @@ function BoardAsk({
     state: ask.state,
     put,
     refusal,
+    forPut,
     ...answered,
   });
   // The Mate that proposed it, while it is a proposal: who put it on its line.
   const proposer = mateProjectId === undefined ? undefined : faces.get(mateProjectId);
   const proposal = proposalOf(ask.state, state);
-  const { row, life, mark, holder } = useTaskCardFace(place, proposal);
+  const { row, life, mark, holder } = useTaskCardFace(place, proposal, forMate?.mateName);
   const openReview = useOpenReview();
   // The editor holds no length cap of its own: a brief past what HQ keeps waits to be cut.
   const ready =
     writes !== null &&
-    mateProjectId !== undefined &&
+    (forMate === null ? mateProjectId !== undefined : boardPut.kind === "ready") &&
     title.trim() !== "" &&
     brief.trim() !== "" &&
     briefOverBy(brief) === 0;
@@ -309,11 +325,16 @@ export function BoardPutCard({
  * A Board task's card in a conversation of the Mate in `environmentId`: the Mate, its application,
  * the task as the Board follows it and opens beside, and the Board's own Take (`useTaskTake`).
  */
-function useTaskCardPlace(environmentId: ScopedThreadRef["environmentId"], taskId: string | null) {
+function useTaskCardPlace(
+  environmentId: ScopedThreadRef["environmentId"],
+  taskId: string | null,
+  /** The Mate it is for, whose application's Board holds it; absent: this conversation's Mate. */
+  forProjectId?: string,
+) {
   const mate = useKnownMate(environmentId);
   const location = useMateOfEnvironment(environmentId);
   const mateProjectId = location?.projectId ?? mate?.projectId;
-  const appId = useMateRow(mateProjectId).application?.id ?? null;
+  const appId = useMateRow(forProjectId ?? mateProjectId).application?.id ?? null;
   const writes = useBoardTaskWrites(appId);
   const task = useFollowedTask(appId, taskId);
   const opens = taskBeside(appId, taskId);
@@ -329,10 +350,19 @@ function useTaskCardPlace(environmentId: ScopedThreadRef["environmentId"], taskI
 function useTaskCardFace(
   place: ReturnType<typeof useTaskCardPlace>,
   proposal: TaskProposal | null,
+  /** The Mate another Mate proposed it for, by name (`taskLife`'s `forMate`). */
+  forMate?: string,
 ) {
   const row = proposal === null ? (place.task?.row ?? null) : null;
   const holderFace = row?.holder == null ? undefined : place.faces.get(row.holder.projectId);
-  const { life, state, holder, holderWords } = useTaskLife(row, holderFace, proposal);
+  const { life, state, holder, holderWords } = useTaskLife(
+    row,
+    holderFace,
+    proposal,
+    undefined,
+    undefined,
+    forMate,
+  );
   const mark = (
     <TaskLeadMark
       board="mark"

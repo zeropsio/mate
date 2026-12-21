@@ -58,6 +58,13 @@ const FACES: Readonly<Record<string, BoardFace>> = {
   "p-moss": { name: "Moss", tint: "rose", shape: "seal" },
   "p-wren": { name: "Wren", tint: "sky", shape: "pick" },
 };
+/** The organization's Chief: it proposes work for another person's Mate. */
+const CHIEF: BoardFace = { name: "Chief", tint: "slate", shape: undefined };
+/** Proposed by the Chief for Wren, put by the reader on Store's Board for it. */
+const FOR_WREN = {
+  mateName: "Wren",
+  put: { kind: "ready" as const, appId: "acme-store", appName: "Store" },
+};
 const TITLE = "Offer gift wrapping at checkout";
 const BRIEF =
   "Let a shopper add gift wrapping to any order at checkout, for a flat €3.\n\nShow it as a checkbox under the delivery options, carry it into the order summary and the confirmation e-mail, and add it to the order export. Keep the price in one setting so the shop can change it.";
@@ -262,6 +269,8 @@ interface CardState {
   readonly head?: TaskSession;
   /** Its own task title in place of the harness's one: a title that wraps. */
   readonly taskTitle?: string;
+  /** Proposed by the Chief for another Mate, by name. */
+  readonly forMate?: string;
 }
 
 const CARDS: ReadonlyArray<CardState> = [
@@ -288,6 +297,50 @@ const CARDS: ReadonlyArray<CardState> = [
     }),
     proposal: "refused",
     editable: true,
+  },
+  {
+    id: "for-waiting",
+    title: "The Chief proposes it for Wren: Put on board puts it on Wren's Board",
+    state: boardAskState({ ...OPEN, forPut: FOR_WREN }),
+    proposal: "asking",
+    editable: true,
+    forMate: "Wren",
+  },
+  {
+    id: "for-putting",
+    title: "For Wren: Put on board pressed",
+    state: boardAskState({
+      ...OPEN,
+      forPut: FOR_WREN,
+      put: { kind: "working", verb: "task-put" },
+    }),
+    proposal: "putting",
+    editable: true,
+    forMate: "Wren",
+  },
+  {
+    id: "for-landed",
+    title: "For Wren: on Store's Board, in line for Wren",
+    state: PUT,
+    record: task({ source: { kind: "board", putBy: ME, title: TITLE }, forMate: "p-wren" }),
+    forMate: "Wren",
+  },
+  {
+    id: "for-not-developer",
+    title: "For Wren: the reader does not develop in Store",
+    state: boardAskState({
+      ...OPEN,
+      forPut: { mateName: "Wren", put: { kind: "notDeveloper", appName: "Store" } },
+    }),
+    proposal: "asking",
+    forMate: "Wren",
+  },
+  {
+    id: "for-gone",
+    title: "For Wren: Wren is gone",
+    state: boardAskState({ ...OPEN, forPut: { mateName: "Wren", put: { kind: "gone" } } }),
+    proposal: "asking",
+    forMate: "Wren",
   },
   {
     id: "queued",
@@ -459,6 +512,7 @@ function Card({ card }: { readonly card: CardState }) {
   const listed = card.face !== undefined;
   const life = taskLife({
     proposal: card.proposal ?? null,
+    forMate: card.forMate,
     row,
     holder: face?.name ?? null,
     mood: listed ? (card.face ?? null) : null,
@@ -501,7 +555,7 @@ function Card({ card }: { readonly card: CardState }) {
       }
       putBy={
         row === null
-          ? { kind: "mate", face: FACES["p-lark"]! }
+          ? { kind: "mate", face: card.forMate === undefined ? FACES["p-lark"]! : CHIEF }
           : { kind: "origin", origin: row.origin }
       }
       question={

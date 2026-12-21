@@ -1106,6 +1106,17 @@ export interface BoardAskActivityPayload {
   readonly plan: ReadonlyArray<BoardPlanTaskPayload> | null;
   /** A plan put: HQ's ids of its tasks in the plan's order; `null` before, or for a single task. */
   readonly taskIds: ReadonlyArray<string> | null;
+  /**
+   * Proposed for another Mate (the Chief's): that Mate, whose application's Board the card puts it
+   * on, for it; `null`: this Mate's own Board.
+   */
+  readonly for: BoardAskFor | null;
+}
+
+/** The Mate a task is proposed for, by its project and the name its proposer said. */
+export interface BoardAskFor {
+  readonly projectId: string;
+  readonly mateName: string;
 }
 
 /** One task of a plan proposed for the Board, as its card reads it. */
@@ -1138,6 +1149,7 @@ function boardAskActivity(
     taskId: request.answer?.taskId ?? null,
     plan,
     taskIds: request.answer?.taskIds ?? null,
+    for: ask.kind === "board" ? (ask.for ?? null) : null,
   };
   return activity(
     `${request.id}#board`,
