@@ -20,7 +20,7 @@ import {
   type Principal,
   type RunId,
 } from "@t3tools/contracts";
-import { crewCountsAsPiece } from "@t3tools/shared/crewPieces";
+import { crewCountsAsPiece, crewOffPlan, crewTaskOfRun } from "@t3tools/shared/crewPieces";
 import type { HqTaskProgressState } from "@t3tools/shared/hqIntake";
 import { crewMateAsk, crewRunReport, crewStartHeldAsk } from "../crewCards.ts";
 import { laneDirectory } from "../crewLanes.ts";
@@ -1792,9 +1792,8 @@ export interface RunProgress {
 }
 
 /**
- * A run's progress on its Board task. `total` counts the run's pieces, proposed ones excluded;
- * `done` those landed or, for a reader, reported done (as the run's end counts them,
- * `pieceTasks`). An ended run says how it ended; one still on waits on its person while
+ * A run's progress on its Board task. `total` counts the run's pieces of work on its plan, proposed
+ * ones excluded; `done` those landed. An ended run says how it ended; one still on waits on its person while
  * `waitsOnPerson` (the frame's *Needs you*, `crewNeedsYou`), and is otherwise at work, or paused.
  */
 export const runProgress = (
@@ -1802,14 +1801,15 @@ export const runProgress = (
   run: RunRecord,
   waitsOnPerson: boolean,
 ): RunProgress => {
-  // The person counts pieces of work: a review piece is none (`crewCountsAsPiece`).
-  const pieces = runTasks(state, run).filter(
-    (task) => task.state !== "proposed" && crewCountsAsPiece(task),
+  // As every client counts them (`crewPieces.ts`), a plan not accepted yet aside.
+  const pieces = tasksInOrder(state).filter(
+    (task) =>
+      task.state !== "proposed" &&
+      !crewOffPlan(task) &&
+      crewCountsAsPiece(task) &&
+      crewTaskOfRun(task, run.startedAt),
   );
-  const done = pieces.filter((task) => {
-    const piece = pieceOf(state, run, task);
-    return piece.kind === "landed" || piece.kind === "read-only";
-  }).length;
+  const done = pieces.filter((task) => task.state === "landed").length;
   // Its person's wait outranks how the run ended: a stopped run's built piece still waits on their
   // Accept, as its Needs you says.
   const progress = waitsOnPerson

@@ -13,7 +13,7 @@ import {
   type Crewmate,
 } from "@t3tools/contracts";
 import { MATE_SHAPE_OF_TINT, MATE_TINT_IDS, type MateMarkState } from "@t3tools/shared/brand";
-import { crewCountsAsPiece } from "@t3tools/shared/crewPieces";
+import { crewCountsAsPiece, crewOffPlan, crewTaskOfRun } from "@t3tools/shared/crewPieces";
 import type { CrewDigest } from "@t3tools/shared/mateLink";
 import { mateMarkStateForThreadStatus } from "@t3tools/shared/threadStatus";
 
@@ -297,9 +297,6 @@ const PHASE_WORDS = {
   ended: "Finished",
 } as const satisfies Readonly<Record<CrewRunPhase, string | null>>;
 
-const offPlan = (task: CrewTask) =>
-  task.state === "discarded" || CREW_NO_CODE_TASK_STATES.has(task.state);
-
 /**
  * How many of a run's pieces of work are in its Mate's code, of how many on its plan: the one
  * count every surface says of a run (its card's meter, a Draft's step of the crew's work). A
@@ -313,7 +310,7 @@ export function crewRunPieceCount(
 }
 
 function crewPieceCount(tasks: ReadonlyArray<CrewTask>) {
-  const counted = tasks.filter((task) => !offPlan(task) && crewCountsAsPiece(task));
+  const counted = tasks.filter((task) => !crewOffPlan(task) && crewCountsAsPiece(task));
   return {
     inCode: counted.filter((task) => task.state === "landed").length,
     total: counted.length,
@@ -331,7 +328,7 @@ export function crewPieceOrdinal(
   taskId: string,
 ): { readonly at: number; readonly of: number } | null {
   const pieces = crewRunTasks(tasks, run).filter(
-    (task) => !offPlan(task) && crewCountsAsPiece(task),
+    (task) => !crewOffPlan(task) && crewCountsAsPiece(task),
   );
   const at = pieces.findIndex((task) => task.id === taskId);
   return at < 0 ? null : { at: at + 1, of: pieces.length };
@@ -345,14 +342,16 @@ export function crewRunTasks(tasks: ReadonlyArray<CrewTask>, run: CrewRun | null
   if (run === null) return tasks;
   const start = Date.parse(run.startedAt);
   return tasks
-    .filter((task) => {
-      if (Date.parse(task.createdAt) >= start) return true;
-      if (offPlan(task)) return false;
-      // An earlier piece carries on unless it was already in the code when this run began.
-      return (
-        task.state !== "landed" || (task.landedAt !== null && Date.parse(task.landedAt) >= start)
-      );
-    })
+    .filter((task) =>
+      crewTaskOfRun(
+        {
+          state: task.state,
+          createdAt: Date.parse(task.createdAt),
+          landedAt: task.landedAt === null ? null : Date.parse(task.landedAt),
+        },
+        start,
+      ),
+    )
     .sort((left, right) => left.number - right.number);
 }
 
@@ -363,7 +362,7 @@ function placePiece(
   working: ReadonlySet<string>,
   acts: boolean,
 ): PlacedPiece {
-  if (offPlan(task)) return { task, lane: "off", kind: null };
+  if (crewOffPlan(task)) return { task, lane: "off", kind: null };
   if (task.state === "landed") return { task, lane: "code", kind: "added" };
   // Stopped, and its lead has it first: nothing of it waits on the reader while the lead decides.
   if (task.withLead === true) return { task, lane: "build", kind: "waits" };

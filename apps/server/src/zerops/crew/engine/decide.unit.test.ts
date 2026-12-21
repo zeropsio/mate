@@ -4114,8 +4114,8 @@ it("CD116: A crew run started for a Board task tells HQ its progress once per mo
   expect(progressWords(plain)).toEqual([]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.run.ts | (task) => task.state !== "proposed" && crewCountsAsPiece(task), → (task) => task.state !== "proposed",
-it("CD117: A run's progress counts its pieces but the proposed ones and the reviews of a piece, done the landed ones and a reader's reported done, and waits on its person while its Needs you holds a row; breaks: the Board counts a plan nobody approved or a review as a piece, or says the crew works while it waits on you", () => {
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts |       !crewOffPlan(task) && →       true &&
+it("CD117: A run's progress counts its pieces of work on its plan by the rule every client counts them, a proposed one, a review and one that closed with no code aside, done the landed ones, and waits on its person while its Needs you holds a row; breaks: the Board says one count and the crew's card another, or says the crew works while it waits on you", () => {
   const w = new CrewWorld();
   w.apply(home(lead(), writer("backend"), reader("reviewer")));
   w.press({ _tag: "start", ...OPTIONS, from: FOR_TASK }, OTHER);
@@ -4135,6 +4135,7 @@ it("CD117: A run's progress counts its pieces but the proposed ones and the revi
     },
     working: { ...piece, id: "working", state: "working" },
     review: { ...piece, id: "review", owner: "reviewer", state: "working", reviews: "working" },
+    answered: { ...piece, id: "answered", owner: "reviewer", state: "answered" },
   } as const;
   const table: ReadonlyArray<readonly [CrewState["run"], boolean]> = [
     [run, false],
@@ -4143,10 +4144,10 @@ it("CD117: A run's progress counts its pieces but the proposed ones and the revi
     [{ ...run, state: "finished" }, false],
   ];
   expect(table.map(([at, waits]) => runProgress({ ...base, tasks, run: at }, at!, waits))).toEqual([
-    { state: "working", done: 2, total: 3 },
-    { state: "waiting", done: 2, total: 3 },
-    { state: "paused", done: 2, total: 3 },
-    { state: "finished", done: 2, total: 3 },
+    { state: "working", done: 1, total: 3 },
+    { state: "waiting", done: 1, total: 3 },
+    { state: "paused", done: 1, total: 3 },
+    { state: "finished", done: 1, total: 3 },
   ]);
 });
 

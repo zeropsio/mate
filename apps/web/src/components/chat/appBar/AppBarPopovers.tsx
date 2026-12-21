@@ -296,7 +296,12 @@ export function CrewPopover({
             {crew.work === null ? null : (
               // On the work list's columns, its ground on the card's inset as the Mate card's rows.
               <div className={cn("-mx-2.5 mt-1 grid", WORK_COLUMNS)}>
-                <WorkRow row={rowOf(crew.work)} />
+                {/* A crew up next says so once, under its task, with the crew it waits behind. */}
+                <WorkRow
+                  row={rowOf(
+                    runs?.[crew.id]?.after == null ? crew.work : { ...crew.work, word: "" },
+                  )}
+                />
               </div>
             )}
             {held?.crewId === crew.id ? (
@@ -339,7 +344,8 @@ export function CrewPopover({
               </Text>
             )}
             <CrewLineUp
-              className="mt-2.5"
+              // Apart from the pieces under way, which are a group of their own.
+              className={(runs?.[crew.id]?.pieces.length ?? 0) === 0 ? "mt-2.5" : "mt-5"}
               lineUp={mateBarLineUp(
                 crew,
                 you,

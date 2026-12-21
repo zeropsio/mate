@@ -99,7 +99,7 @@ export function CrewLineDrawer({
       ref={ref}
       aria-hidden={leaving ? true : undefined}
       className={cn(held && "invisible")}
-      data-crew-line={shown.state}
+      data-composer-crew-line={shown.state}
       inert={leaving}
     >
       <div className="chat-composer-drawer-slot">
