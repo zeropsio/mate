@@ -444,7 +444,7 @@ it("ZV-PARTORDER: A change's tiles stand in one order whatever its state, before
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/changeSites.ts | build.selection ?? (runs ?? []).filter((run) => run.slot === "main" && covered.has(run.repo)); → build.selection ?? [];
+// witness: packages/client-runtime/src/zerops/changeSites.ts |       (runs ?? []).filter((run) => run.slot === "main" && covered.has(run.repo))); →       []);
 it("ZV-BUILTPARTS: A change's row keeps a tile for every part its check builds from the check's start, before its Mate reports a step of it, and once checked for every part its build names, quiet with nothing to open where its Mate's runs report holds no preview of it; breaks: the api's tile leaves the row of a Draft that changed it while it is checked, or after", () => {
   const { main, preview, build } = twoParts;
   const open = "open" as const;
@@ -495,6 +495,43 @@ it("ZV-BUILTPARTS: A change's row keeps a tile for every part its check builds f
       ["app", "running", false],
     ],
   ]);
+});
+
+// witness: packages/client-runtime/src/zerops/changeSites.ts |   const built = (build.parts?.length ?? 0) > 0; →   const built = false;
+it("ZV-BUILTONLY: Once a change's check has recorded the parts it built, its row holds those parts and no other, even where its Mate stated none and runs a main's preview of every part of the repository; breaks: a Preview that built only the site draws a tile for each of the repository's other parts, marked changed, grey and with nothing to open", () => {
+  const run = (slot: "main" | "preview", part: string): HqRun =>
+    Schema.decodeUnknownSync(HqRun)({
+      slot,
+      repo: "apps",
+      part: `${part}stage`,
+      host: slot === "main" ? `${part}stage` : `${part}c36`,
+      ...(slot === "preview" ? { change: 36, role: "changed" } : {}),
+      commit: null,
+      address: `https://${slot === "main" ? `${part}stage` : `${part}c36`}-a001-3000.prg1.zerops.app`,
+      state: "running",
+    });
+  const runs = [run("main", "box"), run("main", "hq"), run("main", "web"), run("preview", "web")];
+  expect(
+    tileNames(
+      {
+        state: "open",
+        open: openOf("preview", runs),
+        previewBuild: {
+          id: "preview-36",
+          number: 36,
+          repos: [{ repo: "apps", head: "c".repeat(40) }],
+          origin: "accept",
+          state: "passed",
+          at: "2026-12-21T10:40:49.000Z",
+          parts: [
+            { repo: "apps", part: "webstage", setup: "webpreview", role: "changed", outcome: "ok" },
+          ],
+        },
+      },
+      runs,
+      { called: new Set() },
+    ),
+  ).toEqual(["web"]);
 });
 
 // witness: packages/client-runtime/src/zerops/changeSites.ts |   const ordered = callersFirst(doors, called, ({ service }) => service); →   const ordered = doors;

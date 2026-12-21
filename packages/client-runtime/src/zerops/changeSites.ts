@@ -501,10 +501,12 @@ function partOrder(order: PartOrder): (left: string, right: string) => number {
 }
 
 /**
- * Every part a build names, each once, the first saying wins: those it builds as changed, as its
- * Mate stated them (`selection`), else every part of each repository it covers that its Mate runs
- * a main's preview of; then the parts its results name (a caller among them), then its steps'.
- * A part its build names before its preview reports a run keeps its tile from the build's start.
+ * Every part a build names, each once, the first saying wins: until it records what it built,
+ * those it builds as changed, as its Mate stated them (`selection`), else every part of each
+ * repository it covers that its Mate runs a main's preview of; then the parts its results name (a
+ * caller among them), then its steps'. A part its build names before its preview reports a run
+ * keeps its tile from the build's start. Once its results name what it built, those are its parts:
+ * a part of the same repository it did not touch has no preview of the change to open.
  */
 function buildParts(
   build: PreviewBuild | undefined,
@@ -512,8 +514,11 @@ function buildParts(
 ): ReadonlyArray<{ readonly part: string; readonly changed: boolean }> {
   if (build === undefined) return [];
   const covered = new Set(build.repos.map(({ repo }) => repo));
-  const selected =
-    build.selection ?? (runs ?? []).filter((run) => run.slot === "main" && covered.has(run.repo));
+  const built = (build.parts?.length ?? 0) > 0;
+  const selected = built
+    ? []
+    : (build.selection ??
+      (runs ?? []).filter((run) => run.slot === "main" && covered.has(run.repo)));
   const named = new Map<string, { readonly part: string; readonly changed: boolean }>();
   const name = (part: string, changed: boolean) => {
     if (!named.has(partName(part))) named.set(partName(part), { part, changed });
