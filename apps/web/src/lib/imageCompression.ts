@@ -19,7 +19,7 @@ import {
 } from "@t3tools/shared/imageDimensions";
 
 import type { PictureMark, PictureRect } from "./composerPictures";
-import { drawPictureComposite } from "./pictureDrawing";
+import { drawPictureComposite, type SizedImage } from "./pictureDrawing";
 
 /** Longest edge kept when an image has to be re-encoded: what Claude reads. */
 const MAX_DIMENSION = PICTURE_MAX_EDGE;
@@ -558,7 +558,7 @@ async function canvasBlob(
  * serves every quality at the same size.
  */
 export function pictureCanvasEncoder(input: {
-  readonly image: CanvasImageSource;
+  readonly image: SizedImage;
   /** The image's pixels per pixel of the crop's space (`drawPictureComposite`). */
   readonly imageScale?: number;
   readonly crop: PictureRect;
