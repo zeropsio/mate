@@ -1645,6 +1645,9 @@ const ChatMarkdownWorkspaceImage = memo(function ChatMarkdownWorkspaceImage(prop
         decoding="async"
         draggable={false}
         className={cn(CHAT_MARKDOWN_WORKSPACE_IMAGE_CLASS_NAME, room.className)}
+        // From an address of its own its frame holds the room too: without it a picture coming into
+        // view went 181, 24 and 278 px tall before its own height.
+        reserved
         data-markdown-image
         height={room.height}
         onError={() => setUnshown(url)}
