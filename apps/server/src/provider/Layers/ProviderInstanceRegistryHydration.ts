@@ -71,8 +71,8 @@ import { ProviderInstanceRegistryMutableLayer } from "./ProviderInstanceRegistry
  * without layering.
  */
 export const deriveProviderInstanceConfigMap = (
-  settings: ServerSettings,
-  drivers: ReadonlyArray<AnyProviderDriver<unknown>>,
+  settings: Pick<ServerSettings, "providers" | "providerInstances">,
+  drivers: ReadonlyArray<Pick<AnyProviderDriver<unknown>, "driverKind">>,
 ): ProviderInstanceConfigMap => {
   const merged: Record<string, ProviderInstanceConfig> = { ...settings.providerInstances };
 

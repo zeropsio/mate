@@ -1,13 +1,19 @@
 /**
  * Where each agent Mate runs keeps its MCP config on this machine, resolved
- * the way its driver resolves its home (`spi/driverHomes.ts`): every Claude
+ * the way its driver resolves its home (`spi/driverHomes.ts`) for each instance
+ * the provider registry runs (`runningInstanceConfigs`): every Claude
  * home (`homePath`, else `CLAUDE_CONFIG_DIR`, else `~`), every Codex home
  * (`homePath`, else `CODEX_HOME`, else `~/.codex`; a login's shadow home links
  * to its shared one); Grok Build, Antigravity and OpenCode each keep one.
  *
  * @module mcpAgentPaths
  */
-import type { ProviderInstanceConfig, ServerSettings } from "@t3tools/contracts";
+import {
+  DEFAULT_SERVER_SETTINGS,
+  ProviderDriverKind,
+  type ProviderInstanceConfig,
+  type ServerSettings,
+} from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Path from "effect/Path";
 
@@ -15,8 +21,12 @@ import {
   claudeHomePath,
   codexHomeLayout,
   providerInstanceEnvironment,
+  runningInstanceConfigs,
 } from "../../spi/driverHomes.ts";
 import type { McpAgentPaths } from "./mcpAgents.ts";
+
+const CLAUDE = ProviderDriverKind.make("claudeAgent");
+const CODEX = ProviderDriverKind.make("codex");
 
 type Env = Readonly<Record<string, string | undefined>>;
 
@@ -57,25 +67,24 @@ export const resolveMcpAgentPaths = Effect.fn("resolveMcpAgentPaths")(function* 
   readonly env: Env;
   readonly settings: Pick<ServerSettings, "providers" | "providerInstances">;
 }) {
+  // The homes the agents run in, as the provider registry derives them: an explicit default
+  // instance replaces its legacy mirror, so a home no agent runs in is never listed or edited.
+  const instances = runningInstanceConfigs(input.settings, [CLAUDE, CODEX]);
   const path = yield* Path.Path;
-  const { homeDir, settings } = input;
+  const { homeDir } = input;
   const env = input.env as NodeJS.ProcessEnv;
-  const instancesOf = (driver: string): ReadonlyArray<readonly [string, ProviderInstanceConfig]> =>
-    Object.entries(settings.providerInstances).filter(([, instance]) => instance.driver === driver);
+  const instancesOf = (driver: string): ReadonlyArray<ProviderInstanceConfig> =>
+    Object.values(instances).filter((instance) => instance.driver === driver);
   const instanceEnv = (instance: ProviderInstanceConfig) =>
     providerInstanceEnvironment(instance.environment, env);
 
   // Claude: `$CLAUDE_CONFIG_DIR/.claude.json` for a home, `~/.claude.json` without one.
-  const claudeSources = [
-    { homePath: settings.providers.claudeAgent.homePath, env },
-    ...instancesOf("claudeAgent").map(([, instance]) => ({
-      homePath: configString(instance.config, "homePath"),
-      env: instanceEnv(instance),
-    })),
-  ];
   const claudeConfigs: string[] = [];
-  for (const source of claudeSources) {
-    const configured = source.homePath.trim() || source.env["CLAUDE_CONFIG_DIR"]?.trim() || "";
+  for (const instance of instancesOf(CLAUDE)) {
+    const configured =
+      configString(instance.config, "homePath") ||
+      instanceEnv(instance)["CLAUDE_CONFIG_DIR"]?.trim() ||
+      "";
     claudeConfigs.push(
       configured.length === 0
         ? path.join(homeDir, ".claude.json")
@@ -84,30 +93,19 @@ export const resolveMcpAgentPaths = Effect.fn("resolveMcpAgentPaths")(function* 
   }
 
   // Codex: the shared home's `config.toml`, which a login's shadow home links to.
-  const codexSources = [
-    {
-      homePath: settings.providers.codex.homePath,
-      shadowHomePath: settings.providers.codex.shadowHomePath,
-      env,
-    },
-    ...instancesOf("codex").map(([, instance]) => ({
-      homePath: configString(instance.config, "homePath"),
-      shadowHomePath: configString(instance.config, "shadowHomePath"),
-      env: instanceEnv(instance),
-    })),
-  ];
   const codexConfigs: string[] = [];
-  for (const source of codexSources) {
+  for (const instance of instancesOf(CODEX)) {
+    const homePath = configString(instance.config, "homePath");
     const layout = yield* codexHomeLayout({
-      ...settings.providers.codex,
+      ...DEFAULT_SERVER_SETTINGS.providers.codex,
       // Without a home of its own Codex keeps `~/.codex`: this Mate's home, never the process's.
-      homePath: source.homePath.trim() || path.join(homeDir, ".codex"),
-      shadowHomePath: source.shadowHomePath,
+      homePath: homePath || path.join(homeDir, ".codex"),
+      shadowHomePath: configString(instance.config, "shadowHomePath"),
     });
-    const inherited = source.env["CODEX_HOME"]?.trim() ?? "";
+    const inherited = instanceEnv(instance)["CODEX_HOME"]?.trim() ?? "";
     // Without a home of its own the driver leaves CODEX_HOME as the server inherited it.
     const home =
-      layout.mode === "direct" && source.homePath.trim().length === 0 && inherited.length > 0
+      layout.mode === "direct" && homePath.length === 0 && inherited.length > 0
         ? path.resolve(inherited)
         : layout.sharedHomePath;
     codexConfigs.push(path.join(home, "config.toml"));

@@ -16,6 +16,8 @@ import {
   type ProviderInstanceConfig,
   type ProviderInstanceEnvironmentVariable,
   type UsageLimitSourceConfig,
+  defaultInstanceIdForDriver,
+  ProviderDriverKind,
   ProviderInstanceId,
   ServerSettings,
   ServerSettingsError,
@@ -108,11 +110,44 @@ const foldProviderInstanceEnabledFlags = (settings: ServerSettings): ServerSetti
   };
 };
 
+/**
+ * Move each driver's legacy single-instance settings (`providers.<kind>`) into its default
+ * instance, the one owner the provider registry, MCP and Settings read: a blob someone changed
+ * becomes that instance where none holds the slot yet, and returns to its default either way, as
+ * an instance in the slot already replaced it for the registry. A blob at its default stays, the
+ * registry's default instance where none is configured. Runs on every load and update, before the
+ * enabled fold; the file converges on the next write.
+ */
+export const foldLegacyProviderSettings = (settings: ServerSettings): ServerSettings => {
+  const defaults = DEFAULT_SERVER_SETTINGS.providers as Record<string, unknown>;
+  const providers: Record<string, unknown> = { ...settings.providers };
+  const providerInstances: Record<string, ProviderInstanceConfig> = {
+    ...settings.providerInstances,
+  };
+  let changed = false;
+  for (const [kind, legacy] of Object.entries(settings.providers)) {
+    const fallback = defaults[kind];
+    if (fallback === undefined || Equal.equals(legacy, fallback)) continue;
+    const slot = defaultInstanceIdForDriver(ProviderDriverKind.make(kind));
+    if (providerInstances[slot] === undefined)
+      providerInstances[slot] = { driver: ProviderDriverKind.make(kind), config: legacy };
+    providers[kind] = fallback;
+    changed = true;
+  }
+  if (!changed) return settings;
+  return {
+    ...settings,
+    providers: providers as ServerSettings["providers"],
+    providerInstances: providerInstances as ServerSettings["providerInstances"],
+  };
+};
+
 const normalizeServerSettings = (
   settings: ServerSettings,
 ): Effect.Effect<ServerSettings, ServerSettingsError> =>
   encodeServerSettings(settings).pipe(
     Effect.flatMap(decodeServerSettings),
+    Effect.map(foldLegacyProviderSettings),
     Effect.map(foldProviderInstanceEnabledFlags),
     Effect.mapError(
       (cause) =>
@@ -333,7 +368,7 @@ const make = Effect.gen(function* () {
     }
 
     return {
-      settings: foldProviderInstanceEnabledFlags(settings),
+      settings: foldProviderInstanceEnabledFlags(foldLegacyProviderSettings(settings)),
       parseFailure,
     };
   });
