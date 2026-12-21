@@ -43,8 +43,6 @@ import { PROJECT_SERVICES } from "../../families/service.ts";
 import type { ProjectServices } from "../../../zerops/projectServices.ts";
 import { placedMateName } from "./mateName.ts";
 import { mateStopStanding } from "./mateState.ts";
-import { boardOffers } from "../boardOffers.ts";
-import { inventoryPlacementStatus } from "../inventory.ts";
 import { mateAwake, zeropsContainerOf } from "./mateUp.ts";
 import { projectMatesOf } from "./projectMates.ts";
 import { engineConversationId, type EngineConversationKey } from "../../families/mateEngine.ts";
@@ -262,41 +260,6 @@ export const orgMateRows: Projection<string, Readonly<Record<string, MateRowFact
     return Object.fromEntries(
       [...ids].map((projectId) => [projectId, read.derived(mateRow, { orgId, projectId })]),
     );
-  },
-  equals: sameValue,
-};
-
-/**
- * Whether the reader may put a task on a Mate's application's Board, for that Mate (`forMate`, a
- * direct put): `ready`, with the application; `reading` while HQ's placements or the
- * application's offers are not read; `gone` where HQ holds it as no Mate or it is on its way off;
- * `unplaced` where it is in no application; `notDeveloper` where the reader does not develop in
- * its application (HQ's `put_task`).
- */
-export type MateBoardPut =
-  | { readonly kind: "ready"; readonly appId: string; readonly appName: string | undefined }
-  | { readonly kind: "reading" }
-  | { readonly kind: "gone" }
-  | { readonly kind: "unplaced" }
-  | { readonly kind: "notDeveloper"; readonly appName: string | undefined };
-
-/**
- * Facts: `mateRow`, the organization's placements' freshness and its application's `boardOffers`.
- * Question: may the reader put a task on this Mate's Board, for it? Demand: navigation.
- */
-export const mateBoardPut: Projection<MateProjectKey, MateBoardPut> = {
-  name: "mateBoardPut",
-  keyOf: ({ orgId, projectId }) => `${orgId}/${projectId}`,
-  derive: (read, key) => {
-    // A Mate absent from placements read whole is gone; one read in part may still come.
-    if (!read.derived(inventoryPlacementStatus, key.orgId).complete) return { kind: "reading" };
-    const row = read.derived(mateRow, key);
-    if (!row.mate || row.deleting) return { kind: "gone" };
-    if (row.application === undefined) return { kind: "unplaced" };
-    const { id: appId, name: appName } = row.application;
-    const offers = read.derived(boardOffers, { orgId: key.orgId, appId });
-    if (offers === undefined) return { kind: "reading" };
-    return offers.put ? { kind: "ready", appId, appName } : { kind: "notDeveloper", appName };
   },
   equals: sameValue,
 };

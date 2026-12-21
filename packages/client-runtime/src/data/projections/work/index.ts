@@ -75,6 +75,9 @@ import {
 import type { Projection, ProjectionReads } from "../../store.ts";
 import { appEnvironments } from "../appEnvironments.ts";
 import { appWork } from "../appWork.ts";
+import { boardOffers } from "../boardOffers.ts";
+import { inventoryPlacementStatus } from "../inventory.ts";
+import { mateBoardPutOf } from "../mateBoardPut.ts";
 import { gateOfMerged } from "../project/mergedGate.ts";
 import { sameValue } from "../equal.ts";
 import { hqAppDetail, mainHeadsOf, mateTierHosts } from "../hqAppDetail.ts";
@@ -1453,3 +1456,40 @@ export const noticeQuote: Projection<NoticeKey, string> = {
 function appMateDetailDemands(read: ProjectionReads, orgId: string, appId: string) {
   return read.derived(appMateDetailOwners, { orgId, appIds: [appId] }).map(mateDetailDemand);
 }
+
+/**
+ * Whether the reader may put a task on a Mate's Board for it: `ready`, with the application; `reading` while HQ's placements or the application's offers are
+ * not read; `gone` where HQ holds it as no Mate or it is on its way off; `unplaced` where it is in
+ * no application; `notDeveloper` where the reader does not develop in its application (HQ's
+ * `put_task`).
+ */
+export type MateBoardPut =
+  | { readonly kind: "ready"; readonly appId: string; readonly appName: string | undefined }
+  | { readonly kind: "reading" }
+  | { readonly kind: "gone" }
+  | { readonly kind: "unplaced" }
+  | { readonly kind: "notDeveloper"; readonly appName: string | undefined };
+
+/**
+ * Facts: `mateRow`, the organization's placements' freshness and its application's `boardOffers`.
+ * Question: may the reader put a task on this Mate's Board, for it (a direct put naming it,
+ * `forMate`), as `mateBoardPutOf` decides? Demand: navigation.
+ */
+export const mateBoardPut: Projection<
+  { readonly orgId: string; readonly projectId: string },
+  MateBoardPut
+> = {
+  name: "mateBoardPut",
+  keyOf: ({ orgId, projectId }) => `${orgId}/${projectId}`,
+  derive: (read, key) => {
+    const row = read.derived(mateRow, key);
+    return mateBoardPutOf({
+      placementsRead: read.derived(inventoryPlacementStatus, key.orgId).complete,
+      mate: row.mate,
+      deleting: row.deleting,
+      application: row.application,
+      mayPut: (appId) => read.derived(boardOffers, { orgId: key.orgId, appId })?.put,
+    });
+  },
+  equals: sameValue,
+};

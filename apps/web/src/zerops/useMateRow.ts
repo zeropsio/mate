@@ -1,9 +1,5 @@
-import {
-  mateBoardPut,
-  mateRow,
-  type MateBoardPut,
-  type MateRowFacts,
-} from "@t3tools/client-runtime/data/projections/mate";
+import { mateRow, type MateRowFacts } from "@t3tools/client-runtime/data/projections/mate";
+import { mateBoardPut, type MateBoardPut } from "@t3tools/client-runtime/data/projections/work";
 import { Atom } from "effect/reactivity";
 
 import { useAccountOrgId, useProjection } from "./accountData";

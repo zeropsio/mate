@@ -29,7 +29,7 @@ import { takeMenu } from "./projectAutomation/takeMenu.logic.ts";
 import type { TakeCrew } from "../../zerops/crew/useBoardCrewGive.ts";
 import { APPROVAL_WORDS, sheetFacts, taskLife, taskSheetPath } from "./board/taskLife.logic.ts";
 import { taskSession } from "../../zerops/taskSession.logic.ts";
-import type { MateBoardPut } from "@t3tools/client-runtime/data/projections/mate";
+import type { MateBoardPut } from "@t3tools/client-runtime/data/projections/work";
 import { boardAskState, taskBeside } from "./board/boardAsk.logic.ts";
 import { usageMateTasks } from "../usage/usageAutomated.logic.ts";
 import { projectPagePill } from "./projectPagePill.logic.ts";

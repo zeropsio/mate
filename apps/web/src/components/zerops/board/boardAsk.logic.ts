@@ -10,7 +10,7 @@ import {
   type TaskWriteAction,
 } from "@t3tools/client-runtime/data";
 import type { OrchestrationThreadActivity, TurnId } from "@t3tools/contracts";
-import type { MateBoardPut } from "@t3tools/client-runtime/data/projections/mate";
+import type { MateBoardPut } from "@t3tools/client-runtime/data/projections/work";
 import { listWords, oneOrMany } from "@t3tools/shared/listWords";
 
 import { type AskState, answeredWords, notNowWords } from "../../ask/ask.logic";
