@@ -317,12 +317,20 @@ export type DeliverCommand =
   | { readonly _tag: "Seam"; readonly seam: RecordedCrewSeam; readonly words?: string };
 
 /**
- * A new turn the crew sends on its own (no person's message, no steer into a running turn) waits
- * out an update that drains: the crew goes on between turns, and the update comes in the gap. A
- * person's message goes, and its turn holds the update as any person's work does.
+ * What an update that drains does with a delivery (`EffectHandler.underUpdate`). A new turn the
+ * crew sends on its own (no steer into a running turn) waits it out: the crew goes on between
+ * turns, and the update comes in the gap. A person's message goes, and lets go of the crew's turn
+ * the update held before it for the same crewmate; its turn holds the update as any person's work
+ * does. Anything else goes in its lane's order.
  */
-export const waitsOutUpdate = (command: DeliverCommand): boolean =>
-  command._tag === "Send" && command.steer === undefined && command.principal.kind !== "person";
+export const deliveryUnderUpdate = (command: DeliverCommand): "waits" | "lets-go" | undefined =>
+  command._tag !== "Send"
+    ? undefined
+    : command.principal.kind === "person"
+      ? "lets-go"
+      : command.steer === undefined
+        ? "waits"
+        : undefined;
 
 /** What a crewmate's copy runs its setup, check and app with: its crew port and `env:`. */
 export interface LaneEnvironment {

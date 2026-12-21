@@ -125,6 +125,13 @@ export interface EffectOutboxShape {
    * answers for it: behind one an update holds back, it waits for the restart as well.
    */
   readonly inFlight: (held: ReadonlyArray<EffectId>) => Effect.Effect<boolean, EngineStoreError>;
+  /** The pending rows queued behind each of `held` in its owner's lane, oldest first. */
+  readonly queuedBehind: (
+    held: ReadonlyArray<EffectId>,
+  ) => Effect.Effect<
+    ReadonlyArray<{ readonly behind: EffectId; readonly row: EffectRow }>,
+    EngineStoreError
+  >;
   readonly row: (effect: EffectId) => Effect.Effect<Option.Option<EffectRow>, EngineStoreError>;
   /** Boot: requeues replay-safe rows another boot was running; returns how many. */
   readonly requeueReplaySafe: (
@@ -333,6 +340,26 @@ export const makeEffectOutbox = Effect.fn("makeEffectOutbox")(function* () {
       `.pipe(
         Effect.map((rows) => rows[0]?.busy === 1),
         Effect.mapError(failed("inFlight")),
+      ),
+    queuedBehind: (held) =>
+      sql<Row & { readonly behind: string }>`
+        SELECT h.effect_id AS behind, e.*
+        FROM engine_effect h
+        JOIN engine_effect e
+          ON e.conversation_id = h.conversation_id AND e.lane = h.lane AND e.rowid > h.rowid
+        WHERE h.effect_id IN (SELECT value FROM json_each(${JSON.stringify(held)}))
+          AND e.state = 'pending'
+        ORDER BY e.rowid
+      `.pipe(
+        Effect.flatMap((rows) =>
+          Effect.forEach(rows, (row) =>
+            Effect.map(fromRow(row), (decoded) => ({
+              behind: row.behind as EffectId,
+              row: decoded,
+            })),
+          ),
+        ),
+        Effect.mapError(failed("queuedBehind")),
       ),
     requeueReplaySafe: (boot, now) =>
       sql<{ readonly effect_id: string }>`

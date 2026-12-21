@@ -47,7 +47,7 @@ import { CrewDeliveryContext } from "./CrewDeliveryContext.ts";
 import { crewDomain } from "./CrewOwner.ts";
 import { deliveryWaitsOnSweep } from "./state.ts";
 import {
-  waitsOutUpdate,
+  deliveryUnderUpdate,
   CHANGED_OUTSIDE_WORDS,
   type CrewEffectKind,
   type CrewEffectPayload,
@@ -139,8 +139,8 @@ interface Translation<K extends CrewEffectKind, P, V> {
     outcome: Extract<EffectOutcome, { readonly kind: "failed" }>,
     asked: Asked<K>,
   ) => EffectOutcome | undefined;
-  /** It may wait for an update to pass (`EffectHandler.waitsOutUpdate`). */
-  readonly waitsOutUpdate?: (asked: Asked<K>) => boolean;
+  /** What an update that drains does with it (`EffectHandler.underUpdate`). */
+  readonly underUpdate?: (asked: Asked<K>) => "waits" | "lets-go" | undefined;
   /** It waits on the crew's other work (`EffectHandler.waitsOn`). */
   readonly waitsOn?: (
     asked: Asked<K>,
@@ -172,13 +172,13 @@ const bridged = <K extends CrewEffectKind, P, V>(
     payload,
   });
   const adopt = handler.adopt;
-  const waitsOutUpdate = translation.waitsOutUpdate;
+  const underUpdate = translation.underUpdate;
   const waitsOn = translation.waitsOn;
   return {
     kind,
-    ...(waitsOutUpdate === undefined
+    ...(underUpdate === undefined
       ? {}
-      : { waitsOutUpdate: (row: EffectRow) => waitsOutUpdate(row.payload as Asked<K>) }),
+      : { underUpdate: (row: EffectRow) => underUpdate(row.payload as Asked<K>) }),
     ...(waitsOn === undefined
       ? {}
       : { waitsOn: (row: EffectRow) => waitsOn(row.payload as Asked<K>, row) }),
@@ -877,7 +877,7 @@ export const makeCrewEngineEffectHandlers = Effect.gen(function* () {
         asked.command._tag === "Stop" && STOP_DONE.has(outcome.reason)
           ? { kind: "ok", value: {} }
           : undefined,
-      waitsOutUpdate: (asked) => waitsOutUpdate(asked.command),
+      underUpdate: (asked) => deliveryUnderUpdate(asked.command),
       waitsOn: (asked, row) =>
         Effect.map(crewRecord.state(row.conversationId), (crew) =>
           deliveryWaitsOnSweep(crew, asked.handle, asked.command),

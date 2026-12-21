@@ -179,7 +179,7 @@ it.effect(
     const act = (kind: string, waits: boolean): EffectHandler => ({
       kind,
       run: (row) => Effect.sync(() => (acts.push(row.effectId), done())),
-      waitsOutUpdate: () => waits,
+      underUpdate: () => (waits ? "waits" : undefined),
     });
     return Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
@@ -211,7 +211,44 @@ it.effect(
   },
 );
 
-// witness: apps/server/src/engine/outbox/EffectWorker.ts | (parked): ReadonlyArray<EffectId> => (waiting.size === 0 ? parked : [...parked, ...waiting]), → (parked): ReadonlyArray<EffectId> => parked,
+// witness: apps/server/src/engine/outbox/EffectWorker.ts |         if (handlers.get(row.kind)?.underUpdate?.(row) === "lets-go") yield* hold.letGo(behind); →         if (handlers.get(row.kind)?.underUpdate?.(row) !== "lets-go") yield* hold.letGo(behind);
+it.effect(
+  "EO-LETGO: While an update holds effects back, a row queued behind them in their lane that the person sent lets every one of them go, in order, while a held row behind another stays held; breaks: a person's message to a held crewmate stands unseen behind the held turn for as long as the update waits",
+  () => {
+    const acts: Array<string> = [];
+    const act = (kind: string, under: "waits" | "lets-go"): EffectHandler => ({
+      kind,
+      run: (row) => Effect.sync(() => (acts.push(row.effectId), done())),
+      underUpdate: () => under,
+    });
+    return Effect.gen(function* () {
+      const hold = (yield* Conversations).updateHold!;
+      const worker = yield* makeEffectWorker(newBoot());
+      const c = ConversationId.make("held");
+      yield* hold.hold;
+      yield* enqueue(c, [{ id: "turn", kind: "test.turn" }]);
+      yield* worker.runOnce;
+      yield* enqueue(c, [{ id: "next turn", kind: "test.turn" }]);
+      for (let i = 0; i < 2; i++) yield* worker.runOnce;
+      const whileHeld = [...acts];
+      yield* enqueue(c, [{ id: "message", kind: "test.message" }]);
+      for (let i = 0; i < 6; i++) yield* worker.runOnce;
+      expect({ whileHeld, after: acts }).toEqual({
+        whileHeld: [],
+        after: ["turn", "next turn", "message"],
+      });
+    }).pipe(
+      Effect.provide(
+        engineLayer(
+          ":memory:",
+          handlersOf(act("test.turn", "waits"), act("test.message", "lets-go")),
+        ),
+      ),
+    );
+  },
+);
+
+// witness: apps/server/src/engine/outbox/EffectWorker.ts |     return waiting.size === 0 ? parked : [...parked, ...waiting]; →     return parked;
 it.effect(
   "EO22: An effect whose handler says it waits on its owner's other work is put back untried and not claimed again until an outcome is recorded, then runs; breaks: a crewmate's turn starts while the boot still sweeps its copy, or the waiting turn is claimed over and over and the work it waits on never runs",
   () => {
