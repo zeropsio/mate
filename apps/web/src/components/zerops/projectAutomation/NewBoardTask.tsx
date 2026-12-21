@@ -67,14 +67,16 @@ const PUT_SAID = "Put on the Board.";
 
 /**
  * Where New task stands, which sets how loud its press is: at its lane's head (`lane`), as the one
- * press of a Board with no task (`board`), or of an empty Backlog's state (`backlog`).
+ * press of a Board with no task (`board`), of an empty Backlog's state (`backlog`), or a plus on
+ * the Backlog's fold in the work panel (`fold`).
  */
-export type NewTaskAt = "lane" | "board" | "backlog";
+export type NewTaskAt = "lane" | "board" | "backlog" | "fold";
 
 const NEW_TASK_LOOK = {
   lane: { size: "xs", variant: "secondary" },
   board: { size: "md", variant: "primary" },
   backlog: { size: "md", variant: "inverting" },
+  fold: { size: "icon-sm", variant: "ghost-muted" },
 } as const satisfies Record<NewTaskAt, { size: ButtonSize; variant: ButtonVariant }>;
 
 /** New task's press as it looks where it stands; the design harness draws it without its dialog. */
@@ -85,6 +87,12 @@ export function NewTaskPress({
   readonly at: NewTaskAt;
   readonly onClick?: (() => void) | undefined;
 }) {
+  if (at === "fold")
+    return (
+      <Button aria-label="Add task to Backlog" onClick={onClick} {...NEW_TASK_LOOK[at]}>
+        <PlusIcon aria-hidden="true" />
+      </Button>
+    );
   return (
     <Button onClick={onClick} {...NEW_TASK_LOOK[at]}>
       <PlusIcon aria-hidden="true" />

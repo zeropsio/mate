@@ -92,6 +92,7 @@ import { AppBarView, type BarFace } from "./AppBar";
 import { AppReleaseCard } from "./AppReleaseCard";
 import { TaskPress, type TasksPanelContent } from "./TasksPanel";
 import { NewBoardTask } from "~/components/zerops/projectAutomation/NewBoardTask";
+import { useTaskTake } from "~/components/zerops/projectAutomation/useTaskTake";
 import { NOTHING_TO_RELEASE, useProjectTaskReads } from "./projectTaskReads";
 import {
   CrewPopover,
@@ -358,6 +359,7 @@ function useProjectParts(groupId: string | null) {
 const NO_PANEL: TasksPanelContent = {
   rowOf: (row: MateBarRow): MatePopoverRow => ({ ...row, said: null, onOpen: () => {} }),
   press: () => null,
+  assign: () => null,
   detail: () => null,
   places: () => null,
   onPlace: () => {},
@@ -616,6 +618,15 @@ export function MateAppBar({
     live: projectParts.live,
     release: projectParts.release,
   });
+  // The Backlog's tasks nobody took yet, each offered to this Mate by its row's Assign.
+  const backlogTaskIds = useMemo(
+    () =>
+      bar.backlog.flatMap((row) =>
+        row.open.kind === "task" && row.word === undefined ? [row.open.taskId] : [],
+      ),
+    [bar.backlog],
+  );
+  const take = useTaskTake(groupId, { taskIds: backlogTaskIds });
 
   const opened = useMateHeaderCues({ environmentId, currentThreadId: threadId });
   const mateBarFace: BarFace = {
@@ -744,6 +755,34 @@ export function MateAppBar({
             groupId === null || row.act === undefined || row.number === undefined ? null : (
               <DraftRowPress act={row.act} appId={groupId} key={row.key} number={row.number} />
             ),
+          assign: (row) => {
+            const mateId = mate.projectId;
+            if (row.open.kind !== "task" || row.word !== undefined || mateId === undefined)
+              return null;
+            const { taskId } = row.open;
+            const menu = take.takeMenuOf(taskId);
+            const offered =
+              menu.kind === "press"
+                ? menu.mate.projectId === mateId
+                : menu.mates.some((each) => each.projectId === mateId);
+            if (!offered) return null;
+            const write = take.writeOf(taskId);
+            return (
+              <TaskPress
+                busyLabel={MATE_BAR_WORDS.assigning}
+                held={undefined}
+                key={row.key}
+                label={MATE_BAR_WORDS.assign(mate.name)}
+                onPress={() => {
+                  take.onTake(taskId, mateId);
+                }}
+                pending={write?.kind === "working"}
+                said={
+                  write?.kind === "failed" || write?.kind === "unresolved" ? write.words : undefined
+                }
+              />
+            );
+          },
           detail: ({ number, titleId, onBack, onClose }) =>
             groupId === null ? null : (
               <ZeropsChangeReview

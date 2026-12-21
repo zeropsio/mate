@@ -60,6 +60,8 @@ export interface TasksPanelContent {
   readonly rowOf: (row: MateBarRow) => MatePopoverRow;
   /** A row's own press, for a row HQ asks an act of (`MateBarRow.act`). */
   readonly press: (row: MateBarRow) => ReactNode;
+  /** A Backlog task's Assign, taking it into the Mate; `null` where it is not offered. */
+  readonly assign: (row: MateBarRow) => ReactNode;
   /** A Draft's review in the panel, with the way back to the list. */
   readonly detail: (shown: {
     readonly number: number;
@@ -177,6 +179,7 @@ function TaskRow({
   row,
   press,
   muted = false,
+  bare = false,
   end,
   onOpen,
   onPoint,
@@ -187,6 +190,8 @@ function TaskRow({
   readonly press: ReactNode;
   /** A landed change's row: its title quieter than the work under way. */
   readonly muted?: boolean;
+  /** A Backlog task's row: its title alone, no mark before it. */
+  readonly bare?: boolean;
   /** What stands at its end in place of where it stands (another Mate's row: that Mate). */
   readonly end?: ReactNode;
   readonly onOpen: () => void;
@@ -218,7 +223,7 @@ function TaskRow({
         variant="bare"
       >
         <span className="flex min-h-10 min-w-0 flex-1 items-center gap-2.5 ps-2">
-          {row.act === undefined && row.waits ? (
+          {bare ? null : row.act === undefined && row.waits ? (
             <WaitsOnYou>
               <WorkLead row={row} />
             </WaitsOnYou>
@@ -321,11 +326,14 @@ function WorkLane({
               end={
                 each.mate === undefined ? undefined : <OtherMate face={content.mateOf(each.mate)} />
               }
+              bare={group.id === "queued"}
               muted={group.id === "merged" || group.id === "live"}
               press={
                 !others && (group.id === "progress" || group.id === "review")
                   ? content.press(row)
-                  : null
+                  : !others && group.id === "queued"
+                    ? content.assign(each)
+                    : null
               }
               row={row}
             />
@@ -391,13 +399,20 @@ export function TasksList({
     />
   );
   // A Task Board lane under its fold: its chevron, its name, and its count at the end, 0 included.
-  const fold = (key: string, title: ReactNode, count: number, body: ReactNode) => {
+  // `extra` stands beside the fold's press, at its end: the Backlog's plus.
+  const fold = (
+    key: string,
+    title: ReactNode,
+    count: number,
+    body: ReactNode,
+    extra?: ReactNode,
+  ) => {
     return (
       <Collapsible key={key}>
         <section aria-labelledby={`${lanes}-fold-${key}`} className="grid min-w-0 gap-1">
-          <h3 className="m-0 min-w-0" id={`${lanes}-fold-${key}`}>
+          <h3 className="m-0 flex min-w-0 items-center gap-1" id={`${lanes}-fold-${key}`}>
             <CollapsibleTrigger
-              className="group/fold flex h-10 w-full min-w-0 items-center gap-1.5 rounded-control ps-2 pe-1.5 text-start text-body font-medium text-foreground pointer-fine:hover:bg-item-hover"
+              className="group/fold flex h-10 min-w-0 flex-1 min-w-0 items-center gap-1.5 rounded-control ps-2 pe-1.5 text-start text-body font-medium text-foreground pointer-fine:hover:bg-item-hover"
               data-board-fold={key}
             >
               <ChevronRightIcon
@@ -411,6 +426,7 @@ export function TasksList({
                 <span className="pt-px text-caption leading-none">{count}</span>
               </Badge>
             </CollapsibleTrigger>
+            {extra}
           </h3>
           <CollapsiblePanel>{body}</CollapsiblePanel>
         </section>
@@ -534,6 +550,7 @@ export function TasksList({
               ) : (
                 lane(backlogGroup, undefined, true)
               ),
+              backlogGroup.rows.length === 0 ? null : content.newTask("fold"),
             )}
             {others.length === 0
               ? null

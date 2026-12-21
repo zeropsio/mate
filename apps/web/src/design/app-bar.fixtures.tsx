@@ -518,6 +518,17 @@ const tasksOf = (
         said={undefined}
       />
     ),
+  assign: (row) =>
+    row.open.kind !== "task" || row.word !== undefined ? null : (
+      <TaskPress
+        busyLabel="Assigning"
+        held={undefined}
+        label="Assign to Lark"
+        onPress={nothing}
+        pending={false}
+        said={undefined}
+      />
+    ),
   detail: () => null,
   hold: hold === undefined ? undefined : { ...hold, onPress: nothing },
   places: (draw) => draw(WAY_PLACES),

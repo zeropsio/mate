@@ -944,11 +944,14 @@ export const MATE_BAR_WORDS = {
   released: "Released",
   /** A lane that holds nothing, its words under its name. */
   emptyLane: (mate: string) => ({
-    progress: "No drafts",
+    progress: `${mate} is not working on any drafts`,
     review: `${mate} has no open pull requests`,
     merged: "Nothing merged yet",
     live: "Nothing released yet",
   }),
+  /** A Backlog task's quick press in the work panel: the Mate takes it, as the Board's Take does. */
+  assign: (mate: string) => `Assign to ${mate}`,
+  assigning: "Assigning",
   /** The way back from a work to the panel's list. */
   workBack: "Work",
   /** The panel's part below the Mate's own work: the project's Board, and its press. */
