@@ -237,7 +237,7 @@ function TaskRow({
         <span
           className={cn(
             "flex min-w-0 flex-1 items-center gap-2.5",
-            bare ? "min-h-11 ps-4" : "min-h-10 ps-2",
+            bare ? "min-h-10 ps-4" : "min-h-10 ps-2",
           )}
         >
           {bare ? null : row.act === undefined && row.waits ? (
@@ -627,10 +627,11 @@ export function TasksList({
                 </div>
               ) : (
                 // As the empty Backlog's well: each task a card in it, its add press at the foot.
-                <Card className="mt-1" size="rows" variant="well">
-                  <div className="grid gap-1">
+                // 4 px all round: the cards' control radius and it make the well's card radius.
+                <Card className="mt-1" size="none" variant="well">
+                  <div className="grid gap-1 p-1">
                     {lane(backlogGroup, undefined, true)}
-                    <span className="flex">{content.newTask("well")}</span>
+                    <span className="flex py-1">{content.newTask("well")}</span>
                   </div>
                 </Card>
               ),
