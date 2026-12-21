@@ -117,9 +117,10 @@ export const settleMirrors = (b: StepBuilder, repo: string): void => {
 
 /**
  * Closes the open asks where to start work that `by` settles, none of them answered by the person:
- * a newer ask for the same branch (for the same repository where either names no branch) replaces
- * them, and the conversation's own acquire of their branch (of any, for an ask naming none) started
- * the work. Their cards draw nothing and the conversation waits on them no more.
+ * a newer ask for the same branch of the same repository replaces them, and the conversation's own
+ * acquire of their branch started the work. An ask naming no branch (an older zcp's) is closed by
+ * neither: which work it asks about is unknown, so only its person's answer closes it. Their cards
+ * draw nothing and the conversation waits on them no more.
  */
 export const settleStarts = (
   b: StepBuilder,
@@ -132,10 +133,10 @@ export const settleStarts = (
     if (open === undefined) continue;
     const settled =
       "asked" in by
-        ? open.branch !== undefined && by.asked.branch !== undefined
-          ? open.branch === by.asked.branch
-          : open.repo === undefined || open.repo === by.asked.repo
-        : open.branch === undefined || open.branch === by.acquired;
+        ? open.branch !== undefined &&
+          open.branch === by.asked.branch &&
+          open.repo === by.asked.repo
+        : open.branch !== undefined && open.branch === by.acquired;
     if (!settled) continue;
     b.emit({
       _tag: "RequestClosed",

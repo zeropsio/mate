@@ -353,8 +353,14 @@ export const dispatch = (b: StepBuilder, run: RunRecord, justOpened = false): vo
       attachments: attachmentsOf(run).filter(isSent),
       ...(selection === null ? {} : { modelSelection: selection }),
       ...(run.interactionMode === "default" ? {} : { interactionMode: run.interactionMode }),
-      // Which HQ Mate message the turn serves, for zcp to chain the agent's asks to other Mates.
+      // Which HQ Mate message the turn serves, for zcp to chain the agent's asks to other Mates,
+      // and whether it answers that Mate's ask (an answer's or a notice's turn answers nobody).
       ...(run.principal.kind === "mate" ? { serving: run.principal.messageId } : {}),
+      ...(run.principal.kind === "mate" &&
+      run.personBody?.from.kind === "mate" &&
+      run.personBody.from.message.kind === "ask"
+        ? { servingAsk: true }
+        : {}),
     });
     b.emit({ _tag: "RunSending", runId: run.id, sessionId: session.id, effectId: effect });
     // A message whose turn never comes is as silent as a turn that says nothing.

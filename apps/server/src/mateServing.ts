@@ -1,7 +1,9 @@
 /**
  * The file zcp reads to know which HQ Mate message a provider thread's turn serves
- * (`ZCP_SERVING_FILE`): the bare message id, or empty for a turn serving none. One file per
- * thread under the server's state directory, replaced whole by a rename so zcp never reads half.
+ * (`ZCP_SERVING_FILE`): the bare message id on its first line, or empty for a turn serving none,
+ * and `ask` on a second line when that message is another Mate's ask the turn answers (an answer's,
+ * a follow-up's or a notice's turn chains to its message but answers nobody). One file per thread
+ * under the server's state directory, replaced whole by a rename so zcp never reads half.
  *
  * @module mateServing
  */
@@ -13,14 +15,28 @@ import { writeFileStringAtomically } from "./atomicWrite.ts";
 export const servingFileOf = (stateDir: string, thread: string): string =>
   `${stateDir}/mate-serving/${encodeURIComponent(thread)}`;
 
-/** Writes `message` as the thread's serving file; a write that fails is logged, never fatal. */
-export const writeServing = (stateDir: string, thread: string, message: string) =>
+/** What a serving file holds: the message id, and `ask` below it for an ask's turn. */
+export const servingContents = (served: { readonly message: string; readonly asks: boolean }) =>
+  served.asks && served.message !== "" ? `${served.message}\nask` : served.message;
+
+/**
+ * Writes the thread's serving file; `false`, logged, when it could not be written, so the turn
+ * does not start on what zcp would read from an earlier one.
+ */
+export const writeServing = (
+  stateDir: string,
+  thread: string,
+  served: { readonly message: string; readonly asks: boolean },
+) =>
   writeFileStringAtomically({
     filePath: servingFileOf(stateDir, thread),
-    contents: message,
+    contents: servingContents(served),
     replaceSymlink: true,
   }).pipe(
+    Effect.as(true),
     Effect.catch((cause) =>
-      Effect.logWarning("mate.serving.write-failed", { thread, cause: String(cause) }),
+      Effect.logWarning("mate.serving.write-failed", { thread, cause: String(cause) }).pipe(
+        Effect.as(false),
+      ),
     ),
   );

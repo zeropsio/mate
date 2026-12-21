@@ -356,13 +356,12 @@ export interface OpenRequest {
   readonly mirror?: Pick<MirrorAsk, "repo">;
   /**
    * Where zcp offered to start: the question id, the versions it will take as an answer, and the
-   * repository and branch it asks about (repo absent in a snapshot taken before it was kept, branch
-   * also from a zcp that names none).
+   * repository and branch it asks about (branch absent from a zcp that names none).
    */
   readonly start?: Pick<
     Extract<RequestAsk, { kind: "start" }>["start"],
-    "id" | "candidates" | "places" | "branch"
-  > & { readonly repo?: string };
+    "id" | "candidates" | "places" | "branch" | "repo"
+  >;
   /** Work proposed for the Board: its title as proposed, to word the agent's line. */
   readonly board?: Pick<BoardAsk, "title">;
   /** A plan proposed for the Board: its tasks' titles as proposed, in order, for the agent's line. */

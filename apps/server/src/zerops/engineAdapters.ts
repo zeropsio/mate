@@ -263,8 +263,10 @@ const serverMateServing = Layer.effect(
   Effect.gen(function* () {
     const config = yield* ServerConfig;
     return MateServing.of({
-      tell: ({ thread, message }) =>
-        writeServing(config.stateDir, thread, message).pipe(Effect.provide(NodeServices.layer)),
+      tell: ({ thread, message, asks }) =>
+        writeServing(config.stateDir, thread, { message, asks }).pipe(
+          Effect.provide(NodeServices.layer),
+        ),
     });
   }),
 );

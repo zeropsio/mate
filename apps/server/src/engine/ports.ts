@@ -229,7 +229,9 @@ export class LeaseRelease extends Context.Service<
 /**
  * Which HQ Mate message the agent's turn in a provider thread serves: zcp reads it when the agent
  * messages another Mate, so HQ counts that message in the chain it answers, and a turn serving no
- * message (`""`, a person's words or a task) starts a chain of its own.
+ * message (`""`, a person's words or a task) starts a chain of its own. `asks`: the message is
+ * another Mate's ask the turn answers, so nobody is at the keyboard to answer a card. `false`
+ * when it could not be told: the turn must not start on what an earlier turn told.
  */
 export class MateServing extends Context.Service<
   MateServing,
@@ -237,7 +239,8 @@ export class MateServing extends Context.Service<
     readonly tell: (input: {
       readonly thread: string;
       readonly message: string;
-    }) => Effect.Effect<void>;
+      readonly asks: boolean;
+    }) => Effect.Effect<boolean>;
   }
 >()("t3/engine/ports/MateServing") {}
 

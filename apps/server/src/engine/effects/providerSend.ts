@@ -29,6 +29,7 @@ import { failed, isSessionGone, liveHost, ok, recovering, wordsOf } from "./shar
 
 /** What a send that found no live session reads when no words of its end are known. */
 const NO_LIVE_SESSION = "The session was not live; nothing was sent.";
+const SERVING_UNWRITTEN = "The message the turn serves could not be told to zcp; nothing was sent.";
 
 interface SendPayload {
   readonly runId: string;
@@ -42,6 +43,8 @@ interface SendPayload {
   readonly interactionMode?: ProviderInteractionMode;
   /** The HQ Mate message the turn serves; absent: none. */
   readonly serving?: string;
+  /** The message served is another Mate's ask the turn answers; absent: not one. */
+  readonly servingAsk?: true;
 }
 
 /** Records a send, makes the call in the session's scope, and waits on the bridge's evidence. */
@@ -59,8 +62,8 @@ export const makeDeliver = Effect.gen(function* () {
       readonly attachments: ReadonlyArray<ChatAttachment>;
       readonly modelSelection?: ModelSelection | undefined;
       readonly interactionMode?: ProviderInteractionMode | undefined;
-      /** The HQ Mate message the words serve, `""` for none. */
-      readonly serving: string;
+      /** The HQ Mate message the words serve (`""` for none), and whether it is an ask they answer. */
+      readonly serving: { readonly message: string; readonly asks: boolean };
     },
   ) {
     const existing = yield* pump.existing(row.conversationId);
@@ -72,8 +75,10 @@ export const makeDeliver = Effect.gen(function* () {
       return { live: false as const, words: words ?? NO_LIVE_SESSION };
     }
     // Told before the words go: the turn they start or steer asks other Mates on their behalf.
+    // Unwritten, zcp would read an earlier turn's message: the words do not go, and may again.
     if (serving._tag === "Some") {
-      yield* serving.value.tell({ thread: host.thread, message: input.serving });
+      const told = yield* serving.value.tell({ thread: host.thread, ...input.serving });
+      if (!told) return { live: false as const, words: SERVING_UNWRITTEN };
     }
     const evidence = yield* host.beginSend(input.turn, input.mode);
     const trimmed = input.text.trim();
@@ -131,7 +136,7 @@ export const makeProviderSend = Effect.gen(function* () {
           attachments: payload.attachments ?? [],
           modelSelection: payload.modelSelection,
           interactionMode: payload.interactionMode,
-          serving: payload.serving ?? "",
+          serving: { message: payload.serving ?? "", asks: payload.servingAsk === true },
         });
         if (!sent.live) return failed(sent.words, { undelivered: true });
         const evidence = sent.evidence;
