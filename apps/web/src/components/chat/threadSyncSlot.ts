@@ -1,7 +1,8 @@
 /**
  * Where the thread's sync indicator paints: a fixed-size slot the chat header
- * keeps at its trailing end, so a conversation catching up with its server
- * never moves the timeline or the composer. The header registers the element;
+ * keeps at its trailing end, or one hung outside a Mate's bar's row, so a
+ * conversation catching up with its server never moves the timeline, the
+ * composer or the bar. The header or the bar registers the element;
  * `ThreadSyncStatusPill`, rendered by the chat view where upstream stacked a
  * drawer above the composer, portals its spinner into it.
  */

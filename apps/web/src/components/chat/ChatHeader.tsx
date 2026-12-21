@@ -652,15 +652,15 @@ export const ChatHeader = memo(function ChatHeader({
           </WorkspaceBreadcrumb>
         )}
         {/* The sync indicator's seat: always this size, so a thread catching up
-          with its server spins here and moves nothing (`threadSyncSlot.ts`). */}
-        <span
-          className={cn(
-            "flex shrink-0 items-center justify-center",
-            lead === "strip" ? "size-0 has-[*]:ms-3 has-[*]:size-4" : "size-4",
-          )}
-          data-thread-sync-slot="true"
-          ref={registerThreadSyncSlot}
-        />
+          with its server spins here and moves nothing (`threadSyncSlot.ts`). A
+          Mate's bar holds its own, outside its row (`AppBarView`). */}
+        {lead === "strip" ? null : (
+          <span
+            className="flex size-4 shrink-0 items-center justify-center"
+            data-thread-sync-slot="true"
+            ref={registerThreadSyncSlot}
+          />
+        )}
         <ConversationOpeningWaits
           as="div"
           ref={headerActionsRef}

@@ -628,10 +628,6 @@ function ConversationView(props: ChatViewProps) {
   const terminalOpens = panelDraws({ kind: "terminal" }, reach);
   const draftId = routeKind === "draft" ? props.draftId : null;
   const threadSyncPhase = routeKind === "server" ? (props.threadSyncPhase ?? null) : null;
-  // Opening a running thread resyncs for a few frames. Show the sync pill only
-  // when the sync lasts; logic that depends on the real phase keeps reading
-  // `threadSyncPhase`.
-  const shownThreadSyncPhase = useDelayedStatus(`${environmentId}:${threadId}`, threadSyncPhase);
   const threadDetailLoading = threadSyncPhase === "loading";
   const handleNewThread = useNewThreadHandler();
   const { archiveThread, unarchiveThread } = useThreadActions();
@@ -1345,6 +1341,14 @@ function ConversationView(props: ChatViewProps) {
   const activeEnvironmentConnectionPhase = activeEnvironment?.connection.phase ?? "available";
   const activeEnvironmentUnavailable =
     activeEnvironment !== null && activeEnvironmentConnectionPhase !== "connected";
+  // Opening a running thread resyncs for a few frames. Show the sync pill only when the sync
+  // lasts, counted from the link being up: until then the link has its own words, and a sync that
+  // began before it showed its last 0.2 s alone. Logic that depends on the real phase keeps
+  // reading `threadSyncPhase`.
+  const shownThreadSyncPhase = useDelayedStatus(
+    `${environmentId}:${threadId}`,
+    activeEnvironmentUnavailable ? null : threadSyncPhase,
+  );
   const activeReconnectingEnvironmentId =
     activeEnvironmentConnectionPhase === "connecting" ||
     activeEnvironmentConnectionPhase === "reconnecting"
@@ -5664,8 +5668,7 @@ function ConversationView(props: ChatViewProps) {
     pictureNotReady: () => setThreadError(activeThreadId, PICTURE_NOT_READY),
   });
   const externalComposerDrawerAttached =
-    composerBannerItems.length > 0 ||
-    Boolean(shownThreadSyncPhase && !activeEnvironmentUnavailable);
+    composerBannerItems.length > 0 || shownThreadSyncPhase !== null;
 
   const page = (
     <ServiceBrowserScope
@@ -6036,7 +6039,7 @@ function ConversationView(props: ChatViewProps) {
                       ) : null}
                     </>
                   )}
-                  {shownThreadSyncPhase && !activeEnvironmentUnavailable ? (
+                  {shownThreadSyncPhase ? (
                     <ThreadSyncStatusPill phase={shownThreadSyncPhase} />
                   ) : null}
                   <div
