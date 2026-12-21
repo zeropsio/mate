@@ -323,6 +323,7 @@ const makeWsRpcLayer = (
           review,
           serverSettings,
           admit,
+          reach: callerReach,
         }),
         ...registerWorkspaceRpc({
           workspaceEntries,

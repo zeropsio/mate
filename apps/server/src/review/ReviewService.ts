@@ -28,6 +28,8 @@ export class ReviewService extends Context.Service<
     readonly getDiffFileContents: (
       input: ReviewDiffFileContentsInput,
     ) => Effect.Effect<ReviewDiffFileContentsResult, ReviewDiffPreviewError>;
+    /** Whether a working directory lies within the workspace or worktree roots, real paths compared. */
+    readonly workspaceBound: (cwd: string) => Effect.Effect<boolean, VcsRepositoryDetectionError>;
   }
 >()("t3/review/ReviewService") {}
 
@@ -63,19 +65,20 @@ export const make = Effect.gen(function* () {
     return relative === "" || (!relative.startsWith("..") && !path.isAbsolute(relative));
   };
 
-  const assertWorkspaceBoundCwd = Effect.fn("ReviewService.assertWorkspaceBoundCwd")(function* (
-    operation: "ReviewService.getDiffPreview" | "ReviewService.getDiffFileContents",
-    cwd: string,
-  ) {
+  const workspaceBound = Effect.fn("ReviewService.workspaceBound")(function* (cwd: string) {
     const [candidate, workspaceRoot, worktreesRoot] = yield* Effect.all([
       canonicalizePath(cwd),
       canonicalizePath(config.cwd),
       canonicalizePath(config.worktreesDir),
     ]);
+    return isWithinRoot(candidate, workspaceRoot) || isWithinRoot(candidate, worktreesRoot);
+  });
 
-    if (isWithinRoot(candidate, workspaceRoot) || isWithinRoot(candidate, worktreesRoot)) {
-      return;
-    }
+  const assertWorkspaceBoundCwd = Effect.fn("ReviewService.assertWorkspaceBoundCwd")(function* (
+    operation: "ReviewService.getDiffPreview" | "ReviewService.getDiffFileContents",
+    cwd: string,
+  ) {
+    if (yield* workspaceBound(cwd)) return;
 
     return yield* new VcsRepositoryDetectionError({
       operation,
@@ -136,6 +139,7 @@ export const make = Effect.gen(function* () {
   return ReviewService.of({
     getDiffPreview,
     getDiffFileContents,
+    workspaceBound,
   });
 });
 

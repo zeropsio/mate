@@ -1,10 +1,12 @@
 import {
   DEFAULT_AUTOMATIC_GIT_FETCH_INTERVAL,
+  GitCommandError,
   WS_METHODS,
   type WsRpcGroup,
 } from "@t3tools/contracts";
 import { resolveServerBackgroundActivitySettings } from "@t3tools/shared/backgroundActivitySettings";
 import * as Effect from "effect/Effect";
+import * as Stream from "effect/Stream";
 import type * as Rpc from "effect/rpc/Rpc";
 import type * as RpcGroup from "effect/rpc/RpcGroup";
 
@@ -13,6 +15,7 @@ import type { ReviewService } from "../review/ReviewService.ts";
 import type { RpcAdmit } from "../RpcUpdateAdmission.ts";
 import type { ServerSettingsService } from "../serverSettings.ts";
 import type { VcsStatusBroadcaster } from "./VcsStatusBroadcaster.ts";
+import type { MateReach } from "@t3tools/shared/mateReach";
 
 type VcsRpcTag =
   | typeof WS_METHODS.subscribeVcsStatus
@@ -34,6 +37,8 @@ interface RegisterVcsRpcDeps {
   readonly review: ReviewService["Service"];
   readonly serverSettings: ServerSettingsService["Service"];
   readonly admit: RpcAdmit;
+  /** The caller's doors now: a folder outside the workspace is theirs only through the work door. */
+  readonly reach: Effect.Effect<MateReach>;
 }
 
 export const registerVcsRpc = ({
@@ -42,6 +47,7 @@ export const registerVcsRpc = ({
   review,
   serverSettings,
   admit,
+  reach,
 }: RegisterVcsRpcDeps) => {
   const automaticGitFetchInterval = serverSettings.getSettings.pipe(
     Effect.map(
@@ -60,10 +66,39 @@ export const registerVcsRpc = ({
       .pipe(Effect.ignoreCause({ log: true }), Effect.forkDetach, Effect.asVoid);
 
   return {
+    // A status is the workspace's: a folder elsewhere in the container is the work door's.
     [WS_METHODS.subscribeVcsStatus]: (input) =>
-      vcsStatusBroadcaster.streamStatus(input, {
-        automaticRemoteRefreshInterval: automaticGitFetchInterval,
-      }),
+      Stream.unwrap(
+        Effect.flatMap(reach, (caller) =>
+          caller.work ? Effect.succeed(true) : review.workspaceBound(input.cwd),
+        ).pipe(
+          Effect.mapError(
+            (cause) =>
+              new GitCommandError({
+                operation: "VcsStatus.subscribe",
+                command: "git status",
+                cwd: input.cwd,
+                detail: cause.detail,
+              }),
+          ),
+          Effect.flatMap((bound) =>
+            bound
+              ? Effect.succeed(
+                  vcsStatusBroadcaster.streamStatus(input, {
+                    automaticRemoteRefreshInterval: automaticGitFetchInterval,
+                  }),
+                )
+              : Effect.fail(
+                  new GitCommandError({
+                    operation: "VcsStatus.subscribe",
+                    command: "git status",
+                    cwd: input.cwd,
+                    detail: "A status is read only within the workspace and its worktrees.",
+                  }),
+                ),
+          ),
+        ),
+      ),
     [WS_METHODS.vcsRefreshStatus]: (input) => vcsStatusBroadcaster.refreshStatus(input.cwd),
     [WS_METHODS.vcsPull]: (input) =>
       admit(

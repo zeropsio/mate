@@ -12,6 +12,11 @@ import * as ReviewService from "../review/ReviewService.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import type { GitProcess } from "../vcs/gitProcess.ts";
 import { makeGitReviewFiles } from "../vcs/gitReviewFiles.ts";
+import { registerVcsRpc } from "../vcs/registerVcsRpc.ts";
+import type { VcsStatusBroadcaster } from "../vcs/VcsStatusBroadcaster.ts";
+import * as Stream from "effect/Stream";
+import { WS_METHODS } from "@t3tools/contracts";
+import { mateReach } from "@t3tools/shared/mateReach";
 import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";
 import * as VcsProcess from "../vcs/VcsProcess.ts";
 import * as WorkspaceEntries from "./WorkspaceEntries.ts";
@@ -365,5 +370,49 @@ it.effect(
       expect(failureTag(yield* save("linked/deeper/new.md"))).toBe("WorkspaceFilePathEscapeError");
       expect(yield* fs.readFileString(path.join(outside, "authorized_keys"))).toBe("kept\n");
       expect(yield* fs.exists(path.join(outside, "deeper"))).toBe(false);
+    }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+// witness: apps/server/src/vcs/registerVcsRpc.ts |             bound → true
+it.effect(
+  "WS-STATUSBOUND: A VCS status subscription for a folder outside the workspace and worktree roots is refused to a caller without the work door before any status is read, and one inside is streamed; breaks: a Read-only colleague learns branches, changed-file counts and remotes of any repository in the container",
+  () =>
+    Effect.gen(function* () {
+      const { root, outside, base } = yield* scopedDisk;
+      const streamed: Array<string> = [];
+      let reach = mateReach({ conversation: "reads", role: "READ_ONLY" });
+      const review = yield* ReviewService.ReviewService.pipe(
+        Effect.provide(
+          ReviewService.layer.pipe(
+            Layer.provide(Layer.mock(VcsDriverRegistry.VcsDriverRegistry)({})),
+            Layer.provide(Layer.mock(GitVcsDriver.GitVcsDriver)({})),
+            Layer.provide(ServerConfig.layerTest(root, base)),
+          ),
+        ),
+      );
+      const subscribe = registerVcsRpc({
+        review,
+        vcsStatusBroadcaster: {
+          streamStatus: (input: { readonly cwd: string }) => {
+            streamed.push(input.cwd);
+            return Stream.empty;
+          },
+        } as unknown as VcsStatusBroadcaster["Service"],
+        gitCheckout: {} as never,
+        serverSettings: { getSettings: Effect.die("unused") } as never,
+        admit: (_method, effect) => effect,
+        reach: Effect.sync(() => reach),
+      })[WS_METHODS.subscribeVcsStatus];
+
+      const refused = yield* Effect.result(Stream.runCollect(subscribe({ cwd: outside })));
+      expect(failureTag(refused)).toBe("GitCommandError");
+      expect(streamed).toEqual([]);
+
+      yield* Stream.runCollect(subscribe({ cwd: root }));
+      expect(streamed).toEqual([root]);
+      // Through the work door the container's folders are the caller's anyway.
+      reach = mateReach({ conversation: "reads", role: "BASIC_USER" });
+      yield* Stream.runCollect(subscribe({ cwd: outside }));
+      expect(streamed).toEqual([root, outside]);
     }).pipe(Effect.provide(NodeServices.layer)),
 );
