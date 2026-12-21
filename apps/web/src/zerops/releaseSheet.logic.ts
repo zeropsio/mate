@@ -14,7 +14,6 @@ import type {
 } from "@t3tools/client-runtime/zerops";
 import type { HqJob } from "@t3tools/client-runtime/zerops/hq";
 import type { HqZeropsAnswer } from "@t3tools/shared/hqOperationFailure";
-import type { RollbackAsk } from "@t3tools/client-runtime/zerops/appOffers";
 import type { RolloutStep } from "@t3tools/client-runtime/zerops/work/releaseSteps";
 import type { NextReleaseLinks } from "@t3tools/client-runtime/data/projections/work";
 import type { ChangeSites } from "@t3tools/client-runtime/zerops/changeSites";
@@ -793,11 +792,6 @@ export interface ReleaseSheetOffers {
   /** Under a live release: Roll back…, to the release before it. */
   readonly rollBackOffer: boolean;
   /**
-   * Under a roll back the reader may not make, whom the release permission refuses as a developer
-   * (`rollbackAskOf`): the ask to roll back to it, or that one stands for it. Gone once pressed.
-   */
-  readonly ask: "ask" | "asked" | null;
-  /**
    * Beside a press HQ refused because what goes out moved since it was read (`movedSinceRead`):
    * Review again, which reads it again and reviews it.
    */
@@ -842,22 +836,13 @@ export function releaseSheetOffers(input: {
   readonly version?: { readonly changing: boolean; readonly invalid: boolean } | undefined;
   /** The earlier release production may go back to (`rollBackTarget`), where there is one. */
   readonly rollBackTo?: string | undefined;
-  /** A roll back's: the release it goes back to, and what its reader may ask (`rollbackAskOf`). */
-  readonly rollback?: { readonly tag: string; readonly ask: RollbackAsk } | undefined;
   /** HQ's code for the refused press (`candidate_moved`), where it named one. */
   readonly refusal?: string | undefined;
 }): ReleaseSheetOffers {
   const pressed = input.press === "running" || input.press === "done";
   const unpressedOffer = input.outcome === "offered" && !pressed;
   const refusedRollback = input.kind === "rollback" && unpressedOffer && input.allowed === false;
-  const ask = input.rollback?.ask;
   return {
-    ask:
-      !refusedRollback || ask?.kind !== "ask"
-        ? null
-        : ask.asked?.tag === input.rollback?.tag
-          ? "asked"
-          : "ask",
     steps: !refusedRollback,
     version:
       input.kind !== "release" || !unpressedOffer || input.version === undefined

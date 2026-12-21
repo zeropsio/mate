@@ -214,9 +214,17 @@ export default {
     { id: "rollback-uncompared", label: "Roll back, HQ could not compare" },
     {
       id: "rollback-no-access",
-      label: "Roll back · not this person's to press: HQ's words, no steps, the ask to roll back",
+      label:
+        "Roll back · not this person's to press: HQ's words, no steps, where who releases is chosen",
     },
-    { id: "rollback-asked", label: "Roll back · asked: the ask stands in the press's place" },
+    {
+      id: "rollback-limited",
+      label: "Roll back · the merge limit's: HQ's words name who may roll back, no steps",
+    },
+    {
+      id: "rollback-nobody",
+      label: "Roll back · nobody the merge limit names may now: no steps, nobody can",
+    },
     { id: "rolled-back", label: "Rolled back · what left, and the version it was saved as" },
     { id: "rollback-deploy-answer", label: "Roll back · queued deploy" },
   ],

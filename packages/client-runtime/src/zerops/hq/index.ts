@@ -78,6 +78,7 @@ export {
   MERGERS_WRITERS,
   mergeTooLargeWords,
   NOBODY_RELEASES,
+  NOBODY_ROLLS_BACK,
   projectNameWords,
 } from "./refusals.ts";
 export { EMPTY_REGISTRY, registryFromHq, type ZeropsRegistry } from "./registry.ts";

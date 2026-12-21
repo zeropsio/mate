@@ -134,7 +134,7 @@ export type ReleaseOthers =
   | { readonly kind: "nobody" };
 
 /** The release permission's refusals on who releases alone: a developer who may not release. */
-const ASKING_REFUSALS: ReadonlySet<string> = new Set(["not_releaser", "not_app_merger"]);
+const OTHERS_REFUSALS: ReadonlySet<string> = new Set(["not_releaser", "not_app_merger"]);
 
 const NOT_OTHERS: ReleaseOthers = { kind: "none" };
 
@@ -171,41 +171,27 @@ export function releaseOthersOf(
     | undefined,
 ): ReleaseOthers {
   if (offer == null) return NOT_OTHERS;
-  if (offer.gate.allow || !ASKING_REFUSALS.has(codeOf(offer.gate))) return NOT_OTHERS;
+  if (offer.gate.allow || !OTHERS_REFUSALS.has(codeOf(offer.gate))) return NOT_OTHERS;
   return offer.releasers?.length === 0 ? { kind: "nobody" } : { kind: "theirs" };
 }
 
 /**
- * What the reader may do about a roll back HQ does not let them make
- * (`POST /api/apps/:appId/releases/:tag/rollback/ask`), whatever release it goes back to:
- *
- * - `ask`: the release permission refuses a developer (`not_releaser`, `not_app_merger`): they may
- *   ask the people who may roll back; `asked` is the ask that stands, the same to every reader,
- *   for the release it names, `null` for none.
- * - `none`: the reader may roll back, is refused for a reason no ask answers, or HQ has not said.
- *
- * HQ decides the ask again at the press, `no_releaser` among its refusals.
+ * Whose a roll back HQ does not let the reader make is, as a release's (`releaseOthersOf`): read
+ * from the release permission (`releaser`), which decides a roll back as it does a release,
+ * whatever release it goes back to. Nobody is asked from here: who may is named, and where that is
+ * chosen.
  */
-export type RollbackAsk =
-  | { readonly kind: "none" }
-  | {
-      readonly kind: "ask";
-      readonly asked: { readonly tag: string; readonly by: string; readonly at: string } | null;
-    };
-
-export function rollbackAskOf(
+export function rollbackOthersOf(
   offer:
     | {
         readonly releaser?: HqDecision | undefined;
-        readonly rollbackAsked?:
-          | { readonly tag: string; readonly by: string; readonly at: string }
-          | undefined;
+        readonly releasers?: ReadonlyArray<string> | undefined;
       }
     | null
     | undefined,
-): RollbackAsk {
+): ReleaseOthers {
   const releaser = offer?.releaser;
-  if (releaser === undefined || releaser.allow || !ASKING_REFUSALS.has(codeOf(releaser)))
-    return { kind: "none" };
-  return { kind: "ask", asked: offer?.rollbackAsked ?? null };
+  return releaser === undefined
+    ? NOT_OTHERS
+    : releaseOthersOf({ gate: releaser, releasers: offer?.releasers });
 }

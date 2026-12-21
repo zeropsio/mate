@@ -26,7 +26,7 @@ import { HQ_MERGERS_MAX } from "@t3tools/shared/hqMergers";
 import { fileSize } from "../gitBrowse/blob.ts";
 import type { HqOfferState } from "@t3tools/shared/hqOffers";
 import type { HqGateReason } from "@t3tools/shared/hqWork";
-import type { PushTagRefusal, ReleaseRefusal, RollbackAskRefusal } from "@t3tools/shared/hqRelease";
+import type { PushTagRefusal, ReleaseRefusal } from "@t3tools/shared/hqRelease";
 import type { HqZeropsAnswer } from "@t3tools/shared/hqOperationFailure";
 import type { Reason } from "@t3tools/shared/zeropsPermissions";
 
@@ -215,37 +215,14 @@ const creationUnresolvedWords = (
 /** What a release says where the application's merge limit names nobody who may release now. */
 export const NOBODY_RELEASES = "Nobody can release this now.";
 
+/** What a roll back says where the application's merge limit names nobody who may roll back now. */
+export const NOBODY_ROLLS_BACK = "Nobody can roll this back now.";
+
 /**
  * Why the release permission keeps a person from rolling production back (`not_releaser`), as the
  * roll back says it: the permission's own words name a release.
  */
 export const NOT_ROLLBACKER = "You need more than Read access to production to roll back.";
-
-/**
- * Why HQ took no ask to roll back (`ROLLBACK_ASK_REFUSALS`), in words; an unknown release is
- * `release_not_found`'s own. A refusal left out does not compile.
- */
-const ROLLBACK_ASK_WORDS: { readonly [R in RollbackAskRefusal]: string } = {
-  ask_not_needed: "You may roll this back yourself now.",
-  release_not_approved: RELEASE_WORDS.release_not_approved,
-  production_moved: "Production can't go back to that release, so there is nothing to ask.",
-  no_releaser: "Nobody can roll this back now, so there is nobody to ask.",
-};
-
-/** HQ's refusal of an ask to roll back in its words; `undefined`: HQ's own words stand. */
-export function rollbackAskRefusalWords(refusal: {
-  readonly code: string;
-  readonly reason: string | undefined;
-}): string | undefined {
-  const { code, reason } = refusal;
-  if (code === "release_not_found") return STRUCTURE_WORDS.release_not_found;
-  return code === "conflict" && isRollbackAskRefusal(reason)
-    ? ROLLBACK_ASK_WORDS[reason]
-    : undefined;
-}
-
-const isRollbackAskRefusal = (reason: string | undefined): reason is RollbackAskRefusal =>
-  reason !== undefined && Object.hasOwn(ROLLBACK_ASK_WORDS, reason);
 
 /**
  * Why HQ pushed no tag again (`PUSH_TAG_REFUSALS`), in words; a release or repository with no tag

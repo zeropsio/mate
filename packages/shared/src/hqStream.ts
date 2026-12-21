@@ -38,7 +38,7 @@ import {
   withoutUnknownStandingOffers,
 } from "./hqChanges.ts";
 import { EnvironmentBirth, HqDeployOutcome, HqPushOutcome } from "./hqDeploys.ts";
-import { Release, ReleaseRollout, HqReleaseTarget, HqRollbackAsk, TierStop } from "./hqRelease.ts";
+import { Release, ReleaseRollout, HqReleaseTarget, TierStop } from "./hqRelease.ts";
 import { HqWorkAsk, HqWorkRow } from "./hqWork.ts";
 
 export { HqAttentionValue };
@@ -875,11 +875,6 @@ export const HqNavigationReleaseOffer = Schema.Struct({
    * the next release takes them along; absent otherwise.
    */
   otherTiers: Schema.optionalKey(Schema.Boolean),
-  /**
-   * The ask to roll production back (`POST /api/apps/:appId/releases/:tag/rollback/ask`), the same
-   * to every reader; absent while none stands, and once a release was made after it.
-   */
-  rollbackAsked: Schema.optionalKey(HqRollbackAsk),
   /**
    * HQ records nothing some Production part runs (no deploy receipt or push there), so its
    * candidate counts that part from the root; absent from an HQ before it said so.

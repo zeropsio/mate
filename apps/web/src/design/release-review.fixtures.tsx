@@ -13,6 +13,7 @@ import type { ReleaseStep } from "@t3tools/shared/hqRelease";
 import {
   releaseOutcome57,
   releasersOnly,
+  rollbackersOnly,
   KIT_RELEASE_REFUSALS,
   releaseTagOf,
   secondsAgo,
@@ -22,7 +23,6 @@ import {
   ReleaseReviewView,
   RollbackReviewView,
   type ReleaseSheetProject,
-  type RollbackAskView,
   type RollbackList,
 } from "~/components/zerops/review/ZeropsReleaseReview";
 import type {
@@ -71,18 +71,6 @@ const NOT_RELEASER = {
     reason: "You need more than Read access to production to release.",
   },
 } as const;
-/** The ask to roll back where HQ does not let the reader roll back (`rollbackAskOf`). */
-const rollbackAsk = (
-  asked: Extract<RollbackAskView["ask"], { kind: "ask" }>["asked"],
-  over: Partial<RollbackAskView> = {},
-): RollbackAskView => ({
-  ask: { kind: "ask", asked },
-  askedBy: asked === null ? null : "you",
-  asking: false,
-  refused: undefined,
-  onAsk: () => {},
-  ...over,
-});
 const NOT_ROLLBACKER = {
   allowed: false,
   reason: "You need more than Read access to production to roll back.",
@@ -196,11 +184,11 @@ function Rollback({
   press = IDLE,
   outcome = OFFERED,
   permission = ALLOWED,
-  ask,
+  others,
   steps,
 }: {
   readonly permission?: Parameters<typeof RollbackReviewView>[0]["permission"];
-  readonly ask?: RollbackAskView;
+  readonly others?: Parameters<typeof RollbackReviewView>[0]["others"];
   readonly steps?: Parameters<typeof RollbackReviewView>[0]["steps"];
   readonly press?: ReviewPress;
   readonly outcome?: Parameters<typeof RollbackReviewView>[0]["outcome"];
@@ -214,7 +202,7 @@ function Rollback({
       comingBack={comingBack}
       leaving={leaving}
       permission={permission}
-      ask={ask}
+      others={others}
       steps={steps}
       nextTag="v0.1.58"
       project={FERNWOOD}
@@ -1840,13 +1828,17 @@ export const releaseReviewFixtures = {
       untold={["web"]}
     />,
   ),
-  "rollback-no-access": withSession(
-    <Rollback ask={rollbackAsk(null)} permission={NOT_ROLLBACKER} />,
-  ),
-  "rollback-asked": withSession(
+  "rollback-no-access": withSession(<Rollback others={THEIRS} permission={NOT_ROLLBACKER} />),
+  "rollback-limited": withSession(
     <Rollback
-      ask={rollbackAsk({ tag: "v0.1.55", by: "you", at: minutesAgo(3) })}
-      permission={NOT_ROLLBACKER}
+      others={THEIRS}
+      permission={{ allowed: false, reason: rollbackersOnly(2), refusedBy: "hq" }}
+    />,
+  ),
+  "rollback-nobody": withSession(
+    <Rollback
+      others={{ kind: "nobody" }}
+      permission={{ allowed: false, reason: rollbackersOnly(1), refusedBy: "hq" }}
     />,
   ),
   "rolled-back": withSession(

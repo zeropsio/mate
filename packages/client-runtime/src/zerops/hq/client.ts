@@ -92,7 +92,6 @@ import { type HqDeployAnswer, WithDeploys } from "@t3tools/shared/hqDeploys";
 import {
   Release,
   ReleaseListResponse,
-  RollbackAskAnswer,
   PushTagAgainAnswer,
   ReleaseServicePlan,
   type CreateReleaseRequest,
@@ -1459,8 +1458,6 @@ export interface HqApi {
     signal?: AbortSignal,
   ) => Promise<ReleaseServicePlan>;
   readonly release: (appId: string, request: CreateReleaseRequest) => Promise<Asked<Release>>;
-  /** Asks the people who may roll back to roll production back to `tag`, as the person. */
-  readonly askRollback: (appId: string, tag: string) => Promise<CommittedAnswer<RollbackAskAnswer>>;
   /**
    * Push tag again: one more create-only push of the release `tag`'s tag in `repo` to GitHub, as
    * the person; HQ answers the tag, now pending.
@@ -3639,20 +3636,6 @@ export function makeHqApi(input: {
           ),
         ["tag_taken"],
       ),
-    // As an ask to release: a repeat answers the ask that stands and moves nothing.
-    askRollback: async (appId, tag) => {
-      const response = await authorized(
-        `/api/apps/${encodeURIComponent(appId)}/releases/${encodeURIComponent(tag)}/rollback/ask`,
-        { method: "POST" },
-        true,
-      );
-      return decodeChangeWrite(
-        RollbackAskAnswer,
-        "an ask to roll back",
-      )(response).catch(() => {
-        throw uncertain();
-      });
-    },
     // HQ makes the tag pending once; a repeat while it is pending is refused `tag_not_refused`.
     pushTagAgain: async (appId, tag, repo) => {
       const response = await authorized(

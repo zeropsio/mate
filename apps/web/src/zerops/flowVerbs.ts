@@ -81,7 +81,6 @@ export interface FlowVerbs {
     /** A branch production's release of chosen merges, with HQ's preflight of that cut. */
     gitCut?: GitReleaseCut,
   ) => Promise<FlowVerbOutcome>;
-  readonly askRollback: (flow: ZeropsProjectFlow, tag: string) => Promise<FlowVerbOutcome>;
   /** Push tag again: the release `tag`'s tag in the code repository `repo`, to GitHub once more. */
   readonly pushTagAgain: (
     flow: ZeropsProjectFlow,
@@ -258,16 +257,6 @@ export function useFlowVerbs(): FlowVerbs {
     [refuse, run],
   );
 
-  const askRollback = useCallback(
-    (flow: ZeropsProjectFlow, tag: string): Promise<FlowVerbOutcome> =>
-      run(
-        { kind: "ask-rollback", groupId: flow.groupId, tag },
-        (orgId) => ({ kind: "ask-rollback", orgId, appId: flow.groupId, tag }),
-        false,
-      ),
-    [run],
-  );
-
   const pushTagAgain = useCallback(
     (flow: ZeropsProjectFlow, tag: string, repo: string): Promise<FlowVerbOutcome> =>
       run(
@@ -350,12 +339,11 @@ export function useFlowVerbs(): FlowVerbs {
       pending,
       trouble,
       release,
-      askRollback,
       pushTagAgain,
       rollBack,
       redeploy,
       addService,
     }),
-    [addService, askRollback, pending, pushTagAgain, redeploy, release, rollBack, trouble],
+    [addService, pending, pushTagAgain, redeploy, release, rollBack, trouble],
   );
 }

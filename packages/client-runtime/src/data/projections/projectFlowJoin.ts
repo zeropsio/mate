@@ -59,9 +59,8 @@ import type { GitReleaseReviewFacts } from "../../zerops/release.ts";
 import {
   releaseOthersOf,
   releaseOfferWords,
-  rollbackAskOf,
+  rollbackOthersOf,
   type ReleaseOthers,
-  type RollbackAsk,
 } from "../../zerops/appOffers.ts";
 import type { HqOutsideEnvironment } from "@t3tools/shared/hqEnvironment";
 
@@ -94,11 +93,11 @@ export interface ZeropsReleaseOffer {
   readonly others: ReleaseOthers;
   /**
    * A roll back to an earlier release: HQ's rule for this person rolling back (`releaserOf`), its
-   * refusal in a roll back's words, and what they may ask when it refuses them (`rollbackAskOf`).
+   * refusal in a roll back's words, and whose it is when it refuses them (`rollbackOthersOf`).
    */
   readonly rollback: {
     readonly permission: ReleaseGate | undefined;
-    readonly ask: RollbackAsk;
+    readonly others: ReleaseOthers;
   };
   /** The recipe's `main` as read with the offer: what the release tags; HQ refuses one that moved. */
   readonly groupHead: string | undefined;
@@ -676,7 +675,10 @@ function projectFlow(
             comparisonFailure: live.moved?.state === "failed" ? live.moved : undefined,
             permission,
             others: releaseOthersOf(navigation),
-            rollback: { permission: offered.rollbackPermission, ask: rollbackAskOf(navigation) },
+            rollback: {
+              permission: offered.rollbackPermission,
+              others: rollbackOthersOf(navigation),
+            },
             groupHead: gitTarget ? (navigation?.head ?? undefined) : read?.groupHead,
             ...(gitTarget
               ? {
@@ -703,7 +705,10 @@ function projectFlow(
             gate: { allowed: false, reason: productionWithheld },
             permission,
             others: releaseOthersOf(undefined),
-            rollback: { permission: offered.rollbackPermission, ask: rollbackAskOf(undefined) },
+            rollback: {
+              permission: offered.rollbackPermission,
+              others: rollbackOthersOf(undefined),
+            },
             groupHead: undefined,
             comparison: [],
             entries: [],

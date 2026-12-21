@@ -310,7 +310,6 @@ export const NEED_WORDS = {
   fix: "Fix",
   /** A failed release: its sheet's way out depends on why, so the row opens it to see why. */
   seeWhy: WORK_PRESS_WORDS.seeWhy,
-  rollBackAsked: "Roll back",
   signIn: SIGN_IN_WORDS.press,
   add: "Add",
   putOnBoard: "Put on board",

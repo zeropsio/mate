@@ -25,7 +25,6 @@ import { GitDeliveryStatus } from "../GitDeliveryStatus";
  * The views take every read handed in, so the harness shows each state.
  */
 import {
-  ROLLBACK_ASK_PRESS,
   PUSH_TAG_AGAIN_PRESS,
   gitWhereLine,
   type GroupFlowAddress,
@@ -135,8 +134,7 @@ import {
   useReviewFold,
   type ReviewReleaseRow,
 } from "./ZeropsReviewSurface";
-import { NOBODY_RELEASES, problemSaid } from "@t3tools/client-runtime/zerops/hq";
-import { PressWithSentence } from "../PressWithSentence";
+import { NOBODY_RELEASES, NOBODY_ROLLS_BACK, problemSaid } from "@t3tools/client-runtime/zerops/hq";
 import type { ReleaseOthers } from "@t3tools/client-runtime/zerops/appOffers";
 import { Button, InlineButton } from "~/components/ui/button";
 import { Spinner } from "~/components/ui/spinner";
@@ -160,12 +158,11 @@ import {
   type ReleaseSheetGit,
   type ReleaseSheetPlanWait,
   type ReleaseSheetProject,
-  type RollbackAskView,
   type RollbackList,
   type RollbackSheetDataProps,
 } from "~/zerops/useReleaseSheet";
 
-export type { ReleaseSheetProject, RollbackAskView, RollbackList } from "~/zerops/useReleaseSheet";
+export type { ReleaseSheetProject, RollbackList } from "~/zerops/useReleaseSheet";
 
 export function ReleaseData({
   project,
@@ -741,62 +738,25 @@ function ReleaseTagLines({
 }
 
 /**
- * Under an offered release a reader HQ does not let release: that nobody can now, where nobody
- * may, and where who releases is chosen. Who can is the line's own; nobody is asked from here.
+ * Under an offered release or a roll back a reader HQ does not let make: that nobody can now, where
+ * nobody may, and where who releases is chosen. Who can is the line's or HQ's refusal's own;
+ * nobody is asked from here.
  */
 function ReleaseOthersFoot({
   others,
+  nobody = NOBODY_RELEASES,
   onAccess,
 }: {
   readonly others: ReleaseOthers | undefined;
+  /** That nobody can now, in the act's words: a release's unless given. */
+  readonly nobody?: string;
   readonly onAccess: () => void;
 }) {
   if (others === undefined || others.kind === "none") return null;
   return (
     <>
-      {others.kind === "nobody" ? <SheetLine words={NOBODY_RELEASES} /> : null}
+      {others.kind === "nobody" ? <SheetLine words={nobody} /> : null}
       <ReleasersWhere onAccess={onAccess} />
-    </>
-  );
-}
-
-/** That an ask to roll back stands, and when: the reader's own, or whoever made it first. */
-const rollbackAskedWords = (by: "you" | string | null, at: string): string =>
-  `${by === "you" || by === null ? ROLLBACK_ASK_PRESS.asked : `${by} asked`} · ${at}`;
-
-/**
- * Under a roll back the reader may not make, the ask to roll back (`releaseSheetOffers`): its
- * press, then in the press's place and height that the ask stands and when.
- */
-function RollbackAskFoot({
-  offer,
-  view,
-  reader,
-}: {
-  readonly offer: "ask" | "asked" | null;
-  readonly view: RollbackAskView | undefined;
-  readonly reader: ProcessReader;
-}) {
-  if (offer === null || view === undefined) return null;
-  const asked = view.ask.kind === "ask" ? view.ask.asked : null;
-  return (
-    <>
-      <div className="flex min-h-7 items-center" data-rollback-ask={offer}>
-        {offer === "asked" && asked !== null ? (
-          <Text render={<p />} variant="remark">
-            {rollbackAskedWords(view.askedBy, reader.clock(asked.at))}
-          </Text>
-        ) : (
-          <PressWithSentence
-            disabled={view.asking}
-            label={view.asking ? ROLLBACK_ASK_PRESS.running : ROLLBACK_ASK_PRESS.label}
-            onClick={view.onAsk}
-            sentence={ROLLBACK_ASK_PRESS.sentence}
-            size="sm"
-          />
-        )}
-      </div>
-      {view.refused === undefined ? null : <SheetLine tone="failed" words={view.refused} />}
     </>
   );
 }
@@ -987,7 +947,7 @@ function ReleaseSheet(props: {
    * (`releaseSheetOffers`), where none of its steps would run.
    */
   readonly alone?: string | undefined;
-  /** Under its one line alone: what the reader may do about it (`RollbackAskFoot`). */
+  /** Under its one line alone: whose it is, and where that is chosen (`ReleaseOthersFoot`). */
   readonly aloneFoot?: ReactNode;
   /** The card's version field, behind its settings press beside the title (the sheet keeps it under). */
   readonly version?: ReactNode;
@@ -1842,8 +1802,8 @@ export interface RollbackReviewViewProps {
   readonly onOpenChange?: ((row: ReviewReleaseRow) => void) | undefined;
   /** HQ's rule for this person, its refusal in words; `undefined` while it cannot be asked. */
   readonly permission: ReleaseGate | undefined;
-  /** The ask to roll back, where HQ does not let the reader roll back (`rollbackAskOf`). */
-  readonly ask?: RollbackAskView | undefined;
+  /** Whose a roll back HQ does not let the reader make is (`rollbackOthersOf`). */
+  readonly others?: ReleaseOthers | undefined;
   /** The release the roll back made: its tags on GitHub, as a release's (`ReleaseSheetTags`). */
   readonly tags?: ReleaseSheetTags | undefined;
   readonly press: ReviewPress;
@@ -1859,8 +1819,6 @@ export interface RollbackReviewViewProps {
   readonly onRollBack: () => void;
   readonly onClose: () => void;
 }
-
-const NO_ROLLBACK_ASK = { kind: "none" } as const;
 
 /** One of a roll back's lists: its changes and how many, or what is said in their place. */
 function RollbackListSection({
@@ -1966,7 +1924,6 @@ export function RollbackReviewView(props: RollbackReviewViewProps) {
     outcome: props.outcome.kind,
     press: press.kind,
     allowed: props.permission?.allowed,
-    rollback: { tag, ask: props.ask?.ask ?? NO_ROLLBACK_ASK },
   });
   // A roll back the reader may not make: HQ's words for why, alone, in the place of its steps.
   const refusal =
@@ -2005,7 +1962,13 @@ export function RollbackReviewView(props: RollbackReviewViewProps) {
   return (
     <ReleaseSheet
       alone={offers.steps ? undefined : refusal}
-      aloneFoot={<RollbackAskFoot offer={offers.ask} reader={reader} view={props.ask} />}
+      aloneFoot={
+        <ReleaseOthersFoot
+          nobody={NOBODY_ROLLS_BACK}
+          onAccess={props.project.onAccess}
+          others={props.others}
+        />
+      }
       project={props.project}
       seat={props.seat}
       foot={foot}
