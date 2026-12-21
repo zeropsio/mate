@@ -159,6 +159,7 @@ export const makeEngineUpdateDrain = Effect.gen(function* () {
     hold: hold.hold,
     // What it held may start: the worker looks again.
     release: Effect.flatMap(hold.release, (moved) => (moved ? signals.effects.ring : Effect.void)),
+    held: { effects: hold.parked, changes: Stream.fromPubSub(hold.changed) },
     begin: admission.begin,
     lastTurnEndedAt,
     cancel: admission.cancel.pipe(Effect.andThen(signals.wakes.ring)),

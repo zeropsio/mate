@@ -8,6 +8,7 @@ import {
   crewDigestSeat,
   crewPieceStory,
   crewPiecesCounted,
+  crewRunPieceWords,
   crewRunStanding,
   crewCreateHeld,
   crewStartHeld,
@@ -332,6 +333,23 @@ it("CA-WAITSMATE: A builder whose copy waits for its Mate is said quietly under 
     standing.say?.startsWith(builder.displayName),
     standing.say?.includes("Fen"),
   ]).toEqual([null, true, true]);
+});
+
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |         if (builder?.heldForUpdate === true) return CREW_PROCESS_WORDS.pieceHeld(mateName); →         if (builder?.heldForUpdate !== true) return CREW_PROCESS_WORDS.pieceHeld(mateName);
+it("CA-HELDWORDS: A started piece whose builder's next turn waits for its Mate's update says on the run's card that it waits for that update, and says nothing of it once the update lets the builder go; breaks: the card leaves a piece looking built on while the update holds its builder's turn, or blames an update that holds nothing", () => {
+  const piece = task(12, "working");
+  const words = (heldForUpdate: boolean) => {
+    const held = {
+      ...builder,
+      openTaskId: piece.id,
+      ...(heldForUpdate ? { heldForUpdate: true as const } : {}),
+    };
+    const snapshot = crewSnapshotFixture({ ...crew([piece]), crewmates: [lead, held] });
+    const standing = crewRunStanding(detail(snapshot), run());
+    const placed = standing.pieces.find((each) => each.task.id === piece.id)!;
+    return crewRunPieceWords(placed, snapshot, "Fen", 0, "24-hour", null, false).words;
+  };
+  expect([words(true), words(false)]).toEqual(["Waits for Fen's update", null]);
 });
 
 // witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | wait({ kind: "copy" }, { face: brokenCopy.handle }) → wait({ kind: "copy" })

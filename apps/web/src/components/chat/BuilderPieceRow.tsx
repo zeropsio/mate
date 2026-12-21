@@ -190,6 +190,7 @@ export function BuilderPieceRow({
       nowMs,
       run: snapshot?.run ?? null,
       mate: mate?.name ?? MATE_FALLBACK,
+      heldForUpdate: builder.heldForUpdate === true,
     });
     const card = (stopped: CrewPieceStopped | null) => (
       <HandedPieceCard
@@ -379,6 +380,11 @@ export function HandedPieceCard({
       // It asked and builds nothing until answered: its Mate's answer, or the person's.
       <Text render={<p />} variant="remark">
         {CREW_PROCESS_WORDS.pieceWaits(process.waitsFor ?? null)}
+      </Text>
+    ) : at === "held" ? (
+      // Its next turn waits for its Mate's update: it builds nothing until then.
+      <Text render={<p />} variant="remark">
+        {CREW_PROCESS_WORDS.pieceHeld(process.waitsFor ?? MATE_FALLBACK)}
       </Text>
     ) : at === "queued" ? (
       <Text render={<p />} variant="remark">

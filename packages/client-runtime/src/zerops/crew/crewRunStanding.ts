@@ -1361,6 +1361,8 @@ export function crewRunPieceWords(
         return crewBrokeWords(piece.need, piece.task, snapshot, mateName, clock).detail;
       case "waits":
         if (piece.task.withLead === true) return crewStoppedWithLeadWord(piece.task.reason);
+        // Its builder's next turn waits for the Mate's update: it builds nothing meanwhile.
+        if (builder?.heldForUpdate === true) return CREW_PROCESS_WORDS.pieceHeld(mateName);
         // Its copy waits for what only the Mate's platform gives: the Mate's to give, not the reader's.
         if (piece.task.state === "blocked" && piece.task.waitsFor === "mate")
           return CREW_PROCESS_WORDS.pieceWaits(mateName);

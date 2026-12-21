@@ -429,6 +429,11 @@ export const CREW_PROCESS_WORDS = {
    * person's (`who` null) for a question of theirs. Never said as building.
    */
   pieceWaits: (who: string | null) => (who === null ? "Waits for an answer" : `Waits for ${who}`),
+  /**
+   * Its builder's next turn waits for its Mate's update, which holds the crew's own turns while
+   * only the crew's work keeps the Mate busy (`Crewmate.heldForUpdate`). Never said as building.
+   */
+  pieceHeld: (mate: string) => `Waits for ${mate}'s update`,
   /** Handed and not started: it waits its turn, or goes again after a turn that broke off. */
   pieceQueued: (builder: string) => `Waits for ${builder} to start it`,
   /**

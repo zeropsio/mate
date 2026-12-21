@@ -10,6 +10,7 @@ import type {
   CrewState,
   LaneRecord,
   MemberRecord,
+  PendingEffect,
   RunRecord,
   TaskRecord,
 } from "./state.ts";
@@ -472,4 +473,33 @@ it("CD94: A run a crew run card's press starts names that card, in the engine an
     ["card-a", "card-a"],
     [undefined, undefined],
   ]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/project.ts |       return held?.kind === "crew.deliver" && held.handle === member.handle; →       return held?.kind === "crew.deliver";
+it("CD-HELDFORUPDATE: A crewmate whose turn the Mate's update holds back says so in the crew's frame, and only that crewmate; its other work the update holds, and no hold, say nothing; breaks: the crew's card says a builder is building while its turn waits for the update, or says every crewmate waits for it", () => {
+  const delivery = (handle: string, kind: string): PendingEffect => ({
+    kind,
+    handle,
+    host: null,
+    taskId: null,
+    attempt: null,
+    payload: { kind } as PendingEffect["payload"],
+  });
+  const state: CrewState = {
+    ...applied(),
+    effects: {
+      "crew/main/e/crew.deliver/7": delivery("backend", "crew.deliver"),
+      "crew/main/e/crew.deliver/8": delivery("reviewer", "crew.deliver"),
+      "crew/main/e/crew.checkpoint/9": delivery("lead", "crew.checkpoint"),
+    },
+  };
+  const heldOf = (heldForUpdate?: ReadonlyArray<string>) =>
+    crewSnapshotOf(state, view(heldForUpdate === undefined ? {} : { heldForUpdate }))
+      .crewmates.filter((mate) => mate.heldForUpdate === true)
+      .map((mate) => mate.handle);
+  expect([
+    heldOf(["crew/main/e/crew.deliver/7", "crew/main/e/crew.checkpoint/9", "other/e/turn/1"]),
+    heldOf([]),
+    heldOf(),
+  ]).toEqual([["backend"], [], []]);
 });

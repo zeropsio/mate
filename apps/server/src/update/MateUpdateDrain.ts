@@ -1,3 +1,4 @@
+import type { EffectId } from "@t3tools/contracts";
 import type { SubscribeUpdateChanges } from "./subscribeChanges.ts";
 import type * as Effect from "effect/Effect";
 import type * as Stream from "effect/Stream";
@@ -23,6 +24,11 @@ export interface MateUpdateDrain {
   readonly hold: Effect.Effect<void>;
   /** The hold ends (the update called off, or a drain that does not hold): the turns it held go. */
   readonly release: Effect.Effect<void>;
+  /** The effects the hold keeps back now (a crewmate's next turn), and each change of them. */
+  readonly held: {
+    readonly effects: Effect.Effect<ReadonlyArray<EffectId>>;
+    readonly changes: Stream.Stream<void>;
+  };
   readonly begin: Effect.Effect<void>;
   readonly cancel: Effect.Effect<void>;
   readonly facts: Effect.Effect<EngineIdleFacts>;

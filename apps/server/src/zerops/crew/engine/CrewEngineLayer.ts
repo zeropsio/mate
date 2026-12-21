@@ -467,6 +467,8 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
     const fronts = new Map<string, FrontOfOne>();
     /** The name of the crew whose turn the crews up next wait out (`turnHolder`), for their frames. */
     const turnHeldBy = yield* SubscriptionRef.make<string | undefined>(undefined);
+    /** The crewmates' turns the Mate's update holds back, which their frames say. */
+    const updateHeld = engine.updateDrain?.held;
     /** Each commit a crew's frame was refreshed for: an update's drain reads its facts again. */
     const updateChanged = yield* PubSub.sliding<void>(1);
     const inventoryChanged = yield* PubSub.unbounded<"refresh" | "writers">();
@@ -823,6 +825,7 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
                   : Option.fromUndefinedOr(yield* SubscriptionRef.get(turnHeldBy)),
                 { onNone: () => ({}), onSome: (behind) => ({ behind }) },
               ),
+              ...(updateHeld === undefined ? {} : { heldForUpdate: yield* updateHeld.effects }),
             } satisfies CrewView;
           });
 
@@ -864,6 +867,8 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
             Stream.map(SubscriptionRef.changes(crewList), () => undefined),
             Stream.map(SubscriptionRef.changes(landsRead), () => undefined),
             Stream.map(SubscriptionRef.changes(turnHeldBy), () => undefined),
+            // A crewmate's turn the update holds back, or lets go: its frame says so.
+            ...(updateHeld === undefined ? [] : [Stream.map(updateHeld.changes, () => undefined)]),
           ],
           { concurrency: "unbounded" },
         ).pipe(
