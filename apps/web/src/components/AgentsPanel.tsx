@@ -4,6 +4,7 @@ import { useAtomValue } from "@effect/atom-react";
 import type {
   AgentPanelModel,
   AgentPanelWorkflowGroup,
+  EndedAgents,
   RuntimeSubagent,
 } from "@t3tools/client-runtime/state/subagentRuntime";
 import { formatSubagentTokenCount } from "@t3tools/client-runtime/state/subagentRuntime";
@@ -308,8 +309,8 @@ function PhaseSection({
           {phase.state === "pending" && phase.members.length === 0
             ? "pending"
             : phase.state === "done"
-              ? `${phase.settledCount} done`
-              : `${phase.activeCount} active · ${phase.settledCount} done`}
+              ? outcomeCounts(phase).join(" · ")
+              : [`${phase.activeCount} active`, ...outcomeCounts(phase)].join(" · ")}
         </span>
         {!chosen && phase.members.length > 0 ? (
           <span className="ml-auto flex items-center gap-0.5">
@@ -493,6 +494,16 @@ function WorkflowSection({
  * The Mate at the top of its map: its face and name, and how many of its
  * helpers work now and how many are done.
  */
+/** What came of the ones that ended: one that failed or was stopped is never "done". */
+function outcomeCounts({ settledCount, stoppedCount, failedCount }: EndedAgents): string[] {
+  const done = settledCount - stoppedCount - failedCount;
+  return [
+    done > 0 ? `${done} done` : null,
+    failedCount > 0 ? `${failedCount} failed` : null,
+    stoppedCount > 0 ? `${stoppedCount} stopped` : null,
+  ].filter((part) => part !== null);
+}
+
 function MateRoot({
   environmentId,
   model,
@@ -504,10 +515,7 @@ function MateRoot({
   const counts = [
     model.liveCount > 0 ? `${model.liveCount} working` : null,
     model.idleCount > 0 ? `${model.idleCount} idle` : null,
-    model.settledCount > model.stoppedCount
-      ? `${model.settledCount - model.stoppedCount} done`
-      : null,
-    model.stoppedCount > 0 ? `${model.stoppedCount} stopped` : null,
+    ...outcomeCounts(model),
   ].filter((part): part is string => part !== null);
   return (
     <div className="flex items-center gap-2 px-2 text-line">

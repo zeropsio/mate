@@ -780,30 +780,45 @@ export function foldSubagentActivities(
   return roster.map((agent) => ({ ...agent }));
 }
 
+/** How many ended, and of those how many never got done: stopped before they finished, or failed. */
+export interface EndedAgents {
+  readonly settledCount: number;
+  readonly stoppedCount: number;
+  readonly failedCount: number;
+}
+
+function endedAgents(agents: ReadonlyArray<RuntimeSubagent>): EndedAgents {
+  const count = (...statuses: ReadonlyArray<RuntimeSubagent["status"]>) =>
+    agents.filter((agent) => statuses.includes(agent.status)).length;
+  return {
+    settledCount: agents.filter((agent) => isTerminalSubagentStatus(agent.status)).length,
+    stoppedCount: count("cancelled", "interrupted"),
+    failedCount: count("failed"),
+  };
+}
+
 export interface AgentPanelWorkflowGroup {
   readonly workflow: RuntimeSubagent;
-  readonly phases: ReadonlyArray<{
-    readonly index: number;
-    readonly title: string;
-    readonly members: ReadonlyArray<RuntimeSubagent>;
-    /** done = every member settled (success or error); running = any active. */
-    readonly state: "pending" | "running" | "done";
-    readonly activeCount: number;
-    readonly settledCount: number;
-  }>;
+  readonly phases: ReadonlyArray<
+    EndedAgents & {
+      readonly index: number;
+      readonly title: string;
+      readonly members: ReadonlyArray<RuntimeSubagent>;
+      /** done = every member settled (success or error); running = any active. */
+      readonly state: "pending" | "running" | "done";
+      readonly activeCount: number;
+    }
+  >;
   /** Members with no resolvable phase (orphans render under the workflow). */
   readonly unphasedMembers: ReadonlyArray<RuntimeSubagent>;
 }
 
-export interface AgentPanelModel {
+export interface AgentPanelModel extends EndedAgents {
   readonly workflows: ReadonlyArray<AgentPanelWorkflowGroup>;
   readonly directAgents: ReadonlyArray<RuntimeSubagent>;
   readonly runningCount: number;
   readonly waitingCount: number;
   readonly idleCount: number;
-  readonly settledCount: number;
-  /** Of the settled, those stopped before they finished (cancelled or interrupted). */
-  readonly stoppedCount: number;
   readonly totalTokens: number;
   readonly hasAgents: boolean;
   readonly liveCount: number;
@@ -817,6 +832,7 @@ const EMPTY_PANEL_MODEL: AgentPanelModel = {
   idleCount: 0,
   settledCount: 0,
   stoppedCount: 0,
+  failedCount: 0,
   totalTokens: 0,
   hasAgents: false,
   liveCount: 0,
@@ -898,15 +914,13 @@ export function deriveAgentPanelModel({
         // member has not finished the phase.
         (member) => isActiveSubagentStatus(member.status) || member.status === "idle",
       ).length;
-      const settledCount = phaseMembers.filter((member) =>
-        isTerminalSubagentStatus(member.status),
-      ).length;
+      const ended = endedAgents(phaseMembers);
       const state: "pending" | "running" | "done" =
         phaseMembers.length === 0
           ? "pending"
           : activeCount > 0
             ? "running"
-            : settledCount === phaseMembers.length
+            : ended.settledCount === phaseMembers.length
               ? "done"
               : "pending";
       return {
@@ -915,7 +929,7 @@ export function deriveAgentPanelModel({
         members: phaseMembers,
         state,
         activeCount,
-        settledCount,
+        ...ended,
       };
     });
 
@@ -932,9 +946,8 @@ export function deriveAgentPanelModel({
   let runningCount = 0;
   let waitingCount = 0;
   let idleCount = 0;
-  let settledCount = 0;
-  let stoppedCount = 0;
   let totalTokens = 0;
+  const counted: RuntimeSubagent[] = [];
   for (const agent of source) {
     // A workflow coordinator with members is a container for those members, not
     // work of its own: it reports running for the whole run and aggregates their
@@ -944,8 +957,7 @@ export function deriveAgentPanelModel({
     if (agent.status === "running" || agent.status === "pending") runningCount += 1;
     else if (agent.status === "waiting") waitingCount += 1;
     else if (agent.status === "idle") idleCount += 1;
-    else settledCount += 1;
-    if (agent.status === "cancelled" || agent.status === "interrupted") stoppedCount += 1;
+    counted.push(agent);
     totalTokens += agent.usage?.totalTokens ?? 0;
   }
 
@@ -959,8 +971,7 @@ export function deriveAgentPanelModel({
     runningCount,
     waitingCount,
     idleCount,
-    settledCount,
-    stoppedCount,
+    ...endedAgents(counted),
     totalTokens,
     hasAgents: true,
     liveCount: runningCount + waitingCount,
