@@ -87,6 +87,7 @@ import * as ServerEnvironment from "./environment/ServerEnvironment.ts";
 import * as RemoteOpenTargets from "./environment/RemoteOpenTargets.ts";
 import { authHttpApiLayer, environmentAuthenticatedAuthLayer } from "./auth/http.ts";
 import * as ZeropsGitSpawner from "./zerops/ZeropsGitSpawner.ts";
+import * as GitExecutionPolicy from "./vcs/gitExecutionPolicy.ts";
 import * as ChildHome from "./process/childHome.ts";
 import * as ZeropsRepositorySource from "./zerops/ZeropsRepositorySource.ts";
 import { zeropsSetupRouteLayer } from "./zerops/http.ts";
@@ -580,7 +581,12 @@ const makeServerLayer = (options: ServerLayerOptions) =>
         // container's own mount table (FileSystem, no spawn at all) and is
         // merged here rather than buried in the spawner because the checkpoint
         // reactor reads it too.
+        // Every Git, local or on a service, runs with the settings no checkout gives it; the Git on
+        // this machine's own disk also runs no program its checkout's config names
+        // (gitExecutionPolicy.ts, Jan's re-audit L-3).
+        Layer.provideMerge(GitExecutionPolicy.fixedLayer),
         Layer.provideMerge(ZeropsGitSpawner.layer),
+        Layer.provideMerge(GitExecutionPolicy.localLayer),
         Layer.provideMerge(ZeropsWorkspaceObserver.layer),
         Layer.provideMerge(ZeropsRepositorySource.layer),
         Layer.provideMerge(ChildHome.layer),
