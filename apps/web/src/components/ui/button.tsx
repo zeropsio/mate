@@ -57,12 +57,12 @@ const controlVariants = cva(
         primary:
           "border-foreground bg-foreground text-background shadow-xs/24 not-disabled:not-aria-disabled:inset-shadow-[0_1px_--theme(--color-white/16%)] [:active,[data-pressed]]:inset-shadow-[0_1px_--theme(--color-black/8%)] [:disabled,[aria-disabled=true],:active,[data-pressed]]:shadow-none [&:where(:not([aria-disabled=true])):is(:hover,[data-pressed])]:bg-foreground/85 disabled:border-transparent disabled:bg-foreground/9 disabled:text-muted-foreground disabled:opacity-100 aria-disabled:border-transparent aria-disabled:bg-foreground/9 aria-disabled:text-muted-foreground aria-disabled:opacity-100",
         /**
-         * `primary` that turns over under the pointer: the page's ground in its ink, a hairline of
-         * the ink around it. For one small press an empty state offers (the empty Backlog's Add
-         * task), where the turn says it is the one way on.
+         * `secondary` that turns to `primary` under the pointer: the page's ink as its ground. For
+         * the one small press an empty state offers (the empty Backlog's Add task), where the turn
+         * says it is the one way on.
          */
         inverting:
-          "border-foreground bg-foreground text-background shadow-xs/24 transition-colors [:disabled,[aria-disabled=true],:active,[data-pressed]]:shadow-none [&:where(:not(:disabled,[aria-disabled=true])):is(:hover,[data-pressed])]:bg-background [&:where(:not(:disabled,[aria-disabled=true])):is(:hover,[data-pressed])]:text-foreground disabled:border-transparent disabled:bg-foreground/9 disabled:text-muted-foreground disabled:opacity-100",
+          "[--control-icon-color:currentColor] border-input bg-popover text-foreground shadow-xs/5 transition-colors [:disabled,[aria-disabled=true],:active,[data-pressed]]:shadow-none [&:where(:not(:disabled,[aria-disabled=true])):is(:hover,[data-pressed])]:border-foreground [&:where(:not(:disabled,[aria-disabled=true])):is(:hover,[data-pressed])]:bg-foreground [&:where(:not(:disabled,[aria-disabled=true])):is(:hover,[data-pressed])]:text-background [:is(:disabled,[aria-disabled=true])]:bg-muted [:is(:disabled,[aria-disabled=true])]:text-muted-foreground",
         /**
          * A press on a ground of its own: under the pointer it keeps that ground and the item's
          * hover step (`--color-item-hover`) lies over it, an inset shade, so it lights like every

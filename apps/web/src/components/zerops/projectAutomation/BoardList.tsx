@@ -1513,12 +1513,23 @@ export function BacklogEmpty({
       <EmptyState
         action={newTask}
         level={3}
-        mark={<InboxIcon aria-hidden="true" className="size-8 text-muted-foreground/60" />}
+        mark={
+          <InboxIcon
+            aria-hidden="true"
+            absoluteStrokeWidth
+            className="size-8 text-muted-foreground"
+            strokeWidth={1.5}
+          />
+        }
         size="list"
         title={NO_TASKS_WORDS.backlog.title}
       >
-        {/* Two short lines read easier than one across the card. */}
-        <span className="mx-auto block max-w-64">{NO_TASKS_WORDS.backlog.line(mateName)}</span>
+        {/* Two short lines, each a sentence, read easier than one across the card. */}
+        {NO_TASKS_WORDS.backlog.lines(mateName).map((line) => (
+          <span className="block" key={line}>
+            {line}
+          </span>
+        ))}
       </EmptyState>
     </Card>
   );
