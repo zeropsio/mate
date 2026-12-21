@@ -668,6 +668,41 @@ const takenTaskTitle = (conversationId: ConversationId, taskId: string) =>
  * requests and items besides. One whose record cannot be
  * read is logged and leaves the list incomplete; the next read tries it again.
  */
+/** The conversations an origin delivery of one repository may answer, and whether every record was read. */
+export interface ConversationOriginAsks {
+  readonly conversationIds: ReadonlyArray<ConversationId>;
+  /** Every conversation's record was read: only then is one not listed without such an ask. */
+  readonly complete: boolean;
+}
+
+/**
+ * The conversations holding an open origin or mirror ask of the repository `repo`, from their
+ * records alone (an `origin` delivery from HQ answers them), and whether every record was read.
+ */
+export const readOriginAsks = (repo: string) =>
+  Effect.gen(function* () {
+    const conversations = yield* Conversations;
+    const asking: Array<ConversationId> = [];
+    let complete = true;
+    for (const conversationId of yield* conversationIds) {
+      const requests = yield* conversations.state(conversationId).pipe(
+        Effect.map((state) => Object.values(state.requests)),
+        Effect.catchCause((cause) =>
+          Effect.logWarning("Mate engine: a conversation's record could not be read", {
+            conversationId,
+            cause,
+          }).pipe(Effect.as(undefined)),
+        ),
+      );
+      if (requests === undefined) complete = false;
+      else if (
+        requests.some((request) => request.origin?.repo === repo || request.mirror?.repo === repo)
+      )
+        asking.push(conversationId);
+    }
+    return { conversationIds: asking, complete } satisfies ConversationOriginAsks;
+  });
+
 export const readConversationLeases = Effect.gen(function* () {
   const conversations = yield* Conversations;
   const leases: Array<ConversationLeases["leases"][number]> = [];

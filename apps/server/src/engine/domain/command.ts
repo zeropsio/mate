@@ -449,6 +449,20 @@ export type Command =
    * where it did not open here (`MateAnswerHeard`); nothing where it no longer waits on it.
    */
   | { readonly _tag: "ForgetMateAnswer"; readonly messageId: string }
+  /**
+   * The Zerops side's: HQ's origin of the application's repository `repo` (its `origin`
+   * delivery), `null` for none. The open origin and mirror asks of `repo` it settles are answered
+   * from it; any other, and an ask already answered, is left as it is.
+   */
+  | {
+      readonly _tag: "OriginTold";
+      readonly repo: string;
+      readonly origin: {
+        readonly url: string;
+        readonly mode: string;
+        readonly main: string;
+      } | null;
+    }
   /** Records a settled conflict notice as a conversation item without a run. */
   | {
       readonly _tag: "RecordSettledNotice";

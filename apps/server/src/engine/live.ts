@@ -57,6 +57,7 @@ import {
 } from "./MateEngine.ts";
 import {
   readConversationLeases,
+  readOriginAsks,
   readMateTurn,
   type ConversationList,
 } from "./read/conversationView.ts";
@@ -723,6 +724,17 @@ const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
           ).pipe(Effect.as({ leases: [], complete: false })),
         ),
       ),
+      originAsks: (repo) =>
+        readOriginAsks(repo).pipe(
+          Effect.provideService(Conversations, conversations),
+          Effect.provideService(SqlClient.SqlClient, sql),
+          Effect.catchCause((cause) =>
+            Effect.logWarning("Mate engine: the conversations' origin asks could not be listed", {
+              repo,
+              cause,
+            }).pipe(Effect.as({ conversationIds: [], complete: false })),
+          ),
+        ),
       assetContext: (thread) => {
         const id = TurnPumpModule.conversationOfThread(thread) ?? ConversationId.make(thread);
         return Effect.gen(function* () {

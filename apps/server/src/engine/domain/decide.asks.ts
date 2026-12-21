@@ -298,8 +298,22 @@ export const vaultAnswerWords = (
  * `zerops_origin` names (kept on GitHub, kept in Mate, followed), and connected or not, which a zcp
  * older than those words reads. Never a token.
  */
-const originAnswerWords = (ask: Pick<OriginAsk, "url" | "repo">, outcome: OriginOutcome): string =>
-  `Origin request for ${ask.url}: ${outcome === "connected" ? `kept on GitHub, connected as ${ask.repo}` : "kept in Mate and only followed, not connected"}.`;
+const originAnswerWords = (
+  ask: Pick<OriginAsk, "url" | "repo">,
+  outcome: OriginOutcome | "followed" | "refused",
+): string => {
+  switch (outcome) {
+    case "connected":
+      return `Origin request for ${ask.url}: kept on GitHub, connected as ${ask.repo}.`;
+    case "followed":
+      return `Origin request for ${ask.url}: kept in Mate and only followed, not connected.`;
+    case "refused":
+      return `Origin request for ${ask.url}: GitHub refused copying ${ask.repo} there, so it is not connected; the person sees GitHub's refusal on the card.`;
+    case "declined":
+      // The person's own answer records nothing in HQ: only HQ's follow keeps it in Mate (audit 2).
+      return `Origin request for ${ask.url}: the person declined; nothing is kept on GitHub or followed. Withdraw the ask (zerops_origin action=withdraw) if ${ask.repo} no longer needs it.`;
+  }
+};
 
 /** The agent's line on a repository it asked to connect to GitHub: where it went, or that it did not. */
 const mirrorAnswerWords = (ask: Pick<MirrorAsk, "repo">, outcome: MirrorOutcome): string =>
@@ -505,9 +519,61 @@ export const answerOrigin = (
   }
   answerOnCard(b, request, {
     declined: outcome === "declined",
-    summary: outcome === "connected" ? "Kept on GitHub" : "Kept in Mate",
+    summary: outcome === "connected" ? "Kept on GitHub" : "Declined",
     tell: { wake: ORIGIN_ANSWER_WAKE, text: originAnswerWords(request.origin, outcome) },
   });
+};
+
+/**
+ * HQ's origin of a repository (its `origin` delivery) answers the open asks of that repository it
+ * settles, as the person's pick would: an origin ask once HQ keeps the asked address on GitHub
+ * with main copied or paused (kept on GitHub), refused by GitHub (not connected, GitHub's refusal
+ * on the card) or followed (kept in Mate); a mirror ask once HQ keeps any origin. A main still
+ * copying, another address and an ask answered already are left as they are, so HQ telling the
+ * same origin again answers nothing twice.
+ */
+export const originTold = (
+  b: StepBuilder,
+  told: Extract<Command, { _tag: "OriginTold" }>,
+): void => {
+  const origin = told.origin;
+  if (origin === null) return;
+  for (const request of Object.values(b.state.requests)) {
+    if (request.mirror?.repo === told.repo) {
+      answerOnCard(b, request, {
+        declined: false,
+        summary: `Connected to ${origin.url}`,
+        tell: {
+          wake: MIRROR_ANSWER_WAKE,
+          text: mirrorAnswerWords(request.mirror, { kind: "connected", url: origin.url }),
+        },
+      });
+      continue;
+    }
+    const asked = request.origin;
+    if (asked?.repo !== told.repo || !sameOriginAddress(asked.url, origin.url)) continue;
+    const settled =
+      origin.mode === "follow"
+        ? "followed"
+        : origin.mode !== "github"
+          ? null
+          : origin.main === "copied" || origin.main === "paused"
+            ? "connected"
+            : origin.main === "refused"
+              ? "refused"
+              : null;
+    if (settled === null) continue;
+    answerOnCard(b, request, {
+      declined: settled !== "connected",
+      summary:
+        settled === "connected"
+          ? "Kept on GitHub"
+          : settled === "followed"
+            ? "Kept in Mate"
+            : "GitHub refused the copy",
+      tell: { wake: ORIGIN_ANSWER_WAKE, text: originAnswerWords(asked, settled) },
+    });
+  }
 };
 
 export const answerMirror = (

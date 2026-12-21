@@ -172,6 +172,7 @@ import type { ZeropsKeyRefusal } from "./ZeropsKeyRefusal.ts";
 import { ZeropsAutomation } from "./ZeropsAutomation.ts";
 import { ZeropsMateState } from "./ZeropsMateState.ts";
 import { makeDraftMerged, type DraftMerged } from "./draftMerged.ts";
+import { makeOriginTold } from "./ZeropsOriginTold.ts";
 import { ZeropsTasks } from "./ZeropsTasks.ts";
 import { ZeropsMateMessages } from "./ZeropsMateMessages.ts";
 import { makeLinkCommands } from "./zeropsLinkCommand.ts";
@@ -388,6 +389,13 @@ interface ZeropsHqLinkOptions {
   readonly mateState?: MateStateFile;
   /** Wakes the conversation that handed over a Draft HQ says merged once main's previews run it (`draftMerged`). */
   readonly draftMerged?: DraftMerged;
+  /**
+   * Answers the open asks HQ's origin of a repository settles (`ZeropsOriginTold`); true once the
+   * delivery may be acked. None: the delivery is left unacked, as a Mate before it leaves it.
+   */
+  readonly originTold?: (
+    told: Omit<Extract<KeyLinkDown, { type: "origin" }>, "type">,
+  ) => Effect.Effect<boolean>;
   /** Hands on HQ's `chief` value at its version: the project its mark names, or none. */
   readonly chief?: (version: number, projectId: string | null) => Effect.Effect<void>;
   /** Hands on HQ's word on the Mate and the organization's keys (`ZeropsAutomation`). */
@@ -1210,6 +1218,14 @@ export const makeZeropsHqLink = (
                 stageHead: frame.stageHead,
               }) ?? Effect.succeed(true)
             ).pipe(Effect.flatMap((woken) => (woken ? ackDelivery(frame.delivery) : Effect.void)));
+          case "origin": {
+            // Told to each conversation holding an open ask of the repository first; one a
+            // conversation could not record, or a record unread, is told again on the next link.
+            const { repo, origin, delivery } = frame;
+            return (options.originTold?.({ repo, origin, delivery }) ?? Effect.succeed(false)).pipe(
+              Effect.flatMap((told) => (told ? ackDelivery(delivery) : Effect.void)),
+            );
+          }
           case "preview-closed":
             // Named in the file first: zcp's preview pass, woken by the new id, stops the change's
             // previews; one the file could not name is told again.
@@ -1761,6 +1777,11 @@ export const layer = (
         observeCredential: observeCredential.write,
         ...(mateState === undefined ? {} : { mateState }),
         draftMerged,
+        ...(engine.originAsks === undefined
+          ? {}
+          : {
+              originTold: makeOriginTold({ asks: engine.originAsks, deliver: engine.deliver }),
+            }),
         observeFingerprint: observeCredential.fingerprint,
         // A moved Chief mark rotates every session on this engine, so each runs a fresh zcp.
         chief: (yield* makeChiefRestart({

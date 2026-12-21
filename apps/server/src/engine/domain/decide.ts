@@ -34,6 +34,7 @@ import { armWake, wakeFired } from "./decide.wakes.ts";
 import { limitGone, tryPastLimit } from "./decide.usage.ts";
 import { releaseTaskTake, send, stop, withdraw } from "./decide.send.ts";
 import { answer, dismiss } from "./decide.questions.ts";
+import { originTold } from "./decide.asks.ts";
 import { askLeaseRelease, bindLease, reuseLease } from "./decide.lease.ts";
 import { effectSettled } from "./decide.effects.ts";
 import { signals } from "./decide.signals.ts";
@@ -175,6 +176,8 @@ const handle = (b: StepBuilder, command: Command): void => {
       b.emit({ _tag: "QueueHeld", by });
       return admitNext(b);
     }
+    case "OriginTold":
+      return originTold(b, command);
     case "ForgetMateAnswer":
       if (
         b.state.awaits.some((awaited) => awaited.id === command.messageId) ||

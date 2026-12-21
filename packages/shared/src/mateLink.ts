@@ -1108,6 +1108,21 @@ export const KeyLinkDown = Schema.Union([
   Schema.Struct({ type: Schema.Literal("acked"), run: Schema.String, values: LinkVersions }),
   /** HQ recorded the Mate's delivery `id`: the Mate stops telling it. */
   Schema.Struct({ type: Schema.Literal("delivery-ack"), id: DeliveryId }),
+  /**
+   * A delivery: the origin of the application's repository `repo` as HQ keeps it now, `null` for
+   * none, replacing the one delivered before for that repository. `mode` is `github` (kept on
+   * GitHub) or `follow` (kept in Mate, GitHub followed); `main` how GitHub's copy of main stands
+   * (`copying`, `copied`, `paused`, `refused`). Words a later HQ adds are read as none known.
+   * The Mate answers its open origin and mirror asks of `repo` from it (mate-link.md).
+   */
+  Schema.Struct({
+    type: Schema.Literal("origin"),
+    repo: Schema.String,
+    origin: Schema.NullOr(
+      Schema.Struct({ url: Schema.String, mode: Schema.String, main: Schema.String }),
+    ),
+    delivery: DeliveryId,
+  }),
   TakenTaskDown,
   TaskDown,
   TaskMessageDown,

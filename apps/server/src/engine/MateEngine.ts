@@ -38,6 +38,7 @@ import type { WakeKind } from "./ports.ts";
 import type {
   ConversationLeases,
   ConversationList,
+  ConversationOriginAsks,
   MateTurn,
   ConversationView,
 } from "./read/conversationView.ts";
@@ -168,6 +169,11 @@ export interface MateEngineService {
    * every change of zcp's leases), and whether every record was read: never a whole view.
    */
   readonly leases: Effect.Effect<ConversationLeases>;
+  /**
+   * The conversations holding an open origin or mirror ask of the repository `repo`, from their
+   * records alone (HQ's `origin` delivery answers them), and whether every record was read.
+   */
+  readonly originAsks?: (repo: string) => Effect.Effect<ConversationOriginAsks>;
   /** A retained image's conversation and workspace, from its conversation or provider-session id. */
   readonly assetContext: (thread: ThreadId) => Effect.Effect<
     | {

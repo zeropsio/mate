@@ -79,6 +79,9 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
       them in the same request. Absent on older servers, which drop them, so a client writes the
       shortcuts after the settings, as requests of their own. */
   settingsKeybindings: Schema.optionalKey(Schema.Boolean),
+  /** Server answers a conversation's origin and mirror asks from HQ's origin of the repository
+      itself, once HQ keeps it. Absent on older servers, which wait on a client's answer. */
+  originTold: Schema.optionalKey(Schema.Boolean),
 });
 export type ExecutionEnvironmentCapabilities = typeof ExecutionEnvironmentCapabilities.Type;
 

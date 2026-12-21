@@ -98,6 +98,7 @@ const makeServerEnvironmentCapabilities = (
     continueOn: true,
     sendSettings: true,
     settingsKeybindings: true,
+    originTold: true,
     mateEngine: { protocol: MATE_ENGINE_PROTOCOL },
   };
 };
