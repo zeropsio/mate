@@ -172,6 +172,7 @@ import { projectWaits, signInAsked } from "./projects/projectCard.logic";
 import { CardGroupMenu } from "./projects/CardGroupMenu";
 import {
   overviewKeeps,
+  projectWorks,
   overviewOrder,
   parseProjectsSearch,
   shownUngrouped,
@@ -1271,7 +1272,7 @@ export function ZeropsProjectsContent({
   // Every group's flow — its declared environments and what they run, what
   // is waiting to land, what was released — read while the page is drawn.
   // What a release would put live is compared on the project's own page.
-  const { byMate: waitsByMate } = useNeedsYou();
+  const { byMate: waitsByMate, whole: waitsKnown } = useNeedsYou();
   const projectFlow = useCompactProjectFlows("every");
   const verbs = useFlowVerbs();
   const deployments = useStopDeploymentsShown();
@@ -1443,6 +1444,28 @@ export function ZeropsProjectsContent({
     );
     return { waits, mine };
   }, [candidates, mateFacts, mineView, waiting.items]);
+  // What runs in each project (`projectWorks`): its Mates' own conversations and their crews'
+  // pulses, as their rows read them.
+  const workingGroups = useMemo(
+    () =>
+      new Set(
+        flowGroups.flatMap((entry) =>
+          projectWorks(entry.flow.mates, (projectId) => mateFacts[projectId]?.crewWorks === true)
+            ? [entry.group.groupId]
+            : [],
+        ),
+      ),
+    [flowGroups, mateFacts],
+  );
+  // One answer per filter: the cards it lists and the count on its tab.
+  const keeps = (show: OverviewShow | undefined, entry: (typeof flowGroups)[number]) =>
+    overviewKeeps({
+      show,
+      waits: filterFacts.waits.has(entry.group.groupId),
+      works: workingGroups.has(entry.group.groupId),
+      mine: filterFacts.mine.has(entry.group.groupId),
+      held: entry.flow.mates.length > 0,
+    });
   // A first visit's welcome (`arrival.logic`): the projects as listed, which hold a Mate of the
   // viewer's own and which take one; decided once who started each Mate and HQ's offers are read.
   const arrivalApps = useMemo(
@@ -1489,14 +1512,7 @@ export function ZeropsProjectsContent({
   // The overview's order (`overviewOrder`): what waits on the viewer first, most urgent first, as
   // known when its cards first stand, and kept from then on (`useKeptOverviewOrder`).
   const orderedGroups = overviewOrder(
-    flowGroups.filter((entry) =>
-      overviewKeeps({
-        show: search.show,
-        waits: filterFacts.waits.has(entry.group.groupId),
-        mine: filterFacts.mine.has(entry.group.groupId),
-        held: entry.flow.mates.length > 0,
-      }),
-    ),
+    flowGroups.filter((entry) => keeps(search.show, entry)),
     (entry) => ({
       broken: overview.productionBroken(entry),
       asks: waitKinds.asks.has(entry.group.groupId),
@@ -1942,21 +1958,15 @@ export function ZeropsProjectsContent({
   const filters =
     project === undefined && flowGroups.some((entry) => entry.flow.mates.length > 0) ? (
       <OverviewFilters
-        mine={
-          flowGroups.filter((entry) =>
-            overviewKeeps({
-              show: "mine",
-              waits: false,
-              mine: filterFacts.mine.has(entry.group.groupId),
-              held: entry.flow.mates.length > 0,
-            }),
-          ).length
-        }
+        // Its counts come with the filters, once every read they sum is in.
+        counted={waitsKnown}
+        mine={flowGroups.filter((entry) => keeps("mine", entry)).length}
         onShow={onShow}
         ownsMates={newProjectDoor.kind === "offered"}
         show={search.show}
         // The things that wait on the viewer, the menu's badge's number at the same moment.
         waiting={waiting.count}
+        working={flowGroups.filter((entry) => keeps("working", entry)).length}
         withCards={painted && (keptGroups.length > 0 || placementWaiting.reading)}
       />
     ) : null;
@@ -2006,7 +2016,8 @@ export function ZeropsProjectsContent({
       search.show !== undefined &&
       keptGroups.length === 0 &&
       projectFlow.groupsRead &&
-      (search.show !== "mine" || mineView !== undefined) ? (
+      (search.show !== "mine" || mineView !== undefined) &&
+      (search.show !== "working" || waitsKnown) ? (
         <OverviewFilterEmpty onShow={onShow} show={search.show} />
       ) : null}
       <ZeropsProjectsFlow
