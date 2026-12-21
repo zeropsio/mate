@@ -938,6 +938,19 @@ it("CD176: A run whose pieces the person accepts wakes its free lead to finish i
   expect([open, w.turns("lead").length, w.state.lead.serving?.kind]).toEqual([1, 2, "finish"]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts |         used: usagePercentOf(state), →         used: null,
+it("CD-FINISHROOM: The lead's wake once everything planned has landed says how much of its logins' usage the crew has used and where its run stops; breaks: a lead finishes a brief it fell short of with most of the run's room unused", () => {
+  const w = personAccepts("HUD");
+  w.tell({ _tag: "Gauge", login: "claudeAgent", usagePercent: 8 });
+  builtAndLanded(w, 1);
+  expect([
+    w.state.lead.serving?.kind,
+    leadTurnWords(w)
+      .at(-1)
+      ?.includes("The crew has used 8% of its logins' usage; the run has no usage stop."),
+  ]).toEqual(["finish", true]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.run.ts |     key: `finish:${run.id}:${pieces.length}`, →     key: `finish:${run.id}`,
 it("CD177: A lead that ended its finish turn without finishing is not woken for that moment again, and is woken again once more work it planned has landed; breaks: the lead is woken every two minutes while it holds the run open, or never again after its plan grew", () => {
   const w = personAccepts("HUD");

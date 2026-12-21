@@ -247,17 +247,34 @@ export const questionCard = (task: TaskRecord, question: string): SentCard => ({
  * The lead's wake once every piece of its run has landed and nothing waits: only its finish ends
  * the run, and with it the Mate's step after the crew.
  */
-export const finishCard = (landed: ReadonlyArray<string>): SentCard => {
+export const finishCard = (
+  landed: ReadonlyArray<string>,
+  usage: { readonly used: number | null; readonly stop: number | null },
+): SentCard => {
   const title = "Everything planned has landed";
   const why =
     landed.length === 0
       ? "Every piece of the run is done."
       : `Landed: ${landed.map((name) => `“${name}”`).join(", ")}.`;
+  const room =
+    usage.used === null
+      ? []
+      : [
+          `The crew has used ${usage.used}% of its logins' usage; ` +
+            (usage.stop === null
+              ? "the run has no usage stop."
+              : `the run stops at ${usage.stop}%.`),
+        ];
   return {
     text: lines(title, [
       why,
-      "If the brief is met, finish the run with crew_finish: the Mate that started it then gets " +
-        "the landed work together. If the brief still needs work, plan it with crew_propose instead.",
+      "Hold the result against every quality the brief names, one by one, by what the running " +
+        "result shows (a reader's look, your reviews, its pages), never by the pieces' reports. A " +
+        "quality the pieces only touched, or that nobody saw or measured, is not met.",
+      ...room,
+      "While one falls short and the run has room, plan the next round for it with crew_propose. " +
+        "Finish with crew_finish once every one is met, or once the room is spent: then your finish " +
+        "names each that still falls short. The Mate that started the run gets the landed work together.",
     ]),
     card: { kind: "message", taskId: null, number: null, title, why, doneWhen: null, links: [] },
   };

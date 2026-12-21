@@ -229,7 +229,13 @@ const nextWake = (
   const done = allLanded(state);
   if (done !== undefined) {
     if (state.lead.woken[done.key] !== undefined) return undefined;
-    return { wake: { key: done.key, kind: "finish", taskId: null }, card: finishCard(done.landed) };
+    return {
+      wake: { key: done.key, kind: "finish", taskId: null },
+      card: finishCard(done.landed, {
+        used: usagePercentOf(state),
+        stop: runningRun(state)?.options.stopAtUsagePercent ?? null,
+      }),
+    };
   }
   const idle = waitsOnPerson ? undefined : nothingPlanned(state);
   if (idle === undefined || state.lead.woken[idle.key] !== undefined) return undefined;
