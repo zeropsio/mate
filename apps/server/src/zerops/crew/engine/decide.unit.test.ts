@@ -1611,6 +1611,15 @@ it("CD22: A writer's copy lease is given back by the id zcp gave it, never by it
   expect(removal?.kind === "crew.lane.remove" && removal.lease).toEqual({ id: "lease-1" });
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.effects.ts | if (pending.host === null) return; → if (pending.host === "") return;
+it("CD-NOCOPYENDED: A crewmate removed before it had a copy leaves without a word about one; breaks: the crew card reads copy on null had already ended", () => {
+  const w = new CrewWorld().apply(home(bobOnPool));
+  w.press({ _tag: "removeCrewmate", handle: "bob", discardUnlanded: false });
+  w.settle("crew.lane.remove", "bob", { _tag: "lease-ended" });
+  expect(w.state.members.bob).toBeUndefined();
+  expect(w.state.lastError).toBeNull();
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.effects.ts | copy on ${pending.host} had already ended → copy on ${pending.handle} had already ended
 it("CD23: A copy whose lease had already ended is removed and says so", () => {
   const w = keptOnPool();
