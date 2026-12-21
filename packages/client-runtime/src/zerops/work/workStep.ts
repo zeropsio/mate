@@ -174,6 +174,18 @@ export const WORK_ASK_PRESSES = {
     label: () => "Mark done",
     phrase: (what: string) => `Mark ${what} done`,
   },
+  // A task put for the reader's own Mate, still on the Board: they take it into that Mate.
+  take: {
+    word: "Take",
+    label: () => "Take",
+    phrase: (what: string) => `Take ${what}`,
+  },
+  // Somebody asked the reader to put merged work live: they read the release and press Release there.
+  release: {
+    word: WORK_PRESS_WORDS.review,
+    label: () => WORK_PRESS_WORDS.review,
+    phrase: (what: string) => `Release ${what}`,
+  },
   // A task from outside the team: an Owner or Admin accepts it onto the queue, or dismisses it.
   approve: {
     word: NEED_WORDS.accept,

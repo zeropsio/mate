@@ -29,7 +29,7 @@ import type { ZeropsRowAction } from "../ZeropsProjectRow.logic";
 import { OverviewCardsStandIn } from "./OverviewStandIn";
 import { OtherContainers, OtherProjects } from "./ProjectList";
 import { ProjectCards } from "./ProjectCards";
-import type { ProjectWait } from "./projectCard.logic";
+import type { ProjectWait } from "~/zerops/projectWaits.logic";
 import type { UngroupedRow } from "./projectsView.logic";
 import { Text } from "~/components/ui/text";
 

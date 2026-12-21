@@ -5,6 +5,19 @@ export default {
     { id: "default", label: "Projects and their Mates", shows: "known" },
     { id: "board", label: "Projects with tasks in progress and in the backlog", shows: "known" },
     {
+      id: "asks-several",
+      label: "Colleagues and your Mate want several things of you in one project",
+      shows: "known",
+    },
+    { id: "asks-release", label: "A colleague asks you to release", shows: "known" },
+    { id: "asks-board", label: "Tasks on the Board that wait for you", shows: "known" },
+    { id: "asks-stopped", label: "A task put for your stopped Mate", shows: "known" },
+    {
+      id: "asks-sign-in",
+      label: "A task put for your Mate waiting for your sign-in",
+      shows: "known",
+    },
+    {
       id: "waits-held",
       label: "A change GitHub's lost connection holds, and a Mate waiting for your sign-in",
       shows: "known",

@@ -28,6 +28,10 @@ export const HqWorkAskKind = Schema.Literals([
   "reconnect",
   "disconnect",
   "unarchive",
+  // A task put for a Mate the reader owns, still on the Board: Take is their step.
+  "take",
+  // Merged work somebody asked the reader to put live: the reader may release, they may not.
+  "release",
 ]);
 export const HqWorkAsk = Schema.Struct({ kind: HqWorkAskKind, since: Schema.String });
 export type HqWorkAsk = typeof HqWorkAsk.Type;
