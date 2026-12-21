@@ -30,6 +30,7 @@ import {
   renderCrewHome,
 } from "@t3tools/shared/crewHome";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
@@ -141,6 +142,11 @@ export const makeCrewTakenGive = (doors: CrewTakenGiveDoors): CrewTakenGive => {
     Effect.suspend(() => {
       if (giving.has(input.task.id)) return Effect.succeed(true);
       giving.add(input.task.id);
-      return give(input).pipe(Effect.ensuring(Effect.sync(() => giving.delete(input.task.id))));
+      // The give runs on its own: HQ's link closing while the crew's put still runs (a reconnect)
+      // stops only the wait, and a frame told again meanwhile still finds the task being given,
+      // so it starts no second run and is never the main conversation's as well.
+      return Effect.forkDetach(
+        give(input).pipe(Effect.ensuring(Effect.sync(() => giving.delete(input.task.id)))),
+      ).pipe(Effect.flatMap(Fiber.join));
     });
 };

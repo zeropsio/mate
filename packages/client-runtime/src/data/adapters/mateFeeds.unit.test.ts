@@ -283,3 +283,67 @@ it.effect(
       );
     }),
 );
+
+// witness: packages/client-runtime/src/data/adapters/mateFeeds.ts | if (had !== undefined && had !== version) → if (false)
+it.effect(
+  "AD-BRIEF-MOVED: A crew's files are read again when its feed says a new brief version, and not for a frame that keeps it; breaks: after a Board Take onto a crew wrote its brief on the Mate, the open editor keeps the old brief and its next save puts the old title back",
+  () =>
+    Effect.gen(function* () {
+      const registry = AtomRegistry.make();
+      const store = makeAccountStore(registry);
+      const frames = yield* SubscriptionRef.make(1);
+      let fileReads = 0;
+      const frame = (seq: number, briefVersion: number) => ({
+        crewId: "crew2",
+        seq,
+        crew: { name: "Builders", briefTitle: "A", briefVersion, briefExcerpt: "" },
+      });
+      const feeds = makeMateFeeds({
+        store,
+        wire: {
+          open: (opened) =>
+            opened.family === "mateCrewFiles"
+              ? Stream.suspend(() => {
+                  fileReads += 1;
+                  return Stream.fromIterable<MateFeedEvent>([
+                    { kind: "session" },
+                    { kind: "value", value: { crewId: "crew2", files: [] } as never },
+                  ]);
+                })
+              : Stream.concat(
+                  Stream.fromIterable<MateFeedEvent>([{ kind: "session" }]),
+                  SubscriptionRef.changes(frames).pipe(
+                    Stream.map((seq): MateFeedEvent => ({
+                      kind: "value",
+                      value: frame(seq, seq < 3 ? 1 : 2) as never,
+                    })),
+                  ),
+                ),
+        },
+      });
+      const environmentId = "mate";
+      const releaseFiles = feeds.hold({
+        family: "mateCrewFiles",
+        environmentId,
+        input: { crewId: "crew2" },
+      });
+      const releaseCrew = feeds.hold({
+        family: "mateCrew",
+        environmentId,
+        input: { crewId: "crew2" },
+      });
+      yield* settle;
+      const first = fileReads;
+      yield* SubscriptionRef.set(frames, 2);
+      yield* settle;
+      const kept = fileReads;
+      yield* SubscriptionRef.set(frames, 3);
+      yield* settle;
+      expect([first, kept, fileReads]).toEqual([1, 1, 2]);
+      releaseCrew();
+      releaseFiles();
+      feeds.close();
+      store.close();
+      registry.dispose();
+    }),
+);
