@@ -36,12 +36,13 @@ it("MN572: The Board's head under its pill draws no trail and no title, and offe
       trail: document.body.querySelectorAll('[aria-label="Breadcrumb"]').length,
       presses: [...(board?.querySelectorAll("button") ?? [])]
         .map((press) => press.textContent.trim())
-        .filter((words) => words === SOURCES_WORDS.name || words === "New task"),
+        // An empty Board's New task stands in its empty Backlog, in the Backlog's words.
+        .filter((words) => words === SOURCES_WORDS.name || words === "Add task to backlog"),
       sources: sourcesPress(board),
     }).toEqual({
       title: 0,
       trail: 0,
-      presses: [SOURCES_WORDS.name, "New task"],
+      presses: [SOURCES_WORDS.name, "Add task to backlog"],
       sources: SOURCES_WORDS.name,
     });
     await act(() => root.render(stateElement(projectBoard, "sources-admin")));
