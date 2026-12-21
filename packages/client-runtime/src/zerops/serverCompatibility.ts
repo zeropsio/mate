@@ -5,7 +5,7 @@ import { compareSemverVersions, parseSemver } from "@t3tools/shared/semver";
  * floor to the current Mate release. Verify the fleet before landing as described in
  * `docs/operations/release-and-deploy.md`.
  */
-export const MINIMUM_MATE_SERVER_VERSION = "0.16.467";
+export const MINIMUM_MATE_SERVER_VERSION = "0.16.811";
 
 /**
  * Whether this client supports a Mate server version: a rule over values that reads no record, so
