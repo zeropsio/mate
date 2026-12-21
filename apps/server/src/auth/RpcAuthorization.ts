@@ -93,47 +93,82 @@ const RPC_ACCESS = {
   [WS_METHODS.mcpServersReconnect]: { scope: AuthOrchestrationOperateScope, door: "operate" },
   [WS_METHODS.mcpServersSignIn]: { scope: AuthOrchestrationOperateScope, door: "operate" },
   [WS_METHODS.mcpServersFinishSignIn]: { scope: AuthOrchestrationOperateScope, door: "operate" },
+  // Hears how a sign-in already started ended, and reads the list.
   [WS_METHODS.mcpServersAwaitSignIn]: { scope: AuthOrchestrationReadScope, door: "read" },
   [WS_METHODS.mcpServersSignOut]: { scope: AuthOrchestrationOperateScope, door: "operate" },
   [WS_METHODS.mcpServersUpdate]: { scope: AuthOrchestrationOperateScope, door: "operate" },
   [WS_METHODS.subscribeVcsStatus]: { scope: AuthOrchestrationReadScope, door: "read" },
+  // `git ls-remote` against the checkout's own remote: a read of what is
+  // already there, with no ref written and nothing fetched (guide 4.5).
   [WS_METHODS.zeropsGitProbeRemote]: { scope: AuthOrchestrationReadScope, door: "work" },
+  // One GET of the Mate's own app page the pane is about to frame: a read of its headers.
   [WS_METHODS.zeropsFrameCheck]: { scope: AuthOrchestrationReadScope, door: "read" },
+  // What this thread's agent wrote, from its own record: the same read as the
+  // thread itself. Nothing is read from disk.
   [WS_METHODS.threadsFileWrites]: { scope: AuthOrchestrationReadScope, door: "read" },
   [WS_METHODS.threadsWrittenFile]: { scope: AuthOrchestrationReadScope, door: "read" },
   [WS_METHODS.subscribeResourceTelemetry]: { scope: AuthOrchestrationReadScope, door: "read" },
+  // Every Zerops feed method is a READ. Mutating the project stays the
+  // agent's job through MCP, never a client RPC.
   [WS_METHODS.zeropsStandUpRetry]: { scope: AuthOrchestrationOperateScope, door: "operate" },
   [WS_METHODS.subscribeZeropsLifecycle]: { scope: AuthOrchestrationReadScope, door: "read" },
   [WS_METHODS.subscribeZeropsMateCopies]: { scope: AuthOrchestrationReadScope, door: "read" },
   [WS_METHODS.subscribeZeropsAgentAuth]: { scope: AuthOrchestrationReadScope, door: "read" },
   [WS_METHODS.subscribeZeropsStandUpVerdict]: { scope: AuthOrchestrationReadScope, door: "read" },
+  // A login session runs a real command in a real terminal on the user's
+  // behalf — the same authority as `terminal.write`/`terminal.open`, not a
+  // read.
   [WS_METHODS.zeropsAgentAuthCheck]: { scope: AuthTerminalOperateScope, door: "operate" },
   [WS_METHODS.zeropsAgentLoginStart]: { scope: AuthTerminalOperateScope, door: "operate" },
   [WS_METHODS.zeropsAgentLoginCancel]: { scope: AuthTerminalOperateScope, door: "operate" },
   [WS_METHODS.zeropsAgentLoginSubmitCode]: { scope: AuthTerminalOperateScope, door: "operate" },
+  // Signs an agent out everywhere this Mate can reach — the same authority
+  // as starting or cancelling a login, not a read.
   [WS_METHODS.zeropsAgentLoginSignOut]: { scope: AuthTerminalOperateScope, door: "operate" },
+  // Adding a login makes another place a sign-in can run, removing one signs
+  // it out — the same authority as the login RPCs above.
   [WS_METHODS.zeropsLoginAdd]: { scope: AuthTerminalOperateScope, door: "operate" },
   [WS_METHODS.zeropsLoginRemove]: { scope: AuthTerminalOperateScope, door: "operate" },
+  // Viewing the container's browser is a read, like every other Zerops feed;
+  // clicking/typing into it is a real action on the user's behalf — the same
+  // authority as any other environment-mutating RPC.
   [WS_METHODS.subscribeZeropsBrowserStream]: { scope: AuthOrchestrationReadScope, door: "work" },
+  // The Mac's live view: its stream holds the read scope, a click or typing operate. Its door is
+  // the operator's: the Mac is the operator's own machine.
   [WS_METHODS.subscribeZeropsMacStream]: { scope: AuthOrchestrationReadScope, door: "operate" },
   [WS_METHODS.zeropsMacInput]: { scope: AuthOrchestrationOperateScope, door: "operate" },
   [WS_METHODS.zeropsMacForget]: { scope: AuthOrchestrationOperateScope, door: "operate" },
+  // Updating the Mate operates its container.
   [WS_METHODS.zeropsMateUpdate]: { scope: AuthExecOperateScope, door: "administer" },
+  // A check reads the manifest; it does not operate.
   [WS_METHODS.zeropsMateCheckUpdate]: { scope: AuthOrchestrationReadScope, door: "read" },
+  // Every connected person keeps their own connection open with a fresh ticket.
   [WS_METHODS.zeropsExtendGrant]: { scope: AuthOrchestrationReadScope, door: "read" },
+  // Every Data Console request in this slice is a read (no write token ever
+  // passed to the console); slice 2 splits mutating request kinds onto
+  // AuthOrchestrationOperateScope.
   [WS_METHODS.zeropsDataConsoleCall]: { scope: AuthOrchestrationReadScope, door: "work" },
   [WS_METHODS.subscribeZeropsDataConsole]: { scope: AuthOrchestrationReadScope, door: "work" },
+  // Crew mode (ARCHITECTURE §6): reading the feed and the crew home is a read;
+  // saving the home or pressing anything on a crew surface starts crew work on
+  // the person's behalf, the same authority as sending in a conversation (`engineSend`).
   [WS_METHODS.subscribeZeropsCrew]: { scope: AuthOrchestrationReadScope, door: "read" },
   [WS_METHODS.zeropsCrewFilesGet]: { scope: AuthOrchestrationReadScope, door: "read" },
   [WS_METHODS.zeropsCrewFilesPut]: { scope: AuthOrchestrationOperateScope, door: "operate" },
   [WS_METHODS.zeropsCrewCommand]: { scope: AuthOrchestrationOperateScope, door: "operate" },
   [WS_METHODS.zeropsCrewTaskPage]: { scope: AuthOrchestrationReadScope, door: "read" },
+  // The Mate engine's conversation: reading it is the same read as any feed
+  // (AuthOrchestrationReadScope); sending, stopping, continuing, answering, dismissing,
+  // steering and the other engine writes operate the Mate's conversation on the person's
+  // behalf (AuthOrchestrationOperateScope).
   [WS_METHODS.subscribeEngineConversation]: { scope: AuthOrchestrationReadScope, door: "read" },
   [WS_METHODS.subscribeEngineRows]: { scope: AuthOrchestrationReadScope, door: "read" },
   [WS_METHODS.engineReadEarlier]: { scope: AuthOrchestrationReadScope, door: "read" },
   [WS_METHODS.engineGetArchivedShellSnapshot]: { scope: AuthOrchestrationReadScope, door: "read" },
   [WS_METHODS.engineReadRun]: { scope: AuthOrchestrationReadScope, door: "read" },
   [WS_METHODS.engineReadDetail]: { scope: AuthOrchestrationReadScope, door: "read" },
+  // A height the person's own view laid a page out at: the read scope. Its door is operate
+  //: it writes to the Mate's conversation store.
   [WS_METHODS.engineRecordPageHeight]: { scope: AuthOrchestrationReadScope, door: "operate" },
   [WS_METHODS.engineReceipt]: { scope: AuthOrchestrationReadScope, door: "read" },
   [WS_METHODS.engineSend]: { scope: AuthOrchestrationOperateScope, door: "operate" },
