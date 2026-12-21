@@ -3295,14 +3295,17 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
             <div data-chat-composer-collapsed-controls="true">
               {askPanel}
               {turnAsk === "question" ? (
-                <ComposerFoldedAnswerRow
-                  customAnswer={activePendingProgress?.customAnswer}
-                  multiSelect={activePendingProgress?.activeQuestion?.multiSelect}
-                  onExpand={expandMobileComposer}
-                  tasksBadge={inlineTasksBadge}
-                  stashBadge={inlineStashBadge}
-                  actions={phonePendingAnswerActions}
-                />
+                <>
+                  <ComposerQuestionAttachments questionAttachments={props.questionAttachments} />
+                  <ComposerFoldedAnswerRow
+                    customAnswer={activePendingProgress?.customAnswer}
+                    multiSelect={activePendingProgress?.activeQuestion?.multiSelect}
+                    onExpand={expandMobileComposer}
+                    tasksBadge={inlineTasksBadge}
+                    stashBadge={inlineStashBadge}
+                    actions={phonePendingAnswerActions}
+                  />
+                </>
               ) : null}
             </div>
           </div>
