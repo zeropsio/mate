@@ -39,6 +39,7 @@ import * as Layer from "effect/Layer";
 import * as Semaphore from "effect/Semaphore";
 
 import type { GitFetchResult } from "../ZeropsCli.ts";
+import { MAIN_BRANCH } from "../ZeropsRepositorySource.ts";
 import { shellQuote } from "../ZeropsWorkspaceAccess.ts";
 import { classifyLandingRefusal, type LandingRefusal } from "./classifyLandingRefusal.ts";
 import {
@@ -95,6 +96,19 @@ const LOCKFILES = [
 ] as const;
 
 const INTEGRATION_SCRIPT_TIMEOUT = Duration.minutes(2);
+
+/**
+ * Sets `settled` to `yes` where your tree holds nothing the origin's main lacks, as the tree's own
+ * remote-tracking main holds it (no fetch): no uncommitted change to a tracked file (untracked
+ * files go along with a checkout), and HEAD's tree is that main's or HEAD is in its history. A
+ * squash-merged Draft leaves the Mate's working branch at such a commit. With no remote-tracking
+ * main, `no`.
+ */
+export const SETTLED_SCRIPT =
+  `settled=no\n` +
+  `if main_tree=$(${git("integration", ["rev-parse", "-q", "--verify", `refs/remotes/origin/${MAIN_BRANCH}^{tree}`])}) && tracked=$(${git("integration", ["status", "--porcelain", "--untracked-files=no"])}) && [ -z "$tracked" ]; then\n` +
+  `  if [ "$(${git("integration", ["rev-parse", "HEAD^{tree}"])})" = "$main_tree" ] || ${git("integration", ["merge-base", "--is-ancestor", "HEAD", `refs/remotes/origin/${MAIN_BRANCH}`])}; then settled=yes; fi\n` +
+  `fi\n`;
 
 const H = shellVariable("H");
 const S = shellVariable("S");
@@ -157,8 +171,16 @@ export interface RefChange {
 }
 
 export interface CrewIntegrationService {
-  /** The branch your tree is on; `null` while it is on none. */
-  readonly treeBranch: (host: string) => Effect.Effect<string | null, CrewIntegrationError>;
+  /**
+   * The branch your tree is on; `null` while it is on none. At a run's start on main (`run`), a
+   * tree on another branch that is settled (`SETTLED_SCRIPT`) is switched to main first, under its
+   * landing lock: its local main, else one made from the origin's; the branch it left stays as it
+   * is, and a switch Git refuses, or one onto files the tree lacks, leaves it there.
+   */
+  readonly treeBranch: (
+    host: string,
+    run: "draft" | "main",
+  ) => Effect.Effect<string | null, CrewIntegrationError>;
   /** The origin's `branch` as a tree's remote-tracking ref holds it; `null` where it holds none. */
   readonly originHead: (
     host: string,
@@ -556,13 +578,33 @@ export const make = Effect.gen(function* () {
         return branch && head ? { branch, head } : null;
       }),
     );
-  const treeBranch: CrewIntegrationService["treeBranch"] = (host) =>
-    run(
+  const treeBranch: CrewIntegrationService["treeBranch"] = (host, onRun) => {
+    const local = `refs/heads/${MAIN_BRANCH}`;
+    const origin = `refs/remotes/origin/${MAIN_BRANCH}`;
+    const keep = `{ printf 'branch\\t%s\\n' "$branch"; exit 0; }`;
+    // Git switching onto contents the tree lacks deletes files before it finds them missing.
+    const switchTo = (ref: string, args: ReadonlyArray<string>) =>
+      `  if [ "$(${git("integration", ["rev-parse", "HEAD^{tree}"])})" != "$(${git("integration", ["rev-parse", `${ref}^{tree}`])})" ] && ${git("integration", ["rev-list", "--objects", "--missing=print", `${ref}^{tree}`])} | grep -q '^?'; then ${keep}; fi\n` +
+      `  ${git("integration", ["switch", "-q", ...args])} >/dev/null 2>&1 || ${keep}\n`;
+    const toMain =
+      SETTLED_SCRIPT +
+      `[ "$settled" = yes ] || ${keep}\n` +
+      `if ${git("integration", ["rev-parse", "-q", "--verify", local])} >/dev/null; then\n` +
+      switchTo(local, [MAIN_BRANCH]) +
+      `else\n` +
+      switchTo(origin, ["-c", MAIN_BRANCH, origin]) +
+      `fi\n` +
+      `branch=${MAIN_BRANCH}\n`;
+    const read = run(
       host,
       "treeBranch",
       `ref=$(${git("integration", ["symbolic-ref", "-q", "HEAD"])}) || { status=$?; [ "$status" -eq 1 ] && exit 0; exit "$status"; }\n` +
-        `printf 'branch\\t%s\\n' "\${ref#refs/heads/}"\n`,
+        `branch="\${ref#refs/heads/}"\n` +
+        (onRun === "main" ? `if [ "$branch" != ${MAIN_BRANCH} ]; then\n${toMain}fi\n` : "") +
+        `printf 'branch\\t%s\\n' "$branch"\n`,
     ).pipe(Effect.map((out) => field(out, "branch") ?? null));
+    return onRun === "main" ? Semaphore.withPermits(landingLock(host), 1)(read) : read;
+  };
 
   const originHead: CrewIntegrationService["originHead"] = (host, branch) =>
     run(

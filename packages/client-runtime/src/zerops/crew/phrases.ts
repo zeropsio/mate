@@ -1446,6 +1446,7 @@ const REFUSALS: Readonly<Record<CrewRefusalReason, string>> = {
   "unknown-crewmate": "There is no such crewmate on the crew",
   "unknown-task": "That piece is gone",
   "wrong-state": "That can't be done right now",
+  "off-main": "A dev service the crew builds on isn't on main",
   "not-allowed": "You can't start this crewmate's turn",
   "unlanded-commits": "Some of its work isn't in your Mate's code yet",
   "login-needs-fresh": "A different login needs a fresh conversation",

@@ -53,7 +53,10 @@ export interface PoolTreeRead {
 export type TreeRead =
   | PoolTreeRead
   | { readonly kind: "pool"; readonly fetched: false; readonly detail: string }
-  /** The Mate's own checkout on a dev service, which the engine never switches. */
+  /**
+   * The Mate's own checkout on a dev service, which the engine switches only from a settled branch
+   * to main, at a run's start on main (`CrewIntegration.treeBranch`).
+   */
   | { readonly kind: "classic"; readonly branch: string | null };
 
 /**

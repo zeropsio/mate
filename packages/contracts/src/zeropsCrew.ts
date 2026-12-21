@@ -1429,6 +1429,11 @@ export const CrewRefusalReason = Schema.Literals([
   "unknown-task",
   /** The task, run or claim is not in a state the command applies to. */
   "wrong-state",
+  /**
+   * A start in no Draft would land on a builder's dev service that is off main (its snapshot's
+   * `landing.refusal`); `detail` says which and where, and the Mate is asked to move it.
+   */
+  "off-main",
   /** Admission refused the turn (D6: not this login's signer, or not an active member). */
   "not-allowed",
   /** `removeCrewmate` on a copy with unlanded commits, without `discardUnlanded`. */

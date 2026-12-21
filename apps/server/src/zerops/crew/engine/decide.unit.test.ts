@@ -2365,6 +2365,8 @@ interface DraftRig {
   readonly zcp: Array<ReadonlyArray<string>>;
   /** The head a fetch of a branch brings, read back as `FETCH_HEAD` or its remote-tracking ref. */
   fetched?: string;
+  /** A dev service's checkout off main, and whether it holds nothing main lacks; absent: on main. */
+  checkout?: { branch: string; readonly settled: boolean };
 }
 
 const draftRig = (tree: Partial<DraftRig["tree"]> = {}): DraftRig => ({
@@ -2402,10 +2404,15 @@ const runDraftEffect = (
           rig.tree.head = move[3]!;
           rig.tree.outside = [];
         }
+        // A checkout off main goes to main only by the start on main's switch, and only settled.
+        if (/'?switch'?/u.test(body) && rig.checkout?.settled === true) {
+          rig.moves.push(`switch ${rig.checkout.branch}`);
+          rig.checkout.branch = "main";
+        }
         const stdout = move
           ? "moved\tyes\n"
           : body.includes("symbolic-ref")
-            ? "branch\tmain\n"
+            ? `branch\t${rig.checkout?.branch ?? "main"}\n`
             : (body.includes("FETCH_HEAD") || body.includes("refs/remotes/origin/")) &&
                 rig.fetched !== undefined
               ? `head\t${rig.fetched}\n`
@@ -3396,6 +3403,31 @@ it.effect(
     }),
 );
 
+// witness: apps/server/src/zerops/crew/engine/effects/treeStart.ts | asked === null ? "main" : "draft" → "draft"
+it.effect(
+  "CD-DEVMAINSWITCH: A run on main whose dev service stands on another branch holding nothing main lacks (the Mate's working branch once its Draft merged) switches it to main and goes on from there; one whose branch holds work main lacks is switched nowhere, fetches nothing, and is refused as off main; breaks: a start the press let through stops at the dev service's branch, or the crew moves the Mate's unshipped work off its checkout",
+  () =>
+    Effect.gen(function* () {
+      const w = devStartOnMain();
+      const rig = (settled: boolean) => ({
+        ...draftRig({ head: MAIN_HEAD }),
+        fetched: MAIN_HEAD,
+        checkout: { branch: "mate/lark", settled },
+      });
+      const settled = rig(true);
+      const answer = yield* runDraftEffect(w, "crew.tree.start", "appdev", settled);
+      const holding = rig(false);
+      const refused = yield* runDraftEffect(w, "crew.tree.start", "appdev", holding);
+      expect([
+        [answer, settled.moves, settled.checkout.branch, settled.zcp.length],
+        [refused, holding.moves, holding.checkout.branch, holding.zcp.length],
+      ]).toEqual([
+        [{ kind: "already-there" }, ["switch mate/lark"], "main", 1],
+        [{ kind: "other-branch", branch: "mate/lark" }, [], "mate/lark", 0],
+      ]);
+    }),
+);
+
 // witness: apps/server/src/zerops/crew/crewDraft.ts |   if (read.unsaved.length > 0) { →   if (read.dirty) {
 it.effect(
   "CD-DEVMAINHELD: A run on main whose dev service's checked-out main holds commits no branch of the origin has does not start, moves nothing, and its card says that dev service's main holds work in no Draft yet, with the ask to ship it; breaks: a run on main resets the dev service and unshipped work is lost",
@@ -4262,7 +4294,7 @@ it("CD-OWNBASE: A piece started in a run works from the run's own base, the bran
       _tag: "Press",
       press: { _tag: "start", ...OPTIONS },
       door: { refusal: null },
-      branches: { appdev: "main" },
+      trees: { appdev: { branch: "main", settled: false } },
     },
     OTHER,
   );
@@ -4787,7 +4819,7 @@ it("CD156: Resuming a run with another landing mode changes how it lands from th
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.run.ts |     if (branch === null || branch === MAIN_BRANCH) continue; →     if (branch === null || branch !== MAIN_BRANCH) continue;
-it("CD157: A run started in no Draft names the branch each builder's dev service has checked out, on the run and in its lead's next turn, and starts only while that branch is main: one on an open Draft's branch or on any other is refused; breaks: the run lands into a Draft nobody chose, or into a branch the Mate works on, two writers on one dev service", () => {
+it("CD157: A run started in no Draft names the branch each builder's dev service has checked out, on the run and in its lead's next turn, and starts while that branch is main: one on an open Draft's branch, or on any other holding work main lacks, is refused as off main; breaks: the run lands into a Draft nobody chose, or into a branch the Mate works on, two writers on one dev service", () => {
   const w = new CrewWorld();
   w.apply(home(lead(), writer("backend")));
   const start = (branch: string) =>
@@ -4797,14 +4829,14 @@ it("CD157: A run started in no Draft names the branch each builder's dev service
         press: { _tag: "start", ...OPTIONS },
         door: { refusal: null },
         changes: [DRAFT],
-        branches: { appdev: branch },
+        trees: { appdev: { branch, settled: false } },
       },
       OTHER,
     );
   start("first-page");
   const onDraft = [w.rejection(), w.state.run];
   start("next-page");
-  const onOther = [w.rejection(), w.state.run];
+  const onOther = [w.rejection(), w.rejectionDetail(), w.state.run];
   start("main");
   expect([
     onDraft,
@@ -4812,10 +4844,40 @@ it("CD157: A run started in no Draft names the branch each builder's dev service
     w.state.run?.lands,
     leadTurnWords(w).map((text) => text.includes("appdev's tree on branch main")),
   ]).toEqual([
-    ["wrong-state", null],
-    ["wrong-state", null],
+    ["off-main", null],
+    ["off-main", "appdev isn't on main", null],
     [{ host: "appdev", branch: "main" }],
     [true],
+  ]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts |     if (!settled) return { lands, refusal: `${host} isn't on main` }; →     return { lands, refusal: `${host} isn't on main` };
+it("CD-SETTLEDLANDS: A run started in no Draft while a builder's dev service stands on another branch holding nothing main lacks (the Mate's working branch once its Draft merged) starts and lands on main, as the crew's snapshot says before any press; one on an open Draft's branch is refused with that Draft's words even so; breaks: after every merged Draft the crew refuses to start because the dev service isn't on main, with nothing of the Mate's in the way", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), writer("backend")));
+  const trees = (branch: string) => ({ appdev: { branch, settled: true } });
+  const start = (branch: string) =>
+    w.tell(
+      {
+        _tag: "Press",
+        press: { _tag: "start", ...OPTIONS },
+        door: { refusal: null },
+        changes: [DRAFT],
+        trees: trees(branch),
+      },
+      OTHER,
+    );
+  const landing = crewSnapshotOf(w.state, {
+    ...VIEW,
+    lands: { trees: trees("mate/lark"), changes: [DRAFT] },
+  }).landing;
+  start("first-page");
+  const onDraft = [w.rejection(), w.rejectionDetail(), w.state.run];
+  start("mate/lark");
+  expect([landing, onDraft, w.state.run?.lands]).toEqual([
+    { hosts: [{ host: "appdev", branch: "main" }], refusal: null },
+    ["off-main", "appdev is on Draft #3's work", null],
+    [{ host: "appdev", branch: "main" }],
   ]);
 });
 
@@ -4824,20 +4886,22 @@ it("CD-LANDSFIRST: The crew's snapshot says, before any start, where a run in no
   const w = new CrewWorld();
   w.apply(home(lead(), writer("backend")));
   const landing = (branch: string) =>
-    crewSnapshotOf(w.state, { ...VIEW, lands: { branches: { appdev: branch }, changes: [DRAFT] } })
-      .landing;
+    crewSnapshotOf(w.state, {
+      ...VIEW,
+      lands: { trees: { appdev: { branch, settled: false } }, changes: [DRAFT] },
+    }).landing;
   w.tell(
     {
       _tag: "Press",
       press: { _tag: "start", ...OPTIONS },
       door: { refusal: null },
       changes: [DRAFT],
-      branches: { appdev: "first-page" },
+      trees: { appdev: { branch: "first-page", settled: false } },
     },
     OTHER,
   );
   expect([w.rejection(), landing("first-page")?.refusal, landing("main")]).toEqual([
-    "wrong-state",
+    "off-main",
     w.rejectionDetail(),
     { hosts: [{ host: "appdev", branch: "main" }], refusal: null },
   ]);
@@ -5092,7 +5156,7 @@ it("CD-MISSEDTURN: A task up next whose turn came while its builder's dev servic
   w.tell(
     {
       _tag: "YourTurn",
-      branches: { appdev: "contributors-line" },
+      trees: { appdev: { branch: "contributors-line", settled: false } },
       changes: [
         {
           number: 12,

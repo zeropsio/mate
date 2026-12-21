@@ -8,7 +8,8 @@
  * - **Topology** at Apply: the service's `zerops.yaml` (its crew ports) and
  *   whether its ssh environment reaches a database. The environment never
  *   leaves the service: the check runs there and prints one word.
- * - **Your tree**: its branch and HEAD (*Changes* diffs `<head>..crew/<crew>-<handle>`).
+ * - **Your tree**: its branch and HEAD (*Changes* diffs `<head>..crew/<crew>-<handle>`), and
+ *   whether it holds nothing the origin's main lacks (where a start in no Draft lands).
  * - **A lane against your tree**: commits ahead, insertions and deletions
  *   (`HEAD...crew/<crew>-<handle>`), whether the copy holds uncommitted work, and the
  *   lane's commits since its task started, for a new stint's seed.
@@ -27,6 +28,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
 import { shellQuote } from "../ZeropsWorkspaceAccess.ts";
+import { SETTLED_SCRIPT } from "./CrewIntegration.ts";
 import { laneBranch, laneDirectory, unlandedCount, type CrewSeat } from "./crewLanes.ts";
 import { PIECE_DIFF_MAX_BYTES } from "./crewPieceDiff.ts";
 import {
@@ -48,6 +50,12 @@ type CrewReadError = CrewShellError | CrewGitError;
 interface Integration {
   readonly branch: string | null;
   readonly head: string;
+}
+
+/** Your tree as a start in no Draft judges where it lands (`landsVerdict`). */
+interface IntegrationRead extends Integration {
+  /** It holds nothing the origin's main lacks (`SETTLED_SCRIPT`). */
+  readonly settled: boolean;
 }
 
 interface LaneStats {
@@ -102,8 +110,8 @@ export interface CrewReadsService {
   /** `zerops.yaml` (or `zerops.yml`) of the service's tree; undefined when it has none. */
   readonly zeropsYaml: (host: string) => Effect.Effect<string | undefined, CrewReadError>;
   readonly reachesDatabase: (host: string) => Effect.Effect<boolean, CrewReadError>;
-  /** Your tree's branch and HEAD. */
-  readonly integration: (host: string) => Effect.Effect<Integration, CrewReadError>;
+  /** Your tree's branch and HEAD, and whether it is settled. */
+  readonly integration: (host: string) => Effect.Effect<IntegrationRead, CrewReadError>;
   readonly laneStats: (host: string, seat: CrewSeat) => Effect.Effect<LaneStats, CrewReadError>;
   /** `git log --oneline` of the lane since `since`, newest first, at most 20. */
   readonly laneLog: (
@@ -211,7 +219,13 @@ export const make = Effect.gen(function* () {
   };
 
   const integration: CrewReadsService["integration"] = (host) =>
-    read(host, "integration", INTEGRATION_SCRIPT).pipe(Effect.map(integrationOf));
+    read(
+      host,
+      "integration",
+      INTEGRATION_SCRIPT + SETTLED_SCRIPT + `printf 'settled\\t%s\\n' "$settled"\n`,
+    ).pipe(
+      Effect.map((out) => ({ ...integrationOf(out), settled: field(out, "settled") === "yes" })),
+    );
 
   const laneStats: CrewReadsService["laneStats"] = (host, seat) => {
     const range = `HEAD...refs/heads/${laneBranch(seat)}`;

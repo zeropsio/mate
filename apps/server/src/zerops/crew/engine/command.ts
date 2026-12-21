@@ -62,6 +62,14 @@ export interface HostRead {
   readonly integration: { readonly branch: string | null; readonly head: string } | null;
 }
 
+/** A builder's dev service's tree, as a start in no Draft judges where it lands (`landsVerdict`). */
+export interface LandTree {
+  /** The branch it has checked out; `null`: none, its head detached. */
+  readonly branch: string | null;
+  /** It holds nothing the origin's main lacks, so the start moves it to main (`treeStart`). */
+  readonly settled: boolean;
+}
+
 /**
  * The revision of a task a person edits from: its state and attempts as their board showed them
  * (`CrewTask.state`, `CrewTask.attempts`). An edit is refused once the task moved since.
@@ -125,10 +133,10 @@ export type CrewInput =
       readonly finishRead?: FinishRead;
       readonly changes?: MateChangesRead;
       /**
-       * For a start in no Draft: the branch each builder's dev service has checked out, as read
-       * now (`null`: none, its head detached); a service that could not be read is left out.
+       * For a start in no Draft: each builder's dev service's tree as read now; a service that
+       * could not be read is left out.
        */
-      readonly branches?: Readonly<Record<string, string | null>>;
+      readonly trees?: Readonly<Record<string, LandTree>>;
       /** For `start`: another of the Mate's crews works now, so the start waits for it. */
       readonly otherAtWork?: true;
       /** For `message`: the Mate's main conversation as read now, which opens a builder's Draft. */
@@ -186,7 +194,7 @@ export type CrewInput =
   | {
       readonly _tag: "YourTurn";
       readonly changes?: MateChangesRead;
-      readonly branches?: Readonly<Record<string, string | null>>;
+      readonly trees?: Readonly<Record<string, LandTree>>;
       /** Each writer's service as read now: the crew ports left to this crew there. */
       readonly hosts?: Readonly<Record<string, HostRead>>;
     }
@@ -338,7 +346,7 @@ export type CrewEffectPayload =
       readonly kind: "crew.tree.start";
       readonly handle: string;
       readonly host: string;
-      /** A leased copy's own tree; otherwise the Mate's checkout, which the engine never switches. */
+      /** A leased copy's own tree; otherwise the Mate's checkout, switched only to main (`treeStart`). */
       readonly pool: boolean;
       readonly branch: string;
       /** `null`: the branch's head as its fetch brings it (main's, for a run on main). */

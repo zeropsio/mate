@@ -6,8 +6,10 @@
  * A leased copy's tree takes in the Draft's branch through zcp, then moves to the Draft's head
  * under its landing lock (`CrewIntegration.placeTree`), so no landing runs beside it; the file
  * contents its blobless clone lacks come through zcp too, the one way its git reaches the origin. A dev
- * service's tree is the Mate's own checkout, never switched: for a run in a Draft it is only read;
- * for a run on main its checked-out main moves to the origin's main (`CrewIntegration.mainTree`).
+ * service's tree is the Mate's own checkout: for a run in a Draft it is only read; for a run on main,
+ * one on another branch holding nothing main lacks (the Mate's working branch once its Draft merged)
+ * is switched to main, the only switch the crew makes (`CrewIntegration.treeBranch`), and its
+ * checked-out main moves to the origin's main (`CrewIntegration.mainTree`).
  * On main either tree fetches every branch of the origin through zcp first, so the last run's
  * work, shipped to its branch of its own, is not built on again, and work no branch holds refuses
  * the start. Each copy on a tree that moved then
@@ -48,9 +50,13 @@ export const makeTreeStart = Effect.gen(function* () {
               : Effect.succeed(answer);
           if (!pool) {
             const draft = { branch, head: asked ?? "" };
-            const read = { kind: "classic", branch: yield* integration.treeBranch(host) } as const;
+            // On main, a checkout on another branch holding nothing main lacks goes to main first.
+            const read = {
+              kind: "classic",
+              branch: yield* integration.treeBranch(host, asked === null ? "main" : "draft"),
+            } as const;
             const answer = decideDraft("place", { draft, landed, read });
-            // In a Draft, or a dev service off main: read only.
+            // In a Draft, or a dev service still off main: read only.
             if (asked !== null || answer.kind !== "already-there") {
               return done((yield* followed(answer)) satisfies PlaceDraftAnswer);
             }

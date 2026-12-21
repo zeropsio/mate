@@ -126,7 +126,7 @@ import { CrewShell } from "../CrewShell.ts";
 import { CrewStoreError, type CrewMemoryRow } from "../CrewStore.ts";
 import { CLOSED_SEAM_WORDS, landedSeamWords, sweptSeamWords } from "../crewCards.ts";
 import { decideDraft, isStartRefusal, startRefusalWords } from "../crewDraft.ts";
-import type { CrewEffectValues, CrewInput, CrewPieceHead, HostRead } from "./command.ts";
+import type { CrewEffectValues, CrewInput, CrewPieceHead, HostRead, LandTree } from "./command.ts";
 import { CrewDeliveryContext, type CrewDeliveryContextShape } from "./CrewDeliveryContext.ts";
 import { CrewPlatformProcesses } from "../crewDeployState.ts";
 import { CrewInputUnrecorded, observeCrew } from "./CrewObserver.ts";
@@ -769,7 +769,7 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
         const epochOf = yield* crewEpochReader(sql, ownerId).pipe(Effect.orDie);
 
         /**
-         * The branches the writers' dev services have checked out and the Mate's changes, read now
+         * The trees the writers' dev services hold and the Mate's changes, read now
          * and kept as the crew's last read: its snapshot says where a start would land
          * (`landsVerdict`) by them, as the start press does. Read at each start, as a feed opens,
          * as each run of the Mate's own ends (`landsMoves`) and when a surface saying a dev service
@@ -784,13 +784,15 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
           }>,
         ) =>
           Effect.gen(function* () {
-            const branches: Record<string, string | null> = {};
+            const trees: Record<string, LandTree> = {};
             for (const { kind, host, pool } of writers) {
-              if (kind !== "writer" || host === null || pool !== null || host in branches) continue;
+              if (kind !== "writer" || host === null || pool !== null || host in trees) continue;
               const read = yield* Effect.option(reads.integration(host));
-              if (Option.isSome(read)) branches[host] = read.value.branch;
+              if (Option.isSome(read)) {
+                trees[host] = { branch: read.value.branch, settled: read.value.settled };
+              }
             }
-            const read = { branches, changes: yield* mateChanges };
+            const read = { trees, changes: yield* mateChanges };
             yield* SubscriptionRef.set(landsRead, Option.some(read));
             return read;
           });
@@ -1394,8 +1396,8 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
           });
 
         /**
-         * A start in no Draft, a crew's first run included: the branch each builder's dev service has
-         * checked out now, and HQ's link state, which the crew judges where the run lands by.
+         * A start in no Draft, a crew's first run included: each builder's dev service's tree now,
+         * and HQ's link state, which the crew judges where the run lands by.
          */
         const startReads = (
           current: CrewState,

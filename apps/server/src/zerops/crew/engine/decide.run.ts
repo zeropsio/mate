@@ -53,6 +53,7 @@ import type {
   CrewEffectPayload,
   CrewEffectValues,
   CrewPieceHead,
+  LandTree,
   MateChangesRead,
 } from "./command.ts";
 import {
@@ -546,18 +547,21 @@ export const startRun = (
 const withoutTitle = ({ title: _title, ...draft }: OpenDraft): NonNullable<RunRecord["draft"]> =>
   draft;
 
-/** The branches builders' dev services have checked out and the Mate's changes, as last read. */
+/** The trees builders' dev services hold and the Mate's changes, as last read. */
 export interface LandsRead {
-  readonly branches: Readonly<Record<string, string | null>> | undefined;
+  readonly trees: Readonly<Record<string, LandTree>> | undefined;
   readonly changes: MateChangesRead;
 }
 
 /**
- * Where a run in no Draft lands: each builder's dev service and the branch it has checked out, as
- * `read` holds it (else as Apply read it). One writer at a time on a dev service: one standing on
- * any branch but main refuses the start (`refusal`), an open Draft's (what the run lands would go
- * into that Draft, though the run works in none) or any other the Mate works on. One whose branch
- * could not be read is not refused. The start press and the crew's snapshot read this one verdict.
+ * Where a run in no Draft lands: each builder's dev service and the branch it lands on, as `read`
+ * holds its tree (else as Apply read its branch). One writer at a time on a dev service: one
+ * standing on an open Draft's branch refuses the start (`refusal`), as what the run lands would go
+ * into that Draft though the run works in none; one on any other branch but main refuses it unless
+ * it is settled, holding nothing main lacks (the Mate's working branch once its Draft merged): that
+ * one lands on main, which the start moves it to (`treeStart`). Apply's read says nothing of
+ * settled. One whose branch could not be read is not refused. The start press and the crew's
+ * snapshot read this one verdict.
  */
 export const landsVerdict = (
   state: CrewState,
@@ -566,27 +570,26 @@ export const landsVerdict = (
   readonly lands: ReadonlyArray<{ readonly host: string; readonly branch: string | null }>;
   readonly refusal: string | null;
 } => {
-  const lands = [...builderHosts(state)]
+  const trees = [...builderHosts(state)]
     .filter(([, member]) => member.pool === null)
-    .map(([host]) => ({
-      host,
-      branch:
-        read.branches !== undefined && host in read.branches
-          ? (read.branches[host] ?? null)
-          : (state.hosts[host]?.integration?.branch ?? null),
-    }));
-  for (const { host, branch } of lands) {
+    .map(([host]): { readonly host: string } & LandTree => {
+      const tree = read.trees?.[host];
+      return tree === undefined
+        ? { host, branch: state.hosts[host]?.integration?.branch ?? null, settled: false }
+        : { host, ...tree };
+    });
+  const lands = trees.map(({ host, branch, settled }) => ({
+    host,
+    branch: settled && branch !== null ? MAIN_BRANCH : branch,
+  }));
+  for (const { host, branch, settled } of trees) {
     if (branch === null || branch === MAIN_BRANCH) continue;
     const draft = read.changes?.find(
       (change) => change.state === "open" && change.branch === branch,
     );
-    return {
-      lands,
-      refusal:
-        draft === undefined
-          ? `${host} isn't on main`
-          : `${host} is on Draft #${draft.number}'s work`,
-    };
+    if (draft !== undefined)
+      return { lands, refusal: `${host} is on Draft #${draft.number}'s work` };
+    if (!settled) return { lands, refusal: `${host} isn't on main` };
   }
   return { lands, refusal: null };
 };
@@ -596,9 +599,9 @@ const landsOf = (
   b: Builder,
 ): ReadonlyArray<{ readonly host: string; readonly branch: string | null }> => {
   const input = b.envelope.input;
-  const branches = input._tag === "Press" || input._tag === "YourTurn" ? input.branches : undefined;
-  const verdict = landsVerdict(b.state, { branches, changes: changesRead(b) });
-  if (verdict.refusal !== null) throw wrongState(verdict.refusal);
+  const trees = input._tag === "Press" || input._tag === "YourTurn" ? input.trees : undefined;
+  const verdict = landsVerdict(b.state, { trees, changes: changesRead(b) });
+  if (verdict.refusal !== null) throw new Rejected("off-main", verdict.refusal);
   return verdict.lands;
 };
 
