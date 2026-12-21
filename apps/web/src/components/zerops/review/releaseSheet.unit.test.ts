@@ -9,6 +9,7 @@ import {
 } from "@t3tools/client-runtime/zerops";
 import { HqEnvironmentId, ProjectId } from "@t3tools/contracts";
 import type { HqNavigationEnvironment } from "@t3tools/shared/hqStream";
+import type { HqGitReleasePreflight } from "@t3tools/shared/hqRelease";
 import type { HqJob } from "@t3tools/client-runtime/zerops/hq";
 import { processSteps } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { rolloutStepsOf } from "@t3tools/client-runtime/zerops/work/releaseSteps";
@@ -643,28 +644,54 @@ const tagOn = (
   },
 });
 
+const GIT_REVIEW: HqGitReleasePreflight = {
+  repo: "shop",
+  remote: {
+    url: "https://github.com/acme/shop.git",
+    repositoryId: "41",
+    keptAt: "2026-12-21T10:00:00Z",
+    keptBy: "Zerops custodian",
+    expiresAt: null,
+    invalidSince: null,
+    via: "token",
+    githubAppId: null,
+  },
+  ref: "refs/heads/production",
+  before: null,
+  sha: "7dd06ee1c2b3a4d5e6f708192a3b4c5d6e7f8091",
+  verdict: "ready",
+  reason: null,
+  checkedAt: "2026-12-21T10:00:00Z",
+};
+
 // witness: apps/web/src/zerops/releaseSheet.logic.ts |     const pushing = input.pushing?.has(repo) === true; →     const pushing = false;
 it("RV-TAGS: A release's sheet speaks of its tags on GitHub only where a reader must act or would be surprised: before the press a tag push that may start workflows names them (never 'starts'), one starting none or not read says nothing; once pressed a tag pushing or pushed says nothing, one refused with GitHub's reason, deleted or moved since offers Push tag again in that repository, the person's own push again says it is on its way, one of mixed commits says it has no tag; breaks: a person releases without knowing a customer workflow may start on the tag, Mate claims a tag GitHub refused and offers no way to push it again, or every release repeats that its tag reached GitHub (Karel 12-21)", () => {
   const said = (input: Parameters<typeof releaseTagsSaid>[0]) =>
     releaseTagsSaid(input).map(({ words, failed, again }) => [words, failed, again ?? null]);
-  const plan = (tags: NonNullable<ReleaseSheetServicePlan>["tags"]) =>
-    ({ vault: "v", hash: "h", operations: [], tags }) as unknown as ReleaseSheetServicePlan;
   const push = { repo: "shop", repository: "acme/shop", repositoryId: "41" };
   expect([
     said({
       tag: "v1.2.0",
-      plan: plan([
-        { ...push, workflows: ["release.yml", ".github/workflows/deploy.yml"], known: true },
-      ]),
+      pushes: [{ ...push, workflows: ["release.yml", ".github/workflows/deploy.yml"] }],
     }),
-    said({ tag: "v1.2.0", plan: plan([{ ...push, workflows: [], known: true }]) }),
-    said({ tag: "v1.2.0", plan: plan([{ ...push, workflows: [], known: false }]) }),
-    said({ tag: "v1.2.0", plan: plan(undefined) }),
+    said({ tag: "v1.2.0", pushes: [{ ...push, workflows: [] }] }),
+    said({ tag: "v1.2.0", pushes: undefined }),
+    // A Git production's, from HQ's preflight of the tag: a repository it keeps elsewhere says nothing.
+    said({
+      tag: "v1.2.0",
+      preflight: [
+        {
+          ...GIT_REVIEW,
+          tag: { name: "v1.2.0", repository: "acme/shop", workflows: ["tag.yml"], known: true },
+        },
+        { ...GIT_REVIEW, repo: "web" },
+      ],
+    }),
   ]).toEqual([
     [["Tagging v1.2.0 in acme/shop on GitHub may start release.yml and deploy.yml.", false, null]],
     [],
     [],
-    [],
+    [["Tagging v1.2.0 in acme/shop on GitHub may start tag.yml.", false, null]],
   ]);
   expect([
     said({ tag: "v1.2.0", tags: [tagOn("pending")] }),

@@ -1154,7 +1154,7 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
   // Before the press, HQ's review; once pressed, what the release records.
   const effects = releaseEffectsSaid(offered ? { plan } : { effects: props.effects });
   const tagLines = offered
-    ? releaseTagsSaid({ tag: props.tag, plan })
+    ? releaseTagsSaid({ tag: props.tag, pushes: plan?.tags })
     : releaseTagsSaid({
         tag: props.tag,
         tags: props.tags?.recorded,
@@ -1629,6 +1629,15 @@ function GitReleaseView(
         ? []
         : [{ act: "release", label: model.primary.label, tip: model.consequence, look: "primary" }];
   const found = problems !== undefined && problems.length > 0;
+  // Its tag on GitHub, as a Zerops production's says it: before the press from HQ's preflight of
+  // this very tag, once pressed from what the release records.
+  const tagLines = offered
+    ? releaseTagsSaid({ tag, preflight: props.git.preflight })
+    : releaseTagsSaid({
+        tag,
+        tags: props.tags?.recorded,
+        pushing: props.tags?.pushing ?? NO_REPOS,
+      });
   return (
     <ReleaseSheet
       project={props.project}
@@ -1667,6 +1676,7 @@ function GitReleaseView(
           {ready || releaser !== undefined || refused !== undefined || found ? null : (
             <SheetLine words={model.verdict.why} />
           )}
+          <ReleaseTagLines lines={tagLines} tags={offered ? undefined : props.tags} />
           {offered ? (
             <ReleaseOthersFoot onAccess={props.project.onAccess} others={props.others} />
           ) : null}

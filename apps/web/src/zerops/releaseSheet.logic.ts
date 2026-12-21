@@ -35,7 +35,8 @@ import {
   type NamingWords,
   type SettingLine,
 } from "@t3tools/client-runtime/zerops/phaseWords";
-import { flowVerbLabel } from "@t3tools/client-runtime/zerops";
+import { flowVerbLabel, gitTagPushes } from "@t3tools/client-runtime/zerops";
+import type { HqGitReleasePreflight } from "@t3tools/shared/hqRelease";
 import type { WayOut } from "@t3tools/client-runtime/zerops/flow";
 import { serviceKindWords } from "@t3tools/client-runtime/zerops";
 import { problemsFix } from "@t3tools/client-runtime/zerops/hq";
@@ -150,14 +151,29 @@ const fileName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 /**
  * The release's tags on GitHub where they ask for a reader's eye, one line per code repository. A
  * tag GitHub holds as Mate does is what a release is assumed to leave, so it says nothing (Karel
- * 12-21): before the press only a push that may start workflows there is named (HQ's review errs to
+ * 12-21): before the press only a push that may start workflows there is named — a Zerops
+ * production's from HQ's plan, a Git production's from its preflight (`gitTagPushes`); HQ's review errs to
  * "may start" when unsure, so the line never says they will); once pressed (`tags`) a tag GitHub
  * refused, deleted or moved since says so and may be pushed again, the person's own Push tag again
  * says it is on its way, and a repository whose services carry different commits says it has no tag.
  */
 export function releaseTagsSaid(
   input:
-    | { readonly tag: string; readonly plan: ReleaseSheetServicePlan | undefined }
+    | {
+        readonly tag: string;
+        readonly pushes:
+          | ReadonlyArray<{
+              readonly repo: string;
+              readonly repository: string;
+              readonly workflows: ReadonlyArray<string>;
+            }>
+          | undefined;
+      }
+    | {
+        readonly tag: string;
+        /** A Git production's preflight of this tag (`gitPreflightOfTag`). */
+        readonly preflight: ReadonlyArray<HqGitReleasePreflight> | undefined;
+      }
     | {
         readonly tag: string;
         readonly tags: ReadonlyArray<ReleaseCodeTag> | undefined;
@@ -166,17 +182,18 @@ export function releaseTagsSaid(
       },
 ): ReadonlyArray<ReleaseTagLine> {
   const { tag } = input;
-  if ("plan" in input)
-    return (input.plan?.tags ?? []).flatMap(({ repo, repository, workflows }) =>
-      workflows.length === 0
-        ? []
-        : [
-            {
-              key: `tag:${repo}`,
-              words: `Tagging ${tag} in ${repository} on GitHub may start ${listWords(workflows.map(fileName))}.`,
-              failed: false,
-            },
-          ],
+  if ("pushes" in input || "preflight" in input)
+    return ("pushes" in input ? (input.pushes ?? []) : gitTagPushes(input.preflight)).flatMap(
+      ({ repo, repository, workflows }) =>
+        workflows.length === 0
+          ? []
+          : [
+              {
+                key: `tag:${repo}`,
+                words: `Tagging ${tag} in ${repository} on GitHub may start ${listWords(workflows.map(fileName))}.`,
+                failed: false,
+              },
+            ],
     );
   return (input.tags ?? []).flatMap(({ repo, sha, github }): ReadonlyArray<ReleaseTagLine> => {
     const key = `tag:${repo}`;

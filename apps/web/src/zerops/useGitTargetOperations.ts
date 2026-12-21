@@ -162,13 +162,19 @@ export function useGitTargetOperations(appId: string) {
               );
             },
             /**
-             * HQ reads the release's remote branches now; its answer arrives as the app's preflight
-             * and is returned. With `cut`, HQ reviews each repository at the commit a release of
-             * that selection takes there, which only this answer names (`readyGitPreflight`'s `cut`).
+             * HQ reads the release's remote branches now, for the release's `tag`; its answer
+             * arrives as the app's preflight and is returned. With `cut`, HQ reviews each repository
+             * at the commit a release of that selection takes there, which only this answer names
+             * (`readyGitPreflight`'s `cut`).
              */
-            preflight: (cut?: HqGitReleaseCut) =>
+            preflight: (asked: { readonly tag: string; readonly cut?: HqGitReleaseCut }) =>
               operations.run(
-                { kind: "preflight-git-release", ...scope, ...(cut === undefined ? {} : { cut }) },
+                {
+                  kind: "preflight-git-release",
+                  ...scope,
+                  tag: asked.tag,
+                  ...(asked.cut === undefined ? {} : { cut: asked.cut }),
+                },
                 options,
               ),
             runAgain: async (environmentId: HqEnvironmentId, repo: string) => {

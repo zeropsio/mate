@@ -39,6 +39,7 @@ import {
   releaseVersionSuggestions,
   offersMoreThan,
   RELEASE_CHECKING,
+  gitPreflightOfTag,
   reviewAge,
   rollbackFromHistories,
   rollbackOnItsWay,
@@ -734,25 +735,28 @@ export function useReleaseSheetData({
   );
 
   // A branch production releases only what HQ just found ready on its remote branch: the review
-  // asks HQ to check it on opening and whenever what goes out changes, until it is pressed, and
-  // again once HQ refuses the press: what goes out may have moved since it was checked.
+  // asks HQ to check it, for the version it names, on opening and whenever what goes out or that
+  // version changes, until it is pressed, and again once HQ refuses the press: what goes out may
+  // have moved since it was checked. Its answer for that version says which workflows its tag may
+  // start on GitHub; one for another version is no answer yet (`gitPreflightOfTag`).
   const preflight = useGitTargetOperations(flow.groupId).actions?.preflight;
   const preflightRef = useRef(preflight);
   preflightRef.current = preflight;
   const [check, setCheck] = useState<{ readonly of: string; readonly why: string }>();
+  const checkedTag = chosen.error === undefined ? (chosen.tag ?? suggestion) : undefined;
   const checked =
-    flow.release.git === undefined
+    flow.release.git === undefined || checkedTag === undefined
       ? undefined
-      : flow.release.entries.map(({ service, commit }) => `${service}@${commit}`).join(" ");
+      : `${checkedTag} ${flow.release.entries.map(({ service, commit }) => `${service}@${commit}`).join(" ")}`;
   // A press is on its way between them, so a refused one checks anew.
   const checking = press.kind === "idle" || press.kind === "refused" ? checked : undefined;
   const canCheck = preflight !== undefined;
   useEffect(() => {
-    if (checking === undefined || !canCheck) return;
-    preflightRef.current?.().catch((error: unknown) => {
+    if (checking === undefined || checkedTag === undefined || !canCheck) return;
+    preflightRef.current?.({ tag: checkedTag }).catch((error: unknown) => {
       setCheck({ of: checking, why: failureWords(error, String(error)) });
     });
-  }, [canCheck, checking]);
+  }, [canCheck, checking, checkedTag]);
 
   const reviewing = press.kind === "idle" || press.kind === "refused";
   const listedServices = useMemo(
@@ -1113,6 +1117,7 @@ export function useReleaseSheetData({
         ? undefined
         : {
             ...flow.release.git,
+            preflight: gitPreflightOfTag(flow.release.git.preflight, checkedTag),
             check: check !== undefined && check.of === checked ? check.why : undefined,
           },
     changesPending: !contentsKnown,

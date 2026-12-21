@@ -49,7 +49,7 @@ import { appDeliveriesDemand, environmentsWithJobs } from "../families/hqAppDeli
 import { knownAppChanges } from "../families/hqNavigation.ts";
 import { navigationRowDrawn } from "../projections/work/changeRecordDrawn.ts";
 import { hqRefusalWords } from "../../zerops/hq/refusals.ts";
-import { GIT_PREFLIGHT_PENDING } from "../../zerops/release.ts";
+import { GIT_PREFLIGHT_PENDING, gitPreflightOfTag } from "../../zerops/release.ts";
 import type { ZeropsReleaseOffer } from "../projections/projectFlowJoin.ts";
 import type { DetailDemand } from "../demand.ts";
 import type { OperationReceipt } from "../model.ts";
@@ -244,8 +244,13 @@ export function releaseRequestOf(
   const productionShape = reviewed?.productionShape ?? shape;
   const releaseTarget = reviewed?.releaseTarget ?? offer.releaseTarget;
   if (groupHead === undefined) return { refused: NO_GROUP_MAIN, says: true };
+  const named = reviewed?.tag ?? tag ?? offer.suggestion;
   // A cut waits for its own preflight: the offer's is of `main`, which HQ refuses for a selection.
-  const preflight = gitCut === undefined ? offer.git?.preflight : gitCut.preflight;
+  // Either is of the tag it was asked for: one of another tag waits for the tag's own.
+  const preflight = gitPreflightOfTag(
+    gitCut === undefined ? offer.git?.preflight : gitCut.preflight,
+    named,
+  );
   if (offer.git !== undefined && preflight === undefined)
     return { refused: offer.git.check ?? GIT_PREFLIGHT_PENDING, says: false };
   const selection = reviewed?.selection ?? gitCut?.selection;
@@ -253,7 +258,7 @@ export function releaseRequestOf(
     kind: "release",
     ...(candidateKey === undefined ? {} : { candidateKey }),
     ...(selection === undefined ? {} : { selection }),
-    tag: reviewed?.tag ?? tag ?? offer.suggestion,
+    tag: named,
     groupHead,
     entries:
       reviewed?.entries ?? offer.entries.map(({ service, commit }) => ({ service, sha: commit })),
