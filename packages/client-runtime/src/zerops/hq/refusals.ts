@@ -342,7 +342,9 @@ const STRUCTURE_WORDS: Readonly<Record<string, string>> = {
   before: "Mate asked HQ for an earlier page it cannot read. Reload this page and try again.",
   since:
     "Mate asked HQ for the work of a version it does not know. Reload this page and try again.",
-  hq_project: "HQ's own project belongs to no project.",
+  // HQ's own project named where a write changes a project (a restart, a start, a rename, an
+  // approved value or restart): HQ keeps it out of every project's writes.
+  hq_project: "That is HQ's own project, which Mate doesn't change.",
   mate_record_missing: "HQ has no record of this Mate yet.",
   app_name_taken: `Another project in this organization already has this name. ${NAMES_UNIQUE}`,
   app_not_found: "That project is gone from HQ.",
