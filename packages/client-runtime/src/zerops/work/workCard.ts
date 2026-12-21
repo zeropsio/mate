@@ -331,9 +331,15 @@ const HOLD_ACTS: Readonly<Record<string, ProcessPress["act"]>> = {
   rebuild: "update-preview",
 };
 
-/** The step's Open the review, beside the hold's own press: the review on GitHub that asked for changes. */
+/**
+ * The step's Open the review, beside the hold's own press: the review on GitHub that asked for
+ * changes, or, while GitHub waits for an approving review, its pull request, where it is reviewed.
+ */
 function holdReviewPress(press: WorkStepPress | undefined): ProcessPress | undefined {
-  const url = press?.id === "open-review" && "url" in press.action ? press.action.url : undefined;
+  const url =
+    (press?.id === "open-review" || press?.id === "open-pr") && "url" in press.action
+      ? press.action.url
+      : undefined;
   return press === undefined || url === undefined
     ? undefined
     : { act: "open-review", label: press.label, look: "secondary", url };
@@ -388,6 +394,19 @@ export function workHold(
   const word = workWordWithoutTurn(step.word);
   // Behind main (C10-main-moved) as on GitHub's lost connection: the step's own presses, Update
   // and merge for a merger with Update Preview beside it, Update Preview alone for its author.
+  // Waiting for an approving review on GitHub (C6b): the pull request where it is given, beside it.
+  if (step.cell === "C6b" && step.tone !== "failed") {
+    const review = holdReviewPress(step.primary);
+    return review === undefined
+      ? undefined
+      : {
+          word,
+          failed: false,
+          who,
+          also: review,
+          ...(step.github === undefined ? {} : { github: step.github }),
+        };
+  }
   if (step.cell === "C13" || step.cell === "C10-main-moved") {
     const press = holdPress(step.primary, "primary");
     const also = holdPress(step.secondary, "secondary");

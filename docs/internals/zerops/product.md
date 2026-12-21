@@ -206,6 +206,7 @@ V: the work ladder table (**Backlog**, **Drafts**, **Pull requests**, **main**, 
 - People are told reliably when their Mate must update.
 - Outside never blocks: what happens outside Mate (a pull request merged, closed or pushed on GitHub, a branch deleted, a change merged in only some of its repositories) never blocks Accept, Merge or Release and is never repaired by a guess. Mate takes it as it is, shows the fact where the person decides ("#5 merged in web, not in api"), and a release takes what is merged.
 - No surprise automation: Mate acts by itself only where the person set up or understood that flow from its start. An exception is shown with its fact and a named press, never repaired by a guess, even when the guess is usually right. A routine repair can later become a visible default or setting. Handing a change over or accepting it sets up such a flow: when it clashes with main, its Mate is told at once and brings main in while its Accept or Merge waits, as after a failed check; where no Mate takes the notice, the clash is shown plainly with the way on.
+- No trap (Karel 2026-12-21): whatever state a repository or long-running step (GitHub sync, build, domain) is in, the person sees what it is and has a way on; Mate handles the states it can, says plainly what it cannot, never leaves the person stuck.
 
 ## 7. Words
 

@@ -3287,3 +3287,21 @@ it("WSA-MERGERROLE: A checked change for a reader who may not merge, where HQ na
     [],
   ]);
 });
+
+// witness: packages/client-runtime/src/zerops/work/workCard.ts |     (press?.id === "open-review" || press?.id === "open-pr") && "url" in press.action →     press?.id === "open-review" && "url" in press.action
+it("WSA-C6B-PR: A change GitHub holds for an approving review (C6b) names the pull request where it is reviewed beside its wait; breaks: the card says Waits for a GitHub review with no way to the review (repo-intake G12)", () => {
+  const url = "https://github.com/krls2020/ri-trunk/pull/3";
+  const step = {
+    cell: "C6b",
+    word: "waits for a GitHub review",
+    explain: "GitHub needs an approving review first.",
+    tone: "quiet",
+    waits: false,
+    primary: { id: "open-pr", label: "Open the pull request", action: { kind: "open", url } },
+  } as unknown as Parameters<typeof workHold>[0];
+  const hold = workHold(step, null, { mateName: "Ada", who: { kind: "mate" } as never });
+  expect({ failed: hold?.failed, also: hold?.also }).toEqual({
+    failed: false,
+    also: { act: "open-review", label: "Open the pull request", look: "secondary", url },
+  });
+});

@@ -213,6 +213,8 @@ type OriginMountStep =
       readonly name: string;
       readonly appId: number;
       readonly repository: string;
+      /** GitHub's default branch of the repository, which `main` follows once it is mounted. */
+      readonly branch: string;
     }
   | { readonly kind: "unsealed"; readonly app: GitMirrorAppEntry }
   /** An installation reaches the repository, but it waits for an OK. */
@@ -263,6 +265,7 @@ export function originMountStep(input: {
           name: reach.app.name,
           appId: reach.app.appId,
           repository: reach.repository.fullName,
+          branch: reach.repository.defaultBranch,
         };
   const waiting = apps.installations.find(
     (installation) =>

@@ -90,8 +90,11 @@ export function OriginGithubSheet({
   const [answer, setAnswer] = useState<string | null>(null);
   const step = originMountStep({ ask, apps, repos, mountable, viewerId, admin, organization });
   const address = originAddress(ask.url);
-  // Its default branch on GitHub, once HQ mounted it and named the branch; before, the rule alone.
-  const branches = mainBranchesOf(repos?.filter((repo) => repo.name === ask.repo));
+  // Its default branch on GitHub: as HQ names it once mounted, before that as GitHub names it to
+  // the app that reaches it; else the rule alone.
+  const named = mainBranchesOf(repos?.filter((repo) => repo.name === ask.repo));
+  const branches =
+    named.length === 0 && step.kind === "ready" ? [{ repo: ask.repo, branch: step.branch }] : named;
   const name = githubName(ask.url) ?? address;
   const mount = async (repository: string, githubAppId: number) => {
     setBusy(true);
@@ -200,7 +203,8 @@ export function OriginGithubSheet({
               {step.name} reaches {step.repository}.
             </Text>
           )}
-          {answer === null ? null : (
+          {/* HQ's record shows the mount: a refusal the connect heard (a dropped answer) is past. */}
+          {answer === null || step.kind === "mounted" ? null : (
             <Text className="mt-1.5" render={<p />} variant="description" role="status">
               {answer}
             </Text>
