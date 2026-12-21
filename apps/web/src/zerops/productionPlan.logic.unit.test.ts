@@ -57,9 +57,22 @@ describe("productionPlan", () => {
     expect(editPlan(once, app, "available", { ha: true })).toEqual({});
     const edits = editPlan({}, db, "available", { ha: false });
     const plan = productionPlan([db, app], "available", edits);
-    expect(plan.edited).toBe("Changed: db non-HA.");
+    expect(plan.edited).toBe("You set db to non\u2011HA.");
+    const both = editPlan(editPlan({}, app, "available", { ha: false }), db, "available", {
+      ha: false,
+    });
+    expect(productionPlan([db, app], "available", both).edited).toBe(
+      "You set db and app to non\u2011HA.",
+    );
     expect(plan.changed).toBe(1);
     expect(productionPlan([db, app], "small", edits).edited).toBeUndefined();
+  });
+
+  // witness: apps/web/src/zerops/productionPlan.logic.ts |     severalContainers: rows.some((row) => !row.service.managed && row.settings.upTo > 1), →     severalContainers: rows.some((row) => !row.service.managed && row.settings.ha),
+  it("CDS-PLAN-SEVERAL: What an app must handle on several containers is said wherever a runtime may grow past one container, highly available or not; breaks: a worker made non-HA but growing to 4 containers runs its jobs four times with no word of it", () => {
+    expect(productionPlan([app, db], "small", {}).severalContainers).toBe(false);
+    expect(productionPlan([app, db], "small", { app: { upTo: 4 } }).severalContainers).toBe(true);
+    expect(productionPlan([app, db], "available", {}).severalContainers).toBe(true);
   });
 
   // witness: apps/web/src/zerops/productionPlan.logic.ts |   settings.ha ? HA_CONTAINERS : 1; →   settings.ha ? 1 : 1;

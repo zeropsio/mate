@@ -77,11 +77,11 @@ export default {
     },
     {
       id: "live-way-repository",
-      label: "First release, Mate pushes to your repository: the repository asked",
+      label: "First release, Deploy with your own pipeline: the repository asked",
     },
     {
       id: "live-way-outside",
-      label: "First release, something else releases it: where it runs asked",
+      label: "First release, already live elsewhere: where it runs asked",
     },
     {
       id: "plan-untouched",

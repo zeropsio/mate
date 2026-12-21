@@ -13,7 +13,7 @@ import { useId, useState, type ReactNode, type Ref } from "react";
 import { oneOrMany } from "@t3tools/shared/listWords";
 
 import {
-  placeCreates,
+  placeProject,
   PUT_LIVE_WORDS,
   putLiveSays,
   type PutLiveWay,
@@ -44,16 +44,16 @@ const WAY_WORDS: {
   readonly [W in PutLiveWay]: { readonly title: string; readonly line: string };
 } = {
   zerops: {
-    title: "Mate runs it on Zerops",
-    line: "A new Zerops project. Every release goes out from Mate.",
+    title: "Run it on Zerops",
+    line: "Nothing to set up: Mate puts every release live.",
   },
   repository: {
-    title: "Mate pushes to your repository",
-    line: "Your own pipeline deploys it from the branch Mate pushes on every release.",
+    title: "Deploy with your own pipeline",
+    line: "Mate pushes each release to a branch your pipeline deploys.",
   },
   outside: {
-    title: "Something else releases it",
-    line: "Mate creates and releases nothing here. It shows where Production runs.",
+    title: "It's already live elsewhere",
+    line: "Mate shows where it runs and changes nothing there.",
   },
 };
 
@@ -169,11 +169,9 @@ export function PutLiveConfirm({
   // With the services listed under it, the line names only the project, its name kept whole.
   const made =
     plan === undefined || zeropsName === undefined || creates === undefined ? (
-      placeCreates(zeropsName, creates)
+      placeProject(zeropsName, creates)
     ) : (
-      <>
-        Zerops project <span className="inline-block max-w-full">{zeropsName}</span>
-      </>
+      <span className="inline-block max-w-full">{zeropsName}</span>
     );
   const chosen = shapes?.find((choice) => choice.shape === shape);
   const busy = sending || saving;
@@ -276,7 +274,7 @@ export function PutLiveConfirm({
                   <GoesOut changes={changes} />
                 </Fact>
               )}
-              {made === undefined ? null : <Fact label="Creates">{made}</Fact>}
+              {made === undefined ? null : <Fact label="Zerops project">{made}</Fact>}
               {made === undefined || chosen === undefined || plan !== undefined ? null : (
                 <>
                   <Fact label="Runs">{chosen.runs}</Fact>

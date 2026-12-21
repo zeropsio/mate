@@ -41,7 +41,7 @@ const SCALING_DOCS = "https://docs.zerops.io/features/scaling";
 
 /** What the app must handle once a runtime runs as several containers (`putLiveShapes`' Needs). */
 const SEVERAL_CONTAINERS =
-  "Highly available runtimes run as several containers: the app keeps sessions and uploads in the database or storage, and a worker, runner or cron stays non-HA so its jobs run once.";
+  "On several containers, your app must keep sessions and uploads in the database or storage and run each job once.";
 
 export function ProductionServices({
   plan,
@@ -90,7 +90,7 @@ export function ProductionServices({
       ) : null}
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <Text className="min-w-0 flex-1" render={<p />} variant="note">
-          Database profiles, disk and scaling thresholds are set in Zerops once it is created.
+          Tune disk, database settings and scaling in Zerops once it runs.
         </Text>
         <Button
           render={<a href={SCALING_DOCS} rel="noreferrer" target="_blank" />}
@@ -112,8 +112,8 @@ function Total({ plan }: { readonly plan: ProductionPlan }) {
   return (
     <div className="flex items-start justify-between gap-4 pt-1">
       <Text className="min-w-0" render={<p />} variant="note">
-        Based on Zerops prices from {PRICE_LIST.date}.
-        {plan.core.usd > 0 ? ` Includes the ${usd(plan.core.usd)} ${plan.core.name} core.` : ""}
+        Estimate
+        {plan.core.usd > 0 ? `, including the project's ${usd(plan.core.usd)} monthly fee` : ""}.
         {plan.partial ? " Storage is priced by what it stores." : ""}
       </Text>
       <div className="grid shrink-0 justify-items-end">
@@ -215,11 +215,15 @@ function Settings({
             ? "This type runs on one server only."
             : service.managed
               ? settings.ha
-                ? `${service.servers ?? "Several"} servers: keeps running when one fails. Fixed once created.`
-                : "One server: down while it fails or is maintained. Fixed once created."
+                ? `${service.servers ?? "Several"} servers: keeps running when one fails. Can't be changed later.`
+                : "One server: down while it fails or is maintained. Can't be changed later."
               : settings.ha
                 ? "At least 2 containers: keeps serving when one fails or is maintained."
-                : "One container. Right for a worker, runner or cron that must run once."
+                : oneOrMany(
+                    settings.upTo,
+                    "One container: down while it fails. Right for jobs that must run once.",
+                    "No spare container: down while its only one fails at low load.",
+                  )
         }
       >
         <Switch
@@ -282,7 +286,7 @@ function Settings({
       </div>
       <Setting
         label="Memory in GB, up to"
-        note={`Per container, in steps of 0.125 GB.${freeMost(gigabytes(limits.memory.most))}`}
+        note={`Per container.${freeMost(gigabytes(limits.memory.most))}`}
       >
         <Stepper
           disabled={disabled}

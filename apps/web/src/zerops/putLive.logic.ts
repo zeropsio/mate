@@ -557,7 +557,7 @@ export function putLiveApproves(
 
 const CHECK_AGAIN = "Check again";
 const FIRST_RELEASE_CHECKING = "Checking that its first release can go out…";
-const FIRST_RELEASE_MOVED = "What goes out changed, so check it again.";
+const FIRST_RELEASE_MOVED = "Something new was merged since. Check it again.";
 
 /** The sheet's titles, by where it stands; a live one names its version. */
 const SHEET_TITLE: { readonly [At in Exclude<PutLiveAt, "live">]: string } = {
@@ -816,7 +816,7 @@ export interface PutLiveShapeChoice {
   readonly title: string;
   /**
    * What differs, cost first, then what a server's failure or Zerops' maintenance does to the app:
-   * "Lower cost: one copy of each part. The app is down for a while when …".
+   * "Lower cost: the app is down for a while when …". The copies are the rows' to say.
    */
   readonly figures: string;
   /** What runs, part by part, and on which core: "app on at least 2 copies, db on 3 servers, …". */
@@ -915,7 +915,7 @@ export function putLiveShapes(yaml: string): ReadonlyArray<PutLiveShapeChoice> {
       shape: "small",
       title: "Trying it out",
       figures:
-        "Lower cost: one copy of each part. The app is down for a while when a server fails or Zerops does maintenance.",
+        "Lower cost: the app is down for a while when a server fails or Zerops does maintenance.",
       runs: `${hostnames(running)} on one copy${oneOrMany(running.length, "", " each")}, on the Lightweight core.${
         managed.length === 0
           ? ""
@@ -926,11 +926,10 @@ export function putLiveShapes(yaml: string): ReadonlyArray<PutLiveShapeChoice> {
     {
       shape: "available",
       title: "For real customers",
-      figures: `Higher cost: ${atLeast}${copies(forCustomers)}, ${
+      figures:
         single.length === 0
-          ? "every part highly available. The app keeps running when a server fails or Zerops does maintenance."
-          : `highly available but for ${hostnames(single)}. The app keeps running when one of its servers fails; ${hostnames(single)} on one copy can still stop it.`
-      }`,
+          ? "Higher cost: every part highly available, so the app keeps running when a server fails or Zerops does maintenance."
+          : `Higher cost: the app keeps running when a server fails, unless it runs ${hostnames(single)}.`,
       runs: `${partsRunning(running)}, on the highly available Serious core.`,
       needs: running.some((service) => service.runtime)
         ? "An app that works as several copies at once: sessions and uploads in the database or storage, not in one copy; jobs and migrations run once; a reconnect when the database switches servers."

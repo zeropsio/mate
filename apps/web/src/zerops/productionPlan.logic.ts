@@ -12,7 +12,7 @@ import type { ProductionServiceChoices } from "@t3tools/shared/hqRelease";
 import type { PutLiveShapeChoice } from "./putLive.logic";
 
 type ProductionShape = PutLiveShapeChoice["shape"];
-import { oneOrMany } from "@t3tools/shared/listWords";
+import { listWords, oneOrMany } from "@t3tools/shared/listWords";
 
 /** A service the release creates, by what a person may set on it. */
 export interface PlanService {
@@ -186,7 +186,6 @@ export function editPlan(
  * are free.
  */
 export const PRICE_LIST = {
-  date: "21 Dec 2026",
   source: "https://docs.zerops.io/billing/pricing",
   core: { shared: 0.6, dedicated: 6 },
   ramPerGb: 3,
@@ -264,14 +263,15 @@ export interface ProductionPlan {
   readonly rows: ReadonlyArray<PlanRow>;
   /** The services together with the core the answer sets, a month. */
   readonly total: Price;
-  readonly core: { readonly name: "Lightweight" | "Serious"; readonly usd: number };
+  /** The project's monthly fee: the Serious core's for customers, none on Lightweight. */
+  readonly core: { readonly usd: number };
   /** Some row has no price: the total is a floor. */
   readonly partial: boolean;
   /** How many services the person changed from the answer. */
   readonly changed: number;
-  /** What the picked answer no longer promises, said on it: "Changed: worker non-HA." */
+  /** What the person set apart from the picked answer, said on it: "You set worker to non-HA." */
   readonly edited: string | undefined;
-  /** Some runtime runs as several containers: what the app must handle stands under the rows. */
+  /** Some runtime may run as several containers: what the app must handle stands under the rows. */
   readonly severalContainers: boolean;
 }
 
@@ -283,7 +283,8 @@ function changeWords(
 ): string {
   const preset = settingsOf(service, shape, {});
   const words: string[] = [];
-  if (settings.ha !== preset.ha) words.push(settings.ha ? "HA" : "non-HA");
+  // "non‑HA" with a non-breaking hyphen, so a wrap never leaves "non-" behind.
+  if (settings.ha !== preset.ha) words.push(settings.ha ? "HA" : "non\u2011HA");
   if (!service.managed && settings.upTo !== preset.upTo && (settings.ha || settings.upTo > 1))
     words.push(`up to ${settings.upTo} ${oneOrMany(settings.upTo, "container", "containers")}`);
   if (settings.cpu !== preset.cpu) words.push(settings.cpu);
@@ -309,10 +310,7 @@ export function productionPlan(
       edited: KEYS.some((key) => settings[key] !== preset[key]),
     };
   });
-  const core =
-    shape === "available"
-      ? ({ name: "Serious", usd: PRICE_LIST.serious } as const)
-      : ({ name: "Lightweight", usd: 0 } as const);
+  const core = { usd: shape === "available" ? PRICE_LIST.serious : 0 };
   const total = rows.reduce<Price>(
     (sum, row) => ({
       from: sum.from + (row.price?.from ?? 0),
@@ -330,8 +328,9 @@ export function productionPlan(
     edited:
       edited.length === 0
         ? undefined
-        : `Changed: ${edited.map((row) => `${row.service.hostname} ${changeWords(row.service, shape, row.settings)}`).join("; ")}.`,
-    severalContainers: rows.some((row) => !row.service.managed && row.settings.ha),
+        : `You set ${[...Map.groupBy(edited, (row) => changeWords(row.service, shape, row.settings))].map(([words, rows]) => `${listWords(rows.map((row) => row.service.hostname))} to ${words}`).join("; ")}.`,
+    // By the most a runtime grows to, HA or not: a non-HA worker growing to 4 runs its jobs four times.
+    severalContainers: rows.some((row) => !row.service.managed && row.settings.upTo > 1),
   };
 }
 

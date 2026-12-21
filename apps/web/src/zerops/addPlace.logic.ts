@@ -91,10 +91,18 @@ export function placeCreates(
   zeropsName: string | undefined,
   creates: ReadonlyArray<PutLiveService> | undefined,
 ): string | undefined {
+  const project = placeProject(zeropsName, creates);
+  return project === undefined ? undefined : `Zerops project ${project}`;
+}
+
+/** The new Zerops project by its name and what runs in it: "Almanac - production with Bun 1.4". */
+export function placeProject(
+  zeropsName: string | undefined,
+  creates: ReadonlyArray<PutLiveService> | undefined,
+): string | undefined {
   if (zeropsName === undefined || creates === undefined) return undefined;
   const kinds = [...new Set(creates.map(({ kind }) => kind))];
-  if (kinds.length === 0) return `Zerops project ${zeropsName}`;
-  return `Zerops project ${zeropsName} with ${kinds.join(", ")}`;
+  return kinds.length === 0 ? zeropsName : `${zeropsName} with ${kinds.join(", ")}`;
 }
 
 /** What stands above the press where the way out is elsewhere; the press's line is empty then. */
