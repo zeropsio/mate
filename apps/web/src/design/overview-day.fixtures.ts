@@ -3,7 +3,16 @@
  * ready to release and what people use, and what waits on the viewer across them. Each situation
  * the Overview is designed for is one of these days (`overview.states`).
  */
-import { EnvironmentId, ThreadId, TurnId, type MateAttention } from "@t3tools/contracts";
+import {
+  EnvironmentId,
+  ThreadId,
+  TurnId,
+  type CrewPulse,
+  type MateAttention,
+} from "@t3tools/contracts";
+import { hqFiled } from "@t3tools/client-runtime/zerops/__fixtures__/hqTaskFiled";
+import type { HqAppTask } from "@t3tools/shared/hqIntake";
+import type { CrewDigest, MateThreadKind } from "@t3tools/shared/mateLink";
 import type { HqChangeStanding } from "@t3tools/shared/hqChanges";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 
@@ -27,14 +36,94 @@ import { minutesAgo } from "./time.fixtures";
 type Commit = NonNullable<FlowEvidence["account"]>["commits"][number];
 type StopServices = NonNullable<NonNullable<FlowEvidence["atomSeeds"]>["stopServices"]>;
 
+/** A project's Board as HQ answered its tasks: what its card's In progress and Backlog draw. */
+export function boardTasks(appId: string, tasks: ReadonlyArray<HqAppTask>): Commit {
+  const id = JSON.stringify([projectFixtureOrg, appId]);
+  return {
+    kind: "rows",
+    scope: `hq:${projectFixtureOrg}:app-tasks:${id}`,
+    generation: 0,
+    via: "hq-stream",
+    method: "read",
+    rows: [
+      { family: "hqAppTasks", id, revision: { kind: "mate-link", sequence: 1 }, value: tasks },
+    ],
+  };
+}
+
+/** A task of a project's Board, put on it `minutes` ago, nobody's yet. */
+function boardTask(id: string, title: string, minutes: number): HqAppTask {
+  return {
+    id,
+    title,
+    label: "Board",
+    url: null,
+    state: "queued",
+    mate: null,
+    requestedBy: null,
+    createdAt: minutesAgo(minutes),
+    startedAt: null,
+    endedAt: null,
+    spentUsd: null,
+    workedMs: null,
+    detail: null,
+    change: null,
+    pullRequest: null,
+    link: null,
+    ...hqFiled(id, title, "queued", null, undefined),
+  };
+}
+
+/** A crewmate as HQ's digest names it, at work or at rest. */
+export function crewmate(
+  handle: string,
+  tint: string,
+  kind: MateThreadKind = "idle",
+  lead = false,
+) {
+  return {
+    handle,
+    displayName: handle[0]!.toUpperCase() + handle.slice(1),
+    tint,
+    lead,
+    threadId: ThreadId.make(`${handle}-crew`),
+    threadKind: kind,
+    loginKey: null,
+  };
+}
+
+export const pulse = (
+  kind: CrewPulse["kind"],
+  minutes: number,
+  fields: Partial<CrewPulse> = {},
+) => ({
+  kind,
+  since: minutesAgo(minutes),
+  who: [],
+  ...fields,
+});
+
+/** A digest with nothing waiting on its person. */
+export function crewDigest(fields: Pick<CrewDigest, "crewmates" | "crews" | "others">): CrewDigest {
+  return { attention: [], readyTasks: [], personLands: true, ...fields };
+}
+
 /** A Mate of a day: whose it is, and what it asks of the viewer, if anything. */
 interface DayMate {
   readonly id: string;
   readonly name: string;
+  /** Its face as HQ records it: a tint, or `tint:shape`. */
+  readonly face: string;
+  /** Its own conversation's turn runs now. */
+  readonly working?: true;
+  /** Its crews, as HQ's digest of it says them. */
+  readonly crew?: CrewDigest;
   /** A colleague's Mate: the viewer sees it, and it asks them nothing. */
   readonly colleague?: true;
   /** It asks its person something in its conversation. */
   readonly asks?: "input" | "planReady";
+  /** What its person last asked it: the task its question or plan is about. */
+  readonly asked?: string;
 }
 
 /** An open change of a day's project. */
@@ -58,6 +147,8 @@ interface DayProject {
   readonly changes?: ReadonlyArray<DayChange>;
   /** Changes merged and not live, which the viewer may release. */
   readonly ready?: number;
+  /** Its Board's tasks, as HQ answered them. */
+  readonly tasks?: ReadonlyArray<HqAppTask>;
   /** A task the viewer took that its Mate answered without a change: Mark done waits. */
   readonly replied?: { readonly mate: string; readonly title: string; readonly minutes: number };
 }
@@ -103,9 +194,9 @@ function matesRow(mates: ReadonlyArray<DayMate>): ReadonlyArray<Commit> {
       },
       mainThreadId: threadId,
       lastThreadId: threadId,
-      working: 0,
+      working: mate.working === true ? 1 : 0,
       waiting: mate.asks === undefined ? 0 : 1,
-      results: [{ threadId, turnId, completedAt: at }],
+      results: mate.working === true ? [] : [{ threadId, turnId, completedAt: at }],
       questions: mate.asks === undefined ? [] : [{ threadId, kind: mate.asks, turnId }],
       truncated: false,
     };
@@ -123,11 +214,14 @@ function matesRow(mates: ReadonlyArray<DayMate>): ReadonlyArray<Commit> {
           overview: {
             identity: { environmentId: attention.source.environmentId, serverVersion: "0.16.400" },
             threads: { list: [], omitted: 0 },
-            crew: { status: "off" as const },
+            crew:
+              mate.crew === undefined
+                ? { status: "off" as const }
+                : { status: "applied" as const, ...mate.crew },
             logins: {},
             main: {
               id: threadId,
-              title: "The week's work",
+              title: mate.asked ?? "The week's work",
               hasPendingApprovals: false,
               hasPendingUserInput: mate.asks === "input",
               hasActionableProposedPlan: mate.asks === "planReady",
@@ -136,20 +230,22 @@ function matesRow(mates: ReadonlyArray<DayMate>): ReadonlyArray<Commit> {
               session: null,
               latestTurn: {
                 turnId,
-                state: "completed" as const,
+                state: mate.working === true ? ("running" as const) : ("completed" as const),
                 requestedAt: at,
                 startedAt: at,
-                completedAt: at,
+                completedAt: mate.working === true ? null : at,
               },
               latestUserMessageAt: at,
               updatedAt: at,
-              latestUserMessagePreview: { text: "The week's work" },
+              latestUserMessagePreview: { text: mate.asked ?? "The week's work" },
               latestMessagePreview: {
                 role: "assistant" as const,
                 text:
                   mate.asks === "input"
                     ? "Should the seasonal list replace the front page, or sit beside it?"
-                    : "Done: the list stands under the menu, and each item keeps its own page.",
+                    : mate.asks === "planReady"
+                      ? "Plan: read three stations each hour, average them, and warn below 2 °C."
+                      : "Done: the list stands under the menu, and each item keeps its own page.",
               },
               planProgress: null,
               pendingQuestion: null,
@@ -253,7 +349,43 @@ export function overviewDay(
       environments:
         project.live === undefined
           ? []
-          : [projectFixtureEnvironment(`${project.id}-production`, "production", "Production")],
+          : [
+              {
+                ...projectFixtureEnvironment(
+                  `${project.id}-production`,
+                  "production",
+                  "Production",
+                  1,
+                  [
+                    // HQ's deploy of the release Production runs: what its line names.
+                    {
+                      id: `${project.id}-release-web`,
+                      kind: "deploy",
+                      service: "web",
+                      state: "live",
+                      sha: "b".repeat(40),
+                      ref: project.live,
+                      cause: "release",
+                      reason: null,
+                      appVersionId: null,
+                      processId: null,
+                      requestedBy: null,
+                      at: minutesAgo(3_000),
+                      endedAt: minutesAgo(3_000),
+                      supersededBy: null,
+                    },
+                  ],
+                ),
+                // Where its newest release stands there: live, as HQ says it.
+                release: {
+                  id: `${project.id}-rollout`,
+                  tag: project.live,
+                  state: "live" as const,
+                  endedAt: minutesAgo(3_000),
+                  leftOut: [],
+                },
+              },
+            ],
       asks,
       changes: changes.map((entry) => change(entry, minutesAgo(entry.minutes ?? 60))),
       releaseOffer:
@@ -276,11 +408,12 @@ export function overviewDay(
         entry: mate.colleague === true ? "watches" : "operates",
         ...(mate.colleague === true ? {} : { waitsOnViewer: true }),
       });
+      const faced = { ...placed, mate: { ...placed.mate, face: mate.face } };
       return project.replied?.mate === mate.id
         ? {
-            ...placed,
+            ...faced,
             mate: {
-              ...placed.mate,
+              ...faced.mate,
               work: {
                 key: `t:${project.id}-reply`,
                 state: "making" as const,
@@ -292,7 +425,7 @@ export function overviewDay(
               },
             },
           }
-        : placed;
+        : faced;
     }),
   );
   const zerops = projects.flatMap((project) => [
@@ -309,13 +442,29 @@ export function overviewDay(
     projects: zerops,
     services,
     stopServices: live,
-    commits: matesRow(projects.flatMap((project) => project.mates)),
+    commits: [
+      ...matesRow(projects.flatMap((project) => project.mates)),
+      // Each project's Board as HQ answered it: the tasks a card's line counts.
+      ...projects.map((project) => boardTasks(project.id, project.tasks ?? [])),
+    ],
   });
   // Each Mate's container and each Production's services, as the listing holds them.
   const candidates = projects.flatMap((project) => [
-    ...project.mates.map((mate) =>
-      overviewCandidate(mate.id, `${project.name} - ${mate.name}`, project.id, project.name),
-    ),
+    ...project.mates.map((mate) => {
+      const candidate = overviewCandidate(
+        mate.id,
+        `${project.name} - ${mate.name}`,
+        project.id,
+        project.name,
+      );
+      const hq = candidate.project.hq;
+      return hq?.kind === "mate"
+        ? {
+            ...candidate,
+            project: { ...candidate.project, hq: { ...hq, mate: { face: mate.face } } },
+          }
+        : candidate;
+    }),
     ...(project.live === undefined
       ? []
       : [
@@ -348,10 +497,35 @@ export const BUSY_DAY: ReadonlyArray<DayProject> = [
     name: "Plant Shop",
     live: "v0.4.2",
     ready: 2,
+    tasks: [
+      boardTask("care-guide", "Write a care guide for each plant family", 2_880),
+      boardTask("pots", "Suggest a pot size beside each plant", 1_440),
+    ],
     mates: [
-      { id: "juno", name: "Juno" },
-      { id: "pip", name: "Pip" },
-      { id: "lark", name: "Lark", asks: "input" },
+      { id: "juno", name: "Juno", face: "amber:hexagon" },
+      { id: "pip", name: "Pip", face: "slate" },
+      {
+        id: "lark",
+        name: "Lark",
+        face: "violet:gem",
+        asks: "input",
+        asked: "Add a seasonal plant list to the front page",
+        crew: crewDigest({
+          crewmates: [
+            crewmate("moss", "olive", "idle", true),
+            crewmate("reed", "sky", "working"),
+            crewmate("tansy", "coral", "working"),
+          ],
+          crews: [
+            {
+              crew: "main",
+              name: "Garden crew",
+              pulse: pulse("works", 34, { who: ["reed", "tansy"] }),
+              progress: { done: 7, total: 13 },
+            },
+          ],
+        }),
+      },
     ],
     changes: [
       {
@@ -376,7 +550,7 @@ export const BUSY_DAY: ReadonlyArray<DayProject> = [
     id: "tea",
     name: "Tea",
     live: "v0.1.9",
-    mates: [{ id: "wren", name: "Wren" }],
+    mates: [{ id: "wren", name: "Wren", face: "sky" }],
     changes: [
       {
         number: 14,
@@ -404,7 +578,7 @@ export const BUSY_DAY: ReadonlyArray<DayProject> = [
   {
     id: "kettle",
     name: "Kettle",
-    mates: [{ id: "amos", name: "Amos" }],
+    mates: [{ id: "amos", name: "Amos", face: "coral" }],
     replied: { mate: "amos", title: "Explain how the kettle's timer works", minutes: 1_400 },
   },
   {
@@ -412,8 +586,14 @@ export const BUSY_DAY: ReadonlyArray<DayProject> = [
     name: "Weather Station",
     live: "v0.3.1",
     mates: [
-      { id: "fen", name: "Fen" },
-      { id: "quinn", name: "Quinn", asks: "planReady" },
+      { id: "fen", name: "Fen", face: "rose" },
+      {
+        id: "quinn",
+        name: "Quinn",
+        face: "sand",
+        asks: "planReady",
+        asked: "Warn visitors before frost reaches their valley",
+      },
     ],
     changes: [
       {
@@ -431,13 +611,13 @@ export const BUSY_DAY: ReadonlyArray<DayProject> = [
     id: "postcards",
     name: "Postcards",
     live: "v0.2.0",
-    mates: [{ id: "finch", name: "Finch", colleague: true }],
+    mates: [{ id: "finch", name: "Finch", face: "olive", colleague: true }],
     changes: [{ number: 7, title: "Group postcards by city", mate: "finch" }],
   },
   {
     id: "photos",
     name: "Photo Wall",
-    mates: [{ id: "opal", name: "Opal" }],
+    mates: [{ id: "opal", name: "Opal", face: "rose:flower", working: true }],
     changes: [
       {
         number: 1,
@@ -448,16 +628,47 @@ export const BUSY_DAY: ReadonlyArray<DayProject> = [
       },
     ],
   },
-  { id: "recipes", name: "Recipe Box", live: "v0.1.2", mates: [{ id: "rowan", name: "Rowan" }] },
-  { id: "club", name: "Club Site", live: "v0.1.5", mates: [{ id: "sage", name: "Sage" }] },
-  { id: "notes", name: "Field Notes", mates: [{ id: "ivy", name: "Ivy" }] },
+  {
+    id: "recipes",
+    name: "Recipe Box",
+    live: "v0.1.2",
+    mates: [{ id: "rowan", name: "Rowan", face: "coral:pentagon" }],
+  },
+  {
+    id: "club",
+    name: "Club Site",
+    live: "v0.1.5",
+    mates: [{ id: "sage", name: "Sage", face: "olive:clover" }],
+  },
+  { id: "notes", name: "Field Notes", mates: [{ id: "ivy", name: "Ivy", face: "sky:pick" }] },
   {
     id: "timetable",
     name: "Timetable",
     live: "v0.2.4",
-    mates: [{ id: "basil", name: "Basil", colleague: true }],
+    mates: [{ id: "basil", name: "Basil", face: "violet", colleague: true }],
   },
-  { id: "archive", name: "Archive", mates: [{ id: "clover", name: "Clover" }] },
+  {
+    id: "archive",
+    name: "Archive",
+    mates: [
+      {
+        id: "clover",
+        name: "Clover",
+        face: "sand:seal",
+        crew: crewDigest({
+          crewmates: [crewmate("bram", "slate", "idle", true), crewmate("wynn", "rose", "working")],
+          crews: [
+            {
+              crew: "main",
+              name: "Scan crew",
+              pulse: pulse("works", 12, { who: ["wynn"] }),
+              progress: { done: 3, total: 8 },
+            },
+          ],
+        }),
+      },
+    ],
+  },
 ];
 
 /** The same projects with nothing asked: work under way, nobody waiting on the viewer. */
@@ -476,7 +687,7 @@ export const ONE_PROJECT: ReadonlyArray<DayProject> = [
     id: "bakery",
     name: "Bakery",
     live: "v0.1.3",
-    mates: [{ id: "hazel", name: "Hazel" }],
+    mates: [{ id: "hazel", name: "Hazel", face: "amber" }],
     changes: [
       {
         number: 20,
@@ -516,8 +727,8 @@ export function asksDay(count: number): ReadonlyArray<DayProject> {
       name: "Plant Shop",
       live: "v0.4.2",
       mates: [
-        { id: "juno", name: "Juno" },
-        { id: "pip", name: "Pip" },
+        { id: "juno", name: "Juno", face: "amber:hexagon" },
+        { id: "pip", name: "Pip", face: "slate" },
       ],
       changes: Array.from({ length: count }, (_, index) => ({
         number: 100 + index,

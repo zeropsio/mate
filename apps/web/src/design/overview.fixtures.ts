@@ -1,13 +1,7 @@
 import { hqFiled } from "@t3tools/client-runtime/zerops/__fixtures__/hqTaskFiled";
-import {
-  EnvironmentId,
-  ThreadId,
-  TurnId,
-  type CrewPulse,
-  type MateAttention,
-} from "@t3tools/contracts";
+import { EnvironmentId, ThreadId, TurnId, type MateAttention } from "@t3tools/contracts";
 import type { HqAppTask } from "@t3tools/shared/hqIntake";
-import type { CrewDigest, MateThreadKind } from "@t3tools/shared/mateLink";
+import type { CrewDigest } from "@t3tools/shared/mateLink";
 import type { ComponentProps } from "react";
 
 import type { ZeropsProjectsPage } from "~/components/zerops/ZeropsProjectsPage";
@@ -36,6 +30,10 @@ import {
 } from "./project-home.fixtures";
 import { minutesAgo } from "./time.fixtures";
 import {
+  boardTasks,
+  crewDigest,
+  crewmate,
+  pulse,
   asksDay,
   BUSY_DAY,
   CALM_DAY,
@@ -46,6 +44,7 @@ import {
 } from "./overview-day.fixtures";
 
 export type OverviewProps = ComponentProps<typeof ZeropsProjectsPage>;
+export { boardTasks };
 type Commit = NonNullable<FlowEvidence["account"]>["commits"][number];
 type ProjectFacts = Parameters<typeof projectEvidence>[0];
 
@@ -60,21 +59,6 @@ const projects = [
   zeropsProject("wren", "Tea - Wren", ["mate"]),
   zeropsProject("finch", "Postcards - Finch", ["mate"]),
 ];
-
-/** A project's Board as HQ answered its tasks: what its card's In progress and Backlog draw. */
-export function boardTasks(appId: string, tasks: ReadonlyArray<HqAppTask>): Commit {
-  const id = JSON.stringify([projectFixtureOrg, appId]);
-  return {
-    kind: "rows",
-    scope: `hq:${projectFixtureOrg}:app-tasks:${id}`,
-    generation: 0,
-    via: "hq-stream",
-    method: "read",
-    rows: [
-      { family: "hqAppTasks", id, revision: { kind: "mate-link", sequence: 1 }, value: tasks },
-    ],
-  };
-}
 
 /** Evidence that also holds each project's Board as empty: its card paints with what it reads. */
 function withEmptyBoards(evidence: FlowEvidence, appIds: ReadonlyArray<string>): FlowEvidence {
@@ -501,31 +485,6 @@ function overview(
         : { ...facts, commits: [...(facts.commits ?? []), ...liveMates(mates)] },
     ),
   };
-}
-
-/** A crewmate as HQ's digest names it, at work or at rest. */
-function crewmate(handle: string, tint: string, kind: MateThreadKind = "idle", lead = false) {
-  return {
-    handle,
-    displayName: handle[0]!.toUpperCase() + handle.slice(1),
-    tint,
-    lead,
-    threadId: ThreadId.make(`${handle}-crew`),
-    threadKind: kind,
-    loginKey: null,
-  };
-}
-
-const pulse = (kind: CrewPulse["kind"], minutes: number, fields: Partial<CrewPulse> = {}) => ({
-  kind,
-  since: minutesAgo(minutes),
-  who: [],
-  ...fields,
-});
-
-/** A digest with nothing waiting on its person. */
-function crewDigest(fields: Pick<CrewDigest, "crewmates" | "crews" | "others">): CrewDigest {
-  return { attention: [], readyTasks: [], personLands: true, ...fields };
 }
 
 // Ledger: a colleague's Rook, whose crew stands waiting on its owner by name.
