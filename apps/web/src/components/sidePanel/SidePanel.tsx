@@ -205,6 +205,14 @@ export function SidePanel({
                 },
               }
             : {}),
+          // Data and Terminal are the Mate's own, shared by its Drafts; Production keeps its own.
+          ...(mate.name === undefined || chief
+            ? {}
+            : place === "data"
+              ? { whose: `${mate.name}'s database` }
+              : place === "terminal"
+                ? { whose: `${mate.name}'s computer` }
+                : {}),
           onPlace: (next) => panel.openPlace(threadRef, next),
         }
       : {

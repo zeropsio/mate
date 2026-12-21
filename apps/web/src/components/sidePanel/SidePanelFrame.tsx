@@ -54,6 +54,11 @@ export type FrameHead =
       readonly place: PanelPlace;
       /** A count after a place's word (Changes', a `TabCount`), where its owner holds one. */
       readonly counts?: Partial<Record<PanelPlace, ReactNode>>;
+      /**
+       * Whose the shown place is, at the strip's end, where it is not the version's: the Mate's
+       * database and its computer serve every one of its versions.
+       */
+      readonly whose?: string | undefined;
       readonly onPlace: (place: PanelPlace) => void;
     }
   | {
@@ -298,6 +303,16 @@ export function SidePanelFrame({
             <div className="flex h-11 items-start gap-3 ps-3 pe-3">
               <PlacesRow head={head} label={placesLabel} />
               <span className="flex-1 max-sm:hidden" />
+              {head.whose === undefined ? null : (
+                <Text
+                  className="mt-1.5 shrink-0 max-sm:hidden"
+                  data-panel-whose=""
+                  render={<span />}
+                  variant="meta"
+                >
+                  {head.whose}
+                </Text>
+              )}
               {/* A place's own action, until its page's bar holds it (`RightPanelPageEdge`). */}
               <span className="-mt-0.5 flex shrink-0 items-center" ref={setEdge} />
             </div>

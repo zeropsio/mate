@@ -82,12 +82,14 @@ function places(
   subject: PanelSubject | null,
   place: PanelPlace,
   counts?: Partial<Record<PanelPlace, ReactNode>>,
+  whose?: string,
 ): FrameHead {
   return {
     kind: "places",
     subject: subjectHead(subject),
     place,
     ...(counts === undefined ? {} : { counts }),
+    ...(whose === undefined ? {} : { whose }),
     onPlace: ignore,
   };
 }
@@ -202,7 +204,7 @@ export const sidePanelFixtures = {
     children: <App addresses={[stoppedDraft]} url={stoppedDraft.url} />,
   }),
   colleague: scene({
-    head: places({ kind: "main" }, "terminal"),
+    head: places({ kind: "main" }, "terminal", undefined, "Wren's computer"),
     page: "terminal",
     children: <PANEL_PAGES.terminal {...input({ kind: "main" }, WATCHING)} />,
   }),
@@ -212,7 +214,7 @@ export const sidePanelFixtures = {
     children: <PanelReading label="Which version to show" shape="room" />,
   }),
   failed: scene({
-    head: places({ kind: "main" }, "data"),
+    head: places({ kind: "main" }, "data", undefined, "Wren's database"),
     page: "data",
     children: (
       <PanelFailure cause="The database didn't answer." onRetry={ignore} why="db, PostgreSQL 18" />

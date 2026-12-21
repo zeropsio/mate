@@ -146,10 +146,12 @@ function PageLoading({ children }: { readonly children: ReactNode }) {
 
 /** A place whose page opens to the person the Mate works for, said where it stands. */
 function NotYours({ mark, mate }: { readonly mark: ReactNode; readonly mate: PanelMate }) {
-  const name = mate.name ?? "This Mate";
   return (
-    <PanelEmpty mark={mark} title={`${name}'s computer is its own person's`}>
-      {`Whoever ${name} works for opens this. You can read along in the chat and open its app.`}
+    <PanelEmpty
+      mark={mark}
+      title={`Only the person ${mate.name ?? "this Mate"} works for opens this`}
+    >
+      You can read along in the chat and open its app.
     </PanelEmpty>
   );
 }
