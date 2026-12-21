@@ -1535,6 +1535,13 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "`useMateMakesCrews` from `zerops/crew/useMateMakesCrews.ts`: the Crew tab offers New crew, or the Mate's update in its place",
   },
   {
+    concept: "a Mate that hears HQ's board-put",
+    owner: [`${WEB}/zerops/useHqTellsBoardPut.ts`],
+    answer: ["useHqTellsBoardPut"],
+    derive: [],
+    read: "`useHqTellsBoardPut` from `zerops/useHqTellsBoardPut.ts`: the Board ask and plan cards leave the put's answer to HQ, or tell an older Mate themselves",
+  },
+  {
     concept: "where a crew run started from a card comes from",
     owner: [`${WEB}/components/ask/crewRunAsk.logic.ts`],
     answer: ["crewRunFrom"],

@@ -666,6 +666,43 @@ const answerBoardPlan = (
   });
 };
 
+/**
+ * HQ's `board-put` delivery answers the board ask it names as the person's put would: put, with
+ * the one task of a single put or a plan's tasks in the order asked. An ask answered already, none,
+ * or tasks that do not fit it (another count, a blank or repeated id) are left as they are, so HQ
+ * telling it again answers nothing twice.
+ */
+export const boardPutTold = (
+  b: StepBuilder,
+  told: Extract<Command, { _tag: "BoardPutTold" }>,
+): void => {
+  const request = b.state.requests[told.requestId];
+  if (request === undefined) return;
+  if (request.boardPlan !== undefined) {
+    const outcome = boardPlanOutcome(
+      { outcome: "put", taskIds: told.taskIds },
+      request.boardPlan.titles.length,
+    );
+    if (outcome?.kind !== "put") return;
+    answerOnCard(b, request, {
+      declined: false,
+      summary: "On the board",
+      tell: null,
+      taskIds: outcome.taskIds,
+    });
+    return;
+  }
+  if (request.board === undefined || told.taskIds.length !== 1) return;
+  const outcome = boardOutcome({ outcome: "put", taskId: told.taskIds[0] });
+  if (outcome?.kind !== "put") return;
+  answerOnCard(b, request, {
+    declined: false,
+    summary: "On the board",
+    tell: null,
+    taskId: outcome.taskId,
+  });
+};
+
 /** The wake that tells the agent how a value it asked for ended. */
 const VAULT_ANSWER_WAKE = "vault-answer";
 /** The wake that tells the agent how an origin it asked for ended. */

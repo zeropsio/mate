@@ -5797,7 +5797,8 @@ function ConversationView(props: ChatViewProps) {
                     insetRemembered: watching || rememberedInset !== undefined,
                     crewTimeline,
                     timeline: {
-                      watching,
+                      // A colleague's Mate is read along as a watched one: its asks wait on its owner.
+                      watching: watching || admissionOwner?.isViewer === false,
                       arrivalOffer: stageOffer,
                       agentPanelModel,
                       helperGroups,

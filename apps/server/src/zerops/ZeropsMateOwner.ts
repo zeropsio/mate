@@ -31,6 +31,14 @@ import { ZeropsLinkValues } from "./ZeropsLinkValues.ts";
  */
 export type MateOwner = ZeropsUserId | null | undefined;
 
+/**
+ * Whether a Zerops person may act in this Mate by HQ's opener rule: the owner HQ names, or anyone
+ * while it names none or has not named one yet. The act gate (`ZeropsHqLink.actingIn`) and HQ's
+ * board-put answer (`ZeropsBoardPut`) read this one verdict.
+ */
+export const ownerLetsAct = (owner: MateOwner, person: ZeropsUserId): boolean =>
+  typeof owner !== "string" || person === owner;
+
 export class ZeropsMateOwner extends Context.Service<
   ZeropsMateOwner,
   {

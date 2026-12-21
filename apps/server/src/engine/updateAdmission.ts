@@ -33,6 +33,8 @@ const allowedDuringUpdate = (tag: CommandTag): boolean => {
     case "RecordSettledNotice":
     case "ForgetMateAnswer":
     case "MarkMateAnswer":
+    // HQ's word that the person put the Board ask's work: an answer heard elsewhere.
+    case "BoardPutTold":
       return true;
     default:
       return false;
@@ -47,7 +49,7 @@ const UPDATE_SEALED_MESSAGE =
  * A person's answer, once the update's final idle proof is under way: a run left to the restart
  * would take it into a turn the restart then cuts, and the person would be asked again.
  */
-const sealedDuringUpdate = (tag: CommandTag): boolean => tag === "Answer";
+const sealedDuringUpdate = (tag: CommandTag): boolean => tag === "Answer" || tag === "BoardPutTold";
 
 export const makeUpdateAdmission = makeAdmissionFence(allowedDuringUpdate, sealedDuringUpdate);
 

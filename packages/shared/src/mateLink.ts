@@ -1123,6 +1123,20 @@ export const KeyLinkDown = Schema.Union([
     ),
     delivery: DeliveryId,
   }),
+  /**
+   * A delivery: a person put work on the Board from the Mate's conversation `conversationId`,
+   * answering its board ask `ask` (the put's `from.ask`), in the put's or plan's own write:
+   * `taskIds` the tasks it made in the order asked, `putBy` the person's Zerops user id. The Mate
+   * answers that ask by it only when `putBy` may act in the conversation (mate-link.md).
+   */
+  Schema.Struct({
+    type: Schema.Literal("board-put"),
+    conversationId: Schema.String,
+    ask: Schema.String,
+    taskIds: Schema.Array(Schema.String),
+    putBy: Schema.String,
+    delivery: DeliveryId,
+  }),
   TakenTaskDown,
   TaskDown,
   TaskMessageDown,

@@ -146,7 +146,7 @@ import {
   type VersionOnlyKind,
   ZeropsLinkValues,
 } from "./ZeropsLinkValues.ts";
-import { type MateOwner, ZeropsMateOwner } from "./ZeropsMateOwner.ts";
+import { type MateOwner, ownerLetsAct, ZeropsMateOwner } from "./ZeropsMateOwner.ts";
 import {
   type LinkReport,
   mateOverviewFeed,
@@ -173,6 +173,7 @@ import { ZeropsAutomation } from "./ZeropsAutomation.ts";
 import { ZeropsMateState } from "./ZeropsMateState.ts";
 import { makeDraftMerged, type DraftMerged } from "./draftMerged.ts";
 import { makeOriginTold } from "./ZeropsOriginTold.ts";
+import { makeBoardPut } from "./ZeropsBoardPut.ts";
 import { ZeropsTasks } from "./ZeropsTasks.ts";
 import { ZeropsMateMessages } from "./ZeropsMateMessages.ts";
 import { makeLinkCommands } from "./zeropsLinkCommand.ts";
@@ -306,7 +307,7 @@ export const actingIn = (
   const person = zeropsUserIdOf(subject);
   if (person === undefined) return "acts";
   if (standing.kind === "not-linked" && keyUnsafe(standing.refusal)) return standing.refusal;
-  return typeof owner === "string" && person !== owner ? "reads-along" : "acts";
+  return ownerLetsAct(owner, person) ? "acts" : "reads-along";
 };
 
 /** What the people in the Mate are told of HQ's word on its key (`ServerConfig.hqKey`); none while none stands. */
@@ -395,6 +396,13 @@ interface ZeropsHqLinkOptions {
    */
   readonly originTold?: (
     told: Omit<Extract<KeyLinkDown, { type: "origin" }>, "type">,
+  ) => Effect.Effect<boolean>;
+  /**
+   * Answers the board ask HQ's `board-put` names (`ZeropsBoardPut`); true once the delivery may be
+   * acked. None: the delivery is left unacked, as a Mate before it leaves it.
+   */
+  readonly boardPut?: (
+    put: Omit<Extract<KeyLinkDown, { type: "board-put" }>, "type">,
   ) => Effect.Effect<boolean>;
   /** Hands on HQ's `chief` value at its version: the project its mark names, or none. */
   readonly chief?: (version: number, projectId: string | null) => Effect.Effect<void>;
@@ -1228,6 +1236,15 @@ export const makeZeropsHqLink = (
             ).pipe(Effect.flatMap((recorded) => (recorded ? ackDelivery(delivery) : Effect.void)));
             return Effect.asVoid(Effect.forkChild(told, { startImmediately: true }));
           }
+          case "board-put": {
+            // Told to its conversation off the frame loop, as the person who put it; one the
+            // conversation could not record, or put before the owner was heard, is told again.
+            const { type: _, ...put } = frame;
+            const told = (options.boardPut?.(put) ?? Effect.succeed(false)).pipe(
+              Effect.flatMap((recorded) => (recorded ? ackDelivery(frame.delivery) : Effect.void)),
+            );
+            return Effect.asVoid(Effect.forkChild(told, { startImmediately: true }));
+          }
           case "preview-closed":
             // Named in the file first: zcp's preview pass, woken by the new id, stops the change's
             // previews; one the file could not name is told again.
@@ -1784,6 +1801,7 @@ export const layer = (
           : {
               originTold: makeOriginTold({ asks: engine.originAsks, deliver: engine.deliver }),
             }),
+        boardPut: makeBoardPut({ owner: owner.owner, deliver: engine.deliver }),
         observeFingerprint: observeCredential.fingerprint,
         // A moved Chief mark rotates every session on this engine, so each runs a fresh zcp.
         chief: (yield* makeChiefRestart({

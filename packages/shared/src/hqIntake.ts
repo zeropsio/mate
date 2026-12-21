@@ -575,6 +575,8 @@ export const BOARD_TITLE_MAX = 120;
 export const BOARD_BRIEF_MAX = 8_000;
 /** The longest item id a put names as where in its conversation it was put (`from.itemId`). */
 export const TASK_ITEM_MAX = 256;
+/** The longest board ask a put names as the one it answers (`from.ask`). */
+export const TASK_ASK_MAX = 256;
 /** The maximum length of a task message (`HqTaskMessageRequest`). */
 export const BOARD_MESSAGE_MAX = 8_000;
 
@@ -593,6 +595,11 @@ export const HqPutTaskRequest = Schema.Struct({
       conversationId: TrimmedNonEmptyString,
       /** The conversation's item it is put at, where its trace card stands; HQ keeps up to 256. */
       itemId: Schema.optionalKey(TrimmedNonEmptyString.check(Schema.isMaxLength(TASK_ITEM_MAX))),
+      /**
+       * The conversation's board ask the put answers, by its request id: HQ tells the Mate the
+       * task(s) it made for it in the put's own write (`board-put`), so no tab tells it after.
+       */
+      ask: Schema.optionalKey(TrimmedNonEmptyString.check(Schema.isMaxLength(TASK_ASK_MAX))),
     }),
   ),
   /**

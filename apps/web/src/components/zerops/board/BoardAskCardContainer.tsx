@@ -38,6 +38,7 @@ import {
 import { useKnownMate } from "~/zerops/useZeropsMates";
 import { useHqPersonNames, usePersonNames } from "~/zerops/useZeropsMateOwners";
 import { useAnsweredAt } from "../../ask/answeredAt";
+import { useHqTellsBoardPut } from "~/zerops/useHqTellsBoardPut";
 import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 import { useMateBoardPut, useMateRow } from "~/zerops/useMateRow";
 import { useReleaseStanding } from "~/zerops/useAppWork";
@@ -165,6 +166,7 @@ function BoardAsk({
   const answerBoardAsk = useAtomCommand(threadEnvironment.answerBoardAsk, {
     reportFailure: false,
   });
+  const hqTells = useHqTellsBoardPut(environmentId);
 
   const tell = async (said: { outcome: "put"; taskId: string } | { outcome: "declined" }) => {
     setRefusal(null);
@@ -191,10 +193,14 @@ function BoardAsk({
           ? null
           : await writes.put(card, {
               ...words,
-              from: { mateProjectId, conversationId: threadRef.threadId },
+              from: { mateProjectId, conversationId: threadRef.threadId, ask: requestId },
             });
     if (made === null) return;
     setPutTaskId(made.id);
+    // Cut: once every Mate reads board-put (capability boardPutTold), this tell and the
+    // capability go. HQ tells a Mate that reads its board-put this put in the put's own write; the tab tells
+    // only an older Mate, and the other Mate's put, which names no ask of this conversation.
+    if (forMate === null && hqTells) return;
     await tell({ outcome: "put", taskId: made.id });
   };
 
@@ -481,6 +487,7 @@ function BoardPlan({
   const answerBoardAsk = useAtomCommand(threadEnvironment.answerBoardAsk, {
     reportFailure: false,
   });
+  const hqTells = useHqTellsBoardPut(environmentId);
   const [titles, setTitles] = useState(() => plan.map((task) => task.title));
   const [briefs, setBriefs] = useState(() => plan.map((task) => task.brief));
   const [refusal, setRefusal] = useState<string | null>(null);
@@ -505,7 +512,7 @@ function BoardPlan({
     if (putTaskIds !== null) return tell({ outcome: "put", taskIds: putTaskIds });
     if (writes === null || mateProjectId === undefined) return;
     const made = await writes.plan(requestId, {
-      from: { mateProjectId, conversationId: threadRef.threadId },
+      from: { mateProjectId, conversationId: threadRef.threadId, ask: requestId },
       tasks: plan.map((task, at) => ({
         key: task.key,
         title: (titles[at] ?? task.title).trim(),
@@ -516,6 +523,8 @@ function BoardPlan({
     if (made === null) return;
     const ids = made.map((task) => task.id);
     setPutTaskIds(ids);
+    // HQ tells a Mate that reads its board-put this plan in the plan's own write.
+    if (hqTells) return;
     await tell({ outcome: "put", taskIds: ids });
   };
 

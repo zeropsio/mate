@@ -82,6 +82,11 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   /** Server answers a conversation's origin and mirror asks from HQ's origin of the repository
       itself, once HQ keeps it. Absent on older servers, which wait on a client's answer. */
   originTold: Schema.optionalKey(Schema.Boolean),
+  /**
+   * The Mate answers its board ask from HQ's `board-put` delivery, so a put that names the ask
+   * (`from.ask`) is told by HQ and the tab tells nothing after it.
+   */
+  boardPutTold: Schema.optionalKey(Schema.Boolean),
 });
 export type ExecutionEnvironmentCapabilities = typeof ExecutionEnvironmentCapabilities.Type;
 

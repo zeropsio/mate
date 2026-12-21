@@ -463,6 +463,16 @@ export type Command =
         readonly main: string;
       } | null;
     }
+  /**
+   * The Zerops side's, as the person who put it: HQ put the work of the board ask `requestId` on
+   * the Board (its `board-put` delivery), as the tasks `taskIds` in the order asked. The open ask
+   * is answered put with them; an ask answered already, or none, is left as it is.
+   */
+  | {
+      readonly _tag: "BoardPutTold";
+      readonly requestId: RequestId;
+      readonly taskIds: ReadonlyArray<string>;
+    }
   /** Records a settled conflict notice as a conversation item without a run. */
   | {
       readonly _tag: "RecordSettledNotice";
