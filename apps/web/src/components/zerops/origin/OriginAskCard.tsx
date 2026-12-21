@@ -23,6 +23,7 @@ import {
   originAskQuestion,
   originAskSubject,
   originKeptWords,
+  originNotConnected,
 } from "./originAsk.logic";
 import { type OriginVisibility, originAskDetails } from "./originVisibility";
 import type { OriginAskActivityPayload } from "@t3tools/client-runtime/data";
@@ -123,7 +124,7 @@ export function OriginAskCard({
                 {settings === undefined ? null : (
                   <>
                     {" · "}
-                    <ChangeInSettings appId={settings} />
+                    <ChangeInSettings appId={settings} connect={originNotConnected(kept)} />
                   </>
                 )}
               </span>
@@ -162,7 +163,14 @@ export function OriginAskCard({
 }
 
 /** Where an answered card's choice is changed later: the project's Code settings, one small line. */
-function ChangeInSettings({ appId }: { readonly appId: string }) {
+function ChangeInSettings({
+  appId,
+  connect,
+}: {
+  readonly appId: string;
+  /** The pick on GitHub HQ holds no mount of: the way on is connecting it there. */
+  readonly connect: boolean;
+}) {
   // Without a router (a design page) it is a plain address; with one, a plain click is the app's own navigation.
   const router = useRouter({ warn: false });
   const at = codeTabLocation(appId);
@@ -190,7 +198,7 @@ function ChangeInSettings({ appId }: { readonly appId: string }) {
           />
         }
       >
-        Change in Code settings
+        {connect ? "Connect it in Code settings" : "Change in Code settings"}
       </InlineButton>
     </span>
   );

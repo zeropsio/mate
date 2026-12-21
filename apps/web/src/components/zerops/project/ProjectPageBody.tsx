@@ -36,7 +36,7 @@ import {
 } from "../projects/projectCard.logic";
 import { comingMateLine } from "../projects/projectsView.logic";
 import { WHERE_IT_RUNS_WORDS } from "@t3tools/client-runtime/zerops/whereItRuns";
-import { MergedAppLine, useWhereRows, WhereRowLine } from "./WhereItRuns";
+import { DraftWhereLine, MergedAppLine, useWhereRows, WhereRowLine } from "./WhereItRuns";
 import type {
   ComingBirthRow,
   ProjectsFlowGroup,
@@ -592,7 +592,7 @@ function ProjectPlaces<T>({
             groupId={groupId}
             line={{ ...line, projectId: environment.id }}
             says={placeSays(line, projectId)}
-            sited={sited(line, environment.id)}
+            // Where it runs names each place's front door on its row: its Sites lists every part.
             tiles={placeVerb(line, projectId)}
             trailing={placeDoors(line, environment.id)}
           />
@@ -663,7 +663,7 @@ function ProjectPlaces<T>({
         )}
         {whereRows.drafts.map((row) => (
           <PlaceCard data-zerops-place="draft" key={row.key}>
-            <WhereRowLine row={row} />
+            <DraftWhereLine groupId={groupId} row={row} />
           </PlaceCard>
         ))}
       </Card>

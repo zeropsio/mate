@@ -1,7 +1,14 @@
 import { expect, it } from "vite-plus/test";
 import { agoWords } from "@t3tools/shared/timeWords";
 
-import { draftRows, mainRows, whereRowWords } from "./whereItRuns.ts";
+import {
+  draftRows,
+  mainRows,
+  whereAddress,
+  whereRowWords,
+  withDraftAddress,
+  type WhereRow,
+} from "./whereItRuns.ts";
 
 const now = Date.parse("2026-12-21T03:00:00.000Z");
 const a = "a".repeat(40);
@@ -77,6 +84,7 @@ it("ZV-WIR-DRAFT: A Draft Preview's row names the main commit it was built on an
       kind: "draft",
       title: "Draft #9 preview",
       words: ["built on main aaaaaaa", "1 behind"],
+      change: expect.objectContaining({ number: 9 }),
     },
   ]);
   expect(draftRows([...changes, draft("c".repeat(40))], open, repos)[0]?.words).toEqual([
@@ -84,4 +92,31 @@ it("ZV-WIR-DRAFT: A Draft Preview's row names the main commit it was built on an
   ]);
   expect(draftRows([...changes, draft(a)], open, repos, "other")).toEqual([]);
   expect(draftRows([...changes, draft(a)], new Set(), repos)).toEqual([]);
+});
+
+// witness: packages/client-runtime/src/zerops/whereItRuns.ts |   const address = links.kind === "none" ? undefined : whereAddress(links.parts); →   const address = undefined;
+it("ZV-WIR-ADDRESS: A Draft Preview's row in Where it runs carries its front door's address, the first part that answers; with none it says why and what gives it one: the build passing, a Rebuild, or its Mate opening a part on the web; unread, the row stays as it is; breaks: Karel reads where each thing runs but has no address to open it (Karel 12-20 nemám adresy nikde)", () => {
+  const row: WhereRow = {
+    key: "draft:4",
+    kind: "draft",
+    title: "Draft #4 preview",
+    words: ["built on main 0f317d2"],
+  };
+  const door = { url: "https://app-4.prg1.zerops.app", host: "app-4.prg1.zerops.app" };
+  expect(whereAddress([{}, { address: { ...door, groupId: "g" } as never }])).toEqual(door);
+  expect(withDraftAddress(row, { kind: "copy", parts: [{}, { address: door }] })).toEqual({
+    ...row,
+    address: door,
+  });
+  expect(withDraftAddress(row, { kind: "building", parts: [{}] }).words).toEqual([
+    "built on main 0f317d2",
+    "its address comes once the build passes",
+  ]);
+  expect(withDraftAddress(row, { kind: "failed", parts: [] }).words.at(-1)).toBe(
+    "no address: its build failed, a Rebuild gives it one",
+  );
+  expect(withDraftAddress(row, { kind: "none" }).words.at(-1)).toBe(
+    "no address: no part answers on the web, ask its Mate to open one",
+  );
+  expect(withDraftAddress(row, undefined)).toBe(row);
 });

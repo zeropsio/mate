@@ -42,12 +42,13 @@ export interface OriginAskPlace {
 export type OriginAskSaid = "connected" | "declined";
 
 /**
- * Where HQ's keeping of the asked origin stands (`originOutcome`): not mounted yet; mounted and its
+ * Where HQ's keeping of the asked origin stands (`originOutcome`): HQ's list not read yet; not mounted; mounted and its
  * `main` still being brought in; brought in (`copied`); or ended without the copy: paused, the two
  * mains each holding commits the other lacks, until one change holding both merges in Mate; or
  * refused, HQ no longer reaching it.
  */
 export type OriginOutcome =
+  | { readonly kind: "unread" }
   | { readonly kind: "mounting" }
   | { readonly kind: "copying" }
   | { readonly kind: "copied" }
@@ -62,7 +63,9 @@ export function originOutcome(
   ask: Pick<OriginAsk, "url" | "repo">,
   repos: ReadonlyArray<RepoListEntry> | undefined,
 ): OriginOutcome {
-  const entry = repos?.find(({ name }) => name === ask.repo);
+  // Unread is not unmounted: a recorded pick on GitHub is only contradicted by HQ's own list.
+  if (repos === undefined) return { kind: "unread" };
+  const entry = repos.find(({ name }) => name === ask.repo);
   if (entry?.remote == null || !originConnected(ask, repos)) return { kind: "mounting" };
   // Either record of the split pauses it, as the repository's line reads it (`repoState`).
   if ((entry.remote.divergedSince ?? entry.mirror?.divergedSince ?? null) !== null)
@@ -104,7 +107,16 @@ export function originAskState(input: {
   };
   switch (input.state) {
     case "connected":
-      return input.outcome.kind === "paused" ? paused : kept("on GitHub", true);
+      if (input.outcome.kind === "paused") return paused;
+      // HQ's list is the one fact: picked on GitHub, but HQ holds no mount of it (never made, or
+      // disconnected since), so the card says so, as the project's Code line does, and the way on.
+      if (input.outcome.kind === "mounting")
+        return {
+          kind: "done",
+          words: `${ORIGIN_NOT_CONNECTED} · ${answeredWords("picked GitHub", input.by, input.at).replace(" · ", ": ")}`,
+          told: null,
+        };
+      return kept("on GitHub", true);
     case "declined":
       return kept("in Mate", true);
     case "closed":
@@ -122,6 +134,7 @@ export function originAskState(input: {
           };
         case "copying":
           return { kind: "working", words: "Bringing the code in from GitHub…", pressed: null };
+        case "unread":
         case "mounting":
           break;
       }
@@ -296,7 +309,18 @@ export function originAddress(url: string): string {
 
 /** What an answered card folds to: where the code is kept, who, when; `null` for any other state. */
 export function originKeptWords(state: AskState): string | null {
-  return state.kind === "done" && state.words.startsWith("Kept ") ? state.words : null;
+  return state.kind === "done" &&
+    (state.words.startsWith("Kept ") || originNotConnected(state.words))
+    ? state.words
+    : null;
+}
+
+/** An answer on GitHub that HQ holds no mount of: the project's Code line says the same. */
+export const ORIGIN_NOT_CONNECTED = "Not on GitHub now";
+
+/** Whether an answered card's words are the GitHub pick HQ no longer (or never) connects. */
+export function originNotConnected(words: string): boolean {
+  return words.startsWith(ORIGIN_NOT_CONNECTED);
 }
 
 /** The card's subject once answered: the repository, and the branch asked about. */

@@ -3,7 +3,8 @@
  * Mate's menu): main as GitHub or HQ keeps it, each Mate's merged app, then each Draft Preview and
  * the main it was built on. Only facts HQ and the Mate hold: main's head and what moved it
  * (`repos[].main`), the merges HQ recorded (`mainMergesOf`) and each preview build's `main`.
- * Stage and Production keep their own rows (`PlaceLine`).
+ * Stage and Production keep their own rows (`PlaceLine`). A row that runs somewhere carries its
+ * address (`whereAddress`); one with none says why, and what gives it one.
  *
  * @module zerops/whereItRuns
  */
@@ -21,6 +22,27 @@ export interface WhereRow {
   readonly words: ReadonlyArray<string>;
   /** When main last moved and by what, said after its words in the reader's time (`whereRowWords`). */
   readonly moved?: { readonly at: string; readonly by: string | undefined };
+  /** Where it answers: its front door's address, opened from the row's end. */
+  readonly address?: WhereAddress | undefined;
+  /** A Draft Preview's change, whose card's links give its address (`changeCardLinksOf`). */
+  readonly change?: { readonly mateProjectId: string; readonly number: number } | undefined;
+}
+
+/** An address a row opens. */
+export interface WhereAddress {
+  readonly url: string;
+  readonly host: string;
+}
+
+/**
+ * The address a row opens: its first part that answers, in the order its tiles give (the front
+ * door first); none while no part has one.
+ */
+export function whereAddress(
+  parts: ReadonlyArray<{ readonly address?: WhereAddress | undefined }> | undefined,
+): WhereAddress | undefined {
+  const address = parts?.find((part) => part.address !== undefined)?.address;
+  return address === undefined ? undefined : { url: address.url, host: address.host };
 }
 
 export const WHERE_IT_RUNS_WORDS = {
@@ -42,6 +64,12 @@ export const WHERE_IT_RUNS_WORDS = {
   builtOn: (building: boolean, commits: string) =>
     `${building ? "building on" : "built on"} main ${commits}`,
   behind: (count: number) => (count === 0 ? "on main's head" : `${String(count)} behind`),
+  /** A row with no address yet: why, and what gives it one. */
+  noAddress: {
+    building: "its address comes once the build passes",
+    failed: "no address: its build failed, a Rebuild gives it one",
+    runs: "no address: no part answers on the web, ask its Mate to open one",
+  },
 } as const;
 
 type Repo = Pick<RepoListEntry, "name" | "role" | "mainHead" | "mirror" | "main">;
@@ -168,6 +196,7 @@ export function draftRows(
           key: `draft:${String(change.number)}`,
           kind: "draft" as const,
           title: WHERE_IT_RUNS_WORDS.draft(change.number),
+          change: { mateProjectId: change.mateProjectId, number: change.number },
           words: [
             WHERE_IT_RUNS_WORDS.builtOn(change.previewBuild?.state !== "passed", commits),
             ...(behind === undefined ? [] : [WHERE_IT_RUNS_WORDS.behind(behind)]),
@@ -175,4 +204,31 @@ export function draftRows(
         },
       ];
     });
+}
+
+/**
+ * A Draft Preview's row with where it answers, as its card's links give it (`changeCardLinksOf`):
+ * its front door's address, else why it has none and what gives it one; the row as it is while
+ * its links are unread.
+ */
+export function withDraftAddress(
+  row: WhereRow,
+  links:
+    | { readonly kind: "none" }
+    | {
+        readonly kind: "copy" | "building" | "failed";
+        readonly parts: ReadonlyArray<{ readonly address?: WhereAddress | undefined }>;
+      }
+    | undefined,
+): WhereRow {
+  if (links === undefined) return row;
+  const address = links.kind === "none" ? undefined : whereAddress(links.parts);
+  if (address !== undefined) return { ...row, address };
+  const why =
+    links.kind === "building"
+      ? WHERE_IT_RUNS_WORDS.noAddress.building
+      : links.kind === "failed"
+        ? WHERE_IT_RUNS_WORDS.noAddress.failed
+        : WHERE_IT_RUNS_WORDS.noAddress.runs;
+  return { ...row, words: [...row.words, why] };
 }

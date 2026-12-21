@@ -4,6 +4,7 @@
  * project page (around its Production and Stage) and in a Mate's merged app.
  */
 import {
+  changeCardLinksOf,
   mateMainPreviewOf,
   whereItRunsOf,
   type MateMainPreviewRead,
@@ -11,10 +12,19 @@ import {
 } from "@t3tools/client-runtime/data/projections/work";
 import { shortCommit } from "@t3tools/client-runtime/zerops";
 import { MAIN_PREVIEW_WORDS } from "@t3tools/client-runtime/zerops/mainPreview";
-import { whereRowWords, type WhereRow } from "@t3tools/client-runtime/zerops/whereItRuns";
+import {
+  WHERE_IT_RUNS_WORDS,
+  whereAddress,
+  whereRowWords,
+  withDraftAddress,
+  type WhereRow,
+} from "@t3tools/client-runtime/zerops/whereItRuns";
+import type { ChangeCardLinks } from "@t3tools/client-runtime/zerops/changeSites";
+import { ArrowUpRightIcon } from "lucide-react";
 import { Atom } from "effect/reactivity";
 import { Fragment, useMemo } from "react";
 
+import { InlineButton } from "~/components/ui/button";
 import { useNowMinute } from "~/hooks/useNowMinute";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 
@@ -37,6 +47,19 @@ export function WhereRowLine({ row }: { readonly row: WhereRow }) {
           <span className="min-w-0 text-muted-foreground">{word}</span>
         </Fragment>
       ))}
+      {/* Where it answers closes the row, as a place's address closes its line (`PlaceLine`). */}
+      {row.address === undefined ? null : (
+        <InlineButton
+          aria-label={`Open ${row.title} at ${row.address.host}`}
+          className="ms-auto min-w-0 shrink"
+          data-zerops-where-address=""
+          render={<a href={row.address.url} rel="noreferrer" target="_blank" />}
+          tone="muted"
+        >
+          <span className="truncate">{row.address.host}</span>
+          <ArrowUpRightIcon aria-hidden="true" />
+        </InlineButton>
+      )}
     </div>
   );
 }
@@ -56,7 +79,10 @@ export function useWhereRows(groupId: string, mateProjectId?: string): WhereItRu
   return useProjection(whereItRunsOf, key, NOWHERE);
 }
 
-/** A merged app's own words: the commit it runs, and how it stands against main. */
+/**
+ * A merged app's own words: the commit it runs, how it stands against main, and, titled (the
+ * project page's row), where it answers or why it has no address; untitled, its panel's tiles say it.
+ */
 export function mergedAppRow(read: MateMainPreviewRead, titled: boolean): WhereRow | undefined {
   if (read.name === "" || read.standing === "reading") return undefined;
   const title = titled ? MAIN_PREVIEW_WORDS.title(read.name) : MAIN_PREVIEW_WORDS.section;
@@ -71,13 +97,46 @@ export function mergedAppRow(read: MateMainPreviewRead, titled: boolean): WhereR
         : read.standing === "none"
           ? MAIN_PREVIEW_WORDS.notRunning
           : undefined;
-  return {
-    key: `merged:${read.name}`,
-    kind: "merged",
-    title,
-    words: [...(commits === "" ? [] : [commits]), ...(standing === undefined ? [] : [standing])],
-  };
+  const words = [
+    ...(commits === "" ? [] : [commits]),
+    ...(standing === undefined ? [] : [standing]),
+  ];
+  const row: WhereRow = { key: `merged:${read.name}`, kind: "merged", title, words };
+  if (!titled) return row;
+  const address = whereAddress(read.sites?.changed);
+  if (address !== undefined) return { ...row, address };
+  // Not running: nothing merged yet, or main has no setup to run, each with what starts it.
+  const why =
+    read.standing === "none"
+      ? read.codeWithoutPart === true
+        ? MAIN_PREVIEW_WORDS.noPart
+        : MAIN_PREVIEW_WORDS.none
+      : WHERE_IT_RUNS_WORDS.noAddress.runs;
+  return { ...row, words: [...words, why] };
 }
+
+/** A Draft Preview's row, with where it answers as its card's links give it. */
+export function DraftWhereLine({
+  groupId,
+  row,
+}: {
+  readonly groupId: string;
+  readonly row: WhereRow;
+}) {
+  const orgId = useAccountOrgId();
+  const change = row.change;
+  const key = useMemo(
+    () =>
+      orgId === null || change === undefined
+        ? null
+        : { orgId, appId: groupId, mateProjectId: change.mateProjectId, number: change.number },
+    [change, groupId, orgId],
+  );
+  const links = useProjection(changeCardLinksOf, key, NO_LINKS);
+  return <WhereRowLine row={withDraftAddress(row, links)} />;
+}
+
+const NO_LINKS = Atom.make<ChangeCardLinks | undefined>(undefined);
 
 const READING = Atom.make<MateMainPreviewRead>({
   name: "",

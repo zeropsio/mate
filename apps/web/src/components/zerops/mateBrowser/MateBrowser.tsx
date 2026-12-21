@@ -46,7 +46,6 @@ import { StopGlyph } from "~/components/ui/stops";
 import { ChangeName } from "~/components/zerops/ChangeToken";
 import { useChangeTokenFace } from "~/zerops/useChangeTokenFace";
 import { useApplicationAddresses } from "~/components/zerops/system/useApplicationAddresses";
-import { useApplicationPlaces } from "~/components/zerops/system/useApplicationPlaces";
 import { useBrowserOverApp, type BrowserOverApp } from "~/zerops/browserOverApp";
 import { Toggle, ToggleGroup } from "~/components/ui/toggle-group";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
@@ -573,8 +572,7 @@ function BrowserEmpty({
 }
 
 export function OverApp({ shown }: { readonly shown: BrowserOverApp }) {
-  const application = useApplicationPlaces(shown.groupId);
-  const { addresses, read, from } = useApplicationAddresses(shown.groupId, application);
+  const { addresses, read, from } = useApplicationAddresses(shown.groupId, undefined);
   return (
     <MateBrowser
       addresses={addresses}

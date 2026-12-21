@@ -38,7 +38,9 @@ import { useMainPreviewUpdate, type MainPreviewUpdate } from "~/zerops/useMainPr
 
 import { ChangeSiteTiles } from "../addresses/ChangeSiteTiles";
 import { LeaveDialogContext } from "../gitBrowser/GitBrowserLink";
-import { mergedAppRow, useWhereRows, WhereRowLine } from "../project/WhereItRuns";
+import { DraftWhereLine, mergedAppRow, useWhereRows, WhereRowLine } from "../project/WhereItRuns";
+import { PlaceLine } from "../system/PlaceLine";
+import { useApplicationPlaces } from "../system/useApplicationPlaces";
 
 const READING = Atom.make<MainPreviewRead>({
   name: "",
@@ -104,6 +106,8 @@ function MainPreviewBody({
   const leave = useContext(LeaveDialogContext);
   const tasks = useMateOpenTaskCount(groupId, mateProjectId);
   const where = useWhereRows(groupId, mateProjectId);
+  // Production and Stage stand in the block as on the project page, each with its address.
+  const { places } = useApplicationPlaces(groupId);
   const own = mergedAppRow(read, false);
   // Its Mate's own After merge says what moves it; until read, its stage's hold says it.
   const follow = useFollowSettings(
@@ -143,8 +147,22 @@ function MainPreviewBody({
           <WhereRowLine key={row.key} row={row} />
         ))}
         {own === undefined || (read.commits ?? []).length === 0 ? null : <WhereRowLine row={own} />}
+        {places.map((line) => (
+          // Its name opens the place's page: the menu holding it closes as it goes.
+          <div
+            className="flex min-h-8 min-w-0 items-center"
+            data-zerops-where={line.kind}
+            key={`${line.kind}:${line.projectId ?? line.name}`}
+            onClickCapture={(event) => {
+              if ((event.target as HTMLElement).closest("[data-zerops-place-name]") !== null)
+                leave?.();
+            }}
+          >
+            <PlaceLine density="compact" groupId={groupId} line={line} />
+          </div>
+        ))}
         {where.drafts.map((row) => (
-          <WhereRowLine key={row.key} row={row} />
+          <DraftWhereLine groupId={groupId} key={row.key} row={row} />
         ))}
       </div>
       {trouble === null ? null : <Failure cause={trouble} size="line" />}

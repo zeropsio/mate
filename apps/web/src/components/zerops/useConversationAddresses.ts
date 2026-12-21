@@ -12,7 +12,6 @@ import {
   useZeropsTopology,
 } from "~/zerops/useZeropsFeeds";
 import { useApplicationAddresses } from "./system/useApplicationAddresses";
-import { useApplicationPlaces } from "~/components/zerops/system/useApplicationPlaces";
 
 const NO_PLACE_KIND = Atom.make<PlaceKind | null>(null);
 
@@ -53,6 +52,5 @@ export function useConversationAddresses(thread: ScopedThreadRef | null) {
         : { mateProjectId: projectId, conversationId: thread.threadId },
     [projectId, thread],
   );
-  const application = useApplicationPlaces(groupId ?? "");
-  return useApplicationAddresses(groupId, application, { conversation, from });
+  return useApplicationAddresses(groupId, undefined, { conversation, from });
 }
