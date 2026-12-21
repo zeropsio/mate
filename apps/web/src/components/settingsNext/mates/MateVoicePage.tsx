@@ -245,9 +245,11 @@ export function MateVoicePage({
       typeof cause === "object" && cause !== null && "refusal" in cause
         ? (cause as { readonly refusal: Parameters<typeof voiceRefusalWords>[0] }).refusal
         : undefined;
-    return refusal === undefined
-      ? failureWords(cause, fallback)
-      : voiceRefusalWords(refusal, mateName);
+    if (refusal === undefined) return failureWords(cause, fallback);
+    // Said while adding it: the key was never in use here, so "no longer" would be untrue.
+    if (refusal === "key-refused")
+      return "OpenAI did not accept this key. Check it was copied whole.";
+    return voiceRefusalWords(refusal, mateName);
   };
   return (
     <MateVoicePageView

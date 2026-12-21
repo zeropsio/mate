@@ -34,20 +34,22 @@ function VoiceComposer({ voice, draft, said }: VoiceComposerProps) {
             {said.mate === undefined ? null : <p className="max-w-[90%] text-prose">{said.mate}</p>}
           </div>
         )}
-        <ComposerFrame className="w-full">
+        {/* As the conversation's composer stands: the words on top, the presses in a row under them. */}
+        <ComposerFrame className="w-full flex-col items-stretch">
           <Textarea
             aria-label="Ask Nova anything…"
-            className="flex-1"
             defaultValue={draft}
             placeholder="Ask Nova anything…"
             rows={2}
             size="line"
           />
-          <ComposerAttachFilesButton disabled={false} onFiles={nothing} pickerRef={picker} />
-          <ComposerVoiceView {...voice} />
-          <Button disabled={!draft} shape="round" size="sm">
-            Send
-          </Button>
+          <div className="flex items-center justify-end gap-2">
+            <ComposerAttachFilesButton disabled={false} onFiles={nothing} pickerRef={picker} />
+            <ComposerVoiceView {...voice} />
+            <Button disabled={!draft} shape="round" size="sm">
+              Send
+            </Button>
+          </div>
         </ComposerFrame>
       </div>
     </TooltipProvider>
