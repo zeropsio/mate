@@ -1129,26 +1129,27 @@ it("MN570: Where two or more of the Board's changes wait for the one press that 
   });
 });
 
-/** Wren's two ready Drafts, each asking the reader to accept it; Wren is at work on #26 again. */
+/**
+ * Wren's two ready Drafts, each asking the reader to accept it, and its accepted change asking the
+ * reader to merge it; Wren is at work on #26 again, and a crew's run on the accepted change.
+ */
 function atWorkDrafts() {
   const ask = { kind: "accept", since: "2026-01-15T08:15:00.000Z" } as const;
-  const drafts = [literals.drafts[1], { ...literals.drafts[2], mateProjectId: "wren" }];
-  const keys = drafts.map((change) => changeWorkKey(change.number));
-  // Its card's mark while Wren works on it (`draftMarks`).
+  const accepted = { ...literals.colleague[1]!, mateProjectId: "wren" };
+  const changes = [literals.drafts[1], { ...literals.drafts[2], mateProjectId: "wren" }, accepted];
+  const keys = changes.map((change) => changeWorkKey(change.number));
+  const atWork = { tone: "busy", rung: "busy", waits: false, atWork: true } as const;
+  // Each card's mark while Wren, or the crew, works on it (`draftMarks`): the crew's run stands the
+  // accepted change a Draft.
   const marks = {
-    [keys[0]!]: {
-      title: drafts[0]!.title,
-      stop: 1,
-      tone: "busy",
-      rung: "busy",
-      waits: false,
-      word: "Wren is changing it",
-      atWork: true,
-    },
+    [keys[0]!]: { title: changes[0]!.title, stop: 1, word: "Wren is changing it", ...atWork },
+    [keys[2]!]: { title: accepted.title, stop: 1, word: "Night shift is working on it", ...atWork },
   } as const;
   const sections = overviewSections({
-    changes: drafts.map((change) => flowChange(withWork(change), "https://hq.example")),
-    workAsks: new Map(keys.map((key) => [key, ask])),
+    changes: changes.map((change) => flowChange(withWork(change), "https://hq.example")),
+    workAsks: new Map(
+      keys.map((key, index) => [key, index === 2 ? { ...ask, kind: "merge" as const } : ask]),
+    ),
     marks,
     mateOf: () => ({ name: "Wren", mine: true }),
     reader: { userId: "dana", person: () => undefined, clock: (at) => at },
@@ -1156,7 +1157,7 @@ function atWorkDrafts() {
   const pill = mateBar({
     mateProjectId: "wren",
     tasks: [],
-    openWork: drafts.map((change) => ({
+    openWork: changes.slice(0, 2).map((change) => ({
       task: null,
       change: change.number,
       title: change.title,
@@ -1173,19 +1174,24 @@ function atWorkDrafts() {
   });
   const rows = new Map(sections.inProgress.map((row) => [row.pull.number, row]));
   return {
-    board: drafts.map(({ number }) => {
+    board: changes.map(({ number }) => {
       const row = rows.get(number);
       return { word: row?.status.word, asks: row?.button !== undefined, tone: row?.tone };
     }),
+    inReview: sections.inReview.length,
     pill: pill.inProgress?.map(({ waits }) => waits),
   };
 }
 
-// witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | step.state === "making" && mark?.atWork === true ? mark : undefined; → undefined;
-it("MN554: A ready Draft its Mate is at work on asks nobody: its Board row says its Mate is changing it, with no press, and its pill row carries no ask mark, while the Draft beside it still asks; breaks: the Board and the pill ask the reader to accept a Draft its Mate is still changing", () => {
-  const { board, pill } = atWorkDrafts();
+// witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | mark?.atWork === true && mark.stop === 1 ? mark : undefined; → step.state === "making" && mark?.atWork === true ? mark : undefined;
+it("MN554: A change its Mate or a crew's run is at work on, where its card stands it a Draft (a crew's run in an accepted change too), asks nobody: its Board row stands in progress saying who is changing it, with no press, and its pill row carries no ask mark, while the Draft beside it still asks; breaks: the Board and the pill ask the reader to accept or merge a change still being changed", () => {
+  const { board, inReview, pill } = atWorkDrafts();
   expect(board[0]).toEqual({ word: "Wren is changing it", asks: false, tone: "busy" });
   expect(board[1]?.asks).toBe(true);
+  expect([board[2], inReview]).toEqual([
+    { word: "Night shift is working on it", asks: false, tone: "busy" },
+    0,
+  ]);
   expect(pill).toEqual([false, true]);
 });
 

@@ -65,9 +65,9 @@ export interface ProcessCrew {
   readonly lead?: ProcessMate | undefined;
   readonly builders: ReadonlyArray<ProcessMate>;
   /**
-   * Its run works in this Draft now (`crewsInDrafts`), by its Mate's environment and the
-   * crew's id, whose feed tells the run: the Draft's next step is the crew's until the run ends.
-   * Absent for a crew that only built it.
+   * Its run works in this change now (`crewsInDrafts`), by its Mate's environment and the
+   * crew's id, whose feed tells the run: the change stands a Draft whose next step is the crew's
+   * until the run ends, accepted or not (`workMoment`). Absent for a crew that only built it.
    */
   readonly run?: { readonly environmentId: string; readonly crewId: string } | undefined;
   /**
