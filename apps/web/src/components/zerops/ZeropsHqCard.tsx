@@ -1,7 +1,6 @@
 /**
  * The organization's HQ at the projects page's end (SPEC §3.1, §4): its state and what it holds,
- * for everybody; for an owner or an admin, the day of the Core it runs, its last backup, what is
- * wrong with it, and — opened — that Core whole (`ZeropsHqCard.logic.ts`).
+ * for everybody; for an owner or an admin, the day of the Core it runs, what is wrong with it, and — opened — that Core whole (`ZeropsHqCard.logic.ts`).
  *
  * Everything it shows comes from what the account observes — HQ's structure stream, which says
  * where HQ stands, the Core it runs and how its parts stand (`hqStandingAtom`). The HQ every
@@ -13,10 +12,8 @@ import { Atom } from "effect/reactivity";
 import { ChevronRightIcon } from "lucide-react";
 import { useCallback, useState, type ReactNode } from "react";
 
-import { useClientSettings } from "~/hooks/useSettings";
 import { cn } from "~/lib/utils";
 import { hqMatesAtom, hqStandingAtom, hqNavigationAtom } from "~/state/zerops";
-import { formatDayAwareTimestamp } from "~/timestampFormat";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 
 import { MicroLabel, STATUS_BADGE_TONE } from "./primitives";
@@ -45,12 +42,11 @@ export function ZeropsHqCard() {
   const { activeOrganization, user, signOut } = useZeropsSession();
   const organizationId = activeOrganization?.id;
   const standing = useAtomValue(hqStandingAtom);
-  // Who looks after HQ — its Core, its backups — is who bears it (`mayBearHq`).
+  // Who looks after HQ — its Core, its key, its parts — is who bears it (`mayBearHq`).
   const admin = user !== null && mayBearHq(activeOrganization ?? undefined);
   const navigation = useAtomValue(hqNavigationAtom);
   const structure = navigation.orgId === organizationId ? navigation.structure : null;
   const online = useAtomValue(hqOnlineMatesAtom(organizationId ?? ""));
-  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   const [open, setOpen] = useState(false);
   const openCard = useCallback((next: boolean) => setOpen(next), []);
 
@@ -59,7 +55,6 @@ export function ZeropsHqCard() {
     standing,
     structure,
     online,
-    time: (ms) => formatDayAwareTimestamp(new Date(ms).toISOString(), timestampFormat),
   });
   const trouble = hqNavigationTrouble(navigation);
   const view: HqCardView =
@@ -132,7 +127,7 @@ function ZeropsHqCardView({
             Sign in again
           </Button>
         ) : null}
-        {[view.coreDay, view.backup, view.counts].map((fact) =>
+        {[view.coreDay, view.counts].map((fact) =>
           fact === null ? null : (
             <span className="text-muted-foreground" key={fact}>
               {fact}

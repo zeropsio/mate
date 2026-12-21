@@ -11,8 +11,6 @@ export {
   type HqMate,
   type HqEndpoint,
   type HqEnvironmentStart,
-  type HqBackup,
-  type HqBackupUsage,
   type HqKeys,
   type HqParts,
   type HqBirthLeft,

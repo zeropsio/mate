@@ -228,7 +228,7 @@ export function seedHqNavigation(store: AccountStore, orgId: string, seed: Seede
       id: orgId,
       revision,
       value: {
-        parts: { quarantined: [] },
+        parts: { db: "up", git: "open", keys: "ok" },
       },
     },
     ...(structure?.apps ?? []).flatMap((app): Row[] => [
