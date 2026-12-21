@@ -7,6 +7,7 @@ import {
   endArrivals,
   historicalInsertions,
   earlierTurnsHold,
+  earlierTurnsReached,
   idleSeamDrops,
   messagesMovedUnderCard,
   type MessagesTimelineRow,
@@ -252,4 +253,27 @@ it("CS-STOPPED-UNREAD: A message the person steered into a turn and stopped befo
   expect(said(false, true).why).not.toMatch(/You |Send it again/u);
   for (const each of [words, said(true, false), said(false, true)])
     expect(`${each.line} ${each.why}`).not.toMatch(/reads it|next step|may not have/iu);
+});
+
+// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |   if (!input.moved || input.loading || !input.towardTop || input.line === null) return false; →   if (input.loading || !input.towardTop || input.line === null) return false;
+it("CS-EARLIERREACHED: Scrolling up toward the line of earlier turns loads them by itself once it is within a screen above the view, once per move of the person's, never while a page is on its way and never on a scroll down; breaks: a page that lands leaving the line in sight asks for the next one by itself, and the conversation loads its whole history in a loop", () => {
+  const view = { top: 100, bottom: 900 };
+  const near = { top: -500, bottom: -460 };
+  const reached = (over: Partial<Parameters<typeof earlierTurnsReached>[0]>) =>
+    earlierTurnsReached({
+      moved: true,
+      loading: false,
+      towardTop: true,
+      line: near,
+      view,
+      ...over,
+    });
+  expect(reached({})).toBe(true);
+  expect(reached({ line: { top: 300, bottom: 340 } })).toBe(true);
+  expect(reached({ line: { top: -1200, bottom: -1160 } })).toBe(false);
+  expect(reached({ line: null })).toBe(false);
+  expect(reached({ towardTop: false })).toBe(false);
+  expect(reached({ loading: true })).toBe(false);
+  // The page landed and the list kept the row read: no move of the person's, no next page.
+  expect(reached({ moved: false })).toBe(false);
 });

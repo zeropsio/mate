@@ -1804,6 +1804,25 @@ export function earlierTurnsHold(
   return null;
 }
 
+/**
+ * Whether the earlier turns load by themselves now (Karel, 2026-12-20: "muselo se tam pořád mačkat
+ * to tlačítko"): the person's own move up (`towardTop`, a scroll up or a wheel up at the top) has
+ * brought their line (`line`, absent while it is not drawn) within a screen above the view. Once
+ * per move of the person's (`moved`): a page that lands, or the list keeping the row read in
+ * place, moves nothing, so a page that leaves the line in sight never asks for the next one.
+ */
+export function earlierTurnsReached(input: {
+  readonly moved: boolean;
+  readonly loading: boolean;
+  readonly towardTop: boolean;
+  readonly line: { readonly top: number; readonly bottom: number } | null;
+  readonly view: { readonly top: number; readonly bottom: number };
+}): boolean {
+  if (!input.moved || input.loading || !input.towardTop || input.line === null) return false;
+  const screen = input.view.bottom - input.view.top;
+  return input.line.bottom >= input.view.top - screen && input.line.top <= input.view.bottom;
+}
+
 /** A helper's finish, as the helpers panel knows it: which one, and when. */
 export interface HelperFinish {
   readonly id: string;
