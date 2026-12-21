@@ -31,7 +31,7 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
-import { messagePreviewText } from "@t3tools/shared/messagePreview";
+import { firstLineWords, messagePreviewText } from "@t3tools/shared/messagePreview";
 import { taskQuestionOf } from "@t3tools/shared/taskQuestion";
 import { userAskPreviewText } from "@t3tools/shared/userAsk";
 
@@ -122,17 +122,11 @@ const lineOf = (text: string | undefined): string | null => {
 };
 
 /**
- * What a conversation is called: the person's first line that has words once its markdown is read,
- * as plain words (`messagePreviewText`), as the engine's row says its subject. A raw line put
- * backticks in the menu's subject (Milo's stress run 5).
+ * What a conversation is called: the person's first line that has words (`firstLineWords`), as the
+ * engine's row says its subject. A raw line put backticks in the menu's subject.
  */
-const titleOf = (text: string | undefined): string | null => {
-  for (const line of text?.split("\n") ?? []) {
-    const words = messagePreviewText(line);
-    if (words !== null) return words;
-  }
-  return null;
-};
+const titleOf = (text: string | undefined): string | null =>
+  text === undefined ? null : firstLineWords(text);
 
 /**
  * A conversation's title from its latest ask, whoever made it: another Mate's message reads

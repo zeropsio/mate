@@ -291,7 +291,7 @@ it("HO20: HQ previews the person's ask and the agent's last words as V1's shell 
   });
 });
 
-// witness: apps/server/src/zerops/engineOverview.ts | const words = messagePreviewText(line); → const words = line.trim() === "" ? null : line.trim();
+// witness: packages/shared/src/messagePreview.ts | const words = messagePreviewText(line); → const words = line.trim() === "" ? null : line.trim();
 it("HO21: HQ names a conversation by the first line of what the person typed that has words once its markdown is read, never by a page's request", () => {
   const typed = {
     text: "---\nStart two helpers (`sleep 25 && echo done` and **`exit 4`**)\nthen report",

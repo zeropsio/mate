@@ -49,6 +49,7 @@ import {
   type LandsRead,
 } from "./decide.run.ts";
 import { attemptsOf } from "./decide.step.ts";
+import { crewProgressOf, crewPulseOf, crewSaidOf } from "./pulse.ts";
 import { landingsToRead } from "./shipReads.ts";
 import {
   agentRefused,
@@ -705,6 +706,26 @@ export const crewNeedsYou = (state: CrewState, nowMs: number): ReadonlyArray<Cre
   ];
 };
 
+/** Whether the crew runs, how far its run is, and its crewmates' newest finished words. */
+const pulseOf = (
+  state: CrewState,
+  view: CrewView,
+  needs: ReadonlyArray<CrewAttention>,
+): Pick<CrewSnapshot, "pulse" | "progress" | "said"> => {
+  const pulse = crewPulseOf(state, {
+    needs,
+    held: view.heldForUpdate ?? [],
+    behind: view.behind,
+  });
+  const progress = crewProgressOf(state, needs);
+  const said = crewSaidOf(state);
+  return {
+    ...(pulse === undefined ? {} : { pulse }),
+    ...(progress === undefined ? {} : { progress }),
+    ...(said === undefined ? {} : { said }),
+  };
+};
+
 export const crewSnapshotOf = (state: CrewState, view: CrewView): CrewSnapshot => {
   const revision = { epoch: view.epoch, seq: state.headSeq };
   const applied = state.applied;
@@ -798,6 +819,7 @@ export const crewSnapshotOf = (state: CrewState, view: CrewView): CrewSnapshot =
     run: toRun(state),
     ...(state.starting === null ? {} : { starting: startingOf(state, state.starting) }),
     attention: needs,
+    ...pulseOf(state, view, needs),
     operations: state.attention.flatMap((entry) => operationOf(state, entry) ?? []),
     devHosts: devHostsOf(view),
     landedNotDelivered: all.filter((task) => shipped(task) === false).length,
