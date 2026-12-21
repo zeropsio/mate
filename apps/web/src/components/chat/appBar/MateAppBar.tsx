@@ -96,6 +96,7 @@ import { NOTHING_TO_RELEASE, useProjectTaskReads } from "./projectTaskReads";
 import {
   CrewPopover,
   CrewRunSaid,
+  WorkRowBusy,
   WorkRowWords,
   type CrewPopoverCrewmate,
   type MatePopoverRow,
@@ -104,8 +105,6 @@ import { useMergedGate, useProjectName } from "~/zerops/projectDoor";
 import { ZeropsChangeReview } from "~/components/zerops/review/ZeropsChangeReview";
 import { MateMainPreviewPop } from "~/components/zerops/place/SitesPopovers";
 import { noticeDoor } from "~/lib/notices";
-import { Spinner } from "~/components/ui/spinner";
-import { Text } from "~/components/ui/text";
 
 /** Where a project's bar stands in its header: across it, from its start to its end. */
 export function AppBarSeat({ children }: { readonly children: ReactNode }) {
@@ -185,14 +184,7 @@ function DraftWords({ appId, number }: { readonly appId: string; readonly number
   const orgId = useAccountOrgId();
   const mark = useProjection(draftMark, orgId === null ? null : { orgId, appId, number }, NO_MARK);
   const words = mark?.word ?? null;
-  // While work runs at its stop (its Mate at it, its Preview building), a spinner leads the word.
-  if (mark?.rung === "busy" && words !== null && words !== "")
-    return (
-      <Text className="flex min-w-0 items-center gap-1.5" render={<span />} variant="meta">
-        <Spinner aria-hidden="true" size="xs" tone="busy" />
-        <span className="min-w-0 truncate">{words}</span>
-      </Text>
-    );
+  if (mark?.rung === "busy" && words !== null && words !== "") return <WorkRowBusy words={words} />;
   return <WorkRowWords words={words} />;
 }
 

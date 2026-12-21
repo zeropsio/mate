@@ -286,7 +286,8 @@ export const CHANGE_CARD_WORDS = {
    */
   checkWaits: (mergeBuilds: boolean) =>
     mergeBuilds ? "Waits its turn: the last merge builds first" : "Waits its turn",
-  changing: (mate: string) => ({ line: `${mate} is changing it`, word: `${mate} is changing it` }),
+  /** Its row's word says the Mate works, as its badge stands out; the card's line says on what. */
+  changing: (mate: string) => ({ line: `${mate} is changing it`, word: `${mate} is working` }),
   /** Only HQ says its Mate has yet to finish it: no turn of its Mate is known at work on it. */
   finish: (mate: string) => ({ line: `Waits for ${mate} to finish it`, word: `Waits for ${mate}` }),
   /** Its copy's conversation goes on: true without claiming the change. */

@@ -38,6 +38,7 @@ import {
 import { useEffect, useState, type ReactElement, type ReactNode } from "react";
 
 import { Badge } from "~/components/ui/badge";
+import { Dot } from "~/components/ui/dot";
 import { Button } from "~/components/ui/button";
 import {
   Menu,
@@ -542,13 +543,7 @@ export function AppBarView({
     );
 
   const boardPress = (
-    <Button
-      aria-current={here === "board" ? "page" : undefined}
-      aria-label={MATE_BAR_WORDS.taskBoard}
-      data-pressed={here === "board" ? "" : undefined}
-      onClick={onBoard}
-      variant="secondary"
-    >
+    <Button aria-label={MATE_BAR_WORDS.taskBoard} onClick={onBoard} variant="secondary">
       <SquareKanbanIcon aria-hidden="true" />
       <span className="hidden @2xl/app-bar:inline">{MATE_BAR_WORDS.taskBoard}</span>
     </Button>
@@ -655,7 +650,8 @@ export function AppBarView({
       </PlaceSwitch>
       <div className="flex flex-none items-center gap-2 [-webkit-app-region:no-drag]">
         {mate === null || onProjectPlace ? (
-          project === null ? null : (
+          // On the Board itself its press would only lead back to where the reader stands.
+          project === null || here === "board" ? null : (
             boardPress
           )
         ) : (
@@ -673,7 +669,16 @@ export function AppBarView({
               variant="secondary"
             >
               {/* Its count alone: that something waits on the reader is the Needs you count's to say. */}
-              <SquareKanbanIcon aria-hidden="true" />
+              {openTasks === 0 ? (
+                <SquareKanbanIcon aria-hidden="true" />
+              ) : (
+                // A red dot on its glyph while the Mate has Drafts or pull requests open, seen from
+                // across the screen; the button's label says how many.
+                <span className="relative inline-flex shrink-0">
+                  <SquareKanbanIcon aria-hidden="true" />
+                  <Dot corner="top-end" tone="danger" />
+                </span>
+              )}
               <span className="hidden @2xl/app-bar:inline">{MATE_BAR_WORDS.work(mate.name)}</span>
               {openTasks === 0 ? null : (
                 <span className="hidden @2xl/app-bar:inline-flex">

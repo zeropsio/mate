@@ -1142,7 +1142,7 @@ function atWorkDrafts() {
       tone: "busy",
       rung: "busy",
       waits: false,
-      word: "Wren is changing it",
+      word: "Wren is working",
       atWork: true,
     },
   } as const;
@@ -1184,7 +1184,7 @@ function atWorkDrafts() {
 // witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | step.state === "making" && mark?.atWork === true ? mark : undefined; → undefined;
 it("MN554: A ready Draft its Mate is at work on asks nobody: its Board row says its Mate is changing it, with no press, and its pill row carries no ask mark, while the Draft beside it still asks; breaks: the Board and the pill ask the reader to accept a Draft its Mate is still changing", () => {
   const { board, pill } = atWorkDrafts();
-  expect(board[0]).toEqual({ word: "Wren is changing it", asks: false, tone: "busy" });
+  expect(board[0]).toEqual({ word: "Wren is working", asks: false, tone: "busy" });
   expect(board[1]?.asks).toBe(true);
   expect(pill).toEqual([false, true]);
 });

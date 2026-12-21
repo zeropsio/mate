@@ -2463,7 +2463,7 @@ const AT_WORK_CHANGES: BoardChangesView = {
           state: "making",
           place: "draft",
           kind: "building",
-          word: "Lark is changing it",
+          word: "Lark is working",
           minutes: 12,
         }),
         grammarChange({

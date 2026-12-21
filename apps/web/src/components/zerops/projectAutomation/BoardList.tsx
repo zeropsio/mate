@@ -16,7 +16,7 @@ import {
 } from "@t3tools/client-runtime/zerops/phaseWords";
 import { WORK_ASK_PRESSES, type SharedHold } from "@t3tools/client-runtime/zerops/work/workStep";
 import type { MateMarkState } from "@t3tools/shared/brand";
-import { ChevronDownIcon, InboxIcon, SquareKanbanIcon } from "lucide-react";
+import { ChevronDownIcon, SquareKanbanIcon } from "lucide-react";
 
 import {
   useEffect,
@@ -1510,28 +1510,51 @@ export function BacklogEmpty({
 }) {
   return (
     <Card variant="well">
-      <EmptyState
-        action={newTask}
-        level={3}
-        mark={
-          <InboxIcon
-            aria-hidden="true"
-            absoluteStrokeWidth
-            className="size-8 text-muted-foreground"
-            strokeWidth={1.5}
-          />
-        }
-        size="list"
-        title={NO_TASKS_WORDS.backlog.title}
-      >
-        {/* Two short lines, each a sentence, read easier than one across the card. */}
-        {NO_TASKS_WORDS.backlog.lines(mateName).map((line) => (
-          <span className="block" key={line}>
-            {line}
-          </span>
-        ))}
+      <EmptyState action={newTask} level={3} mark={<BacklogMark />} size="list">
+        {/* Narrow enough that it breaks into two short lines, as one across the card reads harder. */}
+        <span className="mx-auto block max-w-76">{NO_TASKS_WORDS.backlog.line(mateName)}</span>
       </EmptyState>
     </Card>
+  );
+}
+
+/** Three task rows fading out, each a mark and a line of words: what the Backlog will hold. */
+const BACKLOG_MARK_ROWS = [
+  {
+    row: "border-foreground/12 bg-background",
+    glyph: "fill-foreground/60",
+    words: "w-10.5 bg-foreground/10",
+    path: "M5 .5 9.5 3.8 7.8 9H2.2L.5 3.8Z",
+  },
+  {
+    row: "border-foreground/8 bg-background/50 opacity-60",
+    glyph: "fill-foreground/35",
+    words: "w-14 bg-foreground/8",
+    path: "M5 .5C7.6.5 9.5 3.6 9.5 6S7.5 9.5 5 9.5.5 8.4.5 6 2.4.5 5 .5Z",
+  },
+  {
+    row: "border-foreground/5 bg-background/25 opacity-30",
+    glyph: "fill-foreground/15",
+    words: "w-8 bg-foreground/5",
+    path: "M5 .5 8.2 1.8 9.5 5 8.2 8.2 5 9.5 1.8 8.2.5 5 1.8 1.8Z",
+  },
+] as const;
+
+function BacklogMark() {
+  return (
+    <div aria-hidden="true" className="grid w-24 translate-y-2 gap-0.75">
+      {BACKLOG_MARK_ROWS.map(({ row, glyph, words, path }) => (
+        <div
+          className={cn("flex h-4 items-center gap-1.5 rounded-control border ps-1.25", row)}
+          key={path}
+        >
+          <svg className={cn("size-2 shrink-0", glyph)} viewBox="0 0 10 10">
+            <path d={path} />
+          </svg>
+          <span className={cn("h-1 rounded-full", words)} />
+        </div>
+      ))}
+    </div>
   );
 }
 

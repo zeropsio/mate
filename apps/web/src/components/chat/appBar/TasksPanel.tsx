@@ -299,7 +299,7 @@ function WorkLane({
         </div>
       )}
       {group.rows.length === 0 && empty !== undefined ? (
-        <Text className="ps-2 pe-2" render={<p />} variant="meta">
+        <Text className="ps-2 pe-2" render={<p />} variant="remark">
           {empty}
         </Text>
       ) : null}
@@ -397,7 +397,7 @@ export function TasksList({
         <section aria-labelledby={`${lanes}-fold-${key}`} className="grid min-w-0 gap-1">
           <h3 className="m-0 min-w-0" id={`${lanes}-fold-${key}`}>
             <CollapsibleTrigger
-              className="group/fold flex h-8 w-full min-w-0 items-center gap-1.5 rounded-control ps-2 pe-1.5 text-start text-body font-medium text-foreground pointer-fine:hover:bg-item-hover"
+              className="group/fold flex h-10 w-full min-w-0 items-center gap-1.5 rounded-control ps-2 pe-1.5 text-start text-body font-medium text-foreground pointer-fine:hover:bg-item-hover"
               data-board-fold={key}
             >
               <ChevronRightIcon
@@ -405,7 +405,11 @@ export function TasksList({
                 className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 ease-out-strong group-aria-expanded/fold:rotate-90 motion-reduce:transition-none"
               />
               <span className="min-w-0 flex-1 truncate">{title}</span>
-              <Badge count>{count}</Badge>
+              <Badge className="h-5.5 min-w-5.5" count>
+                {/* A step over the count's own size. Its line box is the type's em, where a figure
+                    sits half a pixel high: a pixel on top brings the figure to the circle's middle. */}
+                <span className="pt-px text-caption leading-none">{count}</span>
+              </Badge>
             </CollapsibleTrigger>
           </h3>
           <CollapsiblePanel>{body}</CollapsiblePanel>

@@ -74,7 +74,7 @@ export type NewTaskAt = "lane" | "board" | "backlog";
 const NEW_TASK_LOOK = {
   lane: { size: "xs", variant: "secondary" },
   board: { size: "md", variant: "primary" },
-  backlog: { size: "sm", variant: "inverting" },
+  backlog: { size: "md", variant: "inverting" },
 } as const satisfies Record<NewTaskAt, { size: ButtonSize; variant: ButtonVariant }>;
 
 /** New task's press as it looks where it stands; the design harness draws it without its dialog. */
@@ -88,7 +88,7 @@ export function NewTaskPress({
   return (
     <Button onClick={onClick} {...NEW_TASK_LOOK[at]}>
       <PlusIcon aria-hidden="true" />
-      {at === "backlog" ? "Add task" : "New task"}
+      {at === "backlog" ? "Add task to Backlog" : "New task"}
     </Button>
   );
 }

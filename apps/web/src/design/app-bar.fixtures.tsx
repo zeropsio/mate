@@ -22,6 +22,7 @@ import { TaskPress, type TasksPanelContent } from "~/components/chat/appBar/Task
 import {
   CrewPopover,
   CrewRunSaid,
+  WorkRowBusy,
   WorkRowWords,
   type CrewPopoverCrewmate,
   type CrewPopoverHeld,
@@ -315,7 +316,7 @@ const GITHUB_HOLD_BAR: MateBar = {
 };
 const DRAFTS_LATER_WORDS = {
   [HOURS_ROW.key]: "Running its tests · 2 of 3",
-  [DATE_ROW.key]: "Lark is changing it",
+  [DATE_ROW.key]: <WorkRowBusy words="Lark is working" />,
 };
 
 /**
@@ -907,7 +908,7 @@ const theoStage = (open: boolean) =>
     ...(open ? { open: "crew" } : {}),
   });
 
-const draftsStage = (bar: MateBar, words: Readonly<Record<string, string>>, open: boolean) =>
+const draftsStage = (bar: MateBar, words: Readonly<Record<string, ReactNode>>, open: boolean) =>
   stage(WIDE, bar, {
     tasks: tasksOf(words, bar.hold),
     ...(open ? { open: "tasks" } : {}),
@@ -918,7 +919,7 @@ const draftsStage = (bar: MateBar, words: Readonly<Record<string, string>>, open
  * marks no ask until it stops, as its card holds its Accept; #14 still asks.
  */
 const AT_WORK_BAR: MateBar = { ...QUIET_BAR, inProgress: [HOURS_ROW, quiet(DATE_ROW)] };
-const AT_WORK_WORDS = { [DATE_ROW.key]: "Lark is changing it" };
+const AT_WORK_WORDS = { [DATE_ROW.key]: <WorkRowBusy words="Lark is working" /> };
 
 /**
  * The gates each of Plant shop's release states stands for: a harness state that pairs a release
