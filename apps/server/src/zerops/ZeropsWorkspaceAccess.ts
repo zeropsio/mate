@@ -1,17 +1,4 @@
-/** Execution-local remote binding: historical reads must not race a reused hostname. */
-import * as Context from "effect/Context";
-import * as Effect from "effect/Effect";
 import type { ZeropsRepository } from "./ZeropsRepositorySource.ts";
-
-export const CurrentZeropsRepository = Context.Reference<ZeropsRepository | undefined>(
-  "t3/zerops/CurrentZeropsRepository",
-  { defaultValue: () => undefined },
-);
-
-export const withRepository = <A, E, R>(
-  repository: ZeropsRepository,
-  effect: Effect.Effect<A, E, R>,
-): Effect.Effect<A, E, R> => Effect.provideService(effect, CurrentZeropsRepository, repository);
 
 export const shellQuote = (token: string): string =>
   /^[A-Za-z0-9_@%+=:,./-]+$/u.test(token) && token.length > 0
