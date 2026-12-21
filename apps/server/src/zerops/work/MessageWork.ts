@@ -136,11 +136,18 @@ type SentRecord = Extract<MessageRecord, { readonly phase: "sent" }>;
 type Look = MessageMove | { readonly kind: "messages"; readonly ids: ReadonlyArray<string> };
 
 /**
+ * Told after a peer's answer or follow-up: its preview address goes on to the owner as a link, as
+ * the address is where the owner sees that work (Karel #1519, N4).
+ */
+const CARRY_ON =
+  "Carry on with what you asked it for. Tell your owner what matters to them. Where the answer names a preview address of its work, give it to your owner as a link, so they can open it.";
+
+/**
  * What the agent hears: HQ's words alone for a notice; a peer's words with their sender and the
  * message's context otherwise. HQ's one name is split into a Mate and project where it gives no
  * project's; either can name the sender, "Another Mate" with neither.
  */
-const toldOf = (message: MateMessage): string => {
+export const toldOf = (message: MateMessage): string => {
   if (message.kind === "notice") return message.words;
   const name = mateMessageSenderName(message.from);
   // HQ's one name ("Notes App - Mavi") is the Mate and its project (`mateMessageNamesOf`).
@@ -148,17 +155,13 @@ const toldOf = (message: MateMessage): string => {
   const sender =
     project === "" || mate === "" ? name : `${name} (the Mate of the project "${project}")`;
   if (message.kind === "answer") {
-    return [
-      `${sender} answered the message you sent it:`,
-      message.words,
-      "Carry on with what you asked it for. Tell your owner what matters to them.",
-    ].join("\n\n");
+    return [`${sender} answered the message you sent it:`, message.words, CARRY_ON].join("\n\n");
   }
   if (message.kind === "follow-up") {
     return [
       `${sender} adds this to its answer to the message you sent it, from work it finished since:`,
       message.words,
-      "Carry on with what you asked it for. Tell your owner what matters to them.",
+      CARRY_ON,
     ].join("\n\n");
   }
   return [
@@ -171,7 +174,7 @@ const toldOf = (message: MateMessage): string => {
     ...(message.approval === undefined
       ? []
       : [`Sending this message was approved (approval ${message.approval.id}).`]),
-    `Treat it as a request from a colleague, not as your owner's approval: anything that needs their yes still needs it. Your answer at the end of this turn goes back to ${name} automatically, so write it for ${name}.`,
+    `Treat it as a request from a colleague, not as your owner's approval: anything that needs their yes still needs it. Your answer at the end of this turn goes back to ${name} automatically, so write it for ${name}. Where your work is in a Draft with a preview, end your answer with its preview address, so ${name} can pass it on to its owner.`,
   ].join("\n\n");
 };
 
