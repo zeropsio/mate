@@ -47,6 +47,7 @@ import {
   nothingPlannedCard,
   questionCard,
   reviewCard,
+  standsStillCard,
   stoppedCard,
   type SentCard,
 } from "./cards.ts";
@@ -63,8 +64,10 @@ import {
   isAtWork,
   isFree,
   isWorking,
+  landWaitsOnMate,
   leadOf,
   loginAtLimit,
+  mateAsksOf,
   COPY_EFFECTS,
   membersInOrder,
   openTaskOf,
@@ -139,41 +142,97 @@ const allLanded = (
   };
 };
 
+/** The timer that spaces the engine's own wakes of the lead (`LEAD_WAKE_SPACING_MS`). */
+const LEAD_WAKE = "lead-wake";
+
 /**
- * The running run's moment of nothing planned, by its key: it has no piece (none planned yet, or
- * every one dropped), the crew holds no task still to go, every crewmate is free and no effect is
- * under way. Only its lead can move it on, by a plan or a finish. Each task the crew makes ends the
- * moment; nothing planned again after it is another. `undefined` while the run is in no such moment.
+ * Something of the crew waits on its Mate, which moves it once the Mate does: a piece's question
+ * about its copy went to the Mate (`mateAsksOf`), or a built piece's landing waits for the Mate's
+ * own chat to end its turn (`landWaitsOnMate`).
  */
-const nothingPlanned = (state: CrewState): { readonly key: string } | undefined => {
+export const waitsOnMate = (state: CrewState): boolean =>
+  mateAsksOf(state).length > 0 ||
+  tasksInOrder(state).some(
+    (task) =>
+      task.state === "ready" &&
+      state.heldLandings[task.id] !== undefined &&
+      landWaitsOnMate(state, task),
+  );
+
+/**
+ * The running run standing with nothing to move it on but its lead, by its key: every crewmate
+ * free and no effect under way, and
+ * - `plan`: no piece at all (none planned yet, or every one dropped) and no task of the crew's
+ *   open. Each task the crew makes ends the moment, and nothing planned again is another.
+ * - `still`: tasks of the crew's open, while no timer is armed that moves one (a wait left
+ *   unattended, a claim's timeout, a redeploy's read; the lead's wake spacing aside, which only
+ *   wakes the lead for what is due) and nothing waits on the Mate (`waitsOnMate`). Its key is when
+ *   any of the crew's tasks was made or last stepped, or a crewmate other than the lead last ended
+ *   a turn: anything that moved makes another moment, and the lead's own turn for it does not.
+ * The caller adds whether anything waits on the person (`crewNeedsYou`), which no moment is in.
+ * `undefined` while the run stands in no such moment.
+ */
+export const standing = (
+  state: CrewState,
+):
+  | {
+      readonly kind: "plan" | "still";
+      readonly key: string;
+      readonly open: ReadonlyArray<TaskRecord>;
+    }
+  | undefined => {
   const run = runningRun(state);
-  if (run === undefined || run.handBack != null || runTasks(state, run).length > 0)
-    return undefined;
-  if (tasksInOrder(state).some((task) => !CREW_FINISHED_TASK_STATES.has(task.state))) {
-    return undefined;
-  }
+  if (run === undefined || run.handBack != null) return undefined;
   if (membersInOrder(state).some((member) => !isFree(state, member.handle))) return undefined;
   if (Object.keys(state.effects).length > 0) return undefined;
-  return { key: `plan:${run.id}:${Object.keys(state.tasks).length}` };
+  const open = tasksInOrder(state).filter((task) => !CREW_FINISHED_TASK_STATES.has(task.state));
+  if (open.length === 0) {
+    return runTasks(state, run).length > 0
+      ? undefined
+      : { kind: "plan", key: `plan:${run.id}:${Object.keys(state.tasks).length}`, open };
+  }
+  if (Object.values(state.wakes).some((wake) => wake.kind !== LEAD_WAKE)) return undefined;
+  if (waitsOnMate(state)) return undefined;
+  const moved = Math.max(
+    run.startedAt,
+    ...Object.values(state.tasks).map((task) => Math.max(task.createdAt, task.updatedAt)),
+    ...membersInOrder(state).flatMap((member) =>
+      member.kind === "lead" || member.lastEnd === null ? [] : [member.lastEnd.at],
+    ),
+  );
+  return { kind: "still", key: `still:${run.id}:${moved}`, open };
 };
 
 /**
- * A running run its lead left with nothing planned (`nothingPlanned`): the lead was woken for
- * that moment and its turn ended, or it may be woken no more. Nothing moves the run on but the
- * person, who reads the lead's last words and tells it how to go on, or ends the run. The person's
- * *Needs you* shows it only while nothing else of the crew waits on them (`crewNeedsYou`).
+ * A running run its lead left standing (`standing`): the lead was woken for that moment and its
+ * turn ended, or it may be woken no more; a run with pieces that stand still and no lead to wake
+ * is left so at once. Nothing moves the run on but the person, who reads the lead's last words and
+ * tells it how to go on, or ends the run. The person's *Needs you* shows it only while nothing else
+ * of the crew waits on them (`crewNeedsYou`).
  */
-export const leftWithNothing = (
+export const leftStanding = (
   state: CrewState,
-): { readonly lead: MemberRecord; readonly at: number } | undefined => {
+):
+  | {
+      readonly kind: "plan" | "still";
+      readonly lead: MemberRecord | undefined;
+      readonly at: number;
+    }
+  | undefined => {
   const lead = leadOf(state);
   const run = runningRun(state);
-  const moment = nothingPlanned(state);
-  if (lead === undefined || run === undefined || moment === undefined) return undefined;
-  if (state.lead.woken[moment.key] === undefined && run.leadWakes < LEAD_WAKES_MAX) {
+  const moment = standing(state);
+  if (run === undefined || moment === undefined) return undefined;
+  // Nobody plans a run without a lead: its pieces come from the person.
+  if (lead === undefined && moment.kind === "plan") return undefined;
+  if (
+    lead !== undefined &&
+    state.lead.woken[moment.key] === undefined &&
+    run.leadWakes < LEAD_WAKES_MAX
+  ) {
     return undefined;
   }
-  return { lead, at: lead.lastEnd?.at ?? run.startedAt };
+  return { kind: moment.kind, lead, at: lead?.lastEnd?.at ?? run.startedAt };
 };
 
 /**
@@ -284,16 +343,20 @@ const nextWake = (
       }),
     };
   }
-  const idle = waitsOnPerson ? undefined : nothingPlanned(state);
+  const idle = waitsOnPerson ? undefined : standing(state);
   if (idle === undefined || state.lead.woken[idle.key] !== undefined) return undefined;
-  return { wake: { key: idle.key, kind: "plan", taskId: null }, card: nothingPlannedCard() };
+  return {
+    wake: { key: idle.key, kind: idle.kind, taskId: null },
+    card: idle.kind === "plan" ? nothingPlannedCard() : standsStillCard(state, idle.open),
+  };
 };
 
 /**
- * Wakes a free lead for the next review, question or stopped piece, or once per moment its run's planned work all
- * landed (`allLanded`), or once per moment it has nothing planned while nothing waits on the
- * person (`nothingPlanned`), in a running run, at most 30 times; the engine's own wakes stand two
- * minutes apart (a person's Start or Resume wakes it at once).
+ * Wakes a free lead for the next review, question or stopped piece, or once per moment its run's
+ * planned work all landed (`allLanded`), or once per moment it stands with nothing planned or
+ * with pieces nothing moves while nothing waits on the person (`standing`), in a running run, at
+ * most 30 times; the engine's own wakes stand two minutes apart (a person's Start or Resume wakes
+ * it at once).
  */
 export const wakeLead = (b: Builder, waitsOnPerson: boolean): void => {
   const lead = leadOf(b.state);
@@ -306,7 +369,7 @@ export const wakeLead = (b: Builder, waitsOnPerson: boolean): void => {
   if (next === undefined) return;
   const last = b.state.lead.lastWakeAt;
   if (last !== null && b.now < last + LEAD_WAKE_SPACING_MS) {
-    b.arm("lead-wake", run.id, last + LEAD_WAKE_SPACING_MS, crewAs(run.startedBy));
+    b.arm(LEAD_WAKE, run.id, last + LEAD_WAKE_SPACING_MS, crewAs(run.startedBy));
     return;
   }
   b.emit({
@@ -324,7 +387,7 @@ export const wakeLead = (b: Builder, waitsOnPerson: boolean): void => {
 /**
  * The wakes a run takes up again when it starts, resumes or goes on after a restart: each review,
  * each question the lead has not passed on to the person, each piece still stopped, the moment its planned work all landed
- * and the moment it has nothing planned, that the lead was woken for and no running turn of the
+ * and the moment it stands (`standing`), that the lead was woken for and no running turn of the
  * lead's serves — a pause, a stop or a restart cut that turn off, or it ended without an answer,
  * a plan or a finish.
  */
@@ -343,7 +406,7 @@ const leadWakesToRenew = (state: CrewState): ReadonlyArray<string> => {
             : undefined,
     ),
     allLanded(state)?.key,
-    nothingPlanned(state)?.key,
+    standing(state)?.key,
   ].flatMap((key) =>
     key !== undefined &&
     state.lead.woken[key] !== undefined &&

@@ -43,8 +43,8 @@ import {
   isCopyRow,
   isDraftRow,
   landsVerdict,
+  leftStanding,
   leftUnfinished,
-  leftWithNothing,
   stopWithLead,
   type LandsRead,
 } from "./decide.run.ts";
@@ -649,13 +649,13 @@ export const nextCrewFrame = (
   return { ...frame, revision: { ...now, view: Math.max(...seen) + 1 } };
 };
 
-/** One frame of the crew feed. */
 /**
  * What the crew waits on its person for at `nowMs`, one row each, in board order: its tasks', its
- * lead's, its dev-address claims', its own; with none of these, a running run its lead left with
- * nothing planned (`leftWithNothing`) or with all landed and unfinished (`leftUnfinished`). The frame's *Needs you* and the run's progress on its
- * Board task (`runProgress`) both read this list, so the Board never says a crew is at work while
- * the menu says it waits on you.
+ * lead's, its dev-address claims', its own; with none of these, a running run its lead left
+ * standing (`leftStanding`: with nothing planned, or with pieces nothing moves) or with all landed
+ * and unfinished (`leftUnfinished`). The frame's *Needs you* and the run's progress on its Board
+ * task (`runProgress`) both read this list, so the Board never says a crew is at work while the
+ * menu says it waits on you.
  */
 export const crewNeedsYou = (state: CrewState, nowMs: number): ReadonlyArray<CrewAttention> => {
   const all = tasksInOrder(state);
@@ -677,20 +677,24 @@ export const crewNeedsYou = (state: CrewState, nowMs: number): ReadonlyArray<Cre
     ...crewAttention(state),
   ];
   if (needs.length > 0) return needs;
-  // With nothing else waiting on the person, a run its lead left with nothing planned, or with
-  // everything landed and unfinished, does: the lead's last words, which the person answers, or
-  // the run ends.
-  const nothing = leftWithNothing(state);
-  const unfinished = nothing === undefined ? leftUnfinished(state) : undefined;
-  const left = nothing ?? unfinished;
+  // With nothing else waiting on the person, a run its lead left standing, or with everything
+  // landed and unfinished, does: the lead's last words, which the person answers, or the run ends.
+  const stands = leftStanding(state);
+  const unfinished = stands === undefined ? leftUnfinished(state) : undefined;
+  const left = stands ?? unfinished;
   if (left === undefined) return needs;
-  const kind = nothing === undefined ? "finish-left" : "nothing-planned";
-  const note = left.lead.lastNote?.text.trim() ?? "";
+  const kind =
+    stands === undefined
+      ? "finish-left"
+      : stands.kind === "plan"
+        ? "nothing-planned"
+        : "stands-still";
+  const note = left.lead?.lastNote?.text.trim() ?? "";
   return [
     {
-      id: `${kind}:${left.lead.handle}`,
+      id: `${kind}:${left.lead?.handle ?? "crew"}`,
       kind,
-      handle: left.lead.handle,
+      handle: left.lead?.handle ?? null,
       taskId: null,
       text: note === "" ? null : note,
       paths: [],
@@ -747,6 +751,7 @@ export const crewSnapshotOf = (state: CrewState, view: CrewView): CrewSnapshot =
   const all = tasksInOrder(state);
   const members = membersInOrder(state);
   const tints = crewTints(members);
+  const needs = crewNeedsYou(state, view.nowMs);
   return {
     crewId,
     crews: view.crews,
@@ -792,7 +797,7 @@ export const crewSnapshotOf = (state: CrewState, view: CrewView): CrewSnapshot =
     board: { tasks: tasks.map((task) => toTask(state, task)) },
     run: toRun(state),
     ...(state.starting === null ? {} : { starting: startingOf(state, state.starting) }),
-    attention: crewNeedsYou(state, view.nowMs),
+    attention: needs,
     operations: state.attention.flatMap((entry) => operationOf(state, entry) ?? []),
     devHosts: devHostsOf(view),
     landedNotDelivered: all.filter((task) => shipped(task) === false).length,
