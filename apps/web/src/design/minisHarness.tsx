@@ -1,6 +1,7 @@
 /**
  * A Mate's crewmates as one cluster after its name (`SidebarCrewMinis`), in the left menu at
- * 435 px: crews of one, three and seven at work, one finished, one asking, at rest — and one row
+ * 435 px: crews of one, three and seven at work, one finished, one asking, two crews with one at
+ * work by its pulse, at rest — and one row
  * that plays a crew's life on a loop (two at work, one finishes, one comes to ask), for the motion.
  *
  * Served by the dev server at `/design-minis.html` (`?theme=dark`). Open it at 1786 × 1000.
@@ -32,9 +33,17 @@ const CREW: ReadonlyArray<readonly [string, MateTintId]> = [
   ["Gus", "sand"],
 ];
 
-/** A crew of `size`, Ada leading, each crewmate's chat in the kind `kinds` gives, idle else. */
-function crew(size: number, kinds: Readonly<Record<string, MateThreadKind>> = {}): SidebarCrewRead {
+/**
+ * A crew of `size`, Ada leading, each crewmate's chat in the kind `kinds` gives, idle else; `more`
+ * adds the Mate's other crews (their crewmates, and each crew's pulse).
+ */
+function crew(
+  size: number,
+  kinds: Readonly<Record<string, MateThreadKind>> = {},
+  more: Pick<CrewDigest, "others" | "crews"> = {},
+): SidebarCrewRead {
   const digest: CrewDigest = {
+    ...more,
     crewmates: CREW.slice(0, size).map(([name, tint], index) => ({
       handle: name.toLowerCase(),
       displayName: name,
@@ -97,6 +106,38 @@ const ROWS: ReadonlyArray<Row> = [
     line: "Dee needs you",
     time: "1h",
     read: crew(7, { Dee: "approval", Bo: "working", Eve: "working", Fay: "working" }),
+  },
+  {
+    // Two crews: the first's crewmates rest, Fay works in the second (its pulse): she comes first
+    // in colour, the others recede into the menu's grey.
+    id: "two-crews-pulse",
+    project: "Quarry",
+    mate: "Sol",
+    tint: "violet",
+    line: "Fay: The search index builds in the background now",
+    time: "6m",
+    read: crew(
+      4,
+      {},
+      {
+        others: [
+          { handle: "eve", displayName: "Eve", tint: "olive", lead: true },
+          { handle: "fay", displayName: "Fay", tint: "amber", lead: false },
+        ],
+        crews: [
+          {
+            crew: "main",
+            name: "Checkout",
+            pulse: { kind: "waits", since: "2026-12-21T10:00:00.000Z", who: [], on: "crew" },
+          },
+          {
+            crew: "search",
+            name: "Search",
+            pulse: { kind: "works", since: "2026-12-21T10:00:00.000Z", who: ["fay"] },
+          },
+        ],
+      },
+    ),
   },
   {
     id: "seven-rest",

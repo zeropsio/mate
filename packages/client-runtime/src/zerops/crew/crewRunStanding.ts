@@ -1634,6 +1634,15 @@ function overviewStanding({ overview, mine, current }: CrewRunOverview) {
               crewmate: seatOf(firstReady.owner, firstReady.id).name,
               words: crewLineReadyWord(ready.map((task) => seatOf(task.owner, task.id).name)),
             };
+  // Who has a turn running in any of the Mate's crews, as each crew's pulse says it (`CrewPulse`),
+  // while what it does is HQ's answer now: one handle is one crewmate, whichever crew it sits in.
+  const pulsing = new Set(
+    current
+      ? (overview.crews ?? []).flatMap(({ pulse }) => (pulse.kind === "works" ? pulse.who : []))
+      : [],
+  );
+  const pulsed = (handle: string, state: "idle" | "working" | "asks") =>
+    state === "idle" && pulsing.has(handle) ? ("working" as const) : state;
   // The Mate's one mark (`mateCrews`): this crew, the one the Mate sends (at work, else its
   // first), the lead first and then in the crew's order whatever each is at; then its other crews'.
   const { cluster, crewmates: said } = mateCrews([
@@ -1645,7 +1654,7 @@ function overviewStanding({ overview, mine, current }: CrewRunOverview) {
         tint: mate.tint,
         shape: mate.shape,
         kind: mate.lead ? ("lead" as const) : ("writer" as const),
-        state: mate.state === "needs" ? ("asks" as const) : mate.state,
+        state: pulsed(mate.id, mate.state === "needs" ? "asks" : mate.state),
       })),
     },
     {
@@ -1657,7 +1666,7 @@ function overviewStanding({ overview, mine, current }: CrewRunOverview) {
         shape: mate.shape,
         // The Mate sends them in their crews' order and seat order: one kind keeps that order.
         kind: "writer" as const,
-        state: mate.state === "idle" ? mate.state : ("asks" as const),
+        state: pulsed(mate.id, mate.state === "idle" ? mate.state : "asks"),
       })),
     },
   ]);

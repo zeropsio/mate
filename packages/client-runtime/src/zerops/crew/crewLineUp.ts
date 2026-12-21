@@ -222,13 +222,15 @@ export interface CrewClusterFace {
   readonly tint: MateTintId;
   readonly shape: MateShapeId | undefined;
   readonly state: MateMarkState;
+  /** Someone else of the Mate's crews works and this face neither works nor asks: it recedes. */
+  readonly quiet?: boolean | undefined;
 }
 
 /** The cluster's one corner, outside its faces. */
 export type CrewClusterCorner = "working" | "asks";
 
 export interface CrewCluster {
-  /** At most three, in the given order, the first on top. */
+  /** At most three, the first on top (`crewCluster`'s order). */
   readonly faces: ReadonlyArray<CrewClusterFace>;
   /** How many more crewmates it stands for, drawn beside it as "+N"; 0 draws nothing. */
   readonly more: number;
@@ -241,11 +243,22 @@ const CLUSTER_ROOM = 3;
 /** Which of a crewmate's states its one face wears when it sits in several crews. */
 const RANK: Record<CrewFaceState, number> = { asks: 4, working: 3, failed: 2, idle: 1, leaving: 0 };
 
+/** While anyone works, where a face stands: who asks the reader, then who works, then the rest. */
+const WHILE_WORKING: Record<CrewFaceState, number> = {
+  asks: 0,
+  working: 1,
+  failed: 2,
+  idle: 2,
+  leaving: 2,
+};
+
 /**
- * A Mate's crewmates as one cluster: each once however many crews it sits in, in the given order
- * (the first crew's lead first), which never re-sorts with state; three faces at most and the count
- * of the rest. Its corner: the needs-you dot while anything waits on the reader, which wins over
- * the spinner while anything works; nothing otherwise. `working` and `asks` add what the crews
+ * A Mate's crewmates as one cluster: each once however many crews it sits in; three faces at most
+ * and the count of the rest. While nobody works, in the given order (the first crew's lead first),
+ * whatever anyone asks; while anyone works, who asks the reader first, then who works, then the
+ * rest in the given order, so the faces drawn are the ones that matter, and the rest recede
+ * (`quiet`). Its corner: the needs-you dot while anything waits on the reader, which wins over the
+ * spinner while anything works; nothing otherwise. `working` and `asks` add what the crews
  * themselves are at, beyond their crewmates' faces.
  */
 export function crewCluster(
@@ -263,12 +276,18 @@ export function crewCluster(
       );
   }
   const any = (state: CrewFaceState) => crewmates.some((crewmate) => crewmate.state === state);
+  const working = any("working");
+  // A stable sort, on a copy; `toSorted` is not in Hermes.
+  const ordered = working
+    ? [...once.values()].sort((a, b) => WHILE_WORKING[a.state] - WHILE_WORKING[b.state])
+    : [...once.values()];
   return {
-    faces: [...once.values()].slice(0, CLUSTER_ROOM).map((crewmate) => ({
+    faces: ordered.slice(0, CLUSTER_ROOM).map((crewmate) => ({
       key: crewmate.handle,
       tint: crewmate.tint,
       shape: crewmate.shape,
       state: MOOD[crewmate.state],
+      quiet: working && WHILE_WORKING[crewmate.state] === 2,
     })),
     more: Math.max(0, once.size - CLUSTER_ROOM),
     corner: crews.asks || any("asks") ? "asks" : crews.working || any("working") ? "working" : null,

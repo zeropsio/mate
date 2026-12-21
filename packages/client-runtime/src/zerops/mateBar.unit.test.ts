@@ -505,9 +505,9 @@ describe("mateBar", () => {
     ]);
     expect(bar.crew?.cluster).toMatchObject({
       faces: [
-        { key: "nell", state: "working" },
-        { key: "pax", state: "needs" },
-        { key: "theo", state: "working" },
+        { key: "pax", state: "needs", quiet: false },
+        { key: "nell", state: "working", quiet: false },
+        { key: "theo", state: "working", quiet: false },
       ],
       more: 1,
       corner: "asks",
