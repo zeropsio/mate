@@ -125,3 +125,19 @@ it("MN-CLAIM: The press that signs in a Mate's agent claims at HQ, before the si
   await claimThenSignIn({ claim: null, start: () => told.push("start") });
   expect(told).toEqual(["start"]);
 });
+
+// witness: apps/web/src/components/zerops/ZeropsAgentSignIn.logic.ts | if (input.wanted?.() === false) return; → if (false) return;
+it("MN-CLAIM-FOLD: A sign-in card closed while its Mate's claim is asked starts no sign-in when the claim answers; breaks: a person closes the card and a login starts anyway (review of b86)", async () => {
+  const told: Array<string> = [];
+  let open = true;
+  let answer: (value: unknown) => void = () => {};
+  const pressing = claimThenSignIn({
+    claim: () => new Promise((resolve) => (answer = resolve)),
+    wanted: () => open,
+    start: () => told.push("start"),
+  });
+  open = false;
+  answer({ ownerUserId: "person" });
+  await pressing;
+  expect(told).toEqual([]);
+});

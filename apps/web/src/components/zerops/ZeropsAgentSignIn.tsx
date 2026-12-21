@@ -149,6 +149,8 @@ interface AgentSignInViewProps {
   /** Leave the replacement confirmation without starting a login. */
   readonly onDismiss?: (() => void) | undefined;
   readonly onCancel: (agentId: ZeropsAgentId) => void;
+  /** The open card folds: a sign-in still waiting on its Mate's claim does not start. */
+  readonly onFold?: (() => void) | undefined;
   /** Resolves whether the Mate took the code. */
   readonly onSubmitCode: (agentId: ZeropsAgentId, code: string) => Promise<boolean>;
   /** The login's own terminal, for *Show what's happening*; null where there is none to show. */
@@ -199,6 +201,7 @@ export function AgentSignInView(props: AgentSignInViewProps) {
 
   // Folds the open card: a login it started stops, so another can start.
   const fold = () => {
+    props.onFold?.();
     if (openAgent !== undefined && loginRunning(openAgent.login)) props.onCancel(openAgent.agentId);
     setChosen(null);
     setSince(null);
@@ -1061,13 +1064,37 @@ export function ZeropsAgentSignIn({
   const waited = useRef(!usual.settled);
   // A Mate that names no owner is claimed at the press, before its sign-in (`claimThenSignIn`).
   const claim = useMateClaim(project);
+  // The press waiting on the claim; a fold, a cancel or a closed card clears it.
+  const pressed = useRef<object | null>(null);
+  useEffect(
+    () => () => {
+      pressed.current = null;
+    },
+    [],
+  );
   const onStart = useCallback(
     (id: ZeropsAgentId) => {
-      if (available) void claimThenSignIn({ claim, start: () => start(id, loginId) });
+      if (!available) return;
+      const press = {};
+      pressed.current = press;
+      void claimThenSignIn({
+        claim,
+        wanted: () => pressed.current === press,
+        start: () => start(id, loginId),
+      });
     },
     [available, claim, loginId, start],
   );
-  const onCancel = useCallback((id: ZeropsAgentId) => cancel(id, loginId), [cancel, loginId]);
+  const onFold = useCallback(() => {
+    pressed.current = null;
+  }, []);
+  const onCancel = useCallback(
+    (id: ZeropsAgentId) => {
+      pressed.current = null;
+      cancel(id, loginId);
+    },
+    [cancel, loginId],
+  );
   const onSubmitCode = useCallback(
     (id: ZeropsAgentId, code: string) =>
       available ? submitCode(id, code, loginId) : Promise.resolve(false),
@@ -1103,6 +1130,7 @@ export function ZeropsAgentSignIn({
       mateName={mateName}
       nameOf={nameOf}
       onCancel={onCancel}
+      onFold={onFold}
       onStart={onStart}
       onDismiss={onDismiss}
       onAddLogin={onAddLogin}

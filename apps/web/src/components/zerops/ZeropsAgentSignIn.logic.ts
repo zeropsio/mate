@@ -302,11 +302,13 @@ export const CLAIM_WAIT_MS = 10_000;
  * `useMateClaim`), the person claims it at HQ first (`claim-mate`), then the sign-in starts
  * whatever HQ answered — another owner, a Read-only role, no answer within {@link CLAIM_WAIT_MS} —
  * since the signer is kept either way and HQ alone names an owner (zeropsio/mate-hq
- * `spec/sign-in.md`, Claiming a Mate). An owned Mate (`claim` `null`) starts at once.
+ * `spec/sign-in.md`, Claiming a Mate). An owned Mate (`claim` `null`) starts at once. A card
+ * closed while the claim was asked (`wanted` false) starts nothing.
  */
 export async function claimThenSignIn(input: {
   readonly claim: (() => Promise<unknown>) | null;
   readonly start: () => void;
+  readonly wanted?: () => boolean;
   readonly waitMs?: number;
 }): Promise<void> {
   if (input.claim !== null) {
@@ -318,6 +320,7 @@ export async function claimThenSignIn(input: {
       }),
     ]);
     clearTimeout(timer);
+    if (input.wanted?.() === false) return;
   }
   input.start();
 }
