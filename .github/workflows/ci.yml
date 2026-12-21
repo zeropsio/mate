@@ -38,7 +38,7 @@ jobs:
       hq_ref_valid: ${{ steps.hq_ref_guard.outcome }}
     steps:
       - name: Checkout CI receipt
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           sparse-checkout: |
             /package.json
@@ -49,7 +49,7 @@ jobs:
       - name: Checkout mate-hq main for promotion
         if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
         continue-on-error: true
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           repository: zeropsio/mate-hq
           ref: main
@@ -58,7 +58,7 @@ jobs:
           path: mate-hq
 
       - name: Setup Node for the mate-hq pin
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version-file: package.json
 
@@ -90,7 +90,7 @@ jobs:
       selection_manifest: ${{ steps.blame.outputs.selection_manifest }}
     steps:
       - name: Checkout CI selector
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           sparse-checkout: |
             /package.json
@@ -99,7 +99,7 @@ jobs:
           sparse-checkout-cone-mode: false
 
       - name: Setup Node
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version-file: package.json
 
@@ -140,10 +140,10 @@ jobs:
       actions: write
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
       - name: Setup Vite+
-        uses: voidzero-dev/setup-vp@v1
+        uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb # v1.15.0
         with:
           node-version-file: package.json
           cache: false
@@ -158,7 +158,7 @@ jobs:
 
       - name: Look up pnpm store
         id: store
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ${{ steps.paths.outputs.store }}
           key: &pnpm_store_key vite-plus-${{ runner.os }}-${{ steps.paths.outputs.arch }}-pnpm-${{ hashFiles('pnpm-lock.yaml') }}
@@ -168,7 +168,7 @@ jobs:
       # superseded keys, the first of those jobs to miss saves the new one.
       - name: Look up installed dependencies
         id: installed
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: &installed_dependencies |
             node_modules
@@ -183,7 +183,7 @@ jobs:
 
       - name: Look up pnpm metadata
         id: metadata
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           # Cache metadata only; lockfile-verified.jsonl must never skip a later run's check.
           path: &pnpm_metadata_path ${{ runner.temp }}/pnpm-metadata/v11
@@ -192,7 +192,7 @@ jobs:
 
       # A main push always installs to refresh the caches; Check owns the lockfile policy verdict.
       - name: Restore pnpm store
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with: &pnpm_store
           path: ${{ steps.paths.outputs.store }}
           key: *pnpm_store_key
@@ -200,7 +200,7 @@ jobs:
             vite-plus-${{ runner.os }}-${{ steps.paths.outputs.arch }}-pnpm-
 
       - name: Restore pnpm metadata
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: *pnpm_metadata_path
           key: *pnpm_metadata_key
@@ -217,14 +217,14 @@ jobs:
 
       - name: Save pnpm store
         if: steps.store.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ${{ steps.paths.outputs.store }}
           key: ${{ steps.store.outputs.cache-primary-key }}
 
       - name: Save pnpm metadata
         if: steps.metadata.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: *pnpm_metadata_path
           key: ${{ steps.metadata.outputs.cache-primary-key }}
@@ -239,7 +239,7 @@ jobs:
 
       - name: Look up node-pty prebuild
         id: node_pty
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           # The path is part of the cache version: release.yml restores the same one.
           path: ${{ runner.temp }}/node-pty-linux-x64
@@ -256,7 +256,7 @@ jobs:
 
       - name: Save node-pty prebuild
         if: steps.node_pty_build.outcome == 'success'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ${{ runner.temp }}/node-pty-linux-x64
           key: ${{ steps.node_pty.outputs.cache-primary-key }}
@@ -264,7 +264,7 @@ jobs:
       # Check Build saves one per main run; the newest main holds is kept and the rest pruned.
       - name: Look up React Compiler cache
         id: compiler
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           # The path is part of the cache version: Check Build names the same one.
           path: &react_compiler_cache node_modules/.cache/react-compiler
@@ -314,7 +314,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           fetch-depth: 0
 
@@ -322,14 +322,14 @@ jobs:
       - &restore_dependencies
         name: Restore installed dependencies
         id: dependencies
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: *installed_dependencies
           key: *installed_dependencies_key
 
       - &install_dependencies
         name: Setup Vite+ and install dependencies on a miss
-        uses: voidzero-dev/setup-vp@v1
+        uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb # v1.15.0
         env:
           PNPM_CONFIG_FROZEN_LOCKFILE: "true"
           PNPM_CONFIG_TRUST_LOCKFILE: "true"
@@ -343,7 +343,7 @@ jobs:
         name: Save installed dependencies
         if: steps.dependencies.outputs.cache-hit != 'true'
         continue-on-error: true
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: *installed_dependencies
           key: *installed_dependencies_key
@@ -355,7 +355,7 @@ jobs:
         run: node scripts/gate-changed.ts --stage files
 
       - name: Set up Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
           go-version: "1.25"
           cache: false
@@ -371,13 +371,13 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           fetch-depth: 0
 
       - name: Cache installed guard dependencies
         id: guard_dependencies
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: |
             node_modules
@@ -389,7 +389,7 @@ jobs:
           key: check-guards-node-modules-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml', '**/package.json', 'patches/**') }}
 
       - name: Setup Vite+
-        uses: voidzero-dev/setup-vp@v1
+        uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb # v1.15.0
         env:
           PNPM_CONFIG_TRUST_LOCKFILE: "true"
         with:
@@ -410,7 +410,7 @@ jobs:
         run: node scripts/gate-changed.ts --stage imported-lock
 
       - name: Cache guard findings
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           # The guard validates each finding's inputs and reconciles the current Git baseline.
           path: ~/.cache/mate-guard
@@ -450,7 +450,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           fetch-depth: 0
 
@@ -482,7 +482,7 @@ jobs:
     steps:
       # Its stages read no git history: the build names only HEAD.
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
       - *restore_dependencies
 
@@ -493,7 +493,7 @@ jobs:
       # Restored after the installed dependencies were saved, so their cache never holds it.
       - name: Restore React Compiler cache
         id: compiler
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: *react_compiler_cache
           key: *react_compiler_key
@@ -511,14 +511,14 @@ jobs:
       - name: Save React Compiler cache
         if: github.ref == 'refs/heads/main' && github.event_name == 'push' && steps.compiler.outputs.cache-hit != 'true'
         continue-on-error: true
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: *react_compiler_cache
           key: ${{ steps.compiler.outputs.cache-primary-key }}
 
       - name: Setup Rust
         if: needs.changes.outputs.resource_monitor != 'false'
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           components: rustfmt
 
@@ -548,10 +548,10 @@ jobs:
     timeout-minutes: 12
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
       - name: Setup Vite+
-        uses: voidzero-dev/setup-vp@v1
+        uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb # v1.15.0
         with:
           node-version-file: package.json
           cache: false
@@ -563,7 +563,7 @@ jobs:
         run: *store_path
 
       - name: Restore pnpm store
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with: *pnpm_store
 
       - name: Install dependencies
@@ -613,7 +613,7 @@ jobs:
 
       - name: Upload desktop smoke capture
         if: always() && needs.changes.outputs.native_clients != 'false'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: desktop-smoke-capture
           path: |
@@ -633,10 +633,10 @@ jobs:
       matrix: ${{ fromJSON(needs.selection.outputs.test_scripts) }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
       - name: Setup Vite+
-        uses: voidzero-dev/setup-vp@v1
+        uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb # v1.15.0
         with:
           node-version-file: package.json
           cache: false
@@ -648,7 +648,7 @@ jobs:
         run: *store_path
 
       - name: Restore pnpm store
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with: *pnpm_store
 
       - name: Install dependencies
@@ -670,10 +670,10 @@ jobs:
       matrix: ${{ fromJSON(needs.selection.outputs.test_client_runtime) }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
       - name: Setup Vite+
-        uses: voidzero-dev/setup-vp@v1
+        uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb # v1.15.0
         with:
           node-version-file: package.json
           cache: false
@@ -685,7 +685,7 @@ jobs:
         run: *store_path
 
       - name: Restore pnpm store
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with: *pnpm_store
 
       - name: Install dependencies
@@ -708,10 +708,10 @@ jobs:
       matrix: ${{ fromJSON(needs.selection.outputs.test_web) }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
       - name: Setup Vite+
-        uses: voidzero-dev/setup-vp@v1
+        uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb # v1.15.0
         with:
           node-version-file: package.json
           cache: false
@@ -723,7 +723,7 @@ jobs:
         run: *store_path
 
       - name: Restore pnpm store
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with: *pnpm_store
 
       - name: Install dependencies
@@ -751,10 +751,10 @@ jobs:
       matrix: ${{ fromJSON(needs.selection.outputs.test_server) }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
       - name: Setup Vite+
-        uses: voidzero-dev/setup-vp@v1
+        uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb # v1.15.0
         with:
           node-version-file: package.json
           cache: false
@@ -766,7 +766,7 @@ jobs:
         run: *store_path
 
       - name: Restore pnpm store
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with: *pnpm_store
 
       - name: Install dependencies
@@ -819,7 +819,7 @@ jobs:
       mobile_native: ${{ steps.detect.outputs.mobile_native }}
     steps:
       - name: Checkout workspace manifest
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           sparse-checkout: |
             /package.json
@@ -830,7 +830,7 @@ jobs:
           sparse-checkout-cone-mode: false
 
       - name: Setup Node
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version-file: package.json
 
@@ -900,7 +900,7 @@ jobs:
     timeout-minutes: 60
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           fetch-depth: 0
 
@@ -959,10 +959,10 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
       - name: Setup Vite+
-        uses: voidzero-dev/setup-vp@v1
+        uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb # v1.15.0
         with:
           node-version-file: package.json
           cache: false
@@ -974,7 +974,7 @@ jobs:
         run: *store_path
 
       - name: Restore pnpm store
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with: *pnpm_store
 
       - name: Install dependencies
@@ -992,10 +992,10 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
       - name: Setup Vite+
-        uses: voidzero-dev/setup-vp@v1
+        uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb # v1.15.0
         with:
           node-version-file: package.json
           cache: false
