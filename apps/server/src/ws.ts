@@ -95,6 +95,8 @@ import { registerCrewRpc } from "./zerops/crew/registerCrewRpc.ts";
 import { MateEngine } from "./engine/MateEngine.ts";
 import { engineStreamWindows, registerEngineRpc } from "./engine/registerEngineRpc.ts";
 import { registerZeropsRpc } from "./zerops/registerZeropsRpc.ts";
+import { registerVoiceRpc } from "./voice/registerVoiceRpc.ts";
+import { Voice } from "./voice/Voice.ts";
 import { ZeropsMateAttention } from "./zerops/ZeropsMateAttention.ts";
 import * as UsageLimitSources from "./usage/UsageLimitSources.ts";
 import * as SessionStore from "./auth/SessionStore.ts";
@@ -148,6 +150,7 @@ const makeWsRpcLayer = (
       const review = yield* ReviewService.ReviewService;
       const vcsStatusBroadcaster = yield* VcsStatusBroadcaster.VcsStatusBroadcaster;
       const terminalManager = yield* TerminalManager.TerminalManager;
+      const voice = yield* Voice;
       const providerRegistry = yield* ProviderRegistry.ProviderRegistry;
       const modelManifest = yield* ModelManifest.ModelManifest;
       const providerVersionCache = yield* ProviderMaintenance.ProviderVersionCache;
@@ -327,6 +330,7 @@ const makeWsRpcLayer = (
           reach: callerReach,
         }),
         ...registerTerminalRpc({ terminalManager, currentSessionId, admit }),
+        ...registerVoiceRpc({ voice, subject: currentSession.subject, admit }),
       });
     }),
   );

@@ -28,6 +28,8 @@ const SIZES = variantsOf<`${MateFaceSize}`>({
 const SHAPES = ["own", ...MATE_SHAPE_IDS] as const;
 const GAZES = ["level", "up", "down"] as const;
 const MOMENTS = ["none", ...MATE_MOMENTS] as const;
+const VOICES = ["none", "listening", "speaking"] as const;
+const LEVELS = ["0", "0.3", "0.7", "1"] as const;
 
 export default definePlayground({
   section: "mate-face",
@@ -52,6 +54,16 @@ export default definePlayground({
     restarting: { kind: "boolean", note: "its container restarts: a slow TV loop" },
     paces: { kind: "boolean", note: "it stands something up: walks to and fro" },
     tracks: { kind: "boolean", note: "alone on a page: its eyes follow the pointer" },
+    voice: {
+      kind: "enum",
+      options: VOICES,
+      note: "on a voice call: leans in to listen, its mouth talks",
+    },
+    level: {
+      kind: "enum",
+      options: LEVELS,
+      note: "speaking: the voice's loudness, --mate-face-level",
+    },
   },
   initial: {
     tint: "coral",
@@ -64,9 +76,27 @@ export default definePlayground({
     restarting: false,
     paces: false,
     tracks: false,
+    voice: "none",
+    level: "0.7",
   },
-  render: ({ tint, shape, state, size, gaze, moment, mark, restarting, paces, tracks }) => (
-    <div className="flex size-40 items-center justify-center">
+  render: ({
+    tint,
+    shape,
+    state,
+    size,
+    gaze,
+    moment,
+    mark,
+    restarting,
+    paces,
+    tracks,
+    voice,
+    level,
+  }) => (
+    <div
+      className="flex size-40 items-center justify-center"
+      style={{ "--mate-face-level": level } as React.CSSProperties}
+    >
       <MateFace
         cues={moment === "none" ? undefined : [{ moment, key: moment }]}
         gaze={gaze === "level" ? undefined : gaze}
@@ -78,10 +108,11 @@ export default definePlayground({
         state={state}
         tint={tint}
         tracks={tracks}
+        voice={voice === "none" ? undefined : voice}
       />
     </div>
   ),
-  jsx: ({ tint, shape, state, size, gaze, moment, mark, restarting, paces, tracks }) =>
+  jsx: ({ tint, shape, state, size, gaze, moment, mark, restarting, paces, tracks, voice }) =>
     jsxElement(
       "MateFace",
       {
@@ -95,6 +126,7 @@ export default definePlayground({
         restarting,
         paces,
         tracks,
+        voice: voice === "none" ? undefined : voice,
       },
       undefined,
       { size: 24, mark: false, restarting: false, paces: false, tracks: false },

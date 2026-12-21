@@ -140,6 +140,13 @@ const RPC_ACCESS = {
   [WS_METHODS.subscribeZeropsMacStream]: { scope: AuthOrchestrationReadScope, door: "operate" },
   [WS_METHODS.zeropsMacInput]: { scope: AuthOrchestrationOperateScope, door: "operate" },
   [WS_METHODS.zeropsMacForget]: { scope: AuthOrchestrationOperateScope, door: "operate" },
+  // Voice runs on the operator's own OpenAI key: whether there is one shows to every reader, using
+  // or changing it is the operator's. A call is a stream, so it ends when the door shuts.
+  [WS_METHODS.subscribeVoice]: { scope: AuthOrchestrationReadScope, door: "read" },
+  [WS_METHODS.voiceSetKey]: { scope: AuthOrchestrationOperateScope, door: "operate" },
+  [WS_METHODS.voiceRemoveKey]: { scope: AuthOrchestrationOperateScope, door: "operate" },
+  [WS_METHODS.voiceTranscribe]: { scope: AuthOrchestrationOperateScope, door: "operate" },
+  [WS_METHODS.subscribeVoiceCall]: { scope: AuthOrchestrationOperateScope, door: "operate" },
   // Updating the Mate operates its container.
   [WS_METHODS.zeropsMateUpdate]: { scope: AuthExecOperateScope, door: "administer" },
   // A check reads the manifest; it does not operate.

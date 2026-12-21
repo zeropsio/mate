@@ -210,6 +210,7 @@ import {
   type ResumeCompactionHint,
 } from "./ContextWindowMeter";
 import { ComposerAttachFilesButton } from "./ComposerAttachFilesButton";
+import { ComposerVoice } from "./ComposerVoice";
 import { ComposerModeChip } from "./ComposerModeChip";
 import {
   ANY_MATE_NORMAL,
@@ -369,6 +370,8 @@ interface ChatComposerProps {
   conversationIn: boolean;
   /** Timeline messages including optimistic sends, for ArrowUp prompt recall. */
   promptHistoryMessages: ReadonlyArray<ChatMessage>;
+  /** A Mate's conversation: what is said on a voice call goes through this, as the person's message. */
+  sendSpoken?: ((text: string) => Promise<boolean>) | undefined;
   isServerThread: boolean;
   isLocalDraftThread: boolean;
   forceExpandedOnMobile: boolean;
@@ -559,6 +562,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     activeThreadEnvironmentId: _activeThreadEnvironmentId,
     activeThread,
     promptHistoryMessages,
+    sendSpoken,
     isServerThread: _isServerThread,
     isLocalDraftThread: _isLocalDraftThread,
     forceExpandedOnMobile,
@@ -3711,6 +3715,20 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                       pickerRef={composerFilePickerRef}
                       onFiles={attachComposerFiles}
                       onPicking={onComposerFilePicking}
+                    />
+                    <ComposerVoice
+                      conversationKey={routeThreadRef.threadId}
+                      disabled={composerInputClosed("paperclip", {
+                        connecting: false,
+                        projectMissing: projectSelectionRequired,
+                        waits: composerWaits,
+                      })}
+                      environmentId={environmentId}
+                      messages={promptHistoryMessages}
+                      onDictated={(text) =>
+                        insertComposerTextAtEnd(text, { ensureLeadingBoundary: true })
+                      }
+                      sendSpoken={sendSpoken}
                     />
                     {boardTask === null || activePendingProgress !== null ? null : (
                       <>

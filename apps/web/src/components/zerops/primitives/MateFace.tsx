@@ -133,6 +133,12 @@ type MateFaceProps = Omit<React.ComponentProps<"span">, "children"> & {
    * and boots again, calmly, in a slow loop. With reduced motion, the still state.
    */
   readonly restarting?: boolean | undefined;
+  /**
+   * On a voice call: listening, it leans in with its eyes wide; speaking, its mouth opens with the
+   * voice's loudness, `--mate-face-level` (0 to 1) set on it or an ancestor. Thinking is the
+   * `working` state with its gaze up. With reduced motion, speaking is a still open mouth.
+   */
+  readonly voice?: "listening" | "speaking" | undefined;
   /** One completed restart loop, for the words alongside it. Never a readiness signal. */
   readonly onRestartCycle?: (() => void) | undefined;
   /**
@@ -310,6 +316,7 @@ function MateShapeFace({
   onRestartCycle,
   paces = false,
   tracks = false,
+  voice,
   style,
   ...props
 }: MateFaceProps) {
@@ -365,6 +372,7 @@ function MateShapeFace({
       data-mate-face-size={size}
       data-mate-face-state={state}
       data-mate-face-tint={tint}
+      data-mate-face-voice={voice}
       data-zerops-primitive="mate-face"
       onAnimationEnd={ended}
       onAnimationIteration={(event) => {
@@ -441,18 +449,28 @@ function MateShapeFace({
                   cx="50"
                   cy={MATE_FACE.mouth.y}
                   data-mate-face-mouth="o"
-                  opacity={parts.mouth === "o" ? 1 : 0}
+                  opacity={parts.mouth === "o" && voice !== "speaking" ? 1 : 0}
                   r={parts.mouth === "o" ? MATE_FACE.mouth.r : 0}
                   vectorEffect="non-scaling-stroke"
                 />
                 <path
                   d={MATE_FACE_STROKES.smile}
                   data-mate-face-mouth="smile"
-                  opacity={parts.mouth === "smile" ? 1 : 0}
+                  opacity={parts.mouth === "smile" && voice !== "speaking" ? 1 : 0}
                   transform={`translate(50,${MATE_FACE.mouth.y})`}
                   vectorEffect="non-scaling-stroke"
                 />
               </g>
+              {/* Speaking: a mouth the voice's loudness opens, drawn whole and squashed by the stylesheet. */}
+              <ellipse
+                className="fill-mate-face-ink"
+                cx="50"
+                cy={MATE_FACE.mouth.y}
+                data-mate-face-mouth="talk"
+                opacity={voice === "speaking" ? 1 : 0}
+                rx={MATE_FACE.mouth.r * 1.5}
+                ry={MATE_FACE.mouth.r * 1.25}
+              />
             </svg>
           </span>
         </span>

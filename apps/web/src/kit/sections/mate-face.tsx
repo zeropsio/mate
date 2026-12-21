@@ -68,6 +68,30 @@ function MateFaceSpecimens() {
           </Specimen>
         </SpecimenGrid>
       </SpecimenBlock>
+      <SpecimenBlock
+        note="On a voice call, the face is the press: it leans in to listen, looks up while it works, and its mouth opens with its voice."
+        title="On a voice call"
+      >
+        <SpecimenGrid>
+          <Specimen label={specimenLabel({ voice: "listening", size: 64 })} note="Listening">
+            <MateFace size={64} state="idle" tint="sky" voice="listening" />
+          </Specimen>
+          <Specimen
+            label={specimenLabel({ gaze: "up", state: "working", size: 64 })}
+            note="Working on what it heard"
+          >
+            <MateFace gaze="up" size={64} state="working" tint="sky" />
+          </Specimen>
+          <Specimen
+            label={specimenLabel({ voice: "speaking", size: 64 })}
+            note="Speaking, its mouth at the voice's loudness"
+          >
+            <span style={{ "--mate-face-level": 0.7 } as React.CSSProperties}>
+              <MateFace size={64} state="idle" tint="sky" voice="speaking" />
+            </span>
+          </Specimen>
+        </SpecimenGrid>
+      </SpecimenBlock>
     </Specimens>
   );
 }

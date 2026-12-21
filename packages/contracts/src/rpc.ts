@@ -35,6 +35,15 @@ import {
   EngineWireError,
 } from "./engineWire.ts";
 import { EnvironmentAuthorizationError } from "./auth.ts";
+import {
+  VoiceCallEvent,
+  VoiceCallInput,
+  VoiceError,
+  VoiceSetKeyInput,
+  VoiceState,
+  VoiceTranscribeInput,
+  VoiceTranscript,
+} from "./voice.ts";
 import { ClientActivityReportInput } from "./background.ts";
 import {
   AssetAccessError,
@@ -289,6 +298,9 @@ export const WS_METHODS = {
   zeropsLoginRemove: "zerops.login.remove",
   zeropsMacInput: "zerops.mac.input",
   zeropsMacForget: "zerops.mac.forget",
+  voiceSetKey: "voice.key.set",
+  voiceRemoveKey: "voice.key.remove",
+  voiceTranscribe: "voice.transcribe",
   zeropsMateUpdate: "zerops.mate.update",
   zeropsMateCheckUpdate: "zerops.mate.checkUpdate",
   zeropsExtendGrant: "zerops.grant.extend",
@@ -331,6 +343,8 @@ export const WS_METHODS = {
   subscribeZeropsStandUpVerdict: "subscribeZeropsStandUpVerdict",
   subscribeZeropsBrowserStream: "subscribeZeropsBrowserStream",
   subscribeZeropsMacStream: "subscribeZeropsMacStream",
+  subscribeVoice: "subscribeVoice",
+  subscribeVoiceCall: "subscribeVoiceCall",
   subscribeZeropsDataConsole: "subscribeZeropsDataConsole",
   subscribeZeropsCrew: "subscribeZeropsCrew",
   subscribeEngineConversation: "subscribeEngineConversation",
@@ -891,6 +905,44 @@ const WsSubscribeZeropsMacStreamRpc = Rpc.make(WS_METHODS.subscribeZeropsMacStre
   stream: true,
 });
 
+/** Voice on this Mate as the caller may know it: whether a key is added, whose, and whether a call is open. */
+const WsSubscribeVoiceRpc = Rpc.make(WS_METHODS.subscribeVoice, {
+  payload: Schema.Struct({}),
+  success: VoiceState,
+  error: EnvironmentAuthorizationError,
+  stream: true,
+});
+
+/** Adds or replaces the caller's OpenAI key for voice, once OpenAI accepts it. */
+const WsVoiceSetKeyRpc = Rpc.make(WS_METHODS.voiceSetKey, {
+  payload: VoiceSetKeyInput,
+  error: Schema.Union([VoiceError, EnvironmentAuthorizationError]),
+});
+
+/** Removes the voice key; any open call ends. */
+const WsVoiceRemoveKeyRpc = Rpc.make(WS_METHODS.voiceRemoveKey, {
+  payload: Schema.Struct({}),
+  error: Schema.Union([VoiceError, EnvironmentAuthorizationError]),
+});
+
+/** One recording for dictation, as text: nothing is kept. */
+const WsVoiceTranscribeRpc = Rpc.make(WS_METHODS.voiceTranscribe, {
+  payload: VoiceTranscribeInput,
+  success: VoiceTranscript,
+  error: Schema.Union([VoiceError, EnvironmentAuthorizationError]),
+});
+
+/**
+ * One live call: the page's offer in, OpenAI's answer out, then the call lasts as long as this
+ * stream. Its end, by either side, hangs the call up.
+ */
+const WsSubscribeVoiceCallRpc = Rpc.make(WS_METHODS.subscribeVoiceCall, {
+  payload: VoiceCallInput,
+  success: VoiceCallEvent,
+  error: Schema.Union([VoiceError, EnvironmentAuthorizationError]),
+  stream: true,
+});
+
 /** A click or typed text for the app in the Mac's live view: the person's own, so it goes ahead while they use the Mac. */
 const WsZeropsMacInputRpc = Rpc.make(WS_METHODS.zeropsMacInput, {
   payload: ZeropsMacInput,
@@ -1256,6 +1308,11 @@ export const WsRpcGroup = RpcGroup.make(
   WsSubscribeZeropsMacStreamRpc,
   WsZeropsMacInputRpc,
   WsZeropsMacForgetRpc,
+  WsSubscribeVoiceRpc,
+  WsVoiceSetKeyRpc,
+  WsVoiceRemoveKeyRpc,
+  WsVoiceTranscribeRpc,
+  WsSubscribeVoiceCallRpc,
   WsZeropsMateUpdateRpc,
   WsZeropsMateCheckUpdateRpc,
   WsZeropsExtendGrantRpc,

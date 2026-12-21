@@ -111,6 +111,34 @@
   transition: translate var(--duration-slow) var(--ease-out-strong);
 }
 
+/* On a voice call. Speaking, the mouth opens with the voice's loudness: one variable the call
+   writes at most thirty times a second; with reduced motion it stands half open. */
+[data-mate-face-mouth="talk"] {
+  transform-box: fill-box;
+  transform-origin: center;
+  transform: scaleY(0.5);
+  transition: opacity var(--duration-quick) var(--ease-out-strong);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-mate-face-mouth="talk"] {
+    transform: scaleY(calc(0.12 + var(--mate-face-level, 0) * 0.88));
+    transition:
+      transform 60ms linear,
+      opacity var(--duration-quick) var(--ease-out-strong);
+  }
+
+  /* Listening, it leans in: a little larger, eyes up to you. */
+  [data-mate-face-voice="listening"] [data-mate-face-hop] {
+    scale: 1.06;
+    transition: scale var(--duration-base) var(--ease-spring);
+  }
+
+  [data-mate-face-voice="listening"] [data-mate-face-look] {
+    translate: 0 -4%;
+  }
+}
+
 /* Thinking, it looks up and aside; writing, down along its line. */
 [data-mate-face-gaze="up"] [data-mate-face-look] {
   translate: 5% -5%;

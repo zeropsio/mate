@@ -4,6 +4,7 @@ import {
   useMateReadOnly,
 } from "../zerops/useMateReadOnly";
 import { NO_MATE_ROW } from "~/zerops/mateRowFallback";
+import { SPOKEN_TURN_NOTE } from "~/zerops/voice/voice.logic";
 import { isUsageLimitError, mateEngineHostAtom } from "@t3tools/client-runtime/data";
 import { zeropsCommands } from "../state/zeropsCommands";
 import {
@@ -5156,6 +5157,26 @@ function ConversationView(props: ChatViewProps) {
     });
     void onSend(undefined, "foreground", message);
   };
+  // A sentence said on a voice call goes as the person's message, as if typed and sent: a running
+  // turn takes it as Steer or Queue does a typed one, and the draft is left as it was. The Mate is
+  // told it was spoken, so its answer opens with words a voice can read.
+  const sendSpoken = async (prompt: string) => {
+    if (activeThreadKey === null) return false;
+    const context = turnContextFor(prompt);
+    const message = useQueuedMessageStore.getState().enqueue(activeThreadKey, {
+      prompt,
+      images: [],
+      terminalContexts: [],
+      reviewComments: [],
+      agentNotes: [...context.notes, SPOKEN_TURN_NOTE],
+      vaultChanges: context.vaultChanges,
+      submissionIntent: "foreground",
+      queuedAfterToolActivityId: null,
+      createdAt: new Date().toISOString(),
+      holdUntilUserAction: true,
+    });
+    return (await onSend(undefined, "foreground", message)) === "sent";
+  };
   const restartContinue = (interruption: MateInterruption) => {
     const pending = activeServerThread?.session?.interruption;
     if (
@@ -6149,6 +6170,7 @@ function ConversationView(props: ChatViewProps) {
                                 status: routeThreadState.status,
                               })}
                               promptHistoryMessages={timelineMessages}
+                              sendSpoken={sendSpoken}
                               isServerThread={isServerThread}
                               isLocalDraftThread={isLocalDraftThread}
                               forceExpandedOnMobile={
