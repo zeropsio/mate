@@ -12,6 +12,8 @@
 
 import { zeropsRoleWords, type ZeropsOrganization } from "@t3tools/client-runtime/zerops";
 
+import { SETTINGS_SECTION_LABELS } from "../settings/settingsSearch";
+
 interface SidebarAccountLines {
   /** The person, as the bar already says them elsewhere. */
   readonly name: string;
@@ -90,14 +92,18 @@ export interface SidebarAccountDestination {
  * Ordered by how often a person goes there rather than by kind: the projects
  * screen is where a Mate is set up, Git is where a change is read, the team is
  * who works in the organization, billing what it costs, and settings is the one nobody opens twice
- * a day.
+ * a day. Team and billing are settings sections, named as the settings name them.
  */
 export const SIDEBAR_ACCOUNT_DESTINATIONS: ReadonlyArray<SidebarAccountDestination> = [
   { id: "projects", label: "Overview", to: "/zerops" },
   { id: "git", label: "Git", to: "/git" },
   { id: "usage", label: "Usage", to: "/usage" },
-  { id: "team", label: "Team", to: "/settings/team" },
-  { id: "billing", label: "Billing", to: "/settings/billing" },
+  { id: "team", label: SETTINGS_SECTION_LABELS["/settings/team"], to: "/settings/team" },
+  {
+    id: "billing",
+    label: SETTINGS_SECTION_LABELS["/settings/billing"],
+    to: "/settings/billing",
+  },
   { id: "settings", label: "Settings", to: "/settings" },
 ];
 
