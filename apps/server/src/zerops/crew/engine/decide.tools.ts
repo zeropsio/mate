@@ -1,6 +1,7 @@
 /**
- * A crewmate's tool calls: a report, the lead's plan and its changes, the lead's message to a
- * crewmate, a question for the lead, and the replies they get.
+ * A crewmate's tool calls: a report, a builder's ask for the code landed meanwhile, the lead's plan
+ * and its changes, the lead's message to a crewmate, a question for the lead, and the replies they
+ * get.
  *
  * @module crew/engine/decide.tools
  */
@@ -26,6 +27,7 @@ import {
   openTaskOf,
   questionKey,
   runningRun,
+  takingLanded,
   tasksInOrder,
   type CrewState,
   type MemberRecord,
@@ -149,10 +151,56 @@ export const tool = (b: Builder, handle: string, call: CrewToolCall): void => {
         `Asked to show your copy on ${member.host}. Stop here; the answer arrives as a message.`,
       );
     }
+    case "take-landed":
+      return takeLanded(b, member);
     case "memory":
       b.emit({ _tag: "MemoryChanged", handle, op: call.op });
       return replyText(b, "Noted.");
   }
+};
+
+const NO_OPEN_PIECE =
+  "You have no open piece. The person gives you one with a message or in the crew's plan.";
+
+const TAKES_LANDED =
+  "When this turn ends, the engine commits your work and merges the code landed meanwhile into " +
+  "your copy, with no check; your next turn starts with it there, or with the conflicts to resolve. Stop here.";
+
+/**
+ * `crew_take_landed`: the builder's piece under way takes in the code landed meanwhile as its turn
+ * ends, as a report done does but with no check; the merge's settle sends it back to work
+ * (`takingLanded`). Only a working piece asks: why another does not, in the builder's words.
+ */
+const takeLanded = (b: Builder, member: MemberRecord): void => {
+  if (member.kind !== "writer") return replyError(b, "You have no copy of the code.");
+  const open = openTaskOf(b.state, member.handle);
+  if (open === undefined) return replyText(b, NO_OPEN_PIECE);
+  if (takingLanded(open)) return replyText(b, TAKES_LANDED);
+  const piece = `Piece ${open.number}`;
+  if (open.state === "merging") {
+    return replyText(
+      b,
+      `${piece} is reported done: your copy takes in the landed code as this turn ends, before its check.`,
+    );
+  }
+  if (open.state === "blocked") {
+    return replyError(
+      b,
+      `${piece} waits for the answer to your question: take the landed code in once it goes on.`,
+    );
+  }
+  if (BUILT_STATES.has(open.state)) {
+    return replyError(
+      b,
+      `${piece} is built and waits for the person's Accept: if it needs the landed code, change it and report done again, which takes that code in before its check.`,
+    );
+  }
+  if (open.state === "parked") {
+    return replyError(b, `${piece} is stopped: nothing comes into your copy until it goes on.`);
+  }
+  const asked = step(b, open, { type: "take-landed" }, { takeLanded: open.counters.attempt });
+  if (asked === undefined) return replyError(b, `${piece} is ${open.state}.`);
+  replyText(b, TAKES_LANDED);
 };
 
 const notInReview = (b: Builder, task: TaskRecord): void =>
@@ -243,12 +291,7 @@ const report = (b: Builder, member: MemberRecord, input: CrewReportInput): void 
     );
   }
   const open = openTaskOf(b.state, member.handle);
-  if (open === undefined) {
-    return replyText(
-      b,
-      "You have no open piece. The person gives you one with a message or in the crew's plan.",
-    );
-  }
+  if (open === undefined) return replyText(b, NO_OPEN_PIECE);
   // Its piece moved on: an ask of it that lapsed is behind it.
   if ((member.claimLapsed ?? null) !== null) {
     b.emit({ _tag: "CrewmateUpdated", handle: member.handle, set: { claimLapsed: null } });
@@ -319,7 +362,9 @@ const report = (b: Builder, member: MemberRecord, input: CrewReportInput): void 
           b,
           BUILT_STATES.has(open.state)
             ? `Piece ${open.number} is built and waits for the person's Accept: say what you need in your answer, or change it and report done again.`
-            : `Piece ${open.number} is ${open.state}.`,
+            : takingLanded(open)
+              ? "You asked for the landed code: it comes into your copy as this turn ends, and your next turn goes on from there. Ask your question then, if you still need to."
+              : `Piece ${open.number} is ${open.state}.`,
         );
       }
       if (answered) {
@@ -339,14 +384,25 @@ const report = (b: Builder, member: MemberRecord, input: CrewReportInput): void 
       // A piece reported again is a new version: it merges and checks again, and a verdict on the
       // one before — a send-back its rework answered — is no verdict on it. A built piece's landing
       // is asked anew too.
-      const merging = step(
-        b,
-        open,
-        { type: "report-done" },
-        BUILT_STATES.has(open.state)
-          ? { report: reported, review: null, wait: null, landAs: null }
-          : { report: reported, review: null },
-      );
+      // One that asked for the landed code in this turn merges already: done wins, so it is checked.
+      const asked = takingLanded(open);
+      if (asked) {
+        b.emit({
+          _tag: "TaskUpdated",
+          taskId: open.id,
+          set: { report: reported, review: null, takeLanded: null },
+        });
+      }
+      const merging = asked
+        ? b.task(open.id)
+        : step(
+            b,
+            open,
+            { type: "report-done" },
+            BUILT_STATES.has(open.state)
+              ? { report: reported, review: null, wait: null, landAs: null }
+              : { report: reported, review: null },
+          );
       if (merging === undefined) return replyError(b, `Piece ${open.number} is ${open.state}.`);
       if (b.state.heldLandings[open.id] !== undefined) {
         b.emit({ _tag: "LandingHeld", taskId: open.id, words: null });

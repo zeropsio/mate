@@ -5837,6 +5837,69 @@ it("CD-MERGEFAILED: A merge-in that failed for good stops its piece with why, an
   expect([...stopped, w.task(1).state]).toEqual(["parked", "its merge failed", "ready"]);
 });
 
+/** A builder at work on its piece asks for the code landed meanwhile, and its turn ends, saved. */
+const takesLanded = (w: CrewWorld) => {
+  w.tool("backend", { tool: "take-landed" });
+  w.end("backend");
+  w.checkpoint("backend");
+};
+
+// witness: apps/server/src/zerops/crew/engine/decide.tools.ts | { takeLanded: open.counters.attempt } → { takeLanded: open.counters.attempt + 1 }
+it("CD-TAKELANDED: A builder that asks for the code landed meanwhile gets it merged into its copy as its turn ends and goes on in its next turn, its piece at work all the while and neither checked nor reviewed; breaks: a half-built piece is checked and offered to the person, or the builder writes around code another piece already landed", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), writer("backend")));
+  w.press({ _tag: "start", ...LEAD_LANDS }, OTHER);
+  w.quiet();
+  newTask(w, "backend", "Orders controller");
+  w.start("backend");
+  takesLanded(w);
+  const meanwhile = crewSnapshotOf(w.state, VIEW).board.tasks.find((task) => task.number === 1);
+  w.settle("crew.mergeIn", "backend", { _tag: "merged", head: "h".repeat(40) });
+  expect([
+    meanwhile?.state,
+    w.pending("crew.check", "backend"),
+    w.task(1).state,
+    w.turns("backend"),
+  ]).toEqual(["working", undefined, "working", ["task", "continue"]]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.effects.ts | takeLanded: null, → takeLanded: task.takeLanded ?? null,
+it("CD-TAKECONFLICT: A builder's ask for landed code that meets conflicts leaves its piece open with the conflicts to resolve, and Land now on it then merges and checks it as any piece; breaks: Land now sends the piece back to its builder instead, and it never reaches the person", () => {
+  const w = new CrewWorld();
+  w.apply(home(writer("backend")));
+  newTask(w, "backend", "Orders controller");
+  w.start("backend");
+  takesLanded(w);
+  w.settle("crew.mergeIn", "backend", {
+    _tag: "conflict",
+    head: "h".repeat(40),
+    paths: ["orders.ts"],
+  });
+  const open = crewSnapshotOf(w.state, { ...VIEW, nowMs: w.now }).attention.map((row) => [
+    row.kind,
+    row.paths,
+  ]);
+  w.press({ _tag: "landNow", taskId: w.task(1).id });
+  w.settle("crew.checkpoint", "backend", { _tag: "committed" });
+  w.settle("crew.mergeIn", "backend", { _tag: "merged", head: "h".repeat(40) });
+  expect([open, w.task(1).state]).toEqual([[["conflict", ["orders.ts"]]], "checking"]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.effects.ts | (on ? null : dispatchPrincipal(b.state, back)) → (null)
+it("CD-TAKEALONE: A builder's own piece with no run on goes on after its ask for landed code, for whoever gave it the piece; breaks: the builder waits for a turn nobody sends, and its piece reads as at work for good", () => {
+  const w = new CrewWorld();
+  w.apply(home(writer("backend")));
+  newTask(w, "backend", "Orders controller");
+  w.start("backend");
+  takesLanded(w);
+  w.settle("crew.mergeIn", "backend", { _tag: "current", head: "h".repeat(40) });
+  expect([w.task(1).state, w.turns("backend"), w.lastTurnAs("backend")?.kind]).toEqual([
+    "working",
+    ["task", "continue"],
+    "crew",
+  ]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.effects.ts |         : { text: FAILED_WORDS[pending.kind] ?? "What the crew was doing for it didn't finish." }), →         : { text: FAILED_WORDS[pending.handle ?? ""] ?? "What the crew was doing for it didn't finish." }),
 it("CD-PLAINFAILED: A crew effect that failed for good with no piece waiting on it says on Needs you what didn't happen in plain words, never the shell's or git's own words about why; breaks: the person reads a raw ssh or shell error they can do nothing with", () => {
   const w = new CrewWorld();

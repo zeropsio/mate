@@ -147,6 +147,8 @@ export class CrewToolHost extends Context.Service<
       member: CrewThreadMember,
       input: { readonly reason: string },
     ) => Effect.Effect<CrewToolText>;
+    /** A writer only: the code landed meanwhile into its copy at its turn's end, with no check. */
+    readonly takeLanded: (member: CrewThreadMember) => Effect.Effect<CrewToolText>;
     /** Phase C, the lead only. */
     readonly propose: (
       member: CrewThreadMember,

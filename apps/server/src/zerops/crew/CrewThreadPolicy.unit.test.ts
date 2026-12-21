@@ -86,6 +86,7 @@ const makeHost = (calls: Ref.Ref<ReadonlyArray<HostCall>>) => {
     diff: answer("diff"),
     openApp: answer("openApp"),
     showOnDev: answer("showOnDev"),
+    takeLanded: answer("takeLanded"),
     propose: answer("propose"),
     withdraw: answer("withdraw"),
     edit: answer("edit"),
@@ -267,12 +268,16 @@ it.effect(
 
 // witness: apps/server/src/zerops/crew/CrewTools.ts | ? [...CREW_TOOLS_BY_KIND[crewmate.kind], "crew_memory"] → ? [...CREW_TOOLS_BY_KIND.lead, "crew_memory"]
 it.effect(
-  "CM54: A crewmate's tools follow its kind: a writer's Show on dev, a reader's open app and review, the lead's open app, propose, withdraw, edit, message, review and finish, and crew_memory only while the crew keeps memory",
+  "CM54: A crewmate's tools follow its kind: a writer's Show on dev and taking landed code, a reader's open app and review, the lead's open app, propose, withdraw, edit, message, review and finish, and crew_memory only while the crew keeps memory",
   () =>
     Effect.gen(function* () {
       const host = makeHost(yield* Ref.make<ReadonlyArray<HostCall>>([]));
       for (const [kind, memory, names] of [
-        ["writer", false, ["crew_report", "crew_plan", "crew_diff", "crew_show_on_dev"]],
+        [
+          "writer",
+          false,
+          ["crew_report", "crew_plan", "crew_diff", "crew_show_on_dev", "crew_take_landed"],
+        ],
         [
           "reader",
           false,
@@ -298,7 +303,14 @@ it.effect(
         [
           "writer",
           true,
-          ["crew_report", "crew_plan", "crew_diff", "crew_show_on_dev", "crew_memory"],
+          [
+            "crew_report",
+            "crew_plan",
+            "crew_diff",
+            "crew_show_on_dev",
+            "crew_take_landed",
+            "crew_memory",
+          ],
         ],
         [
           "reader",

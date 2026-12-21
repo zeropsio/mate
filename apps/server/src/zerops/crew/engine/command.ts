@@ -5,7 +5,8 @@
  *   admission for the logins {@link "./decide.home.ts".doorLogins} names and hands its answer in, so
  *   `decide` stays pure. A press that applies or saves the crew home carries the home as parsed.
  * - **A crewmate's tool** mid-turn (`crew_report`, `crew_review`, `crew_propose`, `crew_withdraw`,
- *   `crew_edit`, `crew_retry`, `crew_message`, `crew_finish`, `crew_show_on_dev`, `crew_memory`), under the
+ *   `crew_edit`, `crew_retry`, `crew_message`, `crew_finish`, `crew_show_on_dev`, `crew_take_landed`,
+ *   `crew_memory`), under the
  *   run's principal; a refusal is an `isError` reply.
  * - **The engine**: a cursor's batch of an observed conversation's events, a redeploy the Mate's
  *   conversation showed, a usage gauge, a login's sign-in changing, a wake, an effect's settle,
@@ -98,6 +99,7 @@ export type CrewToolCall =
   /** `summary`: the lead's words of how the brief is met, or why nothing was needed. */
   | { readonly tool: "finish"; readonly summary: string }
   | { readonly tool: "show-on-dev"; readonly reason: string | null }
+  | { readonly tool: "take-landed" }
   | { readonly tool: "memory"; readonly op: unknown };
 
 /** A host's branch and immutable head checked against that host's landing receipts. */

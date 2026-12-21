@@ -1,8 +1,9 @@
 /**
  * CrewTools — the crew's in-process tools (CONCEPT §5, PRD §5.4): what a
  * crewmate calls to report, read the crew's plan and the crew's changes, open a
- * writer's app, ask for Show on dev, and — the lead — plan, change the plan,
- * message a crewmate, review and finish.
+ * writer's app, ask for Show on dev, take the code landed meanwhile into a
+ * writer's copy, and — the lead — plan, change the plan, message a crewmate,
+ * review and finish.
  *
  * Each tool decodes its input with a Schema and hands it to `CrewToolHost`
  * as the calling crewmate. The caller is resolved at every call, not when
@@ -46,6 +47,7 @@ type CrewToolName =
   | "crew_diff"
   | "crew_open_app"
   | "crew_show_on_dev"
+  | "crew_take_landed"
   | "crew_propose"
   | "crew_withdraw"
   | "crew_edit"
@@ -57,10 +59,11 @@ type CrewToolName =
 
 /**
  * Every kind reads the crew's plan; only the lead changes it, messages a crewmate and finishes.
- * Those who review open the app a writer runs from its copy.
+ * Those who review open the app a writer runs from its copy; only a writer has a copy to take landed
+ * code into.
  */
 export const CREW_TOOLS_BY_KIND: Readonly<Record<CrewMemberKind, ReadonlyArray<CrewToolName>>> = {
-  writer: ["crew_report", "crew_plan", "crew_diff", "crew_show_on_dev"],
+  writer: ["crew_report", "crew_plan", "crew_diff", "crew_show_on_dev", "crew_take_landed"],
   reader: ["crew_report", "crew_plan", "crew_diff", "crew_open_app", "crew_review"],
   lead: [
     "crew_report",
@@ -218,6 +221,14 @@ const showOnDev: CrewToolDefinition<typeof ShowOnDevInput.Type> = {
     "Ask the person to show your copy of the code on the dev service's own dev server and URL, in place of their tree. It is exclusive and the person decides; when they grant it, the dev server is restarted from your copy in a short turn of this conversation. While dev shows your work you may verify your host and use the browser.",
   input: ShowOnDevInput,
   run: (host, member, input) => host.showOnDev(member, input),
+};
+
+const takeLanded: CrewToolDefinition<object> = {
+  name: "crew_take_landed",
+  description:
+    "Take the code other pieces landed since your piece started into your copy now, when your piece needs it to go on, instead of when you report done. Then stop your turn: as it ends, your work is committed and that code merged into your copy, with no check, and your next turn starts from there, or with the conflicts to resolve.",
+  input: Schema.Struct({}),
+  run: (host, member) => host.takeLanded(member),
 };
 
 const ProposedTask = Schema.Struct({
@@ -520,6 +531,7 @@ const TOOLS: Readonly<Record<CrewToolName, CrewToolBinding>> = {
   crew_diff: prepare(diff),
   crew_open_app: prepare(openApp),
   crew_show_on_dev: prepare(showOnDev),
+  crew_take_landed: prepare(takeLanded),
   crew_propose: prepare(propose),
   crew_withdraw: prepare(withdraw),
   crew_edit: prepare(edit),
@@ -578,7 +590,7 @@ const TellLeadInput = Schema.Struct({
 const tellLead: CrewMateToolDefinition<typeof TellLeadInput.Type> = {
   name: "crew_tell_lead",
   description:
-    "Tell your crew's lead something, while a run is on or not: what the person asked you to tell it, as their Tell the crew does (their words, as a message from you on their behalf), or, unasked, a fact the crew works with that changed on your side (a tool, service or connection you set up, an answer, a limit), or a crewmate's need for code the run landed after its piece started. Never to change its goal or plan on your own: that is the person's to ask.",
+    "Tell your crew's lead something, while a run is on or not: what the person asked you to tell it, as their Tell the crew does (their words, as a message from you on their behalf), or, unasked, a fact the crew works with that changed on your side (a tool, service or connection you set up, an answer, a limit). Never to change its goal or plan on your own: that is the person's to ask.",
   input: TellLeadInput,
   verb: (input) => ({ verb: "tell", words: input.words }),
 };
@@ -617,7 +629,7 @@ const AnswerInput = Schema.Struct({
 const answer: CrewMateToolDefinition<typeof AnswerInput.Type> = {
   name: "crew_answer",
   description:
-    "Answer a crewmate that asked you for what only your platform tools give its copy (a variable, a service, a lease, a deploy). Give it first, then say what you did; if you cannot, say why. Its piece waits for this answer, and nobody else is asked. Never commit, merge, reset, check out or rebase in its copy: the lead decides when its piece takes code the run landed after it started, so say that and tell the lead with crew_tell_lead.",
+    "Answer a crewmate that asked you for what only your platform tools give its copy (a variable, a service, a lease, a deploy). Give it first, then say what you did; if you cannot, say why. Its piece waits for this answer, and nobody else is asked. Never commit, merge, reset, check out or rebase in its copy: a crewmate takes code the run landed after its piece started into its copy itself, with crew_take_landed, so tell it that.",
   input: AnswerInput,
   verb: (input) => ({ verb: "answer", piece: input.piece, words: input.words }),
 };

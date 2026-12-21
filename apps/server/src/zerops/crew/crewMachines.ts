@@ -193,6 +193,10 @@ export type TaskEvent =
   | { readonly type: "turn-ended" }
   | { readonly type: "report-blocked" }
   | { readonly type: "report-done" }
+  /** Its builder asks for the code landed meanwhile: its copy merges it in, with no check. */
+  | { readonly type: "take-landed" }
+  /** That merge brought the landed code in: its builder goes on. */
+  | { readonly type: "landed-taken" }
   | { readonly type: "land-now" }
   | { readonly type: "infrastructure-ending" }
   | { readonly type: "rotation-ending" }
@@ -423,7 +427,10 @@ const landHold = (facts: LandFacts): TaskHoldReason | undefined =>
  * blocked or being checked to work; in `rework` it is the rework's dispatch,
  * admitted by the engine's `message` path. A built piece takes no message:
  * its builder's new `report-done` merges and checks it again. `blocked` is its
- * builder's own word, so its later `report-done` takes it back. `land-now` is
+ * builder's own word, so its later `report-done` takes it back. `take-landed`
+ * merges the code landed meanwhile into a working piece's copy and
+ * `landed-taken` puts it back to work, so its builder builds on that code
+ * before it reports done; a conflict there is a round like any. `land-now` is
  * *Land* pressed before the crewmate reported (PRD §5.2 step 5′), or on a
  * task back for rework: the copy lands as it stands if it merges and checks.
  * `retry` is the person's *Try again* on a stopped task: a fresh attempt in
@@ -472,6 +479,10 @@ export const taskTransition = (task: CrewTask, event: TaskEvent): TaskStep => {
       return from === "working" || from === "blocked" || BUILT_STATES.has(from)
         ? to("merging")
         : illegal;
+    case "take-landed":
+      return from === "working" ? to("merging") : illegal;
+    case "landed-taken":
+      return from === "merging" ? to("working") : illegal;
     case "land-now":
       return from === "working" || from === "rework" ? to("merging") : illegal;
     case "infrastructure-ending":

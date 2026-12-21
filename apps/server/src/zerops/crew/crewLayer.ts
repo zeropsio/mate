@@ -85,6 +85,7 @@ const crewLayerInert = Layer.succeedContext(
       diff: () => notYet("crew_diff"),
       openApp: () => notYet("crew_open_app"),
       showOnDev: () => notYet("crew_show_on_dev"),
+      takeLanded: () => notYet("crew_take_landed"),
       propose: () => notYet("crew_propose"),
       withdraw: () => notYet("crew_withdraw"),
       edit: () => notYet("crew_edit"),

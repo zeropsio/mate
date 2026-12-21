@@ -386,6 +386,7 @@ export const makeEngineCrewDirectory = (inputs: EngineCrewDirectoryInputs) => {
         return text(`GET ${path} → ${page.status} ${page.contentType}\n\n${page.body}`.trimEnd());
       }).pipe(Effect.catch((failure) => Effect.succeed(error(failure.message)))),
     showOnDev: (member, input) => tool(member, { tool: "show-on-dev", reason: input.reason }),
+    takeLanded: (member) => tool(member, { tool: "take-landed" }),
     propose: (member, plan) => tool(member, { tool: "propose", plan }),
     withdraw: (member, tasks) => tool(member, { tool: "withdraw", tasks }),
     edit: (member, input) => tool(member, { tool: "edit", input }),

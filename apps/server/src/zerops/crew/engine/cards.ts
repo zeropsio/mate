@@ -182,7 +182,8 @@ export const resolveCard = (task: TaskRecord, paths: ReadonlyArray<string>): Sen
     "Merging your tree's head into your copy stopped on conflicts in:",
     ...paths.map((path) => `- ${path}`),
     "Resolve them in your copy, keeping what both sides meant. The merge is committed once no " +
-      "conflict marker is left; then report with crew_report.",
+      "conflict marker is left; then go on with your piece, and report done with crew_report once " +
+      "it is finished.",
   ]),
   card: taskCardOf(task, "resolve", paths.join("\n"), {
     links: paths.map((path) => ({ kind: "path" as const, path })),
@@ -390,15 +391,33 @@ export const messageCard = (task: TaskRecord, from: string, message: string): Se
 
 /**
  * Others' pieces that landed in the code a piece under way goes into: the piece takes them in when
- * it reports done, before its check, so it builds on them rather than on what it started from.
+ * it reports done, before its check, or sooner when its builder asks (`crew_take_landed`), so it
+ * builds on them rather than on what it started from.
  */
 export const landedWords = (landed: ReadonlyArray<Omit<LandedMeanwhile, "taskId">>): string =>
-  landed
-    .map(
+  [
+    ...landed.map(
       (piece) =>
-        `Meanwhile @${piece.handle}'s piece ${piece.number} “${piece.title}” landed in the code your piece goes into. Your copy takes it in when you report done, before its check: build on it.`,
-    )
-    .join("\n");
+        `Meanwhile @${piece.handle}'s piece ${piece.number} “${piece.title}” landed in the code your piece goes into.`,
+    ),
+    "Landed code comes into your copy when you report done, before its check. If your piece needs it sooner, take it in with crew_take_landed and stop your turn.",
+  ].join("\n");
+
+/**
+ * What a builder's next turn says its copy took in, once the code landed meanwhile that it asked
+ * for (`crew_take_landed`) is merged: there, or nothing new, and the setup to run again when a
+ * lockfile came with it (a check would have run it).
+ */
+export const takenLandedWords = (
+  merged: { readonly _tag: "merged" | "current"; readonly lockfileChanged?: boolean },
+  setup: string | null,
+): string =>
+  merged._tag === "current"
+    ? "You asked for the code landed meanwhile: nothing had landed that your copy lacks, so it already holds all the code your piece goes into."
+    : "You asked for the code landed meanwhile: it is merged into your copy now, so build on it." +
+      (merged.lockfileChanged === true && setup !== null
+        ? ` A lockfile changed with it: run ${setup} in your copy first.`
+        : "");
 
 /** Landings told at once into the turn a piece under way is running. */
 export const landedCard = (

@@ -2050,6 +2050,7 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
       openApp: (member, input) => frontOfMember(member)?.toolHost.openApp(member, input) ?? gone,
       showOnDev: (member, input) =>
         frontOfMember(member)?.toolHost.showOnDev(member, input) ?? gone,
+      takeLanded: (member) => frontOfMember(member)?.toolHost.takeLanded(member) ?? gone,
       propose: (member, plan) => frontOfMember(member)?.toolHost.propose(member, plan) ?? gone,
       withdraw: (member, tasks) => frontOfMember(member)?.toolHost.withdraw(member, tasks) ?? gone,
       edit: (member, input) => frontOfMember(member)?.toolHost.edit(member, input) ?? gone,

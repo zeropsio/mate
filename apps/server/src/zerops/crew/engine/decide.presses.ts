@@ -36,6 +36,7 @@ import {
   membersInOrder,
   openTaskOf,
   tasksOf,
+  shownStateOf,
   type AttentionRecord,
   type LimitFacts,
   type MemberRecord,
@@ -303,7 +304,10 @@ export const pressed = (
       }
       // The person edits from the task they saw: one that moved since is theirs to look at again.
       // An edit that names no read (an older client, V1's press) writes as V1's did.
-      if (seen !== undefined && (seen.state !== task.state || seen.attempts !== attemptsOf(task))) {
+      if (
+        seen !== undefined &&
+        (seen.state !== shownStateOf(task) || seen.attempts !== attemptsOf(task))
+      ) {
         throw wrongState(`Piece ${task.number} is ${task.state}`);
       }
       editTask(b, task, press);

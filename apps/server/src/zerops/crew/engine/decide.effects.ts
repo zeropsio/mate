@@ -7,7 +7,7 @@ import * as Schema from "effect/Schema";
 import { ConversationId, type EffectId } from "@t3tools/contracts";
 import { CHECKED_STATES, EDITED_AFTER_CHECK, MOVED_AFTER_CHECK } from "../crewMachines.ts";
 import { crewDeliveryFailed } from "../crewCards.ts";
-import { taskCard } from "./cards.ts";
+import { takenLandedWords, taskCard } from "./cards.ts";
 import {
   CHANGED_OUTSIDE_WORDS,
   type CrewEffectPayload,
@@ -17,6 +17,7 @@ import {
 import {
   isAtWork,
   openTaskOf,
+  takingLanded,
   type AttentionRecord,
   type MemberRecord,
   type OperationFacts,
@@ -37,7 +38,7 @@ import {
 import { sendTurn, tellLanded } from "./decide.turns.ts";
 import { seam, mergeIn, checkPassed, closeWithNothing, handToMate } from "./decide.land.ts";
 import { claimRead, claimReadFailed } from "./decide.claims.ts";
-import { type Ending, turnEnded } from "./decide.observed.ts";
+import { type Ending, midwayEnding, turnEnded } from "./decide.observed.ts";
 import { frozenWords, timingOf, recovering, recover, thaw } from "./decide.host.ts";
 import {
   draftEffectFailed,
@@ -326,6 +327,9 @@ export const settled = (
             handle: member.handle,
             set: statsSet(merged.stats, member),
           });
+          if (takingLanded(task)) {
+            return tookLanded(b, task, member, takenLandedWords(merged, member.setup));
+          }
           if (member.check === null || member.host === null) {
             const clean = step(b, task, { type: "merge-clean" }, { wait: null });
             if (clean !== undefined) checkPassed(b, clean);
@@ -365,6 +369,7 @@ export const settled = (
             { type: "merge-conflict" },
             {
               wait: { on: "conflict", reason: "conflicts with what landed", paths: merged.paths },
+              takeLanded: null,
             },
           );
           return;
@@ -713,6 +718,35 @@ const failedForGood = (b: Builder, effectId: EffectId, pending: PendingEffect): 
 };
 
 type StepFacts = Pick<OperationFacts, "kind" | "stage" | "confirmedStage">;
+
+/**
+ * A builder's ask for the code landed meanwhile, answered with it in its copy and no check: its
+ * piece is back at work, and its builder goes on as a carry-on does (`carryOn`), told what its copy
+ * took in. It goes at once while its run runs, or for a piece of no run as that piece's own, and
+ * once a paused run resumes; a piece whose run ended meanwhile stands stopped mid-way, as its turn
+ * would, for the next run to take up.
+ */
+const tookLanded = (b: Builder, task: TaskRecord, member: MemberRecord, why: string): void => {
+  const back = step(b, task, { type: "landed-taken" }, { takeLanded: null });
+  if (back === undefined) return;
+  const run = b.state.run;
+  const on = run?.state === "running" || run?.state === "paused";
+  if (!on && back.runId !== null) {
+    const ended = midwayEnding(b.state, { kind: "stopped" });
+    b.emit({
+      _tag: "TaskUpdated",
+      taskId: back.id,
+      set: { midway: { since: b.now, why: ended.detail, ending: ended.ending } },
+    });
+    return;
+  }
+  const owed = b.state.members[member.handle]?.carryOn ?? null;
+  b.emit({
+    _tag: "CrewmateUpdated",
+    handle: member.handle,
+    set: { carryOn: { why, as: owed?.as ?? (on ? null : dispatchPrincipal(b.state, back)) } },
+  });
+};
 
 /**
  * The step of a task's way (save, merge-in, check, landing) an effect is, while the task stands

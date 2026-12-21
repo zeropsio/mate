@@ -194,7 +194,7 @@ export interface MemberRecord {
   readonly claimLapsed?: { readonly host: string; readonly at: number } | null;
   /**
    * Others' pieces that landed in the code its open piece goes into while it was not in a turn:
-   * that piece's next turn tells it, as its copy takes them in once it reports done.
+   * that piece's next turn tells it, as its copy takes them in once it reports done or asks.
    */
   readonly landedMeanwhile: ReadonlyArray<LandedMeanwhile>;
 }
@@ -330,6 +330,11 @@ export interface TaskRecord {
   readonly landRetriedAttempt: number | null;
   /** A turn end waits for its checkpoint before the task moves. */
   readonly checkpointing: boolean;
+  /**
+   * The attempt whose builder asked for the code landed meanwhile (`crew_take_landed`): its merge
+   * sends it back to work, not to its check. `null` once that merge settled or it reported done.
+   */
+  readonly takeLanded?: number | null;
   /** The crew run it was created in. */
   readonly runId: string | null;
   /**
@@ -880,6 +885,17 @@ export const usesPort = (state: CrewState, member: MemberRecord): boolean =>
   Object.values(state.tasks).some(
     (task) => task.owner === member.handle && (task.starting !== null || isOpenTask(task.state)),
   );
+
+/** A piece merging the code landed meanwhile because its builder asked, not to be checked. */
+export const takingLanded = (task: TaskRecord): boolean =>
+  task.state === "merging" && task.takeLanded === task.counters.attempt;
+
+/**
+ * The state a piece is shown in, and a press made from what was shown is checked against: at work
+ * while its copy takes in the landed code its builder asked for, as it is not done.
+ */
+export const shownStateOf = (task: TaskRecord): CrewTaskState =>
+  takingLanded(task) ? "working" : task.state;
 
 export const tasksInOrder = (state: CrewState): ReadonlyArray<TaskRecord> =>
   Object.values(state.tasks).toSorted((a, b) => a.number - b.number);

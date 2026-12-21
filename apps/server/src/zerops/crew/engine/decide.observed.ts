@@ -599,7 +599,7 @@ const runEnded = (
 };
 
 /** How a turn that left its task `working` ended its attempt, and the words its row gives. */
-const midwayEnding = (
+export const midwayEnding = (
   state: CrewState,
   ending: Ending,
 ): { readonly ending: string; readonly detail: string } => {
