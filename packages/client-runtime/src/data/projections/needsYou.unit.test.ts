@@ -41,7 +41,7 @@ import type { Row } from "../reducer.ts";
 import { crewFeedDelivery } from "../__fixtures__/mateCrew.ts";
 import { crewSnapshotFixture } from "../../zerops/crew/testing/fixtures.ts";
 import { makeAccountStore, readsOfState, type AccountStore, type Projection } from "../store.ts";
-import { needsYou } from "./viewer/index.ts";
+import { changeWaitsOnYou, needsYou } from "./viewer/index.ts";
 import { mateTurnsAtWork } from "./work/atWork.ts";
 import { draftMark, draftMarks, mateWorkMarks } from "./work/index.ts";
 
@@ -719,7 +719,12 @@ function wrenAsks() {
       const mark = readsOfState(store.state()).derived(draftMark, { orgId, appId, number });
       return { number, word: mark?.word, atWork: mark?.atWork === true };
     });
-  return { turn, copies, waiting, atWork, marks };
+  /** Which Drafts' cards wear the reader's mark on their stop (`changeWaitsOnYou`). */
+  const cardWaits = () =>
+    [3, 4].filter((number) =>
+      readsOfState(store.state()).derived(changeWaitsOnYou, { orgId, appId, number }),
+    );
+  return { turn, copies, waiting, atWork, marks, cardWaits };
 }
 
 // witness: packages/client-runtime/src/data/projections/work/index.ts |             const atWork = draftAtWork({ appId, number: change.number }, turns); →             const atWork = null;
@@ -730,6 +735,17 @@ it("PJ307: Needs you leaves out a Draft while its Mate's turn is at work on it a
   expect(waiting()).toEqual(["c:4"]);
   turn({ kind: "idle" }, 2);
   expect(waiting()).toEqual(["c:3", "c:4"]);
+});
+
+// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts |       .derived(needsOfViewer, orgId) →       .derived(needsOfViewer, "")
+it("PJ-CARDMARK: A Draft's card wears the reader's mark exactly while Needs you lists it: not while its Mate is at work on it, again once the turn stops; breaks: the card says the Draft waits on the reader while the menu counts nothing for them", () => {
+  const { turn, waiting, cardWaits } = wrenAsks();
+  expect(cardWaits()).toEqual([3, 4]);
+  turn({ kind: "working", since: 0, waitsOnHelpers: false, about: [d(3)] }, 1);
+  expect(waiting()).toEqual(["c:4"]);
+  expect(cardWaits()).toEqual([4]);
+  turn({ kind: "idle" }, 2);
+  expect(cardWaits()).toEqual([3, 4]);
 });
 
 // witness: packages/client-runtime/src/zerops/work/turnSubject.ts |       : conversationRunsOn(state) && (state?.kind === "queued" || state?.kind === "working") →       : false
@@ -1316,6 +1332,11 @@ it("PJ-STOPPEDASK: A change whose ask would have its Mate act (Fix, Try again) a
   });
   store.dispatch({ kind: "stream", key: apps, event: { kind: "baseline-committed" }, now: 0 });
   expect(read().items.map(({ sourceKey }) => sourceKey)).toEqual(["c:3"]);
+  // The card's mark agrees: only the Merge HQ asks wears it.
+  const cardWaits = [1, 2, 3].filter((number) =>
+    readsOfState(store.state()).derived(changeWaitsOnYou, { orgId, appId, number }),
+  );
+  expect(cardWaits).toEqual([3]);
 });
 
 // witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | (item) => item.kind !== "sign-in" || !signedInByWork.has(item.projectId), → (item) => item.kind !== "sign-in" || !signedInByWork.has(""),

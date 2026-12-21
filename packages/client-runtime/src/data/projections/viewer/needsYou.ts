@@ -402,21 +402,29 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
   equals: sameValue,
 };
 
-/** One change of one application, as the reader sees it. */
+/** One change of one application in one organization, as the reader sees it. */
 export interface ReaderChangeKey {
+  readonly orgId: string;
   readonly appId: string;
   readonly number: number;
 }
 
 /**
- * HQ asks the reader for this change's next step: its application's ask of the reader for the
- * change's Work. It is the reader's mark on the change's phase glyph (`WaitsOnYou`).
+ * The change waits on the reader: Needs you lists its Work, the reader's mark on the change's
+ * phase glyph (`WaitsOnYou`). Read from Needs you's own answer, so a Draft it leaves out (its Mate
+ * at work on it, its Accept held for a Mate update, its failed check the Mate's to repair, its
+ * Mate stopped) wears no mark either.
  */
 export const changeWaitsOnViewer: Projection<ReaderChangeKey, boolean> = {
   name: "changeWaitsOnYou",
-  keyOf: ({ appId, number }) => `${appId}#${String(number)}`,
-  derive: (read, { appId, number }) => {
-    return knownAppChanges(read, appId)?.asks?.[changeWorkKey(number)] !== undefined;
+  keyOf: ({ orgId, appId, number }) => JSON.stringify([orgId, appId, number]),
+  derive: (read, { orgId, appId, number }) => {
+    const sourceKey = changeWorkKey(number);
+    return read
+      .derived(needsOfViewer, orgId)
+      .items.some(
+        (item) => item.kind === "work" && item.appId === appId && item.sourceKey === sourceKey,
+      );
   },
   equals: (left, right) => left === right,
 };

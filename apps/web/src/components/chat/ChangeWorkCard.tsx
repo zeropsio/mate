@@ -390,7 +390,12 @@ function ChatChangeCard({
   const onMinimised = (next: boolean) => setOwn({ minimised: next, askedSince });
   // HQ asks the reader for its next step: the stop it stands at wears their mark.
   const { appId, number } = change.link;
-  const waits = useProjection(changeWaitsOnYou, { appId, number }, NOT_WAITING);
+  const waitsOrgId = useAccountOrgId();
+  const waits = useProjection(
+    changeWaitsOnYou,
+    waitsOrgId === null ? null : { orgId: waitsOrgId, appId, number },
+    NOT_WAITING,
+  );
   const facts = useChangeCardFacts(change, mateProjectId);
   const drawn = (crew: CrewOnCard | undefined, crewActions: CrewCardActions | undefined) => {
     const props = {
