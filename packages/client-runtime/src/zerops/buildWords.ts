@@ -1,4 +1,5 @@
 import { countWords, listWords } from "@t3tools/shared/listWords";
+import { mateStoppedWords } from "./mateWord.ts";
 
 export const BUILD_PHASE_WORDS = {
   build: "Build",
@@ -56,6 +57,8 @@ export interface BuildStep {
 export type BuildWait =
   | { readonly kind: "queued" }
   | { readonly kind: "offline"; readonly mate: string }
+  /** Its Mate is stopped (`StandingReader.mate`): nothing builds until it starts. */
+  | { readonly kind: "stopped"; readonly mate: string }
   | { readonly kind: "retry"; readonly mate: string; readonly at?: string };
 
 /** Details are present only where the build reported them. */
@@ -133,6 +136,8 @@ function previewWaitWords(reason: BuildWait): string {
       return "";
     case "offline":
       return `${reason.mate} is offline`;
+    case "stopped":
+      return mateStoppedWords(reason.mate);
     case "retry":
       return reason.at
         ? `a preview did not answer, ${reason.mate} tries again at ${reason.at}`

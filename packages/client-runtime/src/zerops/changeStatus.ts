@@ -279,7 +279,9 @@ function previewBuildState(
   }
   const waits = accepting && draft.reason === "waiting" ? draft.wait : undefined;
   if (waits === "offline" || build?.wait === "offline") {
-    return { origin, state: { kind: "waiting", reason: { kind: "offline", mate } } };
+    // HQ waits for its Mate's link; a Mate Zerops lists stopped is said as it stands.
+    const kind = reader.mate?.stopped === true ? "stopped" : "offline";
+    return { origin, state: { kind: "waiting", reason: { kind, mate } } };
   }
   // Zerops or a part's preview did not answer: the Mate tries again at `retryAt`.
   if (build?.wait === "unavailable" || build?.retryAt !== undefined) {

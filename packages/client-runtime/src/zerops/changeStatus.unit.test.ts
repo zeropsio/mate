@@ -101,6 +101,19 @@ it("ZV478: Offline, a taken build waiting on a preview that did not answer and a
   }
 });
 
+// witness: packages/client-runtime/src/zerops/changeStatus.ts | const kind = reader.mate?.stopped === true ? "stopped" : "offline"; → const kind = "offline";
+it("ZV-DRAFTSTOPPED: An Accept HQ holds for its Mate's link says its Mate is stopped where Zerops lists that Mate stopped, and offline only where it is not; breaks: a stopped Mate's Draft says its Mate is offline forever, as if it would come back on its own", () => {
+  const change = { ...building, ...standingLiterals.acceptingOffline };
+  const stopped = changeWorkStatus(change, { ...reader, mate: { id: "theo", stopped: true } });
+  expect(stopped.build).toEqual({ kind: "waiting", reason: { kind: "stopped", mate: "Theo" } });
+  expect(stopped.sentence).toContain("Theo is stopped");
+  expect(stopped.sentence).not.toContain("offline");
+  expect(changeWorkStatus(change, reader).build).toEqual({
+    kind: "waiting",
+    reason: { kind: "offline", mate: "Theo" },
+  });
+});
+
 // witness: packages/client-runtime/src/zerops/work/workStep.ts | const reason = build?.parts?.find(({ outcome }) => outcome === "failed")?.reason ?? build?.reason; → const reason = build?.reason;
 it("ZV479: A failed Preview retains the reported phase and refusal and offers Review", () => {
   const part = {

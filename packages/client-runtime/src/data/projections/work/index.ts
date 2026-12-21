@@ -83,6 +83,7 @@ import { sameValue } from "../equal.ts";
 import { hqAppDetail, mainHeadsOf, mateTierHosts } from "../hqAppDetail.ts";
 import {
   mateRow,
+  matesStopped,
   mateStageOf,
   projectMates,
   projectMatesInOrder,
@@ -977,7 +978,15 @@ export const workReading: Projection<WorkKey, WorkReading | undefined> = {
       unread: workUnreadOf(key.changes, { rows, ended, undecoded: detail.unreadChanges }),
       setup: setupChangeOf(rows),
       placement: read.derived(changePlacement, { orgId, appId }),
-      mate: { id: mateProjectId, name: row.name, tint: row.face.tint, shape: row.face.shape },
+      mate: {
+        id: mateProjectId,
+        name: row.name,
+        tint: row.face.tint,
+        shape: row.face.shape,
+        ...(read.derived(matesStopped, orgId)[mateProjectId] === true
+          ? { stopped: true as const }
+          : {}),
+      },
       userId: key.userId,
       people,
       pictures,

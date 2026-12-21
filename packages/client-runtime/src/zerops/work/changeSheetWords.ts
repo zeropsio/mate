@@ -35,6 +35,7 @@ import {
   standingTitle,
 } from "../mateNextStep.ts";
 import { repoListWords } from "../mergeRefusal.ts";
+import type { StandingReader } from "../standingReader.ts";
 import {
   missedMergeOf,
   requestedChangesOf,
@@ -285,6 +286,7 @@ export function changeSheetVerdict(
     canViewBase,
     conflictCount,
     delivery,
+    mate,
     mateName,
     mirrorPaused,
     nameOf,
@@ -299,6 +301,8 @@ export function changeSheetVerdict(
     readonly canViewBase: boolean;
     readonly conflictCount: number;
     readonly delivery?: ChangeReviewDelivery | undefined;
+    /** Its Mate, where it is stopped (`StandingReader.mate`). */
+    readonly mate?: StandingReader["mate"];
     readonly mateName: string;
     readonly mirrorPaused?: boolean | undefined;
     readonly nameOf: (userId: string) => string | undefined;
@@ -327,6 +331,7 @@ export function changeSheetVerdict(
   });
   const reader = {
     mateName,
+    mate,
     userId: viewerId,
     person: nameOf,
     clock,
