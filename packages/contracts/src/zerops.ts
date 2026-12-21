@@ -378,12 +378,11 @@ export type LeaseTaskResult =
 /**
  * What one tell of an origin kept in Mate outside GitHub established (`zcp origin answered`):
  * `ended` false when zcp held no open ask of it, the answer kept either way; zcp's refusal code
- * (`on_github`, `ask_differs`); a zcp that does not list `origin-answered` is not told.
+ * (`on_github`, `ask_differs`).
  */
 export type OriginAnsweredResult =
   | { readonly outcome: "told"; readonly ended: boolean }
   | { readonly outcome: "refused"; readonly code: string }
-  | { readonly outcome: "older-zcp" }
   | { readonly outcome: "failed"; readonly reason: string }
   | { readonly outcome: "unreachable"; readonly reason: string };
 

@@ -23,6 +23,7 @@ import {
 import {
   engineRows,
   engineRunCards,
+  engineSendStandingOf,
   engineSendWaits,
   engineStopTarget,
   engineThread,
@@ -1055,10 +1056,19 @@ it("PJ-RUNAGENT: A run's card names the agent its runs ran on only where they ra
 });
 
 // witness: packages/client-runtime/src/data/projections/mateEngine.ts |   return send.own || !(send.attachments ? standing.steersAttachments : standing.steers); →   return send.own;
-it('PJ-SENDWAITS: A message sent while a run works waits behind it, queued from its first frame, unless the session takes it into that run, pictures and files only where its steer carries them; with nothing at work it never waits; breaks: the "Queued" line arrives a second after the message and pushes the conversation down, or a message steered into the run reads Queued', () => {
-  const working = { working: "run-1", steers: true, steersAttachments: false } as const;
+it('PJ-SENDWAITS: A message sent while a run works waits behind it, queued from its first frame, unless the session takes it into that run, pictures and files only where its steer carries them; with nothing at work it never waits, unless a usage limit holds the queue until a reset it knows; breaks: a message sent into a Mate out of its plan until Wednesday reads for 0.3 s as picked up, its card working, and the "Queued" line arrives a second after the message and pushes the conversation down, or a message steered into the run reads Queued', () => {
+  const paused = (pausedUntil: number | "unknown" | null) =>
+    engineSendStandingOf(readsOfState(held({ header: { pausedUntil } })), key);
+  const working = {
+    working: "run-1",
+    steers: true,
+    steersAttachments: false,
+    held: false,
+  } as const;
   const cases = [
-    [{ working: null, steers: false, steersAttachments: false }, false, false, false],
+    [paused(null), false, false, false],
+    [paused("unknown"), false, false, false],
+    [paused(ms(9)), false, false, true],
     [{ ...working, steers: false }, false, false, true],
     [working, false, false, false],
     [working, true, false, true],

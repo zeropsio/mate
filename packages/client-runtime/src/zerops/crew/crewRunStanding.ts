@@ -18,7 +18,7 @@ import type { CrewDigest } from "@t3tools/shared/mateLink";
 import { mateMarkStateForThreadStatus } from "@t3tools/shared/threadStatus";
 
 import { matePose } from "../matePose.ts";
-import { crewAcceptWaits } from "./builderWork.ts";
+import { crewAcceptWaits, crewLeadJudges } from "./builderWork.ts";
 import { mateCrews } from "./crewLineUp.ts";
 import { crewShowsPlan, type CrewMeter } from "./crewMeter.ts";
 import {
@@ -138,7 +138,9 @@ type CrewPiece =
   | { readonly lane: "off"; readonly kind: null }
   | { readonly lane: "code"; readonly kind: "added" }
   | { readonly lane: "plan"; readonly kind: "next" }
-  | { readonly lane: "review"; readonly kind: "ready" | "theirs" | "checking" }
+  | { readonly lane: "review"; readonly kind: "ready" | "theirs" }
+  /** `byLead`: its lead judges it (`crewLeadJudges`); else its reviewers or its check do. */
+  | { readonly lane: "review"; readonly kind: "checking"; readonly byLead?: true }
   | { readonly lane: "build"; readonly kind: "asks" | "theirs" | "broke" | "builds" | "waits" };
 
 type PlacedPiece = CrewPiece & {
@@ -345,9 +347,8 @@ function runTasks(tasks: ReadonlyArray<CrewTask>, run: CrewRun | null) {
 function placePiece(
   task: CrewTask,
   needs: ReadonlyArray<CrewAttention>,
-  landing: CrewRun["options"]["landing"],
+  run: CrewRun | null,
   working: ReadonlySet<string>,
-  lead: Crewmate | undefined,
   acts: boolean,
 ): PlacedPiece {
   if (offPlan(task)) return { task, lane: "off", kind: null };
@@ -365,10 +366,12 @@ function placePiece(
       { handle: task.owner, name: task.owner, working: working.has(task.owner) },
     ]);
     if (acceptWaits !== null) return { task, lane: "review", kind: "checking", need };
-    if (landing === "person" || task.state === "waiting-on-you")
-      return { task, lane: "review", kind: acts ? "ready" : "theirs", need };
-    const checking = landing === "check" || (lead !== undefined && working.has(lead.handle));
-    return { task, lane: "review", kind: checking ? "checking" : "theirs", need };
+    // Its check lets it in, or its lead judges it: the reader's only where neither does.
+    if (crewLeadJudges(task, run, needs))
+      return { task, lane: "review", kind: "checking", byLead: true, need };
+    if (run?.options.landing === "check" && task.state !== "waiting-on-you")
+      return { task, lane: "review", kind: "checking", need };
+    return { task, lane: "review", kind: acts ? "ready" : "theirs", need };
   }
   const question = needs.find((need) => need.kind === "question");
   if (task.state === "blocked" && question !== undefined)
@@ -800,14 +803,7 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
       : runTasks(tasks, ownRun);
   const tasksById = new Map(tasks.map((task) => [task.id, task]));
   const pieces = selectedTasks.map((task) => {
-    const piece = placePiece(
-      task,
-      rowsByTask.get(task.id) ?? [],
-      ownRun?.options.landing ?? "person",
-      working,
-      lead,
-      acts,
-    );
+    const piece = placePiece(task, rowsByTask.get(task.id) ?? [], ownRun, working, acts);
     // What it waits for: a piece it builds on, or, before it starts, the piece it reviews.
     const after =
       piece.kind === "next" || piece.kind === "waits"
@@ -1379,7 +1375,7 @@ export function crewRunPieceWords(
         if (after === null) return null;
         return piece.after?.state === "parked" ? `Waits for ${after}` : `After ${after}`;
       case "checking": {
-        // Its reviewers judge it: who, as its sheet says it (`crewAcceptWaits`).
+        // Its reviewers judge it: who, as its sheet says it (`crewAcceptWaits`); else its lead.
         const waits = crewAcceptWaits(
           piece.task,
           snapshot.crewmates.map((crewmate) => ({
@@ -1388,7 +1384,11 @@ export function crewRunPieceWords(
             working: false,
           })),
         );
-        return waits === null ? null : crewAcceptWaitsWords(waits);
+        if (waits !== null) return crewAcceptWaitsWords(waits);
+        const lead = snapshot.crewmates.find((mate) => mate.kind === "lead");
+        return piece.byLead === true && lead !== undefined
+          ? CREW_PROCESS_WORDS.pieceReviewing(lead.displayName)
+          : null;
       }
       case "builds":
       case "added":

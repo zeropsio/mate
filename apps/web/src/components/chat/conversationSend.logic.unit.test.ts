@@ -7,6 +7,7 @@ import {
   ThreadId,
 } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
+import { isQueuedMessageDue, type QueuedComposerMessage } from "../../queuedMessageStore";
 import { sendRoute } from "./conversationSend.logic";
 
 type Input = Parameters<typeof sendRoute>[0];
@@ -77,6 +78,7 @@ const running: Input = {
   isServerThread: true,
   phase: "running",
   followUps: "queue",
+  sentBy: "person",
 };
 
 // witness: apps/web/src/components/chat/conversationSend.logic.ts | if (input.usageLimitsOffered && isUsageLimitsCommand(input.prompt)) → if (input.usageLimitsOffered && !input.conversationBusy && isUsageLimitsCommand(input.prompt))
@@ -119,14 +121,13 @@ it("CS4: A queued replay leaves an unanswered question untouched; breaks: the re
       terminalContexts: [],
       reviewComments: [],
       submissionIntent: "foreground",
-      queuedAfterToolActivityId: null,
     },
   });
   expect(route.kind).toBe("refused");
   expect(route).not.toHaveProperty("effect");
 });
 
-// witness: apps/web/src/components/chat/conversationSend.logic.ts | if (!queuedMessage && input.phase === "running" && input.followUps === "queue") { → if (!queuedMessage && !input.isServerThread && input.phase === "running" && input.followUps === "queue") {
+// witness: apps/web/src/components/chat/conversationSend.logic.ts | if (input.phase === "running" && queues) { → if (!input.isServerThread && input.phase === "running" && queues) {
 it("CS5: A follow-up set to queue enters the Mate's queue while a turn is running; breaks: new work goes into the running turn instead of waiting.", () => {
   expect(sendRoute(running)).toMatchObject({
     kind: "queue",
@@ -153,10 +154,38 @@ it("CS-CREWNAMED: A crewmate's message goes to the crew its conversation works f
   ).toMatchObject({ kind: "crew", command: { _tag: "message", crewId: "crew2", handle } });
 });
 
-// witness: apps/web/src/components/chat/conversationSend.logic.ts | if (!queuedMessage && input.phase === "running" && input.followUps === "queue") { → if (!queuedMessage && input.phase === "running") {
+// witness: apps/web/src/components/chat/conversationSend.logic.ts | const queues = queuedMessage ? input.sentBy === "queue" : input.followUps === "queue"; → const queues = queuedMessage ? input.sentBy === "queue" : true;
 it("CS7: A follow-up set to steer enters the running turn; breaks: the agent finishes the turn before hearing the correction.", () => {
   expect(sendRoute({ ...running, followUps: "steer" })).toMatchObject({
     kind: "turn",
     message: { outgoingText: "Check the deployment log." },
   });
+});
+
+const resent: QueuedComposerMessage = {
+  id: "resent",
+  prompt: "Check the next service too.",
+  createdAt,
+  images: [],
+  terminalContexts: [],
+  reviewComments: [],
+  submissionIntent: "foreground",
+};
+
+// witness: apps/web/src/components/chat/conversationSend.logic.ts | const queues = queuedMessage ? input.sentBy === "queue" : input.followUps === "queue"; → const queues = queuedMessage ? false : input.followUps === "queue";
+it("CS-RESENT: A message whose send was interrupted goes again mid-turn as the Mate's next run, whatever the follow-up setting, and the person's Send now on it steers; breaks: the tab holds it until the turn ends, or it lands late inside the running turn", () => {
+  for (const followUps of ["queue", "steer"] as const) {
+    expect(sendRoute({ ...running, followUps, queuedMessage: resent, sentBy: "queue" }).kind).toBe(
+      "queue",
+    );
+    expect(sendRoute({ ...running, followUps, queuedMessage: resent, sentBy: "person" }).kind).toBe(
+      "turn",
+    );
+  }
+});
+
+// witness: apps/web/src/queuedMessageStore.ts | return message.holdUntilUserAction !== true; → return false;
+it("CS-DUE: A message that has not reached the Mate is due at once, mid-turn too, and one the person holds waits for their Send now; breaks: an interrupted send waits in the tab for a tool call or the turn's end, and never goes once the tab closes", () => {
+  expect(isQueuedMessageDue(resent)).toBe(true);
+  expect(isQueuedMessageDue({ holdUntilUserAction: true })).toBe(false);
 });

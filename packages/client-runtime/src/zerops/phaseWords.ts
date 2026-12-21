@@ -202,8 +202,8 @@ export const LINK_WORDS = {
    */
   inRelease: (tag: string | undefined, others: number | undefined) =>
     [
-      tag === undefined ? "Waits for a release" : `In ${tag}`,
-      ...(others === undefined || others === 0
+      tag === undefined ? "Not live yet" : `Goes live in ${tag}`,
+      ...(tag === undefined || others === undefined || others === 0
         ? []
         : [`with ${String(others)} ${oneOrMany(others, "other", "others")}`]),
     ].join(" "),
@@ -833,7 +833,7 @@ export function setupMergedWhere(
 export const NOT_LIVE_WORD = "merged · not live yet";
 const live = (tag?: string) => (tag === undefined ? "live" : `live in ${tag}`);
 /** HQ builds an accepted change's preview again because main moved under it. */
-export const BUILDING_AGAIN_WORD = "Building again on today’s merged code";
+export const BUILDING_AGAIN_WORD = "Checking again on today’s merged code";
 const checking = "checking";
 const because = (line: string, reason?: string) =>
   reason === undefined ? `${line}.` : `${line}. ${reason.replace(/[.!?]$/u, "")}.`;
@@ -1152,7 +1152,7 @@ export const WORK_CELLS = {
     ),
   /**
    * Built on a `main` that moved since, and no build runs again: Merge waits for one, which the
-   * card's Update Preview starts where HQ offers it to the reader.
+   * card's Check again starts where HQ offers it to the reader.
    */
   "C10-main-moved": ({ moved }) =>
     quiet(

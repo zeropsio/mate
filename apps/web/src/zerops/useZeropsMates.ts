@@ -133,6 +133,14 @@ export const zeropsMatesAtom = Atom.make((get): ZeropsMateDirectory => {
   Atom.withLabel("zerops:mates"),
 );
 
+/** The environment of the Mate whose project it is, when exactly one listed Mate has it. */
+export const mateEnvironmentOf = Atom.family((projectId: string) =>
+  Atom.make((get): EnvironmentId | undefined => {
+    const matches = [...get(zeropsMatesAtom)].filter(([, mate]) => mate?.projectId === projectId);
+    return matches.length === 1 ? matches[0]![0] : undefined;
+  }),
+);
+
 /** Identities for explicit detail and action targets, including the viewer's own Chief. */
 export function useZeropsMateDirectory(): ZeropsMateDirectory {
   return useAtomValue(zeropsMatesAtom);

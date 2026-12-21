@@ -13,7 +13,6 @@ type CommandInput<T extends CommandType> = Omit<
       }
     : {});
 
-export type CreateThreadInput = CommandInput<"thread.create">;
 export type ArchiveThreadInput = CommandInput<"thread.archive">;
 export type UnarchiveThreadInput = CommandInput<"thread.unarchive">;
 export type UpdateThreadMetadataInput = CommandInput<"thread.meta.update">;

@@ -24,7 +24,7 @@ import { useIsMobile } from "~/hooks/useMediaQuery";
 import { useSecondsNowMs } from "~/zerops/useNowMs";
 
 import { useRunsPast } from "../../chat/useRunsPast";
-import { ADDRESS_LINK_WORDS, AddressLine, AddressTile, TipAddress } from "./AddressLink";
+import { ADDRESS_LINK_WORDS, AddressLine, AddressTile } from "./AddressLink";
 import { PartMark } from "./PartMark";
 import { type CopyStartView, partTileWords } from "./partMark.logic";
 import { ADDRESS_CAP, foldTiles, TILE_CAP } from "./tileRow.logic";
@@ -168,21 +168,20 @@ function SiteTile({
       }
       name={part.name}
       opens={opens}
+      // No tooltip on a tile: its mark and words say how it stands, the browser it
+      // opens shows and copies its address; a name past its room is whole in one.
       tip={
-        address === undefined ? undefined : (
-          <>
-            {cut ? <span className="font-medium">{part.name}</span> : null}
-            <PartWords part={part} />
-            <TipAddress url={address.url} />
-          </>
-        )
+        address === undefined || !cut ? undefined : <span className="font-medium">{part.name}</span>
       }
       words={
         address === undefined || saying === undefined ? undefined : <TileWords saying={saying} />
       }
     >
       <PartMark mark={part.mark} />
-      <span ref={watchName} className="max-w-56 truncate font-medium text-body">
+      <span
+        ref={watchName}
+        className={`max-w-56 truncate font-medium text-body ${address === undefined ? "" : "text-primary underline-offset-2 group-hover/tile:underline"}`}
+      >
         {part.name}
       </span>
       {waiting === undefined ? null : <TileWords saying={waiting} />}
@@ -537,7 +536,10 @@ export function ChangeSiteTiles({
   );
   const opened = open === "addresses" ? shown.find(hasSeveral)?.key : undefined;
   return (
-    <div className="flex min-w-0 flex-wrap items-center gap-2" data-change-sites={parts.length}>
+    <div
+      className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1"
+      data-change-sites={parts.length}
+    >
       {lead}
       {shown.map((part) => (
         <AnyTile

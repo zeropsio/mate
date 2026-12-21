@@ -23,6 +23,7 @@ import { StrictMode, useEffect, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 
 import { OrganizationKeyView } from "~/components/settings/AutomatedMatesSettings";
+import { MemberParts } from "~/components/settings/AutomationSettings";
 import { GithubAppView } from "~/components/settings/GithubAppSettings";
 import { IntegrationList, LimitsList } from "~/components/settings/IntegrationRow";
 import { SettingsSection } from "~/components/settings/settingsLayout";
@@ -375,7 +376,7 @@ function Automation({
             )}
           </>
         ) : (
-          <IntegrationList>{app}</IntegrationList>
+          <MemberParts github={app} />
         )}
       </SettingsSection>
     </Page>

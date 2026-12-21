@@ -15,14 +15,13 @@ import { useAtomValue } from "@effect/atom-react";
 import { FolderGit2Icon, SearchIcon } from "lucide-react";
 import { isChief } from "@t3tools/client-runtime/zerops/chief";
 import { shownHqMateIdentitiesAtom, type HqMateIdentity } from "@t3tools/client-runtime/data";
-import { Badge } from "../ui/badge";
 import { EmptyState } from "../ui/empty";
 import { Failure } from "../ui/failure";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "../ui/input-group";
 import { LogoTile } from "../ui/logo-tile";
 import { Section } from "../ui/section";
 import { Skeleton } from "../ui/skeleton";
-import { Tab, TabLabel, TabPress, TabStrip } from "../ui/tab-strip";
+import { Tab, TabCount, TabLabel, TabPress, TabStrip } from "../ui/tab-strip";
 import ProjectCard, {
   GitRepositoryRows,
   GitSetup,
@@ -260,15 +259,13 @@ function ZeropsGitOverview(props: OverviewProps) {
                 : "flex items-center justify-between gap-4"
             }
           >
-            <TabStrip activeId={tab} items={tabs} onSelect={selectTab}>
+            <TabStrip activeId={tab} flush items={tabs} onSelect={selectTab}>
               {tabs.map((item) => (
                 <Tab key={item.id} tabId={item.id} active={tab === item.id} size="md">
                   <TabPress onClick={() => selectTab(item.id)}>
                     <TabLabel>{item.label}</TabLabel>
                     {item.count === undefined || item.count === 0 ? null : (
-                      <Badge count tone={item.id === "open" ? "info" : "neutral"}>
-                        {item.count}
-                      </Badge>
+                      <TabCount>{item.count}</TabCount>
                     )}
                   </TabPress>
                 </Tab>

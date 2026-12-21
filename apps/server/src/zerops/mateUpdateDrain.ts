@@ -307,6 +307,19 @@ const conversationBlocker = (blocker: string) => {
 };
 
 /**
+ * The blockers with a conversation's run or question first, in their own order otherwise: the
+ * loader writes only the first one into `waiting.mate`, and that one is the wait a person can end
+ * by stopping the run (the web's "Stop it").
+ */
+export const stoppableFirst = (waitedOn: ReadonlyArray<string>): ReadonlyArray<string> => {
+  const stoppable = (blocker: string) => {
+    const reason = conversationBlocker(blocker)?.reason;
+    return reason === "active run" || reason === "accepted run" || reason === "open request";
+  };
+  return [...waitedOn.filter(stoppable), ...waitedOn.filter((blocker) => !stoppable(blocker))];
+};
+
+/**
  * Whether a drain holds the crew now: a turn the crew sends on its own waits, so a crew that
  * hands itself turn after turn finds a moment with none running. That helps only while the crew's
  * own work is all that keeps the Mate busy: no other conversation's run, question or session, and
@@ -361,8 +374,8 @@ export function joinUpdateIdleFacts(...facts: ReadonlyArray<UpdateIdleFacts>): U
 const UPDATE_WHY_BYTES = 300;
 
 /**
- * A refused drain's `why`: one line, in the person's words, of the work it waited on, which zcp
- * keeps as the update's `postponedWhy` for the version row. A conversation's turn, else its
+ * A refused drain's `why`: one line, in the person's words, of the work it waited on, for the
+ * caller to say why the update waits (the release loader reads `blockers` instead). A conversation's turn, else its
  * question to the person, leads, after its conversation id and `: ` (the seam's leading `<id>: `),
  * so a client can stop that conversation's run. Any other work is said once, by its crewmate when
  * one is named, else plainly; a session a restart would not resume (the only blocker left once no

@@ -33,10 +33,10 @@
           "protocol": 6
         },
         "previews": {
-          "protocol": 3
+          "protocol": 7
         },
         "changes": {
-          "protocol": 2
+          "protocol": 4
         }
       },
       "main": {

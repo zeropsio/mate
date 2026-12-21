@@ -21,9 +21,8 @@ export function useLocalDispatchState(input: {
   const { threadKey } = input;
   const [byThread, setByThread] = useState(() => new Map<string, LocalDispatchSnapshot>());
   const localDispatch = byThread.get(threadKey) ?? null;
-  const latestUserMessage = input.activeThread?.messages.findLast(
-    (message) => message.role === "user",
-  );
+  const latestUserMessage =
+    input.activeThread?.messages.findLast((message) => message.role === "user") ?? null;
   const latestUserMessageId = latestUserMessage?.id ?? null;
   const currentTurnStartFailureId =
     localDispatch === null
@@ -45,7 +44,7 @@ export function useLocalDispatchState(input: {
         localDispatch,
         phase: input.phase,
         latestTurn: input.activeLatestTurn,
-        latestUserMessageId,
+        latestUserMessage,
         session: input.activeThread?.session ?? null,
         hasPendingApproval: input.activePendingApproval !== null,
         hasPendingUserInput: input.activePendingUserInput !== null,
@@ -59,7 +58,7 @@ export function useLocalDispatchState(input: {
       input.activeThread?.session,
       input.phase,
       input.threadError,
-      latestUserMessageId,
+      latestUserMessage,
       currentTurnStartFailureId,
       localDispatch,
     ],

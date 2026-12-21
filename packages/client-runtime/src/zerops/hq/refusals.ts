@@ -469,7 +469,7 @@ const CHANGE_ACT_WORDS: Readonly<Record<string, string>> = {
   revision_moved: "It changed since you opened it, so nothing was done. Look at it again.",
   revision_not_ready: "There is nothing new to build: its Preview already matches this version.",
   no_acceptance:
-    "This version came in without an Accept, so it cannot merge by itself. Update Preview, then merge it.",
+    "This version came in without an Accept, so it cannot merge by itself. Check it again, then merge it.",
   acceptance_open: "It is accepted already, and its Preview is on its way.",
   build_open: "Its Preview is building already. Wait for it to finish.",
   change_merging: "It is being merged right now.",

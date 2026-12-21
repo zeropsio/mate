@@ -8,6 +8,7 @@
  * has no line; what went wrong stands first, after one mark, in the line's own ink. One derivation over the moment `changeWorkProcess`
  * stood and the stop `cardStanding` gave it; the card draws this answer and decides nothing.
  */
+import { oneOrMany } from "@t3tools/shared/listWords";
 import { DateTime } from "effect";
 import { changePressWords } from "../applicationLadder.ts";
 import { reasonLead } from "../changeNotices.ts";
@@ -53,6 +54,8 @@ export type PathStop = 0 | 1 | 2 | 3;
 export interface ChangeCardPress {
   readonly act: ProcessAct;
   readonly label: string;
+  /** Its label on a phone, where the whole one takes the title's room. */
+  readonly short?: string | undefined;
   /** Quiet: a press that moves the card nowhere, after those that do. */
   readonly look: "primary" | "secondary" | "quiet";
   /** The last stop the press moves the card through: hovered, the path tints up to it. */
@@ -133,7 +136,7 @@ export interface PhaseTip {
   /** What the stop is for the work, in the tense its standing gives: done, now, or still to come. */
   readonly head: string;
   /** What happens at this stop, and what it means for the people using the app. */
-  readonly line: string;
+  readonly line?: string | undefined;
   /** For a stop ahead, which press brings the work here; none for one it reached. */
   readonly foot: string | undefined;
 }
@@ -151,7 +154,7 @@ export interface ChangeCardModel {
   /**
    * Where it runs, as tiles (`changeCardLinks`), each to open beside the chat or in a new tab: every
    * linked part of the copy that runs its code now, its build while it builds, the part that did
-   * not build; none once merged.
+   * not build; merged, main's own once it runs it, its copies until then; none once live.
    */
   readonly links?: Exclude<ChangeCardLinks, { readonly kind: "none" }> | undefined;
   /**
@@ -166,12 +169,10 @@ export interface ChangeCardModel {
   readonly builderName?: string | undefined;
   readonly presses: ReadonlyArray<ChangeCardPress>;
   /**
-   * The stop's press in its seat while none of `presses` stands there: Accept or Merge, dimmed
-   * while it waits (its words say for what), or running in place once pressed (`pending`). The
-   * bottom row keeps its press in one place from the first request to the merge: nothing moves when
-   * a Draft opens or a check passes.
+   * Accept or Merge once pressed, running in place until HQ's record moves. Where nothing is the
+   * reader's to press, no press stands: the state leads.
    */
-  readonly seat?: { readonly label: string; readonly pending: boolean } | undefined;
+  readonly seat?: { readonly label: string } | undefined;
   /**
    * A move under way, by a press (Accept or Merge running in its seat) or by its release on its
    * way to Production: its path draws to the stop it goes to, as a hovered press draws it.
@@ -204,8 +205,6 @@ export interface ChangeCardFacts {
   readonly appProduction?: AppProduction | undefined;
   /** How long the application's Preview check usually takes (`previewCheckUsualMs`); none unmeasured. */
   readonly checkUsualMs?: number | undefined;
-  /** One of its Mate's main's previews builds now, by its run's state (`mainPreviewBuilding`). */
-  readonly mainBuilding?: true | undefined;
   /** Where its card says it runs (`changeCardLinksOf`); none before its record and runs are read. */
   readonly links?: ChangeCardLinks | undefined;
   /**
@@ -220,11 +219,19 @@ const numbersOf = (drafts: ReadonlyArray<ProcessNamedDraft>): string =>
 
 export const CHANGE_CARD_WORDS = {
   openBeside: "Opens beside the chat",
+  /** Before a Draft's or its check's tiles, at every width: their addresses go once it merges. */
+  temporary: (addresses: number) => oneOrMany(addresses, "Temporary preview", "Temporary previews"),
+  /** Merged, until main runs it: the card's status, its own copies still answering. */
+  mainIsBuilding: "Main is building",
+  /** Merged, and main did not build it. */
+  mainDidNotBuild: "Main didn’t build",
+  /** Merged and main runs it: before main's tiles. */
+  onMain: "Main",
   more: "More",
   stop: "Stop",
   minimise: "Minimise",
   expand: "Expand",
-  copyLink: "Copy link",
+  copyLink: "Copy change link",
   /** The ··· item that opens Drop's confirmation, in Drop's own word. */
   drop: "Drop it…",
   merge: "Merge",
@@ -248,17 +255,18 @@ export const CHANGE_CARD_WORDS = {
     (parts.length === 1
       ? rebuilding
         ? BUILDING_AGAIN_WORD
-        : "Building"
-      : `${rebuilding ? BUILDING_AGAIN_WORD : named ? "Building" : `Building ${parts.join(", ")}`} · ${String(index + 1)} of ${String(parts.length)}`) +
-    (merges ? ", then it merges" : ""),
+        : CHECKING_WORD
+      : `${rebuilding ? BUILDING_AGAIN_WORD : named ? CHECKING_WORD : `${CHECKING_WORD}: ${parts.join(", ")}`} · ${String(index + 1)} of ${String(parts.length)}`) +
+    (merges ? " · merges if it passes" : ""),
   /** The same, short, on the folded row: how far it got, never the parts. */
   checkStepWord: (total: number, index: number, rebuilding = false) =>
     total === 1
       ? rebuilding
-        ? "Building again"
-        : "Building"
-      : `${rebuilding ? "Building again" : "Building"} · ${String(index + 1)} of ${String(total)}`,
-  /** The stop's press in its seat while it is nobody's to press yet: dimmed, its words beside it. */
+        ? "Checking again"
+        : CHECKING_WORD
+      : `${rebuilding ? "Checking again" : CHECKING_WORD} · ${String(index + 1)} of ${String(total)}`,
+  /** Asking its Mate to change it, on a phone. */
+  ask: (mate: string) => `Ask ${mate}`,
   accept: "Accept",
   /** Its Accept's working word, in its seat from the press until HQ's record moves (§9). */
   accepting: "Accepting…",
@@ -273,7 +281,7 @@ export const CHANGE_CARD_WORDS = {
    * live, whose dialog asks before it sets Production up.
    */
   putLive: FIRST_PRESS,
-  reviewRelease: "Release",
+  reviewRelease: "Review release…",
   /** The same sheet while the release that carries it is on its way: it shows how far it got. */
   openRelease: "Open release",
   /** Zerops or a preview did not answer its build: its Mate tries again, at `at` where known. */
@@ -281,12 +289,8 @@ export const CHANGE_CARD_WORDS = {
     at === undefined
       ? "A preview didn’t answer"
       : `A preview didn’t answer · ${mate} tries again at ${at}`,
-  /**
-   * Its build waits queued, nothing of it built yet: behind the last merge's build where one runs
-   * (zcp takes a build after a merge only then), else for its turn.
-   */
-  checkWaits: (mergeBuilds: boolean) =>
-    mergeBuilds ? "Waits its turn: the last merge builds first" : "Waits its turn",
+  /** Its build waits queued, nothing of it built yet. */
+  checkWaits: "Waits its turn",
   /** Its row's word says the Mate works, as its badge stands out; the card's line says on what. */
   changing: (mate: string) => ({ line: `${mate} is changing it`, word: `${mate} is working` }),
   /** Only HQ says its Mate has yet to finish it: no turn of its Mate is known at work on it. */
@@ -300,7 +304,7 @@ export const CHANGE_CARD_WORDS = {
   },
   /** HQ withholds its Accept until its Mate is updated (D12). */
   updateMateFirst: (mate: string) => `Update ${mate} first`,
-  /** Main moved since its Preview was built (C10-main-moved): beside its Update Preview. */
+  /** Main moved since its Preview was built (C10-main-moved): beside its Check again. */
   mainMoved: "Other changes merged since its check",
   /** GitHub holds its merge (C13): the reader's press frees it, else whom it waits for after. */
   githubNeeded: "Merge needs GitHub",
@@ -328,8 +332,7 @@ export const CHANGE_CARD_WORDS = {
   }),
   /**
    * Before its Draft: not begun, or its Mate making it (saving its Draft is a step of that work,
-   * a few seconds long, never a state of its own). Accept waits dimmed in its seat: what comes next
-   * is drawn, never said.
+   * a few seconds long, never a state of its own). What comes next is drawn, never said.
    */
   notStarted: { line: "Not started yet.", word: "Not started yet" },
   making: (mate: string) => ({ line: `${mate} is making it`, word: `${mate} is making it` }),
@@ -393,18 +396,19 @@ export const CHANGE_CARD_WORDS = {
   builtOn: "Waits for",
   tipAccept: (includes: ReadonlyArray<ProcessNamedDraft> | undefined) =>
     includes === undefined
-      ? "Checks that this version builds and works"
-      : `Checks that it builds and works, with ${numbersOf(includes)}`,
-  tipAcceptMerge: "Checks it, then adds it to the code by itself",
+      ? "Builds and checks it. Nothing merges yet."
+      : `Builds and checks it with ${numbersOf(includes)}. Nothing merges yet.`,
+  tipAcceptMerge: "Merges by itself if the checks pass.",
   /** Force: for a small change its merger knows cannot break anything. */
-  tipForceMerge: "Adds it to the code now, without any check",
-  tipMerge: "Adds it to the code; your users get it with the next release",
-  tipAsk: (number: number) => `Aims your next message at #${String(number)}`,
-  /** At Pull request: the same press also takes its Accept back. */
+  tipForceMerge: "Merges now, without the check.",
+  tipMerge: "Adds it to main",
+  tipAsk: (mate: string, number: number) =>
+    `Write what ${mate} should change in #${String(number)}`,
+  /** At Pull request, a clash left to people: sending it back withdraws the Accept. */
   tipAskBack: (number: number) =>
-    `Takes back its Accept and aims your next message at #${String(number)}`,
-  /** The ▾ beside the main Accept, and the head of its list. */
-  howFar: (number: number) => `How far #${String(number)} goes`,
+    `Returns #${String(number)} to Draft; your next message says what to change`,
+  /** The ▾ beside a split press, and the head of its list: Accept options, Check again options. */
+  howFar: (lead: string) => `${lead} options`,
   /** Its rule stopped its automatic Accept: no failure, the Accepts stay the reader's. */
   ruleStopped: {
     line: "Its rule stopped the automatic Accept",
@@ -432,148 +436,40 @@ export const CHANGE_CARD_WORDS = {
 
 const NO_PRESSES: ReadonlyArray<ChangeCardPress> = [];
 
-/** One stop's tooltip from what it is in each standing, what happens there, and what brings it. */
-type StopTip = (
-  stop: PathStop,
-  heads: Record<PhaseStanding, string>,
-  line: string,
-  otherwise: string,
-) => PhaseTip;
-
 /**
- * Each stop's tooltip: its name, what it is for the work in the tense of its standing (a stop the
- * work passed says what was done, the one it stands at what holds now, one ahead what will happen,
- * never as if it were done), one line of what happens there, and for a stop ahead the press that
- * brings the work there, named against where it stands. Where the work stands the path itself says.
+ * Each stop's bubble, one sentence of what the stop is, the same wherever the work stands: the
+ * path's marks already say where it stands.
  */
 export function phaseTips(
   process: WorkProcess,
   at: PathStop | -1,
   facts: ChangeCardFacts,
-  presses: ReadonlyArray<ChangeCardPress>,
 ): ReadonlyArray<PhaseTip> {
-  const n = facts.number === undefined ? "it" : `#${String(facts.number)}`;
   const mate = process.mate.name;
-  // Starting a sentence: a task nobody has taken yet is built by "a Mate".
   const Mate = `${mate.charAt(0).toUpperCase()}${mate.slice(1)}`;
-  const N = `${n.charAt(0).toUpperCase()}${n.slice(1)}`;
-  const bringer = (stop: PathStop): string | undefined => {
-    const press = presses.find((candidate) => candidate.toward === stop);
-    return press === undefined ? undefined : `${press.label} takes ${n} here.`;
-  };
-  const tip: StopTip = (stop, heads, line, otherwise) => {
-    const standing = phaseStanding(stop, at);
-    return {
-      stop,
-      name: STOP_WORDS[stop],
-      standing,
-      head: heads[standing],
-      line,
-      foot: standing === "ahead" ? (bringer(stop) ?? otherwise) : undefined,
-    };
-  };
-  const release =
-    phaseStanding(2, at) === "ahead"
-      ? "Putting a version live takes it here, once it is merged."
-      : "Putting a version live takes it here.";
-  const noProduction = `${facts.app} has no Production yet: it is set up the first time you put it live.`;
-  if (process.setup === true) {
-    // A setup change passes no Draft and no Preview: its Mate changes the setup files on its
-    // branch; HQ merges it by itself unless it changes how Stage or Production is built, which a
-    // person merges; merged, Stage is built again from main; Production gets it with its next
-    // release.
+  const tip = (stop: PathStop, head: string): PhaseTip => ({
+    stop,
+    name: STOP_WORDS[stop],
+    standing: phaseStanding(stop, at),
+    head,
+    foot: undefined,
+  });
+  const noProduction = `${facts.app} isn’t live yet. Put live makes it public.`;
+  if (process.setup === true)
     return [
-      tip(
-        0,
-        {
-          passed: `${Mate} changed its setup files.`,
-          here: `${Mate} changes its setup files.`,
-          ahead: `${Mate} changes its setup files.`,
-        },
-        `${Mate} writes the setup files that say how Stage and Production are built. Nothing is built from them until they are merged.`,
-        `${N} stands here while ${mate} works on it.`,
-      ),
+      tip(0, `${Mate} changes the setup files on a branch of its own.`),
       tip(
         1,
-        {
-          passed: "It was ready to merge.",
-          here: "It is ready to merge.",
-          ahead: "Ready to merge once HQ can merge it.",
-        },
-        "HQ checks that its setup files are valid and merge cleanly, and merges it by itself unless it changes how Stage or Production is built: then someone who may merge it does.",
-        "HQ takes it here once its setup files are valid.",
+        "HQ checks the setup files; a person merges one that changes how Production is built.",
       ),
-      tip(
-        2,
-        { passed: "It was merged.", here: "It is merged.", ahead: "Not merged yet." },
-        CHANGE_CARD_WORDS.setupMerged(facts.appProduction, process.setupVerdict),
-        "HQ, or someone who may merge it, takes it here.",
-      ),
-      tip(
-        3,
-        {
-          passed: "Production has it.",
-          here: "Production has it.",
-          ahead:
-            facts.appProduction === "none"
-              ? `Goes live once ${facts.app} has a Production.`
-              : "Goes live with the next release.",
-        },
-        facts.appProduction === "none"
-          ? noProduction
-          : "Putting a version live builds Production with these setup files.",
-        release,
-      ),
+      tip(2, "Merged changes go out together with the next release."),
+      tip(3, facts.appProduction === "none" ? noProduction : "The version your users see."),
     ];
-  }
   return [
-    tip(
-      0,
-      {
-        passed: `${Mate} built it on its Draft.`,
-        here: `${Mate} builds it on its Draft.`,
-        ahead: `${Mate} builds it on a Draft once it starts.`,
-      },
-      `${Mate} writes the code and runs it on its Draft, its own copy of ${facts.app}, where you try every version and ask for changes in the chat.`,
-      `${N} stands here while ${mate} builds it.`,
-    ),
-    tip(
-      1,
-      {
-        passed: "The version you accepted was checked.",
-        here: "The version you accepted is checked.",
-        ahead: "Checked once you accept a version.",
-      },
-      "Accept takes this exact version and builds it on a Preview of its own, as Production would. Nothing changes for your users; a failed check says why on the card.",
-      "Accept takes it here.",
-    ),
-    tip(
-      2,
-      {
-        passed: "It was merged into main.",
-        here: "It is merged into main.",
-        ahead: "Merged into main once someone merges it.",
-      },
-      `Merge adds ${n} to main, the code every next version of ${facts.app} is built from. Your users get it with the next version you put live.`,
-      "Someone who may merge takes it here.",
-    ),
-    tip(
-      3,
-      {
-        // The last stop: nothing passes it.
-        passed: "Your users have it.",
-        here: "Your users have it.",
-        ahead:
-          facts.production === false
-            ? `Goes live once ${facts.app} has a Production.`
-            : "Goes live with the next release.",
-      },
-      // Whether it has a Production is not known before its Draft: the tip says only what holds.
-      facts.production === false
-        ? noProduction
-        : `Putting a version live builds main on Production, at ${facts.app}'s own address.`,
-      release,
-    ),
+    tip(0, `${Mate}’s working version of ${facts.app}. Try it; your users don’t see it.`),
+    tip(1, "The accepted version, checked before it can merge."),
+    tip(2, "Everything merged, at an address that stays. A release takes it to your users."),
+    tip(3, facts.production === false ? noProduction : "What your users see."),
   ];
 }
 
@@ -619,8 +515,9 @@ function draftPresses(
   presses.push({
     act: "ask-to-change",
     label: PROCESS_PRESS_WORDS.askToChangeDraft((process.part?.builder ?? process.mate).name).label,
+    short: CHANGE_CARD_WORDS.ask((process.part?.builder ?? process.mate).name),
     look: "quiet",
-    tip: CHANGE_CARD_WORDS.tipAsk(process.draft),
+    tip: CHANGE_CARD_WORDS.tipAsk((process.part?.builder ?? process.mate).name, process.draft),
   });
   return presses;
 }
@@ -630,7 +527,7 @@ function draftPresses(
  * offers them (it withdraws the Accept and aims their next message at the change): only where the
  * work offers it (`maySendBack`, none while its merge is under way) and the reader can ask the
  * Mate; on a Draft, beside the Accepts that are theirs while nothing holds it and its Mate is not
- * at it; in review (its check running, failed or passed), after the stop's press.
+ * at it; in review only where a clash is left to people.
  */
 export function cardAsksToChange(process: WorkProcess, reader: ProcessReader): boolean {
   if (process.maySendBack !== true || reader.asks === false) return false;
@@ -643,7 +540,13 @@ export function cardAsksToChange(process: WorkProcess, reader: ProcessReader): b
       );
     case "checking":
     case "checked":
-      return true;
+      // Accepted, the card asks only where a clash is left to people, its one way on; otherwise the
+      // way back is the sheet's Send back.
+      return (
+        process.clashes !== undefined &&
+        process.clashes !== "mate" &&
+        process.clashes !== "mate-away"
+      );
     default:
       return false;
   }
@@ -679,6 +582,7 @@ function reviewAsk(
   return {
     act: "ask-to-change",
     label: PROCESS_PRESS_WORDS.askToChangeDraft(process.mate.name).label,
+    short: CHANGE_CARD_WORDS.ask(process.mate.name),
     look: "quiet",
     ...(number === undefined ? {} : { tip: CHANGE_CARD_WORDS.tipAskBack(number) }),
   };
@@ -686,7 +590,7 @@ function reviewAsk(
 
 /**
  * What a state draws before its tips, row press and tiles are added. The card carries only this
- * change's own facts: its Mate's main preview has its own door at the Mate, never a line here.
+ * change's own facts: of its Mate's main, only whether it runs this change yet (`mergedSays`).
  */
 type CardState = Omit<ChangeCardModel, "tips" | "rowPress" | "mateAtIt" | "links">;
 
@@ -935,7 +839,7 @@ export function changeCard(
         // Queued, nothing of it builds: it says what it waits for, its mark turning, its clock
         // from when it queued, with no usual time to overrun.
         if (process.queued === true) {
-          const waits = CHANGE_CARD_WORDS.checkWaits(facts.mainBuilding === true);
+          const waits = CHANGE_CARD_WORDS.checkWaits;
           return own(
             { word: { said: waits } },
             {
@@ -1149,25 +1053,28 @@ export function changeCard(
         return base;
     }
   })();
-  const shown = cardSays(process, model, facts.links, mate);
+  const shown = mergedSays(process, cardSays(process, model, facts.links, mate), facts.links);
   const rowPress = shown.presses.find((press) => press.look === "primary");
   const asks = reviewAsk(process, reader, shown.presses, facts.number);
-  const seat = stopSeat(process, at, shown.presses);
+  const seat = runningSeat(process);
   const toward = towardOf(process, at, seat);
   // Merge running in its seat says it alone: no line beside it, nothing on its folded row.
   const { line: _line, word: _word, ...quiet } = shown;
   return {
-    ...(seat?.pending === true ? quiet : shown),
+    ...(seat !== undefined ? quiet : shown),
     ...(asks === undefined ? {} : { presses: [...shown.presses, asks] }),
     ...(seat === undefined ? {} : { seat }),
     ...(toward === undefined ? {} : { toward }),
     ...(rowPress === undefined ? {} : { rowPress }),
-    ...(facts.links === undefined || facts.links.kind === "none" ? {} : { links: facts.links }),
+    // Live, its users' app is what matters: Production has its own door.
+    ...(facts.links === undefined || facts.links.kind === "none" || process.at === "live"
+      ? {}
+      : { links: facts.links }),
     ...(facts.links === undefined &&
     (process.at === "draft" || process.at === "checking" || process.at === "checked")
       ? { tilesReading: true as const }
       : {}),
-    tips: phaseTips(process, at, facts, shown.presses),
+    tips: phaseTips(process, at, facts),
     // Its Mate changes it, or repairs its clash with main as HQ's next move: HQ's ask waits for it.
     mateAtIt:
       (process.at === "draft" &&
@@ -1183,8 +1090,7 @@ export function changeCard(
  * What the card says where a tile or a clash says it better: a preview that did not build names
  * its part on its tile, the one mark in the failure's ink, so the card's line keeps only who is on
  * it and its folded row names the part. A head that clashes with main always says so: while HQ's
- * next move is its Mate's, with its Mate fixing it (or yet to pick it up), beside a Draft's dimmed
- * Accept or in review in place of anything to press but the ask; where HQ hands it to people,
+ * next move is its Mate's, with its Mate fixing it (or yet to pick it up), with nothing to press; where HQ hands it to people,
  * beside their presses and their mark, as HQ's next move and asks give them.
  */
 function cardSays(
@@ -1250,8 +1156,8 @@ function cardSays(
       run: undefined,
     };
   }
-  // HQ hands an accepted version's clash to people: no Merge lands it, so Merge waits dimmed in its
-  // seat and Ask ‹Mate› to change it is the way on; the clash said quietly, beside the colleague HQ
+  // HQ hands an accepted version's clash to people: no Merge lands it, so none stands and Ask
+  // ‹Mate› to change it is the way on; the clash said quietly, beside the colleague HQ
   // names. Elsewhere, a Draft's, or one its Mate is at other work on, the mark stands beside what
   // the card says.
   if (!repairs && process.at === "checked") {
@@ -1274,35 +1180,32 @@ function cardSays(
   };
 }
 
-/** The moments whose stop's press keeps its seat: Accept from the first request, then Merge. */
-const SEATED: ReadonlySet<WorkProcess["at"]> = new Set<WorkProcess["at"]>([
-  "planning",
-  "building",
-  "opening",
-  "draft",
-  "checking",
-  "checked",
-]);
-
 /**
- * The stop's press in its seat (`ChangeCardModel.seat`) where nothing of the reader's stands there:
- * Accept dimmed from the first request, before any Draft, until it is the reader's to press; Merge
- * dimmed from the Accept on, while its Preview builds, until it can be pressed; either running in
- * place once pressed.
+ * Merged, until main runs it: that main builds, or did not, in place of the release that carries it,
+ * which its press says. A release under way says itself.
  */
-function stopSeat(
+function mergedSays(
   process: WorkProcess,
-  at: PathStop,
-  presses: ReadonlyArray<ChangeCardPress>,
-): ChangeCardModel["seat"] {
+  model: CardState,
+  links: ChangeCardFacts["links"],
+): CardState {
+  if (process.at !== "merged" || links?.kind !== "copy" || model.run !== undefined) return model;
+  const words =
+    links.main === "building"
+      ? ({ said: CHANGE_CARD_WORDS.mainIsBuilding, building: true } as const)
+      : links.main === "failed"
+        ? { flag: CHANGE_CARD_WORDS.mainDidNotBuild }
+        : undefined;
+  return words === undefined ? model : { ...model, line: words, word: words };
+}
+
+/** Accept or Merge, pressed and running in its seat (`ChangeCardModel.seat`). */
+function runningSeat(process: WorkProcess): ChangeCardModel["seat"] {
   if (process.at === "checked" && process.merging === true)
-    return { label: CHANGE_CARD_WORDS.merging, pending: true };
+    return { label: CHANGE_CARD_WORDS.merging };
   if (process.at === "draft" && process.accepting === true)
-    return { label: CHANGE_CARD_WORDS.accepting, pending: true };
-  if (!SEATED.has(process.at)) return undefined;
-  if (presses.some(({ look }) => look !== "quiet")) return undefined;
-  if (at > 1) return undefined;
-  return { label: at === 0 ? CHANGE_CARD_WORDS.accept : CHANGE_CARD_WORDS.merge, pending: false };
+    return { label: CHANGE_CARD_WORDS.accepting };
+  return undefined;
 }
 
 /**
@@ -1314,7 +1217,7 @@ function towardOf(
   at: PathStop,
   seat: ChangeCardModel["seat"],
 ): PathStop | undefined {
-  if (seat?.pending === true && at < 3) return (at + 1) as PathStop;
+  if (seat !== undefined && at < 3) return (at + 1) as PathStop;
   if (
     process.at === "merged" &&
     process.release?.state === "running" &&
@@ -1472,7 +1375,7 @@ function holdModel(
       ...(asked ? { presses: cardHoldPresses(reader, hold) } : {}),
     };
   }
-  // Main moved: one press, Update Preview leading toward Pull request, Update and merge under its ▾
+  // Main moved: one press, Check again leading toward Pull request, Update and merge under its ▾
   // toward Merged; its line says why.
   if (cell === "C10-main-moved") {
     const presses = asked

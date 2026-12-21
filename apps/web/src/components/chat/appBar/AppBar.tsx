@@ -73,6 +73,7 @@ import { cn } from "~/lib/utils";
 
 import { tasksPanelView } from "./tasksPanel.logic";
 import { TasksPanel, type TasksPanelContent } from "./TasksPanel";
+import { registerThreadSyncSlot } from "../threadSyncSlot";
 
 /** A face as the bar wears it. */
 export interface BarFace {
@@ -673,7 +674,15 @@ export function AppBarView({
             />
           ) : null}
         </PlaceSwitch>
-        <div className="flex flex-none items-center gap-2 [-webkit-app-region:no-drag]">
+        <div className="relative flex flex-none items-center gap-2 [-webkit-app-region:no-drag]">
+          {/* The sync mark's seat hangs in the bar's free middle, outside its row: a sync of a third
+              of a second pushed the buttons 28 px aside and let them back. A narrow bar has no free
+              middle, and draws none. */}
+          <span
+            className="absolute inset-y-0 end-full me-3 hidden items-center @md/app-bar:flex"
+            data-thread-sync-slot="true"
+            ref={registerThreadSyncSlot}
+          />
           {mate === null || onProjectPlace ? (
             // On the Board itself its press would only lead back to where the reader stands.
             project === null || here === "board" ? null : (

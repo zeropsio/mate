@@ -394,7 +394,7 @@ const WsProviderConsumeResetCreditRpc = Rpc.make(WS_METHODS.providerConsumeReset
 /**
  * The keybinding changes a settings write makes with it (a project action's shortcut): the Mate
  * writes them after the settings, in the same request, so a tab closed between the two never
- * leaves the action saved with its old shortcut. Sent only where `capabilities.settingsKeybindings`.
+ * leaves the action saved with its old shortcut.
  */
 const settingsKeybindingWrites = Schema.Struct({
   remove: Schema.Array(ServerRemoveKeybindingInput),

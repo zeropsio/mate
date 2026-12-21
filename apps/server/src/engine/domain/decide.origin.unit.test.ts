@@ -277,7 +277,7 @@ const answeredEffects = (url: string, outcome: "connected" | "declined") => {
   return decided.step.effects.map(({ kind, payload }) => ({ kind, payload }));
 };
 
-// witness: apps/server/src/engine/domain/decide.asks.ts | if (outcome === "declined" && !onGithubAddress(request.origin.url)) { → if (false) {
+// witness: apps/server/src/engine/domain/decide.asks.ts | const tellsZcp = outcome === "declined" && !onGithubAddress(request.origin.url); → const tellsZcp = false;
 it("ED-ORIGINTELL: the person keeping an address outside GitHub in Mate tells zcp (origin.answered with the asked repository and address), since HQ records no origin there; an address on GitHub, kept in Mate or on GitHub, tells zcp nothing, as HQ's record ends that ask; breaks: zcp's ask outside GitHub holds the parts' birth forever", () => {
   const GITLAB = "https://gitlab.com/acme/kiln";
   expect(answeredEffects(GITLAB, "declined")).toContainEqual({
@@ -290,4 +290,51 @@ it("ED-ORIGINTELL: the person keeping an address outside GitHub in Mate tells zc
   expect(answeredEffects(KILN, "connected").map(({ kind }) => kind)).not.toContain(
     "origin.answered",
   );
+});
+
+/** Keep in Mate on an address outside GitHub, then zcp's tell settling as `told`. */
+const keptOutsideGithub = (told: ReadonlyArray<Command>) => {
+  const GITLAB = "https://gitlab.com/acme/kiln";
+  const answer: Command = {
+    _tag: "Answer",
+    requestId: requestId(r(1), 1),
+    answer: { outcome: "declined" },
+    summary: "Kept in Mate",
+  };
+  const woken = (log: ReadonlyArray<KnownEngineEvent>) =>
+    of(log, "WakeArmed").filter((wake) => wake.kind === ORIGIN_ANSWER_WAKE);
+  const before = play([...running, asked(origin("apidev", GITLAB)), answer]);
+  const after = play([...running, asked(origin("apidev", GITLAB)), answer, ...told]);
+  return { before: woken(before.log), after: woken(after.log) };
+};
+
+// witness: apps/server/src/engine/domain/decide.asks.ts | if (ended.held === true) return wake; → if (false) return wake;
+it("ED-ORIGINTOLDFIRST: the person keeping an address outside GitHub in Mate wakes the agent only once zcp's tell settled, so its next origin step is never refused as unanswered; a tell zcp did not take still wakes it, saying so; breaks: the agent's first plan after Keep in Mate is refused \"has not answered\"", () => {
+  const cause = requestId(r(1), 1);
+  const told = keptOutsideGithub([
+    settled(cause, "origin.answered", {
+      repo: "apidev",
+      url: "https://gitlab.com/acme/kiln",
+      result: { outcome: "told", ended: true },
+    }),
+  ]);
+  expect(told.before).toEqual([]);
+  expect(told.after.map((wake) => wake.text)).toEqual([
+    "Origin request for https://gitlab.com/acme/kiln: kept in Mate, not connected to GitHub.",
+  ]);
+  expect(told.after.map((wake) => wake.principal)).toEqual([ana]);
+  const failed = keptOutsideGithub([
+    {
+      _tag: "EffectSettled",
+      effectId: effectId(cause, "origin.answered", 1),
+      outcome: { kind: "failed", reason: "zcp did not answer" },
+    },
+  ]);
+  expect(failed.before).toEqual([]);
+  expect(failed.after).toHaveLength(1);
+  expect(failed.after[0]?.text).toContain("Mate could not tell zcp so (zcp did not answer)");
+  const refused = keptOutsideGithub([
+    settled(cause, "origin.answered", { result: { outcome: "refused", code: "ask_differs" } }),
+  ]);
+  expect(refused.after[0]?.text).toContain("zcp refused it: ask_differs");
 });

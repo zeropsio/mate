@@ -12,7 +12,7 @@ import {
 import { useState, type ComponentProps, type ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
-import { Tab, TabLabel, TabPress, TabStrip } from "~/components/ui/tab-strip";
+import { Tab, TabCount, TabLabel, TabPress, TabStrip } from "~/components/ui/tab-strip";
 
 import { definePlayground, jsxCode, jsxElement } from "../kitPlayground";
 import { variantsOf } from "../specimenLabel";
@@ -44,14 +44,14 @@ function Strip({
   count,
   width,
   action,
-  underline,
+  counted,
   mark,
 }: {
   readonly size: (typeof SIZES)[number];
   readonly count: (typeof COUNTS)[number];
   readonly width: keyof typeof WIDTHS;
   readonly action: boolean;
-  readonly underline: boolean;
+  readonly counted: boolean;
   readonly mark: boolean;
 }) {
   const pages = PAGES.slice(0, Number(count));
@@ -77,11 +77,11 @@ function Strip({
             mark={mark && id === "Code" ? MARK : undefined}
             size={size}
             tabId={id}
-            underline={underline ? "var(--color-status-busy)" : undefined}
           >
             <TabPress onClick={() => setActive(id)}>
               {icon}
               <TabLabel>{id}</TabLabel>
+              {counted && id === "Data" ? <TabCount waiting>{3}</TabCount> : null}
             </TabPress>
           </Tab>
         ))}
@@ -93,28 +93,29 @@ function Strip({
 export default definePlayground({
   section: "tab-strip",
   name: "TabStrip",
-  imports: 'import { Tab, TabLabel, TabPress, TabStrip } from "~/components/ui/tab-strip";',
+  imports:
+    'import { Tab, TabCount, TabLabel, TabPress, TabStrip } from "~/components/ui/tab-strip";',
   controls: {
     size: { kind: "enum", options: SIZES, note: "sm: a panel's pages; md: a page's own views" },
     count: { kind: "enum", options: COUNTS, note: "how many tabs are open" },
     width: { kind: "enum", options: WIDTH_IDS, note: "the strip's room, in rem" },
     action: { kind: "boolean", note: "a press after the tabs that never scrolls away" },
-    underline: { kind: "boolean", note: "a colored line below the name of the selected tab" },
+    counted: { kind: "boolean", note: "how many wait on the person in Data, after its name" },
     mark: { kind: "boolean", note: "a dot on Code: something inside failed; kept when it folds" },
   },
-  initial: { size: "sm", count: "8", width: "30", action: true, underline: false, mark: false },
-  render: ({ size, count, width, action, underline, mark }) => (
+  initial: { size: "sm", count: "8", width: "30", action: true, counted: false, mark: false },
+  render: ({ size, count, width, action, counted, mark }) => (
     <Strip
       action={action}
       count={count}
       key={count}
       mark={mark}
       size={size}
-      underline={underline}
+      counted={counted}
       width={width}
     />
   ),
-  jsx: ({ size, action, underline, mark }) =>
+  jsx: ({ size, action, counted, mark }) =>
     jsxElement(
       "TabStrip",
       {
@@ -131,10 +132,11 @@ export default definePlayground({
           active: jsxCode("page.id === active"),
           tabId: jsxCode("page.id"),
           size,
-          underline: underline ? "var(--color-status-busy)" : undefined,
           mark: mark ? jsxCode('{ tone: "danger", label: "Something here failed" }') : undefined,
         },
-        "<TabPress>\n  {page.icon}\n  <TabLabel>{page.label}</TabLabel>\n</TabPress>",
+        counted
+          ? "<TabPress>\n  {page.icon}\n  <TabLabel>{page.label}</TabLabel>\n  <TabCount waiting>{page.count}</TabCount>\n</TabPress>"
+          : "<TabPress>\n  {page.icon}\n  <TabLabel>{page.label}</TabLabel>\n</TabPress>",
         { size: "sm" },
       ),
     ),
@@ -147,7 +149,8 @@ export default definePlayground({
     ],
     dont: [
       "Wrap the strip to a second line: it scrolls, and the cut-off ones go to N more.",
-      "Use tabs for a choice that filters one list: that is a ToggleGroup.",
+      "Use tabs for a value the person sets: that is a ToggleGroup.",
+      "Put a Badge in a tab: its count is a TabCount, a plain figure after the name.",
     ],
   },
 });

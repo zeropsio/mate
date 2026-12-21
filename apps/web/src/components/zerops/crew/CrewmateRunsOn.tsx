@@ -73,7 +73,7 @@ export function CrewmateRunsOn({
       instanceEntries={entries}
       model={shown.model}
       modelOptionsByInstance={models}
-      {...(agentPanel ? { renderInstancePanel: agentPanel } : {})}
+      {...(agentPanel ? { agentPanels: agentPanel } : {})}
       onInstanceModelChange={(login, model) => {
         if (login === value.login && model === shown.model) return;
         onChange({ login, model, effort: null });

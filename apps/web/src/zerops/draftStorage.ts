@@ -1,3 +1,7 @@
+import * as Schema from "effect/Schema";
+
+import { storedValue } from "~/lib/storedState";
+
 import { accountLocalStorage } from "./accountLifetime";
 
 interface DraftStorage {
@@ -173,3 +177,24 @@ export function writeQuestionDraft(environmentId: string, threadId: string, draf
     // The question still works without its answers kept.
   }
 }
+
+/** Words sent to a Mate it has not taken yet (`heldWords.ts`): unsent text, as a draft is. */
+const HeldWords = Schema.Struct({
+  projectId: Schema.String,
+  name: Schema.String,
+  threadId: Schema.String,
+  text: Schema.String,
+  /** When Enter was pressed, wall ms. */
+  at: Schema.Number,
+  /** On its way to the Mate; `lost` once a reload took the page that waited for its answer. */
+  sending: Schema.Literals(["no", "yes", "lost"]),
+});
+export type HeldWords = typeof HeldWords.Type;
+export type HeldWordsByProject = Readonly<Record<string, HeldWords>>;
+
+/** This tab's only: a reload goes on with them, and no other tab sends them a second time. */
+export const storedHeldWords = storedValue.tab(
+  "mate:held-words",
+  Schema.Record(Schema.String, HeldWords),
+  {},
+);

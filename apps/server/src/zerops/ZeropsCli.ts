@@ -346,7 +346,7 @@ export class ZeropsCli extends Context.Service<
     }) => Effect.Effect<LeaseAcquireResult>;
     /**
      * Tells zcp the person kept `url` in Mate for `repo` outside GitHub (The origin tell), so it
-     * ends its open ask of that address. Call only with the installed zcp's `origin-answered`.
+     * ends its open ask of that address.
      */
     readonly originAnswered: (input: {
       readonly repo: string;

@@ -37,9 +37,6 @@ export interface AppOutsideProduction {
 
 const IDLE: OutsidePress = { kind: "idle" };
 
-/** How long a statement HQ took waits for HQ's navigation to say it before its form closes anyway. */
-const SHOWN_WITHIN_MS = 8_000;
-
 type Held = OutsideProduction | null;
 
 const UNREAD = Atom.make<Held | undefined>(undefined);
@@ -68,20 +65,11 @@ export function useAppOutsideProduction(appId: string): AppOutsideProduction {
     taken !== null &&
     held !== undefined &&
     (sameOutsideProduction(held, taken.now) || !sameOutsideProduction(held, taken.over));
+  // HQ's navigation saying it closes the form; no clock closes it before (Karel 12-21 #1579).
   useEffect(() => {
-    if (taken === null) return;
-    const finish = () => {
-      setTaken(null);
-      taken.onSaved();
-    };
-    if (shown) {
-      finish();
-      return;
-    }
-    const timer = setTimeout(finish, SHOWN_WITHIN_MS);
-    return () => {
-      clearTimeout(timer);
-    };
+    if (taken === null || !shown) return;
+    setTaken(null);
+    taken.onSaved();
   }, [shown, taken]);
   const save = (outside: Held, onSaved: () => void) => {
     if (operations === null || orgId === null || held === undefined) return;

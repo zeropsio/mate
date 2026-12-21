@@ -410,6 +410,17 @@ interface EffectInFlight {
   readonly kind: string;
   readonly runId: RunId | null;
   readonly leaseRelease?: LeaseReleaseTarget;
+  /** The wake its outcome arms (`EffectRequested.wakes`). */
+  readonly wakes?: HeldWake;
+}
+
+/** A wake held until an effect settles: armed then, due at once. */
+export interface HeldWake {
+  readonly wakeId: WakeId;
+  readonly kind: string;
+  readonly principal: Principal;
+  readonly joins: RunId | null;
+  readonly text: string;
 }
 
 export interface SessionRecord {

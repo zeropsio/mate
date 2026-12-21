@@ -272,108 +272,8 @@ it.effect(
     }).pipe(Effect.scoped),
 );
 
-// witness: apps/server/src/zerops/zeropsMateUpdateParse.ts | ? MATE_PREVIEWS_PROTOCOL.wake → ? MATE_PREVIEWS_PROTOCOL.build
-it.effect(
-  "HO49: The overview says the Mate builds previews at protocol 2 while its zcp lists previews and previews-wake, at protocol 1 while it lists previews alone, and nothing of previews while it lists no previews; breaks: HQ queues an Accept the Mate's zcp builds onto the old stage, refuses every Accept of a Mate that builds previews, or offers to wake previews no zcp wakes",
-  () =>
-    Effect.gen(function* () {
-      const capabilities = yield* Ref.make<ReadonlyArray<string>>([]);
-      const feed = yield* mateOverviewFeed({
-        environmentId: IDENTITY.environmentId,
-        serverVersion: IDENTITY.serverVersion,
-        chats: Effect.succeed({ threads: [], conversations: [] }),
-        engine: { protocol: 1 },
-        crew: { snapshot: () => Stream.empty },
-        agentAuth: { latest: Effect.succeed(NO_LOGINS), changes: Stream.empty },
-        agentLogin: { latest: Effect.succeed({}), changes: Stream.empty },
-        logins: { latest: Effect.succeed([]), changes: Stream.empty },
-        update: { current: Effect.undefined, changes: Stream.empty },
-        domainEvents: Stream.empty,
-        previews: Effect.map(Ref.get(capabilities), (listed) =>
-          zcpPreviewsProtocol({
-            installed: "1.0.0",
-            latest: "1.0.0",
-            contract: 2,
-            updateAvailable: false,
-            checkedAt: "2026-12-09T10:00:00Z",
-            capabilities: listed,
-          }),
-        ),
-      });
-      const previewsSaid = (listed: ReadonlyArray<string>) =>
-        Ref.set(capabilities, listed).pipe(
-          Effect.andThen(feed.report),
-          Effect.map((report) => Option.getOrThrow(report).summary.identity.previews),
-        );
-      expect({
-        wakes: yield* previewsSaid(["previews", "previews-wake"]),
-        builds: yield* previewsSaid(["previews"]),
-        none: yield* previewsSaid(["previews-wake"]),
-      }).toStrictEqual({ wakes: { protocol: 2 }, builds: { protocol: 1 }, none: undefined });
-    }).pipe(Effect.scoped),
-);
-
-// witness: apps/server/src/zerops/zeropsMateUpdateParse.ts | return capabilities.includes("change-numbers") ? MATE_CHANGES_PROTOCOL.numbers : undefined; → return undefined;
-it.effect(
-  "HO50: The overview says the Mate reads changes at protocol 2 while its zcp lists change-repos, at protocol 1 while it lists only change-numbers, and nothing of it while it lists neither; breaks: HQ refuses every change write of a Mate whose zcp has not updated as mate_needs_update, or lets a zcp that reads one repository join a second",
-  () =>
-    Effect.gen(function* () {
-      const capabilities = yield* Ref.make<ReadonlyArray<string>>([]);
-      const feed = yield* mateOverviewFeed({
-        environmentId: IDENTITY.environmentId,
-        serverVersion: IDENTITY.serverVersion,
-        chats: Effect.succeed({ threads: [], conversations: [] }),
-        engine: { protocol: 1 },
-        crew: { snapshot: () => Stream.empty },
-        agentAuth: { latest: Effect.succeed(NO_LOGINS), changes: Stream.empty },
-        agentLogin: { latest: Effect.succeed({}), changes: Stream.empty },
-        logins: { latest: Effect.succeed([]), changes: Stream.empty },
-        update: { current: Effect.undefined, changes: Stream.empty },
-        domainEvents: Stream.empty,
-        changesProtocol: Effect.map(Ref.get(capabilities), (listed) =>
-          zcpChangesProtocol({
-            installed: "1.0.0",
-            latest: "1.0.0",
-            contract: 2,
-            updateAvailable: false,
-            checkedAt: "2026-12-10T10:00:00Z",
-            capabilities: listed,
-          }),
-        ),
-      });
-      const said = (listed: ReadonlyArray<string>) =>
-        Ref.set(capabilities, listed).pipe(
-          Effect.andThen(feed.report),
-          Effect.map((report) => Option.getOrThrow(report).summary.identity.changes),
-        );
-      expect({
-        repos: yield* said(["previews", "change-repos"]),
-        numbersOnly: yield* said(["previews", "change-numbers"]),
-        none: yield* said(["previews", "previews-wake"]),
-      }).toStrictEqual({ repos: { protocol: 2 }, numbersOnly: { protocol: 1 }, none: undefined });
-    }).pipe(Effect.scoped),
-);
-
-// witness: apps/server/src/zerops/zeropsMateUpdateParse.ts | : MATE_CHANGES_PROTOCOL.next; → : MATE_CHANGES_PROTOCOL.repos;
-it("HO-CHANGESNEXT: The Mate reads changes at protocol 3 while its zcp lists change-next beside change-repos, and change-next without change-repos raises nothing; breaks: HQ never names a Mate whose zcp reads its next moves the one to repair its setup change, so a person is asked instead, or names one whose zcp reads only one repository", () => {
-  const protocolOf = (capabilities: ReadonlyArray<string>) =>
-    zcpChangesProtocol({
-      installed: "1.0.0",
-      latest: "1.0.0",
-      contract: 2,
-      updateAvailable: false,
-      checkedAt: "2026-12-10T10:00:00Z",
-      capabilities,
-    });
-  expect({
-    next: protocolOf(["change-numbers", "change-repos", "change-next"]),
-    repos: protocolOf(["change-numbers", "change-repos"]),
-    nextAlone: protocolOf(["change-numbers", "change-next"]),
-  }).toStrictEqual({ next: 3, repos: 2, nextAlone: 1 });
-});
-
 // witness: apps/server/src/zerops/zeropsMateUpdateParse.ts | ? MATE_CHANGES_PROTOCOL.newParts → ? MATE_CHANGES_PROTOCOL.next
-it("HO-NEWPARTS: The Mate reads changes at protocol 4 only while its zcp lists change-new-parts beside change-next and change-repos; breaks: HQ refuses the recipe repository joining the Draft of a Mate whose zcp writes a new part's tier entries there, or lets it join for a zcp that cannot write them", () => {
+it("HO-NEWPARTS: The Mate reads changes at protocol 4 only while its zcp lists change-new-parts; breaks: HQ refuses the recipe repository joining the Draft of a Mate whose zcp writes a new part's tier entries there, or lets it join for a zcp that cannot write them", () => {
   const protocolOf = (capabilities: ReadonlyArray<string>) =>
     zcpChangesProtocol({
       installed: "1.0.0",
@@ -384,45 +284,9 @@ it("HO-NEWPARTS: The Mate reads changes at protocol 4 only while its zcp lists c
       capabilities,
     });
   expect({
-    newParts: protocolOf(["change-numbers", "change-repos", "change-next", "change-new-parts"]),
-    noNext: protocolOf(["change-numbers", "change-repos", "change-new-parts"]),
+    newParts: protocolOf(["change-new-parts"]),
     next: protocolOf(["change-numbers", "change-repos", "change-next"]),
-  }).toStrictEqual({ newParts: 4, noNext: 2, next: 3 });
-});
-
-// witness: apps/server/src/zerops/zeropsMateUpdateParse.ts | return MATE_PREVIEWS_PROTOCOL.pools; → return MATE_PREVIEWS_PROTOCOL.wake;
-it("HO51: The overview says the Mate builds previews at protocol 3 while its zcp lists previews, previews-wake and pools-sleep, and at protocol 1 while it lists previews and pools-sleep without previews-wake; breaks: HQ refuses every wake of a Draft's asleep dev copy, or a person is offered a wake of previews no zcp wakes", () => {
-  const protocolOf = (capabilities: ReadonlyArray<string>) =>
-    zcpPreviewsProtocol({
-      installed: "1.0.0",
-      latest: "1.0.0",
-      contract: 2,
-      updateAvailable: false,
-      checkedAt: "2026-12-10T10:00:00Z",
-      capabilities,
-    });
-  expect({
-    pools: protocolOf(["previews", "previews-wake", "pools-sleep"]),
-    noWake: protocolOf(["previews", "pools-sleep"]),
-  }).toStrictEqual({ pools: 3, noWake: 1 });
-});
-
-// witness: apps/server/src/zerops/zeropsMateUpdateParse.ts | const handover = pools && capabilities.includes("previews-handover"); → const handover = pools;
-it("HO-HANDOVER: The overview says the Mate builds previews at protocol 5 only while its zcp lists previews-handover beside previews, previews-wake and pools-sleep; breaks: HQ holds every Draft of an updated Mate as needing a Mate update, or takes a handover from a Mate whose zcp still describes on every note", () => {
-  const protocolOf = (capabilities: ReadonlyArray<string>) =>
-    zcpPreviewsProtocol({
-      installed: "1.0.0",
-      latest: "1.0.0",
-      contract: 2,
-      updateAvailable: false,
-      checkedAt: "2026-12-17T10:00:00Z",
-      capabilities,
-    });
-  expect({
-    handover: protocolOf(["previews", "previews-wake", "pools-sleep", "previews-handover"]),
-    noHandover: protocolOf(["previews", "previews-wake", "pools-sleep"]),
-    noPools: protocolOf(["previews", "previews-wake", "previews-handover"]),
-  }).toStrictEqual({ handover: 5, noHandover: 3, noPools: 2 });
+  }).toStrictEqual({ newParts: 4, next: undefined });
 });
 
 // witness: apps/server/src/zerops/hqOverview/zeropsHqOverview.ts | ({ role, count }) → ({ role, count: 1 })
@@ -1547,8 +1411,8 @@ it("HO41: A crewmate whose chat's last turn failed rests on its face in the crew
   expect(crew.status === "applied" ? crew.crewmates[0]?.threadKind : undefined).toBe("idle");
 });
 
-// witness: apps/server/src/zerops/zeropsMateUpdateParse.ts | return capabilities.includes("stage-hold") → return true
-it("HO-STAGEHOLD: The overview says the Mate builds previews at protocol 7 only while its zcp lists stage-hold beside the handover's capabilities; breaks: HQ lets a person hold the stage of a Mate whose zcp still deploys every main to it", () => {
+// witness: apps/server/src/zerops/zeropsMateUpdateParse.ts | status?.capabilities?.includes("stage-hold") → status?.capabilities?.includes("previews-handover")
+it("HO-STAGEHOLD: The overview says the Mate builds previews at protocol 7 only while its zcp lists stage-hold; breaks: HQ lets a person hold the stage of a Mate whose zcp still deploys every main to it", () => {
   const protocolOf = (capabilities: ReadonlyArray<string>) =>
     zcpPreviewsProtocol({
       installed: "1.0.0",
@@ -1558,10 +1422,8 @@ it("HO-STAGEHOLD: The overview says the Mate builds previews at protocol 7 only 
       checkedAt: "2026-12-17T10:00:00Z",
       capabilities,
     });
-  const handover = ["previews", "previews-wake", "pools-sleep", "previews-handover"];
   expect({
-    stageHold: protocolOf([...handover, "stage-hold"]),
-    handover: protocolOf(handover),
-    noHandover: protocolOf([...handover.slice(0, 3), "stage-hold"]),
-  }).toStrictEqual({ stageHold: 7, handover: 5, noHandover: 3 });
+    stageHold: protocolOf(["stage-hold"]),
+    handover: protocolOf(["previews", "previews-wake", "pools-sleep", "previews-handover"]),
+  }).toStrictEqual({ stageHold: 7, handover: undefined });
 });

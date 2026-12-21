@@ -10,8 +10,7 @@ import { fadeFillOver } from "~/lib/loadFills";
 import { useCardRowFirstFilled } from "./cardRowFill";
 import { OverviewFiltersStandIn } from "./OverviewStandIn";
 
-import { Badge } from "../../ui/badge";
-import { Tab } from "../../ui/tab-strip";
+import { Tab, TabCount, TabRow } from "../../ui/tab-strip";
 import { Button } from "../../ui/button";
 import { EmptyState } from "../../ui/empty";
 import { MateFace } from "../primitives";
@@ -39,9 +38,10 @@ export function OverviewFilters({
   /** In a conversation's panel the filter stays where it is: no address to go to. */
   readonly onShow?: ((show: OverviewShow | undefined) => void) | undefined;
   /**
-   * Cards stand under the filters and the page shows them now: on a load the filters keep their
-   * seats until the cards' first fill (`cardRowFill`), so the page fills once. They came 180 to
-   * 400 ms ahead of the cards, a moment of their own.
+   * Cards stand under the filters, or are on their way while HQ's word of where each project goes
+   * is read, and the page shows them now: on a load the filters keep their seats until the cards'
+   * first fill (`cardRowFill`), so the page fills once. They came 180 to 400 ms ahead of the cards,
+   * a moment of their own, or stood for 0.1 s and went grey again as the first cards came.
    */
   readonly withCards?: boolean | undefined;
 }) {
@@ -62,12 +62,13 @@ export function OverviewFilters({
   if (tabs.length === 0) return null;
   if (held) return <OverviewFiltersStandIn />;
   return (
-    <nav
+    <TabRow
       aria-label="Show projects"
       className={FILTERS}
       data-zerops-surface="overview-filters"
       // Taking their seats' place, they fade in where they stand, as the cards do.
       ref={stoodIn ? fadeFillOver : undefined}
+      render={<nav />}
     >
       {tabs.map((filter) => {
         const current = filter.show === show;
@@ -76,7 +77,7 @@ export function OverviewFilters({
             {filter.label}
             {filter.count === undefined ? null : (
               // What waits on the viewer is counted in the menu's amber.
-              <Badge tone={filter.show === "waiting" ? "warning" : "neutral"}>{filter.count}</Badge>
+              <TabCount waiting={filter.show === "waiting"}>{filter.count}</TabCount>
             )}
           </>
         );
@@ -117,7 +118,7 @@ export function OverviewFilters({
           </Tab>
         );
       })}
-    </nav>
+    </TabRow>
   );
 }
 

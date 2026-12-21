@@ -1,6 +1,34 @@
+import {
+  OPENCODE_KEY_PROVIDERS,
+  openCodeKeyRefusedWords,
+} from "@t3tools/shared/openCodeKeyProviders";
 import { expect, it } from "vite-plus/test";
 
 import { projectWaits, projectWaitWords } from "./projects/projectCard.logic";
+
+// witness: apps/web/src/zerops/waiting.logic.ts |   kind === "failed" && organizationKeyRefused(error); →   kind === "failed" && error === undefined;
+it("MN-KEYREFUSED: A Mate stopped by the organization's refused API key says so and opens to why; breaks: the card asks the Mate to fix it, which the same key refuses again", () => {
+  const words = (error: string) =>
+    projectWaitWords({
+      kind: "ask",
+      key: "f:kit",
+      ask: "failed",
+      mate: {
+        projectId: "kit",
+        name: "Kit",
+        tint: "olive",
+        shape: "hexagon",
+        face: "needs",
+        kind: "failed",
+        error,
+      },
+    });
+  expect(words(openCodeKeyRefusedWords(OPENCODE_KEY_PROVIDERS[0]!, true))).toEqual({
+    text: "Kit's API key was refused",
+    verb: "See why",
+  });
+  expect(words("The type check stopped")).toEqual({ text: "Kit failed", verb: "Ask to fix it" });
+});
 
 // witness: apps/web/src/components/zerops/projects/projectCard.logic.ts | : `${name}'s ${work.words}: ${wait.change.title}`, → : `${name}'s change: ${wait.change.title}`,
 it("MN442: The Overview card calls a Draft a draft", () => {

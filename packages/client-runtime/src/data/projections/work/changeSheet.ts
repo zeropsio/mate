@@ -47,15 +47,12 @@ import { workDropConfirmation, type ChangeWrite } from "../../../zerops/work/wor
 import { workLine } from "../../../zerops/work/workLadder.ts";
 import { changeWorkStep } from "../../../zerops/work/workStep.ts";
 import { changeWorkTitle } from "../../../zerops/work/workTitle.ts";
-import {
-  hqAppChangesScope,
-  hqStructuresScope,
-  knownAppChanges,
-} from "../../families/hqNavigation.ts";
+import { hqStructuresScope } from "../../families/hqNavigation.ts";
 import type { ProjectionReads } from "../../store.ts";
 import { appEnvironments } from "../appEnvironments.ts";
+import { appOpenChanges } from "../appOpenChanges.ts";
 import { hqAppDetail } from "../hqAppDetail.ts";
-import { mainPreviewBuilding, mateRow, matesStopped } from "../mate/index.ts";
+import { mateRow, matesStopped } from "../mate/index.ts";
 import { projectPlacesOf } from "../project/places.ts";
 import { releasesLanded } from "../releasesEnded.ts";
 import { zeropsPeople } from "../zeropsPeople.ts";
@@ -95,8 +92,6 @@ export interface ChangeSheetSources {
    * merged setup change goes, as its card in the conversation says it.
    */
   readonly appProduction?: AppProduction | undefined;
-  /** One of its Mate's main's previews builds main now (`mainPreviewBuilding`). */
-  readonly mainBuilding?: boolean | undefined;
   /** Where its card says it runs (`changeCardLinksOf`), which its sheet lists part by part. */
   readonly links: ChangeCardLinks | undefined;
   /** Where HQ's open copy runs, by its runs' own slot (`openCopyAt`); unknown while unread. */
@@ -404,10 +399,7 @@ export function changeSheetSourcesOf(
   const told = read.derived(appEnvironments, { orgId, appId });
   const environments = told.environments;
   const appProduction = appProductionOf(told);
-  const listed =
-    (read.members(hqAppChangesScope(orgId)).ids.includes(appId)
-      ? knownAppChanges(read, appId)?.changes
-      : undefined) ?? [];
+  const listed = read.derived(appOpenChanges, { orgId, appId }) ?? [];
   const structure = read.members(hqStructuresScope(orgId)).ids.includes(appId)
     ? read.fact("hqStructure", appId)
     : undefined;
@@ -444,7 +436,6 @@ export function changeSheetSourcesOf(
     atWork: draftAtWork({ appId, number }, mateTurnsAtWork(read, { orgId, appId, mateProjectId })),
     ...(crew === undefined ? {} : { crew }),
     ...(appProduction === undefined ? {} : { appProduction }),
-    mainBuilding: read.derived(mainPreviewBuilding, { orgId, appId, mateProjectId }),
     ...(checkUsualMs === undefined ? {} : { checkUsualMs }),
     pausedRepos: (detail.repos ?? []).flatMap((repo) =>
       mirrorDivergedSince(repo) === undefined ? [] : [repo.name],

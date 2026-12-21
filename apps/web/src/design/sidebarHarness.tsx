@@ -117,7 +117,7 @@ import { jumpWritePlan, type SidebarJumpIndex } from "~/components/zerops/JumpBo
 import { SidebarJumpButton } from "~/components/zerops/SidebarJumpButton";
 import { SidebarZeropsAccount } from "~/components/zerops/SidebarZeropsAccount";
 import { useWaitingNext } from "~/components/zerops/useSidebarWaiting";
-import type { MateDecision } from "~/components/zerops/mateDecision.logic";
+import type { MateDecision } from "~/zerops/mateDecision.logic";
 import type { SidebarCrewRead } from "~/components/zerops/crew/SidebarCrewMinis.logic";
 import { SidebarAccountLine } from "~/components/zerops/SidebarHqStatus";
 import { SidebarZeropsTree } from "~/components/zerops/SidebarZeropsTree";

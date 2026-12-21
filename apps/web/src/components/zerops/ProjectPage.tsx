@@ -194,7 +194,16 @@ function ProjectPage<T>({
         <ProjectPeopleRow groupId={groupId} onManage={open.access} />
         <ProjectMergingRow merging={merging} onManage={open.merging} open={openOnGithub} />
         {/* Each code repository and where its code goes; before any, what will stand here. */}
-        {groupName === undefined || flow === undefined || repos === undefined ? null : (
+        {groupName === undefined || flow === undefined || repos === undefined ? (
+          recipeFailure === undefined ? (
+            // Read still, a row's room: come late, it pushed what stands under the card 125 px down.
+            <SetupRow busy label="Code" rows surface="project-repositories" wide>
+              <div className="flex h-14 items-center px-2">
+                <Skeleton className="h-4 w-48" />
+              </div>
+            </SetupRow>
+          ) : null
+        ) : (
           <SetupRow label="Code" rows surface="project-repositories" wide>
             <ProjectRepositoryRows groupId={groupId} groupName={groupName} repos={repos} />
           </SetupRow>

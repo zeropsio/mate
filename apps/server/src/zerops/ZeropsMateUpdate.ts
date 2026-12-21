@@ -104,17 +104,8 @@ const toDescriptorUpdate = (status: MateStatusResult): ExecutionEnvironmentUpdat
   latest: status.latest,
   available: status.updateAvailable,
   checkedAt: status.checkedAt,
-  ...(status.updater === undefined ? {} : { automatic: status.updater }),
   ...(status.zcp === undefined ? {} : { zcp: status.zcp }),
   ...(status.loader === undefined ? {} : { loader: status.loader }),
-  ...(status.restartNeeded === undefined
-    ? {}
-    : {
-        restart: {
-          needed: status.restartNeeded,
-          ...(status.why === undefined ? {} : { why: status.why }),
-        },
-      }),
 });
 
 /** Whether two `mate status` answers say the same, whenever each was run. */

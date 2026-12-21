@@ -158,37 +158,3 @@ it.effect(
       host.close();
     }),
 );
-
-// witness: packages/client-runtime/src/data/adapters/mateUpdate.ts | { restart }), → { restart: { ...restart, mate: restart.mate ?? server.serverVersion } }),
-it("AD33: A finished restart for zcp says zcp's version, never the unchanged Mate's", async () => {
-  const started = {
-    action: "none" as const,
-    restarted: false,
-    started: true,
-    bootId: "old",
-    serverVersion: "1",
-  };
-  const behind = {
-    installed: "1",
-    latest: "1",
-    available: false,
-    checkedAt: "now",
-    zcp: { installed: "9.225.0", latest: "9.226.0", behind: true },
-    restart: { needed: true },
-  };
-  const { host, read } = setup({
-    wire: { update: () => Effect.succeed(started), check: () => Effect.succeed(behind) },
-  });
-  await host.update(env, server, "zcp 9.226.0", { zcp: "9.226.0" });
-  host.observe(env, {
-    serverVersion: "1",
-    bootId: "new",
-    update: {
-      ...behind,
-      zcp: { installed: "9.226.0", latest: "9.226.0", behind: false },
-      restart: { needed: false },
-    },
-  });
-  expect(read().state).toEqual({ phase: "updated", to: null, zcp: "9.226.0" });
-  host.close();
-});

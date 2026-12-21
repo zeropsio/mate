@@ -845,6 +845,7 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
             kind: event.kind,
             runId: event.runId,
             ...(event.leaseRelease === undefined ? {} : { leaseRelease: event.leaseRelease }),
+            ...(event.wakes === undefined ? {} : { wakes: event.wakes }),
           },
         },
       };

@@ -9,6 +9,7 @@ import {
   drainMateUpdate,
   holdsCrew,
   holdUntilNextDrain,
+  stoppableFirst,
   updateHeldWhy,
   type UpdateOwnerFacts,
 } from "./mateUpdateDrain.ts";
@@ -52,6 +53,25 @@ it("RH-HELDWHY: A drain refused for work tells zcp which work in one line: a con
     "A turn ended less than a minute ago",
     "Work the Mate started hasn't finished",
     undefined,
+  ]);
+});
+
+// witness: apps/server/src/zerops/mateUpdateDrain.ts | return [...waitedOn.filter(stoppable), ...waitedOn.filter((blocker) => !stoppable(blocker))]; → return [...waitedOn];
+it("RH-STOPPABLE: A busy drain answers a conversation's run or question before the pump's work, since the loader records only the first blocker; the rest keep their order; breaks: a Mate whose turn runs a helper shows the raw wait and no Stop it", () => {
+  expect(
+    stoppableFirst([
+      "c1: live background work",
+      "live provider call",
+      "c1: active run",
+      "c2: open request",
+      "terminal open",
+    ]),
+  ).toEqual([
+    "c1: active run",
+    "c2: open request",
+    "c1: live background work",
+    "live provider call",
+    "terminal open",
   ]);
 });
 

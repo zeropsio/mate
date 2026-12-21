@@ -14,8 +14,10 @@
   body {
     background-color: var(--app-chrome-background);
   }
+  /* The app's base size: text and a kit link that set none (a fold's trigger, a link on its own
+     line, a portalled popup's words) read at body size, never the browser's 16 px. */
   body {
-    @apply text-foreground relative;
+    @apply text-foreground text-body relative;
   }
 }
 

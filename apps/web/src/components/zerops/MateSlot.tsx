@@ -42,18 +42,35 @@ export function MateSlot({
 }) {
   // A run ending hands its clock over to the age in place, and a run starting the age to its
   // clock: the newcomer fades in (220 ms). What the row opened onto is simply there.
-  const [shown, setShown] = useState(slot.kind);
+  const [shown, setShown] = useState(slot);
   const [handedOver, setHandedOver] = useState(false);
-  if (shown !== slot.kind) {
-    setShown(slot.kind);
+  // The clock of a run whose end is known here before its age is (0.3 s at each end on screen): it
+  // stands until the age takes its place, and fades out where none comes.
+  const [leaving, setLeaving] = useState<string>();
+  if (shown.kind !== slot.kind) {
+    setShown(slot);
+    setLeaving(shown.kind === "clock" && slot.kind === "none" ? shown.since : undefined);
     setHandedOver(
-      (shown === "clock" && slot.kind === "age") || (shown === "age" && slot.kind === "clock"),
+      (slot.kind === "age" && (shown.kind === "clock" || leaving !== undefined)) ||
+        (shown.kind === "age" && slot.kind === "clock"),
     );
+  } else if (shown.kind === "clock" && slot.kind === "clock" && shown.since !== slot.since) {
+    setShown(slot);
   }
   const fadeIn = handedOver ? "animate-zerops-appear motion-reduce:animate-none" : undefined;
   switch (slot.kind) {
     case "none":
-      return null;
+      return leaving === undefined ? null : (
+        <span
+          aria-hidden="true"
+          className="animate-clock-leaves"
+          onAnimationEnd={(event) => {
+            if (event.target === event.currentTarget) setLeaving(undefined);
+          }}
+        >
+          <MateWorkingTime since={leaving} tint={tint} />
+        </span>
+      );
     case "clock":
       return <MateWorkingTime className={fadeIn} since={slot.since} tint={tint} />;
     case "paused": {

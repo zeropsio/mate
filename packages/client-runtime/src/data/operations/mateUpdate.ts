@@ -21,13 +21,6 @@ declare module "../model.ts" {
       readonly from: string;
       readonly bootId?: string | undefined;
       readonly to: string;
-      /** When it was pressed, by this client's clock: a refusal of the Mate's after it ends it. */
-      readonly pressedAt?: number | undefined;
-      /**
-       * Only a container restart gets the Mate current: what it installs, zcp's version and the
-       * mate's when that moves too. Its next boot reading them is the proof.
-       */
-      readonly restart?: MateRestartTarget | undefined;
       /**
        * Under the release loader: the components the person confirmed, with the version each was
        * offered at. The request asks for these alone (`zerops.mate.update`'s `targets`).
@@ -40,10 +33,6 @@ declare module "../model.ts" {
 export interface MateUpdateTargets {
   readonly mate?: string | undefined;
   readonly zcp?: string | undefined;
-}
-export interface MateRestartTarget {
-  readonly zcp?: string | undefined;
-  readonly mate?: string | undefined;
 }
 /** What the press's answer said: absent when the answer was lost. */
 interface MateUpdateAnswer {
@@ -60,91 +49,37 @@ interface Pressed {
   readonly requestId?: string | undefined;
   readonly from: string;
   readonly bootId?: string | undefined;
-  readonly pressedAt?: number | undefined;
-  /** What the press's own check said a restart would install. */
-  readonly restart?: MateRestartTarget | undefined;
 }
-/** `unconfirmed`: the Mate is back but its reading cannot say yet, for a bounded wait to end. */
-type UpdateVerdict = Settlement | "unconfirmed" | null;
+type UpdateVerdict = Settlement | null;
 
 /**
- * What holds the Mate's update back, while zcp keeps it postponed: the Mate's own words from the
- * drain it refused, and the conversation whose run it waited on when they lead with its id and
- * `: ` (the Mate's `updateHeldWhy`), so that run can be stopped. Since: when it last refused.
+ * The loader's one shape of a wait on a busy Mate in `waiting.mate` (mate-loader `waitBusy`):
+ * `busy: ` and the first blocker the Mate's drain named (a conversation's run or question first,
+ * `stoppableFirst`), which leads with its conversation's id and `: `.
+ */
+const BUSY_ON_CONVERSATION = /^busy: ([\w-]{8,}): (active run|accepted run|open request)$/u;
+
+/**
+ * What holds the Mate's update back, as its release loader records it: the conversation whose run
+ * or question the update waits on, so that run can be stopped, in the Mate's own words for it
+ * (`updateHeldWhy`). None while the loader waits on anything else.
  */
 export interface UpdateHeld {
   readonly words: string;
-  readonly since: string;
-  readonly conversationId?: string;
+  readonly conversationId: string;
 }
 
-export function updateHeld(update: ExecutionEnvironmentUpdate | null | undefined) {
-  const automatic = update?.automatic;
-  const why = automatic?.postponedWhy;
-  if (automatic?.phase !== "postponed" || why === undefined || why === "") return undefined;
-  const named = /^([\w-]{8,}): (.+)$/u.exec(why);
+export function updateHeld(
+  update: ExecutionEnvironmentUpdate | null | undefined,
+): UpdateHeld | undefined {
+  const waits = update?.loader?.waiting["mate"];
+  const named = waits === undefined ? null : BUSY_ON_CONVERSATION.exec(waits);
+  if (named === null) return undefined;
   return {
-    words: named?.[2] ?? why,
-    since: automatic.postponedSince ?? "",
-    ...(named === null ? {} : { conversationId: named[1]! }),
-  } satisfies UpdateHeld;
-}
-
-/** zcp writes `v9.226.0`; the press named `9.226.0`. */
-const zcpVersionText = (version: string) => version.replace(/^v(?=\d)/u, "");
-
-/**
- * One part of what a restart installs, as the next boot's reading says it — never a version
- * comparison here (MU-1): on the version pressed for, or current where the reading knows the
- * latest; behind where it knows, else unknown.
- */
-function reached(
-  target: string | undefined,
-  installed: string | undefined,
-  current: boolean | undefined,
-  latest: string | undefined,
-): "yes" | "no" | "unknown" {
-  if (target === undefined || installed === target) return "yes";
-  if (latest === undefined || latest === "" || current === undefined) return "unknown";
-  return current ? "yes" : "no";
-}
-
-/** A restart press: the next boot's reading of what it installs. */
-function restartVerdict(
-  target: MateRestartTarget,
-  pressed: Pressed,
-  server: UpdateServer,
-  answer: MateUpdateAnswer | undefined,
-): UpdateVerdict {
-  const update = server.update ?? undefined;
-  const baseline = answer?.bootId ?? pressed.bootId;
-  if (baseline === undefined || server.bootId === undefined || server.bootId === baseline)
-    return null;
-  const zcp = update?.zcp;
-  const parts = [
-    {
-      words: `Zerops Control Plane ${target.zcp}`,
-      state: reached(
-        target.zcp,
-        zcp === undefined ? undefined : zcpVersionText(zcp.installed),
-        zcp === undefined ? undefined : !zcp.behind,
-        zcp?.latest,
-      ),
-    },
-    {
-      words: `mate ${target.mate}`,
-      state: reached(
-        target.mate,
-        server.serverVersion,
-        update === undefined ? undefined : !update.available,
-        update?.latest,
-      ),
-    },
-  ];
-  const missed = parts.filter((part) => part.state === "no").map((part) => part.words);
-  if (missed.length > 0)
-    return { kind: "failed", reason: `The restart didn't install ${listWords(missed)}.` };
-  return parts.some((part) => part.state === "unknown") ? "unconfirmed" : { kind: "succeeded" };
+    words:
+      named[2] === "open request" ? "a question waits for an answer" : "a turn hasn't finished",
+    conversationId: named[1]!,
+  };
 }
 
 /** How a component reads in a receipt's words. */
@@ -256,9 +191,8 @@ export function loaderReceiptVerdict(
 }
 
 /**
- * How a press ended, as far as the server's facts say: a press whose check read that only a
- * restart gets the Mate current is judged by what the next boot reads, any other by the version
- * the Mate answers on; the boot that answered (or, with the answer lost, the boot at the press) is
+ * How a press ended, as far as the server's facts say: under the release loader by its request's
+ * receipt, else by the version the Mate answers on; the boot that answered (or, with the answer lost, the boot at the press) is
  * the baseline a reboot is judged against.
  */
 export function updateVerdict(
@@ -271,16 +205,6 @@ export function updateVerdict(
   const loader = server.update?.loader;
   if (loader !== undefined && pressed.requestId !== undefined)
     return loaderReceiptVerdict(pressed.requestId, loader, watch);
-  // The Mate refused the drain this press asked for: it says what its work held it on.
-  const held = updateHeld(server.update);
-  if (
-    held !== undefined &&
-    pressed.pressedAt !== undefined &&
-    Date.parse(held.since) >= pressed.pressedAt
-  )
-    return { kind: "failed", reason: held.words };
-  if (pressed.restart !== undefined)
-    return restartVerdict(pressed.restart, pressed, server, answer);
   if (server.serverVersion !== pressed.from) return { kind: "succeeded" };
   const baseline = answer?.bootId ?? pressed.bootId;
   if (baseline === undefined || server.bootId === undefined || server.bootId === baseline)
@@ -295,8 +219,7 @@ export function updateOutcome(
   server: UpdateServer | null,
   answer?: MateUpdateAnswer,
 ): Settlement | null {
-  const verdict = updateVerdict(pressed, server, answer);
-  return verdict === "unconfirmed" ? null : verdict;
+  return updateVerdict(pressed, server, answer);
 }
 export function updateServer(read: ProjectionReads, environmentId: string): UpdateServer | null {
   const link = read.derived(mateOfEnvironment, environmentId);

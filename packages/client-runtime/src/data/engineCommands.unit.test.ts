@@ -194,89 +194,35 @@ const DEFAULTS = [
   { id: "contextWindow", value: "1m" },
 ];
 
-// witness: packages/client-runtime/src/data/engineCommands.ts | })(host); → })(host).pipe(Effect.ignore);
+// witness: packages/client-runtime/src/data/engineCommands.ts | const created = input.bootstrap?.createThread; → const created = input.changed && input.bootstrap?.createThread;
 it.effect(
-  "ST60: A fresh conversation whose agent or runtime mode the Mate refuses never admits its first run",
+  "ST-SETTINGS: A message carries the person's agent, model and mode, a new conversation's too, and nothing is set before it; breaks: the tab set the agent and mode first, so a tab closed or a send refused after it left them changed with no message",
   () =>
     Effect.gen(function* () {
-      for (const refused of ["assign-agent", "set-runtime-mode"] as const) {
-        const r = rig(1, (command) =>
-          command.kind === refused
-            ? {
-                _tag: "Rejected",
-                rejection: { reason: "unknown", detail: "The agent cannot start." },
-              }
-            : ACCEPTED,
-        );
-        yield* Effect.addFinalizer(() => Effect.sync(() => r.registry.dispose()));
-        const result = yield* Effect.exit(
-          r.run(
-            viaEngine(
-              r.registry,
-              ENV,
-              engineStartTurn(ENV, {
-                ...turn(),
-                bootstrap: {
-                  createThread: {
-                    projectId: ProjectId.make("project-ada"),
-                    title: "First ask",
-                    createdAt: "2026-10-09T00:00:00.000Z",
-                    modelSelection: {
-                      instanceId: ProviderInstanceId.make("claude"),
-                      model: "sonnet",
-                    },
-                    runtimeMode: "full-access",
-                    interactionMode: "default",
-                    branch: null,
-                    worktreePath: null,
-                  },
-                },
-              }),
-            ),
-          ),
-        );
-        expect(r.calls.map(({ kind }) => kind)).toEqual(
-          refused === "assign-agent" ? ["assign-agent"] : ["assign-agent", "set-runtime-mode"],
-        );
-        expect(result._tag).toBe("Failure");
-      }
-    }),
-);
-
-// witness: packages/client-runtime/src/data/engineCommands.ts | if (created !== undefined && carries === undefined) { → if (created !== undefined) {
-it.effect(
-  "ST-SETTINGS: To a Mate that sets them in the message's step, a message carries the person's agent, model and mode, a new conversation's too, and nothing is set before it; breaks: the tab set the agent and mode first, so a tab closed or a send refused after it left them changed with no message",
-  () =>
-    Effect.gen(function* () {
-      const capabilitiesOf = () => null;
       const created = rig(1);
       yield* Effect.addFinalizer(() => Effect.sync(() => created.registry.dispose()));
       yield* created.run(
         viaEngine(
           created.registry,
           ENV,
-          engineStartTurn(
-            ENV,
-            {
-              ...turn(),
-              bootstrap: {
-                createThread: {
-                  projectId: ProjectId.make("project-ada"),
-                  title: "First ask",
-                  createdAt: "2026-10-09T00:00:00.000Z",
-                  modelSelection: {
-                    instanceId: ProviderInstanceId.make("claude"),
-                    model: "sonnet",
-                  },
-                  runtimeMode: "approval-required",
-                  interactionMode: "default",
-                  branch: null,
-                  worktreePath: null,
+          engineStartTurn(ENV, {
+            ...turn(),
+            bootstrap: {
+              createThread: {
+                projectId: ProjectId.make("project-ada"),
+                title: "First ask",
+                createdAt: "2026-10-09T00:00:00.000Z",
+                modelSelection: {
+                  instanceId: ProviderInstanceId.make("claude"),
+                  model: "sonnet",
                 },
+                runtimeMode: "approval-required",
+                interactionMode: "default",
+                branch: null,
+                worktreePath: null,
               },
             },
-            { capabilitiesOf },
-          ),
+          }),
         ),
       );
       expect(created.calls).toMatchObject([
@@ -295,17 +241,13 @@ it.effect(
         viaEngine(
           picked.registry,
           ENV,
-          engineStartTurn(
-            ENV,
-            {
-              ...turn(),
+          engineStartTurn(ENV, {
+            ...turn(),
+            modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt" },
+            changed: {
               modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt" },
-              changed: {
-                modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt" },
-              },
             },
-            { capabilitiesOf },
-          ),
+          }),
         ),
       );
       expect(picked.calls.map(({ kind }) => kind)).toEqual(["send"]);
@@ -327,15 +269,11 @@ it.effect(
         viaEngine(
           jump.registry,
           ENV,
-          engineStartTurn(
-            ENV,
-            {
-              ...turn(),
-              runtimeMode: "approval-required",
-              modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt" },
-            },
-            { capabilitiesOf: () => null },
-          ),
+          engineStartTurn(ENV, {
+            ...turn(),
+            runtimeMode: "approval-required",
+            modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt" },
+          }),
         ),
       );
       expect(jump.calls.map(({ kind }) => kind)).toEqual(["send"]);
@@ -356,15 +294,11 @@ it.effect(
           viaEngine(
             queued.registry,
             ENV,
-            engineStartTurn(
-              ENV,
-              {
-                ...turn(),
-                modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt" },
-                changed: { runtimeMode },
-              },
-              { capabilitiesOf: () => null },
-            ),
+            engineStartTurn(ENV, {
+              ...turn(),
+              modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt" },
+              changed: { runtimeMode },
+            }),
           ),
         );
       expect(queued.calls.map((call) => (call as { settings?: unknown }).settings)).toEqual([

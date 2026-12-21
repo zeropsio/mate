@@ -73,13 +73,8 @@ export function useMateLead({
               ? "away"
               : "waiting";
   const answer = mateUpdateAnswer(server, update.checked);
-  const automatic = answer?.automatic;
   const manualEnd = update.state.phase === "updated" ? update.state : undefined;
-  const completed = manualEnd
-    ? JSON.stringify([manualEnd.to, manualEnd.zcp])
-    : automatic?.phase === "updated" && automatic.runningVersion === server?.serverVersion
-      ? automatic.runningVersion
-      : undefined;
+  const completed = manualEnd ? JSON.stringify([manualEnd.to, manualEnd.zcp]) : undefined;
   const [opening, setOpening] = useState<{ readonly completed: string | undefined }>();
   if (opening === undefined && server != null) setOpening({ completed });
   const [justChecked, setJustChecked] = useState(false);
@@ -128,23 +123,17 @@ export function useMateLead({
     const latest = descriptor.capabilities.mateUpdateCheck ? await update.check() : answer;
     const offer = mateUpdateOffer(latest);
     if (offer === null) return;
-    const restart = offer.restart;
     const targets = offer.targets;
     const confirmed = await askConfirm(
       mateUpdateQuestion(
         name,
         offer.mate,
-        restart,
         latest?.loader?.policy === "hold",
         targets === undefined ? undefined : { zcp: targets.zcp },
       ),
     );
     if (confirmed) {
-      update.update(
-        offer.mate ?? (restart?.zcp || targets?.zcp ? offer.name : NEWEST_MATE_VERSION),
-        restart,
-        targets,
-      );
+      update.update(offer.mate ?? (targets?.zcp ? offer.name : NEWEST_MATE_VERSION), targets);
     }
   }
 

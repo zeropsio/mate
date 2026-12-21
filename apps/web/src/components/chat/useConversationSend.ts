@@ -14,7 +14,6 @@ import {
   type EnvironmentId,
   type MessageId,
   type ModelSelection,
-  type OrchestrationThreadActivity,
   type RuntimeMode,
   type ScopedThreadRef,
   type ThreadId,
@@ -79,7 +78,6 @@ import { newCommandId, newMessageId, newThreadId } from "../../lib/utils";
 import {
   beginQueuedSend,
   drainGenerationOf,
-  latestCompletedToolActivityId,
   queuedSendAttemptIds,
   settleQueuedSend,
   useQueuedMessageStore,
@@ -150,7 +148,6 @@ interface ConversationSendInput {
   activeProject: Pick<Project, "id" | "environmentId" | "workspaceRoot"> | null;
   activeProjectDefaultModelSelection: ModelSelection | null | undefined;
   crew: ThreadShell["crew"];
-  threadActivities: ReadonlyArray<OrchestrationThreadActivity>;
   isServerThread: boolean;
   isLocalDraftThread: boolean;
   draftId: DraftId | null;
@@ -233,7 +230,6 @@ export function useConversationSend(input: ConversationSendInput) {
     activeThread,
     activeThreadKey,
     activeProjectDefaultModelSelection,
-    threadActivities,
     isServerThread,
     isLocalDraftThread,
     draftId,
@@ -399,7 +395,6 @@ export function useConversationSend(input: ConversationSendInput) {
         terminalContexts: [],
         reviewComments: [],
         submissionIntent: "foreground",
-        queuedAfterToolActivityId: latestCompletedToolActivityId(threadActivities),
         // Restoration is not a send. The user decides when the overflow goes.
         holdUntilUserAction: true,
         createdAt: new Date().toISOString(),
@@ -569,6 +564,7 @@ export function useConversationSend(input: ConversationSendInput) {
       isServerThread,
       phase: input.phase,
       followUps: input.followUps,
+      sentBy,
     });
     switch (route.kind) {
       case "local-command":
@@ -639,13 +635,7 @@ export function useConversationSend(input: ConversationSendInput) {
       // later retry. From here on a failure hands it back held.
       if (queuedMessage) {
         // Marked in flight for both senders: the next message waits for this one.
-        const taken = activeThreadKey
-          ? beginQueuedSend(
-              activeThreadKey,
-              queuedMessage.id,
-              latestCompletedToolActivityId(threadActivities),
-            )
-          : null;
+        const taken = activeThreadKey ? beginQueuedSend(activeThreadKey, queuedMessage.id) : null;
         if (!taken) {
           return declined("It was already going out.");
         }

@@ -8,7 +8,7 @@
  * @module agentUsageLimit
  */
 import { agentIdForDriverKind, type ServerProvider } from "@t3tools/contracts";
-import { usageLimitedUntil } from "@t3tools/shared/usageLimits";
+import { formatResetsIn, remainingPercent, usageLimitedUntil } from "@t3tools/shared/usageLimits";
 import { useMemo } from "react";
 
 import { useClientSettings } from "~/hooks/useSettings";
@@ -32,6 +32,37 @@ export function useAgentLimitClock(): AgentLimitClock {
 
 /** What an agent's provider reports of its account. */
 type AgentUsage = Pick<ServerProvider, "usageLimits">;
+
+const WINDOW_WORDS = {
+  session: "this session",
+  weekly: "this week",
+  monthly: "this month",
+} as const;
+
+/** What is left of an agent's plan, by the window that runs out first; none where it reports none. */
+export function agentPlanLeft({ usageLimits: limits }: AgentUsage, clock: AgentLimitClock) {
+  const until = usageLimitedUntil(limits, clock.now);
+  const windows = limits?.windows ?? [];
+  // A limit of one model ("Weekly · Fable") is not the plan's: it stands among them all, below.
+  const plan = windows.filter((window) => !window.label.includes("·"));
+  const tightest = plan.toSorted((a, b) => remainingPercent(a) - remainingPercent(b))[0];
+  if (tightest === undefined) return null;
+  const left = remainingPercent(tightest);
+  const when = tightest.kind === "other" ? tightest.label : WINDOW_WORDS[tightest.kind];
+  return {
+    left,
+    words: until === null ? `${String(left)}% left ${when}` : `Used up until ${clock.until(until)}`,
+    every: windows.map((window) => ({
+      id: window.id,
+      words: [
+        `${window.label}: ${String(remainingPercent(window))}% left`,
+        formatResetsIn(window, clock.now),
+      ]
+        .filter((part) => part !== null)
+        .join(", "),
+    })),
+  };
+}
 
 /** An agent at its usage limit, as every place that offers it says it. */
 export function agentLimitTitle(

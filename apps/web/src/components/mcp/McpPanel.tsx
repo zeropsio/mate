@@ -274,7 +274,7 @@ export function McpPanelBody(props: {
   readonly logins?: McpLogins | undefined;
   readonly act: (action: McpAction) => Promise<McpActionResult>;
   readonly signIn: (name: string, signer: McpSigner | null) => Promise<McpSignInResult>;
-  readonly awaitSignIn: ((name: string, flow: string) => Promise<McpActionResult>) | null;
+  readonly awaitSignIn: (name: string, flow: string) => Promise<McpActionResult>;
   readonly onRetry: () => void;
   readonly mateName?: string | undefined;
   readonly proposals?: ReadonlyArray<McpProposalRow> | undefined;

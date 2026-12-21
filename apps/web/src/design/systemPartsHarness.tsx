@@ -92,6 +92,7 @@ const PLACES: ReadonlyArray<{ readonly label: string; readonly line: PlaceLineDa
     line: place({
       dot: "releasing",
       words: [productionStanding({ inFlight: "v0.1.4" }).text],
+      run: { done: 2, total: 4 },
       clock: { since: NOW - 74_000 },
     }),
   },

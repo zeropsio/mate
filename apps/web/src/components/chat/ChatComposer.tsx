@@ -14,7 +14,7 @@ import type {
   ThreadId,
   TurnId,
 } from "@t3tools/contracts";
-import { agentIdForDriverKind, ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts";
 import {
   attachmentDestination,
   attachmentRefusal,
@@ -56,7 +56,6 @@ import {
 import { USAGE_LIMITS_COMMAND } from "@t3tools/shared/usageLimits";
 import { isZeropsInstanceRunnable } from "@t3tools/client-runtime/data";
 import { useZeropsAgentSignInDialog } from "../zerops/useZeropsAgentSignInDialog";
-import { ZEROPS_AGENT_NAMES } from "@t3tools/client-runtime/zerops/agentSignIn";
 import { automatedMateEntries, automatedRunsOnLine } from "../../zerops/automatedMate.logic";
 import { CrewRunsOnControl } from "../zerops/crew/CrewRunsOnControl";
 import { mateMentionText, type MentionableMate } from "../../zerops/mateMentions";
@@ -770,26 +769,18 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         activeThreadModelSelection?.instanceId ??
         null);
   // Signing an agent in is project-wide: on a started conversation another agent's panel says
-  // which agent runs it now, and that this one continues it once it is signed in.
-  const threadZeropsAgentName = useMemo(() => {
-    if (threadDriver === null) return undefined;
-    const threadAgentId = agentIdForDriverKind(threadDriver);
-    return threadAgentId === undefined ? undefined : ZEROPS_AGENT_NAMES[threadAgentId];
-  }, [threadDriver]);
-  const runsOnAgentName = useCallback(
-    (entry: ProviderInstanceEntry) =>
-      threadZeropsAgentName !== undefined && entry.driverKind !== threadDriver
-        ? threadZeropsAgentName
-        : undefined,
-    [threadDriver, threadZeropsAgentName],
+  // that it can continue it.
+  const continuesConversation = useCallback(
+    (entry: ProviderInstanceEntry) => threadDriver !== null && entry.driverKind !== threadDriver,
+    [threadDriver],
   );
   // An agent's own panel in the picker: its sign-in while it cannot run, else its model list's
   // state while its models cannot be shown.
-  const renderInstancePanel = useAgentPickerPanel({
+  const agentPanels = useAgentPickerPanel({
     environmentId,
     availability: zeropsAgentAvailabilityByInstanceId,
     onSignIn: openZeropsAgentSignIn,
-    runsOn: runsOnAgentName,
+    continues: continuesConversation,
   });
   const selectedInstanceId =
     selectedProviderEntry?.instanceId ?? NO_PROVIDER_MODEL_SELECTION.instanceId;
@@ -1002,6 +993,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const [isDragOverComposer, setIsDragOverComposer] = useState(false);
   const [isComposerPrimaryActionsCompact, setIsComposerPrimaryActionsCompact] = useState(false);
   const [isComposerModelPickerOpen, setIsComposerModelPickerOpen] = useState(false);
+  const [composerModelPickerStart, setComposerModelPickerStart] = useState<"models" | "effort">(
+    "models",
+  );
   const [isComposerFocused, setIsComposerFocused] = useState(false);
   // Full screen (`fullComposer.logic.ts`): grown over the conversation, or on its way back.
   // It belongs to the conversation it was opened in: another opens at its own size.
@@ -3040,6 +3034,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         );
         if (!trigger) return;
         trigger.focus({ preventScroll: true });
+        if (command === "composer.effort") flushSync(() => setComposerModelPickerStart("effort"));
         trigger.click();
       },
       selectAll: () => composerEditorRef.current?.selectAll(),
@@ -3661,7 +3656,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                         {...(zeropsSignInRequired
                           ? { triggerLabelOverride: SIGN_IN_WORDS.press }
                           : {})}
-                        renderInstancePanel={renderInstancePanel}
+                        agentPanels={agentPanels}
+                        startOn={composerModelPickerStart}
                         terminalOpen={terminalOpen}
                         open={isComposerModelPickerOpen}
                         {...(composerProviderState.modelPickerIconClassName
@@ -3672,6 +3668,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                           : {})}
                         onOpenChange={(open) => {
                           setIsComposerModelPickerOpen(open);
+                          if (!open) setComposerModelPickerStart("models");
                         }}
                         getModelDisabledReason={getModelDisabledReason}
                         onInstanceModelChange={onProviderModelSelect}

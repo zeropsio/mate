@@ -67,7 +67,8 @@ A UI change that departs from a line of this guide edits that line in the same c
 
 Use short declarative sentences and second person; "developer-first" is the self-description. No hype. UI text says
 what a thing does and what it gives the person, never why it exists by contrast with other parts: that context belongs
-in docs and tutorials (Karel 2026-12-19). These are user-facing words;
+in docs and tutorials (Karel 2026-12-19). Every text is written from the person's moment, not ours
+([product §6](product.md#6-standing-ui-principles), Words follow the person). These are user-facing words;
 identifiers, comments and test titles keep their code names. `t3code/no-legacy-vocabulary` (R4) checks user-facing copy
 against `packages/shared/src/legacyVocabulary.ts` and quotes the replacement for each match. Where a developer looks for
 an established technical term, our word carries it beside it, case by case, so both readers
@@ -110,18 +111,20 @@ One word for each thing:
   same in every standing ("Your app's merged code, running in Lark's workspace"): how it stands is its
   badge's alone, **Up to date**, or **Out of date** (**N changes behind**) with **Update**. Then its tiles, and one
   press to its Mate's tasks. A part whose newest deploy failed **didn't build** on its tile there. A change's card
-  never says how the merged app stands: it carries only that change's own facts.
+  carries only that change's own facts. Its tiles are led by how long they last: **Temporary preview** before its
+  own copy's, **Main** before main's. From its merge until main runs it, its own copy keeps opening beside **Main is
+  building** (or **Main didn't build**); then main's tiles take its place, whatever main does next. Live, it has none.
   Every surface reads one verdict, `mainPreviewStanding` and `mainPreviewFailure`, and one set of words,
   `MAIN_PREVIEW_WORDS`, in client-runtime's `zerops/mainPreview.ts`.
 - **Stage**, **Production** — the project's shared environments; "environment" is only their collective word.
 - **Release ‹version›**, **Live** — what a link to the running app opens, named by what it holds. Every set of a
   running copy's parts is one row of tiles, the same component everywhere (`ChangeSiteTiles`): a tile is its part's
-  mark, name and ↗, with words only where it does not simply run (Building with its meter and clock, Asleep,
+  mark, name and ↗, the name and ↗ in link ink with no frame, so an address reads as a link and only a press as a button, with words only where it does not simply run (Building with its meter and clock, Asleep,
   Stopped, Didn't build). The front door leads, then at most three tiles (two at a phone's width or in a pop), then
   **+N** counting parts, never **+1** (`foldTiles`). A part with several addresses has a caret: its name and "N
   addresses", at most five, then "N more in **Domains and addresses**", the place's page that owns them. A change's
   row holds the parts it changed; those it brings along unchanged wait behind +N under **Unchanged, runs beside
-  it**. A tile's tooltip says how its part stands and its address, never what the press does. Draft, Preview,
+  it**. A tile has no tooltip: its mark and words say how its part stands, and the browser it opens shows and copies its address; only a name cut short is whole in one. Draft, Preview,
   merged app and Stage are never a tile's word. No place's line or header spreads tiles, wherever it stands (the
   overview card, the project page, the Places page, a place's own page): Production's and Stage's **Sites** and a
   Mate's **Open app** are one door each, the same quiet button beside **Vault**, whose pop holds the row of
@@ -178,7 +181,7 @@ One word for each thing:
   requests), then past a separator the project's Task Board, named with the project and opening the whole
   Board: its Backlog (the Mate's taken tasks first), the other Mates' work under way folded under one
   toggle, off until opened, then the project's main and Production. A row that waits on a change's press carries the press HQ offers it (Accept, Merge,
-  Update Preview), held with HQ's reason, and any other row's mark says that it waits and its press opens what
+  Check again), held with HQ's reason, and any other row's mark says that it waits and its press opens what
   it asks.
 - A change's sheet draws its card's own tiles under its path, the same component and the same fold: no box,
   hostname or row per part of its own. Who asked stands in its title row, in the face its steps draw.
@@ -218,6 +221,8 @@ One word for each thing:
   accepted: listed with the organizations, never chosen, because only the email's link accepts it.
 - **free tier**, **paid tier**, **Top up in HQ** — an organization before and after its first top-up, as Zerops
   names them: "Top up $10 to unlock the paid tier and get $50 of promo credit". Never verified or unverified.
+  A place is never called free because its core is (Karel 2026-12-20): a core without HA has no monthly fee, the
+  services are paid by what they use; two setups are named by how they differ (**Lower cost**, **Higher cost**).
 - **Put it on your domain** — the first own domain, everywhere it is offered; **Manage addresses** once
   there is one.
 - **page** — what the side panel opens; never surface.

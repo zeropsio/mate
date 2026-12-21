@@ -403,7 +403,7 @@ export function workHold(
 ): ProcessHold | undefined {
   const word = workWordWithoutTurn(step.word);
   // Behind main (C10-main-moved) as on GitHub's lost connection: the step's own presses, Update
-  // and merge for a merger with Update Preview beside it, Update Preview alone for its author.
+  // and merge for a merger with Check again beside it, Check again alone for its author.
   // Waiting for an approving review on GitHub (C6b): the pull request where it is given, beside it.
   if (step.cell === "C6b" && step.tone !== "failed") {
     const review = holdReviewPress(step.primary);

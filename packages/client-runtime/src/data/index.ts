@@ -117,6 +117,7 @@ export {
   environmentById,
   type AppEnvironmentsRead,
 } from "./projections/appEnvironments.ts";
+export { appOpenChanges, appsOpenChanges } from "./projections/appOpenChanges.ts";
 export {
   hqAppDetail,
   hqAppDetails,
@@ -537,12 +538,7 @@ export {
 } from "./projections/inventoryTopology.ts";
 
 export { makeMateUpdates, makeMateUpdateWire, type MateUpdateHost } from "./adapters/mateUpdate.ts";
-export {
-  updateHeld,
-  type MateRestartTarget,
-  type MateUpdateTargets,
-  type UpdateHeld,
-} from "./operations/mateUpdate.ts";
+export { updateHeld, type MateUpdateTargets, type UpdateHeld } from "./operations/mateUpdate.ts";
 export { mateUpdate, type MateUpdateState } from "./projections/mateUpdate.ts";
 export { composerControl, type ComposerControlLook } from "./projections/composerControl.ts";
 export {

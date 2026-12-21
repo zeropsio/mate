@@ -799,6 +799,11 @@ export const OrchestrationThreadShell = Schema.Struct({
    */
   stopping: Schema.optional(Schema.Boolean),
   /**
+   * Where the run on counts its work from, as the engine says it (`ConversationRowState.workedFrom`):
+   * now less it is how long it worked. Absent or null = no run on, or a server from before it.
+   */
+  workedFrom: Schema.optional(Schema.NullOr(IsoDateTime)),
+  /**
    * Current plan step while a turn runs, for the Working indicators
    * (sidebar row, in-chat working line). Cleared when the turn settles —
    * never persists as stale UI. Optional so old servers/clients interop.

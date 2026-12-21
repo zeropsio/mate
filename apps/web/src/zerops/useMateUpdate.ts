@@ -7,7 +7,6 @@ import {
   makeMateUpdateWire,
   mateUpdate,
   type AccountStore,
-  type MateRestartTarget,
   type MateUpdateHost,
   type MateUpdateTargets,
   type MateUpdateState,
@@ -35,9 +34,8 @@ export interface MateUpdate {
   readonly state: MateUpdateState;
   readonly checked: ExecutionEnvironmentUpdate | null | undefined;
   readonly notice?: string | undefined;
-  /** `restart`: the press found that only a container restart gets the Mate current, and what
-      it installs. */
-  readonly update: (to: string, restart?: MateRestartTarget, targets?: MateUpdateTargets) => void;
+  /** `targets`: under the release loader, the components the person confirmed. */
+  readonly update: (to: string, targets?: MateUpdateTargets) => void;
   readonly check: () => Promise<ExecutionEnvironmentUpdate | null | undefined>;
   /** Stops the run of the conversation the Mate's update waits on (`updateHeld`). */
   readonly stop: (conversationId: string) => void;
@@ -85,7 +83,7 @@ export function useMateUpdate(
   );
   const version = server?.serverVersion;
   const boot = server?.bootId;
-  // The live line too: a restart press settles on its own attempt postponed.
+  // The live line too: a loader press settles on its own request's receipt.
   const line = server?.update;
   useEffect(() => {
     if (environmentId === null) return;
@@ -96,16 +94,19 @@ export function useMateUpdate(
   }, [host, environmentId, version, boot, line]);
   return {
     ...read,
-    update: (to, restart, targets) => {
+    update: (to, targets) => {
       if (host !== null && server !== null && environmentId !== null)
-        void host.update(environmentId, server, to, restart, targets);
+        void host.update(environmentId, server, to, targets);
     },
     check: () =>
       (environmentId === null ? undefined : host?.check(environmentId)) ??
       Promise.resolve(undefined),
     stop: (conversationId) => {
       if (engine !== null && environmentId !== null)
-        void engine.operations.stop({ environmentId, conversationId });
+        // The operation is an Effect: run it, or the press sends nothing.
+        void Effect.runPromise(engine.operations.stop({ environmentId, conversationId })).catch(
+          () => undefined,
+        );
     },
   };
 }

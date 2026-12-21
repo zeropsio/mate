@@ -6,7 +6,8 @@
  * The Owner and Admins see each part's state and its controls; anyone else sees the GitHub app's
  * state, and that the rest is theirs to set.
  */
-import { KeyRoundIcon, TimerIcon } from "lucide-react";
+import { TimerIcon } from "lucide-react";
+import type { ReactNode } from "react";
 import { roleAtLeast } from "@t3tools/shared/zeropsRoles";
 import { OPENCODE_KEY_PROVIDERS } from "@t3tools/shared/openCodeKeyProviders";
 
@@ -14,7 +15,7 @@ import { useOrgAiKeys } from "~/zerops/useAutomationSettings";
 import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 
-import { OrganizationKeyView } from "./AutomatedMatesSettings";
+import { MemberModelKeyRow, OrganizationKeyView } from "./AutomatedMatesSettings";
 import type { GithubReturn } from "./automationSettings.logic";
 import { GithubAppSettings } from "./GithubAppSettings";
 import { SettingsPageContainer, SettingsSection } from "./settingsLayout";
@@ -53,46 +54,53 @@ export function AutomationSettings({
         ) : admin ? (
           <AdminParts returned={returned} returnedApp={returnedApp} />
         ) : (
-          <>
-            <IntegrationList>
-              <IntegrationRow
-                line={ADMINS_ONLY}
-                mark={<KeyRoundIcon className="size-5" />}
-                name="Model key"
-                open={false}
-                state={{ kind: "none" }}
-                surface="settings-org-ai-key"
-              />
+          <MemberParts
+            github={
               <GithubAppSettings admin={false} returned={returned} returnedApp={returnedApp} />
-              <IntegrationRow
-                line={ADMINS_ONLY}
-                mark={<SlackMark />}
-                name="Slack"
-                open={false}
-                state={{ kind: "none" }}
-                surface="settings-slack"
-              />
-              <IntegrationRow
-                line={ADMINS_ONLY}
-                mark={<DiscordMark />}
-                name="Discord"
-                open={false}
-                state={{ kind: "none" }}
-                surface="settings-discord"
-              />
-            </IntegrationList>
-            <LimitsList>
-              <IntegrationSetting
-                line={ADMINS_ONLY}
-                mark={<TimerIcon className="size-5" />}
-                name="Limits per task"
-                surface="settings-task-limits"
-              />
-            </LimitsList>
-          </>
+            }
+          />
         )}
       </SettingsSection>
     </SettingsPageContainer>
+  );
+}
+
+/**
+ * What a member who is not the organization's Owner or an Admin sees: each part's row, its line saying
+ * who changes it; the GitHub part is drawn by the caller, since it reads its own state.
+ */
+export function MemberParts({ github }: { readonly github: ReactNode }) {
+  return (
+    <>
+      <IntegrationList>
+        <MemberModelKeyRow />
+        {github}
+        <IntegrationRow
+          line={ADMINS_ONLY}
+          mark={<SlackMark />}
+          name="Slack"
+          open={false}
+          state={{ kind: "none" }}
+          surface="settings-slack"
+        />
+        <IntegrationRow
+          line={ADMINS_ONLY}
+          mark={<DiscordMark />}
+          name="Discord"
+          open={false}
+          state={{ kind: "none" }}
+          surface="settings-discord"
+        />
+      </IntegrationList>
+      <LimitsList>
+        <IntegrationSetting
+          line={ADMINS_ONLY}
+          mark={<TimerIcon className="size-5" />}
+          name="Limits per task"
+          surface="settings-task-limits"
+        />
+      </LimitsList>
+    </>
   );
 }
 

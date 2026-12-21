@@ -67,6 +67,7 @@ import {
 } from "~/zerops/waiting.logic";
 import { mergedChangeWords, type MergedChangeWhere } from "../system/ChangeRow.logic";
 import { needsSignIn } from "@t3tools/client-runtime/zerops/signInWords";
+import { organizationKeyRefused } from "@t3tools/shared/openCodeKeyProviders";
 
 /**
  * One thing in a project that waits on the viewer, beside its release: a Mate of theirs that asks
@@ -192,7 +193,12 @@ export function projectWaitWords(wait: ProjectWait): {
     case "plan":
       return { text: `${name} has a plan for you to accept`, verb };
     case "failed":
-      return { text: `${name} failed`, verb };
+      return {
+        text: organizationKeyRefused(wait.mate.error)
+          ? `${name}'s API key was refused`
+          : `${name} failed`,
+        verb,
+      };
     case "sign-in":
       return { text: needsSignIn(name), verb };
     case "replied":
@@ -215,7 +221,9 @@ export function projectWaitLabel(wait: ProjectWait, project: string): string {
     case "plan":
       return `See ${name}'s plan in ${project}`;
     case "failed":
-      return `Ask ${name} to fix it in ${project}`;
+      return organizationKeyRefused(wait.mate.error)
+        ? `See why ${name} stopped in ${project}`
+        : `Ask ${name} to fix it in ${project}`;
     case "sign-in":
       return `Sign ${name} in, in ${project}`;
     case "replied":
@@ -466,6 +474,8 @@ export function placeLines(input: {
           ? "failed"
           : "none";
   const down = downOf(stop?.id);
+  // A release on its way draws the meter and clock its first one drew (Karel 12-20 15:53).
+  const run = productionLine.kind === "releasing" ? input.read?.productionRun : undefined;
   const words = [productionLine.text];
   if (productionLine.byline !== undefined) words.push(productionLine.byline);
   if (dot === "down")
@@ -483,6 +493,8 @@ export function placeLines(input: {
       words,
       trouble: dot === "failed" || dot === "down",
       nothingDeployed: productionLine.kind === "none" ? true : undefined,
+      ...(run === undefined ? {} : { run: run.meter }),
+      ...(run?.since === undefined ? {} : { clock: { since: run.since } }),
     },
   ];
 }
@@ -867,9 +879,10 @@ export function withStagesRemoving(
  * Stage's page read "Unknown · project Deleting" and "Running now: Delete" while its row said
  * Being removed).
  */
-export function placeUnderWay(line: Pick<PlaceLine, "run" | "words">): boolean {
+export function placeUnderWay(line: Pick<PlaceLine, "kind" | "run" | "words">): boolean {
+  // Production's run is a release into a place that runs meanwhile, never its making.
   return (
-    line.run !== undefined ||
+    (line.kind === "stage" && line.run !== undefined) ||
     line.words[0] === STAGE_BEING_REMOVED ||
     line.words[0] === STAGE_SETTING_UP
   );

@@ -21,7 +21,7 @@ import { findLatestProposedPlan } from "~/session-logic";
 import { useMateWrite } from "~/zerops/useMateWrite";
 import { useSecondsNowMs } from "~/zerops/useNowMs";
 import { useOpenReview } from "~/zerops/review";
-import { mateDecision } from "../mateDecision.logic";
+import { mateDecision } from "~/zerops/mateDecision.logic";
 import { SidebarMateAge } from "../SidebarMateAge";
 import type { MateRowSlot } from "../SidebarMateRow.logic";
 import type { FixProblem } from "~/zerops/fixRequest";

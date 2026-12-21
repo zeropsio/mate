@@ -6,9 +6,12 @@ import {
   TurnId,
   type ConversationRow,
   type MateAttention,
+  type OrchestrationThreadShell,
 } from "@t3tools/contracts";
 import type { MateLiveView } from "@t3tools/shared/hqMates";
 import { expect, it } from "vite-plus/test";
+import { engineShellThreadOfRecords } from "../__fixtures__/engineThread.ts";
+import { engineRun } from "../__fixtures__/mateEngine.ts";
 import { projectMateActivity, type MateActivityInput } from "./mate/mateActivity.ts";
 
 const ENVIRONMENT = EnvironmentId.make("env-mate");
@@ -78,6 +81,7 @@ function report(
   overview: Pick<MateLiveView, "conversations" | "main">,
   previous?: MateActivityInput["previous"],
   questions: MateAttention["questions"] = [],
+  shell: MateActivityInput["shell"] = null,
 ) {
   return projectMateActivity({
     attention: {
@@ -95,8 +99,8 @@ function report(
       },
     },
     overview: { presence: { online: true, since: START, overview: "live" }, ...overview },
-    shell: null,
-    followed: false,
+    shell,
+    followed: shell !== null,
     visitedAt: undefined,
     previous,
     nowMs: NOW,
@@ -200,4 +204,45 @@ it("PJ-HELPERS-CLOCK-OPEN: A Mate whose conversation is open keeps its helpers' 
     liveStepWords: (step) => ({ words: step.kind }),
   });
   expect([read?.waitsOnHelpers, read?.runSince]).toEqual([true, alone]);
+});
+
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts |   return rowAhead ? null : (held?.workedFrom ?? null); →   return null;
+it("PJ-OPEN-CLOCK: The conversation on screen counts its run in the menu from the moment the engine took it up, as its card does, while the agent's session still opens, and a queued message's run from when the row says it was taken up, never from its queue; breaks: no time in the menu for three seconds, then 0s beside the card's 0:05, and 13s, 6s, 0s as the queued message's run begins", () => {
+  const key = { environmentId: ENVIRONMENT, conversationId: ConversationId.make(THREAD) };
+  const v1 = { ...main, archivedAt: null } as unknown as OrchestrationThreadShell;
+  const first = engineRun(THREAD, 1, {
+    state: "admitted",
+    end: null,
+    endSource: null,
+    queuedAt: Date.parse(START) - 1_000,
+    admittedAt: Date.parse(START),
+    startedAt: null,
+    endedAt: null,
+  });
+  const clockOf = (row: ConversationRow) => {
+    const shell = engineShellThreadOfRecords(key, { runs: [first], items: [], row }, v1);
+    if (shell === null) throw new Error("no shell");
+    return report(1, { main }, undefined, [], { ...shell, environmentId: ENVIRONMENT })?.runSince;
+  };
+  expect(clockOf({ ...idleRow, latestRun: null })).toBe(START);
+
+  const next = RunId.make(`${THREAD}/r/2`);
+  const taken = "2026-11-29T15:40:12.000Z";
+  const row: ConversationRow = {
+    ...workingRow,
+    state: {
+      kind: "working",
+      since: Date.parse(START) + 1_000,
+      workedFrom: Date.parse(taken),
+      waitsOnHelpers: false,
+    },
+    activeRunId: next,
+    latestRun: { id: next, end: null, endedAt: null, turnState: "running" },
+  };
+  const takenUp: ConversationRow = {
+    ...row,
+    state: { kind: "queued", since: Date.parse(START) + 1_000 },
+  };
+  expect(clockOf(takenUp)).toBeUndefined();
+  expect(clockOf(row)).toBe(taken);
 });

@@ -306,7 +306,6 @@ import { createConversationSendFlights } from "../lib/conversationSendFlights";
 import type { TerminalContextDraft, TerminalContextSelection } from "../lib/terminalContext";
 import {
   isQueuedMessageDue,
-  latestCompletedToolActivityId,
   type QueuedComposerMessage,
   useQueuedMessages,
   useQueuedMessageStore,
@@ -629,10 +628,6 @@ function ConversationView(props: ChatViewProps) {
   const terminalOpens = panelDraws({ kind: "terminal" }, reach);
   const draftId = routeKind === "draft" ? props.draftId : null;
   const threadSyncPhase = routeKind === "server" ? (props.threadSyncPhase ?? null) : null;
-  // Opening a running thread resyncs for a few frames. Show the sync pill only
-  // when the sync lasts; logic that depends on the real phase keeps reading
-  // `threadSyncPhase`.
-  const shownThreadSyncPhase = useDelayedStatus(`${environmentId}:${threadId}`, threadSyncPhase);
   const threadDetailLoading = threadSyncPhase === "loading";
   const handleNewThread = useNewThreadHandler();
   const { archiveThread, unarchiveThread } = useThreadActions();
@@ -666,12 +661,6 @@ function ConversationView(props: ChatViewProps) {
   if (draftArrival.key !== routeThreadKey)
     setDraftArrival({ key: routeThreadKey, fromItsDraft: fromItsDraft() });
   const updateProjectScriptSettings = useAtomCommand(serverEnvironment.updateSettings, {
-    reportFailure: false,
-  });
-  const removeKeybinding = useAtomCommand(serverEnvironment.removeKeybinding, {
-    reportFailure: false,
-  });
-  const upsertKeybinding = useAtomCommand(serverEnvironment.upsertKeybinding, {
     reportFailure: false,
   });
   const openTerminal = useAtomCommand(terminalEnvironment.open, "terminal open");
@@ -1352,6 +1341,14 @@ function ConversationView(props: ChatViewProps) {
   const activeEnvironmentConnectionPhase = activeEnvironment?.connection.phase ?? "available";
   const activeEnvironmentUnavailable =
     activeEnvironment !== null && activeEnvironmentConnectionPhase !== "connected";
+  // Opening a running thread resyncs for a few frames. Show the sync pill only when the sync
+  // lasts, counted from the link being up: until then the link has its own words, and a sync that
+  // began before it showed its last 0.2 s alone. Logic that depends on the real phase keeps
+  // reading `threadSyncPhase`.
+  const shownThreadSyncPhase = useDelayedStatus(
+    `${environmentId}:${threadId}`,
+    activeEnvironmentUnavailable ? null : threadSyncPhase,
+  );
   const activeReconnectingEnvironmentId =
     activeEnvironmentConnectionPhase === "connecting" ||
     activeEnvironmentConnectionPhase === "reconnecting"
@@ -1768,8 +1765,20 @@ function ConversationView(props: ChatViewProps) {
     (isSendBusy || phase === "connecting" || phase === "running") &&
     compactRequestIsActive &&
     !compactionSettled;
+  // Whether a message sent now waits, behind the run at work or in a queue a usage limit holds: it
+  // is queued from its first frame, and its send starts no work.
+  const sendWaiting = useProjection(
+    engineSendWaiting,
+    activeThreadRef === null
+      ? null
+      : { environmentId: activeThreadRef.environmentId, conversationId: activeThreadRef.threadId },
+    NOTHING_WAITS,
+  );
   const isWorking =
-    (phase === "running" && !usageRefused) || phase === "connecting" || isSendBusy || isCompacting;
+    (phase === "running" && !usageRefused) ||
+    phase === "connecting" ||
+    (isSendBusy && !sendWaiting.plain) ||
+    isCompacting;
   const activeWorkStartedAt = deriveActiveWorkStartedAt(
     activeLatestTurn,
     activeThread?.session ?? null,
@@ -2176,14 +2185,6 @@ function ConversationView(props: ChatViewProps) {
       ? null
       : { environmentId: activeThreadRef.environmentId, conversationId: activeThreadRef.threadId },
     NO_WORDS_BACK,
-  );
-  // Whether a message sent now waits behind the run at work: it is queued from its first frame.
-  const sendWaiting = useProjection(
-    engineSendWaiting,
-    activeThreadRef === null
-      ? null
-      : { environmentId: activeThreadRef.environmentId, conversationId: activeThreadRef.threadId },
-    NOTHING_WAITS,
   );
   // Since when the engine summarises the earlier conversation on its own: the timeline says so.
   const compactingSince = useProjection(
@@ -2830,8 +2831,6 @@ function ConversationView(props: ChatViewProps) {
 
   const { saveProjectScript, updateProjectScript, deleteProjectScript } = useProjectScriptEditing({
     updateProjectScriptSettings,
-    removeKeybinding,
-    upsertKeybinding,
     environmentId,
     environmentById,
     allProjects,
@@ -3272,14 +3271,11 @@ function ConversationView(props: ChatViewProps) {
       let result: AtomCommandResult<void, unknown> = AsyncResult.success(undefined);
       // A crewmate's model is its own, set in its job (`crewRunsOn`): its chat never changes it.
       const crewmateChat = activeThreadShell?.crew != null;
-      // A Mate that sets them in the message's own step (`sendSettings`) gets the agent, model and
-      // mode with the turn: never set here, without the message. What goes is what the person
+      // The Mate sets the agent, model and mode in the message's own step: never set here,
+      // without the message. What goes is what the person
       // changed against the conversation as shown now, so a send that waits never takes what it
       // shows for a change (`engineStartTurn`).
-      const carried =
-        engineConversation &&
-        !crewmateChat &&
-        serverConfig?.environment?.capabilities?.sendSettings === true;
+      const carried = engineConversation && !crewmateChat;
       const update = resolveThreadMetadataUpdateForNextTurn({
         currentModelSelection: serverThread.modelSelection,
         ...(input.modelSelection && !crewmateChat
@@ -3338,7 +3334,6 @@ function ConversationView(props: ChatViewProps) {
       activeThreadShell?.crew,
       engineConversation,
       environmentId,
-      serverConfig?.environment?.capabilities?.sendSettings,
       serverThread,
       setThreadRuntimeMode,
       updateThreadMetadata,
@@ -4677,7 +4672,6 @@ function ConversationView(props: ChatViewProps) {
       activeProject,
       activeProjectDefaultModelSelection,
       crew: activeThreadShell?.crew,
-      threadActivities,
       isServerThread,
       isLocalDraftThread,
       draftId,
@@ -4785,17 +4779,13 @@ function ConversationView(props: ChatViewProps) {
     });
   restoreQueuedMessagesRef.current = restoreQueuedMessagesToComposer;
 
-  // Sends the oldest queued message once it is due: a tool call finished
-  // after it was queued, or the turn ended. Only one leaves per boundary; the
-  // take inside onSend re-anchors the rest.
+  // Sends the oldest message that has not reached the Mate yet (its send was interrupted) as soon
+  // as nothing gates it: mid-turn it goes as the Mate's next run (`sendRoute`), so nothing waits in
+  // the tab for the turn's end. One at a time: the next waits until the server took this one.
   const sendQueuedMessage = useEffectEvent((message: QueuedComposerMessage) => {
     void onSend(undefined, message.submissionIntent, message, undefined, "queue");
   });
   const nextQueuedMessage = queuedMessages[0] ?? null;
-  const latestToolActivityId = useMemo(
-    () => (nextQueuedMessage ? latestCompletedToolActivityId(threadActivities) : null),
-    [nextQueuedMessage, threadActivities],
-  );
   // Approvals and questions block the agent; a steer landing on top of them
   // would answer nothing and confuse the turn, so the queue holds until the
   // user resolves them.
@@ -4824,16 +4814,9 @@ function ConversationView(props: ChatViewProps) {
     !admission.canSend;
   useEffect(() => {
     if (!nextQueuedMessage || isSendBusy || queueBlockedByPendingRequest || queueSendGate) return;
-    if (!isQueuedMessageDue({ message: nextQueuedMessage, phase, latestToolActivityId })) return;
+    if (!isQueuedMessageDue(nextQueuedMessage)) return;
     sendQueuedMessage(nextQueuedMessage);
-  }, [
-    isSendBusy,
-    latestToolActivityId,
-    nextQueuedMessage,
-    phase,
-    queueBlockedByPendingRequest,
-    queueSendGate,
-  ]);
+  }, [isSendBusy, nextQueuedMessage, queueBlockedByPendingRequest, queueSendGate]);
 
   // The row handlers are read from refs at call-time so their identity stays
   // stable and does not bust the timeline's row context on every render.
@@ -5150,7 +5133,6 @@ function ConversationView(props: ChatViewProps) {
       terminalContexts: [],
       reviewComments: [],
       submissionIntent: "foreground",
-      queuedAfterToolActivityId: null,
       createdAt: new Date().toISOString(),
       holdUntilUserAction: true,
     });
@@ -5209,31 +5191,15 @@ function ConversationView(props: ChatViewProps) {
     if (activeCrewOrigin === null) return;
     continueCrewmateOn(activeCrewOrigin.crew, activeCrewOrigin.crewmate, login);
   };
-  const usageContinueOn = async (target: NonNullable<typeof continueOnTarget>) => {
+  const usageContinueOn = (target: NonNullable<typeof continueOnTarget>) => {
     if (activeThread === undefined) return;
-    // The Mate picks the agent and goes on with it in one step; an older Mate drops `on`, so
-    // the switch goes first there.
-    if (serverConfig?.environment?.capabilities?.continueOn === true) {
-      void continueAfterLimit({
-        environmentId: activeThread.environmentId,
-        input: {
-          threadId: activeThread.id,
-          on: { instanceId: target.instanceId, model: target.model },
-        },
-      });
-      return;
-    }
-    const assigned = await updateThreadMetadata({
+    // The Mate picks the agent and goes on with it in one step.
+    void continueAfterLimit({
       environmentId: activeThread.environmentId,
       input: {
         threadId: activeThread.id,
-        modelSelection: { instanceId: target.instanceId, model: target.model },
+        on: { instanceId: target.instanceId, model: target.model },
       },
-    });
-    if (!AsyncResult.isSuccess(assigned)) return;
-    void continueAfterLimit({
-      environmentId: activeThread.environmentId,
-      input: { threadId: activeThread.id },
     });
   };
   // A run that broke off, tried again: the person's message asking for it, sent as a press that
@@ -5702,8 +5668,7 @@ function ConversationView(props: ChatViewProps) {
     pictureNotReady: () => setThreadError(activeThreadId, PICTURE_NOT_READY),
   });
   const externalComposerDrawerAttached =
-    composerBannerItems.length > 0 ||
-    Boolean(shownThreadSyncPhase && !activeEnvironmentUnavailable);
+    composerBannerItems.length > 0 || shownThreadSyncPhase !== null;
 
   const page = (
     <ServiceBrowserScope
@@ -5890,8 +5855,9 @@ function ConversationView(props: ChatViewProps) {
                         !admission.canSend
                           ? null
                           : handed.restartContinue,
+                      // A message sent while the limit holds waits, and takes neither press away.
                       onUsageContinue:
-                        watching || isWorking || isSendBusy || queueBlockedByPendingRequest
+                        watching || isWorking || queueBlockedByPendingRequest
                           ? null
                           : inCrewChat
                             ? crewLimit?.again == null
@@ -5899,7 +5865,7 @@ function ConversationView(props: ChatViewProps) {
                               : () => handed.crewContinueOn(crewLimit.again!)
                             : handed.usageContinue,
                       continueOn:
-                        watching || isWorking || isSendBusy || queueBlockedByPendingRequest
+                        watching || isWorking || queueBlockedByPendingRequest
                           ? null
                           : inCrewChat
                             ? crewLimit?.other == null
@@ -5912,7 +5878,7 @@ function ConversationView(props: ChatViewProps) {
                               ? null
                               : {
                                   agent: continueOnTarget.name,
-                                  press: () => void handed.usageContinueOn(continueOnTarget),
+                                  press: () => handed.usageContinueOn(continueOnTarget),
                                 },
                       usageContinueTries: engineConversation || inCrewChat,
                       onWithdrawHeldMessage:
@@ -6073,7 +6039,7 @@ function ConversationView(props: ChatViewProps) {
                       ) : null}
                     </>
                   )}
-                  {shownThreadSyncPhase && !activeEnvironmentUnavailable ? (
+                  {shownThreadSyncPhase ? (
                     <ThreadSyncStatusPill phase={shownThreadSyncPhase} />
                   ) : null}
                   <div

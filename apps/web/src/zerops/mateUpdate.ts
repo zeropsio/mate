@@ -20,8 +20,6 @@ export const NEWEST_MATE_VERSION = "the newest version";
 export function mateUpdateQuestion(
   mateName: string | undefined,
   latest: string | null,
-  /** Only a container restart gets the Mate current; `zcp` is the version it installs. */
-  restart?: { readonly zcp?: string | undefined },
   /** The organisation holds automatic updates: this Update installs past its hold, once. */
   held?: boolean,
   /**
@@ -51,16 +49,8 @@ export function mateUpdateQuestion(
       tone: "primary",
     };
   }
-  const target =
-    restart?.zcp === undefined
-      ? (latest ?? NEWEST_MATE_VERSION)
-      : latest === null
-        ? `Zerops Control Plane ${restart.zcp}`
-        : `${latest} and Zerops Control Plane ${restart.zcp}`;
-  const how =
-    restart === undefined
-      ? "then restarts on the new version, which takes about a minute"
-      : "then its container restarts to install it, which takes a few minutes";
+  const target = latest ?? NEWEST_MATE_VERSION;
+  const how = "then restarts on the new version, which takes about a minute";
   return {
     title: `Update ${name} to ${target}?`,
     description: `${held ? `Your organisation holds automatic updates; this updates ${name} anyway, this once. ` : ""}${who} finishes the work it's doing first, its subagents' too, ${how}. Its conversations stay. If that work isn't done within ${MATE_UPDATE_DRAIN_MINUTES} minutes, ${mateName ?? "it"} doesn't update and keeps working.`,

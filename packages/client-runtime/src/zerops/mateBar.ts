@@ -347,7 +347,7 @@ export interface MateBarBuilder {
 /**
  * A press a Draft's row sends: the change press HQ's ask of the reader names, in the word the
  * ask's every row wears (`workAskPress`): Accept, Accept and merge, Merge, Try again's Accept,
- * Update Preview.
+ * Check again.
  */
 export interface MateBarAct {
   readonly press: "accept" | "accept-merge" | "merge" | "rebuild";

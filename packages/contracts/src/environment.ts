@@ -208,38 +208,8 @@ export const ExecutionEnvironmentUpdate = Schema.Struct({
   available: Schema.Boolean,
   /** When zcp's answer last said something new; a re-read with the same answer keeps it. */
   checkedAt: TrimmedNonEmptyString,
-  automatic: Schema.optionalKey(
-    Schema.Struct({
-      /** Protocol 2 (zcp's in-place updater, zcp `docs/mate-contract.md`, The updater seam) names its phases idle, postponed,
-       * updating, rolled-back and broken; an unknown phase is shown as it is, never refused. */
-      protocol: Schema.Literals([1, 2]),
-      phase: TrimmedNonEmptyString,
-      runningVersion: TrimmedNonEmptyString,
-      failedVersion: Schema.optionalKey(TrimmedNonEmptyString),
-      /** Protocol 2: the zcp that reads itself, and while `updating` what it moves to. */
-      zcpVersion: Schema.optionalKey(TrimmedNonEmptyString),
-      to: Schema.optionalKey(TrimmedNonEmptyString),
-      /** While `postponed`: the first not now of the unbroken row. */
-      postponedSince: Schema.optionalKey(Schema.String),
-      /** While `postponed`: what was asked for, the Mate version to run or `zcp <version>`. */
-      postponedFor: Schema.optionalKey(Schema.String),
-      /** While `postponed`, when the Mate gave one: its own words, opaque to zcp. */
-      postponedWhy: Schema.optionalKey(Schema.String),
-    }),
-  ),
   /** The container's zcp, as zcp reads itself; absent when zcp does not say (an older zcp). */
   zcp: Schema.optionalKey(ExecutionEnvironmentZcp),
-  /**
-   * Only a container restart gets this Mate current (zcp behind, or a mate without updater
-   * protocol 1): its Update asks zcp, which restarts the container once the Mate is idle.
-   */
-  restart: Schema.optionalKey(
-    Schema.Struct({
-      needed: Schema.Boolean,
-      /** zcp's one line saying why. */
-      why: Schema.optionalKey(Schema.String),
-    }),
-  ),
   /** See {@link ExecutionEnvironmentLoader}; absent when the loader does not run this Mate. */
   loader: Schema.optionalKey(ExecutionEnvironmentLoader),
 });

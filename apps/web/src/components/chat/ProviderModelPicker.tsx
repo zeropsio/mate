@@ -5,17 +5,21 @@ import {
   type ServerProvider,
 } from "@t3tools/contracts";
 import { ChevronDownIcon, ZapIcon } from "lucide-react";
-import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  memo,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from "react";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { cn } from "~/lib/utils";
-import {
-  ModelPickerContent,
-  resolveModelPickerSelectedModel,
-  type ModelPickerRenderInstancePanel,
-} from "./ModelPickerContent";
+import { ModelPickerContent, resolveModelPickerSelectedModel } from "./ModelPickerContent";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
 import {
   ModelEsque,
@@ -91,8 +95,10 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
    */
   agentStatus?: ServerProvider | null;
   getModelDisabledReason?: (instanceId: ProviderInstanceId, model: string) => string | null;
-  /** See `ModelPickerContent`'s `renderInstancePanel` — passed straight through. */
-  renderInstancePanel?: ModelPickerRenderInstancePanel;
+  /** What an agent with no models to pick from shows (`ModelPickerContent`). */
+  agentPanels?: ComponentProps<typeof ModelPickerContent>["agentPanels"];
+  /** Where the keyboard starts when it opens (`ModelPickerContent`). */
+  startOn?: "models" | "effort";
   onInstanceModelChange: (instanceId: ProviderInstanceId, model: string) => void;
 }) {
   const [uncontrolledIsMenuOpen, setUncontrolledIsMenuOpen] = useState(false);
@@ -247,7 +253,8 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
       {...(props.getModelDisabledReason
         ? { getModelDisabledReason: props.getModelDisabledReason }
         : {})}
-      {...(props.renderInstancePanel ? { renderInstancePanel: props.renderInstancePanel } : {})}
+      {...(props.agentPanels ? { agentPanels: props.agentPanels } : {})}
+      {...(props.startOn ? { startOn: props.startOn } : {})}
       beside={props.composer?.choices}
       onInstanceModelChange={handleInstanceModelChange}
     />
@@ -357,16 +364,16 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
           className="before:hidden"
           padding="none"
           ref={menuRef}
+          steady
         >
           {/* The note and the menu share the room the popup has: the list scrolls inside it. */}
           <div className="flex max-h-[var(--available-height,100vh)] flex-col">
             {availability === null ? null : (
               <AvailabilityNote availability={availability} onOpenSetup={null} />
             )}
-            {/* The models, and beside them the model's effort, its other choices and the access:
-                both columns share one height, capped by the room above the composer, and the
-                choices scroll on their own. A narrow screen stacks them. */}
-            <div className="flex h-[min(28rem,var(--available-height,100vh))] min-h-0 flex-initial *:data-model-picker-content:h-full *:data-model-picker-content:max-h-none max-sm:h-auto max-sm:max-h-[var(--available-height,100vh)] max-sm:flex-col max-sm:overflow-y-auto max-sm:*:data-model-picker-content:h-86.5 max-sm:*:data-model-picker-content:flex-none">
+            {/* One column: the agent and its models, the other agents, then the effort and what else
+                the next message runs with, nearest the control that opened it. */}
+            <div className="flex min-h-0 w-92 max-w-full flex-initial flex-col overflow-y-auto">
               {content}
             </div>
           </div>

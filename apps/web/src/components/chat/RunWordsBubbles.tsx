@@ -110,9 +110,11 @@ export function NoteBubble({ message: recorded }: { readonly message: ChatMessag
       {bubble}
       <span
         aria-hidden="true"
-        // A seat the row holds, so the bubble is as wide and as tall when the words end: 8 px
-        // after it, the dots' middle on the last line's x-height.
-        className="ms-2 mb-2.25 flex h-[21px] w-[19px] flex-none items-center self-end *:flex-none *:origin-left *:scale-70"
+        // A seat the row holds, so the bubble is as wide and as tall when the words end, and as
+        // wide as the log draws it: 16 px, what the log keeps for its scrollbar (`RunScroll`).
+        // At 27 px a reply took new lines as it landed. The dots' middle is on the last line's
+        // x-height.
+        className="ms-1 mb-2.25 flex h-[21px] w-3 flex-none items-center self-end *:flex-none *:origin-left *:scale-70"
         data-note-writing={message.streaming ? "" : undefined}
       >
         {message.streaming ? <TypingDots /> : null}

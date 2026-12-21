@@ -2975,12 +2975,8 @@ function MateRowView<T extends RosterCandidate>({
             <>
               {/* One line under the name: its conversation's last message (the owner,
                 2026-12-04). What its crew needs of the viewer its crew's faces and Needs you say. */}
-              {heldLines === 0 ? null : (
-                // As tall as the line it holds the place of (14/22): two pixels short, every row
-                // below grew by them when its Mate's words were read, a moment after the menu filled.
-                <span aria-hidden="true" className="block text-body leading-5.5 h-5.5" />
-              )}
               <MateSecondLine
+                held={heldLines !== 0}
                 projectId={candidate.project.id}
                 groupId={settingsGroupId}
                 candidate={candidate}
@@ -3122,14 +3118,26 @@ function MateSecondLine({
   projectId,
   groupId,
   candidate,
+  held = false,
   ...last
 }: {
+  /** Its last message is still read: the line's place stands for it, never beside a state's words. */
+  readonly held?: boolean;
   readonly projectId: string;
   /** HQ's application that lists it (`settingsGroupId`); none: only its last message. */
   readonly groupId: string | undefined;
   readonly candidate: RosterCandidate;
 } & Parameters<typeof MateLastLine>[0]) {
-  const rest = <MateLastLine {...last} />;
+  const rest = (
+    <>
+      {held ? (
+        // As tall as the line it holds the place of (14/22): two pixels short, every row
+        // below grew by them when its Mate's words were read, a moment after the menu filled.
+        <span aria-hidden="true" className="block text-body leading-5.5 h-5.5" />
+      ) : null}
+      <MateLastLine {...last} />
+    </>
+  );
   if (last.second.kind === "coming") return rest;
   return (
     <MateRowStateLine

@@ -38,7 +38,7 @@ this page adds only what a design needs on top. User-facing words are the
 - Access: what a person's Zerops role can do, they can do in Mate. Access to a Mate opens
   everything in it. A read-only colleague cannot start a run. A person without a Production token
   is not offered a release. A person watching another's Mate gets every press HQ offers them on its
-  changes (Update Preview, Merge, Accept); only acts in its conversation stay its operator's.
+  changes (Check again, Merge, Accept); only acts in its conversation stay its operator's.
   V: **Person standing**.
 - When a person leaves, their work stays as it is.
 - Team communication is a light note on a conversation, for the person running its agent; Mate
@@ -63,13 +63,14 @@ this page adds only what a design needs on top. User-facing words are the
 - **change** (V: **Accept**, **Merge**): Born when Accept's Preview build passes CI: the PR, the
   public part of the project. It stays its author's; anyone allowed may merge or close it. Its pull
   request step opens it on GitHub, in a new tab.
-- **Preview** (V: **Preview**, **Open**, **Update Preview**): A change's own: its accepted version
+- **Preview** (V: **Preview**, **Open**, **Check again**): A change's own: its accepted version
   joined with main as it was when the Preview was built. Two settings, under **How changes move** (folded
   under **Advanced** on a project's and a Mate's page, its heading naming any rule not built-in),
   decide what builds again by itself; the organization sets them, a project or a Mate may
   choose otherwise, and the nearest choice wins. _After Accept_: **Build once** (default) keeps the
-  Preview built at Accept and Merge stays open on it; **Build again on each merge** builds it again on
-  today's merged code by itself (**Building again on today's merged code**) and Merge waits for that build.
+  Preview built at Accept and Merge stays open on it while other changes merge, unless the change
+  clashes with main: its Mate's repair then builds it again, as after any failed check (primer.md); **Build again on each merge** builds it again on
+  today's merged code by itself (**Checking again on today's merged code**) and Merge waits for that build.
   _After Merge_: **Every push** (default) updates the Mates' merged apps right away; **Only manually**
   leaves them until someone presses **Update merged app** (Out of date · N changes behind). Each Stage, its
   own Zerops project, has its own source and rule: it builds the merged code or a branch people push to,
@@ -181,6 +182,18 @@ V: the work ladder table (**Backlog**, **Drafts**, **Pull requests**, **main**, 
   the next step; the [GitHub surface](../../architecture/github-surface.md) says each state.
 - A sign-in made outside Mate, with no person recorded, counts as not signed in.
 - Optional next steps are one quiet line, never pushed.
+- Words follow the person (Karel 2026-12-21): every text is written for one person at one moment, who they are,
+  what they want next, what they can do or must wait for and what they gain; never what Mate does underneath
+  (what is built, set up, freed, queued) nor the problem the change was made to solve. A state is said first by the
+  thing itself (a tile's mark, a stop, a press's name), then by its tooltip, and by a line only where the person
+  would otherwise act wrongly. Before copy ships, walk each state as the person who acts and the one who waits, at
+  1440 and 390, and delete every sentence whose absence changes neither's understanding or decision.
+- The normal state goes unsaid (Karel 2026-12-21): a screen speaks when the person must act or wait, never to
+  confirm that all is as usual.
+- Long work never depends on an open tab (Karel 2026-12-21): a build, a release or a place's birth runs and ends
+  in HQ or the Mate; closing the page or the laptop neither stops nor loses it, and the next page shows where it is.
+- First and later releases look the same (Karel 2026-12-21): Production's row draws one meter, its step count and
+  its clock whether Production is being created or released into, on every surface that draws the row.
 - Emphasis means a state. A menu row lights no icon to draw attention; a mark that stands for a
   state (unread, running, failed) stays lit while that state holds and goes out when it ends.
 - The Mate is named in the third person, and its personality shows in its own body's animation, not

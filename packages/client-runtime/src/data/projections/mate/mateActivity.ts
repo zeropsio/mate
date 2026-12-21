@@ -223,8 +223,8 @@ export function projectMateActivity(input: MateActivityInput): ZeropsAgentActivi
   };
   if (!live) return restingActivity(activity);
   // A held shell supplies conversation words but no current run clock.
-  const turn = shell === null || input.followed ? thread?.latestTurn : undefined;
-  return { ...activity, ...runClockOf(activity, input.previous, row, turn) };
+  const from = shell === null || input.followed ? thread : undefined;
+  return { ...activity, ...runClockOf(activity, input.previous, row, from) };
 }
 
 /** The kinds a run is on in: at work, or waiting on its person within it. */
@@ -240,8 +240,8 @@ const ON_A_RUN: ReadonlySet<ThreadStatusKind> = new Set([
 /**
  * Where the row's clock starts for the run it shows. The run on counts how long it worked, as its
  * card does: from the engine's `workedFrom`, which a wait on the person moves on, so it reads now
- * (a row read 2m 09s where the card said 0:51 after an answer, 2026-12-19). Any other start is the
- * first reported, held across readings of that run, including its waits: attention may say a
+ * (a row read 2m 09s where the card said 0:51 after an answer, 2026-12-19); the conversation on
+ * screen carries it too (`workedFrom`). Any other start is the first reported, held across readings of that run, including its waits: attention may say a
  * Mate is working before the conversation reports a start, or while another conversation is
  * working. Its turn over and its helpers or jobs working on, the clock is that work's, from when
  * the engine says it went on alone (R10: a Mate whose helper worked twelve minutes showed no
@@ -251,9 +251,10 @@ function runClockOf(
   activity: ZeropsAgentActivity,
   previous: ZeropsAgentActivity | undefined,
   row: NavigationConversationRow | undefined,
-  turn: AgentActivityThread["latestTurn"] | undefined,
+  from: Pick<AgentActivityThread, "latestTurn" | "workedFrom"> | undefined,
 ): Pick<ZeropsAgentActivity, "runSince" | "clockRunId"> {
   if (!ON_A_RUN.has(activity.kind)) return {};
+  const turn = from?.latestTurn;
   const runningTurn = turn?.state === "running" ? turn : undefined;
   // The followed conversation's shell says the same as the row: its turn ended, its work went on
   // alone when that turn completed.
@@ -271,12 +272,14 @@ function runClockOf(
         ? `${row.latestRun?.id ?? row.conversationId}#on`
         : row.activeRunId;
   if (runId == null) return {};
-  const worked =
+  const rowWorked =
     row?.state.kind === "working" && !onItsOwn
       ? (row.state.workedFrom ?? row.state.since)
       : undefined;
-  if (worked !== undefined)
-    return { runSince: DateTime.formatIso(DateTime.makeUnsafe(worked)), clockRunId: runId };
+  if (rowWorked !== undefined)
+    return { runSince: DateTime.formatIso(DateTime.makeUnsafe(rowWorked)), clockRunId: runId };
+  if (runningTurn !== undefined && row === undefined && from?.workedFrom != null)
+    return { runSince: from.workedFrom, clockRunId: runId };
   if (
     previous?.runSince !== undefined &&
     previous.clockRunId === runId &&

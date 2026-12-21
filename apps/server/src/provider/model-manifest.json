@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-21T21:00:00Z",
+  "updatedAt": "2026-12-21T22:39:00Z",
   "compatibility": [
     {
       "driver": "codex",
@@ -121,7 +121,7 @@
                   {
                     "id": "ultracode",
                     "label": "Ultracode",
-                    "description": "xhigh effort plus multi-agent workflow orchestration"
+                    "description": "Extra High effort plus multi-agent workflow orchestration"
                   },
                   {
                     "id": "ultrathink",
@@ -199,7 +199,7 @@
                   {
                     "id": "ultracode",
                     "label": "Ultracode",
-                    "description": "xhigh effort plus multi-agent workflow orchestration"
+                    "description": "Extra High effort plus multi-agent workflow orchestration"
                   },
                   {
                     "id": "ultrathink",
@@ -260,7 +260,7 @@
                   {
                     "id": "ultracode",
                     "label": "Ultracode",
-                    "description": "xhigh effort plus multi-agent workflow orchestration"
+                    "description": "Extra High effort plus multi-agent workflow orchestration"
                   },
                   { "id": "ultrathink", "label": "Ultrathink" }
                 ],
@@ -301,7 +301,7 @@
                   {
                     "id": "ultracode",
                     "label": "Ultracode",
-                    "description": "xhigh effort plus multi-agent workflow orchestration"
+                    "description": "Extra High effort plus multi-agent workflow orchestration"
                   },
                   { "id": "ultrathink", "label": "Ultrathink" }
                 ],
@@ -359,7 +359,7 @@
                   {
                     "id": "ultracode",
                     "label": "Ultracode",
-                    "description": "xhigh effort plus multi-agent workflow orchestration"
+                    "description": "Extra High effort plus multi-agent workflow orchestration"
                   },
                   {
                     "id": "ultrathink",
@@ -441,7 +441,7 @@
                   {
                     "id": "ultracode",
                     "label": "Ultracode",
-                    "description": "xhigh effort plus multi-agent workflow orchestration"
+                    "description": "Extra High effort plus multi-agent workflow orchestration"
                   },
                   {
                     "id": "ultrathink",
@@ -717,7 +717,7 @@
                   {
                     "id": "ultracode",
                     "label": "Ultracode",
-                    "description": "xhigh effort plus multi-agent workflow orchestration"
+                    "description": "Extra High effort plus multi-agent workflow orchestration"
                   },
                   { "id": "ultrathink", "label": "Ultrathink" }
                 ],
@@ -758,7 +758,7 @@
                   {
                     "id": "ultracode",
                     "label": "Ultracode",
-                    "description": "xhigh effort plus multi-agent workflow orchestration"
+                    "description": "Extra High effort plus multi-agent workflow orchestration"
                   },
                   { "id": "ultrathink", "label": "Ultrathink" }
                 ],
@@ -867,7 +867,7 @@
                   {
                     "id": "ultracode",
                     "label": "Ultracode",
-                    "description": "xhigh effort plus multi-agent workflow orchestration"
+                    "description": "Extra High effort plus multi-agent workflow orchestration"
                   },
                   { "id": "ultrathink", "label": "Ultrathink" }
                 ],
@@ -909,8 +909,18 @@
       },
       "models": [
         {
+          "slug": "claude-fable-5-2",
+          "name": "Claude Fable 5.2",
+          "description": "Hardest reasoning, longest work",
+          "aliases": ["fable", "fable-5.2", "claude-fable-5.2"],
+          "status": "current",
+          "profile": "fable-5-2",
+          "adapter": { "claudeCode": { "minVersion": "2.1.321" } }
+        },
+        {
           "slug": "claude-opus-5-6",
           "name": "Claude Opus 5.6",
+          "description": "Long coding and knowledge work",
           "aliases": ["opus", "opus-5.6", "claude-opus-5.6"],
           "status": "current",
           "profile": "opus-5-6",
@@ -919,6 +929,7 @@
         {
           "slug": "claude-sonnet-5-6",
           "name": "Claude Sonnet 5.6",
+          "description": "Best mix of speed and intelligence",
           "aliases": ["sonnet", "sonnet-5.6", "claude-sonnet-5.6"],
           "status": "current",
           "profile": "sonnet-5-6",
@@ -939,14 +950,6 @@
           "status": "legacy",
           "profile": "sonnet-5-5",
           "adapter": { "claudeCode": { "minVersion": "2.1.284" } }
-        },
-        {
-          "slug": "claude-fable-5-2",
-          "name": "Claude Fable 5.2",
-          "aliases": ["fable", "fable-5.2", "claude-fable-5.2"],
-          "status": "current",
-          "profile": "fable-5-2",
-          "adapter": { "claudeCode": { "minVersion": "2.1.321" } }
         },
         {
           "slug": "claude-fable-5-1",
@@ -1038,6 +1041,7 @@
         {
           "slug": "claude-haiku-5-5",
           "name": "Claude Haiku 5.5",
+          "description": "Fastest, for small tasks",
           "aliases": ["haiku", "haiku-5.5", "claude-haiku-5.5"],
           "status": "current",
           "profile": "haiku-5-5",

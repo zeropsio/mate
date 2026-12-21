@@ -44,16 +44,18 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import type * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
-import * as Option from "effect/Option";
-import * as Path from "effect/Path";
+import type * as Path from "effect/Path";
 import * as Ref from "effect/Ref";
-import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 
 import { writeFileStringAtomically } from "../atomicWrite.ts";
+import {
+  automatedMateFileOf,
+  encodeAutomatedMateFile,
+  readAutomatedMateFile,
+} from "../automatedMateFile.ts";
 import * as ServerConfig from "../config.ts";
 import { ServerSettingsService } from "../serverSettings.ts";
-import { readHqKept } from "./keptFile.ts";
 
 /** What an automated Mate answers a sign-in, or a run on one: nobody's subscription runs it. */
 export const AUTOMATED_MATE_SIGNS_NOBODY_IN =
@@ -101,20 +103,12 @@ export class ZeropsAutomation extends Context.Service<
   }
 >()("t3/zerops/ZeropsAutomation") {}
 
-/** HQ's last word on the flag and the model, as the state directory keeps it. */
-const AutomatedFile = Schema.fromJsonString(
-  Schema.Struct({ automated: Schema.Boolean, model: Schema.optionalKey(Schema.String) }),
-);
-const decodeAutomatedFile = Schema.decodeUnknownOption(AutomatedFile);
-const encodeAutomatedFile = Schema.encodeSync(AutomatedFile);
-
 export const make = Effect.gen(function* () {
   const settings = yield* ServerSettingsService;
-  const path = yield* Path.Path;
   const fileServices = yield* Effect.context<FileSystem.FileSystem | Path.Path>();
   const { stateDir } = yield* ServerConfig.ServerConfig;
-  const flagPath = path.join(stateDir, "automated-mate.json");
-  const kept = Option.getOrUndefined(yield* readHqKept(flagPath, decodeAutomatedFile));
+  const flagPath = automatedMateFileOf(stateDir);
+  const kept = yield* readAutomatedMateFile(stateDir);
   const automated = yield* Ref.make(kept?.automated === true);
   const known = yield* Ref.make(kept !== undefined);
   // The organization's model, as an offered slug; none: the default.
@@ -127,7 +121,7 @@ export const make = Effect.gen(function* () {
     const model = yield* Ref.get(picked);
     yield* writeFileStringAtomically({
       filePath: flagPath,
-      contents: encodeAutomatedFile({
+      contents: encodeAutomatedMateFile({
         automated: yield* Ref.get(automated),
         ...(model === undefined ? {} : { model }),
       }),

@@ -11,6 +11,9 @@ import { unknownSaying, type ProjectStatus, type ServiceStatus } from "../platfo
 import type { ReleaseOutcome } from "../reviewVerdict.ts";
 import { stageLine, type StageReader, type StageStanding } from "./stageLine.ts";
 
+/** What a release on its way says after its version; a narrow line folds it, its version stays. */
+export const GOES_LIVE = " goes live";
+
 interface ProductionChipEvidence {
   readonly state:
     | "ok"
@@ -151,7 +154,7 @@ export function productionStanding(input: ProductionStandingInput): ProductionSt
     const rollsBackTo = input.rollsBackTo ?? chip?.rollsBackTo;
     const text =
       rollsBackTo === undefined
-        ? `${tag ?? "The release"} goes live`
+        ? `${tag ?? "The release"}${GOES_LIVE}`
         : `Rolling back to ${rollsBackTo}`;
     const progress = input.progress ?? (outcome?.kind === "releasing" ? outcome.clock : undefined);
     const byline =

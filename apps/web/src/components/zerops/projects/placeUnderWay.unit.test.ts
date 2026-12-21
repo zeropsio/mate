@@ -1,6 +1,10 @@
 import { expect, it } from "vite-plus/test";
 
+import type { CanonicalProjectFlow } from "@t3tools/client-runtime/data";
+import { HqEnvironmentId } from "@t3tools/contracts";
+
 import {
+  placeLines,
   placeUnderWay,
   setupHolds,
   type HeldProgress,
@@ -39,9 +43,11 @@ it("ARR-PLACE-UNDER-WAY-2: A place being created or removed is under way, so its
   expect(placeUnderWay(withStagesRemoving([line("stage", "s", ["main"])], { s: 1 })[0]!)).toBe(
     true,
   );
-  expect(placeUnderWay({ words: ["Being created"], run: { done: 1, total: 4 } })).toBe(true);
-  expect(placeUnderWay({ words: ["Being created"] })).toBe(true);
-  expect(placeUnderWay({ words: ["main"] })).toBe(false);
+  expect(
+    placeUnderWay({ kind: "stage", words: ["Being created"], run: { done: 1, total: 4 } }),
+  ).toBe(true);
+  expect(placeUnderWay({ kind: "stage", words: ["Being created"] })).toBe(true);
+  expect(placeUnderWay({ kind: "stage", words: ["main"] })).toBe(false);
 });
 
 // witness: apps/web/src/components/zerops/projects/projectCard.logic.ts | return going ? { at: 2 } : undefined; → return undefined;
@@ -105,4 +111,37 @@ it("ARR-PLACE-UNDER-WAY-6: A Stage being created never steps back, nor loses its
   const [later] = withHeldProgress([making(2)], held);
   expect(later?.run).toEqual({ done: 3, total: 4 });
   expect(later?.clock).toEqual({ since: 1000 });
+});
+
+const releasing = {
+  kind: "releasing",
+  tag: "v0.1.5",
+  line: "v0.1.5 goes live",
+  stop: {
+    id: HqEnvironmentId.make("env-p"),
+    name: "production",
+    state: "deploying",
+    addresses: [],
+  },
+} as const;
+
+// witness: apps/web/src/components/zerops/projects/projectCard.logic.ts | const run = productionLine.kind === "releasing" ? input.read?.productionRun : undefined; → const run = undefined as { meter: { done: number; total: number }; since: number | undefined } | undefined;
+it("ARR-PLACE-RELEASE-RUN: Production's line draws a later release's step of its steps and its clock from HQ's taking it, as its first release's row does; breaks: a later release says only its words while the first one shows a meter and a clock", () => {
+  const [production] = placeLines({
+    flow: { stages: [], production: releasing } as never,
+    read: {
+      productionRelease: { inFlight: "v0.1.5" },
+      productionRun: { meter: { done: 2, total: 4 }, since: 1000 },
+    } as unknown as CanonicalProjectFlow,
+  });
+  expect(production?.dot).toBe("releasing");
+  expect(production?.run).toEqual({ done: 2, total: 4 });
+  expect(production?.clock).toEqual({ since: 1000 });
+});
+
+// witness: apps/web/src/components/zerops/projects/projectCard.logic.ts | (line.kind === "stage" && line.run !== undefined) || → line.run !== undefined ||
+it("ARR-PLACE-RELEASE-RUNS: Production with a release on its way is not under way, so its page keeps what it runs and what waits; breaks: a later release turns Production's page into one being created, hiding what it serves", () => {
+  expect(
+    placeUnderWay({ kind: "production", words: ["v0.1.5 goes live"], run: { done: 2, total: 4 } }),
+  ).toBe(false);
 });

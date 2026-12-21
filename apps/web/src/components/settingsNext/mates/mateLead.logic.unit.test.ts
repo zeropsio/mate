@@ -107,94 +107,60 @@ it("SNM22: Mate settings answers each update action in the version row with its 
   });
 });
 
-// witness: apps/web/src/components/settingsNext/mates/mateLead.logic.ts | if (automatic !== undefined && state.phase !== "checking") { → if (automatic !== undefined && state.phase === "checking") {
-it("SNM39: Mate settings shows zcp's rolled-back update with its version and only a check, a broken updater with no retry, and a phase it does not know by zcp's name, offer or none; breaks: a rolled-back or broken Mate reads Up to date, or offers a retry zcp refuses", () => {
-  const idle = { state: { phase: "idle" }, justChecked: false, justUpdated: false } as const;
-  const updater = (phase: string) =>
-    ({
-      ...mateCurrent,
-      automatic: { protocol: 2, phase, runningVersion: "0.16.111", failedVersion: "0.16.112" },
-    }) as const;
-  expect(mateVersionStanding({ ...idle, answer: updater("rolled-back") })).toEqual({
-    line: "Update to 0.16.112 rolled back",
-    tone: "failed",
-    dot: true,
-    press: "check",
-  });
-  expect(mateVersionStanding({ ...idle, answer: updater("broken") })).toEqual({
-    line: "Updates are broken here: ask Zerops",
-    tone: "failed",
-    dot: true,
-  });
-  expect(
-    mateVersionStanding({
-      ...idle,
-      answer: { ...updater("judging"), latest: "0.16.112", available: true },
-    }),
-  ).toEqual({ line: "Updater: judging", tone: "muted", press: "check" });
-  expect(mateVersionStanding({ ...idle, answer: updater("idle") })).toMatchObject({
-    line: "Up to date",
-  });
-});
-
 // witness: apps/web/src/components/settingsNext/mates/mateLead.logic.ts | return live == null ? held : live.update; → return held ?? live?.update;
 it("SNM-BACKWORD: A Mate that updated itself while its page stayed open is read by its new boot's own word once it is back, never by the word read while it was away, and its row stops saying it updates; breaks: the page says Updating for minutes after the Mate is back, until a reload", () => {
-  const draining = {
-    ...mateBehind,
-    installed: mateCurrent.installed,
-    automatic: {
-      protocol: 2 as const,
-      phase: "draining",
-      runningVersion: "0.16.111",
-      to: "0.16.112",
-    },
-  };
+  const loader = (phase: "exiting" | "idle") => ({
+    phase,
+    policy: "auto" as const,
+    enabled: true,
+    waiting: {},
+    requests: [],
+  });
+  const switching = { ...mateBehind, installed: mateCurrent.installed, loader: loader("exiting") };
   const back = {
     ...mateCurrent,
     installed: "0.16.112",
     latest: "0.16.112",
-    automatic: { protocol: 2 as const, phase: "idle", runningVersion: "0.16.112" },
+    loader: loader("idle"),
   };
-  const away = mateUpdateAnswer(null, draining);
-  const returned = mateUpdateAnswer({ update: back }, draining);
-  expect([away, returned]).toEqual([draining, back]);
+  const away = mateUpdateAnswer(null, switching);
+  const returned = mateUpdateAnswer({ update: back }, switching);
+  expect([away, returned]).toEqual([switching, back]);
   const idle = { state: { phase: "idle" }, justChecked: false, justUpdated: false } as const;
   expect(mateVersionStanding({ ...idle, answer: away })).toMatchObject({ busy: true });
   expect(mateVersionStanding({ ...idle, answer: away }).press).toBeUndefined();
-  expect(mateVersionStanding({ ...idle, answer: returned })).toMatchObject({ press: "check" });
+  expect(mateVersionStanding({ ...idle, answer: returned })).toMatchObject({ line: "Up to date" });
+  expect(mateVersionStanding({ ...idle, answer: returned }).busy).toBeUndefined();
 });
 
-// witness: apps/web/src/components/settingsNext/mates/mateLead.logic.ts | : { press: "stop-held", stops: held.conversationId }), → : { press: "update", stops: held.conversationId }),
-it("SNM-HELD: Mate settings says in the version row what an update the Mate answered not now waits on, with the press that stops that turn, or Update again when its words name no turn; breaks: the row quietly offers the update again, and the person cannot tell or end what holds it", () => {
+// witness: apps/web/src/components/settingsNext/mates/mateLead.logic.ts | return { ...heldStanding, line: heldStanding.line + holdWords }; → return { line: heldStanding.line + holdWords };
+it("SNM-HELD: Under the release loader, an update waiting on a conversation's turn or its question to the person says so in the version row with the press that stops that turn; a wait on anything else is said as the loader says it, with Update; breaks: the row shows the loader's raw busy line, and the person cannot end what holds the update", () => {
   const idle = { state: { phase: "idle" }, justChecked: false, justUpdated: false } as const;
-  const postponed = (why: string) =>
+  const waiting = (mate: string) =>
     ({
       ...mateBehind,
-      automatic: {
-        protocol: 2,
-        phase: "postponed",
-        runningVersion: mateBehind.installed,
-        postponedSince: "2026-12-12T09:41:37Z",
-        postponedWhy: why,
-      },
-    }) as const;
+      loader: { phase: "idle", policy: "auto", enabled: true, waiting: { mate }, requests: [] },
+    }) as ExecutionEnvironmentUpdate;
   expect(
     [
-      postponed("crew-crew2-theo-1: Theo's turn hasn't finished"),
-      postponed("mate did not prove idle before drain deadline"),
+      waiting("busy: crew-crew2-theo-1: active run"),
+      waiting("busy: 6f1c2d9e-aaaa-bbbb-cccc-0123456789ab: open request"),
+      waiting("busy: mate did not prove idle"),
     ].map((answer) => mateVersionStanding({ ...idle, answer })),
   ).toEqual([
     {
-      line: "Not updated: Theo's turn hasn't finished",
+      line: "Not updated: a turn hasn't finished",
       tone: "update",
       press: "stop-held",
       stops: "crew-crew2-theo-1",
     },
     {
-      line: "Not updated: mate did not prove idle before drain deadline",
+      line: "Not updated: a question waits for an answer",
       tone: "update",
-      press: "update",
+      press: "stop-held",
+      stops: "6f1c2d9e-aaaa-bbbb-cccc-0123456789ab",
     },
+    { line: "Not updated: busy: mate did not prove idle", tone: "muted", press: "update" },
   ]);
 });
 
@@ -330,7 +296,7 @@ it("SNM-HOLDBOTH: Under an organisation's hold a bad version keeps the hold on i
 
 // witness: apps/web/src/zerops/mateUpdate.ts | const confirm = held ? "Update anyway" : "Update"; → const confirm = "Update";
 it("SNM-HOLDASK: Updating past an organisation's hold asks in words that say so and confirms with Update anyway; breaks: a person overrides the organisation's hold without being told", () => {
-  const ask = mateUpdateQuestion("Otto", "0.99.29", undefined, true);
+  const ask = mateUpdateQuestion("Otto", "0.99.29", true);
   expect(ask.description).toContain(
     "Your organisation holds automatic updates; this updates Otto anyway, this once.",
   );
@@ -420,16 +386,14 @@ it("SNM-LOADERZCP: Under the release loader a zcp-only release is offered as zcp
 
 // witness: apps/web/src/zerops/mateUpdate.ts | if (loader !== undefined) { → if (false) {
 it("SNM-LOADERASK: Under the release loader the confirmation names every component the press installs and promises no drain deadline: the loader waits on the Mate's work as long as it lasts, and a zcp-only update stops nothing; breaks: Update anyway installs zcp the dialog never named, or the dialog says the update is dropped after ten minutes while the loader installs it later", () => {
-  const both = mateUpdateQuestion("Otto", "0.99.37", undefined, true, { zcp: "9.428.0" });
+  const both = mateUpdateQuestion("Otto", "0.99.37", true, { zcp: "9.428.0" });
   expect(both.title).toBe("Update Otto to 0.99.37 and Zerops Control Plane 9.428.0?");
   expect(both.description).not.toContain("minutes, ");
   expect(both.description).toContain("waits for that work however long it takes");
   expect(both.confirm).toBe("Update anyway");
-  const zcp = mateUpdateQuestion("Otto", null, undefined, false, { zcp: "9.428.0" });
+  const zcp = mateUpdateQuestion("Otto", null, false, { zcp: "9.428.0" });
   expect(zcp.title).toBe("Update Otto to Zerops Control Plane 9.428.0?");
   expect(zcp.description).toContain("without stopping any work");
-  expect(mateUpdateQuestion("Otto", "0.99.37", undefined, false, {}).title).toBe(
-    "Update Otto to 0.99.37?",
-  );
+  expect(mateUpdateQuestion("Otto", "0.99.37", false, {}).title).toBe("Update Otto to 0.99.37?");
   expect(mateUpdateQuestion("Otto", "0.99.37").description).toContain("within 10 minutes");
 });

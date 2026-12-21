@@ -188,7 +188,7 @@ export function BuilderPieceRow({
       builder: { id: builder.handle, name: builder.displayName, tint: builder.tint },
       owner: you,
       nowMs,
-      run: snapshot?.run ?? null,
+      crew: snapshot,
       mate: mate?.name ?? MATE_FALLBACK,
       heldForUpdate: builder.heldForUpdate === true,
     });
@@ -217,14 +217,6 @@ export function BuilderPieceRow({
         ordinal={
           snapshot === null ? null : crewPieceOrdinal(snapshot.board.tasks, snapshot.run, task.id)
         }
-        reviewer={(() => {
-          const reviewing = snapshot?.crewmates.find((crewmate) =>
-            task.reviewing?.includes(crewmate.handle),
-          );
-          return reviewing === undefined
-            ? null
-            : { name: reviewing.displayName, tint: reviewing.tint };
-        })()}
         doneAt={task.landedAt === null ? null : reader.clock(task.landedAt)}
         process={process}
         owner={owner?.name ?? null}
@@ -315,7 +307,6 @@ export function HandedPieceCard({
   onChange,
   acceptWaits = null,
   ordinal = null,
-  reviewer = null,
   doneAt = null,
   stopped = null,
 }: {
@@ -333,14 +324,12 @@ export function HandedPieceCard({
   readonly onChange: () => void;
   /** Its place among its run's pieces (`crewPieceOrdinal`); `null` off the plan. */
   readonly ordinal?: { readonly at: number; readonly of: number } | null;
-  /** The crewmate who reviews it now, its Accept waiting on them; `null` for none. */
-  readonly reviewer?: { readonly name: string; readonly tint: MateTintId } | null;
   /** When it went into the task's work, said on its row; `null` while unknown. */
   readonly doneAt?: string | null;
   /** Stopped: why, and its way on, as its crew's card says them; `null` where none is read. */
   readonly stopped?: CrewPieceStopped | null;
 }) {
-  const { at, builder } = process;
+  const { at, builder, reviewer } = process;
   const lead =
     ordinal === null ? null : (
       <Chip form="change" muted>{`${String(ordinal.at)} of ${String(ordinal.of)}`}</Chip>
@@ -368,7 +357,7 @@ export function HandedPieceCard({
         </div>
       </Card>
     );
-  const yours = acts && at === "review" && acceptWaits === null && reviewer === null;
+  const yours = acts && at === "review" && acceptWaits === null && reviewer === undefined;
   const fix = at === "stopped" ? (stopped?.fix ?? null) : null;
   const line =
     at === "building" ? (
@@ -394,7 +383,7 @@ export function HandedPieceCard({
       <Text render={<p />} variant="remark">
         {stopped?.words ?? STOPPED_WORD}
       </Text>
-    ) : reviewer !== null ? (
+    ) : reviewer !== undefined ? (
       <WhoIsAt face={reviewer} words={CREW_PROCESS_WORDS.pieceReviewing(reviewer.name)} />
     ) : acceptWaits !== null ? (
       <Text render={<p />} variant="remark">

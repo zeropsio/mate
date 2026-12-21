@@ -1,5 +1,6 @@
 import { EngineOperationFailed } from "@t3tools/client-runtime/data/fixtures";
 import {
+  MessageId,
   OrchestrationDispatchCommandError,
   ProviderDriverKind,
   ProviderInstanceId,
@@ -10,12 +11,15 @@ import { expect, it } from "vite-plus/test";
 import type { EngineWordsBack } from "@t3tools/client-runtime/data/projections/mate";
 
 import {
+  createLocalDispatchSnapshot,
   getAntigravitySendBlockReason,
+  hasServerAcknowledgedLocalDispatch,
   queuedSendOutcome,
   shouldRefocusComposerOnWindowFocus,
   wordsBackHere,
 } from "./ChatView.logic";
 import { draftWordsBack } from "../composerWordsBack";
+import type { Thread } from "../types";
 
 const wordsOf = (items: ReadonlyArray<EngineWordsBack>) =>
   draftWordsBack(items, { pictures: 0, files: 0 }).words;
@@ -132,4 +136,21 @@ it("RPB-AGY-CHECKING: Send never asks to install Antigravity while its first che
   expect(getAntigravitySendBlockReason(beforeFirstCheck, null)).toBeNull();
   const { inventory: _answered, ...checkedMissing } = beforeFirstCheck;
   expect(getAntigravitySendBlockReason(checkedMissing, null)).toContain("Install Antigravity");
+});
+
+// witness: apps/web/src/components/ChatView.logic.ts |     (latestUserMessageChanged && input.latestUserMessage?.queued === true) || →     false ||
+it("RPB-HELD-SEND: A message sent into a conversation whose queue a usage limit holds is taken once it stands there queued, though no run starts and its session does not move, while one not queued is still on its way; breaks: the composer spins and the limit's Continue is gone until a reload", () => {
+  const before = { messages: [], latestTurn: null, session: null } as unknown as Thread;
+  const taken = (queued: boolean) =>
+    hasServerAcknowledgedLocalDispatch({
+      localDispatch: createLocalDispatchSnapshot(before),
+      phase: "ready",
+      latestTurn: null,
+      latestUserMessage: { id: MessageId.make("sent"), ...(queued ? { queued: true } : {}) },
+      session: null,
+      hasPendingApproval: false,
+      hasPendingUserInput: false,
+      threadError: null,
+    });
+  expect([taken(true), taken(false)]).toEqual([true, false]);
 });

@@ -660,7 +660,7 @@ it("AK-LAPSED: A crew run card says once a builder's ask to show its work on the
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |         return waits === null ? null : crewAcceptWaitsWords(waits); →         return null;
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |         if (waits !== null) return crewAcceptWaitsWords(waits); →         if (waits !== null) return null;
 it("AK-REVIEWROW: A crew run card lists and counts only the pieces of work, never a review of one, and a piece's row says who reviews it while they do and nothing once they did, the verdict being the piece's sheet's; breaks: the card lists two rows under a count of one, or its rows read Checking while the sheet names the reviewer", () => {
   const built: CrewTask = {
     ...taskOf("task-12"),

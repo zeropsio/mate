@@ -30,7 +30,7 @@ it("MN520: Every HQ standing that once had its own phrase stands in one work cel
     acceptingThenMerges: ["C2", "Checking · then it merges"],
     acceptingOffline: ["C1", "Checking"],
     acceptingUnavailable: ["C1", "Checking"],
-    rebuilding: ["C1", "Building again on today’s merged code"],
+    rebuilding: ["C1", "Checking again on today’s merged code"],
     failed: ["D6", "Check didn’t pass"],
     ruleStopped: ["D7", "Automatic accept stopped"],
     blockedBaseNotAccepted: ["D8", "Couldn’t prepare it"],

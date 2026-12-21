@@ -19,7 +19,6 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "r
 import * as Option from "effect/Option";
 import { AsyncResult } from "effect/reactivity";
 
-import { useEnvironment } from "../../state/environments";
 import { mcpServersEnvironment } from "../../state/mcpServers";
 import { zeropsAgentAuthView } from "@t3tools/client-runtime/zerops/agentLogin";
 import { useZeropsAgentAuth } from "../../zerops/useZeropsFeeds";
@@ -76,11 +75,8 @@ interface UseMcpServers {
    * signs in the conversation's.
    */
   readonly signIn: (name: string, signer: McpSigner | null) => Promise<McpSignInResult>;
-  /**
-   * Waits until a sign-in landing on the Mate's own page finished, its list then in place; `null`
-   * where the Mate can't tell (no `capabilities.mcpSignInAwait`): its next read shows it.
-   */
-  readonly awaitSignIn: ((name: string, flow: string) => Promise<McpActionResult>) | null;
+  /** Waits for the Mate's sign-in page to finish and the tool list to update. */
+  readonly awaitSignIn: (name: string, flow: string) => Promise<McpActionResult>;
 }
 
 /** A conversation's run as `mcpRunKey` reads it; none for a conversation not known. */
@@ -256,8 +252,6 @@ export function useMcpServers(input: {
     [environmentId, refresh, registry, target],
   );
   useReadAgainWhen(runKey, refresh);
-  const tells =
-    useEnvironment(environmentId)?.serverConfig?.environment?.capabilities.mcpSignInAwait === true;
   // Logins only name a login: until they are read, each is called by its agent alone.
   const logins =
     zeropsAgentAuthView(useZeropsAgentAuth(environmentId)).snapshot?.logins ?? NO_LOGINS;
@@ -280,6 +274,6 @@ export function useMcpServers(input: {
     refresh,
     act,
     signIn,
-    awaitSignIn: tells ? awaitSignIn : null,
+    awaitSignIn,
   };
 }

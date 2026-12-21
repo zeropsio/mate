@@ -39,6 +39,8 @@ interface SendRouteInput {
   isServerThread: boolean;
   phase: SessionPhase;
   followUps: "queue" | "steer";
+  /** The person's own send, or a queued message the drain sends again (`onSend`'s `sentBy`). */
+  sentBy: "person" | "queue";
 }
 
 type RefusalEffect =
@@ -209,7 +211,11 @@ export function sendRoute(input: SendRouteInput): SendRoute {
   // The crew engine holds a crewmate's messages itself, even during a running turn.
   const command = crewMessageCommand({ crew: input.crew }, { text, attachments: [] });
   if (command !== null) return { kind: "crew", message, command };
-  if (!queuedMessage && input.phase === "running" && input.followUps === "queue") {
+  // A message the person queues mid-turn goes to the Mate now, as its next run: the Mate holds it
+  // whatever becomes of the tab. So does one the tab sends again after its send was interrupted:
+  // it never waits for the turn's end in the tab, nor lands in the turn as a late steer.
+  const queues = queuedMessage ? input.sentBy === "queue" : input.followUps === "queue";
+  if (input.phase === "running" && queues) {
     return { kind: "queue", message };
   }
   return { kind: "turn", message };

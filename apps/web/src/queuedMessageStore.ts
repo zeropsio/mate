@@ -9,7 +9,6 @@ import type { ComposerFileAttachment } from "./lib/composerFiles";
 import type { TerminalContextDraft } from "./lib/terminalContext";
 import { randomUUID } from "./lib/utils";
 import type { ReviewCommentContext } from "./reviewCommentContext";
-import type { SessionPhase } from "./types";
 import { onAccountLifetimeClose } from "./zerops/accountLifetime";
 
 /**
@@ -22,9 +21,10 @@ export type QueuedSendInFlight =
   | { readonly phase: "dispatched"; readonly thread: LocalDispatchSnapshot };
 
 /**
- * A composer submission held back while the thread's turn is running. It
- * carries the full draft snapshot so the send path can dispatch it later with
- * the same text, attachments, and contexts the user pressed Enter on.
+ * A message that has not reached the Mate yet: a press's send under way (Continue, Try again), one
+ * whose send was interrupted and goes again, or one the person holds. A message the person queues
+ * while a turn works is the Mate's at once (its next run), never held here. It carries the full
+ * draft snapshot so the send path dispatches it with the text, attachments and contexts pressed.
  */
 export interface QueuedComposerMessage {
   id: string;
@@ -38,12 +38,6 @@ export interface QueuedComposerMessage {
   agentNotes?: ReadonlyArray<string>;
   vaultChanges?: ReadonlyArray<VaultChange>;
   submissionIntent: ComposerSubmissionIntent;
-  /**
-   * The newest completed tool activity at queue time. A different id later
-   * means a tool call finished after the user queued, which is the boundary
-   * the message goes out on.
-   */
-  queuedAfterToolActivityId: string | null;
   /**
    * Set when the message was created by Stop or a failed restore, not by the
    * user pressing send. It waits for Send now instead of leaving on its own.
@@ -90,17 +84,9 @@ interface QueuedMessageStoreState {
   /** Records a thread's queued send in flight, or forgets it (null). */
   setQueuedSend: (threadKey: string, send: QueuedSendInFlight | null) => void;
   enqueue: (threadKey: string, message: Omit<QueuedComposerMessage, "id">) => QueuedComposerMessage;
-  /**
-   * Removes one message and returns it, or null when another caller already
-   * took it. The remaining messages are re-anchored to `toolActivityId` so
-   * only one queued message leaves per tool boundary.
-   */
-  take: (
-    threadKey: string,
-    id: string,
-    toolActivityId: string | null,
-  ) => QueuedComposerMessage | null;
-  /** Removes one message without touching the others' anchors. Null when already gone. */
+  /** Removes one message and returns it, or null when another caller already took it. */
+  take: (threadKey: string, id: string) => QueuedComposerMessage | null;
+  /** Removes one message. Null when already gone. */
   remove: (threadKey: string, id: string) => QueuedComposerMessage | null;
   /**
    * Puts a message back at the head, held for user action. Used when its
@@ -157,20 +143,16 @@ export const useQueuedMessageStore = create<QueuedMessageStoreState>()((set, get
       }));
       return entry;
     },
-    take: (threadKey, id, toolActivityId) => {
+    take: (threadKey, id) => {
       const queue = get().queuesByThreadKey[threadKey];
       const entry = queue?.find((message) => message.id === id);
       if (!queue || !entry) {
         return null;
       }
       set((state) => {
-        const remaining = (state.queuesByThreadKey[threadKey] ?? EMPTY_QUEUE)
-          .filter((message) => message.id !== id)
-          .map((message) =>
-            message.queuedAfterToolActivityId === toolActivityId
-              ? message
-              : { ...message, queuedAfterToolActivityId: toolActivityId },
-          );
+        const remaining = (state.queuesByThreadKey[threadKey] ?? EMPTY_QUEUE).filter(
+          (message) => message.id !== id,
+        );
         const queuesByThreadKey = { ...state.queuesByThreadKey };
         if (remaining.length === 0) {
           delete queuesByThreadKey[threadKey];
@@ -251,47 +233,14 @@ export const useQueuedMessageStore = create<QueuedMessageStoreState>()((set, get
 });
 
 /**
- * The newest finished tool call. Its id changing is the boundary a queued
- * message goes out on. Live arrays are sorted, but a snapshot loaded from the
- * database is not, so pick by sequence rather than position.
+ * A message that has not reached the Mate yet goes as soon as nothing gates it, mid-turn too (as
+ * the Mate's next run, `sendRoute`): the tab never holds it for a tool call or the turn's end. One
+ * the person holds (Stop, a restore, a refused send) waits for their Send now.
  */
-export function latestCompletedToolActivityId(
-  activities: ReadonlyArray<{
-    readonly id: string;
-    readonly kind: string;
-    readonly sequence?: number | undefined;
-    readonly createdAt: string;
-  }>,
-): string | null {
-  let latest: (typeof activities)[number] | null = null;
-  for (const activity of activities) {
-    if (activity.kind !== "tool.completed") continue;
-    if (
-      latest === null ||
-      (activity.sequence ?? -1) > (latest.sequence ?? -1) ||
-      ((activity.sequence ?? -1) === (latest.sequence ?? -1) &&
-        activity.createdAt > latest.createdAt)
-    ) {
-      latest = activity;
-    }
-  }
-  return latest?.id ?? null;
-}
-
-/**
- * A queued message is due mid-turn once a tool call finished after it was
- * queued, and as soon as the turn is over otherwise. "connecting" is the gap
- * between a send and the provider picking it up, so nothing is due there.
- */
-export function isQueuedMessageDue(input: {
-  message: Pick<QueuedComposerMessage, "queuedAfterToolActivityId" | "holdUntilUserAction">;
-  phase: SessionPhase;
-  latestToolActivityId: string | null;
-}): boolean {
-  if (input.message.holdUntilUserAction) return false;
-  if (input.phase === "connecting") return false;
-  if (input.phase !== "running") return true;
-  return input.latestToolActivityId !== input.message.queuedAfterToolActivityId;
+export function isQueuedMessageDue(
+  message: Pick<QueuedComposerMessage, "holdUntilUserAction">,
+): boolean {
+  return message.holdUntilUserAction !== true;
 }
 
 /**
@@ -356,7 +305,7 @@ export function queuedBubbleState(input: {
     clockLabel: message.holdUntilUserAction
       ? "Waits for Send now"
       : isNext
-        ? "Sends at the next tool call or turn end"
+        ? "Goes to the Mate as soon as it can"
         : "Sends after the messages above it",
     send: {
       label: blocked ? WAITS_FOR_ANSWER : reason !== undefined ? "Retry" : "Send now",
@@ -382,13 +331,9 @@ export function drainGenerationOf(threadKey: string): number {
 /**
  * Takes a thread's queued message to send it and marks the thread's send in flight. Null when another caller took it first.
  */
-export function beginQueuedSend(
-  threadKey: string,
-  id: string,
-  toolActivityId: string | null,
-): QueuedComposerMessage | null {
+export function beginQueuedSend(threadKey: string, id: string): QueuedComposerMessage | null {
   const store = useQueuedMessageStore.getState();
-  const taken = store.take(threadKey, id, toolActivityId);
+  const taken = store.take(threadKey, id);
   if (taken !== null) store.setQueuedSend(threadKey, { phase: "preparing" });
   return taken;
 }
