@@ -181,6 +181,18 @@ V: the work ladder table (**Backlog**, **Drafts**, **Pull requests**, **main**, 
   the next step; the [GitHub surface](../../architecture/github-surface.md) says each state.
 - A sign-in made outside Mate, with no person recorded, counts as not signed in.
 - Optional next steps are one quiet line, never pushed.
+- Words follow the person (Karel 2026-12-21): every text is written for one person at one moment, who they are,
+  what they want next, what they can do or must wait for and what they gain; never what Mate does underneath
+  (what is built, set up, freed, queued) nor the problem the change was made to solve. A state is said first by the
+  thing itself (a tile's mark, a stop, a press's name), then by its tooltip, and by a line only where the person
+  would otherwise act wrongly. Before copy ships, walk each state as the person who acts and the one who waits, at
+  1440 and 390, and delete every sentence whose absence changes neither's understanding or decision.
+- The normal state goes unsaid (Karel 2026-12-21): a screen speaks when the person must act or wait, never to
+  confirm that all is as usual.
+- Long work never depends on an open tab (Karel 2026-12-21): a build, a release or a place's birth runs and ends
+  in HQ or the Mate; closing the page or the laptop neither stops nor loses it, and the next page shows where it is.
+- First and later releases look the same (Karel 2026-12-21): Production's row draws one meter, its step count and
+  its clock whether Production is being created or released into, on every surface that draws the row.
 - Emphasis means a state. A menu row lights no icon to draw attention; a mark that stands for a
   state (unread, running, failed) stays lit while that state holds and goes out when it ends.
 - The Mate is named in the third person, and its personality shows in its own body's animation, not

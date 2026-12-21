@@ -218,6 +218,8 @@ One word for each thing:
   accepted: listed with the organizations, never chosen, because only the email's link accepts it.
 - **free tier**, **paid tier**, **Top up in HQ** — an organization before and after its first top-up, as Zerops
   names them: "Top up $10 to unlock the paid tier and get $50 of promo credit". Never verified or unverified.
+  A place is never called free because its core is (Karel 2026-12-20): a core without HA has no monthly fee, the
+  services are paid by what they use; two setups are named by how they differ (**Lower cost**, **Higher cost**).
 - **Put it on your domain** — the first own domain, everywhere it is offered; **Manage addresses** once
   there is one.
 - **page** — what the side panel opens; never surface.
