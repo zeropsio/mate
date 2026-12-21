@@ -21,7 +21,6 @@ const LEDGER_DIRECTORY_ENV = "T3CODE_RETIRED_MECHANISM_LEDGER_DIRECTORY";
 const KIND = "retired-token";
 const SCOPE_MARKERS = [
   "/apps/web/src/",
-  "/apps/mobile/src/",
   "/apps/desktop/src/",
   "/packages/client-runtime/src/",
   "/packages/shared/src/",
@@ -158,17 +157,6 @@ export default defineRule({
             text.includes("buffered.revision>snapshot.value.revision") &&
             !/(?:Atom\.make|\.setState|localStorage|sessionStorage)/u.test(text)
           );
-        case "createWorkspaceFileImageAtomFamily(": {
-          const prefetch = body("prefetchWithNativeImage");
-          const family = body("createWorkspaceFileImageAtomFamily");
-          return (
-            path === "apps/mobile/src/features/files/workspace-file-image-cache.ts" &&
-            prefetch.includes("Image.prefetch(uri)") &&
-            family.includes("prefetch(key.uri)") &&
-            family.includes("returnkey.uri;") &&
-            !/(?:exists|mayWrite|permission|metadata):/u.test(family)
-          );
-        }
         default:
           return false;
       }

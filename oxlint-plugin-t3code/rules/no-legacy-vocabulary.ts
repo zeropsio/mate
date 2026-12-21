@@ -12,7 +12,6 @@ const RULE_NAME = "no-legacy-vocabulary";
 const LEDGER_DIRECTORY_ENV = "T3CODE_LEGACY_VOCABULARY_LEDGER_DIRECTORY";
 const GUARDED_SOURCE_MARKERS = [
   "/apps/web/src/",
-  "/apps/mobile/src/",
   "/apps/desktop/src/",
   "/packages/client-runtime/src/data/projections/",
 ];
@@ -61,14 +60,6 @@ const COPY_MODULES = [
   "apps/web/src/components/settings/providerStatus.ts",
   "apps/web/src/connection/platform.ts",
   "apps/web/src/connection/clientMetadata.ts",
-  "apps/mobile/src/features/agent-awareness/remoteRegistration.ts",
-  "apps/mobile/src/features/connection/pairing.ts",
-  "apps/mobile/src/features/threads/projectThreadCreationValidation.ts",
-  "apps/mobile/src/features/review/reviewModel.ts",
-  "apps/mobile/src/lib/mobileTheme.ts",
-  "apps/mobile/src/lib/authClientMetadata.ts",
-  "apps/mobile/src/connection/platform.ts",
-  "apps/mobile/src/state/use-selected-thread-git-actions.ts",
   "apps/desktop/src/app/DesktopApp.ts",
   "apps/desktop/src/app/DesktopEnvironment.ts",
   "apps/desktop/src/linuxSecretStorage.ts",

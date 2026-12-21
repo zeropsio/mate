@@ -23,7 +23,6 @@ import noEnvironmentAsProject from "./rules/no-environment-as-project.ts";
 import noFailureToEmpty from "./rules/no-failure-to-empty.ts";
 import noFramePerTick from "./rules/no-frame-per-tick.ts";
 import noGlobalProcessRuntime from "./rules/no-global-process-runtime.ts";
-import noHermesUnsupportedApis from "./rules/no-hermes-unsupported-apis.ts";
 import noInfiniteMotion from "./rules/no-infinite-motion.ts";
 import noInlineSchemaCompile from "./rules/no-inline-schema-compile.ts";
 import noLegacyNoticeApi from "./rules/no-legacy-notice-api.ts";
@@ -101,7 +100,6 @@ export default definePlugin({
     "no-failure-to-empty": noFailureToEmpty,
     "no-frame-per-tick": noFramePerTick,
     "no-global-process-runtime": noGlobalProcessRuntime,
-    "no-hermes-unsupported-apis": noHermesUnsupportedApis,
     "no-infinite-motion": noInfiniteMotion,
     "no-inline-schema-compile": noInlineSchemaCompile,
     "no-legacy-notice-api": noLegacyNoticeApi,

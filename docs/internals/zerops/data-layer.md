@@ -317,7 +317,7 @@ id), and `useProjection` holds it while its caller is drawn with the key, follow
 changes, so no surface demands what a door answer reads. Every other export of a wire module,
 of the account store or of a module whose imports reach either is a raw name, except an owner
 row's `answer` names. `scripts/check-owner-map.ts` counts each raw name's uses in UI files (a file
-with JSX, a web file outside `zerops/` and `state/`, a mobile file; never a file an owner row
+with JSX, a web file outside `zerops/` and `state/`; never a file an owner row
 lists) at HEAD and at the merge base; a count may only fall, and a raw name the base does not
 hold is refused.
 

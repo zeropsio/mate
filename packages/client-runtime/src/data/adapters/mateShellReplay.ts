@@ -313,9 +313,5 @@ const EMPTY_REPLAY_CACHE: EnvironmentCacheStore["Service"] = {
   removeThread: () => Effect.void,
   loadServerConfig: () => Effect.succeed(Option.none()),
   saveServerConfig: () => Effect.void,
-  loadVcsRefs: () => Effect.succeed(Option.none()),
-  saveVcsRefs: () => Effect.void,
-  removeVcsRefs: () => Effect.void,
-  clearVcsRefs: () => Effect.void,
   clear: () => Effect.void,
 };

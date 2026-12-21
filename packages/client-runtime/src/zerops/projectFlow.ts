@@ -451,8 +451,7 @@ export function changeLandedEvents(
       landedAt,
     });
   }
-  // `toSorted` is not in Hermes, so the copy is explicit.
-  return [...events].sort((left, right) => left.landedAt.localeCompare(right.landedAt));
+  return events.toSorted((left, right) => left.landedAt.localeCompare(right.landedAt));
 }
 
 /** How many landings one turn carries. A Mate is being told, not fed. */

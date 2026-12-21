@@ -1,12 +1,7 @@
-import { AssetResource, EnvironmentId, WS_METHODS } from "@t3tools/contracts";
+import { AssetResource, EnvironmentId } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
-import { Atom } from "effect/reactivity";
 
-import type { EnvironmentRegistry } from "../connection/registry.ts";
-import { createEnvironmentRpcQueryAtomFamily } from "./runtime.ts";
 import { withBasePath } from "@t3tools/shared/basePath";
-
-const ASSET_URL_IDLE_TTL_MS = 60 * 60_000;
 
 class InvalidAssetCollectionKeyError extends Schema.TaggedError<InvalidAssetCollectionKeyError>()(
   "InvalidAssetCollectionKeyError",
@@ -45,40 +40,4 @@ export function resolveAssetUrl(httpBaseUrl: string, relativeUrl: string): strin
   } catch {
     return null;
   }
-}
-
-export function createAssetEnvironmentAtoms<R, E>(
-  runtime: Atom.AtomRuntime<EnvironmentRegistry | R, E>,
-) {
-  const createUrl = createEnvironmentRpcQueryAtomFamily(runtime, {
-    label: "environment-data:assets:create-url",
-    tag: WS_METHODS.assetsCreateUrl,
-    idleTtlMs: ASSET_URL_IDLE_TTL_MS,
-    // A URL's lifetime is the answer's own: it is asked again when it expires.
-    expiresAt: (answer) => answer.expiresAt,
-  });
-  const createUrlsFamily = Atom.family((key: string) => {
-    const [environmentId, resources] = parseAssetCollectionKey(key);
-    return Atom.make((get) =>
-      resources.map((resource) =>
-        get(
-          createUrl({
-            environmentId,
-            input: { resource },
-          }),
-        ),
-      ),
-    ).pipe(
-      Atom.setIdleTTL(ASSET_URL_IDLE_TTL_MS),
-      Atom.withLabel(`environment-data:assets:create-urls:${key}`),
-    );
-  });
-
-  return {
-    createUrl,
-    createUrls: (target: {
-      readonly environmentId: EnvironmentId;
-      readonly resources: ReadonlyArray<AssetResource>;
-    }) => createUrlsFamily(JSON.stringify([target.environmentId, target.resources])),
-  };
 }

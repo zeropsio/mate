@@ -85,11 +85,6 @@ export interface FreeName {
 export const FREE_NAMES: ReadonlyArray<FreeName> = [
   { kind: "read", module: `${WEB}/zerops/accountData.ts`, names: ["useProjection"] },
   { kind: "session", module: `${WEB}/zerops/sessionContext.ts`, names: ["useZeropsSession"] },
-  {
-    kind: "session",
-    module: "apps/mobile/src/features/zerops/ZeropsSessionProvider.tsx",
-    names: ["useZeropsSession"],
-  },
   { kind: "session", module: `${WEB}/zerops/accountData.ts`, names: ["useAccountOrgId"] },
   {
     kind: "session",
@@ -191,7 +186,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     // The composer asks and draws from this answer; it never guesses the scan's state.
     concept: "workspace snapshot state",
     owner: ["packages/client-runtime/src/providerSkills.ts"],
-    answer: ["providerWorkspaceSnapshotState", "hasCompleteProviderWorkspaceSnapshot"],
+    answer: ["providerWorkspaceSnapshotState"],
     derive: [],
   },
   {
@@ -1767,7 +1762,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: ["makePlatformSignals", "makeTabVisibility"],
   },
   {
-    // Both clients' settings stores keep only what differs from the defaults.
+    // The settings stores keep only what differs from the defaults.
     concept: "what a client settings store keeps",
     owner: [`${SHARED}/clientSettingsStore.ts`],
     answer: ["storedClientSettings"],

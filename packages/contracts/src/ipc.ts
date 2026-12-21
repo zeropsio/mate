@@ -180,8 +180,7 @@ export type DesktopSshEnvironmentTarget = typeof DesktopSshEnvironmentTargetSche
 
 /**
  * The provisioning result of an SSH-reachable environment. Not desktop-bridge
- * specific: it is the shared shape `SshEnvironmentGateway` implementations
- * (mobile's native SSH client included) return through `packages/client-runtime`.
+ * specific: it is the shared shape `SshEnvironmentGateway` implementations return through `packages/client-runtime`.
  */
 export interface DesktopSshEnvironmentBootstrap {
   target: DesktopSshEnvironmentTarget;

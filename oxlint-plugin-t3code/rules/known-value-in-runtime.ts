@@ -1,8 +1,8 @@
 import { defineRule } from "@oxlint/plugins";
 
 // A Known's `.value` is read only in `cr/zerops` — the
-// knowledge kernel, the stores' selectors and the projections — so web and
-// mobile render presentations and view models, never a raw value. Without
+// knowledge kernel, the stores' selectors and the projections — so the web
+// renders presentations and view models, never a raw value. Without
 // types a Known is recognised by its narrowing: an expression compared with
 // `.state === "known"` (or `!==`, or switched on with a `case "known"`) whose
 // `.value` the same file reads. A Known destructured (`const { value } = …`),
@@ -42,10 +42,7 @@ export default defineRule({
   },
   create(context) {
     const path = context.filename.replaceAll("\\", "/");
-    if (
-      !/(?:^|\/)apps\/(?:web|mobile)\/src\/.+\.tsx?$/u.test(path) ||
-      /\.test\.tsx?$/u.test(path)
-    ) {
+    if (!/(?:^|\/)apps\/web\/src\/.+\.tsx?$/u.test(path) || /\.test\.tsx?$/u.test(path)) {
       return {};
     }
     return {

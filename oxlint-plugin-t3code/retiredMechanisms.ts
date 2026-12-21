@@ -634,20 +634,12 @@ export const RETIRED_MECHANISMS: ReadonlyArray<RetiredMechanism> = [
   {
     token: "hqAbsent()",
     family: "HQ structure/apps",
-    reason: "mobile selects candidates around an absent HQ itself; read the projection",
-    paths: [
-      "apps/mobile/src/features/zerops/account-ports.ts",
-      "apps/mobile/src/features/zerops/environment-ports.ts",
-    ],
+    reason: "a client selects candidates around an absent HQ itself; read the projection",
   },
   {
     token: "selectCandidates(",
     family: "HQ structure/apps",
-    reason: "mobile selects candidates around an absent HQ itself; read the projection",
-    paths: [
-      "apps/mobile/src/features/zerops/useZeropsCandidates.ts",
-      "packages/client-runtime/src/zerops/projections/candidates.ts",
-    ],
+    reason: "a client selects candidates around an absent HQ itself; read the projection",
   },
   {
     token: "STRUCTURE_SEGMENT_LIFETIME",
@@ -828,12 +820,7 @@ export const RETIRED_MECHANISMS: ReadonlyArray<RetiredMechanism> = [
     token: "useUsage(",
     family: "Mate attention/overview",
     reason: "usage atoms read every Mate's shell; HQ sends what concerns the person",
-    paths: [
-      "apps/mobile/src/features/usage/UsageRouteScreen.tsx",
-      "apps/mobile/src/state/usage.ts",
-      "apps/web/src/components/usage/UsagePage.tsx",
-      "apps/web/src/state/usage.ts",
-    ],
+    paths: ["apps/web/src/components/usage/UsagePage.tsx", "apps/web/src/state/usage.ts"],
   },
   {
     token: "mate:zerops:conversation-writers",

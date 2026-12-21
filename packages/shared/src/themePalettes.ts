@@ -1,19 +1,6 @@
-export const BUILT_IN_THEME_IDS = ["zerops"] as const;
-
-export const MOBILE_DEFAULT_THEME_ID = "zerops";
-
-/**
- * Every palette the mobile app can render. Declared here so host-side tooling
- * (the app-store screenshot harness) can validate a requested theme without
- * importing React Native application code.
- */
-export const MOBILE_THEME_IDS = BUILT_IN_THEME_IDS;
-
-export type BuiltInThemeId = (typeof BUILT_IN_THEME_IDS)[number];
-export type MobileThemeId = (typeof MOBILE_THEME_IDS)[number];
 export type ThemeAppearance = "light" | "dark";
 
-/** Product roles shared by web CSS, React Native tokens, and native surfaces. */
+/** Product roles shared by the web stylesheet and the boot frame. */
 export const THEME_COLOR_ROLES = [
   "canvas",
   "chrome",
@@ -75,8 +62,8 @@ export type ThemeColorRole = (typeof THEME_COLOR_ROLES)[number];
 
 /**
  * The web stylesheet's custom properties each role paints, projected into `apps/web/src/styles/tokens.css`
- * by `scripts/generate-theme-tokens.ts`; a role with none is painted only by the native clients
- * and the boot frame.
+ * by `scripts/generate-theme-tokens.ts`; a role with none is painted only by
+ * the boot frame.
  */
 export const WEB_THEME_ROLE_TOKENS: Readonly<Record<ThemeColorRole, ReadonlyArray<string>>> = {
   canvas: ["--background"],
@@ -267,8 +254,6 @@ export const ZEROPS_THEME: ThemeDefinition = {
     },
   },
 };
-
-export const BUILT_IN_THEMES: ReadonlyArray<ThemeDefinition> = [ZEROPS_THEME];
 
 export function getThemeColorsForAppearance(
   theme: ThemeDefinition,

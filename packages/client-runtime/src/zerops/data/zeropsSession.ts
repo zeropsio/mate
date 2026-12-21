@@ -1,7 +1,7 @@
 /**
  * The account session's own calls to the platform, behind the data layer: the tab's Zerops client,
  * and what a sign-in, a restore, a principal probe and a sign-out ask of the platform. The session
- * machines (web and mobile) hold these as ports and never reach the platform themselves.
+ * machines hold these as ports and never reach the platform themselves.
  *
  * @module zerops/data/zeropsSession
  */

@@ -59,13 +59,9 @@
       "types": "./src/themePalettes.ts",
       "import": "./src/themePalettes.ts"
     },
-    "./mobileThemeVariables": {
-      "types": "./src/mobileThemeVariables.ts",
-      "import": "./src/mobileThemeVariables.ts"
-    },
-    "./themePreview": {
-      "types": "./src/themePreview.ts",
-      "import": "./src/themePreview.ts"
+    "./themeColor": {
+      "types": "./src/themeColor.ts",
+      "import": "./src/themeColor.ts"
     },
     "./projectFavicon": {
       "types": "./src/projectFavicon.ts",
@@ -379,10 +375,6 @@
       "types": "./src/keybindings.ts",
       "import": "./src/keybindings.ts"
     },
-    "./threadReference": {
-      "types": "./src/threadReference.ts",
-      "import": "./src/threadReference.ts"
-    },
     "./composerTrigger": {
       "types": "./src/composerTrigger.ts",
       "import": "./src/composerTrigger.ts"
@@ -394,14 +386,6 @@
     "./terminalLabels": {
       "types": "./src/terminalLabels.ts",
       "import": "./src/terminalLabels.ts"
-    },
-    "./preview": {
-      "types": "./src/preview.ts",
-      "import": "./src/preview.ts"
-    },
-    "./previewViewport": {
-      "types": "./src/previewViewport.ts",
-      "import": "./src/previewViewport.ts"
     },
     "./filePreview": {
       "types": "./src/filePreview.ts",

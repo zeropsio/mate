@@ -1,6 +1,6 @@
 /**
  * `knownPresentation`: the one place a `Shown` fact becomes region, copy and affordance
- * (DESIGN §3.4). Web and mobile render its output; neither writes knowledge copy of its own.
+ * (DESIGN §3.4). The web renders its output and writes no knowledge copy of its own.
  *
  * A message names the cause only (R-K3); the affordance is a separate field the component renders
  * exactly once. Negative domain copy comes only from a complete known value (R-K1).

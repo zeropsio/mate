@@ -14,20 +14,12 @@ import { getPropertyName, resolveVariable, unwrapExpression } from "../utils.ts"
  * Data a source answered never lands in browser storage: it lives in memory, in the store, and a
  * reload reads it again. Browser storage holds what the person chose and typed and how they sign
  * in. Every use of `localStorage`, `sessionStorage`, IndexedDB, a `storage` event, the app's own
- * storage helpers, the mobile key-value stores and zustand's `persist` (local storage by default)
+ * storage helpers and zustand's `persist` (local storage by default)
  * is reported outside the modules allowed below.
- *
- * Out of scope for now: the mobile app's SQLite offline cache (`persistence/mobile-database.ts`,
- * `connection/environment-cache-store.ts`, the dynamic `import("expo-sqlite")`), T3's own cache of
- * Mate conversations; the data-layer rewrite decides its fate separately.
  */
 const RULE_NAME = "no-remote-data-in-browser-storage";
 const LEDGER_DIRECTORY_ENV = "T3CODE_BROWSER_STORAGE_LEDGER_DIRECTORY";
-const SCOPE_MARKERS = [
-  "/apps/web/src/",
-  "/apps/mobile/src/",
-  "/packages/client-runtime/src/",
-] as const;
+const SCOPE_MARKERS = ["/apps/web/src/", "/packages/client-runtime/src/"] as const;
 const TEST_FILE_PATTERN =
   /(?:^|\/)(?:__tests__\/|__fixtures__\/|testing\/|[^/]+\.(?:test|spec|bench)\.[cm]?[jt]sx?$)/u;
 
@@ -59,8 +51,6 @@ const ALLOWED_MODULES: ReadonlySet<string> = new Set([
   // The first frame draws the person as their last visit had Zerops name them, on the session
   // host's answer and until Zerops' answer replaces them; it opens nothing (the owner's rule).
   "apps/web/src/zerops/personMemory.ts",
-  "apps/mobile/src/features/zerops/storage.ts",
-  "apps/mobile/src/persistence/mobile-secure-storage.ts",
   // Drafts: unsent composer text and stashed prompts.
   "apps/web/src/zerops/draftStorage.ts",
   "apps/web/src/composerDraftStore.ts",
@@ -136,12 +126,6 @@ const STORAGE_HELPERS: ReadonlySet<string> = new Set([
   "storedStore",
   "storedValue",
   "useLocalStorage",
-]);
-/** The mobile app's persistent key-value stores. */
-const STORAGE_LIBRARIES: ReadonlySet<string> = new Set([
-  "expo-secure-store",
-  "@react-native-async-storage/async-storage",
-  "react-native-mmkv",
 ]);
 const GLOBAL_OBJECTS: ReadonlySet<string> = new Set(["globalThis", "window", "self"]);
 
@@ -274,7 +258,6 @@ export default defineRule({
       ImportDeclaration(node) {
         if (node.importKind === "type") return;
         const source = String(node.source.value);
-        if (STORAGE_LIBRARIES.has(source)) return report(node, source);
         if (source !== "zustand/middleware") return;
         for (const specifier of node.specifiers) {
           if (

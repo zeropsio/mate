@@ -311,8 +311,7 @@ export function mateCrews(
     atWork <= 0 ? crews : [crews[atWork]!, ...crews.slice(0, atWork), ...crews.slice(atWork + 1)];
   const once = new Map<string, MateCrewsSeat>();
   for (const crew of ordered) {
-    // A copy, so the sort leaves the input be; `toSorted` is not in Hermes.
-    for (const seat of [...crew.seats].sort((a, b) => SEAT_ORDER[a.kind] - SEAT_ORDER[b.kind])) {
+    for (const seat of crew.seats.toSorted((a, b) => SEAT_ORDER[a.kind] - SEAT_ORDER[b.kind])) {
       const before = once.get(seat.handle);
       if (before === undefined || RANK[seat.state] > RANK[before.state])
         once.set(seat.handle, before === undefined ? seat : { ...before, state: seat.state });

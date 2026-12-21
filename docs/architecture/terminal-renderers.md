@@ -6,17 +6,14 @@ wire.
 
 ## Ghostty alignment
 
-Android and web use the official `libghostty-vt` C ABI for parsing, terminal state, grapheme
+The web uses the official `libghostty-vt` C ABI for parsing, terminal state, grapheme
 boundaries, keyboard encoding, selection, and scrollback:
 
-- Android links the native shared library and converts render state into a compact JNI snapshot.
-- Web loads a separately cached WebAssembly build and reads render state into a Canvas 2D surface.
-- Both artifacts are built from the revision in
-  `native/libghostty-vt/VERSION`.
+- It loads a separately cached WebAssembly build and reads render state into a Canvas 2D surface.
+- The artifact is built from the revision in `native/libghostty-vt/VERSION`.
 
-The platform adapters deliberately own only platform behavior. Android owns its Kotlin Canvas and
-touch integration. Web owns browser font shaping, the hidden IME textarea, clipboard and DOM input,
-and its Canvas renderer. The web adapter also delegates application mouse encoding, word and line
+The web adapter deliberately owns only platform behavior: browser font shaping, the hidden IME textarea, clipboard and DOM input,
+and its Canvas renderer. It also delegates application mouse encoding, word and line
 selection, and OSC 8 hyperlink metadata to the official ABI. Browser conventions remain available:
 holding Shift bypasses application mouse capture, and the platform link modifier opens hyperlinks.
 React does not participate in terminal frames.
@@ -28,8 +25,8 @@ detaches the PTY callback so historical device queries cannot emit replies into 
 
 ## Updating Ghostty
 
-Update and rebuild Android first, because `native/libghostty-vt/VERSION` is the single source of truth for
-the upstream pin (the upstream `LICENSE` lives beside it). Then run:
+Update `native/libghostty-vt/VERSION`, the single source of truth for the upstream pin (the upstream
+`LICENSE` lives beside it), and the headers next to it. Then run:
 
 ```sh
 pnpm --dir apps/web build:ghostty-wasm

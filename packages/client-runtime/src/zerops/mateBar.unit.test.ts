@@ -239,7 +239,7 @@ describe("mateBar", () => {
     ).toEqual([["Wrap", "task", { kind: "task", taskId: "wrap" }], upNext, null]);
   });
 
-  // witness: packages/client-runtime/src/zerops/mateBar.ts |     .sort((a, b) => (a.takenAt ?? "").localeCompare(b.takenAt ?? "")); →     .slice();
+  // witness: packages/client-runtime/src/zerops/mateBar.ts |     .toSorted((a, b) => (a.takenAt ?? "").localeCompare(b.takenAt ?? "")); →     .slice();
   it("ZV533: The tasks waiting their turn on a Mate are those taken into it and not started, in the order they were taken, the order they start; breaks: the chat folds a later task above an earlier one, or one taken into another Mate", () => {
     const taken = (
       id: string,
@@ -457,7 +457,7 @@ describe("mateBar", () => {
     });
   });
 
-  // witness: packages/client-runtime/src/zerops/mateBar.ts |       .sort((a, b) => SEAT_ORDER[a.kind] - SEAT_ORDER[b.kind]) →       .sort(() => 0)
+  // witness: packages/client-runtime/src/zerops/mateBar.ts |       .toSorted((a, b) => SEAT_ORDER[a.kind] - SEAT_ORDER[b.kind]) →       .toSorted(() => 0)
   it("ZV546: A Mate's app bar lists its crews in the order they were made whatever each does, each crewmate in seat order (lead, builders, reviewers) and working where its crew's run or its own piece works, and stands them all as one cluster, the crew at work first and each crewmate once, its corner asking over working; breaks: the crew at work jumps to the top of the popover, a reviewer stands before the lead, a crewmate seated in two crews takes two faces, or a builder at its own piece rests on the pill", () => {
     const bar = mateBar(
       input({

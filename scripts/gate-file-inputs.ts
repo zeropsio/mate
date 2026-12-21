@@ -24,7 +24,6 @@ export const fileReadInputs: Readonly<Record<string, ReadonlyArray<string>>> = {
   "packages/client-runtime/src/data/adapters/hq.unit.test.ts": ["scripts/data-paths-ledger.json"],
   "packages/client-runtime/src/zerops/applicationLadder.unit.test.ts": [
     "apps/desktop/src/**/*.{ts,tsx}",
-    "apps/mobile/src/**/*.{ts,tsx}",
     "apps/web/src/**/*.{ts,tsx}",
     "packages/client-runtime/src/**/*.{ts,tsx}",
   ],

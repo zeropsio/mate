@@ -1,4 +1,4 @@
-import { defineRule, type ESTree, type Variable } from "@oxlint/plugins";
+import { defineRule, type ESTree } from "@oxlint/plugins";
 import * as Option from "effect/Option";
 
 import {
@@ -11,14 +11,12 @@ import {
   classAttributeName,
   createClassLikeMatcher,
   getPropertyName,
-  resolveVariable,
   unwrapExpression,
 } from "../utils.ts";
 
 const RULE_NAME = "no-theme-escape-hatches";
 const LEDGER_DIRECTORY_ENV = "T3CODE_THEME_ESCAPE_HATCHES_LEDGER_DIRECTORY";
 const WEB_SOURCE_MARKER = "/apps/web/src/";
-const MOBILE_SOURCE_MARKER = "/apps/mobile/src/";
 const SKIPPED_FILE_PATTERN = /\.(?:stories|test)\.[^/]+$/u;
 const APPEARANCE_VARIANT_PATTERN = /\b(?:dark|light):(?=\S)/u;
 const RAW_COLOR_PATTERN =
@@ -74,48 +72,24 @@ const STYLE_COLOR_KEYS = new Set([
 const ZERO_TOLERANCE_MARKERS = [
   "/apps/web/src/zerops/",
   "/apps/web/src/components/zerops/",
-  "/apps/mobile/src/components/zerops/",
-  "/apps/mobile/src/features/zerops/",
 ] as const;
 
 /**
- * Status tables are widened sinks with an F3 baseline. AgentActivity is intentionally not zero
- * tolerance: its native inline hex tints cannot move to semantic tokens before the F4/F5 work.
- * This intentionally also catches hex-shaped ids, SVG data, and commit references in these files.
+ * Status tables are widened sinks with an F3 baseline. This intentionally also catches hex-shaped ids, SVG data, and commit references in these files.
  */
 const STATUS_CONSUMER_MODULES = [
   "/apps/web/src/components/Sidebar.tsx",
   "/apps/web/src/components/Sidebar.logic.ts",
   "/apps/web/src/components/ThreadStatusIndicators.tsx",
-  "/apps/mobile/src/widgets/AgentActivity.tsx",
-  "/apps/mobile/src/features/threads/threadListV2.ts",
-  "/apps/mobile/src/features/threads/thread-list-v2-items.tsx",
 ] as const;
 
 /** These modules define the semantic roles protected by this rule, so their palettes are sources. */
 const THEME_SOURCE_MODULES = [
   "/packages/shared/src/brand.ts",
   "/packages/shared/src/themePalettes.ts",
-  "/apps/mobile/src/lib/mobileTheme.ts",
 ] as const;
 
 const normalizedFilename = (filename: string): string => `/${filename.replaceAll("\\", "/")}`;
-
-const sourceMarker = (filename: string): string | undefined => {
-  if (filename.lastIndexOf(WEB_SOURCE_MARKER) !== -1) return WEB_SOURCE_MARKER;
-  if (filename.lastIndexOf(MOBILE_SOURCE_MARKER) !== -1) return MOBILE_SOURCE_MARKER;
-  return undefined;
-};
-
-const literalStringValue = (node: unknown): Option.Option<string> => {
-  if (typeof node !== "object" || node === null) return Option.none();
-  if (!("type" in node) || node.type !== "Literal") return Option.none();
-  if (!("value" in node) || typeof node.value !== "string") return Option.none();
-  return Option.some(node.value);
-};
-
-const importsModule = (source: string, modulePath: string): boolean =>
-  source.replace(/\.[cm]?[jt]sx?$/u, "").endsWith(modulePath);
 
 const isStyleColorKey = (key: string): boolean =>
   STYLE_COLOR_KEYS.has(key) || /^border.*Color$/u.test(key);
@@ -281,25 +255,22 @@ export default defineRule({
     type: "problem",
     docs: {
       description:
-        "Keep web and mobile styling on semantic theme tokens, with fingerprinted exceptions for existing chrome.",
+        "Keep web styling on semantic theme tokens, with fingerprinted exceptions for existing chrome.",
     },
   },
   create(context) {
     const filename = normalizedFilename(context.filename);
     if (THEME_SOURCE_MODULES.some((candidate) => filename.endsWith(candidate))) return {};
 
-    const marker = sourceMarker(filename);
-    if (marker === undefined || SKIPPED_FILE_PATTERN.test(filename)) {
+    if (!filename.includes(WEB_SOURCE_MARKER) || SKIPPED_FILE_PATTERN.test(filename)) {
       return {};
     }
 
-    const isMobile = marker === MOBILE_SOURCE_MARKER;
     const zeroTolerance = ZERO_TOLERANCE_MARKERS.some((candidate) => filename.includes(candidate));
     const statusConsumer = STATUS_CONSUMER_MODULES.some((candidate) =>
       filename.endsWith(candidate),
     );
     const isClassLike = createClassLikeMatcher(context);
-    const uniwindNamespaces = new Set<Variable>();
 
     const reportFinding = (
       node: ESTree.Node,
@@ -349,9 +320,8 @@ export default defineRule({
         (semanticSink !== undefined && dynamicRawColor);
       const semanticRawColor = semanticSink !== undefined && rawColor;
       const statusValue = statusConsumer && (palette || appearance || rawColor);
-      const mobileAppearance = isMobile && appearance;
       const classValue = classLike && (palette || appearance);
-      if (!semanticRawColor && !statusValue && !mobileAppearance && !classValue) return;
+      if (!semanticRawColor && !statusValue && !classValue) return;
 
       const findings = [
         rawColor ? "raw colour" : undefined,
@@ -362,9 +332,7 @@ export default defineRule({
         ? "named status table"
         : semanticRawColor
           ? `${semanticSink} semantic sink`
-          : mobileAppearance && !classLike
-            ? "mobile string"
-            : "class-like literal";
+          : "class-like literal";
       reportFinding(
         node,
         `${findings.join(", ")} in a ${sink} bypasses adaptive semantic theme tokens.`,
@@ -373,126 +341,6 @@ export default defineRule({
     };
 
     return {
-      ImportDeclaration(node) {
-        if (!isMobile) return;
-        const source = literalStringValue(node.source);
-        if (Option.isNone(source)) return;
-        const declaredVariables = context.sourceCode.getDeclaredVariables(node);
-
-        for (const specifier of node.specifiers) {
-          const local = unwrapExpression(specifier.local);
-          const importedName =
-            specifier.type === "ImportSpecifier"
-              ? getPropertyName(specifier.imported)
-              : Option.none();
-          const isTypeOnly =
-            node.importKind === "type" ||
-            (specifier.type === "ImportSpecifier" && specifier.importKind === "type");
-          if (isTypeOnly) continue;
-
-          if (
-            specifier.type === "ImportNamespaceSpecifier" &&
-            Option.isSome(local) &&
-            local.value.type === "Identifier"
-          ) {
-            const localName = local.value.name;
-            const variable = declaredVariables.find((candidate) => candidate.name === localName);
-            if (source.value === "uniwind" && variable !== undefined) {
-              uniwindNamespaces.add(variable);
-            }
-          }
-
-          if (
-            source.value === "uniwind" &&
-            Option.isSome(importedName) &&
-            importedName.value === "useCSSVariable"
-          ) {
-            reportFinding(
-              specifier,
-              "useCSSVariable adds a React theme subscription; use a semantic className instead.",
-            );
-          }
-
-          if (importsModule(source.value, "/useThemeColor")) {
-            reportFinding(
-              specifier,
-              "useThemeColor bypasses semantic Uniwind classes and is no longer a theme boundary.",
-            );
-          }
-
-          if (importsModule(source.value, "/useUniwindTheme")) {
-            reportFinding(
-              specifier,
-              "useUniwindTheme is allowed only at a reviewed native/third-party interop boundary.",
-            );
-          }
-        }
-      },
-      MemberExpression(node) {
-        if (!isMobile) return;
-        const object = unwrapExpression(node.object);
-        if (Option.isNone(object) || object.value.type !== "Identifier") return;
-
-        const property = getPropertyName(node.property);
-        if (Option.isNone(property)) return;
-        const namespace = resolveVariable(context, object.value);
-        if (
-          namespace !== undefined &&
-          uniwindNamespaces.has(namespace) &&
-          property.value === "useCSSVariable"
-        ) {
-          reportFinding(
-            node,
-            "useCSSVariable adds a React theme subscription; use a semantic className instead.",
-          );
-        }
-      },
-      VariableDeclarator(node) {
-        if (!isMobile) return;
-        const initializer = unwrapExpression(node.init);
-        const binding = unwrapExpression(node.id);
-        if (
-          Option.isNone(initializer) ||
-          initializer.value.type !== "Identifier" ||
-          Option.isNone(binding)
-        ) {
-          return;
-        }
-
-        const namespace = resolveVariable(context, initializer.value);
-        if (namespace === undefined || !uniwindNamespaces.has(namespace)) return;
-
-        if (binding.value.type === "Identifier") {
-          const bindingName = binding.value.name;
-          const variable = context.sourceCode
-            .getDeclaredVariables(node)
-            .find((candidate) => candidate.name === bindingName);
-          if (variable !== undefined) uniwindNamespaces.add(variable);
-          return;
-        }
-
-        if (binding.value.type !== "ObjectPattern") return;
-        const declaredVariables = context.sourceCode.getDeclaredVariables(node);
-        for (const propertyNode of binding.value.properties) {
-          if (propertyNode.type === "RestElement") {
-            const restBinding = unwrapExpression(propertyNode.argument);
-            if (Option.isNone(restBinding) || restBinding.value.type !== "Identifier") continue;
-            const restName = restBinding.value.name;
-            const variable = declaredVariables.find((candidate) => candidate.name === restName);
-            if (variable !== undefined) uniwindNamespaces.add(variable);
-            continue;
-          }
-
-          if (propertyNode.type !== "Property") continue;
-          const property = getPropertyName(propertyNode.key);
-          if (Option.isSome(property) && property.value === "useCSSVariable") {
-            reportFinding(
-              propertyNode,
-              "useCSSVariable adds a React theme subscription; use a semantic className instead.",
-            );
-          }
-        }
-      },
       Literal(node) {
         if (typeof node.value !== "string") return;
         reportStringFinding({

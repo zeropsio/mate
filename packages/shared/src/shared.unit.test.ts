@@ -31,7 +31,7 @@ import {
 import { conversationOfBranch, type ZeropsConversationCandidate } from "./primaryConversation.ts";
 import { nextReadState } from "./readState.ts";
 import { THEME_COLOR_ROLES, ZEROPS_THEME, type ThemeColorRole } from "./themePalettes.ts";
-import { contrastRatio, parseThemeColor } from "./themePreview.ts";
+import { contrastRatio, parseThemeColor } from "./themeColor.ts";
 import { resolveThreadStatus } from "./threadStatus.ts";
 import { rowKind } from "./conversationKind.ts";
 import { pathNames } from "./messagePreview.ts";
@@ -466,7 +466,7 @@ it("SH8: Setting the automated Mates' key and making the GitHub app for a reposi
 });
 
 // witness: packages/shared/src/threadStatus.ts | if (thread.hasPendingUserInput) return status("input"); → if (thread.hasPendingUserInput) return status("approval");
-it("SH3: Every thread status resolves to one phrase through the one resolver, the same for the web row, the palette pill and the mobile row", () => {
+it("SH3: Every thread status resolves to one phrase through the one resolver, the same for the web row and the palette pill", () => {
   for (const vector of threadStatusVectors) {
     // The rows and the palette read the resolver's own answer.
     const status = resolveThreadStatus(vector.input);

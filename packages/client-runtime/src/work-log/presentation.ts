@@ -1,17 +1,4 @@
-import {
-  isToolLifecycleItemType,
-  type AssetResource,
-  type ThreadId,
-  type ToolLifecycleItemType,
-} from "@t3tools/contracts";
-import { isWorkspaceImagePreviewPath } from "@t3tools/shared/filePreview";
-import { listWords, oneOrMany } from "@t3tools/shared/listWords";
-
-import { classifyMarkdownImageSource, markdownImageSourceFragment } from "../markdownImages.js";
-
-export function isWorktreeSetupActivity(kind: string): boolean {
-  return kind === "setup-script.requested" || kind === "setup-script.started";
-}
+import { isToolLifecycleItemType, type ToolLifecycleItemType } from "@t3tools/contracts";
 
 interface WorkLogPresentationEntry {
   readonly label: string;
@@ -40,13 +27,6 @@ export type ToolGroupAction =
   | "search"
   | "other"
   | "update";
-
-export type ToolGroupSummaryKind =
-  | ToolGroupAction
-  | "dynamic-tool"
-  | "agent-tool"
-  | "tone-tool"
-  | "mixed";
 
 export function normalizeCompactToolLabel(value: string): string {
   return value.replace(/\s+(?:complete|completed)\s*$/i, "").trim();
@@ -120,13 +100,6 @@ function resolveT3McpToolPresentation(value: string | undefined, status: string 
     displayName: `${verb} ${detail}`,
     icon: name.startsWith("preview_") ? ("browser" as const) : ("t3-code" as const),
   };
-}
-
-/** Latest live activity stays present-tense unless the call itself failed, declined, or stopped. */
-export function liveActivityToolStatus(status: string | undefined, presentTense: boolean) {
-  if (status === "failed" || status === "declined" || status === "stopped") return status;
-  if (presentTense || status === "inProgress") return "inProgress";
-  return "completed";
 }
 
 /** Resolves tool identity before choosing labels or icons in either client. */
@@ -333,118 +306,6 @@ export function toolGroupAction(entry: WorkLogPresentationEntry): ToolGroupActio
   return workLogEntryIsToolLike(entry) ? "other" : "update";
 }
 
-export function workEntryViewedImagePath(entry: WorkLogPresentationEntry): string | null {
-  const viewedImagePath = entry.viewedImagePath?.trim();
-  if (
-    viewedImagePath !== undefined &&
-    !/[\r\n]/.test(viewedImagePath) &&
-    isWorkspaceImagePreviewPath(viewedImagePath)
-  ) {
-    return viewedImagePath;
-  }
-  const detail = entry.detail?.trim();
-  return toolGroupAction(entry) === "read" &&
-    detail !== undefined &&
-    !/[\r\n]/.test(detail) &&
-    isWorkspaceImagePreviewPath(detail)
-    ? detail
-    : null;
-}
-
-interface ViewedImageAsset {
-  readonly resource: Extract<AssetResource, { readonly _tag: "attachment" | "workspace-file" }>;
-  readonly alt: string;
-  readonly srcFragment: string;
-}
-
-const ABSOLUTE_IMAGE_SOURCE_PATTERN = /^(?:file:|[\\/]|[a-z]:[\\/])/i;
-const T3_ATTACHMENT_IMAGE_PATH_PATTERN =
-  /(?:^|[\\/])(?:dev|userdata)[\\/]attachments[\\/]([a-z0-9_-]{1,128})\.[a-z0-9]{1,10}$/i;
-
-export function resolveViewedImageAsset(
-  source: string,
-  input: {
-    readonly threadId: ThreadId;
-    readonly workspaceRoot?: string | null | undefined;
-  },
-): ViewedImageAsset | null {
-  const imageSource = classifyMarkdownImageSource(source, input.workspaceRoot ?? ".");
-  if (imageSource._tag !== "WorkspaceFile") return null;
-
-  const path =
-    input.workspaceRoot == null && imageSource.path.startsWith("./")
-      ? imageSource.path.slice(2)
-      : imageSource.path;
-  const attachmentId = ABSOLUTE_IMAGE_SOURCE_PATTERN.test(source)
-    ? (T3_ATTACHMENT_IMAGE_PATH_PATTERN.exec(path)?.[1] ?? null)
-    : null;
-
-  return {
-    resource: attachmentId
-      ? { _tag: "attachment", attachmentId }
-      : { _tag: "workspace-file", threadId: input.threadId, path },
-    alt: path.split(/[\\/]/).at(-1) ?? "image",
-    srcFragment: markdownImageSourceFragment(source),
-  };
-}
-
-function toolGroupActionCount(
-  action: ToolGroupAction,
-  entries: ReadonlyArray<WorkLogPresentationEntry>,
-): number {
-  if (action !== "edit") return entries.length;
-
-  const changedFiles = new Set<string>();
-  let editsWithoutFileDetails = 0;
-  for (const entry of entries) {
-    if (!entry.changedFiles || entry.changedFiles.length === 0) {
-      editsWithoutFileDetails += 1;
-      continue;
-    }
-    for (const file of entry.changedFiles) changedFiles.add(file);
-  }
-  return changedFiles.size + editsWithoutFileDetails;
-}
-
-function toolGroupActionLabel(action: ToolGroupAction, count: number): string {
-  switch (action) {
-    case "read":
-      return `Read ${count} ${oneOrMany(count, "file", "files")}`;
-    case "edit":
-      return `Changed ${count} ${oneOrMany(count, "file", "files")}`;
-    case "command":
-      return `Ran ${count} ${oneOrMany(count, "command", "commands")}`;
-    case "browser":
-      return `Used browser ${count} ${oneOrMany(count, "time", "times")}`;
-    case "search":
-      return `Searched the web ${count} ${oneOrMany(count, "time", "times")}`;
-    case "code-search":
-      return `Searched code ${count} ${oneOrMany(count, "time", "times")}`;
-    case "other":
-      return `Used ${count} ${oneOrMany(count, "tool", "tools")}`;
-    case "update":
-      return `Received ${count} ${oneOrMany(count, "update", "updates")}`;
-  }
-}
-
-export function summarizeToolGroup(entries: ReadonlyArray<WorkLogPresentationEntry>): string {
-  const summaryEntries = omitSupersededLifecycleMarkers(entries, (entry) => entry);
-  const groupedEntries = new Map<ToolGroupAction, WorkLogPresentationEntry[]>();
-  for (const entry of summaryEntries) {
-    const action = toolGroupAction(entry);
-    const group = groupedEntries.get(action);
-    if (group) group.push(entry);
-    else groupedEntries.set(action, [entry]);
-  }
-  const labels = [...groupedEntries].map(([action, actionEntries]) =>
-    toolGroupActionLabel(action, toolGroupActionCount(action, actionEntries)),
-  );
-  const sentenceLabels = labels.map((label, index) =>
-    index === 0 ? label : label.charAt(0).toLowerCase() + label.slice(1),
-  );
-  return listWords(sentenceLabels);
-}
-
 export function omitSupersededLifecycleMarkers<T>(
   entries: readonly T[],
   workEntryFor: (entry: T) => WorkLogPresentationEntry,
@@ -478,28 +339,5 @@ export function omitSupersededLifecycleMarkers<T>(
     }
   }
 
-  // In place, not `.toReversed()`: Hermes has no ES2023 array methods.
-  return reversedEntries.reverse();
-}
-
-export function toolGroupSummaryKind(
-  entries: ReadonlyArray<WorkLogPresentationEntry>,
-): ToolGroupSummaryKind {
-  const actions = new Set(entries.map(toolGroupAction));
-  if (actions.size !== 1) return "mixed";
-
-  const action = actions.values().next().value!;
-  if (action !== "other") return action;
-
-  const fallbackKinds = new Set(
-    entries.map((entry): ToolGroupSummaryKind => {
-      if (entry.itemType === "mcp_tool_call") return "other";
-      if (entry.itemType === "dynamic_tool_call") return "dynamic-tool";
-      if (entry.itemType === "collab_agent_tool_call" || entry.taskId) return "agent-tool";
-      if (entry.tone === "thinking") return "agent-tool";
-      if (entry.tone === "tool") return "tone-tool";
-      return "other";
-    }),
-  );
-  return fallbackKinds.size === 1 ? fallbackKinds.values().next().value! : "mixed";
+  return reversedEntries.toReversed();
 }

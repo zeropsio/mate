@@ -1,8 +1,8 @@
 /**
  * The Zerops session — its shape, the predicates over it, and its persistence
  * together with the remembered org/project selection, behind an injectable
- * storage adapter so mobile can back it with secure storage and web with
- * `localStorage` without either owning the encoding.
+ * storage adapter so the web can back it with `localStorage` without owning
+ * the encoding.
  *
  * This module never imports the REST client: the connection layer reads the
  * stored session through it, and render-only surfaces reach the connection
