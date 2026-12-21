@@ -5,6 +5,8 @@ import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { CrewPulseRow } from "~/components/zerops/crew/CrewPulseRow";
 
+import { minutesAgo } from "./time.fixtures";
+
 const face = (key: string, tint: MateTintId, state: MateMarkState) => ({
   key,
   tint,
@@ -24,7 +26,7 @@ const line = (minutes: number, fields: Partial<CrewPulseLine>): CrewPulseLine =>
   faces: [LEAD],
   more: 0,
   words: "",
-  since: new Date(Date.now() - minutes * 60_000).toISOString(),
+  since: minutesAgo(minutes),
   progress: { done: 11, total: 20 },
   ...fields,
 });
@@ -62,7 +64,7 @@ export const crewLineScenes = {
     line: line(4, {
       state: "asks",
       faces: [face("pax", "olive", "needs")],
-      words: "Answer Pax",
+      words: "Pax asks you something",
     }),
     press: "Answer",
   },

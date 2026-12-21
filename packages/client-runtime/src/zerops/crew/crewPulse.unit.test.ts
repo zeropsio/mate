@@ -81,7 +81,7 @@ it("CA-ONELINE: A Mate with several crews has one line: the crew that needs its 
     mateCrewPulse(lines(digest([]))),
   ]).toEqual([
     ["main", "works", "Theo is working"],
-    ["side", "asks", "Answer Bo"],
+    ["side", "asks", "Bo asks you something"],
     ["main", "works", "Theo is working"],
     ["third", "waits", "Paused"],
     ["side", "waits", "Up next, after main crew"],

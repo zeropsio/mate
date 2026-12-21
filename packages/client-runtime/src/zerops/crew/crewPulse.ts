@@ -16,7 +16,12 @@ import {
 import type { CrewDigest } from "@t3tools/shared/mateLink";
 
 import type { CrewClusterFace } from "./crewLineUp.ts";
-import { CREW_PULSE_WORDS, crewNeedAct } from "./phrases.ts";
+import {
+  CREW_PULSE_WORDS,
+  crewLineAsksWord,
+  crewLineNeedsWord,
+  crewLineReadyWord,
+} from "./phrases.ts";
 
 /** A crewmate as its crew's line may draw or name it. */
 interface LineCrewmate {
@@ -115,7 +120,10 @@ export function crewPulseLine(input: {
   readonly progress: CrewProgress | null;
   /** Its crewmates, and any other of the Mate's its pulse or its ask may name. */
   readonly crewmates: ReadonlyArray<LineCrewmate>;
-  /** What of it waits on this reader first, in the words its card says it in; `null` for nothing. */
+  /**
+   * What of it waits on this reader first, said as what waits ("Pax asks you something"), never as
+   * the act, which is its press's; `null` for nothing.
+   */
   readonly asks: { readonly handle: string | null; readonly words: string } | null;
   readonly mateName: string;
   /** Whose crew it is, where that is not the reader; `null` for the reader's own. */
@@ -212,13 +220,16 @@ export function digestCrewPulses(input: {
         : row !== undefined
           ? {
               handle: row.handle,
-              words: crewNeedAct(nameOf(row.handle), { kind: "row", row: row.kind }).phrase,
+              words:
+                row.kind === "question"
+                  ? crewLineAsksWord(nameOf(row.handle))
+                  : crewLineNeedsWord([nameOf(row.handle)]),
             }
           : ready === undefined
             ? null
             : {
                 handle: ready.owner,
-                words: crewNeedAct(nameOf(ready.owner), { kind: "ready" }).phrase,
+                words: crewLineReadyWord([nameOf(ready.owner)]),
               };
     const line = crewPulseLine({
       crewId: crew,
