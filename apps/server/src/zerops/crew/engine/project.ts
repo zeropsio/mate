@@ -61,6 +61,7 @@ import {
   leadOf,
   membersInOrder,
   questionKey,
+  runningRun,
   reviewUnderWay,
   reviewsUnderWay,
   shownStateOf,
@@ -302,11 +303,11 @@ const taskAttention = (
       };
     }
     case "rework":
+      // A running run hands a piece sent back to its builder itself (`carryOn`), whatever sent it
+      // back: nobody is asked, and one that keeps failing stops for its lead (`stopWithLead`).
+      if (runningRun(state) !== undefined) return undefined;
       if (wait?.on === "conflict") return row("conflict", { paths: wait.paths });
-      // A running run sends it back to its crewmate itself.
-      if (wait?.on === "review") {
-        return state.run?.state === "running" ? undefined : row("sent-back", { text: wait.reason });
-      }
+      if (wait?.on === "review") return row("sent-back", { text: wait.reason });
       if (wait?.on === "check-failed") {
         const last = (task.check?.output ?? "").trimEnd().split("\n").at(-1)?.trim();
         return row("check-failed", { text: last === undefined || last === "" ? null : last });
