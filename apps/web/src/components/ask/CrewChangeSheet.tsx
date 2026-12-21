@@ -154,7 +154,7 @@ export function CrewChangeSheet({
           fold={piecesFold}
           title={CREW_TASK_WORDS.pieces}
         >
-          <CrewPieceList all crew={crew} onPiece={actions.onPiece} />
+          <CrewPieceList actions={actions} all crew={crew} />
         </ReviewSection>
       )}
       {usage.length === 0 ? null : (
