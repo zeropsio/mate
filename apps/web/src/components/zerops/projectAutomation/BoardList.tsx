@@ -72,6 +72,7 @@ import { WAY_AT_REST, type WayShown, type WayStep } from "../workWay/workWay.log
 import type { BoardChangesView, BoardVerbs, BoardView } from "./boardView";
 import { ChangeBylineMark } from "../board/ChangeBylineMark";
 import { EmptyState } from "../../ui/empty";
+import { Card } from "../../ui/card";
 import { LogoTile } from "../../ui/logo-tile";
 import { Loading } from "../../ui/loading";
 import type { RowPress } from "./projectAutomation.logic";
@@ -1495,24 +1496,27 @@ function EmptyBacklog({ id, newTask }: { readonly id: string; readonly newTask: 
 
 /**
  * An empty Backlog's state under its head, on the Board and in a Mate's work panel: what the lane
- * is for, with New task its one press (the head then carries none). Smaller and quieter than a
- * free Mate's or an empty Board's: a tile, not a face, and no room claimed beyond its own.
+ * is for, with New task its one press (the head then carries none), on the same quiet ground as a
+ * free Mate's. Smaller than a free Mate's or an empty Board's: a tile, not a face, and no room
+ * claimed beyond its own.
  */
 export function BacklogEmpty({ newTask }: { readonly newTask: ReactNode }) {
   return (
-    <EmptyState
-      action={newTask}
-      level={3}
-      mark={
-        <LogoTile size="lg">
-          <InboxIcon />
-        </LogoTile>
-      }
-      size="list"
-      title={NO_TASKS_WORDS.backlog.title}
-    >
-      {NO_TASKS_WORDS.backlog.line}
-    </EmptyState>
+    <Card variant="well">
+      <EmptyState
+        action={newTask}
+        level={3}
+        mark={
+          <LogoTile size="lg">
+            <InboxIcon />
+          </LogoTile>
+        }
+        size="list"
+        title={NO_TASKS_WORDS.backlog.title}
+      >
+        {NO_TASKS_WORDS.backlog.line}
+      </EmptyState>
+    </Card>
   );
 }
 
