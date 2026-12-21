@@ -28,9 +28,10 @@ export function crewOf(snapshot: Pick<CrewSnapshot, "crew" | "crewmates">): Proc
  * it was: while the run is on (`crewRunActive`: running, paused or finishing) it names its run
  * (`ProcessCrew.run`), its next landing changing the Draft; once it ended (finished or stopped)
  * it names what it built there (`ProcessCrew.built`), the Draft's history. A start under way in a
- * Draft (`CrewSnapshot.starting`: its copies still being made or brought to the Draft's code)
- * names its run there too, from the press on: its run lands into that Draft once it begins. A
- * Draft no run named has none: its Mate's alone.
+ * Draft (`CrewSnapshot.starting`: its copies still being made or brought to the Draft's code), or
+ * one waiting up next behind another crew's turn (`CrewSnapshot.upNext`), names its run there too,
+ * from the press on: its run lands into that Draft once it begins. A Draft no run named has none:
+ * its Mate's alone. The Mate's own digest reads the same fact (`runsInDrafts`).
  */
 export function crewsInDrafts(
   crews: ReadonlyArray<CrewSnapshot>,
@@ -56,8 +57,8 @@ export function crewsInDrafts(
             },
       );
     }
-    // Its next run, still starting, outranks the last one's history in the same Draft.
-    const starting = snapshot.starting?.draft?.number;
+    // Its next run, still starting or up next, outranks the last one's history in the same Draft.
+    const starting = snapshot.starting?.draft?.number ?? snapshot.upNext?.draft?.number;
     if (starting !== undefined) {
       drafts.set(starting, { ...crewOf(snapshot), run: { environmentId, crewId } });
     }

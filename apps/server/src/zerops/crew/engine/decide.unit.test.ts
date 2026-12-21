@@ -5120,6 +5120,22 @@ it("CD-UPNEXTCARD: A start up next names, on the crew's frame, the card pressed 
   expect([upNext?.ask, upNext?.behind]).toEqual(["card-b", "Catalogue crew"]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/project.ts |               : { draft: { number: state.upNext.press.draft.number } }), →               : {}),
+it("CD-UPNEXTDRAFT: A start up next names, on the crew's frame, the Draft its run will work in; breaks: that Draft's card offers Accept while a crew waits its turn to land into it", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), writer("builder")));
+  w.tell(
+    {
+      _tag: "Press",
+      press: { _tag: "start", ...OPTIONS, goal: "Add a changelog line", draft: { number: 14 } },
+      door: { refusal: null },
+      otherAtWork: true,
+    },
+    OTHER,
+  );
+  expect(crewSnapshotOf(w.state, VIEW).upNext?.draft).toEqual({ number: 14 });
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.presses.ts | startPressed(b, upNext.press, upNext.as); → startPressed(b, upNext.press, b.envelope.principal);
 it("CD164: A crew's turn coming starts its task up next as the person who gave it, and its lead is told to plan and run that task as the run begins", () => {
   const w = new CrewWorld();

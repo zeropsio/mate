@@ -708,6 +708,9 @@ export const crewSnapshotOf = (state: CrewState, view: CrewView): CrewSnapshot =
             ...(state.upNext.press.goal === undefined ? {} : { task: state.upNext.press.goal }),
             ...(state.upNext.press.from === undefined ? {} : { from: state.upNext.press.from }),
             ...(state.upNext.press.ask === undefined ? {} : { ask: state.upNext.press.ask }),
+            ...(state.upNext.press.draft === undefined
+              ? {}
+              : { draft: { number: state.upNext.press.draft.number } }),
             ...(view.behind === undefined ? {} : { behind: view.behind }),
           },
         };
