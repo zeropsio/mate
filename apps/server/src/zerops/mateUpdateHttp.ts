@@ -85,7 +85,7 @@ interface UpdateFence {
 
 /**
  * The drain requests this server process received: an automatic update's patience with a working
- * crew counts from the first (updateCrewHold).
+ * crew counts from the first (holdsCrew).
  */
 interface DrainsAsked {
   firstAt?: number;
