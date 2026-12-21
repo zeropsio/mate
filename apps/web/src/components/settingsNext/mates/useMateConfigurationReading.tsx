@@ -9,6 +9,7 @@ import {
   shownHqMateDirectoryAtom,
 } from "@t3tools/client-runtime/data";
 import { useMateRow } from "~/zerops/useMateRow";
+import { mateNoComputer } from "../../zerops/useMateSetUpPress";
 import { projectMates, type ProjectMate } from "@t3tools/client-runtime/data/projections/mate";
 import { mateWorkMarks, type MateWorkMark } from "@t3tools/client-runtime/data/projections/work";
 import type { ZeropsCandidate } from "@t3tools/client-runtime/zerops/candidates";
@@ -125,8 +126,9 @@ function useSettingsMateState(
   // Where its computer stands in a stop and a start, as its row says it (`mateRow.stop`).
   const row = useMateRow(projectId);
   const { stop } = row;
-  // No computer, as HQ or the listing reads it: its menu row and page say so, not Not answering.
-  const { noContainer } = row;
+  // No computer, as HQ or the held listing reads it (a computer deleted while its Mate was already
+  // offline, which HQ keeps offline): its menu row and page say so, not Not answering.
+  const noContainer = mateNoComputer(row.noContainer, candidate);
   const chip = mateStateChip({
     name,
     operation: inFlight,

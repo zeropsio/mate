@@ -118,7 +118,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     // press this one, the projects screen's own Create confirmed in its card's words.
     concept: "setting up a Mate with no computer",
     owner: [`${WEB}/components/zerops/useMateSetUpPress.tsx`],
-    answer: ["useMateSetUpPress"],
+    answer: ["useMateSetUpPress", "mateNoComputer"],
     derive: [],
   },
   {

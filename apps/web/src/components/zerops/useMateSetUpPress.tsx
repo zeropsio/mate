@@ -1,10 +1,25 @@
 import { createElement, useState } from "react";
 import { projectNameInApp } from "@t3tools/client-runtime/zerops";
-import type { ZeropsCandidate } from "@t3tools/client-runtime/zerops/candidates";
+import {
+  mateHasNoContainer,
+  type ZeropsCandidate,
+} from "@t3tools/client-runtime/zerops/candidates";
 import { Failure } from "../ui/failure";
 import { useMateEnable } from "./useMateEnable";
 import { setUpMateEffect } from "./ZeropsProjectRow.logic";
 import { ZeropsSetUpMateDialog } from "./ZeropsSetUpMateDialog";
+
+/**
+ * Whether a Mate has no computer, as its page and its card say it: HQ's `no_container`
+ * (`mateRow.noContainer`), else the held listing's read (`mateHasNoContainer`), which also holds a
+ * computer deleted while its Mate was already offline, which HQ keeps offline.
+ */
+export function mateNoComputer(
+  hqNoContainer: boolean,
+  candidate: ZeropsCandidate | undefined,
+): boolean {
+  return hqNoContainer || (candidate !== undefined && mateHasNoContainer(candidate));
+}
 
 /**
  * *Set up Mate* on a Mate with no computer (`mateRow.noContainer`), from its page or its
