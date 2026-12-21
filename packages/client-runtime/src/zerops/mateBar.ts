@@ -944,9 +944,11 @@ export const MATE_BAR_WORDS = {
   projectBoard: (projectName: string) => `${projectName} Task Board`,
   /** The Task Board's one fold of the other Mates' work under way, closed until opened. */
   otherMates: "Other Mates' work",
-  /** The Mate's own part with no work under way: that it has none, and what stands there once it does. */
-  noWork: (mateName: string) =>
-    `${mateName} has no work yet. Tasks it takes and Drafts it makes show here.`,
+  /** The Mate's own part with no work under way: that it is free, how it gets work, and its press. */
+  noWorkTitle: (mateName: string) => `${mateName} is free`,
+  noWork:
+    "Ask for something in the chat, or give it a task from the Board. What it works on shows here, step by step.",
+  noWorkPress: "Pick a task on the Board",
   /** The Task Board's Backlog with no task in it, under its lane's head. */
   emptyBacklog: "No tasks waiting.",
   /** The way a task goes, step by step, each with what it means. */

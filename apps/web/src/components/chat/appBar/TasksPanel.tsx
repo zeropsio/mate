@@ -30,6 +30,7 @@ import {
 
 import { cn } from "~/lib/utils";
 import { Button } from "~/components/ui/button";
+import { Card } from "~/components/ui/card";
 import { Badge } from "~/components/ui/badge";
 import { Collapsible, CollapsiblePanel } from "~/components/ui/collapsible";
 import { EmptyState } from "~/components/ui/empty";
@@ -326,7 +327,8 @@ export function TasksList({
   readonly mateName: string;
   /** The project the Task Board is, by its name; `null` until read. */
   readonly projectName: string | null;
-  readonly face: ReactNode;
+  /** The Mate's face: 20 px at its section's head, 56 px where its section holds no work. */
+  readonly face: (size: 20 | 56) => ReactNode;
   readonly content: TasksPanelContent;
   readonly titleId: string | undefined;
   readonly onOpenDraft: (row: { readonly key: string; readonly number: number }) => void;
@@ -387,7 +389,7 @@ export function TasksList({
           <WorkWay
             backlog={backlogCount}
             drafts={drafts}
-            lead={{ face, name: mateName, said: MATE_BAR_WORDS.way.works(mateName) }}
+            lead={{ face: face(20), name: mateName, said: MATE_BAR_WORDS.way.works(mateName) }}
             merged={merged}
             onPlace={(place) => {
               onClose();
@@ -402,7 +404,7 @@ export function TasksList({
         <section aria-labelledby={titleId} className="grid min-w-0 gap-3">
           <div className={cn(SECTION_HEAD, "h-10")}>
             <span aria-hidden="true" className={GLYPH_COLUMN}>
-              {face}
+              {face(20)}
             </span>
             <Text className="min-w-0 flex-1" id={titleId} render={<h2 />} truncate variant="title">
               {MATE_BAR_WORDS.work(mateName)}
@@ -419,9 +421,28 @@ export function TasksList({
             </p>
           )}
           {active.length === 0 ? (
-            <EmptyState className={EMPTY_LINE} size="line">
-              {MATE_BAR_WORDS.noWork(mateName)}
-            </EmptyState>
+            // Nothing under way: the Mate itself, free, and the one way to give it work here.
+            <Card variant="well">
+              <EmptyState
+                action={
+                  <Button
+                    onClick={() => {
+                      onClose();
+                      content.onBoard();
+                    }}
+                    size="sm"
+                    variant="secondary"
+                  >
+                    {MATE_BAR_WORDS.noWorkPress}
+                  </Button>
+                }
+                level={3}
+                mark={face(56)}
+                title={MATE_BAR_WORDS.noWorkTitle(mateName)}
+              >
+                {MATE_BAR_WORDS.noWork}
+              </EmptyState>
+            </Card>
           ) : (
             <div className={LANES}>{active.map(lane)}</div>
           )}
