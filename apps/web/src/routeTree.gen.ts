@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as ZeropsRouteImport } from './routes/zerops'
 import { Route as UsageRouteImport } from './routes/usage'
 import { Route as SupportRouteImport } from './routes/support'
+import { Route as SignupRouteImport } from './routes/signup'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as PairRouteImport } from './routes/pair'
 import { Route as KitRouteImport } from './routes/kit'
@@ -62,6 +63,11 @@ const UsageRoute = UsageRouteImport.update({
 const SupportRoute = SupportRouteImport.update({
   id: '/support',
   path: '/support',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SignupRoute = SignupRouteImport.update({
+  id: '/signup',
+  path: '/signup',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SettingsRoute = SettingsRouteImport.update({
@@ -257,6 +263,7 @@ export interface FileRoutesByFullPath {
   '/kit': typeof KitRoute
   '/pair': typeof PairRoute
   '/settings': typeof SettingsRouteWithChildren
+  '/signup': typeof SignupRoute
   '/support': typeof SupportRoute
   '/usage': typeof UsageRoute
   '/zerops': typeof ZeropsRoute
@@ -296,6 +303,7 @@ export interface FileRoutesByTo {
   '/kit': typeof KitRoute
   '/pair': typeof PairRoute
   '/settings': typeof SettingsRouteWithChildren
+  '/signup': typeof SignupRoute
   '/support': typeof SupportRoute
   '/usage': typeof UsageRoute
   '/zerops': typeof ZeropsRoute
@@ -338,6 +346,7 @@ export interface FileRoutesById {
   '/kit': typeof KitRoute
   '/pair': typeof PairRoute
   '/settings': typeof SettingsRouteWithChildren
+  '/signup': typeof SignupRoute
   '/support': typeof SupportRoute
   '/usage': typeof UsageRoute
   '/zerops': typeof ZeropsRoute
@@ -381,6 +390,7 @@ export interface FileRouteTypes {
     | '/kit'
     | '/pair'
     | '/settings'
+    | '/signup'
     | '/support'
     | '/usage'
     | '/zerops'
@@ -420,6 +430,7 @@ export interface FileRouteTypes {
     | '/kit'
     | '/pair'
     | '/settings'
+    | '/signup'
     | '/support'
     | '/usage'
     | '/zerops'
@@ -461,6 +472,7 @@ export interface FileRouteTypes {
     | '/kit'
     | '/pair'
     | '/settings'
+    | '/signup'
     | '/support'
     | '/usage'
     | '/zerops'
@@ -503,6 +515,7 @@ export interface RootRouteChildren {
   KitRoute: typeof KitRoute
   PairRoute: typeof PairRoute
   SettingsRoute: typeof SettingsRouteWithChildren
+  SignupRoute: typeof SignupRoute
   SupportRoute: typeof SupportRoute
   UsageRoute: typeof UsageRoute
   ZeropsRoute: typeof ZeropsRoute
@@ -533,6 +546,13 @@ declare module '@tanstack/react-router' {
       path: '/support'
       fullPath: '/support'
       preLoaderRoute: typeof SupportRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/signup': {
+      id: '/signup'
+      path: '/signup'
+      fullPath: '/signup'
+      preLoaderRoute: typeof SignupRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/settings': {
@@ -867,6 +887,7 @@ const rootRouteChildren: RootRouteChildren = {
   KitRoute: KitRoute,
   PairRoute: PairRoute,
   SettingsRoute: SettingsRouteWithChildren,
+  SignupRoute: SignupRoute,
   SupportRoute: SupportRoute,
   UsageRoute: UsageRoute,
   ZeropsRoute: ZeropsRoute,
