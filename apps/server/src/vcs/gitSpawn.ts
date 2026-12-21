@@ -10,6 +10,12 @@ import { gitCommandContext, classifyGitFailure } from "./gitFailure.ts";
 import { collectOutput } from "./gitProcessOutput.ts";
 import { DEFAULT_MAX_OUTPUT_BYTES, DEFAULT_TIMEOUT_MS } from "./gitDriverLimits.ts";
 
+/**
+ * Read-door calls run Git in folders an agent writes, so a repository's own config never starts a
+ * program on a read: Git's file-system monitor hook is off for every Git this server spawns.
+ */
+const GIT_HARDENED_CONFIG_ARGS = ["-c", "core.fsmonitor=false"] as const;
+
 /** Spawns one Git process: its arguments and environment, output limits, trace2 monitor and timeout. */
 export const makeGitSpawn = Effect.fnUntraced(function* () {
   const fileSystem = yield* FileSystem.FileSystem;
@@ -40,7 +46,7 @@ export const makeGitSpawn = Effect.fnUntraced(function* () {
         );
         const child = yield* commandSpawner
           .spawn(
-            ChildProcess.make("git", commandInput.args, {
+            ChildProcess.make("git", [...GIT_HARDENED_CONFIG_ARGS, ...commandInput.args], {
               cwd: commandInput.cwd,
               env: {
                 ...process.env,
