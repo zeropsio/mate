@@ -68,7 +68,10 @@ export function PlaceLine({
   const projectId = line.projectId;
   const opens = groupId !== undefined && projectId !== undefined;
   const header = density === "header";
-  const [versionWord, ...releaseFacts] = view.addressLine.slice(1);
+  // A card's line under way says what goes on and how far, as a first release's row does: what
+  // runs meanwhile and who started it are its page's to say.
+  const runOnly = density === "compact" && line.run !== undefined;
+  const [versionWord, ...releaseFacts] = runOnly ? [] : view.addressLine.slice(1);
   // A card's production says its version alone, its slot holding the address: when it went live
   // is the version's tooltip.
   const versionFacts = density === "compact" && line.kind === "production" ? [] : releaseFacts;
@@ -131,7 +134,7 @@ export function PlaceLine({
             </Tooltip>
           </>
         )}
-        {facts.map((fact, index) => (
+        {(runOnly ? [] : facts).map((fact, index) => (
           // A narrow row keeps its version and gives up its further facts: cut to nothing they would
           // leave only their dots, and the place's page says them whole.
           <span
@@ -146,7 +149,11 @@ export function PlaceLine({
           </span>
         ))}
         {line.run !== undefined ? (
-          <span className="flex shrink-0 items-center gap-x-2" data-zerops-place-run="">
+          // At the line's end, where a first release's row draws it.
+          <span
+            className="ms-auto flex shrink-0 items-center gap-x-2 ps-2"
+            data-zerops-place-run=""
+          >
             <RunMeter meter={line.run} since={line.clock?.since} />
           </span>
         ) : line.clock === undefined ? null : (

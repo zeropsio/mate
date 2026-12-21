@@ -359,6 +359,15 @@ const PLACES: ReadonlyArray<{ readonly name: string; readonly line: PlaceLineDat
   { name: "Live: the slot is the address", line: live({}) },
   { name: "Live outside Mate", line: OUTSIDE_LINE },
   { name: "Production made, nothing deployed", line: EMPTY_LINE },
+  {
+    name: "A later release on its way",
+    line: live({
+      dot: "releasing",
+      words: ["v0.1.1 goes live", "You started it"],
+      run: { done: 2, total: 4 },
+      clock: { since: NOW - 74_000 },
+    }),
+  },
 ];
 
 const COMPOSED: ReadonlyArray<{

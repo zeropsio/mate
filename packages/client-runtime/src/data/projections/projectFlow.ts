@@ -8,6 +8,11 @@ import { applicationLadder, type ApplicationLadder } from "../../zerops/applicat
 import { readyGitPreflight } from "../../zerops/release.ts";
 import { releaseFailureOf, type ReleaseFailure } from "../../zerops/releaseFacts.ts";
 import {
+  RELEASE_STEPS_AHEAD,
+  releaseMeter,
+  rolloutStepsOf,
+} from "../../zerops/work/releaseSteps.ts";
+import {
   failedProductionRelease,
   type ProductionStandingInput,
 } from "../../zerops/work/placeLine.ts";
@@ -116,6 +121,16 @@ interface ProjectFlowKey {
 
 export interface CanonicalProjectFlow extends ZeropsProjectFlow {
   readonly productionRelease?: ProductionStandingInput;
+  /**
+   * The release on its way to a Zerops Production as its row measures it, the meter and clock of
+   * its first release too: its step of its steps as HQ says them (`releaseMeter`), each still to
+   * come before HQ plans them, and when HQ took it (wall ms). Absent while none is on its way, and
+   * for a Git Production, whose pushes have no steps.
+   */
+  readonly productionRun?: {
+    readonly meter: { readonly done: number; readonly total: number };
+    readonly since: number | undefined;
+  };
   readonly releaseFailure?: ReleaseFailure;
   readonly ladder: ApplicationLadder<ZeropsProjectFlow["environmentInputs"][number]>;
   /** Stage deploys and Git pushes as HQ sent them in navigation. */
@@ -293,7 +308,8 @@ export const projectFlow: Projection<ProjectFlowKey, CanonicalProjectFlow | unde
       unread,
     });
     const inFlight = flow.release.inFlight;
-    const rollout = stops?.environments.find(({ tier }) => tier === "production")?.release;
+    const productionEnvironment = stops?.environments.find(({ tier }) => tier === "production");
+    const rollout = productionEnvironment?.release;
     const requester = rollout?.tag === inFlight ? rollout?.requestedBy : undefined;
     const releaseFailure = releaseFailureOf({
       releases: flow.releases,
@@ -319,9 +335,22 @@ export const projectFlow: Projection<ProjectFlowKey, CanonicalProjectFlow | unde
           : liveRelease === undefined
             ? undefined
             : { tag: liveRelease.tag, outcome: { kind: "released", at: liveRelease.taggedAt } };
+    const runMeter =
+      inFlight === undefined || productionEnvironment?.target.kind !== "zerops"
+        ? null
+        : releaseMeter(rolloutStepsOf(rollout, inFlight) ?? RELEASE_STEPS_AHEAD);
+    const runSince = Date.parse(flow.releases.find(({ tag }) => tag === inFlight)?.taggedAt ?? "");
     const canonical: CanonicalProjectFlow = {
       ...flow,
       ...(productionRelease === undefined ? {} : { productionRelease }),
+      ...(runMeter === null
+        ? {}
+        : {
+            productionRun: {
+              meter: runMeter,
+              since: Number.isFinite(runSince) ? runSince : undefined,
+            },
+          }),
       ...(releaseFailure === undefined ? {} : { releaseFailure }),
       ladder,
       stageEnvironments: environments?.filter(({ tier }) => tier === "stage") ?? [],
