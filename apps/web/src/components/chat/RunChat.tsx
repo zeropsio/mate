@@ -70,7 +70,7 @@ import {
   wordsCutUnder,
   wordsStoodUnder,
 } from "./wordsLanding";
-import { slotBurst, slotHoldsIn } from "./liveSlot.logic";
+import { slotBurst, slotCompact, slotHoldsIn } from "./liveSlot.logic";
 import { useLiveSlot } from "./useLiveSlot";
 import { useRunFold } from "./useRunFold";
 import { foldWork } from "./foldWork";
@@ -591,7 +591,9 @@ export function RunChat({ row }: { readonly row: RecordRow }) {
   const passedBefore = burst === null ? 0 : Math.max(landedQuick, burst.at - 1);
   const passingOf = burst === null ? 0 : passedBefore + burst.of - (burst.at - 1);
   const passing =
-    burst === null ? null : { at: Math.min(passedBefore + 1, passingOf), of: passingOf };
+    burst === null || !slotCompact(slot)
+      ? null
+      : { at: Math.min(passedBefore + 1, passingOf), of: passingOf };
   const logged =
     lone !== undefined && !burstBase?.has(lone.item.key) ? entered.slice(0, -1) : entered;
   const lines = above || !folded ? chatLines(logged, undone, burst !== null, lineCache) : [];
