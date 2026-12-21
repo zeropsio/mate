@@ -530,6 +530,12 @@ export type HqProposalEffect =
     }
   | { readonly kind: "access.set"; readonly changes: ReadonlyArray<HqStartedAccessChange> }
   | {
+      /** A value the browser already wrote: HQ restarts the services that read it, in turn. */
+      readonly kind: "env.set";
+      readonly projectId: string;
+      readonly serviceIds: ReadonlyArray<string>;
+    }
+  | {
       readonly kind: "mate.message" | "chief.message";
       readonly toProjectId: string;
       readonly words: string;
@@ -2468,6 +2474,10 @@ export function makeHqApi(input: {
         {
           signIn: "Sign in with your Zerops account to approve this.",
           inFlight: "Another change on this project is running. Approve this once it ends.",
+          refused: {
+            hq_project:
+              "This value is read in HQ's own project, whose services Mate doesn't restart.",
+          },
         },
         approval.effect.kind !== "mate.message" && approval.effect.kind !== "chief.message",
       ),

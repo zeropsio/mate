@@ -113,19 +113,8 @@ export interface ProposalCardProps {
   readonly restarts?:
     | { readonly restart: ReadonlyArray<string>; readonly notRunning: ReadonlyArray<string> }
     | undefined;
-  /**
-   * `env.set`, approved and written: its readers restarting, or a restart that failed — Try again
-   * restarts the rest, Finish without restart settles it saying what runs the previous value.
-   */
-  readonly restartPhase?:
-    | { readonly kind: "restarting"; readonly words: string }
-    | {
-        readonly kind: "failed";
-        readonly words: string;
-        readonly onTryAgain: () => void;
-        readonly onFinish: () => void;
-      }
-    | undefined;
+  /** `env.set`, approved and written: HQ restarting its readers. */
+  readonly restartPhase?: { readonly kind: "restarting"; readonly words: string } | undefined;
 }
 
 /** Readers that run nothing now, said before the press: nothing restarts them. */
@@ -143,22 +132,19 @@ export function ProposalCard(props: ProposalCardProps) {
       ? (props.chiefTarget ?? { kind: "unknown" as const })
       : undefined;
   const where = proposalAskWhere(proposal, tier, props.homeProjectId ?? null);
-  // An approval whose end a reload hid still shows its restarts, read off the vault.
-  const phase = stage === "running" || stage === "unseen" ? props.restartPhase : undefined;
+  const phase = stage === "running" ? props.restartPhase : undefined;
   const state: ReturnType<typeof proposalAskState> =
-    phase?.kind === "restarting"
+    phase !== undefined
       ? { kind: "working", words: phase.words, pressed: "main" }
-      : phase?.kind === "failed"
-        ? { kind: "failed", words: phase.words }
-        : proposalAskState({
-            proposal,
-            stage,
-            failure: props.failure,
-            readOnlyReason: props.readOnlyReason,
-            by: props.decidedBy ?? null,
-            at: props.decidedAt ?? null,
-            doneWords: props.doneWords,
-          });
+      : proposalAskState({
+          proposal,
+          stage,
+          failure: props.failure,
+          readOnlyReason: props.readOnlyReason,
+          by: props.decidedBy ?? null,
+          at: props.decidedAt ?? null,
+          doneWords: props.doneWords,
+        });
   const restartNames = props.restarts?.restart ?? [];
   const title =
     stage === "open" && proposal.kind === "chief.message" && chiefTarget?.kind === "none"
@@ -180,16 +166,7 @@ export function ProposalCard(props: ProposalCardProps) {
           };
   const decided = stage === "done" || stage === "unseen";
   const action =
-    phase?.kind === "failed" ? (
-      <>
-        <Button onClick={phase.onTryAgain} variant="secondary">
-          Try again
-        </Button>
-        <Button onClick={phase.onFinish} variant="ghost">
-          Finish without restart
-        </Button>
-      </>
-    ) : stage === "running" && (props.onContinue !== undefined || props.onEnd !== undefined) ? (
+    stage === "running" && (props.onContinue !== undefined || props.onEnd !== undefined) ? (
       <>
         {props.onContinue === undefined ? null : (
           <Button

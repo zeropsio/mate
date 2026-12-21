@@ -330,7 +330,6 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "notRestartedWords",
       "restartedWords",
       "restartingWords",
-      "unrestartedWords",
       "NotRestarted",
       "RestartsEnded",
       "useVaultRun",
