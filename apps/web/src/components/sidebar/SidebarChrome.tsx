@@ -98,15 +98,22 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
  * What waits on the viewer, counted on Overview's grid: the kit's corner count in the tone of what
  * needs the person, the same as Overview's Needs you tab and section — it waits on the reader, it
  * is no failure, so never red. Part of the grid's press, not a press of its own; the menu's ground
- * cuts it out of the square.
+ * cuts it out of the square. In the menu free room follows the grid, so more figures grow out
+ * into it; in the rail + stands right after it, so they grow back over the grid.
  */
-export function OverviewWaitingMark({ count }: { readonly count: number }) {
+export function OverviewWaitingMark({
+  count,
+  grows,
+}: {
+  readonly count: number;
+  readonly grows: "out" | "in";
+}) {
   if (count === 0) return null;
   return (
     <Badge
       aria-hidden="true"
       className="[--mark-ground:var(--color-sidebar)]"
-      corner
+      corner={grows}
       count
       tone="warning"
     >
@@ -151,7 +158,7 @@ export function SidebarOverviewLink({
           }
         >
           <LayoutGridIcon aria-hidden="true" className="size-5" />
-          <OverviewWaitingMark count={waiting} />
+          <OverviewWaitingMark count={waiting} grows="out" />
         </TooltipTrigger>
         <TooltipPopup side="bottom">
           {waiting > 0 ? `Projects · ${NEEDS_YOU_WORD} ${waiting}` : "Projects"}

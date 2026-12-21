@@ -696,7 +696,7 @@ export function SidebarRail({
             }
           >
             <LayoutGridIcon aria-hidden="true" className="size-5" />
-            <OverviewWaitingMark count={waitingCount} />
+            <OverviewWaitingMark count={waitingCount} grows="in" />
           </TooltipTrigger>
           <TooltipPopup side="right">
             <RailTip line={headline} name="Projects" shortcut="⌥0" />

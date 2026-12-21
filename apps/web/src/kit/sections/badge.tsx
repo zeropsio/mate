@@ -105,10 +105,10 @@ function BadgeSpecimens() {
               </Badge>
             </span>
           </Specimen>
-          <Specimen label='count corner tone="info"' note="A count on a control's corner">
+          <Specimen label='count corner="in" tone="info"' note="A count on a control's corner">
             <span className="relative inline-flex size-8 items-center justify-center rounded-control bg-muted text-muted-foreground">
               <PanelRightIcon aria-hidden="true" className="size-4" />
-              <Badge corner count tone="info">
+              <Badge corner="in" count tone="info">
                 2
               </Badge>
             </span>

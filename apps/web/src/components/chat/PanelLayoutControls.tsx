@@ -80,7 +80,7 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
           >
             <PanelRightIcon className="size-4" />
             {liveAgentCount > 0 ? (
-              <Badge aria-hidden corner count tone="info">
+              <Badge aria-hidden corner="in" count tone="info">
                 {liveAgentCount}
               </Badge>
             ) : null}

@@ -16,12 +16,13 @@ import { Dot } from "./dot";
  * Production. The neutral pill's ground is a step of the ink, so it shows on the page, a card
  * and a tinted tray alike. A number is the `count` form: a compact pill beside a title, a row or
  * a menu's group (how many changes, how many working), or on a control's corner with `corner`,
- * in the same tone there, cut out of `--mark-ground` like a corner `Dot`, its start fixed. The dot form is a `Dot` before its words.
+ * cut out of `--mark-ground` like a corner `Dot`: solid there, except what needs the person,
+ * which keeps its one look. The dot form is a `Dot` before its words.
  */
 const badgeVariants = cva(
   "relative inline-flex min-w-0 shrink-0 items-center gap-1 whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background [&_svg:not([class*='size-'])]:size-3 [&_svg]:pointer-events-none [&_svg]:shrink-0",
   {
-    defaultVariants: { tone: "neutral", form: "pill", corner: false },
+    defaultVariants: { tone: "neutral", form: "pill", corner: "none" },
     variants: {
       form: {
         pill: "h-5 overflow-hidden rounded-full px-2 font-medium text-caption",
@@ -38,12 +39,16 @@ const badgeVariants = cva(
         warning: "",
         danger: "",
       },
-      // A count on a control's corner, cut out of the ground it sits on. Its start stands where a
-      // one-figure count's does, 10 px in from the control's end, so more figures grow outward,
-      // off the control, and the count never creeps over what it counts on.
+      // A count on a control's corner, cut out of the ground it sits on; a one-figure count stands
+      // in the same place either way, and the control's place decides where more figures go.
+      // `out`: its start stays 10 px in from the control's end and more figures grow outward, off
+      // the control, where free room follows it. `in`: its end stays 6 px past the control's end
+      // and more figures grow back over the control, where a neighbour or an edge stands right
+      // after it.
       corner: {
-        false: "",
-        true: "absolute start-[calc(100%-0.625rem)] -top-1.5 ring-2 ring-(--mark-ground,var(--color-background))",
+        none: "",
+        out: "absolute start-[calc(100%-0.625rem)] -top-1.5 ring-2 ring-(--mark-ground,var(--color-background))",
+        in: "absolute -end-1.5 -top-1.5 ring-2 ring-(--mark-ground,var(--color-background))",
       },
     },
     compoundVariants: [
@@ -51,19 +56,24 @@ const badgeVariants = cva(
       // A number is quieter than the title it counts for: the neutral count in the muted ink.
       {
         form: "count",
+        corner: "none",
         tone: "neutral",
         className: "bg-foreground/6 text-muted-foreground",
       },
       {
         form: "count",
+        corner: "none",
         tone: "info",
         className: "bg-status-busy-surface text-status-busy-text",
       },
       {
         form: "count",
+        corner: "none",
         tone: "success",
         className: "bg-status-ok-surface text-status-ok-text",
       },
+      // What needs the person has one look wherever it is counted, a corner included: Overview's
+      // Needs you tab, the rocket counts and the grid's corner read as the same thing.
       {
         form: "count",
         tone: "warning",
@@ -71,8 +81,35 @@ const badgeVariants = cva(
       },
       {
         form: "count",
+        corner: "none",
         tone: "danger",
         className: "bg-status-failed-surface text-status-failed-text",
+      },
+      // Any other count on a corner stands over an icon, so it is solid: the tone's fill, white
+      // figures, since a soft fill of those tones fades into a plain ground.
+      {
+        form: "count",
+        corner: ["out", "in"],
+        tone: "neutral",
+        className: "bg-muted-foreground text-background",
+      },
+      {
+        form: "count",
+        corner: ["out", "in"],
+        tone: "info",
+        className: "bg-status-busy text-fill-ink",
+      },
+      {
+        form: "count",
+        corner: ["out", "in"],
+        tone: "success",
+        className: "bg-status-ok text-fill-ink",
+      },
+      {
+        form: "count",
+        corner: ["out", "in"],
+        tone: "danger",
+        className: "bg-status-failed text-fill-ink",
       },
       { form: "pill", tone: "info", className: "bg-status-busy-surface text-status-busy-text" },
       { form: "pill", tone: "success", className: "bg-status-ok-surface text-status-ok-text" },
@@ -119,8 +156,11 @@ type BadgeProps = Omit<useRender.ComponentProps<"span">, "children"> & {
         readonly door?: never;
         /** A number: the compact pill, its figures even. */
         readonly count: true;
-        /** On its positioned parent's top-end corner, cut out of `--mark-ground`. */
-        readonly corner?: boolean;
+        /**
+         * On its positioned parent's top-end corner, cut out of `--mark-ground`: `out` grows its
+         * figures off the control into free room after it, `in` back over the control.
+         */
+        readonly corner?: "out" | "in";
         /**
          * Its hairline only, no fill: what waits its turn beside a count of what is under way
          * (the app bar's "+2" after the Drafts' 2).
@@ -164,14 +204,15 @@ function Badge({
   const wraps = "wrap" in props && props.wrap === true;
   const hollow = "hollow" in props && props.hollow === true;
   const counts = "count" in props && props.count === true;
-  const cornered = counts && "corner" in props && props.corner === true;
+  const corner = (counts && "corner" in props ? props.corner : undefined) ?? "none";
+  const cornered = corner !== "none";
   const form = dot === true ? "dot" : counts ? "count" : "pill";
   const breathes = dot === true && !hollow && (pulse ?? tone === "info");
   const labelled = dot === true && props.children === undefined;
   const mark = hollow ? <Dot hollow tone={tone} /> : <Dot pulse={breathes} tone={tone} />;
   const defaultProps = {
     className: cn(
-      badgeVariants({ form, tone, corner: cornered }),
+      badgeVariants({ form, tone, corner }),
       wraps && "shrink items-start whitespace-normal",
       counts &&
         hollow &&
@@ -213,7 +254,7 @@ function Badge({
     readonly wrap?: boolean;
     readonly hollow?: boolean;
     readonly count?: boolean;
-    readonly corner?: boolean;
+    readonly corner?: "out" | "in";
   };
 
   return useRender({

@@ -6,6 +6,7 @@ import { definePlayground, jsxElement } from "../kitPlayground";
 
 const TONES = ["neutral", "info", "success", "warning", "danger"] as const;
 const FORMS = ["pill", "count", "dot"] as const;
+const CORNERS = ["none", "out", "in"] as const;
 
 export default definePlayground({
   section: "badge",
@@ -20,7 +21,11 @@ export default definePlayground({
       note: "dot: its ring only, nothing there yet, or at rest; count: its hairline only, waiting its turn",
     },
     door: { kind: "boolean", note: "pill: it opens what it names, its hairline firms on hover" },
-    corner: { kind: "boolean", note: "count: on a control's corner" },
+    corner: {
+      kind: "enum",
+      options: CORNERS,
+      note: "count: on a control's corner; out grows into free room after it, in back over it",
+    },
     children: { kind: "text", note: "a short word, or a number" },
   },
   initial: {
@@ -29,7 +34,7 @@ export default definePlayground({
     pulse: false,
     hollow: false,
     door: false,
-    corner: false,
+    corner: "none",
     children: "Running",
   },
   render: ({ tone, form, pulse, hollow, door, corner, children }) =>
@@ -38,10 +43,10 @@ export default definePlayground({
         {children}
       </Badge>
     ) : form === "count" ? (
-      corner ? (
+      corner !== "none" ? (
         <span className="relative inline-flex size-8 items-center justify-center rounded-control bg-muted text-muted-foreground">
           <PanelRightIcon aria-hidden="true" className="size-4" />
-          <Badge corner count tone={tone}>
+          <Badge corner={corner} count tone={tone}>
             {children}
           </Badge>
         </span>
