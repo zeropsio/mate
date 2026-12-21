@@ -149,11 +149,14 @@ export const pictureAnswerConversation: ComponentProps<typeof ConversationTransc
 };
 
 /**
- * A picture from another site, as a text an agent read can carry one: the fixture's own file at the
- * page's IPv6 loopback address, an origin of its own that still answers a dev server on localhost.
+ * A picture from another site, as a text an agent read can carry one: on a dev server the fixture's
+ * own file at the page's IPv6 loopback address, an origin of its own that still answers there, so
+ * Show loads it; on a deployed page, which has no port and no second origin serving the fixture, an
+ * example site's address (a portless `[::1]` address never reaches the picture renderer).
  */
 const foreignShot = (name: string) => {
   const at = new URL(`/design-fixtures/${name}.svg`, origin);
+  if (at.port === "") return `https://pictures.example.com/${name}.svg`;
   at.hostname = "[::1]";
   return at.href;
 };
