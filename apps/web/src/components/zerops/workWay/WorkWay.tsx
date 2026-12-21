@@ -144,10 +144,14 @@ function CountStep({
         r={mainRing(count)}
         strokeWidth="1.5"
       />
-      {/* No number known: a commit's ring, the branch's head; its name says it is a branch. */}
-      {count === null || count === 0 ? null : (
+      {/* No number known: a commit's ring, the branch's head; its name says it is a branch. An empty
+          step says its 0, quieter than a count of work. */}
+      {count === null ? null : (
         <text
-          className="fill-foreground font-semibold text-caption tabular-nums"
+          className={cn(
+            "font-semibold text-caption tabular-nums",
+            count === 0 ? "fill-muted-foreground" : "fill-foreground",
+          )}
           textAnchor="middle"
           x={x}
           y={y + 4}
