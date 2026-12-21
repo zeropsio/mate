@@ -20,6 +20,7 @@ import {
   holdUntilNextDrain,
   joinUpdateIdleFacts,
   joinUpdateOwners,
+  stoppableFirst,
   updateHeldWhy,
   type UpdateOwnerFacts,
 } from "./mateUpdateDrain.ts";
@@ -243,7 +244,7 @@ export const makeMateUpdateDrain = Effect.gen(function* () {
           return {
             drained: false,
             ...(why === undefined ? {} : { why }),
-            blockers: answer.waitedOn,
+            blockers: stoppableFirst(answer.waitedOn),
             ...(underLoader ? { whenIdle } : {}),
           };
         }),

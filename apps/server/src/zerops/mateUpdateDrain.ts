@@ -307,6 +307,19 @@ const conversationBlocker = (blocker: string) => {
 };
 
 /**
+ * The blockers with a conversation's run or question first, in their own order otherwise: the
+ * loader writes only the first one into `waiting.mate`, and that one is the wait a person can end
+ * by stopping the run (the web's "Stop it").
+ */
+export const stoppableFirst = (waitedOn: ReadonlyArray<string>): ReadonlyArray<string> => {
+  const stoppable = (blocker: string) => {
+    const reason = conversationBlocker(blocker)?.reason;
+    return reason === "active run" || reason === "accepted run" || reason === "open request";
+  };
+  return [...waitedOn.filter(stoppable), ...waitedOn.filter((blocker) => !stoppable(blocker))];
+};
+
+/**
  * Whether a drain holds the crew now: a turn the crew sends on its own waits, so a crew that
  * hands itself turn after turn finds a moment with none running. That helps only while the crew's
  * own work is all that keeps the Mate busy: no other conversation's run, question or session, and

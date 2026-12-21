@@ -103,7 +103,10 @@ export function useMateUpdate(
       Promise.resolve(undefined),
     stop: (conversationId) => {
       if (engine !== null && environmentId !== null)
-        void engine.operations.stop({ environmentId, conversationId });
+        // The operation is an Effect: run it, or the press sends nothing.
+        void Effect.runPromise(engine.operations.stop({ environmentId, conversationId })).catch(
+          () => undefined,
+        );
     },
   };
 }

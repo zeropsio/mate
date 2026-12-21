@@ -56,6 +56,10 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
       login RPCs. Absent on older servers, so a client offers *Add another
       login* only where it would work. */
   mateLogins: Schema.optionalKey(Schema.Boolean),
+  /** Server understands `mcp.servers.awaitSignIn`, so a sign-in that lands on
+      the Mate's own page tells the waiting client when it finished. Absent on
+      older servers, where the client waits for its next read of the list. */
+  mcpSignInAwait: Schema.optionalKey(Schema.Boolean),
   /** Server names a new crew: `zerops.crew.files.put` without a `crewId` makes one under an id it
       picks and answers it. Absent on older servers, which refuse such a put, so a client offers
       New crew only where it works and asks for the Mate's update elsewhere. */
@@ -68,6 +72,25 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
       `HqTakeTaskRequest.crew`), so a client gives a crew a Board task in HQ's one Take. Absent on
       older servers, where the client writes the brief, starts the run and takes the task itself. */
   crewTake: Schema.optionalKey(Schema.Boolean),
+  /** Server's engine continue takes `on` (another agent or model) and goes on there in one step.
+      Absent on older servers, which drop it and go on on the old agent, so a client switches
+      the agent first there. */
+  continueOn: Schema.optionalKey(Schema.Boolean),
+  /** Server's engine send and steer take `settings` (agent, model, mode) and set them in the
+      message's own step. Absent on older servers, which drop them, so a client sets them first. */
+  sendSettings: Schema.optionalKey(Schema.Boolean),
+  /** Server's settings write takes `keybindings` (shortcuts to remove and one to set) and writes
+      them in the same request. Absent on older servers, which drop them, so a client writes the
+      shortcuts after the settings, as requests of their own. */
+  settingsKeybindings: Schema.optionalKey(Schema.Boolean),
+  /** Server answers a conversation's origin and mirror asks from HQ's origin of the repository
+      itself, once HQ keeps it. Absent on older servers, which wait on a client's answer. */
+  originTold: Schema.optionalKey(Schema.Boolean),
+  /**
+   * The Mate answers its board ask from HQ's `board-put` delivery, so a put that names the ask
+   * (`from.ask`) is told by HQ and the tab tells nothing after it.
+   */
+  boardPutTold: Schema.optionalKey(Schema.Boolean),
   /**
    * The Mate answers its vault and secret asks from HQ's `vault-restarted` delivery, so a save
    * with restarts started at HQ with `tell` is answered by the Mate, not by the tab.

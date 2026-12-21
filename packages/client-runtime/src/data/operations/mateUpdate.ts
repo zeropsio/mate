@@ -21,8 +21,6 @@ declare module "../model.ts" {
       readonly from: string;
       readonly bootId?: string | undefined;
       readonly to: string;
-      /** When it was pressed, by this client's clock: a refusal of the Mate's after it ends it. */
-      readonly pressedAt?: number | undefined;
       /**
        * Under the release loader: the components the person confirmed, with the version each was
        * offered at. The request asks for these alone (`zerops.mate.update`'s `targets`).
@@ -51,15 +49,13 @@ interface Pressed {
   readonly requestId?: string | undefined;
   readonly from: string;
   readonly bootId?: string | undefined;
-  readonly pressedAt?: number | undefined;
 }
-/** `unconfirmed`: the Mate is back but its reading cannot say yet, for a bounded wait to end. */
-type UpdateVerdict = Settlement | "unconfirmed" | null;
+type UpdateVerdict = Settlement | null;
 
 /**
  * The loader's one shape of a wait on a busy Mate in `waiting.mate` (mate-loader `waitBusy`):
- * `busy: ` and the first blocker the Mate's drain named, which leads with its conversation's id
- * and `: ` where that conversation's run or its question to the person holds the update.
+ * `busy: ` and the first blocker the Mate's drain named (a conversation's run or question first,
+ * `stoppableFirst`), which leads with its conversation's id and `: `.
  */
 const BUSY_ON_CONVERSATION = /^busy: ([\w-]{8,}): (active run|accepted run|open request)$/u;
 
@@ -223,8 +219,7 @@ export function updateOutcome(
   server: UpdateServer | null,
   answer?: MateUpdateAnswer,
 ): Settlement | null {
-  const verdict = updateVerdict(pressed, server, answer);
-  return verdict === "unconfirmed" ? null : verdict;
+  return updateVerdict(pressed, server, answer);
 }
 export function updateServer(read: ProjectionReads, environmentId: string): UpdateServer | null {
   const link = read.derived(mateOfEnvironment, environmentId);

@@ -9,7 +9,6 @@ import {
 import * as Clock from "effect/Clock";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
-import * as Fiber from "effect/Fiber";
 import * as Schema from "effect/Schema";
 import type { EnvironmentRegistry } from "../../connection/registry.ts";
 import { request } from "../../rpc/client.ts";
@@ -30,7 +29,6 @@ import {
   type UpdateServer,
 } from "../operations/mateUpdate.ts";
 import type { Settlement } from "../operations/kind.ts";
-import { CONTAINER_CAPS_MS } from "../../zerops/environments/containerMachine.ts";
 
 const isAuthorizationError = Schema.is(EnvironmentAuthorizationError);
 const isUpdateError = Schema.is(ZeropsMateUpdateError);
@@ -92,23 +90,8 @@ export function makeMateUpdates(options: {
   readonly isCurrent: () => boolean;
   readonly demand?: (environmentId: EnvironmentId) => () => void;
   readonly makeId: () => string;
-  /**
-   * Runs `run` after `ms`, answering a cancel: how long a Mate back from its restart may leave
-   * its reading unable to say before the press reads unconfirmed. A timer unless a test says.
-   */
-  readonly after?: (ms: number, run: () => void) => () => void;
 }): MateUpdateHost {
   const { store, wire } = options;
-  const after =
-    options.after ??
-    ((ms: number, run: () => void) => {
-      const wait = Effect.runFork(Effect.sleep(ms).pipe(Effect.andThen(Effect.sync(run))));
-      return () => {
-        Effect.runFork(Fiber.interrupt(wait));
-      };
-    });
-  // The press waiting on a reading that can say, by its request: the wait's cancel.
-  const unconfirmed = new Map<string, () => void>();
   let closed = false;
   const current = () => !closed && options.isCurrent();
   const signal = (scope: ReturnType<typeof updateAvailabilityScope>, event: StreamEvent) =>
@@ -175,25 +158,6 @@ export function makeMateUpdates(options: {
       watch,
     );
     if (verdict === null) return;
-    if (verdict === "unconfirmed") {
-      // Back, but its reading cannot say yet: bounded by the restart's own wait, never forever.
-      if (!unconfirmed.has(record.requestId))
-        unconfirmed.set(
-          record.requestId,
-          after(CONTAINER_CAPS_MS.restarting, () => {
-            unconfirmed.delete(record.requestId);
-            const now = store.state().operations.get(record.requestId);
-            if (now?.receipt !== null && now?.receipt.outcome.kind !== "pending") return;
-            settle(record.requestId, server!.serverVersion, {
-              kind: "failed",
-              reason: "This Mate came back, but couldn't confirm the update.",
-            });
-          }),
-        );
-      return;
-    }
-    unconfirmed.get(record.requestId)?.();
-    unconfirmed.delete(record.requestId);
     settle(record.requestId, server!.serverVersion, verdict);
   };
   const loaderWatches = new Map<string, LoaderWatch>();
@@ -273,7 +237,6 @@ export function makeMateUpdates(options: {
             from: server.serverVersion,
             bootId: server.bootId,
             to,
-            pressedAt: Effect.runSync(Clock.currentTimeMillis),
             ...(targets === undefined ? {} : { targets }),
           },
           requestId,
@@ -354,8 +317,6 @@ export function makeMateUpdates(options: {
     close() {
       closed = true;
       stop();
-      for (const cancel of unconfirmed.values()) cancel();
-      unconfirmed.clear();
       for (const release of demands.values()) release();
       demands.clear();
     },

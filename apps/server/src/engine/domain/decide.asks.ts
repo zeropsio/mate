@@ -464,8 +464,6 @@ const originTellMissed = (outcome: EffectOutcome): string | null => {
       return null;
     case "refused":
       return `zcp refused it: ${result.code ?? "no code"}`;
-    case "older-zcp":
-      return "this zcp does not take the tell";
     case "no-zcp":
       return "no zcp on this Mate";
     case "failed":
