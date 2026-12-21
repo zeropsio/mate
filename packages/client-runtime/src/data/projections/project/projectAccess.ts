@@ -1,27 +1,23 @@
 /**
- * Who reaches a project and how, in the Access tab's words: the organization's people by role and
- * those given a place one by one, how many people that is, who merges and releases, the read
+ * Who reaches a project and how, in the Access tab's words: who opens each of its places, as one
+ * chip editor per place, how many people that is, who merges and releases, the read
  * requests that wait, and the access changes HQ runs here. HQ owns every write offer: a press is
- * offered only where its offer stands (`projectOffers.editAccess`, `settingsAccess`,
- * `readAccess`). The Overview's Access card and the Access tab read this one answer.
+ * offered only where its offer stands (`projectOffers.editAccess`, `readAccess`); a
+ * write still checks its maker at HQ.
  *
  * Pure: the member list, the places' grants, the offers, the requests, the changes and who merges
  * arrive read.
  *
  * @module data/projections/project/projectAccess
  */
-import {
-  accessTable,
-  CELL_WORDS,
-  projectPeopleList,
-  cellChoices,
-  type AccessCell,
-  type AccessRow,
-  type AccessTableView,
-} from "../../../zerops/accessTable.ts";
+import { accessTable, type AccessTableView } from "../../../zerops/accessTable.ts";
 import { listWords, oneOrMany } from "@t3tools/shared/listWords";
-import { changeConcerns, type ProjectPeopleInput } from "../../../zerops/projectPeople.ts";
-import { teamActions } from "../../../zerops/teamRoles.ts";
+import {
+  changeConcerns,
+  projectPeople,
+  type ProjectPeopleInput,
+  type ProjectPeopleView,
+} from "../../../zerops/projectPeople.ts";
 import type { MergersPeople } from "../../operations/hqMergers.ts";
 import {
   accessOperationWithdrawal,
@@ -29,17 +25,12 @@ import {
   type AccessOperationRow,
 } from "../accessOperations.ts";
 import type { ReadAccessRead } from "../readAccess.ts";
-import type { SettingsAccessRead } from "../settingsAccess.ts";
 import { peopleOfMembers } from "../zeropsPeople.ts";
-
-/** Grants listed before `All grants` folds the rest away. */
-const SHOWN_GRANTS = 8;
 
 export interface ProjectAccessFacts {
   readonly appId: string;
   readonly availability: "reading" | "unavailable" | "known";
   readonly people: ProjectPeopleInput;
-  readonly offers: SettingsAccessRead["projects"];
   readonly requests: ReadAccessRead;
   readonly changes: ReadonlyArray<AccessOperationRow>;
   /** Who merges, as HQ limits it: `people` `undefined` while unread, `null` for everyone. */
@@ -83,127 +74,41 @@ function mergingWords(people: MergersPeople, names: ReadonlyMap<string, string>)
   return `Only ${listWords([...named, ...rest])} merge and release`;
 }
 
-function offeredGrantCell(
-  row: AccessRow,
-  cell: AccessCell,
-  offer: SettingsAccessRead["projects"][string],
-): AccessCell | null {
-  if (
-    offer?.state !== "known" ||
-    row.userId === undefined ||
-    offer.members[row.userId]?.changeGrant !== true
-  )
-    return null;
-  // HQ accepts Full, Read and removal of the explicit grant (the organization default).
-  return {
-    ...cell,
-    choices: cellChoices(row.organizationRole, cell.level)
-      .filter(({ choice }) => choice !== "none")
-      .map((entry) => (entry.choice === "default" ? { ...entry, checked: cell.byDefault } : entry)),
-    fixed: null,
-  };
-}
-
 type AccessTable = Extract<AccessTableView, { readonly kind: "table" }>;
 
-function offeredAdditions(grants: AccessTable, projects: SettingsAccessRead["projects"]) {
-  const people = [
-    ...grants.candidates,
-    ...grants.rows.map((row) => ({ ...row, clientUserId: row.key })),
-  ];
-  return grants.columns.flatMap((column) => {
-    const offer = projects[column.projectId];
-    if (offer?.state !== "known" || !offer.may.addMember) return [];
-    return [
-      {
-        column,
-        candidates: people.filter(
-          ({ userId }) => userId !== undefined && offer.members[userId]?.addMember === true,
-        ),
-      },
-    ];
-  });
-}
-
-function accessPeople(
+/**
+ * Who opens each place of the app, as one chip editor per place (`projectPeople`), the same the
+ * Stage's *Who can open it* draws: everyone who reaches it, by their role or by its own grant, each
+ * with the level they have there. Menus stand only where the viewer may change access here
+ * (`editor`); an owner or admin's chip offers Read as Zerops allows, never Hidden.
+ */
+function accessPlaces(
   table: AccessTable,
-  offers: SettingsAccessRead["projects"],
-  canOfferGrants: boolean,
-  viewerUserId: string | null,
-  /** Who changes roles: the viewer where this surface offers it, else nobody. */
-  roleChanger: ProjectPeopleInput["viewer"],
+  people: ProjectPeopleInput,
+  editor: ProjectPeopleInput["viewer"],
 ) {
-  const list = projectPeopleList(table, viewerUserId);
-  // Each person a role reaches says whether the viewer may give them another role: the rule their
-  // Team page, where the role is changed, holds (`teamActions`).
-  const roleChange = (person: {
-    readonly key: string;
-    readonly organizationRole: (typeof list.granted)[number]["organizationRole"];
-    readonly pending: boolean;
-  }) =>
-    teamActions({
-      viewer: roleChanger,
-      member: { id: person.key, roleCode: person.organizationRole, pending: person.pending },
-    }) !== null;
-  const roles = list.groups.map((group) => ({
-    ...group,
-    people: group.people.map((person) => ({ ...person, roleChange: roleChange(person) })),
-  }));
-  const granted = list.granted
-    .flatMap((person) => {
-      const places = table.columns.flatMap((column, index) => {
-        const cell = person.cells[index]!;
-        const reached = cell.level !== "none" && cell.level !== "unknown";
-        const edit = canOfferGrants
-          ? offeredGrantCell(person, cell, offers[column.projectId])
-          : null;
-        if (!reached && edit === null) return [];
-        const level =
-          column.kind === "mate" && (cell.level === "full" || cell.level === "basic")
-            ? "Edit"
-            : CELL_WORDS[cell.level];
-        return [{ column, level, reached, edit }];
-      });
-      return [
-        {
-          person,
-          places,
-          line: places
-            .filter(({ reached }) => reached)
-            .map(({ column, level }) => `${column.label}: ${level}`)
-            .join(" · "),
-          editable: places.some(({ edit }) => edit !== null),
-          roleChange: roleChange(person),
-        },
-      ];
-    })
-    .slice()
-    .sort((a, b) => a.person.name.localeCompare(b.person.name));
-  const partial = table.columns.some(({ unread }) => unread);
-  const additions = canOfferGrants ? offeredAdditions(table, offers) : [];
+  const places = table.columns.map((column) => {
+    const project = people.projects.find(({ projectId }) => projectId === column.projectId);
+    const view: ProjectPeopleView =
+      project === undefined || project.hidden === true
+        ? { kind: "unreadable", line: `Zerops doesn’t show you who reaches ${column.label}.` }
+        : projectPeople({ ...people, projects: [project], viewer: editor });
+    return { projectId: column.projectId, kind: column.kind, label: column.label, view };
+  });
+  const reached = new Set(
+    places.flatMap(({ view }) => (view.kind === "people" ? view.people.map(({ key }) => key) : [])),
+  );
   return {
     kind: "ready" as const,
-    /** Everybody who reaches the project, each once: by a role or by a grant. */
-    count: list.groups.reduce((sum, { people }) => sum + people.length, 0) + granted.length,
-    roles,
-    /** Everybody `count` counts, as faces, in its order: by role, then by a grant. */
-    faces: [...list.groups.flatMap(({ people }) => people), ...granted.map(({ person }) => person)],
-    granted: granted.length,
-    grants: granted.slice(0, SHOWN_GRANTS),
-    more: granted.slice(SHOWN_GRANTS),
-    partial,
-    empty: granted.length === 0 && !partial,
-    additions,
-    grantFailures: table.columns.flatMap(({ projectId, label }) => {
-      const offer = offers[projectId];
-      return offer?.state === "failed" ? [{ projectId, cause: `${label} · ${offer.words}` }] : [];
-    }),
+    /** Everybody who reaches one of its places, each once. */
+    count: reached.size,
+    places,
   };
 }
 
 /** The project's access as its tab and the Overview say it, scoped to this project. */
 export function projectAccessOf(facts: ProjectAccessFacts, presses: ProjectAccessPresses) {
-  const { people, appId, availability, offers, changes, requests, merging, editAccess } = facts;
+  const { people, appId, availability, changes, requests, merging, editAccess } = facts;
   const mayOffer = editAccess === true && availability === "known";
   const canOfferGrants = mayOffer && presses.grants;
   const canOfferRequests = mayOffer && presses.requests;
@@ -253,13 +158,7 @@ export function projectAccessOf(facts: ProjectAccessFacts, presses: ProjectAcces
   const peopleView = reading
     ? ({ kind: "reading" } as const)
     : table.kind === "table"
-      ? accessPeople(
-          table,
-          offers,
-          canOfferGrants,
-          people.viewerUserId,
-          mayOffer && presses.invite ? people.viewer : undefined,
-        )
+      ? accessPlaces(table, people, canOfferGrants ? people.viewer : undefined)
       : table;
   const canChangeMerging =
     mayOffer && presses.merging && merging.editable === true && merging.people !== undefined;

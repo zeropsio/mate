@@ -17,8 +17,8 @@ function asOwner(access: Props["access"]): Props {
     grantActions: {
       saving: new Set<string>(),
       troubles: {},
-      changeGrant: noWrite,
-      addAccess: noWrite,
+      onChoose: noWrite,
+      onAdd: noWrite,
       onContinue: noWrite,
       onDelete: noWrite,
     },

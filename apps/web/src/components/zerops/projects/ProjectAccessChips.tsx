@@ -102,6 +102,8 @@ interface ProjectAccessChipsProps {
   readonly label?: string;
   /** Drawn as a card section with its own heading; `false` where the host names it. */
   readonly heading?: boolean;
+  /** The section's anchor: a place's own page links to it (`#access-<projectId>`). */
+  readonly id?: string;
   /** The chips whose access is being changed now, by key. */
   readonly saving?: ReadonlySet<string>;
   /** What a change's refusal said, by chip key; `add` for adding people. */
@@ -136,6 +138,7 @@ export function ProjectAccessChips({
   view,
   label = "Project access",
   heading = true,
+  id,
   saving,
   troubles,
   onChoose,
@@ -157,6 +160,7 @@ export function ProjectAccessChips({
   return (
     <section
       aria-label={label}
+      {...(id === undefined ? {} : { id })}
       className={heading ? CARD_SECTION : rows ? "grid gap-1.5" : "grid gap-1.5 pb-3"}
     >
       {heading ? <SectionHeader level={3} size="panel" title={label} /> : null}
@@ -198,11 +202,12 @@ export function ProjectAccessChips({
 }
 
 /**
- * A section of a card: a hairline over it, its label hugging what it holds. Opened alone in a
+ * A section of a card: a hairline over it, its label hugging what it holds; the card's first
+ * section stands at its top with none. Opened alone in a
  * dialog (`data-sections="bare"`), it stands there with no rule, named by the dialog's title.
  */
 export const CARD_SECTION =
-  "mt-4 grid gap-1 border-t border-rule px-1.5 pt-4 [[data-sections=bare]>&]:mt-0 [[data-sections=bare]>&]:border-t-0 [[data-sections=bare]>&]:pt-0 [[data-sections=bare]>&>[data-slot=section-header]]:hidden";
+  "mt-4 grid gap-1 border-t border-rule px-1.5 pt-4 first:mt-0 first:border-t-0 first:pt-0 [[data-sections=bare]>&]:mt-0 [[data-sections=bare]>&]:border-t-0 [[data-sections=bare]>&]:pt-0 [[data-sections=bare]>&>[data-slot=section-header]]:hidden";
 
 /**
  * Who reaches a project, as people chips: as many columns of at least 168 px as fit (232 px for

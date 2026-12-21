@@ -99,7 +99,7 @@ import { Text } from "~/components/ui/text";
 import { PersonAvatarStack } from "../primitives";
 import { peopleSummary } from "../project/projectSetup.logic";
 import { SetupRow } from "../project/SetupCard";
-import { AccessUnread, PlaceAccessSummary } from "./ProjectAccessTable";
+import { AccessUnread, PlaceAccessSummary } from "./PlaceAccessSummary";
 import { Button, InlineButton } from "../../ui/button";
 
 const NO_ACCESS_MATES = Atom.make<ReadonlyArray<AccessMate>>([]);

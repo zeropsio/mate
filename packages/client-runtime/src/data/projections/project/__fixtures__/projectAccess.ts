@@ -1,6 +1,6 @@
 /**
  * A project's access facts as its reads answer them: the organization's members with their roles,
- * each place's grants, HQ's offers, open read requests and the access changes HQ runs. For the
+ * each place's grants, HQ's offer, open read requests and the access changes HQ runs. For the
  * cases of `projectAccess` and the Access tab's design flow.
  */
 import type { AccessOperationRow } from "../../accessOperations.ts";
@@ -34,17 +34,12 @@ const organizationMembers = [
   member("cyril", "Cyril Stone"),
 ];
 
-const production: ProjectGrants = [{ clientUserId: "horejsi-prsi", roleCode: "READ_ONLY" }];
+// An admin kept to reading Production: Zerops allows it, never hiding a project from them.
+const production: ProjectGrants = [
+  { clientUserId: "horejsi-prsi", roleCode: "READ_ONLY" },
+  { clientUserId: "eli", roleCode: "READ_ONLY" },
+];
 const amos: ProjectGrants = [{ clientUserId: "horejsi-prsi", roleCode: "ADMIN" }];
-const noOffers = { may: { addMember: false }, members: {} };
-const offers = {
-  may: { addMember: true },
-  members: {
-    "horejsi-prsi": { changeGrant: true, addMember: false },
-    cyril: { changeGrant: false, addMember: true },
-  },
-};
-
 /** An Owner of a project with Production and one Mate; one person is given both. */
 export const owner: ProjectAccessFacts = {
   appId: "kettle",
@@ -65,10 +60,6 @@ export const owner: ProjectAccessFacts = {
     viewerUserId: "ada",
     viewer: { membershipId: "ada", roleCode: "OWNER" },
   },
-  offers: {
-    production: { state: "known", ...offers },
-    amos: { state: "known", ...offers },
-  },
   requests: { state: "known", requests: [] },
   changes: [],
   merging: { people: ["bo", "eli"], editable: true },
@@ -82,10 +73,6 @@ export const developer: ProjectAccessFacts = {
     ...owner.people,
     viewerUserId: "horejsi-prsi",
     viewer: { membershipId: "horejsi-prsi", roleCode: "NO_ACCESS" },
-  },
-  offers: {
-    production: { state: "known", ...noOffers },
-    amos: { state: "known", ...noOffers },
   },
   merging: { people: null, editable: false },
 };
@@ -184,25 +171,6 @@ export const harbor: ProjectAccessFacts = {
           roleCode: "ADMIN",
         })),
       },
-    },
-  },
-  offers: {
-    production: {
-      state: "known",
-      ...offers,
-      members: {
-        sara: { changeGrant: false, addMember: true },
-        kofi: { changeGrant: true, addMember: false },
-        nina: { changeGrant: true, addMember: false },
-      },
-    },
-    stage: {
-      state: "known",
-      ...offers,
-      members: Object.fromEntries([
-        ...harborGrantees.map(([id]) => [id, { changeGrant: true, addMember: false }] as const),
-        ["sara", { changeGrant: false, addMember: true }],
-      ]),
     },
   },
   merging: { people: [], editable: true },

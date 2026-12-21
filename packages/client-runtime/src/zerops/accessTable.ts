@@ -1,6 +1,6 @@
 /**
- * An app's access as one table: the organization's people by the app's places — Production, each
- * Stage, then each Mate. A cell is what one person has on one place: the organization's default, a
+ * An app's access by place: the organization's people on each of the app's places — Production,
+ * each Stage, then each Mate. A cell is what one person has on one place: the organization's default, a
  * level set on that place, or *Owner* on a Mate of their own, which no change touches.
  *
  * Zerops grants access per Zerops project: the organization role, unless the project names its own
@@ -10,11 +10,7 @@
  *
  * Pure: the member list, each place's grants and whose each Mate is arrive read.
  */
-import {
-  mayChangeAccess,
-  type ProjectAccessChange,
-  type ProjectAccessRole,
-} from "./projectAccess.ts";
+import { mayChangeAccess } from "./projectAccess.ts";
 import { isTokenMember } from "./mateAccess.ts";
 import { viewerOffers } from "./teamRoles.ts";
 import { MATE_WORD } from "./mateWord.ts";
@@ -113,12 +109,6 @@ export const CELL_WORDS: Readonly<Record<CellLevel, string>> = {
   unknown: "Unknown",
 };
 
-const GIVEN_ROLE: Readonly<Record<Exclude<CellChoice, "default">, ProjectAccessRole>> = {
-  full: "ADMIN",
-  read: "READ_ONLY",
-  none: "NO_ACCESS",
-};
-
 const CHOICE_WORDS: Readonly<Record<Exclude<CellChoice, "default">, string>> = {
   full: "Full",
   read: "Read",
@@ -134,22 +124,6 @@ const COLUMN_ORDER: Readonly<Record<AccessColumn["kind"], number>> = {
   stage: 1,
   mate: 2,
 };
-
-/**
- * One cell's choice as the one write it makes, for that place only: a level, or none of the
- * place's own where the organization's role already gives it.
- */
-export function cellChange(input: {
-  readonly clientUserId: string;
-  readonly memberRole: string | undefined;
-  readonly projectId: string;
-  readonly choice: CellChoice;
-}): ProjectAccessChange {
-  const { clientUserId, projectId, choice } = input;
-  const roleCode =
-    choice === "default" || choice === defaultLevel(input.memberRole) ? null : GIVEN_ROLE[choice];
-  return { clientUserId, projectId, roleCode };
-}
 
 const RANKS: ReadonlyArray<ZeropsOrgRole> = [
   "NO_ACCESS",
@@ -317,75 +291,6 @@ const levelsFor = (role: ZeropsOrgRole): ReadonlyArray<Exclude<CellChoice, "defa
  * A cell's choices: each level but the one the organization gives, then that default by its word,
  * what holds now checked.
  */
-const ROLE_ROWS = [
-  {
-    role: "owners-admins",
-    title: "Owners and Admins",
-    line: "Change everything here and who reaches it",
-  },
-  {
-    role: "BASIC_USER",
-    title: "Works on every project",
-    line: "Change places and Mates, not access",
-  },
-  {
-    role: "READ_ONLY",
-    title: "Reads every project",
-    line: "Read places and Mates here",
-  },
-  {
-    role: "mate-owner",
-    title: "Mate owners",
-    line: "Reach the Mates they own here",
-  },
-] as const;
-
-function byRole(role: ZeropsOrgRole, row: AccessRow | undefined, hasPlaces: boolean) {
-  if (role === "OWNER" || role === "ADMIN") return "owners-admins";
-  if (role !== "NO_ACCESS") return row !== undefined || !hasPlaces ? role : null;
-  if (
-    row !== undefined &&
-    row.cells.every(({ level }) => level === "none" || level === "unknown" || level === "owner")
-  )
-    return "mate-owner";
-  return null;
-}
-
-/**
- * The project's people as the Access tab draws them: each organization role's group, then those
- * given places one by one (`granted`), each person in one of them (`projectAccess` counts them).
- */
-export function projectPeopleList(
-  table: Extract<AccessTableView, { readonly kind: "table" }>,
-  viewerUserId: string | null,
-) {
-  const roles = Map.groupBy(
-    [
-      ...table.rows,
-      ...table.candidates.map((person) => ({
-        ...person,
-        key: person.clientUserId,
-        you: person.userId === viewerUserId,
-      })),
-    ],
-    (person) =>
-      byRole(
-        person.organizationRole,
-        "cells" in person ? person : undefined,
-        table.columns.length > 0,
-      ),
-  );
-  const granted = (roles.get(null) ?? []).flatMap((person) => ("cells" in person ? [person] : []));
-  const groups = ROLE_ROWS.flatMap(({ role, title, line }) => {
-    const people = roles.get(role);
-    return people === undefined ? [] : [{ role, title, line, people }];
-  });
-  return {
-    groups,
-    granted,
-  };
-}
-
 export function cellChoices(role: ZeropsOrgRole, level: CellLevel): ReadonlyArray<CellChoiceEntry> {
   const base = defaultLevel(role);
   return [
@@ -429,16 +334,4 @@ export function columnPeople(
       return [{ ...row, level: cell.level, byDefault: cell.byDefault }];
     }),
   };
-}
-
-const SUMMARY_ORDER: ReadonlyArray<CellLevel> = ["owner", "full", "basic", "read"];
-
-/** A row in one line, where its cells don't fit: "Owner: Fen · Full: Production, Stage". */
-export function rowSummary(row: AccessRow, columns: ReadonlyArray<AccessColumn>): string {
-  return SUMMARY_ORDER.flatMap((level) => {
-    const where = row.cells.flatMap((cell, index) =>
-      cell.level === level ? [columns[index]?.label ?? ""] : [],
-    );
-    return where.length === 0 ? [] : [`${CELL_WORDS[level]}: ${where.join(", ")}`];
-  }).join(" · ");
 }

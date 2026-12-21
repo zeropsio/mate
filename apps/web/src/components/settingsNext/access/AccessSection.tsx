@@ -1,12 +1,6 @@
 import type { ProjectRepositories } from "@t3tools/client-runtime/data/projections/project";
 import { projectAccessOf } from "@t3tools/client-runtime/data/projectAccess";
-import {
-  settingsAccess,
-  type SettingsAccessKey,
-  type SettingsAccessRead,
-} from "@t3tools/client-runtime/data";
-import { Atom } from "effect/reactivity";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 
 import { TeamInvitation } from "~/components/settings/TeamInvitePage";
 import {
@@ -19,29 +13,24 @@ import {
 import { ProjectMergingLimit } from "~/components/zerops/projectMerging/ProjectMerging";
 import { openMains } from "~/components/zerops/projectMerging/projectMerging.logic";
 import {
-  cellChange,
-  type AccessRow,
-  type CellChoice,
-} from "@t3tools/client-runtime/zerops/accessTable";
-import type { AccessPick } from "~/components/zerops/projects/ProjectAccessChips";
-import { cellKey } from "~/components/zerops/projects/ProjectAccessTable";
-import { hqProjectsChanges } from "@t3tools/client-runtime/zerops/projectPeople";
+  ADD_TROUBLE,
+  type AccessChoice,
+  type AccessPick,
+} from "~/components/zerops/projects/ProjectAccessChips";
+import {
+  accessChanges as placeChanges,
+  hqProjectsChanges,
+  type ProjectPerson,
+} from "@t3tools/client-runtime/zerops/projectPeople";
 import type { useAccessChanges } from "~/components/zerops/projects/ProjectPeople";
-import { useProjection } from "~/zerops/accountData";
-import { useSettingsReadHost } from "~/zerops/accountSettingsReads";
 import { useTeamOffers } from "~/zerops/usePlatformCapabilities";
 import type { AppMergers } from "~/zerops/useAppMergers";
 import { useRepoGovernance } from "~/zerops/useRepoGovernance";
 import type { useReadAccessRequests } from "~/zerops/useReadAccessRequests";
 
-import { addAccessKey } from "./access.logic";
+import { placeKey } from "./access.logic";
 import { AccessView } from "./AccessView";
 import { useProjectAccessReads } from "./useProjectAccess";
-
-const UNREAD_ACCESS = Atom.make<SettingsAccessRead>({
-  projects: {},
-  stages: {},
-});
 
 export function AccessSection({
   accessChanges,
@@ -54,59 +43,45 @@ export function AccessSection({
   readonly requests: ReturnType<typeof useReadAccessRequests>;
   readonly repos: ProjectRepositories["shown"];
 }) {
-  const { orgId, merging, base, places, availability, editAccess } = useProjectAccessReads(groupId);
+  const { merging, base, places, availability, editAccess } = useProjectAccessReads(groupId);
   const { invite } = useTeamOffers();
   const [inviting, setInviting] = useState(false);
   const { changes, onContinue, onDelete, saving, start, troubles, writable } = accessChanges;
-  const projectIds = useMemo(() => places.map(({ projectId }) => projectId), [places]);
-  // Hold the same reads when a place is renamed or HQ publishes new job progress.
-  const identity =
-    orgId === null || availability !== "known"
-      ? null
-      : JSON.stringify({
-          orgId,
-          appId: groupId,
-          projectIds,
-          stageIds: [],
-        } satisfies SettingsAccessKey);
-  const accessKey = useMemo(
-    () => (identity === null ? null : (JSON.parse(identity) as SettingsAccessKey)),
-    [identity],
-  );
-  const { projects: offers } = useProjection(settingsAccess, accessKey, UNREAD_ACCESS);
-  const host = useSettingsReadHost("access");
-  useEffect(() => {
-    if (accessKey !== null && host !== null) return host.demand(accessKey);
-  }, [accessKey, host]);
+  const members = base.members.list;
+  // A Mate of their own stays theirs, as HQ names its owner: no change here touches it.
+  const ownedBy = (userId: string | undefined, projectId: string) =>
+    userId !== undefined && base.owners[projectId] === userId ? [projectId] : [];
 
-  const changeGrant = (row: AccessRow, projectId: string, choice: CellChoice) =>
+  const onChoose = (projectId: string, person: ProjectPerson, choice: AccessChoice) => {
+    const change = person.change;
+    if (change === null) return;
+    // An invitation's access to this place ends as any grant here does: dropped.
     start(
-      cellKey(row, projectId),
+      placeKey(projectId, person.key),
       hqProjectsChanges(
-        [
-          cellChange({
-            clientUserId: row.key,
-            memberRole: row.organizationRole,
-            projectId,
-            choice,
-          }),
-        ],
-        base.members.list,
+        placeChanges({
+          clientUserId: change.clientUserId,
+          projectIds: [projectId],
+          owned: change.owned,
+          choice: choice === "withdraw" ? "remove" : choice,
+        }),
+        members,
       ),
     );
-  const addAccess = (projectId: string, picks: ReadonlyArray<AccessPick>) =>
+  };
+  const onAdd = (projectId: string, picks: ReadonlyArray<AccessPick>) =>
     start(
-      addAccessKey(projectId),
+      placeKey(projectId, ADD_TROUBLE),
       hqProjectsChanges(
-        picks.map(({ candidate, level }) =>
-          cellChange({
+        picks.flatMap(({ candidate, level }) =>
+          placeChanges({
             clientUserId: candidate.clientUserId,
-            memberRole: undefined,
-            projectId,
+            projectIds: [projectId],
+            owned: ownedBy(candidate.userId, projectId),
             choice: level,
           }),
         ),
-        base.members.list,
+        members,
       ),
     );
 
@@ -124,7 +99,6 @@ export function AccessSection({
           changes,
           editAccess,
           merging: { people: mergers, editable: mergingEditable },
-          offers,
           people: { ...base, projects: places },
           requests: requests.read,
         },
@@ -141,7 +115,6 @@ export function AccessSection({
       limits,
       mergers,
       mergingEditable,
-      offers,
       places,
       requests.read,
       writable,
@@ -158,7 +131,7 @@ export function AccessSection({
         {...(requests.available ? { requestActions: requests } : {})}
         {...(invite && writable ? { onInvite: () => setInviting(true) } : {})}
         {...(writable
-          ? { grantActions: { changeGrant, addAccess, onContinue, onDelete, saving, troubles } }
+          ? { grantActions: { onChoose, onAdd, onContinue, onDelete, saving, troubles } }
           : {})}
       />
       {inviting ? (
