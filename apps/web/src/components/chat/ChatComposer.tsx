@@ -3165,7 +3165,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       onStartFresh={onStartFresh}
     />
   ) : reserveContextWindowMeter ? (
-    <ContextWindowMeterPlaceholder />
+    <ContextWindowMeterPlaceholder compact={isMobileViewport || isComposerPrimaryActionsCompact} />
   ) : null;
   const approvalActions =
     activePendingApproval === null ? null : (

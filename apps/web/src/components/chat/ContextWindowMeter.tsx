@@ -40,6 +40,15 @@ export interface ResumeCompactionHint {
   readonly onOpened: () => void;
 }
 
+/** The share, in the room of the widest one: "9.9%" turning "10%" moves nothing beside it. */
+function MeterShare({ children }: { readonly children: string }) {
+  return (
+    <span aria-hidden="true" className="min-w-[4.5ch] text-end tabular-nums @max-sm:hidden">
+      <Text variant="meta">{children}</Text>
+    </span>
+  );
+}
+
 /** Held by the conversation view across thread switches and changes of composer layout. */
 export function useResumeCompactionHint(input: ResumeCompactionInput): ResumeCompactionHint | null {
   const [seen, setSeen] = useState<ReadonlySet<string>>(() => new Set());
@@ -107,11 +116,7 @@ export const ContextWindowMeter = memo(function ContextWindowMeter(props: Contex
     >
       {/* The share alone beside the pie; its name is the aria-label. Let the number grow to the left
           so the pie and Send stay put. */}
-      {props.compact ? null : (
-        <Text className="@max-sm:hidden" variant="meta" aria-hidden="true">
-          {percentage ?? used}
-        </Text>
-      )}
+      {props.compact ? null : <MeterShare>{percentage ?? used}</MeterShare>}
       <span className="relative size-5" aria-hidden="true">
         <svg viewBox="0 0 24 24" className="absolute inset-0 size-full -rotate-90">
           <circle
@@ -303,6 +308,14 @@ export const ContextWindowMeter = memo(function ContextWindowMeter(props: Contex
 });
 
 /** Holds the meter's footprint while a thread's activities are still loading. */
-export function ContextWindowMeterPlaceholder() {
-  return <span aria-hidden="true" className="size-8 shrink-0 sm:size-7" />;
+export function ContextWindowMeterPlaceholder({ compact }: { readonly compact: boolean }) {
+  return (
+    // The meter's own box, unseen: narrower, what stands beside it moved as the meter came.
+    <span aria-hidden="true" className="invisible flex shrink-0">
+      <Button size={compact ? "icon-md" : "sm"} tabIndex={-1} variant="ghost">
+        {compact ? null : <MeterShare>0%</MeterShare>}
+        <span className="size-5" />
+      </Button>
+    </span>
+  );
 }
