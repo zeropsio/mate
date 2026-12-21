@@ -14,7 +14,6 @@ import type { MateReach } from "@t3tools/shared/mateReach";
 import { mateConversationOffers, mateDoors } from "../../../zerops/mateAccess.ts";
 import { recordedMateFace } from "../../../zerops/mateTints.ts";
 import { MATE_WORD } from "../../../zerops/mateWord.ts";
-import { mateWithoutComputer } from "../../../zerops/candidates.ts";
 import {
   mainPreviewBuilds,
   mainPreviewHosts,
@@ -74,9 +73,9 @@ export interface MateRowFacts {
   /** `mate.state` is `update_failed`: the last automatic update named a version it failed to start. */
   readonly updateFailed: boolean;
   /**
-   * It has no computer (`mateWithoutComputer`): HQ's `mate.state` is `no_container` (its zcp service
-   * deleted, or never made; HQ offers Set up Mate), else the Zerops listing holds no container for
-   * it. Its menu row, its page, its card and its conversation say this one answer.
+   * `mate.state` is `no_container`: HQ reads its computer gone (its zcp service deleted, or never
+   * made) and offers Set up Mate, seconds after the deletion. A surface that holds the listing's
+   * row adds its read (`mateHasNoContainer`), which never counts services still unread.
    */
   readonly noContainer: boolean;
   /** `mate.automated`: HQ marks it automated, a member of its project the organization's key runs. */
@@ -168,13 +167,14 @@ export interface MateApplication {
 const unplaced = (
   up: boolean,
   zeropsName: string,
-  zerops: Pick<MateRowFacts, "stop" | "deleting" | "noContainer">,
+  zerops: Pick<MateRowFacts, "stop" | "deleting">,
 ): MateRowFacts => ({
   mate: false,
   name: zeropsName || MATE_WORD,
   up,
   version: undefined,
   updateFailed: false,
+  noContainer: false,
   automated: false,
   moment: undefined,
   face: recordedMateFace(undefined),
@@ -225,18 +225,10 @@ export const mateRow: Projection<MateProjectKey, MateRowFacts> = {
     const deleting = (operation?: Parameters<typeof mateDeletionOf>[0]["operation"]) =>
       mateGoing(mateDeletionOf({ operation, status: container?.project.status }));
     if (!read.members(placementsScope(key.orgId)).ids.includes(key.projectId))
-      return unplaced(mateAwake(container, false), zeropsName, {
-        stop,
-        deleting: deleting(),
-        noContainer: mateWithoutComputer(false, container),
-      });
+      return unplaced(mateAwake(container, false), zeropsName, { stop, deleting: deleting() });
     const placement = read.fact("placement", key.projectId);
     if (placement.kind !== "known")
-      return unplaced(mateAwake(container, false), zeropsName, {
-        stop,
-        deleting: deleting(),
-        noContainer: mateWithoutComputer(false, container),
-      });
+      return unplaced(mateAwake(container, false), zeropsName, { stop, deleting: deleting() });
     const named = placedMateName(read, key.projectId, zeropsName);
     const appId = placement.value.appId;
     return {
@@ -245,7 +237,7 @@ export const mateRow: Projection<MateProjectKey, MateRowFacts> = {
       up: mateAwake(container, read.derived(hqMatePresence, key)?.online === true),
       version: read.derived(hqMateOverview, key)?.identity?.serverVersion,
       updateFailed: placement.value.mate?.state === "update_failed",
-      noContainer: mateWithoutComputer(placement.value.mate?.state === "no_container", container),
+      noContainer: placement.value.mate?.state === "no_container",
       automated: placement.value.mate?.automated === true,
       moment:
         placement.value.mate == null ? undefined : mateMomentOf(read, key, placement.value.mate),

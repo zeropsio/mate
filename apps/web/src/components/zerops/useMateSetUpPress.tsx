@@ -7,7 +7,7 @@ import { setUpMateEffect } from "./ZeropsProjectRow.logic";
 import { ZeropsSetUpMateDialog } from "./ZeropsSetUpMateDialog";
 
 /**
- * *Set up Mate* on a Mate with no computer (`mateWithoutComputer`), from its page or its
+ * *Set up Mate* on a Mate with no computer (`mateRow.noContainer`), from its page or its
  * conversation: the projects screen's own Create (`useMateEnable`), confirmed first in its card's
  * words (`ZeropsSetUpMateDialog`). `press` is absent where the reader may not set it up; the
  * projects screen's card keeps its own press beside its batch of Creates.

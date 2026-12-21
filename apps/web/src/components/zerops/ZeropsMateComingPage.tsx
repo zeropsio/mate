@@ -724,7 +724,7 @@ function ExistingMateComingPage({
   );
   // It has no computer (`mateRow.noContainer`): the page says so and offers Set up Mate.
   const { noContainer } = useMateRow(projectId);
-  const setUp = useMateSetUpPress(noContainer ? projectId : null, candidate);
+  const setUp = useMateSetUpPress(projectId, candidate);
   const { page, arrival, projectUnavailable } = mateArrival({
     ...arrivalInput,
     noContainer,

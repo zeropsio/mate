@@ -212,21 +212,6 @@ export function mateHasNoContainer(
 
 /** What every surface says of a Mate with no computer, in one wording. */
 export const NO_CONTAINER_LINE = "This Mate has no computer yet.";
-
-/**
- * Whether a Mate has no computer, as its menu row, its page, its card and its conversation say it:
- * HQ's `no_container` first (`mateRow.noContainer`), which reads a deleted zcp service within
- * seconds, else the listing's read (`mateHasNoContainer`). A project gone on Zerops says that instead.
- */
-export function mateWithoutComputer(
-  hqNoContainer: boolean,
-  candidate:
-    | Pick<ZeropsCandidate, "group" | "projectGone" | "creationFailed" | "missingContainer">
-    | undefined,
-): boolean {
-  if (candidate?.projectGone === true) return false;
-  return hqNoContainer || (candidate !== undefined && mateHasNoContainer(candidate));
-}
 const SERVICE_PROVISIONING_STATUSES: ReadonlySet<BareServiceWord> = new Set([
   "NEW",
   "CREATING",

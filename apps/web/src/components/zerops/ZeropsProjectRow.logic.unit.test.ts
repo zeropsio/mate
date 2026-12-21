@@ -1,5 +1,5 @@
 import { NOT_SET_UP_LINE, waitingWords } from "@t3tools/client-runtime/data";
-import { mateHasNoContainer, mateWithoutComputer } from "@t3tools/client-runtime/zerops/candidates";
+import { mateHasNoContainer } from "@t3tools/client-runtime/zerops/candidates";
 import { mateState } from "@t3tools/client-runtime/data/mateState";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -682,7 +682,7 @@ it("MN50: Every project of an application HQ offers Set up Mate on has its own S
 });
 
 // witness: apps/web/src/components/zerops/mateFaceLine.logic.ts | if (input.noContainer) return { kind: "no-container" }; → if (input.noContainer && input.stop === undefined && input.away === undefined) return { kind: "no-container" };
-it("MN-NOCOMPUTER: A Mate with no computer says so on its menu row and its card over the restart, stop or absence its deleted computer left, and HQ's no_container says it as the listing does; breaks: a Mate whose zcp service was deleted reads Restarting on its row (Karel 12-21)", () => {
+it("MN-NOCOMPUTER: A Mate with no computer says so on its menu row and its card over the restart, stop or absence its deleted computer left; breaks: a Mate whose zcp service was deleted reads Restarting on its row (Karel 12-21)", () => {
   const line = (left: Partial<Parameters<typeof mateLineOf>[0]>) =>
     mateLineOf({
       view: { state: "idle", reply: undefined, slot: { kind: "age" } },
@@ -698,8 +698,4 @@ it("MN-NOCOMPUTER: A Mate with no computer says so on its menu row and its card 
     "no-container",
     "no-container",
   ]);
-  expect(mateWithoutComputer(true, { group: "connected" })).toBe(true);
-  expect(mateWithoutComputer(true, { group: "unavailable", projectGone: true })).toBe(false);
-  expect(mateWithoutComputer(false, { group: "connected" })).toBe(false);
-  expect(mateWithoutComputer(false, undefined)).toBe(false);
 });

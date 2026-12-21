@@ -163,7 +163,7 @@ export function mateLineOf(input: {
   readonly stop?: MateStopStanding | undefined;
   readonly outsideHq: boolean;
   /**
-   * It has no computer (`mateWithoutComputer`: HQ's `no_container`, else the listing's read): no
+   * It has no computer (`mateRow.noContainer`, HQ's `no_container`, else `mateHasNoContainer`): no
    * restart, stop or absence of the computer that was, nor anything it said before, stands over
    * that on its menu row or its card.
    */

@@ -401,7 +401,7 @@ function placedStateChip({
 }: {
   readonly name: string;
   readonly operation: MateOperationLine | undefined;
-  /** It has no computer (`mateWithoutComputer`): no presence, stop or sign-in of its own stands. */
+  /** It has no computer (`mateRow.noContainer`): no presence, stop or sign-in of its own stands. */
   readonly noContainer?: boolean | undefined;
   readonly stop: MateStopStanding | undefined;
   /** HQ's state says its last automatic update failed (`mateRow.updateFailed`). */
