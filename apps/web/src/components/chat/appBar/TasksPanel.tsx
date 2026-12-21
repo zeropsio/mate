@@ -37,6 +37,7 @@ import {
 import { cn } from "~/lib/utils";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
+import { Card } from "~/components/ui/card";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "~/components/ui/collapsible";
 import { Separator } from "~/components/ui/separator";
 import { Spinner } from "~/components/ui/spinner";
@@ -193,7 +194,8 @@ function TaskRow({
   readonly press: ReactNode;
   /** A landed change's row: its title quieter than the work under way. */
   readonly muted?: boolean;
-  /** A Backlog task's row: its title alone, no mark before it. */
+  /** A Backlog task's row: a card of its own in the Backlog's well, its title alone with no mark
+   * before it, its open always shown and its press only under the pointer. */
   readonly bare?: boolean;
   /** What stands at its end in place of where it stands (another Mate's row: that Mate). */
   readonly end?: ReactNode;
@@ -211,21 +213,33 @@ function TaskRow({
     }),
     [key, onPending, onPressPoint],
   );
-  return (
+  const item = (
     <li
       onBlur={() => onPoint(key, false)}
       onFocus={() => onPoint(key, true)}
       onPointerEnter={() => onPoint(key, true)}
       onPointerLeave={() => onPoint(key, false)}
-      className="group/row relative flex min-h-10 min-w-0 items-center gap-2 rounded-control pe-1.5 pointer-fine:hover:bg-item-hover"
-    >
+      className={
+        bare
+          ? undefined
+          : "group/row relative flex min-h-10 min-w-0 items-center gap-2 rounded-control pe-1.5 pointer-fine:hover:bg-item-hover"
+      }
+    />
+  );
+  const body = (
+    <>
       <Button
         className="flex min-w-0 flex-1 text-start"
         data-release-row={row.key}
         onClick={onOpen}
         variant="bare"
       >
-        <span className="flex min-h-10 min-w-0 flex-1 items-center gap-2.5 ps-2">
+        <span
+          className={cn(
+            "flex min-w-0 flex-1 items-center gap-2.5 ps-2",
+            bare ? "min-h-11" : "min-h-10",
+          )}
+        >
           {bare ? null : row.act === undefined && row.waits ? (
             <WaitsOnYou>
               <WorkLead row={row} />
@@ -251,14 +265,37 @@ function TaskRow({
           ) : null}
         </span>
       </Button>
-      {press === null ? null : <RowWayContext value={way}>{press}</RowWayContext>}
+      {press === null ? null : bare ? (
+        <span className="me-2 flex shrink-0 opacity-0 transition-opacity duration-200 ease-out-strong group-focus-within/row:opacity-100 motion-reduce:transition-none pointer-coarse:opacity-100 pointer-fine:group-hover/row:opacity-100">
+          <RowWayContext value={way}>{press}</RowWayContext>
+        </span>
+      ) : (
+        <RowWayContext value={way}>{press}</RowWayContext>
+      )}
+      {bare ? (
+        <ChevronRightIcon
+          aria-hidden="true"
+          className="me-3 size-4 shrink-0 text-muted-foreground"
+        />
+      ) : null}
       {/* Its open takes no room until the row is pointed at: the press stands at the row's end,
           and slides aside as the chevron opens in. */}
       <ChevronRightIcon
         aria-hidden="true"
-        className="pointer-events-none -ms-2 h-4 w-0 shrink-0 text-muted-foreground opacity-0 transition-[width,margin,opacity] duration-200 ease-out-strong group-focus-within/row:ms-0 group-focus-within/row:w-4 group-focus-within/row:opacity-100 motion-reduce:transition-none pointer-coarse:ms-0 pointer-coarse:w-4 pointer-coarse:opacity-100 pointer-fine:group-hover/row:ms-0 pointer-fine:group-hover/row:w-4 pointer-fine:group-hover/row:opacity-100"
+        className={
+          bare
+            ? "hidden"
+            : "pointer-events-none -ms-2 h-4 w-0 shrink-0 text-muted-foreground opacity-0 transition-[width,margin,opacity] duration-200 ease-out-strong group-focus-within/row:ms-0 group-focus-within/row:w-4 group-focus-within/row:opacity-100 motion-reduce:transition-none pointer-coarse:ms-0 pointer-coarse:w-4 pointer-coarse:opacity-100 pointer-fine:group-hover/row:ms-0 pointer-fine:group-hover/row:w-4 pointer-fine:group-hover/row:opacity-100"
+        }
       />
-    </li>
+    </>
+  );
+  return bare ? (
+    <Card className="group/row min-w-0 flex-row items-center" render={item} size="none">
+      {body}
+    </Card>
+  ) : (
+    <li {...item.props}>{body}</li>
   );
 }
 
@@ -311,7 +348,7 @@ function WorkLane({
           {empty}
         </Text>
       ) : null}
-      <ul className="m-0 grid list-none p-0">
+      <ul className={cn("m-0 grid list-none p-0", group.id === "queued" ? "gap-1" : undefined)}>
         {group.rows.map((each) => {
           const row = content.rowOf(each);
           return (
@@ -404,16 +441,16 @@ export function TasksList({
     />
   );
   // A Task Board lane under its fold: its chevron, its name, and its count at the end, 0 included.
-  // `extra` stands in the count's place while the fold is open: the Backlog's plus.
+  // `quietOpen`: the count leaves while the fold is open (the Backlog, whose well says the rest).
   const fold = (
     key: string,
     title: ReactNode,
     count: number,
     body: ReactNode,
-    extra?: ReactNode,
+    quietOpen = false,
   ) => {
     const open = openFolds.has(key);
-    const swapped = open && extra !== undefined && extra !== null;
+    const swapped = open && quietOpen;
     return (
       <Collapsible
         key={key}
@@ -450,7 +487,6 @@ export function TasksList({
                 </Badge>
               )}
             </CollapsibleTrigger>
-            {swapped ? <span className="me-0.75 flex shrink-0">{extra}</span> : null}
           </h3>
           <CollapsiblePanel>{body}</CollapsiblePanel>
         </section>
@@ -584,9 +620,15 @@ export function TasksList({
                   <BacklogEmpty mateName={mateName} newTask={content.newTask("backlog")} />
                 </div>
               ) : (
-                lane(backlogGroup, undefined, true)
+                // As the empty Backlog's well: its add press at the head, each task a card in it.
+                <Card className="mt-1" size="rows" variant="well">
+                  <div className="grid gap-1">
+                    <span className="flex">{content.newTask("fold")}</span>
+                    {lane(backlogGroup, undefined, true)}
+                  </div>
+                </Card>
               ),
-              backlogGroup.rows.length === 0 ? null : content.newTask("fold"),
+              backlogGroup.rows.length > 0,
             )}
             {others.length === 0
               ? null
