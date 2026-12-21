@@ -70,6 +70,7 @@ import {
 } from "../../types";
 import type { ZeropsMateIdentity } from "../../zerops/mateIdentities";
 import type { FixProblem } from "../../zerops/fixRequest";
+import { askedStep, isApprovalLine, wantsToRun } from "~/zerops/runSteps/approvals";
 import { isQuestionTool, isQuestionToolCall } from "~/zerops/runSteps/toolCalls";
 import type { ConversationSpeaker } from "./ConversationRows";
 import type { QueuedComposerMessage } from "../../queuedMessageStore";
@@ -2018,9 +2019,15 @@ function liveActivity(
         ? calls
         : named === undefined
           ? []
-          : [{ kind: "step", step: stepOf(approval.entry, tracked, true) }];
+          : [{ kind: "step", step: askedStep(approval.entry, named, tracked) }];
     return asking.length > 0
-      ? { kind: "waiting", on: "approval", asked: asking }
+      ? {
+          kind: "waiting",
+          on: "approval",
+          asked: asking.map((call) =>
+            call.kind === "step" ? { ...call, step: wantsToRun(call.step) } : call,
+          ),
+        }
       : { kind: "waiting", on: "approval" };
   }
   const other = (): TurnHeaderActivity => {
@@ -2478,6 +2485,9 @@ function stretchRecord(input: {
       flushReasoning(entry.createdAt);
       continue;
     }
+    // An approval asked and given is no line of its own: the composer asks it, and what it was for
+    // is a line as it runs, or as it was declined.
+    if (entry.kind === "work" && isApprovalLine(entry.entry)) continue;
     // The Mate's question tool: the question it asked and the person's answer
     // are lines of the chat, from its request to the person (below), so the
     // call itself is never a line of its own.

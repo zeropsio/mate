@@ -93,6 +93,7 @@ import { placedMateName } from "./mate/mateName.ts";
 import { agentNameOf } from "@t3tools/shared/threadStatus";
 import { sameValue } from "./equal.ts";
 import { liveRunActivity } from "../liveRunActivity.ts";
+import { requestKindFromRequestType } from "../../pendingRequests.ts";
 import { drawnItemId } from "@t3tools/shared/engineItems";
 
 const iso = (ms: number | null | undefined) =>
@@ -1213,7 +1214,12 @@ function requestActivities(
           `${request.id}#asked`,
           "approval.requested",
           "Approval requested",
-          { requestId: request.id, requestKind: ask.requestKind, detail: ask.detail },
+          {
+            requestId: request.id,
+            // The engine keeps the driver's own word for it ("exec_command_approval").
+            requestKind: requestKindFromRequestType(ask.requestKind) ?? ask.requestKind,
+            detail: ask.detail,
+          },
           card,
           request.at,
           request.seq,

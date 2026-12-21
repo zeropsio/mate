@@ -1266,6 +1266,14 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "`appOpenChanges` in a projection, `useOpenChanges` from `zerops/useOpenChanges.ts`",
   },
   {
+    // The composer asks it; its run's card says what waits, and what became of it.
+    concept: "a call its agent has to be allowed, as its run's card says it",
+    owner: [`${WEB}/zerops/runSteps/approvals.ts`],
+    answer: ["askedStep", "isApprovalLine", "wantsToRun"],
+    derive: [],
+    read: "`isApprovalLine`, `askedStep` and `wantsToRun` from `zerops/runSteps/approvals.ts`",
+  },
+  {
     // As HQ places it, or as the last visit had it until HQ's navigation is read.
     concept: "which application a Mate is of, and its changes as its conversation draws them",
     owner: [`${WEB}/zerops/useMateGroup.ts`, `${WEB}/zerops/useMateWork.ts`],
