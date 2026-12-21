@@ -306,7 +306,6 @@ import { createConversationSendFlights } from "../lib/conversationSendFlights";
 import type { TerminalContextDraft, TerminalContextSelection } from "../lib/terminalContext";
 import {
   isQueuedMessageDue,
-  latestCompletedToolActivityId,
   type QueuedComposerMessage,
   useQueuedMessages,
   useQueuedMessageStore,
@@ -4677,7 +4676,6 @@ function ConversationView(props: ChatViewProps) {
       activeProject,
       activeProjectDefaultModelSelection,
       crew: activeThreadShell?.crew,
-      threadActivities,
       isServerThread,
       isLocalDraftThread,
       draftId,
@@ -4785,17 +4783,13 @@ function ConversationView(props: ChatViewProps) {
     });
   restoreQueuedMessagesRef.current = restoreQueuedMessagesToComposer;
 
-  // Sends the oldest queued message once it is due: a tool call finished
-  // after it was queued, or the turn ended. Only one leaves per boundary; the
-  // take inside onSend re-anchors the rest.
+  // Sends the oldest message that has not reached the Mate yet (its send was interrupted) as soon
+  // as nothing gates it: mid-turn it goes as the Mate's next run (`sendRoute`), so nothing waits in
+  // the tab for the turn's end. One at a time: the next waits until the server took this one.
   const sendQueuedMessage = useEffectEvent((message: QueuedComposerMessage) => {
     void onSend(undefined, message.submissionIntent, message, undefined, "queue");
   });
   const nextQueuedMessage = queuedMessages[0] ?? null;
-  const latestToolActivityId = useMemo(
-    () => (nextQueuedMessage ? latestCompletedToolActivityId(threadActivities) : null),
-    [nextQueuedMessage, threadActivities],
-  );
   // Approvals and questions block the agent; a steer landing on top of them
   // would answer nothing and confuse the turn, so the queue holds until the
   // user resolves them.
@@ -4824,16 +4818,9 @@ function ConversationView(props: ChatViewProps) {
     !admission.canSend;
   useEffect(() => {
     if (!nextQueuedMessage || isSendBusy || queueBlockedByPendingRequest || queueSendGate) return;
-    if (!isQueuedMessageDue({ message: nextQueuedMessage, phase, latestToolActivityId })) return;
+    if (!isQueuedMessageDue(nextQueuedMessage)) return;
     sendQueuedMessage(nextQueuedMessage);
-  }, [
-    isSendBusy,
-    latestToolActivityId,
-    nextQueuedMessage,
-    phase,
-    queueBlockedByPendingRequest,
-    queueSendGate,
-  ]);
+  }, [isSendBusy, nextQueuedMessage, queueBlockedByPendingRequest, queueSendGate]);
 
   // The row handlers are read from refs at call-time so their identity stays
   // stable and does not bust the timeline's row context on every render.
@@ -5150,7 +5137,6 @@ function ConversationView(props: ChatViewProps) {
       terminalContexts: [],
       reviewComments: [],
       submissionIntent: "foreground",
-      queuedAfterToolActivityId: null,
       createdAt: new Date().toISOString(),
       holdUntilUserAction: true,
     });
