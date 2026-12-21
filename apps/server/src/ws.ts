@@ -1,3 +1,4 @@
+import type { MateReach } from "@t3tools/shared/mateReach";
 import * as Deferred from "effect/Deferred";
 import * as Socket from "effect/socket/Socket";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
@@ -65,7 +66,11 @@ import * as ServerEnvironment from "./environment/ServerEnvironment.ts";
 import * as RemoteOpenTargets from "./environment/RemoteOpenTargets.ts";
 import * as BackgroundPolicy from "./background/BackgroundPolicy.ts";
 import * as EnvironmentAuth from "./auth/EnvironmentAuth.ts";
-import { rpcScopeAuthorizationLayer, zeropsSessionScopes } from "./auth/RpcAuthorization.ts";
+import {
+  rpcCallerReach,
+  rpcScopeAuthorizationLayer,
+  zeropsSessionScopes,
+} from "./auth/RpcAuthorization.ts";
 import * as ProcessDiagnostics from "./diagnostics/ProcessDiagnostics.ts";
 import * as ProcessResourceMonitor from "./diagnostics/ProcessResourceMonitor.ts";
 import * as ResourceTelemetry from "./resourceTelemetry/ResourceTelemetry.ts";
@@ -127,6 +132,8 @@ const makeWsRpcLayer = (
   connectionScope: Scope.Scope,
   /** The registry that admitted this socket on HQ's ticket; none where no ticket did. */
   zeropsConnections: ZeropsConnections["Service"] | undefined,
+  /** The doors this socket's caller reaches now, for a handler whose answer a door narrows. */
+  callerReach: Effect.Effect<MateReach>,
 ) =>
   WsRpcGroup.toLayer(
     Effect.gen(function* () {
@@ -275,7 +282,7 @@ const makeWsRpcLayer = (
           providerMaintenanceRunner,
           admit,
         }),
-        ...registerMcpRpc({ mcpServers, admit }),
+        ...registerMcpRpc({ mcpServers, admit, reach: callerReach }),
         ...registerZeropsRpc({
           zeropsSetup,
           zeropsLifecycle,
@@ -482,6 +489,7 @@ export const websocketRpcRouteLayer = HttpRouter.add(
           session,
           connectionScope,
           handle !== undefined ? Option.getOrUndefined(connections) : undefined,
+          rpcCallerReach(access, acting),
         ).pipe(
           Layer.provideMerge(RpcSerialization.layerJson),
           // Request fibers run in the handlers' context, so this reporter sees

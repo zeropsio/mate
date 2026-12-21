@@ -1,5 +1,12 @@
 // The MCP tab's methods (`zerops/mcp/McpServers.ts`).
-import { McpServersError, WS_METHODS, type WsRpcGroup } from "@t3tools/contracts";
+import {
+  McpServersError,
+  WS_METHODS,
+  type McpServerTransport,
+  type McpServersList,
+  type WsRpcGroup,
+} from "@t3tools/contracts";
+import type { MateReach } from "@t3tools/shared/mateReach";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import type * as Rpc from "effect/rpc/Rpc";
@@ -29,9 +36,36 @@ type McpRpcHandlers = {
 interface RegisterMcpRpcDeps {
   readonly mcpServers: Option.Option<McpServers["Service"]>;
   readonly admit: RpcAdmit;
+  /** The caller's doors now: the container's config is theirs only through the work door. */
+  readonly reach: Effect.Effect<MateReach>;
 }
 
-export const registerMcpRpc = ({ mcpServers, admit }: RegisterMcpRpcDeps) => {
+/**
+ * A server's transport as a caller without the container's files sees it: a URL by its origin
+ * (its path, query and user part can hold a key) and a command without its arguments (a token).
+ */
+const transportWithoutConfig = (transport: McpServerTransport): McpServerTransport => {
+  if (transport.type === "stdio") return { ...transport, args: [] };
+  try {
+    return { ...transport, url: new URL(transport.url).origin };
+  } catch {
+    return { ...transport, url: "unknown address" };
+  }
+};
+
+/** The MCP list as the caller's reach shows it: whole through the work door, else without config. */
+export const mcpListShownTo = (reach: MateReach, list: McpServersList): McpServersList =>
+  reach.work
+    ? list
+    : {
+        ...list,
+        servers: list.servers.map((server) => ({
+          ...server,
+          transport: transportWithoutConfig(server.transport),
+        })),
+      };
+
+export const registerMcpRpc = ({ mcpServers, admit, reach }: RegisterMcpRpcDeps) => {
   const withMcpServers = <A>(
     operation: string,
     run: (service: McpServers["Service"]) => Effect.Effect<A, McpServersError>,
@@ -44,7 +78,9 @@ export const registerMcpRpc = ({ mcpServers, admit }: RegisterMcpRpcDeps) => {
 
   return {
     [WS_METHODS.mcpServersList]: (input) =>
-      withMcpServers(WS_METHODS.mcpServersList, (mcp) => mcp.list(input)),
+      withMcpServers(WS_METHODS.mcpServersList, (mcp) =>
+        Effect.zipWith(mcp.list(input), reach, (list, caller) => mcpListShownTo(caller, list)),
+      ),
     [WS_METHODS.mcpServersAdd]: (input) =>
       admit(
         WS_METHODS.mcpServersAdd,

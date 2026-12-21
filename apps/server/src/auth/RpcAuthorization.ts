@@ -13,7 +13,7 @@ import {
   WS_METHODS,
   WsRpcGroup,
 } from "@t3tools/contracts";
-import { type MateDoor, mateReach } from "@t3tools/shared/mateReach";
+import { type MateDoor, type MateReach, mateReach } from "@t3tools/shared/mateReach";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import type * as RpcGroup from "effect/rpc/RpcGroup";
@@ -419,4 +419,43 @@ export const rpcScopeAuthorizationLayer = (
         );
       });
     });
+  });
+
+/**
+ * The doors one socket's caller reaches now, for a handler whose answer a door narrows: a
+ * session by the doors its scopes stand for, a Zerops connection by its admission and who acts
+ * in the Mate (as `rpcScopeAuthorizationLayer` decides), a closed one by none.
+ */
+export const rpcCallerReach = (
+  access: RpcAccess | Effect.Effect<RpcAccess>,
+  acting: Effect.Effect<MateActing>,
+): Effect.Effect<MateReach> =>
+  Effect.flatMap(Effect.isEffect(access) ? access : Effect.succeed(access), (current) => {
+    if ("scopes" in current) {
+      const opens = (door: MateDoor) =>
+        current.scopes.some(
+          (scope) =>
+            Object.hasOwn(ZEROPS_SCOPE_DOORS, scope) &&
+            ZEROPS_SCOPE_DOORS[scope as keyof typeof ZEROPS_SCOPE_DOORS] === door,
+        );
+      return Effect.succeed({
+        read: opens("read"),
+        work: opens("work"),
+        administer: opens("work"),
+        operate: opens("operate"),
+      });
+    }
+    const { connection } = current;
+    if (connection === undefined)
+      return Effect.succeed({ read: false, work: false, administer: false, operate: false });
+    const { admission } = connection;
+    return Effect.map(
+      admission.entry === "operates" ? acting : Effect.succeed<MateActing>("acts"),
+      (actingNow) =>
+        mateReach({
+          conversation:
+            admission.entry === "operates" && actingNow === "acts" ? "operates" : "reads",
+          role: admission.role,
+        }),
+    );
   });
