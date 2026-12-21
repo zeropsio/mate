@@ -33,6 +33,8 @@ import { Label } from "../ui/label";
 import { Row } from "../ui/row";
 import { Text } from "~/components/ui/text";
 import { askConfirm } from "~/confirmDialog";
+
+import { keyWriteHeld, type KeyWrite } from "./openCodeKeyWrite.logic";
 import { failureWords } from "@t3tools/shared/failureWords";
 
 /**
@@ -219,18 +221,21 @@ function OpenCodeProviderKeyRow({
   const [error, setError] = useState<string | null>(null);
   // What the person just asked for, held until the settings say it: the line never flips back
   // to the old state between the server's answer and its settings arriving.
-  const [expected, setExpected] = useState<boolean | null>(null);
+  const [expected, setExpected] = useState<KeyWrite | null>(null);
   const keyId = useId();
-  // Once the settings say it, nothing is held (adjusted while rendering, not after).
-  if (expected !== null && keySet === expected) setExpected(null);
-  const shownSet = expected ?? keySet;
+  // Once the server took it and the settings say it, nothing is held (adjusted while rendering).
+  if (expected !== null && keyWriteHeld(expected, keySet) === null) setExpected(null);
+  const shownSet = expected?.set ?? keySet;
   const pending = expected !== null;
 
   const run = (want: boolean, request: () => Promise<string | null>) => {
     setError(null);
-    setExpected(want);
+    setExpected({ set: want, answered: false });
     void request().then((failure) => {
-      if (failure === null) return;
+      if (failure === null) {
+        setExpected((write) => (write === null ? null : { ...write, answered: true }));
+        return;
+      }
       setExpected(null);
       setError(failure);
     });
@@ -322,7 +327,7 @@ function OpenCodeProviderKeyRow({
           <span className="text-muted-foreground">
             {" · "}
             {pending
-              ? expected
+              ? expected.set
                 ? "saving key…"
                 : "removing key…"
               : shownSet
