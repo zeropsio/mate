@@ -21,19 +21,20 @@
  * the conversation's to send. A Mate another member signed in is theirs
  * (D6): it is not offered at all.
  */
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { useAtomValue } from "@effect/atom-react";
 import { useRouter } from "@tanstack/react-router";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo } from "react";
 
-import { useComposerDraftStore } from "~/composerDraftStore";
 import { useClientSettings } from "~/hooks/useSettings";
 import { spokenUpcomingTimestamp } from "~/timestampFormat";
 import { useSidebarJump } from "./sidebarJump";
+import { holdMateWords, setWritingTo, useHeldWords } from "~/zerops/heldWords";
 import { useMateReadOnly } from "~/zerops/useMateReadOnly";
 import { useMateWrite } from "~/zerops/useMateWrite";
 import { useOpenMate } from "~/zerops/useOpenMate";
 import { useMatesActivity } from "~/zerops/useZeropsAgentActivity";
+import { mateEnvironmentOf } from "~/zerops/useZeropsMates";
 
 import {
   chooseJumpItem,
@@ -54,8 +55,7 @@ import {
   type SidebarJumpIndex,
 } from "./JumpBox.logic";
 import { useMateFaceViews } from "./mateFaceLine";
-import { mateDecision } from "./mateDecision.logic";
-import { noticeDoor } from "~/lib/notices";
+import { mateDecision } from "~/zerops/mateDecision.logic";
 
 /** Enter's word in the keys row, for what Enter does now. */
 const ENTER_WORD: Record<JumpWriteAction, string | undefined> = {
@@ -100,7 +100,7 @@ export function SidebarJumpBox({
   const close = () => {
     setOpen(false);
   };
-  const write = useJumpWrite(model.target, close, pages.openMate);
+  const write = useJumpWrite(model.target, close);
 
   return (
     <JumpBoxView
@@ -159,30 +159,33 @@ function useJumpPages(): JumpPages {
 /**
  * Writing to the picked Mate: what the line under the field says, and the
  * send Enter makes. Its conversation is read while it is picked — what it
- * asks, and what it last said — and a send made before that read waits for
- * it, so no send goes without what the Mate's own composer would carry. The
+ * asks, and what it last said — and the words Enter sends are held for that
+ * Mate (`heldWords`) until it took them, so no send goes without what the
+ * Mate's own composer would carry, and none goes to another Mate. The
  * Mate is held connected while it is picked (`useMateHeld`): a parked one
  * connects for the read and the send, and parks again once the box lets it go.
  */
 function useJumpWrite(
   target: JumpMate | undefined,
   close: () => void,
-  openMate: (mate: JumpMate) => void,
 ): { readonly line: JumpWriteLine | undefined; readonly send: (text: string) => void } {
-  const environmentId =
-    target?.environmentId === undefined ? null : EnvironmentId.make(target.environmentId);
+  // As HQ names it: the menu's row knows its own only once this tab is connected to the Mate.
+  const environmentId = useAtomValue(mateEnvironmentOf(target?.projectId ?? "")) ?? null;
   const threadId =
     target?.conversation === undefined ? null : ThreadId.make(target.conversation.threadId);
   const write = useMateWrite(environmentId, threadId, target?.name ?? "The Mate");
   const { shell, detail, requests } = write;
   const readOnly = useMateReadOnly(environmentId);
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
-  // Words sent while the conversation was still being read: they go once it is.
-  const queued = useRef<string | null>(null);
-  const [reading, setReading] = useState(false);
-  // What the plan refuses before anything is sent; the send's own failure is its act's.
-  const [refusal, setRefusal] = useState<string | undefined>(undefined);
-  const sending = reading || write.act.view.busy;
+  // Words sent to this Mate and not taken yet (`useHeldWordsSend` sends them).
+  const held = useHeldWords((state) =>
+    target === undefined ? undefined : state.byProject[target.projectId],
+  );
+  const sending = held !== undefined || write.act.view.busy;
+  useEffect(() => {
+    setWritingTo(target === undefined ? null : { projectId: target.projectId, close });
+    return () => setWritingTo(null);
+  });
 
   const decision =
     target?.conversation === undefined
@@ -221,92 +224,16 @@ function useJumpWrite(
         ? "wait"
         : plan.action;
 
-  const sent = (mate: JumpMate) => {
-    close();
-    noticeDoor.add(
-      noticeDoor.stacked({
-        type: "success",
-        title: `Sent to ${mate.name}`,
-        timeout: 5_000,
-        actionProps: {
-          children: "Open",
-          onClick: () => {
-            openMate(mate);
-          },
-        },
-        data: { hideCopyButton: true },
-      }),
-    );
-  };
-
-  const deliver = (text: string) => {
-    if (
-      target === undefined ||
-      environmentId === null ||
-      threadId === null ||
-      detail === undefined ||
-      plan === undefined ||
-      shell === undefined
-    ) {
-      setReading(false);
-      return;
-    }
-    setReading(false);
-    setRefusal(undefined);
-    if (plan.action === "answer" && decision?.kind === "question") {
-      write.answer(decision.requestId, decision.questionId, text, () => sent(target));
-      return;
-    }
-    write.send(text, () => sent(target));
-  };
-
   /** What Enter does with the words, as the plan reads now. */
-  const act = (text: string) => {
-    if (target === undefined || plan === undefined || plan.action === "none") {
-      setReading(false);
-      return;
-    }
-    if (plan.action === "open") {
-      close();
-      openMate(target);
-      return;
-    }
-    if (plan.action === "open-and-send") {
-      if (environmentId !== null && threadId !== null) {
-        useComposerDraftStore.getState().requestSend(scopeThreadRef(environmentId, threadId), text);
-      }
-      close();
-      openMate(target);
-      return;
-    }
-    // What it waits on, and what it last said, are not read yet: the send
-    // goes once they are, as whatever they make it.
-    if (detail === undefined) {
-      queued.current = text;
-      setReading(true);
-      return;
-    }
-    if (plan.action === "wait") {
-      setReading(false);
-      setRefusal("Not sent: what it waits on could not be read. Open its conversation.");
-      return;
-    }
-    deliver(text);
-  };
-
   const send = (raw: string) => {
     const text = raw.trim();
     if (text.length === 0 || sending) return;
-    act(text);
+    if (target === undefined || plan === undefined || plan.action === "none") return;
+    if (threadId === null) return;
+    // From here they are this Mate's, whatever the box shows next: `useHeldWordsSend` sends them
+    // once its conversation is read, or opens it with them where they are not to be sent from here.
+    holdMateWords({ projectId: target.projectId, name: target.name, threadId, text });
   };
-
-  // A send made while the conversation was still being read goes once it is.
-  useEffect(() => {
-    const text = queued.current;
-    if (text === null || detail === undefined) return;
-    queued.current = null;
-    act(text);
-  });
 
   return {
     line:
@@ -315,7 +242,7 @@ function useJumpWrite(
         : {
             hint: plan.hint,
             enter: ENTER_WORD[action],
-            error: refusal ?? write.act.view.failure ?? undefined,
+            error: write.act.view.failure ?? undefined,
             sending,
             line: write.act.view.line,
           },

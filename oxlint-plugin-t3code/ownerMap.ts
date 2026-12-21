@@ -115,6 +115,22 @@ export const DOOR_ONLY: ReadonlyArray<string> = [`${WEB}/components/zerops/revie
 
 export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   {
+    // Words the jump box sent a Mate (production 12-21: they went to the Mate picked next): held
+    // with their Mate from the press and sent by one owner, whatever the box shows by then.
+    concept: "words sent to a Mate from outside its conversation",
+    owner: [`${WEB}/zerops/heldWords.ts`, `${WEB}/zerops/useHeldWordsSend.ts`],
+    answer: ["useHeldWords", "holdMateWords", "useHeldWordsSend"],
+    derive: [],
+  },
+  {
+    // As HQ names it, from the first read: a menu row knows its Mate's environment only once this
+    // tab is connected to it.
+    concept: "a Mate's environment, by its project",
+    owner: [`${WEB}/zerops/useZeropsMates.ts`],
+    answer: ["mateEnvironmentOf"],
+    derive: [],
+  },
+  {
     // Set up Mate on a Mate with no computer (Karel 12-21): its page's fix and its conversation
     // press this one, the projects screen's own Create confirmed in its card's words.
     concept: "setting up a Mate with no computer",

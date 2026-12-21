@@ -43,6 +43,7 @@ import {
 import { resolveSidebarOpenerPlacement } from "./ui/sidebarState";
 import { Button } from "./ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "./ui/tooltip";
+import { HeldWordsSender } from "./zerops/HeldWordsSender";
 import { SidebarRevealBridge } from "./zerops/SidebarRevealBridge";
 import { SidebarAccountMenuProvider } from "./zerops/SidebarZeropsAccount";
 
@@ -351,6 +352,7 @@ export function AppSidebarLayout({
       <SidebarControl rail={rail} />
       {/* A reveal asked from outside the menu — the jump box's — brings it out. */}
       <SidebarRevealBridge showable={!isOnSettings} />
+      <HeldWordsSender />
       <NavigationHistoryShortcuts />
       <MainAppLocationTracker />
     </SidebarProvider>
