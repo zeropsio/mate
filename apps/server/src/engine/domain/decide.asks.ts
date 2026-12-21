@@ -300,7 +300,7 @@ export const vaultAnswerWords = (
  */
 const originAnswerWords = (
   ask: Pick<OriginAsk, "url" | "repo">,
-  outcome: OriginOutcome | "followed" | "refused",
+  outcome: OriginOutcome | "followed",
 ): string => {
   switch (outcome) {
     case "connected":
@@ -308,11 +308,9 @@ const originAnswerWords = (
     case "followed":
       // HQ's origin delivery says the follow is recorded: nothing is left for anyone to record.
       return `Origin request for ${ask.url}: kept in Mate; HQ recorded the follow into ${ask.repo} and takes its main in, GitHub not connected.`;
-    case "refused":
-      return `Origin request for ${ask.url}: GitHub refused copying ${ask.repo} there, so it is not connected; the person sees GitHub's refusal on the card.`;
     case "declined":
-      // The person's own answer records nothing in HQ: only HQ's follow keeps it in Mate (audit 2).
-      return `Origin request for ${ask.url}: the person declined; nothing is kept on GitHub or followed. Withdraw the ask (zerops_origin action=withdraw) if ${ask.repo} no longer needs it.`;
+      // The card's Keep in Mate: sent after HQ's follow, or at once for an address outside GitHub.
+      return `Origin request for ${ask.url}: kept in Mate, not connected to GitHub.`;
   }
 };
 
@@ -401,7 +399,12 @@ const answerOnCard = (
     kind: ended.tell.wake,
     dueAt: b.now,
     cron: null,
-    principal: joins === null ? b.envelope.principal : request.principal,
+    // An answer the engine records (HQ's delivery) wakes the agent for the person who asked: the
+    // engine is never a run's principal.
+    principal:
+      joins === null && b.envelope.principal.kind !== "engine"
+        ? b.envelope.principal
+        : request.principal,
     joins,
     text: ended.tell.text,
   });
@@ -520,7 +523,7 @@ export const answerOrigin = (
   }
   answerOnCard(b, request, {
     declined: outcome === "declined",
-    summary: outcome === "connected" ? "Kept on GitHub" : "Declined",
+    summary: outcome === "connected" ? "Kept on GitHub" : "Kept in Mate",
     tell: { wake: ORIGIN_ANSWER_WAKE, text: originAnswerWords(request.origin, outcome) },
   });
 };
@@ -528,10 +531,11 @@ export const answerOrigin = (
 /**
  * HQ's origin of a repository (its `origin` delivery) answers the open asks of that repository it
  * settles, as the person's pick would: an origin ask once HQ keeps the asked address on GitHub
- * with main copied or paused (kept on GitHub), refused by GitHub (not connected, GitHub's refusal
- * on the card) or followed (kept in Mate); a mirror ask once HQ keeps any origin. A main still
- * copying, another address and an ask answered already are left as they are, so HQ telling the
- * same origin again answers nothing twice.
+ * with main copied or paused (kept on GitHub) or followed (kept in Mate); a mirror ask once HQ keeps
+ * it on GitHub with main copied or paused (a follow mirrors nothing, as zcp's mirror reads it). A
+ * main still copying or refused by GitHub, another address and an ask answered already are left as
+ * they are: the open card shows GitHub's refusal from HQ's list, and the copy HQ makes once the
+ * person fixes GitHub answers it then. HQ telling the same origin again answers nothing twice.
  */
 export const originTold = (
   b: StepBuilder,
@@ -539,8 +543,11 @@ export const originTold = (
 ): void => {
   const origin = told.origin;
   if (origin === null) return;
+  const onGithub =
+    origin.mode === "github" && (origin.main === "copied" || origin.main === "paused");
   for (const request of Object.values(b.state.requests)) {
     if (request.mirror?.repo === told.repo) {
+      if (!onGithub) continue;
       answerOnCard(b, request, {
         declined: false,
         summary: `Connected to ${origin.url}`,
@@ -553,25 +560,11 @@ export const originTold = (
     }
     const asked = request.origin;
     if (asked?.repo !== told.repo || !sameOriginAddress(asked.url, origin.url)) continue;
-    const settled =
-      origin.mode === "follow"
-        ? "followed"
-        : origin.mode !== "github"
-          ? null
-          : origin.main === "copied" || origin.main === "paused"
-            ? "connected"
-            : origin.main === "refused"
-              ? "refused"
-              : null;
+    const settled = origin.mode === "follow" ? "followed" : onGithub ? "connected" : null;
     if (settled === null) continue;
     answerOnCard(b, request, {
       declined: settled !== "connected",
-      summary:
-        settled === "connected"
-          ? "Kept on GitHub"
-          : settled === "followed"
-            ? "Kept in Mate"
-            : "GitHub refused the copy",
+      summary: settled === "connected" ? "Kept on GitHub" : "Kept in Mate",
       tell: { wake: ORIGIN_ANSWER_WAKE, text: originAnswerWords(asked, settled) },
     });
   }

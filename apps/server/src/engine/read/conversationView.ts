@@ -662,12 +662,6 @@ const takenTaskTitle = (conversationId: ConversationId, taskId: string) =>
     ),
   );
 
-/**
- * The leases each conversation the engine holds a record of is bound to, from its record, and the
- * title of each lease's task from the brief that brought it — never its view, which reads its runs,
- * requests and items besides. One whose record cannot be
- * read is logged and leaves the list incomplete; the next read tries it again.
- */
 /** The conversations an origin delivery of one repository may answer, and whether every record was read. */
 export interface ConversationOriginAsks {
   readonly conversationIds: ReadonlyArray<ConversationId>;
@@ -703,6 +697,12 @@ export const readOriginAsks = (repo: string) =>
     return { conversationIds: asking, complete } satisfies ConversationOriginAsks;
   });
 
+/**
+ * The leases each conversation the engine holds a record of is bound to, from its record, and the
+ * title of each lease's task from the brief that brought it — never its view, which reads its runs,
+ * requests and items besides. One whose record cannot be
+ * read is logged and leaves the list incomplete; the next read tries it again.
+ */
 export const readConversationLeases = Effect.gen(function* () {
   const conversations = yield* Conversations;
   const leases: Array<ConversationLeases["leases"][number]> = [];

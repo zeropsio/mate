@@ -1219,12 +1219,14 @@ export const makeZeropsHqLink = (
               }) ?? Effect.succeed(true)
             ).pipe(Effect.flatMap((woken) => (woken ? ackDelivery(frame.delivery) : Effect.void)));
           case "origin": {
-            // Told to each conversation holding an open ask of the repository first; one a
+            // Told to each conversation holding an open ask of the repository first, off the frame
+            // loop, which its reads of every conversation's record would hold up; one a
             // conversation could not record, or a record unread, is told again on the next link.
             const { repo, origin, delivery } = frame;
-            return (options.originTold?.({ repo, origin, delivery }) ?? Effect.succeed(false)).pipe(
-              Effect.flatMap((told) => (told ? ackDelivery(delivery) : Effect.void)),
-            );
+            const told = (
+              options.originTold?.({ repo, origin, delivery }) ?? Effect.succeed(false)
+            ).pipe(Effect.flatMap((recorded) => (recorded ? ackDelivery(delivery) : Effect.void)));
+            return Effect.asVoid(Effect.forkChild(told, { startImmediately: true }));
           }
           case "preview-closed":
             // Named in the file first: zcp's preview pass, woken by the new id, stops the change's
