@@ -1433,9 +1433,15 @@ function openableAddress(url: string): string | undefined {
   return /^https?:\/\//iu.test(url) ? url : undefined;
 }
 
+/** A picture's frame while it has no size: as wide as the room it stands in (`AssetImage`). */
+const PICTURE_FRAME_FULL_WIDTH = { width: "100%" } as const;
+
 /**
  * The room a text's picture stood in, kept while its file is read and once it cannot be shown,
- * the words that say so in it: nothing under it moves when it comes or never does.
+ * the words that say so in it: nothing under it moves when it comes or never does. It is the
+ * picture's own box, box for box — its opener's width, its frame (`AssetImage`), and inside the
+ * frame the picture's edge and margins: a room of its own, its margins meeting the paragraph's,
+ * stood 8 px shorter than the picture it took over from.
  */
 function PictureRoom({
   room,
@@ -1455,17 +1461,26 @@ function PictureRoom({
         ? { role: "status", "aria-busy": true, "aria-label": alt || "The picture" }
         : {})}
       className={cn(
-        "my-1 block max-w-full rounded-control",
-        room.width === undefined &&
-          (row ? "aspect-video w-120" : "aspect-video w-full max-w-[30rem]"),
+        "block max-w-full",
+        room.openerRoomed && (row ? "w-120" : "w-full max-w-[30rem]"),
       )}
-      style={
-        room.width === undefined || room.height === undefined
-          ? undefined
-          : { ...room.style, aspectRatio: `${room.width} / ${room.height}` }
-      }
     >
-      {children}
+      <span
+        className="inline-block max-w-full align-top"
+        style={room.style ?? PICTURE_FRAME_FULL_WIDTH}
+      >
+        <span
+          className={cn(
+            CHAT_MARKDOWN_WORKSPACE_IMAGE_CLASS_NAME,
+            room.className,
+            // At the room's height whatever it says: words taller than a small picture stay in it.
+            "flex! items-center justify-center overflow-hidden border-transparent",
+          )}
+          style={room.style === undefined ? undefined : { ...room.style, width: "100%" }}
+        >
+          {children}
+        </span>
+      </span>
     </span>
   );
 }

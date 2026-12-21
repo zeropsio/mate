@@ -1,7 +1,13 @@
 import { parseMateImageSource, demandedImageSize } from "@t3tools/client-runtime/data";
 import { useMateImage } from "./MateImages";
 import { AssetDownloadLink } from "./AssetDownloadLink";
-import { useEffect, useState, type RefObject, type ComponentPropsWithoutRef } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useState,
+  type RefObject,
+  type ComponentPropsWithoutRef,
+} from "react";
 
 import { ImageOffIcon } from "lucide-react";
 
@@ -317,7 +323,9 @@ function ManagedAssetImage({
     : read.kind === "failed"
       ? read.reason
       : undefined;
-  useEffect(() => {
+  // Before paint: a place that says so itself takes over in the same frame, and this frame's own
+  // words, at a height of their own, are never shown between the picture's room and that place's.
+  useLayoutEffect(() => {
     if (unavailable) onUnavailable?.(unavailableReason);
   }, [onUnavailable, unavailable, unavailableReason]);
   if (unavailable)
