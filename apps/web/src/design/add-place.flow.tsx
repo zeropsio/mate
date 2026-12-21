@@ -295,6 +295,61 @@ const PLAN_MANY: ReadonlyArray<PlanService> = [
   },
   { hostname: "search", kind: "Meilisearch 1.20", managed: true, haOffered: false, limits: PAID },
 ];
+/** A project of eleven services of many kinds, a long hostname among them. */
+const PLAN_CROWDED: ReadonlyArray<PlanService> = [
+  { hostname: "web", kind: "Static 1.0", managed: false, haOffered: true, limits: PAID },
+  { hostname: "app", kind: "Node.js 22", managed: false, haOffered: true, limits: PAID },
+  { hostname: "api", kind: "Bun 1.4", managed: false, haOffered: true, limits: PAID },
+  {
+    hostname: "notificationsworker",
+    kind: "Bun 1.4",
+    managed: false,
+    haOffered: true,
+    limits: PAID,
+  },
+  { hostname: "cron", kind: "Python 3.12", managed: false, haOffered: true, limits: PAID },
+  {
+    hostname: "db",
+    kind: "PostgreSQL 18",
+    managed: true,
+    haOffered: true,
+    servers: 3,
+    limits: PAID,
+  },
+  {
+    hostname: "cache",
+    kind: "Valkey 7.2",
+    managed: true,
+    haOffered: true,
+    servers: 3,
+    limits: PAID,
+  },
+  {
+    hostname: "queue",
+    kind: "NATS 2.10",
+    managed: true,
+    haOffered: true,
+    servers: 3,
+    limits: PAID,
+  },
+  { hostname: "search", kind: "Meilisearch 1.20", managed: true, haOffered: false, limits: PAID },
+  {
+    hostname: "analytics",
+    kind: "ClickHouse 25.3",
+    managed: true,
+    haOffered: true,
+    servers: 3,
+    limits: PAID,
+  },
+  {
+    hostname: "vectors",
+    kind: "Qdrant 1.12",
+    managed: true,
+    haOffered: true,
+    servers: 3,
+    limits: PAID,
+  },
+];
 
 const PLANS: Partial<
   Record<
@@ -328,6 +383,17 @@ const PLANS: Partial<
     edits: { jobs: { ha: false } },
     opened: "jobs",
   },
+  "plan-crowded": {
+    services: PLAN_CROWDED,
+    shape: "available",
+    edits: { notificationsworker: { ha: false }, cron: { ha: false } },
+  },
+  "plan-max": {
+    services: PLAN_ALMANAC,
+    shape: "available",
+    edits: { app: { upTo: 10, cpu: "dedicated", cores: 8, memory: 47.875 } },
+    opened: "app",
+  },
 };
 
 function PlanDialog({ state }: { readonly state: State }) {
@@ -353,7 +419,7 @@ function PlanDialog({ state }: { readonly state: State }) {
       shape={plan.shape}
       shapes={LIVE_SHAPES}
       view={LIVE_VIEW.picked}
-      zeropsName="Almanac"
+      zeropsName="Almanac - production"
     />
   );
 }

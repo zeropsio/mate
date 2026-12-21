@@ -6,7 +6,7 @@
  * Zerops' own, said once under the rows with its link: the project does not exist yet.
  */
 import { ChevronDownIcon, ExternalLinkIcon } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useState, type CSSProperties, type ReactNode } from "react";
 import { formatUsd } from "@t3tools/shared/usageFormat";
 import { oneOrMany } from "@t3tools/shared/listWords";
 
@@ -114,7 +114,7 @@ function Total({ plan }: { readonly plan: ProductionPlan }) {
       <Text className="min-w-0" render={<p />} variant="note">
         Estimate by Zerops prices of {PRICE_LIST.date}
         {plan.core.usd > 0 ? `, ${plan.core.name} core ${usd(plan.core.usd)} included` : ""}.
-        Traffic and builds extra{plan.partial ? ", storage by what it stores" : ""}.
+        {plan.partial ? " Storage is priced by what it stores." : ""}
       </Text>
       <div className="grid shrink-0 justify-items-end">
         <span className="text-body font-semibold tabular-nums text-foreground">
@@ -166,7 +166,9 @@ function ServiceRow({
               />
             }
             controlStays
-            line={row.edited ? `${row.words} · changed` : row.words}
+            line={
+              <WholeParts parts={[...row.words.split(PART), ...(row.edited ? ["changed"] : [])]} />
+            }
             lineWraps
             meta={meta}
             pressable
@@ -176,7 +178,12 @@ function ServiceRow({
         }
       />
       <CollapsiblePanel>
-        <div className="grid gap-1 ps-3 pb-3">
+        {/* One width for the service's steppers, fitting the widest value its limits allow, so the
+            column keeps one edge and 47.875 GB shows whole (Karel 12-21 17:53). */}
+        <div
+          className="grid gap-1 ps-3 pb-3"
+          style={{ "--field-chars": fieldChars(service) } as CSSProperties}
+        >
           <Settings disabled={disabled} onEdit={onEdit} row={row} />
         </div>
       </CollapsiblePanel>
@@ -302,6 +309,32 @@ function Setting({
   return <Row control={children} controlStays line={note} lineWraps size="sm" title={label} />;
 }
 
+/** A row's plan, its parts joined by " · " and each kept whole where the line wraps. */
+const PART = " · ";
+function WholeParts({ parts }: { readonly parts: ReadonlyArray<string> }) {
+  return parts.map((part, index) => (
+    <span key={part}>
+      {index === 0 ? null : PART}
+      <span className="whitespace-nowrap">{part}</span>
+    </span>
+  ));
+}
+
+/** Characters the widest value a service's steppers allow takes. */
+function fieldChars({ managed, limits }: PlanRow["service"]): number {
+  return Math.max(
+    managed ? 0 : charsOf(limits.containers.most, 1),
+    charsOf(limits.cores.most, 1),
+    charsOf(limits.memory.most, UNITS.memory.unit),
+  );
+}
+
+/** Characters the widest value up to `max` in steps of `step` takes: 48 by 0.125 is "47.875". */
+function charsOf(max: number, step: number): number {
+  const decimals = String(step).split(".")[1]?.length ?? 0;
+  return String(Math.floor(max)).length + (decimals === 0 ? 0 : decimals + 1);
+}
+
 function Stepper({
   label,
   value,
@@ -321,7 +354,7 @@ function Stepper({
 }) {
   return (
     <NumberField
-      className="w-28"
+      className="w-auto"
       disabled={disabled}
       max={max}
       min={min}
@@ -335,7 +368,10 @@ function Stepper({
     >
       <NumberFieldGroup>
         <NumberFieldDecrement aria-label={`Fewer: ${label}`} />
-        <NumberFieldInput aria-label={label} />
+        <NumberFieldInput
+          aria-label={label}
+          className="w-[calc(var(--field-chars)*1ch+1.125rem)] grow-0"
+        />
         <NumberFieldIncrement aria-label={`More: ${label}`} />
       </NumberFieldGroup>
     </NumberField>

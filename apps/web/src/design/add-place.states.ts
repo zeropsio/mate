@@ -110,6 +110,15 @@ export default {
       id: "plan-many",
       label: "Put live with five services: the worker made non-HA, Meilisearch has no HA",
     },
+    {
+      id: "plan-crowded",
+      label:
+        "Put live with eleven services of many kinds: runtimes, databases, a cache, a queue, search; two runtimes non-HA",
+    },
+    {
+      id: "plan-max",
+      label: "Put live with the app at its largest: 10 containers, 8 dedicated cores, 47.875 GB",
+    },
     { id: "live-sending", label: "First release pressed: on its way to HQ" },
     { id: "live-creating", label: "Production being created: its row opens its steps" },
     { id: "live-failed", label: "Production that stopped: the dialog again, its steps a link" },

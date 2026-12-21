@@ -166,7 +166,15 @@ export function PutLiveConfirm({
           hold: view.hold,
           stopped: onDetails !== undefined,
         });
-  const made = placeCreates(zeropsName, creates);
+  // With the services listed under it, the line names only the project, its name kept whole.
+  const made =
+    plan === undefined || zeropsName === undefined || creates === undefined ? (
+      placeCreates(zeropsName, creates)
+    ) : (
+      <>
+        Zerops project <span className="inline-block max-w-full">{zeropsName}</span>
+      </>
+    );
   const chosen = shapes?.find((choice) => choice.shape === shape);
   const busy = sending || saving;
   const submitOther = () => {

@@ -30,7 +30,7 @@ export function PutLivePlanned({
   return (
     <PutLiveConfirm
       {...confirm}
-      creates={[]}
+      creates={services.map(({ hostname, kind }) => ({ hostname, kind }))}
       onShape={held.pick}
       plan={
         <ProductionServices
