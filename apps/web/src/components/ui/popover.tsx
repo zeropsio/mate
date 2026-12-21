@@ -9,6 +9,13 @@ const PopoverPortal = gatedPortal(PopoverPrimitive.Portal);
 
 const Popover = PopoverPrimitive.Root;
 
+/**
+ * One popover for several triggers: its root and each trigger name the handle, and the popup stands
+ * at the trigger that opened it, which may pass a payload the root reads to place it.
+ */
+const PopoverCreateHandle = PopoverPrimitive.createHandle;
+type PopoverHandle<Payload> = PopoverPrimitive.Handle<Payload>;
+
 function PopoverTrigger({ className, children, ...props }: PopoverPrimitive.Trigger.Props) {
   return (
     <PopoverPrimitive.Trigger className={className} data-slot="popover-trigger" {...props}>
@@ -201,8 +208,10 @@ function PopoverTitle({ className, ...props }: PopoverPrimitive.Title.Props) {
   );
 }
 
+export type { PopoverHandle };
 export {
   Popover,
+  PopoverCreateHandle,
   PopoverTrigger,
   PopoverPopup,
   PopoverPopup as PopoverContent,
