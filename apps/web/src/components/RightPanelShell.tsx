@@ -171,19 +171,22 @@ function useClampedMaxWidth(
   }, []);
   useLayoutEffect(() => {
     if (!enabled) return;
-    const parent = hostRef.current?.parentElement;
+    // The row is the nearest box around the panel: a wrapper drawn as its contents has no width.
+    let parent = hostRef.current?.parentElement;
+    while (parent && getComputedStyle(parent).display === "contents") parent = parent.parentElement;
     if (!parent) return;
     // Measure before first paint: the persisted width must be clamped
     // against the row on the initial render, not one observer tick later
     // (the panel would flash over-wide on every mount). clientWidth is
     // integral, so sub-pixel resize deltas bail out of re-rendering.
+    const row = parent;
     const measure = () => {
-      setContainerWidth(parent.clientWidth);
+      setContainerWidth(row.clientWidth);
     };
     measure();
     if (typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(measure);
-    observer.observe(parent);
+    observer.observe(row);
     return () => {
       observer.disconnect();
     };

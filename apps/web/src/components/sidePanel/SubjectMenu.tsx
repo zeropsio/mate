@@ -70,7 +70,7 @@ function DraftName({
     );
   return (
     <span className="flex min-w-0 items-center gap-1.5">
-      <span className="inline-flex shrink-0 items-center gap-1">
+      <span className="inline-flex shrink-0 items-center gap-1.5">
         <ChangeStopGlyph face={face} waits />
         <ChangeNumberInk face={face} />
       </span>
@@ -94,7 +94,7 @@ function SubjectName({
     case "draft":
       return groupId === undefined ? (
         <span className="flex min-w-0 items-center gap-1.5">
-          <span className="inline-flex shrink-0 items-center gap-1">
+          <span className="inline-flex shrink-0 items-center gap-1.5">
             <StopGlyph
               label={`#${String(subject.number)}`}
               stop={subject.stop}

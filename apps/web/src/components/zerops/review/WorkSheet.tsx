@@ -43,11 +43,11 @@ const ReviewQueueSteps = appLazy(() =>
 );
 
 /**
- * While the side panel stands beside the conversation, a sheet stands inside its one rectangle,
- * 12 px in from its edges, and the conversation keeps its whole width (`useSidePanelRectangle`).
+ * While the side panel stands beside the conversation, a sheet fills its one rectangle, so nothing
+ * of the page under it shows around it, and the conversation keeps its width (`useSidePanelRectangle`).
  */
 export const IN_SIDE_PANEL =
-  "in-data-[side-panel=open]:top-3 in-data-[side-panel=open]:bottom-3 in-data-[side-panel=open]:max-h-none in-data-[side-panel=open]:w-[calc(var(--side-panel-width)-24px)]";
+  "in-data-[side-panel=open]:top-0 in-data-[side-panel=open]:right-0 in-data-[side-panel=open]:bottom-0 in-data-[side-panel=open]:max-h-none in-data-[side-panel=open]:w-[calc(var(--side-panel-width)-1px)] in-data-[side-panel=open]:rounded-none in-data-[side-panel=open]:shadow-none in-data-[side-panel=open]:ring-0";
 
 /**
  * Where the sheet stands, over the page, which never narrows for it: 12 in from the window's right
