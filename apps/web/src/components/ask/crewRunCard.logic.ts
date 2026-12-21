@@ -172,10 +172,15 @@ export interface CrewRunMenuItem {
 
 export interface CrewRunPiece {
   readonly id: string;
+  /**
+   * The task whose state the row says: the piece's own id, or a review of it that broke or asks
+   * the reader, which its row draws.
+   */
+  readonly shows: string;
   /** Its title up to the first colon, and its whole title. */
   readonly name: string;
   readonly title: string;
-  /** Its builder, by handle. */
+  /** Whom the row is about, by handle: its builder, or the reviewer whose review it draws. */
   readonly who: string;
   /** Its builder is at it now: the face works. */
   readonly busy: boolean;
@@ -190,9 +195,7 @@ export interface CrewRunPiece {
   readonly tone: "attention" | "failed" | "busy" | "off" | null;
   /** What pressing it opens: the piece's review, or nothing here. */
   readonly opens: { readonly kind: "review"; readonly taskId: string } | null;
-  /** A piece of work, counted on the meter; a review of one is drawn, never counted. */
-  readonly counts: boolean;
-  /** It is in the Mate's code, or finished with nothing of its own to add (a review given). */
+  /** It is in the Mate's code, or finished with nothing of its own to add. */
   readonly done: boolean;
   /** It is built and waits to go in: its review, its Accept or its landing. */
   readonly built: boolean;
@@ -435,7 +438,7 @@ function crewRunLook(
         words: face.words,
       })),
   })).filter((seat) => seat.faces.length > 0);
-  const work = card.pieces.filter((piece) => piece.counts && piece.tone !== "off");
+  const work = card.pieces.filter((piece) => piece.tone !== "off");
   const segment = (piece: CrewRunPiece): CrewRunSegment =>
     piece.done
       ? "done"
@@ -947,42 +950,44 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
   }
 
   /**
-   * Every piece as a row, in the plan's order, each review under the piece it reviews: a row
-   * keeps its place as its piece moves on, and what waits on the reader is told by its mark.
+   * Every piece of work as a row, in the plan's order: a row keeps its place as its piece moves
+   * on, and what waits on the reader is told by its mark. A review is no row of its own, as it is
+   * no piece the meter counts (`crewCountsAsPiece`): it is drawn in the row of the piece it reviews,
+   * whose words name its reviewers while they judge it, and whose row says the review's own state
+   * where it broke or asks the reader.
    */
   function pieceRows(stopped: boolean): ReadonlyArray<CrewRunPiece> {
     const inPlan = placed.toSorted((a, b) => a.task.number - b.task.number);
-    const shown = new Set(inPlan.map((piece) => piece.task.id));
-    const reviewsOf = (id: string) => inPlan.filter((piece) => piece.task.reviews === id);
+    const needsReader = (piece: Placed) => piece.kind === "broke" || piece.kind === "asks";
     return inPlan
-      .flatMap((piece) =>
-        piece.task.reviews !== undefined && shown.has(piece.task.reviews)
-          ? []
-          : [piece, ...reviewsOf(piece.task.id)],
-      )
+      .filter((piece) => crewCountsAsPiece(piece.task))
       .map((piece) => {
         const { name, title } = crewReportPiece(piece.task.title);
+        const drawn =
+          needsReader(piece) || piece.lane === "off"
+            ? piece
+            : (inPlan.find((each) => each.task.reviews === piece.task.id && needsReader(each)) ??
+              piece);
         return {
           id: piece.task.id,
+          shows: drawn.task.id,
           name,
           title,
-          who: piece.task.owner,
-          busy: piece.kind === "builds",
-          ...pieceWords(piece, stopped),
+          who: drawn.task.owner,
+          busy: drawn.kind === "builds",
+          ...pieceWords(drawn, stopped),
           tone:
-            piece.kind === "broke"
+            drawn.kind === "broke"
               ? "failed"
-              : runs && (piece.kind === "ready" || piece.kind === "asks")
+              : runs && (drawn.kind === "ready" || drawn.kind === "asks")
                 ? "attention"
-                : piece.kind === "builds"
+                : drawn.kind === "builds"
                   ? "busy"
-                  : piece.lane === "off"
+                  : drawn.lane === "off"
                     ? "off"
                     : null,
           opens: piece.kind === "ready" && runs ? { kind: "review", taskId: piece.task.id } : null,
-          counts: crewCountsAsPiece(piece.task),
-          // In the Mate's code, or off the plan finished with nothing of its own to add: a review
-          // given.
+          // In the Mate's code, or off the plan finished with nothing of its own to add.
           done: piece.lane === "code" || (piece.lane === "off" && piece.task.state !== "discarded"),
           built: piece.lane === "review",
           dropped: piece.lane === "off" && piece.task.state === "discarded",

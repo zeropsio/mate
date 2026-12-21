@@ -614,7 +614,8 @@ export function CrewStoppedPiece({
   readonly children: (stopped: CrewPieceStopped | null) => ReactNode;
 }) {
   const { card, onAct, pressing } = useCrewRunNow(run);
-  const piece = card?.pieces.find((each) => each.id === taskId);
+  // A review is drawn in its piece's row: the row that says this task's state.
+  const piece = card?.pieces.find((each) => each.shows === taskId);
   if (card === null || piece === undefined) return children(null);
   const fix = card.fixes[taskId];
   return children({
