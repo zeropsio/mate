@@ -103,6 +103,7 @@ export const FREE_NAMES: ReadonlyArray<FreeName> = [
   },
   { kind: "verb", module: `${WEB}/threadRoutes.ts`, names: ["useOpenMate"] },
   { kind: "verb", module: `${WEB}/zerops/useOpenMate.ts`, names: ["useOpenMate"] },
+  { kind: "verb", module: `${WEB}/zerops/useMateClaim.ts`, names: ["useMateClaim"] },
 ];
 
 /**

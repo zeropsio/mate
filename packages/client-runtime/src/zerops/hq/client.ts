@@ -1122,6 +1122,13 @@ export interface HqApi {
    * theirs in the organization from now on (`POST /api/chat-links`).
    */
   readonly takeChatLink: (code: string) => Promise<HqChatLink>;
+  /**
+   * Claims a Mate whose state names no owner for the person (`POST /api/mates/:projectId/owner`,
+   * no body): HQ reads their role at Zerops and records them the owner only while the Mate has
+   * none. `409 conflict` `mate_owned` while another person owns it; its owner asking again is
+   * answered again, and nothing changes.
+   */
+  readonly claimMate: (projectId: string) => Promise<{ readonly ownerUserId: string }>;
   /** Whether the organization's Slack app is connected, and to which workspace (`GET /api/org/slack`). */
   readonly slack: () => Promise<HqSlackView>;
   /** The manifest the organization's Slack app is made from (`GET /api/org/slack/manifest`). */
@@ -2889,6 +2896,17 @@ export function makeHqApi(input: {
         if (cause instanceof HqError && cause.code === "unreadable") throw uncertain();
         throw cause;
       }
+    },
+    claimMate: async (projectId) => {
+      const answer = await json<{ readonly ownerUserId?: unknown }>(
+        await authorized(
+          `/api/mates/${encodeURIComponent(projectId)}/owner`,
+          { method: "POST", signal: AbortSignal.timeout(MATE_TICKET_TIMEOUT_MS) },
+          true,
+        ),
+      );
+      if (typeof answer.ownerUserId !== "string") throw uncertain();
+      return { ownerUserId: answer.ownerUserId };
     },
     slack: async () => readSlack(await authorized("/api/org/slack")),
     slackManifest: async () =>

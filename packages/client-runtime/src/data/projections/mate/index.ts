@@ -595,6 +595,18 @@ export const readerReach: Projection<MateProjectKey, MateReachReading> = {
 };
 
 /**
+ * Facts: `project.people`'s owner. Question: does HQ say this Mate has no owner, so the reader's
+ * press that signs in its agent claims it first (`claim-mate`)? `false` while unread or owned.
+ * Demand: navigation.
+ */
+export const mateOwnerless: Projection<MateProjectKey, boolean> = {
+  name: "mateOwnerless",
+  keyOf: ({ orgId, projectId }) => `${orgId}/${projectId}`,
+  derive: (read, key) => read.derived(hqProjectPerson, key)?.owned === false,
+  equals: sameValue,
+};
+
+/**
  * Facts: `mate.reach` for every Mate HQ places for the reader. Question: what may the reader do on
  * each of them, by project id? Demand: navigation.
  */

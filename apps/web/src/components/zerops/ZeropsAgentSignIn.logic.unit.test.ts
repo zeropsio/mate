@@ -1,7 +1,12 @@
 import type { ZeropsAgentAuth, ZeropsAgentLoginState } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import { expect, it } from "vite-plus/test";
-import { agentSignInSteps, currentAttempt, signInAgents } from "./ZeropsAgentSignIn.logic.ts";
+import {
+  agentSignInSteps,
+  claimThenSignIn,
+  currentAttempt,
+  signInAgents,
+} from "./ZeropsAgentSignIn.logic.ts";
 
 const opened = Date.parse("2026-11-20T10:00:00Z");
 
@@ -97,4 +102,26 @@ it("MN-CODE-ATTEMPT: A code a card sent is shown checked or refused only while i
   };
   const steps = agentSignInSteps({ ...input, login: fresh });
   expect(steps.kind === "steps" && steps.second).toEqual({ kind: "paste" });
+});
+
+// witness: apps/web/src/components/zerops/ZeropsAgentSignIn.logic.ts | if (input.claim !== null) { → if (false) {
+it("MN-CLAIM: The press that signs in a Mate's agent claims at HQ, before the sign-in starts, a Mate whose state names no owner, and starts the sign-in whatever HQ answers (another owner, a Read-only role, no answer within its wait); an owned Mate is not claimed; breaks: a Mate nobody owns stays ownerless after its first sign-in, or a refused claim stops the sign-in (Jan's re-audit HQR-01)", async () => {
+  const told: Array<string> = [];
+  const press = (answer: () => Promise<unknown>, waitMs = 1_000) =>
+    claimThenSignIn({
+      claim: () => {
+        told.push("claim");
+        return answer();
+      },
+      start: () => told.push("start"),
+      waitMs,
+    });
+  await press(() => Promise.resolve({ ownerUserId: "person" }));
+  expect(told.splice(0)).toEqual(["claim", "start"]);
+  await press(() => Promise.reject(new Error("409 conflict mate_owned")));
+  expect(told.splice(0)).toEqual(["claim", "start"]);
+  await press(() => new Promise(() => {}), 5);
+  expect(told.splice(0)).toEqual(["claim", "start"]);
+  await claimThenSignIn({ claim: null, start: () => told.push("start") });
+  expect(told).toEqual(["start"]);
 });

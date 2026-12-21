@@ -1,4 +1,5 @@
 import { readerReach } from "@t3tools/client-runtime/data/projections/mate";
+import { useMateClaim } from "~/zerops/useMateClaim";
 import * as DateTime from "effect/DateTime";
 import { Atom } from "effect/reactivity";
 import { useProjection } from "~/zerops/accountData";
@@ -93,6 +94,7 @@ import {
   abbreviatedCode,
   agentSignInSteps,
   agentSignInWords,
+  claimThenSignIn,
   currentAttempt,
   HIDE_WHATS_HAPPENING,
   loginRunning,
@@ -1057,11 +1059,13 @@ export function ZeropsAgentSignIn({
   const loginId = login?.id;
   // It waited for the project's order: its cards arrive rather than stand there.
   const waited = useRef(!usual.settled);
+  // A Mate that names no owner is claimed at the press, before its sign-in (`claimThenSignIn`).
+  const claim = useMateClaim(project);
   const onStart = useCallback(
     (id: ZeropsAgentId) => {
-      if (available) start(id, loginId);
+      if (available) void claimThenSignIn({ claim, start: () => start(id, loginId) });
     },
-    [available, loginId, start],
+    [available, claim, loginId, start],
   );
   const onCancel = useCallback((id: ZeropsAgentId) => cancel(id, loginId), [cancel, loginId]);
   const onSubmitCode = useCallback(

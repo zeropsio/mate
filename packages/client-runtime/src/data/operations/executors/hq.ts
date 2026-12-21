@@ -101,6 +101,7 @@ export type HqWrites = Pick<
   | "acknowledgeBirthDeletion"
   | "establishZcpAuthorization"
   | "takeChatLink"
+  | "claimMate"
   | "askReadAccess"
   | "closeReadAccess"
   | "startAccessChanges"
@@ -1296,6 +1297,13 @@ export function makeHqExecutor(ports: {
             catch: chatLinkFault,
           });
           return answered(requestId, intent.orgId, link);
+        }
+        if (intent.kind === "claim-mate") {
+          const claimed = yield* Effect.tryPromise({
+            try: () => api.claimMate(intent.projectId),
+            catch: (cause) => faultOf(cause, true),
+          });
+          return answered(requestId, intent.projectId, claimed);
         }
         if (intent.kind === "authorize-observe") {
           const answer = yield* Effect.tryPromise({
