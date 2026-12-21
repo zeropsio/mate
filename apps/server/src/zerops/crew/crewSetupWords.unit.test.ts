@@ -4,7 +4,7 @@ import { classifyExit } from "./CrewChecks.ts";
 import { setupCause } from "./crewSetupWords.ts";
 
 const causeOf = (code: number, tail: string) => {
-  const outcome = classifyExit(code, tail);
+  const outcome = classifyExit(code, tail, 30, 600);
   return outcome._tag === "passed" ? null : setupCause(outcome);
 };
 
