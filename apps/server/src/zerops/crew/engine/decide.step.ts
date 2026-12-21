@@ -194,6 +194,13 @@ const parkWait = (reason: string) => ({
   paths: [],
 });
 
+/**
+ * A piece that stops while its check runs, whatever stops it (a timeout, a second kill, its copy
+ * gone or moved, a press): nothing runs its check any more and no verdict will come, so its check
+ * reads that it did not pass, never `running`. Its next check starts afresh.
+ */
+const UNFINISHED_CHECK: TaskPatch = { check: { state: "failed", output: "", tip: null } };
+
 /** One step of a task's machine; `undefined` when it is held or the state does not take it. */
 export const step = (
   b: Builder,
@@ -211,6 +218,7 @@ export const step = (
     to: moved.to,
     counters: moved.counters,
     set: {
+      ...(moved.to === "parked" && task.check?.state === "running" ? UNFINISHED_CHECK : {}),
       ...set,
       ...(moved.parked === undefined ? {} : { wait: parkWait(moved.parked) }),
       ...(moved.to === "working" ? { started: true } : {}),

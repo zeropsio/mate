@@ -1200,6 +1200,32 @@ it("CD-KILLEDAGAIN: A check a signal killed runs once more on its own, and only 
   ]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.step.ts | ...(moved.to === "parked" && task.check?.state === "running" ? UNFINISHED_CHECK : {}), → ...{},
+it("CD-CHECKSTOPPED: A piece its check stopped, by a timeout or a second kill, holds a check that did not pass, while a check killed once and running again still runs; breaks: a stopped piece's snapshot says its check runs while nothing runs it", () => {
+  const checking = () => {
+    const w = new CrewWorld();
+    w.apply(home(writer("backend")));
+    newTask(w, "backend", "First");
+    w.start("backend");
+    w.tool("backend", { tool: "report", input: { status: "done", summary: "Done." } });
+    w.end("backend");
+    w.checkpoint("backend");
+    w.settle("crew.mergeIn", "backend", { _tag: "merged", head: "h".repeat(40) });
+    return w;
+  };
+  const timedOut = checking();
+  timedOut.settle("crew.check", "backend", { _tag: "timed-out" });
+  const killed = checking();
+  killed.settle("crew.check", "backend", { _tag: "killed" });
+  const killedOnce = killed.task(1).check?.state;
+  killed.settle("crew.check", "backend", { _tag: "killed" });
+  expect([
+    [timedOut.task(1).state, timedOut.task(1).check?.state],
+    killedOnce,
+    [killed.task(1).state, killed.task(1).check?.state],
+  ]).toEqual([["parked", "failed"], "running", ["parked", "failed"]]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.presses.ts | refusal !== null && reach.kind !== "reads" && reach.kind !== "stops" → refusal !== null && reach.kind !== "reads"
 it("CD19: The crew's door lets a colleague who may run no login pause and stop a running crew, its turns interrupted, and nothing more", () => {
   const w = crew();
