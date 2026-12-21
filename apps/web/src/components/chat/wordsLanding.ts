@@ -7,6 +7,8 @@
 export interface WordsStood {
   /** The foot of the words' last line, a screen y (`lastLineBottom`). */
   readonly bottom: number;
+  /** The words' left edge, a screen x: the slot's words stand one mark column in, the answer's not. */
+  readonly left: number;
   /** The words stood whole in the slot, never cut by its cap. */
   readonly whole: boolean;
   /** Their card's head and its top, a screen y; null when the card has none. */
@@ -116,5 +118,11 @@ export function takeWordsStood(id: string): WordsStood | null {
   stood.delete(id);
   return held === undefined || performance.now() - held.at > LANDS_WITHIN_MS
     ? null
-    : { bottom: held.bottom, whole: held.whole, head: held.head, ground: held.ground };
+    : {
+        bottom: held.bottom,
+        left: held.left,
+        whole: held.whole,
+        head: held.head,
+        ground: held.ground,
+      };
 }

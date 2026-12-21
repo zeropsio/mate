@@ -396,6 +396,7 @@ function SlotBox({
           null;
         wordsStood(stood, {
           bottom: lastLineBottom(box),
+          left: (contentRef.current ?? box).getBoundingClientRect().left,
           whole: box.scrollHeight <= box.clientHeight + 1,
           head: head === null ? null : { element: head, top: head.getBoundingClientRect().top },
           // The card's parts in one box: its foot is the ground's, sliced or whole.
