@@ -424,6 +424,9 @@ export function RunScroll({
       if (keeps === "glides" && !lands) glide();
       else if (keeps !== "stays") putAt(element, foot);
       markEdges(element);
+      // Its room still growing over a line that joined, it scrolls for a quarter of a second and
+      // no longer: its bar would flash beside every step (run-card.css).
+      element.toggleAttribute("data-fits", foot < 1);
     };
     return {
       heard,

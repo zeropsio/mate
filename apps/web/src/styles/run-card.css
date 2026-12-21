@@ -60,6 +60,11 @@
   background-clip: padding-box;
 }
 
+/* Everything in it fits once its room has eased: no bar for the while it grows. */
+[data-run-scroll][data-fits]::-webkit-scrollbar-thumb {
+  background: transparent;
+}
+
 /* Its bar is the app's (`::-webkit-scrollbar`): a standard `scrollbar-width` on it makes Chrome
    drop those rules and draw its native bar. A browser without them takes the standard thin one,
    in the app's colours. */
@@ -67,6 +72,10 @@
   [data-run-scroll] {
     scrollbar-width: thin;
     scrollbar-color: var(--app-scrollbar-thumb) transparent;
+  }
+
+  [data-run-scroll][data-fits] {
+    scrollbar-color: transparent transparent;
   }
 }
 
