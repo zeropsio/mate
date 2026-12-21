@@ -1,5 +1,5 @@
 diff --git a/react.js b/react.js
-index 914d2dafaafa001c9ab6791a0a0581659295e333..915d3788c73f9108e30384713723f23e7debf91d 100644
+index 914d2dafaafa001c9ab6791a0a0581659295e333..7f636a129fc30a03cf632456cdbaba7c8a949b49 100644
 --- a/react.js
 +++ b/react.js
 @@ -1687,7 +1687,10 @@ function prepareMVCP(ctx, dataChanged) {
@@ -75,7 +75,23 @@ index 914d2dafaafa001c9ab6791a0a0581659295e333..915d3788c73f9108e30384713723f23e
    if (shouldDeferWebShrinkLayoutUpdate) {
      scheduleWebShrinkMeasurement(state, () => {
        var _a4;
-@@ -6446,8 +6464,8 @@ function ScrollAdjust() {
+@@ -5689,10 +5707,12 @@ function sortDOMElements(container, indexByElement) {
+           break;
+         }
+       }
+-      if (nextStableElement) {
+-        container.insertBefore(element, nextStableElement);
++      // T3 Code: a row taken out of the document and put back loses its hover, its own scrolls'
++      // places and its frames' pages. Moved whole where the browser can; null is the end for both.
++      if (typeof container.moveBefore === "function") {
++        container.moveBefore(element, nextStableElement);
+       } else {
+-        container.appendChild(element);
++        container.insertBefore(element, nextStableElement);
+       }
+     }
+   }
+@@ -6446,8 +6466,8 @@ function ScrollAdjust() {
                window.getComputedStyle(contentNode)[axis.paddingEndProp]
              );
              const temporaryPaddingEnd = `${(currentPaddingEnd || 0) + pad}px`;
@@ -85,7 +101,7 @@ index 914d2dafaafa001c9ab6791a0a0581659295e333..915d3788c73f9108e30384713723f23e
              void contentNode.offsetHeight;
              scrollBy();
              if (resetPaddingRafRef.current !== void 0) {
-@@ -7011,7 +7029,12 @@ function onScroll(ctx, event) {
+@@ -7011,7 +7031,12 @@ function onScroll(ctx, event) {
    state.lastNativeScrollTime = Date.now();
    if (state.scrollingTo && state.scrollingTo.offset >= newScroll) {
      const maxOffset = clampScrollOffset(ctx, newScroll, state.scrollingTo);
@@ -100,7 +116,7 @@ index 914d2dafaafa001c9ab6791a0a0581659295e333..915d3788c73f9108e30384713723f23e
        scrollTo(ctx, {
          forceScroll: true,
 diff --git a/react.mjs b/react.mjs
-index 95465f2ab89ce41a10553f58af83618f7310e83c..7205e53753260fda5ebd70d22b6689f5bdd7ef0f 100644
+index 95465f2ab89ce41a10553f58af83618f7310e83c..09c467725bc0af6aab6d97b6993d8e4cb1c26ccd 100644
 --- a/react.mjs
 +++ b/react.mjs
 @@ -1666,7 +1666,10 @@ function prepareMVCP(ctx, dataChanged) {
@@ -176,7 +192,23 @@ index 95465f2ab89ce41a10553f58af83618f7310e83c..7205e53753260fda5ebd70d22b6689f5
    if (shouldDeferWebShrinkLayoutUpdate) {
      scheduleWebShrinkMeasurement(state, () => {
        var _a4;
-@@ -6425,8 +6443,8 @@ function ScrollAdjust() {
+@@ -5668,10 +5686,12 @@ function sortDOMElements(container, indexByElement) {
+           break;
+         }
+       }
+-      if (nextStableElement) {
+-        container.insertBefore(element, nextStableElement);
++      // T3 Code: a row taken out of the document and put back loses its hover, its own scrolls'
++      // places and its frames' pages. Moved whole where the browser can; null is the end for both.
++      if (typeof container.moveBefore === "function") {
++        container.moveBefore(element, nextStableElement);
+       } else {
+-        container.appendChild(element);
++        container.insertBefore(element, nextStableElement);
+       }
+     }
+   }
+@@ -6425,8 +6445,8 @@ function ScrollAdjust() {
                window.getComputedStyle(contentNode)[axis.paddingEndProp]
              );
              const temporaryPaddingEnd = `${(currentPaddingEnd || 0) + pad}px`;
@@ -186,7 +218,7 @@ index 95465f2ab89ce41a10553f58af83618f7310e83c..7205e53753260fda5ebd70d22b6689f5
              void contentNode.offsetHeight;
              scrollBy();
              if (resetPaddingRafRef.current !== void 0) {
-@@ -6990,7 +7008,12 @@ function onScroll(ctx, event) {
+@@ -6990,7 +7010,12 @@ function onScroll(ctx, event) {
    state.lastNativeScrollTime = Date.now();
    if (state.scrollingTo && state.scrollingTo.offset >= newScroll) {
      const maxOffset = clampScrollOffset(ctx, newScroll, state.scrollingTo);
