@@ -341,11 +341,6 @@
   },
   {
     "code": "conflict",
-    "reason": "project_write_in_flight",
-    "expires": "refusal-words"
-  },
-  {
-    "code": "conflict",
     "reason": "protected_ref",
     "expires": "refusal-words"
   },
@@ -1056,11 +1051,6 @@
   },
   {
     "code": "project_not_found",
-    "reason": "",
-    "expires": "refusal-words"
-  },
-  {
-    "code": "project_write_in_flight",
     "reason": "",
     "expires": "refusal-words"
   },

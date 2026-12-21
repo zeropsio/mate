@@ -96,17 +96,18 @@ function birthOffersFor(
 export type BirthDelete = "birth" | "project" | "held" | null;
 
 /**
- * An application's births as its deletion reads them: each the Delete the person is offered on it
- * now (`deletes`, the menu's own verdict), one drawn and held offering none yet.
+ * An application's births as its deletion reads them: each by its project, once it has one, and the
+ * Mate's and the Zerops project's names its plan carries. HQ's deletion of the application takes
+ * them itself, so no Delete of their own is read here.
  */
-export function appBirthDeletes(
+export function appBirthsOf(
   births: ReadonlyArray<SharedBirth>,
   appId: string | undefined,
 ): ReadonlyArray<{
   readonly id: string;
   readonly projectId: string | null;
   readonly name: string | undefined;
-  readonly deletes: "birth" | "project" | null;
+  readonly projectName: string | undefined;
 }> {
   return births
     .filter((birth) => birth.appId === appId)
@@ -114,7 +115,7 @@ export function appBirthDeletes(
       id: birth.id,
       projectId: birth.projectId,
       name: birth.intent?.placement.name,
-      deletes: birth.deletes === "held" ? null : birth.deletes,
+      projectName: birth.intent?.projectName,
     }));
 }
 

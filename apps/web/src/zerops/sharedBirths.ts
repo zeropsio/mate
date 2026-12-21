@@ -1,5 +1,5 @@
 import {
-  appBirthDeletes,
+  appBirthsOf,
   sharedBirthsAtom,
   type SharedBirth,
   type SharedBirthState,
@@ -29,8 +29,8 @@ export function useOwnChiefBirth(): SharedBirth | undefined {
     : open.find((birth) => birth.chief === true && birth.madeBy === user.id);
 }
 
-/** An application's births as its deletion offers them to this person (`appBirthDeletes`). */
-export function useAppBirthDeletes(appId: string | undefined) {
+/** An application's births as its deletion reads them (`appBirthsOf`). */
+export function useAppBirths(appId: string | undefined) {
   const births = useSharedBirths();
-  return useMemo(() => appBirthDeletes(births, appId), [births, appId]);
+  return useMemo(() => appBirthsOf(births, appId), [births, appId]);
 }

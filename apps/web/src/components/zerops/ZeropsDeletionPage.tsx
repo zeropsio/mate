@@ -27,7 +27,7 @@ import { useProjection } from "~/zerops/accountData";
 import { changeHeld } from "@t3tools/client-runtime/data/projections/project";
 import { useHqAppDetail, useHqAppFailure } from "~/zerops/useHqAppDetail";
 import { useHqStructure } from "~/zerops/useHqOffers";
-import { useAppBirthDeletes } from "~/zerops/sharedBirths";
+import { useAppBirths } from "~/zerops/sharedBirths";
 import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
 import { useCandidateHolding, useZeropsCandidates } from "~/zerops/useZeropsCandidates";
 import { writeTrouble } from "~/zerops/zeropsWrite";
@@ -497,13 +497,8 @@ export function ZeropsDeletionPageContainer({
   const identities = useAtomValue(shownHqMateIdentitiesAtom);
   const { listing } = useZeropsCandidates();
   const candidates = heldCandidates(listing).rows;
-  const births = useAppBirthDeletes(appId);
+  const births = useAppBirths(appId);
   const project = deletionProjectOf(structure, appId, deletion, environmentRead, births);
-  // The births as they stand now, so each Delete sent after the review still meets its offer.
-  const birthsNow = useRef(births);
-  useEffect(() => {
-    birthsNow.current = births;
-  }, [births]);
   const mateId = deletionPageMate({ project, address });
   const candidate = candidates.find((row) => row.project.id === mateId);
   const holding = useCandidateHolding(mateId);
@@ -626,9 +621,9 @@ export function ZeropsDeletionPageContainer({
     );
   };
   /**
-   * What a press waits for before the project's one deletion (`review.first`): a birth beside the
-   * project, deleted by its own Delete, or a Mate HQ deletes already. Every live Mate goes in HQ's
-   * deletion itself, so leaving the tab here leaves at most a birth gone and the project standing.
+   * What a press waits for before the project's one deletion (`review.first`): a Mate HQ deletes
+   * already. Every other Mate, and every one being born, goes in HQ's deletion itself, so leaving the
+   * tab here sends nothing and leaves the project standing.
    */
   const [chain, setChain] = useState<{
     readonly orgId: string;
@@ -636,7 +631,7 @@ export function ZeropsDeletionPageContainer({
     readonly mates: ReadonlyArray<{
       readonly id: string;
       readonly name: string;
-      readonly started?: string;
+      readonly started: string;
     }>;
     readonly review: ReturnType<typeof deletionReview>;
   }>();
@@ -654,44 +649,12 @@ export function ZeropsDeletionPageContainer({
       return;
     }
     if (!review.ready) return;
-    settle(
-      (async () => {
-        const mates: Array<{
-          readonly id: string;
-          readonly name: string;
-          readonly started?: string;
-        }> = [];
-        for (const mate of review.first) {
-          if (mate.body === undefined) {
-            mates.push({
-              id: mate.id,
-              name: mate.name,
-              ...(mate.running === undefined ? {} : { started: mate.running }),
-            });
-            continue;
-          }
-          const { body } = mate;
-          if (
-            body.kind === "delete-birth" &&
-            birthsNow.current.find((birth) => birth.id === body.birthId)?.deletes !== "birth"
-          )
-            throw new Error(
-              `${mate.name} can no longer be deleted on its own. ${state.project.name} stays.`,
-            );
-          const id = randomUUID();
-          try {
-            await submit({ ...body, orgId, id });
-          } catch (cause) {
-            throw new Error(
-              `${mate.name} was not deleted · ${zeropsErrorMessage(cause)} ${state.project.name} stays.`,
-              { cause },
-            );
-          }
-          mates.push({ id: mate.id, name: mate.name, started: id });
-        }
-        if (active.current) setChain({ orgId, formId, mates, review });
-      })(),
-    );
+    setChain({
+      orgId,
+      formId,
+      mates: review.first.map(({ id, name, running }) => ({ id, name, started: running })),
+      review,
+    });
   };
   const sendStart = (
     review: ReturnType<typeof deletionReview>,
@@ -764,7 +727,6 @@ export function ZeropsDeletionPageContainer({
       return;
     setChain(undefined);
     if (chainStanding.kind === "failed") setError(chainStanding.line);
-    else if (chain.review.start === undefined) back();
     else sendStart(chain.review, chain.formId);
   }, [back, chain, chainStanding, sendStart]);
   return (

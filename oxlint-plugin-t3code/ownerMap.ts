@@ -1203,9 +1203,15 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   {
     concept: "the Delete a person is offered on a birth",
     owner: [`${PROJECTIONS}/birthProgress.ts`, `${WEB}/zerops/sharedBirths.ts`],
-    answer: ["birthDeleteOf", "SharedBirth.deletes", "appBirthDeletes", "useAppBirthDeletes"],
+    answer: ["birthDeleteOf", "SharedBirth.deletes"],
     derive: [],
     inputs: { reader: `${PROJECTIONS}/birthProgress.ts`, fields: ["HqBirth.offers"] },
+  },
+  {
+    concept: "an application's births as its deletion reads them",
+    owner: [`${PROJECTIONS}/birthProgress.ts`, `${WEB}/zerops/sharedBirths.ts`],
+    answer: ["appBirthsOf", "useAppBirths"],
+    derive: [],
   },
   {
     concept: "every date and time a person reads, on their hour clock",

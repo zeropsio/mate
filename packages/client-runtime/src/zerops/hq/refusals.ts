@@ -346,6 +346,9 @@ const STRUCTURE_WORDS: Readonly<Record<string, string>> = {
   app_not_found: "That project is gone from HQ.",
   app_has_mate:
     "A Mate still works on this project. Delete it first, or try again in a minute if it was just deleted.",
+  // A write HQ sent to a Zerops project is not answered yet: a birth's create, a deploy's submit.
+  project_write_in_flight:
+    "Zerops has not yet answered a change HQ sent to one of its projects. Try again in a few seconds.",
   mate_not_found: "HQ has no such Mate.",
   placed_or_production_taken:
     "This Zerops project is in a project already, or that project has its production.",

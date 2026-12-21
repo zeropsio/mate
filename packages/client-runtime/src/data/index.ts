@@ -266,7 +266,7 @@ export { SLOW_AFTER_MS, STILL_WAITING } from "../zerops/personWait.ts";
 export { projectCreations } from "./projections/creation.ts";
 export { creationImports } from "./projections/creationImports.ts";
 export {
-  appBirthDeletes,
+  appBirthsOf,
   birthStopped,
   birthAddressOf,
   birthPresentation,
