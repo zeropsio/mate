@@ -23,7 +23,6 @@ import { Text } from "~/components/ui/text";
 import { MateAutomatedMark } from "~/components/zerops/MateAutomatedMark";
 import type { MateOperationWord } from "~/components/zerops/mateActions/mateMenu.logic";
 import { MateFace } from "~/components/zerops/primitives/MateFace";
-import { PlatformLink } from "~/components/zerops/primitives/PlatformLink";
 
 import type { MateSubPage } from "../settingsNext.logic";
 import type { MateVersionRow } from "./mateLead.logic";
@@ -36,7 +35,6 @@ export const MATE_SUB_PAGE_TITLES = {
   tools: "Tools",
   addresses: "Addresses",
   vault: "Vault",
-  services: "Services",
 } as const satisfies Record<MateSubPage, string>;
 
 /** A press the page draws: its words, whether it can be pressed now, and what it runs. */
@@ -63,11 +61,6 @@ export interface MateHowItWorksAnswers {
 interface MateCostAndVersion {
   /** Its project's last 30 days, where billing reads it. */
   readonly costCents: number | undefined;
-  /**
-   * How many services its own Zerops project holds and the way to their page, where the reader's
-   * role reads them: the page lists none of them.
-   */
-  readonly services: { readonly count: number; readonly open: ReactElement } | undefined;
   readonly version: MateVersionRow;
   /** The version's press is the page's primary: nothing above it carries one. */
   readonly primary: boolean;
@@ -88,8 +81,6 @@ export interface MatePageViewProps {
   /** The reader reads its conversation and may not write in it. */
   readonly readsConversation: boolean;
   readonly openConversation: (() => void) | undefined;
-  /** Its project on Zerops, where the reader's role reads it there. */
-  readonly platformHref?: string | undefined;
   /** The fix the reader may press, beside its cause; none where only another may. */
   readonly fix: MatePagePress | undefined;
   /** Who may fix it, where the reader may not. */
@@ -121,6 +112,11 @@ export interface MatePageViewProps {
   readonly agents?: ReactNode;
   /** Persona, Tools and Vault (`MateHowItWorks`). */
   readonly howItWorks?: ReactNode;
+  /**
+   * Its own Zerops project's services and their cost (`MateServiceList`), where the reader's role
+   * reads them; with them, the page's last group says the version alone.
+   */
+  readonly services?: ReactNode;
   /** How changes move, folded shut under Advanced (`FollowSettingsBlock advanced`), last. */
   readonly follow?: ReactNode;
   readonly costAndVersion: MateCostAndVersion;
@@ -136,9 +132,10 @@ export interface MatePageViewProps {
  */
 export function MatePageView(props: MatePageViewProps) {
   const { state, fix, costAndVersion } = props;
-  const { costCents, services } = costAndVersion;
+  const { costCents } = costAndVersion;
+  // The services' head says the cost where they are drawn.
   const cost =
-    costCents === undefined ? undefined : (
+    costCents === undefined || props.services !== undefined ? undefined : (
       <>
         <MoneyRow usd={costCents / 100} /> last 30 days
       </>
@@ -152,7 +149,6 @@ export function MatePageView(props: MatePageViewProps) {
         <PageHeader
           actions={
             <>
-              {props.platformHref === undefined ? null : <PlatformLink href={props.platformHref} />}
               <Button
                 disabled={props.openConversation === undefined}
                 onClick={props.openConversation}
@@ -230,22 +226,12 @@ export function MatePageView(props: MatePageViewProps) {
 
       {props.howItWorks}
 
+      {props.services === undefined ? null : <Section title="Services">{props.services}</Section>}
+
       <Section title={cost === undefined ? "Version" : "Cost and version"}>
         <Card size="rows">
           <List>
-            {services !== undefined ? (
-              <Row
-                badges={<Badge count>{services.count}</Badge>}
-                data-mate-services=""
-                holdLine
-                line={cost}
-                meta={<ChevronRightIcon aria-hidden="true" className="size-4" />}
-                pressable
-                render={services.open}
-                size="sm"
-                title={MATE_SUB_PAGE_TITLES.services}
-              />
-            ) : cost === undefined ? null : (
+            {cost === undefined ? null : (
               <Row data-mate-cost="" line={cost} size="sm" title="Cost" />
             )}
             <MateVersion {...costAndVersion} />

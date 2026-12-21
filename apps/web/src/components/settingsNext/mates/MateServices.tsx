@@ -1,13 +1,21 @@
 /**
- * A Mate's services: what its own Zerops project runs, each service's use and its cost over the
- * last 30 days. One list behind two doors: Mate settings › Services and the Services tab beside the
- * Mate's conversation, so the two never read apart.
+ * A Mate's services: what its own Zerops project runs, what each holds and used over the last day,
+ * and what each cost over the last 30 days. One list in two places: the Mate's page and the
+ * Services tab beside its conversation, so the two never read apart.
  */
 import type { EnvironmentId } from "@t3tools/contracts";
+import type { ReactNode } from "react";
 
+import { formatCents } from "@t3tools/shared/usageFormat";
 import { Card } from "~/components/ui/card";
+import { Sparkline } from "~/components/ui/chart";
+import { List } from "~/components/ui/list";
 import { Loading } from "~/components/ui/loading";
+import { Row } from "~/components/ui/row";
+import { Skeleton } from "~/components/ui/skeleton";
 import { Text } from "~/components/ui/text";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
+import { PartMark } from "~/components/zerops/addresses/PartMark";
 import { PlatformLink } from "~/components/zerops/primitives/PlatformLink";
 import {
   mateMainPreviewHosts,
@@ -16,15 +24,16 @@ import {
 } from "@t3tools/client-runtime/data/projections/mate";
 import { mateServices, type MateService } from "@t3tools/client-runtime/data/projections/place";
 import type { MainPreviewHost } from "@t3tools/client-runtime/zerops/changeSites";
-import { zeropsProjectUrl } from "@t3tools/client-runtime/zerops/gui";
+import { serviceDashboardUrl, zeropsProjectUrl } from "@t3tools/client-runtime/zerops/gui";
 import { Atom } from "effect/reactivity";
 import { useAccountDataOptional, useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { useMateRow } from "~/zerops/useMateRow";
 import { useZeropsEnvironmentProject } from "~/zerops/useZeropsEnvironmentProject";
 
 import { usePlaceFacts } from "../places/PlacePage";
-import { PlaceServiceList } from "../places/PlaceServiceList";
+import { ServiceMarkTile } from "../places/PlaceServiceList";
 import { bandServiceRows, type BandServiceRow } from "../places/places.logic";
+import { RESOURCE_METRICS } from "../resources.logic";
 import { mateServiceLines } from "./mateServices.logic";
 
 const NO_MAIN_PREVIEW = Atom.make<ReadonlyArray<MainPreviewHost> | undefined>(undefined);
@@ -70,27 +79,187 @@ export function useMateServices(projectId: string | undefined): MateServicesView
       };
 }
 
+/** A figure as Settings meters write it: two decimals at most, a sum's float noise dropped. */
+const figure = (value: number): string => String(Number(value.toFixed(2)));
+
 /**
- * The list itself, as wide as its box: its own columns, as on a place's page, under one head row
- * naming the Mate's own Zerops project (and its last 30 days where billing reads them) with the
- * link that opens it there, the platform's Z, at the row's end. Each row opens its own service.
+ * One resource on a service's second line: its name, what the service holds of it now, and its
+ * last day of use beside it; how much of that it uses now is the tooltip's. While its use is read
+ * the figure and the line hold their room; a day not read yet keeps the line's room empty.
  */
-export function MateServiceList({ services }: { readonly services: MateServicesView }) {
+function ServiceResource({
+  metric,
+  usage,
+  trend,
+}: {
+  readonly metric: (typeof RESOURCE_METRICS)[number];
+  readonly usage: Exclude<BandServiceRow["usage"], undefined>;
+  readonly trend: BandServiceRow["trend"];
+}) {
+  const values = trend?.[metric.key];
+  const resource = (
+    <>
+      <Text variant="label">{metric.label}</Text>
+      {usage === "waiting" ? (
+        <Skeleton className="h-3 w-8 self-center" />
+      ) : (
+        <span className="text-caption font-medium text-foreground tabular-nums">
+          {figure(usage[metric.key].limit)}
+          {metric.units === "" ? null : (
+            <span className="font-normal text-muted-foreground">{metric.units}</span>
+          )}
+        </span>
+      )}
+      {values === undefined ? (
+        <span aria-hidden="true" className="h-3.5 w-12 shrink-0" />
+      ) : (
+        <Sparkline values={values} />
+      )}
+    </>
+  );
+  if (usage === "waiting")
+    return <span className="inline-flex min-w-0 items-center gap-1.5">{resource}</span>;
+  const pair = usage[metric.key];
   return (
-    <div className="@container/places flex min-w-0 flex-col gap-2">
-      <div
-        className="flex min-w-0 items-center justify-between gap-3 ps-1"
-        data-mate-services-head=""
+    <Tooltip>
+      <TooltipTrigger
+        render={<span className="relative z-10 inline-flex min-w-0 items-center gap-1.5" />}
       >
-        <Text className="min-w-0" render={<p />} variant="meta">
-          {services.cents === undefined
-            ? `${services.mate}'s Zerops project`
-            : `${services.mate}'s Zerops project, last 30 days`}
-        </Text>
-        <PlatformLink href={services.projectUrl} marked />
-      </div>
+        {resource}
+      </TooltipTrigger>
+      <TooltipPopup>
+        {`${metric.label}: ${figure(pair.used)} of ${figure(pair.limit)}${metric.units} in use now. The line is the last 24 hours.`}
+      </TooltipPopup>
+    </Tooltip>
+  );
+}
+
+/**
+ * A service's second line: CPU, RAM and Disk where it runs; how it stands where it does not
+ * (asleep, stopped); nothing for a row that runs nothing (the core, what no service holds).
+ */
+function serviceLine(row: BandServiceRow): ReactNode {
+  const { usage, standing } = row;
+  if (usage !== undefined && !row.stopped)
+    return (
+      <span className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1" data-service-use="">
+        {RESOURCE_METRICS.map((metric) => (
+          <ServiceResource key={metric.key} metric={metric} trend={row.trend} usage={usage} />
+        ))}
+      </span>
+    );
+  return standing === undefined ? undefined : <ServiceStanding standing={standing} />;
+}
+
+/** How a service stands, in the tiles' mark and words: *Asleep*, *Stopped*, *Building*. */
+function ServiceStanding({
+  standing,
+}: {
+  readonly standing: NonNullable<BandServiceRow["standing"]>;
+}) {
+  return (
+    <span className="flex min-w-0 items-center gap-1.5" data-service-standing="">
+      <PartMark mark={standing.mark} />
+      {standing.words}
+    </span>
+  );
+}
+
+/**
+ * One service: its mark, its name with its technical name after it (how it stands before that,
+ * where it runs but not plainly), what it cost over the last 30 days at the row's end, and its
+ * second line (`serviceLine`). The row opens the service on Zerops; the core and the rest of the
+ * cost open nothing.
+ */
+function MateServiceRow({ row }: { readonly row: BandServiceRow }) {
+  const standingFirst =
+    row.standing !== undefined && row.standing.mark !== "running" && !row.stopped;
+  const badges =
+    row.detail === undefined && !standingFirst ? undefined : (
+      <Text className="flex min-w-0 items-center gap-2" render={<span />} variant="meta">
+        {standingFirst && row.standing !== undefined ? (
+          <ServiceStanding standing={row.standing} />
+        ) : null}
+        {row.detail === undefined ? null : <span className="truncate">{row.detail}</span>}
+      </Text>
+    );
+  const cost =
+    row.cents === undefined ? undefined : (
+      <span className="text-foreground tabular-nums" data-mate-service-spend="">
+        {formatCents(row.cents)}
+      </span>
+    );
+  const shared = {
+    badges,
+    lead: <ServiceMarkTile mark={row.mark} />,
+    line: serviceLine(row),
+    meta: cost,
+    size: "md",
+    title: row.name,
+    "data-mate-service": row.serviceId,
+  } as const;
+  return row.kind === undefined || row.mark === "core" ? (
+    <Row {...shared} />
+  ) : (
+    <Row {...shared} externalHref={serviceDashboardUrl(row.serviceId)} />
+  );
+}
+
+/** The head over a Mate's services: their cost over the last 30 days, and its project on Zerops. */
+function MateServicesHead({
+  cents,
+  projectUrl,
+}: {
+  readonly cents: number | undefined;
+  readonly projectUrl: string | undefined;
+}) {
+  return (
+    <div
+      className="flex min-h-6 min-w-0 items-center justify-between gap-3 ps-1"
+      data-mate-services-head=""
+    >
+      <Text className="min-w-0" render={<p />} variant="meta">
+        {cents === undefined ? null : (
+          <>
+            <span className="text-foreground tabular-nums">{formatCents(cents)}</span> in the last
+            30 days
+          </>
+        )}
+      </Text>
+      {projectUrl === undefined ? null : <PlatformLink href={projectUrl} marked />}
+    </div>
+  );
+}
+
+/**
+ * A Mate's services, the same on its page and in its Services tab: a head with their cost over
+ * the last 30 days and the link to its project on Zerops, then one row per service in its card.
+ * While they are read the head holds its line and the card three rows' room.
+ */
+export function MateServiceList({ services }: { readonly services: MateServicesView | undefined }) {
+  return (
+    <div className="flex min-w-0 flex-col gap-2" data-mate-services="">
+      <MateServicesHead cents={services?.cents} projectUrl={services?.projectUrl} />
       <Card size="rows">
-        <PlaceServiceList rows={services.rows} totalCents={services.cents} />
+        {services === undefined ? (
+          <Loading label="Reading services">
+            {Array.from({ length: 3 }, (_, index) => (
+              <div className="flex min-h-14 items-center gap-3 px-3.5" key={index}>
+                <Skeleton className="size-8 shrink-0" />
+                <div className="flex min-w-0 flex-1 flex-col gap-2">
+                  <Skeleton className="h-3 w-1/3" />
+                  <Skeleton className="h-3 w-2/3" />
+                </div>
+              </div>
+            ))}
+          </Loading>
+        ) : (
+          <List>
+            {services.rows.map((row) => (
+              <MateServiceRow key={row.serviceId} row={row} />
+            ))}
+          </List>
+        )}
       </Card>
     </div>
   );
@@ -102,11 +271,7 @@ export function MateServicesPanel({ environmentId }: { readonly environmentId: E
   const services = useMateServices(project?.projectId);
   return (
     <div className="min-w-0 p-3" data-mate-services-panel="">
-      {services === undefined ? (
-        <Loading label="Reading services" shape="lines" />
-      ) : (
-        <MateServiceList services={services} />
-      )}
+      <MateServiceList services={services} />
     </div>
   );
 }

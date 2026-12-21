@@ -48,7 +48,8 @@ const COLUMNS =
 /** The columns a row's name and how it stands take before its meters: what a head or a foot spans. */
 const BEFORE_METERS = "col-span-2 @2xl/services:col-span-3";
 
-function ServiceMarkTile({ mark }: { readonly mark: ServiceMark }) {
+/** A service's mark in its tile: a Mate's computer by the Mate's mark, every other by its kind. */
+export function ServiceMarkTile({ mark }: { readonly mark: ServiceMark }) {
   if (mark === "computer")
     return (
       <LogoTile size="sm">

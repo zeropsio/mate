@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useId } from "react";
 
 import { cn } from "~/lib/utils";
 
@@ -176,6 +176,123 @@ function ChartPlot({
   );
 }
 
+const SPARK_WIDTH = 48;
+const SPARK_HEIGHT = 14;
+const SPARK_INSET = 1.5;
+
+const roundTo = (value: number): number => Math.round(value * 100) / 100;
+
+/**
+ * A monotone cubic (Fritsch–Carlson) through the points, as an SVG path: the curve never
+ * overshoots a sample, so a flat hour stays flat and a step reads as a step.
+ */
+function monotonePath(points: ReadonlyArray<{ readonly x: number; readonly y: number }>): string {
+  const [first] = points;
+  if (first === undefined) return "";
+  if (points.length === 1) return `M${roundTo(first.x)},${roundTo(first.y)}`;
+  const n = points.length;
+  const dx: number[] = [];
+  const slope: number[] = [];
+  for (let i = 0; i < n - 1; i += 1) {
+    const step = points[i + 1]!.x - points[i]!.x;
+    dx.push(step);
+    slope.push(step === 0 ? 0 : (points[i + 1]!.y - points[i]!.y) / step);
+  }
+  const tangent: number[] = [slope[0]!];
+  for (let i = 1; i < n - 1; i += 1) {
+    const left = slope[i - 1]!;
+    const right = slope[i]!;
+    tangent.push(left * right <= 0 ? 0 : (left + right) / 2);
+  }
+  tangent.push(slope[n - 2]!);
+  for (let i = 0; i < n - 1; i += 1) {
+    const m = slope[i]!;
+    if (m === 0) {
+      tangent[i] = 0;
+      tangent[i + 1] = 0;
+      continue;
+    }
+    const alpha = tangent[i]! / m;
+    const beta = tangent[i + 1]! / m;
+    const bound = alpha * alpha + beta * beta;
+    if (bound > 9) {
+      const scale = 3 / Math.sqrt(bound);
+      tangent[i] = scale * alpha * m;
+      tangent[i + 1] = scale * beta * m;
+    }
+  }
+  let path = `M${roundTo(first.x)},${roundTo(first.y)}`;
+  for (let i = 0; i < n - 1; i += 1) {
+    const a = points[i]!;
+    const b = points[i + 1]!;
+    const third = dx[i]! / 3;
+    path += ` C${roundTo(a.x + third)},${roundTo(a.y + tangent[i]! * third)} ${roundTo(b.x - third)},${roundTo(b.y - tangent[i + 1]! * third)} ${roundTo(b.x)},${roundTo(b.y)}`;
+  }
+  return path;
+}
+
+/**
+ * A series' shape in a word's room, 48 × 14 px: the values as a monotone line over a fill that
+ * fades to the baseline, the last one marked. Its scale is the most of the series, not a limit:
+ * it shows how use moved (a steady service a level line, a busy hour a hill); the figure beside
+ * it says how much. All zeros draw along the baseline. `color` is its series' token.
+ */
+function Sparkline({
+  values,
+  color = SERIES_COLORS[0],
+}: {
+  readonly values: ReadonlyArray<number>;
+  readonly color?: string;
+}) {
+  // A fragment id: React's ids hold characters a `url(#…)` reference does not take.
+  const gradient = `spark-${useId().replace(/[^\w-]/g, "")}`;
+  const top = Math.max(0, ...values);
+  const usable = SPARK_HEIGHT - SPARK_INSET * 2;
+  const step = values.length < 2 ? 0 : (SPARK_WIDTH - SPARK_INSET * 2) / (values.length - 1);
+  const points = values.map((value, index) => ({
+    x: SPARK_INSET + index * step,
+    y: top <= 0 ? SPARK_HEIGHT - SPARK_INSET : SPARK_INSET + usable - (value / top) * usable,
+  }));
+  const line = monotonePath(points);
+  const last = points.at(-1);
+  const base = roundTo(SPARK_HEIGHT - SPARK_INSET);
+  return (
+    <svg
+      aria-hidden="true"
+      className="h-3.5 w-12 shrink-0"
+      data-slot="sparkline"
+      preserveAspectRatio="none"
+      style={{ color }}
+      viewBox={`0 0 ${SPARK_WIDTH} ${SPARK_HEIGHT}`}
+    >
+      <defs>
+        <linearGradient id={gradient} x1="0" x2="0" y1="0" y2="1">
+          <stop offset="0" stopColor="currentColor" stopOpacity="0.22" />
+          <stop offset="1" stopColor="currentColor" stopOpacity="0" />
+        </linearGradient>
+      </defs>
+      {last === undefined ? null : (
+        <>
+          <path
+            d={`${line} L${roundTo(last.x)},${base} L${SPARK_INSET},${base} Z`}
+            fill={`url(#${gradient})`}
+          />
+          <path
+            d={line}
+            fill="none"
+            stroke="currentColor"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            strokeWidth="1.5"
+            vectorEffect="non-scaling-stroke"
+          />
+          <circle cx={last.x} cy={last.y} fill="currentColor" r="1.5" />
+        </>
+      )}
+    </svg>
+  );
+}
+
 export {
   ChartAxis,
   ChartPlot,
@@ -186,4 +303,5 @@ export {
   SERIES_COLORS,
   SeriesSwatch,
   seriesColor,
+  Sparkline,
 };

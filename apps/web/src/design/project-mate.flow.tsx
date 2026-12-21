@@ -3,6 +3,7 @@ import type { ComponentProps } from "react";
 import { MateHowItWorks, MatePageView } from "~/components/settingsNext/mates/MatePageView";
 import { ObserveNoticeBody } from "~/components/settingsNext/mates/ObserveCredentialControl";
 import { MatePageLink } from "~/components/settingsNext/SettingsSubPage";
+import { MateServiceList } from "~/components/settingsNext/mates/MateServices";
 import { Page } from "~/components/ui/page";
 import { Section } from "~/components/ui/section";
 import {
@@ -111,15 +112,23 @@ export function MateFlowView({ record }: { readonly record: MatePageRecord }) {
         state={state}
         costAndVersion={{
           costCents: record.costCents,
-          services: record.reached
-            ? { count: 6, open: <MatePageLink groupId={GROUP} mate="mate" sub="services" /> }
-            : undefined,
           version: record.version,
           primary: fix === undefined,
           onCheck: noop,
           onUpdate: noop,
           onStopHeld: noop,
         }}
+        services={
+          record.services === undefined ? undefined : (
+            <MateServiceList
+              services={{
+                ...record.services,
+                mate: record.name,
+                projectUrl: "https://app.zerops.io/project/harness",
+              }}
+            />
+          )
+        }
         whose={record.whose}
       />
     </Page>

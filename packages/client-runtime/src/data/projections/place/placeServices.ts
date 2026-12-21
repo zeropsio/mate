@@ -19,7 +19,13 @@ import {
   type ZeropsTopologyService,
 } from "../../../zerops/topology.ts";
 import type { ProjectTopologySnapshot } from "../inventoryTopology.ts";
-import type { MateService, PlaceResources, PlaceService, ServiceMark } from "./index.ts";
+import type {
+  MateService,
+  PlaceResources,
+  PlaceService,
+  ServiceMark,
+  ServiceTrend,
+} from "./index.ts";
 
 /** A service's kind for its mark, read once for Dev and the bands. */
 function serviceMark(
@@ -81,6 +87,16 @@ export function placeResourcesOf(snapshot: ProjectTopologySnapshot): PlaceResour
 
 const CONTROL_PLANE = "Zerops Control Plane";
 
+/** A service's last day of use, hour by hour; none before the history read answers for it. */
+function trendOf({ history }: ZeropsTopologyService): ServiceTrend | undefined {
+  if (history === undefined || history.length === 0) return undefined;
+  return {
+    cores: history.map(({ cores }) => cores.used),
+    memoryGb: history.map(({ memoryGb }) => memoryGb.used),
+    diskGb: history.map(({ diskGb }) => diskGb.used),
+  };
+}
+
 /**
  * A Mate's own project's services as Dev lists them, in the application's order: the Mate's
  * computer (zcp), its Draft pools, its Previews, then every other service in the project's order,
@@ -128,6 +144,7 @@ export function mateServicesOf(
         stopped: serviceStopped(service),
         scaling: serviceScaling(service),
         usage: usageOf(service.serviceId),
+        trend: trendOf(service),
       },
     };
   });

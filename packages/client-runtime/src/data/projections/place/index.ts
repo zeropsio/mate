@@ -217,6 +217,15 @@ export interface MateService {
   readonly scaling: string | undefined;
   /** Its CPU, RAM and Disk, `waiting` while they are read; none where nobody read them. */
   readonly usage: ZeropsServiceUsage | "waiting" | undefined;
+  /** What it used of each over the last day, hour by hour, oldest first; none before that read. */
+  readonly trend?: ServiceTrend | undefined;
+}
+
+/** A service's CPU, RAM and Disk used over the last day, one figure an hour, oldest first. */
+export interface ServiceTrend {
+  readonly cores: ReadonlyArray<number>;
+  readonly memoryGb: ReadonlyArray<number>;
+  readonly diskGb: ReadonlyArray<number>;
 }
 
 /** A place's current use, read while a surface draws its services. */
@@ -250,7 +259,11 @@ export const mateServices: Projection<PlatformAccessKey, ReadonlyArray<MateServi
   keyOf: (key) => JSON.stringify(key),
   derive: (read, key) => mateServicesOf(read.derived(inventoryTopology, key)),
   equals: sameValue,
-  demand: usageDemand,
+  // Its list draws each service's last day beside what it holds now.
+  demand: (read, key) => [
+    ...usageDemand(read, key),
+    { family: "usageHistory", ownerId: usageOwnerOf(key.orgId, key.projectId) },
+  ],
 };
 
 /**

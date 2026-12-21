@@ -11,7 +11,6 @@ import {
 } from "@t3tools/client-runtime/data/projections/mate";
 import { mateCards } from "@t3tools/client-runtime/data/projections/work";
 import { mateOutOfCredit } from "@t3tools/client-runtime/data/mateStatus";
-import { zeropsProjectUrl } from "@t3tools/client-runtime/zerops/gui";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 import { Suspense, type ReactElement } from "react";
@@ -189,7 +188,6 @@ function ComingMatePage({ member }: { readonly member: ProjectMate }) {
       trouble={offers.recovery.length === 0 ? actions.trouble : null}
       costAndVersion={{
         costCents: undefined,
-        services: undefined,
         version: {
           title: "Mate",
           line: line ?? "Setting up…",
@@ -350,10 +348,6 @@ function ExistingMatePage({
             projectId={projectId}
           />
         ) : null
-      ) : sub === "services" ? (
-        services === undefined ? null : (
-          <MateServiceList services={services} />
-        )
       ) : platformAccess && orgId !== null ? (
         <ProjectVaultPanel
           actor="mate"
@@ -379,7 +373,6 @@ function ExistingMatePage({
   }
   return (
     <MatePageView
-      platformHref={platformAccess ? zeropsProjectUrl(projectId) : undefined}
       agents={
         automatedKey === undefined ? (
           <ZeropsAgentSettings
@@ -454,10 +447,6 @@ function ExistingMatePage({
       access={reach.live ? <ObserveNotice name={name} projectId={projectId} /> : undefined}
       costAndVersion={{
         costCents: card?.costCents,
-        services:
-          services === undefined
-            ? undefined
-            : { count: services.rows.length, open: pageLink("services") },
         version: lead.version,
         primary: lead.primary === "version",
         onCheck: lead.onCheck,
@@ -465,6 +454,7 @@ function ExistingMatePage({
         onStopHeld: lead.onStopHeld,
       }}
       whose={card?.whose}
+      services={reach.live ? <MateServiceList services={services} /> : undefined}
       mainPreview={<MateMainPreview form="page" groupId={groupId} mateProjectId={projectId} />}
       follow={<FollowSettingsBlock advanced level={{ level: "mate", projectId }} />}
     />

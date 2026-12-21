@@ -17,8 +17,11 @@ export interface MateServiceFacts {
   readonly version: string | undefined;
   /** Its main's previews from its runs report (`mateMainPreviewHosts`); none while unread. */
   readonly mainPreview: ReadonlyArray<MainPreviewHost> | undefined;
-  /** Its services by what they are (`mateServices`): which one is its computer, which its pools. */
-  readonly roles: ReadonlyArray<Pick<MateService, "serviceId" | "mark">> | undefined;
+  /**
+   * Its services by what they are (`mateServices`): which one is its computer, which its pools,
+   * and each one's last day of use.
+   */
+  readonly roles: ReadonlyArray<Pick<MateService, "serviceId" | "mark" | "trend">> | undefined;
 }
 
 export const MATE_SERVICE_WORDS = {
@@ -43,9 +46,9 @@ export function mateServiceLines(
   const named = rows.map((row, index) => {
     if (row.kind === undefined) return { rank: 3, index, row };
     const main = facts.mainPreview?.find(({ host }) => host === row.name);
-    const mark =
-      facts.roles?.find(({ serviceId }) => serviceId === row.serviceId)?.mark ?? row.mark;
-    const [rank, role, detail] =
+    const role = facts.roles?.find(({ serviceId }) => serviceId === row.serviceId);
+    const mark = role?.mark ?? row.mark;
+    const [rank, name, detail] =
       mark === "computer"
         ? [
             0,
@@ -67,7 +70,11 @@ export function mateServiceLines(
           : mark === "pool"
             ? { mark: "asleep" as const, words: CHANGE_SITES_WORDS.asleep }
             : { mark: "stopped" as const, words: CHANGE_SITES_WORDS.stopped };
-    return { rank, index, row: { ...row, name: role, mark, detail, standing } };
+    return {
+      rank,
+      index,
+      row: { ...row, name, mark, detail, standing, trend: role?.trend },
+    };
   });
   return named
     .toSorted((left, right) => left.rank - right.rank || left.index - right.index)

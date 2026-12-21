@@ -6,6 +6,7 @@ import type {
   PlaceSpendRead,
   PublicAddress,
   ServiceMark,
+  ServiceTrend,
 } from "@t3tools/client-runtime/data/projections/place";
 import {
   CHANGE_SITES_WORDS,
@@ -80,6 +81,8 @@ export interface BandServiceRow extends ServiceLine {
   readonly detail?: string | undefined;
   /** How it stands, in the tiles' words, where a Mate's list says it for every row. */
   readonly standing?: { readonly mark: ChangePartMark; readonly words: string } | undefined;
+  /** Its last day of use, hour by hour, where a Mate's list reads it (`mateServices`). */
+  readonly trend?: ServiceTrend | undefined;
 }
 
 /** The row of what a place cost outside the services its owner lists: services gone since and rows with no service. */

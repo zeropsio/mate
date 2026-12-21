@@ -45,28 +45,51 @@ export interface MatePageRecord {
   };
 }
 
-/** One service of a Mate's own project as `bandServiceRows` answers it; no scaling: it is stopped. */
+/** A day's use, hour by hour: `base` with `swing` laid over it in the shape `wave` names. */
+const day = (base: number, swing: number, wave: "calm" | "busy" | "flat"): ReadonlyArray<number> =>
+  Array.from({ length: 24 }, (_, hour) =>
+    wave === "flat"
+      ? base
+      : wave === "calm"
+        ? base + swing * Math.abs(Math.sin(hour / 3.2))
+        : base + (hour % 7 === 3 ? swing : swing * 0.15),
+  );
+
+/**
+ * One service of a Mate's own project as `mateServiceLines` names it: its role, its technical name
+ * after it, how it stands, and where it runs its use now and over the last day.
+ */
 const service = (
-  name: string,
-  type: string,
-  mark: BandServiceRow["mark"],
-  scaling: string | undefined,
-  [cores, memoryGb, diskGb]: readonly [number, number, number],
-  cents: number,
-): BandServiceRow => ({
-  serviceId: name,
-  name,
-  mark,
-  kind: `${name} · ${type}`,
-  stopped: scaling === undefined,
-  scaling,
-  usage: {
-    containers: scaling === undefined ? 0 : 1,
-    cores: { used: cores, limit: 2 },
-    memoryGb: { used: memoryGb, limit: 4 },
-    diskGb: { used: diskGb, limit: 20 },
+  row: Pick<BandServiceRow, "serviceId" | "name" | "mark" | "detail" | "cents">,
+  standing: "running" | "asleep",
+  use?: {
+    readonly now: readonly [number, number, number];
+    readonly held: readonly [number, number, number];
+    readonly wave: "calm" | "busy";
   },
-  cents,
+): BandServiceRow => ({
+  ...row,
+  kind: row.detail,
+  stopped: standing !== "running",
+  scaling: standing === "running" ? "1 container" : undefined,
+  standing: { mark: standing, words: standing === "running" ? "Running" : "Asleep" },
+  usage:
+    use === undefined
+      ? undefined
+      : {
+          containers: 1,
+          cores: { used: use.now[0], limit: use.held[0] },
+          memoryGb: { used: use.now[1], limit: use.held[1] },
+          diskGb: { used: use.now[2], limit: use.held[2] },
+        },
+  trend:
+    use === undefined
+      ? undefined
+      : {
+          cores: day(use.now[0] * 0.4, use.now[0] * 1.6, use.wave),
+          memoryGb: day(use.now[1] * 0.8, use.now[1] * 0.3, use.wave),
+          diskGb: day(use.now[2], 0, "flat"),
+        },
 });
 
 const RUNNING: MateCardState = {
@@ -254,12 +277,50 @@ export const projectMateFixtures: Readonly<Record<MatePageRecordKey, MatePageRec
     costCents: 2140,
     services: {
       rows: [
-        service("zcp", "Zerops Control Plane", "runtime", "1 container", [0.4, 1.9, 7.2], 1480),
-        service("pool", "Node.js 22", "runtime", "1 container · up to 10", [0.1, 0.6, 1.1], 420),
-        service("appstage", "Node.js 22", "runtime", undefined, [0, 0, 0.4], 60),
-        service("db", "PostgreSQL 17", "data", "1 container", [0.05, 0.3, 0.9], 180),
+        service(
+          {
+            serviceId: "zcp",
+            name: "Tam's computer",
+            mark: "computer",
+            detail: "zcp · Mate 0.16.777",
+            cents: 826,
+          },
+          "running",
+          { now: [0.05, 0.53, 3.1], held: [2, 2.75, 5], wave: "calm" },
+        ),
+        service(
+          {
+            serviceId: "webpool",
+            name: "Draft pool",
+            mark: "pool",
+            detail: "webpool",
+            cents: 2149,
+          },
+          "asleep",
+        ),
+        service(
+          {
+            serviceId: "webstage",
+            name: "Merged app",
+            mark: "runtime",
+            detail: "webstage",
+            cents: 321,
+          },
+          "running",
+          { now: [0.09, 0.4, 0.9], held: [2, 2, 5], wave: "busy" },
+        ),
+        {
+          serviceId: "other-spend",
+          name: "Other",
+          mark: "core",
+          kind: undefined,
+          stopped: false,
+          scaling: undefined,
+          usage: undefined,
+          cents: 67,
+        },
       ],
-      cents: 2140,
+      cents: 3363,
     },
     version: UP_TO_DATE,
     reached: true,

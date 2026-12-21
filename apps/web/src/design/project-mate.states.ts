@@ -40,7 +40,7 @@ export default {
     { id: "xyz-reader-mate-toby", label: "xyz as a Reader: no fix, no menu, who fixes it" },
     {
       id: "kanboard-mate-tam",
-      label: "Kanboard: Tam running, its services listed with one stopped",
+      label: "Kanboard: Tam running, its services with a day of use, its pool asleep",
     },
     { id: "mateweb-mate-fia", label: "Mate Web · Fia: its disk is nearly full, Alex's" },
     { id: "xyz-mate-gael", label: "xyz · Gael: an automated Mate running" },
