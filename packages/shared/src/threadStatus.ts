@@ -253,14 +253,20 @@ export const ATTACHED_PICTURE_UNREADABLE =
 export const ATTACHED_FILE_UNREADABLE =
   "A file you attached could not be read. Attach it again and send.";
 
-/** The trailing sentence that says what to do next about a run that broke off. */
-const NEXT_STEP = /\s*[^.!?]*pick up where it left off\.$/u;
+/** How the trailing sentence that says what to do next about a run that broke off ends. */
+const NEXT_STEP_END = "pick up where it left off.";
 
 /**
  * Why a run broke off, without what to do next: an earlier run, once a later
- * one followed, says only what happened ("Codex stopped unexpectedly.").
+ * one followed, says only what happened ("Codex stopped unexpectedly."). The
+ * sentence is cut from the last full stop, ! or ? before its ending, found by
+ * one scan back: a pattern tried at every position took time quadratic in the
+ * text's length.
  */
 export function brokeOffReason(words: string): string {
-  const reason = words.replace(NEXT_STEP, "").trim();
+  if (!words.endsWith(NEXT_STEP_END)) return words.trim().length > 0 ? words.trim() : words;
+  let start = words.length - NEXT_STEP_END.length;
+  while (start > 0 && !".!?".includes(words[start - 1]!)) start -= 1;
+  const reason = words.slice(0, start).trim();
   return reason.length > 0 ? reason : words;
 }

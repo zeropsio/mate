@@ -106,13 +106,22 @@ export type PictureTextSegment =
  * picture's notes are the numbered lines under its heading, while the numbers
  * run on.
  */
+/** The text without the line breaks it begins and ends with, by one scan from each end. */
+function trimNewlines(text: string): string {
+  let start = 0;
+  let end = text.length;
+  while (start < end && text[start] === "\n") start += 1;
+  while (end > start && text[end - 1] === "\n") end -= 1;
+  return text.slice(start, end);
+}
+
 export function splitPictureText(text: string, pictureCount: number): PictureTextSegment[] {
   const segments: PictureTextSegment[] = [];
   const lines = text.split("\n");
   let words: string[] = [];
   let next = 1;
   const flush = () => {
-    const joined = words.join("\n").replace(/^\n+|\n+$/gu, "");
+    const joined = trimNewlines(words.join("\n"));
     if (joined.trim().length > 0) segments.push({ kind: "text", text: joined });
     words = [];
   };

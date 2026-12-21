@@ -55,10 +55,19 @@ function stripTrailingExitCode(value: string | undefined): string | undefined {
   if (!trimmed) {
     return undefined;
   }
-  const match = /^(?<output>[\s\S]*?)(?:\s*<exited with exit code \d+>)\s*$/iu.exec(trimmed);
-  const output = match?.groups?.output?.trim() ?? trimmed;
+  // The marker is found from the end, not by a pattern over the whole output: a lazy pattern
+  // with a whitespace run before the marker took time quadratic in a long output's length. It
+  // holds one "<", so it starts at the last one; the output itself is never case-folded, which
+  // can change its length ("İ").
+  const start = trimmed.lastIndexOf("<");
+  const output =
+    start >= 0 && EXIT_CODE_PATTERN.test(trimmed.slice(start))
+      ? trimmed.slice(0, start).trim()
+      : trimmed;
   return output.length > 0 ? output : undefined;
 }
+
+const EXIT_CODE_PATTERN = /^<exited with exit code \d+>$/iu;
 
 function extractCommandFromTitle(title: string | undefined): string | undefined {
   if (!title) {
