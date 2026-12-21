@@ -31,47 +31,18 @@ export interface MateStatusResult {
 }
 
 /**
- * The previews protocol zcp's capabilities allow (spec-mate §2.8e, "Who builds previews"): it
- * builds a change's previews in services of its own (`previews`), also puts them to sleep and
- * wakes them (`previews-wake` beside it), and also its dev pools (`pools-sleep` beside both,
- * §2.8f), which this server feeds the state file's `turn`, and also hands a Draft over only by an
- * explicit act (`previews-handover` beside the pools' two), and also deploys each main's preview
- * the commit HQ names for it (`stage-hold` beside those three), which this server carries from
- * HQ's `stage`; none where it lists no `previews`.
+ * The previews protocol zcp builds by (spec-mate §2.8e): every zcp at the Mate release's zcp floor
+ * (9.613.0) lists `stage-hold`, so it is the newest; none while zcp's status is unread.
  */
-export const zcpPreviewsProtocol = (status: MateStatusResult | undefined): number | undefined => {
-  const capabilities = status?.capabilities ?? [];
-  if (!capabilities.includes("previews")) return undefined;
-  const pools = capabilities.includes("previews-wake") && capabilities.includes("pools-sleep");
-  const handover = pools && capabilities.includes("previews-handover");
-  if (handover)
-    return capabilities.includes("stage-hold")
-      ? MATE_PREVIEWS_PROTOCOL.stageHold
-      : MATE_PREVIEWS_PROTOCOL.handover;
-  if (pools) return MATE_PREVIEWS_PROTOCOL.pools;
-  return capabilities.includes("previews-wake")
-    ? MATE_PREVIEWS_PROTOCOL.wake
-    : MATE_PREVIEWS_PROTOCOL.build;
-};
+export const zcpPreviewsProtocol = (status: MateStatusResult | undefined): number | undefined =>
+  status?.capabilities?.includes("stage-hold") ? MATE_PREVIEWS_PROTOCOL.stageHold : undefined;
 
 /**
- * The changes protocol zcp's capabilities allow (spec-mate §2.8e, "Who reads a change across
- * repositories"): 4 while it also carries a Draft's new parts into the recipe repository
- * (`change-new-parts` beside `change-next` and `change-repos`), 3 while it also reads HQ's next
- * move on a change (`change-next` beside `change-repos`), 2 while it reads a change's repositories (`change-repos`), 1 while it only names a
- * change by its application's number alone (`change-numbers`); none otherwise. A number includes
- * every one below it, so `change-next` alone allows no more than zcp's other capabilities do.
+ * The changes protocol zcp reads by (spec-mate §2.8e): every zcp at the floor lists
+ * `change-new-parts`, so it is the newest; none while zcp's status is unread.
  */
-export const zcpChangesProtocol = (status: MateStatusResult | undefined): number | undefined => {
-  const capabilities = status?.capabilities ?? [];
-  if (capabilities.includes("change-repos")) {
-    if (!capabilities.includes("change-next")) return MATE_CHANGES_PROTOCOL.repos;
-    return capabilities.includes("change-new-parts")
-      ? MATE_CHANGES_PROTOCOL.newParts
-      : MATE_CHANGES_PROTOCOL.next;
-  }
-  return capabilities.includes("change-numbers") ? MATE_CHANGES_PROTOCOL.numbers : undefined;
-};
+export const zcpChangesProtocol = (status: MateStatusResult | undefined): number | undefined =>
+  status?.capabilities?.includes("change-new-parts") ? MATE_CHANGES_PROTOCOL.newParts : undefined;
 
 const RawMateStatusResult = Schema.Struct({
   installed: Schema.String,

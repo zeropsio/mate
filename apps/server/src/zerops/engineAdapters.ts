@@ -19,8 +19,7 @@ import * as Stream from "effect/Stream";
 import type { ServerProvider } from "@t3tools/contracts";
 
 import { ServerConfig } from "../config.ts";
-import { writeServing, zcpHearsOriginAnswered, zcpReadsServingAsk } from "../mateServing.ts";
-import { LoaderStateReader } from "./loaderState.ts";
+import { writeServing } from "../mateServing.ts";
 import * as ZeropsTakenTasks from "./ZeropsTakenTasks.ts";
 import {
   claimMessageAttachments,
@@ -235,21 +234,10 @@ const zeropsWorkWhere = Layer.effect(
   Effect.map(ZeropsCli, (cli) => WorkWhere.of({ read: (leases) => cli.where(leases) })),
 );
 
-/** The origin tell, to a zcp that lists `origin-answered`; an older one is not told. */
+/** Tell zcp when a person keeps an origin outside GitHub in Mate. */
 const zeropsOriginAnswered = Layer.effect(
   OriginAnswered,
-  Effect.gen(function* () {
-    const cli = yield* ZeropsCli;
-    const loader = yield* LoaderStateReader;
-    return OriginAnswered.of({
-      tell: (input) =>
-        Effect.flatMap(loader.current, (read) =>
-          read.kind === "read" && zcpHearsOriginAnswered(read.state.capabilities["zcp"])
-            ? cli.originAnswered(input)
-            : Effect.succeed({ outcome: "older-zcp" } as const),
-        ),
-    });
-  }),
+  Effect.map(ZeropsCli, (cli) => OriginAnswered.of({ tell: cli.originAnswered })),
 );
 
 const zeropsAdapters = Layer.mergeAll(
@@ -277,23 +265,17 @@ const zeropsAdapters = Layer.mergeAll(
   ),
 );
 
-/** The thread's serving file zcp reads (mateServing.ts), under the server's state. */
+/** Write the message and ask flag to the thread's serving file for zcp. */
 const serverMateServing = Layer.effect(
   MateServing,
-  Effect.gen(function* () {
-    const config = yield* ServerConfig;
-    const loader = yield* LoaderStateReader;
-    // The ask line only to a zcp that reads it; without the loader's word, the id alone.
-    const readsAsk = Effect.map(loader.current, (read) =>
-      read.kind === "read" ? zcpReadsServingAsk(read.state.capabilities["zcp"]) : false,
-    );
-    return MateServing.of({
+  Effect.map(ServerConfig, (config) =>
+    MateServing.of({
       tell: ({ thread, message, asks }) =>
-        Effect.flatMap(readsAsk, (reads) =>
-          writeServing(config.stateDir, thread, { message, asks: asks && reads }),
-        ).pipe(Effect.provide(NodeServices.layer)),
-    });
-  }),
+        writeServing(config.stateDir, thread, { message, asks }).pipe(
+          Effect.provide(NodeServices.layer),
+        ),
+    }),
+  ),
 );
 
 /**

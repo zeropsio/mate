@@ -2655,7 +2655,19 @@ const zcp = {
   contract: 2,
   updateAvailable: false,
   checkedAt: "2026-12-10T09:00:00Z",
-  capabilities: ["previews", "previews-wake", "pools-sleep", "change-numbers", "change-repos"],
+  capabilities: [
+    "previews",
+    "previews-wake",
+    "pools-sleep",
+    "previews-handover",
+    "stage-hold",
+    "change-numbers",
+    "change-repos",
+    "change-next",
+    "change-new-parts",
+    "serving-ask",
+    "origin-answered",
+  ],
 };
 
 // witness: apps/server/src/zerops/hqOverview/mateOverviewFeed.ts | ...(sources.command === undefined ? {} : { command: sources.command }), → ...(sources.command === undefined ? {} : {}),
