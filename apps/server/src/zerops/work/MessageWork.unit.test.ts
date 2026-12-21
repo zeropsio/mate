@@ -15,12 +15,12 @@ const message = (kind: "ask" | "answer" | "follow-up") =>
   }) satisfies MateMessage;
 
 // witness: apps/server/src/zerops/work/MessageWork.ts | end your answer with its preview address → end your answer
-it("MW-PREVIEW-ASK: a Mate asked by another ends its answer with its Draft's preview address", () => {
+it("WM-PREVIEW-ASK: a Mate asked by another ends its answer with its Draft's preview address", () => {
   expect(toldOf(message("ask"))).toContain("end your answer with its preview address");
 });
 
 // witness: apps/server/src/zerops/work/MessageWork.ts | give it to your owner as a link → give it to your owner
-it("MW-PREVIEW-LINK: an answer's or follow-up's preview address goes on to the owner as a link", () => {
+it("WM-PREVIEW-LINK: an answer's or follow-up's preview address goes on to the owner as a link", () => {
   for (const kind of ["answer", "follow-up"] as const)
     expect(toldOf(message(kind))).toContain("give it to your owner as a link");
 });

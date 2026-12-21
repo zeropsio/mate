@@ -14,7 +14,7 @@ const servingOf = (scene: { readonly effects: ReadonlyArray<EffectDraft> }) =>
   );
 
 // witness: apps/server/src/engine/domain/decide.runs.ts | ...(run.principal.kind === "mate" ? { serving: run.principal.messageId } : {}), → ...{},
-it("RS-SERVING: A run serving an HQ Mate message sends its turn naming that message, and a person's run names none; breaks: the agent's ask to another Mate joins the chain of a message it does not serve, and HQ refuses it as too many hops (2026-12-20)", () => {
+it("ED-SERVING: A run serving an HQ Mate message sends its turn naming that message, and a person's run names none; breaks: the agent's ask to another Mate joins the chain of a message it does not serve, and HQ refuses it as too many hops (2026-12-20)", () => {
   const mate = play([{ command: send("Fido asks"), by: fido }, prepared(1), opened(1)]);
   expect(servingOf(mate)).toEqual([fido.kind === "mate" ? fido.messageId : ""]);
   const person = play([send("go"), prepared(1), opened(1)]);

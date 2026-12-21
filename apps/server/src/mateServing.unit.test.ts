@@ -5,8 +5,9 @@ import { expect, it } from "@effect/vitest";
 
 import { servingFileOf, writeServing } from "./mateServing.ts";
 
+// witness: apps/server/src/mateServing.ts | encodeURIComponent(thread) → thread
 it.effect(
-  "MS-FILE: A thread's serving file holds the bare HQ message id, then empty once its turn serves none, under one encoded name per thread; breaks: zcp reads a stale or half-written id and chains the agent's ask to the wrong message",
+  "AW-SERVING-FILE: A thread's serving file holds the bare HQ message id, then empty once its turn serves none, under one encoded name per thread; breaks: zcp reads a stale or half-written id and chains the agent's ask to the wrong message",
   () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
