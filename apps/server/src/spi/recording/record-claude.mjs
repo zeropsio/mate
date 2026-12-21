@@ -69,7 +69,9 @@ const DEFAULT_ALLOWED_TOOLS = [
   "mcp__zerops__zerops_mount",
   "mcp__zerops__zerops_discover",
 ];
-const CLAUDE_SETTING_SOURCES = ["user", "project", "local"];
+// As a Mate session (ClaudePermissions.ts CLAUDE_SETTING_SOURCES): zcp's allow of all its tools in
+// settings.local.json would skip canUseTool, so a recording would not ask where production asks.
+const CLAUDE_SETTING_SOURCES = ["user", "project"];
 
 function parseArgs(argv) {
   const args = {

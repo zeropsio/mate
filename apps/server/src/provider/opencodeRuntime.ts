@@ -38,6 +38,7 @@ import * as Stream from "effect/Stream";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
 import { isWindowsCommandNotFound } from "../processRunner.ts";
+import { ZCP_READ_ONLY_TOOLS } from "../zcpReadOnlyTools.ts";
 import { collectStreamAsString } from "./providerSnapshot.ts";
 import * as NetService from "@t3tools/shared/Net";
 import { HostProcessPlatform } from "@t3tools/shared/hostProcess";
@@ -484,9 +485,11 @@ export function buildOpenCodePermissionRules(
     // Code Mode: the tools it runs keep their own rules.
     rule("execute", "*", "allow"),
     rule("edit", "*", editEffect),
-    // zcp's Zerops tools, pre-approved for every agent zcp sets up; these
-    // rules override the allowance zcp writes into OpenCode's config.
-    rule("zerops_*", "*", "allow"),
+    // zcp's tools that only read; the ones that change the project (deploy,
+    // env, import, delete, …) ask like any other action. The `*` ask above
+    // already overrides the `zerops_*` allowance zcp writes into OpenCode's
+    // config, as zcp's contract wants of a person's own permission rules.
+    ...[...ZCP_READ_ONLY_TOOLS].map((tool) => rule(`zerops_${tool}`, "*", "allow")),
     ...planRules,
   ];
 }

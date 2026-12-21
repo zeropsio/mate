@@ -202,7 +202,9 @@ const CLAUDE_VERSION_CHECK_TIMEOUT_MS = 20_000;
 
 /**
  * Keep workspace-scoped command discovery intact while isolating the periodic
- * health check from configured MCP servers.
+ * health check from configured MCP servers. `local` stays a source here: a
+ * session keeps that file's settings but its allow rules
+ * (`localSettingsWithoutAllow`), and a probe runs no tool.
  */
 export const CLAUDE_CAPABILITIES_PROBE_SETTING_SOURCES = [
   "user",

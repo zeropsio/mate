@@ -2,6 +2,7 @@ import type {
   CanUseTool,
   PermissionResult,
   PermissionUpdate,
+  SettingSource,
 } from "@anthropic-ai/claude-agent-sdk";
 import {
   ApprovalRequestId,
@@ -30,6 +31,59 @@ import {
 } from "./ClaudeToolItems.ts";
 import { helperOfCall } from "./ClaudeTasks.ts";
 import type { ClaudeRuntimeEmit } from "./ClaudeRuntimeEmit.ts";
+import { ZCP_READ_ONLY_TOOLS } from "../../zcpReadOnlyTools.ts";
+
+/**
+ * The settings a session reads as sources: the person's own and the project's.
+ * Not `local` (`.claude/settings.local.json`): zcp writes `mcp__zerops__*`
+ * allow there for every agent it sets up, and Claude Code applies an allow rule
+ * before `canUseTool`, so a supervised session would deploy, set env or delete
+ * unasked. The rest of that file still holds (`localSettingsWithoutAllow`). In
+ * a Mate the runtime mode is the person's permission rule; the session's own
+ * approvals stay in the session (`toSessionPermissionUpdates`).
+ */
+export const CLAUDE_SETTING_SOURCES = [
+  "user",
+  "project",
+] as const satisfies ReadonlyArray<SettingSource>;
+
+/**
+ * What a session keeps of the workspace's `.claude/settings.local.json`, passed
+ * as its own settings: everything but the rules that allow a tool or set the
+ * mode. A person's deny and ask rules, skill switches and hooks hold as when the
+ * file was a source; zcp's blanket allow does not. A missing file, or one that
+ * is not a JSON object, keeps nothing.
+ */
+export function localSettingsWithoutAllow(text: string | undefined): Record<string, unknown> {
+  const parsed = parseJsonObject(text);
+  if (parsed === undefined) return {};
+  const { permissions, ...rest } = parsed;
+  const rules = typeof permissions === "string" ? undefined : parseJsonObject(permissions);
+  if (rules === undefined) return rest;
+  const kept = Object.fromEntries(
+    Object.entries(rules).filter(([key]) => key !== "allow" && key !== "defaultMode"),
+  );
+  return Object.keys(kept).length > 0 ? { ...rest, permissions: kept } : rest;
+}
+
+function parseJsonObject(value: unknown): Record<string, unknown> | undefined {
+  let parsed = value;
+  if (typeof value === "string") {
+    try {
+      parsed = JSON.parse(value);
+    } catch {
+      return undefined;
+    }
+  }
+  return typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)
+    ? (parsed as Record<string, unknown>)
+    : undefined;
+}
+
+/** What a session runs unasked in every mode: zcp's tools that only read. */
+export const CLAUDE_PRE_APPROVED_TOOLS: ReadonlyArray<string> = [...ZCP_READ_ONLY_TOOLS].map(
+  (tool) => `mcp__zerops__${tool}`,
+);
 
 /**
  * Permission updates applied for an "Always allow this session" decision.

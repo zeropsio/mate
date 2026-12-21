@@ -54,6 +54,7 @@
  */
 import type { CrewMemberKind } from "@t3tools/contracts";
 
+import { ZCP_CREW_READ_TOOLS } from "../../zcpReadOnlyTools.ts";
 import { shellQuote, zcpRunLine } from "../ZeropsWorkspaceAccess.ts";
 import type { CrewLane } from "./CrewDefinition.ts";
 import {
@@ -147,19 +148,6 @@ const ALWAYS_ALLOWED = new Set([
 ]);
 const ZEROPS_TOOL_PREFIX = "mcp__zerops__";
 const CREW_TOOL_PREFIX = "mcp__crew__";
-/**
- * The zcp tools annotated `ReadOnlyHint` (zcp `internal/tools/*.go`) that a crewmate needs;
- * `zerops_verify` and `zerops_browser` are gated below.
- */
-const ZEROPS_READ_ONLY = new Set([
-  "zerops_discover",
-  "zerops_events",
-  "zerops_export",
-  "zerops_knowledge",
-  "zerops_logs",
-  "zerops_observe",
-  "zerops_preprocess",
-]);
 
 /**
  * The tools the gate below refuses a live crewmate whatever the call, by the names its driver
@@ -1001,7 +989,8 @@ const onReviewedApp = (ctx: LiveGateContext, url: unknown): boolean => {
 };
 
 const decideZerops = (ctx: LiveGateContext, tool: string, input: unknown): GateDecision => {
-  if (ZEROPS_READ_ONLY.has(tool)) return allow;
+  // `zerops_verify` and `zerops_browser` are gated below.
+  if (ZCP_CREW_READ_TOOLS.has(tool)) return allow;
   const args = isRecord(input) ? input : {};
   const underClaim = ctx.holdsClaim && ctx.member.lane !== undefined;
   // A pool writer's container is its own: nothing on it is the person's, so it needs no claim.

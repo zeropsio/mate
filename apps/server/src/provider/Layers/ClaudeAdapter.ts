@@ -10,7 +10,6 @@
 import type {
   Options as ClaudeQueryOptions,
   PermissionMode,
-  SettingSource,
   SDKUserMessage,
   Query as ClaudeSdkQuery,
 } from "@anthropic-ai/claude-agent-sdk";
@@ -122,7 +121,12 @@ import { makeClaudeRuntimeEmit } from "../claude/ClaudeRuntimeEmit.ts";
 import { makeClaudeMessages } from "../claude/ClaudeMessages.ts";
 import { makeClaudeSystemMessages } from "../claude/ClaudeSystemMessages.ts";
 import { makeClaudeSessionStream } from "../claude/ClaudeSessionStream.ts";
-import { makeClaudeSessionPermissions } from "../claude/ClaudePermissions.ts";
+import {
+  CLAUDE_PRE_APPROVED_TOOLS,
+  CLAUDE_SETTING_SOURCES,
+  localSettingsWithoutAllow,
+  makeClaudeSessionPermissions,
+} from "../claude/ClaudePermissions.ts";
 /** Whether the turn's own call waits on the person: Claude's loop is parked on the answer. */
 const awaitsPerson = (context: ClaudeSessionContext, turnId: TurnId): boolean =>
   [...context.pendingApprovals.values(), ...context.pendingUserInputs.values()].some(
@@ -170,11 +174,6 @@ const presetAppend = (systemPrompt: ClaudeQueryOptions["systemPrompt"]) =>
 /** Mate's instructions for a session, with the persona unless it runs in a crew. */
 const claudeInstructions = (persona: string | undefined) =>
   persona === undefined ? CLAUDE_INSTRUCTIONS : `${CLAUDE_INSTRUCTIONS}\n${persona}`;
-const CLAUDE_SETTING_SOURCES = [
-  "user",
-  "project",
-  "local",
-] as const satisfies ReadonlyArray<SettingSource>;
 
 function shouldRequestClaudeThinkingSummaries(input: {
   readonly thinking: boolean | undefined;
@@ -427,7 +426,16 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
           (launchArgSkipPermissions === null || launchArgSkipPermissions === "true"
             ? "bypassPermissions"
             : runtimeModeToPermission[input.runtimeMode]));
+      // The workspace's local settings without their allow rules (CLAUDE_SETTING_SOURCES).
+      const localSettings = input.cwd
+        ? localSettingsWithoutAllow(
+            yield* fileSystem
+              .readFileString(path.join(input.cwd, ".claude", "settings.local.json"))
+              .pipe(Effect.orElseSucceed(() => undefined)),
+          )
+        : {};
       const settings = {
+        ...localSettings,
         ...(typeof thinking === "boolean" ? { alwaysThinkingEnabled: thinking } : {}),
         ...(requestThinkingSummaries ? { showThinkingSummaries: true } : {}),
         ...(fastMode ? { fastMode: true } : {}),
@@ -466,6 +474,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
           append: startInstructions,
         },
         settingSources: [...CLAUDE_SETTING_SOURCES],
+        allowedTools: [...CLAUDE_PRE_APPROVED_TOOLS],
         // `ultracode` is a Claude Code setting, not an API effort level. It is
         // normalized to `xhigh` above and paired with `settings.ultracode`.
         ...(effectiveEffort

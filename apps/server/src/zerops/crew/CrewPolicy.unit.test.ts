@@ -162,7 +162,7 @@ it("CM44: A writer changes files only inside its own copy, never in the Mate's t
   );
 });
 
-// witness: apps/server/src/zerops/crew/CrewPolicy.ts | if (ZEROPS_READ_ONLY.has(tool)) return allow; → if (ctx.member.kind === "reader" && ZEROPS_READ_ONLY.has(tool)) return allow;
+// witness: apps/server/src/zerops/crew/CrewPolicy.ts | if (ZCP_CREW_READ_TOOLS.has(tool)) return allow; → if (ctx.member.kind === "reader" && ZCP_CREW_READ_TOOLS.has(tool)) return allow;
 it("CM45: A crewmate uses only zcp's read-only tools and the workflow's status: a deploy, a workflow start, a mutating zcp tool, a tool nobody listed and another MCP server's tool are refused", () => {
   expect(decision(reader, "mcp__zerops__zerops_logs", { serviceHostname: "appdev" }).kind).toBe(
     "allow",

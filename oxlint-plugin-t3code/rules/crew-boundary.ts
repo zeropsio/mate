@@ -37,6 +37,8 @@ const CREW_ALLOWED_OUTSIDE: ReadonlySet<string> = new Set([
   "apps/server/src/spi/claudeThreadProfile.ts",
   "apps/server/src/spi/providerInstances.ts",
   "apps/server/src/spi/threadToolPolicy.ts",
+  // zcp's reading tools, one list for a crewmate's gate and a supervised session's rules.
+  "apps/server/src/zcpReadOnlyTools.ts",
   "apps/server/src/zerops/ZeropsAgentAuth.ts",
   "apps/server/src/zerops/ZeropsCli.ts",
   "apps/server/src/zerops/ZeropsEnvironment.ts",

@@ -47,6 +47,11 @@ import {
   toOpenCodePermissionReply,
   verifyOpenCodeServerVersion,
 } from "../opencodeRuntime.ts";
+import {
+  CLAUDE_PRE_APPROVED_TOOLS,
+  CLAUDE_SETTING_SOURCES,
+  localSettingsWithoutAllow,
+} from "../claude/ClaudePermissions.ts";
 import { pendingWorkspaceRescans, workspaceScanWanted } from "../workspaceSnapshots.ts";
 import { openCodeBackgroundResult, openCodeJobTask, openCodeRunIsTurn } from "../opencodeJobs.ts";
 import { ProviderInstanceRegistryMutableLayer } from "../Layers/ProviderInstanceRegistryLive.ts";
@@ -104,12 +109,77 @@ it("PA2: OpenCode pre-approves edits only under auto-accept-edits, keeps asking 
   }
 });
 
-// witness: apps/server/src/provider/opencodeRuntime.ts | rule("zerops_*", "*", "allow"), → rule("zerops*", "*", "allow"),
-it("PA3: In every supervised mode OpenCode runs the Zerops tools (`zerops_…`) without asking, and still asks for a tool whose name only starts with `zerops`", () => {
+// witness: apps/server/src/provider/opencodeRuntime.ts | ...[...ZCP_READ_ONLY_TOOLS].map((tool) => rule(`zerops_${tool}`, "*", "allow")), → rule("zerops_*", "*", "allow"),
+it("PA3: In every supervised mode OpenCode runs zcp's reading tools without asking and asks before a zcp tool that changes the project (deploy, env, import, manage, delete), as before any other action", () => {
   for (const runtimeMode of supervisedModes) {
-    expect(actionFor(runtimeMode, "zerops_zerops_discover"), runtimeMode).toBe("allow");
+    for (const tool of [
+      "zerops_discover",
+      "zerops_logs",
+      "zerops_knowledge",
+      "zerops_events",
+      "zerops_check_log",
+      "zerops_board_list",
+      "zerops_org_services",
+    ]) {
+      expect(actionFor(runtimeMode, `zerops_${tool}`), `${runtimeMode} ${tool}`).toBe("allow");
+    }
+    for (const tool of [
+      "zerops_deploy",
+      "zerops_deploy_batch",
+      "zerops_env",
+      "zerops_import",
+      "zerops_manage",
+      "zerops_delete",
+      "zerops_workflow",
+    ]) {
+      expect(actionFor(runtimeMode, `zerops_${tool}`), `${runtimeMode} ${tool}`).toBe("ask");
+    }
     expect(actionFor(runtimeMode, "zeropsish_tool"), runtimeMode).toBe("ask");
   }
+  expect(actionFor("full-access", "zerops_zerops_delete")).toBe("allow");
+});
+
+// witness: apps/server/src/provider/claude/ClaudePermissions.ts | "project", → "project", "local",
+it("PA-CLAUDEZCP: Claude reads no local settings, where zcp allows all its tools, and runs only zcp's reading tools unasked, so a supervised session asks before a zcp tool that changes the project", () => {
+  expect(CLAUDE_SETTING_SOURCES).not.toContain("local");
+  for (const tool of ["zerops_discover", "zerops_logs", "zerops_knowledge"]) {
+    expect(CLAUDE_PRE_APPROVED_TOOLS).toContain(`mcp__zerops__${tool}`);
+  }
+  for (const tool of [
+    "zerops_deploy",
+    "zerops_env",
+    "zerops_import",
+    "zerops_manage",
+    "zerops_delete",
+  ]) {
+    expect(CLAUDE_PRE_APPROVED_TOOLS).not.toContain(`mcp__zerops__${tool}`);
+  }
+});
+
+// witness: apps/server/src/provider/claude/ClaudePermissions.ts | Object.entries(rules).filter(([key]) => key !== "allow" && key !== "defaultMode"), → Object.entries(rules).filter(([key]) => key !== "defaultMode"),
+it("PA-CLAUDELOCAL: A session keeps the workspace's local settings but their allow rules and mode, so a person's deny, ask and skill switches hold while zcp's allow of all its tools does not", () => {
+  expect(
+    localSettingsWithoutAllow(
+      JSON.stringify({
+        permissions: {
+          allow: ["mcp__zerops__*"],
+          deny: ["Bash(rm:*)"],
+          ask: ["WebFetch"],
+          defaultMode: "bypassPermissions",
+        },
+        skillOverrides: { review: "off" },
+      }),
+    ),
+  ).toEqual({
+    permissions: { deny: ["Bash(rm:*)"], ask: ["WebFetch"] },
+    skillOverrides: { review: "off" },
+  });
+  expect(localSettingsWithoutAllow(JSON.stringify({ permissions: { allow: ["Bash"] } }))).toEqual(
+    {},
+  );
+  expect(localSettingsWithoutAllow(undefined)).toEqual({});
+  expect(localSettingsWithoutAllow("{not json")).toEqual({});
+  expect(localSettingsWithoutAllow("[1]")).toEqual({});
 });
 
 // witness: apps/server/src/provider/opencodeRuntime.ts | return "once"; → return "always";
