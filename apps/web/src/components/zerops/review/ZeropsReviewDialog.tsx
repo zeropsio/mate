@@ -69,10 +69,9 @@ const SHEET_MOTION =
 const SHEET = {
   beside: `pointer-events-auto ${SHEET_MOTION} ${WORK_SHEET_CARD} ${WORK_SHEET_PLACE.beside}`,
   wide: `pointer-events-auto ${SHEET_MOTION} ${WORK_SHEET_CARD} ${WORK_SHEET_PLACE.wide}`,
-  // A list that opens its reviews in place: at the window's right edge, over the bar too, as tall
-  // as what it lists up to the window's height, and the window's full height and wider while it
-  // shows one.
-  panel: `pointer-events-auto ${SHEET_MOTION} ${WORK_SHEET_CARD} top-3 right-3 max-h-[calc(100dvh-24px)] w-120 max-w-[calc(100%-24px)]`,
+  // A list that opens its reviews in place: at the window's right edge, over the bar too, the
+  // window's full height inside one even margin, and wider while it shows one.
+  panel: `pointer-events-auto ${SHEET_MOTION} ${WORK_SHEET_CARD} inset-y-3 right-3 w-120 max-w-[calc(100%-24px)]`,
   "panel-detail": `pointer-events-auto ${SHEET_MOTION} ${WORK_SHEET_CARD} inset-y-3 right-3 w-140 max-w-[calc(100%-24px)]`,
   // A release, wherever it is opened: the card the head's Release opens, at its width and under
   // the bar at the right edge, where that card stands.
