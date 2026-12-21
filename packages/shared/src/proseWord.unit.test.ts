@@ -1,5 +1,5 @@
 import { expect, it } from "vite-plus/test";
-import { isProseAddress, standsAsWord } from "./proseWord.ts";
+import { bareHostAddresses, isProseAddress, standsAsWord } from "./proseWord.ts";
 
 /** Prose, the span a link would take (its first occurrence), and whether it links. */
 type Row = readonly [prose: string, span: string, links: boolean];
@@ -75,4 +75,28 @@ const HOSTS: ReadonlyArray<Row> = [
 // witness: packages/shared/src/proseWord.ts |   if (host !== undefined && !/[^.]\.[^.]/u.test(host)) return false; →   if (host === "") return false;
 it("SH-REACH: A pasted address links in prose only where its host has a dot, so a container's own host name stays words; breaks: `http://apistage:8080` in a sent message draws a web link no browser opens", () => {
   expect(read(isProseAddress, HOSTS)).toEqual(HOSTS);
+});
+
+// Prose and the addresses written without a scheme it links, each as its link opens it.
+const BARE_HOSTS: ReadonlyArray<readonly [prose: string, hrefs: ReadonlyArray<string>]> = [
+  ["my app is github.com/acme/widgets, build it", ["https://github.com/acme/widgets"]],
+  ["It is live on zerops.io.", ["https://zerops.io"]],
+  ["The repo (github.com/acme/widgets) is public", ["https://github.com/acme/widgets"]],
+  ["Read en.wikipedia.org/wiki/Prague_(city).", ["https://en.wikipedia.org/wiki/Prague_(city)"]],
+  [
+    "See github.com/a/b; and app.example.cz/x!",
+    ["https://github.com/a/b", "https://app.example.cz/x"],
+  ],
+  ["Edit README.md, package.json and setup.py", []],
+  ["It runs on Node.js/Bun", []],
+  ["It reads /srv/example.com/index.html", []],
+  ["Push to git@github.com:acme/widgets.git", []],
+  ["It listens on example.com:8080", []],
+];
+
+// witness: packages/shared/src/proseWord.ts |     if (!BARE_HOST_DOMAINS.has(match[1]!.toLowerCase())) continue; →     if (match[1] === undefined) continue;
+it("SH-BAREHOST: An address written without its scheme (`github.com/acme/app, build it`) links in prose over https under a domain people write bare, without the sentence's comma, full stop or closing bracket, and a file name, a path or a Git remote stays words; breaks: a person's `github.com/acme/app, postav ji` reads as plain text", () => {
+  expect(
+    BARE_HOSTS.map(([prose]) => [prose, bareHostAddresses(prose).map(({ href }) => href)] as const),
+  ).toEqual(BARE_HOSTS);
 });

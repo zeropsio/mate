@@ -4,12 +4,17 @@
  * to `http://www` on `www`. This puts each bare address it found back into the words unless it
  * is one by the prose rule (`isProseAddress`). A link written as `[words](…)` or `<…>` is the
  * writer's and stays.
+ *
+ * GFM finds no address written without its scheme or `www.`, which is how people write one
+ * (`github.com/acme/app, postav ji`); the prose rule's `bareHostAddresses` finds those in the
+ * words outside a link.
  */
-import { isProseAddress } from "@t3tools/shared/proseWord";
+import { bareHostAddresses, isProseAddress } from "@t3tools/shared/proseWord";
 
 interface MarkdownAstNode {
   type: string;
   value?: string;
+  url?: string;
   position?: { start: { offset?: number } };
   children?: MarkdownAstNode[];
 }
@@ -45,8 +50,43 @@ function holdToProse(parent: MarkdownAstNode, source: string): void {
   }
 }
 
+/** Words with each address written without its scheme as a link to it. */
+function linkedWords(value: string): MarkdownAstNode[] | null {
+  const addresses = bareHostAddresses(value);
+  if (addresses.length === 0) return null;
+  const nodes: MarkdownAstNode[] = [];
+  let cursor = 0;
+  for (const { start, end, href } of addresses) {
+    if (start > cursor) nodes.push({ type: "text", value: value.slice(cursor, start) });
+    nodes.push({
+      type: "link",
+      url: href,
+      children: [{ type: "text", value: value.slice(start, end) }],
+    });
+    cursor = end;
+  }
+  if (cursor < value.length) nodes.push({ type: "text", value: value.slice(cursor) });
+  return nodes;
+}
+
+function linkBareHosts(parent: MarkdownAstNode): void {
+  const children = parent.children;
+  if (!children || parent.type === "link" || parent.type === "linkReference") return;
+  for (let index = 0; index < children.length; index += 1) {
+    const node = children[index]!;
+    const linked = node.type === "text" ? linkedWords(node.value ?? "") : null;
+    if (linked === null) {
+      linkBareHosts(node);
+      continue;
+    }
+    children.splice(index, 1, ...linked);
+    index += linked.length - 1;
+  }
+}
+
 export function remarkProseAutolinks() {
   return (tree: MarkdownAstNode, file: { value: unknown }) => {
     holdToProse(tree, String(file.value));
+    linkBareHosts(tree);
   };
 }

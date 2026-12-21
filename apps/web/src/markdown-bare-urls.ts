@@ -22,9 +22,9 @@ function decodedPath(pathname: string): string {
   }
 }
 
-/** `text` is the address itself: as written, or as the parser percent-encoded it. */
+/** `text` is the address itself: as written, without its scheme, or as the parser percent-encoded it. */
 function isAddressText(text: string, href: string): boolean {
-  if (text === href) return true;
+  if (text === href || `https://${text}` === href) return true;
   try {
     return encodeURI(text) === href;
   } catch {

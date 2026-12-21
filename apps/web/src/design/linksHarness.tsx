@@ -137,6 +137,8 @@ const ANSWER = [
   "",
   "The site's files are in /var/www. The server runs as www-data, and www.example.com still points elsewhere.",
   "",
+  "Your app is github.com/zeropsio/recipes, so I build it from there (its README.md says how).",
+  "",
   `The changes are in the [site change](${CHANGE}), with screenshots in its description; it is at ${CHANGE}.`,
   "",
   `- dev: https://${host}/`,

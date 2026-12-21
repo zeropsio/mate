@@ -40,3 +40,75 @@ export function isProseAddress(text: string, start: number, end: number): boolea
   if (host !== undefined && !/[^.]\.[^.]/u.test(host)) return false;
   return standsAsWord(text, start, end);
 }
+
+/**
+ * The top-level domains people write an address under without its scheme (`github.com/acme`).
+ * An address under another names its scheme, since a file (`README.md`, `setup.py`) reads as one.
+ */
+const BARE_HOST_DOMAINS = new Set([
+  "com",
+  "net",
+  "org",
+  "io",
+  "dev",
+  "app",
+  "cloud",
+  "info",
+  "co",
+  "me",
+  "eu",
+  "cz",
+  "sk",
+  "de",
+  "uk",
+  "us",
+]);
+
+/** A host of dotted labels and the path after it, as prose writes one without its scheme. */
+const BARE_HOST_ADDRESS =
+  /[a-z\d](?:[a-z\d-]*[a-z\d])?(?:\.[a-z\d](?:[a-z\d-]*[a-z\d])?)*\.([a-z]{2,})(?:\/[^\s<>]*)?/giu;
+
+/** Punctuation that ends the sentence around an address rather than the address. */
+const TRAILING_PUNCTUATION = /[.,:;!?'"*_~]$/u;
+
+/** The address without the sentence's punctuation after it; a bracket stays when it closes one. */
+function trimmedAddress(address: string): string {
+  let trimmed = address;
+  for (;;) {
+    if (TRAILING_PUNCTUATION.test(trimmed)) {
+      trimmed = trimmed.slice(0, -1);
+      continue;
+    }
+    const close = trimmed.at(-1);
+    const open = close === ")" ? "(" : close === "]" ? "[" : undefined;
+    if (open !== undefined && trimmed.split(open).length < trimmed.split(close!).length) {
+      trimmed = trimmed.slice(0, -1);
+      continue;
+    }
+    return trimmed;
+  }
+}
+
+export interface BareHostAddress {
+  readonly start: number;
+  readonly end: number;
+  readonly href: string;
+}
+
+/**
+ * The web addresses prose writes without a scheme (`github.com/acme/app, then…`): a host under a
+ * domain people write bare, standing as a word, the sentence's punctuation after it left out.
+ * Each opens over https.
+ */
+export function bareHostAddresses(text: string): BareHostAddress[] {
+  const found: BareHostAddress[] = [];
+  for (const match of text.matchAll(BARE_HOST_ADDRESS)) {
+    if (!BARE_HOST_DOMAINS.has(match[1]!.toLowerCase())) continue;
+    const address = trimmedAddress(match[0]);
+    const start = match.index;
+    const end = start + address.length;
+    if (!address.includes(".") || !standsAsWord(text, start, end)) continue;
+    found.push({ start, end, href: `https://${address}` });
+  }
+  return found;
+}
