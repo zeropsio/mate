@@ -1,6 +1,7 @@
 import { expect, it } from "vite-plus/test";
 import type { FollowRead } from "@t3tools/client-runtime/data";
-import type { HqFollow, HqFollowSetting } from "@t3tools/shared/hqFollow";
+import { HqFollow, type HqFollowSetting } from "@t3tools/shared/hqFollow";
+import { Schema } from "effect";
 
 import { followAdvancedTitle, followFromWords, followRows, pickIsChosen } from "./follow.logic";
 
@@ -176,4 +177,29 @@ it("CDS-FOLLOW-ADVANCED: The closed Advanced fold names each rule in force that 
   expect(followAdvancedTitle(fromAbove)).toBe("Advanced · Build again on each merge");
   expect(followAdvancedTitle(both)).toBe("Advanced · Build again on each merge, Only manually");
   expect(followAdvancedTitle({ kind: "reading" })).toBe("Advanced");
+});
+
+// witness: packages/shared/src/hqFollow.ts |   "own-merges", →   "own-merge",
+it("CDS-FOLLOW-OWN-MERGES: An After merge read that offers Only my Mate's merges decodes and shows it as a choice with its effect; breaks: HQ's third value fails the whole read", () => {
+  const decoded = (() => {
+    try {
+      return Schema.decodeUnknownSync(HqFollow)({
+        afterAccept: setting({}),
+        afterMerge: setting({
+          value: "own-merges",
+          from: "mate",
+          choices: ["every-push", "own-merges", "manual"],
+        }),
+        may: ["set"],
+      });
+    } catch {
+      return undefined;
+    }
+  })();
+  const rows = decoded === undefined ? undefined : followRows(known(decoded), "mate", names);
+  expect(rows?.kind === "shown" && rows.rows[1]?.choices.map((c) => [c.label, c.checked])).toEqual([
+    ["Every push", false],
+    ["Only my Mate's merges", true],
+    ["Only manually", false],
+  ]);
 });

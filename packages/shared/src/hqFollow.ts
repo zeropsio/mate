@@ -9,7 +9,15 @@
 import * as Schema from "effect/Schema";
 
 /** The values of both settings, each setting's default first (`choices` says which a write may pick). */
-export const HqFollowValue = Schema.Literals(["build-once", "follow-main", "every-push", "manual"]);
+export const HqFollowValue = Schema.Literals([
+  "build-once",
+  "follow-main",
+  "every-push",
+  // After merge: the Mate's merged app takes its own Mate's merges, and waits for Update on the
+  // rest of main's moves (`zeropsio/mate-hq:spec/follow.md`). A Zerops Stage holds none of it.
+  "own-merges",
+  "manual",
+]);
 export type HqFollowValue = typeof HqFollowValue.Type;
 
 /** Where a value comes from: a level holding one, or HQ's default. */

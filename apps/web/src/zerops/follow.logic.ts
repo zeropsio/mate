@@ -28,6 +28,7 @@ export const FOLLOW_VALUE_WORDS: { readonly [V in HqFollowValue]: string } = {
   "build-once": "Build once",
   "follow-main": "Build again on each merge",
   "every-push": "Every push",
+  "own-merges": "Only my Mate's merges",
   manual: "Only manually",
 };
 
@@ -87,6 +88,10 @@ function effectOf(level: FollowLevelName, value: HqFollowValue): string {
       return "The Preview builds again each time another change merges. Merge waits until it passes.";
     case "every-push":
       return "Right away, each time a change merges.";
+    case "own-merges":
+      return level === "mate"
+        ? "Right away, each time this Mate merges a change. Other merges and pushes on GitHub wait for Update merged app."
+        : "Each Mate's merged app takes that Mate's merges right away. Other merges and pushes on GitHub wait for Update merged app.";
     case "manual":
       return level === "mate"
         ? "It stays on what it runs and shows Out of date until someone presses Update merged app."
