@@ -1,11 +1,10 @@
-import { mateStandingRows } from "../SidebarProjectReview.logic";
 import { expect, it } from "vite-plus/test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { stateElement } from "~/design/mount";
 import reviewFlow from "~/design/review.flow";
 import { keyRenewFailureWords, keyRenewOffer } from "../../../zerops/renewDeployKey.logic.ts";
 import { operationFailureWords, type HqOperationStanding } from "@t3tools/client-runtime/data";
-import { carriedMoved, changePressWords } from "@t3tools/client-runtime/zerops";
+import { carriedMoved, changePressWords, changeStandingLine } from "@t3tools/client-runtime/zerops";
 import type { ProcessAct, ProcessStepView } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import { previewBuildParts } from "@t3tools/client-runtime/zerops/partLook";
@@ -551,17 +550,15 @@ it("RV21: The strip and sheet share whether merge waits on checks still running 
       clock: (iso: string) => iso.slice(11, 16),
     };
     const { acceptedVersion: _version, ...listed } = change;
-    const [line] = mateStandingRows(
-      [
-        {
-          ...listed,
-          repos: change.repos.map(({ repo, pullRequest }) => ({
-            repo,
-            hasHead: true,
-            ...(pullRequest === undefined ? {} : { pullRequest }),
-          })),
-        },
-      ],
+    const line = changeStandingLine(
+      {
+        ...listed,
+        repos: change.repos.map(({ repo, pullRequest }) => ({
+          repo,
+          hasHead: true,
+          ...(pullRequest === undefined ? {} : { pullRequest }),
+        })),
+      },
       reader,
     );
     const verdict = changeSheetVerdict(change, look, {
@@ -575,7 +572,7 @@ it("RV21: The strip and sheet share whether merge waits on checks still running 
       viewerId: reader.userId,
     });
 
-    expect([line?.words.statusDetail, verdict.statusDetail]).toEqual([expected, expected]);
+    expect([line?.review?.statusDetail, verdict.statusDetail]).toEqual([expected, expected]);
     expect(line?.status.word.toLowerCase()).toBe(expected.toLowerCase());
   }
 });
