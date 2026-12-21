@@ -60,9 +60,11 @@ import {
 import type { CodexAdapterShape } from "../Services/CodexAdapter.ts";
 import { resolveAttachmentPath } from "../../attachmentStore.ts";
 import { ServerConfig } from "../../config.ts";
+import { servingFileOf } from "../../mateServing.ts";
 import { makePersonaReader } from "../../personaInstructions.ts";
 import { ServerSettingsService } from "../../serverSettings.ts";
 import {
+  codexServingConfig,
   codexThreadStart,
   codexTurnModelSelection,
   readCodexThreadPolicies,
@@ -1937,6 +1939,19 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
           thread.modelSelection,
           options?.models ? yield* options.models : [],
         );
+        // On a Mate, zcp hears which HQ message the thread's turn serves; a crewmate's thread runs
+        // with zcp off.
+        const serving =
+          thread.setup === undefined && serverConfig.zerops !== undefined
+            ? yield* codexServingConfig(
+                { homePath: codexConfig.homePath, environment: options?.environment },
+                servingFileOf(serverConfig.stateDir, input.threadId),
+              )
+            : undefined;
+        const threadTools =
+          serving === undefined
+            ? thread.tools
+            : { ...thread.tools, config: { ...thread.tools?.config, ...serving } };
         const runtimeInput: CodexSessionRuntimeOptions = {
           threadId: input.threadId,
           providerInstanceId: boundInstanceId,
@@ -1954,7 +1969,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
           ...(serviceTier ? { serviceTier } : {}),
           ...(contextWindow ? { contextWindow } : {}),
           ...(thread.setup ? { threadSetup: thread.setup } : { persona: readPersona }),
-          ...(thread.tools ? { threadTools: thread.tools } : {}),
+          ...(threadTools ? { threadTools } : {}),
         };
         // Codex reports a usage-limit stop as OpenAI's own sentence, which on a
         // Business workspace blames credits for a window that ran out. The

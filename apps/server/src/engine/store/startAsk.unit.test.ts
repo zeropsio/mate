@@ -120,6 +120,28 @@ it.effect(
     }).pipe(Effect.provide(engine)),
 );
 
+// witness: apps/server/src/engine/domain/decide.questions.ts | if (request.dismissible !== true && request.kind !== "start") → if (request.dismissible !== true)
+it.effect(
+  "ES-START-NOT-NOW: A person's Not now on a start card whose run ended closes it dismissed, tells the agent nothing and starts no run, and the conversation no longer waits on it; breaks: a card nothing waits on stays open on the Mate's questions for good (Pipa, Fido, Rhea, 2026-12-21)",
+  () =>
+    Effect.gen(function* () {
+      const store = yield* EngineStore;
+      const asked = yield* drive(store, initialState(conversation), [
+        ...starting,
+        ...leaseCalls(requested),
+        ended(),
+      ]);
+      const closed = yield* drive(store, asked.state, [
+        envelope({ _tag: "Dismiss", requestId: id }),
+      ]);
+      expect(closed.last?.result._tag).toBe("Accepted");
+      expect(closed.last?.events.filter((event) => event._tag === "RunQueued")).toEqual([]);
+      expect(closed.state.requests).toEqual({});
+      expect(yield* readRequests).toMatchObject([{ id, state: "dismissed" }]);
+      expect(yield* readRow).not.toMatchObject({ kind: "waiting", on: "start" });
+    }).pipe(Effect.provide(engine)),
+);
+
 // witness: apps/server/src/engine/domain/decide.asks.ts | text: choice } → text: "main" }
 it.effect(
   "ES13: Only the first answer to a starting choice settles it and tells the agent that exact choice. Breaks: two devices start the same work from different bases.",

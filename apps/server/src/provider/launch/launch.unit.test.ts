@@ -17,6 +17,7 @@ import * as Schema from "effect/Schema";
 import { ServerConfig } from "../../config.ts";
 import { ServerSettingsService } from "../../serverSettings.ts";
 import { ClaudeThreadExtensionRegistry } from "../../spi/claudeThreadProfile.ts";
+import { codexServingConfig } from "../../spi/codexThreadProfile.ts";
 import { ThreadToolPolicyRegistry } from "../../spi/threadToolPolicy.ts";
 import {
   makeClaudeCapabilitiesCacheKey,
@@ -628,3 +629,39 @@ it("PL-CODEX-ENTRY-CAP: Every entry Codex gets fits its 4,000-byte cap, and the 
   }
   expect(entries.mate_mac_host?.value).toBe(MAC_HOST_INSTRUCTIONS);
 });
+
+// witness: apps/server/src/spi/codexThreadProfile.ts | ZCP_MCP_SERVER in readTomlServers(text, "mcp_servers") → true
+it.effect(
+  "PL-CODEX-SERVING: A Codex thread's zcp is told its serving file by a setting laid over the thread's start, only where its home's config.toml has zcp's server; breaks: a Codex thread's turn chains to no HQ message (the person's instruction joins a foreign chain), or a home without zcp gets a server with no command and Codex refuses every thread",
+  () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const root = yield* fileSystem.makeTempDirectoryScoped({ prefix: "codex-serving-" });
+      const withZcp = path.join(root, "with");
+      const without = path.join(root, "without");
+      yield* fileSystem.makeDirectory(withZcp);
+      yield* fileSystem.makeDirectory(without);
+      yield* fileSystem.writeFileString(
+        path.join(withZcp, "config.toml"),
+        '[mcp_servers.zerops]\ncommand = "zcp"\nargs = ["serve"]\nenv_vars = ["PATH"]\n',
+      );
+      yield* fileSystem.writeFileString(path.join(without, "config.toml"), 'model = "gpt-5"\n');
+      const file = "/state/mate-serving/thread-1";
+      expect(yield* codexServingConfig({ homePath: withZcp, environment: {} }, file)).toEqual({
+        "mcp_servers.zerops.env.ZCP_SERVING_FILE": file,
+      });
+      expect(
+        yield* codexServingConfig(
+          { homePath: undefined, environment: { CODEX_HOME: withZcp } },
+          file,
+        ),
+      ).toEqual({ "mcp_servers.zerops.env.ZCP_SERVING_FILE": file });
+      expect(
+        yield* codexServingConfig({ homePath: without, environment: {} }, file),
+      ).toBeUndefined();
+      expect(
+        yield* codexServingConfig({ homePath: path.join(root, "none"), environment: {} }, file),
+      ).toBeUndefined();
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);

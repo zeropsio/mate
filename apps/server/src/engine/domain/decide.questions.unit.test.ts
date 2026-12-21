@@ -196,7 +196,7 @@ it("ED67: A Stop ends a waited question with its turn", () => {
   expect(state.requests).toEqual({});
 });
 
-// witness: apps/server/src/engine/domain/decide.questions.ts | if (request.dismissible !== true) throw new Rejected("not-dismissible"); → if (request.dismissible === false) throw new Rejected("not-dismissible");
+// witness: apps/server/src/engine/domain/decide.questions.ts | if (request.dismissible !== true && request.kind !== "start") → if (request.dismissible === false && request.kind !== "start")
 it("ED68: A dismissible question is closed dismissed, telling the agent nothing; a question its agent waits on, an approval and a question already dismissed are refused", () => {
   const question = (dismissible: boolean) =>
     signal({

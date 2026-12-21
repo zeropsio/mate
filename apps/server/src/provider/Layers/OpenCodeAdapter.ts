@@ -62,6 +62,7 @@ import {
 
 import { resolveAttachmentPath } from "../../attachmentStore.ts";
 import { ServerConfig } from "../../config.ts";
+import { servingFileOf } from "../../mateServing.ts";
 import { makePersonaReader } from "../../personaInstructions.ts";
 import { withoutPictureOriginals } from "../../providerPictures.ts";
 import { ServerSettingsService } from "../../serverSettings.ts";
@@ -1759,6 +1760,12 @@ export function makeOpenCodeAdapter(
           const rules: ReadonlyArray<PermissionRule> = threadSetup
             ? threadSetup.permission
             : buildOpenCodePermissionRules(input.runtimeMode);
+          // On a Mate, zcp hears which HQ message the thread's turn serves: the session's own server
+          // passes its environment to zcp's local server (mateServing.ts).
+          const serving =
+            serverConfig.zerops === undefined
+              ? undefined
+              : { ZCP_SERVING_FILE: servingFileOf(serverConfig.stateDir, input.threadId) };
           // The runtime binds the server's lifetime to the scope provided below.
           const server = yield* openCodeRuntime.connectToOpenCodeServer({
             binaryPath: openCodeSettings.binaryPath,
@@ -1766,7 +1773,11 @@ export function makeOpenCodeAdapter(
             ...(openCodeSettings.serverPassword
               ? { serverPassword: openCodeSettings.serverPassword }
               : {}),
-            ...(options?.environment ? { environment: options.environment } : {}),
+            ...(serving === undefined
+              ? options?.environment
+                ? { environment: options.environment }
+                : {}
+              : { environment: { ...(options?.environment ?? process.env), ...serving } }),
           });
           const client = openCodeRuntime.createOpenCodeClient({
             baseUrl: server.url,

@@ -1347,8 +1347,9 @@ function Harness() {
               choices={startAskRows(start.ask, start.changes)}
               clock={(iso) => iso.slice(11, 16)}
               mateName="Wren"
+              notNow={{ sending: false, onPress: () => undefined }}
               onAnswer={() => undefined}
-              standing={{ kind: "open" }}
+              standing={params.get("standing") === "notNow" ? { kind: "notNow" } : { kind: "open" }}
             />
           </div>
         </div>

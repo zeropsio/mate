@@ -143,12 +143,14 @@ const saidOf = (answer: unknown): string | null => {
 
 /**
  * A request closed unanswered: only one its agent does not wait on, so nothing reaches the agent
- * (as V1's dismissal). The run it held resumes.
+ * (as V1's dismissal). The run it held resumes. A start card is one too, closed by its person's Not
+ * now: its run has ended or goes on without it, so nothing waits on it, yet no message answers it.
  */
 export const dismiss = (b: StepBuilder, id: RequestId): void => {
   const request = b.state.requests[id];
   if (request === undefined) throw new Rejected("unknown-request");
-  if (request.dismissible !== true) throw new Rejected("not-dismissible");
+  if (request.dismissible !== true && request.kind !== "start")
+    throw new Rejected("not-dismissible");
   b.emit({ _tag: "RequestClosed", runId: request.runId, requestId: id, state: "dismissed" });
   b.result = { ...b.result, requestId: id, runId: request.runId };
   resumeIfAnswered(b, request.runId);

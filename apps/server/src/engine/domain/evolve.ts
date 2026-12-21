@@ -675,6 +675,7 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
             ...(answered?.secret === undefined ? {} : { secret: answered.secret }),
             ...(answered?.origin === undefined ? {} : { origin: answered.origin }),
             ...(answered?.mirror === undefined ? {} : { mirror: answered.mirror }),
+            ...(answered?.start === undefined ? {} : { start: answered.start }),
             ...(answered?.board === undefined ? {} : { board: answered.board }),
             ...(answered?.boardPlan === undefined ? {} : { boardPlan: answered.boardPlan }),
           },

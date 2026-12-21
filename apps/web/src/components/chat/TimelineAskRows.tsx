@@ -158,9 +158,11 @@ function StartRequestAsk({ ask }: { ask: StartAskPlace }) {
   const watching = use(ConversationWatchContext);
   const { startAsk: reading, threadRef, speaker, timestampFormat } = use(TimelineRowCtx);
   const reply = useAtomCommand(threadEnvironment.respondToUserInput, { reportFailure: false });
+  const dismiss = useAtomCommand(threadEnvironment.dismissUserInput, { reportFailure: false });
   const sent = useRef(false);
   const [sending, setSending] = useState<StartAnswer>();
-  const [failed, setFailed] = useState(false);
+  const [dismissing, setDismissing] = useState(false);
+  const [failed, setFailed] = useState<"answer" | "notNow">();
   const changes = reading?.changes;
   const choices = useMemo(
     () =>
@@ -177,7 +179,7 @@ function StartRequestAsk({ ask }: { ask: StartAskPlace }) {
     if (threadRef === null || sent.current) return;
     sent.current = true;
     setSending(choice);
-    setFailed(false);
+    setFailed(undefined);
     const result = await reply({
       environmentId: threadRef.environmentId,
       input: {
@@ -189,9 +191,25 @@ function StartRequestAsk({ ask }: { ask: StartAskPlace }) {
     if (result._tag === "Failure") {
       sent.current = false;
       setSending(undefined);
-      setFailed(true);
+      setFailed("answer");
     }
   };
+  const notNow = async () => {
+    if (threadRef === null || sent.current) return;
+    sent.current = true;
+    setDismissing(true);
+    setFailed(undefined);
+    const result = await dismiss({
+      environmentId: threadRef.environmentId,
+      input: { threadId: threadRef.threadId, requestId: ApprovalRequestId.make(ask.requestId) },
+    });
+    if (result._tag === "Failure") {
+      sent.current = false;
+      setDismissing(false);
+      setFailed("notNow");
+    }
+  };
+  const answers = open && unavailable === undefined;
   return (
     <StartAsk
       ask={ask.start}
@@ -200,17 +218,24 @@ function StartRequestAsk({ ask }: { ask: StartAskPlace }) {
       choices={choices}
       clock={(iso) => formatShortTimestamp(iso, timestampFormat)}
       failure={
-        failed ? "Could not send your answer. Try again if the question is still open." : undefined
+        failed === "answer"
+          ? "Could not send your answer. Try again if the question is still open."
+          : failed === "notNow"
+            ? "Could not close the question. Try again if it is still open."
+            : undefined
       }
       mateName={speaker.name}
-      onAnswer={open && unavailable === undefined ? (choice) => void answer(choice) : undefined}
+      notNow={answers ? { sending: dismissing, onPress: () => void notNow() } : undefined}
+      onAnswer={answers ? (choice) => void answer(choice) : undefined}
       sending={sending}
       standing={
         open
           ? { kind: "open", ...(unavailable === undefined ? {} : { unavailable }) }
-          : ask.answer === undefined
-            ? { kind: "closed" }
-            : { kind: "answered", answer: ask.answer }
+          : ask.answer !== undefined
+            ? { kind: "answered", answer: ask.answer }
+            : ask.state === "dismissed"
+              ? { kind: "notNow" }
+              : { kind: "closed" }
       }
     />
   );

@@ -6,7 +6,7 @@ import { Card } from "../ui/card";
 import { Spinner } from "../ui/spinner";
 import { Text } from "../ui/text";
 import { AskCard, AskFooter } from "./AskCard";
-import type { AskState } from "./ask.logic";
+import { type AskState, NOT_NOW } from "./ask.logic";
 import { startAskAnswered, type startAskRows } from "./startAsk.logic";
 
 type Choices = ReturnType<typeof startAskRows>;
@@ -217,6 +217,7 @@ export function StartAsk({
   sending,
   failure,
   onAnswer,
+  notNow,
 }: {
   readonly ask: StartAskValue;
   readonly askId: string;
@@ -225,6 +226,7 @@ export function StartAsk({
   readonly standing:
     | { readonly kind: "open"; readonly unavailable?: string }
     | { readonly kind: "answered"; readonly answer: string }
+    | { readonly kind: "notNow" }
     | { readonly kind: "closed" };
   readonly author: (id: string) => string | undefined;
   readonly clock: (iso: string) => string;
@@ -232,6 +234,8 @@ export function StartAsk({
   readonly sending?: StartAnswer | undefined;
   readonly failure?: string | undefined;
   readonly onAnswer?: ((answer: StartAnswer) => void) | undefined;
+  /** Not now, under ··· on its head: closes the card unanswered, telling the Mate nothing. */
+  readonly notNow?: { readonly sending: boolean; readonly onPress: () => void } | undefined;
 }) {
   const { rows, reason, mainSuggested, work, places } = choices;
   const single = rows.length === 1;
@@ -254,11 +258,15 @@ export function StartAsk({
                     ? `Its own Draft on top of #${answered.number}`
                     : `Build on "${answered.title}"`,
           }
-      : standing.kind === "closed"
-        ? { kind: "replaced", words: "The question closed without an answer" }
-        : standing.unavailable === undefined
-          ? { kind: "waiting" }
-          : { kind: "othersToAnswer", words: standing.unavailable };
+      : standing.kind === "notNow"
+        ? { kind: "notNow", words: NOT_NOW }
+        : standing.kind === "closed"
+          ? { kind: "replaced", words: "The question closed without an answer" }
+          : notNow?.sending === true
+            ? { kind: "working", words: `${NOT_NOW}…`, pressed: null }
+            : standing.unavailable === undefined
+              ? { kind: "waiting" }
+              : { kind: "othersToAnswer", words: standing.unavailable };
   const mainLine =
     rows.length === 0
       ? undefined
@@ -276,6 +284,7 @@ export function StartAsk({
       label="Starting point"
       line={places === undefined ? situation(choices) : placeSituation(places)}
       note={places === undefined ? leftWords(choices) : placeLeftWords(places)}
+      onNotNow={state.kind === "waiting" || state.kind === "working" ? notNow?.onPress : undefined}
       state={state.kind}
       title={
         places === undefined
