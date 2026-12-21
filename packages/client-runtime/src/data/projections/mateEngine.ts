@@ -1517,6 +1517,24 @@ export function engineSteerTarget(
   return (attachments ? standing.steersAttachments : standing.steers) ? standing.working : null;
 }
 
+/**
+ * Since when the engine compacts the conversation's context on its own (`engineHousekeeping`), in
+ * ms; null while it does not.
+ */
+export function engineCompactingSince(
+  read: ProjectionReads,
+  key: EngineConversationKey,
+): number | null {
+  const conversation = read.fact("mateEngineConversation", engineConversationId(key));
+  // Unread, nothing says the engine compacts: the row it would draw waits for the record.
+  if (conversation.kind !== "known") return null;
+  const { activeRunId } = conversation.value.header;
+  if (activeRunId == null) return null;
+  const run = read.fact("mateEngineRun", engineFactId(key.environmentId, activeRunId));
+  if (run.kind !== "known" || !engineHousekeeping(run.value)) return null;
+  return run.value.startedAt ?? run.value.queuedAt;
+}
+
 /** What a message sent into a conversation now meets: the run at work, and whether its session takes a message. */
 export interface EngineSendStanding {
   /** The run at work (or waiting on the person); none while nothing works. */
@@ -1541,9 +1559,7 @@ export function engineSendStandingOf(
   const { session, activeRunId } = conversation.value.header;
   if (activeRunId == null) return NOTHING_WORKS;
   // The engine's own compaction takes no message (its steer is refused): one sent now waits.
-  const active = read.fact("mateEngineRun", engineFactId(key.environmentId, activeRunId));
-  const housekeeping = active.kind === "known" && engineHousekeeping(active.value);
-  const steers = session?.steer === true && !housekeeping;
+  const steers = session?.steer === true && engineCompactingSince(read, key) === null;
   return {
     working: activeRunId,
     steers,

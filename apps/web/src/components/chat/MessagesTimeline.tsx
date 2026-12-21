@@ -200,6 +200,8 @@ interface MessagesTimelineProps {
   isWorking: boolean;
   workingStepLabel?: string | null;
   isCompacting?: boolean;
+  /** Since when the engine summarises the earlier conversation on its own (`engineCompacting`). */
+  compactingSince?: number | null;
   /** The origins the engine asked of the person, each by its run card (`originAskPlaces`). */
   originAsks?: ReadonlyArray<OriginAskPlace>;
   /** The repositories the engine asked the person to connect to GitHub (`mirrorAskPlaces`). */
@@ -351,6 +353,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   isWorking,
   workingStepLabel = null,
   isCompacting = false,
+  compactingSince = null,
   originAsks = EMPTY_ORIGIN_ASKS,
   mirrorAsks = EMPTY_MIRROR_ASKS,
   startAsks,
@@ -532,6 +535,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
         appId,
         runCards,
         limit,
+        compactingSince,
         away: away ?? null,
         nowMs,
         newSince,
@@ -602,6 +606,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
       provider,
       rowsCache,
       limit,
+      compactingSince,
       away,
     ],
   );

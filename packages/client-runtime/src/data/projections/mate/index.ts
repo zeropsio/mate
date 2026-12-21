@@ -46,7 +46,12 @@ import { mateStopStanding } from "./mateState.ts";
 import { mateAwake, zeropsContainerOf } from "./mateUp.ts";
 import { projectMatesOf } from "./projectMates.ts";
 import { engineConversationId, type EngineConversationKey } from "../../families/mateEngine.ts";
-import { engineSendStandingOf, engineSendWaits, wordsBackOf } from "../mateEngine.ts";
+import {
+  engineCompactingSince,
+  engineSendStandingOf,
+  engineSendWaits,
+  wordsBackOf,
+} from "../mateEngine.ts";
 
 /** What a Mates row says of one placed Mate besides its line. */
 export interface MateRowFacts {
@@ -750,5 +755,17 @@ export const engineSendWaiting: Projection<EngineConversationKey, EngineSendWait
       queued: engineSendWaits(standing, { attachments: false, own: true }),
     };
   },
+  equals: sameValue,
+};
+
+/**
+ * Facts: the conversation's run at work. Question: since when does the engine compact its context
+ * on its own (`engineCompactingSince`), a wait that is no turn of the Mate's; null while it does
+ * not? Demand: the open conversation's engine records.
+ */
+export const engineCompacting: Projection<EngineConversationKey, number | null> = {
+  name: "engineCompacting",
+  keyOf: engineConversationId,
+  derive: engineCompactingSince,
   equals: sameValue,
 };

@@ -351,6 +351,7 @@ import { mateSignInNeeded } from "@t3tools/client-runtime/zerops/mateSignIn";
 import { useMateSignIn } from "~/zerops/useMateSignIn";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import {
+  engineCompacting,
   engineSendWaiting,
   engineWordsBack,
   matesWaitingForSignIn,
@@ -502,6 +503,7 @@ const NOTHING_WAITS = Atom.make<ReturnType<typeof engineSendWaiting.derive>>({
   withFiles: false,
   queued: false,
 });
+const NOT_COMPACTING = Atom.make<number | null>(null);
 const NO_READER_REACH = Atom.make<ReturnType<typeof readerReach.derive>>({
   said: false,
   doors: { read: true, work: true, administer: true, operate: true },
@@ -2182,6 +2184,14 @@ function ConversationView(props: ChatViewProps) {
       ? null
       : { environmentId: activeThreadRef.environmentId, conversationId: activeThreadRef.threadId },
     NOTHING_WAITS,
+  );
+  // Since when the engine summarises the earlier conversation on its own: the timeline says so.
+  const compactingSince = useProjection(
+    engineCompacting,
+    activeThreadRef === null
+      ? null
+      : { environmentId: activeThreadRef.environmentId, conversationId: activeThreadRef.threadId },
+    NOT_COMPACTING,
   );
   // The engine answers a send before admission does: a message sent from here that admission
   // then refused goes back into the composer, as a refused send always did, unless the person has
@@ -5764,6 +5774,7 @@ function ConversationView(props: ChatViewProps) {
                       isWorking,
                       workingStepLabel,
                       isCompacting,
+                      compactingSince,
                       originAsks,
                       mirrorAsks,
                       startAsks,

@@ -30,5 +30,9 @@ export default {
       id: "N-steer-compact-ended",
       label: "A turn ended past a steered message, the compaction after it answered it",
     },
+    {
+      id: "N-engine-compacting",
+      label: "The engine summarises the earlier conversation on its own after a turn",
+    },
   ],
 } as const;

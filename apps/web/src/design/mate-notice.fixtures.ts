@@ -407,6 +407,12 @@ export function failedSetup(working: boolean) {
  * The run HQ's checks notice woke: the notice quoted inside its card, under the head, in the
  * failed ink while the run still works and quiet once it ends.
  */
+/** The engine summarises the earlier conversation on its own after the checks run's answer. */
+export function compactingAfterAnswer(): EvidenceFixture<TimelineProps> {
+  const fixture = wokenByNotice(false);
+  return { ...fixture, props: { ...fixture.props, compactingSince: Date.now() - 42_000 } };
+}
+
 export function wokenByNotice(live: boolean): EvidenceFixture<TimelineProps> {
   const fixture = noticeWithChange(noticeChanges.checksFailed, undefined, checkNotices.github);
   const run = TurnId.make("checks-run");

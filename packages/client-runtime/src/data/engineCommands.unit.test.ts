@@ -681,7 +681,7 @@ it.effect("ST73: A turn's files go to the engine with it, by the id they were up
   }),
 );
 
-// witness: packages/client-runtime/src/data/projections/mateEngine.ts |   const steers = session?.steer === true && !housekeeping; →   const steers = session?.steer === true;
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts |   const steers = session?.steer === true && engineCompactingSince(read, key) === null; →   const steers = session?.steer === true;
 it.effect(
   "ST-HOUSEKEEPING: A message sent while the engine compacts on its own after a turn goes as the conversation's next run, never steered into the compaction; breaks: the message jumps the waiting ones into a turn no card draws",
   () =>

@@ -3408,6 +3408,8 @@ export function deriveMessagesTimelineRows(input: {
    */
   readonly crewmate?: boolean;
   readonly limit?: MateLimit;
+  /** Since when the engine summarises the earlier conversation on its own (`engineCompacting`). */
+  readonly compactingSince?: number | null;
   /** The Mate is out of reach: a live card says so and its clock stands (`MateAway`). */
   readonly away?: MateAway | null;
   /** The engine's cards of the conversation's runs, by run; none while its record has not come. */
@@ -4930,6 +4932,17 @@ export function deriveMessagesTimelineRows(input: {
       },
       calm: input.endNotice.calm,
       dismissible: true,
+    });
+  }
+  // The engine summarising the earlier conversation on its own is no turn of the Mate's: no card,
+  // nothing working. It draws the line a typed /compact draws while it runs, its clock its sign of
+  // life, so what waits behind it reads why; it goes when the compaction ends.
+  if (input.compactingSince != null) {
+    rows.push({
+      kind: "event",
+      id: "engine-compaction",
+      createdAt: new Date(input.compactingSince).toISOString(),
+      event: { type: "command", command: { name: "compact", args: "" }, done: false },
     });
   }
   // The tasks waiting their turn, as HQ holds them, in the order they start: a brief still queued

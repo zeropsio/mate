@@ -298,3 +298,22 @@ it("CS-RUNAGENT: A turn's line names the agent its run's card names (`EngineRunC
   }).flatMap((row) => ("agent" in row && row.agent !== undefined ? [row.agent] : []));
   expect(agents).toEqual(["Grok"]);
 });
+
+// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |   if (input.compactingSince != null) { →   if (input.compactingSince === -1) {
+it("CS-COMPACTING: While the engine summarises the earlier conversation on its own, the conversation's end says so on the line a typed /compact draws, its clock from when it began, and nothing works; once it ends the line goes; breaks: messages queued behind it wait under a conversation that shows nothing happening", () => {
+  const since = Date.parse("2026-12-21T00:15:56.000Z");
+  const rowsWith = (compactingSince: number | null) =>
+    deriveMessagesTimelineRows({
+      timelineEntries: [],
+      runCards: {},
+      isWorking: false,
+      activeTurnStartedAt: null,
+      compactingSince,
+    });
+  expect(rowsWith(since).at(-1)).toMatchObject({
+    kind: "event",
+    createdAt: "2026-12-21T00:15:56.000Z",
+    event: { type: "command", command: { name: "compact" }, done: false },
+  });
+  expect(rowsWith(null).some((row) => row.kind === "event")).toBe(false);
+});

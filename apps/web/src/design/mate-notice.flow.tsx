@@ -2,6 +2,7 @@ import { MessagesTimeline } from "~/components/chat/MessagesTimeline";
 import {
   checkNotices,
   commentedNotice,
+  compactingAfterAnswer,
   continuedAfterLimit,
   droppedRepair,
   failedSetup,
@@ -39,5 +40,6 @@ export default defineFlow(states, {
     "N-limit-continued-on-another": continuedAfterLimit(true),
     "N-steer-compact-working": steeredIntoCompaction(true),
     "N-steer-compact-ended": steeredIntoCompaction(false),
+    "N-engine-compacting": compactingAfterAnswer(),
   },
 });
