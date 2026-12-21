@@ -2,8 +2,8 @@
  * The model picker's list area for an agent that is not `ready`: no models
  * to choose from, just what is going on and the one action that moves it
  * forward. Rendered through `ProviderModelPicker`'s `renderInstancePanel`
- * (`ChatComposer` supplies the callback), which also makes that agent's rail
- * icon selectable even though it has nothing ready to pick.
+ * (`ChatComposer` supplies the callback), which also makes that agent's row
+ * selectable even though it has nothing ready to pick.
  *
  * View logic lives in `ZeropsAgentPickerPanel.logic.ts`; this component only
  * renders what that resolves and wires the one action button to the caller's
@@ -13,27 +13,18 @@
 import type { ZeropsAgentAvailability } from "@t3tools/client-runtime/zerops/agentAvailability";
 import type { ZeropsAgentId } from "@t3tools/contracts";
 
-import { ZeropsAgentLogo } from "./ZeropsAgentLogo";
+import { AgentPanelGround } from "../chat/AgentPanelGround";
 import { Button } from "~/components/ui/button";
 import {
   invokeZeropsAgentPickerPrimaryAction,
   resolveZeropsAgentPickerPanelView,
 } from "./ZeropsAgentPickerPanel.logic";
-import { LogoTile } from "~/components/ui/logo-tile";
-
-function ZeropsAgentPickerLogo({ agentId }: { readonly agentId: ZeropsAgentId }) {
-  return (
-    <LogoTile data-zerops-agent-logo={agentId} size="lg">
-      <ZeropsAgentLogo agentId={agentId} />
-    </LogoTile>
-  );
-}
 
 export function ZeropsAgentPickerPanel({
   agentId,
   availability,
   signerName,
-  runsOnAgentName,
+  continues = false,
   requestClosePicker,
   onOpenDialog,
   onCancel,
@@ -42,8 +33,8 @@ export function ZeropsAgentPickerPanel({
   readonly availability: Exclude<ZeropsAgentAvailability, { readonly kind: "ready" }>;
   /** The recorded signer's display name, for `someone-else`. `undefined` when unknown. */
   readonly signerName?: string | undefined;
-  /** The other agent a started conversation runs on now — its display name. */
-  readonly runsOnAgentName?: string | undefined;
+  /** Another agent runs the conversation now: this one would continue it. */
+  readonly continues?: boolean;
   /** Closes the picker popover before `onOpenDialog` opens the sign-in dialog on top of it. */
   readonly requestClosePicker: () => void;
   /** "Sign in to X" / "Sign in again" / "Continue authorization" / "Use my account" — all open the same dialog. */
@@ -55,38 +46,37 @@ export function ZeropsAgentPickerPanel({
     agentId,
     availability,
     signerName,
-    runsOnAgentName,
+    continues,
   });
 
   return (
-    <div
-      className="flex h-full flex-col items-center justify-center gap-3 px-6 py-8 text-center"
-      data-zerops-surface="agent-picker-panel"
+    <AgentPanelGround
       data-zerops-agent-availability={availability.kind}
+      data-zerops-surface="agent-picker-panel"
+      note={view.continueNotice}
+      words={view.statusLine}
     >
-      <ZeropsAgentPickerLogo agentId={agentId} />
-      <p className="text-body font-medium leading-snug text-foreground">{view.agentName}</p>
-      <p className="text-caption leading-snug text-muted-foreground">{view.statusLine}</p>
-      {view.primaryAction === null ? null : (
-        <Button
-          disabled={view.primaryAction.disabled}
-          onClick={() =>
-            invokeZeropsAgentPickerPrimaryAction({ agentId, requestClosePicker, onOpenDialog })
-          }
-          size="sm"
-          variant={view.primaryAction.kind === "use-my-account" ? "link" : "primary"}
-        >
-          {view.primaryAction.label}
-        </Button>
+      {view.primaryAction === null && !view.showCancel ? null : (
+        <>
+          {view.primaryAction === null ? null : (
+            <Button
+              disabled={view.primaryAction.disabled}
+              onClick={() =>
+                invokeZeropsAgentPickerPrimaryAction({ agentId, requestClosePicker, onOpenDialog })
+              }
+              size="sm"
+              variant={view.primaryAction.kind === "use-my-account" ? "secondary" : "primary"}
+            >
+              {view.primaryAction.label}
+            </Button>
+          )}
+          {view.showCancel ? (
+            <Button onClick={() => onCancel(agentId)} size="sm" variant="ghost">
+              Cancel
+            </Button>
+          ) : null}
+        </>
       )}
-      {view.showCancel ? (
-        <Button onClick={() => onCancel(agentId)} size="sm" variant="secondary">
-          Cancel
-        </Button>
-      ) : null}
-      {view.continueNotice ? (
-        <p className="text-caption leading-snug text-muted-foreground/80">{view.continueNotice}</p>
-      ) : null}
-    </div>
+    </AgentPanelGround>
   );
 }

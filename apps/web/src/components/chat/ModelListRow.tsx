@@ -9,10 +9,9 @@ import {
 } from "./providerIconUtils";
 import { ComboboxItem } from "../ui/combobox";
 import { Button } from "../ui/button";
-import { Badge } from "../ui/badge";
 import { Kbd } from "../ui/kbd";
 import { Text } from "../ui/text";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import { Tooltip, TooltipPopup, TooltipTrigger, TooltipWhole } from "../ui/tooltip";
 import { cn } from "~/lib/utils";
 import { modelPickerModelKey } from "./modelPickerKeys";
 
@@ -51,9 +50,16 @@ export const ModelListRow = memo(function ModelListRow(props: {
     subProvider.localeCompare(props.providerDisplayName, undefined, { sensitivity: "base" }) !== 0
       ? subProvider
       : null;
-  const line = props.showProvider
-    ? [props.providerDisplayName, source].filter((part) => part !== null).join(" · ")
-    : (props.model.description ?? source ?? "");
+  const name = withoutAgentName(getTriggerDisplayModelName(props.model), props.driverKind);
+  // Said whole before what the model is for, which gives way first: it may not run at all, or it
+  // cannot see a picture the person sends.
+  const fact = props.unavailable ? "Unavailable" : props.model.textOnly ? "Text only" : null;
+  const line = [
+    props.showProvider ? props.providerDisplayName : null,
+    props.showProvider ? source : (props.model.description ?? source),
+  ]
+    .filter((part) => part !== null && part !== undefined)
+    .join(" · ");
 
   const row = (
     <ComboboxItem
@@ -67,59 +73,61 @@ export const ModelListRow = memo(function ModelListRow(props: {
       )}
     >
       {props.showProvider && ProviderIcon ? <ProviderIcon className="size-3.5 shrink-0" /> : null}
-      <span className="min-w-20 max-w-3/4 shrink-0 truncate font-medium">
-        {withoutAgentName(getTriggerDisplayModelName(props.model), props.driverKind)}
-      </span>
-      {props.showNewBadge ? (
-        <Badge aria-label="New model" tone="info">
-          New
-        </Badge>
-      ) : null}
-      {props.unavailable ? (
-        <Badge tone="neutral" size="sm">
-          Unavailable
-        </Badge>
-      ) : null}
-      {props.model.textOnly ? (
-        <Badge tone="neutral" size="sm">
-          Text only
-        </Badge>
-      ) : null}
-      <span className="min-w-0 flex-1 truncate">
+      <TooltipWhole render={<span className="min-w-20 truncate font-medium" />}>
+        {name}
+      </TooltipWhole>
+      {fact === null ? null : (
+        <span className="shrink-0">
+          <Text variant="meta">{fact}</Text>
+        </span>
+      )}
+      <TooltipWhole render={<span className="min-w-0 flex-1 truncate" />}>
         <Text variant="meta">{line}</Text>
-      </span>
+      </TooltipWhole>
       {props.jumpLabel ? <Kbd>{props.jumpLabel}</Kbd> : null}
-      <span
-        className={cn(
-          "-my-1 flex shrink-0 transition-opacity duration-150 ease-out-strong",
-          !props.isFavorite &&
-            "opacity-0 focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100",
-        )}
-      >
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <Button
-                size="icon-xs"
-                variant="ghost"
-                onClick={(event) => {
-                  event.stopPropagation();
-                  props.onToggleFavorite();
-                }}
-                onKeyDown={(event) => {
-                  event.stopPropagation();
-                }}
-                disabled={Boolean(props.disabledReason)}
-                aria-label={props.isFavorite ? "Remove star" : "Star"}
-              >
-                <StarIcon className={cn(props.isFavorite && "fill-current text-warning")} />
-              </Button>
-            }
-          />
-          <TooltipPopup side="top" align="center">
-            {props.isFavorite ? "No longer listed first" : "Lists it first, from every agent"}
-          </TooltipPopup>
-        </Tooltip>
+      <span className="group/star relative -my-1 flex shrink-0 items-center gap-1">
+        {/* The star's own place says New until the star is wanted there; a finger sees both. */}
+        {props.showNewBadge && !props.isFavorite ? (
+          <span className="pointer-events-none absolute inset-0 flex items-center justify-center font-medium text-caption text-status-busy-text transition-opacity duration-150 ease-out-strong group-focus-within/star:opacity-0 group-hover:opacity-0 pointer-coarse:static pointer-coarse:opacity-100">
+            New
+          </span>
+        ) : null}
+        <span
+          className={cn(
+            // Its going out of sight takes a moment, so a Tab from the list still finds it: the row
+            // loses its highlight as the focus leaves the search.
+            "flex shrink-0 transition-[opacity,visibility] duration-150 ease-out-strong",
+            // Out of the Tab order but on the row in hand: a Tab from the list reaches one star, not
+            // every row's.
+            !props.isFavorite &&
+              "invisible opacity-0 focus-within:visible focus-within:opacity-100 group-hover:visible group-hover:opacity-100 group-data-highlighted:visible pointer-coarse:visible pointer-coarse:opacity-100",
+          )}
+        >
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  size="icon-xs"
+                  variant="ghost"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    props.onToggleFavorite();
+                  }}
+                  onKeyDown={(event) => {
+                    event.stopPropagation();
+                  }}
+                  disabled={Boolean(props.disabledReason)}
+                  aria-label={props.isFavorite ? `Remove the star from ${name}` : `Star ${name}`}
+                >
+                  <StarIcon className={cn(props.isFavorite && "fill-current text-warning")} />
+                </Button>
+              }
+            />
+            <TooltipPopup side="top" align="center">
+              {props.isFavorite ? "No longer listed first" : "Lists it first, from every agent"}
+            </TooltipPopup>
+          </Tooltip>
+        </span>
       </span>
       <span className="flex size-4 shrink-0 items-center justify-center">
         {props.isSelected ? <CheckIcon aria-hidden className="size-4 text-foreground" /> : null}

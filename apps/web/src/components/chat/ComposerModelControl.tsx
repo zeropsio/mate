@@ -23,6 +23,7 @@ import {
 import { memo, type ReactNode } from "react";
 
 import { Button } from "../ui/button";
+import { cn } from "~/lib/utils";
 import { Row } from "../ui/row";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
@@ -175,7 +176,7 @@ function TraitsChoices({
           </EffortScale>
         </div>
       )}
-      <Foot>
+      <Foot alone={effort === undefined && modes.length === 0}>
         {others.map((descriptor) => (
           <FootChoice
             key={descriptor.id}
@@ -203,9 +204,21 @@ function TraitsChoices({
 }
 
 /** The menu's foot: what is set once and seldom changed, on one quiet line. */
-function Foot({ children }: { readonly children: ReactNode }) {
+function Foot({
+  alone = false,
+  children,
+}: {
+  /** The model has nothing else to choose: the rule over the choices is its own. */
+  readonly alone?: boolean;
+  readonly children: ReactNode;
+}) {
   return (
-    <div className="mt-3 flex flex-wrap items-center justify-between gap-1 border-rule border-t px-2 py-1.5">
+    <div
+      className={cn(
+        "flex flex-wrap items-center justify-between gap-1 px-2 py-1.5",
+        !alone && "mt-3 border-rule border-t",
+      )}
+    >
       {children}
     </div>
   );
@@ -254,7 +267,7 @@ export const ComposerModelChoices = memo(function ComposerModelChoices(props: {
   return (
     <div className={CHOICES} data-composer-model-choices="true">
       {props.traits === null ? (
-        <Foot>{access}</Foot>
+        <Foot alone>{access}</Foot>
       ) : (
         <TraitsChoices access={access} traits={props.traits} />
       )}
