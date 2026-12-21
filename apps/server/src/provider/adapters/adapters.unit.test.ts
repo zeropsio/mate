@@ -38,6 +38,7 @@ import { compactBoundaryTokenUsageSnapshot } from "../claude/ClaudeTokenUsage.ts
 import * as CodexClient from "effect-codex-app-server/client";
 
 import { makeCodexWithdrawnReplies } from "../Layers/CodexAdapter.ts";
+import { openCodeExecutionFailure } from "../Layers/OpenCodeAdapter.ts";
 import { makeCodexMcpLogins, type CodexMcpLoginStart } from "../Layers/codexMcpLogins.ts";
 import { routeCodexChildNotification } from "../Layers/CodexSessionRuntime.ts";
 import { makeManagedServerProvider } from "../makeManagedServerProvider.ts";
@@ -995,4 +996,20 @@ it("PA-OCOWNRUN: A run OpenCode starts with no turn of Mate's open is the agent'
     [["compaction", "synthetic"], true],
   ];
   for (const [waiting, turn] of rows) expect(openCodeRunIsTurn(waiting), waiting.join()).toBe(turn);
+});
+
+// witness: apps/server/src/provider/Layers/OpenCodeAdapter.ts | if (error.type === "provider.auth" && keyProvider !== undefined) → if (error.type === "provider.quota" && keyProvider !== undefined)
+it("PA-OCKEYREFUSED: A run its provider refused for its API key says whose key was refused and who replaces it where: the organization's by an Owner or Admin in Settings › Automation on an automated Mate, the Mate's own on another; an error of a provider with no key keeps its words; breaks: the conversation says Couldn't authenticate. Reason: Unable authenticate, and nobody learns the key needs replacing (2026-12-21)", () => {
+  const refused = {
+    type: "provider.auth",
+    message: "Couldn't authenticate. Reason: Unable authenticate",
+    status: 401,
+  } as const;
+  const said = (model: string, automated: boolean) =>
+    openCodeExecutionFailure(refused, model, automated).message;
+  expect(said("nebius/zai-org/GLM-5.3", true)).toBe(
+    "Nebius Token Factory refused your organization's API key. An Owner or Admin replaces it in Settings › Automation.",
+  );
+  expect(said("nebius/zai-org/GLM-5.3", false)).toContain("refused this Mate's API key");
+  expect(said("opencode/free", true)).toBe(refused.message);
 });

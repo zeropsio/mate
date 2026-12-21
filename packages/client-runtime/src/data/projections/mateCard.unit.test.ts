@@ -1,4 +1,8 @@
 import { expect, it } from "vite-plus/test";
+import {
+  OPENCODE_KEY_PROVIDERS,
+  openCodeKeyRefusedWords,
+} from "@t3tools/shared/openCodeKeyProviders";
 
 import { mateStateChip, type MateChip } from "./mate/mateStatus.ts";
 import { mateCardState, mateCardsOf, type MateCardFacts } from "./mate/mateCard.ts";
@@ -37,7 +41,7 @@ const NO_AGENT: MateChip = {
   row: { text: "No agent signed in" },
 };
 
-// witness: packages/client-runtime/src/data/projections/mate/mateCard.ts | verb === "signIn" ? card.reach.operate : verb === "topUp" ? false : card.reach.work; → verb === "signIn" ? card.reach.operate : verb === "topUp" ? false : true;
+// witness: packages/client-runtime/src/data/projections/mate/mateCard.ts | verb === "signIn" ? card.reach.operate : byAdmin !== undefined ? false : card.reach.work; → verb === "signIn" ? card.reach.operate : byAdmin !== undefined ? false : true;
 it("PJ317: A Mate whose work stopped offers Restart to a Basic-user colleague and not to a Read-only one, who is told who fixes it; breaks: a Read-only colleague is shown a Restart Zerops refuses them", () => {
   const basic = mateCardState(cardOf({ reach: { work: true, operate: false } }), WORK_STOPPED);
   const readOnly = mateCardState(cardOf({ reach: { work: false, operate: false } }), WORK_STOPPED);
@@ -104,7 +108,7 @@ const verbOf = (facts: Partial<ChipFacts>) =>
   mateCardState(cardOf({}), mateStateChip({ ...calm, ...facts }).canWork).fix?.verb;
 
 // witness: packages/client-runtime/src/data/projections/mate/mateCard.ts | "out-of-credit": "topUp", → "out-of-credit": "restart",
-it("PJ375: A Mate's card offers the fix its state names: Start for a stopped Mate, Sign in for one signed out or with no agent signed in, Top up for work stopped out of credit, Restart for other stopped work, a failed update, a failed restart or no answer, Set up Mate for one with no computer, and none where no press fixes it; breaks: a Mate out of credit is offered Restart, or a state loses its fix when its words change", () => {
+it("PJ375: A Mate's card offers the fix its state names: Start for a stopped Mate, Sign in for one signed out or with no agent signed in, Top up for work stopped out of credit, Replace API key for work stopped on the organization's refused key, Restart for other stopped work, a failed update, a failed restart or no answer, Set up Mate for one with no computer, and none where no press fixes it; breaks: a Mate out of credit is offered Restart, or a state loses its fix when its words change", () => {
   const table: ReadonlyArray<readonly [Partial<ChipFacts>, string | undefined]> = [
     [{ stop: "stopped" }, "start"],
     [
@@ -120,6 +124,14 @@ it("PJ375: A Mate's card offers the fix its state names: Start for a stopped Mat
     ],
     [{ signIn: { kind: "unknown", signedInAgents: [], keyAgents: [] } }, "signIn"],
     [{ failedRun: { errorLine: "Payment Required: You have exhausted your budget." } }, "topUp"],
+    [
+      {
+        failedRun: {
+          errorLine: openCodeKeyRefusedWords(OPENCODE_KEY_PROVIDERS[0]!, true),
+        },
+      },
+      "replaceKey",
+    ],
     [{ failedRun: { errorLine: "Something broke" } }, "restart"],
     [{ updateFailed: true }, "restart"],
     [{ connection: "not-answering" }, "restart"],

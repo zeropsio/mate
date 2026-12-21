@@ -53,7 +53,10 @@ import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import { getModelSelectionStringOptionValue } from "@t3tools/shared/model";
-import { openCodeKeyProviderOfModel } from "@t3tools/shared/openCodeKeyProviders";
+import {
+  openCodeKeyProviderOfModel,
+  openCodeKeyRefusedWords,
+} from "@t3tools/shared/openCodeKeyProviders";
 import {
   agentStoppedUnexpectedly,
   ATTACHED_FILE_UNREADABLE,
@@ -61,6 +64,7 @@ import {
 } from "@t3tools/shared/threadStatus";
 
 import { resolveAttachmentPath } from "../../attachmentStore.ts";
+import { readAutomatedMateFile } from "../../automatedMateFile.ts";
 import { ServerConfig } from "../../config.ts";
 import { servingFileOf } from "../../mateServing.ts";
 import { makePersonaReader } from "../../personaInstructions.ts";
@@ -418,18 +422,22 @@ const declinedNote = (action: string, resources: ReadonlyArray<string>) =>
 /**
  * What a failed execution says, for the model its turn ran on (`provider/model`). A quota or rate
  * refusal is a usage limit, a pause until the plan's window resets — except from a provider signed
- * in by key, which has no plan: there it is that provider rate-limiting, said in its name.
+ * in by key, which has no plan: there it is that provider rate-limiting, said in its name. A key
+ * such a provider refused is said with who replaces it: the organization's where the Mate is automated.
  */
-function openCodeExecutionFailure(
+export function openCodeExecutionFailure(
   error: SessionStructuredError,
   model: string | undefined,
+  automated: boolean,
 ): OpenCodeFailure {
   const message = trimText(error.message) ?? "OpenCode session failed.";
+  const keyProvider = openCodeKeyProviderOfModel(model);
+  if (error.type === "provider.auth" && keyProvider !== undefined)
+    return { message: openCodeKeyRefusedWords(keyProvider, automated), usageLimited: false };
   const limited =
     (error.type === "provider.quota" && error.status !== 402) ||
     error.type === "provider.rate-limit";
   if (!limited) return { message, usageLimited: false };
-  const keyProvider = openCodeKeyProviderOfModel(model);
   return keyProvider === undefined
     ? { message, usageLimited: true }
     : {
@@ -1405,7 +1413,14 @@ export function makeOpenCodeAdapter(
           return yield* settleTurn(context, turn, event);
         case "session.execution.failed": {
           turn.running = false;
-          const failure = openCodeExecutionFailure(event.data.error, context.session.model);
+          const kept = yield* readAutomatedMateFile(serverConfig.stateDir).pipe(
+            Effect.provideService(FileSystem.FileSystem, fileSystem),
+          );
+          const failure = openCodeExecutionFailure(
+            event.data.error,
+            context.session.model,
+            kept?.automated === true,
+          );
           turn.failure = failure;
           yield* emit({
             ...(yield* buildEventBase({
