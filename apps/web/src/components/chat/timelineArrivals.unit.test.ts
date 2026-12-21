@@ -6,7 +6,7 @@ import {
   deriveMessagesTimelineRows,
   endArrivals,
   historicalInsertions,
-  earlierTurnsHold,
+  earlierTurnsRead,
   earlierTurnsReached,
   idleSeamDrops,
   messagesMovedUnderCard,
@@ -85,27 +85,26 @@ it("CS14: A line of time, a day's or a pause's, stands only before a row it date
   expect(idleSeamDrops([day("a"), waits])).toEqual([]);
 });
 
-// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |     if (at >= read && rows[at]!.kind !== "seam") return id; →     if (at >= 0 && rows[at]!.kind !== "seam") return id;
-it("CS15: When earlier turns land above the conversation, the row that holds the reader's place is the first row in sight of the turns read, which begin at their first message: never a line of time, nor a row kept from earlier turns above them, which joins its turn far above; breaks: the reader is thrown thousands of pixels, following a kept approval or a day line to where it now stands", () => {
+// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |   return new Set(rows.slice(read).flatMap((row) => (row.kind === "seam" ? [] : [row.id]))); →   return new Set(rows.flatMap((row) => (row.kind === "seam" ? [] : [row.id])));
+it("CS15: When earlier turns land above the conversation, every row of the turns read may hold the reader's place, which begin at their first message, so the list keeps the first of them in its own view: never a line of time, nor a row kept from earlier turns above them, which joins its turn far above; breaks: the reader is thrown thousands of pixels, following a kept approval or a day line to where it now stands, or nothing holds the place because the one row held was cut off at the top of the view", () => {
   const row = (id: string, kind = "message") => ({ id, kind });
   const kept = row("approval-kept", "record");
   const read = [row("read-first"), row("read-second")];
-  const sight = ["seam:day:a", "approval-kept", "seam:earlier", "seam:day:b", "read-first"];
-  expect(
-    earlierTurnsHold(sight, [row("seam:day:a", "seam"), kept, row("seam:day:b", "seam"), ...read]),
-  ).toBe("read-first");
-  expect(
-    earlierTurnsHold(sight, [
+  expect([
+    ...earlierTurnsRead([row("seam:day:a", "seam"), kept, row("seam:day:b", "seam"), ...read]),
+  ]).toEqual(["read-first", "read-second"]);
+  expect([
+    ...earlierTurnsRead([
       row("seam:day:a", "seam"),
       kept,
       row("seam:earlier", "seam"),
       row("seam:day:b", "seam"),
-      ...read,
+      read[0]!,
+      row("seam:day:c", "seam"),
+      read[1]!,
     ]),
-  ).toBe("read-first");
-  expect(earlierTurnsHold(["seam:day:a", "approval-kept"], [row("seam:day:a", "seam"), kept])).toBe(
-    "approval-kept",
-  );
+  ]).toEqual(["read-first", "read-second"]);
+  expect([...earlierTurnsRead([row("seam:day:a", "seam"), kept])]).toEqual(["approval-kept"]);
 });
 
 // witness: apps/web/src/components/chat/conversation.logic.ts |   if (message.queued === true) return "queued"; →   if (message.queued !== true) return "queued";

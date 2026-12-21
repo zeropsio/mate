@@ -1668,28 +1668,26 @@ export interface StableMessagesTimelineRowsState {
 }
 
 /**
- * The row that keeps the reader's place as earlier turns land: the first row in sight (`sight`, top
- * to bottom) of the turns read, as `rows` stand before they land. The turns read begin at their
- * first message: what stands above it was kept from earlier turns on its own (an open ask, with
- * or without the line where the earlier turns go) and joins its turn when they come. Never a line
- * of time: a day's line, keyed by its day, goes to where the day begins (held, it threw the
- * conversation 3,300 px down, Nova, 2026-09-28), and one that stays is drawn anew where it now
- * stands (the conversation's first stands taller; held, the rows under it moved 28 px). With no
- * message read, the first row in sight that is no line.
+ * The rows that may keep the reader's place as earlier turns land, as `rows` stand before they
+ * land: the turns read, which begin at their first message. The list keeps the first of them in
+ * its own view where it stood (`maintainVisibleContentPosition`): its view begins at the first row
+ * wholly in sight, so one row picked from what the page shows, often a row cut off at the top, was
+ * none it kept, and the earlier turns threw the reader 3,500 to 7,900 px (Milo, Opal, Tess,
+ * 2026-12-21). What stands above the first message was kept from earlier turns on its own (an
+ * open ask, with or without the line where the earlier turns go) and joins its turn when they
+ * come. Never a line of time: a day's line, keyed by its day, goes to where the day begins (held,
+ * it threw the conversation 3,300 px down, Nova, 2026-09-28), and one that stays is drawn anew
+ * where it now stands (the conversation's first stands taller; held, the rows under it moved
+ * 28 px). With no message read, every row that is no line.
  */
-export function earlierTurnsHold(
-  sight: ReadonlyArray<string>,
+export function earlierTurnsRead(
   rows: ReadonlyArray<{ readonly id: string; readonly kind: string }>,
-): string | null {
+): ReadonlySet<string> {
   const read = Math.max(
     0,
     rows.findIndex((row) => row.kind === "message"),
   );
-  for (const id of sight) {
-    const at = rows.findIndex((row) => row.id === id);
-    if (at >= read && rows[at]!.kind !== "seam") return id;
-  }
-  return null;
+  return new Set(rows.slice(read).flatMap((row) => (row.kind === "seam" ? [] : [row.id])));
 }
 
 /**
