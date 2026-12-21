@@ -1126,6 +1126,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "placedMateName",
       "mateRow",
       "orgMateRows",
+      "matesStopped",
       "matePage",
       "mateSignInAsks",
       "asksViewerToSignIn",
@@ -1139,7 +1140,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     ],
     derive: [],
     wireTypes: [],
-    read: "`mateRow`, `orgMateRows`, `matePage`, `mateSignInAsks`, `projectMates`, `projectMatesInOrder`, `orgMateOrder`, `mateSigners` or `readerReach` from `@t3tools/client-runtime/data/projections/mate`",
+    read: "`mateRow`, `orgMateRows`, `matesStopped`, `matePage`, `mateSignInAsks`, `projectMates`, `projectMatesInOrder`, `orgMateOrder`, `mateSigners` or `readerReach` from `@t3tools/client-runtime/data/projections/mate`",
   },
   {
     concept: "Mate face and line",

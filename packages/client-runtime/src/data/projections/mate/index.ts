@@ -264,6 +264,25 @@ export const orgMateRows: Projection<string, Readonly<Record<string, MateRowFact
   equals: sameValue,
 };
 
+/**
+ * Facts: `mate.state`'s stop (`mateRow.stop`). Question: which of the organization's Mates are
+ * stopped, by project id: Zerops lists their project or container stopped, so nothing of theirs
+ * runs, answers or takes work until they start, whatever HQ last kept of them (their runs, their
+ * work, their tasks)? Every surface that reads those records reads this. Demand: navigation and the
+ * organization's Zerops listing.
+ */
+export const matesStopped: Projection<string, Readonly<Record<string, true>>> = {
+  name: "matesStopped",
+  keyOf: (orgId) => orgId,
+  derive: (read, orgId) => {
+    const stopped: Record<string, true> = {};
+    for (const [projectId, row] of Object.entries(read.derived(orgMateRows, orgId)))
+      if (row.stop === "stopped") stopped[projectId] = true;
+    return stopped;
+  },
+  equals: sameValue,
+};
+
 /** What the open Mate's own page says of it besides its row. */
 export interface MatePageFacts {
   /**

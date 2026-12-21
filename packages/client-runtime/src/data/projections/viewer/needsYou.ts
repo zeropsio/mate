@@ -37,6 +37,7 @@ import { sameValue } from "../equal.ts";
 import { hqMateOverview } from "../hqMates.ts";
 import { matesAttention } from "../mateAttention.ts";
 import { mateSignIn } from "../mate/mateSignIn.ts";
+import { matesStopped } from "../mate/index.ts";
 import { zeropsViewerId } from "../zeropsPeople.ts";
 import { draftMark, type DraftMark } from "../work/index.ts";
 
@@ -201,6 +202,7 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
     const viewer = zeropsViewerId(read, orgId);
     const attention = read.derived(matesAttention, orgId);
     const currentWork = currentWorkOf(read, orgId);
+    const stopped = read.derived(matesStopped, orgId);
     const signInOf = (projectId: string) => read.derived(mateSignIn, { orgId, projectId, viewer });
     const answered = (scope: ScopeKey) =>
       read.coverage(scope) !== "unknown" || read.phase(scope) === "refused";
@@ -234,8 +236,10 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
         );
       }
 
+      // The one verdict its row reads (`asksViewer`): a sign-in its container cannot take now asks
+      // nobody.
       const signIn = signInOf(projectId);
-      if (mateSignInNeeded(signIn) && signIn.waitsOnViewer)
+      if (mateSignInNeeded(signIn) && signIn.asksViewer === true)
         items.push({ kind: "sign-in", projectId, sourceKey: projectId, need: signIn.need });
     }
 
@@ -319,6 +323,14 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
         const told =
           change === null ? undefined : listed?.changes?.find((each) => each.number === change);
         const { title: rowTitle, ...work } = workOf(appId, sourceKey, mark, told);
+        // An ask whose press asks its Mate to act (`MATE_WAKING_ASKS`) asks nobody while that Mate
+        // is stopped: nothing moves it until the Mate starts, which its row and page offer.
+        if (
+          work.projectId !== null &&
+          MATE_WAKING_ASKS.has(ask.kind) &&
+          stopped[work.projectId] === true
+        )
+          continue;
         const title = ask.title ?? rowTitle;
         const repo = told === undefined ? undefined : changeHoldRepo(told);
         const mateSignIn =
