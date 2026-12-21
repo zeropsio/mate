@@ -880,6 +880,32 @@ it("CD-MATEASK: A builder's question about what its copy lacks of the platform g
   ]).toEqual([["question"], false, [], [["blocked", "mate"]]]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.tools.ts | const asking = open.state === "blocked" ? open.report : null; → const asking = open.state === "working" ? open.report : null;
+it("CD-PROGRESSASKS: A builder that waits for an answer and reports progress on the rest keeps its question asked, of the Mate it asked; breaks: the piece stays blocked with no question left, and nobody is asked anything", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), writer("backend")));
+  w.press({ _tag: "start", ...LEAD_LANDS, from: { conversationId: "mate-thread" } }, OTHER);
+  w.quiet();
+  newTask(w, "backend", "Signups export");
+  w.start("backend");
+  const question = "Give my copy a DATABASE_URL.";
+  w.tool("backend", {
+    tool: "report",
+    input: { status: "blocked", summary: "No database.", question, needs: "mate" },
+  });
+  w.tool("backend", {
+    tool: "report",
+    input: { status: "progress", summary: "The routes are in." },
+  });
+  const { state, report } = w.task(1);
+  expect([state, report?.question, report?.needs, report?.summary]).toEqual([
+    "blocked",
+    question,
+    "mate",
+    "The routes are in.",
+  ]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.tools.ts | asked?.state === "blocked" && → asked?.state === "working" &&
 it("CD-MATEFORWARD: The lead passes a builder's question about its copy to the Mate with needs mate: the Mate's conversation gets it, the person is not asked, and the lead's own reply does not answer it; breaks: a lead that knows only the Mate can set a variable still puts the question to the person", () => {
   const w = new CrewWorld();
@@ -4678,7 +4704,7 @@ it("CD-TRYFAIL: Try it on a built piece whose app can't start says why on its bu
   ]);
 });
 
-// witness: apps/server/src/zerops/crew/crewMachines.ts | return from === "working" || BUILT_STATES.has(from) ? to("merging") : illegal; → return from === "working" ? to("merging") : illegal;
+// witness: apps/server/src/zerops/crew/crewMachines.ts | return from === "working" || from === "blocked" || BUILT_STATES.has(from) → return from === "working" || from === "blocked"
 it("CD-BUILTSTAYS: A person's message to a builder whose piece waits for Accept reaches it as a turn and leaves the piece waiting, its Accept held while that turn runs; only the builder's report done again merges and checks it anew; breaks: a note reopens a built piece to building with no turn running and no Accept", () => {
   const w = new CrewWorld();
   w.apply(home(writer("backend")));

@@ -102,6 +102,13 @@ it("CM5: A rework within the cap starts the task's next attempt, by its dispatch
   ).toEqual(moved("working", c({ attempt: 2, reworks: 1 })));
 });
 
+// witness: apps/server/src/zerops/crew/crewMachines.ts | return from === "working" || from === "blocked" || BUILT_STATES.has(from) → return from === "working" || BUILT_STATES.has(from)
+it("CM-BLOCKEDDONE: A blocked task its builder reports done merges like any finished one; breaks: a builder that found its own way on, or read its answer late, can never hand its piece in", () => {
+  expect(taskTransition({ state: "blocked", counters: c() }, { type: "report-done" })).toEqual(
+    moved("merging"),
+  );
+});
+
 // witness: apps/server/src/zerops/crew/crewMachines.ts | const RETURNS_TO_WORK_ON_MESSAGE: ReadonlySet<CrewTaskState> = new Set([ → const RETURNS_TO_WORK_ON_MESSAGE: ReadonlySet<CrewTaskState> = new Set(["review", "ready", "waiting-on-you",
 it("CM6: A message returns a task that is blocked or being checked to work, and moves no built piece in review, ready or waiting on the person's tree; breaks: a note to a builder reopens the piece the person was about to accept", () => {
   const onMessage = (state: CrewTaskState) => {

@@ -269,9 +269,21 @@ const report = (b: Builder, member: MemberRecord, input: CrewReportInput): void 
       : {}),
   };
   switch (input.status) {
-    case "progress":
-      b.emit({ _tag: "TaskUpdated", taskId: open.id, set: { report: reported } });
-      return replyText(b, "Noted.");
+    case "progress": {
+      // A blocked piece keeps its question: progress on the rest answers nothing.
+      const asking = open.state === "blocked" ? open.report : null;
+      b.emit({
+        _tag: "TaskUpdated",
+        taskId: open.id,
+        set: { report: asking === null ? reported : { ...asking, summary: reported.summary } },
+      });
+      return replyText(
+        b,
+        asking === null
+          ? "Noted."
+          : "Noted. Your question still waits for its answer; if you need it no more, go on and report done.",
+      );
+    }
     case "blocked": {
       // What its copy's environment lacks is the Mate's to give: asked of it alone, where the
       // crew knows the Mate's conversation; otherwise the lead's and the person's way.

@@ -415,7 +415,8 @@ const landHold = (facts: LandFacts): TaskHoldReason | undefined =>
  * One task through its states. A message returns a task that is working,
  * blocked or being checked to work; in `rework` it is the rework's dispatch,
  * admitted by the engine's `message` path. A built piece takes no message:
- * its builder's new `report-done` merges and checks it again. `land-now` is
+ * its builder's new `report-done` merges and checks it again. `blocked` is its
+ * builder's own word, so its later `report-done` takes it back. `land-now` is
  * *Land* pressed before the crewmate reported (PRD §5.2 step 5′), or on a
  * task back for rework: the copy lands as it stands if it merges and checks.
  * `retry` is the person's *Try again* on a stopped task: a fresh attempt in
@@ -459,7 +460,9 @@ export const taskTransition = (task: CrewTask, event: TaskEvent): TaskStep => {
     case "report-blocked":
       return from === "working" ? to("blocked") : illegal;
     case "report-done":
-      return from === "working" || BUILT_STATES.has(from) ? to("merging") : illegal;
+      return from === "working" || from === "blocked" || BUILT_STATES.has(from)
+        ? to("merging")
+        : illegal;
     case "land-now":
       return from === "working" || from === "rework" ? to("merging") : illegal;
     case "infrastructure-ending":
