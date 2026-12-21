@@ -314,6 +314,16 @@ const STRUCTURE_WORDS: Readonly<Record<string, string>> = {
   client_outdated: "This page is from an older version of Mate. Reload it, then try again.",
   // A Mate's stage (`mate-hq spec/structure.md`, Stage): Hold on a Mate whose zcp cannot hold it, Update on one
   // that follows main.
+  // A task given to a Mate with its crew (mate-hq internal/tasks/takers.go).
+  crew: "HQ can't read the crew this task names. Reload the page and give it again.",
+  mate_cannot_take_crew:
+    "This Mate can't take a task with its crew yet: update the Mate, then try again.",
+  // A vault change's restarts (mate-hq internal/structure/vault_restarts.go): the page sends them.
+  service_ids:
+    "HQ can't read the services this vault change restarts. Reload the page and save again.",
+  writes: "HQ can't read where this vault change writes. Reload the page and save again.",
+  keys: "HQ can't read the names this vault change writes. Reload the page and save again.",
+  tell: "HQ can't read which Mate this vault change tells, or what. Reload the page and save again.",
   mate_cannot_hold_stage:
     "This Mate's computer can't keep its merged app as it is yet: update the Mate, then try again.",
   stage_follows: "The merged app already stays up to date, so there is nothing to update.",
@@ -515,7 +525,12 @@ const AUTOMATION_WORDS = {
   repository_changed:
     "The repository on GitHub is no longer the one connected. Connect it again under Repositories.",
   // The organization's GitHub app (`mate-hq spec/protocol.md` § GitHub).
-  github_unavailable: "HQ could not set the GitHub app up just now. Try again.",
+  // GitHub did not answer HQ: setting an app up, adding it, or saying who owns it.
+  github_unavailable:
+    "GitHub didn't answer HQ just now, so nothing changed. Try again in a moment.",
+  // An app a person's own GitHub account owns: GitHub lets only that person add it.
+  personal_app:
+    "Only the person who set this GitHub app up can add it on GitHub: it belongs to their own GitHub account. Ask them to add it, or have an Owner or Admin set up an app on your organization's GitHub account in Settings › Automation.",
   needs_owner_seal:
     "Nobody is recorded to have set this GitHub app up, so Mate uses it for nothing. An Owner or Admin makes it again.",
   // Slack.

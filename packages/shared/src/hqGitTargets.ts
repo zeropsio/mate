@@ -45,6 +45,7 @@ export const HqRemoteRefusalReason = openLiterals([
   "bad_name",
   "creation_not_granted",
   "creation_refused",
+  "personal_app",
   "archived",
   "repository_without_id",
   "unrelated_history",
@@ -140,6 +141,8 @@ const REMOTE_WORDS: Record<KnownRemoteRefusalReason, string> = {
   creation_not_granted:
     "That account hasn't let Mate create repositories yet. Create it on GitHub instead.",
   creation_refused: "GitHub refused to create the repository. Try again, or create it on GitHub.",
+  personal_app:
+    "Only the person who set this GitHub app up can add it on GitHub: it belongs to their own GitHub account. Ask them to add it, or have an Owner or Admin set up an app on your organization's GitHub account in Settings › Automation.",
   archived:
     "This repository is archived on GitHub, so Mate can't push there. Unarchive it on GitHub, then connect it.",
   repository_without_id:

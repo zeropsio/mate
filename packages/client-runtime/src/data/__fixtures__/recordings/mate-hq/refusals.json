@@ -11,7 +11,7 @@
       "value.open names each place whose code or reason is not a constant (a formatted message, a stored row, a box's message, a person's id): its words are made at run time; a code whose every reason is made so is listed with none.",
       "internal/door's test of this file fails when the code refuses with a pair or an open place the file does not hold, or the file holds one the code no longer makes."
     ],
-    "recordedAt": "2026-12-21T15:20:13Z"
+    "recordedAt": "2026-12-21T16:46:17Z"
   },
   "value": {
     "refusals": {
@@ -162,6 +162,7 @@
         "mate_cannot_hold_stage",
         "mate_cannot_preview",
         "mate_cannot_read_source",
+        "mate_cannot_take_crew",
         "mate_cannot_wake",
         "mate_gone",
         "mate_has_change",
@@ -414,6 +415,7 @@
         "org_not_found",
         "origin",
         "owner_role_required",
+        "personal_app",
         "project_gone",
         "recipe_validation_invalid",
         "recipe_validation_unavailable",
@@ -485,6 +487,7 @@
         "conversation_id",
         "core_package",
         "cost",
+        "crew",
         "day",
         "done",
         "effect_not_hqs",
@@ -502,6 +505,7 @@
         "invalid_ref",
         "item",
         "key_value",
+        "keys",
         "label",
         "match",
         "mate",
@@ -529,6 +533,7 @@
         "revision",
         "selection",
         "seq",
+        "service_ids",
         "serving",
         "signing_secret",
         "since",
@@ -538,6 +543,7 @@
         "tag_reserved",
         "tags_same",
         "tasks",
+        "tell",
         "text",
         "time_zone",
         "title",
@@ -552,7 +558,8 @@
         "try_port",
         "try_repo",
         "try_setup",
-        "words"
+        "words",
+        "writes"
       ],
       "invalid_contribution": [
         "invalid_contribution"
@@ -718,6 +725,7 @@
         "not_structure_writer",
         "object_too_large",
         "origin_unreadable",
+        "personal_app",
         "ref_missing",
         "remote_refused",
         "remote_taken",
@@ -860,7 +868,8 @@
       "internal/deploys.unresolvedCreation.reason: fmt.Sprintf()",
       "internal/deploys/source.SetupProblem: fmt.Sprintf()",
       "internal/problems.What: each value is made where its struct is, not traced",
-      "internal/releases/review.MissingReason: fmt.Sprintf()"
+      "internal/releases/review.MissingReason: fmt.Sprintf()",
+      "internal/releases/review.ServiceChoices.Refusal: fmt.Sprintf()"
     ]
   }
 }
