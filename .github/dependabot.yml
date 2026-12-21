@@ -1,0 +1,12 @@
+# Every third-party action runs at a commit with its tag as a comment (GA-ACTIONPINS).
+# Dependabot keeps those pins fresh: once a week, every action's bump in one pull request.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns:
+          - "*"
