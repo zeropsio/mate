@@ -1,7 +1,7 @@
-diff --git a/dist/chunks/cli-api.De07GUeT.js b/dist/chunks/cli-api.De07GUeT.js
---- a/dist/chunks/cli-api.De07GUeT.js
-+++ b/dist/chunks/cli-api.De07GUeT.js
-@@ -5567,7 +5567,6 @@ const debugFs = createDebugger("vitest:cache:fs");
+diff --git a/dist/chunks/cli-api.COfZo8lK.js b/dist/chunks/cli-api.COfZo8lK.js
+--- a/dist/chunks/cli-api.COfZo8lK.js
++++ b/dist/chunks/cli-api.COfZo8lK.js
+@@ -5937,7 +5937,6 @@ const debugFs = createDebugger("vitest:cache:fs");
  const debugMemory = createDebugger("vitest:cache:memory");
  const cacheComment = "\n//# vitestCache=";
  const cacheCommentLength = 17;
@@ -9,7 +9,7 @@ diff --git a/dist/chunks/cli-api.De07GUeT.js b/dist/chunks/cli-api.De07GUeT.js
  // Default location of the module cache. It lives inside `node_modules` at the
  // workspace root so it's shared by every project and is naturally invalidated
  // whenever dependencies are reinstalled.
-@@ -5578,14 +5577,11 @@ class FileSystemModuleCache {
+@@ -5948,14 +5947,11 @@ class FileSystemModuleCache {
  	/**
  	* Each project can point its module cache at a different directory with
  	* `fsModuleCachePath`; projects that don't override it fall back to the root
@@ -21,12 +21,12 @@ diff --git a/dist/chunks/cli-api.De07GUeT.js b/dist/chunks/cli-api.De07GUeT.js
  	*/
  	rootCache;
 -	metadataFilePath;
- 	version = "1.0.0-beta.8";
+ 	version = "1.0.0-beta.9";
 +	_generation;
  	fsCacheRoots = /* @__PURE__ */ new WeakMap();
  	fsEnvironmentHashMap = /* @__PURE__ */ new WeakMap();
  	fsCacheKeyGenerators = /* @__PURE__ */ new WeakMap();
-@@ -5596,7 +5592,6 @@ class FileSystemModuleCache {
+@@ -5966,7 +5962,6 @@ class FileSystemModuleCache {
  	constructor(vitest) {
  		this.vitest = vitest;
  		this.rootCache = vitest.config.fsModuleCachePath || join(searchForWorkspaceRoot(vitest.viteConfig.root), "node_modules", DEFAULT_CACHE_DIRNAME);
@@ -34,16 +34,16 @@ diff --git a/dist/chunks/cli-api.De07GUeT.js b/dist/chunks/cli-api.De07GUeT.js
  	}
  	defineCacheKeyGenerator(config, callback) {
  		let generators = this.fsCacheKeyGenerators.get(config);
-@@ -5766,7 +5761,7 @@ class FileSystemModuleCache {
- 		const cacheKey = hash("sha1", hashString, "hex");
- 		let cacheRoot = this.fsCacheRoots.get(vitestConfig);
- 		if (cacheRoot == null) {
--			cacheRoot = vitestConfig.fsModuleCachePath || this.rootCache;
-+			cacheRoot = join(vitestConfig.fsModuleCachePath || this.rootCache, this.generation);
- 			this.fsCacheRoots.set(vitestConfig, cacheRoot);
- 			if (!existsSync(cacheRoot)) mkdirSync(cacheRoot, { recursive: true });
+@@ -6091,7 +6086,7 @@ class FileSystemModuleCache {
+ 	/** Returns null when the cache directory cannot be created. */
+ 	getCacheRoot(vitestConfig) {
+ 		if (this.fsCacheRoots.has(vitestConfig)) return this.fsCacheRoots.get(vitestConfig) ?? null;
+-		let cacheRoot = vitestConfig.fsModuleCachePath || this.rootCache;
++		let cacheRoot = join(vitestConfig.fsModuleCachePath || this.rootCache, this.generation);
+ 		try {
+ 			mkdirSync(cacheRoot, { recursive: true });
  			tagCacheDir(cacheRoot);
-@@ -5784,49 +5779,10 @@ class FileSystemModuleCache {
+@@ -6178,49 +6173,10 @@ class FileSystemModuleCache {
  		}
  		environmentKeys.set(id, cache);
  	}
@@ -97,7 +97,7 @@ diff --git a/dist/chunks/cli-api.De07GUeT.js b/dist/chunks/cli-api.De07GUeT.js
  	}
  }
  /**
-@@ -6306,7 +6262,7 @@ class VitestCache {
+@@ -6814,7 +6770,7 @@ class VitestCache {
  	}
  	/** @internal */
  	async _load() {
@@ -106,15 +106,3 @@ diff --git a/dist/chunks/cli-api.De07GUeT.js b/dist/chunks/cli-api.De07GUeT.js
  	}
  	/** @internal */
  	async _update(specifications, startTime) {
-diff --git a/dist/chunks/index.1TqnEahn.js b/dist/chunks/index.1TqnEahn.js
---- a/dist/chunks/index.1TqnEahn.js
-+++ b/dist/chunks/index.1TqnEahn.js
-@@ -3579,7 +3579,7 @@
- 				try {
- 					const result = await transformService.fetch(data[0], data[1], environment, false, data[2]);
- 					if ("tmp" in result) {
--						const code = await readFile(result.tmp);
-+						const code = await readFile(result.tmp, "utf-8");
- 						return { result: {
- 							...result,
- 							code

@@ -338,9 +338,7 @@ export const standInOf = (
  * The services a known Mate copy feed marks as a repository's stand-in (`standIn`), by
  * hostname; none while it is not known.
  */
-export const standInsOf = (
-  lifecycle: Known<ZeropsMateCopies> | undefined,
-): ReadonlyArray<string> =>
+export const standInsOf = (lifecycle: Known<ZeropsMateCopies> | undefined): ReadonlyArray<string> =>
   lifecycle?.state === "known"
     ? (lifecycle.value.services ?? []).flatMap((entry) =>
         entry.standIn === undefined ? [] : [entry.hostname],

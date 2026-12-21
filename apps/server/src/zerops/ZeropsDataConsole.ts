@@ -265,11 +265,7 @@ interface JsonReviverContext {
  * (`context.source` doesn't match `/^-?\d+$/`) or anything already exactly
  * representable is left as the `number` `JSON.parse` produced.
  */
-const preserveBigIntegers = (
-  _key: string,
-  value: unknown,
-  context?: JsonReviverContext,
-): unknown =>
+const preserveBigIntegers = (_key: string, value: unknown, context?: JsonReviverContext): unknown =>
   typeof value === "number" &&
   !Number.isSafeInteger(value) &&
   context?.source !== undefined &&

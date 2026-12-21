@@ -1260,9 +1260,7 @@ function requestActivities(
 }
 
 /** A mode a newer engine named and this build does not know reads as not said. */
-const known = <Mode extends string>(
-  mode: Mode | undefined,
-): Exclude<Mode, "unknown"> | undefined =>
+const known = <Mode extends string>(mode: Mode | undefined): Exclude<Mode, "unknown"> | undefined =>
   mode === "unknown" ? undefined : (mode as Exclude<Mode, "unknown"> | undefined);
 
 const shellThreadOf = (read: ProjectionReads, key: EngineConversationKey) => {

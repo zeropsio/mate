@@ -438,8 +438,8 @@ export function projectPeople(input: ProjectPeopleInput): ProjectPeopleView {
 
     // What they may do here: on its places, or by their role where it has none yet.
     const best = Math.min(
-      ...(onPlaces.length === 0 ? [accessOf(role)] : onPlaces.map((one) => one.access)).map(
-        (one) => (one === "full" ? 0 : one === "read" ? 1 : 2),
+      ...(onPlaces.length === 0 ? [accessOf(role)] : onPlaces.map((one) => one.access)).map((one) =>
+        one === "full" ? 0 : one === "read" ? 1 : 2,
       ),
     );
     const person: ProjectPerson = {
