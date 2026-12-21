@@ -21,6 +21,7 @@ import { keepChatLinkCode } from "./zerops/chatLinkCode";
 import { githubReturn } from "./components/zerops/github/githubReturn";
 import { markOpens } from "./zerops/openMarks";
 import { preloadChatView } from "./components/ChatViewBoundary";
+import { preloadMateStage } from "./components/zerops/MateLinkStageLazy";
 import { appShellWorkerMode, startAppShellWorker } from "./appShell/appShellClient";
 import { isHostedStaticApp } from "./hostedPairing";
 
@@ -53,6 +54,7 @@ if (!import.meta.env.DEV)
   window.requestAnimationFrame(() => {
     window.requestAnimationFrame(() => {
       const preload = () => {
+        preloadMateStage();
         preloadChatView();
         for (const id of [
           "/_chat",
