@@ -320,12 +320,13 @@ export function RunChat({ row }: { readonly row: RecordRow }) {
       cardRoomsRef.current = null;
     };
   }, []);
-  // Its foot stands still while its run goes on. Its work hidden, it is its head alone.
+  // Its foot stands still while its run goes on. Its work hidden, it is its head alone. Waiting on
+  // the person it holds no room for a next step: that may be hours, and it would stand hollow.
   const kept = !(use(KeptTimelineContext)?.shown ?? true);
   useStandingHeight({
     rootRef,
     roomsRef: cardRoomsRef,
-    keeps: row.live && fold !== "folded" && !ctx.syncing && !kept,
+    keeps: row.live && row.now?.kind !== "waiting" && fold !== "folded" && !ctx.syncing && !kept,
   });
   // A run the person comes back to (D3), or one that just settled: its
   // worked line alone — the summary — and "Show work" opens the whole run
