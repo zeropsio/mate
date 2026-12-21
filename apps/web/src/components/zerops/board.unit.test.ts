@@ -1,4 +1,5 @@
 import {
+  LANE_WORDS,
   NEEDS_YOU_WORD,
   STOP_WORDS,
   WORK_CARD_WORDS,
@@ -282,8 +283,8 @@ const shopWork = {
   stands: { stage: false, release: null, reason: null, liveIn: null, since: null },
 };
 
-// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |   { id: "queued", name: WORK_PHASE_WORDS[0] }, →   { id: "review", name: WORK_PHASE_WORDS[0] },
-it("MN146: The Board draws Backlog, In progress, In review, Merged, Live, Done and Stopped in that order. Each piece of work stands in its own phase or outcome lane", () => {
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |   { id: "queued", name: LANE_WORDS[0] }, →   { id: "review", name: LANE_WORDS[0] },
+it("MN146: The Board draws Backlog, Drafts, Pull requests, main, Production, Done and Stopped in that order. Each piece of work stands in its own phase or outcome lane", () => {
   expect(LANES.map((lane) => lane.id)).toEqual([
     "queued",
     "progress",
@@ -293,7 +294,7 @@ it("MN146: The Board draws Backlog, In progress, In review, Merged, Live, Done a
     "done",
     "stopped",
   ]);
-  expect(LANES.map((lane) => lane.name)).toEqual([...WORK_PHASE_WORDS, "Done", "Stopped"]);
+  expect(LANES.map((lane) => lane.name)).toEqual([...LANE_WORDS, "Done", "Stopped"]);
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |   if (holder === null || row.status === "queued" || row.status === "held") →   if (holder === null || row.lane === "queued" || row.status === "held")
@@ -633,7 +634,7 @@ it("MN158: Open its conversation for a task a person took opens at the task's ca
 });
 
 // witness: packages/shared/src/hqIntake.ts | task.state === "taken" && task.startedAt === null; → task.state === "taken";
-it("MN160: A task a person took while their Mate was on another says Up next, quietly, until HQ says its brief reached that Mate. It then says In progress on both the Board and its card. A reviewed or ended task says its own phase or outcome whatever its brief", () => {
+it("MN160: A task a person took while their Mate was on another says Up next, quietly, until HQ says its brief reached that Mate. It then stands in the Board's Drafts and says Draft on its card. A reviewed or ended task says its own phase or outcome whatever its brief", () => {
   // Ivo took task 1 into his Fern's main conversation; its brief waits behind Fern's turn.
   const started = (startedAt: string | null) => ({ ...taken, startedAt });
   const onBoard = (startedAt: string | null) =>
@@ -664,7 +665,7 @@ it("MN160: A task a person took while their Mate was on another says Up next, qu
     waiting: [{ lane: "progress", briefQueued: true }],
     reached: [{ lane: "progress", briefQueued: false }],
     cardWaiting: { word: "Up next", tone: "quiet" },
-    cardReached: { word: LANES.find((lane) => lane.id === "progress")?.name, tone: "busy" },
+    cardReached: { word: STOP_WORDS[0], tone: "busy" },
     review: said({ status: "review", linkedStanding: "checked" }),
     merged: { word: "Merged", tone: "ok" },
   });

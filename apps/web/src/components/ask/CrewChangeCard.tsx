@@ -5,7 +5,7 @@
  * opens, and on to Live as every change goes. One card, one width, one place: the proposal's press
  * turns it into the task's card where it stands, and no second card joins it.
  *
- * Before a Draft holds the work the card stands In progress on what the crew says; once one does,
+ * Before a Draft holds the work the card stands at Draft on what the crew says; once one does,
  * `change` hands it the Draft's moment and the change leads (Accept, the check, Merge) with the
  * crew's line at rest above. Ended with its crew and no Draft it folds to its ended row. Every
  * change of its height is one eased step that keeps pace with the conversation's list
@@ -149,7 +149,7 @@ export function CrewChangeCard({
     [carried, crew, faces, onOpenChat],
   );
   const actions = crewCardActions({ onAct, onReply, onPiece, faces, onOpenChat, faceOpens });
-  // Before a Draft holds it, the task stands In progress on what the crew says.
+  // Before a Draft holds it, the task stands at Draft on what the crew says.
   const process = useMemo(
     (): WorkProcess =>
       change?.process ?? {

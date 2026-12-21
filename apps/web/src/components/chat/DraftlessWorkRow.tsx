@@ -1,7 +1,7 @@
 /**
  * The Mate's work in this conversation that no Draft holds yet (`draftlessWorkCards`), under the
  * latest turn. While the Mate's turn runs, the change card (`ChangeCard`) per work line HQ reports,
- * In progress and known by what exists before a Draft (`draftlessName`): under a taken task's
+ * At Draft and known by what exists before a Draft (`draftlessName`): under a taken task's
  * heading the task's title, else the latest request as the person's own words and its pictures
  * (`QuotedRequest`). Its head opens its side panel, the card expanded: a Board task's own sheet
  * where HQ names the task, else the sheet of the conversation's work (`DraftlessWorkSheet`), which

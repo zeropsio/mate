@@ -69,9 +69,10 @@ const SHEET_MOTION =
 const SHEET = {
   beside: `pointer-events-auto ${SHEET_MOTION} ${WORK_SHEET_CARD} ${WORK_SHEET_PLACE.beside}`,
   wide: `pointer-events-auto ${SHEET_MOTION} ${WORK_SHEET_CARD} ${WORK_SHEET_PLACE.wide}`,
-  // A list that opens its reviews in place: the window's full height at its right edge, over the
-  // bar too, and wider while it shows one.
-  panel: `pointer-events-auto ${SHEET_MOTION} ${WORK_SHEET_CARD} inset-y-3 right-3 w-120 max-w-[calc(100%-24px)]`,
+  // A list that opens its reviews in place: at the window's right edge, over the bar too, as tall
+  // as what it lists up to the window's height, and the window's full height and wider while it
+  // shows one.
+  panel: `pointer-events-auto ${SHEET_MOTION} ${WORK_SHEET_CARD} top-3 right-3 max-h-[calc(100dvh-24px)] w-120 max-w-[calc(100%-24px)]`,
   "panel-detail": `pointer-events-auto ${SHEET_MOTION} ${WORK_SHEET_CARD} inset-y-3 right-3 w-140 max-w-[calc(100%-24px)]`,
 } as const;
 
@@ -155,6 +156,7 @@ export function ZeropsReviewDialog({
   onOpenChange,
   onClosed,
   from,
+  onFinalFocus,
   labelledBy,
   place: placed = "beside",
   children,
@@ -169,6 +171,11 @@ export function ZeropsReviewDialog({
   readonly onClosed: () => void;
   /** What was pressed to open it: it grows from there, and focus goes back to it. */
   readonly from: HTMLElement | null;
+  /**
+   * Where a press in it sent the reader on (the composer): once it has closed, this puts focus
+   * there in place of `from`.
+   */
+  readonly onFinalFocus?: (() => void) | undefined;
   readonly labelledBy: string;
   readonly children: ReactNode;
 }) {
@@ -308,7 +315,11 @@ export function ZeropsReviewDialog({
             data-review-sheet=""
             data-holding={holding ? "" : undefined}
             data-zerops-surface="review"
-            finalFocus={() => (from?.isConnected === true ? from : true)}
+            finalFocus={() => {
+              if (onFinalFocus === undefined) return from?.isConnected === true ? from : true;
+              onFinalFocus();
+              return false;
+            }}
             initialFocus={() => popup.current}
             onKeyDown={onKeyDown}
             ref={place}

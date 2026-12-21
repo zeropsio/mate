@@ -35,10 +35,11 @@ interface SectionHeaderProps extends Omit<
   /**
    * `page` heads a page's section, in the foreground; `panel` is the quiet label over a group
    * inside a surface (a card, a side panel, the menu, a sheet's parts): 14 px, medium, muted, its
-   * count after " · " (a `Badge` count where it folds); `group` is that quiet label over a group of
-   * rows standing on a page (the Board's lanes): its count a `Badge` count, and its action a small
-   * quiet press right after the count, never at the far edge, so the rows under it keep the line to
-   * themselves.
+   * count after " · " (a `Badge` count where it folds); `group` labels a group of rows under a
+   * section's title (the Board's lanes, on its page and in the Mate's panel): 15 px, semibold, in
+   * the foreground, a step under the title and above the rows' own names, its count a `Badge`
+   * count, and its action a small quiet press right after the count, never at the far edge, so the
+   * rows under it keep the line to themselves.
    */
   readonly size?: "page" | "panel" | "group" | undefined;
   /**
@@ -70,7 +71,7 @@ function SectionHeader({
 }: SectionHeaderProps) {
   const Heading = level === 2 ? "h2" : "h3";
   const group = size === "group";
-  // A group's label is the panel's quiet one; only its count and its action stand otherwise.
+  // A group's label stands as the panel's does; its ink, its count and its action stand otherwise.
   const panel = size === "panel" || group;
   const lined = line !== undefined && line !== null;
   const counted = count !== undefined && count !== null && count !== 0;
@@ -102,35 +103,40 @@ function SectionHeader({
   ) : (
     count
   );
-  const said = group ? (
-    title
-  ) : panel && folds ? (
-    <>
-      {title}
-      {foldCount === null ? null : (
-        <span className="ms-2 inline-flex align-middle">{foldCount}</span>
-      )}
-    </>
-  ) : panel ? (
-    <>
-      {title}
-      {counted ? (
-        <span className="font-normal text-muted-foreground/75 tabular-nums">
-          {" · "}
-          {count}
-        </span>
-      ) : null}
-    </>
-  ) : (
-    words
-  );
+  const said =
+    panel && folds ? (
+      <>
+        {title}
+        {foldCount === null ? null : (
+          <span className="ms-2 inline-flex align-middle">{foldCount}</span>
+        )}
+      </>
+    ) : group ? (
+      title
+    ) : panel ? (
+      <>
+        {title}
+        {counted ? (
+          <span className="font-normal text-muted-foreground/75 tabular-nums">
+            {" · "}
+            {count}
+          </span>
+        ) : null}
+      </>
+    ) : (
+      words
+    );
   // A fold reads as a press at first sight: its turning chevron leads its words, in the
   // foreground, on a row that lights under the pointer across the section's width.
   const heading = folds ? (
     <Heading
       className={cn(
         "m-0 -mx-2 flex min-w-0 flex-1 text-foreground",
-        panel ? "text-body font-medium" : "text-[15px] font-semibold leading-5",
+        group
+          ? "text-emphasis font-semibold"
+          : panel
+            ? "text-body font-medium"
+            : "text-[15px] font-semibold leading-5",
       )}
       id={id}
     >
@@ -146,9 +152,11 @@ function SectionHeader({
   ) : (
     <Heading
       className={cn(
-        panel
-          ? "m-0 min-w-0 truncate text-body font-medium text-muted-foreground"
-          : "m-0 flex min-w-0 items-center gap-2 truncate font-semibold text-[15px] text-foreground leading-5",
+        group
+          ? "m-0 min-w-0 truncate text-emphasis font-semibold text-foreground"
+          : panel
+            ? "m-0 min-w-0 truncate text-body font-medium text-muted-foreground"
+            : "m-0 flex min-w-0 items-center gap-2 truncate font-semibold text-[15px] text-foreground leading-5",
         panel && leading !== null && "flex items-center gap-1.5",
         wrapTitle,
       )}
@@ -165,7 +173,7 @@ function SectionHeader({
   const titleLine = (
     <>
       {heading}
-      {group && counted ? <Badge count>{count}</Badge> : null}
+      {group && counted && !folds ? <Badge count>{count}</Badge> : null}
       {panel || !counted ? null : (
         <span className="shrink-0 text-muted-foreground text-caption tabular-nums">{count}</span>
       )}

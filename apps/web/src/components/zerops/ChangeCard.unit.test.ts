@@ -72,7 +72,7 @@ it("MN545: A pointer on a ready Draft's Accept moves nothing on its card: the ca
       elements: hovered.layout.length - resting.layout.length,
     }).toEqual({
       resting: { lit: [], arrow: [] },
-      hovered: { lit: ["In review"], arrow: ["In progress → In review"] },
+      hovered: { lit: ["Pull request"], arrow: ["Draft → Pull request"] },
       moved: [],
       elements: 0,
     });

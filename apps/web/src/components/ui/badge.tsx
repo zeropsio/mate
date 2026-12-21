@@ -142,7 +142,7 @@ type BadgeProps = Omit<useRender.ComponentProps<"span">, "children"> & {
         readonly corner?: boolean;
         /**
          * Its hairline only, no fill: what waits its turn beside a count of what is under way
-         * (the app bar's "+2" after In progress's 2).
+         * (the app bar's "+2" after the Drafts' 2).
          */
         readonly hollow?: boolean;
         readonly children: ReactNode;

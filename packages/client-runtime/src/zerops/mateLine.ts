@@ -4,7 +4,7 @@ import type { HqMate } from "./hq/client.ts";
 import { knownWorkState, WORK_PHASE, type WorkStop } from "./phaseWords.ts";
 import { workStep, type WorkStep, type WorkStepReader, type WorkStepRow } from "./work/workStep.ts";
 
-/** What its Mate's menu row counts, as its app bar does: its works In progress and In review. */
+/** What its Mate's menu row counts, as its app bar does: its works Drafts and Pull requests. */
 export interface MateRowCount {
   readonly count: number;
   /** One of them asks the reader (HQ's ask of its key). */
@@ -16,7 +16,7 @@ export type MateLineStanding = Pick<WorkStep, "word" | "tone"> & {
   readonly number?: number;
   readonly stop?: WorkStop | null | undefined;
   /**
-   * The one count its Mate's menu row draws: the Mate's open Work HQ holds In progress and In
+   * The one count its Mate's menu row draws: the Mate's open Work HQ holds Drafts and Pull
    * review (`HqMate.open`); none while it holds none, or until HQ answers.
    */
   readonly count?: MateRowCount | undefined;

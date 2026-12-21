@@ -37,7 +37,6 @@ import {
 } from "~/components/zerops/projectAutomation/ProjectAutomation";
 import { TaskSourcesView } from "~/components/zerops/projectAutomation/TaskSourcesPage";
 import type { SourceControls } from "~/components/zerops/projectAutomation/boardView";
-import { PlusIcon } from "lucide-react";
 import { Button } from "~/components/ui/button";
 import { Dialog } from "~/components/ui/dialog";
 import {
@@ -53,11 +52,16 @@ import type {
   BoardView,
 } from "~/components/zerops/projectAutomation/boardView";
 import type { ReleaseOffer } from "~/components/zerops/ZeropsReleaseVerb";
-import { BoardPageHead, BoardPageView } from "~/components/zerops/projectAutomation/BoardPage";
+import { BoardPageView } from "~/components/zerops/projectAutomation/BoardPage";
+import { BoardTop, SourcesPress } from "~/components/zerops/projectAutomation/BoardWay";
 import { useWorkSheetWide } from "~/components/zerops/review/WorkSheet";
 import { Page } from "~/components/ui/page";
 import { boardOf, type BoardContext } from "~/components/zerops/projectAutomation/taskBoard.logic";
-import { NewBoardTaskView } from "~/components/zerops/projectAutomation/NewBoardTask";
+import {
+  NewBoardTaskView,
+  NewTaskPress,
+  type NewTaskAt,
+} from "~/components/zerops/projectAutomation/NewBoardTask";
 import { useComposerDraftStore } from "~/composerDraftStore";
 import { DraftId } from "~/composerDraftId";
 import {
@@ -3182,8 +3186,8 @@ function SourceFormFor({ kind }: { readonly kind: SourceKind }) {
 }
 
 /**
- * The Board's head as its page draws it: its crew, then New task — with no crew, New task alone —
- * its room held while the lanes read.
+ * The Board's head as its page draws it, without its drawing: its Task sources, and its crew under
+ * them — its room held while the lanes read, nothing with no crew.
  */
 function BoardHead({
   board,
@@ -3195,13 +3199,7 @@ function BoardHead({
   readonly working?: (projectId: string) => boolean;
 }) {
   return (
-    <BoardPageHead
-      actions={
-        <Button size="sm" variant="secondary">
-          <PlusIcon aria-hidden="true" />
-          New task
-        </Button>
-      }
+    <BoardTop
       pool={
         pool.length === 0 ? undefined : board.read.state === "reading" ? (
           <PoolLineHeld />
@@ -3209,9 +3207,13 @@ function BoardHead({
           <PoolLine board={board} onOpenMate={nothing} pool={pool} workingOf={at} />
         )
       }
+      sources={<SourcesPress onPress={nothing} open={false} />}
     />
   );
 }
+
+/** New task, as the Board offers it where it stands; its dialog is the Board's. */
+const NEW_TASK = (at: NewTaskAt) => <NewTaskPress at={at} />;
 
 /** The whole Board as its page draws it: its head, then the box, every lane and the sources. */
 function Automation({
@@ -3219,10 +3221,11 @@ function Automation({
   ...props
 }: Parameters<typeof ProjectAutomationView>[0] & { readonly pool?: ReadonlyArray<PoolMate> }) {
   return (
-    <div className="grid min-w-0 gap-6">
-      <BoardHead board={props.board} pool={pool} />
-      <ProjectAutomationView {...props} />
-    </div>
+    <ProjectAutomationView
+      head={() => <BoardHead board={props.board} pool={pool} />}
+      newTask={NEW_TASK}
+      {...props}
+    />
   );
 }
 
@@ -3258,20 +3261,13 @@ function BoardPageAt({
           <BoardPageView
             board={board}
             wide={wide}
-            pool={
-              <PoolLine
+            list={
+              <ProjectAutomationView
                 board={board}
-                onOpenMate={nothing}
-                pool={BUSY_POOL}
-                workingOf={working(SOL)}
+                changes={changes}
+                head={() => <BoardHead board={board} pool={BUSY_POOL} />}
+                newTask={NEW_TASK}
               />
-            }
-            list={<ProjectAutomationView board={board} changes={changes} />}
-            newTask={
-              <Button size="sm" variant="secondary">
-                <PlusIcon aria-hidden="true" />
-                New task
-              </Button>
             }
             onClose={() => {
               setSelected(null);

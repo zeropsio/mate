@@ -10,6 +10,7 @@ import {
   WORK_CARD_WORDS,
   WORK_ENDED_WORD,
   WORK_PHASE,
+  LANE_WORDS,
   WORK_PHASE_WORDS,
   type WorkStop,
 } from "@t3tools/client-runtime/zerops/phaseWords";
@@ -97,11 +98,11 @@ export type Lane = "queued" | "progress" | "review" | "merged" | "live" | "done"
 
 /** Backlog, the change phases, then the two outcomes for tasks that ended. */
 export const LANES: ReadonlyArray<{ readonly id: Lane; readonly name: string }> = [
-  { id: "queued", name: WORK_PHASE_WORDS[0] },
-  { id: "progress", name: WORK_PHASE_WORDS[1] },
-  { id: "review", name: WORK_PHASE_WORDS[2] },
-  { id: "merged", name: WORK_PHASE_WORDS[3] },
-  { id: "live", name: WORK_PHASE_WORDS[4] },
+  { id: "queued", name: LANE_WORDS[0] },
+  { id: "progress", name: LANE_WORDS[1] },
+  { id: "review", name: LANE_WORDS[2] },
+  { id: "merged", name: LANE_WORDS[3] },
+  { id: "live", name: LANE_WORDS[4] },
   { id: "done", name: WORK_ENDED_WORD },
   { id: "stopped", name: STOPPED_WORD },
 ];
@@ -915,8 +916,8 @@ const taskItem = (row: BoardRow): BoardItem => ({ kind: "task", key: row.id, row
 
 /**
  * The Board as its page draws it: its lanes, each with its rows, a change and the task it became
- * one row, the task leaving the lane it stood in. Drafts lead In progress and accepted changes lead
- * In review; what waits on the reader stands in its stop's lane like any other. An ended lane
+ * one row, the task leaving the lane it stood in. Drafts lead Drafts and accepted changes lead
+ * Pull requests; what waits on the reader stands in its stop's lane like any other. An ended lane
  * shows its latest few (`Board.shown`), the rest (`rest`) once the reader opens it (`opened`);
  * Merged and Live show the ones that merged this week, never fewer than their latest few, and
  * count the week's while they hold earlier ones too. A dropped change stands in Stopped by when it
@@ -1848,16 +1849,25 @@ export function taskRowPress(input: {
   return { kind: "idle" };
 }
 
-/** A Board with no task yet: what a task is for, how one gets here and how it gets done. */
 /** A row's own words on the Board. */
 export const BOARD_ROW_WORDS = {
   /** Merged, and HQ's release does not carry it (`BoardChangeItem.outsideRelease`). */
   outsideRelease: "Not in the release",
 } as const;
 
+/**
+ * What the Board says where it holds no task: one with none at all names what is missing and how
+ * work comes (`none`); an empty Backlog beside other lanes' work names what it is for (`backlog`).
+ */
 export const NO_TASKS_WORDS = {
-  name: "Tasks",
-  none: "None yet. Keep work here for later: add a task with New task, or ask a Mate to put one on the Board. Take a task into your Mate when you want it done.",
+  none: {
+    title: "Nothing on the Board yet",
+    line: "Add a task to keep it for later, or ask a Mate to start on something now.",
+  },
+  backlog: {
+    title: "No tasks waiting",
+    line: "Keep work here for later. A Mate takes it from here into a Draft.",
+  },
 } as const;
 
 /**

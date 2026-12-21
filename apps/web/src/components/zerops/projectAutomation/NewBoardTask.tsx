@@ -1,5 +1,5 @@
 /**
- * **New task**, the Board's head press: a dialog that is a composer for the task — its title on a
+ * **New task**, the press at the Board's Backlog, where the task it puts lands: a dialog that is a composer for the task — its title on a
  * line of its own and its brief in the composer's editor (`BoardTaskFields`) — and *Put on board*,
  * which puts the task on the Board itself (source `board`, no conversation behind it). Offered to
  * everyone who sees the application (`BoardOffers.put`). It is the composer's task as written put
@@ -34,7 +34,7 @@ import { ANY_MATE_NORMAL, manualTaskPut, type ComposerTaskChoice } from "~/zerop
 import { useBoardOffers } from "~/zerops/useBoardTasks";
 import { useManualTaskPut } from "~/zerops/useComposerTask";
 
-import { Button } from "../../ui/button";
+import { Button, type ButtonSize, type ButtonVariant } from "../../ui/button";
 import { Dialog, DialogFooter, DialogPanel, DialogPopup } from "../../ui/dialog";
 import { Failure } from "../../ui/failure";
 import { Text } from "../../ui/text";
@@ -66,28 +66,54 @@ const giveTo = (crewName: string) => `Give to ${crewName}`;
 const PUT_SAID = "Put on the Board.";
 
 /**
- * The Board's New task for application `appId`: keyed by it where it is drawn, so no draft follows
- * the person to another application. Drawn while the person's access is still read (HQ decides
- * again at the press); nothing where the rules say they may not put.
+ * Where New task stands, which sets how loud its press is: at its lane's head (`lane`), as the one
+ * press of a Board with no task (`board`), of an empty Backlog's state (`backlog`), or beside a
+ * free Mate's Ask in its work panel (`beside`).
  */
-export function NewBoardTask({ appId }: { readonly appId: string }) {
+export type NewTaskAt = "lane" | "board" | "backlog" | "beside";
+
+const NEW_TASK_LOOK = {
+  lane: { size: "xs", variant: "secondary" },
+  board: { size: "md", variant: "primary" },
+  backlog: { size: "sm", variant: "secondary" },
+  beside: { size: "sm", variant: "ghost" },
+} as const satisfies Record<NewTaskAt, { size: ButtonSize; variant: ButtonVariant }>;
+
+/** New task's press as it looks where it stands; the design harness draws it without its dialog. */
+export function NewTaskPress({
+  at,
+  onClick,
+}: {
+  readonly at: NewTaskAt;
+  readonly onClick?: (() => void) | undefined;
+}) {
+  return (
+    <Button onClick={onClick} {...NEW_TASK_LOOK[at]}>
+      <PlusIcon aria-hidden="true" />
+      New task
+    </Button>
+  );
+}
+
+/**
+ * The Board's New task for application `appId`, standing `at` a place: keyed by the application
+ * where it is drawn, so no draft follows the person to another one. Drawn while the person's access
+ * is still read (HQ decides again at the press); nothing where the rules say they may not put.
+ */
+export function NewBoardTask({ appId, at }: { readonly appId: string; readonly at: NewTaskAt }) {
   const offers = useBoardOffers(appId);
   const [open, setOpen] = useState(false);
   const [said, setSaid] = useState("");
   if (offers?.put === false) return null;
   return (
     <>
-      <Button
+      <NewTaskPress
+        at={at}
         onClick={() => {
           setSaid("");
           setOpen(true);
         }}
-        size="sm"
-        variant="secondary"
-      >
-        <PlusIcon aria-hidden="true" />
-        New task
-      </Button>
+      />
       <span aria-live="polite" className="sr-only">
         {said}
       </span>

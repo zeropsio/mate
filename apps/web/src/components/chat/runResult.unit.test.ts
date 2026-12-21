@@ -265,37 +265,37 @@ it("CS-SETUPCARD: A setup change a turn left keeps one card in its conversation 
     setupCard([], [merged]),
   ]).toEqual([
     {
-      stop: "In progress",
+      stop: "Draft",
       steps: ["build:done", "merge:running"],
       presses: [],
       tiles: false,
       by: "HQ",
     },
     {
-      stop: "In progress",
+      stop: "Draft",
       steps: ["build:done", "fix:running", "merge:waiting"],
       presses: [],
       tiles: false,
       by: "HQ",
     },
     {
-      stop: "In review",
+      stop: "Pull request",
       steps: ["build:done", "fix:running", "merge:waiting"],
       presses: [],
       tiles: false,
       by: "HQ",
     },
     {
-      stop: "In review",
+      stop: "Pull request",
       steps: ["build:done", "merge:running"],
       presses: [],
       tiles: false,
       by: "HQ",
     },
-    { stop: "In review", steps: ["build:done", "merge:you"], presses: ["merge"], tiles: false },
-    { stop: "In review", steps: ["build:done", "merge:waiting"], presses: [], tiles: false },
+    { stop: "Pull request", steps: ["build:done", "merge:you"], presses: ["merge"], tiles: false },
+    { stop: "Pull request", steps: ["build:done", "merge:waiting"], presses: [], tiles: false },
     {
-      stop: "In review",
+      stop: "Pull request",
       steps: ["build:done", "merge:waiting"],
       presses: [],
       tiles: false,
@@ -303,7 +303,7 @@ it("CS-SETUPCARD: A setup change a turn left keeps one card in its conversation 
       remark: "Lands once #12 is merged",
     },
     {
-      stop: "In review",
+      stop: "Pull request",
       steps: ["build:done", "merge:waiting"],
       presses: ["merge"],
       tiles: false,
@@ -311,58 +311,58 @@ it("CS-SETUPCARD: A setup change a turn left keeps one card in its conversation 
       remark: "Lands once #12 is merged",
     },
     {
-      stop: "In review",
+      stop: "Pull request",
       steps: ["build:done", "merge:you"],
       presses: ["merge", "drop"],
       tiles: false,
     },
     {
-      stop: "In progress",
+      stop: "Draft",
       steps: ["build:done", "merge:waiting"],
       presses: ["drop"],
       tiles: false,
     },
-    { stop: "In review", steps: ["build:done", "merge:waiting"], presses: [], tiles: false },
+    { stop: "Pull request", steps: ["build:done", "merge:waiting"], presses: [], tiles: false },
     {
-      stop: "In review",
+      stop: "Pull request",
       steps: ["build:done", "merge:you"],
       presses: ["merge", "drop"],
       tiles: false,
     },
     {
-      stop: "In progress",
+      stop: "Draft",
       steps: ["build:done", "merge:waiting"],
       presses: ["drop"],
       tiles: false,
     },
     {
-      stop: "In review",
+      stop: "Pull request",
       steps: ["build:done", "merge:you"],
       presses: ["merge", "drop"],
       tiles: false,
     },
     {
-      stop: "In review",
+      stop: "Pull request",
       steps: ["build:done", "merge:waiting"],
       presses: ["drop"],
       tiles: false,
       remark: "Nobody here may merge it",
     },
     {
-      stop: "In review",
+      stop: "Pull request",
       steps: ["build:done", "merge:waiting"],
       presses: [],
       tiles: false,
       remark: "Nobody here may merge it",
     },
-    { stop: "Merged", steps: ["in-main:done", "stage-build:done"], presses: [], tiles: false },
+    { stop: "main", steps: ["in-main:done", "stage-build:done"], presses: [], tiles: false },
   ]);
 });
 
 // witness: packages/client-runtime/src/data/projections/work/workReading.ts |   const work = change === undefined ? undefined : detail?.work; →   const work = navigation === undefined ? detail?.work : undefined;
 it("CS28: An open change's card in the conversation stands where the Work verdict on its detail record stands, the record its pill and sheet read: an accepted Draft HQ checked stands In review; breaks: the card reads In progress with a bare Accept while the pill and the sheet say In review", () => {
   const changes = handedOf([acceptedNavigation], [changeDetailLiteral(acceptedDraft)]);
-  expect(cardStop(changes, 3)).toEqual({ stop: 2, stopName: "In review" });
+  expect(cardStop(changes, 3)).toEqual({ stop: 2, stopName: "Pull request" });
 });
 
 // witness: packages/client-runtime/src/data/projections/work/workReading.ts |         : detail?.state === "open" →         : detail?.state === "never"

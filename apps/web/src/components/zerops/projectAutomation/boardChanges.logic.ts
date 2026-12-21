@@ -117,7 +117,7 @@ export function overviewSections(input: {
   readonly ladder?: ChangePlacement["ladder"];
   readonly workAsks?: ReadonlyMap<string, HqWorkAsk>;
   readonly workRows?: WorkRows;
-  /** HQ's open Work keys (`app-work` In progress and In review); none where HQ's Work is unread. */
+  /** HQ's open Work keys (`app-work` Drafts and Pull requests); none where HQ's Work is unread. */
   readonly listed?: ReadonlySet<string> | undefined;
   /** Where each open Draft's card stands (`draftMarks`), by Work key: its row's ink and turn. */
   readonly marks?: Readonly<Record<string, DraftMark>> | undefined;
@@ -153,7 +153,7 @@ export function overviewSections(input: {
     for (const { pull, key, line, mate, reader } of read) {
       const { step } = line;
       // Its lane is HQ's Work state: an open change stands in making or checked, and one whose Work
-      // HQ has not said stands in no lane, never In progress by default.
+      // HQ has not said stands in no lane, never in Drafts by default.
       if (step.state !== "making" && step.state !== "checked") continue;
       const ask = input.workAsks?.get(key);
       const asks = ask !== undefined;

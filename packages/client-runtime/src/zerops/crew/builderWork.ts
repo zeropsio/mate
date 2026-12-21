@@ -1,7 +1,7 @@
 /**
  * A builder's own work: each piece the person's message opened in a builder's conversation while
  * no run was on (`CrewTask.direct`). It is the Mate's work — a builder opens no Draft — so it counts
- * in the Mate's In progress from that message until it lands, when the Mate opens its Draft and
+ * in the Mate's Drafts from that message until it lands, when the Mate opens its Draft and
  * the Draft counts instead. Its card, in the builder's conversation, reads Build by the builder,
  * then its check on the builder's part, then Open a Draft by the Mate. A piece the builder was
  * handed is one piece of a task: its card reads Build by the builder, then the owner's Review.

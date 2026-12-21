@@ -29,7 +29,8 @@ import {
 } from "~/components/chat/appBar/AppBarPopovers";
 
 import { ReleaseCardFor } from "~/components/chat/appBar/AppReleaseCard";
-import { WAY_PLACES } from "./work-way.fixtures";
+import { NewTaskPress, type NewTaskAt } from "~/components/zerops/projectAutomation/NewBoardTask";
+import { WAY_OUTSIDE, WAY_PLACES } from "./work-way.fixtures";
 import type { ReactNode } from "react";
 
 import { SurfaceMenuItems, SurfaceSheetRows, surfaceActions } from "~/components/RightPanelTabs";
@@ -390,6 +391,15 @@ const BAR: MateBar = {
   release: readyRelease(3, "v0.4.2"),
 };
 
+/** P144: nothing of the Mate's own and an empty Backlog, while Wren has a Draft In progress. */
+const OTHERS_ONLY_BAR: MateBar = {
+  ...QUIET_BAR,
+  others: [otherRow(12, "Add gift cards to the shop", 1, "wren")],
+};
+
+/** P145: nothing of the Mate's while the Backlog holds tasks it may take. */
+const FREE_BACKLOG_BAR: MateBar = { ...QUIET_BAR, backlog: BAR.backlog };
+
 /** P72: the crew's task alone, before any Draft and with nothing to release. */
 const CALM_BAR: MateBar = {
   ...QUIET_BAR,
@@ -512,8 +522,13 @@ const tasksOf = (
   places: (draw) => draw(WAY_PLACES),
   onPlace: nothing,
   onBoard: nothing,
+  newTask: NEW_TASK,
+  ask: nothing,
   mateOf: (projectId) => OTHER_MATES[projectId] ?? { name: projectId, tint: "slate" },
 });
+
+/** The Board's New task where the panel draws it: its dialog is the Board's. */
+const NEW_TASK = (at: NewTaskAt) => <NewTaskPress at={at} />;
 
 /** Every page a Mate's conversation can open before its first helper but the Chief's and Express. */
 const PANEL = {
@@ -1052,6 +1067,11 @@ const WIDE_FIXTURES = {
   "p51-builder-work": piecesStage(PAX_AT_WORK),
   "p53-two-parts": piecesStage(TWO_PARTS),
   "p2-empty": stage(WIDE, QUIET_BAR, { open: "tasks" }),
+  "p144-others-only": stage(WIDE, OTHERS_ONLY_BAR, {
+    open: "tasks",
+    tasks: { ...tasksOf(), places: (draw) => draw(WAY_OUTSIDE) },
+  }),
+  "p145-free-backlog": stage(WIDE, FREE_BACKLOG_BAR, { open: "tasks" }),
   "p3-crews-free": stage(WIDE, CREWS_FREE_BAR),
   "p3-crews": stage(WIDE, BAR, { open: "crew" }),
   "p3-crews-free-open": stage(WIDE, CREWS_FREE_BAR, { open: "crew" }),

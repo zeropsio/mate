@@ -1,6 +1,6 @@
 /**
- * A change's card under its Mate's answer in the chat: where it stands on its path (In progress ·
- * In review · Merged · Live), the line under the path and the same words short for its folded row,
+ * A change's card under its Mate's answer in the chat: where it stands on its path (Draft ·
+ * Pull request · main · Production), the line under the path and the same words short for its folded row,
  * the Draft it includes or waits on, the
  * reader's presses with how far each moves it and what each does (its tooltip), its check while it
  * runs, and each stop's phase as its tooltip says it. It offers no release: a release belongs to
@@ -18,7 +18,6 @@ import {
   CHECKING_WORD,
   LINK_WORDS,
   PLACE_STATE_WORDS,
-  PLACE_WORDS,
   PROCESS_PRESS_WORDS,
   setupMergedWhere,
   STOP_WORDS,
@@ -46,7 +45,7 @@ import {
 } from "./processSteps.ts";
 import { cardStanding, type WorkStanding } from "./workCard.ts";
 
-/** A stop on the card's path, from 0: In progress, In review, Merged, Live. */
+/** A stop on the card's path, from 0: Draft, Pull request, main, Production. */
 export type PathStop = 0 | 1 | 2 | 3;
 
 /** A press of the card, and the stop it moves the card to with what that means. */
@@ -117,7 +116,6 @@ export interface ChangeCardRun {
   readonly turns?: boolean | undefined;
 }
 
-/** A stop's tooltip: what the phase is, where the work is, what happens and what it means. */
 /** Where a stop stands against the work: passed, the one it stands at, or ahead, not reached. */
 export type PhaseStanding = "passed" | "here" | "ahead";
 
@@ -133,13 +131,10 @@ export interface PhaseTip {
   readonly standing: PhaseStanding;
   /** What the stop is for the work, in the tense its standing gives: done, now, or still to come. */
   readonly head: string;
-  /** The places the work passes, the one it stands in at this stop. */
-  readonly places: ReadonlyArray<string>;
-  readonly place: number;
-  readonly happens: string;
-  readonly means: string;
-  /** Which press brings the work here, or where it stands against this stop. */
-  readonly foot: string;
+  /** What happens at this stop, and what it means for the people using the app. */
+  readonly line: string;
+  /** For a stop ahead, which press brings the work here; none for one it reached. */
+  readonly foot: string | undefined;
 }
 
 export interface ChangeCardModel {
@@ -226,8 +221,6 @@ export const CHANGE_CARD_WORDS = {
   openBeside: "Opens beside the chat",
   more: "More",
   stop: "Stop",
-  happens: "What happens",
-  means: "What it means",
   minimise: "Minimise",
   expand: "Expand",
   copyLink: "Copy link",
@@ -405,7 +398,7 @@ export const CHANGE_CARD_WORDS = {
   tipForceMerge: "Adds it to the code now, without any check",
   tipMerge: "Adds it to the code; your users get it with the next release",
   tipAsk: (number: number) => `Aims your next message at #${String(number)}`,
-  /** In review: the same press also takes its Accept back. */
+  /** At Pull request: the same press also takes its Accept back. */
   tipAskBack: (number: number) =>
     `Takes back its Accept and aims your next message at #${String(number)}`,
   /** The ▾ beside the main Accept, and the head of its list. */
@@ -433,33 +426,23 @@ export const CHANGE_CARD_WORDS = {
   },
   /** A setup change HQ lets nobody merge. */
   setupNoMerger: { line: "Nobody here may merge it", word: "Nobody may merge it" },
-  /** Where a setup change stands before main, by its number. */
-  setupPlace: (number: number | undefined) =>
-    number === undefined ? "Setup change" : `Setup change #${String(number)}`,
 } as const;
 
 const NO_PRESSES: ReadonlyArray<ChangeCardPress> = [];
 
-/** The places a change passes, its Draft's by its number. */
-const placesOf = (number: number | undefined): ReadonlyArray<string> => [
-  number === undefined ? PLACE_WORDS.draft : `${PLACE_WORDS.draft} #${String(number)}`,
-  PLACE_WORDS.preview,
-  "main",
-  PLACE_WORDS.production,
-];
-
-/** One stop's tooltip from its words in each standing, what happens there, and what brings it. */
+/** One stop's tooltip from what it is in each standing, what happens there, and what brings it. */
 type StopTip = (
   stop: PathStop,
-  words: Record<PhaseStanding, { readonly head: string; readonly means: string }>,
-  happens: string,
+  heads: Record<PhaseStanding, string>,
+  line: string,
   otherwise: string,
 ) => PhaseTip;
 
 /**
- * Each stop's tooltip, the press that brings the work there named against where it stands, its
- * words in the tense of its standing: a stop the work passed says what was done, the one it stands
- * at what holds now, one ahead what will happen and on what it waits, never as if it were done.
+ * Each stop's tooltip: its name, what it is for the work in the tense of its standing (a stop the
+ * work passed says what was done, the one it stands at what holds now, one ahead what will happen,
+ * never as if it were done), one line of what happens there, and for a stop ahead the press that
+ * brings the work there, named against where it stands. Where the work stands the path itself says.
  */
 export function phaseTips(
   process: WorkProcess,
@@ -471,189 +454,123 @@ export function phaseTips(
   const mate = process.mate.name;
   // Starting a sentence: a task nobody has taken yet is built by "a Mate".
   const Mate = `${mate.charAt(0).toUpperCase()}${mate.slice(1)}`;
-  // A setup change passes no Draft and no Preview: itself until merged, Stage, then Production.
-  const places =
-    process.setup === true
-      ? [CHANGE_CARD_WORDS.setupPlace(facts.number), PLACE_WORDS.stage, PLACE_WORDS.production]
-      : placesOf(facts.number);
-  const placeOf = (stop: PathStop): number =>
-    process.setup === true ? Math.max(0, stop - 1) : stop;
+  const N = `${n.charAt(0).toUpperCase()}${n.slice(1)}`;
   const bringer = (stop: PathStop): string | undefined => {
     const press = presses.find((candidate) => candidate.toward === stop);
     return press === undefined ? undefined : `${press.label} takes ${n} here.`;
   };
-  const tip: StopTip = (stop, words, happens, otherwise) => {
+  const tip: StopTip = (stop, heads, line, otherwise) => {
     const standing = phaseStanding(stop, at);
     return {
       stop,
       name: STOP_WORDS[stop],
       standing,
-      ...words[standing],
-      places,
-      place: placeOf(stop),
-      happens,
-      foot:
-        standing === "passed"
-          ? `${n} has passed this stop.`
-          : standing === "here"
-            ? `${n} stands here now.`
-            : (bringer(stop) ?? otherwise),
+      head: heads[standing],
+      line,
+      foot: standing === "ahead" ? (bringer(stop) ?? otherwise) : undefined,
     };
   };
-  if (process.setup === true)
-    return setupTips(tip, { Mate, mate, n, facts, at, setup: process.setupVerdict });
-  const draftMeans = `Only people in ${facts.app} see it. Ask for a change and ${mate} makes a new version.`;
-  const checkMeans = `Nothing changes for your users. If the check fails, the card says why and ${mate} can fix it.`;
-  const mergedMeans = "Your users see nothing yet. It goes out with the next version you put live.";
-  // Whether it has a Production is not known before its Draft: the tip says only what holds.
-  const liveMeans =
-    facts.production === false
-      ? `${facts.app} has no Production yet: it is set up the first time you put it live.`
-      : `It goes out with the next version of ${facts.app} you put live.`;
+  const release =
+    phaseStanding(2, at) === "ahead"
+      ? "Putting a version live takes it here, once it is merged."
+      : "Putting a version live takes it here.";
+  const noProduction = `${facts.app} has no Production yet: it is set up the first time you put it live.`;
+  if (process.setup === true) {
+    // A setup change passes no Draft and no Preview: its Mate changes the setup files on its
+    // branch; HQ merges it by itself unless it changes how Stage or Production is built, which a
+    // person merges; merged, Stage is built again from main; Production gets it with its next
+    // release.
+    return [
+      tip(
+        0,
+        {
+          passed: `${Mate} changed its setup files.`,
+          here: `${Mate} changes its setup files.`,
+          ahead: `${Mate} changes its setup files.`,
+        },
+        `${Mate} writes the setup files that say how Stage and Production are built. Nothing is built from them until they are merged.`,
+        `${N} stands here while ${mate} works on it.`,
+      ),
+      tip(
+        1,
+        {
+          passed: "It was ready to merge.",
+          here: "It is ready to merge.",
+          ahead: "Ready to merge once HQ can merge it.",
+        },
+        "HQ checks that its setup files are valid and merge cleanly, and merges it by itself unless it changes how Stage or Production is built: then someone who may merge it does.",
+        "HQ takes it here once its setup files are valid.",
+      ),
+      tip(
+        2,
+        { passed: "It was merged.", here: "It is merged.", ahead: "Not merged yet." },
+        CHANGE_CARD_WORDS.setupMerged(facts.appProduction, process.setupVerdict),
+        "HQ, or someone who may merge it, takes it here.",
+      ),
+      tip(
+        3,
+        {
+          passed: "Production has it.",
+          here: "Production has it.",
+          ahead:
+            facts.appProduction === "none"
+              ? `Goes live once ${facts.app} has a Production.`
+              : "Goes live with the next release.",
+        },
+        facts.appProduction === "none"
+          ? noProduction
+          : "Putting a version live builds Production with these setup files.",
+        release,
+      ),
+    ];
+  }
   return [
     tip(
       0,
       {
-        passed: { head: `${Mate} built it on its Draft.`, means: draftMeans },
-        here: { head: `${Mate} builds it on its Draft.`, means: draftMeans },
-        ahead: { head: `${Mate} builds it on its Draft once it starts.`, means: draftMeans },
+        passed: `${Mate} built it on its Draft.`,
+        here: `${Mate} builds it on its Draft.`,
+        ahead: `${Mate} builds it on a Draft once it starts.`,
       },
-      `${Mate} writes the code and runs it on its Draft, where you try every version.`,
-      `${n} stands here while ${mate} builds it.`,
+      `${Mate} writes the code and runs it on its Draft, its own copy of ${facts.app}, where you try every version and ask for changes in the chat.`,
+      `${N} stands here while ${mate} builds it.`,
     ),
     tip(
       1,
       {
-        passed: { head: "The version you accepted was checked.", means: checkMeans },
-        here: { head: "The version you accepted is checked.", means: checkMeans },
-        ahead: { head: "Checked once you accept a version.", means: checkMeans },
+        passed: "The version you accepted was checked.",
+        here: "The version you accepted is checked.",
+        ahead: "Checked once you accept a version.",
       },
-      "Accept takes this exact version and builds it on a Preview of its own, as Production would.",
+      "Accept takes this exact version and builds it on a Preview of its own, as Production would. Nothing changes for your users; a failed check says why on the card.",
       "Accept takes it here.",
     ),
     tip(
       2,
       {
-        passed: {
-          head: "It was added to the code.",
-          means: `It went out to your users in a version of ${facts.app}.`,
-        },
-        here: { head: "It is added to the code.", means: mergedMeans },
-        ahead: { head: "Added to the code once it is merged.", means: mergedMeans },
+        passed: "It was merged into main.",
+        here: "It is merged into main.",
+        ahead: "Merged into main once someone merges it.",
       },
-      `Merge adds ${n} to the merged code, which every next version of ${facts.app} is built from.`,
+      `Merge adds ${n} to main, the code every next version of ${facts.app} is built from. Your users get it with the next version you put live.`,
       "Someone who may merge takes it here.",
     ),
     tip(
       3,
       {
         // The last stop: nothing passes it.
-        passed: {
-          head: "Your users have it.",
-          means: `It is in the version of ${facts.app} your users run.`,
-        },
-        here: {
-          head: "Your users have it.",
-          means: `It is in the version of ${facts.app} your users run.`,
-        },
-        ahead: {
-          head:
-            facts.production === false
-              ? `Goes live once ${facts.app} has a Production.`
-              : "Goes live with the next release.",
-          means: liveMeans,
-        },
+        passed: "Your users have it.",
+        here: "Your users have it.",
+        ahead:
+          facts.production === false
+            ? `Goes live once ${facts.app} has a Production.`
+            : "Goes live with the next release.",
       },
-      `Putting a version live builds the merged code on Production, at ${facts.app}'s own address.`,
-      phaseStanding(2, at) === "ahead"
-        ? "Putting a version live takes it here, once it is merged."
-        : "Putting a version live takes it here.",
-    ),
-  ];
-}
-
-/**
- * A setup change's tips: its Mate changes the setup files on its branch; HQ merges it by itself
- * unless it changes how Stage or Production is built, which a person merges; merged, Stage is
- * built again from main; Production gets it with its next release. No Draft, Accept or Preview.
- */
-function setupTips(
-  tip: StopTip,
-  {
-    Mate,
-    mate,
-    n,
-    facts,
-    at,
-    setup,
-  }: {
-    readonly Mate: string;
-    readonly mate: string;
-    readonly n: string;
-    readonly facts: ChangeCardFacts;
-    readonly at: PathStop | -1;
-    readonly setup: SetupMerged | undefined;
-  },
-): ReadonlyArray<PhaseTip> {
-  const workMeans = "Nothing is built from its setup files until they are merged.";
-  const reviewMeans =
-    "HQ merges it by itself, unless it changes how Stage or Production is built: then someone who may merge it does.";
-  const mergedMeans = CHANGE_CARD_WORDS.setupMerged(facts.appProduction, setup);
-  const liveMeans =
-    facts.appProduction === "none"
-      ? `${facts.app} has no Production yet: it is set up the first time you put it live.`
-      : `It goes out with the next version of ${facts.app} you put live.`;
-  return [
-    tip(
-      0,
-      {
-        passed: { head: `${Mate} changed its setup files.`, means: workMeans },
-        here: { head: `${Mate} changes its setup files.`, means: workMeans },
-        ahead: { head: `${Mate} changes its setup files.`, means: workMeans },
-      },
-      `${Mate} writes the setup files that say how Stage and Production are built.`,
-      `${n} stands here while ${mate} works on it.`,
-    ),
-    tip(
-      1,
-      {
-        passed: { head: "It was ready to merge.", means: reviewMeans },
-        here: { head: "It is ready to merge.", means: reviewMeans },
-        ahead: { head: "Ready to merge once HQ can merge it.", means: reviewMeans },
-      },
-      "HQ checks that its setup files are valid and merge cleanly.",
-      "HQ takes it here once its setup files are valid.",
-    ),
-    tip(
-      2,
-      {
-        passed: { head: "It was merged.", means: mergedMeans },
-        here: { head: "It is merged.", means: mergedMeans },
-        ahead: { head: "Not merged yet.", means: mergedMeans },
-      },
-      `Merge adds ${n} to the merged code.`,
-      "HQ, or someone who may merge it, takes it here.",
-    ),
-    tip(
-      3,
-      {
-        passed: {
-          head: "Production has it.",
-          means: `${facts.app}'s Production is built with it.`,
-        },
-        here: { head: "Production has it.", means: `${facts.app}'s Production is built with it.` },
-        ahead: {
-          head:
-            facts.appProduction === "none"
-              ? `Goes live once ${facts.app} has a Production.`
-              : "Goes live with the next release.",
-          means: liveMeans,
-        },
-      },
-      "Putting a version live builds Production with these setup files.",
-      phaseStanding(2, at) === "ahead"
-        ? "Putting a version live takes it here, once it is merged."
-        : "Putting a version live takes it here.",
+      // Whether it has a Production is not known before its Draft: the tip says only what holds.
+      facts.production === false
+        ? noProduction
+        : `Putting a version live builds main on Production, at ${facts.app}'s own address.`,
+      release,
     ),
   ];
 }
@@ -744,7 +661,7 @@ export function sheetSendsBack(process: WorkProcess, reader: ProcessReader): boo
 }
 
 /**
- * In review, "Ask ‹Mate› to change it" (`cardAsksToChange`), once, and never beside "Ask ‹Mate› to
+ * At Pull request, "Ask ‹Mate› to change it" (`cardAsksToChange`), once, and never beside "Ask ‹Mate› to
  * fix it", which asks the same Mate.
  */
 function reviewAsk(
@@ -1547,7 +1464,7 @@ function holdModel(
       ...(asked ? { presses: cardHoldPresses(reader, hold) } : {}),
     };
   }
-  // Main moved: one press, Update Preview leading toward In review, Update and merge under its ▾
+  // Main moved: one press, Update Preview leading toward Pull request, Update and merge under its ▾
   // toward Merged; its line says why.
   if (cell === "C10-main-moved") {
     const presses = asked

@@ -173,15 +173,15 @@ const ROWS = [
   }),
 ];
 
-// witness: apps/web/src/components/zerops/workWay/workWay.logic.ts | .sort((left, right) => left.from.localeCompare(right.from)), → ,
-it("AB-WAYPLACES: The work's drawing hangs Production first, then the Stages main builds, then each other branch's Stages by branch, and never Dev or the row saying there is no Stage; breaks: a Stage built from another branch hangs off main among main's own", () => {
+// witness: apps/web/src/components/zerops/workWay/workWay.logic.ts | ...places.filter((place) => place.kind === "stage" && onMain(place)), → ...places.filter((place) => place.kind === "production"),
+it("AB-WAYPLACES: The work's drawing hangs the Stages main builds first, on main's own line, then Production, then each other branch's Stages by branch, and never Dev or the row saying there is no Stage; breaks: Production stands on main's line as if it ran what main holds while the Stage that does hangs under it", () => {
   const places = wayPlacesOf([
     ...ROWS,
     place({ id: "none", kind: "stage", name: "Stage", noStage: true }),
   ]);
   expect(places.map(({ id, from }) => [id, from])).toEqual([
-    ["production", "main"],
     ["stage", "main"],
+    ["production", "main"],
     ["next", "next"],
     ["check", "release"],
   ]);
@@ -225,10 +225,10 @@ it("AB-WAYLAYOUT: The work's drawing stands main's places a row apart down main'
     name: "Check 2",
     source: { branch: "release", behind: false },
   });
-  const layout = wayLayout(wayPlacesOf([...ROWS, release]));
+  const layout = wayLayout(wayPlacesOf([...ROWS, release]), 0);
   expect(layout.rows.map(({ place: { id }, y, first, tag }) => [id, y, first, tag])).toEqual([
-    ["production", WAY.main, true, undefined],
-    ["stage", WAY.main + WAY.pitch, false, undefined],
+    ["stage", WAY.main, true, undefined],
+    ["production", WAY.main + WAY.pitch, false, undefined],
     ["next", WAY.main + 2 * WAY.pitch + WAY.branchGap, true, "next"],
     ["check", WAY.main + 3 * WAY.pitch + 2 * WAY.branchGap, true, "release"],
     ["check-2", WAY.main + 4 * WAY.pitch + 2 * WAY.branchGap, false, undefined],
@@ -241,21 +241,51 @@ it("AB-WAYLAYOUT: The work's drawing stands main's places a row apart down main'
     },
   ]);
   expect(layout.height).toBe(WAY.main + 4 * WAY.pitch + 2 * WAY.branchGap + WAY.foot);
-  const alone = wayLayout(wayPlacesOf(ROWS.slice(-1)));
+  const alone = wayLayout(wayPlacesOf(ROWS.slice(-1)), 0);
   expect([alone.trunks, alone.rows[0]?.y]).toEqual([[], WAY.main]);
-  const branchOnly = wayLayout(wayPlacesOf([release]));
+  const branchOnly = wayLayout(wayPlacesOf([release]), 0);
   expect(branchOnly.rows[0]?.y).toBe(WAY.firstTag);
 });
 
-// witness: apps/web/src/components/zerops/workWay/workWay.logic.ts |   const step = clamp(36, Math.floor((room - lead - trunkGap - toWords - names - 6) / 3), 96); →   const step = 60;
+// witness: apps/web/src/components/zerops/workWay/workWay.logic.ts |     const awaitsRelease = place.kind === "production" && merged !== 0; →     const awaitsRelease = false;
+it("AB-WAYRELEASE: The work's drawing hangs Production from main by a release still to come while main holds merged changes it does not run, or says no number of them, off main's trunk, which reaches only the Stages that run what main holds; and by main's own line once nothing waits; breaks: Production hangs on main's solid trunk as if it ran the 3 changes the Release button says wait", () => {
+  const ofMain = wayPlacesOf(ROWS.slice(-2));
+  const link = (merged: number | null) => {
+    const { rows, trunks } = wayLayout(ofMain, merged);
+    return [
+      rows.map(({ place: { id }, awaitsRelease, joins }) => [id, awaitsRelease, joins]),
+      trunks,
+    ];
+  };
+  expect(link(3)).toEqual([
+    [
+      ["stage", false, WAY.main],
+      ["production", true, WAY.main],
+    ],
+    [],
+  ]);
+  expect(link(null)[0]).toEqual(link(3)[0]);
+  expect(link(0)).toEqual([
+    [
+      ["stage", false, WAY.main],
+      ["production", false, WAY.main],
+    ],
+    [{ from: WAY.main, to: WAY.main + WAY.pitch }],
+  ]);
+  const productionAlone = wayLayout(wayPlacesOf(ROWS.slice(-1)), 2).rows[0];
+  expect([productionAlone?.first, productionAlone?.awaitsRelease]).toEqual([true, true]);
+});
+
+// witness: apps/web/src/components/zerops/workWay/workWay.logic.ts |   const step = clamp(36, Math.floor((room - lead - trunkGap - toWords - names - 6) / 3), 112); →   const step = 60;
 it("AB-WAYPLAN: The work's drawing keeps its marks and type at their size at every width: its places' names get the column their longest line needs, and its steps spread over the rest of the room, closer together on a phone, so the drawing fills its card; breaks: the drawing bunches at its start with the card's right half empty, or on a phone the places' names are cut to a few letters", () => {
   const plan = (width: number, chars: number) => {
-    const { width: room, drafts, merged, words, nameRoom } = wayPlan(width, chars);
-    return [room, drafts, merged, words, nameRoom];
+    const { width: room, drafts, merged, words, nameRoom, extent } = wayPlan(width, chars);
+    return [room, drafts, merged, words, nameRoom, extent];
   };
-  // "Behind release": the longest line of a Stage behind its branch.
-  expect(plan(456, 14)).toEqual([456, 138, 286, 346, 15]);
-  expect(plan(342, 14)).toEqual([342, 99, 181, 234, 15]);
-  expect(plan(720, 14)).toEqual([720, 182, 374, 440, 40]);
+  // "Behind release": the longest line of a Stage behind its branch. Where the room is wider than
+  // it draws, it stands at what it draws (`extent`), centred.
+  expect(plan(456, 14)).toEqual([456, 148, 288, 348, 15, 452]);
+  expect(plan(342, 14)).toEqual([342, 114, 186, 239, 14, 342]);
+  expect(plan(720, 14)).toEqual([720, 206, 430, 496, 32, 600]);
   expect([wayPlan(1200, 14).width, wayPlan(120, 14).width]).toEqual([WAY.widest, WAY.narrowest]);
 });

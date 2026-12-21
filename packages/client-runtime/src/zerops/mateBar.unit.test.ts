@@ -820,11 +820,11 @@ it("ZV-TASKGROUPS: A Mate's work files each of its rows once, in the Board's lan
       group.rows.map(({ key }) => key),
     ]),
   ).toEqual([
-    ["In progress", false, true, ["draft", "building"]],
-    ["In review", false, true, ["red", "checking"]],
+    ["Drafts", false, true, ["draft", "building"]],
+    ["Pull requests", false, true, ["red", "checking"]],
     ["Backlog", false, false, ["next", "idea"]],
-    ["In review", true, false, ["wren's"]],
-    ["Live", false, false, ["shipped"]],
+    ["Pull requests", true, false, ["wren's"]],
+    ["Production", false, false, ["shipped"]],
   ]);
   expect(
     mateTaskGroups({

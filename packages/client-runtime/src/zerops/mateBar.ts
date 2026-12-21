@@ -1,6 +1,6 @@
 /**
  * What a Mate's app bar says, part by part: the tasks the Board's Backlog files, the Mate's work at
- * In progress and In review as the rows its popover lists (the open Work HQ lists as the Mate's, its
+ * Drafts and Pull requests as the rows its popover lists (the open Work HQ lists as the Mate's, its
  * Drafts and its tasks with no Draft yet, its crew's run and builders' pieces included), the taken tasks waiting their turn
  * on it, its crews as one cluster of their crewmates and each crew's line-up, the version
  * production runs, and the release waiting for production.
@@ -24,7 +24,7 @@ import {
   type CrewLineUpReader,
   type MateCrewsSeat,
 } from "./crew/crewLineUp.ts";
-import { STOP_WORDS, WORK_CARD_WORDS, WORK_PHASE_WORDS, type WorkStop } from "./phaseWords.ts";
+import { LANE_WORDS, WORK_CARD_WORDS, type WorkStop } from "./phaseWords.ts";
 import type { MergedGateState, MergedGateView } from "./work/mergedGate.ts";
 import { taskNotStarted } from "./work/taskWork.ts";
 import type { DraftMotion, WorkStanding } from "./work/workCard.ts";
@@ -40,8 +40,8 @@ const STEP_READER = { mateName: "", userId: undefined, person: () => undefined }
 
 /**
  * The stop a Mate's own work stands at in its work list, as the Board's lanes file it: taken and
- * waiting its turn (0, Backlog), In progress (1), In review (2), Merged (3), Live (4). The pill
- * counts the two it works at, In progress and In review.
+ * waiting its turn (0, Backlog), Draft (1), Pull request (2), main (3), Production (4). The pill
+ * counts the two it works at, Drafts and Pull requests.
  */
 export type BarStop = WorkStop;
 
@@ -52,7 +52,7 @@ export type MateBarTask = Pick<
 >;
 
 /**
- * One of the application's open Works as HQ holds it (`app-work`'s In progress and In review
+ * One of the application's open Works as HQ holds it (`app-work`'s Drafts and Pull requests
  * rows): its stop is its state, `ask` what it asks of the reader, `mate` the Mate it belongs to;
  * a task's row fails as its step says (`workStep`), a Draft's as its card's mark does
  * (`MateBarInput.marks`).
@@ -279,7 +279,7 @@ export interface MateBarInput {
   /** The application's tasks; `null` until read. */
   readonly tasks: ReadonlyArray<MateBarTask> | null;
   /**
-   * HQ's open Work of the application, In progress and In review; `null` until read. The rows HQ
+   * HQ's open Work of the application, Drafts and Pull requests; `null` until read. The rows HQ
    * lists as the Mate's are its own work, a Draft or a task with no Draft yet: the Mate's copies
    * and branches are never a row.
    */
@@ -418,7 +418,7 @@ export interface MateBarCrews {
 export interface MateBar {
   /** The tasks the Board's Backlog files (`taskNotStarted`); `null` until the tasks are read. */
   readonly board: number | null;
-  /** The works at In progress, the crew's run first; `null` until every read they need is whole. */
+  /** The works at Draft, the crew's run first; `null` until every read they need is whole. */
   readonly inProgress: ReadonlyArray<MateBarRow> | null;
   readonly inReview: ReadonlyArray<MateBarRow> | null;
   /**
@@ -427,7 +427,7 @@ export interface MateBar {
    */
   readonly backlog: ReadonlyArray<MateBarRow>;
   /**
-   * Every other Mate's work under way (In progress, In review), as the Board's lanes hold it, each
+   * Every other Mate's work under way (Drafts, Pull requests), as the Board's lanes hold it, each
    * row naming its Mate; HQ's asks of the reader stay on the Board.
    */
   readonly others: ReadonlyArray<MateBarRow>;
@@ -814,7 +814,7 @@ export function mateBar(input: MateBarInput): MateBar {
   });
   // Every read the Mate's late parts draw from has answered: they join the pill together.
   const whole = tasks !== null && input.openWork !== null && crews !== null;
-  // The row the crew's run works leads In progress.
+  // The row the crew's run works leads Drafts.
   const runKey = runAlone[0]?.key ?? runCarrier;
   const atStop1 = [
     ...started.filter((row) => row.stop === 1),
@@ -881,17 +881,17 @@ const LIST_ORDER = [
   { id: "live" },
 ] as const;
 
-/** A lane's name, the Board's for the same lane (`WORK_PHASE_WORDS`). */
+/** A lane's name, the Board's for the same lane (`LANE_WORDS`). */
 export const mateTaskGroupName = (id: MateTaskGroup["id"]): string =>
-  WORK_PHASE_WORDS[LANE_OF_STOP.indexOf(id)] ?? STOP_WORDS[0];
+  LANE_WORDS[LANE_OF_STOP.indexOf(id)] ?? LANE_WORDS[1];
 
-/** The Mate's own lanes of work under way (In progress, In review), ahead of the Task Board. */
+/** The Mate's own lanes of work under way (Drafts, Pull requests), ahead of the Task Board. */
 export const isUnderWayGroup = (group: Pick<MateTaskGroup, "id" | "others">): boolean =>
   group.others !== true && (group.id === "progress" || group.id === "review");
 
 /**
  * The Mate's work as its work list files it, in the Board's lanes and words: what it has under way
- * (In progress, In review), then the Task Board (the Backlog, its taken tasks first, the other
+ * (Drafts, Pull requests), then the Task Board (the Backlog, its taken tasks first, the other
  * Mates' work under way, then what landed: Merged, Live).
  * Each row stands once, in the lane of the stop HQ's Work stands it at, whatever it waits on; in
  * each lane what waits on the reader leads. A lane with no row is left out.
@@ -914,13 +914,14 @@ export function mateTaskGroups(
   }).filter((group) => group.rows.length > 0);
 }
 
-/** The app bar's own words; the stops' names in the Mate's work list are `WORK_PHASE_WORDS`'. */
+/** The app bar's own words; the lanes' names in the Mate's work list are `LANE_WORDS`'. */
 export const MATE_BAR_WORDS = {
   board: "Board",
   /** A task's row in the work list while no Draft holds its work: the task stands on the Board. */
   noDraft: "No Draft yet",
-  /** The Mate's one count on the pill: its work In progress and In review together. */
-  workCount: (count: number) => `${countWords(count, "work", "works")} in progress or in review`,
+  /** The Mate's one count on the pill: its Drafts and pull requests together. */
+  workCount: (count: number) =>
+    `${countWords(count, "change", "changes")} in Drafts or pull requests`,
   /** The crews' cluster: whose crews, then every crewmate in it. */
   crews: (mateName: string) => `${mateName}'s crews`,
   /** The crews' popover's foot: the Crew tab itself. */
@@ -944,21 +945,30 @@ export const MATE_BAR_WORDS = {
   projectBoard: (projectName: string) => `${projectName} Task Board`,
   /** The Task Board's one fold of the other Mates' work under way, closed until opened. */
   otherMates: "Other Mates' work",
-  /** The panel with no work: what stands there once there is some. */
-  noWork: (mateName: string) => `Tasks ${mateName} takes, its Drafts and its changes show here.`,
+  /**
+   * The Mate's own part with no work under way: that it is free, and how it gets work, by what the
+   * Board holds: nothing at all (`empty`), tasks in the Backlog under it (`backlog`), or work only
+   * in other lanes (`elsewhere`). Its press puts the reader in its chat.
+   */
+  noWorkTitle: (mateName: string) => `${mateName} is free`,
+  noWork: {
+    empty: "Say what to build. Its Drafts show up here as it works.",
+    backlog: "Ask it for something new, or have it take a task from the Backlog below.",
+    elsewhere: "Ask it for something new.",
+  },
+  noWorkPress: (mateName: string) => `Ask ${mateName}`,
   /** The way a task goes, step by step, each with what it means. */
   way: {
     works: (mateName: string) => `${mateName} works on your request and turns it into a Draft.`,
     /** The first step: the tasks nobody started yet, which a Mate takes into a Draft. */
-    backlogName: "Backlog",
     backlog: "Tasks nobody started yet. A Mate takes them from here into a Draft.",
     /** The Board's drawing while it shows every Mate's work. */
     everyone: "Everyone",
     everyoneWorks: "Every Mate working on this project, and the tasks they take.",
-    drafts: "Drafts in progress, and those waiting for you to accept or edit.",
-    /** Its step's name, the one place that calls accepted changes PRs (design-system.md §2). */
+    drafts: "Changes a Mate is making, and those waiting for you to accept or edit.",
+    /** The lanes' Pull requests, short where the drawing's steps stand close (design-system.md §2). */
     readyName: "PRs",
-    ready: "Accepted changes in review. Merge them once their checks pass.",
+    ready: "Changes you accepted: each builds its Preview, then waits for Merge.",
     merged: "Merged into your project's code, and not released yet.",
     production:
       "Production: what everyone using your app sees. A release puts the merged code there.",

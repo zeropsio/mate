@@ -88,9 +88,9 @@ this page adds only what a design needs on top. User-facing words are the
 
 ## 4. How work moves
 
-Backlog (lane) → take → **In progress** (Draft, Dev) → Accept, CI → **In review** (change on
-Preview, Dev) → Merge → **Merged** (main, Stage when present) → Release → **Live** (Production).
-V: the work ladder table (**Backlog**, **In progress**, **In review**, **Merged**, **Live**,
+Backlog (lane) → take → **Draft** (Dev) → Accept, CI → **Pull request** (change on Preview, Dev)
+→ Merge → **main** (Stage when present) → Release → **Production**.
+V: the work ladder table (**Backlog**, **Drafts**, **Pull requests**, **main**, **Production**,
 **Done**, **Stopped**).
 
 - Every piece of work goes through the person's own work, then through CI. That is the core;
@@ -209,7 +209,7 @@ V: the work ladder table (**Backlog**, **In progress**, **In review**, **Merged*
 
 ## 7. Words
 
-Draft · Preview · Dev, Stage, Production · Mate computer · In progress, In review, Merged, Live ·
+Draft · Preview · Dev, Stage, Production · Mate computer · Draft, Pull request, main, Production ·
 Backlog · change · #N: each as the vocabulary and the copy glossary define it. Engineering words
 such as pool, lease, appdev and appstage never appear in the UI. The interface is English for every
 person, whatever language they write in, and these words stay as they are: neither is a defect to

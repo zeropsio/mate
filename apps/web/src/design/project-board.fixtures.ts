@@ -496,6 +496,7 @@ export const projectBoardFixtures = {
   "O-automated": board("ada", [taskStandingLiterals.mergeableMerger], { automated: true }),
   "O-stuck": board("lee", stuck),
   "O-empty": board("lee", empty),
+  "O-none": board("dana", []),
   "O-legend": board("dana", legend),
   "O-legend-wren": board("dana", legend, { mate: "wren" }),
   "O-backlog": board("dana", legend, { commits: [appTasksRead(backlogTasks)] }),

@@ -75,6 +75,7 @@ import { MateFace } from "../primitives";
 import { lineChangeKey } from "../system/projectLine.logic";
 import { mateAutomation, type MateAutomationLine } from "../SidebarMateRow.logic";
 import { BoardLanes, type BoardWayFacts } from "./BoardList";
+import type { NewTaskAt } from "./NewBoardTask";
 import { TaskSourcesView } from "./TaskSourcesPage";
 import type { BoardChangesView, BoardView } from "./boardView";
 import {
@@ -130,7 +131,7 @@ export function useAppBoard(groupId: string): {
 }
 
 /**
- * An application's Board at a glance, for its card on the Overview: what is under way (In progress)
+ * An application's Board at a glance, for its card on the Overview: what is under way (Drafts)
  * and what nobody has started (Backlog), each task the row the Board makes of it (`boardOf`), from
  * HQ's tasks of the application as the card read them, and nothing the other lanes need: where a
  * merged change went, the spend, the reader's offers.
@@ -196,6 +197,7 @@ export function ProjectAutomation({
   changes,
   sourcesPage,
   head,
+  newTask,
 }: {
   readonly groupId: string;
   /** The project's name; undefined while the listing has not named it. */
@@ -206,12 +208,19 @@ export function ProjectAutomation({
   readonly board: BoardView;
   readonly changes?: BoardChangesView | undefined;
   readonly sourcesPage?: SourcesPage | undefined;
-  /** What stands over the lanes once they are read (`BoardLanes`' head). */
-  readonly head?: ((way: BoardWayFacts) => ReactNode) | undefined;
+  /** What stands over the lanes (`BoardLanes`' head), and over the sources page without the drawing. */
+  readonly head?: ((way: BoardWayFacts | undefined) => ReactNode) | undefined;
+  /** New task as it stands at a place (`BoardLanes`). */
+  readonly newTask?: ((at: NewTaskAt) => ReactNode) | undefined;
 }) {
   if (sourcesPage === undefined)
-    return <ProjectAutomationView board={board} changes={changes} head={head} />;
-  return <ProjectSources groupId={groupId} name={name} page={sourcesPage} onGithub={onGithub} />;
+    return <ProjectAutomationView board={board} changes={changes} head={head} newTask={newTask} />;
+  return (
+    <div className="grid min-w-0 gap-12">
+      {head?.(undefined)}
+      <ProjectSources groupId={groupId} name={name} page={sourcesPage} onGithub={onGithub} />
+    </div>
+  );
 }
 
 function ProjectSources({
@@ -811,11 +820,14 @@ export function ProjectAutomationView({
   board,
   changes,
   head,
+  newTask,
 }: {
   readonly board: BoardView;
   readonly changes?: BoardChangesView | undefined;
-  /** What stands over the lanes once they are read (`BoardLanes`' head). */
-  readonly head?: ((way: BoardWayFacts) => ReactNode) | undefined;
+  /** What stands over the lanes (`BoardLanes`' head). */
+  readonly head?: ((way: BoardWayFacts | undefined) => ReactNode) | undefined;
+  /** New task as it stands at a place (`BoardLanes`). */
+  readonly newTask?: ((at: NewTaskAt) => ReactNode) | undefined;
 }) {
   return (
     <section
@@ -824,7 +836,7 @@ export function ProjectAutomationView({
       className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-8"
       data-zerops-surface="project-automation"
     >
-      <BoardLanes board={board} changes={changes} head={head} />
+      <BoardLanes board={board} changes={changes} head={head} newTask={newTask} />
     </section>
   );
 }

@@ -7,14 +7,14 @@ import {
 } from "@t3tools/client-runtime/zerops/mateBar";
 
 export interface TasksPanelView {
-  /** The work under way, by the Board's lanes: In progress, In review. */
+  /** The work under way, by the Board's lanes: Drafts, Pull requests. */
   readonly active: ReadonlyArray<MateTaskGroup>;
   /**
    * The Task Board under it, the project's: its Backlog, the other Mates' work under way, then what
    * landed (Merged, Live).
    */
   readonly rest: ReadonlyArray<MateTaskGroup>;
-  /** Every open work (In progress and In review), whoever it waits on: the button's count. */
+  /** Every open work (Drafts and Pull requests), whoever it waits on: the button's count. */
   readonly open: number;
   /** One of them waits on the reader. */
   readonly waits: boolean;

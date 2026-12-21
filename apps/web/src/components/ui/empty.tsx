@@ -133,7 +133,10 @@ function EmptyContent({ className, ...props }: React.ComponentProps<"div">) {
  * A `section` or a `page` with a `title` names the place first, as a heading: the mark, 20 px
  * under it the title (15/24 in a section, 20/28 on a page) with the line 6 px under it in 14/22,
  * at most 400 px wide, then the action 20 px under them ("Give Fen a crew", what a crew is, *Set
- * up a crew*). The action may be a short column: a line about it over its press.
+ * up a crew*). The action may be a short column: a line about it over its press. `list` is the
+ * same titled state where one list among others under their own heads holds nothing (an empty
+ * Backlog over the Board's other lanes): smaller, claiming no room beyond its own, 16 px between
+ * its parts; it always has a title.
  */
 function EmptyState({
   mark,
@@ -154,15 +157,23 @@ function EmptyState({
   /** The one line: what will be here, true for this viewer. */
   readonly children: React.ReactNode;
   readonly action?: React.ReactNode;
-  readonly size?: "line" | "row" | "section" | "page";
+  readonly size?: "line" | "row" | "list" | "section" | "page";
 }) {
-  if (title !== undefined && title !== null && (size === "section" || size === "page")) {
+  if (
+    title !== undefined &&
+    title !== null &&
+    (size === "section" || size === "page" || size === "list")
+  ) {
     const Heading = level === 2 ? "h2" : "h3";
     return (
       <div
         className={cn(
           "flex min-w-0 flex-1 flex-col items-center justify-center text-balance text-center",
-          size === "page" ? "gap-6 p-6 md:p-12" : "min-h-64 gap-5 p-6 md:p-10",
+          size === "page"
+            ? "gap-6 p-6 md:p-12"
+            : size === "list"
+              ? "gap-4 px-4 py-6"
+              : "min-h-64 gap-5 p-6 md:p-10",
           className,
         )}
         data-size={size}
