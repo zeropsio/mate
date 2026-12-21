@@ -19,7 +19,6 @@ import type {
   TaskSourceSettingValue,
 } from "@t3tools/client-runtime/data";
 import type { MateTaskSource } from "@t3tools/contracts";
-import type { HqWebhookView } from "@t3tools/shared/hqIntake";
 import { OPENCODE_KEY_PROVIDERS } from "@t3tools/shared/openCodeKeyProviders";
 import {
   createMemoryHistory,
@@ -34,13 +33,9 @@ import { AppIntakeView, OrganizationKeyView } from "~/components/settings/Automa
 import { SettingsSection } from "~/components/settings/settingsLayout";
 import {
   AppChannelView,
-  AppSchedulesView,
-  AppWebhooksView,
   DiscordSettingsView,
-  SchedulesSettingsView,
   SlackSettingsView,
   TaskLimitsView,
-  WebhooksSettingsView,
 } from "~/components/settings/TaskSourcesSettings";
 import {
   TaskChapterView,
@@ -187,16 +182,12 @@ const MADE: AppIntakeRead = {
 const nothing = () => {};
 
 /** A part's controls over a fixture of what is read; its presses do nothing. */
-const controls = (setting: unknown, revealed: HqWebhookView | null = null) => ({
-  read: { setting, action: { kind: "idle" }, revealed } as TaskSourceSettingValue<never>,
+const controls = (setting: unknown) => ({
+  read: { setting, action: { kind: "idle" }, revealed: null } as TaskSourceSettingValue<never>,
   write: nothing,
   again: nothing,
 });
 const known = (value: unknown) => ({ state: "known", held: value, stale: false });
-const APPS = [
-  { id: "tea-shop", name: "Tea Shop" },
-  { id: "shop-front", name: "Shop Front" },
-];
 const SLACK_OFF = {
   connected: false,
   workspace: null,
@@ -206,12 +197,6 @@ const DISCORD_OFF = {
   connected: false,
   interactionsUrl: "https://hq-acme.zerops.app/api/intake/discord/acme",
   inviteUrl: null,
-};
-const HOOK = {
-  id: "w1",
-  name: "Sentry",
-  url: "https://hq-acme.zerops.app/api/intake/webhook/9f2c41",
-  createdAt: "2026-10-17T09:00:00.000Z",
 };
 
 function Panel({ title, children }: { readonly title: string; readonly children: ReactNode }) {
@@ -465,36 +450,6 @@ function Harness() {
                 source="discord"
               />
             </ul>
-            <WebhooksSettingsView apps={APPS}>
-              {(app) => (
-                <AppWebhooksView
-                  controls={
-                    app.id === "tea-shop"
-                      ? controls(known([HOOK]), { ...HOOK, secret: SECRET })
-                      : controls(known([]))
-                  }
-                  name={app.name}
-                />
-              )}
-            </WebhooksSettingsView>
-            <SchedulesSettingsView apps={APPS.slice(0, 1)}>
-              {(app) => (
-                <AppSchedulesView
-                  controls={controls(
-                    known([
-                      {
-                        id: "s1",
-                        name: "Weekly upkeep",
-                        brief: "Update the dependencies and open a change.",
-                        rule: { every: "week", day: 1, at: "09:00", timeZone: "Europe/Prague" },
-                        nextAt: "2026-10-19T07:00:00.000Z",
-                      },
-                    ]),
-                  )}
-                  name={app.name}
-                />
-              )}
-            </SchedulesSettingsView>
             <TaskLimitsView
               controls={controls(
                 known({
@@ -529,12 +484,6 @@ function Settle({ landed }: { readonly landed: boolean }) {
       <SettingsSection title="HQ">
         <SlackSettingsView controls={at(SLACK_OFF)} manifest={controls(known("{}"))} />
         <DiscordSettingsView controls={at({ ...DISCORD_OFF, interactionsUrl: "" })} />
-        <WebhooksSettingsView apps={APPS}>
-          {(app) => <AppWebhooksView controls={at([])} name={app.name} />}
-        </WebhooksSettingsView>
-        <SchedulesSettingsView apps={APPS}>
-          {(app) => <AppSchedulesView controls={at([])} name={app.name} />}
-        </SchedulesSettingsView>
         <TaskLimitsView controls={at({ minutes: 60, costUsd: null })} />
       </SettingsSection>
     </div>

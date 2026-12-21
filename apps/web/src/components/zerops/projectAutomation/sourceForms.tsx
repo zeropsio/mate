@@ -25,6 +25,7 @@ import type {
 import { DEFAULT_INTAKE_LABEL } from "@t3tools/shared/hqIntake";
 import { useId, useState } from "react";
 
+import { CodeBlock } from "~/components/ui/code-block";
 import { CopyLine } from "~/components/ui/copy-line";
 import type { TaskSourceControls } from "~/zerops/useTaskSourceSettings";
 
@@ -485,6 +486,7 @@ export function AppWebhooksView({
               ))}
             </ul>
           )}
+          <WebhookCall shown={read.revealed ?? setting.held[0]} />
         </>
       )}
       <Problem read={read} />
@@ -500,6 +502,46 @@ function WebhookMade({ view }: { readonly view: HqWebhookView }) {
       </p>
       <NamedCopyLine name="URL" value={view.url} />
       {view.secret === undefined ? null : <NamedCopyLine name="Secret" value={view.secret} />}
+    </div>
+  );
+}
+
+/**
+ * How a caller signs a call (HQ's wire, mate-hq spec/automation.md S20a): `X-Mate-Timestamp`, Unix
+ * seconds within 5 minutes of HQ's clock, and `X-Mate-Signature: sha256=<hex HMAC-SHA256 of
+ * "<timestamp>.<raw body>">`, keyed with the webhook's secret. Drawn as a curl call to the webhook
+ * just made (its secret filled in, while it is shown) or else the first one held.
+ */
+function webhookCallExample(url: string, secret: string | undefined): string {
+  return [
+    `SECRET='${secret ?? "<the secret shown when the webhook was made>"}'`,
+    `BODY='{"title":"Checkout fails","body":"500 on /pay since 10:02"}'`,
+    "TS=$(date +%s)",
+    "# The signature is the HMAC-SHA256 of the timestamp, a dot and the body.",
+    'SIG=$(printf \'%s.%s\' "$TS" "$BODY" | openssl dgst -sha256 -hmac "$SECRET" | sed \'s/^.* //\')',
+    `curl -X POST '${url}' \\`,
+    "  -H 'Content-Type: application/json' \\",
+    '  -H "X-Mate-Timestamp: $TS" \\',
+    '  -H "X-Mate-Signature: sha256=$SIG" \\',
+    '  -d "$BODY"',
+  ].join("\n");
+}
+
+function WebhookCall({
+  shown,
+}: {
+  /** The webhook just made, else the first held: its URL, and its secret while it is shown. */
+  readonly shown: { readonly url: string; readonly secret?: string } | undefined;
+}) {
+  if (shown === undefined) return null;
+  return (
+    <div className="grid gap-1.5" data-zerops-surface="settings-webhook-call">
+      <Text render={<p />} variant="note">
+        A call signs its time and body with the secret; one more than 5 minutes off is refused.
+      </Text>
+      <CodeBlock copy="the call" wrap={false}>
+        {webhookCallExample(shown.url, shown.secret)}
+      </CodeBlock>
     </div>
   );
 }

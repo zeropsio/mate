@@ -28,7 +28,7 @@ import { Button, InlineButton } from "../ui/button";
 import { DraftInput } from "../ui/draft-input";
 import { Label } from "../ui/label";
 import { Radio, RadioGroup } from "../ui/radio-group";
-import { HeldRoom, IntakeRoom, pressWords, settingDay, WITHHELD, working } from "./automationParts";
+import { HeldRoom, pressWords, settingDay, WITHHELD, working } from "./automationParts";
 import { connectedByLine, type NameOf, NOBODY_NAMED } from "./automationSettings.logic";
 import {
   AppChannelView,
@@ -56,7 +56,6 @@ import {
   SlackMark,
   type IntegrationState,
 } from "./IntegrationRow";
-import { SettingsRow } from "./settingsLayout";
 import { searchableSetting } from "./settingsSearch";
 import {
   budgetLine,
@@ -81,11 +80,6 @@ import { Separator } from "~/components/ui/separator";
 const DISCORD_PORTAL = "https://discord.com/developers/applications";
 
 type Controls<F extends OrgSetting | AppSetting> = TaskSourceControls<F>;
-
-interface App {
-  readonly id: string;
-  readonly name: string;
-}
 
 /**
  * Settings › Automation's organization-wide sources: its Slack app, its Discord application and
@@ -255,35 +249,6 @@ function SourceAction({
     >
       {connected ? connectedWords : "Connect"}
     </IntegrationAction>
-  );
-}
-
-/** Each application's row of a section, once HQ says which there are. */
-function AppRows({
-  apps,
-  children,
-}: {
-  readonly apps: ReadonlyArray<App> | null;
-  readonly children: (app: App) => ReactNode;
-}) {
-  return (
-    <ul className="grid gap-3">
-      {apps === null ? (
-        <li className="grid gap-2">
-          <WaitLine text="Reading…" />
-          <IntakeRoom>{null}</IntakeRoom>
-        </li>
-      ) : (
-        apps.map((app) => (
-          <li className="grid gap-2" data-zerops-task-source-app={app.id} key={app.id}>
-            <Text render={<p />} variant="heading">
-              {app.name}
-            </Text>
-            {children(app)}
-          </li>
-        ))
-      )}
-    </ul>
   );
 }
 
@@ -853,70 +818,6 @@ function ManagePanel({
         </div>
       </div>
     </FlowSurface>
-  );
-}
-
-// ── webhooks ────────────────────────────────────────────────────────────────────────────────
-
-export function WebhooksSettingsView({
-  apps,
-  children,
-}: {
-  readonly apps: ReadonlyArray<App> | null;
-  readonly children: (app: App) => ReactNode;
-}) {
-  return (
-    <SettingsRow
-      data-zerops-surface="settings-webhooks"
-      description={
-        <>
-          Anything that can send a signed request starts a task: POST JSON with{" "}
-          <Text render={<code />} variant="code">
-            title
-          </Text>{" "}
-          and{" "}
-          <Text render={<code />} variant="code">
-            body
-          </Text>{" "}
-          to the webhook's URL, signed in{" "}
-          <Text render={<code />} variant="code">
-            X-Mate-Signature
-          </Text>{" "}
-          as{" "}
-          <Text render={<code />} variant="code">
-            sha256=
-          </Text>{" "}
-          and the body's HMAC-SHA256 with its secret.
-        </>
-      }
-      title="Webhooks"
-    >
-      <div className="px-3 pb-3">
-        <AppRows apps={apps}>{children}</AppRows>
-      </div>
-    </SettingsRow>
-  );
-}
-
-// ── schedules ───────────────────────────────────────────────────────────────────────────────
-
-export function SchedulesSettingsView({
-  apps,
-  children,
-}: {
-  readonly apps: ReadonlyArray<App> | null;
-  readonly children: (app: App) => ReactNode;
-}) {
-  return (
-    <SettingsRow
-      data-zerops-surface="settings-schedules"
-      description="A brief an application's automated Mates get as a task each time it is due, such as updating dependencies every Monday morning."
-      title="Schedules"
-    >
-      <div className="px-3 pb-3">
-        <AppRows apps={apps}>{children}</AppRows>
-      </div>
-    </SettingsRow>
   );
 }
 

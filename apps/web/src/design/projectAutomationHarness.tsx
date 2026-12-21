@@ -11,7 +11,7 @@ const PLACES = { draft: "Draft", preview: "Preview", stage: "Stage", production:
  * Served by the dev server at `/design-project-automation.html` (`?theme=dark`; `?state=<name>`
  * draws one of the states alone — a `page-…` state the Board's page beside a stand-in of the menu,
  * at its 435 px — `?width=871` at the page's main column instead of 700;
- * `?dialog=github|slack|discord|webhook|schedule` opens that source's form; `?merging=all`, or
+ * `?source=github|slack|discord|webhook|schedule` draws that source's form; `?merging=all`, or
  * one state's name, draws who can merge instead: `projectMergingFixtures.tsx`). Open it at the
  * owner's 1786 × 1000. The change's page with its pull request is `/design-change-review.html?state=page-pr`.
  *
@@ -114,9 +114,9 @@ const COLUMNS =
 const nothing = () => {};
 
 const known = <T,>(held: T) => ({ state: "known", held, stale: false }) as const;
-function controls(setting: unknown) {
+function controls(setting: unknown, revealed: unknown = null) {
   return {
-    read: { setting, action: { kind: "idle" }, revealed: null } as TaskSourceSettingValue<never>,
+    read: { setting, action: { kind: "idle" }, revealed } as TaskSourceSettingValue<never>,
     write: nothing,
     again: nothing,
   };
@@ -3167,6 +3167,13 @@ function SourceFormFor({ kind }: { readonly kind: SourceKind }) {
                 createdAt: "2026-10-17T09:00:00.000Z",
               },
             ]),
+            {
+              id: "w1",
+              name: "Sentry",
+              url: "https://hq-acme.zerops.app/api/intake/webhook/w1",
+              secret: ["whsec", "4f9a", "sentry", "c7e2"].join("_"),
+              createdAt: "2026-10-17T09:00:00.000Z",
+            },
           )}
           name="Tea Shop"
         />

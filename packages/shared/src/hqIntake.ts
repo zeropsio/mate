@@ -218,8 +218,8 @@ export type HqDiscordView = typeof HqDiscordView.Type;
 /**
  * An application's signed webhooks (`/api/apps/:appId/webhooks`): `POST {name}` makes one and
  * answers its URL and secret, the secret this once. A call is `POST <url>` with JSON
- * `{title, body?, url?, author?, dedupeKey?}` and header `X-Mate-Signature: sha256=<hex HMAC of the
- * raw body>`; it becomes a task.
+ * `{title, body?, url?, author?, dedupeKey?}`, headers `X-Mate-Timestamp: <Unix seconds>` and
+ * `X-Mate-Signature: sha256=<hex HMAC-SHA256 of "<timestamp>.<raw body>">`; it becomes a task.
  */
 export const HqWebhookRequest = Schema.Struct({ name: TrimmedNonEmptyString });
 export type HqWebhookRequest = typeof HqWebhookRequest.Type;
