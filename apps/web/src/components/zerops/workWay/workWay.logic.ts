@@ -55,7 +55,7 @@ export const WAY_AT_REST: WayShown = {
   flight: undefined,
 };
 
-/** The ways a press sends its work; an Update Preview leaves it where it stands. */
+/** The ways a press sends its work; a Check again leaves it where it stands. */
 const ROUTES_OF: Readonly<Partial<Record<MateBarAct["press"], ReadonlyArray<WayRoute>>>> = {
   accept: ["accept"],
   "accept-merge": ["accept", "merge"],

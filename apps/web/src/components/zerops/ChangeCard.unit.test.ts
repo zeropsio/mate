@@ -104,7 +104,7 @@ it("MN-HELDWHY: A card whose presses are held says why beside them, its ▾ held
     expect({
       open: [
         open.seat.includes("Reconnecting…"),
-        open.held.some((label) => label.startsWith("How far")),
+        open.held.some((label) => label.endsWith("options")),
       ],
       folded: [folded.held.layout, folded.sent.held, folded.held.held],
     }).toEqual({

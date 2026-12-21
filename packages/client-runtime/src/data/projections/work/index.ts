@@ -16,6 +16,7 @@ import {
   copyFollow,
   mainPreviewBuilds,
   mainPreviewRuns,
+  mergedCardLinks,
   openCopyAt,
   placeSites,
   releaseEffectParts,
@@ -23,6 +24,7 @@ import {
   stoppedMateParts,
   turnParts,
   type ChangeCardLinks,
+  type MergedCardMain,
   type ChangePart,
   type CopyFollow,
   type ChangeSites,
@@ -61,6 +63,7 @@ import {
   type WorkNextRelease,
   type WorkStanding,
 } from "../../../zerops/work/workCard.ts";
+import { isMergedChange } from "../../../zerops/projectFlow.ts";
 import { type SharedHold, workStep } from "../../../zerops/work/workStep.ts";
 import { workTitleOf } from "../../../zerops/work/workTitle.ts";
 import { draftAtWork, type DraftWork } from "../../../zerops/work/turnSubject.ts";
@@ -321,9 +324,10 @@ function mateAwaitsAddress(read: ProjectionReads, orgId: string, projectId: stri
  * detail says what it offers to open and how its build stands, its Mate's runs report which runs
  * those are; one that runs with no address says it has none yet only while its public address is
  * on its way (`mateAwaitsAddress`); its tiles in the order the application's front door and its
- * Preview builds' calls give (`PartOrder`). None until both are read. Holds the application's detail; while
- * one of its parts runs with nothing to open, what its Mate's project's addresses are read from
- * (`placePage`).
+ * Preview builds' calls give (`PartOrder`). Merged, its Mate's main once that runs it, its own copies
+ * until then (`mergedCardLinks`). None until both are read. Holds the application's detail; while
+ * one of its parts runs with nothing to open, or main is on its way to it, what its Mate's project's
+ * addresses are read from (`placePage`).
  */
 export const changeCardLinksOf: Projection<ChangeSitesKey, ChangeCardLinks | undefined> = {
   name: "changeCardLinksOf",
@@ -334,15 +338,19 @@ export const changeCardLinksOf: Projection<ChangeSitesKey, ChangeCardLinks | und
     const change = detail.changes?.find((candidate) => candidate.number === number);
     const runs = mateRunsRead(read, mateProjectId, { orgId, appId });
     if (change === undefined || !runs.known) return undefined;
-    const links = changeCardLinks(
-      change,
-      runs.runs?.runs,
-      mateAwaitsAddress(read, orgId, mateProjectId),
-      {
-        frontDoor: knownStructure(read, appId)?.frontDoor,
-        called: appCalledParts(read, orgId, appId),
-      },
-    );
+    const order = {
+      frontDoor: knownStructure(read, appId)?.frontDoor,
+      called: appCalledParts(read, orgId, appId),
+    };
+    const awaitsAddress = mateAwaitsAddress(read, orgId, mateProjectId);
+    if (isMergedChange(change)) {
+      const main = mergedMainRead(read, { orgId, appId, mateProjectId, number });
+      // A stopped Mate's main builds nothing and opens nothing.
+      return main === undefined || mateStopped(read, orgId, mateProjectId)
+        ? { kind: "none" }
+        : mergedCardLinks(change, runs.runs?.runs, main, awaitsAddress, order);
+    }
+    const links = changeCardLinks(change, runs.runs?.runs, awaitsAddress, order);
     return links.kind === "none" || !mateStopped(read, orgId, mateProjectId)
       ? links
       : { ...links, parts: stoppedMateParts(links.parts) };
@@ -353,12 +361,46 @@ export const changeCardLinksOf: Projection<ChangeSitesKey, ChangeCardLinks | und
     return [
       { family: "hqAppDetail", ownerId: key.appId },
       mateDetailDemand(mateDetailOwner(key.mateProjectId, key.appId)),
-      ...(links?.kind === "copy" && runsUnopened(links.parts)
+      ...(links?.kind === "copy" &&
+      links.place !== "main" &&
+      (links.main === "building" || runsUnopened(links.parts))
         ? (placePage.demand?.(read, { orgId: key.orgId, projectId: key.mateProjectId }) ?? [])
         : []),
     ];
   },
 };
+
+/**
+ * A merged change's Mate's main runs, each repository's main it merged into, and how its merge
+ * stands on them. None before it merged or while its runs are unread.
+ */
+function mergedMainRead(
+  read: ProjectionReads,
+  { orgId, appId, mateProjectId, number }: ChangeSitesKey,
+): MergedCardMain | undefined {
+  const changes = read.derived(hqAppDetail, { orgId, appId }).changes;
+  const change = changes?.find((candidate) => candidate.number === number);
+  if (change === undefined) return undefined;
+  // A landing in a repository is its merge there: none before it merged.
+  const merges = new Map(changeLandings(change).map(({ repo, sha }) => [repo, sha]));
+  if (merges.size === 0) return undefined;
+  const main = mateMainRead(read, orgId, appId, mateProjectId);
+  if (main.kind === "unread") return undefined;
+  const lines = new Map(
+    [...merges.keys()].map((repo) => [
+      repo,
+      mainLineOf(
+        mainMergesOf(changes, repo).map(({ sha }) => sha),
+        main.heads.get(repo),
+      ),
+    ]),
+  );
+  return {
+    runs: main.runs,
+    lines,
+    standing: mergedMainStanding(merges, main.runs, lines, main.stage),
+  };
+}
 
 /**
  * Where a merged change stands on its Mate's main preview (`mergedMainStanding`): from its merge in
@@ -369,26 +411,7 @@ export const mergedMainOf: Projection<ChangeSitesKey, MergedMainStanding | undef
   name: "mergedMainOf",
   keyOf: ({ orgId, appId, mateProjectId, number }) =>
     JSON.stringify([orgId, appId, mateProjectId, number]),
-  derive: (read, { orgId, appId, mateProjectId, number }) => {
-    const changes = read.derived(hqAppDetail, { orgId, appId }).changes;
-    const change = changes?.find((candidate) => candidate.number === number);
-    if (change === undefined) return undefined;
-    // A landing in a repository is its merge there: none before it merged.
-    const merges = new Map(changeLandings(change).map(({ repo, sha }) => [repo, sha]));
-    if (merges.size === 0) return undefined;
-    const main = mateMainRead(read, orgId, appId, mateProjectId);
-    if (main.kind === "unread") return undefined;
-    const lines = new Map(
-      [...merges.keys()].map((repo) => [
-        repo,
-        mainLineOf(
-          mainMergesOf(changes, repo).map(({ sha }) => sha),
-          main.heads.get(repo),
-        ),
-      ]),
-    );
-    return mergedMainStanding(merges, main.runs, lines, main.stage);
-  },
+  derive: (read, key) => mergedMainRead(read, key)?.standing,
   equals: sameValue,
   demand: (_read, { appId, mateProjectId }) => [
     { family: "hqAppDetail", ownerId: appId },

@@ -16,7 +16,6 @@ import { useNowMs } from "~/zerops/useNowMs";
 import { useOpenNextRelease } from "~/zerops/putLive";
 import { useCheckGithub } from "~/zerops/useCheckGithub";
 import { changeWaitsOnYou } from "@t3tools/client-runtime/data";
-import { mainPreviewBuilding } from "@t3tools/client-runtime/data/projections/mate";
 import {
   changeCardLinksOf,
   previewCheckUsual,
@@ -518,14 +517,6 @@ function useChangeCardFacts(
     orgId === null ? null : { orgId, appId: link.appId },
     UNTOLD_PRODUCTION,
   );
-  const buildingKey = useMemo(
-    () =>
-      orgId === null || mateProjectId === undefined
-        ? null
-        : { orgId, appId: link.appId, mateProjectId },
-    [link.appId, mateProjectId, orgId],
-  );
-  const mainBuilding = useProjection(mainPreviewBuilding, buildingKey, NOT_WAITING);
   const sitesKey = useMemo(
     () =>
       orgId === null || mateProjectId === undefined
@@ -543,11 +534,10 @@ function useChangeCardFacts(
       production,
       ...(appProduction === undefined ? {} : { appProduction }),
       ...(checkUsualMs === undefined ? {} : { checkUsualMs }),
-      ...(mainBuilding ? { mainBuilding: true as const } : {}),
       ...(links === undefined ? {} : { links }),
       ...(releaseGate.g === "unread" ? {} : { releaseGate }),
     }),
-    [releaseGate, app, appProduction, checkUsualMs, link.number, mainBuilding, links, production],
+    [releaseGate, app, appProduction, checkUsualMs, link.number, links, production],
   );
 }
 

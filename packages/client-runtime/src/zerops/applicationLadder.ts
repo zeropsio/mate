@@ -134,14 +134,13 @@ export function changePressWords(
       return { label: "Then it merges", sentence: `Then it merges${mergeEnd}` };
     case "rebuild":
       return {
-        label: "Update Preview",
-        sentence:
-          "Builds the Preview again on today’s merged code; the change itself stays as it is. Merge waits until it passes.",
+        label: "Check again",
+        sentence: "Checks it again on today’s merged code. Merge waits until it passes.",
       };
     case "rebuild-merge":
       return {
-        label: "Update and merge",
-        sentence: `Builds the Preview again on today’s merged code, then merges it by itself when it passes${mergeEnd}`,
+        label: "Check again and merge",
+        sentence: `Checks it again on today’s merged code, then merges it by itself when it passes${mergeEnd}`,
       };
     case "stop":
       return {

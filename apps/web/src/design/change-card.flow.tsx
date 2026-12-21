@@ -7,6 +7,7 @@ import {
   releasingGate,
 } from "@t3tools/client-runtime/zerops/work/__fixtures__/mergedGate";
 
+import { ComposerAim } from "~/components/chat/ComposerAim";
 import { DraftOpeningStill } from "~/components/zerops/process/__fixtures__/draftOpening";
 import { ChangeCard, type ChangeCardProps } from "~/components/zerops/process/ChangeCard";
 import type { QuotedRequestPictures } from "~/components/zerops/process/QuotedRequest";
@@ -56,6 +57,8 @@ interface CardState {
   readonly held?: boolean;
   /** Its title, where it is not the usual one. */
   readonly title?: string;
+  /** Ask pressed, the composer under it aimed at the change. */
+  readonly aimed?: boolean;
 }
 
 /** Where a part runs for it, at a made-up address of its Mate's. */
@@ -173,6 +176,26 @@ const API_DEV = "apidev-a001-8080.prg1.zerops.app";
 const APP_PREVIEW = "appc2-a001-3000.prg1.zerops.app";
 const API_PREVIEW = "apic2-a001-8080.prg1.zerops.app";
 const OFF = { mark: "unknown", words: "" } as const;
+/** Its Mate's main running the merged change, the same two parts. */
+const MAIN_SITES: ChangeCardLinks = {
+  kind: "copy",
+  place: "main",
+  parts: [
+    { ...part("app", "appstage-a001-3000.prg1.zerops.app"), changed: false },
+    { ...part("api", "apistage-a001-8080.prg1.zerops.app"), changed: true },
+  ],
+};
+
+/** Merged, main still building it: its preview's two parts keep opening. */
+const UNTIL_MAIN = {
+  kind: "copy",
+  place: "preview",
+  main: "building",
+  parts: [
+    { ...part("app", APP_PREVIEW), changed: false },
+    { ...part("api", API_PREVIEW), changed: true },
+  ],
+} as const satisfies ChangeCardLinks;
 
 /** An address opens beside the conversation through the viewer's session: the state hands one in. */
 const signedIn = (state: CardState) => ({
@@ -268,7 +291,18 @@ function cardProps({
   };
 }
 
-function ChangeCardView({ opens = false, ...state }: CardState) {
+function ChangeCardView({ opens = false, aimed = false, ...state }: CardState) {
+  if (aimed)
+    return (
+      <div className="grid gap-3">
+        <ChangeCard {...cardProps(state)} />
+        {/* The composer's stand-in, aimed at the change as Ask's press leaves it. */}
+        <div className="grid min-h-28 content-between rounded-sheet border border-border bg-card p-3 shadow-sm">
+          <ComposerAim draft={{ appId: "t1", number: NUMBER }} onClear={nothing} />
+          <span className="text-body text-muted-foreground">{`What should ${lark.name} change?`}</span>
+        </div>
+      </div>
+    );
   // Before its Draft, the request it is known by; opened, the Draft its Mate goes on changing.
   if (opens)
     return (
@@ -356,7 +390,7 @@ const buildFailed = (changing: boolean): WorkProcess => ({
   ...(changing ? { changing: true } : {}),
 });
 
-/** Behind main: Update and merge with Update Preview beside it for a merger, Update Preview alone for its author. */
+/** Behind main: Update and merge with Check again beside it for a merger, Check again alone for its author. */
 const behindMain = (merger: boolean): WorkProcess => ({
   ...checked,
   step: hqStep("checked", "behind main", {
@@ -369,11 +403,9 @@ const behindMain = (merger: boolean): WorkProcess => ({
     failed: false,
     who: you,
     press: merger
-      ? { act: "update-merge", label: "Update and merge", look: "primary" }
-      : { act: "update-preview", label: "Update Preview", look: "primary" },
-    ...(merger
-      ? { also: { act: "update-preview", label: "Update Preview", look: "secondary" } }
-      : {}),
+      ? { act: "update-merge", label: "Check again and merge", look: "primary" }
+      : { act: "update-preview", label: "Check again", look: "primary" },
+    ...(merger ? { also: { act: "update-preview", label: "Check again", look: "secondary" } } : {}),
   },
 });
 
@@ -458,7 +490,7 @@ export default defineFlow(states, {
         accepted: { by: dana, at: at("16:39") },
         check: [
           { name: "app", state: "running" },
-          { name: "db", state: "queued" },
+          { name: "api", state: "queued" },
         ],
       },
       facts: facts({ checkUsualMs: 300_000 }),
@@ -507,7 +539,7 @@ export default defineFlow(states, {
         check: [{ name: "app", state: "running" }],
       },
     },
-    // Accepted after another merge: zcp takes its build once Lark's main preview built main.
+    // Accepted after another merge: zcp takes its build once Lark's main runs main.
     "checking-waits-main": {
       process: {
         ...work,
@@ -517,7 +549,6 @@ export default defineFlow(states, {
         check: [{ name: "app", state: "queued" }],
         queued: true,
       },
-      facts: facts({ mainBuilding: true }),
     },
     // A preview did not answer its build: Lark tries again at a time, nothing moves, no clock.
     "preview-no-answer": {
@@ -538,6 +569,13 @@ export default defineFlow(states, {
         links: placedSites("draft", [part("api", API_DEV)], [part("app", APP_DEV)]),
       }),
     }),
+    asked: signedIn({
+      process: ready,
+      aimed: true,
+      facts: facts({
+        links: placedSites("draft", [part("api", API_DEV)], [part("app", APP_DEV)]),
+      }),
+    }),
     // Accept pressed, HQ's record not moved yet: it turns in its seat, the path drawn on.
     "accept-pressed": signedIn({
       process: { ...ready, accepting: true },
@@ -553,7 +591,7 @@ export default defineFlow(states, {
       facts: facts({ links: TWELVE_PARTS }),
       title: LONG_TITLE,
     }),
-    // Lark works on it: Accept keeps its seat, dimmed, the reason beside it.
+    // Lark works on it: nothing to press, its status says so.
     "try-changing": signedIn({
       process: { ...ready, step: hqStep("making", "working"), accepts: [], changing: true },
       facts: facts({
@@ -561,7 +599,7 @@ export default defineFlow(states, {
       }),
     }),
     // Other work reached main and clashes with this handed-over Draft: HQ told Lark at once, and
-    // Accept waits, dimmed in its seat, while Lark brings main in.
+    // nothing is the author's to press while Lark brings main in.
     "clash-draft": signedIn({
       process: { ...clashFixing, clashes: "mate" },
       facts: facts({
@@ -657,8 +695,8 @@ export default defineFlow(states, {
         ),
       }),
     }),
-    // Its preview's head clashes with today's main: HQ told Lark at once, Lark is fixing it, Merge
-    // waits and the kept Accept stands.
+    // Its preview's head clashes with today's main: HQ told Lark at once, Lark is fixing it,
+    // nothing to press.
     "clash-review": signedIn({
       // HQ asks nobody while Lark repairs it.
       process: { ...checked, step: { ...checked.step, waits: false }, clashes: "mate" },
@@ -667,7 +705,7 @@ export default defineFlow(states, {
       }),
     }),
     // Its accepted version clashes with main and its Mate takes no notice of it (gone, or the notice
-    // ended without a repair): HQ hands it to Dana's review, the clash said plainly, Merge dimmed,
+    // ended without a repair): HQ hands it to Dana's review, the clash said plainly,
     // and Ask Lark to change it the way on.
     "clash-plain": signedIn({
       process: {
@@ -743,7 +781,9 @@ export default defineFlow(states, {
     // Main moved since its Preview was built: a merger updates and merges in one press.
     "behind-main": signedIn({
       process: behindMain(true),
-      facts: facts({ links: inPreview(part("web", "webc2-a001-3000.prg1.zerops.app")) }),
+      facts: facts({
+        links: placedSites("preview", [part("api", API_PREVIEW)], [part("app", APP_PREVIEW)]),
+      }),
     }),
     "behind-main-author": signedIn({
       process: behindMain(false),
@@ -822,6 +862,31 @@ export default defineFlow(states, {
       process: noProduction,
       facts: facts({ releaseGate: noProductionGate(1) }),
     },
+    // Merged, its Mate's main not running it yet: its own copy keeps opening.
+    "merged-main-building": signedIn({
+      process: { ...mergedWith, release: { tag: "v0.2.1", state: "ready" } },
+      facts: facts({ links: UNTIL_MAIN }),
+    }),
+    // Its Mate's main runs it: main's tiles, the addresses that stay.
+    "merged-main-address": signedIn({
+      process: { ...mergedWith, release: { tag: "v0.2.1", state: "ready" } },
+      facts: facts({ links: MAIN_SITES }),
+    }),
+    // Nothing ran main before: main is set up first, then runs it.
+    "merged-first-main": signedIn({
+      process: noProduction,
+      facts: facts({ releaseGate: noProductionGate(1), links: UNTIL_MAIN }),
+    }),
+    // Main did not build it: its own copy still opens.
+    "merged-main-failed": signedIn({
+      process: { ...mergedWith, release: { tag: "v0.2.1", state: "ready" } },
+      facts: facts({ links: { ...UNTIL_MAIN, main: "failed" } }),
+    }),
+    // Main builds and its own copy is gone: nothing to open, only its status.
+    "merged-main-no-copy": signedIn({
+      process: { ...mergedWith, release: { tag: "v0.2.1", state: "ready" } },
+      facts: facts({ links: { kind: "copy", place: "preview", main: "building", parts: [] } }),
+    }),
     "merged-outside": {
       process: { ...mergedWith, outsideProduction: true },
       facts: facts({ production: true }),

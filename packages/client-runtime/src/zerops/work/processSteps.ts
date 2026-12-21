@@ -890,7 +890,7 @@ function holdTitle(hold: ProcessHold): string {
  * The person's step: for the reader it waits on, the one block of theirs — their face, "You" (or
  * the `title` that says what is wrong), their presses, the main one naming the act; for anyone
  * else, a row that names the act and who it waits on, with no presses but those HQ offers the
- * reader on it (`offered`: a hold's Update Preview or Merge), which are the reader's whoever's step it is.
+ * reader on it (`offered`: a hold's Check again or Merge), which are the reader's whoever's step it is.
  */
 /** A press that opens a page (the review on GitHub) only reads: anyone may press it, whoever the step waits on. */
 const opensPage = (press: ProcessPress) => press.url !== undefined;

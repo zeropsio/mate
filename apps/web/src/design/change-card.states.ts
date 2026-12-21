@@ -74,6 +74,7 @@ export default {
     },
     { id: "checked", label: "Checked: Merge is the one press" },
     { id: "try-draft", label: "Ready, its Draft: the entry part unchanged, the api it changed" },
+    { id: "asked", label: "Ask pressed: the composer under the card aimed at #2" },
     { id: "try-draft-reading", label: "Ready, its tiles still read: their row keeps its room" },
     {
       id: "try-draft-twelve",
@@ -82,12 +83,11 @@ export default {
     { id: "try-draft-long-title", label: "The same Draft, a title of two lines" },
     {
       id: "try-changing",
-      label: "Its Mate changing it: Accept dimmed in its seat, the reason beside",
+      label: "Its Mate changing it: its status says so, no press",
     },
     {
       id: "clash-draft",
-      label:
-        "A Draft that clashes with the merged code: Lark is fixing it, Accept dimmed in its seat",
+      label: "A Draft that clashes with the merged code: Lark is fixing it by itself, no press",
     },
     {
       id: "clash-draft-plain",
@@ -112,12 +112,11 @@ export default {
     {
       id: "clash-review",
       label:
-        "Checked, its preview clashes with the merged code: Lark is fixing it, Merge dimmed, Ask",
+        "Checked, its preview clashes with the merged code: Lark is fixing it by itself, no press",
     },
     {
       id: "clash-plain",
-      label:
-        "Checked, it clashes with the merged code and its Mate takes no notice: Merge dimmed, Ask",
+      label: "Checked, it clashes with the merged code and its Mate takes no notice: no Merge, Ask",
     },
     { id: "merging", label: "Merge pressed: it turns in its seat, the path drawn on to Merged" },
     { id: "try-preview-building", label: "Checked: one part of its preview building again" },
@@ -130,9 +129,9 @@ export default {
     { id: "try-fixing", label: "Its preview's build failed: its Mate fixing it" },
     {
       id: "behind-main",
-      label: "Other changes merged: Update Preview leads, Update and merge under its ▾",
+      label: "Other changes merged: Check again leads, Check again and merge under its ▾",
     },
-    { id: "behind-main-author", label: "Out of date for its author: Update Preview alone" },
+    { id: "behind-main-author", label: "Out of date for its author: Check again alone" },
     { id: "try-ten", label: "Checked: ten changed parts in two rows, one building, one asleep" },
     {
       id: "checked-colleague",
@@ -161,6 +160,17 @@ export default {
     },
     { id: "merged-unread", label: "Merged, the release's version unread: Waits for a release" },
     { id: "merged-first-release", label: "Merged, no Production yet: Put live… sets one up" },
+    {
+      id: "merged-main-building",
+      label: "Merged, main not running it yet: its own copy opens, Main is building",
+    },
+    {
+      id: "merged-main-address",
+      label: "Merged, main runs it: main's tiles, at the addresses that stay",
+    },
+    { id: "merged-first-main", label: "Merged where nothing ran main before" },
+    { id: "merged-main-failed", label: "Merged, main didn't build it: its own copy still opens" },
+    { id: "merged-main-no-copy", label: "Merged, its copy gone, main still building" },
     {
       id: "merged-outside",
       label: "Merged, Production deployed outside Mate: goes live with your own deploy",

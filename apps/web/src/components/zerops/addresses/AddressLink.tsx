@@ -92,7 +92,7 @@ function TileOpening({
   const beside = useAddressOpening(address);
   return (
     <>
-      <Tooltip>
+      <Tooltip disabled={tip === undefined}>
         <TooltipTrigger
           render={
             beside === null ? (
@@ -101,7 +101,7 @@ function TileOpening({
                 className="absolute inset-0 size-full"
                 render={<a href={address.url} rel="noopener noreferrer" target="_blank" />}
                 size="sm"
-                variant="secondary"
+                variant="link"
               />
             ) : (
               <Button
@@ -109,7 +109,7 @@ function TileOpening({
                 className="absolute inset-0 size-full"
                 onClick={beside}
                 size="sm"
-                variant="secondary"
+                variant="link"
               />
             )
           }
@@ -136,8 +136,8 @@ function TileOpening({
             <span className="flex whitespace-nowrap ps-2">{words}</span>
           )}
           {beside === null ? (
-            <span className="flex items-center ps-2 pe-2.5">
-              <ArrowUpRightIcon aria-hidden="true" className="size-3.5 text-muted-foreground" />
+            <span className="flex items-center ps-1">
+              <ArrowUpRightIcon aria-hidden="true" className="size-3.5 text-primary" />
             </span>
           ) : (
             <span className="pointer-events-auto flex items-center px-0.5">
@@ -147,12 +147,13 @@ function TileOpening({
                     <Button
                       aria-label={tileLabel(ADDRESS_LINK_WORDS.window, name)}
                       render={<a href={address.url} rel="noopener noreferrer" target="_blank" />}
+                      className="-ms-1"
                       size="icon-xs"
-                      variant="ghost-muted"
+                      variant="ghost"
                     />
                   }
                 >
-                  <ArrowUpRightIcon aria-hidden="true" />
+                  <ArrowUpRightIcon aria-hidden="true" className="text-primary" />
                 </TooltipTrigger>
                 <TooltipPopup>
                   <NewTabTip url={address.url} />
@@ -217,7 +218,7 @@ export function AddressTile({
   readonly children: ReactNode;
 } & { readonly [attribute: `data-${string}`]: string | undefined }) {
   return (
-    <span className="relative flex h-7 max-w-full min-w-0" {...data}>
+    <span className="group/tile relative flex h-7 max-w-full min-w-0" {...data}>
       {address === undefined ? (
         <Button
           aria-label={tileLabel(opens, name)}
@@ -225,7 +226,7 @@ export function AddressTile({
           disabled={onPress === undefined}
           onClick={onPress}
           size="sm"
-          variant="secondary"
+          variant="ghost"
         />
       ) : (
         <TileOpening
@@ -239,7 +240,7 @@ export function AddressTile({
         />
       )}
       <span
-        className={`pointer-events-none relative flex min-w-0 flex-1 items-center gap-2 ps-2.5 ${address === undefined ? "pe-2.5" : ""}`}
+        className={`pointer-events-none relative flex min-w-0 flex-1 items-center gap-1.5 ${address === undefined ? "pe-1" : ""}`}
       >
         {children}
       </span>

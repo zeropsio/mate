@@ -38,7 +38,7 @@ this page adds only what a design needs on top. User-facing words are the
 - Access: what a person's Zerops role can do, they can do in Mate. Access to a Mate opens
   everything in it. A read-only colleague cannot start a run. A person without a Production token
   is not offered a release. A person watching another's Mate gets every press HQ offers them on its
-  changes (Update Preview, Merge, Accept); only acts in its conversation stay its operator's.
+  changes (Check again, Merge, Accept); only acts in its conversation stay its operator's.
   V: **Person standing**.
 - When a person leaves, their work stays as it is.
 - Team communication is a light note on a conversation, for the person running its agent; Mate
@@ -63,14 +63,14 @@ this page adds only what a design needs on top. User-facing words are the
 - **change** (V: **Accept**, **Merge**): Born when Accept's Preview build passes CI: the PR, the
   public part of the project. It stays its author's; anyone allowed may merge or close it. Its pull
   request step opens it on GitHub, in a new tab.
-- **Preview** (V: **Preview**, **Open**, **Update Preview**): A change's own: its accepted version
+- **Preview** (V: **Preview**, **Open**, **Check again**): A change's own: its accepted version
   joined with main as it was when the Preview was built. Two settings, under **How changes move** (folded
   under **Advanced** on a project's and a Mate's page, its heading naming any rule not built-in),
   decide what builds again by itself; the organization sets them, a project or a Mate may
   choose otherwise, and the nearest choice wins. _After Accept_: **Build once** (default) keeps the
   Preview built at Accept and Merge stays open on it while other changes merge, unless the change
   clashes with main: its Mate's repair then builds it again, as after any failed check (primer.md); **Build again on each merge** builds it again on
-  today's merged code by itself (**Building again on today's merged code**) and Merge waits for that build.
+  today's merged code by itself (**Checking again on today's merged code**) and Merge waits for that build.
   _After Merge_: **Every push** (default) updates the Mates' merged apps right away; **Only manually**
   leaves them until someone presses **Update merged app** (Out of date · N changes behind). Each Stage, its
   own Zerops project, has its own source and rule: it builds the merged code or a branch people push to,
