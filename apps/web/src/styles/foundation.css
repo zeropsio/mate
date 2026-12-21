@@ -342,6 +342,8 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   --animate-ghost-pulse: ghost-pulse 2.4s infinite;
   /* A verb arriving in a row: it fades into the place a skeleton held, once. */
   --animate-zerops-appear: zerops-appear var(--duration-base) var(--ease-out-strong) backwards;
+  /* A run's clock over, its age not known yet: it stands a moment, then goes. */
+  --animate-clock-leaves: arrival-fade-out var(--duration-base) var(--ease-out-strong) 1s forwards;
   /* The Mate at work. Its panel after the turn rises in once; a status bar
      arriving opens its room; the result settles where the bars were. All
      once, and the one motion longer than the scale's steps: a measured
