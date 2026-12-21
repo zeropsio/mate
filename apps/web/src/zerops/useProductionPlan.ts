@@ -1,7 +1,7 @@
 /**
  * Production's plan as the *Put it live* dialog holds it while a person sets it: the picked answer
- * and the edits over it (`productionPlan`), kept across a change of answer. A prototype standing in
- * for HQ's plan (Karel 12-21 14:07, #1545).
+ * and the edits over it (`productionPlan`), kept across a change of answer. The design page's
+ * stand-in for the put-live sheet's own hold (`usePutLiveSheet`).
  */
 import { useState } from "react";
 import type { PutLiveShapeChoice } from "./putLive.logic";
@@ -11,6 +11,7 @@ type ProductionShape = PutLiveShapeChoice["shape"];
 import {
   editPlan,
   productionPlan,
+  shapesSaying,
   type PlanEdits,
   type PlanService,
   type ProductionPlan,
@@ -23,18 +24,23 @@ export interface ProductionPlanState {
   readonly pick: (shape: ProductionShape) => void;
   readonly edit: (hostname: string, change: Partial<ServiceSettings>) => void;
   readonly reset: () => void;
+  /** The answers, the picked one saying what the person changed of it. */
+  readonly shapes: ReadonlyArray<PutLiveShapeChoice> | undefined;
 }
 
 export function useProductionPlan(
   services: ReadonlyArray<PlanService>,
   first: ProductionShape,
   firstEdits: PlanEdits = {},
+  shapes?: ReadonlyArray<PutLiveShapeChoice>,
 ): ProductionPlanState {
   const [shape, pick] = useState<ProductionShape>(first);
   const [edits, setEdits] = useState<PlanEdits>(firstEdits);
+  const plan = productionPlan(services, shape, edits);
   return {
     shape,
-    plan: productionPlan(services, shape, edits),
+    plan,
+    shapes: shapesSaying(shapes, shape, plan),
     pick,
     edit: (hostname, change) => {
       const service = services.find((each) => each.hostname === hostname);

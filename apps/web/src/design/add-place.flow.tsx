@@ -245,15 +245,15 @@ function LiveDialog({ state }: { readonly state: State }) {
 
 /** Almanac's two services as the before shots have them, and a project of five. */
 const PLAN_ALMANAC: ReadonlyArray<PlanService> = [
-  { hostname: "db", kind: "PostgreSQL 18", role: "managed", haOffered: true },
-  { hostname: "app", kind: "Bun 1.4", role: "web", haOffered: false },
+  { hostname: "db", kind: "PostgreSQL 18", managed: true, haOffered: true, servers: 3 },
+  { hostname: "app", kind: "Bun 1.4", managed: false, haOffered: true },
 ];
 const PLAN_MANY: ReadonlyArray<PlanService> = [
-  { hostname: "app", kind: "Bun 1.4", role: "web", haOffered: false },
-  { hostname: "jobs", kind: "Bun 1.4", role: "worker", haOffered: false },
-  { hostname: "db", kind: "PostgreSQL 18", role: "managed", haOffered: true },
-  { hostname: "cache", kind: "Valkey 7.2", role: "managed", haOffered: true },
-  { hostname: "files", kind: "Object storage", role: "storage", haOffered: false },
+  { hostname: "app", kind: "Bun 1.4", managed: false, haOffered: true },
+  { hostname: "jobs", kind: "Bun 1.4", managed: false, haOffered: true },
+  { hostname: "db", kind: "PostgreSQL 18", managed: true, haOffered: true, servers: 3 },
+  { hostname: "cache", kind: "Valkey 7.2", managed: true, haOffered: true, servers: 3 },
+  { hostname: "search", kind: "Meilisearch 1.20", managed: true, haOffered: false },
 ];
 
 const PLANS: Partial<
@@ -272,19 +272,19 @@ const PLANS: Partial<
   "plan-database-ha": {
     services: PLAN_ALMANAC,
     shape: "available",
-    edits: { db: { highlyAvailable: false } },
+    edits: { db: { ha: false } },
     opened: "db",
   },
   "plan-dedicated": {
     services: PLAN_ALMANAC,
     shape: "available",
-    edits: { app: { cpu: "dedicated" } },
+    edits: { app: { cpu: "dedicated", cores: 4 } },
     opened: "app",
   },
   "plan-many": {
     services: PLAN_MANY,
     shape: "available",
-    edits: { jobs: { always: 2 } },
+    edits: { jobs: { ha: false } },
     opened: "jobs",
   },
 };

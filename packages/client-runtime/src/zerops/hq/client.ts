@@ -94,6 +94,7 @@ import {
   PushTagAgainAnswer,
   ReleaseServicePlan,
   type CreateReleaseRequest,
+  type ProductionServiceChoices,
   type ProductionShape,
   type RollbackRequest,
 } from "@t3tools/shared/hqRelease";
@@ -598,6 +599,8 @@ export interface HqPutLiveStart {
     readonly groupHead: string;
     readonly entries: ReadonlyArray<{ readonly service: string; readonly sha: string }>;
     readonly shape?: ProductionShape;
+    /** Each created service as the person set it (`ProductionServiceChoices`). */
+    readonly services?: ProductionServiceChoices;
   };
   /** The services the pressed sheet named, by hostname. */
   readonly approves: ReadonlyArray<string>;

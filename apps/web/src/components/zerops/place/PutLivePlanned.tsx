@@ -26,7 +26,7 @@ export function PutLivePlanned({
   readonly edits?: PlanEdits | undefined;
   readonly opened?: string | undefined;
 }) {
-  const held = useProductionPlan(services, first, edits);
+  const held = useProductionPlan(services, first, edits, shapes);
   return (
     <PutLiveConfirm
       {...confirm}
@@ -42,11 +42,7 @@ export function PutLivePlanned({
         />
       }
       shape={held.shape}
-      shapes={shapes?.map((choice) =>
-        choice.shape === held.shape && held.plan.edited !== undefined
-          ? { ...choice, figures: held.plan.edited }
-          : choice,
-      )}
+      shapes={held.shapes}
     />
   );
 }

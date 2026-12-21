@@ -26,6 +26,7 @@ import { ProjectAccessDraft } from "./projects/ProjectPeople";
 import { proposedEnvironmentName } from "./ZeropsEnvironmentCreationDialog.logic";
 import { StageDraftForm, StageOwnMateField, stageProblemAt } from "./stage/StageForm";
 import { PutLiveConfirm } from "./place/PutLiveConfirm";
+import { ProductionServices } from "./place/ProductionServices";
 import { StageConfirm } from "./place/StageConfirm";
 import type { PutLiveWay } from "~/zerops/addPlace.logic";
 
@@ -129,6 +130,16 @@ export function PutLiveSheetContainer({ ask }: { readonly ask: PlaceSheetAsk }) 
           onShape={sheet.setShape}
           project={project}
           sending={sending}
+          plan={
+            sheet.plan === undefined ? undefined : (
+              <ProductionServices
+                disabled={sending}
+                onEdit={sheet.editPlan}
+                onReset={sheet.resetPlan}
+                plan={sheet.plan}
+              />
+            )
+          }
           setupMissing={sheet.setupMissing}
           shape={sheet.shape}
           shapes={sheet.shapes}

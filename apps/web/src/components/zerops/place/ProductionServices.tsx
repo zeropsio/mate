@@ -2,27 +2,26 @@
  * Production's services in the *Put it live* dialog, under who it is for: one row a service, its
  * plan in words and what it costs from, opened in place (one at a time) to the few settings a
  * person may change before production is created. What the rows offer is decided by
- * `productionPlan`; this draws it. Fine tuning (database profiles, disk, scaling thresholds) is
+ * `productionPlan`; this draws it, and the press creates production with it. Fine tuning (database profiles, disk, scaling thresholds) is
  * Zerops' own, said once under the rows with its link: the project does not exist yet.
  */
-import { ChevronDownIcon, ExternalLinkIcon, TriangleAlertIcon } from "lucide-react";
+import { ChevronDownIcon, ExternalLinkIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { formatUsd } from "@t3tools/shared/usageFormat";
 import { oneOrMany } from "@t3tools/shared/listWords";
 
 import {
-  CEILINGS,
-  COPIES_MAX,
-  GROWS_MAX,
+  LIMITS,
   PRICE_LIST,
-  type Ceiling,
+  leastContainers,
+  memoryOf,
   type CpuMode,
   type PlanRow,
   type ProductionPlan,
   type ServiceSettings,
 } from "~/zerops/productionPlan.logic";
 
-import { InlineButton } from "../../ui/button";
+import { Button, InlineButton } from "../../ui/button";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../../ui/collapsible";
 import { List } from "../../ui/list";
 import {
@@ -39,9 +38,9 @@ import { Toggle, ToggleGroup } from "../../ui/toggle-group";
 
 const SCALING_DOCS = "https://docs.zerops.io/features/scaling";
 
-/** What the app must handle once a runtime runs as several copies (`putLiveShapes`' Needs). */
-const SEVERAL_COPIES =
-  "Several copies need an app that keeps sessions and uploads in the database or storage, and runs jobs and migrations once.";
+/** What the app must handle once a runtime runs as several containers (`putLiveShapes`' Needs). */
+const SEVERAL_CONTAINERS =
+  "Highly available runtimes run as several containers: the app keeps sessions and uploads in the database or storage, and a worker, runner or cron stays non-HA so its jobs run once.";
 
 export function ProductionServices({
   plan,
@@ -83,21 +82,24 @@ export function ProductionServices({
         ))}
       </List>
       <Total plan={plan} />
-      {plan.severalCopies ? (
+      {plan.severalContainers ? (
         <Text render={<p />} variant="note">
-          {SEVERAL_COPIES}
+          {SEVERAL_CONTAINERS}
         </Text>
       ) : null}
-      <Text render={<p />} variant="note">
-        Database profiles, disk and scaling thresholds are set in Zerops once it is created.{" "}
-        <InlineButton
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <Text className="min-w-0 flex-1" render={<p />} variant="note">
+          Database profiles, disk and scaling thresholds are set in Zerops once it is created.
+        </Text>
+        <Button
           render={<a href={SCALING_DOCS} rel="noreferrer" target="_blank" />}
-          tone="muted"
+          size="sm"
+          variant="outline"
         >
           Scaling in Zerops
           <ExternalLinkIcon aria-hidden="true" />
-        </InlineButton>
-      </Text>
+        </Button>
+      </div>
     </div>
   );
 }
@@ -149,8 +151,6 @@ function ServiceRow({
     row.price === undefined ? undefined : (
       <span className="tabular-nums text-foreground">from {usd(row.price.from)}</span>
     );
-  if (service.role === "storage")
-    return <Row line={row.words} meta={meta} size="sm" title={title} />;
   return (
     <Collapsible onOpenChange={onOpen} open={open}>
       <CollapsibleTrigger
@@ -166,6 +166,7 @@ function ServiceRow({
             }
             controlStays
             line={row.edited ? `${row.words} · changed` : row.words}
+            lineWraps
             meta={meta}
             pressable
             size="sm"
@@ -195,112 +196,82 @@ function Settings({
   const { service, settings } = row;
   return (
     <>
-      {service.role === "web" ? (
-        <>
-          <Setting label="Always running" note="Copies that serve all the time.">
-            <Stepper
-              disabled={disabled}
-              label="Copies always running"
-              max={COPIES_MAX}
-              onChange={(always) => onEdit({ always })}
-              value={settings.always}
-            />
-          </Setting>
-          <Setting
-            label="When busy, up to"
-            note="Zerops adds copies under load and removes them after."
-          >
-            <Stepper
-              disabled={disabled}
-              label="Copies when busy, up to"
-              max={GROWS_MAX}
-              min={settings.always}
-              onChange={(upTo) => onEdit({ upTo })}
-              value={settings.upTo}
-            />
-          </Setting>
-        </>
-      ) : null}
-      {service.role === "worker" ? (
+      <Setting
+        label="Highly available"
+        note={
+          !service.haOffered
+            ? "This type runs on one server only."
+            : service.managed
+              ? settings.ha
+                ? `${service.servers ?? "Several"} servers: keeps running when one fails. Fixed once created.`
+                : "One server: down while it fails or is maintained. Fixed once created."
+              : settings.ha
+                ? "At least 2 containers: keeps serving when one fails or is maintained."
+                : "One container. Right for a worker, runner or cron that must run once."
+        }
+      >
+        <Switch
+          aria-label={`Highly available: ${service.hostname}`}
+          checked={settings.ha}
+          disabled={disabled === true || !service.haOffered}
+          onCheckedChange={(ha) => onEdit({ ha })}
+        />
+      </Setting>
+      {service.managed ? null : (
         <Setting
-          label="Copies"
-          note={
-            settings.always > 1 ? (
-              <span className="text-status-failed-text">
-                <TriangleAlertIcon aria-hidden="true" className="me-1 inline size-3 align-[-1px]" />
-                Each copy runs every job: only if a job may run twice.
-              </span>
-            ) : (
-              "No ports: it runs jobs, so one copy runs each job once."
-            )
-          }
+          label="Containers, up to"
+          note="Zerops adds containers under load and removes them after."
         >
           <Stepper
             disabled={disabled}
-            label="Copies"
-            max={COPIES_MAX}
-            onChange={(always) => onEdit({ always })}
-            value={settings.always}
+            label="Containers, up to"
+            max={LIMITS.containers.most}
+            min={leastContainers(settings)}
+            onChange={(upTo) => onEdit({ upTo })}
+            value={settings.upTo}
           />
         </Setting>
-      ) : null}
-      {service.role === "managed" ? (
-        service.haOffered ? (
-          <Setting
-            label="Highly available"
-            note={
-              settings.highlyAvailable
-                ? "3 servers: keeps running when one fails. Fixed once created."
-                : "One server: down while it fails or is maintained. Fixed once created."
-            }
-          >
-            <Switch
-              aria-label="Highly available"
-              checked={settings.highlyAvailable}
+      )}
+      {/* One row, as Zerops' own: the processor's kind, and its cores beside it (Karel 14:39). */}
+      <div className="grid gap-0.5 px-3 py-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+          <Text variant="heading">Processor</Text>
+          <div className="flex items-center gap-2">
+            <Segments<CpuMode>
               disabled={disabled}
-              onCheckedChange={(highlyAvailable) => onEdit({ highlyAvailable })}
+              label={`Processor: ${service.hostname}`}
+              onChange={(cpu) => onEdit({ cpu })}
+              options={[
+                ["shared", "Shared"],
+                ["dedicated", "Dedicated"],
+              ]}
+              value={settings.cpu}
             />
-          </Setting>
-        ) : (
-          <Setting label="Highly available" note="This type runs on one server only.">
-            <Switch aria-label="Highly available" checked={false} disabled />
-          </Setting>
-        )
-      ) : null}
-      <Setting
-        label="Processor"
-        note={
-          settings.cpu === "shared"
-            ? "Shared: cheapest, speed may vary."
-            : `Dedicated: steady speed, ${usd(PRICE_LIST.core.dedicated)} a core instead of ${usd(PRICE_LIST.core.shared)}.`
-        }
-      >
-        <Segments<CpuMode>
+            <Stepper
+              disabled={disabled}
+              label="Cores, up to"
+              max={LIMITS.cores.most}
+              min={LIMITS.cores.least}
+              onChange={(cores) => onEdit({ cores })}
+              value={settings.cores}
+            />
+          </div>
+        </div>
+        <Text className="max-w-xl" variant="note">
+          {settings.cpu === "shared"
+            ? `Shared, ${usd(PRICE_LIST.core.shared)} a core: speed may vary.`
+            : `Dedicated, ${usd(PRICE_LIST.core.dedicated)} a core: steady speed.`}{" "}
+          Up to {settings.cores} {oneOrMany(settings.cores, "core", "cores")} each container.
+        </Text>
+      </div>
+      <Setting label="Memory, up to" note="GB each container may grow to, in steps of 0.125 GB.">
+        <Stepper
           disabled={disabled}
-          label="Processor"
-          onChange={(cpu) => onEdit({ cpu })}
-          options={[
-            ["shared", "Shared"],
-            ["dedicated", "Dedicated"],
-          ]}
-          value={settings.cpu}
-        />
-      </Setting>
-      <Setting label="Cores, up to" note="Each copy, when busy.">
-        <Segments<Ceiling>
-          disabled={disabled}
-          label="Cores, up to"
-          onChange={(cores) => onEdit({ cores })}
-          options={CEILINGS.map((each) => [each, String(each)])}
-          value={settings.cores}
-        />
-      </Setting>
-      <Setting label="Memory, up to" note="Each copy, when busy.">
-        <Segments<Ceiling>
-          disabled={disabled}
-          label="Memory, up to"
-          onChange={(memory) => onEdit({ memory })}
-          options={CEILINGS.map((each) => [each, `${each} GB`])}
+          label="Memory in GB, up to"
+          max={LIMITS.memory.most}
+          min={LIMITS.memory.least}
+          onChange={(memory) => onEdit({ memory: memoryOf(memory) })}
+          step={LIMITS.memory.step}
           value={settings.memory}
         />
       </Setting>
@@ -325,12 +296,14 @@ function Stepper({
   value,
   min = 1,
   max,
+  step = 1,
   onChange,
   disabled,
 }: {
   readonly label: string;
   readonly value: number;
   readonly min?: number;
+  readonly step?: number;
   readonly max: number;
   readonly onChange: (value: number) => void;
   readonly disabled: boolean | undefined;
@@ -342,9 +315,11 @@ function Stepper({
       max={max}
       min={min}
       onValueChange={(next) => {
-        if (next !== null) onChange(Math.min(max, Math.max(min, Math.round(next))));
+        if (next !== null)
+          onChange(Math.min(max, Math.max(min, step === 1 ? Math.round(next) : next)));
       }}
       size="sm"
+      step={step}
       value={value}
     >
       <NumberFieldGroup>

@@ -17,6 +17,7 @@ import type { WaitingWords } from "@t3tools/client-runtime/data";
 import type { ProductionShape } from "@t3tools/shared/hqRelease";
 import type { HqOperationFailure } from "@t3tools/shared/hqOperationFailure";
 import type { ProcessPerson } from "@t3tools/client-runtime/zerops/work/processSteps";
+import type { PlanService } from "./productionPlan.logic";
 import {
   recipeTierRunning,
   recipeTierServiceTypes,
@@ -842,6 +843,25 @@ export function putLiveServices(yaml: string): ReadonlyArray<PutLiveService> {
   return (recipeTierServiceTypes(yaml) ?? []).map(({ hostname, type }) => ({
     hostname,
     kind: type === undefined ? hostname : serviceKindWords(type),
+  }));
+}
+
+/** Managed types with `:ha` and `:single` variants (zcp's schema versions, 2026-12-21). */
+const HA_VARIANTS =
+  /^(?:postgresql|mariadb|valkey|clickhouse|elasticsearch|kafka|nats|qdrant|typesense)\b/u;
+
+/**
+ * Each service production's first release creates, as its plan sets it (`productionPlan`): what
+ * it is, whether it is managed, whether it is offered highly available, and the servers it then
+ * runs on. Object storage runs no container of the project's: it is not among them.
+ */
+export function putLivePlanServices(yaml: string): ReadonlyArray<PlanService> {
+  return (recipeTierRunning(yaml) ?? []).map((service) => ({
+    hostname: service.hostname,
+    kind: service.type === "" ? service.hostname : serviceKindWords(service.type),
+    managed: !service.runtime,
+    haOffered: service.runtime || HA_VARIANTS.test(service.type),
+    servers: service.runtime ? undefined : highlyAvailableCopies(service.type),
   }));
 }
 

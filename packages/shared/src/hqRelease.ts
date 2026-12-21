@@ -437,6 +437,23 @@ export const ProductionShape = Schema.Literals(["small", "available"]);
 export type ProductionShape = typeof ProductionShape.Type;
 
 /**
+ * What the person set, service by service, before production is created (HQ `spec/delivery.md`,
+ * production services), by hostname: `ha` a runtime on at least two containers or a managed
+ * service on its `:ha` variant, a runtime's `maxContainers`, and each container's `cpuMode`,
+ * whole `maxCpu` and `maxRam` in GB (a 0.125 GB step). HQ applies them over the shape to the
+ * services the release creates and keeps them with it on production.
+ */
+export const ProductionServiceSettings = Schema.Struct({
+  ha: Schema.optionalKey(Schema.Boolean),
+  maxContainers: Schema.optionalKey(Schema.Int),
+  cpuMode: Schema.Literals(["SHARED", "DEDICATED"]),
+  maxCpu: Schema.Int,
+  maxRam: Schema.Number,
+});
+export const ProductionServiceChoices = Schema.Record(Schema.String, ProductionServiceSettings);
+export type ProductionServiceChoices = typeof ProductionServiceChoices.Type;
+
+/**
  * A release as the person was offered it: its name, the recipe repository's `main` head read with
  * the offer (never one read at the press), and each production service at its repository's `main`
  * head then. HQ tags that head only while it is still `main`.

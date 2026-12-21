@@ -48,6 +48,7 @@ import {
   putLiveCause,
   reviewMoved,
   putLiveCorePackage,
+  putLivePlanServices,
   putLiveServices,
   putLiveShapes,
   putLiveSheetOf,
@@ -56,6 +57,14 @@ import {
   type PutLiveStanding,
 } from "~/zerops/putLive.logic";
 import { useReleaseServicePlan } from "~/zerops/useReleaseServicePlan";
+import {
+  editPlan,
+  productionPlan,
+  productionServicesOf,
+  shapesSaying,
+  type PlanEdits,
+  type ServiceSettings,
+} from "~/zerops/productionPlan.logic";
 import { useApplicationEnvironmentFacts, useEnvironmentOffers } from "~/zerops/useAddEnvironment";
 import { useAppOutsideProduction } from "~/zerops/useAppOutsideProduction";
 import { useAppWork } from "~/zerops/useAppWork";
@@ -169,6 +178,17 @@ export function usePutLiveSheet(groupId: string) {
     [recipe.tier],
   );
   const shape = picked ?? (shapes !== undefined && shapes.length > 0 ? "small" : undefined);
+  // Each service's settings as the person set them over the answer (Karel 12-21 14:39, 14:40): the
+  // press creates production with them, every row as shown.
+  const planServices = useMemo(
+    () => (recipe.tier === undefined ? [] : putLivePlanServices(recipe.tier.yaml)),
+    [recipe.tier],
+  );
+  const [planEdits, setPlanEdits] = useState<PlanEdits>({});
+  const plan =
+    shape === undefined || planServices.length === 0
+      ? undefined
+      : productionPlan(planServices, shape, planEdits);
   // Asked to fix what HQ found: the reader's own Mate in the project, the one they used last (`fixMates.ts`).
   const [asker] = useFixMates({ projectId: groupId, groupId });
   const askMateToFix = useAskMateToFix();
@@ -299,6 +319,7 @@ export function usePutLiveSheet(groupId: string) {
                 groupHead: release.groupHead,
                 entries: release.entries.map(({ service, commit }) => ({ service, sha: commit })),
                 ...(shape === undefined ? {} : { shape }),
+                ...(plan === undefined ? {} : { services: productionServicesOf(plan) }),
               },
               // The press approves what the sheet named, and nothing else.
               approves: putLiveApproves(
@@ -440,9 +461,18 @@ export function usePutLiveSheet(groupId: string) {
         );
     },
     reader,
-    shapes,
+    /** The answers, the picked one saying what the person changed of it. */
+    shapes: shapesSaying(shapes, shape, plan),
     shape,
     setShape,
+    /** Production's services as they will be created, the person's edits over the answer. */
+    plan,
+    editPlan: (hostname: string, change: Partial<ServiceSettings>) => {
+      const service = planServices.find((each) => each.hostname === hostname);
+      if (service !== undefined && shape !== undefined)
+        setPlanEdits((now) => editPlan(now, service, shape, change));
+    },
+    resetPlan: () => setPlanEdits({}),
     changes,
     putLive,
     /** What HQ's review of the first release found, where it stops the release. */
