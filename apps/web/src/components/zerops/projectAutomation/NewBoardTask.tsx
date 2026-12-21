@@ -67,16 +67,14 @@ const PUT_SAID = "Put on the Board.";
 
 /**
  * Where New task stands, which sets how loud its press is: at its lane's head (`lane`), as the one
- * press of a Board with no task (`board`), of an empty Backlog's state (`backlog`), or beside a
- * free Mate's Ask in its work panel (`beside`).
+ * press of a Board with no task (`board`), or of an empty Backlog's state (`backlog`).
  */
-export type NewTaskAt = "lane" | "board" | "backlog" | "beside";
+export type NewTaskAt = "lane" | "board" | "backlog";
 
 const NEW_TASK_LOOK = {
   lane: { size: "xs", variant: "secondary" },
   board: { size: "md", variant: "primary" },
   backlog: { size: "sm", variant: "secondary" },
-  beside: { size: "sm", variant: "ghost" },
 } as const satisfies Record<NewTaskAt, { size: ButtonSize; variant: ButtonVariant }>;
 
 /** New task's press as it looks where it stands; the design harness draws it without its dialog. */
