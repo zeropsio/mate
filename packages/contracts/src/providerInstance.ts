@@ -104,7 +104,9 @@ export type ProviderInstanceEnvironmentVariableName =
 export const ProviderInstanceEnvironmentVariable = Schema.Struct({
   name: ProviderInstanceEnvironmentVariableName,
   value: Schema.String.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
-  sensitive: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+  // A value is secret unless the person says otherwise, so one saved by an API or an import without
+  // the flag still reaches no watcher.
+  sensitive: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   valueRedacted: Schema.optionalKey(Schema.Boolean),
 });
 export type ProviderInstanceEnvironmentVariable = typeof ProviderInstanceEnvironmentVariable.Type;

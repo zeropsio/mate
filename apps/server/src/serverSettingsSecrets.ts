@@ -140,11 +140,24 @@ function rewriteServerSettingsSecrets(
       };
 }
 
-/** Every marked secret that is set becomes the mask; an unset one stays empty. */
+/**
+ * Every marked secret that is set becomes the mask; an unset one stays empty. A driver this build
+ * does not know has no schema to say which of its fields are secret, so its config is not sent.
+ */
 export function maskSecretSettings(settings: ServerSettings): ServerSettings {
-  return rewriteServerSettingsSecrets(settings, undefined, (value) =>
+  const masked = rewriteServerSettingsSecrets(settings, undefined, (value) =>
     value.length > 0 ? SECRET_SETTING_MASK : "",
   );
+  let providerInstances: Record<string, ProviderInstanceConfig> | undefined;
+  for (const [instanceId, instance] of Object.entries(masked.providerInstances)) {
+    if (instance.config === undefined || driverConfigAst(instance.driver) !== undefined) continue;
+    const { config: _withheld, ...rest } = instance;
+    providerInstances ??= { ...masked.providerInstances };
+    providerInstances[instanceId] = rest;
+  }
+  return providerInstances === undefined
+    ? masked
+    : { ...masked, providerInstances: providerInstances as ServerSettings["providerInstances"] };
 }
 
 /** Every marked secret a client sent back as the mask takes its value in `current`. */
@@ -152,7 +165,19 @@ export function restoreSecretSettings(
   next: ServerSettings,
   current: ServerSettings,
 ): ServerSettings {
-  return rewriteServerSettingsSecrets(next, current, (value, previous) =>
+  const restored = rewriteServerSettingsSecrets(next, current, (value, previous) =>
     value !== SECRET_SETTING_MASK ? value : typeof previous === "string" ? previous : "",
   );
+  // A client never saw an unknown driver's config, so a save without one keeps the stored config.
+  let providerInstances: Record<string, ProviderInstanceConfig> | undefined;
+  for (const [instanceId, instance] of Object.entries(restored.providerInstances)) {
+    if (instance.config !== undefined || driverConfigAst(instance.driver) !== undefined) continue;
+    const stored = current.providerInstances[ProviderInstanceId.make(instanceId)];
+    if (stored?.driver !== instance.driver || stored.config === undefined) continue;
+    providerInstances ??= { ...restored.providerInstances };
+    providerInstances[instanceId] = { ...instance, config: stored.config };
+  }
+  return providerInstances === undefined
+    ? restored
+    : { ...restored, providerInstances: providerInstances as ServerSettings["providerInstances"] };
 }
