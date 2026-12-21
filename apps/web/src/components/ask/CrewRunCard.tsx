@@ -7,6 +7,7 @@
  */
 import { useHourClock } from "../../hooks/useHourClock";
 import { MATE_WORD } from "@t3tools/client-runtime/zerops/mateWord";
+import { CREW_PROCESS_WORDS } from "@t3tools/client-runtime/zerops/crew/phrases";
 import {
   crewRunOfCard,
   crewRunPhase,
@@ -583,6 +584,51 @@ export function useCrewRunNow({
     ...surface,
     endedAt: ended?.at ?? null,
   };
+}
+
+/** A stopped piece of a crew's run as the crew's card says it: why, and its way on. */
+export interface CrewPieceStopped {
+  /** Where it stands, then why (its row's place and words); `null` where it did not break. */
+  readonly words: string | null;
+  /** Its way on (`CrewRunCard.fixes`), pressed as the crew's card presses it; `null` for none. */
+  readonly fix: {
+    readonly label: string;
+    readonly does: string;
+    readonly disabled: boolean;
+    readonly onPress: (from: HTMLElement) => void;
+  } | null;
+}
+
+/**
+ * A stopped piece of the crew's current run, read off the run as the crew's card draws it
+ * (`crewRunNow`), so a builder's conversation says of its piece what the Mate's card says, with
+ * the same press: `children` draws it, `null` while the run does not hold the piece.
+ */
+export function CrewStoppedPiece({
+  run,
+  taskId,
+  children,
+}: {
+  readonly run: Parameters<typeof useCrewRunNow>[0];
+  readonly taskId: string;
+  readonly children: (stopped: CrewPieceStopped | null) => ReactNode;
+}) {
+  const { card, onAct, pressing } = useCrewRunNow(run);
+  const piece = card?.pieces.find((each) => each.id === taskId);
+  if (card === null || piece === undefined) return children(null);
+  const fix = card.fixes[taskId];
+  return children({
+    words: piece.tone === "failed" ? CREW_PROCESS_WORDS.pieceBroke(piece.place, piece.words) : null,
+    fix:
+      fix === undefined
+        ? null
+        : {
+            label: fix.label,
+            does: fix.does,
+            disabled: fix.disabled || pressing !== null,
+            onPress: (from) => onAct(fix, from),
+          },
+  });
 }
 
 /**

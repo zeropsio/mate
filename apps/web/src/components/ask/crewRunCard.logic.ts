@@ -285,6 +285,12 @@ export interface CrewRunCard {
   /** Every piece of the run, what waits on this reader first, then by where it stands. */
   readonly pieces: ReadonlyArray<CrewRunPiece>;
   /**
+   * Each piece that broke while the run works, its way on by its id, as the card's press offers it
+   * once that piece waits first (Ask its builder to try again): its builder's piece card offers it
+   * too. None once the run stopped, and none for a reader who may not run the crew.
+   */
+  readonly fixes: Readonly<Record<string, CrewRunPress>>;
+  /**
    * What the run used of its limits while it runs within them — under way, paused, at a limit;
    * empty once it ended, finished or stopped, and with no run of this card on the crew.
    */
@@ -557,6 +563,7 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
     terms: null,
     goal: null,
     pieces: [],
+    fixes: {},
     usage: [],
     standing: null,
     end: null,
@@ -721,11 +728,8 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
                 taskId: waits.taskId,
               });
         case "fails":
-        case "stuck": {
-          const piece = placed.find(({ task }) => task.id === waits.taskId);
-          const fix = fixOf(piece?.task ?? null, piece?.need);
-          return fix === undefined ? null : press(fix.label, fix.does, fix.action);
-        }
+        case "stuck":
+          return pieceFix(placed.find(({ task }) => task.id === waits.taskId));
         case "copy":
           return waits.face === null
             ? null
@@ -811,6 +815,12 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
       fold: placed.length === 0 ? "crew" : "pieces",
       unfolds: waits?.kind === "plan" && thePress !== null,
       pieces: pieceRows(phase === "stopped"),
+      fixes: Object.fromEntries(
+        placed.flatMap((piece) => {
+          const fix = pieceFix(piece);
+          return fix === null ? [] : [[piece.task.id, fix] as const];
+        }),
+      ),
       usage: standing.limits.parts,
       standing: finished ? phaseWords : null,
       end,
@@ -887,25 +897,30 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
     return need === undefined ? [] : needCommands(need);
   }
 
+  /** A piece's way on where it broke while the run works (`fixOf`); `null` for any other. */
+  function pieceFix(piece: Placed | undefined): CrewRunPress | null {
+    if (piece?.kind !== "broke" || (phase !== "running" && phase !== "planning")) return null;
+    const fix = fixOf(piece.task, piece.need);
+    return fix === undefined ? null : press(fix.label, fix.does, fix.action);
+  }
+
   /**
    * A broken piece's press: its row's first command, said as asking its builder; for a piece its
    * builder's agent refused, its builder's page, where another model is picked.
    */
   function fixOf(
-    task: Placed["task"] | null,
+    task: Placed["task"],
     need: CrewAttention | undefined,
   ):
     | { readonly label: string; readonly does: string; readonly action: CrewRunPressAction }
     | undefined {
-    const who = nameOf(task?.owner ?? need?.handle ?? null);
+    const who = nameOf(task.owner);
     if (need === undefined)
-      return task === null
-        ? undefined
-        : {
-            label: CREW_RUN_PRESS.retry(who),
-            does: CREW_RUN_PRESS.retryLine(who, crewReportPiece(task.title).name),
-            action: { kind: "command", command: { _tag: "taskRetry", taskId: task.id } },
-          };
+      return {
+        label: CREW_RUN_PRESS.retry(who),
+        does: CREW_RUN_PRESS.retryLine(who, crewReportPiece(task.title).name),
+        action: { kind: "command", command: { _tag: "taskRetry", taskId: task.id } },
+      };
     if (need.handle !== null && crewAgentRefusal(need) !== null)
       return {
         label: CREW_RUN_PRESS.changeModel(who),

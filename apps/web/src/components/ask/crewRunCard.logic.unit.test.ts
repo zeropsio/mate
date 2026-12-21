@@ -914,3 +914,18 @@ it("AK-YOURROW: A built piece's row on a crew run card says whose move it is to 
     crewRunCard(input(BUILT(), { viewer }))?.pieces.find((piece) => piece.id === "task-13")?.place;
   expect([place(OWNER), place(READS_ALONG)]).toEqual([CREW_YOUR_ROW.review, "Ready"]);
 });
+
+// witness: apps/web/src/components/ask/crewRunCard.logic.ts |     if (piece?.kind !== "broke" || (phase !== "running" && phase !== "planning")) return null; →     if (piece?.kind !== "broke") return null;
+it("AK-PIECEFIX: A piece that broke while its run works carries its own way on, the press the card offers once it waits first, even while something else waits first, so its builder's page offers it too; once the run stopped no piece does; breaks: a stopped piece's builder page says Stopped with no way on while the Mate's card holds the press far up, or offers a retry on a run that is over", () => {
+  const card = (run: CrewRun) => crewRunCard(input(crewOn({ run })));
+  const fixOf = (run: CrewRun) => {
+    const fix = card(run)?.fixes["task-17"];
+    return fix?.kind === "command" ? fix.command : null;
+  };
+  const press = card(RUN)?.press;
+  expect([
+    press?.kind === "command" ? press.command._tag : null,
+    fixOf(RUN),
+    fixOf({ ...RUN, state: "stopped" }),
+  ]).toEqual(["planAccept", { _tag: "taskRetry", taskId: "task-17" }, null]);
+});

@@ -428,6 +428,11 @@ export const CREW_PROCESS_WORDS = {
   pieceWaits: (who: string | null) => (who === null ? "Waits for an answer" : `Waits for ${who}`),
   /** Handed and not started: it waits its turn, or goes again after a turn that broke off. */
   pieceQueued: (builder: string) => `Waits for ${builder} to start it`,
+  /**
+   * Handed and broken, as its row on the crew's card says it: where it stands ("Stopped"), then
+   * why, where a reason is known.
+   */
+  pieceBroke: (place: string, why: string | null) => (why === null ? place : `${place}. ${why}`),
   /** Built: it waits for its owner's Accept, the reader's ("you") or another's by name. */
   pieceBuilt: (owner: string) =>
     `Built, waits for ${owner === "you" ? "your" : `${owner}'s`} Accept`,
