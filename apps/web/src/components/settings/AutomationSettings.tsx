@@ -7,6 +7,7 @@
  * state, and that the rest is theirs to set.
  */
 import { TimerIcon } from "lucide-react";
+import type { ReactNode } from "react";
 import { roleAtLeast } from "@t3tools/shared/zeropsRoles";
 import { OPENCODE_KEY_PROVIDERS } from "@t3tools/shared/openCodeKeyProviders";
 
@@ -53,39 +54,53 @@ export function AutomationSettings({
         ) : admin ? (
           <AdminParts returned={returned} returnedApp={returnedApp} />
         ) : (
-          <>
-            <IntegrationList>
-              <MemberModelKeyRow />
+          <MemberParts
+            github={
               <GithubAppSettings admin={false} returned={returned} returnedApp={returnedApp} />
-              <IntegrationRow
-                line={ADMINS_ONLY}
-                mark={<SlackMark />}
-                name="Slack"
-                open={false}
-                state={{ kind: "none" }}
-                surface="settings-slack"
-              />
-              <IntegrationRow
-                line={ADMINS_ONLY}
-                mark={<DiscordMark />}
-                name="Discord"
-                open={false}
-                state={{ kind: "none" }}
-                surface="settings-discord"
-              />
-            </IntegrationList>
-            <LimitsList>
-              <IntegrationSetting
-                line={ADMINS_ONLY}
-                mark={<TimerIcon className="size-5" />}
-                name="Limits per task"
-                surface="settings-task-limits"
-              />
-            </LimitsList>
-          </>
+            }
+          />
         )}
       </SettingsSection>
     </SettingsPageContainer>
+  );
+}
+
+/**
+ * What a member who is not the organization's Owner or an Admin sees: each part's row, its line saying
+ * who changes it; the GitHub part is drawn by the caller, since it reads its own state.
+ */
+export function MemberParts({ github }: { readonly github: ReactNode }) {
+  return (
+    <>
+      <IntegrationList>
+        <MemberModelKeyRow />
+        {github}
+        <IntegrationRow
+          line={ADMINS_ONLY}
+          mark={<SlackMark />}
+          name="Slack"
+          open={false}
+          state={{ kind: "none" }}
+          surface="settings-slack"
+        />
+        <IntegrationRow
+          line={ADMINS_ONLY}
+          mark={<DiscordMark />}
+          name="Discord"
+          open={false}
+          state={{ kind: "none" }}
+          surface="settings-discord"
+        />
+      </IntegrationList>
+      <LimitsList>
+        <IntegrationSetting
+          line={ADMINS_ONLY}
+          mark={<TimerIcon className="size-5" />}
+          name="Limits per task"
+          surface="settings-task-limits"
+        />
+      </LimitsList>
+    </>
   );
 }
 
