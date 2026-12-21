@@ -365,37 +365,98 @@ export const make = Effect.gen(function* () {
       relativePath: input.relativePath,
     });
 
-    yield* fileSystem.makeDirectory(path.dirname(target.absolutePath), { recursive: true }).pipe(
-      Effect.mapError(
-        (cause) =>
-          new WorkspaceFileSystemOperationError({
-            workspaceRoot: input.cwd,
-            relativePath: input.relativePath,
-            resolvedPath: target.absolutePath,
-            operationPath: path.dirname(target.absolutePath),
-            operation: "make-directory",
-            cause,
-          }),
-      ),
-    );
+    // A save stays inside the root on disk too: no folder on its way and not the file itself may be
+    // a symlink out of it, so the parent is resolved before and after it is made, and the file is
+    // opened without following a final link.
+    const escape = (resolvedWorkspaceRoot: string, resolvedPath: string) =>
+      new WorkspaceFilePathEscapeError({
+        workspaceRoot: input.cwd,
+        relativePath: input.relativePath,
+        resolvedWorkspaceRoot,
+        resolvedPath,
+      });
+    const operationError =
+      (operation: WorkspaceFileSystemOperationError["operation"], operationPath: string) =>
+      (cause: unknown) =>
+        new WorkspaceFileSystemOperationError({
+          workspaceRoot: input.cwd,
+          relativePath: input.relativePath,
+          resolvedPath: target.absolutePath,
+          operationPath,
+          operation,
+          cause,
+        });
+    const realWorkspaceRoot = yield* Effect.tryPromise({
+      try: () => NodeFSP.realpath(input.cwd),
+      catch: operationError("realpath-workspace-root", input.cwd),
+    });
+    const withinRoot = (realPath: string) => {
+      const relative = path.relative(realWorkspaceRoot, realPath);
+      return !(
+        relative === ".." ||
+        relative.startsWith(`..${path.sep}`) ||
+        path.isAbsolute(relative)
+      );
+    };
+    const parent = path.dirname(target.absolutePath);
+    const realExistingAncestor = yield* Effect.tryPromise({
+      try: async () => {
+        for (let folder = parent; ; folder = path.dirname(folder)) {
+          const real = await NodeFSP.realpath(folder).catch((cause: unknown) => {
+            if (
+              typeof cause === "object" &&
+              cause !== null &&
+              "code" in cause &&
+              cause.code === "ENOENT"
+            )
+              return null;
+            throw cause;
+          });
+          if (real !== null || folder === path.dirname(folder)) return real ?? folder;
+        }
+      },
+      catch: operationError("realpath-target", parent),
+    });
+    if (!withinRoot(realExistingAncestor)) {
+      return yield* escape(realWorkspaceRoot, realExistingAncestor);
+    }
+    yield* fileSystem
+      .makeDirectory(parent, { recursive: true })
+      .pipe(Effect.mapError(operationError("make-directory", parent)));
+    const realParent = yield* Effect.tryPromise({
+      try: () => NodeFSP.realpath(parent),
+      catch: operationError("realpath-target", parent),
+    });
+    if (!withinRoot(realParent)) {
+      return yield* escape(realWorkspaceRoot, realParent);
+    }
+    const realTarget = path.join(realParent, path.basename(target.absolutePath));
     // readFile decodes a UTF-8 BOM away, so a save would otherwise drop it from the file.
     const keepsBom =
       !input.contents.startsWith(UTF8_BOM) &&
-      (yield* Effect.promise(() => startsWithUtf8Bom(target.absolutePath)));
+      (yield* Effect.promise(() => startsWithUtf8Bom(realTarget)));
     const contents = keepsBom ? UTF8_BOM + input.contents : input.contents;
-    yield* fileSystem.writeFileString(target.absolutePath, contents).pipe(
-      Effect.mapError(
-        (cause) =>
-          new WorkspaceFileSystemOperationError({
-            workspaceRoot: input.cwd,
-            relativePath: input.relativePath,
-            resolvedPath: target.absolutePath,
-            operationPath: target.absolutePath,
-            operation: "write-file",
-            cause,
-          }),
-      ),
-    );
+    yield* Effect.tryPromise({
+      try: async () => {
+        const handle = await NodeFSP.open(
+          realTarget,
+          NodeFS.constants.O_WRONLY |
+            NodeFS.constants.O_CREAT |
+            NodeFS.constants.O_TRUNC |
+            NodeFS.constants.O_NOFOLLOW,
+          0o666,
+        );
+        try {
+          await handle.writeFile(contents, "utf8");
+        } finally {
+          await handle.close();
+        }
+      },
+      catch: (cause) =>
+        typeof cause === "object" && cause !== null && "code" in cause && cause.code === "ELOOP"
+          ? escape(realWorkspaceRoot, realTarget)
+          : operationError("write-file", realTarget)(cause),
+    });
     yield* workspaceEntries.refresh(input.cwd);
     return { relativePath: target.relativePath };
   });
