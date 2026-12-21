@@ -1,7 +1,7 @@
 /**
  * What a person counts as a crew's pieces: pieces of work. A review piece (one that `reviews`
  * another) lands nothing and is never counted, on the Board, the run card or a piece's sheet. The
- * Mate and every client count a run's pieces by this one rule (`crewPieceOfRun`), so no two places
+ * Mate and every client count a run's pieces by this one rule (`crewTaskOfRun`), so no two places
  * say another number.
  *
  * Pure.

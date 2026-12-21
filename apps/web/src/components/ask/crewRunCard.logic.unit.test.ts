@@ -186,7 +186,7 @@ it("AK-REPORTDRAFT: A crew run card names the Draft that holds its work by the o
   ]).toEqual([12, null, null, null]);
 });
 
-// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | if (Date.parse(task.createdAt) >= start) return true; → if (Date.parse(task.createdAt) >= 0) return true;
+// witness: packages/shared/src/crewPieces.ts | task.createdAt >= startedAt || → task.createdAt >= 0 ||
 it("AK38: A crew run card counts each piece of its own run once — in the Mate's code, being built, and on the plan in all — and leaves out the pieces of an earlier run, pieces taken off the plan and pieces closed with nothing to add; breaks: the card counts another run's work, or a dropped piece, as work left to do", () => {
   const later = { createdAt: "2026-09-27T09:30:00.000Z" };
   const card = crewRunCard(
@@ -295,7 +295,7 @@ it("AK-DEVASK: A crewmate's ask to show its work on the shared dev site, which n
   });
 });
 
-// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | task.state !== "landed" || (task.landedAt !== null && Date.parse(task.landedAt) >= start) → task.state === "landed" && task.landedAt !== null && Date.parse(task.landedAt) >= start
+// witness: packages/shared/src/crewPieces.ts | (task.state !== "landed" || (task.landedAt !== null && task.landedAt >= startedAt)) → (task.state === "landed" && task.landedAt !== null && task.landedAt >= startedAt)
 it("AK27: A crew run started again on what a stopped run left draws the pieces it took over — those made before it and still open when it started — and leaves out what was in the Mate's code before it or taken off the plan; breaks: Finish starts a run whose card shows no pieces and nothing left to do", () => {
   const again = { startedAt: "2026-09-27T09:30:00.000Z" };
   const card = crewRunCard(input(crewOn({ run: { ...RUN, ...again } })));
