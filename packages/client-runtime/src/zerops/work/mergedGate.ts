@@ -312,15 +312,13 @@ export function releaserLine(gate: MergedGateState): ReleaseCardLine | null {
     case "noProduction":
       switch (gate.first.kind) {
         case "yours":
-          return said(CAN_FIRST, FIRST_THEN);
+          return said(CAN_FIRST, null);
         case "theirs":
-          return cannot(gate.first.releasers, FIRST_THEN, CANNOT_FIRST);
+          return cannot(gate.first.releasers, null, CANNOT_FIRST);
         case "nobody":
           return said("Nobody can put it live now", "an Owner or Admin sets who releases");
         case "waits":
-          return gate.first.empty
-            ? said("Merge a change first", FIRST_RELEASE)
-            : said(CANNOT_FIRST, FIRST_THEN);
+          return said(gate.first.empty ? MERGE_FIRST : CANNOT_FIRST, null);
       }
     default:
       return null;
@@ -374,8 +372,6 @@ const CANNOT = "You can't release";
 /** Before Production, the first release is put live: the same line in its own verb. */
 const CAN_FIRST = "You can put it live";
 const CANNOT_FIRST = "You can't put it live";
-/** What follows the reader's line before Production: the first release's one consequence. */
-const FIRST_THEN = "it creates Production";
 /** The first release's press, wherever it is offered (the Release card, a merged change's card). */
 export const FIRST_PRESS = "Put live…";
 
@@ -451,9 +447,15 @@ const withHalves = (line: string, halves: string | null): string =>
 /** What merged work waiting for someone else's release says. */
 const waiting = (count: number): string => `${changes(count)} merged, waiting for a release`;
 
-/** What the first release does, where Production is not made yet. */
-const FIRST_RELEASE = "putting it live creates Production";
-const FIRST_SAID = "Putting it live creates Production";
+/**
+ * What a first release waits for while nothing is merged: the one thing the person can do then. What
+ * putting it live creates is said only beside its press (Karel 12-21 17:41: "proč mi tady cpeš něco o
+ * produkci, když … ani nemůže nic udělat").
+ */
+const MERGE_FIRST = "Merge a change into main first";
+/** How much a first release takes, where the count names any. */
+const firstTakes = (count: number): string | null =>
+  count === 0 ? null : `${changes(count)} merged`;
 /**
  * The first release's head, the same for every reader: the line says whether it is theirs to make.
  * It is its own step, since it creates Production: its head, line and press say Put live.
@@ -593,8 +595,7 @@ export function mergedGateView(
       if (gate.first.kind === "yours")
         return {
           head: FIRST_HEAD,
-          detail:
-            gate.count === 0 ? FIRST_SAID : `${changes(gate.count)} merged · ${FIRST_RELEASE}`,
+          detail: firstTakes(gate.count),
           tone: "neutral",
           pill: null,
           // The first release is its own step, Put live: it creates Production, which its sentence says.
@@ -603,11 +604,7 @@ export function mergedGateView(
       const empty = gate.first.kind === "waits" && gate.first.empty;
       return {
         head: empty ? "Nothing to release yet" : FIRST_HEAD,
-        detail: empty
-          ? `Merge a change first · ${FIRST_RELEASE}`
-          : gate.count === 0
-            ? FIRST_SAID
-            : `${changes(gate.count)} merged · ${FIRST_RELEASE}`,
+        detail: empty ? MERGE_FIRST : firstTakes(gate.count),
         tone: "neutral",
         pill: null,
         presses: [],

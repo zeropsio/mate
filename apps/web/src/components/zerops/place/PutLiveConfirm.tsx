@@ -58,7 +58,7 @@ const WAY_WORDS: {
 };
 
 /** The Zerops way's line where it cannot go yet. */
-const ZEROPS_UNMERGED = "Nothing is merged yet. Putting it live creates Production.";
+const ZEROPS_UNMERGED = "Merge a change into main first.";
 
 /** What the press does by the other ways: say where it runs, or go on to the repository's token. */
 const OTHER_PRESS = {

@@ -111,7 +111,7 @@ it("WSA198: A release on its way outranks the last one that failed; a failed rel
     },
     noProduction: {
       head: "Nothing to release yet",
-      detail: "Merge a change first · putting it live creates Production",
+      detail: "Merge a change into main first",
       presses: [],
     },
   });
@@ -126,17 +126,17 @@ it("WSA-FIRSTRELEASE: Before Production, the gate offers Put live, the first rel
   }).toEqual({
     yours: {
       head: "Ready to put live",
-      detail: "2 changes merged · putting it live creates Production",
+      detail: "2 changes merged",
       presses: ["Put live…"],
     },
     uncounted: {
       head: "Ready to put live",
-      detail: "Putting it live creates Production",
+      detail: null,
       presses: ["Put live…"],
     },
     team: {
       head: "Ready to put live",
-      detail: "2 changes merged · putting it live creates Production",
+      detail: "2 changes merged",
       presses: [],
     },
   });
@@ -349,12 +349,12 @@ it("WSA-CARDLINE: The Release card's line starts with whether the reader can rel
     going: ["v0.4.2", "Production runs v0.4.1 until it's live"],
     failed: ["v0.4.2 didn't go live", "last full release v0.4.1"],
     landed: "v0.4.2",
-    firstYours: ["You can put it live", "it creates Production"],
-    firstTeam: ["You can't put it live", "it creates Production"],
+    firstYours: ["You can put it live", null],
+    firstTeam: ["You can't put it live", null],
     firstTheirs: ["You can't put it live", "Ana can"],
     firstNobody: ["Nobody can put it live now", "an Owner or Admin sets who releases"],
-    firstEmptyOthers: ["Merge a change first", "putting it live creates Production"],
-    firstEmpty: ["Merge a change first", "putting it live creates Production"],
+    firstEmptyOthers: ["Merge a change into main first", null],
+    firstEmpty: ["Merge a change into main first", null],
   });
 });
 
