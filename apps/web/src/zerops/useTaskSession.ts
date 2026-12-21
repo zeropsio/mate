@@ -16,7 +16,12 @@ import { createContext, use, useEffect, useRef } from "react";
 import { hqPlacementsAtom } from "../state/zerops";
 import { sessionTaskId, taskSession, type TaskSession } from "./taskSession.logic";
 import { useBoardOffers } from "./useBoardTasks";
-import { useAppTaskStops, useBoardTaskWrites, useTaskRecord } from "./useTaskSourceSettings";
+import {
+  useAppTaskSource,
+  useAppTaskStops,
+  useBoardTaskWrites,
+  useTaskRecord,
+} from "./useTaskSourceSettings";
 import { useReleaseStanding } from "./useAppWork";
 import { useKnownMate } from "./useZeropsMates";
 import { noticeDoor } from "~/lib/notices";
@@ -113,4 +118,18 @@ export function useTaskSession(
         ? () => void writes.release(taskId)
         : null,
   };
+}
+
+/**
+ * A task's Mark done where a list offers it beside its Mate's reply (a Needs you row), its Board
+ * read while it is drawn: the press its conversation's card makes, offered where the Board offers
+ * it (`useBoardOffers`), else `null`.
+ */
+export function useTaskMarkDone(appId: string | null, taskId: string | undefined) {
+  useAppTaskSource("hqAppTasks", appId);
+  const offers = useBoardOffers(appId);
+  const writes = useBoardTaskWrites(appId);
+  return taskId !== undefined && writes !== null && offers?.tasks?.[taskId]?.done === true
+    ? () => writes.done(taskId)
+    : null;
 }

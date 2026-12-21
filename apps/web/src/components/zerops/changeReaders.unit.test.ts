@@ -5,7 +5,6 @@ import { workLiveStop } from "@t3tools/client-runtime/zerops/work/workLadder";
 import { CHANGE_CARD_WORDS } from "@t3tools/client-runtime/zerops/work/changeCard";
 import { expect, it } from "vite-plus/test";
 import type { HqChange } from "@t3tools/shared/hqChanges";
-import { RECIPE_REPO } from "@t3tools/shared/recipeRepo";
 import { HqNavigationChange } from "@t3tools/shared/hqStream";
 import { ReleaseHistory } from "@t3tools/shared/hqRelease";
 import { changeWorkKey } from "@t3tools/shared/hqWork";
@@ -49,7 +48,6 @@ import {
 } from "~/zerops/useZeropsChangeLandedEvents";
 import { deriveMessagesTimelineRows } from "../chat/MessagesTimeline.logic";
 import { chatStandingRow } from "../chat/runResult.logic";
-import { overviewStandingRows } from "./projects/projectsPageRows";
 import { cardChanges } from "./projects/projectCard.logic";
 import { gitWorkRows } from "./matePanels.logic";
 import { menuStandingItem } from "./SidebarProjectReview.logic";
@@ -471,30 +469,25 @@ function menuItem(
 }
 
 // witness: apps/web/src/components/chat/runResult.logic.ts | words: line.words ?? null, → words: line.step.explain ?? null,
-it("MN182: The overview, menu and chat use the strip's standing phrase and offers for each HQ answer in their given order; breaks: the overview says ready to merge above a strip that says it conflicts.", () => {
-  const overview = overviewStandingRows(navigationStandingLiterals, "mate", reader);
+it("MN182: The menu and chat use the strip's standing phrase and offers for each HQ answer in their given order; breaks: the menu says ready to merge above a strip that says it conflicts.", () => {
   const menus = navigationStandingLiterals.map((change) => menuItem(change));
   const chats = navigationStandingLiterals.map((change) =>
     chatStandingRow(change, groupId, reader),
   );
-  expect(overview.map((row) => row.number)).toEqual(
+  expect(menus.map((row) => row?.standingLine?.number)).toEqual(
     navigationStandingLiterals.map((row) => row.number),
   );
   for (const [index, change] of navigationStandingLiterals.entries()) {
     const standing = changeStandingLine(change, reader)!;
     const menu = menus[index];
     const chat = chats[index];
-    expect(overview[index]).toMatchObject({ step: standing.step, words: standing.words });
     expect(menu?.standingLine).toMatchObject({ step: standing.step, words: standing.words });
     expect(chat?.words).toBe(standing.words ?? null);
     if (standing.button === undefined) {
-      expect(overview[index]?.button).toBeUndefined();
       expect(menu?.standingLine?.button).toBeUndefined();
       expect(chat?.action).toBeNull();
     } else {
-      const button = overview[index]?.button;
-      expect(button).toBeDefined();
-      expect(menu?.standingLine?.button).toBe(button);
+      expect(menu?.standingLine?.button).toBe(standing.button);
       // An ended change's box offers nothing in the chat: its number in the words opens it.
       if (["ended", "merged", "live"].includes(standing.step.state ?? ""))
         expect(chat?.action).toBeNull();
@@ -611,7 +604,7 @@ it("MN181: Each reader surface shows an HQ Draft with View and no author presses
   } satisfies HqChange;
   const detail = { ...author, ...readyDraftReader, work: literal.work! };
   const titled = reader;
-  const [overview] = overviewStandingRows([change], "mate", titled);
+  const overview = changeStandingLine(change, titled)!;
   const named = { ...titled, person: () => "Dana" };
   const menu = menuItem(change, titled)!;
   const yourApp = { runs: undefined, changes: [change], history: [detail] };
@@ -719,18 +712,6 @@ it("MN557: A change wears the ink its card stands it in on every compact row: th
     { menu: "busy", card: "busy", chat: "busy", panel: "busy", git: "busy" },
     { menu: "attention", card: "attention", chat: "failed", panel: "attention", git: "attention" },
   ]);
-});
-
-// witness: apps/web/src/components/zerops/projects/projectsPageRows.ts | if (change.mateProjectId !== mateProjectId) return []; → if (change.mateProjectId !== mateProjectId || change.repos.some(({ repo }) => repo === "group")) return [];
-it("MN-RECIPECARD: The projects page lists every open setup change under its Mate as it lists code changes; breaks: an open setup change that waits on the reader is missing from its Mate's card", () => {
-  const recipe = navigationStandingLiterals.map((change) => ({
-    ...change,
-    repos: change.repos.map((entry) => ({ ...entry, repo: RECIPE_REPO })),
-  }));
-  const numbers = (changes: typeof navigationStandingLiterals) =>
-    overviewStandingRows(changes, "mate", reader).map(({ number }) => number);
-  expect(numbers(recipe)).toEqual(numbers(navigationStandingLiterals));
-  expect(numbers(recipe)).toHaveLength(navigationStandingLiterals.length);
 });
 
 // witness: packages/client-runtime/src/zerops/phaseWords.ts |       ? `Production gets ${listWords(adds)} with its next release` →       ? "Production takes it with its next release"

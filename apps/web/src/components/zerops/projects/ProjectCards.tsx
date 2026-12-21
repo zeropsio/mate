@@ -1,23 +1,29 @@
 /**
- * The overview's cards: a card per project with Mates, side by side in a row that scrolls sideways;
- * the row fits the window, and a card taller than it scrolls inside.
+ * The overview's row: Needs you first, then a card per project with work under way, each its name,
+ * its Mates' faces and one line of its work from Live down to the Backlog in the Board's own marks,
+ * then one card of the projects with nothing under way. The cards stand side by side in a row that
+ * scrolls sideways; the row fits the window, and a card taller than it scrolls inside.
  *
- * A card carries the project's state and what waits on the viewer, never lists or rare verbs: its
- * name and menu, a line per place, its waits lifted, its Mates (`ProjectCard`).
- *
- * Structural like the list it replaced: a Mate's row, the project's menu, the release's door and
- * its waits' verbs are the page's slots (`ZeropsProjectsFlowProps`).
+ * Structural like the list it replaced: a Mate's face, the project's menu and the release's door
+ * are the page's slots (`ZeropsProjectsFlowProps`).
  */
-import { NO_PRODUCTION_OFFER, type GroupFlow } from "@t3tools/client-runtime/zerops";
-import { NEEDS_YOU_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
-import { WORK_PRESS_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
-import { PRODUCTION_RELEASING } from "@t3tools/client-runtime/zerops/work/placeLine";
+import {
+  NO_PRODUCTION_OFFER,
+  PRODUCTION_OUTSIDE_MATE,
+  type GroupFlow,
+} from "@t3tools/client-runtime/zerops";
+import {
+  BACKLOG_WORD,
+  LANDED_WORDS,
+  WORK_PHASE_WORDS,
+  WORK_PRESS_WORDS,
+} from "@t3tools/client-runtime/zerops/phaseWords";
+import { taskWorkKey } from "@t3tools/shared/hqWork";
+import { oneOrMany } from "@t3tools/shared/listWords";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
-import { ZeropsMateVerb } from "../ZeropsMateCard";
-import { ChevronLeftIcon, ChevronRightIcon, PackageIcon, PlusIcon } from "lucide-react";
+import { ChevronLeftIcon, ChevronRightIcon, PlusIcon } from "lucide-react";
 import {
   createContext,
-  Fragment,
   useCallback,
   useContext,
   useEffect,
@@ -35,58 +41,49 @@ import { useAccountOrgId, useProjection } from "~/zerops/ZeropsAccountData";
 import { hqMatesAnswered } from "@t3tools/client-runtime/data/projections/mate";
 import { Atom } from "effect/reactivity";
 import { rememberOverviewCards } from "~/zerops/overviewCardCount";
+import { useNeedsYouByMate } from "~/zerops/useNeedsYou";
+import { useOpenReview } from "~/zerops/review";
 import { usePlaceLines } from "../system/usePlaceLines";
-import { comingKeyOf } from "~/zerops/projectsInventory";
+import { placeLineView } from "../system/PlaceLine.logic";
 import { watchIntersections } from "~/lib/restingIntersections";
 import { fadeFillOver } from "~/lib/loadFills";
 import { makeRowFill } from "./cardRowFill";
 import { StopReadAgain } from "../StopReadAgain";
 import { ProjectCardStandIn } from "./OverviewStandIn";
-import { ComingMateFace, drawn, GroupName, matesOf, type FlowMateEntry } from "./flowSteps";
+import { ComingMateFace, drawn, GroupName, matesOf } from "./flowSteps";
 import {
   cardReady,
-  foldMates,
-  mateIsLoud,
   placeLabel,
-  placeFixWords,
   type CardMateReading,
   type PlaceLine as PlaceLineData,
-  stageRemovingLine,
 } from "./projectCard.logic";
-import { projectWaitLabel, projectWaitWords } from "~/zerops/projectWaits.logic";
-import { useStagesBeingRemoved } from "../system/useStagesBeingRemoved";
-import { comingMateLine, stopLine } from "./projectsView.logic";
-import { readyForProductionWords } from "../system/NextRelease.logic";
+import { stopLine } from "./projectsView.logic";
 import { useReleaseOffers } from "~/zerops/useAppWork";
-import { ComingMateRow } from "../system/MateRow";
-import { PlaceLine } from "../system/PlaceLine";
-import { placeVaultOf, type PlaceVault } from "../vault/placeVault.logic";
 import { PlaceDoors } from "../place/PlaceDoors";
-import { SectionAction } from "../system/SectionAction";
 import { useProductionSlot } from "~/zerops/putLive";
 import { productionRowsOf } from "~/zerops/putLive.logic";
 import { ProductionRow } from "../ProductionRow";
-import { CardBoard } from "./CardBoard";
-import { CardMoreLink } from "./CardMoreLink";
-import type {
-  ComingBirthRow,
-  ProjectsFlowGroup,
-  StageSettingUp,
-  ZeropsProjectsFlowProps,
-} from "./ZeropsProjectsFlow";
-import { Alert, AlertDescription, AlertTitle } from "~/components/ui/alert";
-import { Badge, type BadgeTone } from "~/components/ui/badge";
-import { Button, InlineButton } from "~/components/ui/button";
+import { useBoardGlance, type BoardTasks } from "../projectAutomation/ProjectAutomation";
+import type { ProjectsFlowGroup, ZeropsProjectsFlowProps } from "./ZeropsProjectsFlow";
+import { Badge } from "~/components/ui/badge";
+import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
-import { Row } from "~/components/ui/row";
 import { ProjectCreditLine } from "./ProjectCreditLine";
 import { Failure } from "~/components/ui/failure";
-import { CARD_ROOM, CARD_ROW, RAIL, ROW_CARD } from "./overviewLayout";
+import {
+  CARD_ROOM,
+  CARD_ROW,
+  PROJECT_CARD_W,
+  QUIET_CARD_W,
+  RAIL,
+  ROW_CARD,
+} from "./overviewLayout";
 import { Card } from "~/components/ui/card";
+import { Spinner } from "~/components/ui/spinner";
+import { StopGlyph } from "~/components/ui/stops";
 import { cn } from "~/lib/utils";
 import type { ActView } from "~/zerops/act";
 import { Text } from "~/components/ui/text";
-import { SectionHeader } from "~/components/ui/section";
 
 const cardId = (groupId: string) => `project-${groupId}`;
 
@@ -98,7 +95,7 @@ export const flowProjectIds = (flow: Pick<GroupFlow, "mates" | "stages" | "produ
 ];
 
 /** One card's width and the gap between cards: a step of the back and forward buttons. */
-const CARD_STEP = 380 + 16;
+const CARD_STEP = 312 + 16;
 
 /** The row never shrinks below this, however little window is left under the page's head. */
 const ROW_MIN_PX = 320;
@@ -250,9 +247,15 @@ export function CardRow({
       element.removeEventListener("scroll", measure);
     };
   }, [measure, fit, contentsKey]);
+  // One press moves a whole screen of cards; the row's snap lands it on a card's start.
   const step = (direction: -1 | 1) => {
+    const element = row.current;
+    if (element === null) return;
     const reduced = prefersReducedMotion();
-    row.current?.scrollBy({ left: direction * CARD_STEP, behavior: reduced ? "auto" : "smooth" });
+    element.scrollBy({
+      left: direction * Math.max(CARD_STEP, element.clientWidth - 2 * CARD_STEP_GAP_PX),
+      behavior: reduced ? "auto" : "smooth",
+    });
   };
   return (
     <div
@@ -271,36 +274,25 @@ export function CardRow({
           <CardRowFill value={rowFill}>{children}</CardRowFill>
         </CardRowRoot>
       </div>
-      <span
-        className={cn(
-          NAV,
-          "left-3 group-data-can-left/rail:pointer-events-auto group-data-can-left/rail:opacity-100",
-        )}
-      >
+      {/* At the page's top end, on the title's line, while the row is wider than the window. */}
+      <span className={NAV}>
         <Button
           aria-label="Back"
+          disabled={!edges.left}
           onClick={() => step(-1)}
-          shape="round"
           size="icon-md"
           tabIndex={-1}
-          variant="secondary"
+          variant="ghost-muted"
         >
           <ChevronLeftIcon aria-hidden="true" />
         </Button>
-      </span>
-      <span
-        className={cn(
-          NAV,
-          "right-3 group-data-can-right/rail:pointer-events-auto group-data-can-right/rail:opacity-100",
-        )}
-      >
         <Button
           aria-label="More projects"
+          disabled={!edges.right}
           onClick={() => step(1)}
-          shape="round"
           size="icon-md"
           tabIndex={-1}
-          variant="secondary"
+          variant="ghost-muted"
         >
           <ChevronRightIcon aria-hidden="true" />
         </Button>
@@ -309,26 +301,15 @@ export function CardRow({
   );
 }
 
-/** The row's back and forward presses: on the side where there is more; a finger swipes instead. */
+/** The gap kept on each side of the row when a press moves it a screen. */
+const CARD_STEP_GAP_PX = 24;
+
+/**
+ * The row's back and forward presses, on the page title's line at its end: there while the row is
+ * wider than its window, each held where there is no more; a finger swipes instead.
+ */
 const NAV =
-  "pointer-events-none absolute top-2.5 z-2 flex opacity-0 transition-[opacity,scale] duration-150 ease-out-strong active:scale-94 pointer-coarse:hidden";
-
-const PLACE_DOT: Readonly<
-  Record<Exclude<PlaceLineData["dot"], "none">, { tone: BadgeTone; word: string }>
-> = {
-  running: { tone: "success", word: "Running" },
-  failed: { tone: "warning", word: "Failed" },
-  down: { tone: "danger", word: "Down" },
-  releasing: { tone: "info", word: PRODUCTION_RELEASING },
-  unknown: { tone: "neutral", word: "Unknown" },
-};
-
-/** A place's dot: green running, amber failed, red down, blue releasing, hollow when none. */
-function PlaceDot({ dot }: { readonly dot: PlaceLineData["dot"] }) {
-  if (dot === "none") return <Badge aria-label="Nothing there yet" dot hollow />;
-  const { tone, word } = PLACE_DOT[dot];
-  return <Badge aria-label={word} dot tone={tone} />;
-}
+  "pointer-events-none absolute -top-20 right-3 z-2 flex gap-0.5 opacity-0 transition-opacity duration-150 ease-out-strong group-data-can-left/rail:pointer-events-auto group-data-can-left/rail:opacity-100 group-data-can-right/rail:pointer-events-auto group-data-can-right/rail:opacity-100 pointer-coarse:hidden max-sm:hidden sm:right-5";
 
 const MATES_UNANSWERED = Atom.make(false);
 
@@ -440,274 +421,6 @@ function useBoardWhileSeen(groupId: string, ahead: boolean) {
   };
 }
 
-/** A stage the project does not have yet, as its card names it where one would stand. */
-const NEW_STAGE: PlaceLineData = {
-  projectId: undefined,
-  kind: "stage",
-  name: "stage",
-  dot: "none",
-  words: [],
-  trouble: false,
-  addresses: [],
-};
-
-/**
- * A stage's line while it is being added: the step under way, and how long the adding has run —
- * the words its own reading takes over once the adding ends. A card's line has no room for what it
- * usually takes.
- */
-function settingUpLine(line: PlaceLineData, settingUp: StageSettingUp | undefined): PlaceLineData {
-  const since = settingUp?.startedAtMs ?? null;
-  return {
-    ...line,
-    dot: "unknown",
-    words: [settingUp?.step ?? "Setting up…"],
-    trouble: false,
-    clock: since === null ? undefined : { since },
-  };
-}
-
-/** What a card says where a stage is not there to open: "No stage", a hollow dot, quiet words. */
-function QuietPlace({ children }: { readonly children: string }) {
-  return (
-    <Text
-      // A place line's gap (`PlaceLine`): "No stage" stands on Production's edge.
-      className="flex min-h-5 min-w-0 items-center gap-1"
-      render={<div />}
-      variant="description"
-      data-zerops-place-quiet=""
-    >
-      <PlaceDot dot="none" />
-      <span className="min-w-0 flex-1 truncate">{children}</span>
-    </Text>
-  );
-}
-
-/** How long ago a change last moved, as a menu row says its time: "3h", "2d". */
-/** A Mate being created: waking, named, how far its birth has got, nothing to press. */
-function CardComingMate<T>({
-  mate,
-  birth,
-}: {
-  readonly mate: Extract<FlowMateEntry<T>, { kind: "coming" }>;
-  readonly birth: ComingBirthRow | undefined;
-}) {
-  return (
-    <ComingMateRow
-      face={<ComingMateFace coming={mate.coming} size={24} />}
-      line={birth?.line ?? comingMateLine(mate.coming)}
-      menu={birth?.menu}
-      name={mate.mate.name}
-      onOpen={birth?.onOpen}
-      stopped={birth?.stopped ?? false}
-    />
-  );
-}
-
-const NO_PARTS: ReadonlyArray<never> = [];
-
-/** At most this many Mates stand on a card; the rest are on the project's page. */
-const CARD_MATES = 3;
-
-/**
- * A card's Mates: up to three, the ones that need someone first, each as its menu row says it and
- * never lifted (what waits on the viewer is the card's Needs you); "+ N more" opens the
- * project's page, and *+ Add a Mate* is the label's action.
- */
-function CardMates<T>({
-  entry,
-  props,
-  onAdd,
-  addWhy = null,
-}: {
-  readonly entry: ProjectsFlowGroup<T>;
-  readonly props: ZeropsProjectsFlowProps<T>;
-  readonly onAdd?: (() => void) | undefined;
-  /** Why the project takes no Mate now, known before the press: *Add a Mate* stands off with it. */
-  readonly addWhy?: string | null;
-}) {
-  const mates = matesOf(entry);
-  const shown = foldMates(
-    mates,
-    (mate) => mateIsLoud(mate.mate, entry.flow),
-    CARD_MATES,
-  ).shown.slice(0, CARD_MATES);
-  const more = mates.length - shown.length;
-  const setUps = props.setUpMate?.(entry) ?? [];
-  return (
-    // A card's Mates stand apart by air alone, on the card's own ground: no rule above them; their
-    // label hugs the first row, whose own padding is its hover's, not air.
-    <section
-      aria-label="Project Mates"
-      className="mt-4 grid gap-0.5 [&>[data-slot=section-header]]:-mb-0.5 [&>[data-slot=section-header]]:px-1.5"
-      data-zerops-step="mates"
-    >
-      <SectionHeader
-        action={
-          onAdd === undefined || addWhy !== null ? undefined : (
-            <SectionAction onClick={onAdd}>+ Add a Mate</SectionAction>
-          )
-        }
-        count={mates.length > 1 ? mates.length : undefined}
-        level={3}
-        size="panel"
-        title="Mates"
-      />
-      {shown.map((mate) =>
-        mate.kind === "coming" ? (
-          <CardComingMate
-            birth={props.renderComingBirth?.(mate.mate.projectId)}
-            key={comingKeyOf(entry.group, mate.mate.projectId)}
-            mate={mate}
-          />
-        ) : (
-          <Fragment key={props.getKey(mate.item)}>
-            {props.renderMate(mate.item, {
-              layout: "row",
-              // The row is face, name, what it is doing and when, as the menu's row says it: its
-              // main preview is its card's on the project's page.
-              parts: NO_PARTS,
-              quiet: true,
-            })}
-          </Fragment>
-        ),
-      )}
-      {more > 0 ? (
-        <CardMoreLink
-          groupId={entry.group.groupId}
-          label={`${String(more)} more Mates in ${entry.group.name}`}
-          more={more}
-        />
-      ) : null}
-      {setUps.map((setUp) => (
-        <ZeropsMateVerb
-          disabled={setUp.disabled}
-          key={setUp.key}
-          label={setUp.label}
-          onClick={setUp.onPress}
-        />
-      ))}
-      {/* Standing off, Add a Mate says why under its words, where the label has no room. */}
-      {onAdd === undefined || addWhy === null ? null : (
-        <div className="opacity-64">
-          <Row
-            aria-disabled
-            data-zerops-surface="add-mate"
-            lead={
-              // The disabled Add a Mate row's face: a dashed 32 px ring around its plus.
-              <span
-                aria-hidden="true"
-                className="grid size-8 place-items-center rounded-full border border-dashed border-foreground/18"
-              >
-                <PlusIcon className="size-4" />
-              </span>
-            }
-            line={
-              <span data-part="why" id={`${entry.group.groupId}-add-why`}>
-                {addWhy}
-              </span>
-            }
-            lineWraps
-            pressable
-            render={
-              <button aria-describedby={`${entry.group.groupId}-add-why`} disabled type="button" />
-            }
-            title="Add a Mate"
-          />
-        </div>
-      )}
-    </section>
-  );
-}
-
-/** At most this many waits stand on a card until its reader opens the rest. */
-const CARD_WAITS = 3;
-
-/** A release the viewer may make in a project that is not theirs: ready, and asking nothing. */
-const READY_FOR_PRODUCTION = "Ready for production";
-
-/**
- * What waits on the viewer in a project, lifted: whoever wants something of them, each in a
- * sentence with its one verb, the most urgent first; past three the rest open here in place.
- */
-function CardWaits({
-  project,
-  waits,
-  heading = NEEDS_YOU_WORD,
-}: {
-  readonly project: string;
-  /**
-   * What the strip is of: what waits on the viewer, or — a release that is somebody else's to
-   * make — only that it is ready for production.
-   */
-  readonly heading?: string;
-  readonly waits: ReadonlyArray<{
-    readonly key: string;
-    readonly face: ReactNode;
-    readonly text: string;
-    readonly verb: ReactNode;
-  }>;
-}) {
-  const [all, setAll] = useState(false);
-  if (waits.length === 0) return null;
-  const more = waits.length - CARD_WAITS;
-  return (
-    // The amber is what waits on the viewer; a release ready for somebody else asks them nothing.
-    <Alert
-      aria-label={heading}
-      className="mt-4"
-      data-zerops-surface={heading === NEEDS_YOU_WORD ? "card-waits" : "card-ready"}
-      role="region"
-      surface="tint"
-      variant={heading === NEEDS_YOU_WORD ? "warning" : "default"}
-    >
-      <AlertTitle>
-        <SectionHeader level={3} size="panel" title={heading} />
-      </AlertTitle>
-      <AlertDescription>
-        {/* Each wait a row on the card's own ground inside the callout, reaching out toward its
-            edge: a sentence and its one verb; a narrow card puts the verb under the sentence. */}
-        <div className="-mx-2 grid gap-2 text-foreground @container/waits">
-          {(all ? waits : waits.slice(0, CARD_WAITS)).map((wait) => (
-            <div
-              className="grid grid-cols-[24px_minmax(0,1fr)_auto] items-center gap-x-2 rounded-control bg-card p-2 shadow-edge @max-[17rem]/waits:grid-cols-[24px_minmax(0,1fr)] @max-[17rem]/waits:items-start @max-[17rem]/waits:gap-y-1.5"
-              data-zerops-wait={wait.key}
-              key={wait.key}
-            >
-              <span
-                aria-hidden="true"
-                className="grid size-6 place-items-center rounded-control text-primary"
-              >
-                {wait.face}
-              </span>
-              <span className="line-clamp-3 text-body leading-4.75">{wait.text}</span>
-              <span className="flex @max-[17rem]/waits:col-start-2">{wait.verb}</span>
-            </div>
-          ))}
-          {more > 0 ? (
-            <Text className="justify-self-start px-1.5 py-0.5" variant="description">
-              <InlineButton
-                aria-expanded={all}
-                tone="muted"
-                aria-label={
-                  all
-                    ? `Show fewer waiting in ${project}`
-                    : `${String(more)} more waiting in ${project}`
-                }
-                onClick={() => {
-                  setAll(!all);
-                }}
-              >
-                {all ? "Show fewer" : `+ ${String(more)} more`}
-              </InlineButton>
-            </Text>
-          ) : null}
-        </div>
-      </AlertDescription>
-    </Alert>
-  );
-}
-
 /** The stops whose read failed, by name and what they say, beside their one attempt. */
 function StopReads<T>({ entry }: { readonly entry: ProjectsFlowGroup<T> }) {
   const { production, stages } = entry.flow;
@@ -734,11 +447,240 @@ function StopReads<T>({ entry }: { readonly entry: ProjectsFlowGroup<T> }) {
   );
 }
 
+/** A Board task's stop on a card's line, by its lane: In progress is a Draft's stop. */
+const STOP_LABEL = WORK_PHASE_WORDS;
+
+/** At most this many works stand on a card's line; "N more" opens the Board. */
+const CARD_WORKS = 6;
+
+/** At most this many faces stand on a card under its name, with their names while they fit. */
+const NAMED_FACES = 3;
+const CARD_FACES = 6;
+
 /**
- * A project's card, top to bottom: its name, which opens its page, and its ···; production and
- * each stage, one line each, which open the place — production's one slot holding *Put it live*,
- * its run or its address (`ProductionRow`); what waits on the viewer, lifted; its Board's Drafts and Backlog (`CardBoard`); and its
- * Mates. Its changes, its history and production's rarer verbs are on its pages and in its ··· (P2).
+ * Hook of a card in the row that is no project's (Needs you, the quiet projects): it fills with
+ * the row's first fill (`CardRowFill`), reporting whether it has its answer, and once shown stays.
+ */
+export function useRowCardFill(key: string, answered: boolean): boolean {
+  const row = useContext(CardRowFill);
+  const report = row?.report;
+  useEffect(() => {
+    report?.(key, answered ? "answered" : "waiting");
+  }, [report, key, answered]);
+  useEffect(() => {
+    if (report === undefined) return;
+    return () => report(key, null);
+  }, [report, key]);
+  const [stood, setStood] = useState(false);
+  const shown = stood || (answered && (row === null || row.filled));
+  if (shown && !stood) setStood(true);
+  return shown;
+}
+
+/**
+ * One step of a card's line: its glyph on the rail, its words, what stands at its end. The rail
+ * runs from each glyph to the next; the last step ends it.
+ */
+function LineStep({
+  glyph,
+  children,
+  end,
+  press,
+  wide = false,
+  ...data
+}: {
+  readonly glyph: ReactNode;
+  readonly children: ReactNode;
+  readonly end?: ReactNode;
+  /** The whole step opens what it is (a change's sheet, the Board): under the step's words. */
+  readonly press?: ReactNode;
+  /** Its words take the glyph's column too (Production's own row draws its mark). */
+  readonly wide?: boolean;
+} & Readonly<Record<`data-${string}`, string | undefined>>) {
+  return (
+    <li
+      className="group/step relative grid grid-cols-[16px_minmax(0,1fr)_auto] gap-x-3 py-1.5 not-last:before:absolute not-last:before:start-1.75 not-last:before:top-7.75 not-last:before:-bottom-2.25 not-last:before:w-0.5 not-last:before:rounded-full not-last:before:bg-foreground/14"
+      {...data}
+    >
+      {press}
+      {wide ? null : (
+        <span className="pointer-events-none mt-1.5 grid size-4 place-items-center">{glyph}</span>
+      )}
+      <span className={cn("pointer-events-none min-w-0 py-1 text-body", wide && "col-span-2 py-0")}>
+        {children}
+      </span>
+      {end === undefined || end === null ? null : (
+        <span className="relative z-1 flex h-7 items-center gap-0.5">{end}</span>
+      )}
+    </li>
+  );
+}
+
+/** A press over a whole step, its words underlined under the pointer. */
+function StepPress({
+  label,
+  onPress,
+  render,
+}: {
+  readonly label: string;
+  readonly onPress?: (from: HTMLElement) => void;
+  readonly render?: React.ReactElement;
+}) {
+  const className = "absolute inset-0";
+  if (render !== undefined)
+    return <Button aria-label={label} className={className} render={render} variant="bare" />;
+  return (
+    <Button
+      aria-label={label}
+      className={className}
+      onClick={(event) => onPress?.(event.currentTarget)}
+      variant="bare"
+    />
+  );
+}
+
+/** Words a step's press underlines under the pointer. */
+const PRESSED_WORDS =
+  "line-clamp-3 [text-wrap-style:pretty] decoration-current/45 underline-offset-3 group-has-[button:hover]/step:underline group-has-[a:hover]/step:underline";
+
+/**
+ * Production at the head of a card's line: Live and the version people use, its Sites door; a
+ * production outside Mate; trouble in its own words; or, with none, its one slot (`ProductionRow`):
+ * Put it live and its run. Live stands first on every card, at one height, so the row reads across.
+ */
+function LiveStep({
+  groupId,
+  production,
+  line,
+  slot,
+  rows,
+}: {
+  readonly groupId: string;
+  readonly production: GroupFlow["production"];
+  readonly line: PlaceLineData | undefined;
+  readonly slot: ReturnType<typeof useProductionSlot>;
+  readonly rows: ReturnType<typeof productionRowsOf>;
+}) {
+  const run =
+    rows.slot || line === undefined ? (
+      <LineStep data-zerops-step="put-live" glyph={null} wide>
+        <ProductionRow beside={rows.own && line !== undefined} density="card" slot={slot} />
+      </LineStep>
+    ) : null;
+  if (!rows.own || line === undefined) return run;
+  const view = placeLineView(line);
+  const stop = "stop" in production ? production.stop : undefined;
+  const version = (stop?.served ?? stop?.version)?.label;
+  const sited =
+    line.projectId !== undefined && line.git === undefined && line.nothingDeployed !== true;
+  const sites =
+    !sited || line.projectId === undefined ? null : (
+      <PlaceDoors
+        name={placeLabel(line)}
+        place={{
+          groupId,
+          environmentId: line.projectId,
+          addressable: line.dot === "running" && line.addresses.length === 0,
+        }}
+      />
+    );
+  const outside = production.kind === "outside";
+  const glyph =
+    line.dot === "running" && !outside ? (
+      <StopGlyph label={LANDED_WORDS.live} size="md" stop={4} />
+    ) : line.dot === "failed" || line.dot === "down" ? (
+      <StopGlyph label={view.pill?.word ?? LANDED_WORDS.live} size="md" stop={4} tone="failed" />
+    ) : line.dot === "releasing" ? (
+      <Spinner aria-hidden="true" size="xs" tone="busy" />
+    ) : (
+      <Badge aria-label={view.title} dot hollow={line.dot === "none"} />
+    );
+  // Live and its version while it runs; else what production is, in its own line's words.
+  const running = line.dot === "running" && !outside;
+  const words = running ? version : (view.pill?.word ?? line.words[0]);
+  return (
+    <>
+      <LineStep data-zerops-step="live" end={sites} glyph={glyph}>
+        <span className="flex min-w-0 items-baseline gap-1.5 whitespace-nowrap">
+          <span className="font-medium">
+            {outside ? PRODUCTION_OUTSIDE_MATE : running ? LANDED_WORDS.live : view.title}
+          </span>
+          {words === undefined ? null : (
+            <span
+              className={cn(
+                "min-w-0 truncate tabular-nums",
+                view.pill?.tone === "danger"
+                  ? "text-status-failed-text"
+                  : line.dot === "releasing"
+                    ? "text-status-busy-text"
+                    : "text-muted-foreground",
+              )}
+            >
+              {words}
+            </span>
+          )}
+        </span>
+      </LineStep>
+      {run}
+    </>
+  );
+}
+
+/**
+ * What is merged and not live: how many, on the Stage that runs them where the project has one,
+ * with that Stage's Sites, and the release's review where the viewer may release (an offer: quiet,
+ * never counted as waiting).
+ */
+function ReadyStep({
+  groupId,
+  release,
+  count,
+  stage,
+  stageRuns,
+}: {
+  readonly groupId: string;
+  /** The release's review, where the viewer may release (`renderReleaseVerb`). */
+  readonly release: ReactNode;
+  readonly count: number;
+  readonly stage: PlaceLineData | undefined;
+  /** The Stage runs every change the release would carry. */
+  readonly stageRuns: boolean;
+}) {
+  const onStage = stage?.projectId !== undefined && stageRuns;
+  const sites =
+    !onStage || stage?.projectId === undefined ? null : (
+      <PlaceDoors name={placeLabel(stage)} place={{ groupId, environmentId: stage.projectId }} />
+    );
+  return (
+    <LineStep
+      data-zerops-step="ready"
+      end={
+        sites === null && !drawn(release) ? undefined : (
+          <>
+            {sites}
+            {drawn(release) ? release : null}
+          </>
+        )
+      }
+      glyph={<StopGlyph label={WORK_PHASE_WORDS[3]} size="md" stop={3} />}
+    >
+      <span className="flex items-baseline gap-1.5 whitespace-nowrap">
+        <span className="font-medium tabular-nums">{count}</span>
+        <span>
+          {onStage && stage !== undefined
+            ? `on ${placeLabel(stage)}`
+            : `${oneOrMany(count, "change", "changes")} ready`}
+        </span>
+      </span>
+    </LineStep>
+  );
+}
+
+/**
+ * A project with work under way: its name, its menu and its Mates' faces, then one line of its
+ * work from what people use down to what nobody started — Live, what is ready to release, pull
+ * requests, Drafts, the Backlog — each in the Board's own mark. What waits on the viewer is the
+ * Needs you card's; here its work's mark only points at it (`WaitsOnYou`).
  */
 function ProjectCard<T>({
   entry,
@@ -752,97 +694,29 @@ function ProjectCard<T>({
   readonly ahead: boolean;
 }) {
   const { group, flow } = entry;
-  const { tasks: boardTasks, ...board } = useBoardWhileSeen(group.groupId, ahead);
+  const { tasks, ...board } = useBoardWhileSeen(group.groupId, ahead);
   const quiet = entry.line ?? props.heldWords?.(group.groupId);
-  const ready = cardReady(flow);
-  const releaseDoor = props.renderReleaseVerb?.(entry);
-  const releaseCarries = useReleaseOffers().get(group.groupId);
-  // The page's door decides whether a release is offered here at all (`releaseOffers`). Where the
-  // page gives none, the card says what the flow says. An offer never waits on the viewer: it
-  // stands as ready for production, outside what waits on them.
-  const releaseShown =
-    props.renderReleaseVerb === undefined ? ready !== undefined : drawn(releaseDoor);
-  // Each Stage being added that no row carries yet says how far it has got on a new line of its
-  // own; a Stage HQ placed reads its own creation on its row (`stageCreationOf`).
-  const settingUps = props.stageSettingUp?.(entry) ?? [];
-  const placeFacts = props.cardPlaces?.(entry);
-  const devstage = flow.stages.length > 0 ? undefined : props.stageDevstage?.(entry);
-  const stageComing =
-    flow.stages.length === 0 &&
-    devstage === undefined &&
-    flow.creatingStages.length > 0 &&
-    settingUps.length === 0;
-  const addMate = props.addMate?.(entry);
-  const removing = useStagesBeingRemoved(group.groupId);
-  const lines = usePlaceLines(flow, placeFacts, false).map((line) =>
-    line.kind === "stage" && line.projectId !== undefined && line.projectId in removing
-      ? stageRemovingLine(line, removing[line.projectId] ?? undefined)
-      : line,
-  );
+  const places = props.cardPlaces?.(entry);
+  const lines = usePlaceLines(flow, places, false);
   const production = lines.find((line) => line.kind === "production");
+  const stage = lines.find((line) => line.kind === "stage");
   const notLive = flow.production.kind === "absent";
-  // Production's one slot (`ProductionRow`): Put it live and its run, or its own line.
   const slot = useProductionSlot(
     group.groupId,
     props.productionOffer?.(entry) ?? NO_PRODUCTION_OFFER,
     flow.production,
   );
-  const productionRows = productionRowsOf(slot.slot, !notLive && production !== undefined);
-  // A broken production first, the most urgent; then the rest in its order (`projectWaits`).
-  const broken =
-    production !== undefined && (production.dot === "down" || production.dot === "failed")
-      ? production
-      : undefined;
-  const fix = broken === undefined ? undefined : props.placeFix?.(entry);
-  const fixWords =
-    broken === undefined || fix === undefined
-      ? undefined
-      : placeFixWords(broken, fix.fixer, group.name);
-  const verb = (label: string, words: string, onVerb: (from: HTMLElement) => void) => (
-    <Button
-      aria-label={label}
-      onClick={(event) => {
-        onVerb(event.currentTarget);
-      }}
-      size="sm"
-      variant="secondary"
-    >
-      {words}
-    </Button>
-  );
-  const cardWaits = (props.cardWaits?.(entry) ?? []).map((wait) => {
-    const words = projectWaitWords(wait.wait);
-    return {
-      kind: wait.wait.kind === "hold" ? "hold" : wait.wait.item.kind,
-      key: wait.wait.key,
-      face: wait.face,
-      text: words.text,
-      verb: verb(projectWaitLabel(wait.wait, group.name), words.verb, wait.onVerb),
-    };
-  });
-  const releaseWait = {
-    key: "release",
-    face: <PackageIcon className="size-4" />,
-    // The card is the project: its release says what it carries, not the project's name.
-    text: readyForProductionWords(releaseCarries),
-    verb: drawn(releaseDoor) ? releaseDoor : null,
-  };
-  const waits = [
-    ...(fix === undefined || fixWords === undefined
-      ? []
-      : [
-          {
-            key: "place",
-            face: <PlaceDot dot={broken?.dot ?? "failed"} />,
-            text: fixWords.text,
-            verb: verb(fixWords.label, fixWords.verb, fix.onVerb),
-          },
-        ]),
-    // A failed release is that broken production: its row above says it.
-    ...cardWaits.filter((wait) => fixWords === undefined || wait.kind !== "release"),
-  ];
-  // Once somebody asks the viewer for the release, that is its row: never an offer beside it.
-  const releaseAsked = cardWaits.some((wait) => wait.kind === "release-asked");
+  const rows = productionRowsOf(slot.slot, !notLive && production !== undefined);
+  const ready = useReleaseOffers().get(group.groupId) ?? cardReady(flow)?.changeCount ?? 0;
+  const waitsByMate = useNeedsYouByMate();
+  const openReview = useOpenReview();
+  const works = flow.pullRequests
+    .map(({ pull }) => pull)
+    .toSorted(
+      (a, b) => Number(b.acceptedVersion !== undefined) - Number(a.acceptedVersion !== undefined),
+    );
+  const shown = works.slice(0, CARD_WORKS);
+  const many = flow.mates.length > 1;
   if (!board.answered)
     return (
       <ProjectCardStandIn
@@ -853,13 +727,9 @@ function ProjectCard<T>({
       />
     );
   return (
-    // A card: the project, its places, its Mates, its changes — one light surface on the page (the
-    // owner, 2026-10-12: "design wise it still needs to be light and beutiful"), what waits on you
-    // a faint tint on it, its sections set apart by air. The card the overview was opened to
-    // rings once.
     <article
       aria-label={group.name}
-      className={cn(ROW_CARD, focused && "motion-safe:animate-card-ring")}
+      className={cn(ROW_CARD, PROJECT_CARD_W, focused && "motion-safe:animate-card-ring")}
       data-zerops-group={group.groupId}
       id={cardId(group.groupId)}
       ref={board.ref}
@@ -870,11 +740,8 @@ function ProjectCard<T>({
           <header className="px-1.5">
             <div className="flex h-7 min-w-0 items-center gap-2">
               <h2 className="min-w-0 text-title leading-7 font-semibold tracking-tight">
-                {/* The name opens the project's page; ··· and every other control keep their own. */}
-                {/* Its page's code is fetched as the pointer nears the name, so the first visit
-                cross-fades like every later one. */}
+                {/* The name opens the project's page; its page's code is fetched as the pointer nears. */}
                 <Link
-                  // A quiet underline on hover, the ring on focus.
                   className="inline-flex max-w-full rounded-control underline decoration-transparent decoration-1 underline-offset-4 outline-none transition-[text-decoration-color] duration-150 ease-out-strong hover:decoration-current/45 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card"
                   params={{ groupId: group.groupId }}
                   preload="intent"
@@ -883,12 +750,10 @@ function ProjectCard<T>({
                   <GroupName entry={entry} />
                 </Link>
               </h2>
-              {/* The project's menu stays in sight: its verbs are the overview's, not a hover's. */}
-              <span className="-me-1 ms-auto flex flex-none text-muted-foreground">
+              <span className="-me-1.5 ms-auto flex flex-none text-muted-foreground">
                 {props.renderGroupMenu(entry)}
               </span>
             </div>
-            {/* Its quiet line: why it holds no Mate yet, or what it waits for. */}
             {quiet === undefined ? null : (
               <Text
                 className="mt-px block max-w-full"
@@ -900,65 +765,91 @@ function ProjectCard<T>({
               </Text>
             )}
             <ProjectCreditLine projectIds={flowProjectIds(entry.flow)} />
-          </header>
-          {/* Its places, a line each, hugging its name; a finger's lines stand 36 px apart, each name
-          and address a 36 px touch. */}
-          <div
-            className="mt-2 grid gap-0.5 px-1.5 pointer-coarse:gap-4 pointer-coarse:[&_[data-zerops-place-address]]:relative pointer-coarse:[&_[data-zerops-place-address]]:after:absolute pointer-coarse:[&_[data-zerops-place-address]]:after:-inset-x-1 pointer-coarse:[&_[data-zerops-place-address]]:after:-inset-y-2 pointer-coarse:[&_[data-zerops-place-name]]:relative pointer-coarse:[&_[data-zerops-place-name]]:after:absolute pointer-coarse:[&_[data-zerops-place-name]]:after:-inset-x-1 pointer-coarse:[&_[data-zerops-place-name]]:after:-inset-y-2"
-            data-zerops-surface="card-places"
-          >
-            {production !== undefined && productionRows.own ? (
-              <CardPlace groupId={group.groupId} line={production} onVault={props.openPlaceVault} />
-            ) : null}
-            {productionRows.slot ? (
-              <ProductionRow beside={productionRows.own} density="card" slot={slot} />
-            ) : null}
-            {lines
-              .filter((line) => line.kind === "stage")
-              .map((line) => (
-                <CardPlace
-                  groupId={group.groupId}
-                  key={`stage:${line.projectId ?? line.name}`}
-                  line={line}
-                  onVault={props.openPlaceVault}
+            {flow.mates.length === 0 ? null : (
+              <div
+                className={cn(
+                  "mt-2 mb-3 flex h-7 items-center overflow-hidden",
+                  flow.mates.length <= NAMED_FACES ? "gap-x-3.5" : "gap-x-1.5",
+                )}
+                data-zerops-surface="card-faces"
+              >
+                <MateFaces
+                  entry={entry}
+                  most={CARD_FACES}
+                  named={flow.mates.length <= NAMED_FACES}
+                  pressed
+                  props={props}
+                  size={24}
                 />
-              ))}
-            {settingUps.map((settingUp) => (
-              <div data-zerops-place="stage" data-zerops-setting-up="true" key={settingUp.key}>
-                <PlaceLine density="compact" line={settingUpLine(NEW_STAGE, settingUp)} />
               </div>
-            ))}
-            {devstage !== undefined ? (
-              <PlaceLine density="compact" line={{ ...NEW_STAGE, words: [devstage] }} />
-            ) : stageComing ? (
-              <div data-zerops-place="stage" data-zerops-setting-up="true">
-                <PlaceLine density="compact" line={settingUpLine(NEW_STAGE, undefined)} />
-              </div>
-            ) : settingUps.length === 0 &&
-              !notLive &&
-              flow.stages.length === 0 &&
-              (flow.unreadStages ?? []).length === 0 ? (
-              <QuietPlace>No stage</QuietPlace>
-            ) : null}
-          </div>
-          <CardBody>
-            <CardWaits project={group.name} waits={waits} />
-            {releaseShown && !releaseAsked ? (
-              <CardWaits
-                heading={READY_FOR_PRODUCTION}
-                project={group.name}
-                waits={[releaseWait]}
-              />
-            ) : null}
-            {boardTasks === null ? null : (
-              <CardBoard groupId={group.groupId} project={group.name} tasks={boardTasks} />
             )}
-            <CardMates
-              addWhy={addMate?.why ?? null}
-              entry={entry}
-              onAdd={addMate?.onAdd}
-              props={props}
-            />
+          </header>
+          <CardBody>
+            <ol className="px-1.5" data-zerops-surface="card-line">
+              <LiveStep
+                groupId={group.groupId}
+                line={production}
+                production={flow.production}
+                rows={rows}
+                slot={slot}
+              />
+              {ready > 0 ? (
+                <ReadyStep
+                  count={ready}
+                  groupId={group.groupId}
+                  release={props.renderReleaseVerb?.(entry)}
+                  stage={stage}
+                  stageRuns={places?.releaseOnStage === true}
+                />
+              ) : null}
+              {shown.map((pull) => {
+                const accepted = pull.acceptedVersion !== undefined;
+                const mate = entry.mates.get(pull.mateProjectId);
+                const waits =
+                  waitsByMate[pull.mateProjectId]?.changes.includes(pull.number) === true;
+                return (
+                  <LineStep
+                    data-zerops-work={String(pull.number)}
+                    end={many && mate !== undefined ? props.renderMateFace(mate, 20) : undefined}
+                    glyph={
+                      <StopGlyph
+                        label={STOP_LABEL[accepted ? 2 : 1]}
+                        size="md"
+                        stop={accepted ? 2 : 1}
+                        waits={waits}
+                      />
+                    }
+                    key={pull.number}
+                    press={
+                      <StepPress
+                        label={`${pull.title} #${String(pull.number)}`}
+                        onPress={(from) =>
+                          openReview(
+                            { kind: "change", groupId: group.groupId, number: pull.number },
+                            { from },
+                          )
+                        }
+                      />
+                    }
+                  >
+                    <span className={PRESSED_WORDS}>
+                      {pull.title}
+                      <span className="text-muted-foreground tabular-nums">{` #${String(pull.number)}`}</span>
+                    </span>
+                  </LineStep>
+                );
+              })}
+              {works.length > shown.length ? (
+                <BoardStep
+                  glyph={<StopGlyph label={STOP_LABEL[1]} size="md" stop={1} />}
+                  groupId={group.groupId}
+                  words={`${String(works.length - shown.length)} more`}
+                />
+              ) : null}
+              {tasks === null ? null : (
+                <BoardSteps groupId={group.groupId} pulls={works} tasks={tasks} />
+              )}
+            </ol>
             <StopReads entry={entry} />
           </CardBody>
         </div>
@@ -967,48 +858,235 @@ function ProjectCard<T>({
   );
 }
 
-/**
- * A place's line on its card, then its doors (`PlaceDoors`): its **Sites**, whose pop holds every
- * part's tile, where its project answers, and its Vault where it has one (`placeVaultOf`). The
- * line prints no address where its Sites door opens them.
- */
-function CardPlace({
-  line,
+/** A step that opens the project's Board: "N more", "N in the Backlog". */
+function BoardStep({
   groupId,
-  onVault,
+  glyph,
+  words,
 }: {
-  readonly line: PlaceLineData;
   readonly groupId: string;
-  readonly onVault: ((place: PlaceVault) => void) | undefined;
+  readonly glyph: ReactNode;
+  readonly words: string;
 }) {
-  const sited =
-    line.projectId !== undefined && line.git === undefined && line.nothingDeployed !== true;
-  // A card's line is keyed by HQ's environment (`stagePlaceLine`), as its sites are.
-  const place =
-    !sited || line.projectId === undefined
-      ? undefined
-      : {
-          groupId,
-          environmentId: line.projectId,
-          addressable: line.dot === "running" && line.addresses.length === 0,
-        };
-  const vault = onVault === undefined ? undefined : placeVaultOf(line);
   return (
-    // The line's box is the measure of its doors' words: a card's is too narrow for them.
-    <div className="@container/place flex min-w-0 items-center gap-1">
-      <div className="min-w-0 flex-1">
-        <PlaceLine density="compact" groupId={groupId} line={line} sited={sited} />
-      </div>
-      <PlaceDoors
-        name={placeLabel(line)}
-        place={place}
-        vault={
-          vault === undefined || onVault === undefined
-            ? undefined
-            : { onOpen: () => onVault(vault) }
-        }
-      />
-    </div>
+    <LineStep
+      data-zerops-step="board"
+      glyph={glyph}
+      press={
+        <StepPress
+          label={words}
+          render={<Link params={{ groupId }} to="/group/$groupId/board" />}
+        />
+      }
+    >
+      <span className={cn(PRESSED_WORDS, "text-muted-foreground")}>{words}</span>
+    </LineStep>
+  );
+}
+
+/**
+ * What the Board adds to a card's line once read: a task taken and at work with no Draft yet, and
+ * how many tasks wait in the Backlog.
+ */
+function BoardSteps({
+  groupId,
+  tasks,
+  pulls,
+}: {
+  readonly groupId: string;
+  readonly tasks: BoardTasks;
+  readonly pulls: ReadonlyArray<{ readonly number: number }>;
+}) {
+  const glance = useBoardGlance(groupId, tasks);
+  const numbers = new Set(pulls.map((pull) => pull.number));
+  const taken = glance.progress.filter(
+    (row) => row.change?.work === undefined || !numbers.has(row.change.work.number),
+  );
+  const backlog = glance.queued.length;
+  return (
+    <>
+      {taken.slice(0, 2).map((row) => (
+        <LineStep
+          data-zerops-task={row.id}
+          glyph={<StopGlyph label={STOP_LABEL[1]} size="md" stop={1} />}
+          key={row.id}
+          press={
+            <StepPress
+              label={row.title}
+              render={
+                <Link
+                  params={{ groupId }}
+                  search={{ work: taskWorkKey(row.id) }}
+                  to="/group/$groupId/board"
+                />
+              }
+            />
+          }
+        >
+          <span className={PRESSED_WORDS}>{row.title}</span>
+        </LineStep>
+      ))}
+      {backlog === 0 ? null : (
+        <BoardStep
+          glyph={<StopGlyph label={STOP_LABEL[0]} size="md" stop={0} />}
+          groupId={groupId}
+          words={`${String(backlog)} in the ${BACKLOG_WORD}`}
+        />
+      )}
+    </>
+  );
+}
+
+/** A face on a card, its name beside it while there is room: the menu's ink, the page's under the pointer. */
+const FACE =
+  "flex min-w-0 flex-none items-center gap-2 text-muted-foreground transition-colors duration-150 ease-out-strong";
+
+/**
+ * A project's Mates as faces, each opening its conversation where it is `pressed`; a face says who
+ * works, who waits and who sleeps. A few Mates carry their names where `named`; more stand as
+ * faces, `most` of them, the rest counted.
+ */
+function MateFaces<T>({
+  entry,
+  props,
+  size,
+  most,
+  named = false,
+  pressed = false,
+}: {
+  readonly entry: ProjectsFlowGroup<T>;
+  readonly props: ZeropsProjectsFlowProps<T>;
+  readonly size: 20 | 24;
+  readonly most: number;
+  readonly named?: boolean;
+  readonly pressed?: boolean;
+}) {
+  const mates = matesOf(entry);
+  const shown = mates.slice(0, most);
+  return (
+    <>
+      {shown.map((mate) => {
+        const face =
+          mate.kind === "coming" ? (
+            <ComingMateFace coming={mate.coming} size={size} />
+          ) : (
+            props.renderMateFace(mate.item, size)
+          );
+        const open = pressed && mate.kind === "listed" ? props.openMate(mate.item) : undefined;
+        const body = (
+          <>
+            {face}
+            {named ? <span className="truncate">{mate.mate.name}</span> : null}
+          </>
+        );
+        return open === undefined ? (
+          <span className={FACE} key={mate.mate.projectId}>
+            {body}
+          </span>
+        ) : (
+          <Button
+            aria-label={named ? undefined : mate.mate.name}
+            className="group/face"
+            key={mate.mate.projectId}
+            onClick={open}
+            variant="bare"
+          >
+            <span className={cn(FACE, "group-hover/face:text-foreground")}>{body}</span>
+          </Button>
+        );
+      })}
+      {mates.length > shown.length ? (
+        <Text render={<span />} variant="meta">{`+${String(mates.length - shown.length)}`}</Text>
+      ) : null}
+    </>
+  );
+}
+
+/**
+ * The projects with nothing under way, in one card at the row's end: a line each, its live mark,
+ * name and version and its Mates' faces, opening its page. A project's own card comes back the
+ * moment work starts in it.
+ */
+function QuietCard<T>({
+  groups,
+  props,
+}: {
+  readonly groups: ReadonlyArray<ProjectsFlowGroup<T>>;
+  readonly props: ZeropsProjectsFlowProps<T>;
+}) {
+  const shown = useRowCardFill("quiet", true);
+  if (groups.length === 0) return null;
+  return (
+    <section
+      aria-label={QUIET_WORDS}
+      className={cn(ROW_CARD, QUIET_CARD_W)}
+      data-zerops-surface="quiet-projects"
+      role="listitem"
+    >
+      <Card className="min-h-0 w-full" variant="sheet">
+        <div className="flex min-h-0 w-full flex-col pt-4.5 pb-2.5">
+          <h2 className="flex h-7 flex-none items-center gap-2 px-4.5 text-title leading-7 font-semibold tracking-tight">
+            {QUIET_WORDS}
+            <span className="font-normal text-muted-foreground tabular-nums">{groups.length}</span>
+          </h2>
+          <CardBody>
+            <ul className="grid px-1.5 pt-1.5" inert={!shown}>
+              {groups.map((entry) => (
+                <QuietLine entry={entry} key={entry.group.groupId} props={props} />
+              ))}
+            </ul>
+          </CardBody>
+        </div>
+      </Card>
+    </section>
+  );
+}
+
+const QUIET_WORDS = "Nothing under way";
+
+function QuietLine<T>({
+  entry,
+  props,
+}: {
+  readonly entry: ProjectsFlowGroup<T>;
+  readonly props: ZeropsProjectsFlowProps<T>;
+}) {
+  const { group, flow } = entry;
+  const stop = "stop" in flow.production ? flow.production.stop : undefined;
+  const version = (stop?.served ?? stop?.version)?.label;
+  const live = version !== undefined && flow.production.kind === "live";
+  return (
+    <li data-zerops-group={group.groupId} id={cardId(group.groupId)}>
+      <Link
+        className="grid h-10 grid-cols-[16px_minmax(0,1fr)_auto] items-center gap-x-2.5 rounded-control px-3 outline-none transition-colors duration-150 ease-out-strong hover:bg-item-hover focus-visible:ring-2 focus-visible:ring-ring"
+        params={{ groupId: group.groupId }}
+        preload="intent"
+        to="/group/$groupId/settings"
+      >
+        <span className="grid size-4 place-items-center">
+          {live ? (
+            <StopGlyph label={LANDED_WORDS.live} size="md" stop={4} />
+          ) : (
+            <Badge
+              aria-label={flow.production.kind === "absent" ? "Not live yet" : group.name}
+              dot
+              hollow={flow.production.kind === "absent"}
+            />
+          )}
+        </span>
+        <span className="flex min-w-0 items-baseline gap-2">
+          <GroupName className="font-medium" entry={entry} />
+          {version === undefined ? null : (
+            <Text className="flex-none" render={<span />} variant="meta">
+              {version}
+            </Text>
+          )}
+        </span>
+        <span className="flex items-center gap-1">
+          <MateFaces entry={entry} most={3} props={props} size={20} />
+        </span>
+      </Link>
+    </li>
   );
 }
 
@@ -1050,20 +1128,29 @@ export function CardBody({ children }: { readonly children: ReactNode }) {
 }
 
 /**
- * Every project with Mates, in the overview's order (`overviewOrder`: what waits on the person
- * first, then the menu's own order). `focusGroup` (`?group=`) scrolls its card into
- * view and pulses it, once when it is first there, and again while cards before it arrive — until
- * the person scrolls or types for themselves.
+ * The overview's row: what waits on the viewer first (`first`), then a card per project with
+ * work under way (`ZeropsProjectsFlowProps.underWay`), then one card of the projects with nothing
+ * under way, all in the menu's order. `focusGroup` (`?group=`) scrolls its card into view and
+ * pulses it, once when it is first there, and again while cards before it arrive — until the
+ * person scrolls or types for themselves.
  */
 export function ProjectCards<T>({
   groups,
   props,
   focusGroup,
+  first,
+  after,
 }: {
   readonly groups: ReadonlyArray<ProjectsFlowGroup<T>>;
   readonly props: ZeropsProjectsFlowProps<T>;
   readonly focusGroup: string | undefined;
+  /** The Needs you card, the row's first. */
+  readonly first?: ReactNode;
+  /** What stands after the cards in the row: the way to a new project. */
+  readonly after?: ReactNode;
 }) {
+  const busy = groups.filter((entry) => entry.flow.mates.length > 0 && props.underWay(entry));
+  const quiet = groups.filter((entry) => !busy.includes(entry));
   const shown = groups.some((entry) => entry.group.groupId === focusGroup);
   const orderKey = groups.map((entry) => entry.group.groupId).join(",");
   const scrolledTo = useRef<string | undefined>(undefined);
@@ -1093,14 +1180,16 @@ export function ProjectCards<T>({
       .getElementById(cardId(focusGroup))
       ?.scrollIntoView({ block: "nearest", inline: "start" });
   }, [focusGroup, shown, orderKey]);
-  // What the next load's stand-in draws (`OverviewCardsStandIn`).
+  // What the next load's stand-in draws (`OverviewCardsStandIn`): the row's cards.
+  const cards = busy.length + (quiet.length > 0 ? 1 : 0);
   useEffect(() => {
-    rememberOverviewCards(groups.length);
-  }, [groups.length]);
-  if (groups.length === 0) return null;
+    rememberOverviewCards(cards);
+  }, [cards]);
+  if (groups.length === 0 && first === undefined) return null;
   return (
     <CardRow contentsKey={orderKey}>
-      {groups.map((entry, index) => (
+      {first}
+      {busy.map((entry, index) => (
         <ProjectCard
           ahead={index < aheadCount}
           entry={entry}
@@ -1109,6 +1198,8 @@ export function ProjectCards<T>({
           props={props}
         />
       ))}
+      <QuietCard groups={quiet} props={props} />
+      {after}
     </CardRow>
   );
 }
@@ -1246,4 +1337,22 @@ export function CardMateLiftActions({
     case "fix":
       return <Button onClick={onFix}>Ask {name} to fix it</Button>;
   }
+}
+
+/** The row's end while it holds few projects: the way to a new one, as the menu's plus is. */
+export function NewProjectSlot() {
+  return (
+    <div className={cn("flex-none snap-start", PROJECT_CARD_W)}>
+      <Card pressable render={<Link to="/zerops/new" />} variant="slot">
+        <Text
+          className="flex h-16 items-center gap-2.5 px-4.75 font-medium"
+          render={<span />}
+          variant="description"
+        >
+          <PlusIcon aria-hidden="true" className="size-4" />
+          New project
+        </Text>
+      </Card>
+    </div>
+  );
 }

@@ -8,8 +8,8 @@ import { readOverviewCardsMemory, writeOverviewCardsMemory } from "./mateIdentit
 
 /** As many as a first screen holds at the reference width: the least the stand-in may draw up to. */
 const MOST_CARDS = 3;
-/** A card's column and the gap to the next (`.ov-row`). */
-const CARD_PITCH_PX = 396;
+/** A project card's width and the gap to the next (`PROJECT_CARD_W`). */
+const CARD_PITCH_PX = 328;
 
 /**
  * The stand-in's cards from what was remembered: one when unknown, and none past a first screen —

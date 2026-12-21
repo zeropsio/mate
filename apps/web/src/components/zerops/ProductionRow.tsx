@@ -159,8 +159,11 @@ export function ProductionRowView({
     slot.kind === "run" || slot.kind === "waiting" || (slot.kind === "again" && !slot.may);
   const lead = (
     <>
-      {/* A dot's width: the spinner overhangs it, so the words stand on one edge in every state. */}
-      <span className="flex w-2 shrink-0 items-center justify-center">{view.mark}</span>
+      {/* A dot's width on the page, the line's glyph column on a card: the spinner overhangs a dot's,
+          so the words stand on one edge in every state. */}
+      <span className={cn("flex shrink-0 items-center justify-center", page ? "w-2" : "w-4")}>
+        {view.mark}
+      </span>
       {page || beside ? (
         <span className="shrink-0 font-medium text-foreground" data-zerops-place-name="">
           {beside ? WORDS.putLive : "Production"}
@@ -186,7 +189,8 @@ export function ProductionRowView({
   const row = cn(
     "flex min-w-0 items-center text-body",
     // The gaps a place's own line keeps (`PlaceLine`), so its words stand where this row's do.
-    page ? "min-h-8 gap-x-2" : "min-h-5 gap-x-1",
+    // On a card its mark stands in the line's glyph column (`ProjectCards`' line), 12 px from its words.
+    page ? "min-h-8 gap-x-2" : "min-h-5 gap-x-3",
   );
   if (!opens) {
     return (

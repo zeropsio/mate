@@ -110,6 +110,14 @@ export const DOOR_ONLY: ReadonlyArray<string> = [`${WEB}/components/zerops/revie
 
 export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   {
+    // A task its Mate answered without a change waits for its taker's Mark done: its conversation's
+    // card and Needs you's row press the one the Board offers.
+    concept: "a task's Mark done",
+    owner: [`${WEB}/zerops/useTaskSession.ts`],
+    answer: ["useTaskMarkDone"],
+    derive: [],
+  },
+  {
     // Words the jump box sent a Mate (production 12-21: they went to the Mate picked next): held
     // with their Mate from the press and sent by one owner, whatever the box shows by then.
     concept: "words sent to a Mate from outside its conversation",
@@ -557,6 +565,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "ChangeSheetSideAsk",
       "useChangeReviewRead",
       "useChangeAskPress",
+      "useChangeOpening",
       "useReviewFiles",
       "useSheetClock",
       "ChangeSheetTarget",
@@ -565,7 +574,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "ChangeSheetComments",
     ],
     derive: [],
-    read: "`changeSheet` from the work door, joined with the tab's ask through `changeSheetOf`; on the web its surface reads its record and everything beside it through `useChangeSheetRead` and `useChangeSheetSide`, and a Needs you row presses its change's act through `useChangeAskPress`",
+    read: "`changeSheet` from the work door, joined with the tab's ask through `changeSheetOf`; on the web its surface reads its record and everything beside it through `useChangeSheetRead` and `useChangeSheetSide`, and a Needs you row presses its change's act through `useChangeAskPress` and opens to it through `useChangeOpening`",
   },
   {
     concept: "release verdict",
@@ -2020,6 +2029,16 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "waitAskers",
       "signInAsked",
       "openCrewWait",
+      // Needs you's rows as its card draws and presses them: each row's press and what it opens to.
+      "needsYouAct",
+      "NeedsYouAct",
+      "needsYouSettledWord",
+      "NeedsYouEntry",
+      "NeedsYouList",
+      "NeedsYouListRow",
+      "WaitingItem",
+      "WaitingMateItem",
+      "isMateWait",
     ],
     derive: [],
     inputs: {

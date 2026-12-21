@@ -19,7 +19,6 @@ import {
   projectEvidence,
   projectFixtureOrg,
 } from "~/design/project-page.fixtures";
-import { keptOrder, overviewOrder } from "~/components/zerops/projects/projectsView.logic";
 import { workAsksOf } from "~/zerops/useNeedsYou";
 import {
   needsYouList,
@@ -326,28 +325,6 @@ it("MN486: Needs you stands every Mate to sign in again after the work rows, in 
   ).toEqual({ work: ["fix"], shown: ["ada", "bram"], folded: [], count: 3 });
 });
 
-// witness: apps/web/src/components/zerops/projects/projectsView.logic.ts |   const chores = (urgency: OverviewUrgency) => (show === "waiting" && !urgency.work ? 4 : 0); →   const chores = (urgency: OverviewUrgency) => (show === "waiting" && urgency.work ? 4 : 0);
-it("MN487: The overview's Needs you tab leads with the projects where work waits on the viewer and follows them with those where only Mates to sign in again wait, each in the order the page gives them, while All and Mine keep their order; breaks: four projects whose only need is a stale sign-in lead the tab and the project with Accepts and Fixes waits off-screen", () => {
-  const urgency = { broken: false, asks: false, reviews: false, work: false };
-  const projects = {
-    ferns: { ...urgency, asks: true },
-    herbs: { ...urgency, reviews: true, work: true },
-    teas: { ...urgency, asks: true },
-    pots: { ...urgency, asks: true, work: true },
-  };
-  const order = (show: "waiting" | "mine" | undefined) =>
-    overviewOrder(
-      Object.keys(projects) as Array<keyof typeof projects>,
-      (name) => projects[name],
-      show,
-    );
-  expect({ waiting: order("waiting"), all: order(undefined), mine: order("mine") }).toEqual({
-    waiting: ["pots", "herbs", "ferns", "teas"],
-    all: ["ferns", "teas", "pots", "herbs"],
-    mine: ["ferns", "teas", "pots", "herbs"],
-  });
-});
-
 // witness: apps/web/src/zerops/waiting.logic.ts |         title: crewAskWords(item.crew.crewmate.name, item.crew.need, item.crew.title, question), →         title: crewAskWords(item.crew.crewmate.name, item.crew.need, undefined, question),
 it("MN-CREWPLAN: A crewmate's need in Needs you names the crewmate and the piece it waits on, the Mate it is in on the line under, and leaves its act to its press; breaks: a lead's plan reads only the lead's name, with no piece, or says Accept twice", () => {
   const crewNeed = (title: string | undefined, need: WaitingCrewNeed): WaitingItem => ({
@@ -383,18 +360,8 @@ it("MN-CREWPLAN: A crewmate's need in Needs you names the crewmate and the piece
   ]);
 });
 
-// witness: apps/web/src/components/zerops/projects/projectsView.logic.ts |   const kept = held.filter((id) => wanted.has(id)); →   const kept = desired.filter((id) => held.includes(id));
-it("MN-KEPTORDER: The overview keeps its cards in the order they first stood while later reads would reorder them, drops a project gone and puts a new one where the order wants it among the rest; breaks: the overview reshuffles its cards for seconds after it opens as each read lands, and differs on every visit", () => {
-  expect(keptOrder(["ferns", "teas", "pots"], ["pots", "herbs", "ferns"])).toEqual([
-    "herbs",
-    "ferns",
-    "pots",
-  ]);
-  expect(keptOrder(undefined, ["pots", "ferns"])).toEqual(["pots", "ferns"]);
-});
-
 // witness: apps/web/src/zerops/waiting.logic.ts |         title: placeOf(`${item.mate.name} replied`, item.mate.text) ?? `${item.mate.name} replied`, →         title: item.mate.text ?? `${item.mate.name} replied`,
-it("MN-REPLIED: A task the reader took whose Mate replied without a change stands in Needs you as that Mate's reply to it — its face, \"<Mate> replied · <task>\", its project under it — and opens the Mate's conversation, where the reply is and Mark done waits; breaks: HQ asks the reader to mark it done and Needs you says nothing, or names the task with no word of who answered it", () => {
+it('MN-REPLIED: A task the reader took whose Mate replied without a change stands in Needs you as that Mate\'s reply to it — its face, "<Mate> replied · <task>", its project under it — and its press is Read reply, which opens the reply with Mark done under it; breaks: HQ asks the reader to mark it done and Needs you says nothing, or names the task with no word of who answered it', () => {
   const replied: WaitingItem = {
     kind: "replied",
     key: "t:lark:cats",
@@ -420,7 +387,7 @@ it("MN-REPLIED: A task the reader took whose Mate replied without a change stand
   }).toEqual({
     title: "Lark replied · Which plants are safe for cats?",
     place: "Plant shop",
-    word: "Mark done",
+    word: "Read reply",
     opens: "conversation",
     lead: "Lark replied",
   });

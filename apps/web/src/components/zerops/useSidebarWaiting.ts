@@ -131,6 +131,7 @@ export function useViewerWaits(options?: { readonly text?: boolean }): {
         }),
         kind,
         face: "needs",
+        ...(view?.appName === undefined ? {} : { appName: view.appName }),
       });
       if (item.kind === "mate") {
         const kind = waitingKindOf(item.question);
@@ -268,6 +269,8 @@ export function useViewerWaits(options?: { readonly text?: boolean }): {
             text: item.title ?? title,
             at,
             appName: view?.appName ?? appName,
+            reply: view?.activity?.snippet,
+            boardTask: { appId: item.appId, taskId },
           },
         };
       if (need === "answer" && task != null && view !== undefined) {
@@ -291,7 +294,17 @@ export function useViewerWaits(options?: { readonly text?: boolean }): {
       .toSorted((left, right) => rankOf(left) - rankOf(right))
       .map((item): WaitingItem => {
         const row = rowOf(item);
-        return "stand" in item && item.stand !== undefined ? { ...row, stand: item.stand } : row;
+        const since =
+          item.kind === "work"
+            ? item.ask.since
+            : item.kind === "mate"
+              ? viewMates.get(item.projectId)?.activity?.at
+              : undefined;
+        return {
+          ...row,
+          ...("stand" in item && item.stand !== undefined ? { stand: item.stand } : {}),
+          ...(since === undefined ? {} : { since }),
+        };
       });
   }, [apps, boardDetails, crewViews, needs.items, order, viewMates]);
   const count = useMemo(() => needsYouList(items).count, [items]);

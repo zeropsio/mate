@@ -24,6 +24,7 @@ import {
 import {
   sameHold,
   sharedHold,
+  workAskPress,
   workNeedPhrase,
   workNeedWord,
   type SharedHold,
@@ -118,6 +119,10 @@ export interface WaitingMate {
   readonly at?: string | undefined;
   /** The task given to it, where that is what waits. */
   readonly given?: WaitingGiven | undefined;
+  /** Its last words (`ZeropsAgentActivity.snippet`): the reply a `replied` wait opens to. */
+  readonly reply?: string | undefined;
+  /** The Board's task a `replied` wait is about, which its Mark done marks. */
+  readonly boardTask?: { readonly appId: string; readonly taskId: string } | undefined;
 }
 
 /** A release the viewer pressed that did not reach production: it asks them to release again. */
@@ -227,8 +232,14 @@ export interface WaitingTask {
   readonly put?: true | undefined;
 }
 
-/** Where the waiting work stands, as Needs you carries it (`NeedsYouStand`); none for a chat. */
-export type WaitingItem = { readonly stand?: NeedsYouStand | undefined } & (
+/**
+ * Where the waiting work stands, as Needs you carries it (`NeedsYouStand`); none for a chat. `since`:
+ * when it began asking, where that is known (HQ's ask, a Mate's question).
+ */
+export type WaitingItem = {
+  readonly stand?: NeedsYouStand | undefined;
+  readonly since?: string | undefined;
+} & (
   | { readonly kind: WaitingKind; readonly key: string; readonly mate: WaitingMate }
   | { readonly kind: "crew"; readonly key: string; readonly crew: WaitingCrew }
   | { readonly kind: "task"; readonly key: string; readonly task: WaitingTask }
@@ -395,7 +406,7 @@ const WAIT_LABELS = {
   question: "Answer",
   failed: "Ask to fix it",
   "sign-in": "Sign in",
-  replied: workNeedWord("mark-done"),
+  replied: NEED_WORDS.readReply,
   given: workNeedWord("take"),
 } as const satisfies Record<Exclude<WaitingMateItem["kind"], "change">, string>;
 
@@ -755,7 +766,7 @@ export function needsYouRow(
         title: placeOf(`${item.mate.name} replied`, item.mate.text) ?? `${item.mate.name} replied`,
         place: item.mate.appName,
         mark,
-        word: workNeedWord("mark-done"),
+        word: NEED_WORDS.readReply,
         opens: "conversation",
       };
     case "given":
@@ -803,4 +814,70 @@ export function waitingNextKey(event: {
   return (
     event.altKey && !event.shiftKey && !event.metaKey && !event.ctrlKey && event.key === "ArrowDown"
   );
+}
+
+/**
+ * What a Needs you row's press does and what the row opens to in place:
+ * - `change`: the change's own press through HQ (`useChangeAskPress`), the act its ask names
+ *   (`workAskPress`); the row opens to what the Mate said of it, its site and the way to ask for
+ *   another version.
+ * - `open`: the press opens the row, where the person decides: a Mate's plan or question answered
+ *   in place, a reply read before Mark done.
+ * - `go`: the press goes where the ask is met (its sheet, its conversation, the Board, the GitHub
+ *   connection); a hold opens to the changes it holds.
+ */
+export type NeedsYouAct =
+  | {
+      readonly press: "change";
+      readonly appId: string;
+      readonly number: number;
+      readonly act: NonNullable<ReturnType<typeof workAskPress>>["press"];
+      readonly body: "change";
+    }
+  | { readonly press: "open"; readonly body: "answer" | "reply" }
+  | { readonly press: "go"; readonly body: "held" | "none" };
+
+export function needsYouAct(entry: NeedsYouEntry): NeedsYouAct {
+  if (entry.kind === "hold") return { press: "go", body: "held" };
+  const { item } = entry;
+  const change = changeOf(item);
+  if (change !== undefined && change.signIn !== true) {
+    const act = change.need === undefined ? undefined : workAskPress(change.need);
+    if (act !== undefined)
+      return {
+        press: "change",
+        appId: change.groupId,
+        number: change.number,
+        act: act.press,
+        body: "change",
+      };
+    return { press: "go", body: "none" };
+  }
+  if (!isMateWait(item)) return { press: "go", body: "none" };
+  switch (item.kind) {
+    case "plan":
+    case "question":
+      // Answered in place only where its conversation is known; else it opens there.
+      return item.mate.environmentId === undefined || item.mate.threadId === undefined
+        ? { press: "go", body: "none" }
+        : { press: "open", body: "answer" };
+    case "replied":
+      return { press: "open", body: "reply" };
+    default:
+      return { press: "go", body: "none" };
+  }
+}
+
+/** What a row says once its press here settled it, as it leaves: the press's word, done. */
+const SETTLED_WORDS: Readonly<Record<string, string>> = {
+  [NEED_WORDS.accept]: "Accepted",
+  [NEED_WORDS.merge]: "Merged",
+  [NEED_WORDS.answer]: "Answered",
+  [NEED_WORDS.signIn]: "Signed in",
+  [NEED_WORDS.add]: "Added",
+  [workNeedWord("mark-done")]: "Done",
+};
+
+export function needsYouSettledWord(word: string): string {
+  return SETTLED_WORDS[word] ?? "Done";
 }

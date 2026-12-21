@@ -16,7 +16,7 @@ import { Skeleton } from "../../ui/skeleton";
 import { ZeropsHostedFrame } from "../landing/ZeropsHostedFrame";
 import { InPhoneBar, useInPhoneBar } from "../system/PhoneBar";
 import { Card } from "~/components/ui/card";
-import { CARD_ROOM, CARD_ROW, FILTERS, RAIL, ROW_CARD } from "./overviewLayout";
+import { CARD_ROOM, CARD_ROW, FILTERS, PROJECT_CARD_W, RAIL, ROW_CARD } from "./overviewLayout";
 
 /** The title row, as `ZeropsProjectsHeader` stands it: the filters' seats beside it on a desktop. */
 function TitleRow() {
@@ -53,7 +53,7 @@ export function ProjectCardStandIn({
     <div
       aria-busy={label === undefined || unread ? undefined : "true"}
       aria-label={label}
-      className={ROW_CARD}
+      className={cn(ROW_CARD, PROJECT_CARD_W)}
       id={id}
       ref={ref}
       role={label === undefined ? undefined : "listitem"}

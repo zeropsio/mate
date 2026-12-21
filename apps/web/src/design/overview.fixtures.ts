@@ -35,6 +35,15 @@ import {
   overviewStop,
 } from "./project-home.fixtures";
 import { minutesAgo } from "./time.fixtures";
+import {
+  asksDay,
+  BUSY_DAY,
+  CALM_DAY,
+  COLLEAGUES_ONLY,
+  GITHUB_OFF,
+  ONE_PROJECT,
+  overviewDay,
+} from "./overview-day.fixtures";
 
 export type OverviewProps = ComponentProps<typeof ZeropsProjectsPage>;
 type Commit = NonNullable<FlowEvidence["account"]>["commits"][number];
@@ -478,7 +487,7 @@ function askingOverview(
 
 function overview(
   facts: ProjectFacts,
-  search: "" | "?show=mine" | "?show=waiting" | "?show=working" = "",
+  search: "" | "?show=mine" | "?show=working" = "",
   /** Its live Mates; `null` where `facts` commit HQ's Mates themselves. */
   mates: ReadonlyArray<LiveMate> | null = [],
 ): EvidenceFixture<OverviewProps> {
@@ -694,7 +703,45 @@ function connectionLost(now: number): Commit {
 // Zerops still lists a project while HQ cannot place Mates in the organization.
 const platformOnly = [zeropsProject("office", "Office")];
 
+/** A day's evidence while HQ's stream is lost past its grace: what it last said stands. */
+function hqSilent(fixture: EvidenceFixture<OverviewProps>): EvidenceFixture<OverviewProps> {
+  const { account } = fixture.evidence;
+  if (account === undefined) return fixture;
+  return {
+    ...fixture,
+    evidence: {
+      ...fixture.evidence,
+      account: {
+        ...account,
+        commits: [
+          ...account.commits,
+          hqDemand,
+          { kind: "stream", key: scope, now: atMs, event: { kind: "handshake" } },
+          { kind: "stream", key: scope, now: atMs, event: { kind: "baseline-committed" } },
+          connectionLost(atMs),
+          {
+            kind: "stream",
+            key: scope,
+            now: atMs + 30_000,
+            event: { kind: "grace-over", since: atMs },
+          },
+        ],
+      },
+    },
+  };
+}
+
 export const overviewFixtures = {
+  "day-busy": overviewDay(BUSY_DAY),
+  "day-calm": overviewDay(CALM_DAY),
+  "day-one": overviewDay(ONE_PROJECT),
+  "day-new": overview({ apps: [], placements: [], projects: [] }),
+  "day-colleagues": overviewDay(COLLEAGUES_ONLY),
+  "day-github": overviewDay(GITHUB_OFF),
+  "day-hq-silent": hqSilent(overviewDay(BUSY_DAY)),
+  "asks-3": overviewDay(asksDay(3)),
+  "asks-15": overviewDay(asksDay(15)),
+  "asks-30": overviewDay(asksDay(30)),
   default: overview(listed),
   board: overview(boards),
   "asks-several": askingOverview(
@@ -726,7 +773,6 @@ export const overviewFixtures = {
     commits: [projectDetail(postcards.id, []), boardTasks(postcards.id, [])],
   }),
   mine: overview(listed, "?show=mine"),
-  waiting: overview(listed, "?show=waiting"),
   working: overview(working, "?show=working", workingMates),
   "working-all": overview(working, "", workingMates),
   "working-empty": overview(listed, "?show=working"),
