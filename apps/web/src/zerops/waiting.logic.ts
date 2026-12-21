@@ -123,6 +123,36 @@ export type WaitingCrewNeed =
   | { readonly kind: "chat"; readonly turnId?: string }
   | { readonly kind: "ready"; readonly taskId: string };
 
+/** A crew's Needs-you item (`needsYou`'s), as far as what it needs reads it. */
+type CrewNeedsYouItem = { readonly sourceKey: string } & (
+  | {
+      readonly need: "attention";
+      readonly code: string;
+      readonly crewId?: string | undefined;
+      readonly host?: string | undefined;
+    }
+  | { readonly need: "chat"; readonly turnId: string | undefined }
+  | { readonly need: "ready" }
+);
+
+/** What a crew's Needs-you item needs of the viewer, as its row and its notice read it. */
+export function crewWaitingNeed(item: CrewNeedsYouItem): WaitingCrewNeed {
+  switch (item.need) {
+    case "attention":
+      return {
+        kind: "row",
+        rowId: item.sourceKey,
+        row: item.code,
+        ...(item.crewId === undefined ? {} : { crewId: item.crewId }),
+        ...(item.host === undefined ? {} : { host: item.host }),
+      };
+    case "ready":
+      return { kind: "ready", taskId: item.sourceKey };
+    case "chat":
+      return { kind: "chat", ...(item.turnId === undefined ? {} : { turnId: item.turnId }) };
+  }
+}
+
 export interface WaitingCrew {
   /** The Mate whose crew it is. */
   readonly projectId: string;

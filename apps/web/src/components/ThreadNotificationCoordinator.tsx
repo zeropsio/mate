@@ -1,6 +1,8 @@
 import { useAtomValue } from "@effect/atom-react";
 import { useNavigate, useParams } from "@tanstack/react-router";
-import { matesAttention, type MateAttentionRead } from "@t3tools/client-runtime/data";
+import { matesAttention, needsYou, type MateAttentionRead } from "@t3tools/client-runtime/data";
+import { orgMateRows, type MateRowFacts } from "@t3tools/client-runtime/data/projections/mate";
+import { digestCrewWorks } from "@t3tools/client-runtime/zerops/crew/crewPulse";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { maskSecrets } from "@t3tools/shared/messagePreview";
 import { toneIdForKind } from "@t3tools/shared/threadStatus";
@@ -17,6 +19,7 @@ import { getClientSettings, useClientSettings } from "../hooks/useSettings";
 import { hqMatesAtom } from "../state/zerops";
 import { isTabShown } from "../zerops/browserSignals";
 import { useMutedMates } from "../zerops/mutedMates";
+import { crewAskWords, crewWaitingNeed } from "../zerops/waiting.logic";
 import { useAccountOrgId, useProjection } from "../zerops/ZeropsAccountData";
 import {
   hasDesktopNotifications,
@@ -30,6 +33,7 @@ import {
   observedEnvironments,
   watchMates,
   type MatesBaseline,
+  type WatchedCrewAsk,
   type WatchedMate,
 } from "./ThreadNotificationCoordinator.logic";
 import { threadStatusToneTextClass } from "./Sidebar.logic";
@@ -38,12 +42,18 @@ import { noticeDoor } from "~/lib/notices";
 
 const NO_ATTENTION_READ: Readonly<Record<string, MateAttentionRead>> = {};
 const NO_ATTENTION = Atom.make(NO_ATTENTION_READ);
+const NO_NEEDS = Atom.make({ items: [] as const, count: 0, byMate: {}, whole: false });
+const NO_ROWS = Atom.make<Readonly<Record<string, MateRowFacts>>>({});
 
 /**
  * Notifications for every Mate the person may observe, off its attention (`matesAttention`): no
  * socket to a Mate is needed for its chats to ring. What is known of a Mate when its word comes to be of now is its baseline; while its word is
  * not of now — its link or HQ's broke — nothing of it rings, and the next look is a baseline again,
  * so nothing that happened meanwhile is replayed. Its count is the dock's badge.
+ *
+ * A crew rings what Needs you lists of it (`needsYou`): only the viewer's own Mates' crews, in the
+ * words Needs you says each in, and only a Mate's that sends its crews' pulse; one that sends none
+ * rings nothing of its crews.
  */
 export function ThreadNotificationCoordinator() {
   const view = useAtomValue(hqMatesAtom);
@@ -54,6 +64,30 @@ export function ThreadNotificationCoordinator() {
     [view, attention],
   );
   const told = view?.mates ?? null;
+  // What the viewer's own Mates' crews wait on them for, as Needs you words each, by Mate.
+  const { items: waits } = useProjection(needsYou, orgId, NO_NEEDS);
+  const mateRows = useProjection(orgMateRows, orgId, NO_ROWS);
+  const crewAsks = useMemo(() => {
+    const asks = new Map<string, Array<WatchedCrewAsk>>();
+    for (const item of waits) {
+      if (item.kind !== "crew") continue;
+      const need = crewWaitingNeed(item);
+      const crew = told?.get(item.projectId)?.crew;
+      // A finished piece to accept waits silent while its crew still works.
+      const silent =
+        need.kind === "ready" && crew?.status === "applied" && digestCrewWorks(crew, need.taskId);
+      const list = asks.get(item.projectId) ?? [];
+      list.push({
+        // One ask, one key: whose, and its row, its piece or its chat's turn.
+        key: JSON.stringify([item.handle, need]),
+        title: crewAskWords(item.name, need, item.title),
+        place: mateRows[item.projectId]?.name ?? "",
+        silent,
+      });
+      asks.set(item.projectId, list);
+    }
+    return asks;
+  }, [mateRows, told, waits]);
   const watched = useMemo(() => {
     const mates = new Map<string, WatchedMate>();
     for (const projectId of projectIds) {
@@ -61,14 +95,20 @@ export function ThreadNotificationCoordinator() {
       const read = attention[projectId];
       const titled = (threadId: string) =>
         overview?.threads?.list.find((digest) => digest.id === threadId)?.title ?? "";
-      const look =
-        read !== undefined && read.attention !== null && read.live
-          ? attentionWatch(read.attention, titled)
-          : undefined;
-      if (look !== undefined) mates.set(projectId, look);
+      if (read === undefined || read.attention === null || !read.live) continue;
+      const crew = overview?.crew;
+      mates.set(projectId, {
+        ...attentionWatch(read.attention, titled),
+        crew:
+          overview?.presence.overview !== "live"
+            ? null
+            : crew?.status !== "applied" || crew.crews === undefined
+              ? []
+              : (crewAsks.get(projectId) ?? []),
+      });
     }
     return mates;
-  }, [attention, projectIds, told]);
+  }, [attention, crewAsks, projectIds, told]);
   const mode = useClientSettings((settings) => settings.notificationMode);
   const inAppNotificationsEnabled = useClientSettings(
     (settings) => settings.inAppNotificationsEnabled,
@@ -159,27 +199,62 @@ function MatesNotifications({
     const { next, rings } = watchMates(previous.current, mates, Date.now());
     previous.current = next;
     for (const ring of rings) {
-      const { environmentId, threadId, kind, status } = ring;
-      if (muted.includes(environmentId)) continue;
-      // The glyph and its colour are the sidebar row's for the same status.
-      const NotificationIcon =
-        kind === "completion"
-          ? CircleCheckIcon
-          : status === "approval"
-            ? ShieldQuestionIcon
-            : status === "failed"
-              ? CircleAlertIcon
-              : MessageCircleQuestionIcon;
-      const title =
-        kind === "completion"
-          ? "Thread completed"
-          : status === "approval"
-            ? "Approval needed"
-            : status === "failed"
-              ? "Thread failed"
-              : "Input needed";
+      if (muted.includes(ring.environmentId)) continue;
+      // A ring as it is told: its sound, its words, its glyph in the sidebar row's colour, where it
+      // opens. A crew's ask, in the words Needs you says it in under its Mate's name, opens its
+      // Mate's main chat, where its crews' asks stand.
+      const notice =
+        ring.kind === "crew"
+          ? {
+              environmentId: ring.environmentId,
+              threadId: ring.mainThreadId,
+              sound: "input" as const,
+              type: "warning" as const,
+              Icon: MessageCircleQuestionIcon,
+              iconTone: toneIdForKind("input"),
+              title: ring.title,
+              body: ring.place,
+              tag: `${ring.environmentId}:crew:${ring.key}`,
+            }
+          : {
+              environmentId: ring.environmentId,
+              threadId: ring.threadId,
+              sound: ring.kind,
+              type:
+                ring.kind === "completion"
+                  ? ("success" as const)
+                  : ring.status === "failed"
+                    ? ("error" as const)
+                    : ("warning" as const),
+              // The glyph and its colour are the sidebar row's for the same status.
+              Icon:
+                ring.kind === "completion"
+                  ? CircleCheckIcon
+                  : ring.status === "approval"
+                    ? ShieldQuestionIcon
+                    : ring.status === "failed"
+                      ? CircleAlertIcon
+                      : MessageCircleQuestionIcon,
+              iconTone:
+                ring.kind === "completion" ? ("success" as const) : toneIdForKind(ring.status),
+              title:
+                ring.kind === "completion"
+                  ? "Thread completed"
+                  : ring.status === "approval"
+                    ? "Approval needed"
+                    : ring.status === "failed"
+                      ? "Thread failed"
+                      : "Input needed",
+              body: ring.title,
+              tag: `${ring.environmentId}:${ring.threadId}`,
+            };
+      const { environmentId, threadId } = notice;
+      const open = () => {
+        if (threadId === null) return;
+        void navigate({ to: "/$environmentId/$threadId", params: { environmentId, threadId } });
+      };
       if (hasNotificationSound(mode)) {
-        void playNotificationSound(kind, () =>
+        void playNotificationSound(notice.sound, () =>
           hasNotificationSound(getClientSettings().notificationMode),
         );
       }
@@ -189,34 +264,31 @@ function MatesNotifications({
         foreground &&
         (activeEnvironmentId !== environmentId || activeThreadId !== threadId)
       ) {
+        const { Icon } = notice;
         const toastId = noticeDoor.add({
-          type: kind === "completion" ? "success" : status === "failed" ? "error" : "warning",
-          title,
-          description: maskSecrets(ring.title),
+          type: notice.type,
+          title: notice.title,
+          description: maskSecrets(notice.body),
           data: {
             hideCopyButton: true,
             leadingIcon: (
-              <NotificationIcon
+              <Icon
                 aria-hidden
-                className={cn(
-                  "size-4",
-                  threadStatusToneTextClass(
-                    kind === "completion" ? "success" : toneIdForKind(status),
-                  ),
-                )}
+                className={cn("size-4", threadStatusToneTextClass(notice.iconTone))}
               />
             ),
           },
-          actionProps: {
-            children: "Open thread",
-            onClick: () => {
-              noticeDoor.close(toastId);
-              void navigate({
-                to: "/$environmentId/$threadId",
-                params: { environmentId, threadId },
-              });
-            },
-          },
+          ...(threadId === null
+            ? {}
+            : {
+                actionProps: {
+                  children: "Open thread",
+                  onClick: () => {
+                    noticeDoor.close(toastId);
+                    open();
+                  },
+                },
+              }),
         });
         continue;
       }
@@ -228,19 +300,16 @@ function MatesNotifications({
       )
         continue;
       try {
-        const notification = new Notification(title, {
-          body: maskSecrets(ring.title),
-          tag: `${environmentId}:${threadId}`,
+        const notification = new Notification(notice.title, {
+          body: maskSecrets(notice.body),
+          tag: notice.tag,
           silent: true,
         });
         onNotification(environmentId, notification);
         notification.addEventListener("click", () => {
           notification.close();
           window.focus();
-          void navigate({
-            to: "/$environmentId/$threadId",
-            params: { environmentId, threadId },
-          });
+          open();
         });
       } catch {
         // Some browsers expose Notification but reject desktop presentation.
