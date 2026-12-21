@@ -181,8 +181,6 @@ export interface ZeropsProjectsFlowProps<T> {
         readonly releaseOnStage?: boolean | undefined;
       })
     | undefined;
-  /** A project page's History: its releases, each with what it put live (`historyReleases`). */
-  readonly renderHistory?: ((entry: ProjectsFlowGroup<T>) => ReactNode) | undefined;
   /**
    * What production's slot offers the reader, where the project has none (`ProductionOffer`): both
    * doors draw the same row from it (`ProductionRow`), its run included.
