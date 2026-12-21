@@ -34,30 +34,43 @@ export function mateSettingsOf(
   return member === undefined ? null : mateSettingsLocation(groupId, member.key);
 }
 
-/** A saved link follows a Mate whose current application HQ names to this reader. */
+/**
+ * A saved link follows a Mate whose current application HQ names to this reader. An open page also
+ * follows the Mate it showed (`shownProject`): Set up Mate opens a new birth for the same project,
+ * which HQ lists by that birth's key until it ends, so a key gone from HQ's lists finds its Mate by
+ * that project instead of saying it is not here.
+ */
 export function mateSettingsTarget(
   tree: Pick<MenuTree, "state" | "groups">,
   groupId: string,
   key: string,
+  shownProject: string | null = null,
 ) {
   if (tree.state === "loading") return { kind: "loading" } as const;
   if (tree.state !== "known") return { kind: "unavailable" } as const;
-  for (const group of tree.groups) {
-    const member = group.members.find(
-      (row): row is MenuMate => row.kind === "mate" && row.key === key,
-    );
-    if (member === undefined) continue;
-    if (member.visibility === "listed") {
-      return { kind: group.id === groupId ? "no-access" : "missing" } as const;
+  const listedBy = (field: "key" | "projectId", value: string) => {
+    for (const group of tree.groups) {
+      const member = group.members.find(
+        (row): row is MenuMate => row.kind === "mate" && row[field] === value,
+      );
+      if (member !== undefined) return { group, member };
     }
-    const coming = isComingMate(member);
-    if (!coming && member.visibility === "unknown") return { kind: "loading" } as const;
-    if (group.id !== groupId) return { kind: "moved", groupId: group.id } as const;
-    if (coming) return { kind: "coming", member } as const;
-    if (member.projectId !== null && member.placement?.mate != null) {
-      return { kind: "mate", member, projectId: member.projectId } as const;
-    }
-    break;
+    return undefined;
+  };
+  const found =
+    listedBy("key", key) ??
+    (shownProject === null ? undefined : listedBy("projectId", shownProject));
+  if (found === undefined) return { kind: "missing" } as const;
+  const { group, member } = found;
+  if (member.visibility === "listed") {
+    return { kind: group.id === groupId ? "no-access" : "missing" } as const;
+  }
+  const coming = isComingMate(member);
+  if (!coming && member.visibility === "unknown") return { kind: "loading" } as const;
+  if (group.id !== groupId) return { kind: "moved", groupId: group.id } as const;
+  if (coming) return { kind: "coming", member } as const;
+  if (member.projectId !== null && member.placement?.mate != null) {
+    return { kind: "mate", member, projectId: member.projectId } as const;
   }
   return { kind: "missing" } as const;
 }

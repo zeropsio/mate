@@ -13,7 +13,7 @@ import { mateCards } from "@t3tools/client-runtime/data/projections/work";
 import { mateOutOfCredit } from "@t3tools/client-runtime/data/mateStatus";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
-import { Suspense, type ReactElement } from "react";
+import { Suspense, useState, type ReactElement } from "react";
 
 import { McpPanel, MatePersonaPanel } from "~/components/ConversationLazyPanels";
 import { Card } from "~/components/ui/card";
@@ -88,7 +88,7 @@ const NO_REACH = Atom.make<ReturnType<typeof readerReach.derive>>({
  */
 export function MateSettingsPage({
   groupId,
-  mateKey,
+  mateKey: routeKey,
   sub,
   addresses,
 }: {
@@ -99,7 +99,25 @@ export function MateSettingsPage({
   readonly addresses: Pick<SettingsSearch, "domain" | "intent">;
 }) {
   const tree = useAtomValue(menuTreeAtom);
-  const target = mateSettingsTarget(tree, groupId, mateKey);
+  // The project of the Mate it last showed: Set up Mate's birth lists it by a new key until it ends.
+  // Kept per link, so another Mate's link never falls back to this one.
+  const [shown, setShown] = useState<{ readonly routeKey: string; readonly projectId: string }>();
+  const target = mateSettingsTarget(
+    tree,
+    groupId,
+    routeKey,
+    shown?.routeKey === routeKey ? shown.projectId : null,
+  );
+  const mateKey = target.kind === "mate" || target.kind === "coming" ? target.member.key : routeKey;
+  const shownNow =
+    target.kind === "mate"
+      ? target.projectId
+      : target.kind === "coming"
+        ? target.member.projectId
+        : null;
+  if (shownNow !== null && (shown?.routeKey !== routeKey || shown.projectId !== shownNow)) {
+    setShown({ routeKey, projectId: shownNow });
+  }
   const orgId = useAccountOrgId();
   // The page's Mate as the project's Mates list marks it (`projectMates`).
   const member = useProjection(
