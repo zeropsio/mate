@@ -238,7 +238,7 @@ function Rollback({
 
 const SEVEN_E = "7e1c0d2".padEnd(40, "0");
 
-/** A commit someone pushed to `main` themselves: no change, no review; it opens in the Git browser. */
+/** A commit that came into `main` without a change: no review; it opens in the Git browser. */
 const UNREVIEWED_ROW = {
   key: "c3",
   title: "Bump the VAT table",
@@ -942,7 +942,7 @@ const PLANT_FAILED: ReleaseSheet["props"] = {
     onReviewNew: noop,
   },
 };
-/** A release that carries one commit no change landed: HQ's own, pushed by its operator. */
+/** A release that carries one commit no change landed, its author HQ's operator. */
 const OPERATOR_COMMIT = {
   count: 1,
   atLeast: false,

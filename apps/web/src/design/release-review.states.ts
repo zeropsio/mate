@@ -6,7 +6,8 @@ export default {
     { id: "p65-ready", label: "P65 · Plant shop's v0.4.2, ready: the offer" },
     {
       id: "release-outside-commit",
-      label: "Release · no change, one commit HQ's operator pushed: its sha, author and subject",
+      label:
+        "Release · no change, one commit that came in without a change: its sha, author and subject",
     },
     {
       id: "untold-part",

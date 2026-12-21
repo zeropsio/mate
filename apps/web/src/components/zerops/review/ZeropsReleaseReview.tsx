@@ -238,7 +238,6 @@ function OutsideCommitsList({
     </>
   );
 }
-/** The commits a release carries that no change landed: how many, and their list once asked for. */
 
 export interface ReleaseReviewViewProps {
   /** The project it is of: over its title, and its Board at its foot. */

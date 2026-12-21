@@ -223,11 +223,11 @@ export function rollbackListNote(
 }
 
 /**
- * The commits a release carries that no change landed: counted from HQ's offer, listed on ask. Such
- * a commit was pushed to the code straight, by a person, a tool or HQ, so no Mate's review saw it.
+ * The commits a release carries that no change landed: counted from HQ's offer, listed on ask. The
+ * words say only that, calmly: how such a commit got into the code is not known, so it is not told.
  */
 export function outsideCommitsWords(count: number, atLeast: boolean): string {
-  return `${String(count)}${atLeast ? "+" : ""} ${count === 1 && !atLeast ? "commit" : "commits"} pushed without a change`;
+  return `${String(count)}${atLeast ? "+" : ""} ${count === 1 && !atLeast ? "commit" : "commits"} came in without a change`;
 }
 
 /** A commit outside changes, on its row. */
