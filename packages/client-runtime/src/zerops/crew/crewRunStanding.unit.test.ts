@@ -232,18 +232,53 @@ it("CA25: The run first offers its lead's plan when a piece also waits for revie
   expect(standing.strip).toMatchObject({ kind: "run", waits: standing.waits });
 });
 
-// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | if (landing === "person" || task.state === "waiting-on-you") → if (landing === "person")
-it("CA26: The person can review a piece held back by their own edits even in a run the lead lands", () => {
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | if (run?.options.landing === "check" && task.state !== "waiting-on-you") → if (run?.options.landing === "check")
+it("CA26: The person can review a piece held back by their own edits even in a run its lead or its check lands", () => {
   const piece = task(12, "waiting-on-you");
   const snapshot = crew([piece], [need("landing-wait", { taskId: piece.id })]);
-  const standing = crewRunStanding(
-    detail(snapshot, { boardAction: () => "review" }),
-    run("running", {
-      options: { ...baseRun.options, landing: "lead" },
-    }),
-  );
-  expect(standing.waits).toMatchObject({ kind: "review", taskId: piece.id, face: builder.handle });
-  expect(standing.board.pieces[0]).toMatchObject({ task: piece, order: 0, review: true });
+  for (const landing of ["lead", "check"] as const) {
+    const standing = crewRunStanding(
+      detail(snapshot, { boardAction: () => "review" }),
+      run("running", { options: { ...baseRun.options, landing } }),
+    );
+    expect(standing.waits).toMatchObject({
+      kind: "review",
+      taskId: piece.id,
+      face: builder.handle,
+    });
+    expect(standing.board.pieces[0]).toMatchObject({ task: piece, order: 0, review: true });
+  }
+});
+
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | if (crewLeadJudges(task, run, needs)) → if (false)
+it("CA-LEADREVIEWS: In a run its lead lands, a built piece is the lead's to judge, named on the run's card and waiting on nobody, also before the lead's turn for it starts; once the Mate passes it on, it is the reader's to review; breaks: the run's card asks the owner to review a piece the lead is about to judge, or leaves one the lead never took waiting for nobody", () => {
+  const piece = task(12, "review");
+  const leads = run("running", { options: { ...baseRun.options, landing: "lead" } });
+  const seen = (needs: ReadonlyArray<CrewAttention>) => {
+    const snapshot = crew([piece], needs);
+    const standing = crewRunStanding(detail(snapshot, { boardAction: () => "review" }), leads);
+    const placed = standing.pieces.find((each) => each.task.id === piece.id)!;
+    const { place, words } = crewRunPieceWords(
+      placed,
+      snapshot,
+      "Fen",
+      Date.parse(at("14:30")),
+      "24-hour",
+      null,
+      false,
+    );
+    return { kind: placed.kind, place, words, waits: standing.waits?.kind };
+  };
+  expect(seen([])).toEqual({
+    kind: "checking",
+    place: "Checking",
+    words: `${lead.displayName} is reviewing it`,
+    waits: undefined,
+  });
+  expect(seen([need("review-wait", { taskId: piece.id })])).toMatchObject({
+    kind: "ready",
+    waits: "review",
+  });
 });
 
 // witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | const question = needs.find((need) => need.kind === "question"); → const question = needs.find((need) => need.kind === "landing-wait");
