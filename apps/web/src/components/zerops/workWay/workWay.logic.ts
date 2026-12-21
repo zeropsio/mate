@@ -136,9 +136,9 @@ export interface WayPlace {
 }
 
 /**
- * The places the drawing hangs after main, from the application's place rows: Production first,
- * on main's own line, then the Stages built from main, then each other branch's Stages under its
- * tag. Production says the version it runs, a Stage how it stands, or that it is behind its
+ * The places the drawing hangs after main, from the application's place rows: the Stages built
+ * from main first, on main's own line, as they run what main holds; then Production, which a
+ * release brings it to; then each other branch's Stages under its tag. Production says the version it runs, a Stage how it stands, or that it is behind its
  * branch; a failure says itself first. Dev and the row saying there is no Stage are none of them.
  */
 export function wayPlacesOf(rows: ReadonlyArray<PlaceRowRead>): ReadonlyArray<WayPlace> {
@@ -170,8 +170,8 @@ export function wayPlacesOf(rows: ReadonlyArray<PlaceRowRead>): ReadonlyArray<Wa
   });
   const onMain = (place: WayPlace) => place.kind === "production" || place.from === "main";
   return [
-    ...places.filter((place) => place.kind === "production"),
     ...places.filter((place) => place.kind === "stage" && onMain(place)),
+    ...places.filter((place) => place.kind === "production"),
     ...places
       .filter((place) => !onMain(place))
       .sort((left, right) => left.from.localeCompare(right.from)),
@@ -241,8 +241,9 @@ const NAME_LETTER = 6.8;
 export function wayPlan(width: number, nameChars: number): WayPlan {
   const room = Math.min(WAY.widest, Math.max(WAY.narrowest, Math.round(width)));
   const narrow = room < 380;
-  const backlog = 26;
-  const lead = backlog + clamp(32, Math.round(room / 12), 60);
+  // Backlog's ground (60 wide) stands clear of the drawing's edge and of the lead's face beside it.
+  const backlog = 30;
+  const lead = backlog + clamp(48, Math.round(room / 10), 64);
   // Clear of main's name under its count.
   const trunkGap = clamp(28, Math.floor(room * 0.055), 34);
   const toWords = narrow ? 25 : 32;
@@ -276,6 +277,13 @@ export interface WayRow {
   readonly first: boolean;
   /** Its branch's tag, on the first row another branch builds. */
   readonly tag: string | undefined;
+  /**
+   * Production while main holds merged changes no release put there yet, or says no number of them:
+   * its way from main is a release still to come.
+   */
+  readonly awaitsRelease: boolean;
+  /** Where its way leaves its branch's trunk: its own line, or the row above it. */
+  readonly joins: number;
 }
 
 export interface WayLayout {
@@ -287,12 +295,19 @@ export interface WayLayout {
 
 /**
  * Where each place stands: main's in order from main's own line down its trunk, then each other
- * branch's, a little apart, the first clear of main's name and from its branch's one tag.
+ * branch's, a little apart, the first clear of main's name and from its branch's one tag. A branch's
+ * trunk runs down to its last row that runs what main holds: Production awaiting a release hangs
+ * from the row above it by a way of its own. `merged` is the count of merged changes the next
+ * release takes (`TasksPanelView.merged`).
  */
-export function wayLayout(places: ReadonlyArray<WayPlace>): WayLayout {
+export function wayLayout(places: ReadonlyArray<WayPlace>, merged: number | null): WayLayout {
   const rows: WayRow[] = [];
   const trunks: Array<{ from: number; to: number }> = [];
   let start = 0;
+  let reach = 0;
+  const close = () => {
+    if (reach > start) trunks.push({ from: start, to: reach });
+  };
   for (const place of places) {
     const branch = place.kind === "production" ? "main" : place.from;
     const last = rows.at(-1);
@@ -307,12 +322,23 @@ export function wayLayout(places: ReadonlyArray<WayPlace>): WayLayout {
         : first
           ? Math.max(last.y + WAY.pitch + WAY.branchGap, WAY.firstTag)
           : last.y + WAY.pitch;
-    if (first && last !== undefined && last.y > start) trunks.push({ from: start, to: last.y });
-    if (first) start = y;
-    rows.push({ place, y, first, tag: first && branch !== "main" ? branch : undefined });
+    const awaitsRelease = place.kind === "production" && merged !== 0;
+    if (first) {
+      if (last !== undefined) close();
+      start = y;
+      reach = y;
+    } else if (!awaitsRelease) reach = y;
+    rows.push({
+      place,
+      y,
+      first,
+      tag: first && branch !== "main" ? branch : undefined,
+      awaitsRelease,
+      joins: first || last === undefined ? y : last.y,
+    });
   }
+  if (rows.length > 0) close();
   const end = rows.at(-1)?.y;
-  if (end !== undefined && end > start) trunks.push({ from: start, to: end });
   return {
     rows,
     trunks,

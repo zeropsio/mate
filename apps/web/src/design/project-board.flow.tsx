@@ -30,7 +30,6 @@ function ProjectBoardState(props: ProjectBoardProps | ReaderBoardProps) {
             sources={{ rows: sources, withheld: true }}
           />
         }
-        newTask={null}
         onClose={() => {}}
       />
     </ZeropsHostedFrame>

@@ -29,7 +29,7 @@ import {
 } from "~/components/chat/appBar/AppBarPopovers";
 
 import { ReleaseCardFor } from "~/components/chat/appBar/AppReleaseCard";
-import { WAY_PLACES } from "./work-way.fixtures";
+import { WAY_OUTSIDE, WAY_PLACES } from "./work-way.fixtures";
 import type { ReactNode } from "react";
 
 import { SurfaceMenuItems, SurfaceSheetRows, surfaceActions } from "~/components/RightPanelTabs";
@@ -388,6 +388,12 @@ const BAR: MateBar = {
   live: [landedRow(5, "Show prices in euros", 4)],
   crew: THREE_CREWS,
   release: readyRelease(3, "v0.4.2"),
+};
+
+/** P144: nothing of the Mate's own and an empty Backlog, while Wren has a Draft In progress. */
+const OTHERS_ONLY_BAR: MateBar = {
+  ...QUIET_BAR,
+  others: [otherRow(12, "Add gift cards to the shop", 1, "wren")],
 };
 
 /** P72: the crew's task alone, before any Draft and with nothing to release. */
@@ -1052,6 +1058,10 @@ const WIDE_FIXTURES = {
   "p51-builder-work": piecesStage(PAX_AT_WORK),
   "p53-two-parts": piecesStage(TWO_PARTS),
   "p2-empty": stage(WIDE, QUIET_BAR, { open: "tasks" }),
+  "p144-others-only": stage(WIDE, OTHERS_ONLY_BAR, {
+    open: "tasks",
+    tasks: { ...tasksOf(), places: (draw) => draw(WAY_OUTSIDE) },
+  }),
   "p3-crews-free": stage(WIDE, CREWS_FREE_BAR),
   "p3-crews": stage(WIDE, BAR, { open: "crew" }),
   "p3-crews-free-open": stage(WIDE, CREWS_FREE_BAR, { open: "crew" }),

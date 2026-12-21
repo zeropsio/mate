@@ -105,6 +105,11 @@ export default {
       label: "A task its Mate replied to without a change, waiting on the reader's Mark done",
     },
     { id: "p2-empty", label: "The tasks panel with no work" },
+    {
+      id: "p144-others-only",
+      label:
+        "The tasks panel with nothing of the Mate's, an empty Backlog and one other Mate's Draft",
+    },
     { id: "p3-crews-free", label: "Three crews, none at work: their faces at rest" },
     { id: "p3-crews-free-open", label: "Three free crews, pressed" },
     { id: "p3-crews", label: "Three crews, one at work, one up next, pressed" },

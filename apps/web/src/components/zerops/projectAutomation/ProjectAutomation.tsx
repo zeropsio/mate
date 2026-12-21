@@ -196,6 +196,7 @@ export function ProjectAutomation({
   changes,
   sourcesPage,
   head,
+  newTask,
 }: {
   readonly groupId: string;
   /** The project's name; undefined while the listing has not named it. */
@@ -206,12 +207,19 @@ export function ProjectAutomation({
   readonly board: BoardView;
   readonly changes?: BoardChangesView | undefined;
   readonly sourcesPage?: SourcesPage | undefined;
-  /** What stands over the lanes once they are read (`BoardLanes`' head). */
-  readonly head?: ((way: BoardWayFacts) => ReactNode) | undefined;
+  /** What stands over the lanes (`BoardLanes`' head), and over the sources page without the drawing. */
+  readonly head?: ((way: BoardWayFacts | undefined) => ReactNode) | undefined;
+  /** New task, at the Backlog's head (`BoardLanes`). */
+  readonly newTask?: ReactNode;
 }) {
   if (sourcesPage === undefined)
-    return <ProjectAutomationView board={board} changes={changes} head={head} />;
-  return <ProjectSources groupId={groupId} name={name} page={sourcesPage} onGithub={onGithub} />;
+    return <ProjectAutomationView board={board} changes={changes} head={head} newTask={newTask} />;
+  return (
+    <div className="grid min-w-0 gap-12">
+      {head?.(undefined)}
+      <ProjectSources groupId={groupId} name={name} page={sourcesPage} onGithub={onGithub} />
+    </div>
+  );
 }
 
 function ProjectSources({
@@ -811,11 +819,14 @@ export function ProjectAutomationView({
   board,
   changes,
   head,
+  newTask,
 }: {
   readonly board: BoardView;
   readonly changes?: BoardChangesView | undefined;
-  /** What stands over the lanes once they are read (`BoardLanes`' head). */
-  readonly head?: ((way: BoardWayFacts) => ReactNode) | undefined;
+  /** What stands over the lanes (`BoardLanes`' head). */
+  readonly head?: ((way: BoardWayFacts | undefined) => ReactNode) | undefined;
+  /** New task, at the Backlog's head (`BoardLanes`). */
+  readonly newTask?: ReactNode;
 }) {
   return (
     <section
@@ -824,7 +835,7 @@ export function ProjectAutomationView({
       className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-8"
       data-zerops-surface="project-automation"
     >
-      <BoardLanes board={board} changes={changes} head={head} />
+      <BoardLanes board={board} changes={changes} head={head} newTask={newTask} />
     </section>
   );
 }

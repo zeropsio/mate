@@ -1,6 +1,6 @@
 /**
  * The places the drawing of the way work goes hangs after main, as `wayPlacesOf` answers them
- * from place rows: Production live, a Stage built from main, and one built from a branch people
+ * from place rows: a Stage built from main, Production live, and one built from a branch people
  * push to, which is behind it.
  */
 import type { WayPlace } from "~/components/zerops/workWay/workWay.logic";
@@ -36,8 +36,8 @@ const RELEASE_STAGE = place({
   tone: "warning",
 });
 
-/** Production live, Stage on main, and a Stage on the release branch, behind it. */
-export const WAY_PLACES: ReadonlyArray<WayPlace> = [PRODUCTION, STAGE, RELEASE_STAGE];
+/** Stage on main, Production live, and a Stage on the release branch, behind it. */
+export const WAY_PLACES: ReadonlyArray<WayPlace> = [STAGE, PRODUCTION, RELEASE_STAGE];
 
 /** Production alone: no Stage yet. */
 export const WAY_PRODUCTION_ONLY: ReadonlyArray<WayPlace> = [PRODUCTION];
@@ -47,7 +47,6 @@ export const WAY_PRODUCTION_ONLY: ReadonlyArray<WayPlace> = [PRODUCTION];
  * rule, and two branches' Stages.
  */
 export const WAY_MANY_PLACES: ReadonlyArray<WayPlace> = [
-  { ...PRODUCTION, word: "Release failed", tone: "danger" },
   { ...STAGE, word: "Deploying", tone: "info", moving: true },
   place({
     id: "demo",
@@ -57,6 +56,7 @@ export const WAY_MANY_PLACES: ReadonlyArray<WayPlace> = [
     word: "Behind main",
     tone: "warning",
   }),
+  { ...PRODUCTION, word: "Release failed", tone: "danger" },
   place({
     id: "next",
     kind: "stage",
@@ -66,4 +66,9 @@ export const WAY_MANY_PLACES: ReadonlyArray<WayPlace> = [
     tone: "danger",
   }),
   RELEASE_STAGE,
+];
+
+/** Production alone, released from outside Mate: no Stage, nothing to say of its version. */
+export const WAY_OUTSIDE: ReadonlyArray<WayPlace> = [
+  { ...PRODUCTION, word: "Outside Mate", tone: undefined },
 ];

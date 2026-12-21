@@ -53,6 +53,7 @@ import {
 import { Row } from "../../ui/row";
 import { Skeleton } from "../../ui/skeleton";
 import { Text } from "../../ui/text";
+import { SectionHeader } from "../../ui/section";
 import { Tooltip, TooltipPopup, TooltipTrigger, TooltipWhole } from "../../ui/tooltip";
 import { Chip } from "../../ui/chip";
 import { numberInk, StopGlyph, stopInk, WaitsOnYou } from "../../ui/stops";
@@ -70,6 +71,7 @@ import { useRowMotion } from "./useRowMotion";
 import { WAY_AT_REST, type WayShown, type WayStep } from "../workWay/workWay.logic";
 import type { BoardChangesView, BoardVerbs, BoardView } from "./boardView";
 import { ChangeBylineMark } from "../board/ChangeBylineMark";
+import { EmptyState } from "../../ui/empty";
 import { Loading } from "../../ui/loading";
 import type { RowPress } from "./projectAutomation.logic";
 import { TakePress } from "./TakePress";
@@ -1086,8 +1088,9 @@ function ReadFailed({ board, words }: { readonly board: BoardView; readonly word
 }
 
 /**
- * A lane's head, as the pill's list heads a stop: its glyph, its name and its count, or what its
- * count says ("3 this week"), in the muted meta ink; its one action after them.
+ * A lane's head, the kit's label over a group of rows (`SectionHeader size="group"`): its glyph in
+ * its stop's ink, its name and its count, or what its count says ("3 this week"), in a badge; its
+ * one action after them.
  */
 export function LaneHeading({
   id,
@@ -1095,6 +1098,7 @@ export function LaneHeading({
   name,
   count,
   action,
+  inPanel = false,
 }: {
   readonly id?: string | undefined;
   /** The Board's lane it heads, by which its moves are found (`useRowMotion`) and its glyph drawn. */
@@ -1103,23 +1107,32 @@ export function LaneHeading({
   readonly count?: string | number | undefined;
   /** Its one action, right after its count (the sources' *Add*). */
   readonly action?: ReactNode;
+  /** Over a panel's rows (the Mate's work), whose marks stand in a 32 px column, not the Board's. */
+  readonly inPanel?: boolean | undefined;
 }) {
   const stop = lane === undefined ? null : LANE_STOP[lane];
   const glyph =
     stop !== null ? (
-      <StopGlyph label={name} stop={stop} />
+      <StopGlyph label={name} size="md" stop={stop} />
     ) : lane === "done" || lane === "stopped" ? (
-      <TaskGlyph className="size-3.5" glyph={lane} />
+      <TaskGlyph className="size-4" glyph={lane} />
     ) : null;
   return (
-    <div className={LANE_HEADING} data-zerops-lane={lane}>
-      <Text className="flex h-7 min-w-0 items-center gap-2" id={id} render={<h3 />} variant="meta">
-        {glyph === null ? null : <span className={HEADING_GLYPH}>{glyph}</span>}
-        {name}
-        {count === undefined ? null : <span>{count}</span>}
-      </Text>
-      {action}
-    </div>
+    <SectionHeader
+      action={action}
+      className="min-h-8"
+      count={count}
+      data-zerops-lane={lane}
+      id={id}
+      level={3}
+      mark={
+        glyph === null ? undefined : (
+          <span className={cn(HEADING_GLYPH, inPanel ? "w-8" : "w-9")}>{glyph}</span>
+        )
+      }
+      size="group"
+      title={name}
+    />
   );
 }
 
@@ -1132,11 +1145,17 @@ export function BoardLanes({
   board,
   changes,
   head,
+  newTask,
 }: {
   readonly board: BoardView;
   readonly changes?: BoardChangesView | undefined;
-  /** What stands over the lanes once they are read: the way their work goes (`BoardWayFacts`). */
-  readonly head?: ((way: BoardWayFacts) => ReactNode) | undefined;
+  /**
+   * What stands over the lanes, whatever they hold: the way their work goes once they are read
+   * (`BoardWayFacts`), `undefined` until then.
+   */
+  readonly head?: ((way: BoardWayFacts | undefined) => ReactNode) | undefined;
+  /** New task, at the Backlog's head: where the task it puts lands. */
+  readonly newTask?: ReactNode;
 }) {
   const { read } = board;
   // The lane under the pointer, which the drawing over the lanes lights.
@@ -1259,28 +1278,6 @@ export function BoardLanes({
         part={parts.get(item.key)}
       />
     );
-  switch (standing.kind) {
-    // While its rows are read the Board stands as rows to come, never a blank page.
-    case "reading":
-      return (
-        <div className="flex flex-col gap-3">
-          <Loading count={6} label="Reading the Board" shape="rows" />
-          {changes?.reconnecting === true ? (
-            <Loading label={BOARD_RECONNECTING_WORDS} shape="words" />
-          ) : null}
-        </div>
-      );
-    // Its tasks are withheld from the reader: the page's access line says why; no rows to come.
-    case "withheld":
-      return null;
-    case "none":
-      return <NoTasks />;
-    case "settling":
-    case "read":
-      break;
-    default:
-      return standing satisfies never;
-  }
   const known = standing.kind === "read";
   const countOf = (id: Lane) => {
     const lane = lanes.find((each) => each.id === id);
@@ -1301,6 +1298,40 @@ export function BoardLanes({
         ?.closest("section")
         ?.scrollIntoView({ block: "start", behavior: "smooth" }),
   };
+  // The head stands over the lanes in every state, its drawing once their counts are known.
+  const top = head?.(known || standing.kind === "none" ? way : undefined);
+  const backlogId = `${ids}-queued`;
+  switch (standing.kind) {
+    // While its rows are read the Board stands as rows to come, never a blank page.
+    case "reading":
+      return (
+        <div className={LANES_CLASS}>
+          {top}
+          <div className="flex flex-col gap-3">
+            <Loading count={6} label="Reading the Board" shape="rows" />
+            {changes?.reconnecting === true ? (
+              <Loading label={BOARD_RECONNECTING_WORDS} shape="words" />
+            ) : null}
+          </div>
+        </div>
+      );
+    // Its tasks are withheld from the reader: the page's access line says why; no rows to come.
+    case "withheld":
+      return <div className={LANES_CLASS}>{top}</div>;
+    // No task and no change yet: the Backlog, empty, says what a task is for and offers one.
+    case "none":
+      return (
+        <div className={LANES_CLASS}>
+          {top}
+          <EmptyBacklog id={backlogId} newTask={newTask} words={NO_TASKS_WORDS.none} />
+        </div>
+      );
+    case "settling":
+    case "read":
+      break;
+    default:
+      return standing satisfies never;
+  }
   const laneSection = (lane: (typeof lanes)[number]) => {
     const heading = `${ids}-${lane.id}`;
     return (
@@ -1314,7 +1345,9 @@ export function BoardLanes({
       >
         <LaneHeading
           action={
-            !known ? undefined : lane.id === "merged" && board.release !== undefined ? (
+            lane.id === "queued" ? (
+              newTask
+            ) : !known ? undefined : lane.id === "merged" && board.release !== undefined ? (
               <ReleaseOfferPress offer={board.release} />
             ) : lane.id === "live" && versions.length > 0 && history !== undefined ? (
               <LiveVersionPicker
@@ -1394,7 +1427,7 @@ export function BoardLanes({
   };
   return (
     <div className={LANES_CLASS} data-zerops-surface="project-automation-board" ref={list}>
-      {head === undefined || !known ? null : head(way)}
+      {top}
       {standing.failures.map((failure) =>
         failure.read === "tasks" ? (
           <ReadFailed board={board} key={failure.read} words={failure.words} />
@@ -1407,6 +1440,9 @@ export function BoardLanes({
       {hold === undefined || changes === undefined ? null : (
         <BoardHoldPress changes={changes} hold={hold} />
       )}
+      {known && !lanes.some((lane) => lane.id === "queued") ? (
+        <EmptyBacklog id={backlogId} newTask={newTask} words={NO_TASKS_WORDS.backlog} />
+      ) : null}
       {lanes.map(laneSection)}
       {!known && changes?.reconnecting === true ? (
         <div className={LINE}>
@@ -1427,16 +1463,26 @@ export interface BoardWayFacts {
 }
 
 /**
- * A Board with no task yet, as a group of its own on the lanes' edge, built as the groups at the
- * page's foot are: that it holds none, what a task is for and how one gets here and gets done.
+ * The Backlog with no task in it, its head kept so the Board's first lane stands where it always
+ * does, with New task at it: one line on its titles' edge saying what a task is for and how one
+ * gets here.
  */
-function NoTasks() {
+function EmptyBacklog({
+  id,
+  newTask,
+  words,
+}: {
+  readonly id: string;
+  readonly newTask: ReactNode;
+  readonly words: string;
+}) {
+  const name = WORK_PHASE_WORDS[0];
   return (
-    <section className={LANE} data-zerops-board={NO_TASKS_WORDS.name}>
-      <LaneHeading name={NO_TASKS_WORDS.name} />
-      <Text className="m-0 max-w-[76ch] pt-0.5 pb-2" render={<p />} variant="description">
-        {NO_TASKS_WORDS.none}
-      </Text>
+    <section aria-labelledby={id} className={LANE} data-zerops-board={name}>
+      <LaneHeading action={newTask} id={id} lane="queued" name={name} />
+      <EmptyState className="ms-11.5 max-w-[76ch]" size="line">
+        {words}
+      </EmptyState>
     </section>
   );
 }
@@ -1482,15 +1528,17 @@ const SEAT = "z-1 col-start-4 row-start-1 ms-3 me-2.5 self-center justify-self-e
  * more than twice as far from the rows above as its rows stand from each other.
  */
 const LANES_CLASS = "@container relative grid min-w-0 grid-cols-[minmax(0,1fr)] gap-12";
-/** A lane, on the page's edge: its head's glyph and its rows' `#N` stand on one edge. */
-const LANE = "grid min-w-0 gap-0.5";
-/** A lane's head on the page's edge, hugging its first row. */
-const LANE_HEADING = "flex min-w-0 items-center gap-3";
 /**
- * A lane head's glyph, centred over its rows' marks in a slot as wide as their column (`LEAD`), so
- * the lane's name starts on its titles' edge.
+ * A lane, on the page's edge: its head's glyph and its rows' `#N` stand on one edge, its head 8 px
+ * over its first row.
  */
-const HEADING_GLYPH = "me-0.5 flex w-9 shrink-0 justify-center";
+const LANE = "grid min-w-0 gap-2";
+/**
+ * A lane head's glyph, centred over its rows' marks in a slot as wide as their column (`LEAD` on
+ * the Board, 36 px; 32 px in a panel), so the lane's name, 6 px after it in its heading, starts on
+ * its titles' edge.
+ */
+const HEADING_GLYPH = "me-1 flex shrink-0 justify-center";
 
 /** A row's quiet words on the Overview's card and the Board's other lists. */
 const META = "truncate text-line leading-4.5 text-muted-foreground tabular-nums";

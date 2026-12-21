@@ -30,8 +30,10 @@ import {
 
 import { cn } from "~/lib/utils";
 import { Button } from "~/components/ui/button";
-import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "~/components/ui/collapsible";
-import { Empty, EmptyHeader } from "~/components/ui/empty";
+import { Badge } from "~/components/ui/badge";
+import { Collapsible, CollapsiblePanel } from "~/components/ui/collapsible";
+import { EmptyState } from "~/components/ui/empty";
+import { SectionHeader } from "~/components/ui/section";
 import { Separator } from "~/components/ui/separator";
 import { Spinner } from "~/components/ui/spinner";
 import { WaitsOnYou } from "~/components/ui/stops";
@@ -142,8 +144,14 @@ export function TaskPress({
  * stand in, its words where their titles start.
  */
 const GLYPH_COLUMN = "flex w-8 shrink-0 justify-center";
-/** A section's head: hugging its first lane. */
-const SECTION_HEAD = "-mb-1 flex h-9 min-w-0 items-center gap-2.5 ps-2 pe-1.5";
+/** A section's head, its glyph in the rows' mark column and its words on their titles' edge. */
+const SECTION_HEAD = "flex h-9 min-w-0 items-center gap-2.5 ps-2 pe-1.5";
+/** A section or a lane with nothing in it: its one line, on the rows' titles' edge (8 + 32 + 10 px). */
+const EMPTY_LINE = "ms-12.5 me-2";
+/** A lane's head, its glyph in the rows' mark column and its name on their titles' edge. */
+const LANE_HEAD = "ps-2 pe-1.5";
+/** A section's lanes, 24 px apart: each lane's head stands clear of the rows over it. */
+const LANES = "grid min-w-0 gap-6";
 
 /** What a row's press tells the drawing over the list: pointed at, and on its way. */
 interface RowWay {
@@ -263,12 +271,12 @@ function WorkLane({
   return (
     <section
       aria-labelledby={id}
-      className="grid min-w-0 scroll-mt-3 gap-1"
+      className="grid min-w-0 scroll-mt-3 gap-2"
       data-work-lane={group.id}
       data-work-others={others ? "" : undefined}
     >
-      <div className="px-2">
-        <LaneHeading count={group.rows.length} id={id} lane={group.id} name={name} />
+      <div className={LANE_HEAD}>
+        <LaneHeading count={group.rows.length} id={id} inPanel lane={group.id} name={name} />
       </div>
       <ul className="m-0 grid list-none p-0">
         {group.rows.map((each) => {
@@ -325,14 +333,21 @@ export function TasksList({
   readonly onClose: () => void;
 }) {
   const { active, rest, backlog: backlogCount, drafts, review, merged, unread } = view;
-  // The other Mates' work under way stands folded, its one count alone, until opened.
-  const [othersOpen, setOthersOpen] = useState(false);
   const groups = useMemo(() => [...active, ...rest], [active, rest]);
   const others = rest.filter((group) => group.others === true);
   const backlog = rest.filter((group) => group.others !== true && group.id === "queued");
   const landed = rest.filter((group) => group.others !== true && group.id !== "queued");
+  // The other Mates' work under way stands folded, its count and faces alone, until opened; open
+  // from the first where the Mate has no work and the Backlog none, so the panel opens on what is.
+  const [othersOpen, setOthersOpen] = useState(active.length === 0 && backlog.length === 0);
+  const othersCount = others.reduce((sum, group) => sum + group.rows.length, 0);
+  const otherFaces = [
+    ...new Set(others.flatMap((group) => group.rows.flatMap((row) => row.mate ?? []))),
+  ].slice(0, 3);
   const way = useWorkWay(groups);
   const lanes = useId();
+  const boardId = useId();
+  const othersId = useId();
   const { hold } = content;
   const laneId = (group: Pick<MateTaskGroup, "id" | "others">) =>
     `${lanes}-${group.id}${group.others === true ? "-others" : ""}`;
@@ -365,7 +380,7 @@ export function TasksList({
         <XIcon aria-hidden="true" />
       </Button>
       <div
-        className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-3 pt-3 pb-4 *:shrink-0"
+        className="flex min-h-0 flex-1 flex-col gap-8 overflow-y-auto px-3 pt-3 pb-4 *:shrink-0"
         data-review-body=""
       >
         {content.places((places) => (
@@ -384,101 +399,119 @@ export function TasksList({
             shown={way.shown}
           />
         ))}
-        <div className={SECTION_HEAD}>
-          <span aria-hidden="true" className={GLYPH_COLUMN}>
-            {face}
-          </span>
-          <Text className="min-w-0 flex-1" id={titleId} render={<h2 />} truncate variant="headline">
-            {MATE_BAR_WORDS.work(mateName)}
-          </Text>
-        </div>
-        {hold === undefined ? null : (
-          <p className="flex items-center justify-between gap-3 px-2">
-            <Text render={<span />} variant="remark">
-              {hold.cause}
+        <section aria-labelledby={titleId} className="grid min-w-0 gap-3">
+          <div className={cn(SECTION_HEAD, "h-10")}>
+            <span aria-hidden="true" className={GLYPH_COLUMN}>
+              {face}
+            </span>
+            <Text className="min-w-0 flex-1" id={titleId} render={<h2 />} truncate variant="title">
+              {MATE_BAR_WORDS.work(mateName)}
             </Text>
-            <Button onClick={hold.onPress} size="sm" variant="secondary">
-              {hold.press}
-            </Button>
-          </p>
-        )}
-        {active.map(lane)}
-        {active.length === 0 ? null : <Separator className="mx-2 my-1 w-auto" />}
-        <div className={SECTION_HEAD}>
-          <span aria-hidden="true" className={GLYPH_COLUMN}>
-            <SquareKanbanIcon className="size-4 text-muted-foreground" />
-          </span>
-          <Text className="min-w-0 flex-1" render={<h2 />} truncate variant="headline">
-            {projectName === null
-              ? MATE_BAR_WORDS.taskBoard
-              : MATE_BAR_WORDS.projectBoard(projectName)}
-          </Text>
-          <Button
-            onClick={() => {
-              onClose();
-              content.onBoard();
-            }}
-            size="xs"
-            variant="ghost-muted"
-          >
-            {MATE_BAR_WORDS.openBoard}
-            <ChevronRightIcon aria-hidden="true" />
-          </Button>
-        </div>
-        {backlog.map(lane)}
-        {others.length === 0 ? null : (
-          <Collapsible onOpenChange={setOthersOpen} open={othersOpen}>
-            <section aria-label={MATE_BAR_WORDS.otherMates} className="grid min-w-0 gap-6">
-              <CollapsibleTrigger className="flex h-7 w-full min-w-0 items-center gap-2.5 rounded-control ps-2 pe-1.5 text-start outline-none transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-fine:hover:bg-item-hover">
-                <span aria-hidden="true" className={GLYPH_COLUMN}>
-                  <ChevronRightIcon
-                    className={cn(
-                      "size-3.5 text-muted-foreground transition-transform",
-                      othersOpen ? "rotate-90" : undefined,
-                    )}
-                  />
-                </span>
-                <Text className="flex min-w-0 flex-1 gap-2" render={<span />} variant="meta">
-                  {MATE_BAR_WORDS.otherMates}
-                  <span>{others.reduce((sum, group) => sum + group.rows.length, 0)}</span>
-                </Text>
-                <span aria-hidden="true" className="flex shrink-0 -space-x-1">
-                  {[
-                    ...new Set(
-                      others.flatMap((group) => group.rows.flatMap((row) => row.mate ?? [])),
-                    ),
-                  ]
-                    .slice(0, 3)
-                    .map((mate) => {
-                      const its = content.mateOf(mate);
-                      return (
-                        <MateFace
-                          key={mate}
-                          shape={its.shape}
-                          size={16}
-                          state="idle"
-                          tint={its.tint}
-                        />
-                      );
-                    })}
-                </span>
-              </CollapsibleTrigger>
-              <CollapsiblePanel>
-                <div className="grid min-w-0 gap-6">{others.map(lane)}</div>
-              </CollapsiblePanel>
-            </section>
-          </Collapsible>
-        )}
-        {landed.map(lane)}
-        {groups.length === 0 ? (
-          <Empty size="compact">
-            <EmptyHeader>
-              <Text className="text-muted-foreground" render={<p />} variant="voice">
-                {MATE_BAR_WORDS.noWork(mateName)}
+          </div>
+          {hold === undefined ? null : (
+            <p className="flex items-center justify-between gap-3 px-2">
+              <Text render={<span />} variant="remark">
+                {hold.cause}
               </Text>
-            </EmptyHeader>
-          </Empty>
-        ) : null}
+              <Button onClick={hold.onPress} size="sm" variant="secondary">
+                {hold.press}
+              </Button>
+            </p>
+          )}
+          {active.length === 0 ? (
+            <EmptyState className={EMPTY_LINE} size="line">
+              {MATE_BAR_WORDS.noWork(mateName)}
+            </EmptyState>
+          ) : (
+            <div className={LANES}>{active.map(lane)}</div>
+          )}
+        </section>
+        <Separator className="mx-2 w-auto" />
+        <section aria-labelledby={boardId} className="grid min-w-0 gap-3">
+          <div className={cn(SECTION_HEAD, "h-10")}>
+            <span aria-hidden="true" className={GLYPH_COLUMN}>
+              <SquareKanbanIcon className="size-5 text-muted-foreground" />
+            </span>
+            <Text className="min-w-0 flex-1" id={boardId} render={<h2 />} truncate variant="title">
+              {projectName === null
+                ? MATE_BAR_WORDS.taskBoard
+                : MATE_BAR_WORDS.projectBoard(projectName)}
+            </Text>
+            <Button
+              onClick={() => {
+                onClose();
+                content.onBoard();
+              }}
+              size="xs"
+              variant="ghost-muted"
+            >
+              {MATE_BAR_WORDS.openBoard}
+              <ChevronRightIcon aria-hidden="true" />
+            </Button>
+          </div>
+          <div className={LANES}>
+            {backlog.length === 0 ? (
+              // The Backlog keeps its head where it holds nothing: the Board's first lane, empty.
+              <section aria-labelledby={laneId({ id: "queued" })} className="grid min-w-0 gap-2">
+                <div className={LANE_HEAD}>
+                  <LaneHeading
+                    id={laneId({ id: "queued" })}
+                    inPanel
+                    lane="queued"
+                    name={mateTaskGroupName("queued")}
+                  />
+                </div>
+                <EmptyState className={EMPTY_LINE} size="line">
+                  {MATE_BAR_WORDS.emptyBacklog}
+                </EmptyState>
+              </section>
+            ) : (
+              backlog.map(lane)
+            )}
+            {others.length === 0 ? null : (
+              <Collapsible onOpenChange={setOthersOpen} open={othersOpen}>
+                <section aria-labelledby={othersId} className="grid min-w-0 gap-2">
+                  {/* Its words on the lanes' names' edge, its chevron just before them. */}
+                  <SectionHeader
+                    className="ms-7 me-1.5"
+                    count={
+                      othersOpen ? (
+                        othersCount
+                      ) : (
+                        <span className="flex items-center gap-2">
+                          <Badge count>{othersCount}</Badge>
+                          <span aria-hidden="true" className="flex shrink-0 -space-x-1.5">
+                            {otherFaces.map((mate) => {
+                              const its = content.mateOf(mate);
+                              return (
+                                <MateFace
+                                  key={mate}
+                                  shape={its.shape}
+                                  size={20}
+                                  state="idle"
+                                  tint={its.tint}
+                                />
+                              );
+                            })}
+                          </span>
+                        </span>
+                      )
+                    }
+                    folds
+                    id={othersId}
+                    level={3}
+                    size="group"
+                    title={MATE_BAR_WORDS.otherMates}
+                  />
+                  <CollapsiblePanel>
+                    <div className={LANES}>{others.map(lane)}</div>
+                  </CollapsiblePanel>
+                </section>
+              </Collapsible>
+            )}
+            {landed.map(lane)}
+          </div>
+        </section>
         {unread === undefined ? null : (
           <Text className="px-2" render={<p />} role="status" variant="note">
             {unread}

@@ -1,10 +1,12 @@
 /**
  * An application's Board on its own page, `/group/$groupId/board`: the project's pill standing on
- * the Board over it (`ProjectPagePill`), then the head, which, like the project page's, repeats neither
- * the way up nor the name the pill already gives: the pool where an automated Mate works it
- * (`PoolLine`) and Task sources and New task at its end. Task sources is a toggle in that place, a
- * segment that stands in the ink while pressed over its page (`?sub=sources`), where a second
- * press or Esc gives the lanes back (`sourcesToggle`). Then the whole Board (`ProjectAutomation`). The work picked in `?work=<Work key>` (HQ's: `t:<task>`, or
+ * the Board over it (`ProjectPagePill`), then the Board's head, which, like the project page's,
+ * repeats neither the way up nor the name the pill already gives: one well (`BoardWay`) holding
+ * whose work it shows, the way that work goes, Task sources at its end and the pool where an
+ * automated Mate works it (`PoolLine`). Task sources is a toggle in that place, a segment that
+ * stands in the ink while pressed over its page (`?sub=sources`), where a second press or Esc gives
+ * the lanes back (`sourcesToggle`). Then the whole Board (`ProjectAutomation`), New task at its
+ * Backlog. The work picked in `?work=<Work key>` (HQ's: `t:<task>`, or
  * `c:<repo>:<n>` once it made a change in Mate) opens in its one sheet over the page (`WorkSheet`), which never moves for it:
  * the task's own before any change, the change's (the one the chat opens) after, so a link or reload
  * restores it. The page stands in the project page's column, centred at its width, so its head
@@ -40,7 +42,6 @@ import { useCloseReview, useShownReview } from "~/zerops/review";
 import { useHqAppDetail } from "~/zerops/useHqAppDetail";
 import { ProjectPagePill } from "../ProjectPagePill";
 
-import { Text } from "../../ui/text";
 import { Toggle, ToggleGroup } from "../../ui/toggle-group";
 import { StatusPage } from "../../ui/status-page";
 import { ZeropsHostedFrame } from "../landing/ZeropsHostedFrame";
@@ -255,18 +256,6 @@ export function BoardPage({
       <BoardPageView
         board={view}
         wide={wide}
-        pool={
-          // Its room is held until the pool and the lanes are read: which Mates are free is said
-          // once, never taken back. Where no automated Mate works the Board, nothing stands there,
-          // read or not.
-          poolKnown && pool.length === 0 ? undefined : !poolKnown ||
-            view.read.state === "reading" ||
-            changes.read.state === "reading" ? (
-            <PoolLineHeld />
-          ) : (
-            <PoolLine board={view} onOpenMate={onOpenMate} pool={pool} />
-          )
-        }
         list={
           <ProjectAutomation
             board={shown.board}
@@ -283,10 +272,36 @@ export function BoardPage({
                 }}
                 picked={mate}
                 places={places}
+                pool={
+                  // Its room is held until the pool and the lanes are read: which Mates are free
+                  // is said once, never taken back. Where no automated Mate works the Board,
+                  // nothing stands there, read or not.
+                  poolKnown && pool.length === 0 ? undefined : !poolKnown ||
+                    view.read.state === "reading" ||
+                    changes.read.state === "reading" ? (
+                    <PoolLineHeld />
+                  ) : (
+                    <PoolLine board={view} onOpenMate={onOpenMate} pool={pool} />
+                  )
+                }
+                sources={
+                  // A lone segment on its track; pressed, it stands in the ink, so the open
+                  // sources page reads as the chosen one at a glance.
+                  <ToggleGroup
+                    onValueChange={() => onSources(toggle.next)}
+                    size="segmented-body"
+                    value={toggle.pressed ? [SOURCES_VALUE] : []}
+                    variant="inked"
+                  >
+                    <Toggle value={SOURCES_VALUE}>{SOURCES_WORDS.name}</Toggle>
+                  </ToggleGroup>
+                }
                 way={way}
               />
             )}
             name={name}
+            // Keyed by the application: no draft follows the person to another one.
+            newTask={<NewBoardTask appId={groupId} key={groupId} />}
             onGithub={onGithub}
             sourcesPage={
               sources === null
@@ -298,22 +313,6 @@ export function BoardPage({
                   }
             }
           />
-        }
-        newTask={
-          <span className="flex items-center gap-2">
-            {/* A lone segment on its track; pressed, it stands in the ink,
-                so the open sources page reads as the chosen one at a glance. */}
-            <ToggleGroup
-              onValueChange={() => onSources(toggle.next)}
-              size="segmented-body"
-              value={toggle.pressed ? [SOURCES_VALUE] : []}
-              variant="inked"
-            >
-              <Toggle value={SOURCES_VALUE}>{SOURCES_WORDS.name}</Toggle>
-            </ToggleGroup>
-            {/* Keyed by the application: no draft follows the person to another one. */}
-            <NewBoardTask appId={groupId} key={groupId} />
-          </span>
         }
         change={task === null && picked?.change != null ? { number: picked.change } : undefined}
         changeSheet={(change, close) => (
@@ -336,10 +335,8 @@ export function BoardPage({
   );
 }
 
-/** The page drawn: its head, the list, and the picked work's sheet over it. */
+/** The page drawn: the list under its head, and the picked work's sheet over it. */
 export function BoardPageView({
-  newTask,
-  pool,
   list,
   board,
   change,
@@ -347,11 +344,7 @@ export function BoardPageView({
   wide,
   onClose,
 }: {
-  /** The head's actions: Task sources and New task (`NewBoardTask`). */
-  readonly newTask: ReactNode;
-  /** The head's line: the Board's pool (`PoolLine`). */
-  readonly pool?: ReactNode;
-  /** The Board's list with its task sources. */
+  /** The Board's list under its head, with its task sources. */
   readonly list: ReactNode;
   readonly board: BoardView;
   /** A change picked that no task on the Board made. */
@@ -420,36 +413,12 @@ export function BoardPageView({
         close();
       }}
     >
-      <div className={`mx-auto flex w-full min-w-0 flex-col gap-6 ${COLUMN}`}>
-        <BoardPageHead actions={newTask} pool={pool} />
+      <div className={`mx-auto flex w-full min-w-0 flex-col ${COLUMN}`}>
         <div className="flex min-w-0 flex-col" ref={body}>
           {list}
         </div>
       </div>
       {sheet}
-    </div>
-  );
-}
-
-/**
- * The Board's head under its pill: the pool, then the Board's actions at the line's end. No trail
- * and no title: the pill names the project and the Board, and its project part is the way up.
- */
-export function BoardPageHead({
-  pool,
-  actions,
-}: {
-  /** The Board's pool (`PoolLine`); absent where no automated Mate works the Board. */
-  readonly pool?: ReactNode;
-  /** Task sources and New task (`NewBoardTask`). */
-  readonly actions: ReactNode;
-}) {
-  return (
-    <div className="flex min-h-8 min-w-0 items-start gap-3">
-      <Text className="min-w-0 flex-1" render={<div />} variant="description">
-        {pool}
-      </Text>
-      <div className="flex min-h-8 shrink-0 items-center gap-2">{actions}</div>
     </div>
   );
 }

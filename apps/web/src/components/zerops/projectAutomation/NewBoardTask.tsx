@@ -1,5 +1,5 @@
 /**
- * **New task**, the Board's head press: a dialog that is a composer for the task — its title on a
+ * **New task**, the press at the Board's Backlog, where the task it puts lands: a dialog that is a composer for the task — its title on a
  * line of its own and its brief in the composer's editor (`BoardTaskFields`) — and *Put on board*,
  * which puts the task on the Board itself (source `board`, no conversation behind it). Offered to
  * everyone who sees the application (`BoardOffers.put`). It is the composer's task as written put
@@ -82,7 +82,7 @@ export function NewBoardTask({ appId }: { readonly appId: string }) {
           setSaid("");
           setOpen(true);
         }}
-        size="sm"
+        size="xs"
         variant="secondary"
       >
         <PlusIcon aria-hidden="true" />

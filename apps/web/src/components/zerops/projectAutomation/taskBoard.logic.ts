@@ -1855,9 +1855,10 @@ export const BOARD_ROW_WORDS = {
   outsideRelease: "Not in the release",
 } as const;
 
+/** What the Backlog says where it holds no task: on a Board with none yet, and on one with work elsewhere. */
 export const NO_TASKS_WORDS = {
-  name: "Tasks",
   none: "None yet. Keep work here for later: add a task with New task, or ask a Mate to put one on the Board. Take a task into your Mate when you want it done.",
+  backlog: "No tasks waiting. Add one with New task, or let a task source bring them.",
 } as const;
 
 /**
