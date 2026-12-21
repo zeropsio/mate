@@ -48,6 +48,57 @@ it("MN125: While nobody of its crews works, a crew's faces in the menu stand in 
   ]);
 });
 
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | ? (overview.crews ?? []).flatMap(({ pulse }) => (pulse.kind === "works" ? pulse.who : [])) → ? (overview.crews ?? []).slice(0, 1).flatMap(({ pulse }) => (pulse.kind === "works" ? pulse.who : []))
+it("MN-PULSE: A crewmate at work in any of its Mate's crews, as that crew's pulse says it, works on the Mate's menu mark and in its words, leads the mark with the others receding, and gives the row the crew's clock, while HQ's answer of it is current; breaks: a Mate whose second crew builds reads in the menu as if nobody worked", () => {
+  const facts = (current: boolean) =>
+    crewRowFacts({
+      crew: decodeDigest({
+        crewmates: [crewmate("lena", true, null), crewmate("bram", false, null)],
+        attention: [],
+        readyTasks: [],
+        personLands: true,
+        others: [
+          { handle: "ines", displayName: "ines", tint: "slate", lead: true },
+          { handle: "theo", displayName: "theo", tint: "slate", lead: false },
+        ],
+        crews: [
+          {
+            crew: "main",
+            name: "Checkout",
+            pulse: { kind: "waits", since: "2026-12-21T09:00:00.000Z", who: [], on: "crew" },
+          },
+          {
+            crew: "search",
+            name: "Search",
+            pulse: { kind: "works", since: "2026-12-21T10:00:00.000Z", who: ["theo"] },
+          },
+        ],
+      }),
+      current,
+      mine: true,
+      mateName: "Opal",
+    });
+  const live = facts(true);
+  const asleep = facts(false);
+  expect([
+    live?.cluster.faces.map((face) => [face.key, face.state, face.quiet]),
+    live?.words.includes("theo working"),
+    live?.works,
+    asleep?.cluster.faces.map((face) => face.key),
+    asleep?.works,
+  ]).toEqual([
+    [
+      ["theo", "working", false],
+      ["lena", "idle", true],
+      ["bram", "idle", true],
+    ],
+    true,
+    "2026-12-21T10:00:00.000Z",
+    ["lena", "bram", "ines"],
+    undefined,
+  ]);
+});
+
 // witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | state: pulsed(mate.id, mate.state === "needs" ? "asks" : mate.state), → state: pulsed(mate.id, mate.state === "needs" ? "idle" : mate.state),
 it('MN493: A Mate\'s crew in the menu is one cluster of its crewmates, three faces and "+N" for the rest, its corner the needs-you dot while any of them needs the viewer, whether its face is drawn or folded into "+N"; breaks: a crew\'s sixth crewmate asks the person something and nothing in the menu shows it', () => {
   const facts = (asking: string | null) =>

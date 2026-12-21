@@ -138,6 +138,8 @@ import type { PublicAddress } from "@t3tools/client-runtime/data/projections/pla
 import type { BoardWait, ZeropsAgentActivity } from "@t3tools/client-runtime/data";
 import { PROJECT_ORDER_STORAGE_KEY, ProjectOrderSchema } from "~/zerops/projectOrderPreference";
 import type { ZeropsMateOwner } from "~/zerops/useZeropsMateOwners";
+import type { CrewDigest } from "@t3tools/shared/mateLink";
+import type { MateLiveView } from "@t3tools/shared/hqMates";
 import { harnessAppBar } from "./app-bar.fixtures";
 import { emptyInventoryRegistry } from "./harnessKit";
 import { ZeropsSessionContext } from "~/zerops/sessionContext";
@@ -1520,6 +1522,189 @@ function mateLinesSet() {
   };
 }
 
+/**
+ * `?state=crew-glance`: Mates whose crews run while the Mates themselves rest, read from each
+ * crew's pulse and its crewmates' newest words. Vira's one crew works (Bo, 12 minutes); Noor's two
+ * crews, Checkout at work (Cy and Dee) and Search up next after it; Harbour, a project of two Mates
+ * each with a crew, Pim's at work and Quill's waiting, its newest words Quill's crewmate's; Hal's
+ * crew asks the viewer a question. Each row's face works or needs the viewer, its clock is the
+ * crew's, and its line is the crewmate's newest words, led by its name.
+ *
+ * `?state=crew-glance-colleague`: the same Mates, a colleague's: their crews still work on their
+ * faces, Hal's crew's question waits on its owner and its face rests.
+ */
+function crewGlanceSet(colleague: boolean) {
+  const vira = "loom-vira";
+  const noor = "atlas-noor";
+  const pim = "harbour-pim";
+  const quill = "harbour-quill";
+  const hal = "kiln-hal";
+  const resting = (id: string, subject: string, snippet: string, hours: number) =>
+    activity({ id, subject, snippet, face: "idle", hours });
+  const seat = (
+    name: string,
+    tint: MateTintId,
+    lead: boolean,
+    kind: "idle" | "input" = "idle",
+  ) => ({
+    handle: name.toLowerCase(),
+    displayName: name,
+    tint,
+    lead,
+    threadId: ThreadId.make(`thread-glance-${name.toLowerCase()}`),
+    threadKind: kind,
+    loginKey: null,
+  });
+  const other = (name: string, tint: MateTintId, lead: boolean) => ({
+    handle: name.toLowerCase(),
+    displayName: name,
+    tint,
+    lead,
+  });
+  const said = (name: string, words: string, hours: number) => ({
+    handle: name.toLowerCase(),
+    name,
+    words,
+    at: hoursAgo(hours),
+  });
+  const read = (
+    digest: Omit<CrewDigest, "readyTasks" | "personLands" | "attention"> &
+      Partial<Pick<CrewDigest, "attention">>,
+  ): SidebarCrewRead => ({
+    status: "applied",
+    crew: { ...digest, attention: digest.attention ?? [], readyTasks: [], personLands: true },
+  });
+  const crews = new Map<string, SidebarCrewRead>([
+    [
+      vira,
+      read({
+        crewmates: [
+          seat("Ada", "violet", true),
+          seat("Bo", "sky", false),
+          seat("Cy", "coral", false),
+        ],
+        crews: [
+          {
+            crew: "main",
+            name: "Invoices",
+            pulse: { kind: "works", since: hoursAgo(0.2), who: ["bo"] },
+            progress: { done: 2, total: 5 },
+          },
+        ],
+        said: said("Ada", "Bo takes the invoice table next.", 0.05),
+      }),
+    ],
+    [
+      noor,
+      read({
+        crewmates: [
+          seat("Ada", "violet", true),
+          seat("Bo", "sky", false),
+          seat("Cy", "coral", false),
+          seat("Dee", "rose", false),
+        ],
+        others: [other("Eve", "olive", true), other("Fay", "amber", false)],
+        crews: [
+          {
+            crew: "main",
+            name: "Checkout",
+            pulse: { kind: "works", since: hoursAgo(0.7), who: ["cy", "dee"] },
+            progress: { done: 3, total: 8 },
+          },
+          {
+            crew: "search",
+            name: "Search",
+            pulse: { kind: "waits", since: hoursAgo(0.7), who: [], on: "crew", behind: "Checkout" },
+          },
+        ],
+        said: said("Cy", "The address step validates the postcode now.", 0.02),
+      }),
+    ],
+    [
+      pim,
+      read({
+        crewmates: [seat("Gil", "sand", true), seat("Ida", "sky", false)],
+        crews: [
+          {
+            crew: "main",
+            name: "Uploads",
+            pulse: { kind: "works", since: hoursAgo(0.4), who: ["ida"] },
+          },
+        ],
+        said: said("Gil", "Ida moves the uploads to object storage.", 0.3),
+      }),
+    ],
+    [
+      quill,
+      read({
+        crewmates: [seat("Kai", "coral", true), seat("Lev", "violet", false)],
+        crews: [
+          {
+            crew: "main",
+            name: "Reports",
+            pulse: { kind: "waits", since: hoursAgo(0.1), who: [], on: "update" },
+          },
+        ],
+        said: said("Lev", "The monthly report renders in 2 s now.", 0.1),
+      }),
+    ],
+    [
+      hal,
+      read({
+        crewmates: [
+          seat("Ada", "violet", true),
+          seat("Bo", "sky", false),
+          seat("Cy", "coral", false, "input"),
+        ],
+        attention: [{ id: "question:task-0", kind: "question", handle: "cy" }],
+        crews: [
+          {
+            crew: "main",
+            name: "Checkout",
+            pulse: { kind: "works", since: hoursAgo(0.25), who: ["bo"] },
+          },
+        ],
+        said: said("Cy", "Should the summary show taxes per line?", 0.08),
+      }),
+    ],
+  ]);
+  const colleagueOwner: ZeropsMateOwner = {
+    name: "Fia Novak",
+    called: "Fia",
+    initials: "FN",
+    avatarUrl: null,
+    isViewer: false,
+  };
+  return {
+    candidates: [
+      candidate(vira, "Vira", group("loom", "Loom").mate()),
+      candidate(noor, "Noor", group("atlas", "Atlas").mate()),
+      candidate(pim, "Pim", group("harbour", "Harbour").mate()),
+      candidate(quill, "Quill", group("harbour", "Harbour").mate()),
+      candidate(hal, "Hal", group("kiln", "Kiln").mate()),
+    ],
+    activity: new Map<string, ZeropsAgentActivity>([
+      [vira, resting(vira, "Move the invoices", "I set the crew on the invoices.", 1)],
+      [noor, resting(noor, "Split the checkout", "Two crews are on it.", 2)],
+      [pim, resting(pim, "Move the uploads", "The crew is on it.", 1.5)],
+      [quill, resting(quill, "Speed up the reports", "The crew is on it.", 3)],
+      [hal, resting(hal, "Split the checkout into steps", "The crew is on it.", 1)],
+    ]),
+    flows: new Map<string, FlowFixture>(),
+    owners: colleague
+      ? new Map<string, ZeropsMateOwner>(
+          [vira, noor, pim, quill, hal].map((id) => [id, colleagueOwner] as const),
+        )
+      : new Map<string, ZeropsMateOwner>(),
+    person: colleague
+      ? { mine: false, ownerUserId: "u-colleague", waitsOnViewer: false, unseen: null }
+      : { mine: true, ownerUserId: "u-harness", waitsOnViewer: true, unseen: null },
+    crews,
+    active: vira,
+    collapsed: [],
+  };
+}
+
 const CREW_WAITS_NAMES: ReadonlyArray<readonly [string, MateTintId]> = [
   ["Ada", "violet"],
   ["Bo", "sky"],
@@ -1582,20 +1767,22 @@ const FIXTURES: {
         ? mateLinesSet()
         : MENU_STATE === "crew-waits"
           ? crewWaitsSet()
-          : MENU_STATE === "release-mark"
-            ? releaseMarkSet()
-            : MENU_STATE === "release-first"
-              ? releaseFirstSet()
-              : MENU_STATE === "row-room"
-                ? rowRoomSet()
-                : {
-                    candidates: CANDIDATES,
-                    activity: ACTIVITY,
-                    flows: FLOWS,
-                    owners: OWNERS,
-                    active: "links-enzo",
-                    collapsed: [],
-                  };
+          : MENU_STATE === "crew-glance" || MENU_STATE === "crew-glance-colleague"
+            ? crewGlanceSet(MENU_STATE === "crew-glance-colleague")
+            : MENU_STATE === "release-mark"
+              ? releaseMarkSet()
+              : MENU_STATE === "release-first"
+                ? releaseFirstSet()
+                : MENU_STATE === "row-room"
+                  ? rowRoomSet()
+                  : {
+                      candidates: CANDIDATES,
+                      activity: ACTIVITY,
+                      flows: FLOWS,
+                      owners: OWNERS,
+                      active: "links-enzo",
+                      collapsed: [],
+                    };
 
 const activityOfCandidate = (item: CandidateRow) => FIXTURES.activity.get(item.project.id);
 
@@ -1748,6 +1935,23 @@ function structureOf(candidates: ReadonlyArray<CandidateRow>): HqStructure {
   };
 }
 
+/**
+ * Each Mate's crews as its overview carries them to HQ, live: what every surface reads of them
+ * (`useCrewRows`), the menu's rows and its project rows alike.
+ */
+const HQ_CREWS: Readonly<Record<string, MateLiveView>> = Object.fromEntries(
+  [...(FIXTURES.crews ?? CREWS)].map(([projectId, { status, crew }]) => [
+    projectId,
+    {
+      presence: { online: true, since: hoursAgo(24), overview: "live" as const },
+      crew:
+        crew === null
+          ? { status: status === "off" ? ("off" as const) : ("none" as const) }
+          : { ...crew, status: "applied" as const },
+    },
+  ]),
+);
+
 const NOTHING_GONE: ReadonlySet<string> = new Set();
 const NO_READY_AGENTS: ReadonlyMap<string, boolean> = new Map();
 
@@ -1768,6 +1972,7 @@ function useReloadedRows(candidates: ReadonlyArray<CandidateRow>) {
     seedHqNavigation(store, ORGANIZATION.id, {
       structure: answered,
       ...(FIXTURES.person === undefined ? {} : { person: FIXTURES.person }),
+      mates: HQ_CREWS,
     });
     registry.set(accountReadsAtom, {
       organization: fixtureOrganization(ORGANIZATION.id),
@@ -1972,7 +2177,6 @@ function SidebarFrame({
                 )
               }
               getOwner={(item) => FIXTURES.owners.get(item.project.id)}
-              getCrew={(item) => (FIXTURES.crews ?? CREWS).get(item.project.id)}
               getMateActions={(item, live) => ({
                 muted: item.project.id === "notes-iris",
                 operation: [],

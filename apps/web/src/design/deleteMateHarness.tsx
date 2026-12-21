@@ -507,8 +507,6 @@ const OWNERS = new Map<string, ZeropsMateOwner>([
   [ADA.project.id, NINA],
 ]);
 
-const NO_CREW = { status: "none", crew: null, logins: {} } as const;
-
 /** The menu at the owner's width, as the app draws it: the project, its three Mates. */
 function Menu({ candidates }: { readonly candidates: ReadonlyArray<Candidate> }) {
   return (
@@ -524,7 +522,6 @@ function Menu({ candidates }: { readonly candidates: ReadonlyArray<Candidate> })
             candidates={candidates}
             complete
             getActivity={(item) => ACTIVITY.get(item.project.id)}
-            getCrew={() => NO_CREW}
             getMateActions={(_item, live) => ({
               muted: false,
               operation: [],

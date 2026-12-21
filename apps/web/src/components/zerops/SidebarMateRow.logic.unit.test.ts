@@ -18,7 +18,7 @@ import {
 import { mateStateChip } from "@t3tools/client-runtime/data/mateStatus";
 import { UNKNOWN_MATE_SIGN_IN } from "@t3tools/client-runtime/zerops/mateSignIn";
 import { mateAwaySaid, mateUpdating } from "../../zerops/mateMoments.logic.ts";
-import { mateLineOf } from "./mateFaceLine.logic.ts";
+import { mateLineOf, mateWithCrews } from "./mateFaceLine.logic.ts";
 import {
   mateAsker,
   mateRowAskLine,
@@ -28,6 +28,7 @@ import {
   mateRowTime,
   mateAutomation,
   mateAutomatedLine,
+  type MateRowView,
 } from "./SidebarMateRow.logic.ts";
 
 const reading = { nowMs: 0, liveStepWords: (step: ThreadLiveStep) => ({ words: step.kind }) };
@@ -620,4 +621,117 @@ it("MN-MOTION: At rest, a Mate's menu line names its own change on its way in it
     "reply",
     "reply",
   ]);
+});
+
+// witness: apps/web/src/components/zerops/mateFaceLine.logic.ts |     own || crew.works === undefined || view.slot.kind === "paused" →     crew.works === undefined || view.slot.kind === "paused"
+it("MN-CREWFACE: A Mate's face and clock in the menu read it and its crews: what needs the reader, then what works, then its own; its own run's clock while it works, else its crew's while one works, its pause's time kept; nothing of its crews before its own state is read or while it is not up; breaks: a Mate whose three builders work reads at rest, or its clock jumps to the crew's while its own run counts", () => {
+  const view = (
+    state: MateRowView["state"],
+    face: MateRowView["face"],
+    slot: MateRowView["slot"],
+  ): MateRowView => ({
+    state,
+    face,
+    slot,
+    dot: undefined,
+    unseen: false,
+    strongName: false,
+    ask: "Split the checkout",
+    reply: undefined,
+  });
+  const resting = view("idle", "idle", { kind: "age" });
+  const working = view("working", "working", { kind: "clock", since: "2026-12-21T10:00:00.000Z" });
+  const asking = view("needs", "needs", { kind: "age" });
+  const paused = view("paused", "sleep", { kind: "paused", until: "2026-12-21T13:00:00.000Z" });
+  const works = { asks: false, works: "2026-12-21T09:00:00.000Z" };
+  const asks = { asks: true, works: undefined };
+  const still = { asks: false, works: undefined };
+  const cases = [
+    ["at rest, a crew works", resting, works, true, "up", "working", "2026-12-21T09:00:00.000Z"],
+    ["at rest, a crew asks", resting, asks, true, "up", "needs", "age"],
+    ["at rest, its crews still", resting, still, true, "up", "idle", "age"],
+    ["at work, a crew works", working, works, true, "up", "working", "2026-12-21T10:00:00.000Z"],
+    ["at work, a crew asks", working, asks, true, "up", "needs", "2026-12-21T10:00:00.000Z"],
+    ["asking, a crew works", asking, works, true, "up", "needs", "2026-12-21T09:00:00.000Z"],
+    ["paused, a crew works", paused, works, true, "up", "working", "paused"],
+    ["its state unread", resting, works, false, "up", "idle", "age"],
+    ["being deleted", resting, works, true, "deleting", "idle", "age"],
+  ] as const;
+  for (const [what, own, crew, known, life, face, slot] of cases) {
+    const joined = mateWithCrews(own, crew, known, life);
+    expect({
+      what,
+      face: joined.face,
+      slot: joined.slot.kind === "clock" ? joined.slot.since : joined.slot.kind,
+    }).toEqual({ what, face, slot });
+  }
+});
+
+// witness: apps/web/src/components/zerops/mateFaceLine.logic.ts |   if (!(at > (input.ownAt ?? Number.NEGATIVE_INFINITY))) return undefined; →   if (!(at >= (input.ownAt ?? Number.NEGATIVE_INFINITY))) return undefined;
+it("MN-CREWLINE: A Mate's menu line says its crewmates' newest words, led by whose they are, where they came after its own words at rest, its own winning a tie; its question to the reader, a run that broke off, its own run, the person's own last words and a sign-in keep their place; breaks: the row reads the Mate's hour-old reply while its crew reports, or a crew's chatter covers the question the Mate asks", () => {
+  const row = { outsideHq: false, noContainer: false, mine: true } as const;
+  const words = (tone: "muted" | "ink" | "failed") =>
+    ({ kind: "words", text: "I set the crew on it.", tone }) as const;
+  const own = Date.parse("2026-12-21T10:00:00.000Z");
+  const said = (at: string) => ({ name: "Titus", words: "The address step validates now.", at });
+  const newer = said("2026-12-21T10:05:00.000Z");
+  const asked = { kind: "ask", text: "Split the checkout", by: "You" } as const;
+  const signIn = {
+    kind: "sign-in",
+    text: "Waiting for your sign-in",
+    waitsOnViewer: true,
+  } as const;
+  const crewLine = { kind: "crew", ...newer };
+  const cases = [
+    ["its words at rest, the crew's newer", "idle", words("muted"), undefined, newer, crewLine],
+    ["its words unread, the crew's newer", "unread", words("muted"), undefined, newer, crewLine],
+    [
+      "its words, the crew's as old",
+      "idle",
+      words("muted"),
+      undefined,
+      said("2026-12-21T10:00:00.000Z"),
+      { kind: "reply", tone: "muted" },
+    ],
+    [
+      "its words, the crew's older",
+      "idle",
+      words("muted"),
+      undefined,
+      said("2026-12-21T09:55:00.000Z"),
+      { kind: "reply", tone: "muted" },
+    ],
+    ["its question", "needs", words("ink"), undefined, newer, { kind: "reply", tone: "ink" }],
+    [
+      "its run broke off",
+      "failed",
+      words("failed"),
+      undefined,
+      newer,
+      { kind: "reply", tone: "failed" },
+    ],
+    [
+      "its own run on",
+      "working",
+      { kind: "live", words: "Editing a file" },
+      asked,
+      newer,
+      { kind: "ask" },
+    ],
+    ["the person wrote last", "idle", undefined, asked, newer, { kind: "ask" }],
+    ["its sign-in", "idle", words("muted"), signIn, newer, { kind: "sign-in" }],
+  ] as const;
+  for (const [what, state, reply, askLine, crewSaid, line] of cases) {
+    expect({
+      what,
+      line: mateLineOf({
+        ...row,
+        view: { state, reply, slot: { kind: "age" } },
+        askLine,
+        asks: state === "needs",
+        crewSaid,
+        ownAt: own,
+      }),
+    }).toEqual({ what, line });
+  }
 });

@@ -175,10 +175,13 @@ export function MateReply({
   reply,
   known,
   task,
+  by,
 }: {
   readonly reply: Exclude<NonNullable<MateRowReply>, { readonly kind: "pending" }>;
   /** The task an automated Mate works on, named before its step. */
   readonly task?: string | undefined;
+  /** Whose words they are, where not the Mate's own: a crewmate's, led by its name (`LINE_LEAD`). */
+  readonly by?: string | undefined;
   /** The words are the Mate's as read, not what this browser remembered them saying. */
   readonly known: boolean;
 }) {
@@ -230,6 +233,21 @@ export function MateReply({
       </span>
     );
   }
+  if (by !== undefined) {
+    return (
+      <span
+        className={cn(
+          "flex min-w-0 text-body leading-5.5",
+          wordsChanged && "animate-words-in motion-reduce:animate-none",
+        )}
+        data-zerops-surface="sidebar-mate-snippet"
+        key={`words:${reply.text}`}
+      >
+        <span className={LINE_LEAD} data-zerops-surface="sidebar-mate-said-by">{`${by}: `}</span>
+        <span className={cn("min-w-0 truncate", REPLY_TONE_CLASS[reply.tone])}>{reply.text}</span>
+      </span>
+    );
+  }
   return (
     <span
       className={cn(
@@ -246,3 +264,9 @@ export function MateReply({
     </span>
   );
 }
+
+/**
+ * Whose words a line says, before them, as a group chat's preview leads a message with its
+ * sender: a project's row leading its Mate's, a Mate's row leading a crewmate's.
+ */
+export const LINE_LEAD = "shrink-0 whitespace-pre font-medium text-sidebar-foreground";

@@ -41,6 +41,20 @@ export interface CrewRowFacts {
   readonly asks: boolean;
   /** Its crews in words, as the app bar says them, for the Mate row's accessible name. */
   readonly words: string;
+  /**
+   * Since when one of its crews works, as its pulse says it (`CrewPulse.since`), while what it does
+   * is HQ's answer now; absent while none works. The crew at work comes first in the digest.
+   */
+  readonly works: string | undefined;
+  /** Its crewmates' newest finished message (`CrewDigest.said`): whose, by name, and when. */
+  readonly said: CrewRowSaid | undefined;
+}
+
+/** A crewmate's newest finished message, as a Mate's row may say it. */
+export interface CrewRowSaid {
+  readonly name: string;
+  readonly words: string;
+  readonly at: string;
 }
 
 /** What the menu draws. */
@@ -49,10 +63,18 @@ export function crewRowFacts(read: CrewRowRead): CrewRowFacts | undefined {
   if (crew === null) return undefined;
   const standing = crewRunStanding({ overview: crew, current, mine }, null);
   if (standing === undefined) return undefined;
+  const working = current
+    ? crew.crews?.find(({ pulse }) => pulse.kind === "works")?.pulse
+    : undefined;
   return {
     cluster: standing.cluster,
     known: standing.known,
     asks: standing.need?.kind === "ask",
     words: crewsSaid(mateName, standing.crewmates),
+    works: working?.since,
+    said:
+      crew.said === undefined
+        ? undefined
+        : { name: crew.said.name, words: crew.said.words, at: crew.said.at },
   };
 }

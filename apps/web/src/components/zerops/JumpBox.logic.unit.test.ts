@@ -64,7 +64,7 @@ it("MN5: The jump box finds but never offers writing to a Mate somebody else sig
   expect(itemsOf(jumpGroups(index, "new", othersSignedIn, false))).not.toContain("new-project");
 });
 
-// witness: apps/web/src/components/zerops/mateFaceLine.logic.ts | view: mateLifeRowView(read, life, facts.coming), → view: read,
+// witness: apps/web/src/components/zerops/mateFaceLine.logic.ts | view: mateWithCrews(mateLifeRowView(read, life, facts.coming), facts.crew, known, life), → view: mateWithCrews(read, facts.crew, known, life),
 it("MN62: A Mate's find in the jump box wears the face its menu row wears for its life: one coming up, stopped or on its way off Zerops wears that life's pose over its conversation and a change waiting on its review; breaks: the viewer's Mate being deleted, with its change waiting for review, reads needs-you in the jump box while its menu row sleeps", () => {
   const activity = (kind: "idle" | "working"): ZeropsAgentActivity => ({
     threadId: ThreadId.make("thread-nova"),

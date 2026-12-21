@@ -82,10 +82,12 @@ export interface MateRowFacts {
   /** `mate.automated`: HQ marks it automated, a member of its project the organization's key runs. */
   readonly automated: boolean;
   /**
-   * `mate.activityAt`, wall ms: when it last did something (`mateMomentOf`), the one moment its
-   * row shows and its lists order it by; none where it never did anything.
+   * `mate.activityAt` with its crews, wall ms: when it or any of its crews last did something
+   * (`mateMomentOf`), the one moment its lists order it by; none where nothing ever happened.
    */
   readonly moment: number | undefined;
+  /** `mate.activityAt`, wall ms: when the Mate itself last did something, its own line's age. */
+  readonly ownMoment: number | undefined;
   /** `mate.face`: the tint and shape of the face HQ records for it. */
   readonly face: ZeropsMateFace;
   /** `mate.application`: the application HQ places it in; none where HQ holds it in none. */
@@ -178,6 +180,7 @@ const unplaced = (
   noContainer: false,
   automated: false,
   moment: undefined,
+  ownMoment: undefined,
   face: recordedMateFace(undefined),
   application: undefined,
   ...zerops,
@@ -236,8 +239,9 @@ export const mateRow: Projection<MateProjectKey, MateRowFacts> = {
       noContainer: placement.value.mate?.state === "no_container",
       settingUp: placement.value.mate?.state === "being_born",
       automated: placement.value.mate?.automated === true,
-      moment:
-        placement.value.mate == null ? undefined : mateMomentOf(read, key, placement.value.mate),
+      ...(placement.value.mate == null
+        ? { moment: undefined, ownMoment: undefined }
+        : mateMomentOf(read, key, placement.value.mate)),
       face: recordedMateFace(placement.value.mate?.face),
       application: appId == null ? undefined : { id: appId, name: named?.app },
       stop,

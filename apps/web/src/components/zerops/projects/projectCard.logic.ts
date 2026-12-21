@@ -690,6 +690,8 @@ export function cardSecondWords(input: {
         tone,
       };
     }
+    case "crew":
+      return muted(`${second.name}: ${second.words}`);
     case "paused":
       return muted(`Paused until ${input.pausedUntil(second.until)}`);
     case "task":
