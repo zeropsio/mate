@@ -368,7 +368,7 @@ type WorkMoment =
 
 /** One Accept HQ offers on a Draft: a plain Accept, or one that merges once its check passes. */
 export interface ProcessAccept {
-  readonly act: "accept-draft" | "accept-merge";
+  readonly act: "accept-draft" | "accept-merge" | "force-merge";
   readonly label: string;
   readonly sentence?: string | undefined;
 }
@@ -635,6 +635,7 @@ export interface ProcessHold {
 export type ProcessAct =
   | "accept-draft"
   | "accept-merge"
+  | "force-merge"
   | "ask-to-change"
   | "drop"
   | "ask-to-fix"

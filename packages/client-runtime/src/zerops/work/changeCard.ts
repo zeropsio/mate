@@ -401,6 +401,8 @@ export const CHANGE_CARD_WORDS = {
       ? "Checks that this version builds and works"
       : `Checks that it builds and works, with ${numbersOf(includes)}`,
   tipAcceptMerge: "Checks it, then adds it to the code by itself",
+  /** Force: for a small change its merger knows cannot break anything. */
+  tipForceMerge: "Adds it to the code now, without any check",
   tipMerge: "Adds it to the code; your users get it with the next release",
   tipAsk: (number: number) => `Aims your next message at #${String(number)}`,
   /** In review: the same press also takes its Accept back. */
@@ -676,7 +678,13 @@ function draftPresses(
       look: "secondary",
       ...(act === "accept-draft"
         ? { toward: 1, tip: CHANGE_CARD_WORDS.tipAccept(process.includes) }
-        : { toward: 2, tip: CHANGE_CARD_WORDS.tipAcceptMerge }),
+        : {
+            toward: 2,
+            tip:
+              act === "force-merge"
+                ? CHANGE_CARD_WORDS.tipForceMerge
+                : CHANGE_CARD_WORDS.tipAcceptMerge,
+          }),
     }))
     .sort((a, b) => (a.toward ?? 0) - (b.toward ?? 0))
     .map((press, index): ChangeCardPress => (index === 0 ? { ...press, look: "primary" } : press));

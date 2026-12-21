@@ -314,6 +314,8 @@ const HqPreviewBuildState = Schema.Literals([
   "stopped",
   "unavailable",
   "void",
+  /** A Force's accept build: never run, its version merged with no Preview check. */
+  "skipped",
 ]);
 const BuildPhase = Schema.Literals(["build", "deploy", "health"]);
 /** A build queued while its Mate is offline, or a taken one waiting for its next bounded attempt. */
@@ -621,6 +623,8 @@ const HqChangePress = Schema.Literals([
   "review",
   "accept",
   "accept-merge",
+  /** Force: merges the Draft now, with no Preview build and no wait for GitHub checks. */
+  "force-merge",
   "send-back",
   "not-now",
   "try-again",
@@ -1799,7 +1803,7 @@ export interface ChangeVersionPin {
 /** An Update Preview that also carries the presser's merge wish: it merges once it passes. */
 export type RebuildChangePin = ChangeVersionPin & { readonly wish?: "merge" };
 
-export type AcceptChangeWish = "change" | "merge";
+export type AcceptChangeWish = "change" | "merge" | "force";
 export type AcceptChangePin = ChangeRevisionPin & { readonly wish?: AcceptChangeWish };
 export type StopBuildPin = { readonly buildId: string } & (ChangeRevisionPin | ChangeVersionPin);
 /** A code change merges its Accepted version; a recipe change its reviewed head. */

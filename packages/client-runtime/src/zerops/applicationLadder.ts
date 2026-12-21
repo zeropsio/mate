@@ -123,6 +123,11 @@ export function changePressWords(
         label: "Accept and merge",
         sentence: `Checks it, then merges it by itself${mergeEnd}`,
       };
+    case "force-merge":
+      return {
+        label: "Merge now, unchecked",
+        sentence: `Merges it now, without checking it first${github ? " or waiting for GitHub checks" : ""}${mergeEnd}`,
+      };
     case "merge":
       return { label: "Merge", sentence: `Adds this change to the merged code${mergeEnd}` };
     case "merge-after-preview":

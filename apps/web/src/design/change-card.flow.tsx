@@ -193,6 +193,7 @@ const ready: WorkProcess = {
   accepts: [
     { act: "accept-draft", label: "Accept" },
     { act: "accept-merge", label: "Accept and merge" },
+    { act: "force-merge", label: "Merge now, unchecked" },
   ],
 };
 

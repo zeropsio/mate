@@ -399,3 +399,24 @@ it("ZV-DROP-VERSIONVIEW: Drop pressed on the Accepted version's view of a change
     },
   });
 });
+
+// witness: packages/client-runtime/src/zerops/changeAct.ts |                   ? ("force" as const) →                   ? ("merge" as const)
+it("ZV-FORCE-WISH: Force on a ready Draft writes its Accept with the force wish, pinned to the Draft on screen; breaks: Merge now, unchecked waits for the Preview build and GitHub checks like Accept and merge", () => {
+  const ready = {
+    ...L.readyAcceptFirst,
+    may: ["accept", "accept-merge", "force-merge", "drop"] as HqChangePress[],
+  };
+  const record: HqChange = { ...change, ...ready, revision };
+  const actions = changeReviewActions(record, changeReviewLook(record, undefined));
+  expect(actions.find(({ press }) => press === "force-merge")).toMatchObject({
+    write: {
+      kind: "accept-revision",
+      expectedHeads: revision.heads,
+      expectedText: revision.text,
+      wish: "force",
+    },
+  });
+  expect(actions.find(({ press }) => press === "accept-merge")).toMatchObject({
+    write: { wish: "merge" },
+  });
+});

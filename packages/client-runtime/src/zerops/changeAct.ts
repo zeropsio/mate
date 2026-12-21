@@ -48,12 +48,18 @@ function reviewWrite(
       return undefined;
     case "accept":
     case "accept-merge":
+    case "force-merge":
       return described === undefined
         ? undefined
         : {
             kind: "accept-revision" as const,
             ...described,
-            wish: press === "accept" ? ("change" as const) : ("merge" as const),
+            wish:
+              press === "accept"
+                ? ("change" as const)
+                : press === "force-merge"
+                  ? ("force" as const)
+                  : ("merge" as const),
           };
     case "not-now":
       return version === undefined

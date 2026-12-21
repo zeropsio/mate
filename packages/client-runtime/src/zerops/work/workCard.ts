@@ -962,10 +962,10 @@ export function draftAccepts(
 ): ReadonlyArray<ProcessAccept> {
   const first = firstAcceptOf(presses);
   return presses.flatMap((press): ReadonlyArray<ProcessAccept> =>
-    press === "accept" || press === "accept-merge"
+    press === "accept" || press === "accept-merge" || press === "force-merge"
       ? [
           {
-            act: press === "accept" ? "accept-draft" : "accept-merge",
+            act: press === "accept" ? "accept-draft" : press,
             ...offeredPressWords(press, first, context),
           },
         ]
