@@ -1,61 +1,10 @@
 import { crewSnapshotFixture } from "@t3tools/client-runtime/zerops/crew/testing/fixtures";
-import { deriveCrewView } from "@t3tools/client-runtime/zerops/projections/crew";
-import type { CrewSnapshot } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
-import { readCrewThread } from "~/zerops/crew/useCrew";
 import { taskNotStarted } from "@t3tools/client-runtime/zerops/work/taskWork";
 
-import {
-  crewNeedsByHandle,
-  crewSetupSeat,
-  crewSetupStanding,
-} from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
-import { CREW_ROW_NO_THREAD, crewNeedActions, crewRowModel } from "./crew/CrewRows.logic";
+import { crewNeedActions } from "./crew/CrewRows.logic";
 import { crewSetupProcess } from "./crew/CrewSetupProcess.logic";
-
-/** Each crewmate's row as the line reads it, nobody's turn running. */
-function modelsOf(snapshot: CrewSnapshot) {
-  const view = deriveCrewView(snapshot, [], readCrewThread);
-  const needs = crewNeedsByHandle(snapshot.attention, snapshot.crewmates);
-  return new Map(
-    view.crewmates.map((row) => [
-      row.crewmate.handle,
-      crewRowModel({
-        row,
-        snapshot,
-        view,
-        thread: CREW_ROW_NO_THREAD,
-        attention: needs.get(row.crewmate.handle) ?? [],
-        mateName: "Fen",
-        openLogins: [],
-        clock: "24-hour",
-      }),
-    ]),
-  );
-}
-
-// witness: apps/web/src/components/zerops/crew/CrewRows.logic.ts | ? { text: readying, tone: "muted" } → ? { text: "Getting its copy ready…", tone: "muted" }
-it("MN470: Crew setup, the Crew tab and the conversation's Crew ask agree while a builder runs copy setup, and setup stays open until the copy is ready", () => {
-  const [lead, builder] = crewSnapshotFixture().crewmates;
-  const lane = { ...builder!.lane!, state: "setting-up" as const, detail: "pnpm install" };
-  const crewmate = { ...builder!, lane, openTaskId: null };
-  const snapshot = crewSnapshotFixture({ crewmates: [lead!, crewmate] });
-  const setup = crewSetupStanding(snapshot.crewmates, "Fen");
-  const ask = crewSetupSeat(crewmate, { mateName: "Fen", working: false, tasks: [] });
-  const tab = modelsOf(snapshot).get(crewmate.handle);
-
-  expect(ask).toMatchObject({ tone: "working", readying: true });
-  expect(setup.copies.get(crewmate.handle)?.readying).toBe(ask.words);
-  expect(tab?.line3?.text).toBe(ask.words);
-  expect(setup.ready).toBe(false);
-  expect(
-    crewSetupStanding(
-      [lead!, { ...crewmate, lane: { ...lane, state: "ready", detail: null } }],
-      "Fen",
-    ).ready,
-  ).toBe(true);
-});
 
 // witness: apps/web/src/components/zerops/crew/CrewSetupProcess.logic.ts | Date.parse(lane.stoodAt) - Date.parse(lane.startedAt) → Date.parse(lane.startedAt) - Date.parse(lane.stoodAt)
 it("MN477: A crew's set-up says when the crew was created and how long each copy took, from when its making started to when it stood, as its Mate recorded them; a copy still being made, or a crew created before its Mate recorded times, has none; breaks: Crew created and Set up show no time, or a copy still being made reads as done in no time", () => {

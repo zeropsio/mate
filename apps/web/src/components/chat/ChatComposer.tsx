@@ -948,7 +948,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     [activeThreadModelSelection, modelOptionsByInstance],
   );
   const reserveContextWindowMeter = shouldReserveContextWindowMeter({
-    meterEnabled: true,
     detailLoading: props.threadDetailLoading,
     threadStarted,
     providerReportsContextWindow: selectedProviderStatus

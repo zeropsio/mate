@@ -150,11 +150,6 @@ export function arrivalHeadlineClauses(mate: Named, kind: ArrivalKind): Readonly
   }
 }
 
-/** The headline as one sentence, as a person reads it. */
-export function arrivalHeadline(mate: Named, kind: ArrivalKind): string {
-  return arrivalHeadlineClauses(mate, kind).join(" ").replaceAll("\u00a0", " ");
-}
-
 /** What the view knows beyond the Mate for its sentence. */
 interface ArrivalSentenceContext {
   /** Coming up past its cap, on the verdict that says so (`comingSentence`). */

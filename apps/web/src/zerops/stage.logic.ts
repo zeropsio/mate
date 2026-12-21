@@ -199,11 +199,6 @@ export function newStageName(taken: ReadonlyArray<string>, stages: number): stri
   }
 }
 
-/** A draft's source and rule as its row will say them: `main · every push`, `release · manually`. */
-export function stageDraftWords(draft: StageDraft): string {
-  return `${sourceNameOf(draftSource(draft))} · ${stageRuleWord(draft.rule)}`;
-}
-
 /**
  * What a new Stage's start sends HQ beside its project, all inside `environment` as HQ reads it:
  * its name, its source (`{}` is main, so a gone Stage's branch is not taken over it) and its rule.

@@ -20,8 +20,6 @@ import { statusLabel } from "../statusWords.ts";
 import { crewShowsPlan, type CrewMeter } from "./crewMeter.ts";
 import type {
   CrewAttention,
-  CrewCommandResult,
-  CrewHost,
   CrewLaneSummary,
   CrewLogin,
   CrewRefusalReason,
@@ -487,10 +485,6 @@ export const CREW_CHECKING_ITS_WORK = "Checking its work";
 export const crewDoneCheckedWord = (hasLead: boolean): string =>
   hasLead ? "Done · the lead is checking it" : "Done · waiting for its review";
 
-/** Finished, and a run puts it in by itself. */
-export const crewDoneGoingInWord = (mateName: string): string =>
-  `Done · going into ${crewPossessive(mateName)} code`;
-
 /** Its work goes into the Mate's code right now. */
 export const crewGoingInWord = (mateName: string): string =>
   `Going into ${crewPossessive(mateName)} code`;
@@ -544,11 +538,6 @@ export function crewPieceWords(
       return "in line";
   }
 }
-
-/** The lead's second line while it works: what it is on. */
-export const crewLeadCheckingWord = (title: string): string => `Checking ${title}`;
-export const crewLeadAnsweringWord = (name: string): string =>
-  `Answering ${crewPossessive(name)} question`;
 
 /** Apply's word for a crewmate while its copy is made. */
 export const CREW_COPY_READYING = "Getting its copy ready…";
@@ -943,10 +932,6 @@ export const CREW_ROW_VERBS = {
 /** The press that asks the Mate to commit its own edits, so the crew's work can go in. */
 export const crewAskToCommitWord = (mateName: string): string => `Ask ${mateName} to commit them`;
 
-/** *Back to Fen's*: the Mate's dev address shows its own code again. */
-export const crewBackToMateWord = (mateName: string): string =>
-  `Back to ${crewPossessive(mateName)}`;
-
 /** The line under — the tooltip of — each of a row's presses. */
 export function crewRowVerbLine(
   verb: keyof typeof CREW_ROW_VERBS | "askToCommit" | "backToMate",
@@ -1009,20 +994,6 @@ export function crewRowVerbLine(
     case "backToMate":
       return `${mate} dev address shows ${mate} code again.`;
   }
-}
-
-/** What the Mate's dev address shows, while a crewmate's work is shown there; `null` otherwise. */
-export function crewServedWord(
-  host: CrewHost,
-  crewmates: ReadonlyArray<Pick<Crewmate, "handle" | "displayName">>,
-  mateName: string,
-): string | null {
-  if (host.served.by !== "crewmate") return null;
-  const handle = host.served.handle;
-  const name = crewmates.find((mate) => mate.handle === handle)?.displayName;
-  return name === undefined
-    ? `${crewPossessive(mateName)} dev address shows a crewmate's work`
-    : `${crewPossessive(mateName)} dev address shows ${crewPossessive(name)} work`;
 }
 
 export function crewPreviewRecovery(host: string, mateName: string) {
@@ -1530,33 +1501,6 @@ export function crewCommitEditAsk(paths: ReadonlyArray<string>): string {
   );
 }
 
-/** *Ask Fen to ship them*, from the accepted landings and the branch the Crew engine verified. */
-export function crewDeliverAsk(
-  delivery: Extract<CrewCommandResult, { readonly _tag: "deliverDraft" }>,
-): { readonly ask: string; readonly count: number } | null {
-  if (delivery.targets === undefined) return null;
-  const targets = delivery.targets.map(({ host, branch, head, pieces }) =>
-    [
-      `${host}, branch ${branch} at ${head}`,
-      ...pieces.map(({ title, commit }) => `- ${commit} ${JSON.stringify(title)}`),
-    ].join("\n"),
-  );
-  const edits =
-    delivery.dirtyPaths.length === 0
-      ? "Leave local edits alone."
-      : `Include my confirmed edits in ${listWords(delivery.dirtyPaths)}. Leave other local edits alone.`;
-  return {
-    ask: [
-      "Ship the Crew work below as a Draft for me to review.",
-      ...targets,
-      "Verify that each named branch is still at the recorded head. Use the existing Draft branch or, for main, create a named Draft branch at that head.",
-      edits,
-      'Push the Draft branch to origin. Use zerops_workflow with action="open-change" and then action="describe-change" handover=true for the same branch and service, since you ship it for my review. Report the resulting Draft link or the reason you could not open or describe it.',
-    ].join("\n\n"),
-    count: delivery.targets.reduce((count, target) => count + target.pieces.length, 0),
-  };
-}
-
 export const crewAskUnavailable = (mateName: string): string =>
   `${mateName} has no conversation ready to take this request.`;
 
@@ -1973,88 +1917,6 @@ export function crewRunsOnNote(runsOn: {
   readonly effort: string | null;
 }): string {
   return [runsOn.model ?? runsOn.login, runsOn.effort].filter((part) => part !== null).join(" ");
-}
-
-/** Durable stages, in the same words on every client. */
-export function crewOperationStageWord(stage: string): string {
-  switch (stage) {
-    case "prepared":
-      return "ready to start";
-    case "legacy-state-recorded":
-      return "its piece's last state recorded; the outcome is unknown";
-    case "copy-rebuilt":
-      return "its copy rebuilt";
-    case "snapshotting-refs":
-      return "its saved work recorded";
-    case "inspecting-refs":
-      return "its saved work checked";
-    case "opening-conversation":
-      return "its conversation opened";
-    case "preparing-copy":
-      return "its copy preparation ended";
-    case "attempt-recorded":
-      return "its work recorded";
-    case "admitting":
-    case "admitted":
-      return "allowed to start";
-    case "dispatching":
-      return "starting its turn";
-    case "dispatched":
-    case "working":
-      return "its turn started";
-    case "committing":
-      return "its preservation step ended";
-    case "merging":
-      return "its merge ended";
-    case "setting-up":
-      return "its setup ended";
-    case "checking":
-      return "its check ended";
-    case "landing":
-      return "its landing ended";
-    default:
-      return "its last recorded step";
-  }
-}
-
-export const crewCopyAssignmentDetail = (
-  copy: NonNullable<CrewAttention["copyAssignment"]>,
-): string =>
-  `Current copy: ${copy.currentPath ?? "none"} · Crew copy: ${copy.crewPath} · Crew copy set when the conversation opened`;
-export const crewOperationDetail = (stage: string): string =>
-  `Last confirmed: ${crewOperationStageWord(stage)} · Its work stays in its copy`;
-
-/** Work the server still owns after the agent's live step ended. */
-export function crewPendingOperationWord(
-  operation: NonNullable<CrewAttention["operation"]>,
-  mateName: string,
-): string | null {
-  switch (operation.stage) {
-    case "dispatched":
-      return null;
-    case "committing":
-      return "Preserving its work";
-    case "inspecting-refs":
-      return "Checking its saved work";
-    case "checking":
-      return CREW_CHECKING_ITS_WORK;
-    case "merging":
-      return "Preparing its work for checking";
-    case "setting-up":
-      return "Setting up its copy";
-    case "rebuilding-copy":
-      return "Rebuilding its crew copy";
-    case "landing":
-      return `Adding its work to ${crewPossessive(mateName)} code`;
-    case "reading-landing":
-      return "Checking whether its work is in the code";
-    case "opening-conversation":
-      return "Opening its conversation";
-    case "preparing-copy":
-      return CREW_COPY_READYING;
-    default:
-      return "Getting ready to start";
-  }
 }
 
 /* ------------------------------------------------------------ the crew on the conversation's line */

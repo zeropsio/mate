@@ -25,14 +25,6 @@ import {
   CREW_BROKE_WORDS,
   CREW_COPIES_READYING,
   CREW_PIECE_HISTORY_WORDS,
-  crewSentBackWord,
-  crewLeadCheckingWord,
-  crewLeadAnsweringWord,
-  crewGoingInWord,
-  crewDoneGoingInWord,
-  crewDoneCheckedWord,
-  crewAskedLeadWord,
-  CREW_CHECKING_ITS_WORK,
   CREW_COPY_READYING,
   CREW_MINI_NEEDS_WORD,
   CREW_MODE_PRESS,
@@ -669,94 +661,7 @@ function copyStanding(mate: Pick<Crewmate, "lane">, mateName: string) {
   };
 }
 
-export function crewSetupStanding(
-  crewmates: ReadonlyArray<Pick<Crewmate, "handle" | "lane">>,
-  mateName: string,
-) {
-  const copies = new Map(crewmates.map((mate) => [mate.handle, copyStanding(mate, mateName)]));
-  return {
-    copies,
-    ready: copies.size > 0 && [...copies.values()].every((copy) => copy.ready),
-  };
-}
-
 const AT_WORK = { writer: "Building", reader: "Reviewing", lead: "Planning" } as const;
-
-export function crewSetupSeat(
-  mate: Pick<Crewmate, "kind" | "lane" | "openTaskId" | "jobFirstLine">,
-  input: {
-    readonly working: boolean;
-    readonly tasks: ReadonlyArray<Pick<CrewTask, "id" | "state" | "title" | "question">>;
-    readonly mateName: string;
-  },
-) {
-  const copy = copyStanding(mate, input.mateName);
-  const row = (words: string, tone: "working" | "waiting" | "failed" | "quiet") => ({
-    words,
-    tone,
-    readying: copy.readying !== null,
-    retry: copy.retry,
-  });
-  if (copy.readying !== null) return row(copy.readying, "working");
-  if (copy.broken !== null) return row(copy.broken, "failed");
-  const task = input.tasks.find((candidate) => candidate.id === mate.openTaskId);
-  const question = task?.state === "blocked" ? task.question?.trim() : undefined;
-  if (question) return row(`Asks: ${question}`, "waiting");
-  if (input.working) {
-    const doing = AT_WORK[mate.kind];
-    return row(task === undefined ? doing : `${doing} “${task.title}”`, "working");
-  }
-  return row(mate.jobFirstLine, "quiet");
-}
-
-/** Where an open task stands while its crewmate is not at it, when nothing about it needs you. */
-export function crewOpenPieceWords(
-  task: CrewTask,
-  view: { readonly lead: { readonly crewmate: Crewmate } | null; readonly personLands: boolean },
-  mateName: string,
-): string | null {
-  switch (task.state) {
-    case "merging":
-    case "checking":
-      return CREW_CHECKING_ITS_WORK;
-    case "review":
-      return crewDoneCheckedWord(view.lead !== null);
-    case "ready":
-      return view.personLands ? crewReadyWords(mateName) : crewDoneGoingInWord(mateName);
-    case "landing":
-      return crewGoingInWord(mateName);
-    case "blocked":
-      return crewAskedLeadWord(task.question);
-    case "rework":
-      return crewSentBackWord(task.reason);
-    case "proposed":
-    case "queued":
-    case "working":
-    case "waiting-on-you":
-    case "landed":
-    case "answered":
-    case "reviewed":
-    case "parked":
-    case "discarded":
-      return null;
-  }
-}
-
-/** The lead's work from the board while its turn runs. */
-export function crewLeadWorkWords(
-  snapshot: Pick<CrewSnapshot, "board" | "crewmates" | "attention">,
-): string | null {
-  const reviewing = snapshot.board.tasks.find((task) => task.state === "review");
-  if (reviewing !== undefined) return crewLeadCheckingWord(reviewing.title);
-  // A question the lead takes first is one the person has not been handed.
-  const asking = snapshot.board.tasks.find(
-    (task) =>
-      task.state === "blocked" &&
-      !snapshot.attention.some((row) => row.kind === "question" && row.taskId === task.id),
-  );
-  const asker = snapshot.crewmates.find((mate) => mate.handle === asking?.owner);
-  return asker === undefined ? null : crewLeadAnsweringWord(asker.displayName);
-}
 
 export function crewRowStanding(input: {
   readonly mate: Crewmate;

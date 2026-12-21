@@ -52,12 +52,6 @@ export function useOpenPutLive(): (groupId: string) => void {
   return useCallback((groupId) => ask({ groupId, place: "production" }), [ask]);
 }
 
-/** Opens *Already live elsewhere…* from production's row while nothing is merged to put live. */
-export function useOpenLiveElsewhere(): (groupId: string) => void {
-  const ask = usePlaceSheet((state) => state.ask);
-  return useCallback((groupId) => ask({ groupId, place: "production", elsewhere: true }), [ask]);
-}
-
 /** Opens a Stage's run from its row being created: its steps, whichever device pressed it. */
 export function useOpenStageDetails(): (groupId: string, projectId?: string) => void {
   const ask = usePlaceSheet((state) => state.ask);

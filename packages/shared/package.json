@@ -283,10 +283,6 @@
       "types": "./src/Net.ts",
       "import": "./src/Net.ts"
     },
-    "./DrainableWorker": {
-      "types": "./src/DrainableWorker.ts",
-      "import": "./src/DrainableWorker.ts"
-    },
     "./KeyedCoalescingWorker": {
       "types": "./src/KeyedCoalescingWorker.ts",
       "import": "./src/KeyedCoalescingWorker.ts"

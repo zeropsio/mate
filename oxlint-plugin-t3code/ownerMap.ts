@@ -785,7 +785,6 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "draftSource",
       "sourceNameOf",
       "stageDraftProblem",
-      "stageDraftWords",
       "newStageName",
       "stageStartOf",
       "stageSlug",
@@ -1443,9 +1442,9 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   {
     concept: "a held task's needs that broke",
     owner: [`${WEB}/components/zerops/projectAutomation/taskBoard.logic.ts`],
-    answer: ["brokenNeedsOf", "brokenWords"],
+    answer: ["brokenWords"],
     derive: [],
-    read: "`brokenNeedsOf` and `brokenWords` from `components/zerops/projectAutomation/taskBoard.logic.ts`: the Board row, the task's sheet and its Needs you row say what broke",
+    read: "`brokenWords` from `components/zerops/projectAutomation/taskBoard.logic.ts`: the Board row, the task's sheet and its Needs you row say what broke",
   },
   {
     // A row claims a change's card (`rowCardAnchors`) only where it draws it: a press on the

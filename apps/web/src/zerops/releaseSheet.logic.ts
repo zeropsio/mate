@@ -76,18 +76,6 @@ export const servicePlanUnanswered = (failure: string | undefined): boolean =>
 /** Words with the names in them — a service, a version — set apart as code. */
 export type Words = NamingWords;
 
-const code = (text: string) => ({ code: text });
-
-const VERSION = /(v\d+\.\d+\.\d+[\w.+-]*)/u;
-
-/** A sentence with the versions in it set apart: "Release v0.1.6" → "Release ", `v0.1.6`. */
-export function wordsNaming(sentence: string): Words {
-  return sentence
-    .split(VERSION)
-    .filter((part) => part !== "")
-    .map((part) => (VERSION.test(part) ? code(part.replace(/\.$/u, "")) : part));
-}
-
 /** What a release does to Production besides its deploys, as HQ records it (`Release.effects`). */
 export type ReleaseSheetEffects = FlowRelease["effects"];
 

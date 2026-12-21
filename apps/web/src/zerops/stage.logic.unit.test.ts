@@ -9,7 +9,6 @@ import {
   stageDraftProblem,
   stageRowOf,
   stageRuleChoices,
-  stageDraftWords,
   newStageName,
   stageRemovalSaid,
   stageSaid,
@@ -152,20 +151,6 @@ it("CDS-STAGE-NAMED: a new Stage starts with a real name, Stage for the first an
   expect(newStageName([], 0)).toBe("Stage");
   expect(newStageName(["production", "stage"], 1)).toBe("Stage 2");
   expect(newStageName(["production", "Stage 2"], 1)).toBe("Stage 3");
-});
-
-// witness: apps/web/src/zerops/stage.logic.ts |   return `${sourceNameOf(draftSource(draft))} · ${stageRuleWord(draft.rule)}`; →   return `main · ${stageRuleWord(draft.rule)}`;
-it("CDS-STAGE-CARRIED: Set up the Stage yourself says the sheet's source and rule as its row will, so the form asks for neither again; breaks: a Stage typed from release is shown as main in the form it opens", () => {
-  expect(stageDraftWords(NEW_STAGE_DRAFT)).toBe("main · every push");
-  expect(
-    stageDraftWords({
-      name: "Demo",
-      source: "branch",
-      branch: " release ",
-      rule: "manual",
-      ownMate: false,
-    }),
-  ).toBe("release · manually");
 });
 
 // witness: apps/web/src/zerops/stage.logic.ts |   const goes = whole → const goes = !whole
