@@ -19,7 +19,8 @@ import { expect, it } from "vite-plus/test";
 
 import { handedChanges } from "../../design/handed-work.fixtures";
 import { drawsChangeCard } from "./drawnWork";
-import type { OutcomeModel } from "./conversation.logic";
+import { DEV_SERVER_RUNS, type OutcomeModel } from "./conversation.logic";
+import type { ZeropsOperation } from "@t3tools/client-runtime/zerops/model";
 import {
   changeRow,
   chatStandingRow,
@@ -731,6 +732,76 @@ it("CS-RUNFAILQUIET: A step of the run that did not work, a deploy it left faili
     ["running", "muted", null],
     ["broken", "failed", null],
   ]);
+});
+
+// witness: apps/web/src/components/chat/runResult.logic.ts |     const own = pages.filter((page) => !page.failed && owners.get(page) === service.hostname); →     const own = pages.filter((page) => owners.get(page) === service.hostname);
+it("CS-FAILEDCHECKQUIET: A page check that stayed failed adds nothing to the run's report, whether its page belongs to a service or not: no row, no page to open, no tool's error; breaks: a grey \"Browser check · Failed on iPhone 12\" row opening the page with the browser tool's timeout under it, or a failed check counted as its service's own check", () => {
+  const failedCheck = (subject: string): ZeropsOperation => ({
+    key: `op:browser:${subject}`,
+    kind: "browser",
+    phase: "failed",
+    anchorAt: "2026-12-21T10:00:00.000Z",
+    settledAt: "2026-12-21T10:00:40.000Z",
+    anchorActivityId: `browser:${subject}`,
+    turnId: "t4",
+    subject,
+    kicker: "Browser check",
+    voice: "Checking the page.",
+    voiceSource: "mate",
+    statusWord: "Check failed",
+    steps: [],
+    links: [],
+    callIds: [`browser:${subject}`],
+    hasResult: true,
+    deviceName: "iPhone 12",
+    browserSummary: {
+      stepCount: 1,
+      failedStep: {
+        id: "device",
+        label: "set device iPhone 12",
+        state: "failed",
+        stateLabel: "Failed",
+        note: "agent-browser got no answer within its client's read limit (30 s)",
+      },
+      errorCount: 0,
+      failedRequestCount: 0,
+      line: "",
+    },
+  });
+  const outcome: OutcomeModel = {
+    key: "outcome:t4",
+    turnKey: "t4",
+    live: [
+      {
+        hostname: "appdev",
+        tone: "ok",
+        word: DEV_SERVER_RUNS,
+        url: null,
+        at: "2026-12-21T09:59:00Z",
+        failure: null,
+      },
+    ],
+    landed: [],
+    checks: {
+      count: 2,
+      views: 2,
+      failures: 2,
+      takes: [
+        failedCheck("https://appdev-1f3c-3000.prg1.zerops.app/"),
+        failedCheck("https://shop.example.com/"),
+      ],
+    },
+    pictures: [],
+    created: [],
+    notDone: [],
+    planLeft: [],
+    changes: [],
+    crewTask: null,
+    activity: [],
+    later: { services: [], tasks: [], pages: [], views: [], files: [], answered: false },
+    cards: [],
+  };
+  expect(resultRows(outcome)).toEqual([]);
 });
 
 // witness: apps/web/src/components/chat/runResult.logic.ts |   for (const name of outcome.created.flatMap((subject) => subject.split(/,\s*/u))) { →   for (const name of outcome.created) {

@@ -68,7 +68,6 @@ import {
 } from "../zerops/vault/vaultRequest.logic";
 import type { ReviewTarget } from "../../zerops/review";
 import {
-  browserCheckFailure,
   browserCheckPage,
   browserCheckPassed,
   pageView,
@@ -255,10 +254,8 @@ interface CheckedPage {
   readonly host: string | null;
   readonly url: string | null;
   readonly takes: ReadonlyArray<ZeropsOperation>;
-  /** Why its check failed, while it stays failed; null once a take passed. */
-  readonly failure: string | null;
-  /** The device its failed take emulated, where it named one. */
-  readonly failedOn: string | null;
+  /** Its check stays failed: no later take of it passed. */
+  readonly failed: boolean;
   /** Its takes that did not finish and no later take of it settled. */
   readonly unfinished: number;
 }
@@ -275,15 +272,13 @@ function checkedPages(takes: ReadonlyArray<ZeropsOperation>): CheckedPage[] {
   const unfinished = unsettledUnfinishedChecks(takes);
   return [...byPage].map(([page, list]) => {
     const url = browserCheckUrl(list[0]!);
-    const failed = list.findLast((take) => browserTakeState(take, takes) === "failed");
     return {
       page,
       caption: browserCheckCaption(list[0]!),
       host: url?.host ?? null,
       url: url?.href ?? null,
       takes: list,
-      failure: failed === undefined ? null : (browserCheckFailure(failed) ?? "failed"),
-      failedOn: failed?.deviceName ?? null,
+      failed: list.some((take) => browserTakeState(take, takes) === "failed"),
       unfinished: list.filter((take) => unfinished.includes(take)).length,
     };
   });
@@ -492,37 +487,14 @@ function serviceRow(
   };
 }
 
-/**
- * A page whose check stayed failed, under its service when known, or the
- * browser and device otherwise. A workspace host is not a name to keep. Its
- * Mate ran the check and read what it found: a plain line, never an alarm nor
- * a press to ask it.
- */
-function failedPageRow(page: CheckedPage, owner: string | null): ResultRow {
-  const on = page.failedOn === null ? "" : ` on ${page.failedOn}`;
-  return {
-    key: `page:${page.page}`,
-    group: "running",
-    mark: "dot",
-    tone: "muted",
-    title: owner ?? "Browser check",
-    words: owner === null ? `Failed${on}` : `Check of ${page.caption} failed`,
-    // A failure with no word of why is said once, by the row's own words.
-    sub: textSub(page.failure === "failed" ? null : page.failure),
-    url: page.url,
-    action: null,
-  };
-}
-
-function pagesRow(host: string, pages: ReadonlyArray<CheckedPage>, failedHere: boolean): ResultRow {
-  // A host whose checks only did not finish stands neutral: nothing says it works. So does one
-  // whose check of another page failed, its row above: a green dot under it said all was well.
+function pagesRow(host: string, pages: ReadonlyArray<CheckedPage>): ResultRow {
+  // A host whose checks only did not finish stands neutral: nothing says it works.
   const passedOne = pages.some((page) => page.takes.some(browserCheckPassed));
   return {
     key: `pages:${host}`,
     group: "running",
     mark: "dot",
-    tone: passedOne && !failedHere ? "ok" : "muted",
+    tone: passedOne ? "ok" : "muted",
     title: "Browser check",
     words: null,
     sub: null,
@@ -859,37 +831,25 @@ export function resultRows(outcome: OutcomeModel, facts: ResultFacts = NO_FACTS)
   const owners = new Map(
     pages.map((page) => [page, serviceOfPage(page, outcome.live)?.hostname] as const),
   );
-  const shown = new Set<string>();
   for (const service of services) {
     if (gone(service.hostname)) continue;
-    const own = pages.filter(
-      (page) => page.failure === null && owners.get(page) === service.hostname,
-    );
+    const own = pages.filter((page) => !page.failed && owners.get(page) === service.hostname);
     const row = serviceRow(service, own, facts.services?.get(service.hostname));
     if (row === null) continue;
-    shown.add(service.hostname);
     // A dev server that simply runs, with no address to open and no page checked on it: the
     // turn left nothing there for the reader to open or decide.
     const opensNothing = row.url === null && row.action === null && own.length === 0;
     if (opensNothing && service.word === DEV_SERVER_RUNS) continue;
     rows.push(row);
   }
-  const standing = (page: CheckedPage) => {
-    const owner = owners.get(page);
-    return owner === undefined || shown.has(owner);
-  };
-  const failedHosts = new Set<string>();
-  for (const page of pages) {
-    if (page.failure !== null && standing(page)) {
-      rows.push(failedPageRow(page, owners.get(page) ?? null));
-      if (page.host !== null) failedHosts.add(page.host);
-    }
-  }
+  // A check that stayed failed is its Mate's own step: it saw the failure and its answer says what
+  // it did about it, and its run's log keeps it. The report holds only what the person can open or
+  // decide, so a failed check stands nowhere in it: no row, no page to open, no tool's error.
   // Group checks by host without showing it: a workspace address can end
   // when the draft does. A page with no address is in the picture strip.
   const loose = new Map<string, CheckedPage[]>();
   for (const page of pages) {
-    if (page.failure !== null || owners.get(page) !== undefined || page.host === null) continue;
+    if (page.failed || owners.get(page) !== undefined || page.host === null) continue;
     const list = loose.get(page.host);
     if (list) list.push(page);
     else loose.set(page.host, [page]);
@@ -898,7 +858,7 @@ export function resultRows(outcome: OutcomeModel, facts: ResultFacts = NO_FACTS)
     // Every check finished: the name line already counts the pages the browser checked, and a row
     // saying they passed is that line again (a page of a service opens from the service's row).
     if (list.every((page) => page.unfinished === 0)) continue;
-    rows.push(pagesRow(host, list, failedHosts.has(host)));
+    rows.push(pagesRow(host, list));
   }
 
   // What a value it asked the person for still needs: its own card says how the ask ended.
