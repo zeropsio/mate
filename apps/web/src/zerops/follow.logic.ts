@@ -60,7 +60,7 @@ export const FOLLOW_ADVANCED_TITLE = "Advanced";
 function effectOf(level: FollowLevelName, value: HqFollowValue): string {
   switch (value) {
     case "build-once":
-      return "Nothing builds again by itself. When other changes merge, the passing Preview still counts for Merge.";
+      return "Other merges build nothing again: the passing Preview still counts for Merge. Only a clash with main has the Mate fix it and the Preview build again.";
     case "follow-main":
       return "The Preview builds again each time another change merges. Merge waits until it passes.";
     case "every-push":

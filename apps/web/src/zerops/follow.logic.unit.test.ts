@@ -56,7 +56,7 @@ it("CDS-FOLLOW-CHOICES: Every level shows the setting's choices with their effec
         value: "build-once",
         label: "Build once",
         effect:
-          "Nothing builds again by itself. When other changes merge, the passing Preview still counts for Merge.",
+          "Other merges build nothing again: the passing Preview still counts for Merge. Only a clash with main has the Mate fix it and the Preview build again.",
         builtIn: true,
         checked: false,
       },

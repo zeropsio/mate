@@ -68,7 +68,8 @@ this page adds only what a design needs on top. User-facing words are the
   under **Advanced** on a project's and a Mate's page, its heading naming any rule not built-in),
   decide what builds again by itself; the organization sets them, a project or a Mate may
   choose otherwise, and the nearest choice wins. _After Accept_: **Build once** (default) keeps the
-  Preview built at Accept and Merge stays open on it; **Build again on each merge** builds it again on
+  Preview built at Accept and Merge stays open on it while other changes merge, unless the change
+  clashes with main: its Mate's repair then builds it again, as after any failed check (primer.md); **Build again on each merge** builds it again on
   today's merged code by itself (**Building again on today's merged code**) and Merge waits for that build.
   _After Merge_: **Every push** (default) updates the Mates' merged apps right away; **Only manually**
   leaves them until someone presses **Update merged app** (Out of date · N changes behind). Each Stage, its
