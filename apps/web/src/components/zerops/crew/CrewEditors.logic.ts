@@ -305,13 +305,13 @@ export const crewPersonaKept = (crewmates: ReadonlyArray<Crewmate>): boolean =>
   crewmates.length === 0 || crewmates.some((crewmate) => "persona" in crewmate);
 
 /**
- * The crew's *Lead asks before building* switch: the setting its home holds (on unless it says
- * `leadAsksFirst: false`), shown whether a lead sits or not, so a lead joining never turns it
+ * The crew's *Lead asks before building* switch: the setting its home holds (off unless it says
+ * `leadAsksFirst: true`), shown whether a lead sits or not, so a lead joining never turns it
  * under the person; pressable only while a lead sits to ask (`offered`), its reason said where not.
  */
 export function crewAsksFirst(
   definition: Pick<CrewDefinition, "leadAsksFirst">,
   hasLead: boolean,
 ): { readonly on: boolean; readonly offered: boolean } {
-  return { on: definition.leadAsksFirst !== false, offered: hasLead };
+  return { on: definition.leadAsksFirst === true, offered: hasLead };
 }

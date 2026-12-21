@@ -250,7 +250,7 @@ const ProposeInput = Schema.Struct({
 const propose: CrewToolDefinition<typeof ProposeInput.Type> = {
   name: "crew_propose",
   description:
-    "Propose pieces for the crew's plan to the person, one area of the code per crewmate. They wait for the person to start them unless the run lets you start pieces without asking. This is the only way to add pieces to the crew's plan.",
+    "Propose pieces for the crew's plan to the person, one area of the code per crewmate. They start as their crewmates are free, unless the crew asks the person first: then they wait for the person's Accept. This is the only way to add pieces to the crew's plan.",
   input: ProposeInput,
   run: (host, member, input) => host.propose(member, input.tasks),
 };

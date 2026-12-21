@@ -440,13 +440,13 @@ export function CrewSectionHost({
   };
 
   /**
-   * *Lead asks before building*, the crew's own setting: written to its home as its name is (off
-   * is `leadAsksFirst: false`, on leaves it out), then applied; the Mate's next run reads it.
+   * *Lead asks before building*, the crew's own setting: written to its home as its name is (on
+   * is `leadAsksFirst: true`, off leaves it out), then applied; the Mate's next run reads it.
    */
   const setAsksFirst = async (on: boolean) => {
     const { leadAsksFirst: _was, ...rest } = definition;
     await save(
-      on ? rest : { ...rest, leadAsksFirst: false },
+      on ? { ...rest, leadAsksFirst: true } : rest,
       [CREW_HOME_FILE],
       created ? [{ _tag: "apply" }] : [],
       CREW_ORIGIN.run,

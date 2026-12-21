@@ -138,7 +138,7 @@ it("CM76: The Mate reads its crew's plan from the snapshot the crew's card draws
 // witness: apps/server/src/zerops/crew/crewMateVerbs.ts |   if (crewRunActive(run)) { →   if (run !== null) {
 it("CM-OPENRUN: Every turn of a Mate hears each of its crews' open runs, also one the person started from the Board: the crew, its task and what it waits on the person for, as its card says it; a run that ended is heard no more; breaks: asked about its open work, the Mate denies its own crew's run, or names one long over", () => {
   const w = new CrewWorld();
-  w.apply(home(lead(), writer("backend")));
+  w.apply({ ...home(lead(), writer("backend")), leadAsksFirst: true });
   w.press({
     _tag: "start",
     ...OPTIONS,

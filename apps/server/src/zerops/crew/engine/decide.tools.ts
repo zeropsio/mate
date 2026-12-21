@@ -438,7 +438,7 @@ const propose = (b: Builder, plan: ReadonlyArray<CrewProposedTask>): void => {
   const run = runningRun(b.state);
   const state = initialTaskState({
     source: "lead",
-    leadAsksFirst: run?.leadAsksFirst !== false,
+    leadAsksFirst: run?.leadAsksFirst === true,
   });
   const created = new Map<string, TaskRecord>();
   for (const task of plan) {
@@ -474,7 +474,7 @@ const propose = (b: Builder, plan: ReadonlyArray<CrewProposedTask>): void => {
   replyText(
     b,
     state === "proposed"
-      ? `Proposed ${listed}. They wait for the person to start them.`
+      ? `Proposed ${listed}. They wait for the person's Accept: this crew asks before building.`
       : `Queued ${listed}. Each starts when its crewmate is free and what it depends on has landed; a review once the piece it reviews is in review.`,
   );
 };

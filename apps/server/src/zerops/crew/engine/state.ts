@@ -408,11 +408,11 @@ export interface RunRecord {
   readonly startedAt: number;
   readonly options: CrewRunOptions;
   /**
-   * `false`: its lead starts the pieces it plans without asking, as its crew said when it started
-   * (`CrewDefinition.leadAsksFirst`); absent: the lead asks first. An edit of the crew's setting
+   * `true`: the pieces its lead plans wait for the person's Accept, as its crew said when it started
+   * (`CrewDefinition.leadAsksFirst`); absent: they start as planned. An edit of the crew's setting
    * reaches the next run.
    */
-  readonly leadAsksFirst?: false;
+  readonly leadAsksFirst?: true;
   readonly spentUsd: number;
   /** The time the crew worked and the run kept; `since` counts on while a crew turn runs. */
   readonly keptMs: number;

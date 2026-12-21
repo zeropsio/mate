@@ -732,11 +732,11 @@ export const CrewSummary = Schema.Struct({
   /** When the crew was created (first applied); absent where its server did not record it. */
   createdAt: Schema.optionalKey(IsoDateTime),
   /**
-   * `false`: the crew's lead starts the pieces it plans without asking the person first
-   * (`crew.yaml`'s `leadAsksFirst`). Absent: it asks first, the crew's default. A run keeps what
-   * its crew said as it started.
+   * `true`: the crew's lead asks the person to accept the pieces it plans before they start
+   * (`crew.yaml`'s `leadAsksFirst`). Absent: they start as planned, the crew's default. A run keeps
+   * what its crew said as it started.
    */
-  leadAsksFirst: Schema.optionalKey(Schema.Literal(false)),
+  leadAsksFirst: Schema.optionalKey(Schema.Literal(true)),
 });
 export type CrewSummary = typeof CrewSummary.Type;
 

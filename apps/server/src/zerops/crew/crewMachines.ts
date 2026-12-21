@@ -312,8 +312,8 @@ export const attemptEndingOf = (input: {
 };
 
 /**
- * A lead's plan waits for the person's Start while the lead asks first (its
- * crew's setting, as the run started); every other task is queued.
+ * A lead's plan waits for the person's Accept only where its lead asks first (its
+ * crew's opt-in setting, as the run started); every other task is queued.
  */
 export const initialTaskState = (input: {
   readonly source: CrewTaskSource;

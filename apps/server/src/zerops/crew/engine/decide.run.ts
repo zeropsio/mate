@@ -489,7 +489,7 @@ export const startRun = (
     startedBy: userOf(source.as ?? b.envelope.principal),
     startedAt: b.now,
     options,
-    ...(definition.leadAsksFirst === false ? { leadAsksFirst: false } : {}),
+    ...(definition.leadAsksFirst === true ? { leadAsksFirst: true } : {}),
     spentUsd: 0,
     keptMs: 0,
     since: null,

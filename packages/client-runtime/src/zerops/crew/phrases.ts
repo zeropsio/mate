@@ -1122,8 +1122,8 @@ export const CREW_WORDS = {
   newCrewmate: "New crewmate…",
   /** Under a crewmate the Mate proposes that it does not have yet. */
   /**
-   * The crew's setting, on its switch where the crew is edited or made: the lead's plan waits for
-   * the person's Accept (`crew.yaml`'s `leadAsksFirst`).
+   * The crew's opt-in setting, on its switch where the crew is edited or made: the lead's plan
+   * waits for the person's Accept (`crew.yaml`'s `leadAsksFirst`); off, it starts as planned.
    */
   asksFirst: "Lead asks before building",
   asksFirstTip: "The lead shows you its plan and builds once you accept it",

@@ -898,12 +898,12 @@ const planned = (w: CrewWorld, ...titles: ReadonlyArray<string>) => {
 };
 
 /**
- * A led crew's run whose pieces the person accepts: its lead, woken by the start to plan, plans
- * them in that turn and reviews nothing.
+ * A run of a led crew that asks first, whose pieces the person accepts: its lead, woken by the
+ * start to plan, plans them in that turn and reviews nothing.
  */
 const personAccepts = (...titles: ReadonlyArray<string>) => {
   const w = new CrewWorld();
-  w.apply(home(lead(), writer("backend")));
+  w.apply({ ...home(lead(), writer("backend")), leadAsksFirst: true });
   w.press({ _tag: "start", ...OPTIONS }, OTHER);
   w.quiet();
   w.run("lead");
@@ -1402,15 +1402,12 @@ it("CD179: Remove the crew is taken for a crew whose home was written and that w
   expect(w.rejection()).toBe("no-crew");
 });
 
-/** The lead plans a reader's review of a writer's task, and the person starts it. */
-const reviewPlanned = (w: CrewWorld, reviews: string) => {
+/** The lead plans a reader's review of a writer's task, which queues as planned. */
+const reviewPlanned = (w: CrewWorld, reviews: string) =>
   w.tool("lead", {
     tool: "propose",
     plan: [{ owner: "reviewer", title: `Review ${reviews}`, brief: "Check it.", reviews }],
   });
-  const review = Object.values(w.state.tasks).find((task) => task.owner === "reviewer")!;
-  w.press({ _tag: "planAccept", taskIds: [review.id] });
-};
 
 /** A writer's #1 in the lead's review, and a reader at work on #2, which reviews it. */
 const underReview = () => {
@@ -1724,7 +1721,6 @@ it("CD100: Starting a new crew from its card starts the lead on the saved goal w
   const definition = {
     ...home(lead(), writer("backend")),
     ask: "game-card",
-    leadAsksFirst: false,
   } as const;
   const options = OPTIONS;
   const from = { conversationId: "mate-thread" };
@@ -1751,8 +1747,8 @@ it("CD100: Starting a new crew from its card starts the lead on the saved goal w
   ]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.presses.ts | if (b.state.starting === null) tellGoal(b, goal, as); →
-it("CD109: Starting Crew setup with a goal sends that goal to the lead once, and its builders wait for plan approval", () => {
+// witness: apps/server/src/zerops/crew/engine/decide.tools.ts |     leadAsksFirst: run?.leadAsksFirst === true, →     leadAsksFirst: run?.leadAsksFirst !== true,
+it("CD109: Starting Crew setup with a goal sends that goal to the lead once, and the pieces the lead plans go to its builders without waiting for the person's Accept; breaks: every crew's plan waits on an Accept the person already gave when they started the crew", () => {
   const w = new CrewWorld();
   const definition = home(lead(), writer("backend"));
   const options = OPTIONS;
@@ -1770,9 +1766,6 @@ it("CD109: Starting Crew setup with a goal sends that goal to the lead once, and
     tool: "propose",
     plan: [{ owner: "backend", title: "Build the game", brief: definition.brief.text }],
   });
-  expect(w.task(1).state).toBe("proposed");
-  expect(w.turns("backend")).toEqual([]);
-  expect(w.press({ _tag: "planAccept", taskIds: [w.task(1).id] }, OTHER)._tag).toBe("Accept");
   expect(w.task(1).state).toBe("queued");
 });
 
@@ -3971,7 +3964,7 @@ it.effect(
 /** A run whose lead starts its own pieces, its builder at work on the person's #1. */
 const leadRun = (...others: ReadonlyArray<CrewMemberSpec>) => {
   const w = new CrewWorld();
-  w.apply({ ...home(lead(), writer("backend"), ...others), leadAsksFirst: false });
+  w.apply(home(lead(), writer("backend"), ...others));
   w.press({ _tag: "start", ...LEAD_LANDS }, OTHER);
   w.quiet();
   newTask(w, "backend", "Mine");
@@ -4116,7 +4109,6 @@ it("CD-REVIEWAFTER: A review the lead planned to come after the piece it reviews
       },
     ],
   });
-  w.press({ _tag: "planAccept", taskIds: [w.task(2).id] });
   finish(w, "backend");
   expect([w.task(1).state, w.task(2).starting !== null, w.turns("reviewer").at(-1)]).toEqual([
     "review",
@@ -5032,7 +5024,7 @@ it("CD161: A piece keeps the last question the person answered on it, with the a
 // witness: apps/server/src/zerops/crew/engine/state.ts |       startedAt: after.updatedAt, →       startedAt: 0,
 it("CD162: A piece of the lead's plan says when the person accepted it and when its attempt started, so how long it took to build is its landing less its start; breaks: a finished piece reads as built in no time, or the plan as accepted when it was proposed", () => {
   const w = new CrewWorld();
-  w.apply(home(lead(), writer("backend")));
+  w.apply({ ...home(lead(), writer("backend")), leadAsksFirst: true });
   w.press({ _tag: "start", ...OPTIONS, landing: "check" }, OTHER);
   w.quiet();
   w.tool("lead", {
@@ -5472,7 +5464,7 @@ it("CD-STOPSETTLES: A run the person stopped settles what its pieces asked, a cr
 // witness: apps/server/src/zerops/crew/engine/decide.presses.ts |         press._tag === "planDiscard" && →         press._tag === "planAccept" &&
 it("CD-PLANDROP: Dropping a run's whole plan, the crew left nothing to work on, ends the run as stopped and its report names the task it was for and that its plan was dropped, while dropping one line of the plan leaves the run on; breaks: the run says Planning with nobody working while the Board says the crew is at work", () => {
   const w = new CrewWorld();
-  w.apply(home(lead(), writer("backend")));
+  w.apply({ ...home(lead(), writer("backend")), leadAsksFirst: true });
   w.press({ _tag: "start", ...OPTIONS, goal: "Hide flagged entries", from: FOR_TASK }, OTHER);
   w.quiet();
   w.run("lead");
