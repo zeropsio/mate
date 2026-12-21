@@ -681,6 +681,7 @@ const CHOICES: ReadonlyArray<DiffChoice> = [
     label: "Not committed",
     count: 1,
     nothing: "Everything in shopdev is committed.",
+    clean: false,
     baseRef: null,
   },
   {
@@ -689,6 +690,7 @@ const CHOICES: ReadonlyArray<DiffChoice> = [
     label: "Not merged",
     count: 2,
     nothing: "Everything in shopdev is merged.",
+    clean: false,
     baseRef: null,
   },
 ];

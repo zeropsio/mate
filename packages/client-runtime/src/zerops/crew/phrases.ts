@@ -1432,16 +1432,32 @@ export const crewRoleWord = (mateName: string, kind: Crewmate["kind"]): string =
  * A crewmate's removal from its crew, asked first; `last` where no other crew seats it, so it goes
  * from the Mate.
  */
-export const crewRemoveConfirm = (name: string, last: boolean): string =>
+const crewRemoveConfirm = (name: string, last: boolean): string =>
   last ? `Remove ${name} for good? ${name} is in no other crew.` : `Remove ${name} from the crew?`;
 
 /** Removing a crewmate whose work not finished goes with it: "Pot size goes with Kip. Remove Kip from the crew?" */
-export const crewRemoveDropsWorkConfirm = (
+const crewRemoveDropsWorkConfirm = (
   name: string,
   work: ReadonlyArray<string>,
   last: boolean,
 ): string =>
   `${listWords(work.map(crewTaskName))} ${oneOrMany(work.length, "goes", "go")} with ${name}. ${crewRemoveConfirm(name, last)}`;
+
+/**
+ * What taking a crewmate off asks first, from its page or from the mark on its crew's card; `null`
+ * where the mark takes it off at once: nothing of it goes, since another crew still seats it.
+ */
+export const crewRemoveQuestion = (input: {
+  readonly name: string;
+  /** Its work not finished, which goes with it. */
+  readonly work: ReadonlyArray<string>;
+  /** No other crew seats it, so its name, face and persona go from the Mate. */
+  readonly last: boolean;
+  readonly from: "page" | "card";
+}): string | null => {
+  if (input.work.length > 0) return crewRemoveDropsWorkConfirm(input.name, input.work, input.last);
+  return input.last || input.from === "page" ? crewRemoveConfirm(input.name, input.last) : null;
+};
 
 export const crewRemoveUnlandedConfirm = (name: string, mateName: string): string =>
   `Some of ${crewPossessive(name)} work isn't in ${crewPossessive(mateName)} code. Drop it and remove ${name}?`;

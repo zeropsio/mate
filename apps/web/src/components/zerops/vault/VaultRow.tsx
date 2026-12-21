@@ -326,7 +326,8 @@ function RowBody(props: VaultRowProps) {
     setRevealing(false);
     if (answer.ok) {
       setRevealed(answer.value);
-      setDraft(answer.value);
+      // What the person typed stays: the saved value fills only an empty field.
+      setDraft((current) => (current === "" ? answer.value : current));
       setReveal(true);
       setRevealRefusal(null);
       setStepUp(false);
@@ -334,6 +335,14 @@ function RowBody(props: VaultRowProps) {
       setRevealRefusal(revealRefusalWords(answer.code));
       setStepUp(answer.code === SUDO_REFUSAL);
     }
+  };
+  // The eye shows what the field holds; only an empty field is filled with the saved secret.
+  const shown = reveal && draft !== "";
+  const toggleShown = () => {
+    if (!value.sensitive || draft !== "") return setReveal(!shown);
+    if (revealed === null) return void show();
+    setDraft(revealed);
+    setReveal(true);
   };
   const [guard, setGuard] = useState(false);
   const [locking, setLocking] = useState(false);
@@ -387,28 +396,16 @@ function RowBody(props: VaultRowProps) {
           type={(value.sensitive || masked) && !reveal ? "password" : "text"}
           value={draft}
         />
-        {value.sensitive && props.onReveal !== undefined && revealed === null ? (
-          <Tip tip="Show it to you">
+        {masked || (value.sensitive && props.onReveal !== undefined) ? (
+          <Tip tip={shown ? "Hide" : "Show"}>
             <Button
-              aria-label="Show"
+              aria-label={shown ? "Hide" : "Show"}
               disabled={revealing}
-              onClick={() => void show()}
+              onClick={toggleShown}
               size="icon-sm"
               variant="ghost"
             >
-              {revealing ? <Spinner size="xs" /> : <EyeIcon />}
-            </Button>
-          </Tip>
-        ) : null}
-        {masked || (value.sensitive && revealed !== null) ? (
-          <Tip tip={reveal ? "Hide" : "Show"}>
-            <Button
-              aria-label={reveal ? "Hide" : "Show"}
-              onClick={() => setReveal((current) => !current)}
-              size="icon-sm"
-              variant="ghost"
-            >
-              {reveal ? <EyeOffIcon /> : <EyeIcon />}
+              {revealing ? <Spinner size="xs" /> : shown ? <EyeOffIcon /> : <EyeIcon />}
             </Button>
           </Tip>
         ) : null}
@@ -416,7 +413,8 @@ function RowBody(props: VaultRowProps) {
           <Tip tip={isCopied ? "Copied" : "Copy"}>
             <Button
               aria-label="Copy"
-              onClick={() => copyToClipboard(revealed ?? value.value ?? "", undefined)}
+              disabled={draft === ""}
+              onClick={() => copyToClipboard(draft, undefined)}
               size="icon-sm"
               variant="ghost"
             >
