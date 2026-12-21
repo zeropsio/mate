@@ -1034,6 +1034,28 @@ it("CD-LEADSTOPS: A piece of a led run that stops goes to its lead first, with w
   ]).toEqual(["parked", [], true, true, ["parked"], ["HUD bar", 0, ["parked"]]]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts |   task.runId === runOn(state)?.id && →   task.runId === runningRun(state)?.id &&
+it("CD-PAUSEDSTOP: A piece that stopped in a run the person paused stays its lead's: nothing of it is on the person's Needs you while the run is paused, and the lead is woken for it as the run resumes; breaks: pausing a crew asks its person about every stopped piece, and the ask vanishes again as they resume", () => {
+  const w = personAccepts("HUD");
+  w.quiet();
+  w.start("backend");
+  w.tool("backend", { tool: "report", input: { status: "done", summary: "Done." } });
+  w.end("backend");
+  w.checkpoint("backend");
+  w.settle("crew.mergeIn", "backend", { _tag: "merged", head: "h".repeat(40) });
+  w.settle("crew.check", "backend", { _tag: "killed", signal: 9, tail: "building hud\n" });
+  w.press({ _tag: "pause", runId: w.state.run!.id });
+  w.quiet();
+  later(w);
+  const paused = [w.task(1).state, crewNeedsYou(w.state, w.now).map((row) => row.kind)];
+  w.press({ _tag: "resume", runId: w.state.run!.id });
+  expect([paused, w.state.lead.serving?.kind, crewNeedsYou(w.state, w.now)]).toEqual([
+    ["parked", []],
+    "stopped",
+    [],
+  ]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.run.ts |     key: `finish:${run.id}:${pieces.length}`, →     key: `finish:${run.id}`,
 it("CD177: A lead that ended its finish turn without finishing is not woken for that moment again, and is woken again once more work it planned has landed; breaks: the lead is woken every two minutes while it holds the run open, or never again after its plan grew", () => {
   const w = personAccepts("HUD");

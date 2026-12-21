@@ -257,24 +257,21 @@ export const leftUnfinished = (
 };
 
 /**
- * A piece of the running run that stopped, which its lead takes first: a crewmate's, with no failed
- * step the person's *Continue* goes on from, and not refused by its agent on the model its crewmate
- * still runs (another model is the person's to give).
+ * A piece of the run on that stopped, which its lead takes first: a crewmate's, with no failed step
+ * the person's *Continue* goes on from, and not refused by its agent on the model its crewmate still
+ * runs (another model is the person's to give). A pause holds it for the lead as it holds the
+ * crew: the lead is woken for it once the run goes on (`renewLeadWakes`).
  */
-const leadTakesStop = (state: CrewState, task: TaskRecord): boolean => {
-  const run = runningRun(state);
-  return (
-    task.state === "parked" &&
-    run !== undefined &&
-    task.runId === run.id &&
-    leadOf(state) !== undefined &&
-    state.members[task.owner]?.kind !== "lead" &&
-    !state.attention.some(
-      (entry) => entry.taskId === task.id && entry.operation?.redo !== undefined,
-    ) &&
-    !agentRefused(state, task)
-  );
-};
+const leadTakesStop = (state: CrewState, task: TaskRecord): boolean =>
+  task.state === "parked" &&
+  task.runId !== null &&
+  task.runId === runOn(state)?.id &&
+  leadOf(state) !== undefined &&
+  state.members[task.owner]?.kind !== "lead" &&
+  !state.attention.some(
+    (entry) => entry.taskId === task.id && entry.operation?.redo !== undefined,
+  ) &&
+  !agentRefused(state, task);
 
 /**
  * A stopped piece its lead holds: the lead is woken for this stop, or will be, and its turn for it
@@ -286,7 +283,7 @@ export const stopWithLead = (state: CrewState, task: TaskRecord): boolean => {
   const key = stopKey(task);
   if (state.lead.serving?.key === key) return true;
   const lead = leadOf(state)!;
-  const run = runningRun(state)!;
+  const run = runOn(state)!;
   return (
     state.lead.woken[key] === undefined &&
     run.leadWakes < LEAD_WAKES_MAX &&
