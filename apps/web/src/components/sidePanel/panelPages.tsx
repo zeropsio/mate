@@ -33,6 +33,7 @@ import { Loading } from "~/components/ui/loading";
 import { MateFaceAsMark } from "~/components/zerops/primitives";
 import { PanelBrowser } from "~/components/zerops/mateBrowser/PanelBrowser";
 import type { PanelTerminals } from "~/rightPanelStore";
+import { useComposerHandleContext } from "~/composerHandleContext";
 import { useChangeReviewRead } from "~/zerops/useChangeSheet";
 
 import {
@@ -383,18 +384,33 @@ function FilesPlace({ mate, subject, may }: PanelPageInput) {
   );
 }
 
+/** The ask for a database, written into the composer for the person to send or change. */
+const DATABASE_ASK = "Add a database to the app.";
+
 function DataPlace({ threadRef, mate, may }: PanelPageInput) {
   const data = usePanelConversation()?.data;
+  const composer = useComposerHandleContext();
   if (!may.work) return <NotYours mark={<DatabaseIcon />} mate={mate} />;
   if (data === undefined) return <PanelReading label="The database" />;
   const { service, ...panel } = data;
+  // Written, never sent: the person reads it in the composer and sends it.
+  const ask =
+    !may.write || composer === null
+      ? undefined
+      : () => {
+          if (composer.current?.insertTextAtEnd(DATABASE_ASK, { ensureLeadingBoundary: true }))
+            composer.current.focusAtEnd();
+        };
   return (
     <PageLoading>
       <ZeropsDataPanel
         {...panel}
         key={`${threadRef.environmentId}:${service ?? ""}`}
+        mateName={mate.name}
+        onAskForDatabase={ask}
         service={service}
         threadRef={threadRef}
+        whose={mate.name === undefined ? undefined : `${mate.name}'s database`}
       />
     </PageLoading>
   );

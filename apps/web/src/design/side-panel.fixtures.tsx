@@ -8,7 +8,7 @@
 import type { ReactNode } from "react";
 import type { HqChange, RecordedChangeFile } from "@t3tools/shared/hqChanges";
 
-import { PanelFailure, PanelReading } from "~/components/sidePanel/PanelPageParts";
+import { PanelReading } from "~/components/sidePanel/PanelPageParts";
 import {
   AppNothingRuns,
   NoShellOpen,
@@ -24,6 +24,11 @@ import type {
   PanelVersions,
 } from "~/components/sidePanel/sidePanel.logic";
 import { SubjectMenu } from "~/components/sidePanel/SubjectMenu";
+import {
+  DataPicker,
+  type DataPickerState,
+  type DataServiceRowView,
+} from "~/components/zerops/DataPicker";
 import { TabCount } from "~/components/ui/tab-strip";
 import { MateBrowser } from "~/components/zerops/mateBrowser/MateBrowser";
 import type { AppAddress } from "@t3tools/client-runtime/data/projections/place";
@@ -90,14 +95,12 @@ function places(
   subject: PanelSubject | null,
   place: PanelPlace,
   counts?: Partial<Record<PanelPlace, ReactNode>>,
-  whose?: string,
 ): FrameHead {
   return {
     kind: "places",
     subject: subjectHead(subject),
     place,
     ...(counts === undefined ? {} : { counts }),
-    ...(whose === undefined ? {} : { whose }),
     onPlace: ignore,
   };
 }
@@ -282,6 +285,48 @@ const DRAFT_READ: Omit<FlowEvidence, "viewer"> = {
   },
 };
 
+/** Wren's two data services as the console lists them, one still starting. */
+const DATA_SERVICES: ReadonlyArray<DataServiceRowView> = [
+  {
+    hostname: "db",
+    topologyService: undefined,
+    typeWords: "PostgreSQL 18",
+    viewOnly: false,
+    canBrowse: true,
+    vpnGateReason: undefined,
+  },
+  {
+    hostname: "storage-for-every-uploaded-product-photo",
+    topologyService: undefined,
+    typeWords: "Object storage",
+    viewOnly: true,
+    canBrowse: true,
+    vpnGateReason: undefined,
+  },
+];
+
+/** The Data place before a database opens, as the panel draws it. */
+function dataScene(
+  state: DataPickerState,
+  options: { readonly phone?: boolean; readonly reader?: boolean } = {},
+) {
+  return scene({
+    head: places({ kind: "main" }, "data"),
+    page: "data",
+    ...(options.phone === undefined ? {} : { phone: options.phone }),
+    children: (
+      <DataPicker
+        mateName="Wren"
+        onOpenService={ignore}
+        onRefresh={ignore}
+        state={state}
+        whose="Wren's database"
+        {...(options.reader === true ? {} : { onAskForDatabase: ignore })}
+      />
+    ),
+  });
+}
+
 /** The Files place over a folder, as the panel draws it under a version. */
 function filesScene(
   subject: PanelSubject,
@@ -351,7 +396,7 @@ export const sidePanelFixtures = {
     children: <App addresses={[stoppedDraft]} url={stoppedDraft.url} />,
   }),
   colleague: scene({
-    head: places({ kind: "main" }, "terminal", undefined, "Wren's computer"),
+    head: places({ kind: "main" }, "terminal"),
     page: "terminal",
     children: <PANEL_PAGES.terminal {...input({ kind: "main" }, WATCHING)} />,
   }),
@@ -360,13 +405,12 @@ export const sidePanelFixtures = {
     page: "app",
     children: <PanelReading label="Which version to show" shape="room" />,
   }),
-  failed: scene({
-    head: places({ kind: "main" }, "data", undefined, "Wren's database"),
-    page: "data",
-    children: (
-      <PanelFailure cause="The database didn't answer." onRetry={ignore} why="db, PostgreSQL 18" />
-    ),
-  }),
+  failed: dataScene({ kind: "failed", reason: "db, PostgreSQL 18" }),
+  "data-none": dataScene({ kind: "none" }),
+  "data-reading": dataScene({ kind: "reading" }),
+  "data-listed": dataScene({ kind: "listed", rows: DATA_SERVICES }),
+  "data-reader": dataScene({ kind: "none" }, { reader: true }),
+  "data-phone": dataScene({ kind: "none" }, { phone: true }),
   "several-addresses": scene({
     head: places({ kind: "stage" }, "app"),
     page: "app",
