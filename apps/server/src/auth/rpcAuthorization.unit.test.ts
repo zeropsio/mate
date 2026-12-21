@@ -11,19 +11,26 @@ import {
 } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";
+import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Headers from "effect/http/Headers";
 import * as Rpc from "effect/rpc/Rpc";
 import * as RpcMessage from "effect/rpc/RpcMessage";
+import * as TestClock from "effect/testing/TestClock";
 
 import * as Connections from "../zerops/ZeropsConnections.ts";
 import type { MateActing } from "../zerops/ZeropsHqLink.ts";
 import * as Tickets from "../zerops/ZeropsTicketDoor.ts";
-import { requiredScopeForRpcMethod, rpcScopeAuthorizationLayer } from "./RpcAuthorization.ts";
+import {
+  ACTING_RECHECK,
+  requiredScopeForRpcMethod,
+  rpcScopeAuthorizationLayer,
+} from "./RpcAuthorization.ts";
 
 const metadata = (rpc: NonNullable<ReturnType<typeof WsRpcGroup.requests.get>>) => ({
   client: new Rpc.ServerClient(0),
@@ -241,5 +248,45 @@ it.effect(
       expect(yield* verdicts(script, yield* admitted(connections, "basic-user"), "acts")).toEqual(
         each(script, "ran"),
       );
+    }).pipe(Effect.scoped),
+);
+
+// witness: apps/server/src/auth/RpcAuthorization.ts | ? Effect.raceFirst(lost, actingLeft(acting, door, requiredScope)) → ? lost
+it.effect(
+  "AU-HANDOVER: An operating connection's open operate-door stream ends once HQ names another owner while its ticket still stands, and its container streams stay open; breaks: a former owner keeps receiving the Mac stream after the hand-over",
+  () =>
+    Effect.gen(function* () {
+      const connections = yield* registry({ operator: { entry: "operates", role: "BASIC_USER" } });
+      const opened = yield* admitted(connections, "operator");
+      const acting = yield* Ref.make<MateActing>("acts");
+      const held = (method: string) =>
+        Effect.gen(function* () {
+          const rpc = WsRpcGroup.requests.get(method);
+          if (rpc === undefined) throw new Error(`${method} is missing`);
+          const started = yield* Deferred.make<void>();
+          const stream = yield* Effect.gen(function* () {
+            const authorize = yield* RpcScopeAuthorization;
+            const body = Effect.andThen(Deferred.succeed(started, undefined), Effect.never);
+            return yield* Effect.exit(authorize(body, metadata(rpc)));
+          }).pipe(
+            Effect.provide(rpcScopeAuthorizationLayer(opened, Ref.get(acting))),
+            Effect.forkChild,
+          );
+          yield* Deferred.await(started);
+          return stream;
+        });
+      const macStream = yield* held(WS_METHODS.subscribeZeropsMacStream);
+      const terminal = yield* held(WS_METHODS.subscribeTerminalEvents);
+      yield* TestClock.adjust(ACTING_RECHECK);
+      expect(macStream.pollUnsafe()).toBeUndefined();
+
+      yield* Ref.set(acting, "reads-along");
+      yield* TestClock.adjust(ACTING_RECHECK);
+      const ended = yield* Effect.raceFirst(
+        Effect.map(Fiber.join(macStream), refusal),
+        Effect.as(TestClock.adjust(Duration.minutes(1)), "still open"),
+      );
+      expect(ended).toBe(REFUSED);
+      expect(terminal.pollUnsafe()).toBeUndefined();
     }).pipe(Effect.scoped),
 );

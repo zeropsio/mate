@@ -54,6 +54,7 @@ import * as ServerEnvironment from "./environment/ServerEnvironment.ts";
 import { browserApiCorsAllowedHeaders, browserApiCorsAllowedMethods } from "./httpCors.ts";
 import { MCP_SIGN_IN_PATH } from "./zerops/mcp/McpServers.ts";
 import { zeropsRootAnswer } from "./zerops/http.ts";
+import { mateActingOf } from "./zerops/mateActing.ts";
 
 const OTLP_TRACES_PROXY_PATH = "/api/observability/v1/traces";
 const LOOPBACK_HOSTNAMES = new Set(["127.0.0.1", "::1", "localhost"]);
@@ -278,6 +279,11 @@ const authenticateRawRouteWithScope = (
     );
     if (!session.scopes.includes(scope)) {
       return yield* failEnvironmentScopeRequired(scope);
+    }
+    // An operating ticket operates only while its person acts in the Mate, as on the socket.
+    if (scope === AuthOrchestrationOperateScope) {
+      const acting = yield* mateActingOf(session.subject);
+      if ((yield* acting) !== "acts") return yield* failEnvironmentScopeRequired(scope);
     }
   });
 

@@ -14,6 +14,7 @@ import {
   WsRpcGroup,
 } from "@t3tools/contracts";
 import { type MateDoor, type MateReach, mateReach } from "@t3tools/shared/mateReach";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import type * as RpcGroup from "effect/rpc/RpcGroup";
@@ -410,15 +411,37 @@ export const rpcScopeAuthorizationLayer = (
             conversation: next.entry === "operates" ? "operates" : "reads",
             role: next.role,
           })[door];
+        const lost = Effect.andThen(
+          connection.admissionLost(opens),
+          Effect.fail(rpcDoorError(door, requiredScope, "reads-along")),
+        );
+        // An operating stream also ends once its person no longer acts in the Mate: HQ names
+        // another owner, or refuses the key, while the ticket still stands.
         return Effect.raceFirst(
           effect,
-          Effect.andThen(
-            connection.admissionLost(opens),
-            Effect.fail(rpcDoorError(door, requiredScope, "reads-along")),
-          ),
+          door === "operate" && admission.entry === "operates"
+            ? Effect.raceFirst(lost, actingLeft(acting, door, requiredScope))
+            : lost,
         );
       });
     });
+  });
+
+/** How often an operating stream asks again whether its person still acts in the Mate. */
+export const ACTING_RECHECK = Duration.seconds(2);
+
+const actingLeft = (
+  acting: Effect.Effect<MateActing>,
+  door: MateDoor,
+  requiredScope: AuthEnvironmentScope,
+) =>
+  Effect.gen(function* () {
+    for (;;) {
+      yield* Effect.sleep(ACTING_RECHECK);
+      const actingNow = yield* acting;
+      if (actingNow !== "acts")
+        return yield* Effect.fail(rpcDoorError(door, requiredScope, actingNow));
+    }
   });
 
 /**

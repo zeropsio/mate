@@ -7,8 +7,8 @@ import { ZeropsToldToStop } from "./zerops/ZeropsToldToStop.ts";
 import { withStreamWindows } from "./RpcStreamWindow.ts";
 import { RpcUpdateAdmission, rpcAdmitOf } from "./RpcUpdateAdmission.ts";
 import { ZeropsSetup } from "./zerops/ZeropsSetup.ts";
-import { actingIn, hqKeyOf, ZeropsHqLink } from "./zerops/ZeropsHqLink.ts";
-import { ZeropsMateOwner } from "./zerops/ZeropsMateOwner.ts";
+import { hqKeyOf, ZeropsHqLink } from "./zerops/ZeropsHqLink.ts";
+import { mateActingOf } from "./zerops/mateActing.ts";
 import { ThreadFileWrites } from "./zerops/ThreadFileWrites.ts";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -458,16 +458,7 @@ export const websocketRpcRouteLayer = HttpRouter.add(
         : { scopes: session.scopes };
     // Asked on every operating ticket's call behind the operate door: HQ may name another owner,
     // or refuse the key, while the socket stays open.
-    const hqLink = Option.getOrUndefined(yield* Effect.serviceOption(ZeropsHqLink));
-    const mateOwner = Option.getOrUndefined(yield* Effect.serviceOption(ZeropsMateOwner));
-    const acting =
-      hqLink === undefined
-        ? Effect.succeed("acts" as const)
-        : Effect.zipWith(
-            mateOwner?.owner ?? Effect.succeed(undefined),
-            hqLink.standing,
-            (owner, standing) => actingIn(owner, standing, SessionSubject.make(session.subject)),
-          );
+    const acting = yield* mateActingOf(session.subject);
     const rpcWebSocketHttpEffect = yield* Effect.gen(function* () {
       const { protocol, httpEffect } = yield* RpcServer.makeProtocolWithHttpEffectWebsocket;
       // Terminal output and a conversation's opening run ahead of the client's acks, each inside
