@@ -305,7 +305,7 @@ const passedAdmission = (b: Builder, handle: string): void => {
         type: "dispatch",
         facts: { dependenciesLanded: true, laneIdle: true, hostFrozen: false, admitted: true },
       },
-      { starting: null, cantStart: null, midway: null },
+      { starting: null, cantStart: null, midway: null, wait: null },
     );
   } else if (task !== undefined && task.midway !== null) {
     b.emit({ _tag: "TaskUpdated", taskId: task.id, set: { midway: null } });

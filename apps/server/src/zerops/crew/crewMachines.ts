@@ -134,15 +134,21 @@ export const runTransition = (from: CrewRunState | "none", event: RunEvent): Run
 
 /* ------------------------------------------------------------------- task */
 
-/** Reworks per task (a conflict counts), landing re-merges, crash re-queues. */
-export const CREW_REWORKS_MAX = 2;
+/** Failed rounds in a row, landing re-merges, crash re-queues. */
+export const CREW_FAILED_ROUNDS_MAX = 2;
 export const CREW_REMERGES_MAX = 3;
 export const CREW_REQUEUES_MAX = 1;
 
 export interface TaskCounters {
   /** The attempt in progress; a rework or a re-queue starts the next one. */
   readonly attempt: number;
+  /** Times it was sent back to its builder, whatever sent it. */
   readonly reworks: number;
+  /**
+   * Rounds in a row that ended in a conflict or a failed check, none passing its check since: only
+   * these can go round with nobody judging. A review that sends it back is someone's decision.
+   */
+  readonly failedRounds: number;
   /** Re-merges of the current landing because H moved. */
   readonly remerges: number;
   readonly requeues: number;
@@ -153,6 +159,7 @@ export interface TaskCounters {
 export const TASK_START: TaskCounters = {
   attempt: 1,
   reworks: 0,
+  failedRounds: 0,
   remerges: 0,
   requeues: 0,
   rotations: 0,
@@ -437,10 +444,12 @@ export const taskTransition = (task: CrewTask, event: TaskEvent): TaskStep => {
     counters,
     parked: reason,
   });
-  const rework = (): TaskStep => to("rework", { ...counters, reworks: counters.reworks + 1 });
+  const rework = (failedRounds: number): TaskStep =>
+    to("rework", { ...counters, reworks: counters.reworks + 1, failedRounds });
+  const failedRound = (): TaskStep => rework(counters.failedRounds + 1);
   const nextAttempt = (): TaskStep =>
-    counters.reworks > CREW_REWORKS_MAX
-      ? park("reworks")
+    counters.failedRounds > CREW_FAILED_ROUNDS_MAX
+      ? park("failed-rounds")
       : to("working", { ...counters, attempt: counters.attempt + 1, remerges: 0, rotations: 0 });
 
   switch (event.type) {
@@ -485,17 +494,19 @@ export const taskTransition = (task: CrewTask, event: TaskEvent): TaskStep => {
     case "review-reported":
       return from === "merging" ? to("reviewed") : illegal;
     case "merge-conflict":
-      return from === "merging" ? rework() : illegal;
+      return from === "merging" ? failedRound() : illegal;
     case "merge-empty-base":
       return from === "merging" ? park("empty-merge-base") : illegal;
     case "check-passed":
-      return from === "checking" ? to(event.reviewed ? "review" : "ready") : illegal;
+      return from === "checking"
+        ? to(event.reviewed ? "review" : "ready", { ...counters, failedRounds: 0 })
+        : illegal;
     case "check-failed":
-      return from === "checking" ? rework() : illegal;
+      return from === "checking" ? failedRound() : illegal;
     case "review-accepted":
       return from === "review" ? to("ready") : illegal;
     case "review-rejected":
-      return from === "review" ? rework() : illegal;
+      return from === "review" ? rework(counters.failedRounds) : illegal;
     case "land": {
       if (from !== "ready") return illegal;
       const hold = landHold(event.facts);
@@ -510,7 +521,7 @@ export const taskTransition = (task: CrewTask, event: TaskEvent): TaskStep => {
     case "not-fast-forward":
       if (from !== "landing") return illegal;
       return counters.remerges >= CREW_REMERGES_MAX
-        ? rework()
+        ? park("remerges")
         : to("merging", { ...counters, remerges: counters.remerges + 1 });
     case "dirty-tree":
     case "untracked-in-way":
@@ -543,6 +554,7 @@ export const taskTransition = (task: CrewTask, event: TaskEvent): TaskStep => {
             ...counters,
             attempt: counters.attempt + 1,
             reworks: 0,
+            failedRounds: 0,
             remerges: 0,
             requeues: 0,
             rotations: 0,

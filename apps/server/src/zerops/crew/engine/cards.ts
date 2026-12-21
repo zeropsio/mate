@@ -84,6 +84,37 @@ const reviewLines = (work: ReviewedWork): ReadonlyArray<string> => [
         ]),
 ];
 
+/** The files a piece stopped on as conflicts: its merge is still open in its copy. */
+const conflictLines = (task: TaskRecord): ReadonlyArray<string> =>
+  (task.wait?.paths ?? []).map((path) => `- ${path}`);
+
+/** What a stopped piece's check printed; none where the stop is a conflict's. */
+const checkPrinted = (task: TaskRecord): string =>
+  task.check?.state === "failed" && conflictLines(task).length === 0
+    ? task.check.output.trimEnd()
+    : "";
+
+/** Why a piece tried again had stopped: its builder was told of no failure past the last round. */
+const stoppedBefore = (task: TaskRecord): ReadonlyArray<string> => {
+  if (task.wait?.on !== "triage") return [];
+  const conflicts = conflictLines(task);
+  const printed = checkPrinted(task);
+  return [
+    `It stopped before: ${task.wait.reason ?? "no reason given"}.`,
+    ...(conflicts.length === 0
+      ? []
+      : [
+          "Merging what landed into your copy left conflicts, still open there. Resolve them, " +
+            "keeping what both sides meant:",
+          ...conflicts,
+        ]),
+    ...(printed === "" ? [] : ["Its check printed last:", "```", printed, "```"]),
+    ...(conflicts.length === 0 && printed === ""
+      ? []
+      : ["Your copy still holds your work: put this right in it, then report with crew_report."]),
+  ];
+};
+
 export const taskCard = (
   task: TaskRecord,
   resetTo: string | null,
@@ -97,6 +128,7 @@ export const taskCard = (
       ...(resetTo === null
         ? []
         : [`Your copy starts again from your tree's head (${short(resetTo)}).`]),
+      ...stoppedBefore(task),
       ...(reviews === undefined ? [] : reviewLines(reviews)),
       "",
       task.card.brief.trim(),
@@ -253,13 +285,12 @@ const CHECK_LINES_TO_LEAD = 12;
  */
 export const stoppedCard = (task: TaskRecord): SentCard => {
   const why = task.wait?.reason ?? "";
-  const printed =
-    task.check?.state === "failed"
-      ? task.check.output.trimEnd().split("\n").slice(-CHECK_LINES_TO_LEAD).join("\n")
-      : "";
+  const conflicts = conflictLines(task);
+  const printed = checkPrinted(task).split("\n").slice(-CHECK_LINES_TO_LEAD).join("\n");
   return {
     text: lines(`Piece ${task.number} “${task.title}” · @${task.owner}'s piece stopped`, [
       why === "" ? "It stopped with no reason given." : `It stopped: ${why}.`,
+      ...(conflicts.length === 0 ? [] : ["Conflicts still open in its copy:", ...conflicts]),
       ...(printed.trim() === "" ? [] : ["Its check printed last:", printed]),
       "",
       "Decide how it goes on:",

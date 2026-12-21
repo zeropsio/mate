@@ -51,7 +51,7 @@ const task = (id: string, number: number, fields: Partial<TaskRecord> = {}): Tas
   dependsOn: [],
   fresh: false,
   card: { brief: `Brief ${number}`, doneWhen: "", note: null },
-  counters: { attempt: 1, reworks: 0, remerges: 0, requeues: 0, rotations: 0 },
+  counters: { attempt: 1, reworks: 0, failedRounds: 0, remerges: 0, requeues: 0, rotations: 0 },
   started: false,
   wait: null,
   report: null,
@@ -425,7 +425,7 @@ it("CD181: A crew whose log was written before attempt rows kept their start fol
       cause: "start",
       from: "queued",
       to: "working",
-      counters: { attempt: 1, reworks: 0, remerges: 0, requeues: 0, rotations: 0 },
+      counters: { attempt: 1, reworks: 0, failedRounds: 0, remerges: 0, requeues: 0, rotations: 0 },
       set: { started: true },
     },
     {

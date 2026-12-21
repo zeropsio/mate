@@ -44,7 +44,8 @@ export const NEVER_RESUMED = "its agent could not resume its conversation, twice
 
 /** The board's words for the machine's own reasons to park; the crew's are words already. */
 const PARK_WORDS: Readonly<Record<string, string>> = {
-  reworks: "it came back for rework too often",
+  "failed-rounds": "three times in a row it hit conflicts or its check failed",
+  remerges: "the code it goes into kept changing while it landed",
   rotations: ROTATED_TOO_OFTEN,
   infrastructure: "its turn broke off twice",
   "empty-merge-base": "your tree's history was rewritten",
@@ -188,10 +189,11 @@ export const dispatchPrincipal = (state: CrewState, task: TaskRecord): Principal
   return crewAs(state.run?.startedBy ?? "");
 };
 
-const parkWait = (reason: string) => ({
+/** `from`: what it waited on as it stopped; a conflict's paths stay with it, still to resolve. */
+const parkWait = (reason: string, from: TaskRecord["wait"]) => ({
   on: "triage" as const,
   reason: PARK_WORDS[reason] ?? reason,
-  paths: [],
+  paths: from?.on === "conflict" ? from.paths : [],
 });
 
 /**
@@ -221,7 +223,7 @@ export const step = (
     set: {
       ...(moved.to === "parked" && task.check?.state === "running" ? UNFINISHED_CHECK : {}),
       ...set,
-      ...(moved.parked === undefined ? {} : { wait: parkWait(moved.parked) }),
+      ...(moved.parked === undefined ? {} : { wait: parkWait(moved.parked, task.wait) }),
       ...(moved.to === "working" ? { started: true } : {}),
     },
   });

@@ -14,6 +14,7 @@ import {
 const c = (overrides: Partial<TaskCounters> = {}): TaskCounters => ({
   attempt: 1,
   reworks: 0,
+  failedRounds: 0,
   remerges: 0,
   requeues: 0,
   rotations: 0,
@@ -69,37 +70,46 @@ it("CM3: A conversation that outgrows its context carries its task on twice in o
   ).toEqual(moved("parked", c({ rotations: 2 }), "rotations"));
 });
 
-// witness: apps/server/src/zerops/crew/crewMachines.ts | from === "review" ? rework() : illegal → from === "review" ? to("rework") : illegal
-it("CM4: A merge conflict, a failed check and a rejected review each send a task back as one counted rework", () => {
+// witness: apps/server/src/zerops/crew/crewMachines.ts | from === "review" ? rework(counters.failedRounds) : illegal → from === "review" ? failedRound() : illegal
+it("CM4: A merge conflict, a failed check and a rejected review each send a task back as one counted rework, and only the conflict and the check count as a failed round; breaks: a piece its reviewer keeps improving stops as one that goes round in circles", () => {
   expect(taskTransition({ state: "merging", counters: c() }, { type: "merge-conflict" })).toEqual(
-    moved("rework", c({ reworks: 1 })),
+    moved("rework", c({ reworks: 1, failedRounds: 1 })),
   );
   expect(taskTransition({ state: "checking", counters: c() }, { type: "check-failed" })).toEqual(
-    moved("rework", c({ reworks: 1 })),
+    moved("rework", c({ reworks: 1, failedRounds: 1 })),
   );
   expect(
     taskTransition({ state: "review", counters: c({ reworks: 1 }) }, { type: "review-rejected" }),
   ).toEqual(moved("rework", c({ reworks: 2 })));
 });
 
-// witness: apps/server/src/zerops/crew/crewMachines.ts | counters.reworks > CREW_REWORKS_MAX → counters.reworks >= CREW_REWORKS_MAX
-it("CM5: A rework within the cap starts the task's next attempt, by its dispatch or by a person's message, with its re-merge and rotation counts cleared; a rework past the cap parks the task", () => {
+// witness: apps/server/src/zerops/crew/crewMachines.ts | counters.failedRounds > CREW_FAILED_ROUNDS_MAX → counters.failedRounds >= CREW_FAILED_ROUNDS_MAX
+it("CM5: A rework starts the task's next attempt, by its dispatch or by a person's message, with its re-merge and rotation counts cleared; after a third failed round in a row it parks the task", () => {
   const go = { dependenciesLanded: true, laneIdle: true, hostFrozen: false, admitted: true };
   expect(
     taskTransition(
-      { state: "rework", counters: c({ reworks: 2, remerges: 2, rotations: 1 }) },
+      { state: "rework", counters: c({ reworks: 4, failedRounds: 2, remerges: 2, rotations: 1 }) },
       { type: "dispatch", facts: go },
     ),
-  ).toEqual(moved("working", c({ attempt: 2, reworks: 2 })));
+  ).toEqual(moved("working", c({ attempt: 2, reworks: 4, failedRounds: 2 })));
   expect(
     taskTransition(
-      { state: "rework", counters: c({ reworks: 3 }) },
+      { state: "rework", counters: c({ reworks: 3, failedRounds: 3 }) },
       { type: "dispatch", facts: go },
     ),
-  ).toEqual(moved("parked", c({ reworks: 3 }), "reworks"));
+  ).toEqual(moved("parked", c({ reworks: 3, failedRounds: 3 }), "failed-rounds"));
   expect(
     taskTransition({ state: "rework", counters: c({ reworks: 1 }) }, { type: "message" }),
   ).toEqual(moved("working", c({ attempt: 2, reworks: 1 })));
+});
+
+// witness: apps/server/src/zerops/crew/crewMachines.ts | to(event.reviewed ? "review" : "ready", { ...counters, failedRounds: 0 }) → to(event.reviewed ? "review" : "ready")
+it("CM-ROUNDSCLEAR: A passed check ends a run of failed rounds, so the next conflict with what others landed is the first again; breaks: a finished piece stops because other builders landed while it was reviewed", () => {
+  const passed = taskTransition(
+    { state: "checking", counters: c({ reworks: 2, failedRounds: 2 }) },
+    { type: "check-passed", reviewed: true },
+  );
+  expect(passed).toEqual(moved("review", c({ reworks: 2, failedRounds: 0 })));
 });
 
 // witness: apps/server/src/zerops/crew/crewMachines.ts | return from === "working" || from === "blocked" || BUILT_STATES.has(from) → return from === "working" || BUILT_STATES.has(from)
@@ -141,13 +151,13 @@ it("CM8: A passed check waits for review where the crew has a reviewer and is re
 });
 
 // witness: apps/server/src/zerops/crew/crewMachines.ts | counters.remerges >= CREW_REMERGES_MAX → counters.remerges > CREW_REMERGES_MAX
-it("CM9: A landing that finds the person's tree moved merges again, three times at most; after the third it is a counted rework", () => {
+it("CM9: A landing that finds the person's tree moved merges again, three times at most; a fourth time it parks the task; breaks: the piece waits as a rework no one was asked to do", () => {
   expect(
     taskTransition({ state: "landing", counters: c({ remerges: 2 }) }, { type: "head-moved" }),
   ).toEqual(moved("merging", c({ remerges: 3 })));
   expect(
     taskTransition({ state: "landing", counters: c({ remerges: 3 }) }, { type: "head-moved" }),
-  ).toEqual(moved("rework", c({ remerges: 3, reworks: 1 })));
+  ).toEqual(moved("parked", c({ remerges: 3 }), "remerges"));
   expect(
     taskTransition(
       { state: "landing", counters: c({ remerges: 1 }) },
@@ -159,7 +169,7 @@ it("CM9: A landing that finds the person's tree moved merges again, three times 
       { state: "landing", counters: c({ remerges: 3 }) },
       { type: "not-fast-forward" },
     ),
-  ).toEqual(moved("rework", c({ remerges: 3, reworks: 1 })));
+  ).toEqual(moved("parked", c({ remerges: 3 }), "remerges"));
 });
 
 // witness: apps/server/src/zerops/crew/crewMachines.ts | from === "waiting-on-you" ? to("merging") → from === "waiting-on-you" ? to("ready")
@@ -200,11 +210,18 @@ it("CM12: Try again queues a stopped task as its next attempt with its rework, r
     taskTransition(
       {
         state: "parked",
-        counters: c({ attempt: 2, reworks: 3, remerges: 2, requeues: 1, rotations: 2 }),
+        counters: c({
+          attempt: 2,
+          reworks: 3,
+          failedRounds: 3,
+          remerges: 2,
+          requeues: 1,
+          rotations: 2,
+        }),
       },
       { type: "retry" },
     ),
-  ).toEqual(moved("queued", c({ attempt: 3, reworks: 0, remerges: 0, requeues: 0, rotations: 0 })));
+  ).toEqual(moved("queued", c({ attempt: 3 })));
 });
 
 // witness: apps/server/src/zerops/crew/crewMachines.ts | return CREW_FINISHED_TASK_STATES.has(from) ? illegal : to("discarded"); → return from === "landed" ? illegal : to("discarded");

@@ -102,10 +102,11 @@ const sessions = (w: CrewWorld, handle: string) =>
   w.controls(handle).filter((tag) => tag === "RotateSession").length;
 
 /** The words of the lead's turns, oldest first. */
-const leadTurnWords = (w: CrewWorld) =>
+const turnWords = (w: CrewWorld, handle: string) =>
   w.delivered.flatMap((entry) =>
-    entry.handle === "lead" && entry.command._tag === "Send" ? [entry.command.text] : [],
+    entry.handle === handle && entry.command._tag === "Send" ? [entry.command.text] : [],
   );
+const leadTurnWords = (w: CrewWorld) => turnWords(w, "lead");
 
 const DEV = { name: "web", port: 3000, command: "npm run dev", cwd: "." } as const;
 const READ = {
@@ -1292,6 +1293,26 @@ it("CD-KILLEDEVIDENCE: A check a signal killed stops its piece with what the che
   expect([w.task(1).state, w.task(1).check?.output]).toEqual([
     "parked",
     " RUN  v3.2.4\n ✓ src/app.test.ts (12 tests)\nEnded by signal 9 (SIGKILL).",
+  ]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/cards.ts | ...(printed === "" ? [] : ["Its check printed last:", "```", printed, "```"]), → ...[],
+it("CD-RETRYTOLD: A stopped piece tried again tells its builder why it stopped and what its check printed, in the turn that starts it; breaks: the builder gets its first brief again, reports the same work done, and the same check fails", () => {
+  const w = new CrewWorld();
+  w.apply(home(writer("backend")));
+  newTask(w, "backend", "First");
+  w.start("backend");
+  w.tool("backend", { tool: "report", input: { status: "done", summary: "Done." } });
+  w.end("backend");
+  w.checkpoint("backend");
+  w.settle("crew.mergeIn", "backend", { _tag: "merged", head: "h".repeat(40) });
+  w.settle("crew.check", "backend", { _tag: "timed-out", tail: "building hud\n" });
+  w.press({ _tag: "taskRetry", taskId: w.task(1).id });
+  w.start("backend");
+  const words = turnWords(w, "backend").at(-1) ?? "";
+  expect([words.includes("It stopped before: "), words.includes("building hud")]).toEqual([
+    true,
+    true,
   ]);
 });
 

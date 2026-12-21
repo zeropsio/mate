@@ -848,7 +848,8 @@ export const retryPiece = (b: Builder, task: TaskRecord, as: Principal): void =>
   } else if (task.state === "queued" && task.cantStart !== null) {
     b.emit({ _tag: "TaskUpdated", taskId: task.id, set: { cantStart: null } });
   } else if (task.state === "parked") {
-    stepOrRefuse(b, task, { type: "retry" }, { wait: null, started: false });
+    // Why it stopped stays with it until it starts: its first turn says it (`taskCard`).
+    stepOrRefuse(b, task, { type: "retry" }, { started: false });
   } else {
     throw wrongState(`Piece ${task.number} is ${task.state}`);
   }
