@@ -17,6 +17,7 @@ import {
 } from "@t3tools/client-runtime/zerops/mateBar";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import {
+  ArrowRightIcon,
   ChevronDownIcon,
   ChevronRightIcon,
   GitBranchIcon,
@@ -36,6 +37,7 @@ import {
 } from "react";
 
 import { cn } from "~/lib/utils";
+import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "~/components/ui/collapsible";
 import { SectionHeader } from "~/components/ui/section";
@@ -45,7 +47,7 @@ import { WaitsOnYou } from "~/components/ui/stops";
 import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { MateFace } from "~/components/zerops/primitives";
-import { BacklogEmpty, LaneHeading } from "~/components/zerops/projectAutomation/BoardList";
+import { BacklogEmpty } from "~/components/zerops/projectAutomation/BoardList";
 import type { NewTaskAt } from "~/components/zerops/projectAutomation/NewBoardTask";
 import { useReleaseSteps, ZeropsReleaseSteps } from "~/components/zerops/review/ZeropsReleaseSteps";
 import { useReviewSheet, ZeropsReviewDialog } from "~/components/zerops/review/ZeropsReviewDialog";
@@ -255,10 +257,11 @@ function TaskRow({
         </span>
       </Button>
       {press === null ? null : <RowWayContext value={way}>{press}</RowWayContext>}
-      {/* Its open is shown where the row is pointed at, so the ends share one quiet edge. */}
+      {/* Its open takes no room until the row is pointed at: the press stands at the row's end,
+          and slides aside as the chevron opens in. */}
       <ChevronRightIcon
         aria-hidden="true"
-        className="pointer-events-none size-4 shrink-0 text-muted-foreground opacity-0 group-focus-within/row:opacity-100 pointer-coarse:opacity-100 pointer-fine:group-hover/row:opacity-100"
+        className="pointer-events-none -ms-2 h-4 w-0 shrink-0 text-muted-foreground opacity-0 transition-[width,margin,opacity] duration-200 ease-out-strong group-focus-within/row:ms-0 group-focus-within/row:w-4 group-focus-within/row:opacity-100 motion-reduce:transition-none pointer-coarse:ms-0 pointer-coarse:w-4 pointer-coarse:opacity-100 pointer-fine:group-hover/row:ms-0 pointer-fine:group-hover/row:w-4 pointer-fine:group-hover/row:opacity-100"
       />
     </li>
   );
@@ -297,21 +300,16 @@ function WorkLane({
       data-work-others={others ? "" : undefined}
     >
       {headless ? null : (
-        <div className={LANE_HEAD}>
-          <LaneHeading
-            action={
-              action ?? (!others && group.id === "queued" ? content.newTask("lane") : undefined)
-            }
-            count={group.rows.length}
-            id={id}
-            inPanel
-            lane={group.id}
-            name={name}
-          />
+        <div className={cn(LANE_HEAD, "flex min-h-7 min-w-0 items-center gap-2")}>
+          <Text className="min-w-0" id={id} render={<h3 />} truncate variant="heading">
+            {name}
+          </Text>
+          {group.rows.length === 0 ? null : <Badge count>{group.rows.length}</Badge>}
+          {action ?? (!others && group.id === "queued" ? content.newTask("lane") : null)}
         </div>
       )}
       {group.rows.length === 0 && empty !== undefined ? (
-        <Text className="ps-12 pe-2" render={<p />} variant="meta">
+        <Text className="ps-2 pe-2" render={<p />} variant="meta">
           {empty}
         </Text>
       ) : null}
@@ -386,7 +384,8 @@ export function TasksList({
       else next.delete(key);
       return next;
     });
-    if (open) setWorkOpen(false);
+    // Opening a lane folds the Mate's work; closing the last one opens it again.
+    setWorkOpen(!open && openLanes.size === (openLanes.has(key) ? 1 : 0));
   };
   const othersCount = others.reduce((sum, group) => sum + group.rows.length, 0);
   const way = useWorkWay(groups);
@@ -488,7 +487,7 @@ export function TasksList({
                 id={titleId}
                 render={<h2 />}
                 truncate
-                variant="headline"
+                variant="title"
               >
                 {MATE_BAR_WORDS.work(mateName)}
               </Text>
@@ -516,7 +515,7 @@ export function TasksList({
               <span aria-hidden="true" className={GLYPH_COLUMN}>
                 {face(20)}
               </span>
-              <Text className="min-w-0" id={titleId} render={<h2 />} truncate variant="headline">
+              <Text className="min-w-0" id={titleId} render={<h2 />} truncate variant="title">
                 {MATE_BAR_WORDS.work(mateName)}
               </Text>
               <Text className="min-w-0 flex-1" render={<span />} truncate variant="meta">
@@ -538,13 +537,7 @@ export function TasksList({
             <span aria-hidden="true" className={GLYPH_COLUMN}>
               <SquareKanbanIcon className="size-5 text-muted-foreground" />
             </span>
-            <Text
-              className="min-w-0 flex-1"
-              id={boardId}
-              render={<h2 />}
-              truncate
-              variant="headline"
-            >
+            <Text className="min-w-0 flex-1" id={boardId} render={<h2 />} truncate variant="title">
               {projectName === null
                 ? MATE_BAR_WORDS.taskBoard
                 : MATE_BAR_WORDS.projectBoard(projectName)}
@@ -554,11 +547,11 @@ export function TasksList({
                 onClose();
                 content.onBoard();
               }}
-              size="xs"
-              variant="ghost-muted"
+              size="sm"
+              variant="outline"
             >
               {MATE_BAR_WORDS.openBoard}
-              <ChevronRightIcon aria-hidden="true" />
+              <ArrowRightIcon aria-hidden="true" />
             </Button>
           </div>
           {/* Every lane folded until opened, its count beside its name; the Backlog's empty state
@@ -588,7 +581,11 @@ export function TasksList({
               "merged",
               <span className="flex min-w-0 items-center gap-1.5">
                 {MATE_BAR_WORDS.mergedTo}
-                <Text className="inline-flex items-center gap-1" render={<span />} variant="code">
+                <Text
+                  className="inline-flex items-center gap-1 font-normal text-muted-foreground"
+                  render={<span />}
+                  variant="code"
+                >
                   <GitBranchIcon aria-hidden="true" className="size-3.5 text-muted-foreground" />
                   main
                 </Text>
