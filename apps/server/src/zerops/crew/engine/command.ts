@@ -226,6 +226,12 @@ type CrewEffectClass = "replay-safe";
  */
 export const CHANGED_OUTSIDE_WORDS = {
   copy: "its copy of the code was changed outside the crew",
+  /**
+   * Its *Try again* found the copy no longer holding what the crew last saved there: *Start
+   * afresh* puts the copy aside as it stands and starts the piece again.
+   */
+  rewritten:
+    "its copy of the code was changed outside the crew and no longer holds what the crew last saved there; Start afresh puts the copy aside and starts the piece again",
   target: "the code it goes into was changed outside the crew at the same time",
 } as const;
 
@@ -415,6 +421,11 @@ export type CrewEffectPayload =
       readonly attempt: number;
       /** The branch the copy starts from (`baseOf`); `null`: your tree as it stands. */
       readonly base?: string | null;
+      /**
+       * The person's *Try again* on a piece its copy's outside change stopped: the copy is taken as
+       * it stands when it still holds what the crew last saved there.
+       */
+      readonly adopt?: true;
     }
   | ({
       readonly kind: "crew.lane.keep";
@@ -422,6 +433,8 @@ export type CrewEffectPayload =
       readonly handle: string;
       readonly taskId: string;
       readonly attempt: number;
+      /** *Start afresh* on a piece its copy's outside change stopped: the copy is kept as it stands. */
+      readonly adopt?: true;
     } & Omit<TaskRefs, "attempt">)
   | {
       readonly kind: "crew.lane.remove";
@@ -598,7 +611,8 @@ export interface CrewEffectValues {
       };
   readonly "crew.lane.reset":
     | { readonly _tag: "ready"; readonly resetTo: string | null; readonly stats?: LaneStatsValue }
-    | { readonly _tag: "dirty" | "frozen" | "lane-missing" | "moved" };
+    /** `rewritten`: an adopting reset found the copy without what the crew last saved there. */
+    | { readonly _tag: "dirty" | "frozen" | "lane-missing" | "moved" | "rewritten" };
   readonly "crew.lane.keep":
     | { readonly _tag: "kept" }
     /** `detail`, why in the person's words; `reason`, a failure's own words, for diagnosis only. */

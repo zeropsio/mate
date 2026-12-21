@@ -194,6 +194,8 @@ export interface KeepInput {
   readonly attempt: number;
   /** The conflict-rework cap was reached: abort the open merge first. */
   readonly abortMerge?: boolean | undefined;
+  /** The copy changed outside the crew: what it holds now is kept aside as it stands. */
+  readonly adopt?: boolean | undefined;
 }
 
 /** The kept tip, or why the lane could not be committed first. */
@@ -216,7 +218,8 @@ type RebuildOutcome =
 export type DispatchOutcome =
   | { readonly _tag: "dirty" }
   | { readonly _tag: "ready"; readonly dispatchCommit: string; readonly reset: boolean }
-  | { readonly _tag: "parked"; readonly reason: "unknown-tip"; readonly tip: string }
+  /** `rewritten`: an adopting dispatch's copy no longer holds its recorded tip. */
+  | { readonly _tag: "parked"; readonly reason: "unknown-tip" | "rewritten"; readonly tip: string }
   | { readonly _tag: "frozen" }
   | { readonly _tag: "lane-missing" };
 
@@ -311,10 +314,15 @@ export interface CrewWorkspaceService {
    * Before a task's first turn: a lane with no work of its own is reset to the
    * current head (stated in the card); records the dispatch commit.
    */
-  /** A task's start: the copy reset to `base`'s head (its run's base), else your tree's. */
+  /**
+   * A task's start: the copy reset to `base`'s head (its run's base), else your tree's. `adopt`,
+   * the person's *Try again* on a copy changed outside the crew: a copy that still holds its
+   * recorded tip is taken as it stands, its outside commits restated as one crew commit.
+   */
   readonly prepareDispatch: (
     key: LaneKey,
     base?: string,
+    adopt?: boolean,
   ) => Effect.Effect<DispatchOutcome, CrewWorkspaceError>;
   /**
    * After a run's start brought `host`'s tree to its Draft: each copy there follows it
@@ -497,9 +505,10 @@ export const make = Effect.gen(function* () {
   /**
    * The lane-commit precondition and the commit, one ssh script. Guards read
    * what `add -A` would stage before anything is staged, so a trip leaves the
-   * index - and an open merge - exactly as they were.
+   * index - and an open merge - exactly as they were. `anyTip`: the person keeps the copy aside as
+   * it stands, at a tip the crew did not record.
    */
-  const commitLane = (row: CrewLaneRow, message: string, maxBlobBytes: number) =>
+  const commitLane = (row: CrewLaneRow, message: string, maxBlobBytes: number, anyTip = false) =>
     Effect.gen(function* () {
       if (row.frozenSince !== null) return laneCommit({ _tag: "frozen" });
       const lane = shellQuote(laneDirectory(seatOfLane(row)));
@@ -510,7 +519,9 @@ export const make = Effect.gen(function* () {
         EXCLUDE_LINE +
           `[ -d ${lane} ] || { printf 'status\\tlane-missing\\n'; exit 0; }\n` +
           `tip=$(${lg(["rev-parse", "HEAD"])}) || exit 1\n` +
-          `[ "$tip" = ${shellQuote(row.recordedTip ?? "")} ] || { printf 'status\\tunknown-tip\\ntip\\t%s\\n' "$tip"; exit 0; }\n` +
+          (anyTip
+            ? ""
+            : `[ "$tip" = ${shellQuote(row.recordedTip ?? "")} ] || { printf 'status\\tunknown-tip\\ntip\\t%s\\n' "$tip"; exit 0; }\n`) +
           `merging=0; ${lg(["rev-parse", "-q", "--verify", "MERGE_HEAD"])} >/dev/null && merging=1\n` +
           `deps=''\n` +
           `for d in ${DEPENDENCY_DIRECTORIES.join(" ")}; do\n` +
@@ -673,6 +684,7 @@ export const make = Effect.gen(function* () {
         row,
         `wip(${input.assignment}): keep attempt ${input.attempt}`,
         DEFAULT_MAX_BLOB_BYTES,
+        input.adopt === true,
       );
       if (committed._tag !== "committed" && committed._tag !== "unchanged") return committed;
       const ref = attemptRef(input);
@@ -699,19 +711,34 @@ export const make = Effect.gen(function* () {
       return { _tag: "kept", ref, tip: committed.tip } satisfies KeepOutcome;
     });
 
-  const prepareDispatch: CrewWorkspaceService["prepareDispatch"] = (key, base) =>
+  const prepareDispatch: CrewWorkspaceService["prepareDispatch"] = (key, base, adopt = false) =>
     Effect.gen(function* () {
       const row = yield* store.requireLane(key.crew, key.handle);
       if (row.frozenSince !== null) return { _tag: "frozen" } satisfies DispatchOutcome;
       const lane = shellQuote(laneDirectory(seatOfLane(row)));
       const lg = laneGit(seatOfLane(row));
+      const recorded = row.recordedTip ?? "";
+      // Adopted: a tip past the recorded one is restated as one crew commit on it, of the same
+      // tree, whose other parents are what its outside merges took in. The landing then carries no
+      // commit made outside the crew, and what those merges brought from elsewhere stays foreign.
+      const adoptTip =
+        `[ -n ${shellQuote(recorded)} ] && ${lg(["merge-base", "--is-ancestor", recorded, shellVariable("tip")])} 2>/dev/null || { printf 'status\trewritten\ntip\t%s\n' "$tip"; exit 0; }\n` +
+        `set --; range=${shellQuote(recorded)}.."$tip"\n` +
+        `for m in $(${lg(["rev-list", "--first-parent", "--merges", shellVariable("range")])}); do\n` +
+        `  for p in $(${lg(["rev-list", "--parents", "--max-count=1", shellVariable("m")])} | cut -d' ' -f3-); do set -- "$@" -p "$p"; done\n` +
+        `done\n` +
+        `tree="$tip^{tree}"\n` +
+        `tip=$(${lg(["commit-tree", shellVariable("tree"), "-p", recorded, "-m", "wip: its copy as it stood after a change outside the crew"])} "$@") || exit 1\n` +
+        `${lg(["reset", "-q", "--soft", shellVariable("tip")])} || exit 1\n`;
       const out = yield* runLane(
         row.host,
         "prepareDispatch",
         `[ -d ${lane} ] || { printf 'status\tlane-missing\n'; exit 0; }\n` +
           `H=$(${git("integration", ["rev-parse", base === undefined ? "HEAD" : `refs/heads/${base}^{commit}`])}) || exit 1\n` +
           `tip=$(${lg(["rev-parse", "HEAD"])}) || exit 1\n` +
-          `[ "$tip" = ${shellQuote(row.recordedTip ?? "")} ] || { printf 'status\tunknown-tip\ntip\t%s\n' "$tip"; exit 0; }\n` +
+          (adopt
+            ? `if [ "$tip" != ${shellQuote(recorded)} ]; then\n${adoptTip}fi\n`
+            : `[ "$tip" = ${shellQuote(recorded)} ] || { printf 'status\tunknown-tip\ntip\t%s\n' "$tip"; exit 0; }\n`) +
           `printf 'head\t%s\ntip\t%s\n' "$H" "$tip"\n` +
           `[ "$tip" != "$H" ] || exit 0\n` +
           `changes=$(${lg(["status", "--porcelain"])}) || exit 1\n` +
@@ -722,9 +749,10 @@ export const make = Effect.gen(function* () {
       const status = field(out, "status");
       let tip = field(out, "tip") ?? "";
       if (status === "lane-missing") return { _tag: "lane-missing" } satisfies DispatchOutcome;
-      if (status === "unknown-tip") {
-        return { _tag: "parked", reason: "unknown-tip", tip } satisfies DispatchOutcome;
+      if (status === "unknown-tip" || status === "rewritten") {
+        return { _tag: "parked", reason: status, tip } satisfies DispatchOutcome;
       }
+      const read = tip;
       const start = dispatchStart({
         tip,
         head: field(out, "head") ?? "",
@@ -740,7 +768,7 @@ export const make = Effect.gen(function* () {
           row.host,
           "prepareDispatch",
           `tip=$(${lg(["rev-parse", "HEAD"])}) || exit 1\n` +
-            `[ "$tip" = ${shellQuote(row.recordedTip ?? "")} ] || { printf 'status\tunknown-tip\ntip\t%s\n' "$tip"; exit 0; }\n` +
+            `[ "$tip" = ${shellQuote(read)} ] || { printf 'status\tunknown-tip\ntip\t%s\n' "$tip"; exit 0; }\n` +
             `${lg(["reset", "-q", "--hard", tip])} || exit 1\n` +
             `printf 'status\tready\n'\n`,
         );

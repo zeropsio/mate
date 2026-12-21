@@ -182,8 +182,13 @@ export const settled = (
           }
           return;
         case "moved":
+        case "rewritten":
           b.emit({ _tag: "TaskUpdated", taskId: task.id, set: { starting: null } });
-          park(b, b.task(task.id), CHANGED_OUTSIDE_WORDS.copy);
+          park(
+            b,
+            b.task(task.id),
+            reset._tag === "moved" ? CHANGED_OUTSIDE_WORDS.copy : CHANGED_OUTSIDE_WORDS.rewritten,
+          );
           return;
       }
       return;

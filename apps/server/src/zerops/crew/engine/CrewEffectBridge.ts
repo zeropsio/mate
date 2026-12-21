@@ -314,6 +314,7 @@ export const makeCrewEngineEffectHandlers = Effect.gen(function* () {
           mode: "dispatch",
           handle: asked.handle,
           ...(asked.base == null ? {} : { base: asked.base }),
+          ...(asked.adopt === true ? { adopt: true } : {}),
         }),
       verdict: (value, asked, row): Effect.Effect<Verdict<"crew.lane.reset">> => {
         const dispatched = value as DispatchOutcome;
@@ -324,7 +325,9 @@ export const makeCrewEngineEffectHandlers = Effect.gen(function* () {
               resetTo: dispatched.reset ? dispatched.dispatchCommit : null,
             } as const);
           case "parked":
-            return Effect.succeed({ _tag: "moved" });
+            return Effect.succeed({
+              _tag: dispatched.reason === "rewritten" ? "rewritten" : "moved",
+            });
           default:
             return Effect.succeed({ _tag: dispatched._tag });
         }
@@ -346,6 +349,7 @@ export const makeCrewEngineEffectHandlers = Effect.gen(function* () {
           assignment: asked.assignment,
           attempt: asked.attempt,
           abortMerge: true,
+          ...(asked.adopt === true ? { adopt: true } : {}),
         }),
       verdict: (value) => {
         const kept = value as KeepOutcome;

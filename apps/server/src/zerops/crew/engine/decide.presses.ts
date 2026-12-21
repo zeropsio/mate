@@ -16,7 +16,13 @@ import type { CrewDefinition } from "@t3tools/shared/crewHome";
 import { runTransition } from "../crewMachines.ts";
 import { implicitTaskTitle, routeCrewMessage } from "../crewRouting.ts";
 import { answerCard, fixCard, goalCard, resolveCard, type SentCard } from "./cards.ts";
-import { type CrewEffectPayload, type HostRead, taskAssignment, type TaskSeen } from "./command.ts";
+import {
+  CHANGED_OUTSIDE_WORDS,
+  type CrewEffectPayload,
+  type HostRead,
+  taskAssignment,
+  type TaskSeen,
+} from "./command.ts";
 import {
   copyBusy,
   copyWriting,
@@ -329,7 +335,15 @@ export const pressed = (
       } else if (task.state === "queued" && task.cantStart !== null) {
         b.emit({ _tag: "TaskUpdated", taskId: task.id, set: { cantStart: null } });
       } else if (task.state === "parked") {
-        stepOrRefuse(b, task, { type: "retry" }, { wait: null, started: false });
+        const retried = stepOrRefuse(b, task, { type: "retry" }, { wait: null, started: false });
+        // Its copy changed outside the crew: the person's Try again takes the copy as it stands.
+        if (changedOutside(task)) {
+          b.emit({
+            _tag: "TaskUpdated",
+            taskId: task.id,
+            set: { adoptAttempt: retried.counters.attempt },
+          });
+        }
       } else {
         throw wrongState(`Piece ${task.number} is ${task.state}`);
       }
@@ -823,6 +837,7 @@ const keepAside = (
   member: MemberRecord,
   task: TaskRecord,
   afresh?: Principal,
+  adopt = false,
 ): void => {
   b.effect(
     {
@@ -833,6 +848,7 @@ const keepAside = (
       attempt: task.counters.attempt,
       assignment: taskAssignment(task),
       run: task.runId,
+      ...(adopt ? { adopt: true } : {}),
     },
     member.handle,
     { handle: member.handle, taskId: task.id, attempt: task.counters.attempt },
@@ -842,10 +858,15 @@ const keepAside = (
 
 /**
  * *Start afresh*: a started piece's attempt is put aside as a discard puts it, then the piece
- * queues again as its next attempt (`queueAfresh`), keeping its id, brief and dependencies.
+ * queues again as its next attempt (`queueAfresh`), keeping its id, brief and dependencies. A
+ * piece its copy's outside change stopped before its attempt began has its copy put aside too.
  */
 const startAfresh = (b: Builder, task: TaskRecord, as: Principal): void => {
-  if (!task.started || task.state === "proposed" || CREW_FINISHED_TASK_STATES.has(task.state)) {
+  if (
+    (!task.started && !changedOutside(task)) ||
+    task.state === "proposed" ||
+    CREW_FINISHED_TASK_STATES.has(task.state)
+  ) {
     throw wrongState(`Piece ${task.number} is ${task.state}`);
   }
   const member = b.member(task.owner);
@@ -853,8 +874,14 @@ const startAfresh = (b: Builder, task: TaskRecord, as: Principal): void => {
     throw wrongState(`${member.displayName}'s turn is running`);
   requireFreeCopy(b, member.handle);
   if (member.kind !== "writer") return queueAfresh(b, task, as);
-  keepAside(b, member, task, as);
+  keepAside(b, member, task, as, changedOutside(task));
 };
+
+/** A piece stopped because its copy changed outside the crew: the person's press takes the copy. */
+const changedOutside = (task: TaskRecord): boolean =>
+  task.state === "parked" &&
+  (task.wait?.reason === CHANGED_OUTSIDE_WORDS.copy ||
+    task.wait?.reason === CHANGED_OUTSIDE_WORDS.rewritten);
 
 /**
  * A piece queued again as its next attempt, as new as at its creation: nothing of the old attempt
