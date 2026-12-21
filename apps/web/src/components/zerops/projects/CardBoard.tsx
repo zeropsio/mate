@@ -1,5 +1,5 @@
 /**
- * A project's Board on its card on the Overview: what is under way (In progress) and what nobody
+ * A project's Board on its card on the Overview: what is under way (Drafts) and what nobody
  * has started (Backlog), each lane headed as the Board heads it and each task led as the Board leads
  * it. Its phase mark, change number and state use the Board's words. The Board's other
  * lanes are the card's already: a change to review is in Needs you, what merged is Ready for

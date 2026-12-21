@@ -636,7 +636,7 @@ export function appAddresses(input: AppAddressesInput): ReadonlyArray<AppAddress
 }
 
 /**
- * A Mate's own dev copy at its address, as its browser names it ("Dev · appdev"): In progress by
+ * A Mate's own dev copy at its address, as its browser names it ("Dev · appdev"): at Draft by
  * its stop, open on its copy's word as a Draft's address is (`answersOf`).
  */
 function mateDevAddress(

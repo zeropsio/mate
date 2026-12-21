@@ -1,7 +1,7 @@
 import type { HqAppTask, HqTaskLane } from "@t3tools/shared/hqIntake";
 import type { HqWorkVerdict } from "@t3tools/shared/hqWork";
 
-import { knownWorkState, PHASE_WORDS, type WorkState } from "../phaseWords.ts";
+import { knownWorkState, LANDED_WORDS, type WorkState } from "../phaseWords.ts";
 import { unnamedStandingReader } from "../standingReader.ts";
 import { workStep, type WorkStep, type WorkStepRow } from "./workStep.ts";
 
@@ -91,10 +91,10 @@ export function taskInHand(
   return latest?.id ?? null;
 }
 
-/** Task receipts use the same phase heading as their lane. */
+/** A task's receipt says what landed, Merged then Live, never its lane's place name. */
 export function taskWorkWord(step: ReturnType<typeof taskWorkStep>): string {
-  if (step.state === "merged") return PHASE_WORDS.stage;
-  if (step.state === "live") return PHASE_WORDS.production;
+  if (step.state === "merged") return LANDED_WORDS.merged;
+  if (step.state === "live") return LANDED_WORDS.live;
   return step.word.replace(/^./u, (first) => first.toUpperCase());
 }
 

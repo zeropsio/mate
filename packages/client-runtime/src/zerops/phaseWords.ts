@@ -15,13 +15,38 @@ export const STOPPED_WORD = "Stopped";
 export const DROPPED_WORD = "Dropped";
 export const FAILED_WORD = statusLabel("failed");
 
-/** A change's ladder, in order. Backlog has a mark but does not light a stop. */
-export const STOP_WORDS = ["In progress", "In review", "Merged", "Live"] as const;
+/**
+ * A change's ladder, in order, each stop named by where its work stands there: its Draft, its pull
+ * request (accepted, its Preview checked, waiting to merge), main, Production. Backlog has a mark
+ * but does not light a stop.
+ */
+export const STOP_WORDS = ["Draft", "Pull request", "main", "Production"] as const;
 export const WORK_PHASE_WORDS = [BACKLOG_WORD, ...STOP_WORDS] as const;
+/**
+ * The same steps where they hold many: the Board's lanes, a Mate's work panel and the drawing of the
+ * way work goes, so the three name a step alike.
+ */
+export const LANE_WORDS = [BACKLOG_WORD, "Drafts", "Pull requests", "main", "Production"] as const;
+/**
+ * What a change that landed says of itself, where a stop's name would read as a place: merged into
+ * main, then live in Production (a Board task's word, a merge's step).
+ */
+export const LANDED_WORDS = { merged: "Merged", live: "Live" } as const;
+/**
+ * What a work says of where it stands, its chapter's and its Board row's word: its stop's name while
+ * it is under way there, and once it landed, how (`LANDED_WORDS`), never the place.
+ */
+export const STANDING_WORDS = [
+  BACKLOG_WORD,
+  STOP_WORDS[0],
+  STOP_WORDS[1],
+  LANDED_WORDS.merged,
+  LANDED_WORDS.live,
+] as const;
 export type WorkStop = 0 | 1 | 2 | 3 | 4;
 
 /**
- * A change keeps its number from its first push through In review, Merged and Live, wherever one
+ * A change keeps its number from its first push through Pull request, main and Production, wherever one
  * change is named; Backlog and an ended task have none. Production names its release instead.
  */
 export const showsWorkNumber = (phase: WorkStop | null): boolean => phase !== null && phase !== 0;
@@ -35,9 +60,9 @@ export const MATE_UPDATE_WORD = "needs a Mate update";
 export const CHECK_NOT_PASSED_WORD = "check didn’t pass";
 
 /**
- * The stop a place's work stands at, the one place-to-stop rule every surface reads: a Draft at In
- * progress, a change's preview at In review, a part's main's preview and Stage at Merged,
- * Production at Live.
+ * The stop a place's work stands at, the one place-to-stop rule every surface reads: a Draft at
+ * Draft, a change's preview at Pull request, a part's main's preview and Stage at main, Production
+ * at Production.
  */
 export const PLACE_STOP = {
   draft: 1,
@@ -113,8 +138,8 @@ export const WORK_GROUP_WORDS = {
 } as const;
 
 export const WORK_EMPTY_WORDS = {
-  draft: "Nothing in progress",
-  preview: "Nothing in review",
+  draft: "No Drafts",
+  preview: "No pull requests",
   stage: (tag: string | null) =>
     tag === null ? "Nothing merged yet" : `Nothing merged since ${tag}`,
   stageUnavailable: "Release membership is unavailable",
@@ -333,9 +358,9 @@ export const PROCESS_STEP_WORDS = {
   /** One repository of a change already merged, and where: "api merged on GitHub", "web merged in Mate". */
   repoMerged: (repo: string, where: "in Mate" | "on GitHub") => `${repo} merged ${where}`,
   githubChecks: "GitHub's checks",
-  /** Its merge landed: the stop's own name, never the branch's. */
-  intoMain: STOP_WORDS[2],
-  inMain: STOP_WORDS[2],
+  /** Its merge landed: what the merge did, never the stop's name, main. */
+  intoMain: LANDED_WORDS.merged,
+  inMain: LANDED_WORDS.merged,
   stageBuild: "Stage build",
   /** Its Mate repairing what failed: a setup change HQ could not merge, a check that did not pass. */
   fix: "Fix",
@@ -1229,7 +1254,7 @@ export function unreadChangesWords(unread: number): string | undefined {
 
 /**
  * Where a change stands while a colleague holds its move, in the work card's words: its Accept
- * waits on its author; its Merge leaves it In review, since Ready to merge is only its merger's
+ * waits on its author; its Merge leaves it at Pull request, since Ready to merge is only its merger's
  * word, which HQ's ask gives them; none for any other move.
  */
 export function heldMoveStanding(move: HqChangeNext["move"] | undefined): string | undefined {

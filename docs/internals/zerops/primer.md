@@ -22,8 +22,8 @@
   build is the change's check; taking an Accept's build ends the change's dev copies. A failed build
   keeps the Accept: the Mate's repair builds again with no person's press, and its pass is the version
   Merge lands. A clash with `main` is such a failure: HQ tells the Mate at once, and its merge of
-  `main` is the repair. **Ask <Mate> to change it** (HQ's send back), offered beside Merge in every In
-  review state, withdraws the Accept: the change is In progress again, the composer aims at it, and
+  `main` is the repair. **Ask <Mate> to change it** (HQ's send back), offered beside Merge wherever it
+  is a pull request, withdraws the Accept: the change is a Draft again, the composer aims at it, and
   the preview keeps running until the Mate's next handover, which waits for a new Accept. Newer work after a passing build runs in a new dev copy and stops the preview until the
   next Accept. When `main` moves under it, the preview stays as built and Merge stays open on it,
   unless _After Accept_ is **Follow main** (product.md, Preview): then it builds again on today's
@@ -94,16 +94,17 @@
 The task and change words (Task, Change, the Board lanes, Done, Stopped, Failed, Needs you) are
 defined in `zeropsio/mate-hq:docs/architecture/vocabulary.md`; the web's display strings live in
 [`phaseWords.ts`](../../../packages/client-runtime/src/zerops/phaseWords.ts). A change's ladder
-has four stops, **In progress · In review · Merged · Live** (`STOP_WORDS`), and ends at **Merged**
-when the application has no Production; **Backlog** is a Board lane, never a ladder stop. A
-place's work stands at one stop (`PLACE_STOP`): Draft at In progress, a change's preview at In
-review, main's preview and Stage at Merged, Production at Live.
+has four stops, each named by where its work stands, **Draft · Pull request · main · Production**
+(`STOP_WORDS`; the Board's lanes say **Drafts · Pull requests · main · Production**, `LANE_WORDS`),
+and ends at **main** when the application has no Production; **Backlog** is a Board lane, never a
+ladder stop. A place's work stands at one stop (`PLACE_STOP`): a Draft at Draft, a change's preview
+at Pull request, main's preview and Stage at main, Production at Production.
 
 - A change belongs to its application: its number (**#N**) is the application's, one sequence
   across all its repositories, so #N alone names it, never a repository beside it. It touches one or
   more repositories on one branch name, with its own head in each: one Accept checks them together,
   and one Merge lands them in order, a repository whose parts others call first. It keeps that
-  number from its first Draft through In review, Merged and Live, wherever one change is named: a row, a sheet, a card, a menu mark, a browser header. Backlog and
+  number from its first Draft through Pull request, main and Production, wherever one change is named: a row, a sheet, a card, a menu mark, a browser header. Backlog and
   a task without a change have none. Production runs a release, not one change: it names the
   release by its version and lists the #N of the changes it carries. The one rule is
   `showsWorkNumber`, and the one format `WORK_CARD_WORDS.number`, in `phaseWords.ts`. The number

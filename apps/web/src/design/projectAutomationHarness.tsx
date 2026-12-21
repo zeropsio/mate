@@ -37,7 +37,6 @@ import {
 } from "~/components/zerops/projectAutomation/ProjectAutomation";
 import { TaskSourcesView } from "~/components/zerops/projectAutomation/TaskSourcesPage";
 import type { SourceControls } from "~/components/zerops/projectAutomation/boardView";
-import { PlusIcon } from "lucide-react";
 import { Button } from "~/components/ui/button";
 import { Dialog } from "~/components/ui/dialog";
 import {
@@ -54,13 +53,15 @@ import type {
 } from "~/components/zerops/projectAutomation/boardView";
 import type { ReleaseOffer } from "~/components/zerops/ZeropsReleaseVerb";
 import { BoardPageView } from "~/components/zerops/projectAutomation/BoardPage";
-import { BoardTop } from "~/components/zerops/projectAutomation/BoardWay";
-import { SOURCES_WORDS } from "~/components/zerops/projectAutomation/projectAutomation.logic";
-import { Toggle, ToggleGroup } from "~/components/ui/toggle-group";
+import { BoardTop, SourcesPress } from "~/components/zerops/projectAutomation/BoardWay";
 import { useWorkSheetWide } from "~/components/zerops/review/WorkSheet";
 import { Page } from "~/components/ui/page";
 import { boardOf, type BoardContext } from "~/components/zerops/projectAutomation/taskBoard.logic";
-import { NewBoardTaskView } from "~/components/zerops/projectAutomation/NewBoardTask";
+import {
+  NewBoardTaskView,
+  NewTaskPress,
+  type NewTaskAt,
+} from "~/components/zerops/projectAutomation/NewBoardTask";
 import { useComposerDraftStore } from "~/composerDraftStore";
 import { DraftId } from "~/composerDraftId";
 import {
@@ -3206,22 +3207,13 @@ function BoardHead({
           <PoolLine board={board} onOpenMate={nothing} pool={pool} workingOf={at} />
         )
       }
-      sources={
-        <ToggleGroup size="segmented-body" value={[]} variant="inked">
-          <Toggle value="sources">{SOURCES_WORDS.name}</Toggle>
-        </ToggleGroup>
-      }
+      sources={<SourcesPress onPress={nothing} open={false} />}
     />
   );
 }
 
-/** New task, as the Board's Backlog offers it. */
-const NEW_TASK = (
-  <Button size="xs" variant="secondary">
-    <PlusIcon aria-hidden="true" />
-    New task
-  </Button>
-);
+/** New task, as the Board offers it where it stands; its dialog is the Board's. */
+const NEW_TASK = (at: NewTaskAt) => <NewTaskPress at={at} />;
 
 /** The whole Board as its page draws it: its head, then the box, every lane and the sources. */
 function Automation({

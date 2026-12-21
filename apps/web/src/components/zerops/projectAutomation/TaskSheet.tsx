@@ -2,7 +2,7 @@
  * A Board task's sheet while no Draft holds its work: its card in the chat expanded, the one
  * anatomy every piece of work's sheet has (`WorkCardSheet`), drawn from the Board's row and
  * nothing more — nothing here is fetched or kept. Its head is the Board's mark where a Draft's
- * `#N` stands, its title, ··· and ×; under it the card's path (In progress lit once a Mate has
+ * `#N` stands, its title, ··· and ×; under it the card's path (Draft lit once a Mate has
  * it, no stop before; none once it ended, whose outcome says it), where it stands where the path
  * does not say it, and its facts in words
  * (`TaskSheetFacts`): who holds it, which leads to its conversation, its pull request on GitHub,

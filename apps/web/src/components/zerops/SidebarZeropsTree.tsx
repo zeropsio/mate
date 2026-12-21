@@ -2907,7 +2907,7 @@ function MateRowView<T extends RosterCandidate>({
               <ProjectNameMarks />
             )}
             {automated ? <MateAutomatedMark /> : null}
-            {/* Its one count as its app bar draws it: its work In progress and In review. */}
+            {/* Its one count as its app bar draws it: its work Drafts and Pull requests. */}
             {workCount === undefined ? null : (
               <span className="flex shrink-0 [--mark-ground:var(--menu-ground)]">
                 <WorkCount count={workCount.count} waits={workCount.waits} />

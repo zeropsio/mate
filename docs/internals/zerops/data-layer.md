@@ -407,8 +407,8 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
 - The Board, overview, menu, composer and chat outcome use the Work words from `workStep`. The
   Board's open lanes are HQ's Work state.
 - Boxed work is drawn once. A clash keeps HQ's lane and has its own cell without adding to the
-  In review count. Disconnected works in one repository share a row and reconnect step. Outside
-  Production opens the Merged lane as a closed In main fold. Live groups follow HQ's release
+  Pull requests count. Disconnected works in one repository share a row and reconnect step. Outside
+  Production opens the main lane as a closed In main fold. Production groups follow HQ's release
   memberships, with an explicit group for work without a recorded release. The current release
   stays open and earlier releases with known membership start folded. A named change needs a Work
   verdict to appear on the Board.

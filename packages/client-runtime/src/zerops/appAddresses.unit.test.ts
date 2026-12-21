@@ -141,7 +141,7 @@ it("ZV446: A Stage building a new merge names the version its address still serv
       projectId: stageRead.project.id,
       answers: "serves",
       versionKey: activeSha,
-      line: ["Merged", "Show notes by tag", "merged 14:02"],
+      line: ["main", "Show notes by tag", "merged 14:02"],
     },
   ]);
 });
@@ -671,13 +671,13 @@ it("ZV557: A place row and an address group read the stop's ladder word; Stage r
     formatMoment,
   });
   expect(addressGroups(addresses).map(({ title }) => title)).toEqual([
-    "In progress",
-    "In review",
-    "Merged",
-    "Live",
+    "Draft",
+    "Pull request",
+    "main",
+    "Production",
   ]);
   // The Overview's place rows name their stop by PHASE_WORDS[kind] (settingsNext PlacesView's PlaceMark).
-  expect([PHASE_WORDS.stage, PHASE_WORDS.production]).toEqual(["Merged", "Live"]);
+  expect([PHASE_WORDS.stage, PHASE_WORDS.production]).toEqual(["main", "Production"]);
 });
 
 // witness: packages/client-runtime/src/data/projections/place/appAddresses.ts |       ...(run.state === "building" ? { building: true as const } : {}), →       ...{},

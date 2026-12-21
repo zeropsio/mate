@@ -75,6 +75,7 @@ import { MateFace } from "../primitives";
 import { lineChangeKey } from "../system/projectLine.logic";
 import { mateAutomation, type MateAutomationLine } from "../SidebarMateRow.logic";
 import { BoardLanes, type BoardWayFacts } from "./BoardList";
+import type { NewTaskAt } from "./NewBoardTask";
 import { TaskSourcesView } from "./TaskSourcesPage";
 import type { BoardChangesView, BoardView } from "./boardView";
 import {
@@ -130,7 +131,7 @@ export function useAppBoard(groupId: string): {
 }
 
 /**
- * An application's Board at a glance, for its card on the Overview: what is under way (In progress)
+ * An application's Board at a glance, for its card on the Overview: what is under way (Drafts)
  * and what nobody has started (Backlog), each task the row the Board makes of it (`boardOf`), from
  * HQ's tasks of the application as the card read them, and nothing the other lanes need: where a
  * merged change went, the spend, the reader's offers.
@@ -209,8 +210,8 @@ export function ProjectAutomation({
   readonly sourcesPage?: SourcesPage | undefined;
   /** What stands over the lanes (`BoardLanes`' head), and over the sources page without the drawing. */
   readonly head?: ((way: BoardWayFacts | undefined) => ReactNode) | undefined;
-  /** New task, at the Backlog's head (`BoardLanes`). */
-  readonly newTask?: ReactNode;
+  /** New task as it stands at a place (`BoardLanes`). */
+  readonly newTask?: ((at: NewTaskAt) => ReactNode) | undefined;
 }) {
   if (sourcesPage === undefined)
     return <ProjectAutomationView board={board} changes={changes} head={head} newTask={newTask} />;
@@ -825,8 +826,8 @@ export function ProjectAutomationView({
   readonly changes?: BoardChangesView | undefined;
   /** What stands over the lanes (`BoardLanes`' head). */
   readonly head?: ((way: BoardWayFacts | undefined) => ReactNode) | undefined;
-  /** New task, at the Backlog's head (`BoardLanes`). */
-  readonly newTask?: ReactNode;
+  /** New task as it stands at a place (`BoardLanes`). */
+  readonly newTask?: ((at: NewTaskAt) => ReactNode) | undefined;
 }) {
   return (
     <section

@@ -39,7 +39,7 @@ export function useProjectTaskReads(groupId: string | null) {
   // No application, nothing to read: its stops count nothing.
   const tasks = groupId === null ? NO_TASKS : tasksRead.state === "known" ? tasksRead.held : null;
   const work = useAppWork(groupId);
-  // HQ's open Work of the application, once read: In progress and In review.
+  // HQ's open Work of the application, once read: Drafts and Pull requests.
   const openWork = useMemo(() => {
     if (groupId === null) return NO_TASKS;
     if (appWorkIsReading(work)) return null;

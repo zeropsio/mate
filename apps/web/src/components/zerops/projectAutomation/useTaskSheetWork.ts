@@ -1,6 +1,6 @@
 /**
  * What a Board task's sheet draws its card from while no Draft holds its work: the Mate that has
- * it, else whichever takes it, as its path's tips name it; and its In progress card, the one its
+ * it, else whichever takes it, as its path's tips name it; and its Draft card, the one its
  * Mate's conversation draws while its Mate is at it (`draftlessWorkCards`), with what its Mate's
  * copy holds so far: none once the Mate stops, before anyone has it, or where the reader's page
  * holds no conversation it was taken into.

@@ -72,8 +72,10 @@ import { WAY_AT_REST, type WayShown, type WayStep } from "../workWay/workWay.log
 import type { BoardChangesView, BoardVerbs, BoardView } from "./boardView";
 import { ChangeBylineMark } from "../board/ChangeBylineMark";
 import { EmptyState } from "../../ui/empty";
+import { LogoTile } from "../../ui/logo-tile";
 import { Loading } from "../../ui/loading";
 import type { RowPress } from "./projectAutomation.logic";
+import type { NewTaskAt } from "./NewBoardTask";
 import { TakePress } from "./TakePress";
 import {
   NO_TASKS_WORDS,
@@ -1154,8 +1156,11 @@ export function BoardLanes({
    * (`BoardWayFacts`), `undefined` until then.
    */
   readonly head?: ((way: BoardWayFacts | undefined) => ReactNode) | undefined;
-  /** New task, at the Backlog's head: where the task it puts lands. */
-  readonly newTask?: ReactNode;
+  /**
+   * New task as it stands at a place (`NewTaskAt`): at the Backlog's head, where the task it puts
+   * lands, or as the one press of a Board with no task.
+   */
+  readonly newTask?: ((at: NewTaskAt) => ReactNode) | undefined;
 }) {
   const { read } = board;
   // The lane under the pointer, which the drawing over the lanes lights.
@@ -1318,12 +1323,24 @@ export function BoardLanes({
     // Its tasks are withheld from the reader: the page's access line says why; no rows to come.
     case "withheld":
       return <div className={LANES_CLASS}>{top}</div>;
-    // No task and no change yet: the Backlog, empty, says what a task is for and offers one.
+    // No task and no change yet: no lane stands; the Board says what is missing and offers the
+    // first task, centred under the drawing.
     case "none":
       return (
         <div className={LANES_CLASS}>
           {top}
-          <EmptyBacklog id={backlogId} newTask={newTask} words={NO_TASKS_WORDS.none} />
+          <EmptyState
+            action={newTask?.("board")}
+            className="min-h-56"
+            mark={
+              <LogoTile size="xl">
+                <SquareKanbanIcon />
+              </LogoTile>
+            }
+            title={NO_TASKS_WORDS.none.title}
+          >
+            {NO_TASKS_WORDS.none.line}
+          </EmptyState>
         </div>
       );
     case "settling":
@@ -1346,7 +1363,7 @@ export function BoardLanes({
         <LaneHeading
           action={
             lane.id === "queued" ? (
-              newTask
+              newTask?.("lane")
             ) : !known ? undefined : lane.id === "merged" && board.release !== undefined ? (
               <ReleaseOfferPress offer={board.release} />
             ) : lane.id === "live" && versions.length > 0 && history !== undefined ? (
@@ -1441,7 +1458,7 @@ export function BoardLanes({
         <BoardHoldPress changes={changes} hold={hold} />
       )}
       {known && !lanes.some((lane) => lane.id === "queued") ? (
-        <EmptyBacklog id={backlogId} newTask={newTask} words={NO_TASKS_WORDS.backlog} />
+        <EmptyBacklog id={backlogId} newTask={newTask?.("lane")} />
       ) : null}
       {lanes.map(laneSection)}
       {!known && changes?.reconnecting === true ? (
@@ -1463,26 +1480,18 @@ export interface BoardWayFacts {
 }
 
 /**
- * The Backlog with no task in it, its head kept so the Board's first lane stands where it always
- * does, with New task at it: one line on its titles' edge saying what a task is for and how one
- * gets here.
+ * The Backlog with no task in it while other lanes hold work: its head kept, with New task, so the
+ * Board's first lane stands where it always does, and one quiet line on its rows' titles' edge, as
+ * an ended lane's "Show earlier" stands.
  */
-function EmptyBacklog({
-  id,
-  newTask,
-  words,
-}: {
-  readonly id: string;
-  readonly newTask: ReactNode;
-  readonly words: string;
-}) {
+function EmptyBacklog({ id, newTask }: { readonly id: string; readonly newTask: ReactNode }) {
   const name = WORK_PHASE_WORDS[0];
   return (
     <section aria-labelledby={id} className={LANE} data-zerops-board={name}>
       <LaneHeading action={newTask} id={id} lane="queued" name={name} />
-      <EmptyState className="ms-11.5 max-w-[76ch]" size="line">
-        {words}
-      </EmptyState>
+      <div className={MORE}>
+        <EmptyState size="line">{NO_TASKS_WORDS.backlog}</EmptyState>
+      </div>
     </section>
   );
 }

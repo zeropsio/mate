@@ -1,7 +1,7 @@
 /**
  * The Mate's work, as the panel its button in the head opens: a look into the Board from this
  * Mate. The way its work goes on top (`WorkWay`), with how many stand at each step, where main
- * stands and the places it builds; then its work under way in the Board's lanes (In progress, In
+ * stands and the places it builds; then its work under way in the Board's lanes (Drafts, Pull
  * review); then the Task Board, the project's: its Backlog (the Mate's taken tasks first), the
  * other Mates' work under way folded, and what landed (Merged, Live), with the press to the whole
  * Board. A row of the Mate's own that waits on a press the reader makes carries it (Accept,
@@ -16,7 +16,7 @@ import {
   type MateTaskGroup,
 } from "@t3tools/client-runtime/zerops/mateBar";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
-import { ChevronRightIcon, SquareKanbanIcon, XIcon } from "lucide-react";
+import { ChevronRightIcon, MessageSquareIcon, SquareKanbanIcon, XIcon } from "lucide-react";
 import {
   createContext,
   use,
@@ -30,7 +30,6 @@ import {
 
 import { cn } from "~/lib/utils";
 import { Button } from "~/components/ui/button";
-import { Card } from "~/components/ui/card";
 import { Badge } from "~/components/ui/badge";
 import { Collapsible, CollapsiblePanel } from "~/components/ui/collapsible";
 import { EmptyState } from "~/components/ui/empty";
@@ -42,6 +41,8 @@ import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { MateFace } from "~/components/zerops/primitives";
 import { LaneHeading } from "~/components/zerops/projectAutomation/BoardList";
+import type { NewTaskAt } from "~/components/zerops/projectAutomation/NewBoardTask";
+import { NO_TASKS_WORDS } from "~/components/zerops/projectAutomation/taskBoard.logic";
 import { useReleaseSteps, ZeropsReleaseSteps } from "~/components/zerops/review/ZeropsReleaseSteps";
 import { useReviewSheet, ZeropsReviewDialog } from "~/components/zerops/review/ZeropsReviewDialog";
 import { useWorkWay, type WorkWayFollow } from "~/components/zerops/workWay/useWorkWay";
@@ -76,6 +77,16 @@ export interface TasksPanelContent {
   readonly onPlace: (place: WayPlace) => void;
   /** Opens the whole Board. */
   readonly onBoard: () => void;
+  /**
+   * The Board's New task where it stands (`NewBoardTask`): at the Backlog's head as on the Board,
+   * or beside a free Mate's Ask while the Board holds nothing.
+   */
+  readonly newTask: (at: NewTaskAt) => ReactNode;
+  /**
+   * Puts the reader in the Mate's composer, its own conversation's, once the panel has closed: the
+   * free Mate's press. None where no composer stands behind the panel.
+   */
+  readonly ask?: (() => void) | undefined;
   /** Another Mate, by its project id, as its rows on the Task Board name it. */
   readonly mateOf: (projectId: string) => {
     readonly name: string;
@@ -147,8 +158,6 @@ export function TaskPress({
 const GLYPH_COLUMN = "flex w-8 shrink-0 justify-center";
 /** A section's head, its glyph in the rows' mark column and its words on their titles' edge. */
 const SECTION_HEAD = "flex h-9 min-w-0 items-center gap-2.5 ps-2 pe-1.5";
-/** A section or a lane with nothing in it: its one line, on the rows' titles' edge (8 + 32 + 10 px). */
-const EMPTY_LINE = "ms-12.5 me-2";
 /** A lane's head, its glyph in the rows' mark column and its name on their titles' edge. */
 const LANE_HEAD = "ps-2 pe-1.5";
 /** A section's lanes, 24 px apart: each lane's head stands clear of the rows over it. */
@@ -277,7 +286,14 @@ function WorkLane({
       data-work-others={others ? "" : undefined}
     >
       <div className={LANE_HEAD}>
-        <LaneHeading count={group.rows.length} id={id} inPanel lane={group.id} name={name} />
+        <LaneHeading
+          action={!others && group.id === "queued" ? content.newTask("lane") : undefined}
+          count={group.rows.length}
+          id={id}
+          inPanel
+          lane={group.id}
+          name={name}
+        />
       </div>
       <ul className="m-0 grid list-none p-0">
         {group.rows.map((each) => {
@@ -322,6 +338,7 @@ export function TasksList({
   titleId,
   onOpenDraft,
   onClose,
+  onAsk,
 }: {
   readonly view: TasksPanelView;
   readonly mateName: string;
@@ -333,6 +350,8 @@ export function TasksList({
   readonly titleId: string | undefined;
   readonly onOpenDraft: (row: { readonly key: string; readonly number: number }) => void;
   readonly onClose: () => void;
+  /** Closes the panel into the Mate's composer (`TasksPanelContent.ask`); none without one. */
+  readonly onAsk?: (() => void) | undefined;
 }) {
   const { active, rest, backlog: backlogCount, drafts, review, merged, unread } = view;
   const groups = useMemo(() => [...active, ...rest], [active, rest]);
@@ -351,6 +370,15 @@ export function TasksList({
   const boardId = useId();
   const othersId = useId();
   const { hold } = content;
+  // The Board holds nothing besides the Mate's own work: no task waiting, none under way or landed.
+  const boardEmpty = backlog.length === 0 && others.length === 0 && landed.length === 0;
+  const askPress = (variant: "primary" | "secondary") =>
+    onAsk === undefined ? undefined : (
+      <Button onClick={onAsk} size="sm" variant={variant}>
+        <MessageSquareIcon aria-hidden="true" />
+        {MATE_BAR_WORDS.noWorkPress(mateName)}
+      </Button>
+    );
   const laneId = (group: Pick<MateTaskGroup, "id" | "others">) =>
     `${lanes}-${group.id}${group.others === true ? "-others" : ""}`;
   // A step opens the Mate's own lane in the list, where it holds any work.
@@ -420,34 +448,45 @@ export function TasksList({
               </Button>
             </p>
           )}
-          {active.length === 0 ? (
-            // Nothing under way: the Mate itself, free, and the one way to give it work here.
-            <Card variant="well">
-              <EmptyState
-                action={
-                  <Button
-                    onClick={() => {
-                      onClose();
-                      content.onBoard();
-                    }}
-                    size="sm"
-                    variant="secondary"
-                  >
-                    {MATE_BAR_WORDS.noWorkPress}
-                  </Button>
-                }
-                level={3}
-                mark={face(56)}
-                title={MATE_BAR_WORDS.noWorkTitle(mateName)}
-              >
-                {MATE_BAR_WORDS.noWork}
-              </EmptyState>
-            </Card>
-          ) : (
+          {active.length > 0 ? (
             <div className={LANES}>{active.map(lane)}</div>
+          ) : boardEmpty ? (
+            // Nothing anywhere: the Mate itself, free, on the panel's ground under its head, with
+            // its two ways to work, its chat first.
+            <EmptyState
+              action={
+                <div className="flex flex-wrap justify-center gap-2">
+                  {askPress("primary")}
+                  {content.newTask("beside")}
+                </div>
+              }
+              className="min-h-48"
+              level={3}
+              mark={face(56)}
+              title={MATE_BAR_WORDS.noWorkTitle(mateName)}
+            >
+              {MATE_BAR_WORDS.noWork.empty}
+            </EmptyState>
+          ) : (
+            // Work stands elsewhere on the Board: one row where the Mate's would, its words on the
+            // rows' titles' edge and its chat at its end.
+            <EmptyState
+              action={askPress("secondary")}
+              mark={<span aria-hidden="true" className="-me-0.5 w-8 shrink-0" />}
+              size="row"
+            >
+              <Text className="block" render={<span />} variant="heading">
+                {MATE_BAR_WORDS.noWorkTitle(mateName)}
+              </Text>
+              <Text className="block" render={<span />} variant="description">
+                {backlog.length > 0
+                  ? MATE_BAR_WORDS.noWork.backlog
+                  : MATE_BAR_WORDS.noWork.elsewhere}
+              </Text>
+            </EmptyState>
           )}
         </section>
-        <Separator className="mx-2 w-auto" />
+        {boardEmpty && active.length === 0 ? null : <Separator className="mx-2 w-auto" />}
         <section aria-labelledby={boardId} className="grid min-w-0 gap-3">
           <div className={cn(SECTION_HEAD, "h-10")}>
             <span aria-hidden="true" className={GLYPH_COLUMN}>
@@ -470,68 +509,72 @@ export function TasksList({
               <ChevronRightIcon aria-hidden="true" />
             </Button>
           </div>
-          <div className={LANES}>
-            {backlog.length === 0 ? (
-              // The Backlog keeps its head where it holds nothing: the Board's first lane, empty.
-              <section aria-labelledby={laneId({ id: "queued" })} className="grid min-w-0 gap-2">
-                <div className={LANE_HEAD}>
-                  <LaneHeading
-                    id={laneId({ id: "queued" })}
-                    inPanel
-                    lane="queued"
-                    name={mateTaskGroupName("queued")}
-                  />
-                </div>
-                <EmptyState className={EMPTY_LINE} size="line">
-                  {MATE_BAR_WORDS.emptyBacklog}
-                </EmptyState>
-              </section>
-            ) : (
-              backlog.map(lane)
-            )}
-            {others.length === 0 ? null : (
-              <Collapsible onOpenChange={setOthersOpen} open={othersOpen}>
-                <section aria-labelledby={othersId} className="grid min-w-0 gap-2">
-                  {/* Its words on the lanes' names' edge, its chevron just before them. */}
-                  <SectionHeader
-                    className="ms-7 me-1.5"
-                    count={
-                      othersOpen ? (
-                        othersCount
-                      ) : (
-                        <span className="flex items-center gap-2">
-                          <Badge count>{othersCount}</Badge>
-                          <span aria-hidden="true" className="flex shrink-0 -space-x-1.5">
-                            {otherFaces.map((mate) => {
-                              const its = content.mateOf(mate);
-                              return (
-                                <MateFace
-                                  key={mate}
-                                  shape={its.shape}
-                                  size={20}
-                                  state="idle"
-                                  tint={its.tint}
-                                />
-                              );
-                            })}
-                          </span>
-                        </span>
-                      )
-                    }
-                    folds
-                    id={othersId}
-                    level={3}
-                    size="group"
-                    title={MATE_BAR_WORDS.otherMates}
-                  />
-                  <CollapsiblePanel>
-                    <div className={LANES}>{others.map(lane)}</div>
-                  </CollapsiblePanel>
+          {boardEmpty ? null : (
+            <div className={LANES}>
+              {backlog.length === 0 ? (
+                // The Backlog keeps its head and New task where it holds nothing while other lanes
+                // hold work: the Board's first lane, one quiet line on its rows' titles' edge.
+                <section aria-labelledby={laneId({ id: "queued" })} className="grid min-w-0 gap-1">
+                  <div className={LANE_HEAD}>
+                    <LaneHeading
+                      action={content.newTask("lane")}
+                      id={laneId({ id: "queued" })}
+                      inPanel
+                      lane="queued"
+                      name={mateTaskGroupName("queued")}
+                    />
+                  </div>
+                  <div className="flex min-h-8 items-center ps-12.5">
+                    <EmptyState size="line">{NO_TASKS_WORDS.backlog}</EmptyState>
+                  </div>
                 </section>
-              </Collapsible>
-            )}
-            {landed.map(lane)}
-          </div>
+              ) : (
+                backlog.map(lane)
+              )}
+              {others.length === 0 ? null : (
+                <Collapsible onOpenChange={setOthersOpen} open={othersOpen}>
+                  <section aria-labelledby={othersId} className="grid min-w-0 gap-2">
+                    {/* Its words on the lanes' names' edge, its chevron just before them. */}
+                    <SectionHeader
+                      className="ms-7 me-1.5"
+                      count={
+                        othersOpen ? (
+                          othersCount
+                        ) : (
+                          <span className="flex items-center gap-2">
+                            <Badge count>{othersCount}</Badge>
+                            <span aria-hidden="true" className="flex shrink-0 -space-x-1.5">
+                              {otherFaces.map((mate) => {
+                                const its = content.mateOf(mate);
+                                return (
+                                  <MateFace
+                                    key={mate}
+                                    shape={its.shape}
+                                    size={20}
+                                    state="idle"
+                                    tint={its.tint}
+                                  />
+                                );
+                              })}
+                            </span>
+                          </span>
+                        )
+                      }
+                      folds
+                      id={othersId}
+                      level={3}
+                      size="group"
+                      title={MATE_BAR_WORDS.otherMates}
+                    />
+                    <CollapsiblePanel>
+                      <div className={LANES}>{others.map(lane)}</div>
+                    </CollapsiblePanel>
+                  </section>
+                </Collapsible>
+              )}
+              {landed.map(lane)}
+            </div>
+          )}
         </section>
         {unread === undefined ? null : (
           <Text className="px-2" render={<p />} role="status" variant="note">
@@ -550,7 +593,7 @@ export function TasksPanel({
   onOpenChange,
   opensOn,
   ...list
-}: Omit<Parameters<typeof TasksList>[0], "titleId" | "onOpenDraft" | "onClose"> & {
+}: Omit<Parameters<typeof TasksList>[0], "titleId" | "onOpenDraft" | "onClose" | "onAsk"> & {
   readonly open: boolean;
   readonly from: HTMLElement | null;
   readonly onOpenChange: (open: boolean) => void;
@@ -561,6 +604,9 @@ export function TasksPanel({
   const titleId = useId();
   const [opening, setOpening] = useState(0);
   const [detail, setDetail] = useState(false);
+  // Where focus goes once it closed, where a press in it sent the reader on: the composer.
+  const [after, setAfter] = useState<(() => void) | undefined>(undefined);
+  const { ask } = list.content;
   return (
     <ZeropsReviewDialog
       from={from}
@@ -569,7 +615,9 @@ export function TasksPanel({
         // Each opening starts on the list.
         setOpening((count) => count + 1);
         setDetail(false);
+        setAfter(undefined);
       }}
+      onFinalFocus={after}
       onOpenChange={onOpenChange}
       open={open}
       place={detail ? "panel-detail" : "panel"}
@@ -578,6 +626,14 @@ export function TasksPanel({
       <PanelSteps
         {...list}
         key={opening}
+        onAsk={
+          ask === undefined
+            ? undefined
+            : () => {
+                setAfter(() => ask);
+                onOpenChange(false);
+              }
+        }
         onClose={() => onOpenChange(false)}
         onDetail={setDetail}
         opensOn={opensOn}

@@ -338,7 +338,7 @@ const BOARD_PATIENCE_MS = 3_000;
  * application's detail: what it draws is navigation's, read for every project.
  *
  * `answered` once HQ said the Board's tasks, or why not, or past its patience: until then the card
- * stands in, so its In progress and Backlog paint with the rest of it, once, whole (`tasks`: `null`
+ * stands in, so its Drafts and Backlog paint with the rest of it, once, whole (`tasks`: `null`
  * until HQ said them, and where the reader may not read the Board or the read failed). Outside an
  * account there is nothing to wait for.
  *
@@ -726,7 +726,7 @@ function StopReads<T>({ entry }: { readonly entry: ProjectsFlowGroup<T> }) {
 /**
  * A project's card, top to bottom: its name, which opens its page, and its ···; production and
  * each stage, one line each, which open the place — production's one slot holding *Put it live*,
- * its run or its address (`ProductionRow`); what waits on the viewer, lifted; its Board's In progress and Backlog (`CardBoard`); and its
+ * its run or its address (`ProductionRow`); what waits on the viewer, lifted; its Board's Drafts and Backlog (`CardBoard`); and its
  * Mates. Its changes, its history and production's rarer verbs are on its pages and in its ··· (P2).
  */
 function ProjectCard<T>({

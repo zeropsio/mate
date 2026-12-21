@@ -110,6 +110,10 @@ export default {
       label:
         "The tasks panel with nothing of the Mate's, an empty Backlog and one other Mate's Draft",
     },
+    {
+      id: "p145-free-backlog",
+      label: "The tasks panel with nothing of the Mate's and three tasks in the Backlog",
+    },
     { id: "p3-crews-free", label: "Three crews, none at work: their faces at rest" },
     { id: "p3-crews-free-open", label: "Three free crews, pressed" },
     { id: "p3-crews", label: "Three crews, one at work, one up next, pressed" },

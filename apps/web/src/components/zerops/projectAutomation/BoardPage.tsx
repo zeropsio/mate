@@ -1,11 +1,11 @@
 /**
  * An application's Board on its own page, `/group/$groupId/board`: the project's pill standing on
  * the Board over it (`ProjectPagePill`), then the Board's head, which, like the project page's,
- * repeats neither the way up nor the name the pill already gives: one well (`BoardWay`) holding
- * whose work it shows, the way that work goes, Task sources at its end and the pool where an
- * automated Mate works it (`PoolLine`). Task sources is a toggle in that place, a segment that
- * stands in the ink while pressed over its page (`?sub=sources`), where a second press or Esc gives
- * the lanes back (`sourcesToggle`). Then the whole Board (`ProjectAutomation`), New task at its
+ * repeats neither the way up nor the name the pill already gives (`BoardWay`): whose work it shows
+ * over one well holding the way that work goes and the pool where an automated Mate works it
+ * (`PoolLine`). Task sources is a quiet door at the head's end
+ * (`SourcesPress`) to its page (`?sub=sources`), where the same place, Board, or Esc gives the lanes
+ * back (`sourcesToggle`). Then the whole Board (`ProjectAutomation`), New task at its
  * Backlog. The work picked in `?work=<Work key>` (HQ's: `t:<task>`, or
  * `c:<repo>:<n>` once it made a change in Mate) opens in its one sheet over the page (`WorkSheet`), which never moves for it:
  * the task's own before any change, the change's (the one the chat opens) after, so a link or reload
@@ -42,7 +42,6 @@ import { useCloseReview, useShownReview } from "~/zerops/review";
 import { useHqAppDetail } from "~/zerops/useHqAppDetail";
 import { ProjectPagePill } from "../ProjectPagePill";
 
-import { Toggle, ToggleGroup } from "../../ui/toggle-group";
 import { StatusPage } from "../../ui/status-page";
 import { ZeropsHostedFrame } from "../landing/ZeropsHostedFrame";
 import { githubHoldLocation } from "../gitMirror.logic";
@@ -50,7 +49,6 @@ import { useReleaseOffer } from "../ZeropsReleaseVerb";
 import type { BoardChangesView, BoardView } from "./boardView";
 import { NewBoardTask } from "./NewBoardTask";
 import { ProjectAutomation, PoolLine, PoolLineHeld, useAppBoard } from "./ProjectAutomation";
-import { SOURCES_WORDS } from "./projectAutomation.logic";
 import { sourcesToggle, type SourcesAt } from "./boardSearch";
 import { useWorkSheetWide, WorkSheetCard, type ReviewWide } from "../review/WorkSheet";
 import { ZeropsChangeReview } from "../review/ZeropsChangeReview";
@@ -61,10 +59,8 @@ import { useProjectName } from "~/zerops/projectDoor";
 import { placePageLocation } from "../../settingsNext/settingsNext.logic";
 import { useWayPlaces } from "../workWay/useWayPlaces";
 import { boardMates, boardOfMate } from "./boardMate.logic";
-import { BoardWay } from "./BoardWay";
+import { BoardWay, SourcesPress } from "./BoardWay";
 
-/** The one value of the head's Task sources segment. */
-const SOURCES_VALUE = "sources";
 /** The Board's history before its pages are read: nothing beyond the detail. */
 const NO_BOARD_HISTORY = Atom.make<BoardHistory>({
   changes: [],
@@ -285,23 +281,14 @@ export function BoardPage({
                   )
                 }
                 sources={
-                  // A lone segment on its track; pressed, it stands in the ink, so the open
-                  // sources page reads as the chosen one at a glance.
-                  <ToggleGroup
-                    onValueChange={() => onSources(toggle.next)}
-                    size="segmented-body"
-                    value={toggle.pressed ? [SOURCES_VALUE] : []}
-                    variant="inked"
-                  >
-                    <Toggle value={SOURCES_VALUE}>{SOURCES_WORDS.name}</Toggle>
-                  </ToggleGroup>
+                  <SourcesPress onPress={() => onSources(toggle.next)} open={toggle.pressed} />
                 }
                 way={way}
               />
             )}
             name={name}
             // Keyed by the application: no draft follows the person to another one.
-            newTask={<NewBoardTask appId={groupId} key={groupId} />}
+            newTask={(at) => <NewBoardTask appId={groupId} at={at} key={groupId} />}
             onGithub={onGithub}
             sourcesPage={
               sources === null

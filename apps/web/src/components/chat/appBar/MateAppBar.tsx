@@ -91,6 +91,8 @@ import { ConversationOpeningAvatar } from "../ConversationOpeningStage";
 import { AppBarView, type BarFace } from "./AppBar";
 import { AppReleaseCard } from "./AppReleaseCard";
 import { TaskPress, type TasksPanelContent } from "./TasksPanel";
+import { useComposerHandleContext } from "~/composerHandleContext";
+import { NewBoardTask } from "~/components/zerops/projectAutomation/NewBoardTask";
 import { NOTHING_TO_RELEASE, useProjectTaskReads } from "./projectTaskReads";
 import {
   CrewPopover,
@@ -369,6 +371,7 @@ const NO_PANEL: TasksPanelContent = {
   places: () => null,
   onPlace: () => {},
   onBoard: () => {},
+  newTask: () => null,
   mateOf: () => ({ name: "", tint: "slate" }),
 };
 
@@ -548,6 +551,7 @@ export function MateAppBar({
   const mainThread = useMateMainConversation(environmentId);
   const openMate = useOpenMate();
   const openWork = useOpenCrewWork(environmentId, groupId);
+  const composer = useComposerHandleContext();
 
   const card = run.card;
   const crewAtWork = card !== null && AT_WORK.has(card.phase);
@@ -661,6 +665,12 @@ export function MateAppBar({
       params: buildThreadRouteParams(scopeThreadRef(environmentId, id)),
     });
   };
+  // Its main conversation where this tab has read it; off a chat, before the Mate's link is made
+  // here, its door, which makes the link and hands over to that conversation.
+  const toMate = () => {
+    if (mainThread !== undefined) openThread(mainThread);
+    else if (mate.projectId !== undefined) openMate({ projectId: mate.projectId });
+  };
   // A face in a crew's block: its conversation in that crew, else its page in the Crew tab.
   const openFace = useOpenCrewSeat(environmentId, opensCrewTab ? threadRef : null);
   const openPage =
@@ -757,6 +767,17 @@ export function MateAppBar({
             groupId === null ? draw([]) : <PanelPlaces appId={groupId} draw={draw} />,
           onPlace: projectParts.onPlace,
           onBoard: projectParts.onBoard,
+          newTask: (at) =>
+            groupId === null ? null : <NewBoardTask appId={groupId} at={at} key={groupId} />,
+          // Its own conversation's composer where the bar stands over it, else that conversation;
+          // none for a watcher, who reads it and never writes.
+          ask: watching
+            ? undefined
+            : () => {
+                const own = here === "mate" && crewmateFace === null ? composer?.current : null;
+                if (own != null) own.focusAtEnd();
+                else toMate();
+              },
           mateOf: projectParts.mateOf,
           hold:
             bar.hold === undefined || groupId === null
@@ -780,12 +801,7 @@ export function MateAppBar({
         // In a crewmate's conversation the person stands on none of the three: the Mate's part
         // goes back to its own conversation.
         here={crewmateFace === null ? here : null}
-        // Its main conversation where this tab has read it; off a chat, before the Mate's link is
-        // made here, its door, which makes the link and hands over to that conversation.
-        onMate={() => {
-          if (mainThread !== undefined) openThread(mainThread);
-          else if (mate.projectId !== undefined) openMate({ projectId: mate.projectId });
-        }}
+        onMate={toMate}
         onBoard={projectParts.onBoard}
         onProject={projectParts.onProject}
         onReleaseSheet={projectParts.onReleaseSheet}

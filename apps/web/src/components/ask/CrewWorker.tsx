@@ -345,7 +345,7 @@ const PLACE_INK: Readonly<Record<NonNullable<CrewRunPiece["tone"]>, string>> = {
 };
 
 /**
- * A piece's mark: building turns, built stands In review (the reader's mark on it where its next
+ * A piece's mark: building turns, built stands at Pull request (the reader's mark on it where its next
  * step is theirs), done ticks, dropped crosses, the rest a hollow ring.
  */
 function PieceMark({ piece }: { readonly piece: CrewRunPiece }) {

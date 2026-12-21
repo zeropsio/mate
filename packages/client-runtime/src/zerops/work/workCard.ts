@@ -40,6 +40,7 @@ import {
   FAILED_WORD,
   PLACE_WORDS,
   PROCESS_STEP_WORDS,
+  STANDING_WORDS,
   WORK_PHASE,
   type MergedSetup,
   WORK_PHASE_WORDS,
@@ -128,8 +129,8 @@ export type DraftMotion = "checking" | "merging";
  * Where the work stands. Once HQ stands it: the stop its Work state lights (the
  * one `WORK_PHASE` that `workLine` lights) and its Work step's word, ink and turn (`workStep`), a
  * merge this tab pressed running in place until HQ's step says so, a Draft its Mate is at again
- * (`changing`) In progress and busy, whatever turn HQ gives. Before HQ stands it, work its
- * Mate still builds or left short of a Draft stands In progress in the conversation's own words.
+ * (`changing`) at Draft and busy, whatever turn HQ gives. Before HQ stands it, work its
+ * Mate still builds or left short of a Draft stands at Draft in the conversation's own words.
  */
 export function cardStanding(process: WorkProcess): WorkStanding {
   switch (process.at) {
@@ -137,7 +138,7 @@ export function cardStanding(process: WorkProcess): WorkStanding {
     case "building":
     case "opening":
       return standing(1, WORK_PHASE_WORDS[1], "busy", { pulse: true });
-    // Its Mate at it again: In progress and busy, nobody's turn until it stops.
+    // Its Mate at it again: at Draft and busy, nobody's turn until it stops.
     case "draft":
       return process.changing === true &&
         process.hold === undefined &&
@@ -280,18 +281,18 @@ function recordStanding(task: ChapterRecord): ChapterStanding | null {
   if (stop === null)
     return at(taskWorkWord(step), status === "done" ? { tone: "ok", pulse: false } : RESTING);
   // A stop under way rests; work whose change is open for review stands still at its stop.
-  if (status === "stopping") return at(WORK_PHASE_WORDS[stop], RESTING);
-  if (status === "review") return at(WORK_PHASE_WORDS[stop], STILL);
+  if (status === "stopping") return at(STANDING_WORDS[stop], RESTING);
+  if (status === "review") return at(STANDING_WORDS[stop], STILL);
   if (step.state === "making" && task.briefQueued === true)
     return at(WORK_CARD_WORDS.upNext, RESTING);
-  return at(WORK_PHASE_WORDS[stop], RECORD_INK[step.state]);
+  return at(STANDING_WORDS[stop], RECORD_INK[step.state]);
 }
 
 /**
  * Where a task's chapter stands: the moment of the change HQ links to the task, as that change's
  * card says it (`cardStanding`), once the change is read; until then, what the task's own record
  * says (`recordStanding`). So the head and its capsule read Ready to accept over a card that waits
- * for Accept, never the Board lane's In progress. Its line has a Live stop where HQ says the task's
+ * for Accept, never the Board lane's Drafts. Its line has a Production stop where HQ says the task's
  * work can reach Production (`workLiveStop`): the change's own answer once it is read, else the
  * `reach` on the task's record, which HQ gives a task with no change too.
  */
@@ -1203,7 +1204,7 @@ export interface DraftlessFacts extends WorkFrame {
 /**
  * What a conversation's work with no Draft yet draws, once its Mate changed code in a copy its chat
  * holds (`chatDraftlessWork`): talk, plans and audits draw nothing (d_68e34f45). While the Mate's
- * turn runs, an In progress card per copy; once it stops, one quiet line counting what the copies
+ * turn runs, a Draft card per copy; once it stops, one quiet line counting what the copies
  * hold. Opening a Draft is the Mate's own step (d_2f7b046f), so neither is ever the person's step.
  */
 export type DraftlessWork =

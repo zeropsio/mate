@@ -24,7 +24,7 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "./tooltip";
 export type StopsTone = "neutral" | "danger";
 
 /**
- * The lit stop's ink, on a work's line of the ladder stops (`at` 0 is In progress): the failed ink
+ * The lit stop's ink, on a work's line of the ladder stops (`at` 0 is Draft): the failed ink
  * where it failed, else the one phase ink of the stop it stands at.
  */
 function litInk(at: number, tone: StopsTone): string {
@@ -322,7 +322,7 @@ function LabelledStops({
   );
 }
 
-/** A work's stop: Backlog, In progress, In review, Merged, Live. */
+/** A work's stop: Backlog, Draft, Pull request, main, Production. */
 export type StopIndex = 0 | 1 | 2 | 3 | 4;
 
 /** A passed stretch's glyph, muted: the full circle, done (a run that finished, work a Draft took). */
@@ -354,7 +354,7 @@ function BacklogGlyph(props: GlyphProps) {
   return <Glyph {...props} />;
 }
 
-/** In progress: half the circle filled. */
+/** Draft: half the circle filled. */
 function InProgressGlyph(props: GlyphProps) {
   return (
     <Glyph {...props}>
@@ -363,7 +363,7 @@ function InProgressGlyph(props: GlyphProps) {
   );
 }
 
-/** In review: three quarters filled; one quarter, the person's yes, is still open. */
+/** Pull request: three quarters filled; one quarter, the person's yes, is still open. */
 function InReviewGlyph(props: GlyphProps) {
   return (
     <Glyph {...props}>
@@ -413,7 +413,7 @@ function EndedGlyph(props: GlyphProps) {
 /** One mark per stop: the circle open, half, three quarters, full, full and checked. */
 const STOP_ICONS = [BacklogGlyph, InProgressGlyph, InReviewGlyph, MergedGlyph, LiveGlyph] as const;
 
-/** Phase ink for Backlog, In progress, In review, Merged and Live. */
+/** Phase ink for Backlog, Draft, Pull request, main and Production. */
 const STOP_INK = [
   "text-muted-foreground",
   "text-status-busy-text",
@@ -507,7 +507,7 @@ function StopGlyph({
 }
 
 /**
- * How many works a Mate has under way, In progress and In review together: one neutral count,
+ * How many works a Mate has under way, Drafts and Pull requests together: one neutral count,
  * wearing the reader's mark (`WaitsOnYou`) where one of them waits on them. The app bar and the
  * menu's Mate row draw it.
  */

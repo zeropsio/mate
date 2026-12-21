@@ -1,6 +1,6 @@
 /**
  * The way work goes, as its drawing shows it over a Mate's work list and the Board: the steps of
- * the work itself (its Drafts, In review, main with what is merged and not released) and the
+ * the work itself (its Drafts, Pull requests, main with what is merged and not released) and the
  * places main and other branches build (each Stage, Production with its version), laid out on one
  * plan (`wayLayout`); and what the drawing shows of the row a person points at and of their
  * presses (`wayShown`).
@@ -98,7 +98,7 @@ export function wayShown(input: {
 }
 
 /**
- * The pressed works that moved on since: an accepted one once it stands In review, a merged one
+ * The pressed works that moved on since: an accepted one once it stands at Pull request, a merged one
  * once it stands Merged or left the list. One HQ left where it stood is kept.
  */
 export function wayArrived(
@@ -186,7 +186,7 @@ export const WAY_WORDS = {
 
 /**
  * The drawing's lines and spacing, which hold at every width: the work's own line runs from the
- * lead (a Mate's face, or everyone's) up to its Drafts and In review and down into main; main's
+ * lead (a Mate's face, or everyone's) up to its Drafts and Pull requests and down into main; main's
  * line runs on to its places, one row each, the first beside main and the rest under it on main's
  * trunk; each other branch's places stand under those, the first from its branch's tag and the rest
  * on that branch's own trunk.
@@ -226,6 +226,11 @@ export interface WayPlan {
   readonly words: number;
   /** Characters of a place's name its column holds. */
   readonly nameRoom: number;
+  /**
+   * How wide what it draws is, to its longest place's line: the drawing stands at this width,
+   * centred in its room, never at the room's start with the names' spare column empty after it.
+   */
+  readonly extent: number;
 }
 
 const clamp = (min: number, value: number, max: number) => Math.min(max, Math.max(min, value));
@@ -248,13 +253,14 @@ export function wayPlan(width: number, nameChars: number): WayPlan {
   const trunkGap = clamp(28, Math.floor(room * 0.055), 34);
   const toWords = narrow ? 25 : 32;
   const names = Math.ceil((clamp(8, nameChars, 24) + 1) * NAME_LETTER);
-  const step = clamp(36, Math.floor((room - lead - trunkGap - toWords - names - 6) / 3), 96);
+  const step = clamp(36, Math.floor((room - lead - trunkGap - toWords - names - 6) / 3), 112);
   const drafts = lead + step;
   const review = drafts + step;
   const merged = review + step;
   const trunk = merged + trunkGap;
   const place = trunk + (narrow ? 12 : 16);
   const words = place + (narrow ? 13 : 16);
+  const nameRoom = Math.max(8, Math.floor((room - words - 6) / NAME_LETTER));
   return {
     width: room,
     backlog,
@@ -265,7 +271,8 @@ export function wayPlan(width: number, nameChars: number): WayPlan {
     trunk,
     place,
     words,
-    nameRoom: Math.max(8, Math.floor((room - words - 6) / NAME_LETTER)),
+    nameRoom,
+    extent: Math.min(room, words + Math.ceil(Math.min(nameChars, nameRoom) * NAME_LETTER) + 8),
   };
 }
 

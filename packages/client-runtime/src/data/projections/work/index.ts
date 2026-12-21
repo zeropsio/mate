@@ -1161,7 +1161,7 @@ export interface DraftKey {
 /** Where a Draft's card stands, in what a chip or a row beside its number draws. */
 export interface DraftMark {
   readonly title: string;
-  /** Its card's stop: 1 In progress, 2 In review, 3 Merged, 4 Live. */
+  /** Its card's stop: 1 Draft, 2 Pull request, 3 main, 4 Production. */
   readonly stop: WorkStop;
   /** Its phase's ink, failed included: the one answer to whether it failed, wherever it is drawn. */
   readonly tone: WorkStanding["tone"];
@@ -1170,7 +1170,7 @@ export interface DraftMark {
   /** Its step is the reader's: the one answer to whether it waits on them. */
   readonly waits: boolean;
   /**
-   * Its card's short word while it is open (In progress, In review); none once it is merged, and
+   * Its card's short word while it is open (Drafts, Pull requests); none once it is merged, and
    * none where its step is the reader's and its card says it with a press alone.
    */
   readonly word?: string;

@@ -88,7 +88,7 @@ function StopsSpecimens() {
 export default defineKitSection({
   id: "stops",
   title: "Stops",
-  purpose: "A change’s ladder from In progress to Live. Grouped rows use the phase’s glyph.",
+  purpose: "A change’s ladder from Draft to Production. Grouped rows use the phase’s glyph.",
   group: "Kit",
   kind: "Data",
   source: "apps/web/src/components/ui/stops.tsx",

@@ -3,7 +3,7 @@
  * (`CrewTimelineContext`). Its time counts the seconds while it builds.
  *
  * - One the person's message opened (`builderPieceProcess`) is the Mate's work, so it is the change
- *   card (`ChangeCard`) under the turn that message began: In progress with its seat's mark where a Draft's `#N` will stand, its line
+ *   card (`ChangeCard`) under the turn that message began: at Draft with its seat's mark where a Draft's `#N` will stand, its line
  *   the builder at work, its check on the builder's part, then the Mate opening its Draft; its
  *   head opens the piece's sheet. Once the Mate's open Draft carries it (`pieceDraft`), that Draft
  *   is its card (`ChangeWorkCard`), named after its builder.

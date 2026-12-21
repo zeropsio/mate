@@ -279,7 +279,7 @@ it("WSA126: A task chapter reads its linked change's phase and words while open.
       },
       at: [4, "Live in v1.4.0", "ok"],
     },
-    { change: null, at: [1, "In progress", "busy"] },
+    { change: null, at: [1, "Draft", "busy"] },
   ] as const;
   for (const { change, at } of cases) {
     const process = change === null ? null : workMoment({ mate: lark, owner: dana }, change);
@@ -308,7 +308,7 @@ it("WSA163: An accepted Draft whose HQ Work state is still making stands In prog
   expect([process.at, at.stop, at.stopName, at.word, at.pulse]).toEqual([
     "checking",
     1,
-    "In progress",
+    "Draft",
     "Checking",
     true,
   ]);

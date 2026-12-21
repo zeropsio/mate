@@ -1,6 +1,6 @@
 /**
  * The way work goes, drawn as the branches it runs on: out of the lead's line (a Mate's face, or
- * everyone's) up to its Drafts, on to what is In review, back down into main with how many merged
+ * everyone's) up to its Drafts, on to what is in Pull requests, back down into main with how many merged
  * changes no release carried yet, and out from main to each place it builds — Production with the
  * version it runs, then each Stage — and, under them, each Stage another branch builds, from its
  * own branch's tag (`wayLayout`). Its marks and type stand at their own size at every width; the
@@ -11,6 +11,7 @@
  * (`workWay.logic.ts`).
  */
 import { MATE_BAR_WORDS } from "@t3tools/client-runtime/zerops/mateBar";
+import { LANE_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { GitBranchIcon } from "lucide-react";
 import {
   useLayoutEffect,
@@ -571,13 +572,13 @@ function WayDrawing({
   const workRoom = Math.min(STEP_ROOM, Math.floor((plan.review - plan.drafts - 4) / 2));
   const fork = 0.6 * (plan.drafts - plan.lead);
   return (
-    <div className="relative mx-auto h-full" style={{ width: plan.width }}>
+    <div className="relative mx-auto h-full" style={{ width: plan.extent }}>
       <svg
         aria-hidden="true"
         className="block"
         height={height}
-        viewBox={`0 0 ${String(plan.width)} ${String(height)}`}
-        width={plan.width}
+        viewBox={`0 0 ${String(plan.extent)} ${String(height)}`}
+        width={plan.extent}
       >
         <g
           className="fill-none stroke-(--way-line)"
@@ -698,7 +699,7 @@ function WayDrawing({
           x={plan.backlog}
           y={WAY.names}
         >
-          {words.backlogName}
+          {LANE_WORDS[0]}
         </text>
         <text
           className={cn(LABEL, shown.step === "progress" || pointed === "progress" ? INK : QUIET)}
@@ -706,7 +707,7 @@ function WayDrawing({
           x={plan.drafts}
           y={WAY.work - 21}
         >
-          Drafts
+          {LANE_WORDS[1]}
         </text>
         <text
           className={cn(LABEL, shown.step === "review" || pointed === "review" ? INK : QUIET)}
@@ -743,7 +744,7 @@ function WayDrawing({
             2 * STEP_ROOM,
             WAY.names - WAY.main + R + 2 * PAD + 4,
           ]}
-          name={`${String(backlog)} ${words.backlogName}`}
+          name={`${String(backlog)} ${LANE_WORDS[0]}`}
           onPoint={point("queued")}
           onPress={press("queued")}
           said={words.backlog}
@@ -761,7 +762,7 @@ function WayDrawing({
         </WayStepPlace>
         <WayStepPlace
           box={[plan.drafts - workRoom, WORK_TOP, 2 * workRoom, WORK_HEIGHT]}
-          name={`${String(drafts)} Drafts`}
+          name={`${String(drafts)} ${LANE_WORDS[1]}`}
           onPoint={point("progress")}
           onPress={press("progress")}
           said={words.drafts}
@@ -790,7 +791,7 @@ function WayDrawing({
         />
         {rows.map((row) => (
           <WayStepPlace
-            box={[plan.place - 14, row.y - 14, plan.width - plan.place + 14, WAY.pitch]}
+            box={[plan.place - 14, row.y - 14, plan.extent - plan.place + 14, WAY.pitch]}
             key={row.place.id}
             onPoint={point(`place:${row.place.id}`)}
             name={

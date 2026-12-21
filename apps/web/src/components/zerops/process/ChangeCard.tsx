@@ -1,6 +1,6 @@
 /**
  * A change's card under its Mate's answer (`changeCard`): `#N` that opens its detail
- * (the one place the card names its number), its title, minimise and ···; its path, In progress · In review · Merged · Live, each stop's phase in a
+ * (the one place the card names its number), its title, minimise and ···; its path, Draft · Pull request · main · Production, each stop's phase in a
  * tooltip; the line under the path, what went wrong first after one cross, its Mate's face leading what it does
  * while it works; the Draft it includes or waits on, which opens it; its presses, each saying in a
  * tooltip what it does while hovering (or, on a phone, long-pressing) Accept or Merge draws an arrow
@@ -1650,7 +1650,7 @@ function Connector({
 type PathSize = "card" | "sheet";
 
 /**
- * In progress · In review · Merged · Live, where it stands; with `toward`, the arrow draws from it
+ * Draft · Pull request · main · Production, where it stands; with `toward`, the arrow draws from it
  * to the stop a hovered press takes it to, and the stops it moves through stand in one tinted band.
  * The move only paints: no stop, connector or line moves. While the work waits on the reader the
  * stop it stands at wears their mark, the one sign of it: no label says it again.
@@ -1774,12 +1774,13 @@ export function WorkPath({
 }
 
 /**
- * A stop's phase: what it is, where the work is, what happens there and what it means. Its mark is
- * the stop's own on the path (`stopMark`): a stop not reached never wears a done one.
+ * A stop's phase: its name and what it is for the work now, one line of what happens there, and for
+ * a stop ahead the press that brings the work there. Its mark is the stop's own on the path
+ * (`stopMark`): a stop not reached never wears a done one.
  */
 function PhaseTipBody({ tip, mark }: { readonly tip: PhaseTip; readonly mark: StopMark }) {
   return (
-    <div className="grid w-[300px] max-w-full gap-3 px-1.5 py-2">
+    <div className="grid w-[300px] max-w-full gap-2.5 px-1.5 py-2">
       <div className="flex items-center gap-2.5">
         <StopGlyph label={tip.name} size="lg" {...mark} />
         <div className="grid">
@@ -1787,34 +1788,12 @@ function PhaseTipBody({ tip, mark }: { readonly tip: PhaseTip; readonly mark: St
           <Text variant="note">{tip.head}</Text>
         </div>
       </div>
-      <div className="flex flex-wrap items-center gap-1">
-        {tip.places.map((place, i) => (
-          <span className="flex items-center gap-1" key={place}>
-            {i === 0 ? null : <ChevronRightIcon className="size-3 text-muted-foreground/60" />}
-            <span
-              className={cn(
-                "rounded-mark border px-1.5 py-px text-2xs",
-                i === tip.place
-                  ? "border-foreground/25 bg-foreground/5 font-medium text-foreground"
-                  : "border-transparent text-muted-foreground",
-              )}
-            >
-              {place}
-            </span>
-          </span>
-        ))}
-      </div>
-      <div className="grid gap-0.5">
-        <Text variant="label">{CHANGE_CARD_WORDS.happens}</Text>
-        <Text variant="description">{tip.happens}</Text>
-      </div>
-      <div className="grid gap-0.5">
-        <Text variant="label">{CHANGE_CARD_WORDS.means}</Text>
-        <Text variant="description">{tip.means}</Text>
-      </div>
-      <div className="border-t pt-2">
-        <Text variant="note">{tip.foot}</Text>
-      </div>
+      <Text variant="description">{tip.line}</Text>
+      {tip.foot === undefined ? null : (
+        <div className="border-t pt-2">
+          <Text variant="note">{tip.foot}</Text>
+        </div>
+      )}
     </div>
   );
 }

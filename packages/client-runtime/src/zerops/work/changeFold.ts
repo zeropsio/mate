@@ -56,7 +56,7 @@ export function foldLead(number: number, fold: ChangeFold | undefined): number {
 /**
  * The stop a change whose work went into another stands at: Merged once a landing carried it,
  * whatever its carrier has reached since; else where its holder stands (`holderStop`, once HQ
- * answers for it), In progress before. Its token, its ended row and its link chip stand it there.
+ * answers for it), at Draft before. Its token, its ended row and its link chip stand it there.
  */
 export function foldedStop(fold: ChangeFold, holderStop?: WorkStop): WorkStop {
   return fold.carried === true ? 3 : (holderStop ?? 1);

@@ -96,7 +96,7 @@ One word for each thing:
   Phases read Dev → Stage → Production.
 - **Draft** — its author's working revision, running at its own address, which anyone with access may open; only its
   author writes in its conversation and accepts it. A successful Accept ends the Draft for that revision.
-- **Preview** — a change's own: it runs the change's latest accepted version and stands at In review; newer work stops
+- **Preview** — a change's own: it runs the change's latest accepted version and stands at Pull request; newer work stops
   it until the next Accept. A change's **Open** is its Draft before Accept and its preview after, never both.
 - **the merged code** — what people call `main`: every merged change together, which the next change and the next
   release start from. Never "main", "on main" or "today's main", which people without Git do not read: a change
@@ -154,10 +154,12 @@ One word for each thing:
   variable by its key. One owner: `setupMergedWhere`, `creationSaid` and the setting words in client-runtime's
   `zerops/phaseWords.ts`.
 - **Accept**, **Stop**, **Merge**, **Rebuild Preview**, **Ask to merge**, **Drop it** — the change presses.
-- **In progress**, **In review**, **Merged**, **Live** — the four ladder stops, in that order; **Backlog** is a
-  lane, not a stop. HQ's Work states keep their concept names. Their one owner is `STOP_WORDS` in
-  client-runtime's `zerops/phaseWords.ts`.
-- **#N** — a change's number, from its first Draft through Live wherever one change is named (`showsWorkNumber`);
+- **Draft**, **Pull request**, **main**, **Production** — the four ladder stops, in that order, each named by where
+  the work stands there; the Board's lanes and a Mate's work panel say them as **Drafts**, **Pull requests**,
+  **main**, **Production** (`LANE_WORDS`), and the drawing over them shortens the second to **PRs**, where its steps
+  stand close. **Backlog** is a lane, not a stop. HQ's Work states keep their concept names. Their one owner is
+  `STOP_WORDS` in client-runtime's `zerops/phaseWords.ts`.
+- **#N** — a change's number, from its first Draft through Production wherever one change is named (`showsWorkNumber`);
   Production names its release's version and lists the #N it carries ([primer](primer.md#task-and-change-vocabulary)).
   Work no Draft holds yet has no number and never a placeholder for one: where #N will stand, its card wears what
   it is known by, the Board's mark for a task taken from the Board, else a quote. Asked in the chat it has no name
@@ -172,10 +174,10 @@ One word for each thing:
 - A need is said by its act, in the attention ink: Accept, Merge, Answer, Fix, Enter value, Open a Draft, Release
   again, Create crew, Use crew. A failure is its glyph and its reason, never the need word. A Mate's work in
   the app bar is the Board seen from that Mate, in the Board's lanes and names: the drawing of the way work
-  goes (which heads the Board too), the Mate's face and name, its own work under way (In progress, In
-  review), then past a separator the project's Task Board, named with the project and opening the whole
+  goes (which heads the Board too), the Mate's face and name, its own work under way (Drafts, Pull
+  requests), then past a separator the project's Task Board, named with the project and opening the whole
   Board: its Backlog (the Mate's taken tasks first), the other Mates' work under way folded under one
-  toggle, off until opened, then the project's Merged and Live. A row that waits on a change's press carries the press HQ offers it (Accept, Merge,
+  toggle, off until opened, then the project's main and Production. A row that waits on a change's press carries the press HQ offers it (Accept, Merge,
   Update Preview), held with HQ's reason, and any other row's mark says that it waits and its press opens what
   it asks.
 - A change's sheet draws its card's own tiles under its path, the same component and the same fold: no box,
@@ -188,7 +190,7 @@ One word for each thing:
   nothing merged that Production lacks it says **Released** and its card what Production runs, never a slide
   with nothing to release.
 - **PR #n** — only for the GitHub pull request a change is mirrored to, linked to it ("PR #2 on GitHub"); Mate's
-  own object stays a **change**.
+  own object stays a **change**, and **Pull request** names the ladder's stop where it stands once accepted.
 - **release** — "Putting {version} live", "{service} gets {version}". No commit hash names a release.
   In the Git browser a commit's 7-character id may stand beside its subject, as a link, never alone.
 - **didn't go out**, **didn't go live** — a release that did not go through, said with HQ's own words for why
@@ -224,8 +226,9 @@ One word for each thing:
 
 Source words and the product words that replace them:
 
-- pull request, PR → **change**; one exception: the drawing over a Mate's tasks names its second step **PRs**
-- Working on, Checked, Not started (as stops) → **In progress**, **In review**, **Backlog**
+- pull request, PR → **change** for the object itself; the ladder's second stop is **Pull request**, the drawing's **PRs**
+- Working on, Checked, Not started, In progress, In review, Merged, Live (as stops) → **Draft**, **Pull request**,
+  **Backlog**, **main**, **Production**
 - Waits for you, Waiting for you, Up next (as a list's name) → **Needs you**
 - Approve, Add it, Try, Ready to try → **Accept**, **Ready to accept**
 - Send it back, Change it (a press) → **Ask {maker} to change it**
@@ -316,7 +319,7 @@ Nested rounded edges run parallel: the outer radius is the inner radius plus the
   `description`, a `remark`, a `note`, a `meta` fact, an `error`, a `code` literal. The variant
   fixes the step, the ink and the weight; a kit piece that draws its own words (a row, a section
   label, a page header, an empty place, a field, a failure) keeps them.
-- A phase is drawn in its one ink: In progress, In review, Merged and Live each keep one colour on every surface
+- A phase is drawn in its one ink: Draft, Pull request, main and Production each keep one colour on every surface
   (`stopInk`, `StopGlyph` and `Stops` in `components/ui/stops.tsx`): the stop glyph, a line's lit stop and the #N
   beside them alike; no surface keeps a colour of its own for a phase. Only the failed ink stands over it; work
   that waits on the reader keeps its phase ink and shape, and one mark says that it waits: `WaitsOnYou`, a small
@@ -517,10 +520,10 @@ shows the change the moment it lands.
   - A list or one thing's page (values, addresses, tools, persona texts, task sources, a Mate, a
     repository) is a sub-page in the page's column under its kept head, with its own address and a
     trail back from the second level; a phone draws it full width with `‹ <parent>`. Where a press
-    in a head that draws no trail opens it (the Board's Task sources), that press is a toggle in
-    its place, a segment on its track that stands in the ink while pressed (a faint ground does
-    not read as on): pressed over the sub-page, a second press or Esc gives the page back, and the
-    sub-page's next level goes up with `← <sub-page>`.
+    in a head that draws no trail opens it (the Board's Task sources), that press stays in its
+    place, apart from any filter the head holds so it never reads as one of its choices, and
+    while the sub-page shows it is the way back (`← Board`): a second press or Esc gives the page
+    back, and the sub-page's next level goes up with `← <sub-page>`.
   - One setting with a small closed set of values (how drafts start, who merges) unfolds in place
     under its row (⌄) and saves on choice.
   - A quick choice while working (model, effort, access, ⋯, context) is a popover at its control,

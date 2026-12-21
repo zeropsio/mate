@@ -11,6 +11,7 @@ export default {
     { id: "O-automated", shows: "read", label: "Automated Mate's change" },
     { id: "O-stuck", shows: "read", label: "Stuck change" },
     { id: "O-empty", shows: "read", label: "No open changes" },
+    { id: "O-none", shows: "read", label: "Nothing on the Board: no task and no change" },
     { id: "O-legend", shows: "read", label: "Open changes and a draft in progress" },
     { id: "O-legend-wren", shows: "read", label: "The same Board showing Wren's work alone" },
     { id: "O-backlog", shows: "read", label: "Open changes and a Backlog of five issues" },
