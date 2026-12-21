@@ -79,6 +79,7 @@ it.effect(
     }),
 );
 
+// witness: packages/shared/src/mateLink.ts | if (named.length <= VAULT_RESTART_ASK_MAX) return named; → return named;
 it("RH-VAULTRESTARTASK: the ask a save's restarts carry fits HQ's 256 characters, leaving the names out when they do not fit and naming nothing when even the ask does not; breaks: HQ refuses the start as invalid/tell", () => {
   const long = Object.fromEntries(
     Array.from({ length: 12 }, (_, at) => [`service-id-${at}-xxxxxxxxxx`, `host${at}`]),

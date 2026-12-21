@@ -1,0 +1,250 @@
+/**
+ * A vault save's restarts at HQ (Karel 12-21 #1579 R5): the readers of a saved value are restarted
+ * by HQ's `service_restarts` operation on the person's access token, not by the tab that saved.
+ * The tab starts them before it writes, so HQ reads Zerops from there; marks them written once the
+ * values are, or unwritten where Zerops refused them (HQ ends them `not_written` at once); HQ goes
+ * on with the tab closed and tells the asking Mate how they ended (`vault-restarted`).
+ *
+ * A Mate's ask for a value hands HQ the restarts only where the Mate reads that delivery
+ * (`capabilities.vaultRestartedTold`) and HQ takes its readers in one start; else the card restarts
+ * them and tells the Mate itself. The Vault panel tells no Mate: it reads how they ended off the
+ * project's Zerops history.
+ */
+import {
+  SERVICE_RESTARTS_MAX_KEYS,
+  SERVICE_RESTARTS_MAX_SERVICES,
+  serviceRestartsOf,
+  type VaultRestarts,
+  type VaultScopeRef,
+} from "@t3tools/client-runtime/data";
+import type { HqOperation, HqVaultRestartsStart } from "@t3tools/client-runtime/zerops/hq";
+import type { EnvironmentId } from "@t3tools/contracts";
+import { encodeVaultRestartAsk } from "@t3tools/shared/mateLink";
+import { Atom } from "effect/reactivity";
+
+import { randomUUID } from "~/lib/utils";
+import { useEnvironment } from "~/state/environments";
+import { useCallback } from "react";
+import { type AccountOperations, useAccountOperations } from "./accountOperations";
+import { useProjection } from "./ZeropsAccountData";
+
+type Service = VaultRestarts["restart"][number];
+type Project = { readonly orgId: string; readonly projectId: string };
+
+/** What a save writes: where, and the names of its values. */
+export interface VaultSave {
+  readonly scope: VaultScopeRef;
+  readonly keys: ReadonlyArray<string>;
+}
+
+/** How a save's restarts ended: the ones done, the first that did not with the ones left after it. */
+export interface VaultRestartsEnded {
+  readonly restarted: ReadonlyArray<Service>;
+  readonly failed: {
+    readonly hostname: string;
+    readonly reason: string;
+    readonly left: ReadonlyArray<Service>;
+  } | null;
+}
+
+type Intent =
+  | {
+      readonly kind: "start-vault-restarts";
+      readonly orgId: string;
+      readonly projectId: string;
+      readonly start: HqVaultRestartsStart;
+    }
+  | {
+      readonly kind: "mark-restarts-written" | "mark-restarts-unwritten";
+      readonly orgId: string;
+      readonly projectId: string;
+      readonly id: string;
+    };
+
+/** Runs one account operation to its end (`useVaultWriter`'s `run`). */
+export type VaultRestartsRun = (
+  intent: Intent,
+) => Promise<{ readonly ok: boolean; readonly message?: string | null }>;
+
+const NO_RESTARTS = Atom.make<HqOperation | undefined>(undefined);
+
+const writesOf = (scope: VaultScopeRef): HqVaultRestartsStart["writes"] => ({
+  serviceIds: scope.kind === "shared" ? [] : [scope.serviceId],
+  shared: scope.kind === "shared",
+});
+
+/**
+ * Whether HQ restarts a Mate's ask's `readers` and tells the Mate: the Mate reads
+ * `vault-restarted`, and HQ takes them in one start, for the Mate hears one end.
+ */
+export function useVaultAskRestartsAtHq(environmentId: EnvironmentId, readers: number): boolean {
+  const tells =
+    useEnvironment(environmentId)?.serverConfig?.environment?.capabilities?.vaultRestartedTold ===
+    true;
+  return tells && readers > 0 && readers <= SERVICE_RESTARTS_MAX_SERVICES;
+}
+
+/** Whether HQ's restarts run open on the project now. */
+export function useVaultRestartsOpen(project: Project | undefined): boolean {
+  return (
+    useProjection(
+      serviceRestartsOf,
+      project === undefined ? null : { orgId: project.orgId, projectId: project.projectId },
+      NO_RESTARTS,
+    ) !== undefined
+  );
+}
+
+/**
+ * A Mate's ask for a value saved with HQ restarting its readers: starts them, `write`s the value
+ * (`null` once written, else why not) and marks it written or unwritten; `onWritten` once it is.
+ * A value given before (`written: false`) has no write HQ could read, so the mark is awaited and a
+ * mark HQ did not take frees the press. `null` once HQ restarts them, else why not.
+ */
+export async function restartAskAtHq(
+  run: VaultRestartsRun,
+  ask: Project & {
+    readonly mateProjectId: string;
+    readonly conversationId: string;
+    readonly requestId: string;
+    readonly key: string;
+    readonly scope: VaultScopeRef;
+    readonly restart: ReadonlyArray<Service>;
+  },
+  write: () => Promise<string | null>,
+  written: boolean,
+  onWritten: () => void,
+): Promise<string | null> {
+  const { orgId, projectId } = ask;
+  const id = randomUUID();
+  const tellAsk = encodeVaultRestartAsk({
+    conversationId: ask.conversationId,
+    requestId: ask.requestId,
+    names: Object.fromEntries(ask.restart.map((service) => [service.serviceId, service.hostname])),
+  });
+  const started = await run({
+    kind: "start-vault-restarts",
+    orgId,
+    projectId,
+    start: {
+      id,
+      serviceIds: ask.restart.map((service) => service.serviceId),
+      writes: writesOf(ask.scope),
+      keys: [ask.key],
+      ...(tellAsk === null ? {} : { tell: { mateProjectId: ask.mateProjectId, ask: tellAsk } }),
+    },
+  });
+  if (!started.ok) return started.message ?? "HQ did not start the restarts.";
+  const refused = await write();
+  if (refused !== null) {
+    void run({ kind: "mark-restarts-unwritten", orgId, projectId, id });
+    return refused;
+  }
+  const marked = run({ kind: "mark-restarts-written", orgId, projectId, id });
+  onWritten();
+  if (!written) {
+    const mark = await marked;
+    if (!mark.ok) return mark.message ?? "HQ did not hear that the value is there.";
+  }
+  return null;
+}
+
+/**
+ * The Vault panel's save with HQ restarting `plan`'s readers: starts them in parts HQ takes (run
+ * one after another at HQ), writes through `writeAll` (`false` where nothing was written: the
+ * parts are marked unwritten), marks them written and waits on each part's end in the project's
+ * Zerops history, `onPart` hearing the ones each restarted. `null` where nothing was written.
+ */
+export async function restartReadersAtHq(
+  run: VaultRestartsRun,
+  operations: Pick<AccountOperations, "restartsListed" | "untilServiceRestarts">,
+  project: Project | undefined,
+  plan: VaultRestarts,
+  save: VaultSave,
+  writeAll: () => Promise<boolean>,
+  onPart: (restarted: ReadonlyArray<Service>) => void,
+): Promise<VaultRestartsEnded | null> {
+  if (project === undefined)
+    return (await writeAll())
+      ? {
+          restarted: [],
+          failed: {
+            hostname: plan.restart[0]?.hostname ?? "",
+            reason: "this environment's project is not known yet",
+            left: plan.restart,
+          },
+        }
+      : null;
+  const { orgId, projectId } = project;
+  const before = operations.restartsListed(orgId, projectId);
+  const parts: Array<ReadonlyArray<Service>> = [];
+  for (let at = 0; at < plan.restart.length; at += SERVICE_RESTARTS_MAX_SERVICES)
+    parts.push(plan.restart.slice(at, at + SERVICE_RESTARTS_MAX_SERVICES));
+  const started: Array<{ readonly id: string; readonly services: ReadonlyArray<Service> }> = [];
+  let refused: VaultRestartsEnded["failed"] = null;
+  for (const [at, services] of parts.entries()) {
+    const id = randomUUID();
+    const answer = await run({
+      kind: "start-vault-restarts",
+      orgId,
+      projectId,
+      start: {
+        id,
+        serviceIds: services.map((service) => service.serviceId),
+        writes: writesOf(save.scope),
+        // HQ keeps the names only to tell a Mate, and the panel tells none.
+        keys: [...new Set(save.keys)].slice(0, SERVICE_RESTARTS_MAX_KEYS),
+      },
+    });
+    // Refused (another change on the project still runs): the save stands, these unrestarted.
+    if (!answer.ok) {
+      const left = parts.slice(at).flat();
+      refused = {
+        hostname: left[0]?.hostname ?? "",
+        reason: answer.message ?? "HQ did not start the restarts",
+        left,
+      };
+      break;
+    }
+    started.push({ id, services });
+  }
+  if (!(await writeAll())) {
+    for (const { id } of started)
+      void run({ kind: "mark-restarts-unwritten", orgId, projectId, id });
+    return null;
+  }
+  // Without the mark HQ reads Zerops for the write itself: the restarts follow either way.
+  for (const { id } of started) void run({ kind: "mark-restarts-written", orgId, projectId, id });
+  const restarted: Array<Service> = [];
+  let failed: VaultRestartsEnded["failed"] = null;
+  for (const { id, services } of started) {
+    const ended = await operations.untilServiceRestarts(orgId, projectId, id, services, before);
+    restarted.push(...ended.restarted);
+    failed = joinFailed(failed, ended.failed);
+    onPart(ended.restarted);
+  }
+  return { restarted, failed: joinFailed(failed, refused) };
+}
+
+/** `restartReadersAtHq` on the account's operations, for one project's Vault panel. */
+export function useRestartReadersAtHq(run: VaultRestartsRun, project: Project | undefined) {
+  const operations = useAccountOperations();
+  return useCallback(
+    (
+      plan: VaultRestarts,
+      save: VaultSave,
+      writeAll: () => Promise<boolean>,
+      onPart: (restarted: ReadonlyArray<Service>) => void,
+    ) => restartReadersAtHq(run, operations, project, plan, save, writeAll, onPart),
+    [operations, project, run],
+  );
+}
+
+/** The first that did not restart, with every one any part left. */
+function joinFailed(
+  first: VaultRestartsEnded["failed"],
+  then: VaultRestartsEnded["failed"],
+): VaultRestartsEnded["failed"] {
+  if (first === null) return then;
+  return then === null ? first : { ...first, left: [...first.left, ...then.left] };
+}

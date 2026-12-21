@@ -947,6 +947,11 @@ export interface HqApi {
   readonly startVaultRestarts: (projectId: string, start: HqVaultRestartsStart) => Promise<void>;
   /** The maker's mark that the values are written: HQ's restarts go on at once. */
   readonly markRestartsWritten: (projectId: string, id: string) => Promise<void>;
+  /**
+   * The maker's mark that Zerops refused the values (`POST …/restarts/{id}/unwritten`): HQ ends
+   * the restarts `not_written` at once and tells the Mate so. The first mark holds.
+   */
+  readonly markRestartsUnwritten: (projectId: string, id: string) => Promise<void>;
   /** HQ starts or stops the services of a Mate's project on the carried access token (S13d). */
   readonly startMatePower: (
     projectId: string,
@@ -2479,6 +2484,13 @@ export function makeHqApi(input: {
       await authorized(
         `/api/projects/${encodeURIComponent(projectId)}/restarts/${encodeURIComponent(id)}/written`,
         { method: "POST", body: JSON.stringify({}) },
+        true,
+      );
+    },
+    markRestartsUnwritten: async (projectId, id) => {
+      await authorized(
+        `/api/projects/${encodeURIComponent(projectId)}/restarts/${encodeURIComponent(id)}/unwritten`,
+        { method: "POST" },
         true,
       );
     },

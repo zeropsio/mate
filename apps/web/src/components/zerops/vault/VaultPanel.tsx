@@ -44,6 +44,7 @@ import {
   vaultName,
   vaultRowKey,
 } from "./vault.logic";
+import type { VaultSave } from "~/zerops/vaultRestartsAtHq";
 import { VaultAddCard, VaultReview, VaultTextEditor } from "./VaultEditors";
 import {
   notRestartedWords,
@@ -114,7 +115,7 @@ export interface VaultPanelBodyProps {
    */
   readonly onRestartReaders?: (
     plan: VaultRestarts,
-    save: { readonly scope: VaultScopeRef; readonly keys: ReadonlyArray<string> },
+    save: VaultSave,
     writeAll: () => Promise<boolean>,
   ) => Promise<RestartsEnded | null>;
   readonly onRestart: (serviceId: string) => Promise<void>;
@@ -266,7 +267,7 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
    */
   const restartAround = async (
     plan: VaultRestarts,
-    save: { readonly scope: VaultScopeRef; readonly keys: ReadonlyArray<string> },
+    save: VaultSave,
     writeAll: () => Promise<{
       readonly rowKeys: ReadonlyArray<string>;
       readonly removed: string | null;
@@ -352,7 +353,10 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
   };
 
   /** Writes one value with its readers' restarts around it; resolves once it is written. */
-  const write = (scope: VaultScope, change: VaultWrite): Promise<boolean> => {
+  const write = (
+    scope: Parameters<typeof writeOne>[0],
+    change: Parameters<typeof writeOne>[1],
+  ): Promise<boolean> => {
     const plan = props.restartsOf?.(scope.ref, [change]);
     if (plan === undefined || plan.restart.length === 0) return writeOne(scope, change, true);
     // Busy from the press: a second save of the row waits for this one's restarts to start.

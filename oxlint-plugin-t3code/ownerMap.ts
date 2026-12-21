@@ -1542,6 +1542,22 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "`useHqTellsBoardPut` from `zerops/useHqTellsBoardPut.ts`: the Board ask and plan cards leave the put's answer to HQ, or tell an older Mate themselves",
   },
   {
+    concept: "a vault save's restarts at HQ",
+    owner: [`${WEB}/zerops/vaultRestartsAtHq.ts`],
+    answer: [
+      "useVaultAskRestartsAtHq",
+      "useVaultRestartsOpen",
+      "restartAskAtHq",
+      "restartReadersAtHq",
+      "useRestartReadersAtHq",
+      "VaultSave",
+      "VaultRestartsEnded",
+      "VaultRestartsRun",
+    ],
+    derive: [],
+    read: "`restartAskAtHq` and `restartReadersAtHq` from `zerops/vaultRestartsAtHq.ts`: the vault ask card and the Vault panel hand a save's restarts to HQ, started before the write and marked written or unwritten",
+  },
+  {
     concept: "where a crew run started from a card comes from",
     owner: [`${WEB}/components/ask/crewRunAsk.logic.ts`],
     answer: ["crewRunFrom"],

@@ -90,6 +90,7 @@ export type HqWrites = Pick<
   | "startMateRestart"
   | "startVaultRestarts"
   | "markRestartsWritten"
+  | "markRestartsUnwritten"
   | "startMatePower"
   | "startMateRename"
   | "startProductionRemoval"
@@ -694,6 +695,14 @@ export function makeHqExecutor(ports: {
         return Effect.as(
           Effect.tryPromise({
             try: () => api.markRestartsWritten(intent.projectId, intent.id),
+            catch: (cause) => faultOf(cause, true),
+          }),
+          answered(requestId, intent.id),
+        );
+      case "mark-restarts-unwritten":
+        return Effect.as(
+          Effect.tryPromise({
+            try: () => api.markRestartsUnwritten(intent.projectId, intent.id),
             catch: (cause) => faultOf(cause, true),
           }),
           answered(requestId, intent.id),

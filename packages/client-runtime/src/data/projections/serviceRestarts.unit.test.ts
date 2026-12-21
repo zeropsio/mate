@@ -22,8 +22,8 @@ const restart = (
     ...(failReason === undefined ? {} : { failReason }),
   }) as ActivityProcess;
 
-// witness: serviceRestarts.ts | !before.has(process.id) && → true &&
-it("SR-READ: each service's restart Zerops lists after the start says how HQ's restarts ended", () => {
+// witness: packages/client-runtime/src/data/projections/serviceRestarts.ts | !before.has(process.id) && → true &&
+it("PJ-SRREAD: each service's restart Zerops lists after the start says how HQ's restarts ended", () => {
   const before = new Set(["old"]);
   const old = restart("old", "s-app", "FINISHED", "2026-12-21T10:00:00Z");
   // The restart listed at the start is not this change's: app's restart is still to come.
@@ -63,8 +63,8 @@ it("SR-READ: each service's restart Zerops lists after the start says how HQ's r
   });
 });
 
-// witness: serviceRestarts.ts | restart === undefined ? "HQ ended its restarts before restarting it" → restart === undefined ? (continue)
-it("SR-NONE: HQ's restarts over with no restart Zerops lists read as not restarted, never as done", () => {
+// witness: packages/client-runtime/src/data/projections/serviceRestarts.ts | if (restart === undefined && !over) { → if (restart === undefined) {
+it("PJ-SRNONE: HQ's restarts over with no restart Zerops lists read as not restarted, never as done", () => {
   expect(serviceRestartsRead([], new Set(), [app], true)).toEqual({
     restarted: [],
     failed: { hostname: "app", reason: "HQ ended its restarts before restarting it", left: [app] },

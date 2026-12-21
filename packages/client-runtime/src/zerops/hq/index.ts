@@ -21,6 +21,7 @@ export {
   type HqProposalEffect,
   type HqSocket,
   type HqStructure,
+  type HqVaultRestartsStart,
   type HqAppContents,
   type OpenHqSocket,
 } from "./client.ts";

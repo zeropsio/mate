@@ -17,8 +17,6 @@ import {
   type VaultScopeRef,
   type VaultView,
   projectOperator,
-  SERVICE_RESTARTS_MAX_SERVICES,
-  serviceRestartsOf,
   vaultAtom,
   vaultRestarts,
 } from "@t3tools/client-runtime/data";
@@ -28,13 +26,10 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
 import type { ZeropsOperation } from "@t3tools/client-runtime/zerops/model";
-import type { HqOperation } from "@t3tools/client-runtime/zerops/hq";
-import { encodeVaultRestartAsk } from "@t3tools/shared/mateLink";
 import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
 import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 
-import { randomUUID } from "~/lib/utils";
 import { useThreadDetail } from "~/state/entities";
 import { threadEnvironment } from "~/state/threads";
 import { useAtomCommand } from "~/state/use-atom-command";
@@ -43,7 +38,11 @@ import { useDetailDemand, useProjection } from "~/zerops/ZeropsAccountData";
 import { usePersonNames } from "~/zerops/useZeropsMateOwners";
 import { useKnownMate } from "~/zerops/useZeropsMates";
 import { useZeropsEnvironmentProject } from "~/zerops/useZeropsEnvironmentProject";
-import { useHqTellsVaultRestarted } from "~/zerops/useHqTellsVaultRestarted";
+import {
+  restartAskAtHq,
+  useVaultAskRestartsAtHq,
+  useVaultRestartsOpen,
+} from "~/zerops/vaultRestartsAtHq";
 import { useVaultWriter } from "./VaultPanelContainer";
 import { type NotRestarted, restartInTurn } from "./readerRestarts";
 import { refusalWords } from "./vault.logic";
@@ -61,7 +60,6 @@ import { failureWords } from "@t3tools/shared/failureWords";
 
 const UNREAD = Atom.make(NOT_READ_VAULT);
 const UNDECIDED = Atom.make<boolean | undefined>(undefined);
-const NO_RESTARTS = Atom.make<HqOperation | undefined>(undefined);
 
 /**
  * The answer's word on readers a reload left unrestarted, within the contract: the first by its
@@ -296,73 +294,35 @@ function VaultAskHome({
   }, [ask.restart, project, run, stepTo]);
   // HQ restarts the readers and tells the Mate how they ended (`vault-restarted`), so the answer
   // waits on no tab (Karel 12-21 #1579 R5); an older Mate is told by this card after its restarts.
-  const hqTells = useHqTellsVaultRestarted(environmentId);
-  const hqRestarts = useProjection(
-    serviceRestartsOf,
-    project === undefined ? null : { orgId: project.orgId, projectId: project.projectId },
-    NO_RESTARTS,
-  );
-  /**
-   * Starts HQ's restarts of the readers before the value is written, so HQ reads Zerops from
-   * there; `write` then writes it (`null` once written, else why not), and HQ is told it is
-   * written, or ends its restarts where it is not. `null` once HQ restarts them, else why not:
-   * the Mate hears saved from HQ, with how they ended.
-   */
+  const viaHq = useVaultAskRestartsAtHq(environmentId, (ask.restart ?? []).length);
+  const hqRestarting = useVaultRestartsOpen(project);
   const restartAtHq = useCallback(
     async (
-      scope: VaultScopeRef,
-      write: () => Promise<string | null>,
+      scope: Parameters<typeof write>[0],
+      writeValue: () => Promise<string | null>,
       written = true,
     ): Promise<string | null> => {
-      const restart = ask.restart ?? [];
       if (project === undefined || home === undefined)
         return "This environment's project is not known yet.";
-      const { orgId, projectId } = project;
-      const id = randomUUID();
-      const tellAsk = encodeVaultRestartAsk({
-        conversationId: threadRef.threadId,
-        requestId,
-        names: Object.fromEntries(restart.map((service) => [service.serviceId, service.hostname])),
-      });
-      const started = await run({
-        kind: "start-vault-restarts",
-        orgId,
-        projectId,
-        start: {
-          id,
-          serviceIds: restart.map((service) => service.serviceId),
-          writes: {
-            serviceIds: scope.kind === "shared" ? [] : [scope.serviceId],
-            shared: scope.kind === "shared",
-          },
-          keys: [ask.key],
-          ...(tellAsk === null ? {} : { tell: { mateProjectId: home.projectId, ask: tellAsk } }),
+      return restartAskAtHq(
+        run,
+        {
+          orgId: project.orgId,
+          projectId: project.projectId,
+          mateProjectId: home.projectId,
+          conversationId: threadRef.threadId,
+          requestId,
+          key: ask.key,
+          scope,
+          restart: ask.restart ?? [],
         },
-      });
-      if (!started.ok) return started.message ?? "HQ did not start the restarts.";
-      const refused = await write();
-      if (refused !== null) {
-        void run({ kind: "end-operation", orgId, projectId, id });
-        return refused;
-      }
-      const marked = run({ kind: "mark-restarts-written", orgId, projectId, id });
-      stepTo("restart");
-      // Without the mark HQ reads Zerops for a write itself; a value given before has none to
-      // read, so its restarts wait on the mark, and a mark HQ did not take frees the press.
-      if (!written) {
-        const mark = await marked;
-        if (!mark.ok) return mark.message ?? "HQ did not hear that the value is there.";
-      }
-      return null;
+        writeValue,
+        written,
+        () => stepTo("restart"),
+      );
     },
     [ask.key, ask.restart, home, project, requestId, run, stepTo, threadRef.threadId],
   );
-  // HQ takes at most SERVICE_RESTARTS_MAX_SERVICES readers at once, and the Mate hears one end:
-  // more readers keep the card's own restarts.
-  const viaHq =
-    hqTells &&
-    (ask.restart ?? []).length > 0 &&
-    (ask.restart ?? []).length <= SERVICE_RESTARTS_MAX_SERVICES;
   /** The Mate hears saved once the value runs: restarted where it names readers. */
   const savedAndTold = useCallback(async (): Promise<string | null> => {
     setUnrestarted(null);
@@ -434,7 +394,7 @@ function VaultAskHome({
         matesOwn: vaultAskIsMates(view, ask),
         pending:
           pending ??
-          (viaHq && hqRestarts !== undefined && vault.kind === "filled"
+          (viaHq && hqRestarting && vault.kind === "filled"
             ? { pressed: "save", step: "restart" }
             : null),
         refusal,
