@@ -4,7 +4,6 @@
  * is the person's (`projectOrderPreference.ts`), and nothing reorders them.
  */
 
-import { mateParts, type MatePart } from "@t3tools/client-runtime/zerops/mateParts";
 import {
   deployWord,
   firstDeployLine,
@@ -18,9 +17,7 @@ import {
   type GroupFlowStop,
   type GroupFlowStopState,
   type GroupRowTone,
-  type ZeropsEnvironmentServices,
   type ZeropsGroupPendingMember,
-  type ZeropsPublicRoute,
 } from "@t3tools/client-runtime/zerops";
 import { CHECKING_WHAT_RUNS, NOTHING_DEPLOYED } from "@t3tools/client-runtime/zerops/flow";
 import { projectShownInScope } from "~/zerops/mateScope";
@@ -36,7 +33,6 @@ import {
 } from "@t3tools/client-runtime/data";
 import type { MateRowFacts } from "@t3tools/client-runtime/data/projections/mate";
 import type { ZeropsRowAction } from "../ZeropsProjectRow.logic";
-import type { PublicAddress } from "@t3tools/client-runtime/data/projections/place";
 import { COMING_UP_LINE, NOT_SET_UP_LINE, type MenuTreeState } from "@t3tools/client-runtime/data";
 
 /**
@@ -109,7 +105,7 @@ export function projectWorks(
  * does not move between the two as its Board is read.
  */
 export function projectUnderWay(input: {
-  /** A Mate of it, or one of their crews, works now (`projectWorks`). */
+  /** A Mate of it works now (`projectWorks`), or one of its crews stands in its run (`crewActive`). */
   readonly works: boolean;
   /** Something of it waits on the viewer (Needs you). */
   readonly waits: boolean;
@@ -399,26 +395,10 @@ interface GroupMemberFacts {
         readonly talked: boolean | undefined;
       }
     | undefined;
-  readonly routes: ReadonlyArray<ZeropsPublicRoute>;
-  /** The developer's services by hostname — the pairs `mateParts` looks for. */
-  readonly hostnames: ReadonlyArray<string>;
-  /** Its dev pools by hostname (`ZeropsEnvironmentServices.pools`); none while unread. */
-  readonly pools?: ReadonlyArray<string>;
-  /** The control plane's hostname (the zcp service), never a part. */
-  readonly controlPlane?: string | undefined;
 }
 
 /** A group member as the group tree carries it: a candidate, with what its container serves. */
 type GroupMemberCandidate = ZeropsCandidate;
-
-/**
- * What a member's project holds (`candidateHoldingAtom`): read per project, beside the listing,
- * so one project's answer re-derives that project's group only.
- */
-export interface GroupMemberHolding {
-  readonly addresses?: ReadonlyArray<PublicAddress>;
-  readonly services?: ZeropsEnvironmentServices;
-}
 
 /**
  * A group's members as `groupFlowInputOf` reads them, from the group tree's
@@ -438,13 +418,10 @@ export function groupMemberFactsOf<T extends GroupMemberCandidate>(
   rowOf: (
     projectId: string,
   ) => Pick<MateRowFacts, "mate" | "up" | "actsForViewer" | "name"> | undefined,
-  /** Each project's addresses and services, by its id; empty while unread. */
-  holdingOf: (projectId: string) => GroupMemberHolding,
 ): ReadonlyArray<GroupMemberFacts> {
   return environments.map(({ item }) => {
     const activity = activityOfNow(activityOf(item));
     const row = rowOf(item.project.id);
-    const holding = holdingOf(item.project.id);
     const connected = row?.up === true;
     return {
       projectId: item.project.id,
@@ -467,30 +444,8 @@ export function groupMemberFactsOf<T extends GroupMemberCandidate>(
                     : undefined,
             }
           : undefined,
-      routes: (holding.addresses ?? []).filter(({ state }) => state === "live"),
-      hostnames: holding.services?.hostnames ?? [],
-      pools: holding.services?.pools ?? [],
-      controlPlane: item.service?.name,
     };
   });
-}
-
-/**
- * A Mate row's parts (`mateParts`, the reader the Sites lists and the Browser page share). Its
- * leases are not read here: a pool part's stage is what the row offers.
- */
-function mateRowParts(
-  member: GroupMemberFacts,
-  tier: string | undefined,
-): { readonly parts: ReadonlyArray<MatePart> } {
-  const { parts } = mateParts({
-    services: member.hostnames.map((hostname) => ({ hostname })),
-    routes: member.routes,
-    controlPlane: member.controlPlane,
-    pools: member.pools,
-    tier,
-  });
-  return { parts };
 }
 
 /**
@@ -507,9 +462,8 @@ export function groupFlowInputOf(input: {
   /** The group's creations under way (the group tree's `pending`). */
   readonly pending: ReadonlyArray<ZeropsGroupPendingMember>;
 }): GroupFlowInput {
-  const { mateTier, ...flow } = input.flow;
   return {
-    ...flow,
+    ...input.flow,
     groupId: input.groupId,
     // A Stage with its own Mate is listed as the Mate and again as the Stage HQ records: one card.
     mates: input.members.flatMap((member, index) =>
@@ -522,7 +476,6 @@ export function groupFlowInputOf(input: {
             {
               projectId: member.projectId,
               name: member.mate.name,
-              ...mateRowParts(member, mateTier),
               waiting: member.mate.waiting,
               ...(member.mate.failed === true ? { failed: true } : {}),
               ...(member.mate.working === true ? { working: true } : {}),

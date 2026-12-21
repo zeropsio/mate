@@ -17,10 +17,7 @@ import {
 } from "./projectsView.logic";
 import { mateActivityAtom } from "~/zerops/mateActivityAtoms";
 import { mateConversationsReadAtom } from "~/zerops/useMenuMateReadings";
-import {
-  candidateHoldingAtom,
-  type ZeropsCandidatePresentation,
-} from "~/zerops/useZeropsCandidates";
+import type { ZeropsCandidatePresentation } from "~/zerops/useZeropsCandidates";
 import { applicationFlowAtom } from "~/zerops/applicationFlow";
 import type { ProjectFlows } from "~/zerops/projectFlows";
 
@@ -54,7 +51,6 @@ function projectsRowsAtom(input: ProjectsRowsInput) {
           account?.orgId == null
             ? undefined
             : get(account.data.project(mateRow, { orgId: account.orgId, projectId })),
-        (projectId) => get(candidateHoldingAtom(projectId)),
       );
       const app =
         account?.orgId == null

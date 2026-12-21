@@ -31,8 +31,10 @@ import { useChangeAskPress, useChangeOpening } from "~/zerops/useChangeSheet";
 import { useTaskMarkDone } from "~/zerops/useTaskSession";
 import { useAskMate } from "~/zerops/useAskMate";
 import { useAskMateToFix } from "~/zerops/fixRequest";
+import { useOpenTaskConversation } from "~/zerops/useBoardTasks";
 import { useOpenReview } from "~/zerops/review";
 import { useNowMs } from "~/zerops/useNowMs";
+import { rememberOverviewAsks } from "~/zerops/overviewCardCount";
 import { organizationKeyRefused } from "@t3tools/shared/openCodeKeyProviders";
 import {
   isMateWait,
@@ -158,6 +160,7 @@ function useGoTo(openMate: (projectId: string) => void) {
   const openReview = useOpenReview();
   const navigate = useNavigate();
   const askToFix = useAskMateToFix();
+  const openConversation = useOpenTaskConversation();
   return (entry: NeedsYouEntry, from: HTMLElement) => {
     if (entry.kind === "hold") {
       void navigate(githubHoldLocation(entry.groupId, entry.hold));
@@ -182,9 +185,17 @@ function useGoTo(openMate: (projectId: string) => void) {
         );
       case "task":
         return openMate(item.task.projectId);
-      case "crew":
-        // Its crewmate's ask stands in its Mate's conversation and its crew's chat.
-        return openMate(item.crew.projectId);
+      case "crew": {
+        // A crewmate's chat that asks is answered in that chat; the crew's other asks (a plan, a
+        // piece to land) in its Mate's conversation, on the crew's card.
+        const { crew } = item;
+        if (crew.need.kind === "chat" && crew.crewmate.threadId !== null)
+          return openConversation({
+            mateProjectId: crew.projectId,
+            conversationId: crew.crewmate.threadId,
+          });
+        return openMate(crew.projectId);
+      }
       case "failed":
         if (!organizationKeyRefused(item.mate.error)) {
           askToFix(item.mate.projectId, {
@@ -240,6 +251,11 @@ export function NeedsYouCard({
     return () => clearTimeout(timer);
   }, [whole]);
   const filled = useRowCardFill("needs-you", whole || waitedOut);
+  // What the next load's stand-in draws first (`OverviewCardsStandIn`).
+  const drawn = filled && (entries.length > 0 || shown.length > 0);
+  useEffect(() => {
+    if (filled) rememberOverviewAsks(drawn);
+  }, [filled, drawn]);
   if (filled && entries.length === 0 && shown.length === 0) return null;
   return (
     <section

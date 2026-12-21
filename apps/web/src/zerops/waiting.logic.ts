@@ -119,6 +119,11 @@ export interface WaitingMate {
   readonly at?: string | undefined;
   /** The task given to it, where that is what waits. */
   readonly given?: WaitingGiven | undefined;
+  /**
+   * What it is on (`ZeropsAgentActivity.subject`): the task its plan or question is about, which
+   * names the row where its own words are what it said, not what is asked.
+   */
+  readonly subject?: string | undefined;
   /** Its last words (`ZeropsAgentActivity.snippet`): the reply a `replied` wait opens to. */
   readonly reply?: string | undefined;
   /** The Board's task a `replied` wait is about, which its Mark done marks. */
@@ -745,16 +750,18 @@ export function needsYouRow(
         opens: "conversation",
       };
     case "plan":
+      // What the plan is for: its words are the Mate's, read where the row opens.
       return {
-        title: item.mate.text ?? `${crewPossessive(item.mate.name)} plan`,
+        title: item.mate.subject ?? `${crewPossessive(item.mate.name)} plan`,
         place: placeOf(item.mate.appName, item.mate.name),
         mark,
         word: NEED_WORDS.accept,
         opens: "conversation",
       };
     case "question":
+      // What it asks about; the question itself is read where the row opens.
       return {
-        title: item.mate.text ?? `${item.mate.name} asks you`,
+        title: item.mate.subject ?? item.mate.text ?? `${item.mate.name} asks you`,
         place: placeOf(item.mate.appName, item.mate.name),
         mark,
         word: NEED_WORDS.answer,

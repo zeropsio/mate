@@ -2069,7 +2069,9 @@ export function ZeropsProjectsContent({
         }}
         underWay={(entry) =>
           projectUnderWay({
-            works: workingGroups.has(entry.group.groupId),
+            works:
+              workingGroups.has(entry.group.groupId) ||
+              entry.flow.mates.some((mate) => mateFacts[mate.projectId]?.crewActive === true),
             waits: filterFacts.waits.has(entry.group.groupId),
             openChanges: entry.flow.pullRequests.length,
             ready:

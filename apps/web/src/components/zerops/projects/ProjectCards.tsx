@@ -38,7 +38,9 @@ import {
 import { Link } from "@tanstack/react-router";
 import { useAppTaskSource } from "~/zerops/useTaskSourceSettings";
 import { useAccountOrgId, useProjection } from "~/zerops/ZeropsAccountData";
-import { hqMatesAnswered } from "@t3tools/client-runtime/data/projections/mate";
+import { hqMatesAnswered, mateCrewLines } from "@t3tools/client-runtime/data/projections/mate";
+import { mateCrewPulse, type CrewPulseLine } from "@t3tools/client-runtime/zerops/crew/crewPulse";
+import { CrewPulseRow } from "../crew/CrewPulseRow";
 import { Atom } from "effect/reactivity";
 import { rememberOverviewCards } from "~/zerops/overviewCardCount";
 import { useNeedsYouByMate } from "~/zerops/useNeedsYou";
@@ -79,6 +81,7 @@ import {
   ROW_CARD,
 } from "./overviewLayout";
 import { Card } from "~/components/ui/card";
+import { Skeleton } from "~/components/ui/skeleton";
 import { Spinner } from "~/components/ui/spinner";
 import { StopGlyph } from "~/components/ui/stops";
 import { cn } from "~/lib/utils";
@@ -129,6 +132,8 @@ const CardRowFill = createContext<{
     groupId: string,
     state: "waiting" | "answered" | null,
     answeredAt?: number,
+    /** Its answer starts the row's wait for the rest: a project's card's does; the row's own cards' do not. */
+    starts?: boolean,
   ) => void;
 } | null>(null);
 
@@ -140,14 +145,15 @@ function useCardRowFill() {
   const cards = useRef(new Map<string, "waiting" | "answered">());
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const report = useCallback(
-    (groupId: string, state: "waiting" | "answered" | null, answeredAt?: number) => {
+    (groupId: string, state: "waiting" | "answered" | null, answeredAt?: number, starts = true) => {
       if (state === null) cards.current.delete(groupId);
       else cards.current.set(groupId, state);
       const states = [...cards.current.values()];
       if (states.length > 0 && states.every((answer) => answer === "answered")) fill.fill();
       // One slow answer does not hold the others long: they fill, and it fades in alone. The wait
-      // counts from the first answer, which may have come before the card came into sight.
-      else if (state === "answered") {
+      // counts from a project card's first answer, which may have come before it came into sight;
+      // Needs you and the quiet projects answer at once, and never fill the row over grey cards.
+      else if (state === "answered" && starts) {
         const spent = answeredAt === undefined ? 0 : performance.now() - answeredAt;
         timer.current ??= setTimeout(fill.fill, Math.max(0, CARD_ROW_WAITS_MS - spent));
       }
@@ -267,6 +273,7 @@ export function CardRow({
         aria-label="Projects"
         className={CARD_ROW}
         data-zerops-surface="project-cards"
+        onKeyDown={stepCards}
         ref={rowRef}
         role="list"
       >
@@ -299,6 +306,36 @@ export function CardRow({
       </span>
     </div>
   );
+}
+
+/** The controls a card's keys reach first: its name, its rows' presses. */
+const FOCUSABLE = "a[href], button:not([disabled]), input, [tabindex]:not([tabindex='-1'])";
+
+/**
+ * ← and → from inside a card, anywhere but a field being typed in: the focus goes to the next or
+ * the previous card's first control, and the row brings that card into sight.
+ */
+function stepCards(event: React.KeyboardEvent<HTMLElement>) {
+  if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  const target = event.target;
+  if (!(target instanceof HTMLElement)) return;
+  if (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)) return;
+  const row = event.currentTarget;
+  const card = [...row.children].find((child) => child.contains(target));
+  if (card === undefined) return;
+  let next = event.key === "ArrowRight" ? card.nextElementSibling : card.previousElementSibling;
+  while (next !== null && next.querySelector(FOCUSABLE) === null)
+    next = event.key === "ArrowRight" ? next.nextElementSibling : next.previousElementSibling;
+  const control = next?.querySelector<HTMLElement>(FOCUSABLE);
+  if (control === undefined || control === null || !(next instanceof HTMLElement)) return;
+  event.preventDefault();
+  control.focus({ preventScroll: true });
+  next.scrollIntoView({
+    block: "nearest",
+    inline: "start",
+    behavior: prefersReducedMotion() ? "auto" : "smooth",
+  });
 }
 
 /** The gap kept on each side of the row when a press moves it a screen. */
@@ -458,14 +495,15 @@ const NAMED_FACES = 3;
 const CARD_FACES = 6;
 
 /**
- * Hook of a card in the row that is no project's (Needs you, the quiet projects): it fills with
- * the row's first fill (`CardRowFill`), reporting whether it has its answer, and once shown stays.
+ * A card in the row that is no project's (Needs you, the quiet projects): it fills with the row's
+ * first fill (`CardRowFill`), reporting whether it has its answer, and once shown stays. Its own
+ * answer never starts the row's wait for the rest: it never stands filled beside grey cards.
  */
 export function useRowCardFill(key: string, answered: boolean): boolean {
   const row = useContext(CardRowFill);
   const report = row?.report;
   useEffect(() => {
-    report?.(key, answered ? "answered" : "waiting");
+    report?.(key, answered ? "answered" : "waiting", undefined, false);
   }, [report, key, answered]);
   useEffect(() => {
     if (report === undefined) return;
@@ -783,6 +821,17 @@ function ProjectCard<T>({
                 />
               </div>
             )}
+            {/* Each Mate's crews, one line a Mate, under the faces: who of them works and how far. */}
+            {flow.mates.map((mate) =>
+              mate.coming === undefined ? (
+                <CardCrewLine
+                  key={mate.projectId}
+                  name={mate.name}
+                  named={flow.mates.length > 1}
+                  projectId={mate.projectId}
+                />
+              ) : null,
+            )}
           </header>
           <CardBody>
             <ol className="px-1.5" data-zerops-surface="card-line">
@@ -855,6 +904,50 @@ function ProjectCard<T>({
         </div>
       </Card>
     </article>
+  );
+}
+
+const NO_CREW_LINES = Atom.make<ReadonlyArray<CrewPulseLine>>([]);
+
+/**
+ * A Mate's crews on its project's card, as their one line (`mateCrewPulse` over `mateCrewLines`,
+ * drawn by `CrewPulseRow`): who works, in words, the pieces done of planned and for how long. A Mate
+ * with no crew pulse draws nothing; one at work in its own conversation shows it by its face. It
+ * comes with the card, whose first fill waits for HQ's Mates (`useBoardWhileSeen`); a crew that
+ * starts later opens its line where it stands, never pushing the card's width.
+ */
+function CardCrewLine({
+  projectId,
+  name,
+  named,
+}: {
+  readonly projectId: string;
+  readonly name: string;
+  /** The project has several Mates: the line says whose crews it is. */
+  readonly named: boolean;
+}) {
+  const orgId = useAccountOrgId();
+  const lines = useProjection(
+    mateCrewLines,
+    orgId === null ? null : { orgId, projectId },
+    NO_CREW_LINES,
+  );
+  const line = mateCrewPulse(lines);
+  if (line === null) return null;
+  return (
+    <div
+      className="grid min-w-0 grid-rows-[1fr] motion-safe:transition-[grid-template-rows,opacity] motion-safe:duration-200 motion-safe:ease-out-strong motion-safe:starting:grid-rows-[0fr] motion-safe:starting:opacity-0"
+      data-zerops-surface="card-mate-crew"
+    >
+      <div className="flex min-h-0 min-w-0 items-center gap-2 overflow-hidden pb-3">
+        {named ? (
+          <Text className="shrink-0" render={<span />} variant="meta">
+            {name}
+          </Text>
+        ) : null}
+        <CrewPulseRow line={line} named={lines.length > 1} />
+      </div>
+    </div>
   );
 }
 
@@ -1030,10 +1123,22 @@ function QuietCard<T>({
             <span className="font-normal text-muted-foreground tabular-nums">{groups.length}</span>
           </h2>
           <CardBody>
-            <ul className="grid px-1.5 pt-1.5" inert={!shown}>
-              {groups.map((entry) => (
-                <QuietLine entry={entry} key={entry.group.groupId} props={props} />
-              ))}
+            {/* It fills with the row's project cards, never ahead of them (`useRowCardFill`). */}
+            <ul className="grid px-1.5 pt-1.5" ref={shown ? fadeFillOver : undefined}>
+              {groups.map((entry) =>
+                shown ? (
+                  <QuietLine entry={entry} key={entry.group.groupId} props={props} />
+                ) : (
+                  <li
+                    aria-hidden="true"
+                    className="flex h-10 items-center gap-2.5 px-3"
+                    key={entry.group.groupId}
+                  >
+                    <Skeleton className="size-3" shape="pill" />
+                    <Skeleton className="h-3 w-2/5" />
+                  </li>
+                ),
+              )}
             </ul>
           </CardBody>
         </div>

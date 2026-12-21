@@ -4,7 +4,12 @@
  * onboarding run's first loads, for every role). Remembered beside the Mates' names for the
  * first frame (`mateIdentityMemory`); without it the stand-in draws one card.
  */
-import { readOverviewCardsMemory, writeOverviewCardsMemory } from "./mateIdentityMemory";
+import {
+  readOverviewAsksMemory,
+  readOverviewCardsMemory,
+  writeOverviewAsksMemory,
+  writeOverviewCardsMemory,
+} from "./mateIdentityMemory";
 
 /** As many as a first screen holds at the reference width: the least the stand-in may draw up to. */
 const MOST_CARDS = 3;
@@ -36,4 +41,16 @@ export function overviewDrewCards(): boolean {
 
 export function rememberOverviewCards(count: number): void {
   writeOverviewCardsMemory(count);
+}
+
+/**
+ * Whether this browser's overview drew Needs you last: its stand-in then stands first at Needs
+ * you's width, so the row changes no width as it fills.
+ */
+export function rememberedOverviewAsks(): boolean {
+  return readOverviewAsksMemory();
+}
+
+export function rememberOverviewAsks(drawn: boolean): void {
+  writeOverviewAsksMemory(drawn);
 }

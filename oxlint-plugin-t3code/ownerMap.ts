@@ -110,6 +110,14 @@ export const DOOR_ONLY: ReadonlyArray<string> = [`${WEB}/components/zerops/revie
 
 export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   {
+    // A conversation of a Mate, by its id: where a task was put from, and where a crewmate's own
+    // chat asks the person (Needs you's row of it goes there, the one place it is answered).
+    concept: "a Mate's conversation opened by its id",
+    owner: [`${WEB}/zerops/useBoardTasks.ts`],
+    answer: ["useOpenTaskConversation"],
+    derive: [],
+  },
+  {
     // A task its Mate answered without a change waits for its taker's Mark done: its conversation's
     // card and Needs you's row press the one the Board offers.
     concept: "a task's Mark done",

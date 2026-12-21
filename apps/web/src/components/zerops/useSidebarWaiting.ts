@@ -148,7 +148,10 @@ export function useViewerWaits(options?: { readonly text?: boolean }): {
                   text: activity === undefined ? undefined : mateStoppedLine(activity, asking.name),
                   error: activity?.errorLine,
                 }
-              : { text: activity?.question ?? activity?.snippet }),
+              : {
+                  text: activity?.question ?? activity?.snippet,
+                  ...(activity?.subject === undefined ? {} : { subject: activity.subject }),
+                }),
             ...(activity?.asksFor === "start" ? { startQuestion: true as const } : {}),
           },
         };
