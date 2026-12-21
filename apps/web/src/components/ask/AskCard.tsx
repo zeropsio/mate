@@ -118,6 +118,11 @@ interface AskCardProps {
    * reads the conversation along and may press it keeps its presses and Not now.
    */
   readonly readerPresses?: boolean | undefined;
+  /**
+   * While another must answer it (`othersToAnswer`), the reader still unfolds what it asks and
+   * keeps Not now: a waiting ask of another Mate, whose sender must work in both projects.
+   */
+  readonly mayWithdraw?: boolean | undefined;
   /** Its why stands whole: the reason is the point (who can send a waiting ask). */
   readonly whyWhole?: boolean | undefined;
   /**
@@ -210,7 +215,8 @@ export function AskCard(props: AskCardProps) {
   const standing = askStanding(props.state);
   const [detailsOpen, setDetailsOpen] = useState(false);
 
-  const asking = standing === "asking";
+  const asking =
+    standing === "asking" || (props.mayWithdraw === true && props.state === "othersToAnswer");
   const production = productionWords(where, title);
   const note = asking && props.note !== undefined && props.note !== null ? props.note : null;
   const details = asking && props.details !== null ? props.details : undefined;

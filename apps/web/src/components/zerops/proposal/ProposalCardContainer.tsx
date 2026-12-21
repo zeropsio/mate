@@ -645,6 +645,7 @@ function Proposal({
       waiting={waitingPresses}
       continuePress={waiting?.kind === "waiting" ? waiting.press : undefined}
       onDecline={() => void decide({ state: "declined", at: new Date().toISOString() })}
+      declines={proposal.kind === "mate.message" && !readOnlyChief && operatesHome !== false}
       onOpenRecipient={
         proposal.kind === "mate.message"
           ? () => openMate({ projectId: proposal.params.to.projectId })

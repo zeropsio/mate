@@ -16,7 +16,7 @@ const ASK = {
 
 describe("a waiting ask of another Mate (Karel 12-21 22:13)", () => {
   // witness: apps/web/src/components/zerops/proposal/proposal.logic.ts | if (proposal.kind === "mate.message" && asked?.operates === false) → if (false)
-  it("PA-SEND: only one who works in both projects is offered its Send; breaks: a person without access to the asked Mate's project presses a Send HQ refuses", () => {
+  it("RA-PEERSEND: only one who works in both projects is offered its Send; breaks: a person without access to the asked Mate's project presses a Send HQ refuses", () => {
     expect(approveAuthority(ASK, true, undefined, { operates: false, project: "Billing" })).toBe(
       "Waiting for someone who can open Billing",
     );

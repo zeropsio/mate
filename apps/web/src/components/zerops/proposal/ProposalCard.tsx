@@ -67,6 +67,11 @@ export interface ProposalCardProps {
   readonly readOnlyReason?: string | undefined;
   readonly onApprove: () => void;
   readonly onDecline: () => void;
+  /**
+   * The reader may put this ask away and read what it asks though another must send it: a waiting
+   * ask of another Mate, read by one who works in this Mate but not in the asked one's project.
+   */
+  readonly declines?: boolean | undefined;
   /** Running, HQ's operation waits for the approver's fresh sign-in: theirs to continue. */
   readonly onContinue?: (() => void) | undefined;
   /** Ends the waiting effect; given only where HQ offers this reader its end. */
@@ -170,14 +175,19 @@ export function ProposalCard(props: ProposalCardProps) {
               )
             : proposalTitle(proposal);
   // A waiting ask of another Mate: whoever may send it presses here, reading along or not.
-  const readerPresses = proposal.kind === "mate.message" && props.readOnlyReason === undefined;
+  const readerPresses =
+    proposal.kind === "mate.message" &&
+    (props.readOnlyReason === undefined || props.declines === true);
   const main =
     props.onSetUpChief !== undefined
       ? { label: "Set up Chief", onPress: props.onSetUpChief }
       : chiefTarget !== undefined && chiefTarget.kind !== "chief"
         ? null
         : {
-            label: proposalPress(proposal, tier),
+            label:
+              proposal.kind === "mate.message"
+                ? `Send to ${props.recipient?.name ?? askedMateNames(proposal.params.to).mate}`
+                : proposalPress(proposal, tier),
             onPress: props.onApprove,
             disabled: props.approveBlocked !== undefined,
           };
@@ -251,6 +261,7 @@ export function ProposalCard(props: ProposalCardProps) {
         details={body ?? undefined}
         kind={proposal.kind}
         readerPresses={readerPresses}
+        mayWithdraw={readerPresses}
         state={state.kind}
         title={title}
         whyWhole={proposal.kind === "mate.message"}
