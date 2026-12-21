@@ -1,6 +1,6 @@
 import type { MateAttentionQuestion, ZeropsUserId } from "@t3tools/contracts";
 import type { MateLiveView } from "@t3tools/shared/hqMates";
-import type { HqNavigationChange } from "@t3tools/shared/hqStream";
+import type { HqNavigationAsk, HqNavigationChange } from "@t3tools/shared/hqStream";
 import {
   changeWorkKey,
   workReference,
@@ -21,6 +21,7 @@ import {
   workStep,
   type WorkStepRow,
 } from "../../../zerops/work/workStep.ts";
+import { workTitleOf } from "../../../zerops/work/workTitle.ts";
 import { appWorkRecordId, hqAppWorkScope } from "../../families/hqAppWork.ts";
 import { hqMatesScope } from "../../families/hqMate.ts";
 import {
@@ -38,7 +39,7 @@ import { hqMateOverview } from "../hqMates.ts";
 import { matesAttention } from "../mateAttention.ts";
 import { mateSignIn } from "../mate/mateSignIn.ts";
 import { matesStopped } from "../mate/index.ts";
-import { zeropsViewerId } from "../zeropsPeople.ts";
+import { zeropsPeople, zeropsViewerId, type ZeropsPerson } from "../zeropsPeople.ts";
 import { draftMark, type DraftMark } from "../work/index.ts";
 
 type CrewWait = {
@@ -73,10 +74,13 @@ export interface NeedsYouStand {
   readonly failed?: boolean | undefined;
 }
 
+/** Who asks the reader, as every surface calls and draws them. */
+export type NeedsYouPerson = Pick<ZeropsPerson, "called" | "avatarUrl">;
+
 /**
  * An owner's key and the evidence needed to open that wait. Only asks wait: an offer (a ready
- * release, a merge another merger may make) is never one. A failed release asks whoever pressed
- * Release.
+ * release, a merge another merger may make) is never one until somebody asks the reader for it. A
+ * failed release asks whoever pressed Release.
  */
 export type NeedsYouItem = { readonly sourceKey: string } & (
   | {
@@ -99,12 +103,27 @@ export type NeedsYouItem = { readonly sourceKey: string } & (
       readonly repo?: string;
       /** What waits on it is a Draft, as navigation's record of the change says. */
       readonly draft?: true;
+      /** Who asked the reader for it by name (`HqNavigationAsk.by`), where the member list holds them. */
+      readonly by?: NeedsYouPerson;
+      /** A `take` ask whose Mate is stopped: a task taken into it waits until it starts. */
+      readonly stopped?: true;
     }
   | {
       readonly kind: "release-failed";
       readonly appId: string;
       /** The version whose release failed. */
       readonly tag: string;
+    }
+  | {
+      /** Merged work people asked the reader to put live: one release carries it all, so it asks once. */
+      readonly kind: "release-asked";
+      readonly appId: string;
+      /** When the last of them asked. */
+      readonly since: string;
+      /** Who asked, each once, where the member list holds them. */
+      readonly by: ReadonlyArray<NeedsYouPerson>;
+      /** The work they want live, by title. */
+      readonly titles: ReadonlyArray<string>;
     }
   | {
       readonly kind: "mate";
@@ -146,7 +165,8 @@ export interface NeedsYouRead extends NeedsYouList {
 
 /** When a wait began asking; one that asks now (a question, a crew's need, a sign-in) is newest. */
 function askedAt(item: NeedsYouItem): number {
-  const at = item.kind === "work" ? item.ask.since : undefined;
+  const at =
+    item.kind === "work" ? item.ask.since : item.kind === "release-asked" ? item.since : undefined;
   const time = at === undefined ? Number.NaN : Date.parse(at);
   return Number.isNaN(time) ? Number.POSITIVE_INFINITY : time;
 }
@@ -190,6 +210,15 @@ function crewWaits(
       }
     }) ?? []
   );
+}
+
+/** Who asked, by Zerops user id; none for somebody the member list does not hold. */
+function personOf(
+  people: ReturnType<typeof zeropsPeople>,
+  userId: string | undefined,
+): NeedsYouPerson | undefined {
+  const person = userId === undefined ? undefined : people.get(userId);
+  return person === undefined ? undefined : { called: person.called, avatarUrl: person.avatarUrl };
 }
 
 /** A step's ink names nobody: whether it failed reads no name. */
@@ -312,8 +341,17 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
     ]);
     for (const appId of appIds) {
       const listed = knownAppChanges(read, appId);
+      const people = zeropsPeople(read, orgId);
+      const releaseAsks: Array<{ readonly ask: HqNavigationAsk; readonly title: string }> = [];
       for (const [sourceKey, ask] of Object.entries(listed?.asks ?? {})) {
         const change = workReference(sourceKey).change;
+        if (ask.kind === "release") {
+          const told = listed?.changes?.find((each) => each.number === change);
+          const title =
+            ask.title ?? told?.title ?? (change === null ? undefined : workTitleOf(change));
+          if (title !== undefined) releaseAsks.push({ ask, title });
+          continue;
+        }
         const mark =
           change === null ? undefined : read.derived(draftMark, { orgId, appId, number: change });
         // A Draft its Mate is at work on asks nobody yet: its card holds its Accept until it stops.
@@ -324,7 +362,9 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
         if (mark?.mateRepairs === true) continue;
         const told =
           change === null ? undefined : listed?.changes?.find((each) => each.number === change);
-        const { title: rowTitle, ...work } = workOf(appId, sourceKey, mark, told);
+        const { title: rowTitle, ...found } = workOf(appId, sourceKey, mark, told);
+        // A task put for the reader's Mate is with that Mate before anybody took it: HQ's ask names it.
+        const work = ask.mate === undefined ? found : { ...found, projectId: ask.mate };
         // An ask whose press asks its Mate to act (`MATE_WAKING_ASKS`) asks nobody while that Mate
         // is stopped: nothing moves it until the Mate starts, which its row and page offer.
         if (
@@ -334,9 +374,12 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
         )
           continue;
         const title = ask.title ?? rowTitle;
+        const by = personOf(people, ask.by);
         const repo = told === undefined ? undefined : changeHoldRepo(told);
+        // A task taken into a Mate the reader must sign in first waits there unworked: its press is
+        // Sign in, as an ask that wakes the Mate. A stopped Mate keeps it: Take still takes it.
         const mateSignIn =
-          work.projectId === null || !MATE_WAKING_ASKS.has(ask.kind)
+          work.projectId === null || !(MATE_WAKING_ASKS.has(ask.kind) || ask.kind === "take")
             ? undefined
             : signInOf(work.projectId);
         items.push({
@@ -348,11 +391,27 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
           ...(title === undefined ? {} : { title }),
           ...(repo === undefined ? {} : { repo }),
           ...(told?.standing.draft != null ? { draft: true as const } : {}),
+          ...(by === undefined ? {} : { by }),
+          ...(ask.kind === "take" && work.projectId !== null && stopped[work.projectId] === true
+            ? { stopped: true as const }
+            : {}),
           ...(mateSignIn !== undefined && mateSignInWaitsOnViewer(mateSignIn)
             ? { signIn: true as const }
             : {}),
         });
       }
+
+      if (releaseAsks.length > 0)
+        items.push({
+          kind: "release-asked",
+          appId,
+          sourceKey: "release",
+          since: releaseAsks.reduce((last, { ask }) => (ask.since > last ? ask.since : last), ""),
+          by: [...new Set(releaseAsks.map(({ ask }) => ask.by))].flatMap(
+            (userId) => personOf(people, userId) ?? [],
+          ),
+          titles: releaseAsks.map(({ title }) => title),
+        });
 
       // An application's release asks are read once its app:<appId> is.
       const fact = read.fact("hqApp", appId);

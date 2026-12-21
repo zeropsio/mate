@@ -253,6 +253,8 @@ export const settled = (
           about: "crew",
         });
       } else if (removed._tag === "lease-ended") {
+        // Never given a copy, it had none to lose: zcp answers "ended" for a lease nobody took.
+        if (pending.host === null) return;
         const displayName = pending.payload.displayName ?? pending.handle;
         b.emit({
           _tag: "ErrorNoted",

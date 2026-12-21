@@ -1996,8 +1996,23 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   },
   {
     concept: "waiting for you",
-    owner: [`${WEB}/zerops/waiting.logic.ts`],
-    answer: ["needsYouList", "waitingCountWords"],
+    owner: [
+      `${WEB}/zerops/waiting.logic.ts`,
+      `${WEB}/zerops/projectWaits.logic.ts`,
+      `${WEB}/zerops/waitingOpens.ts`,
+    ],
+    answer: [
+      "needsYouList",
+      "waitingCountWords",
+      "ProjectWait",
+      "projectWaits",
+      "projectWaitWords",
+      "projectWaitLabel",
+      "fixRequest",
+      "waitAskers",
+      "signInAsked",
+      "openCrewWait",
+    ],
     derive: [],
     inputs: {
       reader: `${WEB}/zerops/waiting.logic.ts`,

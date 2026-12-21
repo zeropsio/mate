@@ -1,4 +1,3 @@
-import { COMPOSER_ATTACHED_OUTLINE } from "./composerAttached";
 import type { useQuestionAttachments } from "./useQuestionAttachments";
 import type {
   ApprovalRequestId,
@@ -142,6 +141,7 @@ import {
   useAttachmentUploadStore,
 } from "../../lib/attachmentUploadQueue";
 import { attachmentUploadBlockReason } from "../../lib/attachmentUploadState";
+import { draftOnOneLine } from "../../lib/draftOnOneLine";
 import { picturesBlockReason } from "../../lib/composerPictures";
 import type { ComposerPictureView } from "./ComposerPicture";
 import { type ComposerPictureOptions, useComposerPictures } from "./useComposerPictures";
@@ -1403,15 +1403,15 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const turnAsk = composerTurnAsk(composerWaits);
   // The turn's ask closes the tasks drawer and the shoulder tabs while it waits.
   const composerAsks = turnAsk !== null;
-  // A phone's folded composer keeps the turn's ask in the drawer over its one line.
-  const showComposerTopDrawer = isComposerCollapsedMobile && turnAsk !== null;
   const askFace = <ComposerAskFace environmentId={environmentId} />;
   const askName = useComposerAskName(environmentId);
   const showCollapsedMobilePromptRow =
     isComposerCollapsedMobile && !isComposerApprovalState && pendingUserInputs.length === 0;
   // The folded composer says the draft's words in the editor's place: read only while it is folded.
   const collapsedPromptWords = useComposerDraftStore((store) =>
-    showCollapsedMobilePromptRow ? composerDraftWords(store, composerDraftTarget).trim() : "",
+    showCollapsedMobilePromptRow
+      ? draftOnOneLine(composerDraftWords(store, composerDraftTarget))
+      : "",
   );
 
   const composerFooterHasWideActions = activePendingProgress !== null;
@@ -3226,12 +3226,23 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       onPicking={onComposerFilePicking}
     />
   );
-  // The turn's ask in the composer's top, unless the folded composer's drawer holds it.
+  // The turn's ask in the composer's top. Folded on a phone, the composer is the ask and nothing
+  // under it: a question keeps the one line that opens the field for an answer of one's own.
   const askTop =
-    isComposerCollapsedMobile || turnAsk === null ? null : turnAsk === "question" ? (
+    turnAsk === null ? null : turnAsk === "question" ? (
       <>
         {askPanel}
         <ComposerQuestionAttachments questionAttachments={props.questionAttachments} />
+        {isComposerCollapsedMobile ? (
+          <ComposerFoldedAnswerRow
+            customAnswer={activePendingProgress?.customAnswer}
+            multiSelect={activePendingProgress?.activeQuestion?.multiSelect}
+            onExpand={expandMobileComposer}
+            tasksBadge={inlineTasksBadge}
+            stashBadge={inlineStashBadge}
+            actions={phonePendingAnswerActions}
+          />
+        ) : null}
       </>
     ) : (
       askPanel
@@ -3281,31 +3292,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         data-chat-composer-form="true"
         data-composer-full={fullComposer === "off" ? undefined : fullComposer}
       >
-        {showComposerTopDrawer ? (
-          <div
-            className={cn("chat-composer-top-drawer", COMPOSER_ATTACHED_OUTLINE)}
-            data-chat-composer-top-drawer="true"
-            data-folded-ask=""
-            data-variant="info"
-          >
-            <div data-chat-composer-collapsed-controls="true">
-              {askPanel}
-              {turnAsk === "question" ? (
-                <>
-                  <ComposerQuestionAttachments questionAttachments={props.questionAttachments} />
-                  <ComposerFoldedAnswerRow
-                    customAnswer={activePendingProgress?.customAnswer}
-                    multiSelect={activePendingProgress?.activeQuestion?.multiSelect}
-                    onExpand={expandMobileComposer}
-                    tasksBadge={inlineTasksBadge}
-                    stashBadge={inlineStashBadge}
-                    actions={phonePendingAnswerActions}
-                  />
-                </>
-              ) : null}
-            </div>
-          </div>
-        ) : null}
         {isTasksDrawerOpen &&
         !hasBlockingComposerTopDrawer &&
         visibleTasksProgress &&
@@ -3360,7 +3346,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
               )}
             >
               {askTop === null ? null : (
-                <ComposerAskArrival arrives={askArrives}>{askTop}</ComposerAskArrival>
+                // Answering in the folded composer leaves it folded.
+                <div data-chat-composer-collapsed-controls={isComposerCollapsedMobile}>
+                  <ComposerAskArrival arrives={askArrives}>{askTop}</ComposerAskArrival>
+                </div>
               )}
               {showCollapsedMobilePromptRow ? (
                 <ComposerFoldedPromptRow

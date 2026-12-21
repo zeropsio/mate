@@ -20,6 +20,7 @@ import {
 import { currentWorkLine } from "../../zerops/mateLine.ts";
 import { seedHqNavigation } from "../__fixtures__/hqNavigation.ts";
 import { membershipInputs } from "../__fixtures__/membership.ts";
+import { seedMembers } from "../__fixtures__/hqProjectPeople.ts";
 import { liveZerops } from "../__fixtures__/account.ts";
 import { hqAppDetailScope } from "../families/hqAppDetail.ts";
 import { appWorkRecordId, hqAppWorkScope } from "../families/hqAppWork.ts";
@@ -1413,4 +1414,135 @@ it("PJ-SIGNONCE: A Mate whose sign-in waits on the reader is asked it once: by i
       "c:2": { kind: "merge", since: at },
     }).toSorted(),
   ).toEqual(["c:1:sign-in", "c:2"]);
+});
+
+// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | const work = ask.mate === undefined ? found : { ...found, projectId: ask.mate }; → const work = found;
+it("PJ-GIVEN: A task a colleague put for the reader's Mate asks the reader to take it, with that Mate and whoever put it, and ends in its Sign in while that Mate needs the reader's sign-in; breaks: a task put for my Mate waits on the Board where its owner never looks, or its Take lands in a Mate that cannot start it", () => {
+  const { store, read } = account();
+  for (const input of membershipInputs("OWNER")) store.dispatch(input);
+  wrenOnZerops("ACTIVE").forEach(store.dispatch);
+  seedMembers(store, orgId, { [colleague]: { name: "Kim Lane" } });
+  const signIn = (needed: boolean) =>
+    seedHqNavigation(store, orgId, {
+      mates: {
+        [projectId]: {
+          presence,
+          identity: {
+            environmentId: EnvironmentId.make("wren-environment"),
+            serverVersion: "0.16.400",
+            signIn: needed ? "needed" : "not-needed",
+            runsWithoutSignIn: false,
+          },
+          logins: {},
+        },
+      },
+      person,
+    });
+  signIn(false);
+  const apps = hqAppChangesScope(orgId);
+  store.dispatch({ kind: "stream", key: apps, event: { kind: "attempt" }, now: 0 });
+  store.dispatch({ kind: "stream", key: apps, event: { kind: "handshake" }, now: 0 });
+  store.dispatch({
+    kind: "baseline-commit",
+    scope: apps,
+    generation: store.state().streams.get(apps)?.generation ?? 0,
+    via: "hq-stream",
+    members: [appId],
+    rows: [
+      {
+        family: "hqAppChanges",
+        id: appId,
+        revision,
+        value: {
+          id: appId,
+          asks: {
+            "t:docs": {
+              kind: "take",
+              since: at,
+              title: "Fix the docs header",
+              mate: projectId,
+              by: colleague,
+            },
+          },
+        },
+      },
+    ],
+  });
+  store.dispatch({ kind: "stream", key: apps, event: { kind: "baseline-committed" }, now: 0 });
+  const given = () =>
+    read().items.map((item) =>
+      item.kind === "work"
+        ? {
+            key: item.sourceKey,
+            ask: item.ask.kind,
+            mate: item.projectId,
+            by: item.by?.called,
+            title: item.title,
+            signIn: item.signIn === true,
+          }
+        : { key: item.kind },
+    );
+  expect(given()).toEqual([
+    {
+      key: "t:docs",
+      ask: "take",
+      mate: projectId,
+      by: "Kim",
+      title: "Fix the docs header",
+      signIn: false,
+    },
+  ]);
+  signIn(true);
+  expect(given()).toEqual([
+    {
+      key: "t:docs",
+      ask: "take",
+      mate: projectId,
+      by: "Kim",
+      title: "Fix the docs header",
+      signIn: true,
+    },
+  ]);
+});
+
+// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | by: [...new Set(releaseAsks.map(({ ask }) => ask.by))].flatMap( → by: releaseAsks.map(({ ask }) => ask.by).flatMap(
+it("PJ-RELEASEASK: Merged work people asked the reader to put live waits as one release, with who asked once and every title; breaks: a release a colleague waits for is a row per change, or stands nowhere", () => {
+  const { store, read } = account();
+  for (const input of membershipInputs("OWNER")) store.dispatch(input);
+  seedMembers(store, orgId, { [colleague]: { name: "Kim Lane" } });
+  const apps = hqAppChangesScope(orgId);
+  store.dispatch({ kind: "stream", key: apps, event: { kind: "attempt" }, now: 0 });
+  store.dispatch({ kind: "stream", key: apps, event: { kind: "handshake" }, now: 0 });
+  store.dispatch({
+    kind: "baseline-commit",
+    scope: apps,
+    generation: store.state().streams.get(apps)?.generation ?? 0,
+    via: "hq-stream",
+    members: [appId],
+    rows: [
+      {
+        family: "hqAppChanges",
+        id: appId,
+        revision,
+        value: {
+          id: appId,
+          asks: {
+            "c:12": { kind: "release", since: at, title: "Gift cards", by: colleague },
+            "c:14": { kind: "release", since: at, title: "VAT prices", by: colleague },
+          },
+        },
+      },
+    ],
+  });
+  store.dispatch({ kind: "stream", key: apps, event: { kind: "baseline-committed" }, now: 0 });
+  expect(read().items).toEqual([
+    {
+      kind: "release-asked",
+      appId,
+      sourceKey: "release",
+      since: at,
+      by: [{ called: "Kim", avatarUrl: null }],
+      titles: ["Gift cards", "VAT prices"],
+    },
+  ]);
 });

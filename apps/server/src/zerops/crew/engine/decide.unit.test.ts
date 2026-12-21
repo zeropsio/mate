@@ -990,6 +990,31 @@ it("CD176: A run whose pieces the person accepts wakes its free lead to finish i
   expect([open, w.turns("lead").length, w.state.lead.serving?.kind]).toEqual([1, 2, "finish"]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.step.ts |   if (moved.to !== "discarded" && CREW_FINISHED_TASK_STATES.has(moved.to)) countLeadWakesAfresh(b); →   if (moved.to === "discarded") countLeadWakesAfresh(b);
+it("CD-WAKESAFRESH: A lead's wakes are capped only in a row, counted again from each piece done and from each word of a person's to it: a long run still wakes its lead for what comes back next, and one going round in circles does not; breaks: after thirty wakes a healthy run's finished pieces wait for a lead nobody wakes and the whole crew stands still", () => {
+  const spent = (w: CrewWorld) => {
+    w.state = { ...w.state, run: { ...w.state.run!, leadWakes: 30 } };
+  };
+  const landing = personAccepts("HUD", "Score");
+  builtAndLanded(landing, 1);
+  spent(landing);
+  builtAndLanded(landing, 2);
+  later(landing);
+  const told = leadLeavesQuestion();
+  spent(told);
+  later(told);
+  const silent = told.turns("lead").length;
+  told.press({ _tag: "message", handle: "lead", text: "Go on.", attachments: [] });
+  told.run("lead");
+  told.end("lead");
+  later(told);
+  expect([landing.state.lead.serving?.kind, silent, told.state.lead.serving?.kind]).toEqual([
+    "finish",
+    1,
+    "still",
+  ]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.run.ts |         used: usagePercentOf(state), →         used: null,
 it("CD-FINISHROOM: The lead's wake once everything planned has landed says how much of its logins' usage the crew has used and where its run stops; breaks: a lead finishes a brief it fell short of with most of the run's room unused", () => {
   const w = personAccepts("HUD");
@@ -1584,6 +1609,15 @@ it("CD22: A writer's copy lease is given back by the id zcp gave it, never by it
   w.press({ _tag: "removeCrewmate", handle: "bob", discardUnlanded: false });
   const removal = w.pending("crew.lane.remove", "bob")?.payload;
   expect(removal?.kind === "crew.lane.remove" && removal.lease).toEqual({ id: "lease-1" });
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.effects.ts | if (pending.host === null) return; → if (pending.host === "") return;
+it("CD-NOCOPYENDED: A crewmate removed before it had a copy leaves without a word about one; breaks: the crew card reads copy on null had already ended", () => {
+  const w = new CrewWorld().apply(home(bobOnPool));
+  w.press({ _tag: "removeCrewmate", handle: "bob", discardUnlanded: false });
+  w.settle("crew.lane.remove", "bob", { _tag: "lease-ended" });
+  expect(w.state.members.bob).toBeUndefined();
+  expect(w.state.lastError).toBeNull();
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.effects.ts | copy on ${pending.host} had already ended → copy on ${pending.handle} had already ended

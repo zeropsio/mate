@@ -406,9 +406,13 @@ function EditableFileSurface({
 
   return (
     <EditProvider editor={editor}>
-      <div ref={surfaceRef} className="flex min-h-0 flex-1">
+      <div
+        ref={surfaceRef}
+        className="flex min-h-0 flex-1 [--file-touch-size:max(16px,var(--diffs-font-size,13px))]"
+      >
+        {/* Typed into by touch, text under 16px makes iOS zoom the page. */}
         <Virtualizer
-          className="file-preview-virtualizer min-h-0 flex-1 overflow-auto"
+          className="file-preview-virtualizer min-h-0 flex-1 overflow-auto pointer-coarse:[--diffs-font-size:var(--file-touch-size)]"
           config={{
             overscrollSize: 600,
             intersectionObserverMargin: 1200,

@@ -4,6 +4,7 @@
  * @module crew/engine/decide.step
  */
 import {
+  CREW_FINISHED_TASK_STATES,
   type ConversationId,
   type CrewRefusalReason,
   type EffectId,
@@ -204,6 +205,14 @@ const parkWait = (reason: string, from: TaskRecord["wait"]) => ({
  */
 const UNFINISHED_CHECK: TaskPatch = { check: { state: "failed", output: "", tip: null } };
 
+/**
+ * The lead's wakes count from here (`RunRecord.leadWakes`): a piece was done, or a person spoke to
+ * the lead or set its run going.
+ */
+export const countLeadWakesAfresh = (b: Builder): void => {
+  if ((b.state.run?.leadWakes ?? 0) > 0) b.emit({ _tag: "RunUpdated", set: { leadWakes: 0 } });
+};
+
 /** One step of a task's machine; `undefined` when it is held or the state does not take it. */
 export const step = (
   b: Builder,
@@ -235,6 +244,7 @@ export const step = (
       }
     }
   }
+  if (moved.to !== "discarded" && CREW_FINISHED_TASK_STATES.has(moved.to)) countLeadWakesAfresh(b);
   return b.state.tasks[task.id];
 };
 

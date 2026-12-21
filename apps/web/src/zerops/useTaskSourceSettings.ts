@@ -359,6 +359,26 @@ export function useBoardTaskWrites(appId: string | null): BoardTaskWrites | null
   }, [host, key]);
 }
 
+/**
+ * Takes a task somebody put for one of the reader's Mates into it, from wherever Needs you says it
+ * (`given`): the Board's own take, for any application of the organization shown. A take another
+ * won meanwhile is HQ's refusal; its ask leaves navigation either way, and the row with it.
+ */
+export function useTakeGiven():
+  | ((appId: string, taskId: string, mateProjectId: string) => void)
+  | null {
+  const host = useSettingsReadHost("taskSources");
+  const orgId = useAccountOrgId();
+  return useMemo(
+    () =>
+      host === null || orgId === null || orgId === undefined
+        ? null
+        : (appId: string, taskId: string, mateProjectId: string) =>
+            void host.takeTask({ orgId, appId }, taskId, mateProjectId),
+    [host, orgId],
+  );
+}
+
 const IDLE_WRITE = Atom.make<TaskWriteAction>({ kind: "idle" });
 
 /** Every surface writes and reads the same answer receipt for this task. */

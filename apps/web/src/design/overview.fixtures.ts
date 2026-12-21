@@ -17,13 +17,23 @@ import {
   matePlacement,
   projectApp,
   projectDetail,
+  knownProjectFixture,
   projectEvidence,
+  projectFixtureEnvironment,
+  projectFixtureWeb,
+  stopServices,
   projectFixtureBaseline,
   projectFixtureOrg,
   projectPageFixtures,
   zeropsProject,
 } from "./project-page.fixtures";
-import { kettleHeldOverview } from "./project-home.fixtures";
+import {
+  kettleHeldOverview,
+  overviewAddress,
+  overviewCandidate,
+  overviewMateActivity,
+  overviewStop,
+} from "./project-home.fixtures";
 import { minutesAgo } from "./time.fixtures";
 
 export type OverviewProps = ComponentProps<typeof ZeropsProjectsPage>;
@@ -227,17 +237,257 @@ function liveMates(mates: ReadonlyArray<LiveMate>): ReadonlyArray<Commit> {
   ];
 }
 
+// What people and Mates want of Tea's owner: what Needs you says of it on Tea's card, by case.
+const roster = projectFixtureBaseline(`zerops:${projectFixtureOrg}:members:${projectFixtureOrg}`, [
+  {
+    family: "organizationMembers",
+    id: projectFixtureOrg,
+    revision: { kind: "zerops", version: 1 },
+    value: (
+      [
+        ["studio-viewer", "Petra Malá"],
+        ["studio-kim", "Kim Lane"],
+        ["studio-ada", "Ada Park"],
+      ] as const
+    ).map(([userId, fullName]) => ({
+      id: userId === "studio-viewer" ? "studio-membership" : `cu-${userId}`,
+      userId,
+      status: "ACTIVE",
+      roleCode: userId === "studio-viewer" ? "OWNER" : "ADMIN",
+      user: { id: userId, fullName },
+    })),
+  },
+]);
+type Asks = NonNullable<Parameters<typeof projectApp>[2]>["asks"];
+
+/** A task Kim put for the owner's Wren on Tea's Board. */
+const docsHeader = {
+  "t:docs-header": {
+    kind: "take",
+    since: minutesAgo(12),
+    title: "Fix the docs header",
+    mate: "wren",
+    by: "studio-kim",
+  },
+} as const satisfies Asks;
+/** Merged work Kim, then Ada, want live and may not release themselves. */
+const giftCards = {
+  "c:12": {
+    kind: "release",
+    since: minutesAgo(25),
+    title: "Gift cards at checkout",
+    by: "studio-kim",
+  },
+} as const satisfies Asks;
+const wantedLive = {
+  ...giftCards,
+  "c:14": { kind: "release", since: minutesAgo(20), title: "Prices with VAT", by: "studio-ada" },
+  "c:15": { kind: "release", since: minutesAgo(18), title: "Tea of the month", by: "studio-ada" },
+} as const satisfies Asks;
+/** Ada's own change, which she asked the owner by name to merge. */
+const search18 = {
+  "c:18": {
+    kind: "merge",
+    since: minutesAgo(50),
+    title: "Faster search in the tea list",
+    by: "studio-ada",
+  },
+} as const satisfies Asks;
+/** Tasks of the owner's that wait on them with no Mate of theirs, and one from outside the team. */
+const boardAsks = {
+  "t:newsletter": { kind: "answer", since: minutesAgo(9), title: "Send a monthly newsletter" },
+  "t:sizes": { kind: "retry", since: minutesAgo(70), title: "Show parcel sizes" },
+  "t:outside": { kind: "approve", since: minutesAgo(120), title: "Wrong price of Sencha" },
+} as const satisfies Asks;
+
+const teaProduction = "tea-production";
+/** Tea with its Production and the owner's Wren, whose card asks for what `asks` says. */
+function askingOverview(
+  asks: Asks,
+  wrenIs: {
+    /** Its computer is stopped. */
+    readonly stopped?: true;
+    /** Its agent waits for the owner's sign-in. */
+    readonly signIn?: true;
+    readonly question?: string;
+    /** Its Draft is ready to accept. */
+    readonly draft?: true;
+  } = {},
+): EvidenceFixture<OverviewProps> {
+  const draft = {
+    key: "c:21",
+    number: 21,
+    title: "Seasonal tea list",
+    standing: { draft: { kind: "ready" }, change: null },
+  } as const;
+  const base = matePlacement(tea.id, "wren", "Tea - Wren", {
+    mine: true,
+    entry: "operates",
+    ownerUserId: "studio-viewer",
+    waitsOnViewer: true,
+  });
+  const placement =
+    wrenIs.draft === true
+      ? {
+          ...base,
+          mate: {
+            ...base.mate,
+            work: {
+              key: draft.key,
+              state: "making",
+              title: draft.title,
+              standing: draft.standing,
+              liveTag: null,
+              busy: [],
+              failed: [],
+            },
+          },
+        }
+      : base;
+  const app = projectApp("tea", "Tea", {
+    projectIds: ["wren", teaProduction],
+    environments: [projectFixtureEnvironment(teaProduction, "production", "Production")],
+    asks: {
+      ...asks,
+      ...(wrenIs.draft === true
+        ? { [draft.key]: { kind: "accept", since: minutesAgo(40), title: draft.title } }
+        : {}),
+    },
+    changes:
+      wrenIs.draft === true
+        ? [
+            {
+              number: draft.number,
+              repos: [{ repo: "tea", hasHead: true }],
+              mateProjectId: "wren",
+              title: draft.title,
+              state: "open",
+              updatedAt: minutesAgo(40),
+              standing: draft.standing,
+              may: ["review"],
+              asks: true,
+            },
+          ]
+        : [],
+  });
+  const web = {
+    ...projectFixtureWeb(teaProduction),
+    activeAppVersion: { id: "tea-7", name: "v7 7c1f0aa", source: "GIT" },
+  };
+  const fixture = overview(
+    {
+      ...listed,
+      apps: [app, postcards],
+      placements: [placement as typeof base, finch],
+      projects: [...projects, zeropsProject(teaProduction, "Tea Production")],
+      services: [
+        {
+          id: "wren-zcp",
+          projectId: "wren",
+          name: "zcp",
+          base: "zcp@1",
+          status: wrenIs.stopped === true ? "STOPPED" : "ACTIVE",
+        },
+        web,
+      ],
+      routings: [overviewAddress(teaProduction, ["tea.example.com"])],
+      stopServices: {
+        [teaProduction]: stopServices(teaProduction, {
+          state: "known",
+          asOf: { ordinal: 1, atMs: Date.parse(minutesAgo(300)) },
+          coverage: "complete",
+          freshness: { kind: "live" },
+          value: {
+            kind: "running",
+            activatedAt: minutesAgo(300),
+            version: {
+              name: "v7",
+              label: "v7",
+              sha: "7c1f0aa".padEnd(40, "0"),
+              commit: "7c1f0aa",
+              taggedBy: undefined,
+            },
+          },
+        }),
+      },
+      commits: [
+        roster,
+        projectDetail(tea.id, []),
+        projectDetail(postcards.id, []),
+        projectFixtureBaseline(`zerops:${projectFixtureOrg}:project-services:${teaProduction}`, [
+          {
+            family: "service",
+            id: web.id,
+            value: web,
+            revision: { kind: "zerops", version: 1 },
+          },
+        ]),
+        boardTasks(tea.id, [
+          task("brewing", "Show brewing times in °C and °F", 2_880, { position: 3 }),
+        ]),
+        boardTasks(postcards.id, [
+          task("by-city", "Group postcards by city", 900, taken("studio-colleague", "finch", 190)),
+        ]),
+        projectFixtureBaseline(`hq:${projectFixtureOrg}:hq-mate-parts`, [
+          {
+            family: "mateParts",
+            id: "wren",
+            revision: { kind: "hq", incarnation: "fixture", revision: 1 },
+            value: { everSignedIn: {} },
+          },
+        ]),
+        ...overviewMateActivity(
+          "wren",
+          "Add a seasonal tea list",
+          wrenIs.question ??
+            (wrenIs.draft === true
+              ? "The Draft is ready."
+              : "Seasonal teas now have their own page."),
+          3,
+          wrenIs.signIn === true ? "needed" : undefined,
+          wrenIs.question,
+        ),
+      ],
+    },
+    "",
+    null,
+  );
+  return {
+    ...fixture,
+    evidence: {
+      ...fixture.evidence,
+      atomSeeds: {
+        ...fixture.evidence.atomSeeds,
+        candidates: knownProjectFixture([
+          overviewCandidate("wren", "Wren", tea.id, "Tea"),
+          overviewCandidate("finch", "Finch", postcards.id, "Postcards"),
+          overviewStop(
+            teaProduction,
+            "Production",
+            "production",
+            ["tea.example.com"],
+            "ACTIVE",
+            tea.id,
+            "Tea",
+          ),
+        ]),
+      },
+    },
+  };
+}
+
 function overview(
   facts: ProjectFacts,
   search: "" | "?show=mine" | "?show=waiting" | "?show=working" = "",
-  mates: ReadonlyArray<LiveMate> = [],
+  /** Its live Mates; `null` where `facts` commit HQ's Mates themselves. */
+  mates: ReadonlyArray<LiveMate> | null = [],
 ): EvidenceFixture<OverviewProps> {
   return {
     kind: "evidence",
     props: {},
     route: { path: "/zerops", entry: `/zerops${search}` },
     evidence: projectEvidence(
-      facts.apps === undefined
+      facts.apps === undefined || mates === null
         ? facts
         : { ...facts, commits: [...(facts.commits ?? []), ...liveMates(mates)] },
     ),
@@ -447,6 +697,14 @@ const platformOnly = [zeropsProject("office", "Office")];
 export const overviewFixtures = {
   default: overview(listed),
   board: overview(boards),
+  "asks-several": askingOverview(
+    { ...docsHeader, ...wantedLive, ...search18 },
+    { question: "Should sold-out teas stay in the list?", draft: true },
+  ),
+  "asks-release": askingOverview(giftCards),
+  "asks-board": askingOverview(boardAsks),
+  "asks-stopped": askingOverview(docsHeader, { stopped: true }),
+  "asks-sign-in": askingOverview(docsHeader, { signIn: true }),
   "waits-held": {
     ...kettleHeldOverview,
     evidence: withEmptyBoards(kettleHeldOverview.evidence, ["kettle"]),

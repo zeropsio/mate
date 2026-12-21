@@ -70,6 +70,7 @@ export {
   needsYou,
   type NeedsYouItem,
   type NeedsYouRead,
+  type NeedsYouPerson,
   type NeedsYouStand,
   type ReaderChangeKey,
 } from "./projections/viewer/index.ts";

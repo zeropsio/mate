@@ -195,6 +195,12 @@ export function useViewerWaits(options?: { readonly text?: boolean }): {
           kind: "release",
           release: { groupId: item.appId, name: appName, tag: item.tag },
         };
+      if (item.kind === "release-asked")
+        return {
+          key,
+          kind: "release-asked",
+          asked: { groupId: item.appId, name: appName, by: item.by, titles: item.titles },
+        };
       const ref = workReference(item.sourceKey);
       if (item.kind === "work" && ref.change !== null) {
         const number = ref.change;
@@ -206,6 +212,7 @@ export function useViewerWaits(options?: { readonly text?: boolean }): {
           number,
           title,
           need: item.ask.kind,
+          ...(item.by === undefined ? {} : { askedBy: item.by }),
           ...(item.signIn === true ? { signIn: true as const } : {}),
         };
         if (item.projectId === null) return { key, kind: "work", change };
@@ -225,8 +232,32 @@ export function useViewerWaits(options?: { readonly text?: boolean }): {
       const need = item.ask.kind;
       const task = view?.task?.id === taskId ? view?.task : undefined;
       const title =
-        task?.title ?? taskTitles.get(JSON.stringify([item.appId, item.sourceKey])) ?? "Task";
+        task?.title ??
+        (item.kind === "work" ? item.title : undefined) ??
+        taskTitles.get(JSON.stringify([item.appId, item.sourceKey])) ??
+        "Task";
       const at = item.ask.since;
+      // A task somebody put for the viewer's Mate, still on the Board: who gave it, and Take.
+      if (item.kind === "work" && need === "take" && projectId !== null) {
+        const { by } = item;
+        return {
+          key,
+          kind: "given",
+          mate: {
+            ...mate("given"),
+            text: item.title ?? title,
+            appName: view?.appName ?? appName,
+            given: {
+              appId: item.appId,
+              taskId,
+              title: item.title ?? title,
+              ...(by === undefined ? {} : { by }),
+              ...(item.stopped === true ? { stopped: true as const } : {}),
+              ...(item.signIn === true ? { signIn: true as const } : {}),
+            },
+          },
+        };
+      }
       // Its Mate replied to a task the viewer took: its conversation, where the reply stands.
       if (need === "mark-done" && projectId !== null)
         return {
