@@ -546,8 +546,8 @@ it("RS14: Answering a request takes the row from waiting straight to working, ne
   }
 });
 
-// witness: apps/server/src/engine/read/conversationRow.ts | return end.notContinued === QUESTION_WAITS → return end.notContinued !== QUESTION_WAITS
-it("RS15: A run a restart cut says what the platform said and that it carries on while its continuation runs, or, when it was not continued, what goes on with it as the row's failure (the answer its question waits for, else a message); without the platform's words it says the Mate restarted", () => {
+// witness: apps/server/src/engine/read/conversationRow.ts | ? `${words} The run was cut and carries on where it stopped.` → ? `${words} Send a message to go on.`
+it("RS15: A run a restart cut says what the platform said and that it carries on while its continuation runs, or, when it was not continued and no question of it is open, that a message goes on with it as the row's failure; without the platform's words it says the Mate restarted", () => {
   expect(restartLine(cut({ continuedBy: runId(c, 2) }))).toBe(
     "Fen was restarted by Ana at 2026-10-07T10:00:00.000Z. The run was cut and carries on where it stopped.",
   );
@@ -562,7 +562,7 @@ it("RS15: A run a restart cut says what the platform said and that it carries on
     },
   );
   expect(restartLine(cut({ notContinued: QUESTION_WAITS }))).toBe(
-    "Fen was restarted by Ana at 2026-10-07T10:00:00.000Z. Answer its question to go on.",
+    "Fen was restarted by Ana at 2026-10-07T10:00:00.000Z. Send a message to go on.",
   );
 
   expect(restartLine({ kind: "cut-by-restart", continuedBy: null })).toBe(
@@ -703,4 +703,35 @@ it("RS31: A conflict notice's row says the notice came and names a change's stan
     const heading = mateMessageNoticeHeading(item.about, undefined, item.settled);
     expect(lines(item)).toEqual({ said: heading, attributed: heading });
   }
+});
+
+// witness: apps/server/src/engine/read/conversationRow.ts | const reasked = active === null ? restartQuestion(view) : undefined; → const reasked = undefined as ViewRequest | undefined;
+it("RS-REASKED: A question a restart left open on the run it cut is the row waiting on the person, never work that stopped; once put aside the row says a message goes on with it, and a run on reads as working", () => {
+  const question: ViewRequest["ask"] = {
+    kind: "question",
+    questions: [
+      {
+        id: "plan",
+        header: "Plan",
+        question: "Run your own GitLab, or develop its code?",
+        options: [],
+        multiSelect: false,
+      },
+    ],
+    dismissible: true,
+  } as ViewRequest["ask"];
+  const cutOnQuestion = ended(1, cut({ notContinued: QUESTION_WAITS }));
+  expect(stateOf({ lastEnded: cutOnQuestion, openRequests: [request(question)] })).toEqual({
+    kind: "waiting",
+    on: "question",
+    words: "Run your own GitLab, or develop its code?",
+  });
+  expect(stateOf({ lastEnded: cutOnQuestion })).toEqual({
+    kind: "failed",
+    errorLine: "Fen was restarted by Ana at 2026-10-07T10:00:00.000Z. Send a message to go on.",
+  });
+  expect(
+    stateOf({ activeRun: run(2), lastEnded: cutOnQuestion, openRequests: [request(question)] })
+      .kind,
+  ).toBe("working");
 });
