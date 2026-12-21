@@ -337,7 +337,7 @@ export function makeConnectionAdmission(
 /** The tab's one admission: the route's publisher and every connection attempt share it. */
 export const connectionAdmission: ConnectionAdmission = makeConnectionAdmission();
 
-/** For a client with no browser connection lock (mobile): nobody ever waits or gives way. */
+/** For a client with no browser connection lock: nobody ever waits or gives way. */
 const passThroughAdmission: ConnectionAdmission = {
   prefer: () => undefined,
   hold: () => () => undefined,

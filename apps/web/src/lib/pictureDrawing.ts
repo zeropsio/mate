@@ -16,6 +16,9 @@ const MARK_FONT = "Roboto, -apple-system, BlinkMacSystemFont, system-ui, sans-se
 
 type Context2D = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 
+/** What a picture is drawn from: anything the canvas takes that knows its size in pixels. */
+export type SizedImage = CanvasImageSource & { readonly width: number; readonly height: number };
+
 interface PictureMarkMetrics {
   /** The disc's radius. */
   readonly radius: number;
@@ -122,7 +125,7 @@ export function drawPictureMarks(
 export function drawPictureComposite(
   context: Context2D,
   input: {
-    readonly image: CanvasImageSource;
+    readonly image: SizedImage;
     readonly imageScale?: number;
     readonly crop: PictureRect;
     readonly marks: ReadonlyArray<PictureMark>;
@@ -146,12 +149,16 @@ export function drawPictureComposite(
   context.imageSmoothingEnabled = true;
   context.imageSmoothingQuality = "high";
   const imageScale = input.imageScale ?? 1;
+  // A picture kept smaller has whole pixels, so its scaled region can end a
+  // fraction past its edge: WebKit then draws nothing at all.
+  const x = region.x * imageScale;
+  const y = region.y * imageScale;
   context.drawImage(
     input.image,
-    region.x * imageScale,
-    region.y * imageScale,
-    region.w * imageScale,
-    region.h * imageScale,
+    x,
+    y,
+    Math.min(region.w * imageScale, input.image.width - x),
+    Math.min(region.h * imageScale, input.image.height - y),
     0,
     0,
     input.width,

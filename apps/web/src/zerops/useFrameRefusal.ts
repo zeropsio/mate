@@ -13,19 +13,11 @@ import { useEffect, useMemo } from "react";
 
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { workspaceQuery } from "../state/workspace";
-import { zeropsMatesAtom } from "./useZeropsMates";
+import { mateEnvironmentOf } from "./useZeropsMates";
 
 const frameCheck = workspaceQuery("frameCheck");
 
 const nothing = Atom.make(undefined as string | undefined);
-
-/** The environment of the Mate whose project runs the copy, when exactly one listed Mate has it. */
-const mateEnvironmentOf = Atom.family((projectId: string) =>
-  Atom.make((get): string | undefined => {
-    const matches = [...get(zeropsMatesAtom)].filter(([, mate]) => mate?.projectId === projectId);
-    return matches.length === 1 ? matches[0]![0] : undefined;
-  }),
-);
 
 /** The header by which the page refuses, as the page sent it; `undefined` while it may be framed. */
 export function useFrameRefusal(

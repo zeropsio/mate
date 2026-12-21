@@ -169,13 +169,15 @@ it("GA36: Every fact that was computed apart in several places names its raw inp
     "waiting for you",
     "crew run standing",
   ];
-  const guarded = OWNER_MAP.filter(
-    (row) =>
-      row.inputs !== undefined &&
-      row.owner.includes(row.inputs.reader) &&
-      [...(row.inputs.families ?? []), ...(row.inputs.fields ?? [])].length > 0,
-  ).map((row) => row.concept);
-  expect(facts.filter((fact) => !guarded.includes(fact))).toEqual([]);
+  const guarded = new Set(
+    OWNER_MAP.filter(
+      (row) =>
+        row.inputs !== undefined &&
+        row.owner.includes(row.inputs.reader) &&
+        [...(row.inputs.families ?? []), ...(row.inputs.fields ?? [])].length > 0,
+    ).map((row) => row.concept),
+  );
+  expect(facts.filter((fact) => !guarded.has(fact))).toEqual([]);
 });
 
 const wire = [
@@ -284,14 +286,13 @@ export function StopCard({ stop }: { stop: Stop }) { return <p>{stop.word}</p>; 
   expect(reads.counts.get("Stop")).toBeUndefined();
 });
 
-// witness: scripts/check-owner-map.ts | path.startsWith("apps/mobile/src/"); → false;
-it("GA43: A file that contains JSX is a UI file wherever it is; a mobile file is a UI file; breaks: a component outside the web's screen folders or a mobile screen reads raw data unseen", () => {
+// witness: scripts/check-owner-map.ts | facts.jsx || → false ||
+it("GA43: A file that contains JSX is a UI file wherever it is; breaks: a component outside the web's screen folders reads raw data unseen", () => {
   const read = (from: string) =>
     `import { hqMateVersionsAtom } from "${"../".repeat(from.split("/").length - 1)}packages/client-runtime/src/data/hqAtoms.ts";`;
   const files = [
     "packages/client-runtime/src/zerops/MateBadge.tsx",
     "apps/web/src/zerops/MateBadge.tsx",
-    "apps/mobile/src/features/mates.ts",
     "apps/web/src/zerops/mateRows.ts",
     "packages/client-runtime/src/zerops/mateRows.ts",
   ];
@@ -304,12 +305,11 @@ it("GA43: A file that contains JSX is a UI file wherever it is; a mobile file is
       files[1]!,
       `${read(files[1]!)}\nexport const MateBadge = () => <b>{hqMateVersionsAtom.rows.length}</b>;`,
     ],
-    [files[2]!, `${read(files[2]!)}\nexport const mates = () => hqMateVersionsAtom.rows;`],
+    [files[2]!, `${read(files[2]!)}\nexport const mateRows = () => hqMateVersionsAtom.rows;`],
     [files[3]!, `${read(files[3]!)}\nexport const mateRows = () => hqMateVersionsAtom.rows;`],
-    [files[4]!, `${read(files[4]!)}\nexport const mateRows = () => hqMateVersionsAtom.rows;`],
   ]);
-  expect([...reads.uses.get("hqMateVersionsAtom")!.keys()].sort()).toEqual(
-    files.slice(0, 3).sort(),
+  expect([...(reads.uses.get("hqMateVersionsAtom")?.keys() ?? [])].sort()).toEqual(
+    files.slice(0, 2).sort(),
   );
 });
 

@@ -355,18 +355,20 @@ const EMPTY_LINE = live({
   nothingDeployed: true,
 });
 
+const RELEASING_LINE = live({
+  dot: "releasing",
+  words: ["v0.1.1 goes live", "You started it"],
+  run: { done: 2, total: 4 },
+  clock: { since: NOW - 74_000 },
+});
+
 const PLACES: ReadonlyArray<{ readonly name: string; readonly line: PlaceLineData }> = [
   { name: "Live: the slot is the address", line: live({}) },
   { name: "Live outside Mate", line: OUTSIDE_LINE },
   { name: "Production made, nothing deployed", line: EMPTY_LINE },
   {
     name: "A later release on its way",
-    line: live({
-      dot: "releasing",
-      words: ["v0.1.1 goes live", "You started it"],
-      run: { done: 2, total: 4 },
-      clock: { since: NOW - 74_000 },
-    }),
+    line: RELEASING_LINE,
   },
 ];
 
@@ -533,6 +535,14 @@ function Doors() {
             />
           </Frame>
         </div>
+      ))}
+      {/* The widths a card's line has beside its links: the overview at 1440, and on a phone. */}
+      {[252, 216].map((width) => (
+        <Frame key={width} name={`A later release, ${String(width)} px`} width="card">
+          <div style={{ width }}>
+            <PlaceLine density="compact" line={RELEASING_LINE} />
+          </div>
+        </Frame>
       ))}
     </main>
   );

@@ -20,7 +20,8 @@ import type { CardMateReading } from "../projects/projectCard.logic";
  * `MateRowTime`); `reading` (`cardMateReading(…)`: its line, tone and lift); `parts` (its preview
  * chips, `mateParts`); `line` (drawn in place of the words); `onOpen` (opens its conversation;
  * `undefined` where it cannot open yet); `actions` (its verbs while lifted, `CardMateLiftActions`);
- * `mark` (after its name, `MateAutomatedMark`). Renders `role="listitem"`: put it in a list.
+ * `mark` (after its name, `MateAutomatedMark`); `crew` (its crew's line, `CrewPulseRow`). Renders
+ * `role="listitem"`: put it in a list.
  */
 export interface MateRowProps {
   readonly name: string;
@@ -42,6 +43,11 @@ export interface MateRowProps {
   readonly actions?: ReactNode;
   /** The mark after its name: an automated Mate's (`MateAutomatedMark`); absent, none. */
   readonly mark?: ReactNode;
+  /**
+   * Its crews' one line (`CrewPulseRow`), under its own line on the same text edge: the row's press
+   * spans it, so it holds no press of its own.
+   */
+  readonly crew?: ReactNode;
 }
 
 /**
@@ -58,6 +64,7 @@ export function MateRow({
   onOpen,
   actions,
   mark,
+  crew,
 }: MateRowProps) {
   const lifted = reading.lift !== undefined;
   return (
@@ -108,6 +115,15 @@ export function MateRow({
         </span>
         {/* Cut at the card's edge, its whole is the row's press away: its conversation. */}
         <span className={lineTwo(reading.tone, lifted)}>{line ?? reading.text}</span>
+        {drawn(crew) ? (
+          // A crew that starts opens its line under the row's own, rather than pushing it in.
+          <span
+            className="grid min-w-0 grid-rows-[1fr] motion-safe:transition-[grid-template-rows,opacity] motion-safe:duration-200 motion-safe:ease-out-strong motion-safe:starting:grid-rows-[0fr] motion-safe:starting:opacity-0"
+            data-zerops-surface="card-mate-crew"
+          >
+            <span className="flex min-h-0 min-w-0 overflow-hidden pt-1.5">{crew}</span>
+          </span>
+        ) : null}
         {drawn(actions) ? (
           <span className="relative z-1 mt-3 flex flex-wrap gap-1.5">{actions}</span>
         ) : null}

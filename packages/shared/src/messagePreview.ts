@@ -97,6 +97,19 @@ export function messagePreviewText(markdown: string): string | null {
   return truncateAtWord(words, MESSAGE_PREVIEW_MAX_LENGTH);
 }
 
+/**
+ * A message's first line that has words once its markdown is read, as plain words
+ * (`messagePreviewText`): what a row says a conversation is called, or what a crewmate last said.
+ * Null when no line has any.
+ */
+export function firstLineWords(markdown: string): string | null {
+  for (const line of markdown.split("\n")) {
+    const words = messagePreviewText(line);
+    if (words !== null) return words;
+  }
+  return null;
+}
+
 /** What a quote shows where a credential was. */
 const SECRET_MASK = "••••••";
 

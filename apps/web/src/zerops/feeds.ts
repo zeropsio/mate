@@ -1,4 +1,4 @@
-/** The web and desktop read the account's retained feed projections. Mobile keeps its current path. */
+/** The web and desktop read the account's retained feed projections. */
 import { crewFeedAtom, mateFeedAtom } from "@t3tools/client-runtime/data";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";

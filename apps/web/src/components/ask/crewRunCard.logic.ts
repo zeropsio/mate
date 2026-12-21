@@ -700,9 +700,10 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
               });
         }
         // A question is answered by its own reply, in the press's place; so is a lead that planned
-        // nothing, which the reader tells how to go on.
+        // nothing or left its pieces standing, which the reader tells how to go on.
         case "asks":
         case "idle":
+        case "still":
           return null;
         // Every piece is in and its lead did not finish: the finish is the reader's, or, where
         // the landed work moved and no finish verifies it, the Stop that keeps its work.
@@ -779,10 +780,10 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
       phase === "running" || phase === "planning" || phase === "paused" || phase === "limit";
     const menu: ReadonlyArray<CrewRunMenuItem> = stoppable
       ? [
-          // A run with every piece in, or whose lead planned nothing, can be finished whatever
-          // else waits on the reader and whoever's act its finish is.
+          // A run with every piece in, or whose lead planned nothing or left it standing, can be
+          // finished whatever else waits on the reader and whoever's act its finish is.
           ...(runs &&
-          (allIn || waits?.kind === "idle") &&
+          (allIn || waits?.kind === "idle" || waits?.kind === "still") &&
           !(waits?.kind === "unfinished" && waits.moved)
             ? [{ label: CREW_PROCESS_WORDS.finishRun, action: finishRun }]
             : []),
@@ -886,9 +887,14 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
     return `${by} sent ${nameOf(back.owner)}'s piece back${note === "" ? "" : `: ${note.charAt(0).toLowerCase()}${note.slice(1)}`}`;
   }
 
-  /** The question, or the lead that planned nothing, that waits on this reader's reply. */
+  /** The question, or the lead that planned nothing or left it standing, that waits on this reader's reply. */
   function replyOf(): CrewRunReply | null {
-    if (waits?.kind !== "asks" && waits?.kind !== "idle" && waits?.kind !== "unfinished")
+    if (
+      waits?.kind !== "asks" &&
+      waits?.kind !== "idle" &&
+      waits?.kind !== "still" &&
+      waits?.kind !== "unfinished"
+    )
       return null;
     const need = crew?.attention.find((row) => row.id === waits.needId);
     if (need?.handle == null) return null;

@@ -2439,9 +2439,6 @@ function pageOf(
 
 /** The update route's words, for a Mate whose engine protocol this build does not speak. */
 export const ENGINE_UPDATE_WORDS = UPDATE_WORDS;
-/** The same news on the phone: only an update of the app fixes it. */
-export const NATIVE_UPDATE_WORDS =
-  "This Mate speaks a newer conversation protocol. Update the app to keep talking to it.";
 
 /**
  * The conversation's last words as its row says them, over the V1 thread the engine took over:

@@ -37,3 +37,28 @@ it("MN479: A place's line says a fact once: a word its address's line already sa
     "Not released yet",
   ]);
 });
+
+// witness: apps/web/src/components/zerops/system/PlaceLine.logic.ts | line.run !== undefined && first.endsWith(GOES_LIVE) ? GOES_LIVE : undefined → undefined
+it("MN-RELEASEFOLD: A release on its way with its meter folds what follows its version on a narrow line; breaks: the pill is cut inside the version", () => {
+  const releasing: PlaceLine = {
+    projectId: "prod",
+    kind: "production",
+    name: "prod",
+    dot: "releasing",
+    words: ["v0.1.1 goes live", "You started it"],
+    trouble: false,
+    addresses: [],
+    addressVersion: undefined,
+    run: { done: 1, total: 4 },
+  };
+  expect(placeLineView(releasing).pill).toEqual({
+    word: "v0.1.1 goes live",
+    folds: " goes live",
+    tone: "info",
+  });
+  // With no meter beside it, or words of another kind, the pill stays whole.
+  expect(placeLineView({ ...releasing, run: undefined }).pill?.folds).toBeUndefined();
+  expect(
+    placeLineView({ ...releasing, words: ["Rolling back to v0.1.0"] }).pill?.folds,
+  ).toBeUndefined();
+});

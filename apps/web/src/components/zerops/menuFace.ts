@@ -18,14 +18,22 @@ export const FACE_CUT_KID =
  * mark on its row (the owner's board, 2026-09-30, A). Their own colours come back, whole, under the
  * pointer or the keyboard on its row or rail tile.
  */
-export const FACE_GREY = [
-  "[--mate-face-paint:color-mix(in_oklab,var(--zerops-mate-face-ink)_24%,var(--menu-ground,var(--color-sidebar)))]",
-  "[&_[data-mate-face-look]_svg]:opacity-45",
+/**
+ * How a face eases into the grey and out of it (150 ms): worn by a face that can turn grey while it
+ * stands, so it eases back too (a crew's face receding while another works, `FaceCluster`).
+ */
+export const FACE_PAINT_EASE = [
   "[&_[data-mate-face-body]_path]:transition-[fill]",
   "[&_[data-mate-face-look]_svg]:transition-opacity",
   "[&_:is([data-mate-face-body]_path,[data-mate-face-look]_svg)]:duration-150",
   "[&_:is([data-mate-face-body]_path,[data-mate-face-look]_svg)]:ease-out-strong",
   "motion-reduce:[&_:is([data-mate-face-body]_path,[data-mate-face-look]_svg)]:transition-none",
+].join(" ");
+
+export const FACE_GREY = [
+  "[--mate-face-paint:color-mix(in_oklab,var(--zerops-mate-face-ink)_24%,var(--menu-ground,var(--color-sidebar)))]",
+  "[&_[data-mate-face-look]_svg]:opacity-45",
+  FACE_PAINT_EASE,
   "group-hover/row:[--mate-face-paint:initial]",
   "group-hover/row:[&_[data-mate-face-look]_svg]:opacity-100",
   "group-focus-visible/row:[--mate-face-paint:initial]",

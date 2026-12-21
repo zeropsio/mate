@@ -29,7 +29,7 @@ import type { SettingsPath } from "../settings/settingsSearch";
 import type { SidebarAccountDestination } from "./SidebarZeropsAccount.logic";
 
 import type { MateFaceAsk } from "./mateFaceLine.logic";
-import type { MateDecision } from "./mateDecision.logic";
+import type { MateDecision } from "~/zerops/mateDecision.logic";
 import type { ChipDot } from "./SidebarProductionChip.logic";
 
 /** Where a Mate's conversation stands, for writing to it. */

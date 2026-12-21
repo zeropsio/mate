@@ -1,5 +1,13 @@
 import { hqFiled } from "@t3tools/client-runtime/zerops/__fixtures__/hqTaskFiled";
+import {
+  EnvironmentId,
+  ThreadId,
+  TurnId,
+  type CrewPulse,
+  type MateAttention,
+} from "@t3tools/contracts";
 import type { HqAppTask } from "@t3tools/shared/hqIntake";
+import type { CrewDigest, MateThreadKind } from "@t3tools/shared/mateLink";
 import type { ComponentProps } from "react";
 
 import type { ZeropsProjectsPage } from "~/components/zerops/ZeropsProjectsPage";
@@ -10,6 +18,7 @@ import {
   projectApp,
   projectDetail,
   projectEvidence,
+  projectFixtureBaseline,
   projectFixtureOrg,
   projectPageFixtures,
   zeropsProject,
@@ -125,17 +134,251 @@ const boards = {
   ],
 };
 
+/** A Mate HQ holds live: its own conversation, and its crews as HQ's digest of it says them. */
+interface LiveMate {
+  readonly projectId: string;
+  /** What its person last asked it, and its last words. */
+  readonly asked: string;
+  readonly said: string;
+  /** Its own conversation's turn runs, begun `minutes` ago; else it ended then. */
+  readonly working: boolean;
+  readonly minutes: number;
+  readonly crew?: CrewDigest;
+}
+
+/**
+ * HQ's Mates as one answer, as HQ sends them: each live, its attention and its overview with its
+ * crews. Every overview below has it, as HQ answers it before the cards fill; none live by default.
+ */
+function liveMates(mates: ReadonlyArray<LiveMate>): ReadonlyArray<Commit> {
+  const revision = { kind: "hq", incarnation: "fixture", revision: 1 } as const;
+  const rows = mates.map((mate) => {
+    const at = minutesAgo(mate.minutes);
+    const environmentId = EnvironmentId.make(mate.projectId);
+    const threadId = ThreadId.make(`${mate.projectId}-main`);
+    const turnId = TurnId.make(`${mate.projectId}-turn`);
+    const attention: MateAttention = {
+      source: { environmentId, epoch: 1, incarnation: "fixture", revision: 1 },
+      mainThreadId: threadId,
+      lastThreadId: threadId,
+      working: mate.working ? 1 : 0,
+      waiting: 0,
+      results: mate.working ? [] : [{ threadId, turnId, completedAt: at }],
+      questions: [],
+      truncated: false,
+    };
+    return { mate, at, environmentId, threadId, turnId, attention };
+  });
+  return [
+    projectFixtureBaseline(
+      `hq:${projectFixtureOrg}:hq-mates`,
+      rows.map(({ mate, at, environmentId, threadId, turnId, attention }) => ({
+        family: "hqMate",
+        id: mate.projectId,
+        revision,
+        value: {
+          presence: { online: true, since: minutesAgo(600), overview: "live" },
+          overview: {
+            identity: { environmentId, serverVersion: "0.16.800" },
+            threads: { list: [], omitted: 0 },
+            crew: mate.crew === undefined ? { status: "off" } : { status: "applied", ...mate.crew },
+            logins: {},
+            main: {
+              id: threadId,
+              title: mate.asked,
+              hasPendingApprovals: false,
+              hasPendingUserInput: false,
+              hasActionableProposedPlan: false,
+              interactionMode: "default",
+              backgroundLiveness: null,
+              session: null,
+              latestTurn: {
+                turnId,
+                state: mate.working ? "running" : "completed",
+                requestedAt: at,
+                startedAt: at,
+                completedAt: mate.working ? null : at,
+              },
+              latestUserMessageAt: at,
+              updatedAt: at,
+              latestUserMessagePreview: { text: mate.asked },
+              latestMessagePreview: { role: "assistant", text: mate.said },
+              planProgress: null,
+              pendingQuestion: null,
+              usagePause: null,
+              liveStep: null,
+            },
+          },
+          attention,
+          attentionState: "live",
+          unread: [],
+        },
+      })),
+    ),
+    projectFixtureBaseline(
+      `hq:${projectFixtureOrg}:mate-attention`,
+      rows.map(({ mate, attention }) => ({
+        family: "mateAttention",
+        id: mate.projectId,
+        revision,
+        value: attention,
+      })),
+    ),
+  ];
+}
+
 function overview(
   facts: ProjectFacts,
-  search: "" | "?show=mine" | "?show=waiting" = "",
+  search: "" | "?show=mine" | "?show=waiting" | "?show=working" = "",
+  mates: ReadonlyArray<LiveMate> = [],
 ): EvidenceFixture<OverviewProps> {
   return {
     kind: "evidence",
     props: {},
     route: { path: "/zerops", entry: `/zerops${search}` },
-    evidence: projectEvidence(facts),
+    evidence: projectEvidence(
+      facts.apps === undefined
+        ? facts
+        : { ...facts, commits: [...(facts.commits ?? []), ...liveMates(mates)] },
+    ),
   };
 }
+
+/** A crewmate as HQ's digest names it, at work or at rest. */
+function crewmate(handle: string, tint: string, kind: MateThreadKind = "idle", lead = false) {
+  return {
+    handle,
+    displayName: handle[0]!.toUpperCase() + handle.slice(1),
+    tint,
+    lead,
+    threadId: ThreadId.make(`${handle}-crew`),
+    threadKind: kind,
+    loginKey: null,
+  };
+}
+
+const pulse = (kind: CrewPulse["kind"], minutes: number, fields: Partial<CrewPulse> = {}) => ({
+  kind,
+  since: minutesAgo(minutes),
+  who: [],
+  ...fields,
+});
+
+/** A digest with nothing waiting on its person. */
+function crewDigest(fields: Pick<CrewDigest, "crewmates" | "crews" | "others">): CrewDigest {
+  return { attention: [], readyTasks: [], personLands: true, ...fields };
+}
+
+// Ledger: a colleague's Rook, whose crew stands waiting on its owner by name.
+const ledger = projectApp("ledger", "Ledger", { projectIds: ["rook"] });
+const colleague = { mine: false, entry: "read_only", ownerUserId: "studio-colleague" } as const;
+const working = {
+  apps: [tea, postcards, ledger],
+  placements: [
+    wren,
+    { ...finch, person: colleague },
+    matePlacement(ledger.id, "rook", "Ledger - Rook", colleague),
+  ],
+  projects: [...projects, zeropsProject("rook", "Ledger - Rook", ["mate"])],
+  commits: [
+    ...listed.commits,
+    projectDetail(ledger.id, []),
+    boardTasks(ledger.id, []),
+    // Who the colleague is, as the organization's members name them.
+    projectFixtureBaseline(`zerops:${projectFixtureOrg}:members:${projectFixtureOrg}`, [
+      {
+        family: "organizationMembers",
+        id: projectFixtureOrg,
+        revision: { kind: "zerops", version: 1 },
+        value: [
+          {
+            id: "studio-membership",
+            userId: "studio-viewer",
+            status: "ACTIVE",
+            roleCode: "OWNER",
+            user: { id: "studio-viewer", fullName: "Ada Viewer" },
+          },
+          {
+            id: "colleague-membership",
+            userId: "studio-colleague",
+            status: "ACTIVE",
+            roleCode: "ADMIN",
+            user: { id: "studio-colleague", fullName: "Dana Kerr" },
+          },
+        ],
+      },
+    ]),
+  ],
+};
+
+// Wren works in its own conversation, and has two crews: one at work, one up next behind it. Finch,
+// a colleague's, rests while its crew works. Rook's crew stands on its owner.
+const workingMates: ReadonlyArray<LiveMate> = [
+  {
+    projectId: "wren",
+    asked: "Add a seasonal tea list",
+    said: "Reading the menu's data model.",
+    working: true,
+    minutes: 6,
+    crew: crewDigest({
+      crewmates: [
+        crewmate("ines", "violet", "idle", true),
+        crewmate("theo", "sky", "working"),
+        crewmate("juno", "coral", "working"),
+      ],
+      others: [{ handle: "pax", displayName: "Pax", tint: "olive", lead: true }],
+      crews: [
+        {
+          crew: "main",
+          name: "Harvest crew",
+          pulse: pulse("works", 42, { who: ["theo", "juno"] }),
+          progress: { done: 11, total: 20 },
+        },
+        {
+          crew: "pack",
+          name: "Packaging crew",
+          pulse: pulse("waits", 60, { on: "crew", behind: "Harvest crew" }),
+        },
+      ],
+    }),
+  },
+  {
+    projectId: "finch",
+    asked: "Group postcards by city",
+    said: "The crew is on it.",
+    working: false,
+    minutes: 25,
+    crew: crewDigest({
+      crewmates: [crewmate("lena", "rose", "idle", true), crewmate("milo", "sky", "working")],
+      crews: [
+        {
+          crew: "main",
+          name: "Print crew",
+          pulse: pulse("works", 9, { who: ["milo"] }),
+          progress: { done: 3, total: 8 },
+        },
+      ],
+    }),
+  },
+  {
+    projectId: "rook",
+    asked: "Reconcile the March invoices",
+    said: "Two invoices need a decision.",
+    working: false,
+    minutes: 14,
+    crew: crewDigest({
+      crewmates: [crewmate("vera", "teal", "idle", true), crewmate("odin", "amber")],
+      crews: [
+        {
+          crew: "main",
+          name: "Audit crew",
+          pulse: pulse("waits", 14, { on: "you" }),
+          progress: { done: 5, total: 7 },
+        },
+      ],
+    }),
+  },
+];
 
 function newTeammate(canCreateProjects: boolean): EvidenceFixture<OverviewProps> {
   const grant = canCreateProjects ? "ADMIN" : "READ_ONLY";
@@ -226,6 +469,9 @@ export const overviewFixtures = {
   }),
   mine: overview(listed, "?show=mine"),
   waiting: overview(listed, "?show=waiting"),
+  working: overview(working, "?show=working", workingMates),
+  "working-all": overview(working, "", workingMates),
+  "working-empty": overview(listed, "?show=working"),
   unread: overview({}),
   partial: overview({ apps: listed.apps, placements: listed.placements }),
   "detail-unread": overview({ ...listed, commits: [] }),

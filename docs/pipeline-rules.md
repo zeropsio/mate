@@ -8,8 +8,10 @@ Several people build Mate, each with their own workflow, and a Mate develops Mat
 repository's CI on GitHub, its Zerops build, its landing and its release run the same for every
 contributor: a person, an agent on a laptop, or a Mate in its container.
 
-- **One list of checks.** A repository's gate runs every check its required CI jobs run for the
-  files the change touches, from one list of checks.
+- **A check runs in one place.** CI holds every check. The gate before a landing repeats one only
+  when it is cheap and its reds, counted, earn its time; a check new to CI joins no gate by
+  default, since many landings share one machine. A red on `main` is fixed forward by whoever
+  landed it.
 - **No step assumes its runner.** No step needs a particular machine, path, secret store, tool,
   or branch name. A host's extra (a queue, a build pool, a RAM disk) is optional: without
   it the step runs the same.

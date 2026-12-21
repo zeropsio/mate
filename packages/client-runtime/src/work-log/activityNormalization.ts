@@ -1,4 +1,4 @@
-// Pure normalization of activity evidence shared by web and mobile work-log projections.
+// Pure normalization of activity evidence for the work-log projections.
 
 function asRecord(value: unknown): Record<string, unknown> | null {
   return value && typeof value === "object" ? (value as Record<string, unknown>) : null;

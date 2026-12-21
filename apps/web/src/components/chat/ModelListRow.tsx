@@ -1,20 +1,25 @@
 import type { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts";
 import { memo } from "react";
-import { StarIcon } from "lucide-react";
+import { CheckIcon, StarIcon } from "lucide-react";
 import {
-  getDisplayModelName,
-  getTriggerDisplayModelLabel,
+  getTriggerDisplayModelName,
   type ModelEsque,
   PROVIDER_ICON_BY_PROVIDER,
+  withoutAgentName,
 } from "./providerIconUtils";
 import { ComboboxItem } from "../ui/combobox";
 import { Button } from "../ui/button";
-import { Badge } from "../ui/badge";
 import { Kbd } from "../ui/kbd";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import { Text } from "../ui/text";
+import { Tooltip, TooltipPopup, TooltipTrigger, TooltipWhole } from "../ui/tooltip";
 import { cn } from "~/lib/utils";
 import { modelPickerModelKey } from "./modelPickerKeys";
 
+/**
+ * A model as one line: its name as the composer's control says it, what it is for in its maker's
+ * words, and a check on the one that runs the next message. Its star shows under the cursor and
+ * stays on a starred one.
+ */
 export const ModelListRow = memo(function ModelListRow(props: {
   index: number;
   model: ModelEsque;
@@ -23,17 +28,14 @@ export const ModelListRow = memo(function ModelListRow(props: {
   /** Driver kind of the instance — used for the provider icon glyph. */
   driverKind: ProviderDriverKind;
   /**
-   * Display name to show in the secondary line (provider footer). Usually
-   * the instance's configured `displayName` so custom instances like
+   * The instance's configured `displayName`, so custom instances like
    * "Codex Personal" render with their user-authored label.
    */
   providerDisplayName: string;
-  providerAccentColor?: string | undefined;
   isFavorite: boolean;
   isSelected: boolean;
+  /** Another agent's model than the list's own (a starred one, a search): the row says whose. */
   showProvider: boolean;
-  preferShortName?: boolean;
-  useTriggerLabel?: boolean;
   showNewBadge?: boolean;
   unavailable?: boolean;
   jumpLabel?: string | null;
@@ -43,93 +45,93 @@ export const ModelListRow = memo(function ModelListRow(props: {
   const ProviderIcon = PROVIDER_ICON_BY_PROVIDER[props.driverKind] ?? null;
   // Where the model's source is the coding agent's own (OpenCode's own models), it is said once.
   const { subProvider } = props.model;
-  const providerLabel =
-    !subProvider ||
-    subProvider.localeCompare(props.providerDisplayName, undefined, { sensitivity: "base" }) === 0
-      ? props.providerDisplayName
-      : `${props.providerDisplayName} · ${subProvider}`;
+  const source =
+    subProvider &&
+    subProvider.localeCompare(props.providerDisplayName, undefined, { sensitivity: "base" }) !== 0
+      ? subProvider
+      : null;
+  const name = withoutAgentName(getTriggerDisplayModelName(props.model), props.driverKind);
+  // Said whole before what the model is for, which gives way first: it may not run at all, or it
+  // cannot see a picture the person sends.
+  const fact = props.unavailable ? "Unavailable" : props.model.textOnly ? "Text only" : null;
+  const line = [
+    props.showProvider ? props.providerDisplayName : null,
+    props.showProvider ? source : (props.model.description ?? source),
+  ]
+    .filter((part) => part !== null && part !== undefined)
+    .join(" · ");
 
   const row = (
     <ComboboxItem
-      hideIndicator
       index={props.index}
       value={modelPickerModelKey(props.instanceId, props.model.slug)}
       disabled={Boolean(props.disabledReason)}
       className={cn(
-        "group relative w-full !min-w-0 max-w-full cursor-pointer",
+        "group relative min-h-8 w-full !min-w-0 max-w-full cursor-pointer",
         props.disabledReason &&
           "data-disabled:pointer-events-auto data-disabled:cursor-not-allowed",
       )}
     >
-      <div className="min-w-0 flex-1 text-left">
-        <div className="flex min-w-0 items-center gap-2">
-          <div className="min-w-0 truncate text-caption font-medium leading-snug">
-            {props.useTriggerLabel
-              ? getTriggerDisplayModelLabel(props.model)
-              : getDisplayModelName(
-                  props.model,
-                  props.preferShortName ? { preferShortName: true } : undefined,
-                )}
-          </div>
-          {props.showNewBadge ? (
-            <Badge aria-label="New model" tone="info">
-              New
-            </Badge>
-          ) : null}
-          {props.unavailable ? (
-            <Badge tone="neutral" size="sm">
-              Unavailable
-            </Badge>
-          ) : null}
-          {props.model.textOnly ? (
-            <Badge tone="neutral" size="sm">
-              Text only
-            </Badge>
-          ) : null}
-        </div>
-        {props.showProvider && (
-          <div className="mt-1 flex items-center gap-1.5">
-            {ProviderIcon ? <ProviderIcon className="size-3 shrink-0" /> : null}
-            <span className="truncate text-caption font-normal leading-snug text-muted-foreground/70">
-              {providerLabel}
-            </span>
-          </div>
-        )}
-      </div>
-
-      <div className="flex shrink-0 items-center gap-1.5">
-        {props.jumpLabel ? <Kbd>{props.jumpLabel}</Kbd> : null}
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <Button
-                size="icon-sm"
-                variant="ghost"
-                className="-mr-1 shrink-0"
-                onClick={(event) => {
-                  event.stopPropagation();
-                  props.onToggleFavorite();
-                }}
-                onKeyDown={(event) => {
-                  event.stopPropagation();
-                }}
-                disabled={Boolean(props.disabledReason)}
-                aria-label={props.isFavorite ? "Remove from favorites" : "Add to favorites"}
-              >
-                <StarIcon
-                  className={cn(
-                    "size-3.5 sm:size-3",
-                    props.isFavorite && "fill-current text-warning",
-                  )}
-                />
-              </Button>
-            }
-          />
-          <TooltipPopup side="top" align="center">
-            {props.isFavorite ? "Remove from favorites" : "Add to favorites"}
-          </TooltipPopup>
-        </Tooltip>
-      </div>
+      {props.showProvider && ProviderIcon ? <ProviderIcon className="size-3.5 shrink-0" /> : null}
+      <TooltipWhole render={<span className="min-w-20 truncate font-medium" />}>
+        {name}
+      </TooltipWhole>
+      {fact === null ? null : (
+        <span className="shrink-0">
+          <Text variant="meta">{fact}</Text>
+        </span>
+      )}
+      <TooltipWhole render={<span className="min-w-0 flex-1 truncate" />}>
+        <Text variant="meta">{line}</Text>
+      </TooltipWhole>
+      {props.jumpLabel ? <Kbd>{props.jumpLabel}</Kbd> : null}
+      <span className="group/star relative -my-1 flex shrink-0 items-center gap-1">
+        {/* The star's own place says New until the star is wanted there; a finger sees both. */}
+        {props.showNewBadge && !props.isFavorite ? (
+          <span className="pointer-events-none absolute inset-0 flex items-center justify-center font-medium text-caption text-status-busy-text transition-opacity duration-150 ease-out-strong group-focus-within/star:opacity-0 group-hover:opacity-0 pointer-coarse:static pointer-coarse:opacity-100">
+            New
+          </span>
+        ) : null}
+        <span
+          className={cn(
+            // Its going out of sight takes a moment, so a Tab from the list still finds it: the row
+            // loses its highlight as the focus leaves the search.
+            "flex shrink-0 transition-[opacity,visibility] duration-150 ease-out-strong",
+            // Out of the Tab order but on the row in hand: a Tab from the list reaches one star, not
+            // every row's.
+            !props.isFavorite &&
+              "invisible opacity-0 focus-within:visible focus-within:opacity-100 group-hover:visible group-hover:opacity-100 group-data-highlighted:visible pointer-coarse:visible pointer-coarse:opacity-100",
+          )}
+        >
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  size="icon-xs"
+                  variant="ghost"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    props.onToggleFavorite();
+                  }}
+                  onKeyDown={(event) => {
+                    event.stopPropagation();
+                  }}
+                  disabled={Boolean(props.disabledReason)}
+                  aria-label={props.isFavorite ? `Remove the star from ${name}` : `Star ${name}`}
+                >
+                  <StarIcon className={cn(props.isFavorite && "fill-current text-warning")} />
+                </Button>
+              }
+            />
+            <TooltipPopup side="top" align="center">
+              {props.isFavorite ? "No longer listed first" : "Lists it first, from every agent"}
+            </TooltipPopup>
+          </Tooltip>
+        </span>
+      </span>
+      <span className="flex size-4 shrink-0 items-center justify-center">
+        {props.isSelected ? <CheckIcon aria-hidden className="size-4 text-foreground" /> : null}
+      </span>
     </ComboboxItem>
   );
 

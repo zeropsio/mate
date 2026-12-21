@@ -17,7 +17,7 @@ export function RunMeter({
 }) {
   return (
     <>
-      <Text render={<span className="shrink-0" />} variant="note">
+      <Text render={<span className="shrink-0" data-run-count="" />} variant="note">
         <span className="tabular-nums">{`${String(meter.done)} of ${String(meter.total)}`}</span>
       </Text>
       <span className="flex w-11.5 shrink-0">
@@ -35,7 +35,7 @@ export function RunMeter({
 function RunClock({ since }: { readonly since: number }) {
   const nowMs = useSecondsNowMs(true);
   return (
-    <Text render={<span className="shrink-0" />} variant="note">
+    <Text render={<span className="shrink-0" data-run-clock="" />} variant="note">
       <span className="tabular-nums">{formatElapsed(nowMs - since)}</span>
     </Text>
   );

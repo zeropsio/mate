@@ -370,7 +370,7 @@ export function inspectOwnerMap(
 // either, except a component it renders and the free names the object table lists. Its count is
 // its uses in UI files, and the count may only fall: the check counts the merge base's tree too.
 
-const rawSourcePath = /^(?:apps\/(?:web|mobile)\/src|packages\/[^/]+\/src)\/.+\.[cm]?[jt]sx?$/u;
+const rawSourcePath = /^(?:apps\/web\/src|packages\/[^/]+\/src)\/.+\.[cm]?[jt]sx?$/u;
 const rawFixturePath =
   /(?:^|\/)(?:design|__tests__|__fixtures__|testing)\/|\.(?:test|spec|bench|scenario)\.[cm]?[jt]sx?$|\.d\.ts$/u;
 const wirePath = /^packages\/(?:shared|contracts)\/src\//u;
@@ -795,8 +795,7 @@ export function inspectRawReads(
   for (const [path, facts] of modules) {
     const ui =
       facts.jsx ||
-      (path.startsWith("apps/web/src/") && !/^apps\/web\/src\/(?:zerops|state)\//u.test(path)) ||
-      path.startsWith("apps/mobile/src/");
+      (path.startsWith("apps/web/src/") && !/^apps\/web\/src\/(?:zerops|state)\//u.test(path));
     if (!ui || ownerAnswers.has(path)) continue;
     const locals = new Map<string, Origin>();
     const namespaces = new Map<string, string>();
@@ -1056,13 +1055,12 @@ function inspectTree(tree: Tree) {
     const text = texts.get(path);
     if (text !== undefined) sources.set(path, text);
   }
-  const ownerSources = new Map([...sources].filter(([path]) => !path.startsWith("apps/mobile/")));
   const entries = packageEntries(
     new Map(manifests.flatMap((path) => (texts.has(path) ? [[path, texts.get(path)!]] : []))),
   );
   return {
     sources,
-    inspection: inspectOwnerMap(OWNER_MAP, ownerSources, imported),
+    inspection: inspectOwnerMap(OWNER_MAP, sources, imported),
     rawReads: inspectRawReads(
       OBJECTS,
       FREE_NAMES,

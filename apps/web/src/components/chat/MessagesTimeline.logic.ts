@@ -70,7 +70,7 @@ import {
 } from "../../types";
 import type { ZeropsMateIdentity } from "../../zerops/mateIdentities";
 import type { FixProblem } from "../../zerops/fixRequest";
-import { isQuestionToolCall } from "~/zerops/runSteps/toolCalls";
+import { isQuestionTool, isQuestionToolCall } from "~/zerops/runSteps/toolCalls";
 import type { ConversationSpeaker } from "./ConversationRows";
 import type { QueuedComposerMessage } from "../../queuedMessageStore";
 import { crewReportOf } from "../ask/crewRunAsk.logic";
@@ -2050,7 +2050,9 @@ function liveActivity(
   };
   let calls: LiveCall[];
   if (engineCalls !== undefined) {
-    calls = engineCalls.map((call): LiveCall => {
+    calls = engineCalls.flatMap((call): LiveCall[] => {
+      // The question it asks is a line of its own, and the composer's to answer (`callsOf`).
+      if (isQuestionTool(call.toolName)) return [];
       const match = open.find((entry) =>
         entry.kind === "operation"
           ? entry.operation.callIds.includes(call.id)
@@ -2058,18 +2060,20 @@ function liveActivity(
       );
       const title = call.title ?? call.words ?? humanizeToolName(call.toolName);
       if (match?.kind === "operation") {
-        return {
-          kind: "operation",
-          operation: {
-            ...match.operation,
-            phase: "running",
-            openedAt: call.startedAt,
-            // A platform operation says itself ("Checking /status in the browser"); only the
-            // agent's own words for the call say more. A provider's label for it is generic, and
-            // one labels every call "Ran command", a browser check's included.
-            ...(call.words === null ? {} : { liveCallTitle: call.words }),
+        return [
+          {
+            kind: "operation",
+            operation: {
+              ...match.operation,
+              phase: "running",
+              openedAt: call.startedAt,
+              // A platform operation says itself ("Checking /status in the browser"); only the
+              // agent's own words for the call say more. A provider's label for it is generic, and
+              // one labels every call "Ran command", a browser check's included.
+              ...(call.words === null ? {} : { liveCallTitle: call.words }),
+            },
           },
-        };
+        ];
       }
       const entry: WorkLogEntry = match?.entry ?? {
         id: `${call.id}#started`,
@@ -2085,7 +2089,7 @@ function liveActivity(
         callInput: { description: title },
       };
       // Its agent's title for it, where Mate has no words of its own for the call (`stepOf`).
-      return { kind: "step", step: stepOf(entry, tracked, true, call.title) };
+      return [{ kind: "step", step: stepOf(entry, tracked, true, call.title) }];
     });
   } else {
     const latest = open.at(-1);

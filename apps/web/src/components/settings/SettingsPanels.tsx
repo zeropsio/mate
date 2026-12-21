@@ -80,7 +80,6 @@ import {
   typographyAdvancedPreference,
 } from "../../appearanceFonts";
 import { CodeFontPreview, PromptFontPreview, TerminalFontPreview } from "./SettingsFontPreviews";
-import { DesktopDownloadRow } from "./DesktopDownloadRow";
 import { discoverInstalledFonts, FontFamilyPicker, useFontEnumeration } from "./FontFamilyPicker";
 import {
   NumberField,
@@ -1798,7 +1797,6 @@ export function GeneralSettingsPanel() {
             description="Current version of the application."
           />
         )}
-        <DesktopDownloadRow />
         <SettingsRow
           {...searchableSetting("diagnostics")}
           description={diagnosticsDescription}

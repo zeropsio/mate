@@ -25,6 +25,7 @@ import {
   WorkRowWords,
   type CrewPopoverCrewmate,
   type CrewPopoverHeld,
+  type CrewPopoverRun,
   type MatePopoverRow,
 } from "~/components/chat/appBar/AppBarPopovers";
 
@@ -638,12 +639,14 @@ const crewPopoverOf = (
   mateName: string,
   crewmate: CrewPopoverCrewmate | null = null,
   held: CrewPopoverHeld | null = null,
+  runs: Readonly<Record<string, CrewPopoverRun>> | undefined = undefined,
 ) =>
   bar.crew === null ? null : (
     <CrewPopover
       crewmate={crewmate}
       crews={bar.crew.crews}
       held={held}
+      runs={runs}
       mateName={mateName}
       onCrewTab={nothing}
       onFace={() => nothing}
@@ -884,6 +887,79 @@ const OPAL_AT_WORK: MateBar = {
     { guestbook: HEART_AT_WORK, docs: upNextRow("task-readme", "Write the README") },
   ),
 };
+/** Guestbook crew with two builders and its reviewer: Theo and Mira in a turn, Rui held. */
+const RUI = seat("rui", "sky", { shape: "pick" });
+const OPAL_MOVING: MateBar = {
+  ...OPAL_BAR,
+  inProgress: [{ ...HEART_AT_WORK, waits: false }],
+  crew: crewsOf(
+    [
+      {
+        id: "guestbook",
+        name: "Guestbook crew",
+        doing: { kind: "at-work", task: { id: "task-heart", title: HEART }, draft: null },
+        seats: [INES, { ...THEO, working: true }, RUI, { ...MIRA, working: true }],
+      },
+      {
+        id: "docs",
+        name: "Docs crew",
+        doing: { kind: "up-next", taskId: "task-readme", title: "Write the README" },
+        seats: [INES, THEO],
+      },
+    ],
+    {
+      guestbook: { ...HEART_AT_WORK, waits: false },
+      docs: upNextRow("task-readme", "Write the README"),
+    },
+  ),
+};
+const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+/** Each crew's run as its pulse says it: two pieces moving, one held for the update, a review. */
+const movingRuns = (
+  titles: { readonly heart: string; readonly counter: string; readonly form: string } = {
+    heart: "Heart button",
+    counter: "Like counter",
+    form: "Review: Guestbook form",
+  },
+): Readonly<Record<string, CrewPopoverRun>> => ({
+  guestbook: {
+    pieces: [
+      {
+        taskId: "t1",
+        title: titles.heart,
+        handle: "theo",
+        moves: true,
+        words: "Editing src/components/Entry.tsx",
+        since: minutesAgo(4),
+      },
+      {
+        taskId: "t2",
+        title: titles.counter,
+        handle: "rui",
+        moves: false,
+        words: "Waits for Opal's update",
+        since: null,
+      },
+      {
+        taskId: "t3",
+        title: titles.form,
+        handle: "mira",
+        moves: true,
+        words: "Running the tests",
+        since: minutesAgo(1),
+      },
+    ],
+    upNext: 2,
+    after: null,
+  },
+  docs: { pieces: [], upNext: 0, after: "Up next, after Guestbook crew" },
+});
+const LONG_TITLES = {
+  heart: "Show a heart button beside each guestbook entry, with its count and an undo",
+  counter: "Count every like per entry and keep the count when the page reloads",
+  form: "Review: Validate the guestbook form and say what is wrong under each field",
+};
+
 /** Lark's one crew of six: three faces in the cluster and "+3" beside it. */
 const LARK_SIX: MateBar = {
   ...OPAL_BAR,
@@ -1032,6 +1108,20 @@ const WIDE_FIXTURES = {
       words: "Mira can't go on: Claude Code's plan is used up until Dec 16, 3:00 AM.",
       press: { label: "Continue on Codex", onPress: nothing },
     }),
+  }),
+  "p145-crews-moving": opalStage(OPAL_MOVING, {
+    open: "crew",
+    crewPopover: crewPopoverOf(OPAL_MOVING, OPAL.name, null, null, movingRuns()),
+  }),
+  "p146-crews-moving-long": opalStage(OPAL_MOVING, {
+    open: "crew",
+    crewPopover: crewPopoverOf(OPAL_MOVING, OPAL.name, null, null, movingRuns(LONG_TITLES)),
+  }),
+  "p147-crews-moving-360": stage(PHONE, OPAL_MOVING, {
+    mate: OPAL,
+    project: GUESTBOOK_APP,
+    open: "crew",
+    crewPopover: crewPopoverOf(OPAL_MOVING, OPAL.name, null, null, movingRuns(LONG_TITLES)),
   }),
   "p119-theo": theoStage(false),
   "p120-theo-crews": theoStage(true),

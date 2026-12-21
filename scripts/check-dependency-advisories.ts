@@ -9,11 +9,11 @@ import * as NodeURL from "node:url";
 // and the workspace packages' production tree, and the web's whole tree with its devDependencies:
 // the webpool runs the web's Vite dev server on a public preview port (zerops.yml setup webpool,
 // which installs "@t3tools/web..."), so vite-plus and its kin are a reached surface there. The
-// mobile and desktop apps, the scripts and the tooling ship nothing of a Mate. A new advisory on
+// desktop app, the scripts and the tooling ship nothing of a Mate. A new advisory on
 // that tree turns main red until it is fixed or accepted here; an acceptance that matches no
 // advisory any more fails too, so the list never holds a stale pass.
 // Reachability is read from those importers' own installed tree, not from the audit's paths,
-// which pnpm cuts at 100 per version (a version shared with the mobile app showed only mobile
+// which pnpm cuts at 100 per version (a version shared with a tool showed only the tool's
 // paths). An audit that gives no advisories object fails: unreadable is not clean.
 
 /** Importers whose production dependencies run in a Mate or in a person's browser. */

@@ -10,11 +10,7 @@ import { getPropertyName, unwrapExpression } from "../utils.ts";
  * growing keys registered, retries once and otherwise skips the write.
  */
 const GUARD_MODULE = "apps/web/src/lib/storage.ts";
-const SCOPE_MARKERS = [
-  "/apps/web/src/",
-  "/apps/mobile/src/",
-  "/packages/client-runtime/src/",
-] as const;
+const SCOPE_MARKERS = ["/apps/web/src/", "/packages/client-runtime/src/"] as const;
 const TEST_FILE_PATTERN =
   /(?:^|\/)(?:__tests__\/|__fixtures__\/|testing\/|[^/]+\.(?:test|spec|bench)\.[cm]?[jt]sx?$)/u;
 

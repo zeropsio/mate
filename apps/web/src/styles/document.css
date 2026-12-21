@@ -15,12 +15,21 @@ body {
 
 html,
 body {
-  min-height: calc(100svh + env(safe-area-inset-top));
+  min-height: 100svh;
   overscroll-behavior: none;
   /* A tap shows the control's own pressed look, not the browser's grey box over it, and two
      quick taps are two taps, never a zoom; a pinch still zooms. */
   -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
+}
+
+/* The web installed from Safari counts its screen without the status bar. In the iPhone app's
+   window it is counted in, and a document taller than the screen slides under the clock. */
+@media (display-mode: standalone) {
+  html,
+  body {
+    min-height: calc(100svh + env(safe-area-inset-top));
+  }
 }
 
 #root {

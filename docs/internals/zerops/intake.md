@@ -122,9 +122,8 @@ table keeps the decisions.
     file previews (`4fed6cfb3`), the Tiptap composer (`d359e94ca`), the Android Material redesign
     (`e106fe95c` + 12 dependents), Android push (`6c583620f`, needs the S5 relay + Firebase), and
     the open-source license notices screen (`4a4c6dd2a`, with `f8500f112`) — it is mobile's settings
-    and mobile is a stub in this tree, so the fork's attributions stay in
-    `apps/web/THIRD_PARTY_NOTICES.md` and `apps/mobile/modules/t3-terminal/THIRD_PARTY_NOTICES.md`
-    until mobile ships; its web follow-up `e47a11e1e` needs nothing, the fork's follow-up control is
+    and mobile was a stub (since deleted, `fork.md` §4), so the fork's attributions stay in
+    `apps/web/THIRD_PARTY_NOTICES.md`; its web follow-up `e47a11e1e` needs nothing, the fork's follow-up control is
     already the `Select` it moved to and there is no license control here to align.
   - _Open security candidates:_ none
 - `7a12aff471ffe2b22b9fee495b04b32c43f45a37` (`upstream/main`, 2026-09-25)
@@ -193,7 +192,7 @@ table keeps the decisions.
     the owner:** the in-app CLI updaters still exist although the image owns the CLIs (decided 2026-12-15: the
     image only gives a Mate its first CLIs; the release names Claude's and Codex's versions and the
     server installs them, `apps/server/src/spi/agentCliRelease.ts`);
-    `apps/mobile/app.config.ts` still names upstream's EAS project; a visual pass over the ui-kit
+    a visual pass over the ui-kit
     changes (disabled controls at 64 % opacity, provider badges 7 → 10 px, right-panel count 9 → 10
     px) was not done. **Decided after the row (2026-09-26):** "T3 Code" leaves agent instructions
     and messages (`fork.md` §4.1, guarded by `t3code/no-old-product-name`).
@@ -249,7 +248,7 @@ table keeps the decisions.
     follows the metric on mobile; desktop Linux URL handler icon (not the pre-ready portal, which
     needs upstream's window capture) and the AppImage static runtime; the release's catalog
     overrides; a cloned project's favicon, server half only (the refetch waits for the entity
-    store). The mobile `App.tsx` is still the browser placeholder, so the voice provider and pill
+    store). The mobile client still opened on its browser placeholder, so the voice provider and pill
     have no mount yet; a source test makes whatever mounts the Stack wrap it. **Server (17 ports +
     2 fixes):** Codex Fast/Ultrafast pricing, oversized transcript records streamed (new server
     dependencies `stream-json` + `stream-chain`, bundled), commit-message staging kept, home-relative

@@ -412,12 +412,63 @@ const runsInDrafts = (crews: ReadonlyArray<CrewSnapshot>) =>
     return [{ crew: crewId, name: titleOf(crew.name), draft }];
   });
 
+/** A crew holds the Mate's turn: its run is on or finishing, or its start is under way. */
+const atWork = ({ run, starting }: CrewSnapshot): boolean =>
+  starting !== undefined ||
+  run?.state === "running" ||
+  run?.state === "paused" ||
+  run?.state === "finishing";
+
+/**
+ * Each crew with a pulse (its run on, starting or up next), the one at work first, then in the
+ * order they were made: what the menu, the overview and another Mate's conversation say of it.
+ */
+const crewPulses = (crews: ReadonlyArray<CrewSnapshot>) =>
+  [...crews.filter(atWork), ...crews.filter((of) => !atWork(of))]
+    .flatMap(({ crewId, crew, pulse, progress }) =>
+      crew === null || pulse === undefined
+        ? []
+        : [
+            {
+              crew: crewId,
+              name: titleOf(crew.name),
+              pulse,
+              ...(progress === undefined ? {} : { progress }),
+            },
+          ],
+    )
+    .slice(0, MATE_CREW_BOUNDS.runs);
+
+/** The newest finished message of any crew's crewmates, with whose name, masked and cut. */
+const newestSaid = (crews: ReadonlyArray<CrewSnapshot>) => {
+  const newest = crews
+    .flatMap(({ said, crewmates }) => {
+      const name = crewmates.find((mate) => mate.handle === said?.handle)?.displayName;
+      const words = textOf(said?.words);
+      return said === undefined || name === undefined || words === null
+        ? []
+        : [{ ...said, name, words }];
+    })
+    .reduce<{
+      readonly handle: string;
+      readonly at: string;
+      readonly name: string;
+      readonly words: string;
+    } | null>(
+      (first, said) =>
+        first === null || Date.parse(said.at) > Date.parse(first.at) ? said : first,
+      null,
+    );
+  return newest === null ? {} : { said: newest };
+};
+
 /**
  * The crew as the Mate's menu and its line read it: its status — crew mode off until the engine is
  * heard from — and, once a crew is applied, its digest as the sidebar draws it, with the Mate's
  * other crews' crewmates after it (`others`), so the menu draws every crew as the app bar does, and
  * what waits on the person in every crew (`attention`, `readyTasks`), so Needs you lists what each
- * crew's card says waits, and the Drafts their runs still land in (`runs`), which ask nothing yet.
+ * crew's card says waits, the Drafts their runs still land in (`runs`), which ask nothing yet,
+ * whether each runs (`crews`) and what a crewmate of any said last (`said`).
  */
 function crewOf(
   crew: CrewSnapshot | undefined,
@@ -443,6 +494,9 @@ function crewOf(
       key: (id: string) => (of.crewId === crew.crewId ? id : `${of.crewId}/${id}`),
     }));
   const runs = runsInDrafts(waiting.map(({ of }) => of)).slice(0, MATE_CREW_BOUNDS.runs);
+  // Every crew in the order they were made; an engine without them has only the one it shows.
+  const made = (crews.length === 0 ? [crew] : crews).filter((of) => of.status === "applied");
+  const pulses = crewPulses(made);
   return {
     status: "applied",
     crewmates: inSeatOrder(crew.crewmates)
@@ -498,6 +552,8 @@ function crewOf(
       .slice(0, MATE_CREW_BOUNDS.readyTasks),
     personLands: personLands(crew.run),
     ...(runs.length === 0 ? {} : { runs }),
+    ...(pulses.length === 0 ? {} : { crews: pulses }),
+    ...newestSaid(made),
     ...(others.size === 0
       ? {}
       : {

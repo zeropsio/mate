@@ -9,6 +9,13 @@ const PopoverPortal = gatedPortal(PopoverPrimitive.Portal);
 
 const Popover = PopoverPrimitive.Root;
 
+/**
+ * One popover for several triggers: its root and each trigger name the handle, and the popup stands
+ * at the trigger that opened it, which may pass a payload the root reads to place it.
+ */
+const PopoverCreateHandle = PopoverPrimitive.createHandle;
+type PopoverHandle<Payload> = PopoverPrimitive.Handle<Payload>;
+
 function PopoverTrigger({ className, children, ...props }: PopoverPrimitive.Trigger.Props) {
   return (
     <PopoverPrimitive.Trigger className={className} data-slot="popover-trigger" {...props}>
@@ -53,6 +60,32 @@ type PopoverPopupVariant =
     }
   | { variant: "tooltip"; width?: never; padding?: never };
 
+/**
+ * Keeps a popover's place while what it holds changes height. Base UI places it by its height, a
+ * frame after that changes, so an eased height shook the edge that stands on the trigger. The box
+ * that is placed keeps the tallest it has been; the popup inside rests on the trigger's side of it.
+ */
+function holdPlace(positioner: HTMLElement | null) {
+  if (positioner === null) return;
+  let tallest = 0;
+  const observer = new ResizeObserver(() => {
+    if (positioner.offsetHeight <= tallest) return;
+    tallest = positioner.offsetHeight;
+    positioner.style.minHeight = `${tallest}px`;
+  });
+  // Another window, another room: it is placed afresh.
+  const placeAfresh = () => {
+    tallest = 0;
+    positioner.style.minHeight = "";
+  };
+  observer.observe(positioner);
+  window.addEventListener("resize", placeAfresh);
+  return () => {
+    observer.disconnect();
+    window.removeEventListener("resize", placeAfresh);
+  };
+}
+
 function PopoverPopup({
   children,
   className,
@@ -69,6 +102,7 @@ function PopoverPopup({
   collisionAvoidance,
   collisionBoundary,
   collisionPadding,
+  steady = false,
   ...props
 }: PopoverPrimitive.Popup.Props &
   PopoverPopupVariant & {
@@ -96,6 +130,8 @@ function PopoverPopup({
     /** The area it keeps inside, by default whatever clips it: a popover on a stage keeps to the stage. */
     collisionBoundary?: PopoverPrimitive.Positioner.Props["collisionBoundary"];
     collisionPadding?: PopoverPrimitive.Positioner.Props["collisionPadding"];
+    /** What it holds changes height while it is open (a menu of steps): the edge on its trigger stays. */
+    steady?: boolean;
   }) {
   const tooltip = variant === "tooltip";
   // The popup sizes itself in CSS, capped by the room Base UI measures
@@ -115,8 +151,13 @@ function PopoverPopup({
         collisionBoundary={collisionBoundary}
         collisionPadding={collisionPadding}
         // A popover whose trigger scrolled out of view hides with it, never floating over the page.
-        className="z-[130] max-w-(--available-width) data-anchor-hidden:pointer-events-none data-anchor-hidden:opacity-0"
+        className={cn(
+          "z-[130] max-w-(--available-width) data-anchor-hidden:pointer-events-none data-anchor-hidden:opacity-0",
+          steady &&
+            "pointer-events-none flex flex-col data-[side=top]:justify-end *:pointer-events-auto",
+        )}
         data-slot="popover-positioner"
+        ref={steady ? holdPlace : undefined}
         side={side}
         sideOffset={sideOffset}
       >
@@ -167,8 +208,10 @@ function PopoverTitle({ className, ...props }: PopoverPrimitive.Title.Props) {
   );
 }
 
+export type { PopoverHandle };
 export {
   Popover,
+  PopoverCreateHandle,
   PopoverTrigger,
   PopoverPopup,
   PopoverPopup as PopoverContent,

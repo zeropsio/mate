@@ -16,14 +16,7 @@ import {
 const RULE_NAME = "zerops-runtime-zones";
 const ledger = loadExceptionLedger(RULE_NAME);
 const CLIENT_RUNTIME_ZEROPS_DIR = "packages/client-runtime/src/zerops";
-const UI_IMPORT_PREFIXES = [
-  "react",
-  "react-dom",
-  "react-native",
-  "expo",
-  "expo-",
-  "@effect/atom-react",
-] as const;
+const UI_IMPORT_PREFIXES = ["react", "react-dom", "@effect/atom-react"] as const;
 
 // Effect modules that compute values and run nothing. Every other `effect`
 // module (Effect, Stream, Layer, Fiber, Schedule, Clock, Schema, the bare
@@ -211,10 +204,9 @@ export default defineRule({
   },
   create(context) {
     const filename = NodePath.resolve(context.filename);
-    const path =
-      /(?:^|\/)((?:packages\/client-runtime|apps\/(?:web|mobile))\/src\/.+\.tsx?)$/u.exec(
-        filename.replaceAll("\\", "/"),
-      )?.[1];
+    const path = /(?:^|\/)((?:packages\/client-runtime|apps\/web)\/src\/.+\.tsx?)$/u.exec(
+      filename.replaceAll("\\", "/"),
+    )?.[1];
     if (!path || /\.test\.tsx?$/u.test(path)) return {};
 
     const zoneFile = path.startsWith(`${CLIENT_RUNTIME_ZEROPS_DIR}/`)

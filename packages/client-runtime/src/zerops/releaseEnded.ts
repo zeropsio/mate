@@ -153,8 +153,7 @@ export function releaseEndedEvents(input: {
           : undefined,
     });
   }
-  // `toSorted` is not in Hermes, so the copy is explicit.
-  return [...events].sort((left, right) => left.endedAt.localeCompare(right.endedAt));
+  return events.toSorted((left, right) => left.endedAt.localeCompare(right.endedAt));
 }
 
 /**

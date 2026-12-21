@@ -61,7 +61,7 @@ import { FaceCluster } from "~/components/zerops/primitives";`,
   usage: {
     do: [
       "Stand it for all of a Mate's crewmates, each once, in compact places: the pill, the menu's Mate row, the record row.",
-      "Build its faces, count and corner with crewCluster: the order given never re-sorts with state.",
+      "Build its faces, count and corner with crewCluster: the order given holds while nobody works; while anyone works, who asks and who works come first and the rest recede.",
       "Draw the count of the rest beside it, as a quiet +N.",
       "Name its ground where it is not the menu's, so its faces' rings and its corner cut cleanly.",
     ],

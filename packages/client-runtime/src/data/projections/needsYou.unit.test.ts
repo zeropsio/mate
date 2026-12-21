@@ -292,10 +292,11 @@ it("PJ207: Needs you shows the crew question and the ready task once each", () =
       projectId,
       sourceKey: "question",
       handle: "lead",
+      name: "Lead",
       need: "attention",
       code: "question",
     },
-    { kind: "crew", projectId, sourceKey: "piece", handle: "lead", need: "ready" },
+    { kind: "crew", projectId, sourceKey: "piece", handle: "lead", name: "Lead", need: "ready" },
   ];
   expect(read()).toEqual({
     items,

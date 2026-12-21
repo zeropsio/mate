@@ -167,6 +167,11 @@ export const CrewAttentionKind = Schema.Literals([
    */
   "delivery-failed",
   /**
+   * A running run nothing can move: nobody works, nothing is under way and nothing is awaited, and
+   * its lead, woken for it, left it so. The person tells the lead how to go on, or ends the run.
+   */
+  "stands-still",
+  /**
    * A running run with no piece, nobody at work and nothing else waiting on the person, after its
    * lead was woken to plan it and planned nothing: the lead's last words (`text`). The person tells
    * the lead how to go on, or finishes or stops the run.
@@ -207,3 +212,18 @@ export type CrewId = typeof CrewId.Type;
 
 /** A Mate's first crew's id, and the crew a request naming no crew means. */
 export const FIRST_CREW_ID: CrewId = "main";
+
+/**
+ * What a crew with its run on, starting or up next is at, from the turns that really run and never
+ * from its plan: `works`, a crewmate has a turn running or the crew's own step runs; `waits`,
+ * nobody works and the crew knows what for; `still`, nobody works and nothing can move it, which
+ * its lead is woken for.
+ */
+export const CREW_PULSE_KINDS = ["works", "waits", "still"] as const;
+/** The crew's own step while no crewmate has a turn: its copies made, a piece's check, a landing. */
+export const CREW_PULSE_STEPS = ["starting", "checking", "landing"] as const;
+/**
+ * What a crew that waits waits for: its Mate's update, something only its Mate gives, its agents'
+ * plan, the person who paused it, the Mate's crew at work, or the person (its attention rows say).
+ */
+export const CREW_PULSE_WAITS = ["update", "mate", "limit", "paused", "crew", "you"] as const;

@@ -314,7 +314,7 @@ export function CodeChangesEmpty({
         {line === undefined || line === null ? null : (
           <p className={alert ? "text-status-failed-text" : "text-muted-foreground"}>{line}</p>
         )}
-        {action}
+        {action === undefined ? null : <div className="-ms-2.5">{action}</div>}
       </div>
     </Card>
   );

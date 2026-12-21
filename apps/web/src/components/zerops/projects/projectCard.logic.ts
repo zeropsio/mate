@@ -67,6 +67,7 @@ import {
 } from "~/zerops/waiting.logic";
 import { mergedChangeWords, type MergedChangeWhere } from "../system/ChangeRow.logic";
 import { needsSignIn } from "@t3tools/client-runtime/zerops/signInWords";
+import { organizationKeyRefused } from "@t3tools/shared/openCodeKeyProviders";
 
 /**
  * One thing in a project that waits on the viewer, beside its release: a Mate of theirs that asks
@@ -192,7 +193,12 @@ export function projectWaitWords(wait: ProjectWait): {
     case "plan":
       return { text: `${name} has a plan for you to accept`, verb };
     case "failed":
-      return { text: `${name} failed`, verb };
+      return {
+        text: organizationKeyRefused(wait.mate.error)
+          ? `${name}'s API key was refused`
+          : `${name} failed`,
+        verb,
+      };
     case "sign-in":
       return { text: needsSignIn(name), verb };
     case "replied":
@@ -215,7 +221,9 @@ export function projectWaitLabel(wait: ProjectWait, project: string): string {
     case "plan":
       return `See ${name}'s plan in ${project}`;
     case "failed":
-      return `Ask ${name} to fix it in ${project}`;
+      return organizationKeyRefused(wait.mate.error)
+        ? `See why ${name} stopped in ${project}`
+        : `Ask ${name} to fix it in ${project}`;
     case "sign-in":
       return `Sign ${name} in, in ${project}`;
     case "replied":
@@ -682,6 +690,8 @@ export function cardSecondWords(input: {
         tone,
       };
     }
+    case "crew":
+      return muted(`${second.name}: ${second.words}`);
     case "paused":
       return muted(`Paused until ${input.pausedUntil(second.until)}`);
     case "task":

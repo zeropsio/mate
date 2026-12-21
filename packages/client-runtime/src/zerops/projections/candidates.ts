@@ -94,22 +94,6 @@ export function projectCandidates(
   return known(deriveZeropsCandidates(project, services, NO_CONNECTIONS, undefined, facts));
 }
 
-/**
- * Every candidate the organization's projects hold. The listing is as known as the projects are:
- * unread, reading or failed projects give no rows at all, never an empty list.
- */
-export function selectCandidates(
-  projects: Known<ReadonlyArray<ZeropsProject>>,
-  servicesOf: (project: ZeropsProject) => Known<ReadonlyArray<ZeropsService>>,
-  facts?: AddressFacts,
-): Known<ReadonlyArray<CandidateRow>> {
-  if (projects.state !== "known") return projects;
-  return candidateListing(
-    projects,
-    projects.value.map((project) => projectCandidates(project, () => servicesOf(project), facts)),
-  );
-}
-
 /** A project's processes as the account's store holds them. */
 const subdomainProcessesOf = (activity: ProjectProcesses): ReadonlyArray<SubdomainProcess> =>
   activity.processes ?? [];
@@ -206,26 +190,6 @@ export function arrivalEnd(rows: ReadonlyArray<ZeropsCandidate>): number | null 
     if (until !== undefined && (end === null || until < end)) end = until;
   }
   return end;
-}
-
-/**
- * What a reader's listings teach its address memory, and when the soonest arrival pose among them
- * ends — read off the known ones, so a reader never reads a listing's value itself (web and mobile
- * never read a Known's value).
- */
-export function learnAddresses(
-  memory: AddressMemory,
-  listings: ReadonlyArray<Known<ReadonlyArray<ZeropsCandidate>>>,
-): { readonly memory: AddressMemory; readonly arrivalEnd: number | null } {
-  let learned = memory;
-  let soonest: number | null = null;
-  for (const listing of listings) {
-    if (listing.state !== "known") continue;
-    learned = rememberAddresses(learned, listing.value);
-    const end = arrivalEnd(listing.value);
-    if (end !== null && (soonest === null || end < soonest)) soonest = end;
-  }
-  return { memory: learned, arrivalEnd: soonest };
 }
 
 /** The listing of known projects out of each project's rows, in the projects' order. */

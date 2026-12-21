@@ -21,9 +21,6 @@ export function hiddenTabsLabel(count: number): string {
   return oneOrMany(count, "1 more tab", `${count} more tabs`);
 }
 
-/** The room between two tabs (the strip's `gap-1`). */
-const TAB_GAP = 4;
-
 /**
  * Whether the strip folds every tab but the open one to its icon: once the tabs with their names,
  * side by side, outgrow its room. Weighed with every name shown, whether folded now or not, so
@@ -36,8 +33,7 @@ export function tabsCompact(input: {
   readonly room: number;
 }): boolean {
   if (input.widths.length === 0) return false;
-  const named =
-    input.widths.reduce((sum, width) => sum + width, 0) + TAB_GAP * (input.widths.length - 1);
+  const named = input.widths.reduce((sum, width) => sum + width, 0);
   // A pixel of rounding is not an overflow: layout boxes land on fractions.
   return named > input.room + 1;
 }

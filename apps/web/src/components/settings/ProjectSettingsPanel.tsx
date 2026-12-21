@@ -278,12 +278,6 @@ function ProjectDetail({ group }: { group: SidebarProjectSnapshot }) {
   const updateServerSettings = useAtomCommand(serverEnvironment.updateSettings, {
     reportFailure: false,
   });
-  const upsertKeybinding = useAtomCommand(serverEnvironment.upsertKeybinding, {
-    reportFailure: false,
-  });
-  const removeKeybinding = useAtomCommand(serverEnvironment.removeKeybinding, {
-    reportFailure: false,
-  });
 
   const representative =
     group.memberProjects.find(
@@ -357,8 +351,7 @@ function ProjectDetail({ group }: { group: SidebarProjectSnapshot }) {
       savingScriptsRef.current = true;
       setIsSavingScripts(true);
       try {
-        // Captured before the write so a cleared or deleted binding can be
-        // removed from the keybindings config afterwards.
+        // Captured before the write so a cleared or deleted binding is removed with it.
         const previousKeybinding = keybindingValueForCommand(keybindings, keybindingCommand);
         const keybindingRule = decodeProjectScriptKeybindingRule({
           keybinding,
@@ -380,11 +373,7 @@ function ProjectDetail({ group }: { group: SidebarProjectSnapshot }) {
               : keybindingRule
             : null;
         const remove = isElectron && !keybindingRule && previousTarget ? previousTarget : null;
-        // A Mate that writes the shortcut with its action (`settingsKeybindings`) gets both in
-        // one request: a tab closed between them never leaves the action with its old shortcut.
-        const together =
-          (upsert !== null || remove !== null) &&
-          selectedServerConfig?.environment?.capabilities?.settingsKeybindings === true;
+        const together = upsert !== null || remove !== null;
         const updateResult = mapAtomCommandResult(
           await updateServerSettings({
             environmentId: selectedCheckout.environmentId,
@@ -407,28 +396,6 @@ function ProjectDetail({ group }: { group: SidebarProjectSnapshot }) {
             together ? "Failed to save scripts and keybinding" : "Failed to save scripts",
             updateResult,
           );
-          return updateResult;
-        }
-        if (together) return updateResult;
-        const environmentId = selectedCheckout.environmentId;
-        if (upsert !== null) {
-          const result = mapAtomCommandResult(
-            await upsertKeybinding({ environmentId, input: upsert }),
-            () => undefined,
-          );
-          if (result._tag === "Failure") {
-            reportFailure("Failed to save keybinding", result);
-            return result;
-          }
-        } else if (remove !== null) {
-          const result = mapAtomCommandResult(
-            await removeKeybinding({ environmentId, input: remove }),
-            () => undefined,
-          );
-          if (result._tag === "Failure") {
-            reportFailure("Failed to remove keybinding", result);
-            return result;
-          }
         }
         return updateResult;
       } finally {
@@ -438,13 +405,10 @@ function ProjectDetail({ group }: { group: SidebarProjectSnapshot }) {
     },
     [
       keybindings,
-      removeKeybinding,
       reportFailure,
       selectedCheckout.environmentId,
       selectedCheckout.id,
-      selectedServerConfig?.environment?.capabilities?.settingsKeybindings,
       updateServerSettings,
-      upsertKeybinding,
     ],
   );
 

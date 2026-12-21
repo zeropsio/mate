@@ -1124,7 +1124,7 @@ it("WSA-REVIEW-TO-MATE: The Mate's ask for a change a GitHub reviewer asked to c
 });
 
 // witness: packages/client-runtime/src/zerops/work/workStep.ts |         writesWith(both ?? write("rebuild"), both === undefined ? undefined : write("rebuild")), →         writesWith(write("rebuild")),
-it("WSA-UPDATE-MERGE: A change behind main offers a merger Update and merge first, carrying the merge wish, with plain Update Preview beside it for looking, and the author Update Preview alone; breaks: a merger presses Update, waits, and comes back to press Merge", () => {
+it("WSA-UPDATE-MERGE: A change behind main offers a merger Check again and merge first, carrying the merge wish, with plain Check again beside it for looking, and the author Check again alone; breaks: a merger presses Check again, waits, and comes back to press Merge", () => {
   const merger = { ...accepted, ...standingLiterals.mainMovedMerger };
   const step = workStep(
     { ...change, detail: merger, standing: merger.standing, ask: null },
@@ -1137,13 +1137,13 @@ it("WSA-UPDATE-MERGE: A change behind main offers a merger Update and merge firs
       wish: "merge",
     },
   });
-  expect(step.primary?.label).toBe("Update and merge");
-  expect(step.secondary?.label).toBe("Update Preview");
+  expect(step.primary?.label).toBe("Check again and merge");
+  expect(step.secondary?.label).toBe("Check again");
   const author = { ...accepted, ...standingLiterals.mainMoved };
   expect(
     workStep({ ...change, detail: author, standing: author.standing, ask: null }, reader).primary
       ?.label,
-  ).toBe("Update Preview");
+  ).toBe("Check again");
 });
 
 // witness: packages/client-runtime/src/zerops/work/workStep.ts |     detail === undefined || look === undefined →     detail === undefined || look === undefined || watcher

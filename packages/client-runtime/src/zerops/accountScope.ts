@@ -1,5 +1,5 @@
 /**
- * Zerops organization scope, shared by web and mobile.
+ * Zerops organization scope.
  *
  * Zerops permissions belong to a `clientUser` membership, not to a bare
  * client id. Persisting and switching that exact membership mirrors the

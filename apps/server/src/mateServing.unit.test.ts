@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import { expect, it } from "@effect/vitest";
 
-import { servingFileOf, writeServing, zcpReadsServingAsk } from "./mateServing.ts";
+import { servingFileOf, writeServing } from "./mateServing.ts";
 
 const id = "5e6ea4bc-0000-4000-8000-000000000001";
 
@@ -38,10 +38,3 @@ it.effect(
       expect(yield* writeServing(state, "thread", { message: id, asks: true })).toBe(false);
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
-
-// witness: apps/server/src/mateServing.ts | capabilities?.includes("serving-ask") === true; → true;
-it("AW-SERVING-ASK-ZCP: Only a zcp listing serving-ask is told an ask on the file's second line; breaks: an older zcp sends the id with the ask line as the message it serves, and HQ refuses every answer (review of b88)", () => {
-  expect(zcpReadsServingAsk(["previews", "serving-ask"])).toBe(true);
-  expect(zcpReadsServingAsk(["previews"])).toBe(false);
-  expect(zcpReadsServingAsk(undefined)).toBe(false);
-});

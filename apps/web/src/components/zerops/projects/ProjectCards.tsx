@@ -31,7 +31,9 @@ import {
 
 import { Link } from "@tanstack/react-router";
 import { useAppTaskSource } from "~/zerops/useTaskSourceSettings";
-import { useAccountOrgId } from "~/zerops/ZeropsAccountData";
+import { useAccountOrgId, useProjection } from "~/zerops/ZeropsAccountData";
+import { hqMatesAnswered } from "@t3tools/client-runtime/data/projections/mate";
+import { Atom } from "effect/reactivity";
 import { rememberOverviewCards } from "~/zerops/overviewCardCount";
 import { usePlaceLines } from "../system/usePlaceLines";
 import { comingKeyOf } from "~/zerops/projectsInventory";
@@ -329,6 +331,8 @@ function PlaceDot({ dot }: { readonly dot: PlaceLineData["dot"] }) {
   return <Badge aria-label={word} dot tone={tone} />;
 }
 
+const MATES_UNANSWERED = Atom.make(false);
+
 /** How long a card waits for its Board before it paints what it has: HQ may not answer. */
 const BOARD_PATIENCE_MS = 3_000;
 
@@ -337,8 +341,9 @@ const BOARD_PATIENCE_MS = 3_000;
  * read for the cards a person can see, never for the whole organization at once. The card holds no
  * application's detail: what it draws is navigation's, read for every project.
  *
- * `answered` once HQ said the Board's tasks, or why not, or past its patience: until then the card
- * stands in, so its Drafts and Backlog paint with the rest of it, once, whole (`tasks`: `null`
+ * `answered` once HQ said the Board's tasks, or why not, and its Mates' summaries (whose crews'
+ * lines stand under them), or past its patience: until then the card stands in, so its Drafts,
+ * Backlog and crews paint with the rest of it, once, whole (`tasks`: `null`
  * until HQ said them, and where the reader may not read the Board or the read failed). Outside an
  * account there is nothing to wait for.
  *
@@ -362,7 +367,8 @@ function useBoardWhileSeen(groupId: string, ahead: boolean) {
   // seen, then stands in until it paints with its Board.
   const boardSaid =
     board.state === "known" || board.state === "failed" || board.state === "withheld";
-  const answered = painted || orgId === null || waitedOut || (held && boardSaid);
+  const matesSaid = useProjection(hqMatesAnswered, orgId, MATES_UNANSWERED);
+  const answered = painted || orgId === null || waitedOut || (held && boardSaid && matesSaid);
   // Painted once, a card stays painted: letting its Board go off screen takes nothing back.
   if (answered && !painted) setPainted(true);
   useEffect(() => {

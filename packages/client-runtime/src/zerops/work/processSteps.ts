@@ -582,9 +582,18 @@ export interface PieceProcess {
    * `queued`: its builder has not started it (it waits its turn, or goes again after a turn that
    * broke off); `waits`: its builder asked and waits for the answer (`waitsFor`), building nothing;
    * `held`: its builder's next turn waits for its Mate's update (`waitsFor`), building nothing;
+   * `next-turn`: under way, its builder in no turn as its crew's pulse says, building nothing;
    * `stopped`: it stopped, or its run did, before it was built.
    */
-  readonly at: "queued" | "building" | "waits" | "held" | "stopped" | "review" | "done";
+  readonly at:
+    | "queued"
+    | "building"
+    | "waits"
+    | "held"
+    | "next-turn"
+    | "stopped"
+    | "review"
+    | "done";
   /** Whose answer it `waits` for, or whose update it is `held` for: its Mate's, by name; absent: the person's answer. */
   readonly waitsFor?: string | undefined;
   /** The crewmate who judges it at `review`, its Accept asked of nobody meanwhile; absent: the person's. */
@@ -890,7 +899,7 @@ function holdTitle(hold: ProcessHold): string {
  * The person's step: for the reader it waits on, the one block of theirs — their face, "You" (or
  * the `title` that says what is wrong), their presses, the main one naming the act; for anyone
  * else, a row that names the act and who it waits on, with no presses but those HQ offers the
- * reader on it (`offered`: a hold's Update Preview or Merge), which are the reader's whoever's step it is.
+ * reader on it (`offered`: a hold's Check again or Merge), which are the reader's whoever's step it is.
  */
 /** A press that opens a page (the review on GitHub) only reads: anyone may press it, whoever the step waits on. */
 const opensPage = (press: ProcessPress) => press.url !== undefined;
@@ -1923,10 +1932,16 @@ function pieceSteps(piece: PieceProcess, reader: ProcessReader): ReadonlyArray<P
         actor: personActor(piece.owner, reader),
       }),
     ];
-  if (piece.at === "building" || piece.at === "waits" || piece.at === "held")
+  if (
+    piece.at === "building" ||
+    piece.at === "waits" ||
+    piece.at === "held" ||
+    piece.at === "next-turn"
+  )
     return [
       step("build", "running", PROCESS_STEP.build, {
-        // Waiting for an answer or an update, its builder is not at work: no ring on its face.
+        // Waiting for an answer, an update or its next turn, its builder is not at work: no ring
+        // on its face.
         actor: mateActor(piece.builder, piece.at === "building" ? "working" : undefined),
         time: tookOf(piece.tookMs),
       }),

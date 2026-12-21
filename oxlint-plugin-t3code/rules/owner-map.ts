@@ -28,7 +28,7 @@ const INPUT_SOURCES =
 const FAMILY_READS = new Set(["fact", "index"]);
 
 // The client sources whose copy an owned phrase may not repeat.
-const COPY_SOURCES = /^(?:apps\/(?:web|mobile|desktop)|packages\/client-runtime)\/src\//u;
+const COPY_SOURCES = /^(?:apps\/(?:web|desktop)|packages\/client-runtime)\/src\//u;
 const COPY_FIXTURE = /\.fixtures\./u;
 const COPY_ROWS = OWNER_MAP.flatMap((row) =>
   row.copy === undefined ? [] : [{ row, copy: row.copy }],

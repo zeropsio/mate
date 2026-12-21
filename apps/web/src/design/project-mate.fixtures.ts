@@ -242,12 +242,12 @@ export const projectMateFixtures: Readonly<Record<MatePageRecordKey, MatePageRec
       press: "check",
     },
   },
-  // The Mate said not now to 0.16.112: its words name the crewmate's turn, and the press stops it.
+  // The loader waits on a conversation's turn (waiting.mate "busy: <id>: active run"): the press stops it.
   "mateweb-mate-dax-update-held": {
     ...dax,
     version: {
       title: "Mate 0.16.111",
-      line: "Not updated: Theo's turn hasn't finished",
+      line: "Not updated: a turn hasn't finished",
       tone: "update",
       press: "stop-held",
     },

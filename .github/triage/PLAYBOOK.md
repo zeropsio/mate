@@ -56,7 +56,7 @@ and whether account sign-in reaches the identity door. For standalone, record th
 launch command, working directory, data directory, bind address, and port.
 
 The fork currently releases only the hosted web bundle. If the report involves a locally built
-desktop or mobile client, record its exact commit and build method instead of treating it as a
+desktop client, record its exact commit and build method instead of treating it as a
 published mate client.
 
 ## 6. Investigate from evidence

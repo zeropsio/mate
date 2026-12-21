@@ -26,6 +26,7 @@ import * as SchemaTransformation from "effect/SchemaTransformation";
 
 import {
   ForwardCompatibleArray,
+  forwardCompatibleLiterals,
   IsoDateTime,
   NonNegativeInt,
   PortSchema,
@@ -37,17 +38,20 @@ import { ChatAttachment } from "./orchestration.ts";
 import { MatePersona } from "./settings.ts";
 import { ZeropsAgentId } from "./zerops.ts";
 import {
-  CrewAppState,
-  CrewApplyChoice,
-  CrewAttentionKind,
   CREW_HANDLE_PATTERN,
+  CREW_PULSE_KINDS,
+  CREW_PULSE_STEPS,
+  CREW_PULSE_WAITS,
+  CREW_SESSION_REASONS,
+  CrewApplyChoice,
+  CrewAppState,
+  CrewAttentionKind,
   CrewClaimState,
   CrewHandle,
   CrewId,
   CrewLandingMode,
   CrewMemberKind,
   CrewRunState,
-  CREW_SESSION_REASONS,
   CrewStatus,
   CrewStintState,
   CrewTaskSource,
@@ -848,6 +852,35 @@ export const CrewLanding = Schema.Struct({
 });
 export type CrewLanding = typeof CrewLanding.Type;
 
+/**
+ * A crew's pulse (`CREW_PULSE_KINDS`): the one answer to whether it runs, worked out by its Mate.
+ * Its sets are open: a kind, step or wait a later Mate adds reads as `unknown`, never a refusal.
+ */
+export const CrewPulse = Schema.Struct({
+  kind: forwardCompatibleLiterals(CREW_PULSE_KINDS),
+  /** Since when it has been so: its oldest turn running now, or the end of its last one. */
+  since: IsoDateTime,
+  /** The crewmates with a turn running now, in seat order; none while its own step runs. */
+  who: Schema.Array(CrewHandle),
+  step: Schema.optionalKey(forwardCompatibleLiterals(CREW_PULSE_STEPS)),
+  on: Schema.optionalKey(forwardCompatibleLiterals(CREW_PULSE_WAITS)),
+  /** The Mate's crew at work it waits behind, by name (`on: "crew"`); absent while unknown. */
+  behind: Schema.optionalKey(TrimmedNonEmptyString),
+});
+export type CrewPulse = typeof CrewPulse.Type;
+
+/** The newest finished message of a crew's crewmates: whose, its words on one line, and when. */
+export const CrewSaid = Schema.Struct({
+  handle: CrewHandle,
+  words: TrimmedNonEmptyString,
+  at: IsoDateTime,
+});
+export type CrewSaid = typeof CrewSaid.Type;
+
+/** How far its run is: its pieces of work done of planned, as its Board task counts them. */
+export const CrewProgress = Schema.Struct({ done: NonNegativeInt, total: NonNegativeInt });
+export type CrewProgress = typeof CrewProgress.Type;
+
 export const CrewSnapshot = Schema.Struct({
   /** The crew this frame is of; absent from a Mate of one crew, which is its first. */
   crewId: CrewId.pipe(Schema.withDecodingDefault(Effect.succeed(FIRST_CREW_ID))),
@@ -878,6 +911,12 @@ export const CrewSnapshot = Schema.Struct({
   /** The start up next that could not start when its turn came; absent while none, and from an older server. */
   missedTurn: Schema.optionalKey(CrewMissedTurn),
   attention: Schema.Array(CrewAttention),
+  /** Whether it runs now; absent while no run of it is on, starts or is up next, and from an older server. */
+  pulse: Schema.optionalKey(CrewPulse),
+  /** Its crewmates' newest finished message; absent before one, and from an older server. */
+  said: Schema.optionalKey(CrewSaid),
+  /** Its run's pieces; absent while it has no pulse or no piece, and from an older server. */
+  progress: Schema.optionalKey(CrewProgress),
   operations: Schema.optional(Schema.Array(CrewOperation)),
   /** Where a writer's copy may live (the crewmate editor's *Service*); empty where crew mode is off. */
   devHosts: Schema.Array(CrewDevHost).pipe(Schema.withDecodingDefault(Effect.succeed([]))),

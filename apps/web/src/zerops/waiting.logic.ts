@@ -24,6 +24,7 @@ import {
   type SharedHold,
 } from "@t3tools/client-runtime/zerops/work/workStep";
 import type { HqWorkAsk } from "@t3tools/shared/hqWork";
+import { organizationKeyRefused } from "@t3tools/shared/openCodeKeyProviders";
 
 /**
  * What waits in a Mate's own conversation: its plan, its question, its stop, its change, its sign-in,
@@ -121,6 +122,36 @@ export type WaitingCrewNeed =
     }
   | { readonly kind: "chat"; readonly turnId?: string }
   | { readonly kind: "ready"; readonly taskId: string };
+
+/** A crew's Needs-you item (`needsYou`'s), as far as what it needs reads it. */
+type CrewNeedsYouItem = { readonly sourceKey: string } & (
+  | {
+      readonly need: "attention";
+      readonly code: string;
+      readonly crewId?: string | undefined;
+      readonly host?: string | undefined;
+    }
+  | { readonly need: "chat"; readonly turnId: string | undefined }
+  | { readonly need: "ready" }
+);
+
+/** What a crew's Needs-you item needs of the viewer, as its row and its notice read it. */
+export function crewWaitingNeed(item: CrewNeedsYouItem): WaitingCrewNeed {
+  switch (item.need) {
+    case "attention":
+      return {
+        kind: "row",
+        rowId: item.sourceKey,
+        row: item.code,
+        ...(item.crewId === undefined ? {} : { crewId: item.crewId }),
+        ...(item.host === undefined ? {} : { host: item.host }),
+      };
+    case "ready":
+      return { kind: "ready", taskId: item.sourceKey };
+    case "chat":
+      return { kind: "chat", ...(item.turnId === undefined ? {} : { turnId: item.turnId }) };
+  }
+}
 
 export interface WaitingCrew {
   /** The Mate whose crew it is. */
@@ -259,7 +290,7 @@ export function waitingPhrase(item: WaitingItem): string {
         : `${work.words} from ${name}`;
     }
     case "failed":
-      return `Help ${name}`;
+      return stoppedByKey(item.mate) ? `See why ${name} stopped` : `Help ${name}`;
     case "question":
       return (
         mateStartQuestion(item.mate.startQuestion === true ? "start" : undefined, false, name)
@@ -271,6 +302,13 @@ export function waitingPhrase(item: WaitingItem): string {
       return `${name} replied`;
   }
 }
+
+/**
+ * A Mate stopped because the organization's API key was refused: asking it to fix that would only be
+ * refused again. Its press opens its conversation, which says who replaces the key, and where.
+ */
+const stoppedByKey = ({ kind, error }: Pick<WaitingMate, "kind" | "error">): boolean =>
+  kind === "failed" && organizationKeyRefused(error);
 
 /** The press a Mate's wait offers on the overview's card, by its kind: it opens where it is met. */
 const WAIT_LABELS = {
@@ -286,7 +324,8 @@ const WAIT_LABELS = {
  * it waits for, the word every list of it ends in (`needsYouRow`).
  */
 export function waitLabel(item: WaitingMateItem): string {
-  return item.kind === "change" ? needsYouRow(item).word : WAIT_LABELS[item.kind];
+  if (item.kind === "change" || stoppedByKey(item.mate)) return needsYouRow(item).word;
+  return WAIT_LABELS[item.kind];
 }
 
 /** The change an item waits on: a change without a Mate, or a Mate's. */
@@ -523,6 +562,8 @@ export function crewAskWords(
       return crewShowOnDevAsk(name);
     case "nothing-planned":
       return on(`${name} planned nothing`, "for");
+    case "stands-still":
+      return on(`Nobody works for ${name}`, "on");
     case "finish-left":
       return on(`${name} couldn't finish`, "on");
     // The digest names no agent or time: the Crew tab's row says them, with its switch.
@@ -633,7 +674,7 @@ export function needsYouRow(
         title: item.mate.text ?? `${item.mate.name} stopped`,
         place: placeOf(item.mate.appName, item.mate.name),
         mark: mark === null ? null : { ...mark, tone: "failed" },
-        word: NEED_WORDS.fix,
+        word: stoppedByKey(item.mate) ? NEED_WORDS.seeWhy : NEED_WORDS.fix,
         opens: "conversation",
       };
     case "sign-in":

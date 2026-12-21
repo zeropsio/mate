@@ -14,7 +14,9 @@ message, a wire type, an endpoint, a launch argument.
 - **Expand, move, cut.** Land and release each step as a complete change on its own: expand (the
   owner accepts the old and new contracts), then move each consumer to the new contract, then cut
   (the owner removes the old contract). No release waits on another repository's unreleased
-  change.
+  change. The cut is due once every linked Mate runs the first release carrying the new
+  contract, raising the client's floor to the oldest linked Mate; a flag the server answers goes
+  one step later, once no client that reads it is still open.
 - **An open value is the spec's word.** A value from a closed list that crosses a seam is strict
   unless its owning spec marks the field open. A reader decodes an open field through one function
   of its own, the same for every open field it reads: a value it does not know reads as unknown,

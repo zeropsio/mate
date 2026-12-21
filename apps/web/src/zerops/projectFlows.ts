@@ -8,7 +8,6 @@ import { useAtomValue } from "@effect/atom-react";
 import {
   accountReadsAtom,
   appEnvironments,
-  shownHqAppChangesAtom,
   type AppEnvironmentsRead,
   type HqAppFailure,
   projectFlow,
@@ -45,6 +44,7 @@ import { useEffect, useMemo } from "react";
 
 import { hqNavigationAtom } from "../state/zerops";
 import { useAccountOrgId } from "./accountData";
+import { useOpenChanges } from "./useOpenChanges";
 import { useDetailProjects } from "./accountEnvironments";
 import { useStatedVersions, useStopDeployments } from "./accountForge";
 import { configuredHq } from "./accountHq";
@@ -197,17 +197,6 @@ export interface AppsChanges {
 const NO_CHANGES: ReadonlyMap<string, GroupChanges> = new Map();
 
 /** The named applications' open changes as HQ's navigation lists them, by id. */
-function useOpenChanges(appIds: ReadonlyArray<string>) {
-  const every = useAtomValue(shownHqAppChangesAtom);
-  return useMemo(
-    () =>
-      Object.fromEntries(
-        appIds.flatMap((appId) => (appId in every ? [[appId, every[appId]!]] : [])),
-      ),
-    [appIds, every],
-  );
-}
-
 /**
  * The named applications' changes as rows, at HQ's official address: the open ones from HQ's
  * navigation with what a held detail adds.

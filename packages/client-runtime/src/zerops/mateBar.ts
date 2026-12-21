@@ -347,7 +347,7 @@ export interface MateBarBuilder {
 /**
  * A press a Draft's row sends: the change press HQ's ask of the reader names, in the word the
  * ask's every row wears (`workAskPress`): Accept, Accept and merge, Merge, Try again's Accept,
- * Update Preview.
+ * Check again.
  */
 export interface MateBarAct {
   readonly press: "accept" | "accept-merge" | "merge" | "rebuild";
@@ -463,10 +463,9 @@ const LANDED_STOP_OF: Partial<Record<MateBarHqWork["state"], BarStop>> = { merge
 export function upNextOnMate<
   Task extends Pick<HqAppTask, "state" | "startedAt" | "taker" | "takenAt">,
 >(tasks: ReadonlyArray<Task>, mateProjectId: string): ReadonlyArray<Task> {
-  // `filter` already copies, and `toSorted` is not in Hermes.
   return tasks
     .filter((task) => task.taker?.mateProjectId === mateProjectId && nextOnItsMate(task))
-    .sort((a, b) => (a.takenAt ?? "").localeCompare(b.takenAt ?? ""));
+    .toSorted((a, b) => (a.takenAt ?? "").localeCompare(b.takenAt ?? ""));
 }
 
 /** A builder at its own piece as a face: its corner spins while it builds or checks. */
@@ -581,9 +580,8 @@ function crewsOf(
   );
   const drawn = crews.map((crew) => ({
     ...crew,
-    // A copy, so the sort leaves the input be; `toSorted` is not in Hermes.
-    seats: [...crew.seats]
-      .sort((a, b) => SEAT_ORDER[a.kind] - SEAT_ORDER[b.kind])
+    seats: crew.seats
+      .toSorted((a, b) => SEAT_ORDER[a.kind] - SEAT_ORDER[b.kind])
       .map((seat) => (building.has(seat.handle) ? { ...seat, working: true } : seat)),
   }));
   const { cluster, crewmates } = mateCrews(

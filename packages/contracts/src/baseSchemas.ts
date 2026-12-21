@@ -322,3 +322,21 @@ export const RuntimeTaskId = makeEntityId("RuntimeTaskId");
 export type RuntimeTaskId = typeof RuntimeTaskId.Type;
 export const ApprovalRequestId = makeEntityId("ApprovalRequestId");
 export type ApprovalRequestId = typeof ApprovalRequestId.Type;
+
+/**
+ * A literal set that grows: a known literal decodes as itself, any other string as `"unknown"`;
+ * encoding takes only the known literals (and `"unknown"`), so a writer never stores a stray one.
+ */
+export const forwardCompatibleLiterals = <const Literals extends ReadonlyArray<string>>(
+  literals: Literals,
+) => {
+  const known = new Set<string>(literals);
+  const schema = Schema.Literals([...literals, "unknown"] as readonly [...Literals, "unknown"]);
+  type Known = Literals[number] | "unknown";
+  const transformation = SchemaTransformation.transform<Known, unknown>({
+    decode: (raw) => (typeof raw === "string" && !known.has(raw) ? "unknown" : (raw as Known)),
+    encode: (value) => value,
+  });
+  // The generic literal set hides the transformation's exact types from the checker.
+  return Schema.Unknown.pipe(Schema.decodeTo(schema, transformation as never));
+};

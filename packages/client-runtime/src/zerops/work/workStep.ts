@@ -209,7 +209,7 @@ export const WORK_ASK_PRESSES = {
   rebuild: {
     word: changePressWords("rebuild").label,
     label: () => changePressWords("rebuild").label,
-    phrase: (what: string) => `Update the Preview of ${what}`,
+    phrase: (what: string) => `Check ${what} again`,
   },
   reconnect: {
     word: RECONNECT_GITHUB,

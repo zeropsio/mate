@@ -2619,9 +2619,11 @@ function ComposerPromptEditorInner({
             fileIdsRef.current,
           );
         }
-        if (shouldRewriteEditorState || isFocused) {
-          $setSelectionAtComposerOffset(normalizedCursor);
-        }
+        // The editor's caret takes the page's focus with it. A rewrite nobody typed (the crewmates
+        // or skills arriving) leaves it where the person put it: a composer without the focus holds
+        // no caret, and focusing it sets one.
+        if (isFocused) $setSelectionAtComposerOffset(normalizedCursor);
+        else $setSelection(null);
         // Record what the editor holds now, not what it was asked to hold. This
         // write comes back through the change listener as if someone had typed
         // it, and the listener stays quiet only for a report that matches the

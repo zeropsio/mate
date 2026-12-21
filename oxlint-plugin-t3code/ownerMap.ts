@@ -85,11 +85,6 @@ export interface FreeName {
 export const FREE_NAMES: ReadonlyArray<FreeName> = [
   { kind: "read", module: `${WEB}/zerops/accountData.ts`, names: ["useProjection"] },
   { kind: "session", module: `${WEB}/zerops/sessionContext.ts`, names: ["useZeropsSession"] },
-  {
-    kind: "session",
-    module: "apps/mobile/src/features/zerops/ZeropsSessionProvider.tsx",
-    names: ["useZeropsSession"],
-  },
   { kind: "session", module: `${WEB}/zerops/accountData.ts`, names: ["useAccountOrgId"] },
   {
     kind: "session",
@@ -114,6 +109,22 @@ export const FREE_NAMES: ReadonlyArray<FreeName> = [
 export const DOOR_ONLY: ReadonlyArray<string> = [`${WEB}/components/zerops/review`];
 
 export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
+  {
+    // Words the jump box sent a Mate (production 12-21: they went to the Mate picked next): held
+    // with their Mate from the press and sent by one owner, whatever the box shows by then.
+    concept: "words sent to a Mate from outside its conversation",
+    owner: [`${WEB}/zerops/heldWords.ts`, `${WEB}/zerops/useHeldWordsSend.ts`],
+    answer: ["useHeldWords", "holdMateWords", "useHeldWordsSend"],
+    derive: [],
+  },
+  {
+    // As HQ names it, from the first read: a menu row knows its Mate's environment only once this
+    // tab is connected to it.
+    concept: "a Mate's environment, by its project",
+    owner: [`${WEB}/zerops/useZeropsMates.ts`],
+    answer: ["mateEnvironmentOf"],
+    derive: [],
+  },
   {
     // Set up Mate on a Mate with no computer (Karel 12-21): its page's fix and its conversation
     // press this one, the projects screen's own Create confirmed in its card's words.
@@ -175,7 +186,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     // The composer asks and draws from this answer; it never guesses the scan's state.
     concept: "workspace snapshot state",
     owner: ["packages/client-runtime/src/providerSkills.ts"],
-    answer: ["providerWorkspaceSnapshotState", "hasCompleteProviderWorkspaceSnapshot"],
+    answer: ["providerWorkspaceSnapshotState"],
     derive: [],
   },
   {
@@ -201,6 +212,14 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
   },
   {
+    // A model's name where its agent's mark or name already stands: the composer's control and the
+    // picker's rows say the same words for one model.
+    concept: "a model's name beside its agent",
+    owner: [`${WEB}/components/chat/providerIconUtils.ts`],
+    answer: ["withoutAgentName"],
+    derive: [],
+  },
+  {
     // Whether an agent's account is at its usage limit and until when, as its provider reports its
     // windows, and the agent a limit's work goes on with: the composer's model control, the
     // picker's rail, the agents' settings rows and the limit pause read these answers, never a
@@ -211,6 +230,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "useAgentLimitClock",
       "AgentLimitClock",
       "agentLimitTitle",
+      "agentPlanLeft",
       "agentUsageLimitLines",
       "continueOnAgent",
     ],
@@ -1176,6 +1196,9 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "useMateFaceViews",
       "mateFaceView",
       "mateLineOf",
+      "mateWithCrews",
+      "mateRunOf",
+      "MateCrewsGlance",
       "MateFaceAsk",
       "MateFaceView",
       "MateFaceInputs",
@@ -1233,6 +1256,22 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     answer: ["birthDeleteOf", "SharedBirth.deletes"],
     derive: [],
     inputs: { reader: `${PROJECTIONS}/birthProgress.ts`, fields: ["HqBirth.offers"] },
+  },
+  {
+    // Navigation's rows, or its held detail's open ones until navigation is first read.
+    concept: "an application's open changes",
+    owner: [`${PROJECTIONS}/appOpenChanges.ts`, `${WEB}/zerops/useOpenChanges.ts`],
+    answer: ["appOpenChanges", "appsOpenChanges", "openChangesListed", "useOpenChanges"],
+    derive: [],
+    read: "`appOpenChanges` in a projection, `useOpenChanges` from `zerops/useOpenChanges.ts`",
+  },
+  {
+    // As HQ places it, or as the last visit had it until HQ's navigation is read.
+    concept: "which application a Mate is of, and its changes as its conversation draws them",
+    owner: [`${WEB}/zerops/useMateGroup.ts`, `${WEB}/zerops/useMateWork.ts`],
+    answer: ["useMateGroup", "useMateWork"],
+    derive: [],
+    read: "`useMateGroup` from `zerops/useMateGroup.ts`, `useMateWork` from `zerops/useMateWork.ts`",
   },
   {
     concept: "an application's births as its deletion reads them",
@@ -1342,6 +1381,35 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     answer: ["useOpenCrewSeat", "CrewSeatsOpened"],
     derive: [],
     read: "`useOpenCrewSeat` opens a crewmate pressed for its crew: its conversation in that crew, else its page in the Crew tab, where `crewSeatOpens` from `@t3tools/client-runtime/zerops/crew/crewLineUp` says",
+  },
+  {
+    // Whether a crew runs is its Mate's pulse, from the turns that really run: the line over the
+    // composer, the menu's row, the overview's card and the crews card draw this one answer, and
+    // none works it out from the plan.
+    concept: "whether a crew runs",
+    owner: [`${RUNTIME}/crew/crewPulse.ts`],
+    answer: [
+      "CrewPulseLine",
+      "CrewPulseState",
+      "crewPulseLine",
+      "mateCrewPulse",
+      "digestCrewPulses",
+      "digestCrewWorks",
+      "snapshotCrewPulse",
+      "crewPulseWho",
+      "crewPulsePieces",
+    ],
+    derive: [],
+    read: "`crewPulseLine` from `@t3tools/client-runtime/zerops/crew/crewPulse` (`digestCrewPulses` from HQ's digest, `snapshotCrewPulse` from the Mate's own frame, `mateCrewPulse` for a Mate with several crews), drawn by `CrewPulseRow`",
+  },
+  {
+    // A Mate's crews in its conversation are read once from their pulses: the line over the
+    // composer and the crews card's rows draw these answers and work nothing out.
+    concept: "a Mate's crews in its conversation",
+    owner: [`${WEB}/components/zerops/crew/crewPulseReads.ts`],
+    answer: ["useConversationCrewLine", "useCrewCardRuns", "useCrewLineReading", "CrewLinePress"],
+    derive: [],
+    read: "`useConversationCrewLine` for the line over a conversation's composer and its press, `useCrewCardRuns` for the crews card's rows, `useCrewLineReading` while the line is not known yet",
   },
   {
     concept: "a Mate's crews as one mark",
@@ -1549,13 +1617,6 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "`useMateMakesCrews` from `zerops/crew/useMateMakesCrews.ts`: the Crew tab offers New crew, or the Mate's update in its place",
   },
   {
-    concept: "a Mate that hears HQ's board-put",
-    owner: [`${WEB}/zerops/useHqTellsBoardPut.ts`],
-    answer: ["useHqTellsBoardPut"],
-    derive: [],
-    read: "`useHqTellsBoardPut` from `zerops/useHqTellsBoardPut.ts`: the Board ask and plan cards leave the put's answer to HQ, or tell an older Mate themselves",
-  },
-  {
     concept: "a vault save's restarts at HQ",
     owner: [`${WEB}/zerops/vaultRestartsAtHq.ts`],
     answer: [
@@ -1733,7 +1794,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: ["makePlatformSignals", "makeTabVisibility"],
   },
   {
-    // Both clients' settings stores keep only what differs from the defaults.
+    // The settings stores keep only what differs from the defaults.
     concept: "what a client settings store keeps",
     owner: [`${SHARED}/clientSettingsStore.ts`],
     answer: ["storedClientSettings"],

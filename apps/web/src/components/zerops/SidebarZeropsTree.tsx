@@ -132,12 +132,7 @@ import {
   zeropsMateOwnerOf,
   type ZeropsMateOwner,
 } from "~/zerops/useZeropsMateOwners";
-import {
-  SidebarCrewMinis,
-  useCrewRows,
-  type CrewRowFacts,
-  type SidebarCrewRead,
-} from "./crew/SidebarCrewMinis";
+import { SidebarCrewMinis, useCrewRows } from "./crew/SidebarCrewMinis";
 import { ProjectSites, type ProjectSitesInput } from "./SidebarProjectSites";
 import {
   applicationChangeStandings,
@@ -198,6 +193,7 @@ import {
 import { environmentTitle } from "@t3tools/client-runtime/zerops/work/placeLine";
 import { useSidebarJump } from "./sidebarJump";
 import { useMateFaceLine, useMateFaceViews } from "./mateFaceLine";
+import { mateRunOf } from "./mateFaceLine.logic";
 import { useSidebarReveal, type SidebarRevealTarget } from "~/zerops/sidebarReveal";
 import {
   EMPTY_JUMP_INDEX,
@@ -232,7 +228,7 @@ import {
   rowBoxStyle,
 } from "./MateRowBox";
 import { MateSlot } from "./MateSlot";
-import { MateAskLine, MateReply } from "./MateReply";
+import { LINE_LEAD, MateAskLine, MateReply } from "./MateReply";
 
 /** What the client holds per environment, when it holds anything. */
 type RosterCandidate = CandidateRow & {
@@ -450,10 +446,6 @@ export interface SidebarZeropsTreeProps<T extends RosterCandidate> {
    * *Mine* hides. Absent, the line is not drawn.
    */
   readonly onShowEveryone?: (() => void) | undefined;
-  /**
-   * A Mate's crew as a fixture draws it. The live crew line reads its crew from HQ.
-   */
-  readonly getCrew?: ((candidate: T) => SidebarCrewRead | undefined) | undefined;
 }
 
 /**
@@ -541,7 +533,6 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
   showPlatformProjects = false,
   onShowPlatformProjects,
   onShowEveryone,
-  getCrew,
 }: SidebarZeropsTreeProps<T>) {
   // The menu's one tree of HQ's records (`menuTree`): its applications, their members, HQ's births.
   const menu = useAtomValue(menuTreeAtom);
@@ -662,17 +653,17 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
     (projectId: string) => mateFacts[projectId]?.actsForViewer === true,
     [mateFacts],
   );
-  // Every listed Mate's crew, read once for the whole menu (`useCrewRows`): its mini Mates, what
-  // it needs of the viewer, and the work it has ready for their Land.
+  // Every listed Mate's crew, read once for the whole menu (`useCrewRows`): what a project's row
+  // reads of its Mates, their faces and its lead. A Mate's own row reads its own, the same facts
+  // by the same digest (`useMateFaceLine`).
   const crewMates = useMemo(
     () =>
       candidates.filter(hasMate).map((item) => ({
         projectId: item.project.id,
         mine: waitsOnViewer(item.project.id),
         name: rowName(mateFacts, item.project.id),
-        read: getCrew?.(item),
       })),
-    [candidates, hasMate, waitsOnViewer, getCrew, mateFacts],
+    [candidates, hasMate, waitsOnViewer, mateFacts],
   );
   const crewRows = useCrewRows(crewMates);
   // What each project's rows are handed (`ProjectRefs`): the same functions from draw to draw,
@@ -1445,7 +1436,6 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
             change={change}
             coming={getComing?.(item)}
             conversationsRead={getConversationsRead?.(item) === true}
-            crewFacts={crewRows.get(item.project.id)}
             keys={mateKeys}
             kid={at === "kid"}
             number={number !== undefined && number <= 9 ? number : undefined}
@@ -1587,7 +1577,8 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
     const readings = ordered.map(({ item }) =>
       leadReading({
         projectId: item.project.id,
-        activity: getActivity?.(item),
+        // Its own run, else a crew's at work: as its row's clock reads them (`mateRunOf`).
+        activity: mateRunOf(getActivity?.(item), crewRows.get(item.project.id)),
         moment: mateFacts[item.project.id]?.moment,
         waits: needsByMate[item.project.id]?.count ?? 0,
         freeAutomated: mateAutomation(item.project.hq?.mate)?.task === null,
@@ -1626,6 +1617,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
         activity: getActivity?.(item),
         coming: getComing?.(item),
         reviewWaits: reviewWaits(item),
+        crew: crewRows.get(projectId),
       });
       const owner = getOwner?.(item);
       return [
@@ -2134,8 +2126,14 @@ function GroupRowWords<T extends RosterCandidate>({
     change: lead.change,
   });
   // Whose words the line says, as a group chat's preview leads a message with its sender: the
-  // person's own words to it, or its own. What waits on the reader is the faces' and Needs you's.
-  const prefix = state.second.kind === "ask" ? `${state.name} · ` : `${state.name}: `;
+  // person's own words to it, or its own; a crewmate's leads its own (`MateReply`'s `by`). What
+  // waits on the reader is the faces' and Needs you's.
+  const prefix =
+    state.second.kind === "crew"
+      ? undefined
+      : state.second.kind === "ask"
+        ? `${state.name} · `
+        : `${state.name}: `;
   return (
     <Row
       lineInSubgrid
@@ -2185,12 +2183,11 @@ function GroupRowWords<T extends RosterCandidate>({
             className="text-body leading-5.5 flex min-w-0"
             data-zerops-surface="sidebar-project-line"
           >
-            <span
-              className="shrink-0 whitespace-pre font-medium text-sidebar-foreground"
-              data-zerops-surface="sidebar-project-lead"
-            >
-              {prefix}
-            </span>
+            {prefix === undefined ? null : (
+              <span className={LINE_LEAD} data-zerops-surface="sidebar-project-lead">
+                {prefix}
+              </span>
+            )}
             <span className="min-w-0 flex-1">
               <MateSecondLine
                 projectId={lead.candidate.project.id}
@@ -2610,7 +2607,6 @@ function MateRowView<T extends RosterCandidate>({
   project,
   kid = false,
   sites,
-  crewFacts,
   onOut,
   onDragStart,
 }: {
@@ -2651,11 +2647,6 @@ function MateRowView<T extends RosterCandidate>({
   readonly kid?: boolean;
   /** Its project's places, where it is the project's row. */
   readonly sites?: ProjectSitesInput | undefined;
-  /**
-   * Its crew (`useCrewRows`): mini Mates after its name, what it needs of the viewer on its line,
-   * its state in its row's name. The same object while nothing of it changed.
-   */
-  readonly crewFacts?: CrewRowFacts | undefined;
   /** ← on a Mate under its project's row: back to that row. */
   readonly onOut?: (() => void) | undefined;
   /** In the *Custom* order its project's row is pulled to move the project. */
@@ -2679,6 +2670,7 @@ function MateRowView<T extends RosterCandidate>({
     time,
     heldLines,
     askChanged,
+    crew: crewFacts,
   } = useMateFaceLine({
     candidate,
     activity,
@@ -3242,6 +3234,16 @@ function MateLastLine({
               ? { ...view.reply, tone: second.tone }
               : view.reply
           }
+        />
+      );
+    case "crew":
+      // A crewmate's words, newer than the Mate's own (`crewSaysLast`): drawn where the Mate's own
+      // stood, so they rise in as its own newest words do.
+      return (
+        <MateReply
+          by={second.name}
+          known={known}
+          reply={{ kind: "words", text: second.words, tone: "muted" }}
         />
       );
     case "paused":

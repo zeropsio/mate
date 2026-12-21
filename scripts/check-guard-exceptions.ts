@@ -32,6 +32,7 @@ import {
   isSurfaceModule,
   readWebModuleGraph,
 } from "@t3tools/oxlint-plugin-t3code/kitModules";
+import { MIGRATIONS } from "@t3tools/oxlint-plugin-t3code/migrations";
 
 import { decodeGitHubEvent, githubRatchetRevision, ratchetGrowth } from "./lib/github-ratchet.ts";
 import {
@@ -485,7 +486,14 @@ const loadRatchetBaseline = (cwd: string, base: string): RatchetBaseline => {
             ];
           throw new Error(`Missing Git ledger ${revision}:${ledgerPath}`);
         }
-        NodeFS.writeFileSync(NodePath.join(directory, `${ruleName}.json`), content);
+        // A change that empties a ledger ends its migration too: the base's rows still decode.
+        const ended = !(ruleName in MIGRATIONS);
+        NodeFS.writeFileSync(
+          NodePath.join(directory, `${ruleName}.json`),
+          ended
+            ? content.toString("utf8").replace(/"expires":\s*"[^"]*"/gu, '"expires":"never"')
+            : content,
+        );
         const entries = loadExceptionLedger(ruleName, directory).entries;
         if (ruleName === "owner-map") {
           const baseMap = git(["show", `${revision}:oxlint-plugin-t3code/ownerMap.ts`]);

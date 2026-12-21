@@ -39,6 +39,7 @@ import { useMateAwayNow, useMateOfflineSince } from "~/zerops/useMenuMateReading
 import { useNowMs } from "~/zerops/useNowMs";
 import { useHqProjectPerson, type ZeropsMateOwner } from "~/zerops/useZeropsMateOwners";
 
+import { useCrewRows } from "./crew/SidebarCrewMinis";
 import {
   mateFaceView,
   mateLineOf,
@@ -77,6 +78,7 @@ export function useMateFaceViews(): (ask: MateFaceAsk) => MateFaceView {
         nowMs,
         coming: ask.coming,
         reviewWaits: ask.reviewWaits,
+        crew: ask.crew,
       }),
     [nowMs, presses, rows],
   );
@@ -122,6 +124,12 @@ export function useMateFaceLine<T extends CandidateRow>({
   // on its way off Zerops, and when it last did something.
   const row = useMateRow(candidate.project.id);
   const { name, stop, deleting } = row;
+  // Its crews as its menu row's mark reads them (`useCrewRows`, the same facts by the same digest):
+  // what of them needs the reader or works joins its face and clock, and their newest words its
+  // line (`mateWithCrews`, `mateLineOf`).
+  const crew = useCrewRows([
+    { projectId: candidate.project.id, mine: row.actsForViewer, name },
+  ]).get(candidate.project.id);
   // On its way off Zerops (`mateRow.deleting`) it says so in its last line, shows no Stop or
   // settings mark and does not open, until HQ releases it; a failed deletion says so there, in the
   // words its deletion's standing gives (`mateDeletionOf`). Outside HQ it says so (`mateState`).
@@ -159,6 +167,7 @@ export function useMateFaceLine<T extends CandidateRow>({
     name,
     away: { offlineSince, nowMs: awayNowMs, timestampFormat },
     updating: watch.updating,
+    crew,
   });
   // What its face greets and plays: a restart, a move, an arrival, a turn's end.
   const face = {
@@ -254,13 +263,21 @@ export function useMateFaceLine<T extends CandidateRow>({
     asks,
     change: watch.updating || status?.kind === "limit" ? undefined : change,
     automated,
+    // Its crews' words only once its own are read: a row never says them first and its own after.
+    crewSaid: answered ? crew?.said : undefined,
+    ownAt: row.ownMoment,
   });
-  // Its time slot: when it last did something (`mateRow.moment`), the moment its group orders it
-  // by; a free automated Mate's, when its last task ended (`mateRowTime`).
-  const { moment } = row;
+  // Its time slot: when what its line says was said, the Mate's own (`mateRow.ownMoment`) or a
+  // crewmate's; a free automated Mate's, when its last task ended (`mateRowTime`).
+  const { ownMoment } = row;
   const time = mateRowTime({
     view,
-    at: moment === undefined ? undefined : new Date(moment).toISOString(),
+    at:
+      second.kind === "crew"
+        ? second.at
+        : ownMoment === undefined
+          ? undefined
+          : new Date(ownMoment).toISOString(),
     automated,
   });
   const heldLines = mateRowHeldLines({ second, read: answered });
@@ -295,5 +312,7 @@ export function useMateFaceLine<T extends CandidateRow>({
      * Mate waiting on its person, nor one HQ has not said of yet.
      */
     asksViewer: asks && row.actsForViewer,
+    /** Its crews' facts (`useCrewRows`): the mark after its name draws them. */
+    crew,
   };
 }

@@ -1,9 +1,4 @@
 [
-  {"path":"apps/mobile/src/features/connection/ConnectionEnvironmentRow.tsx","kind":"derive-define","fingerprint":"statusLabel","owner":"thread status","reason":"Existing definition outside the owning module.","expires":"owner-map"},
-  {"path":"apps/mobile/src/features/settings/SettingsRouteScreen.tsx","kind":"derive-define","fingerprint":"statusLabel","owner":"thread status","reason":"Existing definition outside the owning module.","expires":"owner-map"},
-  {"path":"apps/mobile/src/features/terminal/NativeTerminalSurface.tsx","kind":"derive-define","fingerprint":"statusLabel","owner":"thread status","reason":"Existing definition outside the owning module.","expires":"owner-map"},
-  {"path":"apps/mobile/src/features/zerops/platform-signals.ts","kind":"derive-use","fingerprint":"call makePlatformSignals","owner":"tab shown","reason":"Existing import or call of an owner-only derivation.","expires":"owner-map"},
-  {"path":"apps/mobile/src/features/zerops/platform-signals.ts","kind":"derive-use","fingerprint":"import makePlatformSignals","owner":"tab shown","reason":"Existing import or call of an owner-only derivation.","expires":"owner-map"},
   {"path":"apps/server/src/engine/effects/sessionOpen.ts","kind":"derive-use","fingerprint":"call pump.hostFor","owner":"HQ Settings read hosts","reason":"Existing import or call of an owner-only derivation.","expires":"owner-map"},
   {"path":"apps/server/src/engine/pump/TurnPump.ts","kind":"derive-define","fingerprint":"hostFor","owner":"HQ Settings read hosts","reason":"Existing definition outside the owning module.","expires":"owner-map"},
   {"path":"apps/server/src/zerops/admission/conflictNotice.ts","kind":"wire-type","fingerprint":"import type HqChange","owner":"work state words","reason":"Existing app import of an HQ or Mate wire record.","expires":"owner-map"},

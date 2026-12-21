@@ -434,6 +434,11 @@ export const CREW_PROCESS_WORDS = {
    * only the crew's work keeps the Mate busy (`Crewmate.heldForUpdate`). Never said as building.
    */
   pieceHeld: (mate: string) => `Waits for ${mate}'s update`,
+  /**
+   * Under way on paper, its builder in no turn and nothing named holding it: its crew's pulse says
+   * nobody builds it this moment. Never said as building.
+   */
+  pieceNextTurn: "Waits for its next turn",
   /** Handed and not started: it waits its turn, or goes again after a turn that broke off. */
   pieceQueued: (builder: string) => `Waits for ${builder} to start it`,
   /**
@@ -765,6 +770,9 @@ export function crewNeedAct(
       return { phrase: `Help ${name}`, word: "Accept" };
     case "nothing-planned":
       return { phrase: `Tell ${name} what to do next`, word: "Reply" };
+    // Nothing in the run can move and its lead left it so.
+    case "stands-still":
+      return { phrase: `Tell ${name} how to go on`, word: "Reply" };
     // Everything landed and the lead could not finish: the person finishes it, or tells the lead.
     case "finish-left":
       return { phrase: `Finish ${crewPossessive(name)} run`, word: "Reply" };
@@ -854,6 +862,11 @@ export function crewNeedSentence(
       return row.text === null || row.text.trim() === ""
         ? "Planned nothing, and nothing else is happening."
         : `Planned nothing: ${clause(row.text)}`;
+    case "stands-still":
+      // The lead's own last words say why it left it so.
+      return row.text === null || row.text.trim() === ""
+        ? "Nobody is working, and nothing starts by itself."
+        : `Nobody is working: ${clause(row.text)}`;
     case "finish-left":
       // The lead's own last words say why it did not finish.
       return row.text === null || row.text.trim() === ""
@@ -1432,16 +1445,32 @@ export const crewRoleWord = (mateName: string, kind: Crewmate["kind"]): string =
  * A crewmate's removal from its crew, asked first; `last` where no other crew seats it, so it goes
  * from the Mate.
  */
-export const crewRemoveConfirm = (name: string, last: boolean): string =>
+const crewRemoveConfirm = (name: string, last: boolean): string =>
   last ? `Remove ${name} for good? ${name} is in no other crew.` : `Remove ${name} from the crew?`;
 
 /** Removing a crewmate whose work not finished goes with it: "Pot size goes with Kip. Remove Kip from the crew?" */
-export const crewRemoveDropsWorkConfirm = (
+const crewRemoveDropsWorkConfirm = (
   name: string,
   work: ReadonlyArray<string>,
   last: boolean,
 ): string =>
   `${listWords(work.map(crewTaskName))} ${oneOrMany(work.length, "goes", "go")} with ${name}. ${crewRemoveConfirm(name, last)}`;
+
+/**
+ * What taking a crewmate off asks first, from its page or from the mark on its crew's card; `null`
+ * where the mark takes it off at once: nothing of it goes, since another crew still seats it.
+ */
+export const crewRemoveQuestion = (input: {
+  readonly name: string;
+  /** Its work not finished, which goes with it. */
+  readonly work: ReadonlyArray<string>;
+  /** No other crew seats it, so its name, face and persona go from the Mate. */
+  readonly last: boolean;
+  readonly from: "page" | "card";
+}): string | null => {
+  if (input.work.length > 0) return crewRemoveDropsWorkConfirm(input.name, input.work, input.last);
+  return input.last || input.from === "page" ? crewRemoveConfirm(input.name, input.last) : null;
+};
 
 export const crewRemoveUnlandedConfirm = (name: string, mateName: string): string =>
   `Some of ${crewPossessive(name)} work isn't in ${crewPossessive(mateName)} code. Drop it and remove ${name}?`;
@@ -1963,4 +1992,35 @@ export const CREW_PIECE_HISTORY_WORDS = {
   checked: (reviewer: string) => `Checked by ${reviewer}`,
   built: (builder: string) => `Built by ${builder}`,
   added: (mate: string) => `Added to ${crewPossessive(mate)} code`,
+} as const;
+
+/* ------------------------------------------------------------ a crew's line */
+
+/** The words a crew's line says its pulse in (`crewPulseLine`); what waits on the reader says its own. */
+export const CREW_PULSE_WORDS = {
+  works: (names: ReadonlyArray<string>) => {
+    const [first, second] = names;
+    if (first === undefined) return "Working";
+    if (second === undefined) return `${first} is working`;
+    return names.length === 2
+      ? `${first} and ${second} are working`
+      : `${String(names.length)} working`;
+  },
+  starting: "Getting the copies ready",
+  checking: "Checking the finished work",
+  landing: (mateName: string) => `Adding it to ${crewPossessive(mateName)} code`,
+  update: (mateName: string) => CREW_PROCESS_WORDS.pieceHeld(mateName),
+  mate: (mateName: string) => CREW_PROCESS_WORDS.pieceWaits(mateName),
+  limit: "At its limit",
+  paused: "Paused",
+  upNext: (behind: string | undefined) =>
+    behind === undefined ? "Up next" : `Up next, after ${behind}`,
+  /** It waits on a person: the reader, or by name whose crew it is. */
+  person: (owner: string | null) => (owner === null ? "Needs you" : `Waits for ${owner}`),
+  waits: "Waiting",
+  still: "Nobody is working",
+  /** A review under way, as the crews card lists it beside the pieces it is among. */
+  review: (piece: string) => `Review: ${piece}`,
+  /** How many of a run's pieces wait their turn after those under way. */
+  moreUpNext: (count: number) => `${String(count)} more up next`,
 } as const;

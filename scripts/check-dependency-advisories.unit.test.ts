@@ -24,12 +24,12 @@ const shipped = shippedVersions(
 );
 
 // witness: scripts/check-dependency-advisories.ts | .filter((version) => shipped.has(version)); → ;
-it("GA-ADVISORIES: A High or Critical advisory on a version the server, the web or a workspace package ships fails the check unless accepted with its reason until a day not yet past, while a Moderate one and one on a version only the mobile app or the scripts carry pass; breaks: a Mate ships a dependency with a known High hole, or the mobile app's tooling blocks every release", () => {
+it("GA-ADVISORIES: A High or Critical advisory on a version the server, the web or a workspace package ships fails the check unless accepted with its reason until a day not yet past, while a Moderate one and one on a version only the desktop app or the scripts carry pass; breaks: a Mate ships a dependency with a known High hole, or the desktop app's tooling blocks every release", () => {
   const audit = {
     advisories: {
       1: advisory("GHSA-server", "ws", "high", "8.0.0"),
       2: advisory("GHSA-shared-version", "yaml", "high", "2.9.0"),
-      3: advisory("GHSA-mobile", "cross-spawn", "critical", "7.0.3"),
+      3: advisory("GHSA-desktop", "cross-spawn", "critical", "7.0.3"),
       4: advisory("GHSA-other-version", "ws", "high", "7.0.0"),
       5: advisory("GHSA-moderate", "ws", "moderate", "8.0.0"),
       6: advisory("GHSA-accepted", "@x/dompurify", "high", "3.0.0"),

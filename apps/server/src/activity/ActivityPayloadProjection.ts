@@ -329,7 +329,7 @@ function summarizeToolTextOutput(value: string): string | null {
 }
 
 /**
- * Fields of an MCP tool-call item both clients render in the expanded
+ * Fields of an MCP tool-call item the client renders in the expanded
  * work-log row. Everything else — notably `result`, which carries the full
  * tool output and dominates wire size on MCP-heavy threads — is summarized
  * or dropped. Full payloads remain in persistence.
@@ -619,7 +619,7 @@ export function projectActivityPayload(
       ? filesChanged(callInput === null ? data : { ...data, input: callInput }, written)
       : [];
   if (changedFiles.length > 0) {
-    // The one list of the files a call changed: both clients read it, and nothing else.
+    // The one list of the files a call changed: the client reads it, and nothing else.
     projectedData.files = changedFiles.map((path) => ({ path }));
   }
   if (data.wrote === true || (written !== null && hasFileWrites(written))) {

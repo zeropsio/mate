@@ -10,7 +10,11 @@
  */
 import type { AppAddress } from "@t3tools/client-runtime/data/projections/place";
 import { firstAddress } from "@t3tools/client-runtime/zerops";
-import { environmentTitle, runsWords } from "@t3tools/client-runtime/zerops/work/placeLine";
+import {
+  environmentTitle,
+  GOES_LIVE,
+  runsWords,
+} from "@t3tools/client-runtime/zerops/work/placeLine";
 import type { PlaceLine } from "../projects/projectCard.logic";
 import { PLACE_RUNNING_WORD } from "../SidebarProductionChip.logic";
 
@@ -21,8 +25,17 @@ interface PlaceLineView {
   /** "Production"; a stage by its own name, capitalised (`environmentTitle`). */
   readonly title: string;
   readonly tone: PlaceTone;
-  /** The not-calm word, as a pill in its tone. */
-  readonly pill: { readonly word: string; readonly tone: "danger" | "info" } | undefined;
+  /**
+   * The not-calm word, as a pill in its tone. `folds` is the end of a release's words a narrow
+   * line leaves out beside the run's meter: the version before it reads whole, never cut.
+   */
+  readonly pill:
+    | {
+        readonly word: string;
+        readonly folds?: string | undefined;
+        readonly tone: "danger" | "info";
+      }
+    | undefined;
   /** The calm state's word ("Running"), said only where the line stands without its name. */
   readonly state: string | undefined;
   /** The address owner's words, in order. */
@@ -69,7 +82,14 @@ export function placeLineView(line: PlaceLine): PlaceLineView {
       return {
         ...place,
         tone: "info",
-        pill: first === undefined ? undefined : { word: first, tone: "info" },
+        pill:
+          first === undefined
+            ? undefined
+            : {
+                word: first,
+                folds: line.run !== undefined && first.endsWith(GOES_LIVE) ? GOES_LIVE : undefined,
+                tone: "info",
+              },
         state: undefined,
         facts: rest,
       };

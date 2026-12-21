@@ -8,6 +8,7 @@
  */
 import type { MateInterruption } from "@t3tools/contracts";
 import type { HqCurrentWork } from "@t3tools/shared/hqStream";
+import { organizationKeyRefused } from "@t3tools/shared/openCodeKeyProviders";
 import { asksPerson } from "@t3tools/shared/threadStatus";
 
 import type { ZeropsAgentActivity } from "./agentActivity.ts";
@@ -98,12 +99,13 @@ export interface MateStoppedRun {
 function mateStoppedReason(
   { errorLine: error, interruption }: MateStoppedRun,
   mateName: string,
-): { readonly kind: "work-stopped" | "out-of-credit"; readonly words: string } {
+): { readonly kind: "work-stopped" | "out-of-credit" | "key-refused"; readonly words: string } {
   if (interruption != null) {
     return { kind: "work-stopped", words: mateRestartWords(mateName, interruption) };
   }
   if (error === undefined) return { kind: "work-stopped", words: "No reason reported" };
   if (mateOutOfCredit(error)) return { kind: "out-of-credit", words: "out of credit" };
+  if (organizationKeyRefused(error)) return { kind: "key-refused", words: "API key refused" };
   const words = mateFailureWords(error, undefined, mateName);
   return {
     kind: "work-stopped",
@@ -240,7 +242,8 @@ export type MateChip = {
     | "update-failed"
     | "sign-in"
     | "work-stopped"
-    | "out-of-credit";
+    | "out-of-credit"
+    | "key-refused";
   readonly powerDisabled?: true;
   readonly detail?: string;
   readonly needsAttention?: true;

@@ -45,6 +45,8 @@ type CrewWait = {
   readonly kind: "crew";
   readonly projectId: string;
   readonly handle: string;
+  /** Its crewmate's name, in the row's own crew (`crewDigestSeat`). */
+  readonly name: string;
   readonly sourceKey: string;
   /** The work it waits on, by its title, where the Mate names it: a piece, or the lead's task. */
   readonly title?: string | undefined;
@@ -165,7 +167,7 @@ function crewWaits(
   const reviewable = crewTaskReviewable(crew, overview.logins ?? {}, viewer);
   return (
     standing?.waits.flatMap((wait): ReadonlyArray<CrewWait> => {
-      const base = { kind: "crew", projectId, handle: wait.seat.id } as const;
+      const base = { kind: "crew", projectId, handle: wait.seat.id, name: wait.seat.name } as const;
       switch (wait.kind) {
         case "row":
           return [

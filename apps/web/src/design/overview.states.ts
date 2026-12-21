@@ -22,6 +22,17 @@ export default {
     { id: "viewer-owner", label: "Owner with no Mates of their own", shows: "known" },
     { id: "mine", label: "Projects filtered to Mine", shows: "known" },
     { id: "waiting", label: "Projects filtered to Needs you", shows: "known" },
+    {
+      id: "working",
+      label: "Projects filtered to Working: a Mate with two crews, a colleague's crew at work",
+      shows: "known",
+    },
+    {
+      id: "working-all",
+      label: "Crew lines under their Mates, a colleague's crew waiting on its owner",
+      shows: "known",
+    },
+    { id: "working-empty", label: "Projects filtered to Working, nothing running", shows: "known" },
     { id: "unread", label: "HQ's project listing still unread", shows: "loading" },
     { id: "partial", label: "HQ's projects with Zerops still reading", shows: "known" },
     {

@@ -16,6 +16,7 @@ import {
   copyFollow,
   mainPreviewBuilds,
   mainPreviewRuns,
+  mergedCardLinks,
   openCopyAt,
   placeSites,
   releaseEffectParts,
@@ -23,6 +24,7 @@ import {
   stoppedMateParts,
   turnParts,
   type ChangeCardLinks,
+  type MergedCardMain,
   type ChangePart,
   type CopyFollow,
   type ChangeSites,
@@ -61,6 +63,7 @@ import {
   type WorkNextRelease,
   type WorkStanding,
 } from "../../../zerops/work/workCard.ts";
+import { isMergedChange } from "../../../zerops/projectFlow.ts";
 import { type SharedHold, workStep } from "../../../zerops/work/workStep.ts";
 import { workTitleOf } from "../../../zerops/work/workTitle.ts";
 import { draftAtWork, type DraftWork } from "../../../zerops/work/turnSubject.ts";
@@ -75,6 +78,7 @@ import {
 } from "../../families/hqNavigation.ts";
 import type { Projection, ProjectionReads } from "../../store.ts";
 import { appEnvironments } from "../appEnvironments.ts";
+import { appOpenChanges, openChangesListed } from "../appOpenChanges.ts";
 import { appWork } from "../appWork.ts";
 import { boardOffers } from "../boardOffers.ts";
 import { inventoryPlacementStatus } from "../inventory.ts";
@@ -320,9 +324,10 @@ function mateAwaitsAddress(read: ProjectionReads, orgId: string, projectId: stri
  * detail says what it offers to open and how its build stands, its Mate's runs report which runs
  * those are; one that runs with no address says it has none yet only while its public address is
  * on its way (`mateAwaitsAddress`); its tiles in the order the application's front door and its
- * Preview builds' calls give (`PartOrder`). None until both are read. Holds the application's detail; while
- * one of its parts runs with nothing to open, what its Mate's project's addresses are read from
- * (`placePage`).
+ * Preview builds' calls give (`PartOrder`). Merged, its Mate's main once that runs it, its own copies
+ * until then (`mergedCardLinks`). None until both are read. Holds the application's detail; while
+ * one of its parts runs with nothing to open, or main is on its way to it, what its Mate's project's
+ * addresses are read from (`placePage`).
  */
 export const changeCardLinksOf: Projection<ChangeSitesKey, ChangeCardLinks | undefined> = {
   name: "changeCardLinksOf",
@@ -333,15 +338,19 @@ export const changeCardLinksOf: Projection<ChangeSitesKey, ChangeCardLinks | und
     const change = detail.changes?.find((candidate) => candidate.number === number);
     const runs = mateRunsRead(read, mateProjectId, { orgId, appId });
     if (change === undefined || !runs.known) return undefined;
-    const links = changeCardLinks(
-      change,
-      runs.runs?.runs,
-      mateAwaitsAddress(read, orgId, mateProjectId),
-      {
-        frontDoor: knownStructure(read, appId)?.frontDoor,
-        called: appCalledParts(read, orgId, appId),
-      },
-    );
+    const order = {
+      frontDoor: knownStructure(read, appId)?.frontDoor,
+      called: appCalledParts(read, orgId, appId),
+    };
+    const awaitsAddress = mateAwaitsAddress(read, orgId, mateProjectId);
+    if (isMergedChange(change)) {
+      const main = mergedMainRead(read, { orgId, appId, mateProjectId, number });
+      // A stopped Mate's main builds nothing and opens nothing.
+      return main === undefined || mateStopped(read, orgId, mateProjectId)
+        ? { kind: "none" }
+        : mergedCardLinks(change, runs.runs?.runs, main, awaitsAddress, order);
+    }
+    const links = changeCardLinks(change, runs.runs?.runs, awaitsAddress, order);
     return links.kind === "none" || !mateStopped(read, orgId, mateProjectId)
       ? links
       : { ...links, parts: stoppedMateParts(links.parts) };
@@ -352,12 +361,46 @@ export const changeCardLinksOf: Projection<ChangeSitesKey, ChangeCardLinks | und
     return [
       { family: "hqAppDetail", ownerId: key.appId },
       mateDetailDemand(mateDetailOwner(key.mateProjectId, key.appId)),
-      ...(links?.kind === "copy" && runsUnopened(links.parts)
+      ...(links?.kind === "copy" &&
+      links.place !== "main" &&
+      (links.main === "building" || runsUnopened(links.parts))
         ? (placePage.demand?.(read, { orgId: key.orgId, projectId: key.mateProjectId }) ?? [])
         : []),
     ];
   },
 };
+
+/**
+ * A merged change's Mate's main runs, each repository's main it merged into, and how its merge
+ * stands on them. None before it merged or while its runs are unread.
+ */
+function mergedMainRead(
+  read: ProjectionReads,
+  { orgId, appId, mateProjectId, number }: ChangeSitesKey,
+): MergedCardMain | undefined {
+  const changes = read.derived(hqAppDetail, { orgId, appId }).changes;
+  const change = changes?.find((candidate) => candidate.number === number);
+  if (change === undefined) return undefined;
+  // A landing in a repository is its merge there: none before it merged.
+  const merges = new Map(changeLandings(change).map(({ repo, sha }) => [repo, sha]));
+  if (merges.size === 0) return undefined;
+  const main = mateMainRead(read, orgId, appId, mateProjectId);
+  if (main.kind === "unread") return undefined;
+  const lines = new Map(
+    [...merges.keys()].map((repo) => [
+      repo,
+      mainLineOf(
+        mainMergesOf(changes, repo).map(({ sha }) => sha),
+        main.heads.get(repo),
+      ),
+    ]),
+  );
+  return {
+    runs: main.runs,
+    lines,
+    standing: mergedMainStanding(merges, main.runs, lines, main.stage),
+  };
+}
 
 /**
  * Where a merged change stands on its Mate's main preview (`mergedMainStanding`): from its merge in
@@ -368,26 +411,7 @@ export const mergedMainOf: Projection<ChangeSitesKey, MergedMainStanding | undef
   name: "mergedMainOf",
   keyOf: ({ orgId, appId, mateProjectId, number }) =>
     JSON.stringify([orgId, appId, mateProjectId, number]),
-  derive: (read, { orgId, appId, mateProjectId, number }) => {
-    const changes = read.derived(hqAppDetail, { orgId, appId }).changes;
-    const change = changes?.find((candidate) => candidate.number === number);
-    if (change === undefined) return undefined;
-    // A landing in a repository is its merge there: none before it merged.
-    const merges = new Map(changeLandings(change).map(({ repo, sha }) => [repo, sha]));
-    if (merges.size === 0) return undefined;
-    const main = mateMainRead(read, orgId, appId, mateProjectId);
-    if (main.kind === "unread") return undefined;
-    const lines = new Map(
-      [...merges.keys()].map((repo) => [
-        repo,
-        mainLineOf(
-          mainMergesOf(changes, repo).map(({ sha }) => sha),
-          main.heads.get(repo),
-        ),
-      ]),
-    );
-    return mergedMainStanding(merges, main.runs, lines, main.stage);
-  },
+  derive: (read, key) => mergedMainRead(read, key)?.standing,
   equals: sameValue,
   demand: (_read, { appId, mateProjectId }) => [
     { family: "hqAppDetail", ownerId: appId },
@@ -963,9 +987,9 @@ export interface WorkReading {
  * and its detail, its Work answer and the release on its way while a change is asked, the
  * releases' ends for a change that went live, the Mate's row, its conversations' rows and the
  * organization's people · each asked change of a Mate joined once from
- * navigation's row (its offers) and its detail record (its Work verdict, its task, who set it, how
- * it ended), with the release that carries it and whether its Mate is at work on it
- * (`draftAtWork`), for the reader; none while navigation has not listed the application's changes.
+ * its open row (`appOpenChanges`, its offers) and its detail record (its Work verdict, its task,
+ * who set it, how it ended), with the release that carries it and whether its Mate is at work on it
+ * (`draftAtWork`), for the reader; none until HQ lists the application's changes.
  */
 export const workReading: Projection<WorkKey, WorkReading | undefined> = {
   name: "workReading",
@@ -973,9 +997,11 @@ export const workReading: Projection<WorkKey, WorkReading | undefined> = {
     JSON.stringify([orgId, appId, mateProjectId, changes, userId, viewer]),
   derive: (read, key) => {
     const { orgId, appId, mateProjectId } = key;
-    if (!read.members(hqAppChangesScope(orgId)).ids.includes(appId)) return undefined;
-    const rows = knownAppChanges(read, appId)?.changes;
+    const rows = read.derived(appOpenChanges, { orgId, appId });
     if (rows === undefined) return undefined;
+    const placement = read.derived(changePlacement, { orgId, appId });
+    // Read off the detail, ahead of navigation: its card waits for the places it draws its way through.
+    if (placement.environments === undefined && !openChangesListed(read, orgId)) return undefined;
     const turns = mateTurnsAtWork(read, { orgId, appId, mateProjectId });
     const crews = mateCrewsAtWork(read, { orgId, mateProjectId });
     const detail = read.derived(hqAppDetail, { orgId, appId });
@@ -1010,7 +1036,7 @@ export const workReading: Projection<WorkKey, WorkReading | undefined> = {
       changes,
       unread: workUnreadOf(key.changes, { rows, ended, undecoded: detail.unreadChanges }),
       setup: setupChangeOf(rows),
-      placement: read.derived(changePlacement, { orgId, appId }),
+      placement,
       mate: {
         id: mateProjectId,
         name: row.name,
@@ -1190,9 +1216,8 @@ export const appChangeFolds: Projection<
   name: "appChangeFolds",
   keyOf: ({ orgId, appId }) => JSON.stringify([orgId, appId]),
   derive: (read, { orgId, appId }) => {
-    if (!read.members(hqAppChangesScope(orgId)).ids.includes(appId)) return NO_FOLDS;
-    const listed = knownAppChanges(read, appId)?.changes;
-    // No change is known folded until navigation lists the application's open ones.
+    const listed = read.derived(appOpenChanges, { orgId, appId });
+    // No change is known folded until HQ lists the application's open ones.
     if (listed === undefined) return NO_FOLDS;
     const folds = workFoldsOf(listed, read.derived(hqAppDetail, { orgId, appId }).changes);
     return Object.keys(folds).length === 0 ? NO_FOLDS : folds;
@@ -1257,15 +1282,14 @@ export interface DraftMark {
  * `work.state`, `work.title` and the Work fields its card reads · HQ's navigation of the application
  * and its detail, and its Mate's reading of its changes (`workReading`) · a Draft's own Mate's
  * reading of it alone, for the reader: what its mark is read from;
- * none until navigation lists the application's changes, or where HQ lists it nowhere.
+ * none until HQ lists the application's changes, or where it lists it nowhere.
  */
 const draftReading: Projection<DraftKey, WorkReading | undefined> = {
   name: "draftReading",
   keyOf: ({ orgId, appId, number }) => JSON.stringify([orgId, appId, number]),
   derive: (read, { orgId, appId, number }) => {
-    if (!read.members(hqAppChangesScope(orgId)).ids.includes(appId)) return undefined;
-    const rows = knownAppChanges(read, appId)?.changes;
-    // Its Mate's reading is none until navigation lists the application's changes.
+    const rows = read.derived(appOpenChanges, { orgId, appId });
+    // Its Mate's reading is none until HQ lists the application's changes.
     if (rows === undefined) return undefined;
     const same = (change: { readonly number: number }) => change.number === number;
     const listed =
@@ -1327,8 +1351,7 @@ export const draftMarks: Projection<
   keyOf: ({ orgId, appId }) => JSON.stringify([orgId, appId]),
   derive: (read, { orgId, appId }) => {
     const marks: Record<string, DraftMark> = {};
-    if (!read.members(hqAppChangesScope(orgId)).ids.includes(appId)) return marks;
-    const rows = knownAppChanges(read, appId)?.changes;
+    const rows = read.derived(appOpenChanges, { orgId, appId });
     if (rows === undefined) return marks;
     // One reading per Mate, of all its changes the application lists.
     const byMate = new Map<string, Array<number>>();
@@ -1485,10 +1508,9 @@ export const noticeQuote: Projection<NoticeKey, string> = {
   derive: (read, { orgId, about }) => {
     const { appId, number } = about;
     const named = (change: { readonly number: number }) => change.number === number;
-    const row = read.members(hqAppChangesScope(orgId)).ids.includes(appId)
-      ? knownAppChanges(read, appId)?.changes?.find(named)
-      : undefined;
-    const change = row ?? read.derived(hqAppDetail, { orgId, appId }).changes?.find(named);
+    const change =
+      read.derived(appOpenChanges, { orgId, appId })?.find(named) ??
+      read.derived(hqAppDetail, { orgId, appId }).changes?.find(named);
     return noticeQuoteOf(about, change?.previewBuild);
   },
   equals: sameValue,

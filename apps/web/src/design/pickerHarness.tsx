@@ -9,7 +9,10 @@
  * Served by the dev server at `/design-picker.html` (`?theme=dark`,
  * `?instance=codex` for a model with no traits, whose column holds only the
  * access and fits; `?instance=opencode` for models from OpenCode's own source and
- * another's, each source said once on its row). Open it at the owner's 1786 × 1000 and at a short window
+ * another's, each source said once on its row; `?started=1` for a conversation under way;
+ * `?plan=low|spent` for what is left of the plan; `?others=<state>` for two agents more that cannot
+ * run yet: `sign-in`, `signing-in`, `someone-else`, `unreachable`, `loading`, `none`; `?here=<state>` for
+ * the running agent itself in one of them). Open it at the owner's 1786 × 1000 and at a short window
  * (1786 × 700): the room above the composer is what the menu must fit in from
  * its first frame.
  * `window.__pickerHarness.sample("model")` opens a menu from a script and
@@ -20,6 +23,7 @@
  * `index.html`, and no route imports this module.
  */
 import {
+  agentIdForDriverKind,
   EventId,
   ProviderDriverKind,
   ProviderInstanceId,
@@ -40,10 +44,13 @@ import {
   type ComposerTraitsInput,
 } from "~/components/chat/ComposerModelControl";
 import { ContextWindowMeter } from "~/components/chat/ContextWindowMeter";
+import { ModelListPanel } from "~/components/chat/ModelListPanel";
+import type { ModelPickerAgentPanels } from "~/components/chat/ModelPickerContent";
 import { ProviderModelPicker } from "~/components/chat/ProviderModelPicker";
 import { TraitsPicker, getTraitsSectionVisibility } from "~/components/chat/TraitsPicker";
 import type { ModelEsque } from "~/components/chat/providerIconUtils";
 import { Button } from "~/components/ui/button";
+import { ZeropsAgentPickerPanel } from "~/components/zerops/ZeropsAgentPickerPanel";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "~/components/ui/menu";
 import { deriveLatestContextWindowSnapshot } from "~/lib/contextWindow";
 import { deriveProviderInstanceEntries } from "~/providerInstances";
@@ -76,7 +83,7 @@ const CLAUDE_TRAITS: ReadonlyArray<ProviderOptionDescriptor> = [
       {
         id: "ultracode",
         label: "Ultracode",
-        description: "xhigh effort plus multi-agent workflow orchestration",
+        description: "Extra High effort plus multi-agent workflow orchestration",
       },
       { id: "ultrathink", label: "Ultrathink" },
     ],
@@ -97,7 +104,7 @@ const CLAUDE_TRAITS: ReadonlyArray<ProviderOptionDescriptor> = [
 function claudeModel(
   slug: string,
   name: string,
-  extra: Partial<Pick<ServerProviderModel, "badge" | "isLegacy">> = {},
+  extra: Partial<Pick<ServerProviderModel, "badge" | "isLegacy" | "description">> = {},
 ): ServerProviderModel {
   return {
     slug,
@@ -109,10 +116,18 @@ function claudeModel(
 }
 
 const CLAUDE_MODELS: ReadonlyArray<ServerProviderModel> = [
-  claudeModel("claude-opus-5-6", "Claude Opus 5.6", { badge: "new" }),
-  claudeModel("claude-sonnet-5-6", "Claude Sonnet 5.6", { badge: "new" }),
-  claudeModel("claude-fable-5-2", "Claude Fable 5.2"),
-  claudeModel("claude-haiku-5-5", "Claude Haiku 5.5"),
+  claudeModel("claude-fable-5-2", "Claude Fable 5.2", {
+    description: "Hardest reasoning, longest work",
+  }),
+  claudeModel("claude-opus-5-6", "Claude Opus 5.6", {
+    badge: "new",
+    description: "Long coding and knowledge work",
+  }),
+  claudeModel("claude-sonnet-5-6", "Claude Sonnet 5.6", {
+    badge: "new",
+    description: "Best mix of speed and intelligence",
+  }),
+  claudeModel("claude-haiku-5-5", "Claude Haiku 5.5", { description: "Fastest, for small tasks" }),
   ...[
     ["claude-opus-5-5", "Claude Opus 5.5"],
     ["claude-sonnet-5-5", "Claude Sonnet 5.5"],
@@ -160,10 +175,19 @@ const OPENCODE_MODELS: ReadonlyArray<ServerProviderModel> = [
   ["opencode/swift-1", "Swift 1", "OpenCode"],
   ["opencode/swift-1-mini", "Swift 1 Mini", "OpenCode"],
   ["anthropic/claude-opus-5-5", "Claude Opus 5.5", "Anthropic"],
-].map(([slug, name, subProvider]) => ({
+  ["opencode/ember-vl", "Ember 1.1 Super VL Free", "OpenCode"],
+  ["opencode/flint", "Flint 1.1 Free", "OpenCode", "text"],
+  ["opencode/slate", "Slate 3.5 Lightning Instruct 1214 Preview Free", "OpenCode", "text"],
+  ["house/pickle", "Big Pickle", "A Self-Hosted Gateway in Frankfurt", "text"],
+  ["opencode/basalt", "Basalt V4.1 Flash Free", "OpenCode"],
+  ["opencode/marl", "Marl 2 Free", "OpenCode"],
+  ["opencode/loess", "Loess 1.4 Free", "OpenCode"],
+  ["opencode/tuff", "Tuff 4 Flash Free", "OpenCode"],
+].map(([slug, name, subProvider, text]) => ({
   slug: slug!,
   name: name!,
   subProvider: subProvider!,
+  ...(text === undefined ? {} : { textOnly: true }),
   isCustom: false,
   capabilities: null,
 }));
@@ -172,6 +196,7 @@ function provider(
   instanceId: ProviderInstanceId,
   driver: ProviderDriverKind,
   models: ReadonlyArray<ServerProviderModel>,
+  extra: Partial<Pick<ServerProvider, "usageLimits" | "status" | "auth">> = {},
 ): ServerProvider {
   return {
     instanceId,
@@ -185,22 +210,96 @@ function provider(
     models,
     slashCommands: [],
     skills: [],
+    ...extra,
   };
 }
 
+/** A plan's two windows, by the share of each used. */
+function plan(session: number, week: number): NonNullable<ServerProvider["usageLimits"]> {
+  const at = (hours: number) => new Date(Date.now() + hours * 3_600_000).toISOString();
+  return {
+    checkedAt: at(0),
+    windows: [
+      { id: "session", kind: "session", label: "Session", usedPercent: session, resetsAt: at(3) },
+      { id: "week", kind: "weekly", label: "Week", usedPercent: week, resetsAt: at(61) },
+    ],
+  };
+}
+
+const PLAN_USED = { low: 91, spent: 100 }[params.get("plan") ?? ""] ?? 71;
+
+/** Two agents more, with no models to pick from yet (`?others=`). */
+const WAITING = params.has("others")
+  ? (["grok", "antigravity"] as const).map((driver) =>
+      provider(ProviderInstanceId.make(driver), ProviderDriverKind.make(driver), [], {
+        status: "error",
+        auth: { status: "unauthenticated" },
+      }),
+    )
+  : [];
+
 const INSTANCE_ENTRIES = deriveProviderInstanceEntries([
-  provider(CLAUDE_ID, CLAUDE, CLAUDE_MODELS),
-  provider(CODEX_ID, CODEX, CODEX_MODELS),
+  provider(CLAUDE_ID, CLAUDE, CLAUDE_MODELS, { usageLimits: plan(38, PLAN_USED) }),
+  provider(CODEX_ID, CODEX, CODEX_MODELS, { usageLimits: plan(12, 24) }),
   provider(OPENCODE_ID, OPENCODE, OPENCODE_MODELS),
+  ...WAITING,
 ]);
+
+/** The state an agent is in instead of listing models: `?here=` for Claude, `?others=` for the two more. */
+function standsIn(instanceId: ProviderInstanceId): string | null {
+  if (instanceId === CLAUDE_ID) return params.get("here");
+  return WAITING.some((entry) => entry.instanceId === instanceId) ? params.get("others") : null;
+}
+
+const SIGN_INS = {
+  "sign-in": { kind: "needs-sign-in", signInKind: "not-authorized" },
+  "signing-in": { kind: "signing-in" },
+  "someone-else": { kind: "someone-else", signerId: undefined },
+} as const;
+
+const AGENT_PANELS: ModelPickerAgentPanels = {
+  render: (entry, requestClose) => {
+    const state = standsIn(entry.instanceId);
+    if (state === null) return null;
+    if (state === "sign-in" || state === "signing-in" || state === "someone-else")
+      return (
+        <ZeropsAgentPickerPanel
+          agentId={agentIdForDriverKind(entry.driverKind)!}
+          availability={SIGN_INS[state]}
+          continues={entry.instanceId !== CLAUDE_ID}
+          onCancel={() => undefined}
+          onOpenDialog={() => undefined}
+          requestClosePicker={requestClose}
+          signerName="Robin"
+        />
+      );
+    return (
+      <ModelListPanel
+        onRetry={() => new Promise((done) => setTimeout(done, 900))}
+        status={{
+          ...entry.snapshot,
+          models: [],
+          checkedAt: new Date().toISOString(),
+          status: "ready",
+          ...(state === "none"
+            ? {}
+            : { inventory: state === "loading" ? "pending" : "unreachable" }),
+        }}
+      />
+    );
+  },
+  signIn: (entry) => (standsIn(entry.instanceId) === "sign-in" ? () => undefined : null),
+};
 
 const toOptions = (models: ReadonlyArray<ServerProviderModel>): ReadonlyArray<ModelEsque> =>
   models.map((model) => ({
     slug: model.slug,
     name: model.name,
+    ...(model.description ? { description: model.description } : {}),
     ...(model.badge ? { badge: model.badge } : {}),
     ...(model.isLegacy ? { isLegacy: true } : {}),
     ...(model.subProvider ? { subProvider: model.subProvider } : {}),
+    ...(model.textOnly ? { textOnly: true } : {}),
   }));
 
 const MODEL_OPTIONS = new Map<ProviderInstanceId, ReadonlyArray<ModelEsque>>([
@@ -310,6 +409,8 @@ function Harness() {
             <div className="-m-1 flex min-w-0 flex-1 items-center gap-2 overflow-x-auto p-1 [scrollbar-width:none]">
               <ProviderModelPicker
                 activeInstanceId={instanceId}
+                runsOn={params.get("started") === "1" ? instanceId : null}
+                agentPanels={AGENT_PANELS}
                 model={model}
                 instanceEntries={INSTANCE_ENTRIES}
                 modelOptionsByInstance={MODEL_OPTIONS}

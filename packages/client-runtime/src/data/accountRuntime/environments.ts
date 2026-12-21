@@ -14,7 +14,7 @@
  *   A load's route finds its Mate first from its ticket's answer (HQ names the Mate's service and
  *   origin): its project is read ahead only once that Mate connected, failed, or named none.
  *   A listing change that changes no row and settles no absence feeds nothing. No React holds a fact here:
- *   the web and mobile hand over ports and send intents — the route, the active organization, a
+ *   the web hands over ports and sends intents — the route, the active organization, a
  *   Connect.
  * - The account starts after sign-in verifies its principal, the tab from the account's signals, a container's
  *   re-read from the account's bus.

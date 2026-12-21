@@ -128,17 +128,6 @@ const isReferenced = Schema.is(Schema.Union([ChatImageAttachment, ChatFileAttach
 const PICTURES_BY_REFERENCE =
   "Pictures reach this Mate once they are uploaded; send the words, then the pictures again.";
 
-/** Creation on the engine assigns the selected agent before any run can be admitted. */
-export const engineCreateThread =
-  (environmentId: string, input: Command<"thread.create">) => (host: MateEngineHost) =>
-    host.operations
-      .assignAgent({
-        environmentId,
-        conversationId: input.threadId,
-        ...input.modelSelection,
-      })
-      .pipe(Effect.flatMap(() => engineSetRuntimeMode(environmentId, input)(host)));
-
 /**
  * The settings a message carries to the engine: a new conversation's agent and mode as created,
  * else exactly what the person changed in the composer at submission (`changed`), as given: no
@@ -150,7 +139,7 @@ const turnSettingsOf = (
   host: MateEngineHost,
   environmentId: string,
   input: Parameters<typeof engineStartTurn>[1],
-  carries: { readonly capabilitiesOf: (selection: ModelSelection) => ModelCapabilities | null },
+  capabilitiesOf: (selection: ModelSelection) => ModelCapabilities | null,
 ) => {
   const created = input.bootstrap?.createThread;
   if (created !== undefined)
@@ -161,7 +150,7 @@ const turnSettingsOf = (
   const change =
     selection === undefined
       ? null
-      : agentChangeOf(host, environmentId, input.threadId, selection, carries.capabilitiesOf);
+      : agentChangeOf(host, environmentId, input.threadId, selection, capabilitiesOf);
   // The pick as an ask (the same instance's options as changes over its defaults); one the
   // conversation already holds still goes, so the later of two changes wins.
   const on =
@@ -186,11 +175,7 @@ const agentAskedOf = (selection: ModelSelection) => ({
 /**
  * A turn's start as the engine's send or steer: the message's own id is the command id. A send
  * carries its files and pictures, and its interaction mode with it (the engine keeps no
- * thread-wide mode). `carries` (a Mate with `capabilities.sendSettings`): what the person
- * changed in the composer (`changed`: the agent or model, the mode) goes with the message and the
- * Mate sets it in its step, a new conversation's agent and mode too; else they are set before it,
- * as separate commands. The turn's `modelSelection` and `runtimeMode` are what the sender read,
- * never a change by themselves. Old separate path: goes once every Mate says `sendSettings`.
+ * thread-wide mode). The Mate applies the person's changes in the message's own step.
  */
 export const engineStartTurn =
   (
@@ -201,7 +186,7 @@ export const engineStartTurn =
         readonly runtimeMode?: Command<"thread.turn.start">["runtimeMode"];
       };
     },
-    carries?: { readonly capabilitiesOf: (selection: ModelSelection) => ModelCapabilities | null },
+    capabilitiesOf: (selection: ModelSelection) => ModelCapabilities | null = () => null,
   ) =>
   (host: MateEngineHost) =>
     Effect.gen(function* () {
@@ -210,12 +195,7 @@ export const engineStartTurn =
         return yield* Effect.fail(
           new EngineOperationFailed({ outcome: "refused", message: PICTURES_BY_REFERENCE }),
         );
-      const created = input.bootstrap?.createThread;
-      if (created !== undefined && carries === undefined) {
-        yield* engineCreateThread(environmentId, { ...created, threadId: input.threadId })(host);
-      }
-      const settings =
-        carries === undefined ? undefined : turnSettingsOf(host, environmentId, input, carries);
+      const settings = turnSettingsOf(host, environmentId, input, capabilitiesOf);
       const target = { environmentId, conversationId: input.threadId };
       // What the agent hears with the words that the person did not type (what merged, the vault's
       // key names): the engine tells it in front of them, and the record keeps the words alone.
@@ -475,20 +455,13 @@ export const engineAnswerMirrorAsk =
     });
 
 /**
- * How work the Mate proposed for the Board ended, on its card: `put`, with HQ's id of the task the
- * card put on the Board as the person; `declined`, not put.
+ * The tab answers a decline or a put for another Mate. HQ delivers puts that name the ask.
  */
 export type BoardAskAnswerInput = {
   readonly threadId: string;
   readonly requestId: string;
-} & (
-  | { readonly outcome: "put"; readonly taskId: string }
-  /** A plan put: HQ's ids of its tasks, in the plan's order. */
-  | { readonly outcome: "put"; readonly taskIds: ReadonlyArray<string> }
-  | { readonly outcome: "declined" }
-);
+} & ({ readonly outcome: "put"; readonly taskId: string } | { readonly outcome: "declined" });
 
-/** Work or a plan proposed for the Board, answered: put (with its tasks' ids) or declined. */
 export const engineAnswerBoardAsk =
   (environmentId: string, input: BoardAskAnswerInput) => (host: MateEngineHost) =>
     host.operations.answer({
@@ -498,9 +471,7 @@ export const engineAnswerBoardAsk =
       answer:
         input.outcome === "declined"
           ? { kind: "board", outcome: "declined" }
-          : "taskIds" in input
-            ? { kind: "board", outcome: "put", taskIds: input.taskIds }
-            : { kind: "board", outcome: "put", taskId: input.taskId },
+          : { kind: "board", outcome: "put", taskId: input.taskId },
       summary: input.outcome,
     });
 

@@ -1,4 +1,4 @@
-/** The single account Zerops transport's socket port; shared by web and mobile. */
+/** The single account Zerops transport's socket port. */
 /**
  * The shape a real `WebSocket` already satisfies (assignable handlers, not
  * `addEventListener`), so `makeSocket: (url) => new WebSocket(url)` works

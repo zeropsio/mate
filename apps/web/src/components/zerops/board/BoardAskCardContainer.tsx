@@ -38,7 +38,6 @@ import {
 import { useKnownMate } from "~/zerops/useZeropsMates";
 import { useHqPersonNames, usePersonNames } from "~/zerops/useZeropsMateOwners";
 import { useAnsweredAt } from "../../ask/answeredAt";
-import { useHqTellsBoardPut } from "~/zerops/useHqTellsBoardPut";
 import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 import { useMateBoardPut, useMateRow } from "~/zerops/useMateRow";
 import { useReleaseStanding } from "~/zerops/useAppWork";
@@ -149,7 +148,7 @@ function BoardAsk({
   const [title, setTitle] = useState(ask.title);
   const [brief, setBrief] = useState(ask.brief);
   const [refusal, setRefusal] = useState<string | null>(null);
-  // The task this card put, until the engine took it: a Try again tells the engine, never puts again.
+  // Follow the task as soon as HQ answers, before the engine records it.
   const [putTaskId, setPutTaskId] = useState<string | null>(null);
   const taskId = ask.taskId ?? putTaskId;
   // Proposed for another Mate (the Chief's): it goes on that Mate's application's Board, for it.
@@ -166,7 +165,6 @@ function BoardAsk({
   const answerBoardAsk = useAtomCommand(threadEnvironment.answerBoardAsk, {
     reportFailure: false,
   });
-  const hqTells = useHqTellsBoardPut(environmentId);
 
   const tell = async (said: { outcome: "put"; taskId: string } | { outcome: "declined" }) => {
     setRefusal(null);
@@ -179,7 +177,10 @@ function BoardAsk({
     setRefusal(failureWords(error, "The Mate did not take the answer."));
   };
   const putOnBoard = async () => {
-    if (putTaskId !== null) return tell({ outcome: "put", taskId: putTaskId });
+    if (putTaskId !== null) {
+      if (forMate !== null) await tell({ outcome: "put", taskId: putTaskId });
+      return;
+    }
     if (writes === null) return;
     const words = { title: title.trim(), brief: brief.trim() };
     // For another Mate: the person's own put on its Board, named for it; HQ refuses one from a
@@ -197,11 +198,8 @@ function BoardAsk({
             });
     if (made === null) return;
     setPutTaskId(made.id);
-    // Cut: once every Mate reads board-put (capability boardPutTold), this tell and the
-    // capability go. HQ tells a Mate that reads its board-put this put in the put's own write; the tab tells
-    // only an older Mate, and the other Mate's put, which names no ask of this conversation.
-    if (forMate === null && hqTells) return;
-    await tell({ outcome: "put", taskId: made.id });
+    // HQ tells the Mate for a put with `from.ask`. A put for another Mate names no ask.
+    if (forMate !== null) await tell({ outcome: "put", taskId: made.id });
   };
 
   const state = boardAskState({
@@ -487,30 +485,26 @@ function BoardPlan({
   const answerBoardAsk = useAtomCommand(threadEnvironment.answerBoardAsk, {
     reportFailure: false,
   });
-  const hqTells = useHqTellsBoardPut(environmentId);
   const [titles, setTitles] = useState(() => plan.map((task) => task.title));
   const [briefs, setBriefs] = useState(() => plan.map((task) => task.brief));
   const [refusal, setRefusal] = useState<string | null>(null);
-  // The tasks this card put, until the engine took them: a Try again tells the engine, never puts again.
+  // Follow the tasks while HQ delivers the plan to the Mate.
   const [putTaskIds, setPutTaskIds] = useState<ReadonlyArray<string> | null>(null);
   const taskIds = ask.taskIds ?? putTaskIds;
   const followed = useFollowedTasks(appId, taskIds);
 
-  const tell = async (
-    said: { outcome: "put"; taskIds: ReadonlyArray<string> } | { outcome: "declined" },
-  ) => {
+  const decline = async () => {
     setRefusal(null);
     const result = await answerBoardAsk({
       environmentId,
-      input: { threadId: threadRef.threadId, requestId, ...said },
+      input: { threadId: threadRef.threadId, requestId, outcome: "declined" },
     });
     if (result._tag === "Success" || isAtomCommandInterrupted(result)) return;
     const error = squashAtomCommandFailure(result);
     setRefusal(failureWords(error, "The Mate did not take the answer."));
   };
   const putOnBoard = async () => {
-    if (putTaskIds !== null) return tell({ outcome: "put", taskIds: putTaskIds });
-    if (writes === null || mateProjectId === undefined) return;
+    if (putTaskIds !== null || writes === null || mateProjectId === undefined) return;
     const made = await writes.plan(requestId, {
       from: { mateProjectId, conversationId: threadRef.threadId, ask: requestId },
       tasks: plan.map((task, at) => ({
@@ -521,11 +515,7 @@ function BoardPlan({
       })),
     });
     if (made === null) return;
-    const ids = made.map((task) => task.id);
-    setPutTaskIds(ids);
-    // HQ tells a Mate that reads its board-put this plan in the plan's own write.
-    if (hqTells) return;
-    await tell({ outcome: "put", taskIds: ids });
+    setPutTaskIds(made.map((task) => task.id));
   };
 
   const rows = (taskIds ?? []).map((id) => followed.get(id) ?? null);
@@ -550,7 +540,7 @@ function BoardPlan({
       onBrief={(at, brief) => {
         setBriefs((now) => now.map((each, index) => (index === at ? brief : each)));
       }}
-      onNotNow={() => void tell({ outcome: "declined" })}
+      onNotNow={() => void decline()}
       onPut={() => void putOnBoard()}
       put={taskIds !== null}
       onTitle={(at, title) => {

@@ -166,7 +166,7 @@ export function settlesQuietly(reachability: Reachability): boolean {
   );
 }
 
-/** Web copy and pose follow source evidence. Native clients keep their current presentation. */
+/** Web copy and pose follow source evidence. */
 export function mateNoticeVoice(
   input: Omit<MateVoiceInput, "heldMs"> & {
     readonly limit?: {

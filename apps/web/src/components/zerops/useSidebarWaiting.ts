@@ -28,11 +28,11 @@ import { useZeropsCandidates } from "~/zerops/useZeropsCandidates";
 import { useMateRows } from "~/zerops/useMateRows";
 import { needsSignIn } from "@t3tools/client-runtime/zerops/signInWords";
 import {
+  crewWaitingNeed,
   needsYouList,
   waitingKindOf,
   waitingNextKey,
   waitingProjectId,
-  type WaitingCrewNeed,
   type WaitingItem,
   type WaitingMate,
 } from "~/zerops/waiting.logic";
@@ -169,18 +169,7 @@ export function useViewerWaits(options?: { readonly text?: boolean }): {
           crew?.standing == null
             ? undefined
             : crewDigestSeat(crew.standing, item.handle, item.sourceKey);
-        const need: WaitingCrewNeed =
-          item.need === "attention"
-            ? {
-                kind: "row",
-                rowId: item.sourceKey,
-                row: item.code,
-                ...(item.crewId === undefined ? {} : { crewId: item.crewId }),
-                ...(item.host === undefined ? {} : { host: item.host }),
-              }
-            : item.need === "ready"
-              ? { kind: "ready", taskId: item.sourceKey }
-              : { kind: "chat", ...(item.turnId === undefined ? {} : { turnId: item.turnId }) };
+        const need = crewWaitingNeed(item);
         return {
           key,
           kind: "crew",

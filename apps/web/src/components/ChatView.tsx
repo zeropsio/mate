@@ -170,6 +170,8 @@ import { PanelBrowser } from "./zerops/mateBrowser/PanelBrowser";
 import { MateTaskWatch } from "./zerops/MateTaskCard";
 import { useConversationAddresses } from "./zerops/useConversationAddresses";
 import { useCrewValue } from "../zerops/crew/useCrew";
+import { ConversationCrewLine } from "./zerops/crew/ConversationCrewLine";
+import { useCrewLineReading } from "./zerops/crew/crewPulseReads";
 import { useCrewAccess } from "../zerops/crew/useCrewAccess";
 import { useOpenZeropsChange } from "../zerops/useOpenZeropsChange";
 import { useEditPictureInExpress, useOpenExpressDesign } from "./express/useOpenExpressDesign";
@@ -630,10 +632,6 @@ function ConversationView(props: ChatViewProps) {
   const terminalOpens = panelDraws({ kind: "terminal" }, reach);
   const draftId = routeKind === "draft" ? props.draftId : null;
   const threadSyncPhase = routeKind === "server" ? (props.threadSyncPhase ?? null) : null;
-  // Opening a running thread resyncs for a few frames. Show the sync pill only
-  // when the sync lasts; logic that depends on the real phase keeps reading
-  // `threadSyncPhase`.
-  const shownThreadSyncPhase = useDelayedStatus(`${environmentId}:${threadId}`, threadSyncPhase);
   const threadDetailLoading = threadSyncPhase === "loading";
   const handleNewThread = useNewThreadHandler();
   const { archiveThread, unarchiveThread } = useThreadActions();
@@ -667,12 +665,6 @@ function ConversationView(props: ChatViewProps) {
   if (draftArrival.key !== routeThreadKey)
     setDraftArrival({ key: routeThreadKey, fromItsDraft: fromItsDraft() });
   const updateProjectScriptSettings = useAtomCommand(serverEnvironment.updateSettings, {
-    reportFailure: false,
-  });
-  const removeKeybinding = useAtomCommand(serverEnvironment.removeKeybinding, {
-    reportFailure: false,
-  });
-  const upsertKeybinding = useAtomCommand(serverEnvironment.upsertKeybinding, {
     reportFailure: false,
   });
   const openTerminal = useAtomCommand(terminalEnvironment.open, "terminal open");
@@ -1354,6 +1346,14 @@ function ConversationView(props: ChatViewProps) {
   const activeEnvironmentConnectionPhase = activeEnvironment?.connection.phase ?? "available";
   const activeEnvironmentUnavailable =
     activeEnvironment !== null && activeEnvironmentConnectionPhase !== "connected";
+  // Opening a running thread resyncs for a few frames. Show the sync pill only when the sync
+  // lasts, counted from the link being up: until then the link has its own words, and a sync that
+  // began before it showed its last 0.2 s alone. Logic that depends on the real phase keeps
+  // reading `threadSyncPhase`.
+  const shownThreadSyncPhase = useDelayedStatus(
+    `${environmentId}:${threadId}`,
+    activeEnvironmentUnavailable ? null : threadSyncPhase,
+  );
   const activeReconnectingEnvironmentId =
     activeEnvironmentConnectionPhase === "connecting" ||
     activeEnvironmentConnectionPhase === "reconnecting"
@@ -2837,8 +2837,6 @@ function ConversationView(props: ChatViewProps) {
 
   const { saveProjectScript, updateProjectScript, deleteProjectScript } = useProjectScriptEditing({
     updateProjectScriptSettings,
-    removeKeybinding,
-    upsertKeybinding,
     environmentId,
     environmentById,
     allProjects,
@@ -3017,6 +3015,11 @@ function ConversationView(props: ChatViewProps) {
     zeropsSignInDialog,
   ]);
   const zeropsFooter = watching ? "read-only" : admission.footer;
+  // A Mate's crew line stands over the composer of each of its conversations, never on a new
+  // one's hero. Whether it stands is read from its crews' feeds: a conversation opening holds its
+  // placing for their first answer, so the line is placed with it and never pushes it after.
+  const crewLineShown = admissionMate.kind === "mate" && !isDraftHeroState;
+  const crewLineReading = useCrewLineReading(crewLineShown ? activeThreadEnvironmentId : null);
   // Who writes here is read after the messages: the conversation's placing waits a moment for it
   // (`footReading`), so the composer comes in with the conversation. No box stands ahead of it:
   // an empty one stood for as long as a slow Mate took to open, and went before the composer came.
@@ -3279,14 +3282,11 @@ function ConversationView(props: ChatViewProps) {
       let result: AtomCommandResult<void, unknown> = AsyncResult.success(undefined);
       // A crewmate's model is its own, set in its job (`crewRunsOn`): its chat never changes it.
       const crewmateChat = activeThreadShell?.crew != null;
-      // A Mate that sets them in the message's own step (`sendSettings`) gets the agent, model and
-      // mode with the turn: never set here, without the message. What goes is what the person
+      // The Mate sets the agent, model and mode in the message's own step: never set here,
+      // without the message. What goes is what the person
       // changed against the conversation as shown now, so a send that waits never takes what it
       // shows for a change (`engineStartTurn`).
-      const carried =
-        engineConversation &&
-        !crewmateChat &&
-        serverConfig?.environment?.capabilities?.sendSettings === true;
+      const carried = engineConversation && !crewmateChat;
       const update = resolveThreadMetadataUpdateForNextTurn({
         currentModelSelection: serverThread.modelSelection,
         ...(input.modelSelection && !crewmateChat
@@ -3345,7 +3345,6 @@ function ConversationView(props: ChatViewProps) {
       activeThreadShell?.crew,
       engineConversation,
       environmentId,
-      serverConfig?.environment?.capabilities?.sendSettings,
       serverThread,
       setThreadRuntimeMode,
       updateThreadMetadata,
@@ -5203,31 +5202,15 @@ function ConversationView(props: ChatViewProps) {
     if (activeCrewOrigin === null) return;
     continueCrewmateOn(activeCrewOrigin.crew, activeCrewOrigin.crewmate, login);
   };
-  const usageContinueOn = async (target: NonNullable<typeof continueOnTarget>) => {
+  const usageContinueOn = (target: NonNullable<typeof continueOnTarget>) => {
     if (activeThread === undefined) return;
-    // The Mate picks the agent and goes on with it in one step; an older Mate drops `on`, so
-    // the switch goes first there.
-    if (serverConfig?.environment?.capabilities?.continueOn === true) {
-      void continueAfterLimit({
-        environmentId: activeThread.environmentId,
-        input: {
-          threadId: activeThread.id,
-          on: { instanceId: target.instanceId, model: target.model },
-        },
-      });
-      return;
-    }
-    const assigned = await updateThreadMetadata({
+    // The Mate picks the agent and goes on with it in one step.
+    void continueAfterLimit({
       environmentId: activeThread.environmentId,
       input: {
         threadId: activeThread.id,
-        modelSelection: { instanceId: target.instanceId, model: target.model },
+        on: { instanceId: target.instanceId, model: target.model },
       },
-    });
-    if (!AsyncResult.isSuccess(assigned)) return;
-    void continueAfterLimit({
-      environmentId: activeThread.environmentId,
-      input: { threadId: activeThread.id },
     });
   };
   // A run that broke off, tried again: the person's message asking for it, sent as a press that
@@ -5696,8 +5679,7 @@ function ConversationView(props: ChatViewProps) {
     pictureNotReady: () => setThreadError(activeThreadId, PICTURE_NOT_READY),
   });
   const externalComposerDrawerAttached =
-    composerBannerItems.length > 0 ||
-    Boolean(shownThreadSyncPhase && !activeEnvironmentUnavailable);
+    composerBannerItems.length > 0 || shownThreadSyncPhase !== null;
 
   const page = (
     <ServiceBrowserScope
@@ -5853,7 +5835,7 @@ function ConversationView(props: ChatViewProps) {
                               inset: composerOverlayHeight,
                             }) + waitingPointerRoom,
                       askInComposer: composerAsks,
-                      footReading: zeropsFooter === "held",
+                      footReading: zeropsFooter === "held" || crewLineReading,
                       liveFollowEnabled: timelineLiveFollowEnabled,
                       onIsAtEndChange,
                       onPersonInput: onTimelinePersonInput,
@@ -5907,7 +5889,7 @@ function ConversationView(props: ChatViewProps) {
                               ? null
                               : {
                                   agent: continueOnTarget.name,
-                                  press: () => void handed.usageContinueOn(continueOnTarget),
+                                  press: () => handed.usageContinueOn(continueOnTarget),
                                 },
                       usageContinueTries: engineConversation || inCrewChat,
                       onWithdrawHeldMessage:
@@ -6068,7 +6050,7 @@ function ConversationView(props: ChatViewProps) {
                       ) : null}
                     </>
                   )}
-                  {shownThreadSyncPhase && !activeEnvironmentUnavailable ? (
+                  {shownThreadSyncPhase ? (
                     <ThreadSyncStatusPill phase={shownThreadSyncPhase} />
                   ) : null}
                   <div
@@ -6085,6 +6067,18 @@ function ConversationView(props: ChatViewProps) {
                         : undefined
                     }
                   >
+                    {/* The Mate's crew line takes its own room on the composer's top, so the
+                      conversation's end stands above it: it is no part over the conversation. */}
+                    {crewLineShown && activeThreadEnvironmentId !== null ? (
+                      <ConversationCrewLine
+                        key={activeThreadEnvironmentId}
+                        composerAsks={composerAsks}
+                        crewmate={activeCrewmate?.crewmate.handle ?? null}
+                        environmentId={activeThreadEnvironmentId}
+                        held={zeropsFooter === "held"}
+                        threadRef={activeThreadRef}
+                      />
+                    ) : null}
                     <div
                       data-room-held={zeropsFooter === "held" ? "" : undefined}
                       data-slot="composer-shell"

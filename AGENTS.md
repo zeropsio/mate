@@ -58,10 +58,10 @@ before the first edit: they bind every change. Claude Code loads them through `C
 - Prefer inferred types and avoid `any`. Keep comments about use with the code they describe.
   Apply security rules to dev and maintainer features as well.
 - Carry a change to every surface it has: Settings, the command palette and keybindings for chat
-  changes; hosted web and HQ, with desktop and mobile kept compiling (a maintainer reopens
+  changes; hosted web and HQ, with desktop kept compiling (a maintainer reopens
   per-client behaviour work); each provider adapter in `apps/server/src/provider/**`, including
   ones hidden in the catalog; wire data typed in `packages/contracts` and schema changes followed
-  through server, web, mobile and desktop; a way in, a way out and a visible state; multiple
+  through server, web and desktop; a way in, a way out and a visible state; multiple
   devices and projects per account.
 - Before changing `zerops.yml` or the web build (`apps/web/vite.config.ts`, `apps/web/scripts/`),
   read the [pipeline rules](docs/pipeline-rules.md) and prove the change by a real Zerops build in

@@ -763,7 +763,7 @@ const isGuardedFieldDefault = (context: Context, node: ESTree.LogicalExpression)
  * state, not transport failure; the guard cannot prove stream coverage or freshness.
  * Discarded catches, success-void chains, typed void queues and exact status policies are permitted.
  * Mate's Zerops server code also checks Effect recovery and boolean defaults. Deferred: if/switch,
- * ||, setter catches and cross-module value flow. Mobile is excluded. Every remaining occurrence
+ * ||, setter catches and cross-module value flow. Every remaining occurrence
  * is reviewed in the classified multiset ledger.
  */
 export default defineRule({

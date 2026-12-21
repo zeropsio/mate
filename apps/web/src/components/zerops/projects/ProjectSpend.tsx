@@ -176,6 +176,11 @@ const BARS = {
 export const PAGE_BARS = { ...BARS, height: 88 } satisfies BarsGeometry;
 /** The bars on the project page's Spend panel: as tall as the panel leaves. */
 const PANEL_BARS: BarsGeometry = { ...BARS, height: null };
+/**
+ * That room. A phone's one column leaves none, so the plot has a page's height of its own there:
+ * the bars are shares of it, and a share of a height nobody sets is nothing.
+ */
+const PANEL_ROOM = "min-h-12 flex-1 max-sm:h-22 max-sm:flex-none";
 
 /** A bar's tooltip heading: "Sat 18 Oct", or "Today". */
 function tooltipDay(day: SpendDay, today: SpendDay): string {
@@ -243,7 +248,7 @@ export function SpendBars({
         className={cn(
           "relative flex items-end",
           geometry.slot === null ? "w-full" : "shrink-0",
-          height === null && "min-h-12 flex-1 pt-0.5",
+          height === null && cn(PANEL_ROOM, "pt-0.5"),
         )}
         style={height === null ? undefined : { height }}
       >
@@ -410,7 +415,7 @@ function ProjectSpendRowView({
     return (
       <SetupRow busy label="Spend" side surface="project-spend">
         <Skeleton className="h-7 w-40" />
-        <Skeleton className="min-h-12 w-full flex-1" />
+        <Skeleton className={cn("w-full", PANEL_ROOM)} />
       </SetupRow>
     );
   const { series } = state;

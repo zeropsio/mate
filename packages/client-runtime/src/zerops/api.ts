@@ -4,8 +4,8 @@
  *
  * Deliberately plain async/await (no Effect runtime): this talks to the Zerops
  * REST API, not to a mate server, so it needs neither the contracts package nor
- * the orchestration machinery. It is shared by web and mobile so both clients
- * hold **one** Zerops auth model.
+ * the orchestration machinery. It is
+ * the **one** Zerops auth model of the client.
  *
  * The access token stays on the client. It is presented to the Zerops API and,
  * once per identity bootstrap, to the mate server — nowhere else, and never

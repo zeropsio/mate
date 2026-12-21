@@ -13,7 +13,7 @@ import {
   type Crewmate,
 } from "@t3tools/contracts";
 import { MATE_SHAPE_OF_TINT, MATE_TINT_IDS, type MateMarkState } from "@t3tools/shared/brand";
-import { crewCountsAsPiece } from "@t3tools/shared/crewPieces";
+import { crewCountsAsPiece, crewOffPlan, crewTaskOfRun } from "@t3tools/shared/crewPieces";
 import type { CrewDigest } from "@t3tools/shared/mateLink";
 import { mateMarkStateForThreadStatus } from "@t3tools/shared/threadStatus";
 
@@ -67,6 +67,7 @@ import {
   crewShowOnDevAsk,
   crewAcceptWaitsWords,
   crewShowFailedWords,
+  CREW_PULSE_WORDS,
 } from "./phrases.ts";
 
 export type CrewRunPhase =
@@ -160,6 +161,11 @@ type WaitAbout =
   | { readonly kind: "asks"; readonly who: string }
   /** The lead planned nothing and nothing else moves the run: its last words wait on the reader. */
   | { readonly kind: "idle"; readonly who: string }
+  /**
+   * Its pieces stand with nobody at work and nothing under way, and its lead, woken for it, left it
+   * so (or it has no lead): its lead's last words wait on the reader.
+   */
+  | { readonly kind: "still"; readonly who: string | null }
   /** Every piece is in and the lead's turn ended short of its finish, or there is no lead. */
   | { readonly kind: "finish" }
   /** Every piece is in and the lead did not finish the run: its last words wait on the reader. */
@@ -291,9 +297,6 @@ const PHASE_WORDS = {
   ended: "Finished",
 } as const satisfies Readonly<Record<CrewRunPhase, string | null>>;
 
-const offPlan = (task: CrewTask) =>
-  task.state === "discarded" || CREW_NO_CODE_TASK_STATES.has(task.state);
-
 /**
  * How many of a run's pieces of work are in its Mate's code, of how many on its plan: the one
  * count every surface says of a run (its card's meter, a Draft's step of the crew's work). A
@@ -303,11 +306,11 @@ export function crewRunPieceCount(
   tasks: ReadonlyArray<CrewTask>,
   run: CrewRun | null,
 ): { readonly inCode: number; readonly total: number } {
-  return crewPieceCount(runTasks(tasks, run));
+  return crewPieceCount(crewRunTasks(tasks, run));
 }
 
 function crewPieceCount(tasks: ReadonlyArray<CrewTask>) {
-  const counted = tasks.filter((task) => !offPlan(task) && crewCountsAsPiece(task));
+  const counted = tasks.filter((task) => !crewOffPlan(task) && crewCountsAsPiece(task));
   return {
     inCode: counted.filter((task) => task.state === "landed").length,
     total: counted.length,
@@ -324,23 +327,31 @@ export function crewPieceOrdinal(
   run: CrewRun | null,
   taskId: string,
 ): { readonly at: number; readonly of: number } | null {
-  const pieces = runTasks(tasks, run).filter((task) => !offPlan(task) && crewCountsAsPiece(task));
+  const pieces = crewRunTasks(tasks, run).filter(
+    (task) => !crewOffPlan(task) && crewCountsAsPiece(task),
+  );
   const at = pieces.findIndex((task) => task.id === taskId);
   return at < 0 ? null : { at: at + 1, of: pieces.length };
 }
 
-function runTasks(tasks: ReadonlyArray<CrewTask>, run: CrewRun | null) {
+/**
+ * A run's tasks in its plan's order: those made since it began, and earlier ones it carries on
+ * (not yet in the code when it began); every task where no run is.
+ */
+export function crewRunTasks(tasks: ReadonlyArray<CrewTask>, run: CrewRun | null) {
   if (run === null) return tasks;
   const start = Date.parse(run.startedAt);
   return tasks
-    .filter((task) => {
-      if (Date.parse(task.createdAt) >= start) return true;
-      if (offPlan(task)) return false;
-      // An earlier piece carries on unless it was already in the code when this run began.
-      return (
-        task.state !== "landed" || (task.landedAt !== null && Date.parse(task.landedAt) >= start)
-      );
-    })
+    .filter((task) =>
+      crewTaskOfRun(
+        {
+          state: task.state,
+          createdAt: Date.parse(task.createdAt),
+          landedAt: task.landedAt === null ? null : Date.parse(task.landedAt),
+        },
+        start,
+      ),
+    )
     .sort((left, right) => left.number - right.number);
 }
 
@@ -351,7 +362,7 @@ function placePiece(
   working: ReadonlySet<string>,
   acts: boolean,
 ): PlacedPiece {
-  if (offPlan(task)) return { task, lane: "off", kind: null };
+  if (crewOffPlan(task)) return { task, lane: "off", kind: null };
   if (task.state === "landed") return { task, lane: "code", kind: "added" };
   // Stopped, and its lead has it first: nothing of it waits on the reader while the lead decides.
   if (task.withLead === true) return { task, lane: "build", kind: "waits" };
@@ -492,6 +503,8 @@ function waitWords(wait: WaitAbout): string {
       return `${wait.who} asks`;
     case "idle":
       return `${wait.who} planned nothing`;
+    case "still":
+      return CREW_PULSE_WORDS.still;
     case "unfinished":
       return `${wait.who} couldn't finish`;
     case "finish":
@@ -538,6 +551,8 @@ function waitMove(about: WaitAbout, who: string | null): string | null {
       return act("question");
     case "idle":
       return act("nothing-planned");
+    case "still":
+      return act("stands-still");
     // Its landed work moved: no finish verifies it, so none is asked.
     case "unfinished":
       return about.moved ? null : act("finish-left");
@@ -564,6 +579,7 @@ const CREWMATE_ASKS: ReadonlySet<WaitAbout["kind"]> = new Set([
   "plan",
   "asks",
   "idle",
+  "still",
   "unfinished",
   "dev",
   "held",
@@ -800,7 +816,7 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
   const selectedTasks =
     ownStart !== undefined || (ownRun === null && card !== undefined)
       ? []
-      : runTasks(tasks, ownRun);
+      : crewRunTasks(tasks, ownRun);
   const tasksById = new Map(tasks.map((task) => [task.id, task]));
   const pieces = selectedTasks.map((task) => {
     const piece = placePiece(task, rowsByTask.get(task.id) ?? [], ownRun, working, acts);
@@ -887,6 +903,8 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
   );
   // The lead planned nothing and nothing else moves the run: the reader tells it how to go on.
   const leftIdle = attention.find((need) => need.kind === "nothing-planned");
+  // Its pieces stand and nothing moves them: the reader tells its lead how to go on, or ends it.
+  const leftStill = attention.find((need) => need.kind === "stands-still");
   // Every piece is in and the lead's finish did not go: the reader finishes it, or tells the lead.
   const leftUnfinished = attention.find((need) => need.kind === "finish-left");
   const asks = onPlan.filter(
@@ -957,6 +975,7 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
     Number(builderQuestion !== undefined) +
     Number(leadAsks !== undefined) +
     Number(leftIdle !== undefined) +
+    Number(leftStill !== undefined) +
     Number(leftUnfinished !== undefined) +
     failures.length +
     Number(brokenCopy !== undefined) +
@@ -1005,6 +1024,11 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
       return wait(
         { kind: "idle", who: nameOf(leftIdle.handle) },
         { face: leftIdle.handle, need: leftIdle },
+      );
+    if (running && leftStill !== undefined)
+      return wait(
+        { kind: "still", who: leftStill.handle === null ? null : nameOf(leftStill.handle) },
+        { face: leftStill.handle, need: leftStill },
       );
     if (running && leftUnfinished?.handle != null)
       return wait(
@@ -1070,6 +1094,8 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
       say = `${nameOf(question.face)} asks: ${question.need.text.trim()}`;
     } else if (leftIdle?.handle != null && leftIdle.text != null) {
       say = `${nameOf(leftIdle.handle)} planned nothing: ${leftIdle.text.trim()}`;
+    } else if (leftStill?.text != null) {
+      say = `${CREW_PULSE_WORDS.still}: ${leftStill.text.trim()}`;
     } else if (leftUnfinished?.handle != null && leftUnfinished.text != null) {
       say = `${nameOf(leftUnfinished.handle)} couldn't finish: ${leftUnfinished.text.trim()}`;
     } else if (leftUnfinished?.unverified === true) {
@@ -1168,6 +1194,8 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
         return own(question?.need?.text);
       case "idle":
         return own(leftIdle?.text);
+      case "still":
+        return own(leftStill?.text);
       case "unfinished":
         return own(leftUnfinished?.text);
       case "held":
@@ -1611,6 +1639,15 @@ function overviewStanding({ overview, mine, current }: CrewRunOverview) {
               crewmate: seatOf(firstReady.owner, firstReady.id).name,
               words: crewLineReadyWord(ready.map((task) => seatOf(task.owner, task.id).name)),
             };
+  // Who has a turn running in any of the Mate's crews, as each crew's pulse says it (`CrewPulse`),
+  // while what it does is HQ's answer now: one handle is one crewmate, whichever crew it sits in.
+  const pulsing = new Set(
+    current
+      ? (overview.crews ?? []).flatMap(({ pulse }) => (pulse.kind === "works" ? pulse.who : []))
+      : [],
+  );
+  const pulsed = (handle: string, state: "idle" | "working" | "asks") =>
+    state === "idle" && pulsing.has(handle) ? ("working" as const) : state;
   // The Mate's one mark (`mateCrews`): this crew, the one the Mate sends (at work, else its
   // first), the lead first and then in the crew's order whatever each is at; then its other crews'.
   const { cluster, crewmates: said } = mateCrews([
@@ -1622,7 +1659,7 @@ function overviewStanding({ overview, mine, current }: CrewRunOverview) {
         tint: mate.tint,
         shape: mate.shape,
         kind: mate.lead ? ("lead" as const) : ("writer" as const),
-        state: mate.state === "needs" ? ("asks" as const) : mate.state,
+        state: pulsed(mate.id, mate.state === "needs" ? "asks" : mate.state),
       })),
     },
     {
@@ -1634,7 +1671,7 @@ function overviewStanding({ overview, mine, current }: CrewRunOverview) {
         shape: mate.shape,
         // The Mate sends them in their crews' order and seat order: one kind keeps that order.
         kind: "writer" as const,
-        state: mate.state === "idle" ? mate.state : ("asks" as const),
+        state: pulsed(mate.id, mate.state === "idle" ? mate.state : "asks"),
       })),
     },
   ]);

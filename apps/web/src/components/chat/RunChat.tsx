@@ -320,12 +320,13 @@ export function RunChat({ row }: { readonly row: RecordRow }) {
       cardRoomsRef.current = null;
     };
   }, []);
-  // Its foot stands still while its run goes on. Its work hidden, it is its head alone.
+  // Its foot stands still while its run goes on. Its work hidden, it is its head alone. Waiting on
+  // the person it holds no room for a next step: that may be hours, and it would stand hollow.
   const kept = !(use(KeptTimelineContext)?.shown ?? true);
   useStandingHeight({
     rootRef,
     roomsRef: cardRoomsRef,
-    keeps: row.live && fold !== "folded" && !ctx.syncing && !kept,
+    keeps: row.live && row.now?.kind !== "waiting" && fold !== "folded" && !ctx.syncing && !kept,
   });
   // A run the person comes back to (D3), or one that just settled: its
   // worked line alone — the summary — and "Show work" opens the whole run
@@ -981,6 +982,10 @@ function liveHeightOf(
       (row.getBoundingClientRect().bottom - (words.getBoundingClientRect().top - ANSWER_WORDS_DROP))
     );
   }
+  // Something else standing there as the answer came with the run's end — a thought, a call — lands
+  // in the history, and its room is the fold's to close: taken off, a short card had nothing left
+  // to fold, and its rows went in one frame over an empty box easing shut.
+  if (slot.dataset.runNow === "items") return height;
   return (
     height -
     slot.getBoundingClientRect().height -

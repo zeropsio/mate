@@ -5,6 +5,7 @@
   "exports": {
     "./exceptions": "./exceptions.ts",
     "./kitModules": "./kitModules.ts",
+    "./migrations": "./migrations.ts",
     "./ownerMap": "./ownerMap.ts",
     "./rules/flow-renders-only": "./rules/flow-renders-only.ts",
     "./rules/kit-module-shown": "./rules/kit-module-shown.ts",

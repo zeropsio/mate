@@ -9,7 +9,6 @@ import {
   vaultAtom,
   type VaultAskActivityPayload,
 } from "@t3tools/client-runtime/data";
-import { workReading, type WorkReading } from "@t3tools/client-runtime/data/projections/work";
 import { isPoolServiceType } from "@t3tools/client-runtime/zerops/topology";
 import type { EnvironmentId, OrchestrationThreadActivity } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
@@ -18,13 +17,12 @@ import { createContext, useContext, useMemo } from "react";
 
 import { crewOfThread } from "../../zerops/crew/crewTab";
 import { useCrew } from "../../zerops/crew/useCrew";
-import { useMateRow } from "../../zerops/useMateRow";
+import { useMateGroup } from "../../zerops/useMateGroup";
+import { useMateWork } from "../../zerops/useMateWork";
 import { useDetailDemand, useProjectServices } from "../../zerops/ZeropsAccountData";
-import { useAccountOrgId, useProjection } from "../../zerops/accountData";
 import { useThreadDetail } from "../../state/entities";
 import { formatShortTimestamp } from "../../timestampFormat";
 import { useClientSettings } from "../../hooks/useSettings";
-import { useZeropsSessionOptional } from "../../zerops/sessionContext";
 import { useMateOfEnvironment } from "../../zerops/accountEnvironments";
 import { useHqAppMateWork } from "../../zerops/useZeropsMateNextStep";
 import type { OutcomeModel } from "./conversation.logic";
@@ -143,12 +141,6 @@ export function useRunMate() {
   return { row, environmentId, projectId, ...useMateGroup(projectId) };
 }
 
-/** The project (group) a Mate's Zerops project belongs to, as its row holds it (`mate.application`). */
-export function useMateGroup(projectId: string | undefined) {
-  const groupId = useMateRow(projectId).application?.id;
-  return { groupId };
-}
-
 /** The Mate's work in this conversation that no Draft holds yet, as HQ reports it (`chatDraftlessWork`). */
 export function useChatDraftlessWork(
   projectId: string | undefined,
@@ -176,7 +168,7 @@ export function useRunResultFacts(outcome: OutcomeModel | null | undefined): Res
   const services = useProjectServices(projectId).services;
   const cards = outcome?.cards;
   const shown = useMemo(() => (cards ?? []).map(({ number }) => number), [cards]);
-  const changes = useMateWork(groupId, projectId, shown);
+  const changes = useChangeFacts(groupId, projectId, shown);
   // The crew's feed only for a run that worked a crew task: the crew of the crewmate's conversation.
   const crew = useCrew(
     (outcome?.crewTask ?? null) === null ? null : environmentId,
@@ -221,34 +213,13 @@ export function useRunResultFacts(outcome: OutcomeModel | null | undefined): Res
   return handed ?? read;
 }
 
-const NO_WORK = Atom.make<WorkReading | undefined>(undefined);
-
-/**
- * A Mate's changes as HQ reads them for this reader (`workReading`): the ones asked, its
- * application's open setup change, and the reader's clock. `undefined` while unread or outside a
- * project.
- */
-function useMateWork(
+/** The Mate's changes a report draws (`useMateWork`), and the reader's clock. */
+function useChangeFacts(
   groupId: string | undefined,
   projectId: string | undefined,
   asked: ReadonlyArray<number>,
 ): ResultFacts["changes"] {
-  const orgId = useAccountOrgId();
-  const session = useZeropsSessionOptional();
-  const reading = useProjection(
-    workReading,
-    orgId === null || groupId === undefined || projectId === undefined
-      ? null
-      : {
-          orgId,
-          appId: groupId,
-          mateProjectId: projectId,
-          changes: asked,
-          userId: session?.user?.id,
-          viewer: session?.activeOrganization ?? undefined,
-        },
-    NO_WORK,
-  );
+  const reading = useMateWork(groupId, projectId, asked);
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   return useMemo<ResultFacts["changes"]>(
     () =>

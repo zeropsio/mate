@@ -1,0 +1,370 @@
+/**
+ * A crew's line: whether it runs, who works, how far it is and since when, the one model every
+ * place that says it draws (over the composer, under its Mate on the overview, at the head of its
+ * block in the crews card). It reads the pulse its Mate worked out (`CrewPulse`) from the Mate's
+ * own frame or from HQ's digest of the Mate; it never works out by itself whether a crew runs.
+ *
+ * Pure: a Mate older than the pulse sends none, and its crews have no line.
+ */
+import type { CrewProgress, CrewPulse, CrewSnapshot, CrewTask } from "@t3tools/contracts";
+import {
+  MATE_SHAPE_OF_TINT,
+  MATE_TINT_IDS,
+  type MateShapeId,
+  type MateTintId,
+} from "@t3tools/shared/brand";
+import { crewCountsAsPiece } from "@t3tools/shared/crewPieces";
+import type { CrewDigest } from "@t3tools/shared/mateLink";
+
+import { handedPieceMoment } from "./builderWork.ts";
+import type { CrewClusterFace } from "./crewLineUp.ts";
+import { crewRunTasks } from "./crewRunStanding.ts";
+import {
+  CREW_PROCESS_WORDS,
+  CREW_PULSE_WORDS,
+  crewLineAsksWord,
+  crewLineNeedsWord,
+  crewLineReadyWord,
+  crewTaskName,
+} from "./phrases.ts";
+
+/** A crewmate as its crew's line may draw or name it. */
+interface LineCrewmate {
+  readonly handle: string;
+  readonly name: string;
+  readonly tint: MateTintId;
+  readonly shape: MateShapeId;
+  readonly lead: boolean;
+}
+
+/**
+ * What a crew's line stands at: something of it waits on its reader; it moves; it rests, and says
+ * for what; or nothing can move it, which its lead has been told (`CrewPulse`).
+ */
+export type CrewPulseState = "asks" | "works" | "waits" | "still";
+
+export interface CrewPulseLine {
+  readonly crewId: string;
+  readonly name: string;
+  readonly state: CrewPulseState;
+  /** Up next behind the Mate's crew at work: it has not begun. */
+  readonly upNext: boolean;
+  /** Who asks, else who works, else its lead at rest: three at most, the rest counted (`more`). */
+  readonly faces: ReadonlyArray<CrewClusterFace>;
+  readonly more: number;
+  readonly words: string;
+  /** Since when it has been so; its clock counts only while it moves (`works`). */
+  readonly since: string;
+  readonly progress: CrewProgress | null;
+}
+
+const FACES = 3;
+
+const tintOf = (tint: string | null): MateTintId =>
+  MATE_TINT_IDS.find((id) => id === tint) ?? MATE_TINT_IDS[0];
+
+const lineCrewmate = (mate: {
+  readonly handle: string;
+  readonly displayName: string;
+  readonly tint: string | null;
+  readonly lead: boolean;
+}): LineCrewmate => {
+  const tint = tintOf(mate.tint);
+  return {
+    handle: mate.handle,
+    name: mate.displayName,
+    tint,
+    shape: MATE_SHAPE_OF_TINT[tint],
+    lead: mate.lead,
+  };
+};
+
+function pulseWords(
+  pulse: CrewPulse,
+  names: ReadonlyArray<string>,
+  mateName: string,
+  owner: string | null,
+): string {
+  if (pulse.kind === "works") {
+    if (names.length > 0) return CREW_PULSE_WORDS.works(names);
+    switch (pulse.step) {
+      case "starting":
+        return CREW_PULSE_WORDS.starting;
+      case "checking":
+        return CREW_PULSE_WORDS.checking;
+      case "landing":
+        return CREW_PULSE_WORDS.landing(mateName);
+      default:
+        return CREW_PULSE_WORDS.works([]);
+    }
+  }
+  if (pulse.kind === "still") return CREW_PULSE_WORDS.still;
+  switch (pulse.on) {
+    case "update":
+      return CREW_PULSE_WORDS.update(mateName);
+    case "mate":
+      return CREW_PULSE_WORDS.mate(mateName);
+    case "limit":
+      return CREW_PULSE_WORDS.limit;
+    case "paused":
+      return CREW_PULSE_WORDS.paused;
+    case "crew":
+      return CREW_PULSE_WORDS.upNext(pulse.behind);
+    case "you":
+      return CREW_PULSE_WORDS.person(owner);
+    default:
+      return CREW_PULSE_WORDS.waits;
+  }
+}
+
+/** One crew's line; `null` for a pulse of a kind this build does not know. */
+export function crewPulseLine(input: {
+  readonly crewId: string;
+  readonly name: string;
+  readonly pulse: CrewPulse;
+  readonly progress: CrewProgress | null;
+  /** Its crewmates, and any other of the Mate's its pulse or its ask may name. */
+  readonly crewmates: ReadonlyArray<LineCrewmate>;
+  /**
+   * What of it waits on this reader first, said as what waits ("Pax asks you something"), never as
+   * the act, which is its press's; `null` for nothing.
+   */
+  readonly asks: { readonly handle: string | null; readonly words: string } | null;
+  readonly mateName: string;
+  /** Whose crew it is, where that is not the reader; `null` for the reader's own. */
+  readonly owner: string | null;
+}): CrewPulseLine | null {
+  const { pulse, asks, crewmates } = input;
+  if (pulse.kind === "unknown") return null;
+  const working = pulse.who.flatMap(
+    (handle) => crewmates.find((mate) => mate.handle === handle) ?? [],
+  );
+  const asking = crewmates.find((mate) => mate.handle === asks?.handle);
+  const lead = crewmates.find((mate) => mate.lead);
+  const state: CrewPulseState = asks !== null ? "asks" : pulse.kind;
+  const stands =
+    asking !== undefined && state === "asks"
+      ? [asking]
+      : working.length > 0
+        ? working
+        : lead === undefined
+          ? []
+          : [lead];
+  return {
+    crewId: input.crewId,
+    name: input.name,
+    state,
+    upNext: pulse.on === "crew",
+    faces: stands.slice(0, FACES).map((mate) => ({
+      key: mate.handle,
+      tint: mate.tint,
+      shape: mate.shape,
+      state:
+        state === "asks" && mate === asking
+          ? ("needs" as const)
+          : pulse.who.includes(mate.handle)
+            ? ("working" as const)
+            : ("idle" as const),
+    })),
+    more: Math.max(0, stands.length - FACES),
+    words:
+      asks?.words ??
+      pulseWords(
+        pulse,
+        working.map((mate) => mate.name),
+        input.mateName,
+        input.owner,
+      ),
+    since: pulse.since,
+    progress: input.progress !== null && input.progress.total > 0 ? input.progress : null,
+  };
+}
+
+/** What a Mate's one line says first: what needs its reader, what moves, then what stands. */
+const FIRST: Readonly<Record<CrewPulseState, number>> = { asks: 0, works: 1, still: 2, waits: 3 };
+
+/**
+ * The one line of a Mate with several crews: the crew that needs its reader, else the one at work,
+ * else one that stands, and one up next only where nothing else of the Mate's crews is on.
+ */
+export function mateCrewPulse(lines: ReadonlyArray<CrewPulseLine>): CrewPulseLine | null {
+  const rank = (line: CrewPulseLine) =>
+    FIRST[line.state] + (line.upNext && line.state !== "asks" ? 4 : 0);
+  return lines.reduce<CrewPulseLine | null>(
+    (first, line) => (first === null || rank(line) < rank(first) ? line : first),
+    null,
+  );
+}
+
+/** The crew of a digest's row or piece: another crew's carries its crew's id (`<crew>/<id>`). */
+const crewOfRow = (id: string, first: string | undefined) =>
+  id.includes("/") ? id.slice(0, id.indexOf("/")) : first;
+
+/**
+ * Whether a crew of the Mate's moves now (`works`), as HQ's digest of it last said: any of them, or
+ * the crew a row or piece of the digest is of (`of`, its id). The overview's *Working* and the
+ * notice of a finished piece read this one answer; a Mate that sends no pulse has none at work.
+ */
+export function digestCrewWorks(digest: CrewDigest, of?: string): boolean {
+  const crews = digest.crews ?? [];
+  const crew = of === undefined ? undefined : crewOfRow(of, crews[0]?.crew);
+  return crews.some(
+    ({ crew: id, pulse }) => pulse.kind === "works" && (crew === undefined || id === crew),
+  );
+}
+
+/** A Mate's crews from HQ's digest of it, open or not: a line each, the crew at work first. */
+export function digestCrewPulses(input: {
+  readonly digest: CrewDigest;
+  readonly mateName: string;
+  /** Whose Mate it is, where that is not the reader; `null` for the reader's own. */
+  readonly owner: string | null;
+}): ReadonlyArray<CrewPulseLine> {
+  const { digest, mateName, owner } = input;
+  const crews = digest.crews ?? [];
+  const crewmates = [...digest.crewmates, ...(digest.others ?? [])].map(lineCrewmate);
+  const nameOf = (handle: string | null) =>
+    crewmates.find((mate) => mate.handle === handle)?.name ?? "The crew";
+  return crews.flatMap(({ crew, name, pulse, progress }) => {
+    const row = digest.attention.find(
+      ({ kind, crew: of }) => of === crew && kind !== "ready-to-land",
+    );
+    const ready = digest.personLands
+      ? digest.readyTasks.find(({ id }) => crewOfRow(id, crews[0]?.crew) === crew)
+      : undefined;
+    const asks =
+      owner !== null
+        ? null
+        : row !== undefined
+          ? {
+              handle: row.handle,
+              words:
+                row.kind === "question"
+                  ? crewLineAsksWord(nameOf(row.handle))
+                  : crewLineNeedsWord([nameOf(row.handle)]),
+            }
+          : ready === undefined
+            ? null
+            : {
+                handle: ready.owner,
+                words: crewLineReadyWord([nameOf(ready.owner)]),
+              };
+    const line = crewPulseLine({
+      crewId: crew,
+      name,
+      pulse,
+      progress: progress ?? null,
+      crewmates,
+      asks,
+      mateName,
+      owner,
+    });
+    return line === null ? [] : [line];
+  });
+}
+
+/** A crew's line from its Mate's own frame; `null` while it has no pulse. */
+export function snapshotCrewPulse(input: {
+  readonly snapshot: Pick<CrewSnapshot, "crewId" | "crew" | "crewmates" | "pulse" | "progress">;
+  /** What of it waits on this reader first, as its run's card says it; `null` for nothing. */
+  readonly asks: { readonly handle: string | null; readonly words: string } | null;
+  readonly mateName: string;
+  readonly owner: string | null;
+}): CrewPulseLine | null {
+  const { snapshot, asks, mateName, owner } = input;
+  if (snapshot.pulse === undefined || snapshot.crew === null) return null;
+  return crewPulseLine({
+    crewId: snapshot.crewId,
+    name: snapshot.crew.name,
+    pulse: snapshot.pulse,
+    progress: snapshot.progress ?? null,
+    crewmates: snapshot.crewmates.map((mate) =>
+      lineCrewmate({ ...mate, lead: mate.kind === "lead" }),
+    ),
+    asks,
+    mateName,
+    owner,
+  });
+}
+
+/**
+ * Who of a crew has a turn running now, as its pulse says: the one answer to whether a crewmate
+ * works, which a piece's card, the run's card and the crews' faces read; `null` where its Mate
+ * sends no pulse, and each reads what it read before.
+ */
+export function crewPulseWho(snapshot: Pick<CrewSnapshot, "pulse">): ReadonlySet<string> | null {
+  const pulse = snapshot.pulse;
+  return pulse === undefined || pulse.kind === "unknown" ? null : new Set(pulse.who);
+}
+
+/** A piece of a crew's run under way, as the crews card lists it under its crew. */
+export interface CrewPulsePiece {
+  readonly taskId: string;
+  /** Its title as its card names it; a review's says so ("Review: Heart button"). */
+  readonly title: string;
+  /** The crewmate on it, by handle. */
+  readonly handle: string;
+  /** Its crewmate has a turn running now (`pulse.who`): only then does it move. */
+  readonly moves: boolean;
+  /** Why it does not move, in the words its builder's card says it in; `null` while it moves. */
+  readonly why: string | null;
+}
+
+/** The pieces of a crew's run under way, and how many more wait their turn. */
+export interface CrewPulsePieces {
+  readonly pieces: ReadonlyArray<CrewPulsePiece>;
+  readonly upNext: number;
+}
+
+/** A piece someone is on: given out and not yet built. */
+const UNDER_WAY: ReadonlySet<CrewTask["state"]> = new Set(["working", "rework", "blocked"]);
+
+/**
+ * A crew's pieces under way in its plan's order, a review among them, each moving only while its
+ * crewmate is in its pulse's `who`; one that does not says why as its builder's card does
+ * (`handedPieceProcess`). Built and finished pieces are no rows. `null` while it has no pulse.
+ */
+export function crewPulsePieces(input: {
+  readonly snapshot: Pick<CrewSnapshot, "pulse" | "board" | "run" | "crewmates">;
+  readonly mateName: string;
+}): CrewPulsePieces | null {
+  const { snapshot, mateName } = input;
+  const who = crewPulseWho(snapshot);
+  if (who === null) return null;
+  const tasks = crewRunTasks(snapshot.board.tasks, snapshot.run);
+  const titleOf = (task: CrewTask) => {
+    const reviewed =
+      task.reviews === undefined ? undefined : tasks.find((each) => each.id === task.reviews);
+    const name = crewTaskName(reviewed?.title ?? task.title);
+    return reviewed === undefined ? name : CREW_PULSE_WORDS.review(name);
+  };
+  const pieces = tasks
+    .filter((task) => UNDER_WAY.has(task.state))
+    .map((task): CrewPulsePiece => {
+      const moves = who.has(task.owner);
+      const crewmate = snapshot.crewmates.find((mate) => mate.handle === task.owner);
+      const moment = moves
+        ? null
+        : handedPieceMoment(task, {
+            stopped: false,
+            heldForUpdate: crewmate?.heldForUpdate === true,
+            working: false,
+          });
+      return {
+        taskId: task.id,
+        title: titleOf(task),
+        handle: task.owner,
+        moves,
+        why:
+          moment === "waits"
+            ? CREW_PROCESS_WORDS.pieceWaits(task.waitsFor === "mate" ? mateName : null)
+            : moment === "held"
+              ? CREW_PROCESS_WORDS.pieceHeld(mateName)
+              : moment === null
+                ? null
+                : CREW_PROCESS_WORDS.pieceNextTurn,
+      };
+    });
+  const upNext = tasks.filter((task) => task.state === "queued" && crewCountsAsPiece(task)).length;
+  return { pieces, upNext };
+}

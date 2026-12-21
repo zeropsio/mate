@@ -193,24 +193,34 @@ it("CD29: A working task whose turn stopped waits on you once it has stood unatt
   expect(waits(reviewedByLead, UNATTENDED * 3)).toEqual([]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/project.ts | return state.run?.state === "running" ? undefined : row("sent-back", { text: wait.reason }); → return state.run !== null ? undefined : row("sent-back", { text: wait.reason });
-it("CD30: A task the review sent back waits on you unless a running run sends it back itself", () => {
-  const sentBack = withTasks(applied(), [
-    task("t-1", 1, {
-      state: "rework",
-      started: true,
-      review: { verdict: "reject", note: "Name the file hud.ts.", by: "lead" },
-      wait: { on: "review", reason: "Name the file hud.ts.", paths: [] },
-    }),
-  ]);
-  const waits = (runState: RunRecord["state"] | null) =>
+// witness: apps/server/src/zerops/crew/engine/project.ts |       if (runningRun(state) !== undefined) return undefined; →       if (wait?.on === "review" && runningRun(state) !== undefined) return undefined;
+it("CD-REWORKBUILDER: A piece sent back for rework, by its review, a clash with landed code or a failed check, is its builder's while a run is running and asks nobody; with the run paused, or none on, it waits on you; breaks: the person is asked to resolve a clash its builder is already resolving", () => {
+  const sentBack = (wait: NonNullable<TaskRecord["wait"]>) =>
+    withTasks(applied(), [
+      task("t-1", 1, {
+        state: "rework",
+        started: true,
+        wait,
+        check: { state: "failed", output: "1 test failed", tip: null },
+      }),
+    ]);
+  const waits = (wait: NonNullable<TaskRecord["wait"]>, runState: RunRecord["state"] | null) =>
     crewSnapshotOf(
-      { ...sentBack, run: runState === null ? null : run(runState) },
+      { ...sentBack(wait), run: runState === null ? null : run(runState) },
       view(),
-    ).attention.map((row) => [row.id, row.kind, row.handle]);
-  expect(waits(null)).toEqual([["sent-back:t-1", "sent-back", "backend"]]);
-  expect(waits("paused")).toEqual([["sent-back:t-1", "sent-back", "backend"]]);
-  expect(waits("running")).toEqual([]);
+    ).attention.map((row) => row.kind);
+  const reasons: ReadonlyArray<NonNullable<TaskRecord["wait"]>> = [
+    { on: "review", reason: "Name the file hud.ts.", paths: [] },
+    { on: "conflict", reason: "conflicts with what landed", paths: ["a.ts"] },
+    { on: "check-failed", reason: null, paths: [] },
+  ];
+  expect(
+    reasons.map((wait) => [waits(wait, "running"), waits(wait, "paused"), waits(wait, null)]),
+  ).toEqual([
+    [[], ["sent-back"], ["sent-back"]],
+    [[], ["conflict"], ["conflict"]],
+    [[], ["check-failed"], ["check-failed"]],
+  ]);
 });
 
 // witness: apps/server/src/zerops/crew/engine/project.ts | const dependencyGone = task.dependsOn.some((id) => state.tasks[id]?.state === "discarded"); → const dependencyGone = task.dependsOn.some((id) => state.tasks[id]?.state === "discarded" || state.tasks[id]?.state === "parked");

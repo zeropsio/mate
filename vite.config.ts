@@ -103,8 +103,6 @@ export default defineConfig({
       "pnpm-lock.yaml",
       "*.tsbuildinfo",
       "**/routeTree.gen.ts",
-      "apps/mobile/android/**",
-      "apps/mobile/ios/**",
       "apps/web/src/lib/vendor/qrcodegen.ts",
       // The Import zone is upstream's bytes, pinned by imported.lock (fork.md §3.1); the
       // formatter would reflow lines upstream's formatter left long.
@@ -117,7 +115,6 @@ export default defineConfig({
       "packages/client-runtime/src/data/__fixtures__/recordings/**",
       // Each guard exception occupies a single line.
       "oxlint-plugin-t3code/exceptions/*.json",
-      "apps/mobile/uniwind-types.d.ts",
       "*.icon/**",
     ],
     sortPackageJson: {},
@@ -141,9 +138,6 @@ export default defineConfig({
       "pnpm-lock.yaml",
       "*.tsbuildinfo",
       "**/routeTree.gen.ts",
-      "apps/mobile/android/**",
-      "apps/mobile/ios/**",
-      "apps/mobile/uniwind-types.d.ts",
     ],
     plugins: ["eslint", "oxc", "react", "unicorn", "typescript"],
     jsPlugins: ["./oxlint-plugin-t3code/index.ts"],
@@ -268,23 +262,6 @@ export default defineConfig({
             "error",
             { paths: RESTRICTED_IMPORT_PATHS, patterns: RESTRICTED_UI_VARIANT_PATTERNS },
           ],
-        },
-      },
-      {
-        // Shared client code must not call APIs missing from Hermes. Our ESNext
-        // TypeScript target accepts them even when they would crash mobile at launch.
-        // Tests run on Node and are exempt.
-        files: [
-          "apps/mobile/src/**",
-          "packages/client-runtime/src/**",
-          "packages/contracts/src/**",
-          "packages/shared/src/**",
-        ],
-        excludeFiles: ["**/*.test.ts", "**/*.test.tsx"],
-        rules: {
-          "t3code/no-hermes-unsupported-apis": "error",
-          // Its toReversed() suggestion is exactly what Hermes lacks.
-          "unicorn/no-array-reverse": "off",
         },
       },
     ],

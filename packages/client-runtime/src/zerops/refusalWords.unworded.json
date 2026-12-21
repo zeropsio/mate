@@ -776,11 +776,6 @@
   },
   {
     "code": "invalid",
-    "reason": "selection",
-    "expires": "refusal-words"
-  },
-  {
-    "code": "invalid",
     "reason": "seq",
     "expires": "refusal-words"
   },

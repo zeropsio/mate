@@ -14,7 +14,6 @@ import {
 } from "./runtime.ts";
 import type {
   ArchiveThreadInput,
-  CreateThreadInput,
   RespondToThreadApprovalInput,
   RespondToThreadUserInputInput,
   DismissThreadUserInputInput,
@@ -27,7 +26,6 @@ import type {
 import type { EnvironmentRegistry } from "../connection/registry.ts";
 import {
   engineContinueAfterLimit,
-  engineCreateThread,
   engineAnswerMirrorAsk,
   engineAnswerBoardAsk,
   engineAnswerOriginAsk,
@@ -59,8 +57,6 @@ export function createThreadEnvironmentAtoms<R, E>(
     readonly providersAtom?: (
       environmentId: EnvironmentId,
     ) => Atom.Atom<ReadonlyArray<ServerProvider> | null>;
-    /** Whether a Mate sets a message's agent, model and mode in its step (`sendSettings`). */
-    readonly sendsSettingsAtom?: (environmentId: EnvironmentId) => Atom.Atom<boolean>;
   } = {},
 ) {
   const scheduler = createAtomCommandScheduler();
@@ -70,13 +66,6 @@ export function createThreadEnvironmentAtoms<R, E>(
       JSON.stringify([environmentId, input.threadId]),
   };
   const commands = {
-    create: createEnvironmentCommand(runtime, {
-      label: "environment-data:commands:thread:create",
-      execute: (input: CreateThreadInput, registry, environmentId) =>
-        viaEngine(registry, environmentId, engineCreateThread(environmentId, input)),
-      scheduler,
-      concurrency,
-    }),
     archive: createEnvironmentCommand(runtime, {
       label: "environment-data:commands:thread:archive",
       execute: (input: ArchiveThreadInput, registry, environmentId) =>
@@ -133,21 +122,13 @@ export function createThreadEnvironmentAtoms<R, E>(
         viaEngine(
           registry,
           environmentId,
-          engineStartTurn(
-            environmentId,
-            input,
-            options.sendsSettingsAtom !== undefined &&
-              registry.get(options.sendsSettingsAtom(environmentId as EnvironmentId))
-              ? {
-                  capabilitiesOf: (selection) =>
-                    modelCapabilitiesIn(
-                      options.providersAtom === undefined
-                        ? null
-                        : registry.get(options.providersAtom(environmentId as EnvironmentId)),
-                      selection,
-                    ),
-                }
-              : undefined,
+          engineStartTurn(environmentId, input, (selection) =>
+            modelCapabilitiesIn(
+              options.providersAtom === undefined
+                ? null
+                : registry.get(options.providersAtom(environmentId as EnvironmentId)),
+              selection,
+            ),
           ),
         ),
       scheduler,
@@ -215,8 +196,7 @@ export function createThreadEnvironmentAtoms<R, E>(
       concurrency,
     }),
     /**
-     * Work the Mate proposed for the Board, answered on its card: put (the card put it on the
-     * Board as the person, HQ's id of the task) or declined.
+     * The card answers a decline or a put for another Mate. HQ delivers puts that name the ask.
      */
     answerBoardAsk: createEnvironmentCommand(runtime, {
       label: "environment-data:commands:thread:answer-board-ask",

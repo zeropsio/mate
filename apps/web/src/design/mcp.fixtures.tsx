@@ -109,7 +109,8 @@ const settings = {
   onRetry: ignore,
   presentation: { kind: "page" },
   signIn: async () => ({ ok: true, signIn: { kind: "signed-in" } }) as const,
-  awaitSignIn: null,
+  // The browser sign-in fixture stays open while the person is on the Mate's page.
+  awaitSignIn: () => new Promise<never>(ignore),
   state: { ...idle, list: servers },
   writable: true,
 } satisfies McpFixtureProps;

@@ -13,7 +13,6 @@ export * as CredentialStore from "./credentialStore.ts";
 export * from "./errors.ts";
 export * as Connection from "./layer.ts";
 export * from "./model.ts";
-export { ConnectionOnboarding } from "./onboarding.ts";
 export * from "./presentation.ts";
 export * as ProfileStore from "./profileStore.ts";
 export { EnvironmentNotRegisteredError, EnvironmentRegistry } from "./registry.ts";

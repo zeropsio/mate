@@ -7,17 +7,19 @@
  * one arrangement.
  *
  * The faces stand in the order given; they are drawn in their keys' order, so when the order
- * changes each travels to its new place rather than being drawn anew. Its one corner, outside the
+ * changes each travels to its new place rather than being drawn anew. A quiet face wears the
+ * menu's grey (`FACE_GREY`), easing into it and out of it. Its one corner, outside the
  * faces (the box's upper end corner), says the state of what it stands for: the kit's spinner, or
  * the needs-you dot. How many more it stands for is the caller's to draw: beside it, or (the menu's)
  * over its corner as `children`.
  */
 import type { MateMarkState, MateShapeId, MateTintId } from "@t3tools/shared/brand";
-import type { CSSProperties, ReactNode } from "react";
+import { useState, type CSSProperties, type ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
 
 import { Dot } from "../../ui/dot";
+import { FACE_GREY, FACE_PAINT_EASE } from "../menuFace";
 import { Spinner } from "../../ui/spinner";
 import { MateFace } from "./MateFace";
 
@@ -33,6 +35,8 @@ export interface FaceClusterFace {
   readonly mark?: ReactNode;
   /** How the face is worn: the menu's grey for a Mate that is not the viewer's. */
   readonly className?: string | undefined;
+  /** It recedes beside the faces that matter (`crewCluster`): the menu's grey, eased in and out. */
+  readonly quiet?: boolean | undefined;
 }
 
 /** 36 the menu's; 32 the pill's; 20 a row's or a sheet's; 16 the pill's project mark. */
@@ -93,6 +97,9 @@ export function FaceCluster({
   readonly children?: ReactNode;
 }) {
   const shown = faces.slice(0, 3);
+  // The faces it first painted are simply there; a face that comes into the three later (one that
+  // asks or works rising from "+N") fades in at its place, never cut in.
+  const [painted] = useState(() => new Set(shown.map((face) => face.key)));
   const place = new Map(shown.map((face, index) => [face.key, index]));
   // Drawn in one order whoever leads, so a new lead travels rather than being drawn anew.
   const drawn = shown.toSorted((left, right) => left.key.localeCompare(right.key));
@@ -106,7 +113,13 @@ export function FaceCluster({
     <span className="relative block size-9">
       {drawn.map((face) => (
         <span
-          className={cn(clusterPlace(count, place.get(face.key) ?? 0), face.className)}
+          className={cn(
+            clusterPlace(count, place.get(face.key) ?? 0),
+            FACE_PAINT_EASE,
+            !painted.has(face.key) && "motion-safe:animate-arrive",
+            face.quiet === true && FACE_GREY,
+            face.className,
+          )}
           key={face.key}
         >
           <MateFace

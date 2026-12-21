@@ -30,7 +30,6 @@ interface ZeropsAgentPickerPanelPrimaryAction {
 }
 
 export interface ZeropsAgentPickerPanelView {
-  readonly agentName: string;
   readonly statusLine: string;
   /**
    * One action for every known non-`ready` kind — disabled for `registering`,
@@ -71,8 +70,8 @@ function unknownStatus(agentName: string, read: ZeropsAgentAuthUnknown): string 
 function zeropsAgentPickerSomeoneElseStatus(signerName: string | undefined): string {
   const name = signerName?.trim() ?? "";
   return name.length === 0
-    ? "Signed in by another project member — only they can run it."
-    : `Signed in by ${name} — only they can run it.`;
+    ? "Signed in by another project member. Only they can run it."
+    : `Signed in by ${name}. Only they can run it.`;
 }
 
 export function resolveZeropsAgentPickerPanelView(input: {
@@ -80,24 +79,21 @@ export function resolveZeropsAgentPickerPanelView(input: {
   readonly availability: Exclude<ZeropsAgentAvailability, { readonly kind: "ready" }>;
   /** The recorded signer's display name, for `someone-else`. `undefined` when unknown. */
   readonly signerName?: string | undefined;
-  /**
-   * The display name of the other agent a started conversation runs on now. `undefined` on an
-   * unstarted thread, or when this agent runs it.
-   */
-  readonly runsOnAgentName?: string | undefined;
+  /** Another agent runs the conversation now: this one would continue it. */
+  readonly continues?: boolean;
 }): ZeropsAgentPickerPanelView {
   const agentName = ZEROPS_AGENT_NAMES[input.agentId];
   const { availability } = input;
-  const continueNotice =
-    input.runsOnAgentName === undefined
-      ? undefined
-      : `This conversation runs on ${input.runsOnAgentName}. Once ${agentName} is signed in, it can continue it.`;
+  const continueNotice = !input.continues
+    ? undefined
+    : availability.kind === "someone-else" || availability.kind === "unrecorded"
+      ? "With your own account, it can continue this conversation."
+      : "Once signed in, it can continue this conversation.";
 
   if (availability.ended !== undefined) {
     const checking = availability.ended.action === "check-again";
     const action = checking ? "Check again" : "Register again";
     return {
-      agentName,
       statusLine:
         `${checking ? "Couldn't verify" : "Registration failed"}. ${availability.ended.reason ?? ""} ${action} in Coding agents.`.trim(),
       primaryAction: null,
@@ -108,7 +104,6 @@ export function resolveZeropsAgentPickerPanelView(input: {
   switch (availability.kind) {
     case "unknown":
       return {
-        agentName,
         statusLine: unknownStatus(agentName, availability.read),
         primaryAction: null,
         showCancel: false,
@@ -120,7 +115,6 @@ export function resolveZeropsAgentPickerPanelView(input: {
         auth: "registering",
       });
       return {
-        agentName,
         statusLine: label,
         primaryAction:
           actionLabel === undefined
@@ -132,7 +126,6 @@ export function resolveZeropsAgentPickerPanelView(input: {
     }
     case "signing-in":
       return {
-        agentName,
         statusLine: "Signing in…",
         primaryAction: { kind: "continue", label: "Continue authorization", disabled: false },
         showCancel: true,
@@ -144,7 +137,6 @@ export function resolveZeropsAgentPickerPanelView(input: {
         auth: availability.signInKind,
       });
       return {
-        agentName,
         statusLine: label,
         primaryAction:
           actionLabel === undefined
@@ -156,7 +148,6 @@ export function resolveZeropsAgentPickerPanelView(input: {
     }
     case "someone-else":
       return {
-        agentName,
         statusLine: zeropsAgentPickerSomeoneElseStatus(input.signerName),
         primaryAction: {
           kind: "use-my-account",
@@ -168,7 +159,6 @@ export function resolveZeropsAgentPickerPanelView(input: {
       };
     case "unrecorded":
       return {
-        agentName,
         statusLine: "This agent's sign-in was not recorded by Zerops Mate, so nobody can run it.",
         primaryAction: {
           kind: "use-my-account",

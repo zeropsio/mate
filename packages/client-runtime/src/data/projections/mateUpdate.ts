@@ -1,11 +1,9 @@
 import type { ExecutionEnvironmentUpdate } from "@t3tools/contracts";
-import { descriptorUpdateValueOf } from "../../zerops/environments/descriptor.ts";
 import { operationResult } from "../model.ts";
 import type { Projection } from "../store.ts";
 import { sameValue } from "./equal.ts";
 import { updateAvailabilityScope } from "../families/mateUpdate.ts";
 import { updateServer } from "../operations/mateUpdate.ts";
-import { mateOfEnvironment } from "./mateLinks.ts";
 import { operationProgress } from "./operation.ts";
 
 export type MateUpdateState =
@@ -27,18 +25,7 @@ export const mateUpdate: Projection<string, MateUpdateRead> = {
     const availability = read.fact("mateUpdateAvailability", environmentId);
     const checkStream = read.stream(updateAvailabilityScope(environmentId));
     const request = read.fact("mateUpdateRequest", environmentId);
-    const mate = read.derived(mateOfEnvironment, environmentId);
-    const source = mate?.container.reading?.reading;
-    const automatic =
-      mate?.watched === true && source?.kind === "ready"
-        ? descriptorUpdateValueOf(source.descriptor.update)
-        : undefined;
-    const checked =
-      automatic?.automatic === undefined
-        ? availability.kind === "known"
-          ? availability.value
-          : undefined
-        : automatic;
+    const checked = availability.kind === "known" ? availability.value : undefined;
     if (request.kind === "known" && request.value.requestId !== null) {
       const record = read.operation(request.value.requestId);
       if (record?.intent.kind === "mate-update") {
@@ -71,17 +58,6 @@ export const mateUpdate: Projection<string, MateUpdateRead> = {
                 phase: "updated",
                 to: targets.mate ?? null,
                 ...(targets.zcp === undefined ? {} : { zcp: targets.zcp }),
-              },
-            };
-          // What the press's own check read a restart installs.
-          const restart = record.intent.restart;
-          if (restart !== undefined)
-            return {
-              checked: undefined,
-              state: {
-                phase: "updated",
-                to: restart.mate ?? null,
-                ...(restart.zcp === undefined ? {} : { zcp: restart.zcp }),
               },
             };
           return {
@@ -132,7 +108,7 @@ export const mateUpdate: Projection<string, MateUpdateRead> = {
           (checked.latest !== "" &&
             checked.available !== true &&
             // zcp behind is no update of the mate's, and still one to take.
-            checked.restart?.needed !== true))
+            checked.zcp?.behind !== true))
           ? { phase: "already-current" }
           : { phase: "idle" },
     };

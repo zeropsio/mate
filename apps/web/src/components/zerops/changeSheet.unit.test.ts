@@ -30,7 +30,7 @@ it("MN520: Every HQ standing that once had its own phrase stands in one work cel
     acceptingThenMerges: ["C2", "Checking · then it merges"],
     acceptingOffline: ["C1", "Checking"],
     acceptingUnavailable: ["C1", "Checking"],
-    rebuilding: ["C1", "Building again on today’s merged code"],
+    rebuilding: ["C1", "Checking again on today’s merged code"],
     failed: ["D6", "Check didn’t pass"],
     ruleStopped: ["D7", "Automatic accept stopped"],
     blockedBaseNotAccepted: ["D8", "Couldn’t prepare it"],
@@ -427,6 +427,21 @@ it("MN243: The work sheet's Accept under Now presses the first Accept HQ offers,
       label,
     ]);
   }
+});
+
+// witness: packages/client-runtime/src/zerops/work/changeSheetWords.ts | return sheet({ body: "", notes: [PREVIEW_BUILD_MAY_FINISH] }); → return sheet({ body: PREVIEW_BUILD_MAY_FINISH });
+it("MN-STOPNOTE: A stopped accept says in the sheet's notes, which its moment never hides, that a build already started may still finish; breaks: after Stop the sheet offers Accept again and holds back that the build goes on", () => {
+  const change = { ...changeNoticeLiterals.accepted, ...S.readyStopped };
+  const sheet = changeSheetVerdict(change, changeReviewLook(change, undefined, false), {
+    canViewBase: true,
+    conflictCount: 0,
+    mateName: "Wren",
+    nameOf: () => undefined,
+    now: Date.parse(change.updatedAt),
+    clock: TEST_CLOCK,
+    parts: [],
+  });
+  expect(sheet.notes).toEqual(["A build already started may still finish."]);
 });
 
 // witness: packages/client-runtime/src/zerops/work/changeSheetWords.ts |     writes, →     writes: watching ? [] : writes,

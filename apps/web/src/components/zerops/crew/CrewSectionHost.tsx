@@ -61,8 +61,7 @@ import {
   crewLandingAskPress,
   crewLandingRefusal,
   crewNamingTheMate,
-  crewRemoveConfirm,
-  crewRemoveDropsWorkConfirm,
+  crewRemoveQuestion,
   crewRemoveUnlandedConfirm,
 } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
@@ -500,20 +499,16 @@ export function CrewSectionHost({
    * A crewmate taken off (PRD §5.6): one the crew home lists but the crew lacks leaves the home; a
    * copy whose work all went in goes with it; one with work not in the Mate's code is kept and the
    * removal refused, and only then is dropping that work offered. Its page's Remove asks first;
-   * a remove mark on the edited card does not.
+   * a remove mark on the edited card asks only where no other crew seats the crewmate, since its
+   * name, face and persona go from the Mate with its last seat.
    */
-  const remove = async (handle: string, ask: boolean) => {
+  const remove = async (handle: string, from: "page" | "card") => {
     const name = seats.find((row) => row.handle === handle)?.name ?? "";
     const last = onlyHere.includes(handle);
     // Its work not finished goes with it: the removal names it and asks, from any press.
     const dropped =
       created && snapshot !== null ? crewWorkDroppedWith(snapshot.board.tasks, handle) : [];
-    const confirm =
-      dropped.length > 0
-        ? crewRemoveDropsWorkConfirm(name, dropped, last)
-        : ask
-          ? crewRemoveConfirm(name, last)
-          : null;
+    const confirm = crewRemoveQuestion({ name, work: dropped, last, from });
     if (
       confirm !== null &&
       !(await askConfirm({
@@ -654,7 +649,7 @@ export function CrewSectionHost({
             onBack={() => setView(null)}
             // Added, it stands in its crew's card: the page that made it is done.
             onOpened={() => setView(null)}
-            onRemove={(handle) => void remove(handle, true)}
+            onRemove={(handle) => void remove(handle, "page")}
             pools={pools}
             providers={providers}
             save={save}
@@ -775,7 +770,7 @@ export function CrewSectionHost({
           locked ? undefined : (handle) => setView({ kind: "crewmate", handle, crew: crewId })
         }
         onName={(name) => void rename(name)}
-        onRemoveFace={locked ? undefined : (handle) => void remove(handle, false)}
+        onRemoveFace={locked ? undefined : (handle) => void remove(handle, "card")}
         presses={{
           busy: busy || (upNextTask !== undefined && putBack === null),
           mateName,

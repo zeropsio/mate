@@ -4,12 +4,14 @@
  * - The crews' card: one block per crew in the order they were made, hairlines between them:
  *   its name, at its end Setting up; under it its task while it has one, the very row the Mate's
  *   work list draws for it and opening where that row does (up next, ending in Up next); then its
- *   line-up at 32. A face opens that crewmate's conversation in that crew (its page in the Crew
- *   tab where it has none there yet). In a crewmate's conversation its face stands marked in its
+ *   pieces under way, a row each as its crew's pulse says them (`crewPulsePieces`), then how many
+ *   more are up next; then its line-up at 32. A face, and a piece's row, open that crewmate's
+ *   conversation in that crew (its page in the Crew tab where it has none there yet). In a crewmate's conversation its face stands marked in its
  *   crew, and under a hairline its own presses. Its foot: the Crew tab.
  */
 import type { CrewLineUpReader } from "@t3tools/client-runtime/zerops/crew/crewLineUp";
-import { CREW_WORDS } from "@t3tools/client-runtime/zerops/crew/phrases";
+import { formatRunClock } from "@t3tools/client-runtime/zerops";
+import { CREW_PULSE_WORDS, CREW_WORDS } from "@t3tools/client-runtime/zerops/crew/phrases";
 import {
   MATE_BAR_WORDS,
   mateBarLineUp,
@@ -24,11 +26,12 @@ import {
   SquareKanbanIcon,
   UsersIcon,
 } from "lucide-react";
-import { Fragment, type ReactNode } from "react";
+import { type ComponentProps, Fragment, type ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
 import { Chip } from "~/components/ui/chip";
 import { PopoverClose } from "~/components/ui/popover";
+import { Row } from "~/components/ui/row";
 import { Separator } from "~/components/ui/separator";
 import { Spinner } from "~/components/ui/spinner";
 import { WaitsOnYou } from "~/components/ui/stops";
@@ -37,6 +40,7 @@ import { PiecesMeter } from "~/components/ask/EndedRunRow";
 import type { CrewRunMeter } from "~/components/ask/crewRunCard.logic";
 import { CrewLineUp, MateFace } from "~/components/zerops/primitives";
 import { cn } from "~/lib/utils";
+import { useSecondsNowMs } from "~/zerops/useNowMs";
 
 /** One work in the Mate's work list: `mateBar`'s row, what its card alone says and where it goes. */
 export type MatePopoverRow = MateBarRow & {
@@ -169,17 +173,86 @@ export interface CrewPopoverHeld {
   readonly press: { readonly label: string; readonly onPress: (from: HTMLElement) => void } | null;
 }
 
+/** A piece of a crew's run under way, as its crew's pulse says it (`crewPulsePieces`). */
+export interface CrewPopoverPiece {
+  readonly taskId: string;
+  readonly title: string;
+  /** The crewmate on it, by handle: its face is its seat's in the crew. */
+  readonly handle: string;
+  /** Its crewmate has a turn running now. */
+  readonly moves: boolean;
+  /**
+   * While it moves, what its crewmate does this moment in its conversation's words (its live step);
+   * else why it does not move; `null` where nothing names it.
+   */
+  readonly words: string | null;
+  /** When its crewmate's turn began, while it moves: its clock counts from it. */
+  readonly since: string | null;
+}
+
+/** A crew's run as the crews card lists it under its task: what is under way, what comes after. */
+export interface CrewPopoverRun {
+  readonly pieces: ReadonlyArray<CrewPopoverPiece>;
+  /** How many of its pieces wait their turn after those under way. */
+  readonly upNext: number;
+  /** A crew up next behind another: its line's words ("Up next, after Guestbook crew"). */
+  readonly after: string | null;
+}
+
+/** How long a crewmate's turn has run, by the second. */
+function TurnClock({ since }: { readonly since: string }) {
+  const nowMs = useSecondsNowMs(true);
+  const ms = nowMs - Date.parse(since);
+  return Number.isNaN(ms) ? null : formatRunClock(Math.max(0, ms));
+}
+
+/** A piece under way: its crewmate's face, its title, what it does or why not, its turn's length. */
+function PieceRow({
+  piece,
+  face,
+  onOpen,
+}: {
+  readonly piece: CrewPopoverPiece;
+  /** Its crewmate's face, as its seat in the crew wears it. */
+  readonly face: Pick<ComponentProps<typeof MateFace>, "tint" | "shape"> | undefined;
+  readonly onOpen: (() => void) | null;
+}) {
+  const row = {
+    lead:
+      face === undefined ? null : (
+        <MateFace
+          shape={face.shape}
+          size={20}
+          state={piece.moves ? "working" : "idle"}
+          tint={face.tint}
+        />
+      ),
+    title: piece.title,
+    line: piece.words,
+    meta: piece.moves && piece.since !== null ? <TurnClock since={piece.since} /> : null,
+    size: "sm" as const,
+  };
+  return onOpen === null ? (
+    <Row {...row} />
+  ) : (
+    <Row {...row} onClick={onOpen} pressable render={<PopoverClose />} />
+  );
+}
+
 export function CrewPopover({
   mateName,
   crews,
   you,
   crewmate = null,
   held = null,
+  runs,
   onFace,
   onCrewTab,
   rowOf,
 }: {
   readonly mateName: string;
+  /** Each crew's run as its pulse says it, by crew; a crew with no pulse has none. */
+  readonly runs?: Readonly<Record<string, CrewPopoverRun>> | undefined;
   /** The crew at work held where only the reader can move it; `null` while none is. */
   readonly held?: CrewPopoverHeld | null;
   /** The Mate's crews in the order they were made (`mateBar`). */
@@ -223,7 +296,12 @@ export function CrewPopover({
             {crew.work === null ? null : (
               // On the work list's columns, its ground on the card's inset as the Mate card's rows.
               <div className={cn("-mx-2.5 mt-1 grid", WORK_COLUMNS)}>
-                <WorkRow row={rowOf(crew.work)} />
+                {/* A crew up next says so once, under its task, with the crew it waits behind. */}
+                <WorkRow
+                  row={rowOf(
+                    runs?.[crew.id]?.after == null ? crew.work : { ...crew.work, word: "" },
+                  )}
+                />
               </div>
             )}
             {held?.crewId === crew.id ? (
@@ -241,8 +319,33 @@ export function CrewPopover({
                 )}
               </div>
             ) : null}
+            {/* A crew up next says behind whom; then a row per piece under way, and how many
+                more wait their turn. */}
+            {runs?.[crew.id]?.after == null ? null : (
+              <Text className="mt-1" render={<p />} truncate variant="meta">
+                {runs[crew.id]?.after}
+              </Text>
+            )}
+            {(runs?.[crew.id]?.pieces.length ?? 0) === 0 ? null : (
+              <div className="-mx-3 mt-1 grid">
+                {runs?.[crew.id]?.pieces.map((piece) => (
+                  <PieceRow
+                    key={piece.taskId}
+                    face={crew.seats.find((seat) => seat.handle === piece.handle)}
+                    onOpen={onFace(crew, piece.handle)}
+                    piece={piece}
+                  />
+                ))}
+              </div>
+            )}
+            {(runs?.[crew.id]?.upNext ?? 0) === 0 ? null : (
+              <Text className="mt-1" render={<p />} variant="meta">
+                {CREW_PULSE_WORDS.moreUpNext(runs?.[crew.id]?.upNext ?? 0)}
+              </Text>
+            )}
             <CrewLineUp
-              className="mt-2.5"
+              // Apart from the pieces under way, which are a group of their own.
+              className={(runs?.[crew.id]?.pieces.length ?? 0) === 0 ? "mt-2.5" : "mt-5"}
               lineUp={mateBarLineUp(
                 crew,
                 you,

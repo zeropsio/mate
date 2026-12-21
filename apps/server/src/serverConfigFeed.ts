@@ -112,9 +112,7 @@ export function openingConfigEvent(
     .update(JSON.stringify(config))
     .digest("base64url");
   if (heldRevision === revision) return { version: 1, type: "snapshotHeld" };
-  // The whole snapshot is for clients that do not ask catalogsLater: the mobile app's installed
-  // bundles from before its MOBILE_SERVER_CONFIG_SUBSCRIPTION (apps/mobile/src/connection/runtime.ts)
-  // asked it. Deletable once no device runs an update older than the commit that added it.
+  // The whole snapshot is for clients that do not ask catalogsLater, from before the web asked it.
   if (!catalogsLater) return { version: 1, type: "snapshot", config, revision };
   return {
     version: 1,

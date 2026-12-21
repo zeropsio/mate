@@ -662,7 +662,7 @@ it("CD131: A noted error about a piece stands while the piece is held and clears
   ]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.land.ts | const inMateCheckout = member?.kind === "writer" && member.pool === null; → const inMateCheckout = member?.kind === "writer" && member.pool !== null;
+// witness: apps/server/src/zerops/crew/engine/state.ts | member?.kind === "writer" && member.pool === null && state.mate.runId !== null → member?.kind === "writer" && member.pool !== null && state.mate.runId !== null
 it("CD133: A landing into the Mate's own checkout waits while a chat of the Mate runs a turn, and a landing on a pool writer's own tree goes at once; breaks: every landing of a pool crew waits on the Mate's chat, once for twenty minutes", () => {
   const landsDuringChat = (member: ReturnType<typeof writer>) => {
     const w = new CrewWorld();
@@ -1034,6 +1034,28 @@ it("CD-LEADSTOPS: A piece of a led run that stops goes to its lead first, with w
   ]).toEqual(["parked", [], true, true, ["parked"], ["HUD bar", 0, ["parked"]]]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts |   task.runId === runOn(state)?.id && →   task.runId === runningRun(state)?.id &&
+it("CD-PAUSEDSTOP: A piece that stopped in a run the person paused stays its lead's: nothing of it is on the person's Needs you while the run is paused, and the lead is woken for it as the run resumes; breaks: pausing a crew asks its person about every stopped piece, and the ask vanishes again as they resume", () => {
+  const w = personAccepts("HUD");
+  w.quiet();
+  w.start("backend");
+  w.tool("backend", { tool: "report", input: { status: "done", summary: "Done." } });
+  w.end("backend");
+  w.checkpoint("backend");
+  w.settle("crew.mergeIn", "backend", { _tag: "merged", head: "h".repeat(40) });
+  w.settle("crew.check", "backend", { _tag: "killed", signal: 9, tail: "building hud\n" });
+  w.press({ _tag: "pause", runId: w.state.run!.id });
+  w.quiet();
+  later(w);
+  const paused = [w.task(1).state, crewNeedsYou(w.state, w.now).map((row) => row.kind)];
+  w.press({ _tag: "resume", runId: w.state.run!.id });
+  expect([paused, w.state.lead.serving?.kind, crewNeedsYou(w.state, w.now)]).toEqual([
+    ["parked", []],
+    "stopped",
+    [],
+  ]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.run.ts |     key: `finish:${run.id}:${pieces.length}`, →     key: `finish:${run.id}`,
 it("CD177: A lead that ended its finish turn without finishing is not woken for that moment again, and is woken again once more work it planned has landed; breaks: the lead is woken every two minutes while it holds the run open, or never again after its plan grew", () => {
   const w = personAccepts("HUD");
@@ -1155,6 +1177,121 @@ it("CD-PLANNEDNOTHING: A lead woken to plan its run that again ends its turn wit
   expect([w.turns("lead").length, needs, crewNeedsYou(w.state, w.now)]).toEqual([
     3,
     [{ kind: "nothing-planned", handle: "lead", text: COULD_NOT }],
+    [],
+  ]);
+});
+
+/** A reviewer's question in the live runs that stood: its lead read it and said nothing. */
+const UNASKED = "May I review the count without the live app?";
+
+/**
+ * A running run whose reviewer asks its lead a question, and whose lead ends its turn for it with
+ * no answer: the piece stays blocked, nobody else is at work, and nobody asked the person.
+ */
+const leadLeavesQuestion = () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), reader("reviewer")));
+  newTask(w, "reviewer", "Review the count");
+  w.press({ _tag: "start", ...OPTIONS }, OTHER);
+  w.quiet();
+  w.run("reviewer");
+  asks(w, "reviewer", UNASKED);
+  w.end("reviewer");
+  w.run("lead");
+  w.end("lead");
+  return w;
+};
+
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts |   if (waitsOnMate(state)) return undefined; →   if (!waitsOnMate(state)) return undefined;
+it("CD-STILLWAKE: A running run with a piece not finished, nobody at work, nothing under way and nothing waiting on the person or the Mate wakes its lead once its wakes' spacing allows, with each unfinished piece and where it stands; breaks: a builder's question the lead left unanswered holds the run forever while every surface says it runs and nobody is told", () => {
+  const w = leadLeavesQuestion();
+  const before = [w.turns("lead"), crewNeedsYou(w.state, w.now)];
+  later(w);
+  expect([
+    before,
+    w.turns("lead"),
+    w.state.lead.serving?.kind,
+    leadTurnWords(w).at(-1)?.includes(`Piece 1 “Review the count” (@reviewer): asks: ${UNASKED}`),
+  ]).toEqual([[["question"], []], ["question", "message"], "still", true]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts |       member.kind === "lead" || member.lastEnd === null ? [] : [member.lastEnd.at], →       member.lastEnd === null ? [] : [member.lastEnd.at],
+it("CD-STILLASKS: A lead woken for a run that stands still, whose turn ends with nothing moved, is not woken for it again: the person's Needs you holds one row on the lead with its last words, until the person's words start the lead's next turn; breaks: the lead is woken every two minutes to say nothing can move, thirty times, and the person never learns the run stands", () => {
+  const w = leadLeavesQuestion();
+  later(w);
+  w.run("lead");
+  w.says("lead", "Only the person can say whether the live app is needed.");
+  w.end("lead");
+  later(w);
+  const needs = crewNeedsYou(w.state, w.now).map(({ kind, handle, text }) => ({
+    kind,
+    handle,
+    text,
+  }));
+  w.press({ _tag: "answer", handle: "lead", taskId: null, text: "Tell the reviewer to go on." });
+  expect([w.turns("lead"), needs, crewNeedsYou(w.state, w.now)]).toEqual([
+    ["question", "message", "message"],
+    [
+      {
+        kind: "stands-still",
+        handle: "lead",
+        text: "Only the person can say whether the live app is needed.",
+      },
+    ],
+    [],
+  ]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts |   return { kind: "still", key: `still:${run.id}:${moved}`, open }; →   return { kind: "still", key: `still:${run.id}`, open };
+it("CD-STILLAGAIN: A run that moved after its lead was woken for standing still, and stands still again, wakes its lead again; breaks: once a run stood still a second stand is never told to the lead, and the person is asked what the lead could have moved", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), reader("reviewer"), reader("checker")));
+  newTask(w, "reviewer", "Review the count");
+  w.press({ _tag: "start", ...OPTIONS }, OTHER);
+  w.quiet();
+  const leftUnanswered = (handle: string) => {
+    w.run(handle);
+    asks(w, handle, UNASKED);
+    w.end(handle);
+    later(w);
+    w.run("lead");
+    w.end("lead");
+    later(w);
+  };
+  leftUnanswered("reviewer");
+  w.run("lead");
+  w.tool("lead", {
+    tool: "propose",
+    plan: [
+      { owner: "checker", title: "Check the totals", brief: "Check the totals.", reviews: "none" },
+    ],
+  });
+  w.end("lead");
+  leftUnanswered("checker");
+  expect([w.turns("lead"), crewNeedsYou(w.state, w.now)]).toEqual([
+    ["question", "message", "question", "message"],
+    [],
+  ]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts |   if (membersInOrder(state).some((member) => !isFree(state, member.handle))) return undefined; →   if (membersInOrder(state).some((member) => member.active !== null)) return undefined;
+it("CD-STILLBETWEEN: A run between two turns, one ended and the next sent but not started yet, never stands still: its lead is not woken for it and nobody is asked; breaks: every answer the lead gives wakes it again to say nobody works, and the person is asked about a crew at work", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), reader("reviewer")));
+  newTask(w, "reviewer", "Review the count");
+  w.press({ _tag: "start", ...OPTIONS }, OTHER);
+  w.quiet();
+  w.run("reviewer");
+  asks(w, "reviewer", UNASKED);
+  w.end("reviewer");
+  w.run("lead");
+  w.says("lead", "Go on without the live app.");
+  w.end("lead");
+  w.settleAll("crew.deliver", (command) => command._tag === "Send", {});
+  later(w);
+  expect([w.turns("lead"), w.turns("reviewer"), crewNeedsYou(w.state, w.now)]).toEqual([
+    ["question"],
+    ["task", "answer"],
     [],
   ]);
 });
@@ -1400,7 +1537,7 @@ it("CD-SAVEWORKING: A save that drops a crewmate whose turn is running is refuse
   expect(w.controls("bob")).not.toContain("Archive");
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.effects.ts | its lease ${pending.host} stays → its lease ${pending.handle} stays
+// witness: apps/server/src/zerops/crew/engine/decide.effects.ts | : `its lease ${pending.host}`; → : `its lease ${pending.handle}`;
 it("CD21: A copy's lease zcp keeps at its removal is named, and the crewmate is still removed", () => {
   const w = keptOnPool();
   w.press({ _tag: "removeCrewmate", handle: "bob", discardUnlanded: false });
@@ -1427,6 +1564,16 @@ it("CD-PLAINLEASE: A copy's lease zcp could not give back at its removal says so
   });
   expect(w.state.lastError?.text).toBe(
     "@bob's copy is removed; its lease tinypool-1 stays: it couldn't be given back just now.",
+  );
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.effects.ts | pending.host === null ? "its lease" → pending.host === undefined ? "its lease"
+it("CD-NOHOSTLEASE: A crewmate removed before it had a copy on any service is told of without a service's name; breaks: the crew card reads its lease null stays", () => {
+  const w = new CrewWorld().apply(home(bobOnPool));
+  w.press({ _tag: "removeCrewmate", handle: "bob", discardUnlanded: false });
+  w.settle("crew.lane.remove", "bob", { _tag: "lease-kept", reason: "timed out" });
+  expect(w.state.lastError?.text).toBe(
+    "@bob's copy is removed; its lease stays: it couldn't be given back just now.",
   );
 });
 
@@ -3967,8 +4114,8 @@ it("CD116: A crew run started for a Board task tells HQ its progress once per mo
   expect(progressWords(plain)).toEqual([]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.run.ts | (task) => task.state !== "proposed" && crewCountsAsPiece(task), → (task) => task.state !== "proposed",
-it("CD117: A run's progress counts its pieces but the proposed ones and the reviews of a piece, done the landed ones and a reader's reported done, and waits on its person while its Needs you holds a row; breaks: the Board counts a plan nobody approved or a review as a piece, or says the crew works while it waits on you", () => {
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts |       !crewOffPlan(task) && →       true &&
+it("CD117: A run's progress counts its pieces of work on its plan by the rule every client counts them, a proposed one, a review and one that closed with no code aside, done the landed ones, and waits on its person while its Needs you holds a row; breaks: the Board says one count and the crew's card another, or says the crew works while it waits on you", () => {
   const w = new CrewWorld();
   w.apply(home(lead(), writer("backend"), reader("reviewer")));
   w.press({ _tag: "start", ...OPTIONS, from: FOR_TASK }, OTHER);
@@ -3988,6 +4135,7 @@ it("CD117: A run's progress counts its pieces but the proposed ones and the revi
     },
     working: { ...piece, id: "working", state: "working" },
     review: { ...piece, id: "review", owner: "reviewer", state: "working", reviews: "working" },
+    answered: { ...piece, id: "answered", owner: "reviewer", state: "answered" },
   } as const;
   const table: ReadonlyArray<readonly [CrewState["run"], boolean]> = [
     [run, false],
@@ -3996,10 +4144,10 @@ it("CD117: A run's progress counts its pieces but the proposed ones and the revi
     [{ ...run, state: "finished" }, false],
   ];
   expect(table.map(([at, waits]) => runProgress({ ...base, tasks, run: at }, at!, waits))).toEqual([
-    { state: "working", done: 2, total: 3 },
-    { state: "waiting", done: 2, total: 3 },
-    { state: "paused", done: 2, total: 3 },
-    { state: "finished", done: 2, total: 3 },
+    { state: "working", done: 1, total: 3 },
+    { state: "waiting", done: 1, total: 3 },
+    { state: "paused", done: 1, total: 3 },
+    { state: "finished", done: 1, total: 3 },
   ]);
 });
 

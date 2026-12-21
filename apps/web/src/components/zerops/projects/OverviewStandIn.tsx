@@ -109,10 +109,10 @@ export function OverviewCardsStandIn({ count }: { readonly count?: number }) {
 /** The filters' seats: where the page's filters stand once its cards do (`OverviewFilters`). */
 export function OverviewFiltersStandIn() {
   return (
-    <div aria-hidden="true" className={FILTERS}>
-      <Skeleton className="h-7 w-12" shape="pill" />
-      <Skeleton className="h-7 w-32" shape="pill" />
-      <Skeleton className="h-7 w-16" shape="pill" />
+    <div aria-hidden="true" className={cn(FILTERS, "h-7 gap-5 px-2.5")}>
+      <Skeleton className="h-3 w-4.5" shape="pill" />
+      <Skeleton className="h-3 w-22" shape="pill" />
+      <Skeleton className="h-3 w-12.5" shape="pill" />
     </div>
   );
 }

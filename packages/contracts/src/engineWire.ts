@@ -23,7 +23,12 @@
 import * as Schema from "effect/Schema";
 import * as SchemaTransformation from "effect/SchemaTransformation";
 
-import { CommandId, ForwardCompatibleArray, TrimmedNonEmptyString } from "./baseSchemas.ts";
+import {
+  CommandId,
+  ForwardCompatibleArray,
+  forwardCompatibleLiterals,
+  TrimmedNonEmptyString,
+} from "./baseSchemas.ts";
 import {
   CommandResult,
   ConversationAgent,
@@ -39,7 +44,6 @@ import {
   Run,
   RunId,
   RunTurnState,
-  forwardCompatibleLiterals,
   forwardCompatibleUnion,
 } from "./engine.ts";
 import { ProviderOptionSelection } from "./model.ts";
@@ -503,10 +507,7 @@ export const EngineSendInput = Schema.Struct({
    * hand it is from then on — a change the conversation opens is linked to it.
    */
   taken: Schema.optionalKey(TakenTask),
-  /**
-   * The agent, model and mode the person picked for this message: set in the message's own step
-   * (`capabilities.sendSettings`); an older Mate drops it, so a client sets them first there.
-   */
+  /** The Mate applies the person's agent, model and mode in the same step as the message. */
   settings: Schema.optionalKey(turnSettings),
 });
 export type EngineSendInput = typeof EngineSendInput.Type;

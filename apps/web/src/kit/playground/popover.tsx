@@ -56,6 +56,10 @@ export default definePlayground({
     },
     side: { kind: "enum", options: SIDES },
     align: { kind: "enum", options: ALIGNS },
+    steady: {
+      kind: "boolean",
+      note: "what it holds changes height while it is open: the edge on its trigger stays",
+    },
   },
   initial: {
     variant: "default",
@@ -63,8 +67,9 @@ export default definePlayground({
     padding: "default",
     side: "bottom",
     align: "center",
+    steady: false,
   },
-  render: ({ variant, width, padding, side, align }) => (
+  render: ({ variant, width, padding, side, align, steady }) => (
     <Popover>
       <PopoverTrigger render={<Button variant="secondary" />}>Who can open it</PopoverTrigger>
       {variant === "tooltip" ? (
@@ -72,7 +77,7 @@ export default definePlayground({
           {LINE}
         </PopoverPopup>
       ) : (
-        <PopoverPopup align={align} padding={padding} side={side} width={width}>
+        <PopoverPopup align={align} padding={padding} side={side} steady={steady} width={width}>
           <div className="flex flex-col gap-2">
             <PopoverTitle>Who can open it</PopoverTitle>
             <p className="m-0 text-body">{PROSE}</p>
@@ -84,7 +89,7 @@ export default definePlayground({
       )}
     </Popover>
   ),
-  jsx: ({ variant, width, padding, side, align }) =>
+  jsx: ({ variant, width, padding, side, align, steady }) =>
     jsxElement(
       "Popover",
       {},
@@ -92,7 +97,9 @@ export default definePlayground({
         '<PopoverTrigger render={<Button variant="secondary" />}>Who can open it</PopoverTrigger>',
         jsxElement(
           "PopoverPopup",
-          variant === "tooltip" ? { variant, side, align } : { width, padding, side, align },
+          variant === "tooltip"
+            ? { variant, side, align }
+            : { width, padding, side, align, steady: steady ? true : undefined },
           variant === "tooltip"
             ? LINE
             : [
@@ -113,6 +120,7 @@ export default definePlayground({
     do: [
       "Tie a little prose or a short form to the press that opened it.",
       "Close it with a press of its own when it holds a form, or by pressing outside.",
+      "Give it steady where a press inside changes its height: a menu of steps, a fold.",
       "Press the trigger to open it here.",
     ],
     dont: [

@@ -1,9 +1,5 @@
 import { createAtomCommandScheduler } from "@t3tools/client-runtime/state/runtime";
-import {
-  vcsCommandScheduler,
-  vcsCommandConcurrency,
-  vcsRefsCacheStateAtom,
-} from "@t3tools/client-runtime/state/vcs";
+import { vcsCommandScheduler, vcsCommandConcurrency } from "@t3tools/client-runtime/state/vcs";
 import { mateVcs } from "@t3tools/client-runtime/data";
 /** Projection atoms over the account's workspace reads; atoms express demand, never retain answers. */
 import { AsyncResult, Atom } from "effect/reactivity";
@@ -33,8 +29,6 @@ export function workspaceQuery<K extends WorkspaceRead>(kind: K) {
       const host = get(workspaceHostAtom);
       held = host;
       if (host === null) return null;
-      // Existing stacked Git actions signal invalidation, without restoring their retired refs cache.
-      if (kind === "refs") get(vcsRefsCacheStateAtom({ environmentId: target.environmentId }));
       // A render may be held or redone and only a committed subscriber observes: the demand opens then.
       const asked = manual;
       get.onObserved(() => host.reads.demand(kind, target, asked));

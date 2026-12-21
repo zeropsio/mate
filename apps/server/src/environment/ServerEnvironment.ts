@@ -92,6 +92,8 @@ const makeServerEnvironmentCapabilities = (
     ...(options?.agentLoginCode === undefined ? {} : { agentLoginCode: options.agentLoginCode }),
     ...(options?.agentSignOut === undefined ? {} : { agentSignOut: options.agentSignOut }),
     ...(options?.mateLogins === undefined ? {} : { mateLogins: options.mateLogins }),
+    // The web reads none of these six since the floor 0.16.811 (every Mate has them); a tab opened
+    // before that landing still does, so they stay answered until no such tab is open.
     mcpSignInAwait: true,
     crewIds: true,
     crewCreate: true,

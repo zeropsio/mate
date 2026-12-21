@@ -251,14 +251,19 @@ export function crewNeedActions(
         ? []
         : [{ kind: "answer", ...labelled("answer", mateName), handle, taskId }];
     case "nothing-planned":
+    case "stands-still":
     case "finish-left": {
-      // The lead planned nothing, or could not finish: your words are its next turn, or the run
-      // ends as done or not.
+      // The lead planned nothing, left it still or could not finish: your words are its next turn,
+      // or the run ends as done or not. A crew with no lead to tell only ends it.
       const run = crew.run;
-      return handle === null || run === null
+      return run === null
         ? []
         : [
-            { kind: "answer", ...labelled("reply", mateName), handle, taskId: null },
+            ...(handle === null
+              ? []
+              : [
+                  { kind: "answer" as const, ...labelled("reply", mateName), handle, taskId: null },
+                ]),
             // Its landed work moved: no finish verifies it, and Stop keeps what landed.
             ...(row.unverified === true
               ? []
