@@ -2019,4 +2019,8 @@ export const CREW_PULSE_WORDS = {
   person: (owner: string | null) => (owner === null ? "Needs you" : `Waits for ${owner}`),
   waits: "Waiting",
   still: "Nobody is working",
+  /** A review under way, as the crews card lists it beside the pieces it is among. */
+  review: (piece: string) => `Review: ${piece}`,
+  /** How many of a run's pieces wait their turn after those under way. */
+  moreUpNext: (count: number) => `${String(count)} more up next`,
 } as const;

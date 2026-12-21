@@ -1396,9 +1396,19 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "digestCrewPulses",
       "snapshotCrewPulse",
       "crewPulseWho",
+      "crewPulsePieces",
     ],
     derive: [],
     read: "`crewPulseLine` from `@t3tools/client-runtime/zerops/crew/crewPulse` (`digestCrewPulses` from HQ's digest, `snapshotCrewPulse` from the Mate's own frame, `mateCrewPulse` for a Mate with several crews), drawn by `CrewPulseRow`",
+  },
+  {
+    // A Mate's crews in its conversation are read once from their pulses: the line over the
+    // composer and the crews card's rows draw these answers and work nothing out.
+    concept: "a Mate's crews in its conversation",
+    owner: [`${WEB}/components/zerops/crew/crewPulseReads.ts`],
+    answer: ["useCrewCardRuns"],
+    derive: [],
+    read: "`useCrewCardRuns` for the crews card's rows",
   },
   {
     concept: "a Mate's crews as one mark",

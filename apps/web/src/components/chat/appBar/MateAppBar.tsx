@@ -64,6 +64,7 @@ import { buildThreadRouteParams } from "~/threadRoutes";
 import { crewCommands } from "~/zerops/crew/crewCommands";
 import { crewOfThread, openCrewTab, openCrewView } from "~/zerops/crew/crewTab";
 import { useCrew, useCrewsOfMate } from "~/zerops/crew/useCrew";
+import { useCrewCardRuns } from "~/components/zerops/crew/crewPulseReads";
 import { useCrewAccess } from "~/zerops/crew/useCrewAccess";
 import { crewFailureSentence } from "~/zerops/crew/useCrewCommand";
 import { useCrewRunTask } from "~/zerops/crew/useCrewRunTask";
@@ -276,7 +277,7 @@ function MateCrewPopover({
   watching,
   crewmate,
   ...popover
-}: Omit<ComponentProps<typeof CrewPopover>, "crewmate"> & {
+}: Omit<ComponentProps<typeof CrewPopover>, "crewmate" | "runs"> & {
   readonly environmentId: EnvironmentId;
   readonly watching: boolean;
   readonly crewmate: {
@@ -287,7 +288,9 @@ function MateCrewPopover({
   };
 }) {
   const presses = useCrewmatePresses({ environmentId, watching, ...crewmate });
-  return <CrewPopover {...popover} crewmate={presses} />;
+  // What each crew has under way, read only while the card stands.
+  const runs = useCrewCardRuns(environmentId, popover.mateName);
+  return <CrewPopover {...popover} crewmate={presses} runs={runs} />;
 }
 
 /**

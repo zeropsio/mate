@@ -309,7 +309,7 @@ export function crewRunPieceCount(
   tasks: ReadonlyArray<CrewTask>,
   run: CrewRun | null,
 ): { readonly inCode: number; readonly total: number } {
-  return crewPieceCount(runTasks(tasks, run));
+  return crewPieceCount(crewRunTasks(tasks, run));
 }
 
 function crewPieceCount(tasks: ReadonlyArray<CrewTask>) {
@@ -330,12 +330,18 @@ export function crewPieceOrdinal(
   run: CrewRun | null,
   taskId: string,
 ): { readonly at: number; readonly of: number } | null {
-  const pieces = runTasks(tasks, run).filter((task) => !offPlan(task) && crewCountsAsPiece(task));
+  const pieces = crewRunTasks(tasks, run).filter(
+    (task) => !offPlan(task) && crewCountsAsPiece(task),
+  );
   const at = pieces.findIndex((task) => task.id === taskId);
   return at < 0 ? null : { at: at + 1, of: pieces.length };
 }
 
-function runTasks(tasks: ReadonlyArray<CrewTask>, run: CrewRun | null) {
+/**
+ * A run's tasks in its plan's order: those made since it began, and earlier ones it carries on
+ * (not yet in the code when it began); every task where no run is.
+ */
+export function crewRunTasks(tasks: ReadonlyArray<CrewTask>, run: CrewRun | null) {
   if (run === null) return tasks;
   const start = Date.parse(run.startedAt);
   return tasks
@@ -811,7 +817,7 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
   const selectedTasks =
     ownStart !== undefined || (ownRun === null && card !== undefined)
       ? []
-      : runTasks(tasks, ownRun);
+      : crewRunTasks(tasks, ownRun);
   const tasksById = new Map(tasks.map((task) => [task.id, task]));
   const pieces = selectedTasks.map((task) => {
     const piece = placePiece(task, rowsByTask.get(task.id) ?? [], ownRun, working, acts);

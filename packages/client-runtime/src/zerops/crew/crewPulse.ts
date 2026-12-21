@@ -6,21 +6,26 @@
  *
  * Pure: a Mate older than the pulse sends none, and its crews have no line.
  */
-import type { CrewProgress, CrewPulse, CrewSnapshot } from "@t3tools/contracts";
+import type { CrewProgress, CrewPulse, CrewSnapshot, CrewTask } from "@t3tools/contracts";
 import {
   MATE_SHAPE_OF_TINT,
   MATE_TINT_IDS,
   type MateShapeId,
   type MateTintId,
 } from "@t3tools/shared/brand";
+import { crewCountsAsPiece } from "@t3tools/shared/crewPieces";
 import type { CrewDigest } from "@t3tools/shared/mateLink";
 
+import { handedPieceMoment } from "./builderWork.ts";
 import type { CrewClusterFace } from "./crewLineUp.ts";
+import { crewRunTasks } from "./crewRunStanding.ts";
 import {
+  CREW_PROCESS_WORDS,
   CREW_PULSE_WORDS,
   crewLineAsksWord,
   crewLineNeedsWord,
   crewLineReadyWord,
+  crewTaskName,
 } from "./phrases.ts";
 
 /** A crewmate as its crew's line may draw or name it. */
@@ -277,4 +282,76 @@ export function snapshotCrewPulse(input: {
 export function crewPulseWho(snapshot: Pick<CrewSnapshot, "pulse">): ReadonlySet<string> | null {
   const pulse = snapshot.pulse;
   return pulse === undefined || pulse.kind === "unknown" ? null : new Set(pulse.who);
+}
+
+/** A piece of a crew's run under way, as the crews card lists it under its crew. */
+export interface CrewPulsePiece {
+  readonly taskId: string;
+  /** Its title as its card names it; a review's says so ("Review: Heart button"). */
+  readonly title: string;
+  /** The crewmate on it, by handle. */
+  readonly handle: string;
+  /** Its crewmate has a turn running now (`pulse.who`): only then does it move. */
+  readonly moves: boolean;
+  /** Why it does not move, in the words its builder's card says it in; `null` while it moves. */
+  readonly why: string | null;
+}
+
+/** The pieces of a crew's run under way, and how many more wait their turn. */
+export interface CrewPulsePieces {
+  readonly pieces: ReadonlyArray<CrewPulsePiece>;
+  readonly upNext: number;
+}
+
+/** A piece someone is on: given out and not yet built. */
+const UNDER_WAY: ReadonlySet<CrewTask["state"]> = new Set(["working", "rework", "blocked"]);
+
+/**
+ * A crew's pieces under way in its plan's order, a review among them, each moving only while its
+ * crewmate is in its pulse's `who`; one that does not says why as its builder's card does
+ * (`handedPieceProcess`). Built and finished pieces are no rows. `null` while it has no pulse.
+ */
+export function crewPulsePieces(input: {
+  readonly snapshot: Pick<CrewSnapshot, "pulse" | "board" | "run" | "crewmates">;
+  readonly mateName: string;
+}): CrewPulsePieces | null {
+  const { snapshot, mateName } = input;
+  const who = crewPulseWho(snapshot);
+  if (who === null) return null;
+  const tasks = crewRunTasks(snapshot.board.tasks, snapshot.run);
+  const titleOf = (task: CrewTask) => {
+    const reviewed =
+      task.reviews === undefined ? undefined : tasks.find((each) => each.id === task.reviews);
+    const name = crewTaskName(reviewed?.title ?? task.title);
+    return reviewed === undefined ? name : CREW_PULSE_WORDS.review(name);
+  };
+  const pieces = tasks
+    .filter((task) => UNDER_WAY.has(task.state))
+    .map((task): CrewPulsePiece => {
+      const moves = who.has(task.owner);
+      const crewmate = snapshot.crewmates.find((mate) => mate.handle === task.owner);
+      const moment = moves
+        ? null
+        : handedPieceMoment(task, {
+            stopped: false,
+            heldForUpdate: crewmate?.heldForUpdate === true,
+            working: false,
+          });
+      return {
+        taskId: task.id,
+        title: titleOf(task),
+        handle: task.owner,
+        moves,
+        why:
+          moment === "waits"
+            ? CREW_PROCESS_WORDS.pieceWaits(task.waitsFor === "mate" ? mateName : null)
+            : moment === "held"
+              ? CREW_PROCESS_WORDS.pieceHeld(mateName)
+              : moment === null
+                ? null
+                : CREW_PROCESS_WORDS.pieceNextTurn,
+      };
+    });
+  const upNext = tasks.filter((task) => task.state === "queued" && crewCountsAsPiece(task)).length;
+  return { pieces, upNext };
 }
