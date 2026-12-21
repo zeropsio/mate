@@ -19,22 +19,6 @@ import { mateMainSites, type ChangeSites, type StageHold } from "./changeSites.t
 import { LINK_WORDS, PLACE_WORDS } from "./phaseWords.ts";
 import { partName } from "./recipeTier.ts";
 
-/** A Mate's After merge, as its merged app says what moves it. */
-export type MainPreviewMoves = "every-push" | "own-merges" | "manual";
-
-/**
- * What moves a Mate's merged app: its own After merge where it is read (`afterMerge`), else what its
- * stage says (`follows` false holds it, as Only manually and Only its Mate's merges both do).
- */
-export function mainPreviewMoves(
-  afterMerge: string | undefined,
-  follows: boolean,
-): MainPreviewMoves {
-  if (afterMerge === "every-push" || afterMerge === "own-merges" || afterMerge === "manual")
-    return afterMerge;
-  return follows ? "every-push" : "manual";
-}
-
 /** The parts whose main preview did not build, each by the name people read it by. */
 export interface MainPreviewFailure {
   readonly parts: ReadonlyArray<string>;
@@ -132,8 +116,6 @@ export const MAIN_PREVIEW_WORDS = {
   behindBy: (count: number) => `${countWords(count, "change")} behind`,
   update: "Update",
   updating: "Updating",
-  /** Its row in *Where it runs* while nothing of it runs; its own body says why. */
-  notRunning: "Not running",
   /** Nothing merged yet, so nothing of it runs. */
   none: LINK_WORDS.nothing,
   /**
@@ -144,16 +126,6 @@ export const MAIN_PREVIEW_WORDS = {
     "Main has code, with nothing set up to run it yet: the Draft that adds the setup starts it once it merges.",
   /** It runs main, but no part of it has a public address to open (`MainPreviewReport.runs`). */
   noAddress: "It runs, with no address to open.",
-  /**
-   * What moves it, by its Mate's After merge (`mainPreviewMoves`): each change to `main` (a merge or
-   * a push on GitHub), only its Mate's own merges, or only its Update.
-   */
-  moves: (afterMerge: MainPreviewMoves) =>
-    afterMerge === "every-push"
-      ? "Each change to main updates it."
-      : afterMerge === "own-merges"
-        ? "Its Mate's merges update it; other changes to main wait for Update."
-        : "It updates only when you press Update.",
 } as const;
 
 /**

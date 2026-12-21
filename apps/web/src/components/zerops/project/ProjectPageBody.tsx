@@ -35,8 +35,6 @@ import {
   type PlaceLine as PlaceLineData,
 } from "../projects/projectCard.logic";
 import { comingMateLine } from "../projects/projectsView.logic";
-import { WHERE_IT_RUNS_WORDS } from "@t3tools/client-runtime/zerops/whereItRuns";
-import { DraftWhereLine, MergedAppLine, useWhereRows, WhereRowLine } from "./WhereItRuns";
 import type {
   ComingBirthRow,
   ProjectsFlowGroup,
@@ -301,7 +299,6 @@ function ProjectPlaces<T>({
 }) {
   const groupId = entry.group.groupId;
   const { environments } = facts;
-  const whereRows = useWhereRows(groupId);
   const productionSlot = useProductionSlot(groupId, facts.productionOffer, entry.flow.production);
   const { slots } = facts;
   const lineOf = (id: string) => lines.find((line) => line.projectId === id);
@@ -592,7 +589,7 @@ function ProjectPlaces<T>({
             groupId={groupId}
             line={{ ...line, projectId: environment.id }}
             says={placeSays(line, projectId)}
-            // Where it runs names each place's front door on its row: its Sites lists every part.
+            sited={sited(line, environment.id)}
             tiles={placeVerb(line, projectId)}
             trailing={placeDoors(line, environment.id)}
           />
@@ -621,19 +618,9 @@ function ProjectPlaces<T>({
         )
       }
       data-zerops-surface="project-places"
-      title={WHERE_IT_RUNS_WORDS.section}
+      title="Production and stage"
     >
       <Card>
-        {whereRows.main.map((row) => (
-          <PlaceCard data-zerops-place="main" key={row.key}>
-            <WhereRowLine row={row} />
-          </PlaceCard>
-        ))}
-        {whereRows.mates.map((mateProjectId) => (
-          <PlaceCard data-zerops-place="merged" key={`merged:${mateProjectId}`}>
-            <MergedAppLine groupId={groupId} mateProjectId={mateProjectId} />
-          </PlaceCard>
-        ))}
         {!facts.declared ? (
           lines.length === 0 ? (
             <PlaceCard aria-busy="true" data-zerops-places-held="">
@@ -661,11 +648,6 @@ function ProjectPlaces<T>({
         ) : (
           productionFirst(slots).map(placeCard)
         )}
-        {whereRows.drafts.map((row) => (
-          <PlaceCard data-zerops-place="draft" key={row.key}>
-            <DraftWhereLine groupId={groupId} row={row} />
-          </PlaceCard>
-        ))}
       </Card>
     </Section>
   );

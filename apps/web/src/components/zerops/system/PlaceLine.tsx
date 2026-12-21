@@ -30,8 +30,7 @@ type PlaceLineDensity = "compact" | "row" | "header";
  * project: with it, and the line's `projectId`, its name opens `/group/$groupId/$projectId`);
  * `density` (default `compact`); `tiles` (`row`: a fix where it is not well, or a release's
  * progress, taking the line under its words on a phone; the line then prints no address); `sited`
- * (its doors' **Sites** opens its addresses, so the line prints none: an address is said once; the
- * project page's *Where it runs* leaves it unset, each row naming its front door);
+ * (its doors' **Sites** opens its addresses, so the line prints none: an address is said once);
  * `trailing` (`row` only:
  * something at the line's end before its chevron — its doors (`PlaceDoors`) — which then stands
  * outside the line's press);
@@ -92,62 +91,16 @@ export function PlaceLine({
       {view.title}
     </span>
   );
-  // Its address closes the line, after its words or what the page says of it.
-  const addressLink =
-    address === undefined ? null : (
-      <>
-        {header ? <Sep /> : null}
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <InlineButton
-                aria-label={opensAt(address.host)}
-                className={cn(
-                  "relative z-10",
-                  // Its slot is the line's end: what runs reads first, and the address closes it.
-                  density === "compact"
-                    ? "@container ms-2 min-w-4 grow basis-0 justify-end"
-                    : density === "row"
-                      ? // A narrow row gives it a line of its own under its words, as its tiles:
-                        // beside them Live and its version stood under it (390).
-                        "ms-auto min-w-0 shrink @max-md/place:order-last @max-md/place:ms-4 @max-md/place:basis-full @max-md/place:justify-start"
-                      : "min-w-0 shrink",
-                )}
-                data-zerops-place-address=""
-                render={<a href={address.url} rel="noreferrer" target="_blank" />}
-                tone="muted"
-              />
-            }
-          >
-            <span className={cn("truncate", density === "compact" && "@max-[4rem]:hidden")}>
-              {address.host}
-            </span>
-            <ArrowUpRightIcon aria-hidden="true" />
-          </TooltipTrigger>
-          <TooltipPopup>{opensAt(address.host)}</TooltipPopup>
-        </Tooltip>
-      </>
-    );
   const words =
     says !== undefined && view.pill === undefined ? (
       // Its presses (Live's, the next release's door) stand over the line's own press, as its
       // address does.
       <span
-        className={cn(
-          "flex items-center gap-x-1.5 *:data-[slot=inline-button]:relative *:data-[slot=inline-button]:z-10",
-          "min-w-0",
-        )}
+        className="flex min-w-0 items-center gap-x-1.5 *:data-[slot=inline-button]:relative *:data-[slot=inline-button]:z-10"
         data-zerops-place-says=""
       >
         {says}
       </span>
-    ) : null;
-  const wordsDrawn =
-    says !== undefined && view.pill === undefined ? (
-      <>
-        {words}
-        {density === "row" ? null : addressLink}
-      </>
     ) : (
       <>
         {view.pill === undefined ? null : (
@@ -199,7 +152,38 @@ export function PlaceLine({
         ) : line.clock === undefined ? null : (
           <PlaceClock since={line.clock.since} />
         )}
-        {density === "row" ? null : addressLink}
+        {address === undefined ? null : (
+          <>
+            {header ? <Sep /> : null}
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <InlineButton
+                    aria-label={opensAt(address.host)}
+                    className={cn(
+                      "relative z-10",
+                      // Its slot is the line's end: what runs reads first, and the address closes it.
+                      density === "compact"
+                        ? "@container ms-2 min-w-4 grow basis-0 justify-end"
+                        : density === "row"
+                          ? "ms-auto min-w-0 shrink"
+                          : "min-w-0 shrink",
+                    )}
+                    data-zerops-place-address=""
+                    render={<a href={address.url} rel="noreferrer" target="_blank" />}
+                    tone="muted"
+                  />
+                }
+              >
+                <span className={cn("truncate", density === "compact" && "@max-[4rem]:hidden")}>
+                  {address.host}
+                </span>
+                <ArrowUpRightIcon aria-hidden="true" />
+              </TooltipTrigger>
+              <TooltipPopup>{opensAt(address.host)}</TooltipPopup>
+            </Tooltip>
+          </>
+        )}
       </>
     );
   const dot = (
@@ -225,10 +209,7 @@ export function PlaceLine({
       >
         {dot}
         {name}
-        <span className="flex min-w-0 flex-1 items-center gap-x-2 whitespace-nowrap">
-          {wordsDrawn}
-        </span>
-        {addressLink}
+        <span className="flex min-w-0 flex-1 items-center gap-x-2 whitespace-nowrap">{words}</span>
         {drawsTiles ? (
           // Where the line is narrow its tiles (and a fix before them) take a line of their own
           // under its words, indented past the dot: how it stands and what it runs read whole.
@@ -260,7 +241,7 @@ export function PlaceLine({
     >
       {dot}
       {name}
-      {wordsDrawn}
+      {words}
       {drawsTiles && !header ? (
         // Its slot is the line's end, as the address's was: what runs reads first.
         <span className="relative z-10 ms-auto flex min-w-0 shrink ps-2" data-zerops-place-tiles="">

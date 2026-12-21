@@ -41,7 +41,7 @@ export function mainBranchesOf(
 
 /**
  * Which GitHub branch Mate's `main` is, said the same wherever `main` is set up or followed: the
- * connect sheet, a repository's line, the merged app. HQ follows GitHub's default branch, so a push
+ * connect sheet and a repository's line. HQ follows GitHub's default branch, so a push
  * there moves `main` as a merge does (`zeropsio/mate-hq:spec/github.md`).
  */
 export const MAIN_BRANCH_WORDS = {

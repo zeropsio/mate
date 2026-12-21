@@ -10,7 +10,6 @@ import {
   mainPreviewStanding,
   mergedMainStanding,
   mainPreviewCodeWithoutPart,
-  mainPreviewMoves,
 } from "./mainPreview.ts";
 import { MAIN_BRANCH_WORDS, mainBranchesOf } from "./repoState.ts";
 
@@ -171,7 +170,7 @@ it("ZV-MAINIS: A Mate's main preview says what it runs and where, the app's merg
 });
 
 // witness: packages/client-runtime/src/zerops/repoState.ts |       const branch = mirror == null ? undefined : (main?.branch ?? mirror.branch); →       const branch = mirror == null ? undefined : "main";
-it("ZV-FOLLOWS: A Mate's merged app names GitHub's default branch Mate's main follows for each repository HQ mirrors, as HQ names it, says a push there counts as a merge, and what moves it by its Mate's After merge; a repository kept on no GitHub, or by an HQ that names no branch, names none and says the rule alone; breaks: a repository whose default branch is press reads as following a main GitHub never had", () => {
+it("ZV-FOLLOWS: Connecting GitHub names the default branch Mate's main follows for each repository HQ mirrors, as HQ names it, and says a push there counts as a merge; a repository kept on no GitHub, or by an HQ that names no branch, names none and says the rule alone; breaks: a repository whose default branch is press reads as following a main GitHub never had", () => {
   const follows = mainBranchesOf([
     { name: "app", mirror: { branch: "press" } },
     { name: "docs", mirror: null },
@@ -188,19 +187,11 @@ it("ZV-FOLLOWS: A Mate's merged app names GitHub's default branch Mate's main fo
       ]),
     ),
     MAIN_BRANCH_WORDS.follows(mainBranchesOf(undefined)),
-    MAIN_PREVIEW_WORDS.moves(mainPreviewMoves(undefined, true)),
-    MAIN_PREVIEW_WORDS.moves(mainPreviewMoves(undefined, false)),
-    MAIN_PREVIEW_WORDS.moves(mainPreviewMoves("own-merges", false)),
-    MAIN_PREVIEW_WORDS.moves(mainPreviewMoves("manual", true)),
   ]).toEqual([
     [{ repo: "app", branch: "press" }],
     "Mate follows GitHub's default branch: press. Merges go there; a push there counts as a merge.",
     "Mate follows each repository's default branch on GitHub: api's master and web's main. Merges go there; a push there counts as a merge.",
     "Mate follows GitHub's default branch: merges go there, and a push there counts as a merge.",
-    "Each change to main updates it.",
-    "It updates only when you press Update.",
-    "Its Mate's merges update it; other changes to main wait for Update.",
-    "It updates only when you press Update.",
   ]);
 });
 

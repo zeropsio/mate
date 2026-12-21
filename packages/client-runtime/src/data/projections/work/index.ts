@@ -41,8 +41,6 @@ import {
   type MainPreviewStanding,
 } from "../../../zerops/mainPreview.ts";
 import { nextReleaseStanding, type NextReleaseStanding } from "../../../zerops/nextReleaseLinks.ts";
-import { mainBranchesOf, type MainBranch } from "../../../zerops/repoState.ts";
-import { draftRows, mainRows, type WhereRow } from "../../../zerops/whereItRuns.ts";
 import type { ChangePlacement } from "../../../zerops/changeStatus.ts";
 import type { ZeropsOrganization } from "../../../zerops/api/account.ts";
 import type { MateMessageAbout } from "@t3tools/contracts";
@@ -664,12 +662,6 @@ function mateMainRead(
   return { kind: "read", part: { ...part, sites }, runs, heads, stage };
 }
 
-/** The commits a main preview's runs are deployed from, each once; none where zcp names none. */
-function mainCommits(runs: ReadonlyArray<HqRun>): { readonly commits?: ReadonlyArray<string> } {
-  const commits = [...new Set(runs.flatMap(({ commit }) => (commit === null ? [] : [commit])))];
-  return commits.length === 0 ? {} : { commits };
-}
-
 /** One Mate's main preview, in its application. */
 export interface MateMainPreviewKey {
   readonly orgId: string;
@@ -689,14 +681,8 @@ export interface MateMainPreviewRead {
   readonly mayUpdate: boolean;
   /** Behind main: the merged changes it lacks (`mainPreviewBehindBy`); none where not counted. */
   readonly behindBy?: number | undefined;
-  /** The GitHub branches its main follows (`mainBranchesOf`); none where none is kept there. */
-  readonly follows?: ReadonlyArray<MainBranch> | undefined;
-  /** Each change to main moves it; false where its Mate's After merge is Only manually. */
-  readonly everyPush?: boolean | undefined;
   /** Nothing runs, though main holds code (`mainPreviewCodeWithoutPart`). */
   readonly codeWithoutPart?: boolean | undefined;
-  /** The commits its main runs are deployed from, each once, as zcp names them; none unnamed. */
-  readonly commits?: ReadonlyArray<string> | undefined;
 }
 
 /**
@@ -719,21 +705,16 @@ export const mateMainPreviewOf: Projection<MateMainPreviewKey, MateMainPreviewRe
     if (main.kind === "unread") {
       if (main.reading) return { name, standing: "reading", sites: undefined, mayUpdate };
       const { repos, changes } = read.derived(hqAppDetail, { orgId, appId });
-      const kept = mainBranchesOf(repos);
-      // Its Mate's After merge, as its own detail holds it, though its runs are not read yet.
-      const everyPush = read.derived(mateStageOf, { projectId: mateProjectId })?.follows !== false;
       return {
         name,
         standing: "none",
         sites: undefined,
         mayUpdate,
-        ...(kept.length === 0 ? {} : { follows: kept, everyPush }),
         ...(mainPreviewCodeWithoutPart(repos, changes) ? { codeWithoutPart: true } : {}),
       };
     }
     const behindRepos = stageBehindRepos(main.stage);
     const detail = read.derived(hqAppDetail, { orgId, appId });
-    const follows = mainBranchesOf(detail.repos);
     const standing = mainPreviewStanding({
       reading: false,
       runs: main.part.runs,
@@ -750,8 +731,6 @@ export const mateMainPreviewOf: Projection<MateMainPreviewKey, MateMainPreviewRe
         standing === "behind"
           ? mainPreviewBehindBy(behindRepos, main.runs, detail.changes)
           : undefined,
-      ...(follows.length === 0 ? {} : { follows, everyPush: main.stage?.follows !== false }),
-      ...mainCommits(main.runs),
       ...(standing === "none" && mainPreviewCodeWithoutPart(detail.repos, detail.changes)
         ? { codeWithoutPart: true }
         : {}),
@@ -1474,41 +1453,3 @@ export const noticeQuote: Projection<NoticeKey, string> = {
 function appMateDetailDemands(read: ProjectionReads, orgId: string, appId: string) {
   return read.derived(appMateDetailOwners, { orgId, appIds: [appId] }).map(mateDetailDemand);
 }
-
-/** An application, and the Mate whose own rows a Mate's menu keeps (none: every Mate's). */
-export interface WhereItRunsKey {
-  readonly orgId: string;
-  readonly appId: string;
-  readonly mateProjectId?: string;
-}
-
-/** *Where it runs*: main's rows, the Mates whose merged apps run, and the Draft Previews' rows. */
-export interface WhereItRuns {
-  readonly main: ReadonlyArray<WhereRow>;
-  /** Each Mate that is a project, in HQ's order: each has a merged app (`mateMainPreviewOf`). */
-  readonly mates: ReadonlyArray<string>;
-  readonly drafts: ReadonlyArray<WhereRow>;
-}
-
-/**
- * Facts: `repos[].main` (else `mainHead`, `mirror.branch`), the open changes' preview builds and
- * the main each was built on, the merges HQ recorded, the application's Mates. Question: where
- * does the application's code run, from main to each Draft Preview, and how far is each behind?
- */
-export const whereItRunsOf: Projection<WhereItRunsKey, WhereItRuns> = {
-  name: "whereItRunsOf",
-  keyOf: ({ orgId, appId, mateProjectId }) => JSON.stringify([orgId, appId, mateProjectId ?? null]),
-  derive: (read, { orgId, appId, mateProjectId }) => {
-    const { repos, changes, openChanges } = read.derived(hqAppDetail, { orgId, appId });
-    const open = new Set((openChanges ?? []).map(({ number }) => number));
-    return {
-      main: mainRows(repos),
-      mates: (read.derived(projectMates, { orgId, groupId: appId }) ?? []).flatMap(
-        ({ projectId }) => (projectId === null ? [] : [projectId]),
-      ),
-      drafts: draftRows(changes, open, repos, mateProjectId),
-    };
-  },
-  equals: sameValue,
-  demand: (_read, { appId }) => [{ family: "hqAppDetail", ownerId: appId }],
-};
