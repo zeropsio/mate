@@ -4,7 +4,14 @@ import type { RepoListEntry } from "@t3tools/shared/hqChanges";
 
 import { closeAccountLifetime, openAccountLifetime } from "~/zerops/accountLifetime";
 import { markOriginTrip, originTripBack, takeOriginTrip } from "../github/githubTripPress";
-import { originAskGroup, originAsksFromKey, originAsksKey, keepInMate } from "./originAsk.logic";
+import {
+  FOLLOW_UNANSWERED,
+  originAskGroup,
+  originAsksFromKey,
+  originAsksKey,
+  originFollowed,
+  keepInMate,
+} from "./originAsk.logic";
 
 const URL_ = "https://github.com/krls2020/gite2e-shop";
 const ask = (requestId: string, repo: string) =>
@@ -85,4 +92,36 @@ it("OASK-MEMBER-KEEP-OPEN: A member's Keep the code in Mate tells the Mate nothi
   );
   expect(told).toBe(0);
   expect(said).toContain("Owner or Admin");
+});
+
+// witness: apps/web/src/components/zerops/origin/originAsk.logic.ts |     if (refused !== null) return refused; →     if (typeof refused === "string") return refused;
+it("OASK-FOLLOW-UNANSWERED: A Keep in Mate whose follow HQ did not answer in time tells the Mate nothing and hands the card the wait, never a failure; breaks: the card calls the follow failed and the Mate is told while HQ still copies the code in (b73)", async () => {
+  let told = 0;
+  const said = await keepInMate(
+    "https://github.com/krls2020/gite2e-shop",
+    async () => FOLLOW_UNANSWERED,
+    async () => {
+      told += 1;
+      return null;
+    },
+  );
+  expect(told).toBe(0);
+  expect(said).toBe(FOLLOW_UNANSWERED);
+});
+
+// witness: apps/web/src/components/zerops/origin/originAsk.logic.ts |   return asked.every((name) => { →   return asked.some((name) => {
+it("OASK-FOLLOWED-LATE: The card reads a follow HQ answered late as landed only once HQ's record follows the asked address for every asked repository; breaks: the Mate hears the code is in Mate while one repository still has none", () => {
+  const url = "https://github.com/krls2020/gite2e-shop";
+  const entry = (name: string, follows?: string) =>
+    ({ name, ...(follows === undefined ? {} : { follows }) }) as const;
+  expect([
+    originFollowed(undefined, ["app"], url),
+    originFollowed([entry("app", `${url}.git`), entry("web")], ["app", "web"], url),
+    originFollowed(
+      [entry("app", url), entry("web", "https://github.com/krls2020/other")],
+      ["app", "web"],
+      url,
+    ),
+    originFollowed([entry("app", `${url}.git`), entry("web", url)], ["app", "web"], url),
+  ]).toEqual([false, false, false, true]);
 });

@@ -28,6 +28,7 @@ export const HqRemoteRefusalReason = openLiterals([
   "held",
   "credential_invalid",
   "disconnect_required",
+  "followed_elsewhere",
   "address_review",
   "repository_changed",
   "changed",
@@ -114,6 +115,8 @@ const REMOTE_WORDS: Record<KnownRemoteRefusalReason, string> = {
     "The saved token was refused. Replace it with a token that can write to this repository.",
   disconnect_required:
     "Another repository is connected here. Remove its Git environments and disconnect it before connecting this one.",
+  followed_elsewhere:
+    "This repository already follows another GitHub repository. Stop following it on its page in Mate, then pick this one.",
   address_review:
     "The repository address changed. Review and confirm its new address before continuing.",
   repository_changed:

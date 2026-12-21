@@ -848,6 +848,8 @@ interface CellEvidence {
   readonly title?: string | undefined;
   readonly reason?: string | undefined;
   readonly repo?: string | undefined;
+  /** GitHub's own words for the push it refused (C7, `github_refused`). */
+  readonly githubSaid?: string | undefined;
   /** The repository whose merge HQ refused, in a change touching several. */
   readonly refusedIn?: string | undefined;
   /** The repositories of a change touching several already in their `main`. */
@@ -1083,13 +1085,25 @@ export const WORK_CELLS = {
         : `It needs setup that ${after} brings, and merges by itself once ${after} is merged.${now}`,
     );
   },
-  C7: ({ mate, reason }) =>
-    reason === "diverged"
+  C7: ({ mate, reason, repo, githubSaid }) =>
+    reason === "github_refused"
       ? failed(
-          "changed on GitHub",
-          `Someone pushed to its branch on GitHub. Ask ${mate} to bring that work in; it comes back as a new version to accept.`,
+          "GitHub refused the push",
+          githubSaid === undefined
+            ? `GitHub refused this version on its branch${repo === undefined ? "" : ` in ${repo}`}. Change that on GitHub, then Check again.`
+            : `GitHub said “${githubSaid}”. Change that on GitHub${repo === undefined ? "" : ` in ${repo}`}, then Check again.`,
         )
-      : running("sending to GitHub", "Mate brings GitHub in step before merging."),
+      : reason === "unrelated_history"
+        ? failed(
+            "can’t go to GitHub",
+            `Its code${repo === undefined ? "" : ` in ${repo}`} shares no history with the GitHub repository it follows. Ask ${mate} to make it again from the current main.`,
+          )
+        : reason === "diverged"
+          ? failed(
+              "changed on GitHub",
+              `Someone pushed to its branch on GitHub. Ask ${mate} to bring that work in; it comes back as a new version to accept.`,
+            )
+          : running("sending to GitHub", "Mate brings GitHub in step before merging."),
   C8: ({ mate, owner, clashTurn, watcher, clashWith }) => {
     const clash = clashWith === undefined ? "the merged code" : `#${String(clashWith)}`;
     const word = `clashes with ${clash}`;

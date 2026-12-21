@@ -1073,3 +1073,24 @@ it.effect(
       ]);
     }),
 );
+
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts |             try: () => api.checkRepoRemote(intent.appId, intent.repo), →             try: async () => {},
+it.effect(
+  "OP-CHECK-GITHUB: Check again asks HQ to ask GitHub again for that repository of that application, and succeeds on HQ's answer; breaks: a person who fixed GitHub's rule presses Check again and HQ is never asked, so the refused push waits for the change to move",
+  () =>
+    Effect.gen(function* () {
+      const asked: unknown[] = [];
+      const operations = operationsOf(account(), {
+        checkRepoRemote: async (appId, repo) => {
+          asked.push({ appId, repo });
+        },
+      });
+      yield* operations.submit({
+        kind: "check-github-repository",
+        orgId: ORG,
+        appId: "app-1",
+        repo: "web",
+      });
+      expect(asked).toEqual([{ appId: "app-1", repo: "web" }]);
+    }),
+);

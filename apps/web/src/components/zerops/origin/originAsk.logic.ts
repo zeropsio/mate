@@ -187,19 +187,55 @@ export function originAskAnswer(
  */
 export async function keepInMate(
   url: string,
-  follow: ((url: string) => Promise<string | null>) | "owner-or-admin" | undefined,
+  follow:
+    | ((url: string) => Promise<string | null | typeof FOLLOW_UNANSWERED>)
+    | "owner-or-admin"
+    | undefined,
   answer: () => Promise<string | null>,
-): Promise<string | null> {
+): Promise<string | null | typeof FOLLOW_UNANSWERED> {
   if (githubName(url) !== null) {
     if (follow === undefined) return "HQ can't record this yet. Try again in a moment.";
     // HQ records the follow only for an Owner or Admin: the Mate is told nothing it would take as
     // kept, and the ask stays open for one of them (audit item 2).
     if (follow === "owner-or-admin")
       return "Only an Owner or Admin of your organization keeps a GitHub repository's code in Mate. The question stays open for one of them.";
+    // Not answered in time: whether HQ follows is its record's to say, so nothing is told yet.
     const refused = await follow(url);
     if (refused !== null) return refused;
   }
   return answer();
+}
+
+/**
+ * HQ's answer to a follow did not come in time (`WRITE_TIMEOUT_MS`), while HQ may still be copying the
+ * repository in: the engine hears nothing yet, and the card waits on HQ's record (`originFollowed`).
+ */
+export const FOLLOW_UNANSWERED = Symbol("follow-unanswered");
+
+/**
+ * How long a follow HQ did not answer may still land: HQ copies a repository in for up to three
+ * rounds of its two-minute Git limit after the caller stopped waiting, so the card waits that long,
+ * with half a minute over, before it says HQ never confirmed it.
+ */
+export const FOLLOW_MAY_LAND_MS = 3 * 120_000 + 30_000;
+
+export const FOLLOW_NOT_CONFIRMED =
+  "HQ didn't confirm it brought the code in from GitHub. Nothing was told to your Mate.";
+
+/**
+ * HQ follows `url` for every repository the asks name, as its record says: the follow whose answer
+ * did not come landed after all.
+ */
+export function originFollowed(
+  repos: ReadonlyArray<Pick<RepoListEntry, "name" | "follows">> | undefined,
+  asked: ReadonlyArray<string>,
+  url: string,
+): boolean {
+  if (repos === undefined || asked.length === 0) return false;
+  return asked.every((name) => {
+    const follows = repos.find((entry) => entry.name === name)?.follows;
+    return follows !== undefined && sameAddress(follows, url);
+  });
 }
 
 /**

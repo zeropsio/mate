@@ -14,6 +14,8 @@ export interface RepoRowActions {
   };
   readonly replaceToken?: (repo: string, token: string) => Promise<HqRemoteProbe>;
   readonly unfollow?: (repo: string) => Promise<void>;
+  /** HQ asks GitHub again for the repository's refused push (`POST …/remote/check`). */
+  readonly check?: (repo: string) => Promise<void>;
   readonly deleteRepository?: (repo: string) => Promise<void>;
 }
 

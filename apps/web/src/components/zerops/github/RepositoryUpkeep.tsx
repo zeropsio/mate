@@ -190,6 +190,7 @@ function useRepositoryUpkeepSlots(
   const [busy, setBusy] = useState(false);
   const [limitPending, setLimitPending] = useState(false);
   const [connecting, setConnecting] = useState(false);
+  const [checking, setChecking] = useState(false);
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const opener = useRef<HTMLElement | null>(null);
   const more = useRef<HTMLButtonElement>(null);
@@ -489,6 +490,24 @@ function useRepositoryUpkeepSlots(
         onToken={(from) => open("token", from)}
         onSetUpGithub={onSetUpGithub}
         onDisconnect={(from) => open("disconnect", from)}
+        checking={checking}
+        onCheck={
+          actions.check === undefined
+            ? undefined
+            : () => {
+                const check = actions.check;
+                if (check === undefined) return;
+                setAnswer(null);
+                setChecking(true);
+                check(entry.name)
+                  .catch((cause: unknown) =>
+                    setAnswer(
+                      stoppedWords(cause, "HQ couldn't confirm it asked GitHub again. Try again."),
+                    ),
+                  )
+                  .finally(() => setChecking(false));
+              }
+        }
       />
       {said === null ? null : (
         <Text render={<p />} variant="error" role="status">
@@ -583,6 +602,9 @@ export function FixButton({
   readonly onSetUpGithub: () => void;
   /** Absent where the surface does not disconnect: the repository's own page does. */
   readonly onDisconnect?: ((from: HTMLElement) => void) | undefined;
+  /** HQ asks GitHub again; absent where the surface does not (the repository's own page does). */
+  readonly onCheck?: (() => void) | undefined;
+  readonly checking?: boolean | undefined;
 }) {
   const press = (label: string, onClick: (from: HTMLElement) => void) => (
     <Button onClick={(event) => onClick(event.currentTarget)} size="sm" variant="secondary">
@@ -606,6 +628,15 @@ export function FixButton({
       return input.writes && input.onDisconnect !== undefined
         ? press("Disconnect…", input.onDisconnect)
         : null;
+    case "check": {
+      const onCheck = input.onCheck;
+      if (!input.writes || onCheck === undefined) return null;
+      return (
+        <Button disabled={input.checking === true} onClick={onCheck} size="sm" variant="secondary">
+          {input.checking === true ? "Checking…" : "Check again"}
+        </Button>
+      );
+    }
   }
 }
 

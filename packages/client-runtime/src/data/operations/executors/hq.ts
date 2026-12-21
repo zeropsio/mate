@@ -118,6 +118,7 @@ export type HqWrites = Pick<
   | "repoRemoteCreateViaApp"
   | "followRepoUpstream"
   | "unfollowRepoUpstream"
+  | "checkRepoRemote"
   | "deleteRepo"
   | "setRepoCap"
   | "gitTargetWrite"
@@ -1138,6 +1139,24 @@ export function makeHqExecutor(ports: {
             ...answered(requestId, intent.appId),
             affected: [{ family: "hqAppDetail", id: `${intent.appId}/repos` }],
             outcome: { kind: "succeeded", evidence: "HQ answered the write." },
+          };
+        }
+        if (intent.kind === "check-github-repository") {
+          const api = ports.apiOf(intent.orgId);
+          if (api === null)
+            return yield* Effect.fail<StreamFault>({
+              outcome: "definitive-refusal",
+              message: HQ_NOT_OPEN,
+            });
+          yield* Effect.tryPromise({
+            try: () => api.checkRepoRemote(intent.appId, intent.repo),
+            catch: faultOf,
+          });
+          // HQ queued the repository's follow (202); the change or the row moves once it pushed.
+          return {
+            ...answered(requestId, intent.appId),
+            affected: [{ family: "hqAppDetail", id: `${intent.appId}/repos` }],
+            outcome: { kind: "succeeded", evidence: "HQ queued the repository's follow." },
           };
         }
         if (intent.kind === "stop-following-github-repository") {

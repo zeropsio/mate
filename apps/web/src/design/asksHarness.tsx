@@ -55,6 +55,7 @@ import { OriginAskCard } from "~/components/zerops/origin/OriginAskCard";
 import { OriginGithubSheet } from "~/components/zerops/origin/OriginGithubSheet";
 import { Dialog, DialogPopup } from "~/components/ui/dialog";
 import {
+  FOLLOW_NOT_CONFIRMED,
   originAskGroup,
   originAskState,
   originAsksFromKey,
@@ -845,6 +846,7 @@ const CHOOSE_STATES = [
   ["refused", "Can't reach it"],
   ["connected", "Kept on GitHub"],
   ["untold", "Kept on GitHub, the Mate didn't hear it"],
+  ["follow-unconfirmed", "Keep in Mate: HQ never confirmed the follow"],
   ["member", "Needs an Owner or Admin"],
   ["declined", "Kept in Mate"],
   ["closed", "Replaced"],
@@ -914,7 +916,9 @@ function Choose() {
         untold={
           state === "untold"
             ? { words: "The Mate did not take the answer.", onAgain: NOTHING }
-            : undefined
+            : state === "follow-unconfirmed"
+              ? { words: FOLLOW_NOT_CONFIRMED, onAgain: NOTHING, again: "Keep in Mate again" }
+              : undefined
         }
         protection={
           state === "connected" || state === "untold"
@@ -941,6 +945,7 @@ function Choose() {
             state === "private-unreached" ||
             state === "private-unknown" ||
             state === "untold" ||
+            state === "follow-unconfirmed" ||
             state === "member"
               ? "open"
               : state,

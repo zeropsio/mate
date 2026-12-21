@@ -312,6 +312,20 @@ const githubDisconnected = (
     },
   }) as const satisfies WorkProcess;
 
+/** Checked, then GitHub refused the accepted version's push (HQ's publicationRefusal), in its own words. */
+const githubRefused = {
+  ...checked,
+  step: hqStep("checked", "GitHub refused the push", { tone: "failed", waits: true, cell: "C7" }),
+  hold: {
+    word: "GitHub refused the push",
+    failed: true,
+    who: you,
+    press: { act: "check-github", label: "Check again", look: "primary", target: "app" },
+    reason:
+      "GitHub said “push declined due to repository rule violations”. Change that on GitHub in app, then Check again.",
+  },
+} as const satisfies WorkProcess;
+
 /** Its Accept's check failed; HQ asks Dana to have Lark fix it. */
 const failed = {
   ...work,
@@ -776,6 +790,7 @@ export default defineFlow(states, {
       },
     },
     "github-disconnected": { process: githubDisconnected(you) },
+    "github-refused": { process: githubRefused },
     "github-disconnected-member": {
       process: githubDisconnected({ kind: "role", words: "an Owner or Admin" }),
     },

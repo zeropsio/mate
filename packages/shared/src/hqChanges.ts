@@ -1099,6 +1099,16 @@ export function withoutUnknownStandingOffers<
 export const HqMergeRoute = Schema.Struct({
   via: Schema.Literals(["hq", "github"]),
   awaits: Schema.optionalKey(Schema.Literal("pull_request")),
+  /**
+   * Why GitHub does not hold the accepted head: `github_refused`, GitHub refused the push to the
+   * change's branch (a ruleset, push protection, a missing grant), in its own words `githubSaid`,
+   * pushed again once the head moves or a person asks HQ to check again (`POST …/remote/check`);
+   * `unrelated_history`, the head shares no history with the GitHub repository's base. Open.
+   */
+  publicationRefusal: Schema.optionalKey(Schema.String),
+  githubSaid: Schema.optionalKey(Schema.String),
+  /** Its published branch was observed absent from GitHub. */
+  branchMissing: Schema.optionalKey(Schema.Boolean),
 });
 export type HqMergeRoute = typeof HqMergeRoute.Type;
 

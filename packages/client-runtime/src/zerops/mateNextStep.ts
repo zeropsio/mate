@@ -35,6 +35,7 @@ import {
 } from "./changeStatus.ts";
 import { pullRequestChecks, type FlowPullRequest, type MateFlowChange } from "./projectFlow.ts";
 import { changeWorkTitle } from "./work/workTitle.ts";
+import { publicationRefusalOf } from "./work/workStep.ts";
 import { changeWorkPeople, workNamed, type ChangeWorkPeople } from "./work/workCard.ts";
 import { changePressWords, type AskToMergeWords } from "./applicationLadder.ts";
 import { isBrowsableUrl } from "./mateParts.ts";
@@ -581,7 +582,18 @@ function standingSheetWords(
       if (side?.kind === "merge-waits")
         return { title, detail: `Waiting for ${base} to merge`, button: "Not now" };
       return { title, detail: `Merge ${base} first` };
-    case "C7":
+    case "C7": {
+      const unpublished = publicationRefusalOf(change.repos ?? []);
+      if (unpublished?.refusal === "github_refused")
+        return {
+          title,
+          detail:
+            unpublished.said === undefined
+              ? `GitHub refused the push to its branch in ${unpublished.repo}`
+              : `GitHub refused it in ${unpublished.repo}: “${unpublished.said}”`,
+        };
+      if (unpublished !== undefined)
+        return { title, detail: `Its code shares no history with ${unpublished.repo} on GitHub` };
       switch (side?.kind === "sending" ? side.reason : undefined) {
         case "behind":
           return {
@@ -596,6 +608,7 @@ function standingSheetWords(
         default:
           return { title, detail: "GitHub does not have this version yet" };
       }
+    }
     case "C3":
     case "C4":
     case "C4b":

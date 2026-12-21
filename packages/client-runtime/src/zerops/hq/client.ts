@@ -1295,6 +1295,12 @@ export interface HqApi {
   ) => Promise<void>;
   /** Its Mates no longer fetch the followed GitHub repository (`DELETE …/upstream`). */
   readonly unfollowRepoUpstream: (appId: string, repo: string) => Promise<void>;
+  /**
+   * HQ asks GitHub again now for a repository mirrored through the app (`POST …/remote/check`,
+   * 202), after a person fixed what GitHub refused: it drops the refused pushes of change branches
+   * and queues the repository's follow, which pushes a refused `main` again too.
+   */
+  readonly checkRepoRemote: (appId: string, repo: string) => Promise<void>;
   /** The repository and its code are deleted from Mate (`DELETE /api/apps/:appId/repos/:repo`). */
   readonly deleteRepo: (appId: string, repo: string) => Promise<void>;
   /**
@@ -3249,6 +3255,13 @@ export function makeHqApi(input: {
       await authorized(
         `/api/apps/${encodeURIComponent(appId)}/repos/${encodeURIComponent(repo)}/upstream`,
         { method: "DELETE", body: JSON.stringify({}) },
+        true,
+      );
+    },
+    checkRepoRemote: async (appId, repo) => {
+      await authorized(
+        `/api/apps/${encodeURIComponent(appId)}/repos/${encodeURIComponent(repo)}/remote/check`,
+        { method: "POST", body: JSON.stringify({}) },
         true,
       );
     },

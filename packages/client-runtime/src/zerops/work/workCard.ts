@@ -328,6 +328,7 @@ const HOLD_ACTS: Readonly<Record<string, ProcessPress["act"]>> = {
   reconnect: "reconnect-github",
   disconnect: "disconnect-github",
   unarchive: "unarchive-github",
+  "check-github": "check-github",
   "rebuild-merge": "update-merge",
   rebuild: "update-preview",
 };
@@ -351,7 +352,15 @@ function holdPress(
   look: ProcessPress["look"],
 ): ProcessPress | undefined {
   const act = press === undefined ? undefined : HOLD_ACTS[press.id];
-  return act === undefined || press === undefined ? undefined : { act, label: press.label, look };
+  // Check again names the repository whose push GitHub refused.
+  const action = press?.action;
+  const target =
+    action !== undefined && "kind" in action && action.kind === "check-github"
+      ? action.repo
+      : undefined;
+  return act === undefined || press === undefined
+    ? undefined
+    : { act, label: press.label, look, ...(target === undefined ? {} : { target }) };
 }
 
 /**
@@ -408,7 +417,9 @@ export function workHold(
           ...(step.github === undefined ? {} : { github: step.github }),
         };
   }
-  if (step.cell === "C13" || step.cell === "C10-main-moved") {
+  // GitHub refused the accepted head's push (C7): its words, and Check again once fixed there.
+  const refusedPush = step.cell === "C7" && step.primary?.id === "check-github";
+  if (step.cell === "C13" || step.cell === "C10-main-moved" || refusedPush) {
     const press = holdPress(step.primary, "primary");
     const also = holdPress(step.secondary, "secondary");
     const remark =
@@ -417,8 +428,9 @@ export function workHold(
         : undefined;
     return {
       word,
-      failed: false,
+      failed: refusedPush,
       who,
+      ...(refusedPush && step.explain !== undefined ? { reason: step.explain } : {}),
       ...(press === undefined ? {} : { press }),
       ...(also === undefined ? {} : { also }),
       ...(remark === undefined ? {} : { remark }),

@@ -674,6 +674,7 @@ export type ProcessAct =
   | "reconnect-github"
   | "disconnect-github"
   | "unarchive-github"
+  | "check-github"
   | "open-review"
   | "rebuild-copy"
   | "sign-in"

@@ -29,6 +29,7 @@ import {
   connectGitRemoteViaApp,
   createGitRemoteViaApp,
   deleteRepository,
+  checkGithubRepository,
   followGithubRepository,
   stopFollowingGithubRepository,
 } from "./hqGithubRemote.ts";
@@ -89,6 +90,7 @@ export const OPERATION_KINDS = defineOperationKinds([
   connectGitRemoteViaApp,
   createGitRemoteViaApp,
   followGithubRepository,
+  checkGithubRepository,
   stopFollowingGithubRepository,
   deleteRepository,
   setRepoCap,

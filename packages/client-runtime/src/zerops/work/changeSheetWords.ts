@@ -51,7 +51,7 @@ import {
   WAIT_FOR_GITHUB,
 } from "../standingTable.ts";
 import { changeReviewWriteOffers, workRevisionInProgress } from "./changeReviewOffers.ts";
-import { changeHoldRepo } from "./workStep.ts";
+import { changeHoldRepo, publicationRefusalOf } from "./workStep.ts";
 
 /** Reconciliation brings both histories into one change on Mate. */
 export function reconcileMirrorAsk(repo: string): string {
@@ -606,6 +606,9 @@ export function changeSheetVerdict(
       return sheet({ body: step.explain ?? "" });
     case "C7": {
       const reason = changeSide?.kind === "sending" ? changeSide.reason : undefined;
+      // GitHub does not hold the accepted head: the step's own words (GitHub's, quoted).
+      if (publicationRefusalOf(change.repos) !== undefined)
+        return sheet({ body: step.explain ?? "" });
       return sheet({
         body:
           reason === "diverged"

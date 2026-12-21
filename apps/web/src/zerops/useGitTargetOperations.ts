@@ -115,6 +115,13 @@ export function useGitTargetOperations(appId: string) {
                 options,
               );
             },
+            // HQ asks GitHub again now, after the person fixed what GitHub refused there.
+            check: async (repo: string) => {
+              await operations.run(
+                { kind: "check-github-repository", orgId: scope.orgId, appId, repo },
+                options,
+              );
+            },
             unfollow: async (repo: string) => {
               await operations.run(
                 { kind: "stop-following-github-repository", orgId: scope.orgId, appId, repo },

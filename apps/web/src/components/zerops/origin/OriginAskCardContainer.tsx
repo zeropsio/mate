@@ -48,6 +48,10 @@ import {
   originAsksFromKey,
   originAsksKey,
   keepInMate,
+  FOLLOW_MAY_LAND_MS,
+  FOLLOW_NOT_CONFIRMED,
+  FOLLOW_UNANSWERED,
+  originFollowed,
   originAskOf,
   originConnected,
   originSheetMark,
@@ -136,6 +140,14 @@ function AskCard({
   const [pending, setPending] = useState<OriginAskSaid | null>(null);
   // When the pick was pressed: Keep in Mate waits on HQ bringing the code in, which the line counts.
   const [since, setSince] = useState<string | null>(null);
+  // A follow HQ did not answer in time, waited on in HQ's record until it may have landed.
+  const [followWait, setFollowWait] = useState<{
+    readonly url: string;
+    readonly outcome: OriginAskSaid;
+    readonly until: number;
+  } | null>(null);
+  // It never showed in HQ's record: the card says so, with Keep in Mate again.
+  const [unconfirmed, setUnconfirmed] = useState<OriginAskSaid | null>(null);
   const pendingRef = useRef<OriginAskSaid | null>(null);
   const nameOf = usePersonNames(location?.orgId ?? undefined, "you");
   const answeredAt = useAnsweredAt();
@@ -188,13 +200,17 @@ function AskCard({
                   for (const repo of asked) await follow(repo, url, ask.ref);
                   return null;
                 } catch (cause) {
-                  return cause instanceof OperationStopped
-                    ? cause.message
-                    : "HQ couldn't confirm it follows the repository. Check it before trying again.";
+                  // HQ refused: its words. Its answer did not come in time: HQ may still be
+                  // copying the code in, so the card waits on its record, never calls it failed.
+                  return cause instanceof OperationStopped ? cause.message : FOLLOW_UNANSWERED;
                 }
               },
         () => tell(outcome),
       );
+      if (refused === FOLLOW_UNANSWERED) {
+        setFollowWait({ url: ask.url, outcome, until: Date.now() + FOLLOW_MAY_LAND_MS });
+        return null;
+      }
       if (refused !== null && pendingRef.current === null) {
         setPending(null);
         setSince(null);
@@ -228,10 +244,41 @@ function AskCard({
     answered.current = true;
     void onAnswer(due).then(setUntold);
   }, [due, onAnswer, watching]);
+  // What the Mate did not take: HQ's mount (connected), or a Keep in Mate HQ followed late.
+  const retell = useRef<OriginAskSaid>("connected");
   const tellAgain = useCallback(() => {
     setUntold(null);
-    void onAnswer("connected").then(setUntold);
-  }, [onAnswer]);
+    void (retell.current === "connected" ? onAnswer("connected") : tell(retell.current)).then(
+      setUntold,
+    );
+  }, [onAnswer, tell]);
+  // The follow HQ did not answer in time lands in its record: the Mate hears the pick then. Past
+  // the time it may land, the card stops saying it brings the code in.
+  const followed = followWait !== null && originFollowed(repos, asked, followWait.url);
+  useEffect(() => {
+    if (followWait === null) return;
+    if (followed) {
+      setFollowWait(null);
+      retell.current = followWait.outcome;
+      void tell(followWait.outcome).then(setUntold);
+      return;
+    }
+    const timer = window.setTimeout(
+      () => {
+        setFollowWait(null);
+        setPending(null);
+        setSince(null);
+        setUnconfirmed(followWait.outcome);
+      },
+      Math.max(0, followWait.until - Date.now()),
+    );
+    return () => window.clearTimeout(timer);
+  }, [followWait, followed, tell]);
+  const keepAgain = useCallback(() => {
+    if (unconfirmed === null) return;
+    setUnconfirmed(null);
+    void onAnswer(unconfirmed).then(setUntold);
+  }, [onAnswer, unconfirmed]);
   const holderEntry = repos?.find((entry) => entry.name === holding);
   return (
     <OriginAskCard
@@ -316,7 +363,13 @@ function AskCard({
       onAnswer={onAnswer}
       visibility={visibility}
       reach={reached}
-      untold={untold === null ? undefined : { words: untold, onAgain: tellAgain }}
+      untold={
+        unconfirmed !== null
+          ? { words: FOLLOW_NOT_CONFIRMED, onAgain: keepAgain, again: "Keep in Mate again" }
+          : untold === null
+            ? undefined
+            : { words: untold, onAgain: tellAgain }
+      }
       protection={mirrorGateLine(holderEntry?.remote, rules.of[holding], null)}
       onSheet={setSheetOpen}
       settings={appId ?? undefined}

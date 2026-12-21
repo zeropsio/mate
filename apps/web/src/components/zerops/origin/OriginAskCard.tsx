@@ -59,7 +59,14 @@ export interface OriginAskCardProps {
   /** The application whose Code settings change the answer, named under the answered line; `undefined` while HQ has not placed the Mate. */
   readonly settings?: string | undefined;
   /** The Mate did not take the answer HQ's mount gave: why, and the press that tells it again. */
-  readonly untold?: { readonly words: string; readonly onAgain: () => void } | undefined;
+  readonly untold?:
+    | {
+        readonly words: string;
+        readonly onAgain: () => void;
+        /** Its press's label; Tell ‹Mate› again by default. */
+        readonly again?: string | undefined;
+      }
+    | undefined;
   /** Whether GitHub lets only what Mate approved reach main (`mirrorGateLine`), under the folded line. */
   readonly protection?: string | undefined;
 }
@@ -274,7 +281,9 @@ export function OriginAskCard({
             >
               <CircleAlertIcon aria-hidden="true" className="size-3.5 shrink-0" />
               {untold.words}{" "}
-              <InlineButton onClick={untold.onAgain}>Tell {mateName} again</InlineButton>
+              <InlineButton onClick={untold.onAgain}>
+                {untold.again ?? `Tell ${mateName} again`}
+              </InlineButton>
             </Text>
           )}
           {said === null ? null : <Refusal words={said} />}

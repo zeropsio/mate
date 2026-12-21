@@ -1774,6 +1774,20 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "`useComposerBoardTask`, `useManualTaskPut`, `usePutBackInLine` and `useBoardPutsHere` from `zerops/useComposerTask.ts`; the mode chip's words and `putBackRequest` from `zerops/composerTask.ts`",
   },
   {
+    concept: "asking GitHub again for a refused push",
+    owner: [`${WEB}/zerops/useCheckGithub.ts`],
+    answer: ["useCheckGithub", "CheckGithubSaid"],
+    derive: [],
+    read: "`useCheckGithub` from `zerops/useCheckGithub.ts`",
+  },
+  {
+    concept: "a follow HQ answered after the web stopped waiting",
+    owner: [`${WEB}/components/zerops/origin/originAsk.logic.ts`],
+    answer: ["originFollowed", "FOLLOW_UNANSWERED", "FOLLOW_MAY_LAND_MS", "FOLLOW_NOT_CONFIRMED"],
+    derive: [],
+    read: "`originFollowed` and the `FOLLOW_*` words from `components/zerops/origin/originAsk.logic.ts`",
+  },
+  {
     concept: "change token",
     owner: [`${RUNTIME}/work/changeToken.ts`, `${WEB}/zerops/useChangeTokenFace.ts`],
     answer: ["changeTokenFace", "ChangeTokenFace", "useChangeTokenFace"],

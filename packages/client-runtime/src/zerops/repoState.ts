@@ -158,9 +158,9 @@ function pausedWords(
       return undefined;
     case "main_refused":
       return {
-        line: "Paused · GitHub refused Mate's push of main (branch rules). Allow the app on main, or merge by hand",
+        line: "Paused · GitHub refused Mate's push of main (branch rules). Allow the app on main there, then Check again",
         tone: "warn",
-        fix: null,
+        fix: "check",
       };
     case "github_unreachable":
       return {
@@ -187,6 +187,8 @@ export type RepoFix =
   | "replace-token"
   | "set-up-github"
   | "disconnect"
+  /** HQ asks GitHub again now, after the person changed what GitHub refused (`POST …/remote/check`). */
+  | "check"
   | null;
 
 /** A code repository's state as its row, the dialog and the ask card say it. */

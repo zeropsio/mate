@@ -14,6 +14,7 @@
  */
 import { useNowMs } from "~/zerops/useNowMs";
 import { useOpenNextRelease } from "~/zerops/putLive";
+import { useCheckGithub } from "~/zerops/useCheckGithub";
 import { changeWaitsOnYou } from "@t3tools/client-runtime/data";
 import { mainPreviewBuilding } from "@t3tools/client-runtime/data/projections/mate";
 import {
@@ -266,6 +267,7 @@ function useChangePresses({
   const timeline = useContext(TimelineRowCtx) as TimelineRowSharedState | null;
   const review = useChangeReviewRead(link);
   const work = useWorkChange(link.appId, link);
+  const checkGithub = useCheckGithub(link.appId);
   const detail = review.pressRead.kind === "read" ? review.pressRead.detail.change : undefined;
   const actions = useMemo(() => {
     if (detail === undefined) return undefined;
@@ -354,15 +356,23 @@ function useChangePresses({
       }
       case "sign-in":
         return mateSettings === null ? openReview(target) : void navigate(mateSettings);
+      // GitHub refused its push: HQ asks GitHub again, once the person fixed it there.
+      case "check-github": {
+        const repo = hold?.press?.target;
+        if (repo === undefined || checkGithub.check === undefined) return openReview(target);
+        return checkGithub.check(repo);
+      }
       default:
         return openReview(target);
     }
   };
   return {
     pressing,
-    busy: operation.busy,
+    busy: operation.busy || checkGithub.busy,
     standingOf,
-    said: operation.outcome === undefined ? undefined : changePressSaid(operation.outcome),
+    said:
+      checkGithub.said ??
+      (operation.outcome === undefined ? undefined : changePressSaid(operation.outcome)),
     // HQ offers the reader Drop.
     mayDrop: actions?.some((action) => action.press === "drop") === true,
     onAct,

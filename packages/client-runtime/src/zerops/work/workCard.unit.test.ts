@@ -1159,7 +1159,7 @@ it("WSA118: A change's card and sheet name as a person only a person HQ names: t
   }
 });
 
-// witness: packages/client-runtime/src/zerops/work/workCard.ts |   if (step.cell === "C13" || step.cell === "C10-main-moved") { →   if (step.cell === "C10-main-moved") {
+// witness: packages/client-runtime/src/zerops/work/workCard.ts |   if (step.cell === "C13" || step.cell === "C10-main-moved" || refusedPush) { →   if (step.cell === "C10-main-moved" || refusedPush) {
 it("WSA119: A checked change GitHub's lost connection holds draws that hold on its card: the reader HQ asks to reconnect gets it as their step with Reconnect GitHub, anyone else, a watcher included, a waiting row naming an Owner or Admin with no press, never their turn; breaks: the card shows Checked then a plain waiting Merge while the menu says it is the reader's turn, or a watcher is told to reconnect", () => {
   const blocked = standingLiterals.blockedGitHubDisconnected;
   const cases = [
@@ -2490,7 +2490,7 @@ it("WSA-QUEUEDBUILD: An accepted change's check waits queued only while HQ holds
   expect([queuedOf("queued"), queuedOf("building")]).toEqual([true, undefined]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/workCard.ts |   if (step.cell === "C13" || step.cell === "C10-main-moved") { →   if (step.cell === "C13") {
+// witness: packages/client-runtime/src/zerops/work/workCard.ts |   if (step.cell === "C13" || step.cell === "C10-main-moved" || refusedPush) { →   if (step.cell === "C13" || refusedPush) {
 it("WSA-BEHIND-MAIN-CARD: A change behind main holds its card with Update and merge for a merger and Update Preview beside it; breaks: the card says Behind main and offers nothing to press", () => {
   const step = {
     cell: "C10-main-moved",
