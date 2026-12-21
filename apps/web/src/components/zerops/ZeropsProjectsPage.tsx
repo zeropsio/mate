@@ -1956,7 +1956,7 @@ export function ZeropsProjectsContent({
         show={search.show}
         // The things that wait on the viewer, the menu's badge's number at the same moment.
         waiting={waiting.count}
-        withCards={painted && keptGroups.length > 0}
+        withCards={painted && (keptGroups.length > 0 || placementWaiting.reading)}
       />
     ) : null;
 

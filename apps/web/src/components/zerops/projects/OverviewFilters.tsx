@@ -39,9 +39,10 @@ export function OverviewFilters({
   /** In a conversation's panel the filter stays where it is: no address to go to. */
   readonly onShow?: ((show: OverviewShow | undefined) => void) | undefined;
   /**
-   * Cards stand under the filters and the page shows them now: on a load the filters keep their
-   * seats until the cards' first fill (`cardRowFill`), so the page fills once. They came 180 to
-   * 400 ms ahead of the cards, a moment of their own.
+   * Cards stand under the filters, or are on their way while HQ's word of where each project goes
+   * is read, and the page shows them now: on a load the filters keep their seats until the cards'
+   * first fill (`cardRowFill`), so the page fills once. They came 180 to 400 ms ahead of the cards,
+   * a moment of their own, or stood for 0.1 s and went grey again as the first cards came.
    */
   readonly withCards?: boolean | undefined;
 }) {
