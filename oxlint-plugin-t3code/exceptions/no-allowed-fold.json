@@ -1,51 +1,386 @@
 [
-  {"path":"apps/web/src/components/ask/ScheduleAsk.tsx","kind":"allowed-fold","fingerprint":"addOffer(groupId).kind === \"allowed\"","owner":"maintainers","reason":"A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).","expires":"no-allowed-fold"},
-  {"path":"apps/web/src/components/zerops/deletion.logic.ts","kind":"allowed-fold","fingerprint":"hqOffer(can, \"delete_project\").kind === \"allowed\"","owner":"maintainers","reason":"A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).","expires":"no-allowed-fold"},
-  {"path":"apps/web/src/components/zerops/deletion.logic.ts","kind":"allowed-fold","fingerprint":"hqOffer(environment.can, \"delete_project\").kind === \"allowed\"","owner":"maintainers","reason":"A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).","expires":"no-allowed-fold"},
-  {"path":"apps/web/src/components/zerops/github/RepositoryUpkeep.tsx","kind":"allowed-fold","fingerprint":"hqOffer(git.can, HQ_REMOTE_WRITE_VERB).kind === \"allowed\"","owner":"maintainers","reason":"A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).","expires":"no-allowed-fold"},
-  {"path":"apps/web/src/components/zerops/github/RepositoryUpkeep.tsx","kind":"allowed-fold","fingerprint":"storage.offer.kind === \"allowed\"","owner":"maintainers","reason":"A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).","expires":"no-allowed-fold"},
-  {"path":"apps/web/src/components/zerops/mateActions/useMateActions.tsx","kind":"allowed-fold","fingerprint":"offers.detach.kind === \"allowed\"","owner":"maintainers","reason":"A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).","expires":"no-allowed-fold"},
-  {"path":"apps/web/src/components/zerops/origin/OriginAskCardContainer.tsx","kind":"allowed-fold","fingerprint":"offer.kind === \"allowed\"","owner":"maintainers","reason":"A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).","expires":"no-allowed-fold"},
-  {"path":"apps/web/src/components/zerops/origin/OriginAskCardContainer.tsx","kind":"allowed-fold","fingerprint":"useOrgOffers()(\"origin_remote\").kind === \"allowed\"","owner":"maintainers","reason":"A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).","expires":"no-allowed-fold"},
-  {"path":"apps/web/src/components/zerops/ProductionRemoval.tsx","kind":"allowed-fold","fingerprint":"hqOffer(can, \"remove_git_environment\").kind === \"allowed\"","owner":"maintainers","reason":"A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).","expires":"no-allowed-fold"},
-  {"path":"apps/web/src/components/zerops/ProductionRemoval.tsx","kind":"allowed-fold","fingerprint":"hqOffer(can, \"remove_production\").kind === \"allowed\"","owner":"maintainers","reason":"A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).","expires":"no-allowed-fold"},
-  {"path":"apps/web/src/components/zerops/useGitEnvironmentFormInputs.ts","kind":"allowed-fold","fingerprint":"add.kind === \"allowed\"","owner":"maintainers","reason":"A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).","expires":"no-allowed-fold"},
-  {"path":"apps/web/src/components/zerops/useGitEnvironmentFormInputs.ts","kind":"allowed-fold","fingerprint":"hqOffer(app?.can, verb).kind === \"allowed\"","owner":"maintainers","reason":"A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).","expires":"no-allowed-fold"},
-  {"path":"apps/web/src/components/zerops/ZeropsMateComingPage.tsx","kind":"allowed-fold","fingerprint":"createOffer.kind === \"allowed\"","owner":"maintainers","reason":"A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).","expires":"no-allowed-fold"},
-  {"path":"apps/web/src/components/zerops/ZeropsNewMateDialog.tsx","kind":"allowed-fold","fingerprint":"addOffer.kind !== \"allowed\"","owner":"maintainers","reason":"A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).","expires":"no-allowed-fold"},
-  {"path":"apps/web/src/components/zerops/ZeropsNewMateDialog.tsx","kind":"allowed-fold","fingerprint":"addOffer.kind !== \"allowed\"","owner":"maintainers","reason":"A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).","expires":"no-allowed-fold"},
-  {"path":"apps/web/src/components/zerops/ZeropsNewMateDialog.tsx","kind":"allowed-fold","fingerprint":"useOrgOffers()(\"add_automated_mate\").kind === \"allowed\"","owner":"maintainers","reason":"A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).","expires":"no-allowed-fold"},
-  {"path":"apps/web/src/components/zerops/ZeropsProjectRow.logic.ts","kind":"allowed-fold","fingerprint":"(offers.held ? offers.setUp : offers.createRecord).kind === \"allowed\"","owner":"maintainers","reason":"A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).","expires":"no-allowed-fold"},
-  {"path":"apps/web/src/components/zerops/ZeropsProjectRow.logic.ts","kind":"allowed-fold","fingerprint":"offers.createRecord.kind === \"allowed\"","owner":"maintainers","reason":"A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).","expires":"no-allowed-fold"},
-  {"path":"apps/web/src/components/zerops/ZeropsProjectRow.logic.ts","kind":"allowed-fold","fingerprint":"offers.edit.kind === \"allowed\"","owner":"maintainers","reason":"A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).","expires":"no-allowed-fold"},
-  {"path":"apps/web/src/components/zerops/ZeropsProjectsPage.tsx","kind":"allowed-fold","fingerprint":"addMateOffer(entry.group.groupId).kind === \"allowed\"","owner":"maintainers","reason":"A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).","expires":"no-allowed-fold"},
-  {"path":"apps/web/src/components/zerops/ZeropsProjectsPage.tsx","kind":"allowed-fold","fingerprint":"addMateOffer(group.groupId).kind === \"allowed\"","owner":"maintainers","reason":"A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).","expires":"no-allowed-fold"},
-  {"path":"apps/web/src/components/zerops/ZeropsProjectsPage.tsx","kind":"allowed-fold","fingerprint":"addMateOffer(group.groupId).kind === \"allowed\"","owner":"maintainers","reason":"A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).","expires":"no-allowed-fold"},
-  {"path":"apps/web/src/zerops/addMateDoor.ts","kind":"allowed-fold","fingerprint":"input.offer.kind === \"allowed\"","owner":"maintainers","reason":"A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).","expires":"no-allowed-fold"},
-  {"path":"apps/web/src/zerops/chiefSetup.ts","kind":"allowed-fold","fingerprint":"useOrgOffers()(\"create_app\").kind === \"allowed\"","owner":"maintainers","reason":"A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).","expires":"no-allowed-fold"},
-  {"path":"apps/web/src/zerops/newMate.ts","kind":"allowed-fold","fingerprint":"offer(groupId).kind === \"allowed\"","owner":"maintainers","reason":"A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).","expires":"no-allowed-fold"},
-  {"path":"apps/web/src/zerops/newMate.ts","kind":"allowed-fold","fingerprint":"offer(groupId).kind === \"allowed\"","owner":"maintainers","reason":"A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).","expires":"no-allowed-fold"},
-  {"path":"apps/web/src/zerops/projectFlows.ts","kind":"allowed-fold","fingerprint":"replacement.kind === \"allowed\"","owner":"maintainers","reason":"A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).","expires":"no-allowed-fold"},
-  {"path":"apps/web/src/zerops/useAppMergers.ts","kind":"allowed-fold","fingerprint":"offer.kind === \"allowed\"","owner":"maintainers","reason":"A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).","expires":"no-allowed-fold"},
-  {"path":"apps/web/src/zerops/useAppOutsideProduction.ts","kind":"allowed-fold","fingerprint":"offer.kind === \"allowed\"","owner":"maintainers","reason":"A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).","expires":"no-allowed-fold"},
-  {"path":"apps/web/src/zerops/useChangeOffers.ts","kind":"allowed-fold","fingerprint":"hqOffer(can, \"comment_change\").kind === \"allowed\"","owner":"maintainers","reason":"A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).","expires":"no-allowed-fold"},
-  {"path":"apps/web/src/zerops/useChangeOffers.ts","kind":"allowed-fold","fingerprint":"hqOffer(can, \"merge_change\").kind === \"allowed\"","owner":"maintainers","reason":"A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).","expires":"no-allowed-fold"},
-  {"path":"apps/web/src/zerops/useChangeOffers.ts","kind":"allowed-fold","fingerprint":"hqOffer(environment?.can, \"redeploy\").kind === \"allowed\"","owner":"maintainers","reason":"A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).","expires":"no-allowed-fold"},
-  {"path":"apps/web/src/zerops/useChangeOffers.ts","kind":"allowed-fold","fingerprint":"offer.kind === \"allowed\"","owner":"maintainers","reason":"A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).","expires":"no-allowed-fold"},
-  {"path":"apps/web/src/zerops/useChangeOffers.ts","kind":"allowed-fold","fingerprint":"read.kind === \"allowed\"","owner":"maintainers","reason":"A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).","expires":"no-allowed-fold"},
-  {"path":"packages/client-runtime/src/data/operations/executors/hq.ts","kind":"allowed-fold","fingerprint":"offer.kind !== \"allowed\"","owner":"maintainers","reason":"A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).","expires":"no-allowed-fold"},
-  {"path":"packages/client-runtime/src/data/operations/executors/platformAdmission.ts","kind":"allowed-fold","fingerprint":"current.kind !== \"allowed\"","owner":"maintainers","reason":"A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).","expires":"no-allowed-fold"},
-  {"path":"packages/client-runtime/src/data/projections/applicationFlow.ts","kind":"allowed-fold","fingerprint":"read.derived(platformAccess, { orgId, viewer, projectId }).kind !== \"allowed\"","owner":"maintainers","reason":"A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).","expires":"no-allowed-fold"},
-  {"path":"packages/client-runtime/src/data/projections/birthProgress.ts","kind":"allowed-fold","fingerprint":"offer.edit.kind === \"allowed\"","owner":"maintainers","reason":"A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).","expires":"no-allowed-fold"},
-  {"path":"packages/client-runtime/src/data/projections/environmentSetup.ts","kind":"allowed-fold","fingerprint":"hqOffer(environmentCan.get(projectId), \"keep_deploy_token\").kind === \"allowed\"","owner":"maintainers","reason":"A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).","expires":"no-allowed-fold"},
-  {"path":"packages/client-runtime/src/data/projections/environmentSetup.ts","kind":"allowed-fold","fingerprint":"hqOffer(projectCan.get(entry.projectId), \"finish\").kind === \"allowed\"","owner":"maintainers","reason":"A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).","expires":"no-allowed-fold"},
-  {"path":"packages/client-runtime/src/data/projections/inventoryTopology.ts","kind":"allowed-fold","fingerprint":"read.derived(platformAccess, key).kind !== \"allowed\"","owner":"maintainers","reason":"A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).","expires":"no-allowed-fold"},
-  {"path":"packages/client-runtime/src/data/projections/mate/mateState.ts","kind":"allowed-fold","fingerprint":"state.kind === \"allowed\"","owner":"maintainers","reason":"A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).","expires":"no-allowed-fold"},
-  {"path":"packages/client-runtime/src/data/projections/platformCapabilities.ts","kind":"allowed-fold","fingerprint":"access.kind === \"allowed\"","owner":"maintainers","reason":"A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).","expires":"no-allowed-fold"},
-  {"path":"packages/client-runtime/src/data/projections/platformInventory.ts","kind":"allowed-fold","fingerprint":"access.kind === \"allowed\"","owner":"maintainers","reason":"A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).","expires":"no-allowed-fold"},
-  {"path":"packages/client-runtime/src/data/projections/project/index.ts","kind":"allowed-fold","fingerprint":"hqOffer(read.derived(offersOfProject, { orgId, appId }).app, HQ_REMOTE_WRITE_VERB).kind === \"allowed\"","owner":"maintainers","reason":"A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).","expires":"no-allowed-fold"},
-  {"path":"packages/client-runtime/src/data/projections/project/projectOffers.ts","kind":"allowed-fold","fingerprint":"hqOffer(org, \"structure\").kind === \"allowed\"","owner":"maintainers","reason":"A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).","expires":"no-allowed-fold"},
-  {"path":"packages/client-runtime/src/data/projections/project/projectOffers.ts","kind":"allowed-fold","fingerprint":"hqOffer(org, verb).kind === \"allowed\"","owner":"maintainers","reason":"A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).","expires":"no-allowed-fold"},
-  {"path":"packages/client-runtime/src/data/projections/projectFlow.ts","kind":"allowed-fold","fingerprint":"access.kind !== \"allowed\"","owner":"maintainers","reason":"A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).","expires":"no-allowed-fold"},
-  {"path":"packages/client-runtime/src/zerops/addEnvironment.ts","kind":"allowed-fold","fingerprint":"hqOffer(can, verb).kind === \"allowed\"","owner":"maintainers","reason":"A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).","expires":"no-allowed-fold"}
+  {
+    "path": "apps/web/src/components/ask/ScheduleAsk.tsx",
+    "kind": "allowed-fold",
+    "fingerprint": "addOffer(groupId).kind === \"allowed\"",
+    "owner": "maintainers",
+    "reason": "A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).",
+    "expires": "no-allowed-fold"
+  },
+  {
+    "path": "apps/web/src/components/zerops/deletion.logic.ts",
+    "kind": "allowed-fold",
+    "fingerprint": "hqOffer(can, \"delete_project\").kind === \"allowed\"",
+    "owner": "maintainers",
+    "reason": "A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).",
+    "expires": "no-allowed-fold"
+  },
+  {
+    "path": "apps/web/src/components/zerops/deletion.logic.ts",
+    "kind": "allowed-fold",
+    "fingerprint": "hqOffer(environment.can, \"delete_project\").kind === \"allowed\"",
+    "owner": "maintainers",
+    "reason": "A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).",
+    "expires": "no-allowed-fold"
+  },
+  {
+    "path": "apps/web/src/components/zerops/github/RepositoryUpkeep.tsx",
+    "kind": "allowed-fold",
+    "fingerprint": "hqOffer(git.can, HQ_REMOTE_WRITE_VERB).kind === \"allowed\"",
+    "owner": "maintainers",
+    "reason": "A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).",
+    "expires": "no-allowed-fold"
+  },
+  {
+    "path": "apps/web/src/components/zerops/github/RepositoryUpkeep.tsx",
+    "kind": "allowed-fold",
+    "fingerprint": "storage.offer.kind === \"allowed\"",
+    "owner": "maintainers",
+    "reason": "A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).",
+    "expires": "no-allowed-fold"
+  },
+  {
+    "path": "apps/web/src/components/zerops/mateActions/useMateActions.tsx",
+    "kind": "allowed-fold",
+    "fingerprint": "offers.detach.kind === \"allowed\"",
+    "owner": "maintainers",
+    "reason": "A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).",
+    "expires": "no-allowed-fold"
+  },
+  {
+    "path": "apps/web/src/components/zerops/origin/OriginAskCardContainer.tsx",
+    "kind": "allowed-fold",
+    "fingerprint": "useOrgOffers()(\"origin_remote\").kind === \"allowed\"",
+    "owner": "maintainers",
+    "reason": "A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).",
+    "expires": "no-allowed-fold"
+  },
+  {
+    "path": "apps/web/src/components/zerops/ProductionRemoval.tsx",
+    "kind": "allowed-fold",
+    "fingerprint": "hqOffer(can, \"remove_git_environment\").kind === \"allowed\"",
+    "owner": "maintainers",
+    "reason": "A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).",
+    "expires": "no-allowed-fold"
+  },
+  {
+    "path": "apps/web/src/components/zerops/ProductionRemoval.tsx",
+    "kind": "allowed-fold",
+    "fingerprint": "hqOffer(can, \"remove_production\").kind === \"allowed\"",
+    "owner": "maintainers",
+    "reason": "A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).",
+    "expires": "no-allowed-fold"
+  },
+  {
+    "path": "apps/web/src/components/zerops/useGitEnvironmentFormInputs.ts",
+    "kind": "allowed-fold",
+    "fingerprint": "add.kind === \"allowed\"",
+    "owner": "maintainers",
+    "reason": "A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).",
+    "expires": "no-allowed-fold"
+  },
+  {
+    "path": "apps/web/src/components/zerops/useGitEnvironmentFormInputs.ts",
+    "kind": "allowed-fold",
+    "fingerprint": "hqOffer(app?.can, verb).kind === \"allowed\"",
+    "owner": "maintainers",
+    "reason": "A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).",
+    "expires": "no-allowed-fold"
+  },
+  {
+    "path": "apps/web/src/components/zerops/ZeropsMateComingPage.tsx",
+    "kind": "allowed-fold",
+    "fingerprint": "createOffer.kind === \"allowed\"",
+    "owner": "maintainers",
+    "reason": "A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).",
+    "expires": "no-allowed-fold"
+  },
+  {
+    "path": "apps/web/src/components/zerops/ZeropsNewMateDialog.tsx",
+    "kind": "allowed-fold",
+    "fingerprint": "addOffer.kind !== \"allowed\"",
+    "owner": "maintainers",
+    "reason": "A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).",
+    "expires": "no-allowed-fold"
+  },
+  {
+    "path": "apps/web/src/components/zerops/ZeropsNewMateDialog.tsx",
+    "kind": "allowed-fold",
+    "fingerprint": "addOffer.kind !== \"allowed\"",
+    "owner": "maintainers",
+    "reason": "A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).",
+    "expires": "no-allowed-fold"
+  },
+  {
+    "path": "apps/web/src/components/zerops/ZeropsNewMateDialog.tsx",
+    "kind": "allowed-fold",
+    "fingerprint": "useOrgOffers()(\"add_automated_mate\").kind === \"allowed\"",
+    "owner": "maintainers",
+    "reason": "A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).",
+    "expires": "no-allowed-fold"
+  },
+  {
+    "path": "apps/web/src/components/zerops/ZeropsProjectRow.logic.ts",
+    "kind": "allowed-fold",
+    "fingerprint": "(offers.held ? offers.setUp : offers.createRecord).kind === \"allowed\"",
+    "owner": "maintainers",
+    "reason": "A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).",
+    "expires": "no-allowed-fold"
+  },
+  {
+    "path": "apps/web/src/components/zerops/ZeropsProjectRow.logic.ts",
+    "kind": "allowed-fold",
+    "fingerprint": "offers.createRecord.kind === \"allowed\"",
+    "owner": "maintainers",
+    "reason": "A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).",
+    "expires": "no-allowed-fold"
+  },
+  {
+    "path": "apps/web/src/components/zerops/ZeropsProjectRow.logic.ts",
+    "kind": "allowed-fold",
+    "fingerprint": "offers.edit.kind === \"allowed\"",
+    "owner": "maintainers",
+    "reason": "A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).",
+    "expires": "no-allowed-fold"
+  },
+  {
+    "path": "apps/web/src/components/zerops/ZeropsProjectsPage.tsx",
+    "kind": "allowed-fold",
+    "fingerprint": "addMateOffer(entry.group.groupId).kind === \"allowed\"",
+    "owner": "maintainers",
+    "reason": "A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).",
+    "expires": "no-allowed-fold"
+  },
+  {
+    "path": "apps/web/src/components/zerops/ZeropsProjectsPage.tsx",
+    "kind": "allowed-fold",
+    "fingerprint": "addMateOffer(group.groupId).kind === \"allowed\"",
+    "owner": "maintainers",
+    "reason": "A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).",
+    "expires": "no-allowed-fold"
+  },
+  {
+    "path": "apps/web/src/components/zerops/ZeropsProjectsPage.tsx",
+    "kind": "allowed-fold",
+    "fingerprint": "addMateOffer(group.groupId).kind === \"allowed\"",
+    "owner": "maintainers",
+    "reason": "A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).",
+    "expires": "no-allowed-fold"
+  },
+  {
+    "path": "apps/web/src/zerops/addMateDoor.ts",
+    "kind": "allowed-fold",
+    "fingerprint": "input.offer.kind === \"allowed\"",
+    "owner": "maintainers",
+    "reason": "A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).",
+    "expires": "no-allowed-fold"
+  },
+  {
+    "path": "apps/web/src/zerops/chiefSetup.ts",
+    "kind": "allowed-fold",
+    "fingerprint": "useOrgOffers()(\"create_app\").kind === \"allowed\"",
+    "owner": "maintainers",
+    "reason": "A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).",
+    "expires": "no-allowed-fold"
+  },
+  {
+    "path": "apps/web/src/zerops/newMate.ts",
+    "kind": "allowed-fold",
+    "fingerprint": "offer(groupId).kind === \"allowed\"",
+    "owner": "maintainers",
+    "reason": "A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).",
+    "expires": "no-allowed-fold"
+  },
+  {
+    "path": "apps/web/src/zerops/newMate.ts",
+    "kind": "allowed-fold",
+    "fingerprint": "offer(groupId).kind === \"allowed\"",
+    "owner": "maintainers",
+    "reason": "A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).",
+    "expires": "no-allowed-fold"
+  },
+  {
+    "path": "apps/web/src/zerops/projectFlows.ts",
+    "kind": "allowed-fold",
+    "fingerprint": "replacement.kind === \"allowed\"",
+    "owner": "maintainers",
+    "reason": "A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).",
+    "expires": "no-allowed-fold"
+  },
+  {
+    "path": "apps/web/src/zerops/useAppMergers.ts",
+    "kind": "allowed-fold",
+    "fingerprint": "offer.kind === \"allowed\"",
+    "owner": "maintainers",
+    "reason": "A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).",
+    "expires": "no-allowed-fold"
+  },
+  {
+    "path": "apps/web/src/zerops/useAppOutsideProduction.ts",
+    "kind": "allowed-fold",
+    "fingerprint": "offer.kind === \"allowed\"",
+    "owner": "maintainers",
+    "reason": "A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).",
+    "expires": "no-allowed-fold"
+  },
+  {
+    "path": "apps/web/src/zerops/useChangeOffers.ts",
+    "kind": "allowed-fold",
+    "fingerprint": "hqOffer(can, \"comment_change\").kind === \"allowed\"",
+    "owner": "maintainers",
+    "reason": "A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).",
+    "expires": "no-allowed-fold"
+  },
+  {
+    "path": "apps/web/src/zerops/useChangeOffers.ts",
+    "kind": "allowed-fold",
+    "fingerprint": "hqOffer(can, \"merge_change\").kind === \"allowed\"",
+    "owner": "maintainers",
+    "reason": "A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).",
+    "expires": "no-allowed-fold"
+  },
+  {
+    "path": "apps/web/src/zerops/useChangeOffers.ts",
+    "kind": "allowed-fold",
+    "fingerprint": "hqOffer(environment?.can, \"redeploy\").kind === \"allowed\"",
+    "owner": "maintainers",
+    "reason": "A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).",
+    "expires": "no-allowed-fold"
+  },
+  {
+    "path": "apps/web/src/zerops/useChangeOffers.ts",
+    "kind": "allowed-fold",
+    "fingerprint": "offer.kind === \"allowed\"",
+    "owner": "maintainers",
+    "reason": "A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).",
+    "expires": "no-allowed-fold"
+  },
+  {
+    "path": "apps/web/src/zerops/useChangeOffers.ts",
+    "kind": "allowed-fold",
+    "fingerprint": "read.kind === \"allowed\"",
+    "owner": "maintainers",
+    "reason": "A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).",
+    "expires": "no-allowed-fold"
+  },
+  {
+    "path": "packages/client-runtime/src/data/operations/executors/hq.ts",
+    "kind": "allowed-fold",
+    "fingerprint": "offer.kind !== \"allowed\"",
+    "owner": "maintainers",
+    "reason": "A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).",
+    "expires": "no-allowed-fold"
+  },
+  {
+    "path": "packages/client-runtime/src/data/operations/executors/platformAdmission.ts",
+    "kind": "allowed-fold",
+    "fingerprint": "current.kind !== \"allowed\"",
+    "owner": "maintainers",
+    "reason": "A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).",
+    "expires": "no-allowed-fold"
+  },
+  {
+    "path": "packages/client-runtime/src/data/projections/applicationFlow.ts",
+    "kind": "allowed-fold",
+    "fingerprint": "read.derived(platformAccess, { orgId, viewer, projectId }).kind !== \"allowed\"",
+    "owner": "maintainers",
+    "reason": "A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).",
+    "expires": "no-allowed-fold"
+  },
+  {
+    "path": "packages/client-runtime/src/data/projections/birthProgress.ts",
+    "kind": "allowed-fold",
+    "fingerprint": "offer.edit.kind === \"allowed\"",
+    "owner": "maintainers",
+    "reason": "A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).",
+    "expires": "no-allowed-fold"
+  },
+  {
+    "path": "packages/client-runtime/src/data/projections/environmentSetup.ts",
+    "kind": "allowed-fold",
+    "fingerprint": "hqOffer(environmentCan.get(projectId), \"keep_deploy_token\").kind === \"allowed\"",
+    "owner": "maintainers",
+    "reason": "A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).",
+    "expires": "no-allowed-fold"
+  },
+  {
+    "path": "packages/client-runtime/src/data/projections/environmentSetup.ts",
+    "kind": "allowed-fold",
+    "fingerprint": "hqOffer(projectCan.get(entry.projectId), \"finish\").kind === \"allowed\"",
+    "owner": "maintainers",
+    "reason": "A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).",
+    "expires": "no-allowed-fold"
+  },
+  {
+    "path": "packages/client-runtime/src/data/projections/inventoryTopology.ts",
+    "kind": "allowed-fold",
+    "fingerprint": "read.derived(platformAccess, key).kind !== \"allowed\"",
+    "owner": "maintainers",
+    "reason": "A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).",
+    "expires": "no-allowed-fold"
+  },
+  {
+    "path": "packages/client-runtime/src/data/projections/mate/mateState.ts",
+    "kind": "allowed-fold",
+    "fingerprint": "state.kind === \"allowed\"",
+    "owner": "maintainers",
+    "reason": "A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).",
+    "expires": "no-allowed-fold"
+  },
+  {
+    "path": "packages/client-runtime/src/data/projections/platformCapabilities.ts",
+    "kind": "allowed-fold",
+    "fingerprint": "access.kind === \"allowed\"",
+    "owner": "maintainers",
+    "reason": "A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).",
+    "expires": "no-allowed-fold"
+  },
+  {
+    "path": "packages/client-runtime/src/data/projections/platformInventory.ts",
+    "kind": "allowed-fold",
+    "fingerprint": "access.kind === \"allowed\"",
+    "owner": "maintainers",
+    "reason": "A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).",
+    "expires": "no-allowed-fold"
+  },
+  {
+    "path": "packages/client-runtime/src/data/projections/project/index.ts",
+    "kind": "allowed-fold",
+    "fingerprint": "hqOffer(read.derived(offersOfProject, { orgId, appId }).app, HQ_REMOTE_WRITE_VERB).kind === \"allowed\"",
+    "owner": "maintainers",
+    "reason": "A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).",
+    "expires": "no-allowed-fold"
+  },
+  {
+    "path": "packages/client-runtime/src/data/projections/project/projectOffers.ts",
+    "kind": "allowed-fold",
+    "fingerprint": "hqOffer(org, \"structure\").kind === \"allowed\"",
+    "owner": "maintainers",
+    "reason": "A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).",
+    "expires": "no-allowed-fold"
+  },
+  {
+    "path": "packages/client-runtime/src/data/projections/project/projectOffers.ts",
+    "kind": "allowed-fold",
+    "fingerprint": "hqOffer(org, verb).kind === \"allowed\"",
+    "owner": "maintainers",
+    "reason": "A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).",
+    "expires": "no-allowed-fold"
+  },
+  {
+    "path": "packages/client-runtime/src/data/projections/projectFlow.ts",
+    "kind": "allowed-fold",
+    "fingerprint": "access.kind !== \"allowed\"",
+    "owner": "maintainers",
+    "reason": "A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).",
+    "expires": "no-allowed-fold"
+  },
+  {
+    "path": "packages/client-runtime/src/zerops/addEnvironment.ts",
+    "kind": "allowed-fold",
+    "fingerprint": "hqOffer(can, verb).kind === \"allowed\"",
+    "owner": "maintainers",
+    "reason": "A fold that stood when the rule landed: its verdict's readers move to the state the owner exports (HQ read model, step 2 to step 7).",
+    "expires": "no-allowed-fold"
+  }
 ]

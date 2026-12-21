@@ -892,6 +892,11 @@ function Choose() {
           rules: undefined,
           mountable: true,
           refusal: undefined,
+          checking: false,
+          installing: { kind: "idle" },
+          unreadable: undefined,
+          projectNameOf: () => undefined,
+          press: { kind: "none" },
           onMount: async () => null,
           onCheckAgain: NOTHING,
           onOpenAutomation: NOTHING,
@@ -1086,6 +1091,17 @@ const SHEET_STATES = [
   "unknown",
   "taken",
   "mounted",
+  "reading-hq",
+  "unreadable",
+  "checking",
+  "opening",
+  "trip-refused",
+  "connecting",
+  "requested",
+  "suspended",
+  "archived",
+  "used",
+  "not-reached-waiting",
 ] as const;
 type SheetState = (typeof SHEET_STATES)[number];
 /** A repository on a person's own GitHub account that no installation reaches. */
@@ -1135,35 +1151,84 @@ const SHEET_REPOS: ReadonlyArray<RepoListEntry> = [];
 
 function sheetProps(state: SheetState): Parameters<typeof OriginGithubSheet>[0] {
   const member = state === "not-reached-member" || state === "ask" || state === "no-app-member";
-  const apps: GitMirrorApps | null =
-    state === "reading"
-      ? null
-      : state === "ready" || state === "taken" || state === "mounted"
+  const onAda = (standing: "accepted" | "waiting" | "suspended") =>
+    ({
+      ...ADA_INSTALLED,
+      installations: ADA_INSTALLED.installations.map((each) =>
+        each.installationId === 7003 ? { ...each, standing } : each,
+      ),
+    }) satisfies GitMirrorApps;
+  const seen = (repository: Record<string, unknown>) =>
+    ({
+      ...MIRROR_READY,
+      installations: MIRROR_READY.installations.map((each, index) =>
+        index === 0
+          ? {
+              ...each,
+              repositories: each.repositories.map((one) =>
+                one.fullName === "acme/shop" ? { ...one, ...repository } : one,
+              ),
+            }
+          : each,
+      ),
+    }) as GitMirrorApps;
+  const extra: GitMirrorApps | null | undefined =
+    state === "reading-hq" || state === "unreadable"
+      ? MIRROR_READY
+      : state === "checking" || state === "opening" || state === "trip-refused"
         ? MIRROR_READY
-        : state === "not-reached-installed"
-          ? ADA_INSTALLED
-          : state === "not-reached-member"
-            ? { ...MIRROR_READY, apps: [{ ...ACME_APP, installTrip: false }] }
-            : state === "make" || state === "ask"
-              ? MIRROR_APPS_ANOTHERS
-              : state === "unanswered"
-                ? { ...MIRROR_READY, apps: [{ ...ACME_APP, unanswered: 1 }] }
-                : state === "no-app" || state === "no-app-member"
-                  ? { kind: "ready", apps: [], installations: [] }
-                  : state === "waiting"
-                    ? ADA_WAITING
-                    : state === "unsealed"
-                      ? {
-                          ...ADA_INSTALLED,
-                          apps: [{ ...ACME_APP, setUpBy: null }],
-                          installations: ADA_WAITING.installations.map((each) =>
-                            each.installationId === 7004 ? { ...each, standing: "accepted" } : each,
-                          ),
-                        }
-                      : state === "unknown"
-                        ? { kind: "unknown", words: "HQ is taking long to answer." }
-                        : MIRROR_READY;
-  const onAcme = state === "ready" || state === "taken" || state === "mounted";
+        : state === "requested"
+          ? MIRROR_READY
+          : state === "suspended"
+            ? onAda("suspended")
+            : state === "not-reached-waiting"
+              ? onAda("waiting")
+              : state === "archived"
+                ? seen({ archived: true })
+                : state === "used"
+                  ? seen({ usedBy: { application: "app-blog", repo: "web" } })
+                  : state === "connecting"
+                    ? MIRROR_READY
+                    : undefined;
+  const apps: GitMirrorApps | null =
+    extra !== undefined
+      ? extra
+      : state === "reading"
+        ? null
+        : state === "ready" || state === "taken" || state === "mounted"
+          ? MIRROR_READY
+          : state === "not-reached-installed"
+            ? ADA_INSTALLED
+            : state === "not-reached-member"
+              ? { ...MIRROR_READY, apps: [{ ...ACME_APP, installTrip: false }] }
+              : state === "make" || state === "ask"
+                ? MIRROR_APPS_ANOTHERS
+                : state === "unanswered"
+                  ? { ...MIRROR_READY, apps: [{ ...ACME_APP, unanswered: 1 }] }
+                  : state === "no-app" || state === "no-app-member"
+                    ? { kind: "ready", apps: [], installations: [] }
+                    : state === "waiting"
+                      ? ADA_WAITING
+                      : state === "unsealed"
+                        ? {
+                            ...ADA_INSTALLED,
+                            apps: [{ ...ACME_APP, setUpBy: null }],
+                            installations: ADA_WAITING.installations.map((each) =>
+                              each.installationId === 7004
+                                ? { ...each, standing: "accepted" }
+                                : each,
+                            ),
+                          }
+                        : state === "unknown"
+                          ? { kind: "unknown", words: "HQ is taking long to answer." }
+                          : MIRROR_READY;
+  const onAcme =
+    state === "ready" ||
+    state === "taken" ||
+    state === "mounted" ||
+    state === "connecting" ||
+    state === "archived" ||
+    state === "used";
   const ask = onAcme ? { url: ORIGIN.url, repo: ORIGIN.repo } : PERSONAL;
   const repos: ReadonlyArray<RepoListEntry> | undefined =
     state === "taken"
@@ -1180,14 +1245,38 @@ function sheetProps(state: SheetState): Parameters<typeof OriginGithubSheet>[0] 
               },
             } as never,
           ]
-        : SHEET_REPOS;
+        : state === "reading-hq" || state === "unreadable"
+          ? undefined
+          : SHEET_REPOS;
   return {
     ask,
     mateName: MATE,
     apps,
+    checking: state === "checking",
+    installing:
+      state === "opening"
+        ? { kind: "working" }
+        : state === "trip-refused"
+          ? { kind: "refused", words: "GitHub didn't answer HQ in time. Try again." }
+          : { kind: "idle" },
     viewerId: "u-ada",
     organization: "Acme",
     repos,
+    unreadable: state === "unreadable" ? "HQ is taking long to answer." : undefined,
+    projectNameOf: (id) => (id === "app-blog" ? "Blog" : undefined),
+    press:
+      state === "connecting"
+        ? {
+            kind: "working",
+            press: {
+              kind: "connect",
+              requestId: "r-1",
+              target: "acme/shop",
+              via: "app",
+              appName: "Acme Mate",
+            },
+          }
+        : { kind: "none" },
     rules: undefined,
     mountable: state !== "refused",
     refusal:
@@ -1199,6 +1288,8 @@ function sheetProps(state: SheetState): Parameters<typeof OriginGithubSheet>[0] 
     onInstall: NOTHING,
     onMake: NOTHING,
     onClose: NOTHING,
+    returned: state === "requested" ? "requested" : null,
+    pressedTrip: state === "opening" || state === "trip-refused",
   };
 }
 
@@ -1263,6 +1354,7 @@ function Mirror() {
                 install: async () => false,
                 make: async () => false,
                 again: NOTHING,
+                checking: false,
                 leaving: NOTHING,
                 dismiss: NOTHING,
                 // Without it the main press is held, and the specimen shows a card nobody gets.
@@ -1484,7 +1576,7 @@ function ScheduleSetUp() {
           <AppSchedulesView
             controls={{
               read: {
-                setting: { state: "known", held: [], stale: false },
+                setting: { state: "known", held: [], stale: false, checking: false },
                 action: { kind: "idle" },
                 revealed: null,
               },

@@ -9,7 +9,7 @@ import type { HqOfferState } from "@t3tools/shared/hqOffers";
 
 /** What the person is told of an account installed but waiting. */
 export const waitingWords = (account: string) =>
-  `${account} waits for an admin's OK in Settings › Automation.`;
+  `${account} waits for an Owner or Admin's OK in Settings › Automation.`;
 
 /**
  * Whether GitHub lets only what was approved in Mate reach the repository's main, through an app

@@ -24,8 +24,9 @@ import {
   originAskSubject,
   originKeptWords,
   originNotConnected,
-  originSheetHash,
+  originSheetMark,
 } from "./originAsk.logic";
+import { takeOriginReturn } from "../github/githubReturn";
 import { type OriginVisibility, originAskDetails } from "./originVisibility";
 import type { OriginAskActivityPayload } from "@t3tools/client-runtime/data";
 import { Text } from "~/components/ui/text";
@@ -57,17 +58,14 @@ export function OriginAskCard({
   visibility = "unknown",
   settings,
 }: OriginAskCardProps) {
-  // Open on the way back from HQ's trip to GitHub, which left from this card's sheet.
-  const [sheet, setSheet] = useState(() => window.location.hash === originSheetHash(ask.url));
-  const toggleSheet = (open: boolean) => {
-    setSheet(open);
-    if (!open && window.location.hash === originSheetHash(ask.url))
-      window.history.replaceState(
-        window.history.state,
-        "",
-        window.location.pathname + window.location.search,
-      );
-  };
+  // Open on the way back from HQ's trip to GitHub, which left from this card's sheet, with what
+  // GitHub answered; the address is cleaned of the return as it is read.
+  const [back] = useState(() =>
+    state.kind === "done" || state.kind === "replaced"
+      ? null
+      : takeOriginReturn(originSheetMark(ask.url)),
+  );
+  const [sheet, setSheet] = useState(back !== null);
   const [refusal, setRefusal] = useState<string | null>(null);
   const answer = async (outcome: OriginAskSaid) => {
     setRefusal(null);
@@ -171,13 +169,14 @@ export function OriginAskCard({
         </AskCard>
       </div>
       {github === undefined ? null : (
-        <Dialog onOpenChange={toggleSheet} open={sheet}>
+        <Dialog onOpenChange={setSheet} open={sheet}>
           <DialogPopup className="max-w-lg" data-origin-github-sheet="">
             <OriginGithubSheet
               {...github}
               ask={ask}
               mateName={mateName}
-              onClose={() => toggleSheet(false)}
+              onClose={() => setSheet(false)}
+              returned={back?.github ?? null}
             />
           </DialogPopup>
         </Dialog>

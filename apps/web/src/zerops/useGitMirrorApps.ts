@@ -97,6 +97,8 @@ export type GitMirrorInstallAction =
 export function useGitMirrorApps(shown = true): {
   readonly apps: GitMirrorApps | null;
   readonly again: () => void;
+  /** HQ is asked again (Check again, a reconnect) while `apps` is what it said before. */
+  readonly checking: boolean;
   /**
    * Leaves for GitHub's install page of `appId` through HQ's trip, coming back to `returnTo`;
    * resolves `false` where HQ refused or did not answer — its words are `installing`'s.
@@ -168,6 +170,7 @@ export function useGitMirrorApps(shown = true): {
   return {
     apps,
     again,
+    checking: setting.state === "known" && setting.checking,
     install: async (appId, returnTo = window.location.href) => {
       const url = await install(appId, returnTo);
       if (url === null) return false;

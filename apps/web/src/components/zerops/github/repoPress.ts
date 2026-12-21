@@ -87,9 +87,10 @@ export function pressShown(press: HeldPress, entry: RepoListEntry | undefined): 
   const remote = entry.remote;
   if (press.kind === "disconnect") return remote == null;
   if (remote == null || press.target === null) return false;
+  // An app's connect is shown by an app remote to that repository, never a token's to the same one.
   return press.via === "app"
-    ? githubName(remote.url)?.toLowerCase() === press.target.toLowerCase()
-    : sameAddress(remote.url, press.target);
+    ? remote.via === "app" && githubName(remote.url)?.toLowerCase() === press.target.toLowerCase()
+    : remote.via !== "app" && sameAddress(remote.url, press.target);
 }
 
 /** Two remote addresses name one repository: case, `.git` and a trailing slash aside. */

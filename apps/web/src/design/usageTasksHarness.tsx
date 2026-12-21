@@ -50,7 +50,7 @@ const task = (at: number, mate: "tea-raya" | "tea-nova"): HqAppTask => {
 const LISTED = Array.from({ length: 20 }, (_, at) =>
   task(at, at === 1 || at === 4 || at === 9 ? "tea-raya" : "tea-nova"),
 );
-const known = { state: "known" as const, held: LISTED, stale: false };
+const known = { state: "known" as const, held: LISTED, stale: false, checking: false };
 const UNTIL = "2026-10-18T00:00:00.000Z";
 
 function MateRow({ name, cost }: { readonly name: string; readonly cost: string }) {

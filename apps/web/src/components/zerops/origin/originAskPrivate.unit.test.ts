@@ -78,7 +78,7 @@ describe("origin ask, a private repository", () => {
     expect(words(notReached)).toContain("can't reach it yet");
     expect(words(notReached)).toContain("Keep the code on GitHub to give the app access");
     expect(words(null)).toBe(
-      "acme/shop is private, so Amos reads it through your organization's GitHub app, whichever you choose. On GitHub, Amos pushes its branches there and its changes open there for review. In Mate, it keeps the code here and only reads from GitHub. If the app can't reach it yet, Keep the code on GitHub lets you give it access.",
+      "GitHub doesn't show acme/shop to anyone signed out: it's private, or not there. If it's private, Amos reads it through your organization's GitHub app, whichever you choose. On GitHub, Amos pushes its branches there and its changes open there for review. In Mate, it keeps the code here and only reads from GitHub. If the app can't reach it yet, Keep the code on GitHub lets you give it access.",
     );
     const offer = (visibility: "hidden" | "public", of: GitMirrorApps | null) =>
       originAskDetails({ url, mateName: "Amos", visibility, apps: of });
@@ -89,6 +89,18 @@ describe("origin ask, a private repository", () => {
     expect(offer("hidden", notReached).inMate).toBe(false);
     expect(offer("hidden", reached).inMate).toBe(true);
     expect(offer("hidden", null).inMate).toBe(true);
+  });
+
+  // witness: apps/web/src/components/zerops/origin/originVisibility.ts |       return `GitHub doesn't show ${repository} to anyone signed out: it's private, or not there. If it's private, your organization's GitHub app can't reach it yet, so ${mate} can't read it: Keep the code on GitHub to give the app access, and ${mate} pushes its branches there. Once the app reaches it, Keep the code in Mate works too. If the address is wrong, tell ${mate} the right one.`; →       return `${repository} is private.`;
+  it("OASK-PRIVATE-GONE: A repository GitHub hides from anyone signed out is said to be private or not there, and the words say what to do for each; breaks: a mistyped address is called private and the person gives the app access to a repository that doesn't exist (audit 25)", () => {
+    const said = originAskDetails({
+      url,
+      mateName: "Amos",
+      visibility: "hidden",
+      apps: apps({ installations: [] }),
+    }).words;
+    expect(said).toContain("it's private, or not there");
+    expect(said).toContain("If the address is wrong, tell Amos the right one.");
   });
 
   // witness: apps/web/src/components/zerops/origin/originAsk.logic.ts | ...(input.since == null ? {} : { since: input.since }), → ...{},

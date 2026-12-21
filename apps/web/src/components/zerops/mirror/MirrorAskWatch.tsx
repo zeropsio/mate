@@ -14,7 +14,8 @@ import { useMateRow } from "~/zerops/useMateRow";
 import { useHqAppDetail } from "~/zerops/useHqAppDetail";
 import { useKnownMate } from "~/zerops/useZeropsMates";
 import { showAskInConversation } from "../../ask/askReveal";
-import { rememberSeen, SEEN_PARAM } from "../github/githubConnect.logic";
+import { rememberSeen } from "../github/githubConnect.logic";
+import { githubReturn } from "../github/githubReturn";
 import { mirrorDeclinePending, useTellMirror } from "./mirrorAnswers";
 import {
   mirrorAskRowId,
@@ -59,11 +60,12 @@ function Watch({
     }
   }, [open, repos, tell]);
 
-  // Back from GitHub's install page, the asked repository's card is shown, once.
+  // Back from GitHub's install page, the asked repository's card is shown, once, its picker told
+  // what GitHub answered.
   const [returned] = useState(() => {
-    const value = new URL(window.location.href).searchParams.get(SEEN_PARAM);
-    rememberSeen(value);
-    return seenRepo(value);
+    const back = githubReturn();
+    rememberSeen(back.seen, back.github);
+    return seenRepo(back.seen);
   });
   const shown = useRef(false);
   const returnedTo = open.findLast((ask) => ask.repo === returned)?.requestId;

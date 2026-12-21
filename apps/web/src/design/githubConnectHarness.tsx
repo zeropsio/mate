@@ -413,6 +413,7 @@ const PICKER: Omit<GithubConnectPickerViewProps, "apps" | "line"> = {
     connectToken: never,
     install: never,
     again: nothing,
+    checking: false,
     leaving: nothing,
     dismiss: nothing,
     make: async () => false,

@@ -49,7 +49,7 @@ const KEY_SET: OrgAiKeysRead = {
   },
   action: { kind: "idle" },
 };
-const known = (value: unknown) => ({ state: "known", held: value, stale: false });
+const known = (value: unknown) => ({ state: "known", held: value, stale: false, checking: false });
 const controls = (setting: unknown) => ({
   read: { setting, action: { kind: "idle" }, revealed: null } as TaskSourceSettingValue<never>,
   write: nothing,

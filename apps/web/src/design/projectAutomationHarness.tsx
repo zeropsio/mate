@@ -113,7 +113,7 @@ const COLUMNS =
     : "grid grid-cols-[minmax(0,700px)_minmax(0,1fr)] gap-10 bg-background p-8 text-foreground";
 const nothing = () => {};
 
-const known = <T,>(held: T) => ({ state: "known", held, stale: false }) as const;
+const known = <T,>(held: T) => ({ state: "known", held, stale: false, checking: false }) as const;
 function controls(setting: unknown, revealed: unknown = null) {
   return {
     read: { setting, action: { kind: "idle" }, revealed } as TaskSourceSettingValue<never>,

@@ -186,7 +186,11 @@ export const hqSlackManifestFamily = detail("hqSlackManifest", SUFFIX.hqSlackMan
 export const hqSlackChannelsFamily = detail("hqSlackChannels", SUFFIX.hqSlackChannels);
 export const hqDiscordFamily = detail("hqDiscord", SUFFIX.hqDiscord);
 export const hqTaskLimitsFamily = detail("hqTaskLimits", SUFFIX.hqTaskLimits);
-export const hqGithubFamily = detail("hqGithub", SUFFIX.hqGithub);
+/**
+ * Kept through a release: back on a surface that reads the organization's apps (a conversation's
+ * sheet after Settings), it draws what HQ said while it asks again (`checking`). Memory only.
+ */
+export const hqGithubFamily = detail("hqGithub", SUFFIX.hqGithub, "kept");
 export const hqSnoozesFamily = detail("hqSnoozes", SUFFIX.hqSnoozes);
 export const hqAppSlackFamily = detail("hqAppSlack", SUFFIX.hqAppSlack);
 export const hqAppDiscordFamily = detail("hqAppDiscord", SUFFIX.hqAppDiscord);

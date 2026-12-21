@@ -18,6 +18,7 @@ import { staleChunkRecovery } from "./lib/staleChunk";
 import { warmAppChunksAfterSettling } from "./lib/appChunks";
 import { appBasePath } from "./basePath";
 import { keepChatLinkCode } from "./zerops/chatLinkCode";
+import { githubReturn } from "./components/zerops/github/githubReturn";
 import { markOpens } from "./zerops/openMarks";
 import { preloadChatView } from "./components/ChatViewBoundary";
 import { appShellWorkerMode, startAppShellWorker } from "./appShell/appShellClient";
@@ -30,6 +31,10 @@ configureZeropsGui(import.meta.env.VITE_ZEROPS_APP_URL);
 // until a sign-in returns to `/chat-link`, which it does without the fragment (`chatLinkCode.ts`).
 if (!isElectron && window.location.pathname.replace(/\/+$/u, "") === `${appBasePath()}/chat-link`)
   keepChatLinkCode();
+
+// GitHub's way back (`keep-on-github=`, `connect-seen=`, HQ's `github=`) is read once and leaves the
+// address before the router reads it, whether or not a surface that left for GitHub draws again.
+if (!isElectron) githubReturn();
 
 // Electron loads the app from a file-backed shell, so hash history avoids path resolution issues.
 const history = isElectron ? createHashHistory() : createBrowserHistory();

@@ -101,9 +101,10 @@ function detailWords(
   switch (reach) {
     case "reached":
       return `${repository} is private, and your organization's GitHub app reaches it, so ${mate} reads it through the app whichever you choose. ${both}`;
+    // GitHub hides a private repository and a missing one alike from a reader with no sign-in.
     case "not-reached":
-      return `${repository} is private, and your organization's GitHub app can't reach it yet, so ${mate} can't read it. Keep the code on GitHub to give the app access: you pick the repository for it, and ${mate} pushes its branches there. Once the app reaches it, Keep the code in Mate works too.`;
+      return `GitHub doesn't show ${repository} to anyone signed out: it's private, or not there. If it's private, your organization's GitHub app can't reach it yet, so ${mate} can't read it: Keep the code on GitHub to give the app access, and ${mate} pushes its branches there. Once the app reaches it, Keep the code in Mate works too. If the address is wrong, tell ${mate} the right one.`;
     case "unknown":
-      return `${repository} is private, so ${mate} reads it through your organization's GitHub app, whichever you choose. ${both} If the app can't reach it yet, Keep the code on GitHub lets you give it access.`;
+      return `GitHub doesn't show ${repository} to anyone signed out: it's private, or not there. If it's private, ${mate} reads it through your organization's GitHub app, whichever you choose. ${both} If the app can't reach it yet, Keep the code on GitHub lets you give it access.`;
   }
 }

@@ -16,6 +16,7 @@ import type { GitMirrorAppEntry, GitMirrorApps } from "~/zerops/useGitMirrorApps
 
 import { githubName } from "@t3tools/client-runtime/zerops/repoState";
 import { countWords } from "@t3tools/shared/listWords";
+import { type GithubAnswer, ORIGIN_PARAM } from "../github/githubReturn";
 import {
   type GithubTrip,
   githubTrip,
@@ -223,7 +224,10 @@ export function originConnected(
  * installation reaches it; or none does, with the picker's way to add it (`githubTrip`).
  */
 export type OriginMountStep =
-  | { readonly kind: "reading" }
+  /** `of`: the read waited on — HQ's record of the project, or what GitHub lets the apps see. */
+  | { readonly kind: "reading"; readonly of: "hq" | "github" }
+  /** HQ can't say the project's repositories now, in its words. */
+  | { readonly kind: "unreadable"; readonly failure: string }
   | { readonly kind: "mounted"; readonly remote: NonNullable<RepoListEntry["remote"]> }
   | { readonly kind: "taken"; readonly url: string }
   | { readonly kind: "refused" }
@@ -239,6 +243,22 @@ export type OriginMountStep =
       readonly branch: string;
     }
   | { readonly kind: "unsealed"; readonly app: GitMirrorAppEntry }
+  /** The app sees the repository, but GitHub archived it: it takes no push. */
+  | { readonly kind: "archived"; readonly repository: string }
+  /**
+   * The app sees the repository, but another code repository keeps its code there already: by
+   * its application's id and name, `null` where the person may not read it.
+   */
+  | {
+      readonly kind: "used";
+      readonly repository: string;
+      readonly application: string | null;
+      readonly repo: string | null;
+    }
+  /** The trip's app is installed on the account, but GitHub suspended it there. */
+  | { readonly kind: "suspended"; readonly account: string; readonly app: string }
+  /** Back from GitHub, which asked an owner of the account to approve the app `app` there. */
+  | { readonly kind: "requested"; readonly account: string; readonly app: string }
   /** An installation of the app `app` reaches the repository, but it waits for an OK. */
   | { readonly kind: "waiting"; readonly account: string; readonly app: string }
   | {
@@ -249,10 +269,14 @@ export type OriginMountStep =
       /** The GitHub account the repository is on (`owner` of `owner/name`). */
       readonly account: string;
       /**
-       * The trip's app is installed on that account already, so GitHub's page is its installation's
-       * settings, where the repository is added; else GitHub installs it there first.
+       * The trip's app's installation on that account, accepted or waiting for an OK: GitHub's page
+       * is its settings (`manageUrl`), where the repository is added; `null`: GitHub installs it
+       * there first.
        */
-      readonly installed: boolean;
+      readonly installed: {
+        readonly standing: "accepted" | "waiting";
+        readonly manageUrl: string;
+      } | null;
     };
 
 /**
@@ -265,20 +289,30 @@ function mountStepOf(input: {
   readonly ask: Pick<OriginAsk, "url" | "repo">;
   readonly apps: GitMirrorApps | null;
   readonly repos: ReadonlyArray<RepoListEntry> | undefined;
-  readonly mountable: boolean;
+  /** HQ lets the person connect a repository; `undefined` while it has not said. */
+  readonly mountable: boolean | undefined;
   readonly viewerId: string | null;
   readonly admin: boolean;
   readonly organization: string | undefined;
+  /** HQ's words for why it can't say the project's repositories now; `undefined` while it can. */
+  readonly unreadable?: string | undefined;
+  /** What GitHub answered on the way back to this sheet (`takeOriginReturn`). */
+  readonly returned?: GithubAnswer | null;
 }): OriginMountStep {
   const { ask, apps, repos } = input;
-  if (repos === undefined) return { kind: "reading" };
+  if (repos === undefined)
+    return input.unreadable === undefined
+      ? { kind: "reading", of: "hq" }
+      : { kind: "unreadable", failure: input.unreadable };
   const remote = repos.find((entry) => entry.name === ask.repo)?.remote;
   if (remote != null)
     return originConnected(ask, repos)
       ? { kind: "mounted", remote }
       : { kind: "taken", url: remote.url };
-  if (apps === null) return { kind: "reading" };
+  // HQ's refusal is said before GitHub is asked: a member never waits out a read to learn it.
+  if (input.mountable === undefined) return { kind: "reading", of: "hq" };
   if (!input.mountable) return { kind: "refused" };
+  if (apps === null) return { kind: "reading", of: "github" };
   if (apps.kind === "unknown")
     return apps.words === undefined
       ? { kind: "unknown" }
@@ -289,16 +323,26 @@ function mountStepOf(input: {
   const reach = pickerAccounts(apps, input.viewerId, used)
     .flatMap((account) => account.reach)
     .find((each) => each.repository.fullName.toLowerCase() === wanted);
+  const usedBy = reach?.repository.usedBy ?? null;
   if (reach !== undefined)
-    return reach.app.setUpBy === null
-      ? { kind: "unsealed", app: reach.app }
-      : {
-          kind: "ready",
-          name: reach.app.name,
-          appId: reach.app.appId,
-          repository: reach.repository.fullName,
-          branch: reach.repository.defaultBranch,
-        };
+    return reach.repository.archived === true
+      ? { kind: "archived", repository: reach.repository.fullName }
+      : usedBy !== null
+        ? {
+            kind: "used",
+            repository: reach.repository.fullName,
+            application: usedBy.application,
+            repo: usedBy.repo,
+          }
+        : reach.app.setUpBy === null
+          ? { kind: "unsealed", app: reach.app }
+          : {
+              kind: "ready",
+              name: reach.app.name,
+              appId: reach.app.appId,
+              repository: reach.repository.fullName,
+              branch: reach.repository.defaultBranch,
+            };
   const waiting = apps.installations.find(
     (installation) =>
       installation.standing === "waiting" &&
@@ -320,16 +364,30 @@ function mountStepOf(input: {
     organization: input.organization,
   });
   const account = (wanted ?? "").split("/")[0] ?? "";
+  const owner = githubName(ask.url)?.split("/")[0] ?? account;
+  const there =
+    trip.kind === "install"
+      ? apps.installations.find(
+          (each) => each.appId === trip.app.appId && each.account.toLowerCase() === account,
+        )
+      : undefined;
+  const unanswered = unansweredCount(apps);
+  if (unanswered === 0 && trip.kind === "install") {
+    if (there?.standing === "suspended")
+      return { kind: "suspended", account: there.account, app: trip.app.name };
+    // GitHub's answer on the way back holds until an installation reaches it: nothing lists it.
+    if (input.returned === "requested" && there === undefined)
+      return { kind: "requested", account: owner, app: trip.app.name };
+  }
   return {
     kind: "not-reached",
     trip,
-    unanswered: unansweredCount(apps),
-    account: githubName(ask.url)?.split("/")[0] ?? account,
+    unanswered,
+    account: owner,
     installed:
-      trip.kind === "install" &&
-      apps.installations.some(
-        (each) => each.appId === trip.app.appId && each.account.toLowerCase() === account,
-      ),
+      there === undefined || there.standing === "suspended"
+        ? null
+        : { standing: there.standing, manageUrl: there.manageUrl },
   };
 }
 
@@ -353,6 +411,8 @@ export function originMountStep(
   input: Parameters<typeof mountStepOf>[0] & {
     /** HQ's words for why the person may not connect a repository, where it does not let them. */
     readonly refusal?: string | undefined;
+    /** A project's name by its id, for a repository another project keeps its code on. */
+    readonly projectNameOf?: ((applicationId: string) => string | undefined) | undefined;
   },
 ): OriginMountStep & {
   readonly words: OriginStepWords | null;
@@ -364,6 +424,7 @@ export function originMountStep(
     organization: input.organization,
     admin: input.admin,
     refusal: input.refusal,
+    projectNameOf: input.projectNameOf,
   });
   return {
     ...step,
@@ -375,11 +436,17 @@ export function originMountStep(
 function stepPress(step: OriginMountStep, admin: boolean): OriginStepPress | null {
   switch (step.kind) {
     case "not-reached":
+      // GitHub's silence is a read to run again before anyone is sent there.
+      if (step.unanswered > 0) return { kind: "again" };
       switch (step.trip.kind) {
         case "install":
-          return step.trip.app.installTrip
-            ? { kind: "install", appId: step.trip.app.appId }
-            : { kind: "page", url: step.trip.app.installUrl };
+          // Installed there: its own Repository access page, in a new tab; this tab reads again on
+          // return, so no trip's state rides on what GitHub sends back.
+          return step.installed !== null
+            ? { kind: "page", url: step.installed.manageUrl }
+            : step.trip.app.installTrip
+              ? { kind: "install", appId: step.trip.app.appId }
+              : { kind: "page", url: step.trip.app.installUrl };
         case "make":
           return { kind: "make", name: step.trip.name };
         case "ask":
@@ -389,8 +456,10 @@ function stepPress(step: OriginMountStep, admin: boolean): OriginStepPress | nul
     case "no-app":
     case "waiting":
     case "unsealed":
+    case "suspended":
       return admin ? { kind: "automation" } : null;
     case "unknown":
+    case "unreadable":
       return { kind: "again" };
     default:
       return null;
@@ -420,6 +489,7 @@ function originStepWords(
     readonly organization: string | undefined;
     readonly admin: boolean;
     readonly refusal?: string | undefined;
+    readonly projectNameOf?: ((applicationId: string) => string | undefined) | undefined;
   },
 ): OriginStepWords | null {
   const { repository, admin } = context;
@@ -435,11 +505,21 @@ function originStepWords(
           : trip.kind === "install"
             ? `${trip.app.name}, ${org}'s GitHub app, isn't allowed to see ${repository} yet.`
             : `None of ${org}'s GitHub apps is allowed to see ${repository}, and none can be added to it.`;
+      if (step.unanswered > 0) return { cause, press: "Try again" };
       switch (trip.kind) {
         case "install": {
-          const onGithub = step.installed
-            ? `add ${short} under Repository access of ${trip.app.name} on ${step.account}, then save`
-            : `install ${trip.app.name} on ${step.account} with ${short} picked`;
+          if (step.installed !== null) {
+            const add = `GitHub opens in a new tab: add ${short} under Repository access of ${trip.app.name} on ${step.account}, then save.`;
+            return {
+              cause,
+              press: `Give ${trip.app.name} access on GitHub`,
+              next:
+                step.installed.standing === "accepted"
+                  ? `${add} ${ORIGIN_BACK_WORDS}`
+                  : `${add} Then ${okBy} OKs ${trip.app.name} on ${step.account} in Settings › Automation, and Mate sees it.`,
+            };
+          }
+          const onGithub = `install ${trip.app.name} on ${step.account} with ${short} picked`;
           return trip.app.installTrip
             ? {
                 cause,
@@ -495,6 +575,41 @@ function originStepWords(
           ? { press: "Open Settings › Automation", next: ORIGIN_BACK_WORDS }
           : { next: `Ask ${okBy} to do it.` }),
       };
+    case "archived":
+      return {
+        cause: `${step.repository} is archived on GitHub, so it takes no pushes.`,
+        next: `Unarchive it on GitHub, or keep the code in Mate.`,
+      };
+    case "used": {
+      const where =
+        step.application === null || step.repo === null
+          ? "a project you can't open"
+          : `${context.projectNameOf?.(step.application) ?? "another project"}'s ${step.repo}`;
+      return {
+        cause: `${step.repository} already keeps the code of ${where}, and a GitHub repository keeps one repository's code.`,
+        next: `Keep the code on another GitHub repository from the project's Code, or keep it in Mate.`,
+      };
+    }
+    case "suspended":
+      return {
+        cause: `${step.app} is suspended on ${step.account}, so it can't see ${repository}.`,
+        ...(admin
+          ? {
+              press: "Resume it in Settings › Automation",
+              next: `Once it's resumed, add ${short} to it on GitHub if it isn't there yet.`,
+            }
+          : { next: `Ask ${okBy} to resume it in Settings › Automation.` }),
+      };
+    case "requested":
+      return {
+        cause: `GitHub sent your request to an owner of ${step.account}.`,
+        next: `When they approve, ${okBy} accepts ${step.app} on ${step.account} in Settings › Automation; then one press here connects ${repository}.`,
+      };
+    case "unreadable":
+      return {
+        cause: `HQ can't say the project's repositories now: ${step.failure}`,
+        press: "Try again",
+      };
     case "refused":
       return {
         // HQ's words say who may; without them, the person learns whom to ask.
@@ -518,14 +633,20 @@ const sameAddress = (a: string, b: string) =>
 
 /**
  * The address HQ's trip to GitHub comes back to, so the sheet opens again on the card it left from
- * and reads what GitHub now lets the app see: the page as it is, marked by the asked address.
+ * and reads what GitHub now lets the app see: the page as it is, marked by the asked address in its
+ * query (`ORIGIN_PARAM`), which HQ keeps and a fragment it drops; an earlier answer of GitHub's
+ * goes, since HQ sets its own.
  */
 export function originSheetReturn(href: string, url: string): string {
-  return `${href.split("#")[0] ?? href}${originSheetHash(url)}`;
+  const back = new URL(href);
+  back.hash = "";
+  back.searchParams.delete("github");
+  back.searchParams.set(ORIGIN_PARAM, originSheetMark(url));
+  return back.toString();
 }
 
-export const originSheetHash = (url: string) =>
-  `#keep-on-github=${encodeURIComponent(originAddress(url).toLowerCase())}`;
+/** The asked address as the return carries it: `github.com/owner/name`, lowercased. */
+export const originSheetMark = (url: string) => originAddress(url).toLowerCase();
 
 /** The repository's address as people write it: `github.com/owner/repo`. */
 export function originAddress(url: string): string {

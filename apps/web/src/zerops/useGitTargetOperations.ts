@@ -101,20 +101,6 @@ export function useGitTargetOperations(appId: string) {
             disconnect: async (repo: string) => {
               await operations.run({ kind: "disconnect-git-remote", ...scope, repo }, options);
             },
-            // `githubAppId`: the org app to go through, where the organization holds several.
-            viaApp: async (repo: string, repository: string, githubAppId?: number) => {
-              await operations.run(
-                {
-                  kind: "connect-git-remote-via-app",
-                  orgId: scope.orgId,
-                  appId,
-                  repo,
-                  repository,
-                  ...(githubAppId === undefined ? {} : { githubAppId }),
-                },
-                options,
-              );
-            },
             // `ref`: the branch or tag the ask named, which HQ makes the repository's main.
             follow: async (repo: string, url: string, ref?: string) => {
               await operations.run(

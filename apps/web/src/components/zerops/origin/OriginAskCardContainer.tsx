@@ -25,12 +25,13 @@ import { useMateOfEnvironment } from "~/zerops/accountEnvironments";
 import { useMateRow } from "~/zerops/useMateRow";
 import { useGitMirrorApps } from "~/zerops/useGitMirrorApps";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
-import { useOrgOffers } from "~/zerops/useHqOffers";
 import { hqOfferWords } from "@t3tools/client-runtime/zerops/hq";
-import { HQ_REMOTE_WRITE_VERB, hqOffer } from "@t3tools/shared/hqOffers";
+import { HQ_REMOTE_WRITE_VERB, type HqOfferState, hqOffer } from "@t3tools/shared/hqOffers";
 import { useRepoGovernance } from "~/zerops/useRepoGovernance";
 import { useGitTargetOperations } from "~/zerops/useGitTargetOperations";
-import { useHqAppDetail } from "~/zerops/useHqAppDetail";
+import { useHqAppDetail, useHqAppFailure } from "~/zerops/useHqAppDetail";
+import { useHqStructure, useOrgOffers } from "~/zerops/useHqOffers";
+import { dropPress, holdPress, type HeldPress, useRepoPress } from "../github/repoPress";
 import { useKnownMate } from "~/zerops/useZeropsMates";
 import { useGithubVisibility } from "./originVisibility";
 import { usePersonNames } from "~/zerops/useZeropsMateOwners";
@@ -101,9 +102,15 @@ function AskCard({
   const rules = useRepoGovernance(appId);
   const detail = useHqAppDetail(appId);
   const repos = detail.live ? detail.repos : undefined;
+  const failure = useHqAppFailure(appId ?? "");
   const target = useGitTargetOperations(appId ?? "");
   const offer = hqOffer(target.can, HQ_REMOTE_WRITE_VERB);
-  const viaApp = target.actions?.viaApp;
+  const send = target.send;
+  const structure = useHqStructure();
+  const projectNameOf = useCallback(
+    (id: string) => structure?.apps.find((app) => app.id === id)?.name,
+    [structure],
+  );
   const follow = appId === null ? undefined : target.actions?.follow;
   // The apps are read while the GitHub way can still be picked.
   const github = useGitMirrorApps(!watching && ask.state === "open");
@@ -185,6 +192,14 @@ function AskCard({
   const outcome = group.outcome(repos);
   // The repositories HQ does not mount yet: the sheet speaks of the first, and mounts them all.
   const unmounted = asked.filter((repo) => !originConnected({ url: ask.url, repo }, repos));
+  const first = unmounted[0] ?? ask.repo;
+  // The connect pressed for it, as the project's Code row reads it too.
+  const press = useRepoPress(
+    target.orgId,
+    appId ?? "",
+    first,
+    repos?.find((entry) => entry.name === first),
+  );
   // HQ mounting the asked repository, from the sheet or anywhere else, answers once here, once
   // HQ holds its main or paused on mains that differ: the Mate wakes to code it can build on, or
   // to the realignment only it can make.
@@ -203,27 +218,51 @@ function AskCard({
           ? undefined
           : {
               apps: github.apps,
+              checking: github.checking,
+              installing: github.installing,
               viewerId: session.user?.id ?? null,
               organization: session.activeOrganization?.name,
               repos,
-              rules: rules.of[unmounted[0] ?? ask.repo],
-              mountable: offer.kind === "allowed" && viaApp !== undefined,
+              unreadable: repos === undefined ? failure?.reason : undefined,
+              projectNameOf,
+              rules: rules.of[first],
+              // HQ's verdict, once it said one; its operations once they can be sent.
+              mountable: mountableOf(offer, send !== undefined),
+              press,
               refusal: hqOfferWords(offer),
               onMount: async (repository, githubAppId) => {
-                if (viaApp === undefined) return "HQ doesn't let you connect a repository here.";
-                try {
-                  // Each repository the asks name, through the app, to the one GitHub repository.
-                  for (const repo of unmounted) await viaApp(repo, repository, githubAppId);
-                  return null;
-                } catch (cause) {
-                  return cause instanceof OperationStopped
-                    ? cause.message
-                    : "HQ couldn't confirm the repository. Check it before trying again.";
+                if (send === undefined) return "HQ doesn't let you connect a repository here.";
+                // Each repository the asks name, through the app, to the one GitHub repository,
+                // each held as the picker holds its press: its row and this sheet follow it.
+                for (const repo of unmounted) {
+                  const { requestId, sent } = send.viaApp(repo, repository, githubAppId);
+                  const held: HeldPress = {
+                    kind: "connect",
+                    requestId,
+                    target: repository,
+                    via: "app",
+                    appName:
+                      github.apps?.kind === "ready"
+                        ? (github.apps.apps.find((app) => app.appId === githubAppId)?.name ?? null)
+                        : null,
+                  };
+                  holdPress(target.orgId, appId, repo, held);
+                  try {
+                    await sent;
+                  } catch (cause) {
+                    // Never recorded: nothing follows it, so the sheet says what stopped it.
+                    dropPress(target.orgId, appId, repo, held);
+                    return cause instanceof OperationStopped
+                      ? cause.message
+                      : "HQ couldn't confirm the repository. Check it before trying again.";
+                  }
                 }
+                return null;
               },
               onCheckAgain: () => {
                 github.again();
                 rules.again();
+                failure?.again();
               },
               onOpenAutomation: () => void navigate({ to: "/settings/automation" }),
               admin,
@@ -251,4 +290,18 @@ function AskCard({
       })}
     />
   );
+}
+
+/** HQ's verdict on mounting, drawn per state: a yes only once its operations can be sent, a no only
+ * when HQ refused, and not known yet while it is unread or unreadable. */
+function mountableOf(offer: HqOfferState, canSend: boolean): boolean | undefined {
+  switch (offer.kind) {
+    case "allowed":
+      return canSend ? true : undefined;
+    case "refused":
+      return false;
+    case "unknown":
+    case "unreadable":
+      return undefined;
+  }
 }
