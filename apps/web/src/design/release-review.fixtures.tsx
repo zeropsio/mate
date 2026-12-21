@@ -4,6 +4,7 @@
  * (`@t3tools/client-runtime/zerops/__fixtures__/changeReview`).
  */
 import type { ProcessReader } from "@t3tools/client-runtime/zerops/work/processSteps";
+import type { ReleaseCardLine } from "@t3tools/client-runtime/zerops/work/mergedGate";
 import type { ReactElement } from "react";
 import type { FlowReleaseRow, ReviewPress } from "@t3tools/client-runtime/zerops";
 import type { HqJob } from "@t3tools/client-runtime/zerops/hq";
@@ -602,55 +603,80 @@ function Release({
           : lacks
             ? { kind: "held", why: "Add its values first" }
             : { kind: "ready" };
+  const outer = useReleaseLook();
+  // The card's line as every door's card says it from the gate (`ReleaseCardFor`): while offered,
+  // whether the reader may release and what Production runs.
+  const replaced = over?.replaces ?? FERNWOOD_RUNS;
+  const runs = replaced.kind === "release" ? replaced : undefined;
+  const allowed = gate.allowed && (over?.permission ?? { allowed: true }).allowed;
+  const line: ReleaseCardLine | null =
+    outcome.kind !== "offered"
+      ? null
+      : allowed
+        ? {
+            who: "You can release",
+            then: runs === undefined ? null : `Production runs ${runs.tag}`,
+          }
+        : { who: "You can't release", then: gate.allowed ? null : gate.reason };
   return (
-    <ReleaseReviewView
-      releasePress={releasePress}
-      seat={outcome.kind === "offered" ? FERNWOOD_NEXT : FERNWOOD_LIVE}
-      onOpenChange={onOpenChange}
-      fixer="Juno"
-      project={FERNWOOD}
-      reader={RELEASE_READER}
-      gate={{ allowed: true }}
-      permission={{ allowed: true }}
-      hasStage
-      production={{
-        at: minutesAgo(60 * 24 * 4),
-        // The front door answers once the release is live: before, its step says where it opens.
-        frontDoor: {
-          service: "app",
-          host: "fernwood.example.com",
-          ownDomain: true,
-          open: outcome.kind === "released" || outcome.kind === "superseded",
-        },
-        parts: [
-          { hostname: "app", version: "v0.1.56" },
-          { hostname: "api", version: "v0.1.56" },
-        ],
-      }}
-      replaces={{ kind: "release", tag: "v0.1.56" }}
-      started={outcome.kind === "offered" ? undefined : STARTED}
-      now={NOW}
-      onClose={noop}
-      onFix={noop}
-      onRelease={noop}
-      outcome={outcome}
-      press={press}
-      rows={RELEASE_ROWS}
-      services={["app", "api"]}
-      tag={releaseTagOf(initialVersion)}
-      version={{
-        value: initialVersion,
-        onChange: noop,
-        nextPatch: "v0.1.57",
-        tags: ["v0.1.56"],
-        suggestions: [{ tag: "v1.0.0", source: "appdev/package.json" }],
-      }}
-      untold={[]}
-      appId="fernwood"
-      {...over}
-    />
+    <ReleaseLookContext
+      value={
+        outer.kind === "card" && outer.line !== undefined
+          ? outer
+          : { kind: "card", onAll: outer.kind === "card" ? outer.onAll : noop, line }
+      }
+    >
+      <ReleaseReviewView
+        releasePress={releasePress}
+        seat={outcome.kind === "offered" ? FERNWOOD_NEXT : FERNWOOD_LIVE}
+        onOpenChange={onOpenChange}
+        fixer="Juno"
+        project={FERNWOOD}
+        reader={RELEASE_READER}
+        gate={{ allowed: true }}
+        permission={{ allowed: true }}
+        hasStage
+        production={{
+          at: minutesAgo(60 * 24 * 4),
+          // The front door answers once the release is live: before, its step says where it opens.
+          frontDoor: {
+            service: "app",
+            host: "fernwood.example.com",
+            ownDomain: true,
+            open: outcome.kind === "released" || outcome.kind === "superseded",
+          },
+          parts: [
+            { hostname: "app", version: "v0.1.56" },
+            { hostname: "api", version: "v0.1.56" },
+          ],
+        }}
+        replaces={{ kind: "release", tag: "v0.1.56" }}
+        started={outcome.kind === "offered" ? undefined : STARTED}
+        now={NOW}
+        onClose={noop}
+        onFix={noop}
+        onRelease={noop}
+        outcome={outcome}
+        press={press}
+        rows={RELEASE_ROWS}
+        services={["app", "api"]}
+        tag={releaseTagOf(initialVersion)}
+        version={{
+          value: initialVersion,
+          onChange: noop,
+          nextPatch: "v0.1.57",
+          tags: ["v0.1.56"],
+          suggestions: [{ tag: "v1.0.0", source: "appdev/package.json" }],
+        }}
+        untold={[]}
+        appId="fernwood"
+        {...over}
+      />
+    </ReleaseLookContext>
   );
 }
+
+const FERNWOOD_RUNS = { kind: "release", tag: "v0.1.56" } as const;
 
 /** Plant shop's release as its card in the conversation's head shows it, by state. */
 export type PlantRelease =
