@@ -656,7 +656,8 @@ function crewFace(
 function copyStanding(mate: Pick<Crewmate, "lane">, mateName: string) {
   const { lane } = mate;
   return {
-    ready: lane === null || lane.state === "ready",
+    // A pool builder between runs holds no copy and waits on none: its next run gets it one.
+    ready: lane === null || lane.state === "ready" || lane.state === "unheld",
     readying:
       lane?.state === "creating"
         ? CREW_COPY_READYING

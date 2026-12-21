@@ -157,13 +157,16 @@ export const CrewCheck = Schema.Struct({
 export type CrewCheck = typeof CrewCheck.Type;
 
 /**
- * A writer's copy of the code (its lane). `creating` and `setting-up` are
- * Apply's per-crewmate progress (PRD §4.7); `conflicts` is a merge-in stopped
- * on unmerged paths; `frozen` is its dev service redeploying (landings, WIP and
- * setup wait); `missing` is a copy whose directory is gone until recovery puts
- * it back; `failed` is a copy Apply or recovery could not make.
+ * A writer's copy of the code (its lane). `unheld` is a pool builder with no
+ * copy, which it holds only while its crew works: the next run's start gets it
+ * one; `creating` and `setting-up` are its copy being made (PRD §4.7);
+ * `conflicts` is a merge-in stopped on unmerged paths; `frozen` is its dev
+ * service redeploying (landings, WIP and setup wait); `missing` is a copy whose
+ * directory is gone until recovery puts it back; `failed` is a copy Apply,
+ * a run's start or recovery could not make.
  */
 export const CrewLaneState = Schema.Literals([
+  "unheld",
   "creating",
   "setting-up",
   "ready",
@@ -240,7 +243,10 @@ export const Crewmate = Schema.Struct({
   persona: Schema.optionalKey(Schema.NullOr(MatePersona)),
   /** Always `kind !== "writer"`. */
   readOnly: Schema.Boolean,
-  /** The dev service its copy lives on; `null` for a read-only crewmate. */
+  /**
+   * Where its copy lives: its dev service, or the pool container it holds; `null` for a read-only
+   * crewmate, and for a pool builder that holds no copy (its lane `unheld`).
+   */
   host: Schema.NullOr(TrimmedNonEmptyString),
   /**
    * The part it works in alone (Works in), its dev service or pool: the builder of that part.

@@ -566,6 +566,7 @@ export function crewBrokenCopyWord(
       return lane.detail === null || lane.detail.trim() === ""
         ? `${copy} failed`
         : `${copy} failed: ${lane.detail.trim()}`;
+    case "unheld":
     case "creating":
     case "setting-up":
     case "ready":
