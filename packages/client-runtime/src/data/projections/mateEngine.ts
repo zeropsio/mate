@@ -140,6 +140,12 @@ const latestTurnOf = (run: RunRecord, card: RunRecord): OrchestrationLatestTurn 
           .answerItemId as OrchestrationLatestTurn["assistantMessageId"],
       };
 
+/** A run counts its work from its admission, as its card does: its session opening is its work. */
+const runWorkedFrom = (run: RunRecord): string | null => {
+  const from = run.admittedAt ?? run.startedAt;
+  return from === null ? null : iso(from);
+};
+
 /** The message id a person's words go by: the send's own id, so its pending bubble is this row. */
 const personMessageId = (item: Extract<Item, { kind: "person" }>) => drawnItemId(item);
 
@@ -1483,6 +1489,7 @@ function cardsOf(read: ProjectionReads, conversationKey: string, header?: Conver
     latestRunId: latest?.id ?? null,
     status: starting ? "starting" : status,
     activeTurnId: active === null ? null : rootOf(active).id,
+    workedFrom: active === null ? null : runWorkedFrom(active),
     runtimeMode: known(header?.runtimeMode) ?? null,
     sessionAt: iso(latest?.endedAt ?? latest?.queuedAt ?? 0),
   };
@@ -1606,6 +1613,8 @@ interface HeldTurn {
   readonly latestRunId: string | null;
   readonly status: "starting" | "running" | "error" | "ready" | "stopped";
   readonly activeTurnId: string | null;
+  /** Where its run on counts its work from (`runWorkedFrom`). */
+  readonly workedFrom?: string | null;
   /**
    * When its session last moved: its latest run queued or ended. It moves with the runs alone, never
    * with the menu row's changes, which include the person's own queued message; the composer reads
@@ -2515,6 +2524,22 @@ const rowTurnOf = (
         completedAt: iso(row.latestRun?.endedAt ?? row.at),
       };
 
+/**
+ * Where the run on counts its work from: the row's own word of that run, which a wait on the person
+ * moves on; until the row says it, the records' admission.
+ */
+const shownWorkedFrom = (
+  row: ConversationRow,
+  held: HeldTurn | undefined,
+  rowAhead: boolean,
+): string | null => {
+  const said =
+    row.state.kind === "working" && !row.state.waitsOnHelpers ? row.state.workedFrom : undefined;
+  const rowsRun = held === undefined || rowAhead || row.activeRunId === held.latestRunId;
+  if (rowsRun && said !== undefined) return iso(said);
+  return rowAhead ? null : (held?.workedFrom ?? null);
+};
+
 /** A conversation row onto the thread shell the menu draws: its state, its turn, its agent, its words. */
 export function overlayEngineRow(
   thread: OrchestrationThreadShell,
@@ -2529,7 +2554,8 @@ export function overlayEngineRow(
           turnId: TurnId.make(latest.id),
           state: latest.turnState,
           requestedAt: iso(rowRunAt(row)),
-          startedAt: iso(rowRunAt(row)),
+          // Queued, or just taken up: its start is still to come, and the row dates it from its queue.
+          startedAt: row.state.kind === "queued" ? null : iso(rowRunAt(row)),
           completedAt: latest.endedAt === null ? null : iso(latest.endedAt),
           assistantMessageId: null,
         };
@@ -2578,6 +2604,7 @@ export function overlayEngineRow(
       row.state.kind === "working" && row.state.waitsOnHelpers ? row.state.work : undefined,
     // A person's Stop in force, whichever control or device sent it.
     stopping: row.state.kind === "working" && row.state.stopping === true,
+    workedFrom: shownWorkedFrom(row, held, rowAhead),
     // A conversation the engine started never had a V1 session: the row is its session.
     session: {
       ...(thread.session ?? {

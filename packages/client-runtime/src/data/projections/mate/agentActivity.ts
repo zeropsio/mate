@@ -82,6 +82,7 @@ export type AgentActivityThread = Pick<
   | "backgroundLiveness"
   | "backgroundWork"
   | "stopping"
+  | "workedFrom"
   | "latestUserMessageAt"
   | "pendingAsk"
   | "updatedAt"
