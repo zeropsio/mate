@@ -16,6 +16,7 @@ import {
 } from "@t3tools/client-runtime/data/projections/work";
 import { MAIN_PREVIEW_WORDS } from "@t3tools/client-runtime/zerops/mainPreview";
 import { MATE_BAR_WORDS } from "@t3tools/client-runtime/zerops/mateBar";
+import { MAIN_BRANCH_WORDS } from "@t3tools/client-runtime/zerops/repoState";
 import { ChevronRightIcon, SquareKanbanIcon } from "lucide-react";
 import { Atom } from "effect/reactivity";
 import { useContext, useMemo } from "react";
@@ -118,7 +119,8 @@ function MainPreviewBody({
           <>
             {" "}
             <span data-main-preview-follows="">
-              {MAIN_PREVIEW_WORDS.follows(read.follows, read.everyPush !== false)}
+              {MAIN_BRANCH_WORDS.follows(read.follows)}{" "}
+              {MAIN_PREVIEW_WORDS.moves(read.everyPush !== false)}
             </span>
           </>
         )}

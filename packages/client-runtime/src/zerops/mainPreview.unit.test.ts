@@ -6,12 +6,12 @@ import {
   MAIN_PREVIEW_WORDS,
   mainPreviewBehindBy,
   mainPreviewFailure,
-  mainPreviewFollows,
   mainPreviewReport,
   mainPreviewStanding,
   mergedMainStanding,
   mainPreviewCodeWithoutPart,
 } from "./mainPreview.ts";
+import { MAIN_BRANCH_WORDS, mainBranchesOf } from "./repoState.ts";
 
 const run = (slot: HqRun["slot"], part: string, state: HqRun["state"]) => ({ slot, part, state });
 
@@ -169,9 +169,9 @@ it("ZV-MAINIS: A Mate's main preview says what it runs and where, the app's merg
   expect(MAIN_PREVIEW_WORDS.is("Kit")).toBe("Your app's merged code, running in Kit's workspace.");
 });
 
-// witness: packages/client-runtime/src/zerops/mainPreview.ts |         : [{ repo: name, branch: mirror.branch }], →         : [{ repo: name, branch: "main" }],
-it("ZV-FOLLOWS: A Mate's merged app names the GitHub branch its merged code follows for each repository HQ mirrors, as HQ names it, and says every push there updates it, or only Update where its Stage's After merge is Only manually; a repository kept on no GitHub, or by an HQ that names no branch, names none; breaks: a repository whose default branch is press reads as following a main GitHub never had", () => {
-  const follows = mainPreviewFollows([
+// witness: packages/client-runtime/src/zerops/repoState.ts |       const branch = mirror == null ? undefined : (main?.branch ?? mirror.branch); →       const branch = mirror == null ? undefined : "main";
+it("ZV-FOLLOWS: A Mate's merged app names GitHub's default branch Mate's main follows for each repository HQ mirrors, as HQ names it, says a push there counts as a merge, and what moves it by its Mate's After merge; a repository kept on no GitHub, or by an HQ that names no branch, names none and says the rule alone; breaks: a repository whose default branch is press reads as following a main GitHub never had", () => {
+  const follows = mainBranchesOf([
     { name: "app", mirror: { branch: "press" } },
     { name: "docs", mirror: null },
     { name: "web" },
@@ -179,41 +179,67 @@ it("ZV-FOLLOWS: A Mate's merged app names the GitHub branch its merged code foll
   ]);
   expect([
     follows,
-    MAIN_PREVIEW_WORDS.follows(follows, true),
-    MAIN_PREVIEW_WORDS.follows(
-      mainPreviewFollows([
+    MAIN_BRANCH_WORDS.follows(follows),
+    MAIN_BRANCH_WORDS.follows(
+      mainBranchesOf([
         { name: "web", mirror: { branch: "main" } },
-        { name: "api", mirror: { branch: "master" } },
+        { name: "api", mirror: { branch: "old" }, main: { branch: "master" } },
       ]),
-      true,
     ),
-    MAIN_PREVIEW_WORDS.follows(follows, false),
-    mainPreviewFollows(undefined),
+    MAIN_BRANCH_WORDS.follows(mainBranchesOf(undefined)),
+    MAIN_PREVIEW_WORDS.moves(true),
+    MAIN_PREVIEW_WORDS.moves(false),
   ]).toEqual([
     [{ repo: "app", branch: "press" }],
-    "Follows the press branch on GitHub: every push there updates it.",
-    "Follows api's master and web's main branches on GitHub: every push there updates it.",
-    "Follows the press branch on GitHub, updated only when you press Update.",
-    [],
+    "Mate follows GitHub's default branch: press. Merges go there; a push there counts as a merge.",
+    "Mate follows each repository's default branch on GitHub: api's master and web's main. Merges go there; a push there counts as a merge.",
+    "Mate follows GitHub's default branch: merges go there, and a push there counts as a merge.",
+    "Each change to main updates it.",
+    "It updates only when you press Update.",
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/mainPreview.ts | ({ role, mirror, mainHead }) => role === "project" && mirror != null && mainHead != null, → ({ mainHead }) => mainHead != null,
-it("ZV-NO-PART: A Mate's merged app with nothing running says the code is there and the first Draft sets it up where a project repository kept on GitHub has code on main; a repository HQ made with only its first commit, or the setup repository, says nothing is merged yet; breaks: a repository whose pushes arrive reads as having nothing merged", () => {
+// witness: packages/client-runtime/src/zerops/mainPreview.ts |       (mirror != null || follows !== undefined || mainMergesOf(changes, name).length > 0), →       mirror != null,
+it("ZV-NO-PART: A Mate's merged app with nothing running says main has code and the Draft that adds its setup starts it, where a project repository's main is kept on GitHub, follows one, or holds a merged change; a repository HQ made with only its first commit, or the setup repository, says nothing is merged yet; breaks: a repository with merges reads as having nothing merged", () => {
   const kept = { syncedAt: null, divergedSince: null, branch: "press" };
+  const merged = [
+    { number: 3, mergedAt: "2026-12-20T10:00:00Z", repos: [{ repo: "app", mergedSha: "b1" }] },
+  ];
   expect([
-    mainPreviewCodeWithoutPart([{ role: "project", mirror: kept, mainHead: "4d803114" }]),
-    mainPreviewCodeWithoutPart([{ role: "project", mirror: null, mainHead: "a00f198f" }]),
-    mainPreviewCodeWithoutPart([{ role: "setup", mirror: kept, mainHead: "g1" }]),
-    mainPreviewCodeWithoutPart([{ role: "project", mirror: kept, mainHead: null }]),
-    mainPreviewCodeWithoutPart(undefined),
+    mainPreviewCodeWithoutPart(
+      [{ name: "app", role: "project", mirror: kept, mainHead: "4d803114" }],
+      [],
+    ),
+    mainPreviewCodeWithoutPart(
+      [{ name: "app", role: "project", follows: "https://github.com/a/b", mainHead: "4d" }],
+      [],
+    ),
+    mainPreviewCodeWithoutPart(
+      [{ name: "app", role: "project", mirror: null, mainHead: "b1" }],
+      merged,
+    ),
+    mainPreviewCodeWithoutPart(
+      [{ name: "app", role: "project", mirror: null, mainHead: "a00f198f" }],
+      [],
+    ),
+    mainPreviewCodeWithoutPart(
+      [{ name: "zerops", role: "setup", mirror: kept, mainHead: "g1" }],
+      merged,
+    ),
+    mainPreviewCodeWithoutPart(
+      [{ name: "app", role: "project", mirror: kept, mainHead: null }],
+      merged,
+    ),
+    mainPreviewCodeWithoutPart(undefined, undefined),
     MAIN_PREVIEW_WORDS.noPart,
   ]).toEqual([
+    true,
+    true,
     true,
     false,
     false,
     false,
     false,
-    "Your code is here, with nothing set up to run it yet: your Mate's first Draft sets that up.",
+    "Main has code, with nothing set up to run it yet: the Draft that adds the setup starts it once it merges.",
   ]);
 });

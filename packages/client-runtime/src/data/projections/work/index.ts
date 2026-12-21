@@ -34,15 +34,14 @@ import {
   mainPreviewReport,
   mainPreviewBehindBy,
   mainPreviewCodeWithoutPart,
-  mainPreviewFollows,
   mainPreviewStanding,
-  type MainPreviewFollow,
   mergedMainStanding,
   type MergedMainStanding,
   type MainPreviewReport,
   type MainPreviewStanding,
 } from "../../../zerops/mainPreview.ts";
 import { nextReleaseStanding, type NextReleaseStanding } from "../../../zerops/nextReleaseLinks.ts";
+import { mainBranchesOf, type MainBranch } from "../../../zerops/repoState.ts";
 import type { ChangePlacement } from "../../../zerops/changeStatus.ts";
 import type { ZeropsOrganization } from "../../../zerops/api/account.ts";
 import type { MateMessageAbout } from "@t3tools/contracts";
@@ -683,11 +682,11 @@ export interface MateMainPreviewRead {
   readonly mayUpdate: boolean;
   /** Behind main: the merged changes it lacks (`mainPreviewBehindBy`); none where not counted. */
   readonly behindBy?: number | undefined;
-  /** The GitHub branches its main follows (`mainPreviewFollows`); none where none is kept there. */
-  readonly follows?: ReadonlyArray<MainPreviewFollow> | undefined;
-  /** Every push to main moves it; false where its Stage's After merge is Only manually. */
+  /** The GitHub branches its main follows (`mainBranchesOf`); none where none is kept there. */
+  readonly follows?: ReadonlyArray<MainBranch> | undefined;
+  /** Each change to main moves it; false where its Mate's After merge is Only manually. */
   readonly everyPush?: boolean | undefined;
-  /** Nothing runs, though code kept on GitHub is on main (`mainPreviewCodeWithoutPart`). */
+  /** Nothing runs, though main holds code (`mainPreviewCodeWithoutPart`). */
   readonly codeWithoutPart?: boolean | undefined;
 }
 
@@ -710,20 +709,22 @@ export const mateMainPreviewOf: Projection<MateMainPreviewKey, MateMainPreviewRe
     const main = mateMainRead(read, orgId, appId, mateProjectId);
     if (main.kind === "unread") {
       if (main.reading) return { name, standing: "reading", sites: undefined, mayUpdate };
-      const repos = read.derived(hqAppDetail, { orgId, appId }).repos;
-      const kept = mainPreviewFollows(repos);
+      const { repos, changes } = read.derived(hqAppDetail, { orgId, appId });
+      const kept = mainBranchesOf(repos);
+      // Its Mate's After merge, as its own detail holds it, though its runs are not read yet.
+      const everyPush = read.derived(mateStageOf, { projectId: mateProjectId })?.follows !== false;
       return {
         name,
         standing: "none",
         sites: undefined,
         mayUpdate,
-        ...(kept.length === 0 ? {} : { follows: kept, everyPush: true }),
-        ...(mainPreviewCodeWithoutPart(repos) ? { codeWithoutPart: true } : {}),
+        ...(kept.length === 0 ? {} : { follows: kept, everyPush }),
+        ...(mainPreviewCodeWithoutPart(repos, changes) ? { codeWithoutPart: true } : {}),
       };
     }
     const behindRepos = stageBehindRepos(main.stage);
     const detail = read.derived(hqAppDetail, { orgId, appId });
-    const follows = mainPreviewFollows(detail.repos);
+    const follows = mainBranchesOf(detail.repos);
     const standing = mainPreviewStanding({
       reading: false,
       runs: main.part.runs,
@@ -741,7 +742,7 @@ export const mateMainPreviewOf: Projection<MateMainPreviewKey, MateMainPreviewRe
           ? mainPreviewBehindBy(behindRepos, main.runs, detail.changes)
           : undefined,
       ...(follows.length === 0 ? {} : { follows, everyPush: main.stage?.follows !== false }),
-      ...(standing === "none" && mainPreviewCodeWithoutPart(detail.repos)
+      ...(standing === "none" && mainPreviewCodeWithoutPart(detail.repos, detail.changes)
         ? { codeWithoutPart: true }
         : {}),
     };

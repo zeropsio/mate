@@ -101,3 +101,12 @@ it("PJ-MIRROR-PAUSED: A mirror HQ says stands still for a refused main, an unrea
     following: { tone: undefined, fix: undefined, inSync: true },
   });
 });
+
+// witness: packages/client-runtime/src/zerops/repoState.ts |   const branchWords = branch === undefined ? undefined : `follows ${branch}`; →   const branchWords = undefined;
+it("PJ-MAIN-BRANCH: A repository kept on GitHub names on its line the default branch Mate's main follows there, as HQ names it, and one whose HQ names none says its push alone; breaks: a repository following trunk reads as if it followed a main", () => {
+  const trunk = { ...synced("app"), mirror: { syncedAt, divergedSince: null, branch: "trunk" } };
+  expect([
+    repositoryLinesOf([trunk], context).lines[0]?.text,
+    repositoryLinesOf([synced("web")], context).lines[0]?.text,
+  ]).toEqual(["follows trunk · pushed 4 minutes ago", "pushed 4 minutes ago"]);
+});

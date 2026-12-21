@@ -8,7 +8,56 @@
  */
 import { dayWords } from "@t3tools/shared/dateWords";
 import type { RepoListEntry } from "@t3tools/shared/hqChanges";
+import { listWords, oneOrMany } from "@t3tools/shared/listWords";
 import { agoWords } from "@t3tools/shared/timeWords";
+
+/** A repository kept on GitHub, and GitHub's default branch there, which HQ's `main` follows. */
+export interface MainBranch {
+  readonly repo: string;
+  readonly branch: string;
+}
+
+/**
+ * The GitHub branch each repository's `main` follows, as HQ names it (`main.branch`, else the
+ * mirror's `branch` from an older HQ), by repository name; none where no repository is kept on
+ * GitHub or HQ names no branch.
+ */
+export function mainBranchesOf(
+  repos:
+    | ReadonlyArray<{
+        readonly name: string;
+        readonly mirror?: { readonly branch?: string } | null;
+        readonly main?: { readonly branch: string } | undefined;
+      }>
+    | undefined,
+): ReadonlyArray<MainBranch> {
+  return (repos ?? [])
+    .flatMap(({ name, mirror, main }) => {
+      const branch = mirror == null ? undefined : (main?.branch ?? mirror.branch);
+      return branch === undefined || branch === "" ? [] : [{ repo: name, branch }];
+    })
+    .sort((left, right) => left.repo.localeCompare(right.repo));
+}
+
+/**
+ * Which GitHub branch Mate's `main` is, said the same wherever `main` is set up or followed: the
+ * connect sheet, a repository's line, the merged app. HQ follows GitHub's default branch, so a push
+ * there moves `main` as a merge does (`zeropsio/mate-hq:spec/github.md`).
+ */
+export const MAIN_BRANCH_WORDS = {
+  /** The sentence, by the branches HQ names; before HQ names one, the rule alone. */
+  follows: (branches: ReadonlyArray<MainBranch>) =>
+    branches.length === 0
+      ? "Mate follows GitHub's default branch: merges go there, and a push there counts as a merge."
+      : `Mate follows ${oneOrMany(
+          branches.length,
+          `GitHub's default branch: ${branches[0]?.branch ?? ""}`,
+          `each repository's default branch on GitHub: ${listWords(branches.map(({ repo, branch }) => `${repo}'s ${branch}`))}`,
+        )}. Merges go there; a push there counts as a merge.`,
+  /** A repository's calm line, its branch named: "In sync with trunk". */
+  inSync: (branch: string | undefined) =>
+    branch === undefined ? "In sync" : `In sync with ${branch}`,
+} as const;
 
 /** `owner/name` of a GitHub address, as the app's repositories name it; null for any other. */
 export function githubName(url: string): string | null {
@@ -275,6 +324,9 @@ export function repoState(
   const paused = pausedWords(remote.pauseReason);
   if (paused !== undefined) return { destination, ...paused };
   const synced = remoteSyncedAt(repo);
+  const branch = repo.mirror?.branch === "" ? undefined : repo.mirror?.branch;
+  const inSync = MAIN_BRANCH_WORDS.inSync(branch);
+  const branchWords = branch === undefined ? undefined : `follows ${branch}`;
   if (synced === null) return { destination, line: "Pushing main…", tone: "busy", fix: null };
   const age = agoWords(synced, now, { style: "sentence" });
   const pushed = age === undefined ? undefined : `pushed ${age}`;
@@ -282,16 +334,17 @@ export function repoState(
     const expiry = `with a token that expires ${shortDay(remote.expiresAt)}`;
     return {
       destination,
-      line: `In sync · ${expiry}`,
-      syncDetail: pushed === undefined ? expiry : `${pushed} · ${expiry}`,
+      line: `${inSync} · ${expiry}`,
+      syncDetail: [branchWords, pushed, expiry].filter(Boolean).join(" · "),
       tone: "ok",
       fix: "replace-token",
     };
   }
   return {
     destination,
-    line: pushed === undefined ? "In sync" : `In sync · ${pushed}`,
-    syncDetail: pushed,
+    line: pushed === undefined ? inSync : `${inSync} · ${pushed}`,
+    syncDetail:
+      branchWords === undefined ? pushed : [branchWords, pushed].filter(Boolean).join(" · "),
     tone: "ok",
     fix: null,
   };

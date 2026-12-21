@@ -27,7 +27,7 @@ export const FOLLOW_TITLES: { readonly [S in HqFollowSettingName]: string } = {
 export const FOLLOW_VALUE_WORDS: { readonly [V in HqFollowValue]: string } = {
   "build-once": "Build once",
   "follow-main": "Build again on each merge",
-  "every-push": "Every push",
+  "every-push": "Each change to main",
   "own-merges": "Only my Mate's merges",
   manual: "Only manually",
 };
@@ -35,25 +35,16 @@ export const FOLLOW_VALUE_WORDS: { readonly [V in HqFollowValue]: string } = {
 /** The block the two settings stand in, the same at every level: its title. */
 export const FOLLOW_BLOCK_TITLE = "How changes move";
 
-/** What each setting asks, said at the level it is read at. */
-const QUESTIONS: {
-  readonly [L in FollowLevelName]: { readonly [S in HqFollowSettingName]: string };
-} = {
-  organisation: {
-    afterAccept:
-      "Other changes can merge between Accept and Merge. What happens to the Preview then?",
-    afterMerge: "When a change merges, when do the Mates' merged apps get it?",
-  },
-  application: {
-    afterAccept:
-      "Other changes can merge between Accept and Merge. What happens to the Preview then?",
-    afterMerge: "When a change merges, when do this project's Mates' merged apps get it?",
-  },
-  mate: {
-    afterAccept:
-      "Other changes can merge between Accept and Merge. What happens to this Mate's Previews then?",
-    afterMerge: "When a change merges, when does this Mate's merged app get it?",
-  },
+/**
+ * What After Accept asks, said at the level it is read at. After Merge asks nothing: its choices'
+ * effects say what moves the merged app, since main moves by a push on GitHub as well as a merge.
+ */
+const QUESTIONS: { readonly [L in FollowLevelName]: string } = {
+  organisation:
+    "Other changes can merge between Accept and Merge. What happens to the Preview then?",
+  application:
+    "Other changes can merge between Accept and Merge. What happens to the Preview then?",
+  mate: "Other changes can merge between Accept and Merge. What happens to this Mate's Previews then?",
 };
 
 /** HQ's own default for each setting, where no level sets one. */
@@ -87,7 +78,7 @@ function effectOf(level: FollowLevelName, value: HqFollowValue): string {
     case "follow-main":
       return "The Preview builds again each time another change merges. Merge waits until it passes.";
     case "every-push":
-      return "Right away, each time a change merges.";
+      return "Right away, each time main moves: a merge in Mate or a push to its branch on GitHub.";
     case "own-merges":
       return level === "mate"
         ? "Right away, each time this Mate merges a change. Other merges and pushes on GitHub wait for Update merged app."
@@ -165,7 +156,8 @@ export interface FollowSourcePress {
 export interface FollowRow {
   readonly setting: HqFollowSettingName;
   readonly title: string;
-  readonly question: string;
+  /** What it asks; none for After Merge, whose choices say it. */
+  readonly question: string | undefined;
   /** Where the value in force comes from. */
   readonly source: string;
   readonly press: FollowSourcePress | null;
@@ -216,7 +208,7 @@ export function followRows(
     return {
       setting,
       title: FOLLOW_TITLES[setting],
-      question: QUESTIONS[level][setting],
+      question: setting === "afterAccept" ? QUESTIONS[level] : undefined,
       source: followFromWords(level, held, nameOf),
       press: writer ? pressOf(level, held) : null,
       value: held.value,

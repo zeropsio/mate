@@ -64,7 +64,12 @@ function FollowSettingCard({
           line={
             <>
               {row.question}
-              <Text className="block pt-1" data-follow-source="" render={<span />} variant="note">
+              <Text
+                className={row.question === undefined ? "block" : "block pt-1"}
+                data-follow-source=""
+                render={<span />}
+                variant="note"
+              >
                 {row.source}
                 {press === null ? null : (
                   <>

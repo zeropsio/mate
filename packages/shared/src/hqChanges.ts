@@ -1433,6 +1433,25 @@ export type RepoRole = typeof RepoRole.Type;
  * One of an application's repositories as a person reads it: `main`'s head as HQ last recorded it
  * (none before HQ has), and when `main` last moved — the repository's making, before it ever has.
  */
+/**
+ * What put `main`'s head there: a change's merge (`change`, its Mate and number), GitHub (a merge or
+ * push made there, on a followed repository) or a push to HQ's Git (`push`).
+ */
+export const HqMainMovedBy = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("change"), mateId: Schema.String, number: ChangeNumber }),
+  Schema.Struct({ kind: Schema.Literal("github") }),
+  Schema.Struct({ kind: Schema.Literal("push") }),
+]);
+export type HqMainMovedBy = typeof HqMainMovedBy.Type;
+
+export const HqRepoMain = Schema.Struct({
+  branch: Schema.String,
+  head: Schema.NullOr(Sha),
+  movedAt: Schema.NullOr(Instant),
+  movedBy: Schema.NullOr(HqMainMovedBy),
+});
+export type HqRepoMain = typeof HqRepoMain.Type;
+
 export const RepoListEntry = Schema.Struct({
   name: RepoName,
   role: RepoRole,
@@ -1455,6 +1474,13 @@ export const RepoListEntry = Schema.Struct({
     ),
   ),
   mainHead: Schema.NullOr(Sha),
+  /**
+   * The repository's `main` as one fact (`zeropsio/mate-hq:spec/git.md`, `main`): the branch Mate
+   * calls main (GitHub's default branch of a followed repository, else `"main"`), its head, when it
+   * last moved and what moved it. Unborn, `head`, `movedAt` and `movedBy` are `null`. Absent from
+   * an older HQ.
+   */
+  main: Schema.optionalKey(HqRepoMain),
   updatedAt: Instant,
   branchChanges: Schema.optionalKey(Schema.Record(Schema.String, RepoChangeRef)),
   commitChanges: Schema.optionalKey(Schema.Record(Sha, RepoChangeRef)),

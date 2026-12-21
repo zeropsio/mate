@@ -21,7 +21,11 @@ import { gitRemoteLabel } from "@t3tools/client-runtime/zerops";
 import type { GitMirrorApps } from "~/zerops/useGitMirrorApps";
 
 import { mirrorGateLine, waitingWords } from "../gitMirror.logic";
-import { githubName } from "@t3tools/client-runtime/zerops/repoState";
+import {
+  githubName,
+  MAIN_BRANCH_WORDS,
+  mainBranchesOf,
+} from "@t3tools/client-runtime/zerops/repoState";
 import { type GithubTrip, installWay, unsealedWords } from "../github/githubConnect.logic";
 import { type OriginAsk, originAddress, originMountStep } from "./originAsk.logic";
 import { Text } from "~/components/ui/text";
@@ -86,6 +90,8 @@ export function OriginGithubSheet({
   const [answer, setAnswer] = useState<string | null>(null);
   const step = originMountStep({ ask, apps, repos, mountable, viewerId, admin, organization });
   const address = originAddress(ask.url);
+  // Its default branch on GitHub, once HQ mounted it and named the branch; before, the rule alone.
+  const branches = mainBranchesOf(repos?.filter((repo) => repo.name === ask.repo));
   const name = githubName(ask.url) ?? address;
   const mount = async (repository: string, githubAppId: number) => {
     setBusy(true);
@@ -114,7 +120,7 @@ export function OriginGithubSheet({
         <DialogTitle>Keep the code on GitHub</DialogTitle>
         <DialogDescription>
           {mateName} pushes its branches to {address} through your organization's GitHub app, and
-          its changes open there for review. Main moves only by a merge.
+          its changes open there for review. {MAIN_BRANCH_WORDS.follows(branches)}
         </DialogDescription>
       </DialogHeader>
       <DialogPanel>

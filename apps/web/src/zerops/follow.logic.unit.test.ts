@@ -72,7 +72,7 @@ it("CDS-FOLLOW-CHOICES: Every level shows the setting's choices with their effec
   });
   const org = followRows(known(follow(setting({}))), "organisation", names);
   expect(org.kind === "shown" && org.rows[1]?.choices.map((c) => [c.label, c.checked])).toEqual([
-    ["Every push", true],
+    ["Each change to main", true],
     ["Only manually", false],
   ]);
 });
