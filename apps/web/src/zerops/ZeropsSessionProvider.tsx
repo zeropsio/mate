@@ -47,6 +47,7 @@ import { browserPlatformSignals } from "./browserSignals";
 // Its account hooks hold the account open and end its kept sessions: loaded before any account opens.
 import { endKeptSessionsOf } from "./keptSessions";
 import { drawnPerson, rememberPerson } from "./personMemory";
+import { signInIntentAt } from "./signUpAddress";
 import {
   useCallback,
   useEffect,
@@ -205,9 +206,12 @@ function makeSession(storage: ZeropsStorageAdapter) {
     scheme: () => (browser.document.documentElement?.classList.contains("dark") ? "dark" : "light"),
     reload: () => browser.location.reload(),
   });
-  /** HQ's sign-in opens by itself where it shows in the landing: a device login's popup needs a click. */
+  /**
+   * HQ's sign-in opens by itself where it shows in the landing, as its sign-up at the sign-up
+   * address: a device login's popup needs a click.
+   */
   const promptSignIn = () => {
-    if (hq.mode() !== "device-login") prompts.signIn();
+    if (hq.mode() !== "device-login") prompts.signIn(signInIntentAt(browser.location.pathname));
   };
   driver = makeZeropsSessionDriver({
     loadStored: () =>
