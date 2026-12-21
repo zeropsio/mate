@@ -190,16 +190,6 @@ const jobsOf = (read: ProjectionReads, appId: string, projectId: ProjectId) => {
   );
 };
 
-/**
- * A branch production's release of chosen merges: their `selection` (Work keys) and HQ's ready
- * preflight of the commits that release takes (`readyGitPreflight` with `cut`), as the preflight
- * that named the same selection answered it.
- */
-export interface GitReleaseCut {
-  readonly selection: ReadonlyArray<string>;
-  readonly preflight: ReadonlyArray<HqGitReleasePreflight> | undefined;
-}
-
 /** What a release says while the recipe has nothing on `main` to tag: HQ's own words for it. */
 const NO_GROUP_MAIN = hqRefusalWords({ code: "conflict", reason: "no_group_main" });
 
@@ -211,9 +201,7 @@ const NO_GROUP_MAIN = hqRefusalWords({ code: "conflict", reason: "no_group_main"
  * offer's gate says, that the preflight has not vouched for it yet, or that the recipe has nothing
  * on `main`, which the verbs say where they are. Without a reviewed plan HQ itself refuses a release
  * that would create a service (`release_creation_review_required`) or change a running one's
- * settings (`release_settings_review_required`, `release_settings_unknown` where it cannot tell). A
- * branch production's release of chosen merges (`gitCut`) names their selection and sends the
- * ready preflight HQ answered for that cut, not the offer's.
+ * settings (`release_settings_review_required`, `release_settings_unknown` where it cannot tell).
  */
 /** A press with no review of its candidate; while that review is on its way, the sheet reads it. */
 export const UNREVIEWED_CANDIDATE = "Review this release candidate before releasing.";
@@ -227,7 +215,6 @@ export function releaseRequestOf(
   shape?: ProductionShape,
   candidateKey?: string,
   reviewed?: import("@t3tools/shared/hqRelease").CreateReleaseRequest,
-  gitCut?: GitReleaseCut,
 ):
   | Omit<IntentOf<"release">, "orgId" | "appId">
   | { readonly refused: string; readonly says: boolean } {
@@ -245,15 +232,11 @@ export function releaseRequestOf(
   const releaseTarget = reviewed?.releaseTarget ?? offer.releaseTarget;
   if (groupHead === undefined) return { refused: NO_GROUP_MAIN, says: true };
   const named = reviewed?.tag ?? tag ?? offer.suggestion;
-  // A cut waits for its own preflight: the offer's is of `main`, which HQ refuses for a selection.
-  // Either is of the tag it was asked for: one of another tag waits for the tag's own.
-  const preflight = gitPreflightOfTag(
-    gitCut === undefined ? offer.git?.preflight : gitCut.preflight,
-    named,
-  );
+  // The preflight is of the tag it was asked for: one of another tag waits for the tag's own.
+  const preflight = gitPreflightOfTag(offer.git?.preflight, named);
   if (offer.git !== undefined && preflight === undefined)
     return { refused: offer.git.check ?? GIT_PREFLIGHT_PENDING, says: false };
-  const selection = reviewed?.selection ?? gitCut?.selection;
+  const selection = reviewed?.selection;
   return {
     kind: "release",
     ...(candidateKey === undefined ? {} : { candidateKey }),

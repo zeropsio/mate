@@ -1,10 +1,6 @@
 import { expect, it } from "@effect/vitest";
 import { it as plainIt } from "vite-plus/test";
-import {
-  CreateReleaseRequest,
-  type Release,
-  type HqGitReleasePreflight,
-} from "@t3tools/shared/hqRelease";
+import type { Release, HqGitReleasePreflight } from "@t3tools/shared/hqRelease";
 import { HqEnvironmentId } from "@t3tools/contracts";
 import { HqChange, MergeVersionReceipt, type HqChangePress } from "@t3tools/shared/hqChanges";
 import * as Effect from "effect/Effect";
@@ -12,12 +8,7 @@ import * as Fiber from "effect/Fiber";
 import * as Schema from "effect/Schema";
 import { AtomRegistry } from "effect/reactivity";
 import { mountRoster } from "../../zerops/testing/accountRoster.ts";
-import {
-  GIT_PREFLIGHT_PENDING,
-  gitPreflightOfTag,
-  gitTagPushes,
-  readyGitPreflight,
-} from "../../zerops/release.ts";
+import { GIT_PREFLIGHT_PENDING, gitPreflightOfTag, gitTagPushes } from "../../zerops/release.ts";
 import { makeHqApi } from "../../zerops/hq/client.ts";
 import { changeReviewActions, changeReviewReceipt } from "../../zerops/changeAct.ts";
 import { changeReviewLook } from "../../zerops/draftLook.ts";
@@ -326,52 +317,6 @@ function gitProduction(preflight: ReadonlyArray<HqGitReleasePreflight>) {
       ],
       other: { refused: GIT_PREFLIGHT_PENDING, says: false },
       unasked: undefined,
-    });
-  });
-
-  // witness: packages/client-runtime/src/data/operations/flowWrites.ts | gitCut === undefined ? offer.git?.preflight : gitCut.preflight, → gitCut?.preflight ?? offer.git?.preflight,
-  it("OP141: A Git production's release of chosen merges names their selection and sends HQ's ready preflight of that cut, never main's, and waits while the cut has none; breaks: a Git production's Board cannot leave a merged change in main, or a release of part of main goes out on main's preflight", () => {
-    const flow = gitProduction([READY]);
-    if (flow === undefined) throw new Error("The Git production's flow must be read");
-    const selection = ["c:api:3"];
-    // HQ cut api before main's newest merge: only its answer names that commit.
-    const older = { ...READY, sha: "c".repeat(40) };
-    const preflight = readyGitPreflight({
-      entries: flow.release.entries,
-      branch: ATTACHMENT.target.branch,
-      repos: [{ role: "project", name: "api", mainHead: API, updatedAt: AT, remote: REMOTE }],
-      reviews: { api: older },
-      cut: true,
-    });
-    const waiting = releaseRequestOf(flow.release, "v0.1.0", undefined, undefined, "k", undefined, {
-      selection,
-      preflight: undefined,
-    });
-    const cut = releaseRequestOf(flow.release, "v0.1.0", undefined, undefined, "k", undefined, {
-      selection,
-      preflight,
-    });
-    if ("refused" in cut || cut.git === undefined) throw new Error("The cut must be released");
-    // What the executor sends HQ for it.
-    const request = {
-      tag: cut.tag,
-      candidateKey: "k",
-      selection,
-      groupHead: cut.groupHead,
-      entries: cut.entries,
-      target: "git" as const,
-      ...cut.git,
-    };
-    expect({
-      waiting,
-      selection: cut.selection,
-      preflight: cut.git.preflight.map((review) => review.sha),
-      sent: Schema.is(CreateReleaseRequest)(request),
-    }).toEqual({
-      waiting: { refused: GIT_PREFLIGHT_PENDING, says: false },
-      selection,
-      preflight: [older.sha],
-      sent: true,
     });
   });
 }

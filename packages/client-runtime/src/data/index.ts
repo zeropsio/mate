@@ -381,7 +381,6 @@ export {
   releaseRequestOf,
   UNREVIEWED_CANDIDATE,
   type FlowWriteIntent,
-  type GitReleaseCut,
 } from "./operations/flowWrites.ts";
 export { flowAnswer } from "./projections/flowAnswer.ts";
 export { restartWay } from "./operations/mateRestart.ts";
