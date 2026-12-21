@@ -1400,7 +1400,7 @@ it("CD-SAVEWORKING: A save that drops a crewmate whose turn is running is refuse
   expect(w.controls("bob")).not.toContain("Archive");
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.effects.ts | its lease ${pending.host} stays → its lease ${pending.handle} stays
+// witness: apps/server/src/zerops/crew/engine/decide.effects.ts | : `its lease ${pending.host}`; → : `its lease ${pending.handle}`;
 it("CD21: A copy's lease zcp keeps at its removal is named, and the crewmate is still removed", () => {
   const w = keptOnPool();
   w.press({ _tag: "removeCrewmate", handle: "bob", discardUnlanded: false });
@@ -1427,6 +1427,16 @@ it("CD-PLAINLEASE: A copy's lease zcp could not give back at its removal says so
   });
   expect(w.state.lastError?.text).toBe(
     "@bob's copy is removed; its lease tinypool-1 stays: it couldn't be given back just now.",
+  );
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.effects.ts | pending.host === null ? "its lease" → pending.host === undefined ? "its lease"
+it("CD-NOHOSTLEASE: A crewmate removed before it had a copy on any service is told of without a service's name; breaks: the crew card reads its lease null stays", () => {
+  const w = new CrewWorld().apply(home(bobOnPool));
+  w.press({ _tag: "removeCrewmate", handle: "bob", discardUnlanded: false });
+  w.settle("crew.lane.remove", "bob", { _tag: "lease-kept", reason: "timed out" });
+  expect(w.state.lastError?.text).toBe(
+    "@bob's copy is removed; its lease stays: it couldn't be given back just now.",
   );
 });
 
