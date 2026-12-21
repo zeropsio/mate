@@ -18,6 +18,13 @@ the person's Zerops `role` on the Mate's project. The callers every check is hel
 | Owner after a hand-over | operates, HQ names another who acts | read, work, administer          |
 | No ticket               | none                                | none                            |
 
+Before a ticket is asked about at HQ it is checked against HQ's signature
+(`zeropsio/mate-hq:spec/mate-link.md`, Ticket signature): a Mate holding HQ's ticket key
+(`GET /api/mate/ticket-keys`, read at the start and at each link welcome, kept on disk) refuses
+unasked a signed ticket it cannot verify for its own project or that expired over 30 s ago, and an
+unsigned one once HQ says it issues none; at most 64 asks wait on HQ, and an open connection's
+extension waits one at a time (`zerops/ticketSignature.ts`, AU-TICKET-SIGNED, AU-EXTEND-ONE).
+
 ## RPCs
 
 Each RPC's callers are declared once, in `RPC_ACCESS` in `apps/server/src/auth/RpcAuthorization.ts`:

@@ -91,6 +91,7 @@ const registry = (answers: Record<string, Tickets.TicketAdmission | undefined>) 
     Effect.provideService(
       Tickets.ZeropsTicketDoor,
       Tickets.ZeropsTicketDoor.of({
+        refreshKeys: Effect.forkDetach(Effect.void),
         redeem: (ticket) =>
           Effect.succeed(
             Object.hasOwn(answers, ticket)

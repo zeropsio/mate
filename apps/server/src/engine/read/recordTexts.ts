@@ -29,7 +29,7 @@ export const readRecordTexts = Effect.fn("readRecordTexts")(function* (
   if (inner.length === 0) return [] as ReadonlyArray<RecordText>;
   const rows = yield* sql<{ readonly text: string; readonly words: number }>`
     SELECT body_json AS text, kind IN ('person', 'note') AS words FROM engine_item
-    WHERE conversation_id = ${conversationId}
+    WHERE engine_item.conversation_id = ${conversationId}
       AND ${sql.or(inner.map((needle) => sql`instr(body_json, ${needle}) > 0`))}
     UNION ALL
     SELECT data_json AS text, 0 AS words FROM engine_item_data

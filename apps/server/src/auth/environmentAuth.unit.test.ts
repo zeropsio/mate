@@ -38,6 +38,7 @@ it.effect(
           Effect.provideService(
             Tickets.ZeropsTicketDoor,
             Tickets.ZeropsTicketDoor.of({
+              refreshKeys: Effect.forkDetach(Effect.void),
               redeem: (ticket) =>
                 Effect.succeed(
                   ticket === "opaque-ticket"

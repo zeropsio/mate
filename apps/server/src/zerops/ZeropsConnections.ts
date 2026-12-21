@@ -199,6 +199,67 @@ export const make = Effect.gen(function* () {
         );
       }),
     );
+  /** Asks HQ about a registered connection's fresh ticket, and extends it on HQ's answer. */
+  const extendAsked = (connectionId: string, ticket: string) =>
+    redeemed(ticket, (answer) =>
+      Effect.gen(function* () {
+        // A session closed or a key refused while HQ was asked removed the connection itself.
+        const connection = Array.from(connections.values()).find(
+          (input) => input.connectionId === connectionId,
+        );
+        const now = yield* Clock.currentTimeMillis;
+        const deadlineMs =
+          answer.kind === "admitted" ? answer.askedAtMs + answer.grantSeconds * 1000 : undefined;
+        // Whole seconds from now to the new deadline: what the browser schedules its next by.
+        const secondsLeft = deadlineMs === undefined ? 0 : Math.floor((deadlineMs - now) / 1000);
+        const refused =
+          connection === undefined
+            ? "connection not registered"
+            : answer.kind === "unanswered"
+              ? "HQ did not answer"
+              : answer.kind === "refused"
+                ? "ticket refused by HQ"
+                : answer.userId !== connection.userId
+                  ? "ticket of another person"
+                  : answer.sessionId !== connection.sessionId
+                    ? "ticket of another HQ session"
+                    : secondsLeft < 1
+                      ? "grant already run out"
+                      : undefined;
+        if (
+          refused !== undefined ||
+          connection === undefined ||
+          answer.kind !== "admitted" ||
+          deadlineMs === undefined
+        ) {
+          // HQ's silence decides nothing and is no refusal: a fresh ticket may still extend.
+          if (connection !== undefined && answer.kind === "unanswered") {
+            yield* Effect.logInfo("connection extension unanswered", { connectionId });
+            return { kind: "unanswered" } as const;
+          }
+          yield* countRefusal("extension_refused", now);
+          yield* Effect.logInfo("connection extension refused", { connectionId, refused });
+          return { kind: "refused" } as const;
+        }
+        connection.deadlineMs = deadlineMs;
+        if (answer.admission !== undefined) {
+          const moved = connection.admissionMoved;
+          connection.admission = answer.admission;
+          connection.admissionMoved = Deferred.makeUnsafe<void>();
+          yield* Deferred.succeed(moved, undefined);
+          yield* PubSub.publish(changed, undefined);
+        }
+        yield* rearm;
+        yield* Effect.logInfo("connection extended", {
+          connectionId,
+          grantSeconds: answer.grantSeconds,
+          ...connection.admission,
+        });
+        return { kind: "extended", grantSeconds: secondsLeft } as const;
+      }),
+    );
+  /** The connections whose extension waits on HQ: one at a time each. */
+  const extending = new Set<string>();
   /** The HQ link's state as last told; down until the link first says otherwise. */
   let linkUp = false;
   /** Wakes the deadline fiber to re-read the deadlines and the link; one wake covers many. */
@@ -313,63 +374,31 @@ export const make = Effect.gen(function* () {
       }),
     current,
     extend: (connectionId, ticket) =>
-      redeemed(ticket, (answer) =>
-        Effect.gen(function* () {
-          // A session closed or a key refused while HQ was asked removed the connection itself.
-          const connection = Array.from(connections.values()).find(
-            (input) => input.connectionId === connectionId,
-          );
-          const now = yield* Clock.currentTimeMillis;
-          const deadlineMs =
-            answer.kind === "admitted" ? answer.askedAtMs + answer.grantSeconds * 1000 : undefined;
-          // Whole seconds from now to the new deadline: what the browser schedules its next by.
-          const secondsLeft = deadlineMs === undefined ? 0 : Math.floor((deadlineMs - now) / 1000);
-          const refused =
-            connection === undefined
-              ? "connection not registered"
-              : answer.kind === "unanswered"
-                ? "HQ did not answer"
-                : answer.kind === "refused"
-                  ? "ticket refused by HQ"
-                  : answer.userId !== connection.userId
-                    ? "ticket of another person"
-                    : answer.sessionId !== connection.sessionId
-                      ? "ticket of another HQ session"
-                      : secondsLeft < 1
-                        ? "grant already run out"
-                        : undefined;
-          if (
-            refused !== undefined ||
-            connection === undefined ||
-            answer.kind !== "admitted" ||
-            deadlineMs === undefined
-          ) {
-            // HQ's silence decides nothing and is no refusal: a fresh ticket may still extend.
-            if (connection !== undefined && answer.kind === "unanswered") {
-              yield* Effect.logInfo("connection extension unanswered", { connectionId });
-              return { kind: "unanswered" } as const;
-            }
-            yield* countRefusal("extension_refused", now);
-            yield* Effect.logInfo("connection extension refused", { connectionId, refused });
+      Effect.suspend((): Effect.Effect<Extended> => {
+        // Only a registered connection's ticket is asked about, and only one at a time: a
+        // stranger's frames, or one socket's flood of them, cost HQ nothing (Jan's re-audit L-2).
+        if (!Array.from(connections.values()).some((input) => input.connectionId === connectionId))
+          return Effect.gen(function* () {
+            yield* countRefusal("extension_refused", yield* Clock.currentTimeMillis);
+            yield* Effect.logInfo("connection extension refused", {
+              connectionId,
+              refused: "connection not registered",
+            });
             return { kind: "refused" } as const;
-          }
-          connection.deadlineMs = deadlineMs;
-          if (answer.admission !== undefined) {
-            const moved = connection.admissionMoved;
-            connection.admission = answer.admission;
-            connection.admissionMoved = Deferred.makeUnsafe<void>();
-            yield* Deferred.succeed(moved, undefined);
-            yield* PubSub.publish(changed, undefined);
-          }
-          yield* rearm;
-          yield* Effect.logInfo("connection extended", {
-            connectionId,
-            grantSeconds: answer.grantSeconds,
-            ...connection.admission,
           });
-          return { kind: "extended", grantSeconds: secondsLeft } as const;
-        }),
-      ),
+        if (extending.has(connectionId)) {
+          return Effect.as(
+            Effect.logInfo("connection extension unanswered: another waits on HQ", {
+              connectionId,
+            }),
+            { kind: "unanswered" } as const,
+          );
+        }
+        extending.add(connectionId);
+        return extendAsked(connectionId, ticket).pipe(
+          Effect.ensuring(Effect.sync(() => extending.delete(connectionId))),
+        );
+      }),
     counts: lock.withPermits(1)(
       Effect.sync(() => ({
         roles: Array.from(connections.values()).flatMap(({ admission }) =>
@@ -381,6 +410,8 @@ export const make = Effect.gen(function* () {
     changes: Stream.fromPubSub(changed),
     linked: (up) =>
       Effect.gen(function* () {
+        // Each welcome may bring HQ's new ticket keys: read beside the link, never waiting on HQ.
+        if (up) yield* tickets.refreshKeys;
         if (up === linkUp) return;
         if (up) {
           const graceEndMs = (yield* Clock.currentTimeMillis) + RELINK_GRACE_MS;

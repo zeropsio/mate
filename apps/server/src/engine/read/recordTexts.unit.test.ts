@@ -8,7 +8,7 @@ import { readRecordTexts } from "./recordTexts.ts";
 
 const mate = ConversationId.make("mate");
 
-// witness: apps/server/src/engine/read/recordTexts.ts |     WHERE conversation_id = ${conversationId} → WHERE 1 = 1
+// witness: apps/server/src/engine/read/recordTexts.ts | WHERE engine_item.conversation_id = ${conversationId} → WHERE 1 = 1
 it.effect(
   "RS-RECORD-TEXTS: What a reader asks to open is looked up in the texts of this conversation's record that hold its name as JSON stores it, its words (a person's message, a note) told from its rows (a call, its data), never in another conversation's; breaks: a Read-only watcher opens a picture only another conversation shows, or a file a call merely read counts as shown (Jan's re-audit L-1)",
   () =>
