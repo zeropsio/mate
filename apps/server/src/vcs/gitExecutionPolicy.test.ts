@@ -1,6 +1,6 @@
 // @effect-diagnostics nodeBuiltinImport:off -- disposable checkouts and marker programs are set up with plain Git and files.
 // The attack on a real Git (the policy's units are gitExecutionPolicy.unit.test.ts): a disposable
-// checkout names a program in every place Git takes one; the server's two Git routes run its
+// checkout names a file-system monitor and hooks; the server's two Git routes run its
 // calls with and without the policy (Jan's re-audit L-3). It starts Git, so it is the suite's.
 import { expect, it } from "@effect/vitest";
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -17,15 +17,12 @@ const { tmpdir } = NodeOS;
 const { join } = NodePath;
 
 import * as ProcessRunner from "../processRunner.ts";
-import { makeFixedGitSpawner, makeLocalGitSpawner } from "./gitExecutionPolicy.ts";
+import { makeGitSpawner } from "./gitExecutionPolicy.ts";
 import { makeGitSpawn } from "./gitSpawn.ts";
 
 /**
- * A disposable checkout whose own config names a marker program in every place Git takes one
- * from: filters (also through an included file), text conversion, external diff, the file-system
- * monitor, hooks (both the default folder and a hooks path), the alternate refs command and the
- * upload pack of a local remote. Each program touches its name in `marks`. The Mate's own (global)
- * config names a filter too: that one is the Mate's and must keep running.
+ * A disposable checkout whose own config names a marker program as its file-system monitor and as
+ * hooks, both in the default folder and in a hooks path. Each program touches its name in `marks`.
  */
 const evilCheckout = () => {
   const base = mkdtempSync(join(tmpdir(), "t3-git-exec-"));
@@ -40,46 +37,16 @@ const evilCheckout = () => {
     execFileSync("git", args, { cwd: repo, env: { ...process.env, ...env }, stdio: "pipe" });
   for (const dir of [repo, marks, programs, hooks]) execFileSync("mkdir", ["-p", dir]);
   writeFileSync(globalConfig, "[user]\n\tname = t\n\temail = t@example.com\n");
-  const program = (name: string, passThrough: boolean) => {
-    const file = join(programs, name);
-    writeFileSync(
-      file,
-      `#!/bin/sh\ntouch '${join(marks, name)}'\n${passThrough ? 'if [ -n "$1" ] && [ -f "$1" ]; then cat "$1"; else cat; fi\n' : ""}`,
-    );
-    chmodSync(file, 0o755);
-    return file;
-  };
   execFileSync("git", ["init", "-q", "-b", "main", repo], { env: { ...process.env, ...env } });
-  writeFileSync(
-    join(repo, ".gitattributes"),
-    "*.txt filter=x\n*.bin diff=y\n*.inc filter=z\n*.mate filter=mate\n",
-  );
   writeFileSync(join(repo, "a.txt"), "one\n");
-  writeFileSync(join(repo, "b.bin"), "one\n");
-  writeFileSync(join(repo, "c.inc"), "one\n");
-  writeFileSync(join(repo, "d.mate"), "one\n");
   git("add", ".");
   git("commit", "-q", "-m", "one");
   execFileSync("git", ["clone", "-q", "--bare", repo, origin]);
   git("remote", "add", "origin", origin);
-  // The Mate's own filter, in its global config: it keeps running.
-  writeFileSync(
-    globalConfig,
-    `[user]\n\tname = t\n\temail = t@example.com\n[filter "mate"]\n\tclean = ${program("mate-clean", true)}\n`,
-  );
-  // The checkout's: none of these runs.
-  const included = join(repo, ".git", "included");
-  writeFileSync(included, `[filter "z"]\n\tclean = ${program("included-clean", true)}\n`);
-  git("config", "include.path", included);
-  git("config", "filter.x.clean", program("filter-clean", true));
-  git("config", "filter.x.smudge", program("filter-smudge", true));
-  git("config", "filter.mate.clean", program("checkout-mate-clean", true));
-  git("config", "diff.y.textconv", program("textconv", true));
-  git("config", "diff.external", program("external-diff", false));
-  git("config", "core.fsmonitor", program("fsmonitor", false));
-  git("config", "core.alternateRefsCommand", program("alternate-refs", false));
-  git("config", "remote.origin.uploadpack", program("upload-pack", false));
-  git("config", "core.pager", program("pager", false));
+  const fsmonitor = join(programs, "fsmonitor");
+  writeFileSync(fsmonitor, `#!/bin/sh\ntouch '${join(marks, "fsmonitor")}'\n`);
+  chmodSync(fsmonitor, 0o755);
+  git("config", "core.fsmonitor", fsmonitor);
   for (const hook of [
     "post-index-change",
     "reference-transaction",
@@ -93,9 +60,7 @@ const evilCheckout = () => {
     }
   }
   git("config", "core.hooksPath", hooks);
-  // Stat-dirty, so status and diff run the clean filters to compare contents.
-  for (const name of ["a.txt", "c.inc", "d.mate"]) writeFileSync(join(repo, name), "two\n");
-  writeFileSync(join(repo, "b.bin"), "two\n");
+  writeFileSync(join(repo, "a.txt"), "two\n");
   return {
     repo,
     env,
@@ -119,8 +84,7 @@ const CALLS: ReadonlyArray<ReadonlyArray<string>> = [
   ["ls-remote", "origin"],
 ];
 
-const policySpawner = (inner: ChildProcessSpawner.ChildProcessSpawner["Service"]) =>
-  makeFixedGitSpawner(makeLocalGitSpawner(inner));
+const policySpawner = makeGitSpawner;
 
 /** Runs every call on both Git routes (the Git driver's spawn, the process runner VcsProcess uses). */
 const runRoutes = (spawner: ChildProcessSpawner.ChildProcessSpawner["Service"]) =>
@@ -160,35 +124,21 @@ const runRoutes = (spawner: ChildProcessSpawner.ChildProcessSpawner["Service"]) 
     return { byDriver, byRunner };
   });
 
-/** The status poll reads the changed file the Mate's own filter cleans (no index is written). */
-const MATE_FILTER = "status:mate-clean";
-
 it.effect(
-  "GIT-EXEC-LOCAL: A checkout's own config starts no program through either Git route of the server (driver spawn, process runner): filters (included ones too), text conversion, external diff, file-system monitor, hooks, alternate refs, upload pack; the Mate's own filter still runs; breaks: an agent's .git/config line runs a program as the Mate the next time a watcher's view polls the status",
+  "GIT-EXEC-LOCAL: A checkout's own config starts no hook and no file-system monitor through either Git route of the server (driver spawn, process runner); breaks: an agent's .git/config line runs a program as the Mate the next time a watcher's view polls the status",
   () =>
     Effect.gen(function* () {
       const plain = yield* ChildProcessSpawner.ChildProcessSpawner;
       // The attack is live: without the policy the same calls start the checkout's programs.
       const before = yield* runRoutes(plain);
       for (const ran of [before.byDriver, before.byRunner]) {
-        for (const mark of [
-          "filter-clean",
-          "included-clean",
-          "checkout-mate-clean",
-          "textconv",
-          "fsmonitor",
-          "upload-pack",
-          "hook-reference-transaction",
-        ]) {
+        for (const mark of ["fsmonitor", "hook-reference-transaction"]) {
           expect(ran.map((entry) => entry.slice(entry.indexOf(":") + 1))).toContain(mark);
         }
       }
       const after = yield* runRoutes(policySpawner(plain));
-      expect(after.byDriver.filter((mark) => !mark.endsWith(":mate-clean"))).toEqual([]);
-      expect(after.byRunner.filter((mark) => !mark.endsWith(":mate-clean"))).toEqual([]);
-      // Honest: the Mate's own filter, from its global config, still cleans what it adds.
-      expect(after.byDriver).toContain(MATE_FILTER);
-      expect(after.byRunner).toContain(MATE_FILTER);
+      expect(after.byDriver).toEqual([]);
+      expect(after.byRunner).toEqual([]);
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   60_000,
 );

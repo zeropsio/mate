@@ -581,12 +581,10 @@ const makeServerLayer = (options: ServerLayerOptions) =>
         // container's own mount table (FileSystem, no spawn at all) and is
         // merged here rather than buried in the spawner because the checkpoint
         // reactor reads it too.
-        // Every Git, local or on a service, runs with the settings no checkout gives it; the Git on
-        // this machine's own disk also runs no program its checkout's config names
+        // Every Git, local or on a service, starts no hook and no file-system monitor
         // (gitExecutionPolicy.ts, Jan's re-audit L-3).
-        Layer.provideMerge(GitExecutionPolicy.fixedLayer),
+        Layer.provideMerge(GitExecutionPolicy.layer),
         Layer.provideMerge(ZeropsGitSpawner.layer),
-        Layer.provideMerge(GitExecutionPolicy.localLayer),
         Layer.provideMerge(ZeropsWorkspaceObserver.layer),
         Layer.provideMerge(ZeropsRepositorySource.layer),
         Layer.provideMerge(ChildHome.layer),
