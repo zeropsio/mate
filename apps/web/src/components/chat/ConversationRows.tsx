@@ -194,7 +194,11 @@ export function MessageReceipt({
         render={
           <span
             aria-label={label}
-            className="inline-flex size-6 items-center justify-center"
+            className={cn(
+              "inline-flex size-6 items-center justify-center",
+              // Said only of a message that waits: one read at once blinked it for 57 ms.
+              receipt === "sent" && "transition-opacity delay-500 duration-200 starting:opacity-0",
+            )}
             data-message-receipt={receipt}
             role="img"
           />
