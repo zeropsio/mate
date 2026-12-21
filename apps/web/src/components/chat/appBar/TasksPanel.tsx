@@ -292,12 +292,12 @@ function WorkLane({
   return (
     <section
       aria-labelledby={id}
-      className="grid min-w-0 scroll-mt-3 gap-2"
+      className="grid min-w-0 scroll-mt-3 gap-1"
       data-work-lane={group.id}
       data-work-others={others ? "" : undefined}
     >
       {headless ? null : (
-        <div className={cn(LANE_HEAD, "flex min-h-7 min-w-0 items-center gap-2")}>
+        <div className={cn(LANE_HEAD, "flex min-h-6 min-w-0 items-center gap-2")}>
           <Text className="min-w-0" id={id} render={<h3 />} truncate variant="heading">
             {name}
           </Text>
