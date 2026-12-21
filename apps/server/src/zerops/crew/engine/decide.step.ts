@@ -197,7 +197,7 @@ const parkWait = (reason: string) => ({
 /**
  * A piece that stops while its check runs, whatever stops it (its copy gone or moved, a press):
  * nothing runs its check any more and no verdict will come, so its check reads that it did not
- * pass, never `running`. A timeout or a second kill sets the output the check printed instead.
+ * pass, never `running`. A timeout or a kill sets the output the check printed instead.
  * Its next check starts afresh.
  */
 const UNFINISHED_CHECK: TaskPatch = { check: { state: "failed", output: "", tip: null } };

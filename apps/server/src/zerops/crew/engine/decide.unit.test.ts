@@ -1217,29 +1217,8 @@ it("CD18: A discard while the check runs is refused as busy, and the check is no
   expect([refused, w.task(1).state]).toEqual(["wrong-state", "ready"]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.effects.ts | if (asked.again === true || member === undefined) { → if (asked.again !== true || member === undefined) {
-it("CD-KILLEDAGAIN: A check a signal killed runs once more on its own, and only a second kill stops its piece; breaks: a check killed once by something outside its piece stops the piece until a person asks its builder to try again", () => {
-  const w = new CrewWorld();
-  w.apply(home(writer("backend")));
-  newTask(w, "backend", "First");
-  w.start("backend");
-  w.tool("backend", { tool: "report", input: { status: "done", summary: "Done." } });
-  w.end("backend");
-  w.checkpoint("backend");
-  w.settle("crew.mergeIn", "backend", { _tag: "merged", head: "h".repeat(40) });
-  const checks = () =>
-    Object.values(w.state.effects).filter((effect) => effect.kind === "crew.check").length;
-  w.settle("crew.check", "backend", { _tag: "killed", signal: 9, tail: "" });
-  expect([w.task(1).state, checks()]).toEqual(["checking", 1]);
-  w.settle("crew.check", "backend", { _tag: "killed", signal: 9, tail: "" });
-  expect([w.task(1).state, w.task(1).wait?.reason]).toEqual([
-    "parked",
-    "the check was killed twice",
-  ]);
-});
-
 // witness: apps/server/src/zerops/crew/engine/decide.effects.ts | output: endedWith(checked.tail, endedBySignal(checked.signal)), → output: endedWith("", endedBySignal(checked.signal)),
-it("CD-KILLEDEVIDENCE: A check killed twice stops its piece with what the check printed before it died and the signal that ended it as its output's last line; breaks: a killed check's piece reads an empty output and nobody can tell what killed it", () => {
+it("CD-KILLEDEVIDENCE: A check a signal killed stops its piece with what the check printed before it died and the signal that ended it as its output's last line; breaks: a killed check's piece reads an empty output and nobody can tell what killed it", () => {
   const w = new CrewWorld();
   w.apply(home(writer("backend")));
   newTask(w, "backend", "First");
@@ -1248,7 +1227,6 @@ it("CD-KILLEDEVIDENCE: A check killed twice stops its piece with what the check 
   w.end("backend");
   w.checkpoint("backend");
   w.settle("crew.mergeIn", "backend", { _tag: "merged", head: "h".repeat(40) });
-  w.settle("crew.check", "backend", { _tag: "killed", signal: 9, tail: "first run\n" });
   w.settle("crew.check", "backend", {
     _tag: "killed",
     signal: 9,
@@ -1261,7 +1239,7 @@ it("CD-KILLEDEVIDENCE: A check killed twice stops its piece with what the check 
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.step.ts | ...(moved.to === "parked" && task.check?.state === "running" ? UNFINISHED_CHECK : {}), → ...{},
-it("CD-CHECKSTOPPED: A piece stopped while its check runs, its copy gone or a second kill, holds a check that did not pass, while a check killed once and running again still runs; breaks: a stopped piece's snapshot says its check runs while nothing runs it", () => {
+it("CD-CHECKSTOPPED: A piece stopped while its check runs, its copy gone or its check killed, holds a check that did not pass; breaks: a stopped piece's snapshot says its check runs while nothing runs it", () => {
   const checking = () => {
     const w = new CrewWorld();
     w.apply(home(writer("backend")));
@@ -1277,13 +1255,13 @@ it("CD-CHECKSTOPPED: A piece stopped while its check runs, its copy gone or a se
   gone.settle("crew.check", "backend", { _tag: "lane-missing" });
   const killed = checking();
   killed.settle("crew.check", "backend", { _tag: "killed", signal: 9, tail: "" });
-  const killedOnce = killed.task(1).check?.state;
-  killed.settle("crew.check", "backend", { _tag: "killed", signal: 9, tail: "" });
   expect([
     [gone.task(1).state, gone.task(1).check?.state],
-    killedOnce,
     [killed.task(1).state, killed.task(1).check?.state],
-  ]).toEqual([["parked", "failed"], "running", ["parked", "failed"]]);
+  ]).toEqual([
+    ["parked", "failed"],
+    ["parked", "failed"],
+  ]);
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.presses.ts | refusal !== null && reach.kind !== "reads" && reach.kind !== "stops" → refusal !== null && reach.kind !== "reads"

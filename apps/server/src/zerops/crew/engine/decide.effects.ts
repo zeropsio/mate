@@ -430,33 +430,22 @@ export const settled = (
             { check: { state: "failed", output: endedWith(checked.tail, TIMED_OUT), tip: null } },
           );
           return;
-        case "killed": {
-          // A signal says nothing of the piece, and its exit not who sent it: the kernel freeing
-          // memory, a person, another copy's process. The check runs once more on its own; a
-          // second kill stops the piece, its check holding what it printed and the signal.
-          const asked = pending.payload as Extract<CrewEffectPayload, { kind: "crew.check" }>;
-          if (asked.again === true || member === undefined) {
-            step(
-              b,
-              task,
-              { type: "park", reason: "the check was killed twice" },
-              {
-                check: {
-                  state: "failed",
-                  output: endedWith(checked.tail, endedBySignal(checked.signal)),
-                  tip: null,
-                },
+        case "killed":
+          // Its exit does not say who sent the signal: the piece stops, its check holding what it
+          // printed and the signal, for whoever decides how it goes on.
+          step(
+            b,
+            task,
+            { type: "park", reason: "a signal killed its check" },
+            {
+              check: {
+                state: "failed",
+                output: endedWith(checked.tail, endedBySignal(checked.signal)),
+                tip: null,
               },
-            );
-            return;
-          }
-          b.effect({ ...asked, again: true }, member.handle, {
-            handle: member.handle,
-            taskId: task.id,
-            attempt: task.counters.attempt,
-          });
+            },
+          );
           return;
-        }
         case "setup-failed":
           // The check's command never ran: Continue runs it again from its setup.
           parkToGoOn(b, effectId, pending, task, "its setup failed", {
