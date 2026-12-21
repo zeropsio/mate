@@ -61,8 +61,6 @@ interface Route {
 /** main's ring: a count's, or a commit's where no number is known. */
 const mainRing = (merged: number | null) => (merged === null ? COMMIT_R : R);
 const COMMIT_R = 9;
-/** An empty Backlog's mark: a small dot in the line's grey, standing back from the rings. */
-const EMPTY_BACKLOG_R = 6;
 
 function routesOf(plan: WayPlan, end: number): Readonly<Record<WayRoute, Route>> {
   const bend = (plan.merged - plan.review) * 0.6;
@@ -115,12 +113,9 @@ function CountStep({
   lit,
   pointed,
   bump,
-  dot = false,
 }: {
   readonly x: number;
   readonly y: number;
-  /** Nothing in it, drawn as a small filled dot rather than a ring (an empty Backlog). */
-  readonly dot?: boolean;
   /** `null`: no number is known; the step draws its branch's head instead. */
   readonly count: number | null;
   readonly lit: boolean;
@@ -139,28 +134,16 @@ function CountStep({
         r={R + 3.5}
         strokeWidth="6"
       />
-      {dot ? (
-        <circle
-          className={cn(
-            "transition-[fill] duration-150",
-            lit || pointed ? "fill-foreground" : "fill-(--way-line)",
-          )}
-          cx={x}
-          cy={y}
-          r={EMPTY_BACKLOG_R}
-        />
-      ) : (
-        <circle
-          className={cn(
-            "fill-popover transition-[stroke] duration-150",
-            lit || pointed ? "stroke-foreground" : "stroke-(--way-line)",
-          )}
-          cx={x}
-          cy={y}
-          r={mainRing(count)}
-          strokeWidth="1.5"
-        />
-      )}
+      <circle
+        className={cn(
+          "fill-popover transition-[stroke] duration-150",
+          lit || pointed ? "stroke-foreground" : "stroke-(--way-line)",
+        )}
+        cx={x}
+        cy={y}
+        r={mainRing(count)}
+        strokeWidth="1.5"
+      />
       {/* No number known: a commit's ring, the branch's head; its name says it is a branch. */}
       {count === null || count === 0 ? null : (
         <text
@@ -609,7 +592,7 @@ function WayDrawing({
           />
           {/* The Backlog's tasks come to the lead, not on main yet. */}
           <path
-            d={`M${String(plan.backlog + (backlog === 0 ? EMPTY_BACKLOG_R + 3 : R))} ${String(WAY.main)}H${String(plan.lead - 13)}`}
+            d={`M${String(plan.backlog + R)} ${String(WAY.main)}H${String(plan.lead - 13)}`}
             strokeDasharray="4 5"
           />
           {/* Each branch's trunk, down from its first place to its last. */}
@@ -652,7 +635,6 @@ function WayDrawing({
         <CountStep
           bump={false}
           count={backlog}
-          dot={backlog === 0}
           lit={shown.step === "queued"}
           pointed={pointed === "queued"}
           x={plan.backlog}
