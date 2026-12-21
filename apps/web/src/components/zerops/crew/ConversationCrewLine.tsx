@@ -10,7 +10,7 @@
  * standing when the conversation opens, or with reduced motion, it is placed.
  */
 import type { CrewPulseLine } from "@t3tools/client-runtime/zerops/crew/crewPulse";
-import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { COMPOSER_ATTACHED_OUTLINE } from "~/components/chat/composerAttached";
 import { type CrewsCardFrom, crewsCardHandle } from "~/components/chat/appBar/crewsCard";
@@ -24,6 +24,18 @@ import { CrewPulseRow } from "./CrewPulseRow";
 
 /** The line's glide, in and out: the motion scale's base step, easing out. */
 const GLIDE = { duration: 200, easing: "cubic-bezier(0.23, 1, 0.32, 1)" } as const;
+
+/**
+ * The line can stand before the top bar has drawn the card it opens, and a trigger's press opens
+ * only a card that is drawn. A press nothing answered is held on the handle: the card opens as it
+ * comes.
+ */
+function holdPress(handle: PopoverHandle<CrewsCardFrom>, line: string) {
+  if (handle.isOpen) return;
+  queueMicrotask(() => {
+    if (!handle.isOpen) handle.open(line);
+  });
+}
 
 /**
  * A crew line on the composer's top edge, as the conversation's footer and its design page draw
@@ -114,6 +126,7 @@ export function CrewLineDrawer({
           ) : (
             <PopoverTrigger
               handle={handle}
+              onClick={(event) => holdPress(handle, event.currentTarget.id)}
               payload="line"
               render={
                 <Button className="group/line flex min-w-0 flex-1 text-start" variant="bare" />
@@ -144,6 +157,9 @@ export function ConversationCrewLine({
   readonly held: boolean;
 }) {
   const { line, named, press, dialog } = useConversationCrewLine(reading);
+  const handle = crewsCardHandle(reading.environmentId);
+  // Left, the Mate's conversation takes its card along, held or open: coming back opens nothing.
+  useEffect(() => () => handle.close(), [handle]);
   return (
     <>
       <CrewLineDrawer
@@ -159,7 +175,7 @@ export function ConversationCrewLine({
             </Button>
           )
         }
-        handle={crewsCardHandle(reading.environmentId)}
+        handle={handle}
         held={held}
         line={line}
         named={named}
