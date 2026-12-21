@@ -398,15 +398,16 @@ const inSeatOrder = (crewmates: ReadonlyArray<Crewmate>): ReadonlyArray<Crewmate
   crewmates.toSorted((a, b) => SEAT_ORDER[a.kind] - SEAT_ORDER[b.kind]);
 
 /**
- * Each crew whose run is on (running, paused or finishing) in a Draft, with that Draft: the run's
- * next landing changes it, so a reader without the crew's feed knows it is not done (the client's
- * `crewsInDrafts`, `client-runtime/zerops/crew/crewWork.ts`).
+ * Each crew whose run is on (running, paused or finishing) in a Draft, or whose start is under way
+ * in one (`starting`), with that Draft: the run's next landing changes it, so a reader without the
+ * crew's feed knows it is not done (the client's `crewsInDrafts`,
+ * `client-runtime/zerops/crew/crewWork.ts`).
  */
 const runsInDrafts = (crews: ReadonlyArray<CrewSnapshot>) =>
-  crews.flatMap(({ crewId, crew, run }) => {
+  crews.flatMap(({ crewId, crew, run, starting }) => {
     const on = run?.state === "running" || run?.state === "paused" || run?.state === "finishing";
-    const draft = run?.draft?.number;
-    if (crew === null || !on || draft === undefined) return [];
+    const draft = starting?.draft?.number ?? (on ? run?.draft?.number : undefined);
+    if (crew === null || draft === undefined) return [];
     return [{ crew: crewId, name: titleOf(crew.name), draft }];
   });
 

@@ -411,8 +411,9 @@ export const CrewDigest = Schema.Struct({
     ).check(atMost(MATE_CREW_BOUNDS.crewmates)),
   ),
   /**
-   * Each of the Mate's crews whose run is on (running, paused or finishing) in a Draft: the crew,
-   * its name and the Draft's number, which the run's next landing changes. A reader that holds no
+   * Each of the Mate's crews whose run is on (running, paused or finishing) in a Draft, or whose
+   * start is under way in one: the crew, its name and the Draft's number, which the run's next
+   * landing changes. A reader that holds no
    * crew feed of the Mate reads the run here. Absent when none is, and from a Mate older than it.
    */
   runs: Schema.optionalKey(

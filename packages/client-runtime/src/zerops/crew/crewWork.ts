@@ -27,8 +27,10 @@ export function crewOf(snapshot: Pick<CrewSnapshot, "crew" | "crewmates">): Proc
  * The crew of each Draft a crew's last run worked in, by its number, whichever of the Mate's crews
  * it was: while the run is on (`crewRunActive`: running, paused or finishing) it names its run
  * (`ProcessCrew.run`), its next landing changing the Draft; once it ended (finished or stopped)
- * it names what it built there (`ProcessCrew.built`), the Draft's history. A Draft no run named
- * has none: its Mate's alone.
+ * it names what it built there (`ProcessCrew.built`), the Draft's history. A start under way in a
+ * Draft (`CrewSnapshot.starting`: its copies still being made or brought to the Draft's code)
+ * names its run there too, from the press on: its run lands into that Draft once it begins. A
+ * Draft no run named has none: its Mate's alone.
  */
 export function crewsInDrafts(
   crews: ReadonlyArray<CrewSnapshot>,
@@ -36,22 +38,29 @@ export function crewsInDrafts(
 ): ReadonlyMap<number, ProcessCrew> {
   const drafts = new Map<number, ProcessCrew>();
   for (const snapshot of crews) {
-    const { run } = snapshot;
+    if (snapshot.crew === null) continue;
+    const { run, crewId } = snapshot;
     const number = run?.draft?.number;
-    if (snapshot.crew === null || run === null || number === undefined) continue;
-    drafts.set(
-      number,
-      crewRunActive(run)
-        ? { ...crewOf(snapshot), run: { environmentId, crewId: snapshot.crewId } }
-        : {
-            ...crewOf(snapshot),
-            built: {
-              pieces: crewRunPieceCount(snapshot.board.tasks, run).inCode,
-              environmentId,
-              crewId: snapshot.crewId,
+    if (run !== null && number !== undefined) {
+      drafts.set(
+        number,
+        crewRunActive(run)
+          ? { ...crewOf(snapshot), run: { environmentId, crewId } }
+          : {
+              ...crewOf(snapshot),
+              built: {
+                pieces: crewRunPieceCount(snapshot.board.tasks, run).inCode,
+                environmentId,
+                crewId,
+              },
             },
-          },
-    );
+      );
+    }
+    // Its next run, still starting, outranks the last one's history in the same Draft.
+    const starting = snapshot.starting?.draft?.number;
+    if (starting !== undefined) {
+      drafts.set(starting, { ...crewOf(snapshot), run: { environmentId, crewId } });
+    }
   }
   return drafts;
 }
