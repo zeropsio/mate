@@ -121,3 +121,42 @@
     U+0000-00ff, U+0131, U+0152-0153, U+02bb-02bc, U+02c6, U+02da, U+02dc, U+0304, U+0308, U+0329,
     U+2000-206f, U+20ac, U+2122, U+2191, U+2193, U+2212, U+2215, U+feff, U+fffd;
 }
+
+/*
+ * What stands in for Roboto until it has loaded: the machine's Arial at Roboto's own widths and
+ * line, so its arrival re-spells the page without moving it. In the system's font, 7 % wider, every
+ * bubble, label and button changed its width in that frame. Widths over the client's own words, by
+ * weight; where there is no Arial, the system's font stands in as before.
+ */
+@font-face {
+  font-family: "Roboto Stand-in";
+  font-style: normal;
+  font-weight: 400;
+  src: local("Arial"), local("ArialMT");
+  size-adjust: 99.6%;
+  ascent-override: 93.1%;
+  descent-override: 24.5%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Roboto Stand-in";
+  font-style: normal;
+  font-weight: 500;
+  src: local("Arial"), local("ArialMT");
+  size-adjust: 100.5%;
+  ascent-override: 92.3%;
+  descent-override: 24.3%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Roboto Stand-in";
+  font-style: normal;
+  font-weight: 600 700;
+  src: local("Arial Bold"), local("Arial-BoldMT");
+  size-adjust: 93.8%;
+  ascent-override: 98.9%;
+  descent-override: 26%;
+  line-gap-override: 0%;
+}
