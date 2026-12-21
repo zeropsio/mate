@@ -2041,7 +2041,6 @@ it.effect(
         }),
         Effect.provideService(CrewWorkspace, {
           adopt: (_key, input) => Effect.succeed({ _tag: "adopted", tip: input.landed! }),
-          rebuild: unused,
           create: unused,
           keepAndReset: unused,
           prepareDispatch: unused,
@@ -2577,7 +2576,6 @@ const treeOnlyWorkspace = CrewWorkspace.of(
     const unused = () => Effect.die("no copy is touched");
     return {
       adopt: unused,
-      rebuild: unused,
       create: unused,
       keepAndReset: unused,
       prepareDispatch: unused,

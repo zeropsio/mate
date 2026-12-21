@@ -49,7 +49,6 @@
  * `crew/<crew>-<handle>`. It re-adds missing copies with their saved work when the
  * branches and recorded tips survive. Otherwise it names the losses. Either
  * way the host thaws. The boot `sweep` derives lane state from git.
- * `rebuild` re-adds one copy a person selects.
  *
  * @module CrewWorkspace
  */
@@ -232,10 +231,6 @@ export type KeepOutcome =
 export const attemptRef = (input: Pick<KeepInput, "run" | "assignment" | "attempt">): string =>
   `refs/t3/crew/${(input.run ?? "manual").replace(/[^A-Za-z0-9._-]/g, "-")}/${input.assignment}/${input.attempt}`;
 
-type RebuildOutcome =
-  | { readonly _tag: "rebuilt"; readonly tip: string }
-  | { readonly _tag: "present" | "branch-missing" | "branch-changed" | "mount-unseen" };
-
 export type DispatchOutcome =
   | { readonly _tag: "dirty" }
   | { readonly _tag: "ready"; readonly dispatchCommit: string; readonly reset: boolean }
@@ -326,8 +321,6 @@ interface OrphanBranch {
 const laneCommit = (commit: LaneCommit): LaneCommit => commit;
 
 export interface CrewWorkspaceService {
-  /** One selected missing copy, from its recorded branch; never reset an existing copy. */
-  readonly rebuild: (key: LaneKey) => Effect.Effect<RebuildOutcome, CrewWorkspaceError>;
   /** Apply: exclude line, disk floor, `worktree add`, wait for the mount, setup, record. */
   readonly create: (spec: LaneSpec) => Effect.Effect<CreateOutcome, CrewWorkspaceError>;
   /** The person's ordinary task discard: WIP, keep the tip, reset to the dispatch commit. */
@@ -1106,35 +1099,6 @@ export const make = Effect.gen(function* () {
         .filter((branch) => !known.has(branch.lane));
     });
 
-  const rebuild: CrewWorkspaceService["rebuild"] = (key) =>
-    Effect.gen(function* () {
-      const row = yield* store.requireLane(key.crew, key.handle);
-      const directory = shellQuote(laneDirectory(seatOfLane(row)));
-      const out = yield* runLane(
-        row.host,
-        "rebuild",
-        `if [ -e ${directory} ]; then\n` +
-          `  tip=$(${git({ lane: seatOfLane(row) }, ["rev-parse", "HEAD"])}) || exit 1\n` +
-          `  [ "$tip" = ${shellQuote(row.recordedTip ?? "")} ] || { printf 'status\\tbranch-changed\\n'; exit 0; }\n` +
-          `  printf 'status\\tpresent\\n'; exit 0\nfi\n` +
-          `tip=$(${git("integration", ["rev-parse", "-q", "--verify", `refs/heads/${row.branch}`])}) || { printf 'status\\tbranch-missing\\n'; exit 0; }\n` +
-          `[ "$tip" = ${shellQuote(row.recordedTip ?? "")} ] || { printf 'status\\tbranch-changed\\n'; exit 0; }\n` +
-          `${git("integration", ["worktree", "add", "--force", "-q", laneDirectory(seatOfLane(row)), row.branch])} || exit 1\n` +
-          relativeGitdir(seatOfLane(row)) +
-          `printf 'status\\trebuilt\\ntip\\t%s\\n' "$tip"\n`,
-      );
-      const status = field(out, "status");
-      if (status === "present" || status === "branch-missing" || status === "branch-changed")
-        return { _tag: status } satisfies RebuildOutcome;
-      if (!(yield* seenThroughMount(row.host, seatOfLane(row))))
-        return { _tag: "mount-unseen" } satisfies RebuildOutcome;
-      yield* store.updateLane(row.crew, row.lane, (lane) => ({
-        ...lane,
-        frozenSince: null,
-      }));
-      return { _tag: "rebuilt", tip: field(out, "tip") ?? "" } satisfies RebuildOutcome;
-    });
-
   const create: CrewWorkspaceService["create"] = (spec) =>
     Effect.gen(function* () {
       const seat = { crew: spec.crew, handle: spec.handle };
@@ -1206,7 +1170,6 @@ export const make = Effect.gen(function* () {
 
   return CrewWorkspace.of({
     create,
-    rebuild,
     prepareDispatch,
     followTree,
     freeze,
