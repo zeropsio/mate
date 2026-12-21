@@ -1,0 +1,50 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+		B27A0000000000000000001C = {isa = PBXContainerItemProxy; containerPortal = B27A00000000000000000001; proxyType = 1; remoteGlobalIDString = B27A00000000000000000008; remoteInfo = ZeropsMate; };
+		B27A00000000000000000006 = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = ZeropsMate.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		B27A00000000000000000007 = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = ZeropsMateTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		B27A0000000000000000001A = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Signing.xcconfig; sourceTree = "<group>"; };
+		B27A00000000000000000004 = {isa = PBXFileSystemSynchronizedRootGroup; path = ZeropsMate; sourceTree = "<group>"; };
+		B27A00000000000000000005 = {isa = PBXFileSystemSynchronizedRootGroup; path = ZeropsMateTests; sourceTree = "<group>"; };
+		B27A00000000000000000002 = {isa = PBXGroup; children = (B27A0000000000000000001A, B27A00000000000000000004, B27A00000000000000000005, B27A00000000000000000003, ); sourceTree = "<group>"; };
+		B27A00000000000000000003 = {isa = PBXGroup; children = (B27A00000000000000000006, B27A00000000000000000007, ); name = Products; sourceTree = "<group>"; };
+		B27A0000000000000000000A = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		B27A0000000000000000000B = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		B27A0000000000000000000C = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		B27A0000000000000000000D = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		B27A0000000000000000000E = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		B27A0000000000000000000F = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		B27A0000000000000000001B = {isa = PBXTargetDependency; target = B27A00000000000000000008; targetProxy = B27A0000000000000000001C; };
+		B27A00000000000000000008 = {isa = PBXNativeTarget; buildConfigurationList = B27A00000000000000000011; buildPhases = (B27A0000000000000000000A, B27A0000000000000000000B, B27A0000000000000000000C, ); buildRules = (); dependencies = (); fileSystemSynchronizedGroups = (B27A00000000000000000004, ); name = ZeropsMate; productName = ZeropsMate; productReference = B27A00000000000000000006; productType = "com.apple.product-type.application"; };
+		B27A00000000000000000009 = {isa = PBXNativeTarget; buildConfigurationList = B27A00000000000000000012; buildPhases = (B27A0000000000000000000D, B27A0000000000000000000E, B27A0000000000000000000F, ); buildRules = (); dependencies = (B27A0000000000000000001B, ); fileSystemSynchronizedGroups = (B27A00000000000000000005, ); name = ZeropsMateTests; productName = ZeropsMateTests; productReference = B27A00000000000000000007; productType = "com.apple.product-type.bundle.unit-test"; };
+		B27A00000000000000000001 = {
+			isa = PBXProject;
+			attributes = {BuildIndependentTargetsInParallel = 1; LastUpgradeCheck = 2650; TargetAttributes = {B27A00000000000000000009 = {TestTargetID = B27A00000000000000000008; }; }; };
+			buildConfigurationList = B27A00000000000000000010;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (en, Base, );
+			mainGroup = B27A00000000000000000002;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = B27A00000000000000000003;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (B27A00000000000000000008, B27A00000000000000000009, );
+		};
+		B27A00000000000000000013 = {isa = XCBuildConfiguration; baseConfigurationReference = B27A0000000000000000001A; buildSettings = {ALWAYS_SEARCH_USER_PATHS = NO; ENABLE_TESTABILITY = YES; ONLY_ACTIVE_ARCH = YES; SDKROOT = iphoneos; IPHONEOS_DEPLOYMENT_TARGET = 18.0; SWIFT_VERSION = 6.0; SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG; SWIFT_OPTIMIZATION_LEVEL = "-Onone"; DEBUG_INFORMATION_FORMAT = dwarf; ENABLE_USER_SCRIPT_SANDBOXING = YES; CODE_SIGN_STYLE = Automatic; }; name = Debug; };
+		B27A00000000000000000014 = {isa = XCBuildConfiguration; baseConfigurationReference = B27A0000000000000000001A; buildSettings = {ALWAYS_SEARCH_USER_PATHS = NO; SDKROOT = iphoneos; IPHONEOS_DEPLOYMENT_TARGET = 18.0; SWIFT_VERSION = 6.0; SWIFT_COMPILATION_MODE = wholemodule; DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym"; ENABLE_USER_SCRIPT_SANDBOXING = YES; CODE_SIGN_STYLE = Automatic; VALIDATE_PRODUCT = YES; }; name = Release; };
+		B27A00000000000000000016 = {isa = XCBuildConfiguration; buildSettings = {ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon; CURRENT_PROJECT_VERSION = 1; MARKETING_VERSION = 1.0; GENERATE_INFOPLIST_FILE = YES; INFOPLIST_FILE = Info.plist; INFOPLIST_KEY_CFBundleDisplayName = Mate; INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"; LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", ); PRODUCT_BUNDLE_IDENTIFIER = "$(MATE_BUNDLE_ID)"; PRODUCT_NAME = "$(TARGET_NAME)"; TARGETED_DEVICE_FAMILY = 1; }; name = Debug; };
+		B27A00000000000000000017 = {isa = XCBuildConfiguration; buildSettings = {ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon; CURRENT_PROJECT_VERSION = 1; MARKETING_VERSION = 1.0; GENERATE_INFOPLIST_FILE = YES; INFOPLIST_FILE = Info.plist; INFOPLIST_KEY_CFBundleDisplayName = Mate; INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"; LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", ); PRODUCT_BUNDLE_IDENTIFIER = "$(MATE_BUNDLE_ID)"; PRODUCT_NAME = "$(TARGET_NAME)"; TARGETED_DEVICE_FAMILY = 1; }; name = Release; };
+		B27A00000000000000000018 = {isa = XCBuildConfiguration; buildSettings = {BUNDLE_LOADER = "$(TEST_HOST)"; TEST_HOST = "$(BUILT_PRODUCTS_DIR)/ZeropsMate.app/ZeropsMate"; GENERATE_INFOPLIST_FILE = YES; PRODUCT_BUNDLE_IDENTIFIER = "$(MATE_BUNDLE_ID).tests"; PRODUCT_NAME = "$(TARGET_NAME)"; TARGETED_DEVICE_FAMILY = 1; }; name = Debug; };
+		B27A00000000000000000019 = {isa = XCBuildConfiguration; buildSettings = {BUNDLE_LOADER = "$(TEST_HOST)"; TEST_HOST = "$(BUILT_PRODUCTS_DIR)/ZeropsMate.app/ZeropsMate"; GENERATE_INFOPLIST_FILE = YES; PRODUCT_BUNDLE_IDENTIFIER = "$(MATE_BUNDLE_ID).tests"; PRODUCT_NAME = "$(TARGET_NAME)"; TARGETED_DEVICE_FAMILY = 1; }; name = Release; };
+		B27A00000000000000000010 = {isa = XCConfigurationList; buildConfigurations = (B27A00000000000000000013, B27A00000000000000000014, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		B27A00000000000000000011 = {isa = XCConfigurationList; buildConfigurations = (B27A00000000000000000016, B27A00000000000000000017, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		B27A00000000000000000012 = {isa = XCConfigurationList; buildConfigurations = (B27A00000000000000000018, B27A00000000000000000019, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+	};
+	rootObject = B27A00000000000000000001;
+}

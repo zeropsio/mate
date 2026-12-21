@@ -1,0 +1,247 @@
+import Network
+import UIKit
+import WebKit
+
+/// The app's one window: our live web, whole screen, above the keyboard.
+final class WebViewController: UIViewController {
+  private let origins: Origins
+  private let web: WKWebView
+  private let trip = TripBar()
+  private let files = Files()
+  private let bridge: Bridge
+  private let network = NWPathMonitor()
+  private var watched: [NSKeyValueObservation] = []
+  /// A window our page opened before it knew the address (`window.open("")`): it is shown, or handed
+  /// to Safari, once it goes somewhere.
+  private var undecided: Set<WKWebView> = []
+  private(set) var ownAddress: URL?
+  private var failed = false
+
+  init(origins: Origins) {
+    self.origins = origins
+    let configuration = WKWebViewConfiguration()
+    configuration.allowsInlineMediaPlayback = true
+    web = WKWebView(frame: .zero, configuration: configuration)
+    bridge = Bridge(web, origins: origins)
+    super.init(nibName: nil, bundle: nil)
+  }
+
+  @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
+  override func viewDidLoad() {
+    super.viewDidLoad()
+    view.backgroundColor = UIColor(named: "Page")
+    web.isOpaque = false
+    web.backgroundColor = .clear
+    web.navigationDelegate = self
+    web.uiDelegate = self
+    web.allowsBackForwardNavigationGestures = true
+    // The page scrolls inside itself and draws under the clock and the home bar by its own insets.
+    web.scrollView.bounces = false
+    web.scrollView.contentInsetAdjustmentBehavior = .never
+    #if DEBUG
+      web.isInspectable = true
+    #endif
+
+    trip.back = { [weak self] in self?.endTrip() }
+    let stack = UIStackView(arrangedSubviews: [trip, web])
+    stack.axis = .vertical
+    stack.translatesAutoresizingMaskIntoConstraints = false
+    view.addSubview(stack)
+    // The page ends where the keyboard begins, so what a person writes in stands on it.
+    view.keyboardLayoutGuide.usesBottomSafeArea = false
+    NSLayoutConstraint.activate([
+      stack.topAnchor.constraint(equalTo: view.topAnchor),
+      stack.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+      stack.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+      stack.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor),
+    ])
+
+    watched = [
+      web.observe(\.url) { [weak self] _, _ in MainActor.assumeIsolated { self?.moved() } },
+      web.observe(\.underPageBackgroundColor) { [weak self] web, _ in
+        MainActor.assumeIsolated {
+          self?.view.backgroundColor = web.underPageBackgroundColor
+          self?.setNeedsStatusBarAppearanceUpdate()
+        }
+      },
+    ]
+    network.pathUpdateHandler = { [weak self] path in
+      guard path.status == .satisfied else { return }
+      Task { @MainActor in self?.retryIfFailed() }
+    }
+    network.start(queue: .global(qos: .utility))
+  }
+
+  /// Dark letters on a light page, whatever theme a person chose in Mate.
+  override var preferredStatusBarStyle: UIStatusBarStyle {
+    var white: CGFloat = 1
+    (view.backgroundColor ?? .white).resolvedColor(with: traitCollection)
+      .getWhite(&white, alpha: nil)
+    return white > 0.5 ? .darkContent : .lightContent
+  }
+
+  func open(link: URL?) {
+    loadViewIfNeeded()
+    let address = link.flatMap(origins.address(ofLink:))
+    if let address {
+      if address != web.url { load(address) }
+    } else if web.url == nil {
+      load(origins.web)
+    }
+  }
+
+  /// Files shared from another app: our page asks which Mate gets them.
+  func share(_ files: [URL]) { bridge.share(files) }
+
+  func retryIfFailed() {
+    guard failed else { return }
+    load(ownAddress ?? origins.web)
+  }
+
+  private func load(_ address: URL) {
+    failed = false
+    contentUnavailableConfiguration = nil
+    web.isHidden = false
+    web.load(URLRequest(url: address))
+  }
+
+  private func moved() {
+    guard let url = web.url else { return }
+    if origins.isOurs(url) { ownAddress = url }
+    trip.show(host: origins.isOurs(url) || url.scheme == "about" ? nil : url.host())
+  }
+
+  private func endTrip() { load(ownAddress ?? origins.web) }
+
+  private func unreachable() {
+    failed = true
+    var words = UIContentUnavailableConfiguration.empty()
+    words.image = UIImage(systemName: "wifi.slash")
+    words.text = "Mate can't be reached"
+    words.secondaryText = "It opens by itself once you are back online."
+    words.button = .borderedProminent()
+    words.button.title = "Try again"
+    words.buttonProperties.primaryAction = UIAction { [weak self] _ in self?.retryIfFailed() }
+    web.isHidden = true
+    contentUnavailableConfiguration = words
+  }
+
+  private func present(window child: WKWebView, signIn: Bool) {
+    let window = PageWindow(child, origins: origins, signIn: signIn, files: files)
+    let host = UINavigationController(rootViewController: window)
+    (presentedViewController ?? self).present(host, animated: true)
+  }
+}
+
+extension WebViewController: WKNavigationDelegate {
+  func webView(
+    _ webView: WKWebView, decidePolicyFor action: WKNavigationAction
+  ) async -> WKNavigationActionPolicy {
+    guard let url = action.request.url else { return .cancel }
+    if webView !== web { return decide(webView, url) }
+    guard let frame = action.targetFrame else { return .allow }
+    if action.shouldPerformDownload {
+      return origins.isOurs(action.sourceFrame.securityOrigin) ? .download : .cancel
+    }
+    guard frame.isMainFrame else { return origins.frame(url) ? .allow : .cancel }
+    switch origins.main(url) {
+    case .here: return .allow
+    case .safari, .system:
+      if action.sourceFrame.isMainFrame { await UIApplication.shared.open(url) }
+      return .cancel
+    case .nowhere: return .cancel
+    }
+  }
+
+  /// The first address of a window that was opened empty.
+  private func decide(_ child: WKWebView, _ url: URL) -> WKNavigationActionPolicy {
+    if url.absoluteString == "about:blank" { return .allow }
+    undecided.remove(child)
+    let opened = origins.opened(by: origins.web.host() ?? "", url)
+    switch opened {
+    case .main:
+      load(url)
+      return .cancel
+    case .page, .signIn:
+      present(window: child, signIn: opened == .signIn)
+      return .allow
+    case .safari, .system:
+      UIApplication.shared.open(url)
+      return .cancel
+    case .nowhere: return .cancel
+    }
+  }
+
+  func webView(
+    _ webView: WKWebView, decidePolicyFor response: WKNavigationResponse
+  ) async -> WKNavigationResponsePolicy {
+    response.canShowMIMEType ? .allow : .download
+  }
+
+  func webView(
+    _ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload
+  ) { files.take(download, over: self) }
+
+  func webView(
+    _ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload
+  ) { files.take(download, over: self) }
+
+  func webView(
+    _ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!,
+    withError error: any Error
+  ) {
+    // Cancelled (another address, Safari, a download) is not a failure.
+    let error = error as NSError
+    guard webView === web, error.domain == NSURLErrorDomain, error.code != NSURLErrorCancelled
+    else { return }
+    unreachable()
+  }
+
+  /// iOS ends a page's process under memory pressure and leaves a white page.
+  func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+    if webView === web { load(ownAddress ?? origins.web) }
+  }
+}
+
+extension WebViewController: WKUIDelegate {
+  func webView(
+    _ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
+    for action: WKNavigationAction, windowFeatures: WKWindowFeatures
+  ) -> WKWebView? {
+    let url = action.request.url
+    switch origins.opened(by: action.sourceFrame.securityOrigin.host, url) {
+    case .main: if let url { load(url) }
+    case .safari, .system: if let url { UIApplication.shared.open(url) }
+    case .nowhere: break
+    case .signIn:
+      let child = WKWebView(frame: view.bounds, configuration: configuration)
+      present(window: child, signIn: true)
+      return child
+    case .page:
+      let child = WKWebView(frame: view.bounds, configuration: configuration)
+      child.navigationDelegate = self
+      child.uiDelegate = self
+      undecided.insert(child)
+      return child
+    }
+    return nil
+  }
+
+  func webViewDidClose(_ webView: WKWebView) { undecided.remove(webView) }
+
+  /// iOS asks a person once for the app; our page alone is let through without a second question.
+  func webView(
+    _ webView: WKWebView, decideMediaCapturePermissionsFor origin: WKSecurityOrigin,
+    initiatedBy frame: WKFrameInfo, type: WKMediaCaptureType
+  ) async -> WKPermissionDecision {
+    webView === web && frame.isMainFrame && type == .microphone && origins.isOurs(origin)
+      ? .grant : .deny
+  }
+}
+
+extension Origins {
+  @MainActor func isOurs(_ origin: WKSecurityOrigin) -> Bool {
+    origin.protocol == web.scheme && origin.host == web.host() && origin.port == (web.port ?? 0)
+  }
+}

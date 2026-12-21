@@ -1,0 +1,5 @@
+// The app as it is published. Whoever signs with another team puts DEVELOPMENT_TEAM, and a
+// MATE_BUNDLE_ID of their own, into the untracked Signing.local.xcconfig: an id a team once
+// registers no other team can use.
+MATE_BUNDLE_ID = io.zerops.mate
+#include? "Signing.local.xcconfig"
