@@ -476,7 +476,7 @@ export function TasksList({
         size="icon-md"
         variant="ghost-muted"
       >
-        <XIcon aria-hidden="true" className="size-4.5" />
+        <XIcon aria-hidden="true" />
       </Button>
       <div
         className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-3 pt-3 pb-4 *:shrink-0"
@@ -487,6 +487,9 @@ export function TasksList({
             backlog={backlogCount}
             drafts={drafts}
             lead={{ face: face(20), name: mateName, said: MATE_BAR_WORDS.way.works(mateName) }}
+            // Where HQ's release offer says no number (no Production of the app's own), main's ring
+            // says what its fold below lists, as that fold's count does.
+            mainCount={own("merged").rows.length}
             merged={merged}
             onPlace={(place) => {
               onClose();

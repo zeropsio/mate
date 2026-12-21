@@ -150,7 +150,7 @@ function CountStep({
         <text
           className={cn(
             "font-semibold text-caption tabular-nums",
-            count === 0 ? "fill-muted-foreground" : "fill-foreground",
+            count === 0 ? "fill-muted-foreground/60" : "fill-foreground",
           )}
           textAnchor="middle"
           x={x}
@@ -463,6 +463,11 @@ export interface WorkWayProps {
   readonly review: number;
   /** Merged changes HQ's release offer counts (`TasksPanelView.merged`); `null`: says no number. */
   readonly merged?: number | null;
+  /**
+   * What main's ring says where `merged` has no number: the count of the list it stands over.
+   * It draws only the figure; what waits for a release still reads `merged`.
+   */
+  readonly mainCount?: number | undefined;
   /** The places main and other branches build (`wayPlacesOf`). */
   readonly places: ReadonlyArray<WayPlace>;
   readonly shown: WayShown;
@@ -493,6 +498,7 @@ export function WayFrame({
   drafts,
   review,
   merged = null,
+  mainCount,
   places,
   shown,
   onStep,
@@ -522,7 +528,7 @@ export function WayFrame({
           flight={flight}
           layout={layout}
           lead={lead}
-          merged={merged}
+          merged={merged ?? mainCount ?? null}
           onPlace={onPlace}
           onStep={onStep}
           plan={wayPlan(width, nameChars)}
