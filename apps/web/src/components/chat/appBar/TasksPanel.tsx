@@ -236,8 +236,8 @@ function TaskRow({
       >
         <span
           className={cn(
-            "flex min-w-0 flex-1 items-center gap-2.5 ps-2",
-            bare ? "min-h-11" : "min-h-10",
+            "flex min-w-0 flex-1 items-center gap-2.5",
+            bare ? "min-h-11 ps-4" : "min-h-10 ps-2",
           )}
         >
           {bare ? null : row.act === undefined && row.waits ? (
@@ -291,7 +291,12 @@ function TaskRow({
     </>
   );
   return bare ? (
-    <Card className="group/row min-w-0 flex-row items-center" render={item} size="none">
+    <Card
+      className="group/row min-w-0 flex-row items-center"
+      render={item}
+      size="none"
+      variant="lifting"
+    >
       {body}
     </Card>
   ) : (
@@ -441,16 +446,16 @@ export function TasksList({
     />
   );
   // A Task Board lane under its fold: its chevron, its name, and its count at the end, 0 included.
-  // `quietOpen`: the count leaves while the fold is open (the Backlog, whose well says the rest).
+  // `extra` stands in the count's place while the fold is open: the Backlog's plus.
   const fold = (
     key: string,
     title: ReactNode,
     count: number,
     body: ReactNode,
-    quietOpen = false,
+    extra?: ReactNode,
   ) => {
     const open = openFolds.has(key);
-    const swapped = open && quietOpen;
+    const swapped = open && extra !== undefined && extra !== null;
     return (
       <Collapsible
         key={key}
@@ -487,6 +492,7 @@ export function TasksList({
                 </Badge>
               )}
             </CollapsibleTrigger>
+            {swapped ? <span className="me-0.75 flex shrink-0">{extra}</span> : null}
           </h3>
           <CollapsiblePanel>{body}</CollapsiblePanel>
         </section>
@@ -620,15 +626,15 @@ export function TasksList({
                   <BacklogEmpty mateName={mateName} newTask={content.newTask("backlog")} />
                 </div>
               ) : (
-                // As the empty Backlog's well: its add press at the head, each task a card in it.
+                // As the empty Backlog's well: each task a card in it, its add press at the foot.
                 <Card className="mt-1" size="rows" variant="well">
                   <div className="grid gap-1">
-                    <span className="flex">{content.newTask("fold")}</span>
                     {lane(backlogGroup, undefined, true)}
+                    <span className="flex">{content.newTask("well")}</span>
                   </div>
                 </Card>
               ),
-              backlogGroup.rows.length > 0,
+              backlogGroup.rows.length === 0 ? null : content.newTask("fold"),
             )}
             {others.length === 0
               ? null
