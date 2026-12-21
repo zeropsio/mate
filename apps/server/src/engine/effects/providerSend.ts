@@ -62,8 +62,11 @@ export const makeDeliver = Effect.gen(function* () {
       readonly attachments: ReadonlyArray<ChatAttachment>;
       readonly modelSelection?: ModelSelection | undefined;
       readonly interactionMode?: ProviderInteractionMode | undefined;
-      /** The HQ Mate message the words serve (`""` for none), and whether it is an ask they answer. */
-      readonly serving: { readonly message: string; readonly asks: boolean };
+      /**
+       * The HQ Mate message the words serve (`""` for none), and whether it is an ask they answer;
+       * absent: words steered into a turn, which keeps serving what its run serves.
+       */
+      readonly serving?: { readonly message: string; readonly asks: boolean };
     },
   ) {
     const existing = yield* pump.existing(row.conversationId);
@@ -76,7 +79,7 @@ export const makeDeliver = Effect.gen(function* () {
     }
     // Told before the words go: the turn they start or steer asks other Mates on their behalf.
     // Unwritten, zcp would read an earlier turn's message: the words do not go, and may again.
-    if (serving._tag === "Some") {
+    if (serving._tag === "Some" && input.serving !== undefined) {
       const told = yield* serving.value.tell({ thread: host.thread, ...input.serving });
       if (!told) return { live: false as const, words: SERVING_UNWRITTEN };
     }

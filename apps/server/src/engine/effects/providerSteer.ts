@@ -49,11 +49,8 @@ export const makeProviderSteer = Effect.gen(function* () {
           mode: "steer",
           text: payload.text,
           attachments: payload.attachments ?? [],
-          // Steered words chain to their message; whether it is an ask is not known here.
-          serving: {
-            message: payload.principal?.kind === "mate" ? payload.principal.messageId : "",
-            asks: false,
-          },
+          // No serving: steered words join a turn that keeps serving its run's message, so the
+          // rest of a Mate's ask turn still chains to that ask and draws no card.
         });
         if (!sent.live) return failed(sent.words, { undelivered: true });
         const evidence = sent.evidence;

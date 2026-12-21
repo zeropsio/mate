@@ -194,6 +194,7 @@ const OwnerDomainsLive = Layer.unwrap(
 const MateEngineLive = engineLayer.pipe(
   Layer.provideMerge(
     engineAdaptersLayer.pipe(
+      Layer.provide(LoaderStateModule.layer),
       Layer.provide(ZeropsTurnAdmissionLive),
       Layer.provide(ZeropsRestartReadModule.layer),
       Layer.provide(ZeropsCliModule.layer),

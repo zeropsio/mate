@@ -19,7 +19,8 @@ import * as Stream from "effect/Stream";
 import type { ServerProvider } from "@t3tools/contracts";
 
 import { ServerConfig } from "../config.ts";
-import { writeServing } from "../mateServing.ts";
+import { writeServing, zcpReadsServingAsk } from "../mateServing.ts";
+import { LoaderStateReader } from "./loaderState.ts";
 import * as ZeropsTakenTasks from "./ZeropsTakenTasks.ts";
 import {
   claimMessageAttachments,
@@ -262,11 +263,16 @@ const serverMateServing = Layer.effect(
   MateServing,
   Effect.gen(function* () {
     const config = yield* ServerConfig;
+    const loader = yield* LoaderStateReader;
+    // The ask line only to a zcp that reads it; without the loader's word, the id alone.
+    const readsAsk = Effect.map(loader.current, (read) =>
+      read.kind === "read" ? zcpReadsServingAsk(read.state.capabilities["zcp"]) : false,
+    );
     return MateServing.of({
       tell: ({ thread, message, asks }) =>
-        writeServing(config.stateDir, thread, { message, asks }).pipe(
-          Effect.provide(NodeServices.layer),
-        ),
+        Effect.flatMap(readsAsk, (reads) =>
+          writeServing(config.stateDir, thread, { message, asks: asks && reads }),
+        ).pipe(Effect.provide(NodeServices.layer)),
     });
   }),
 );
