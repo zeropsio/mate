@@ -134,6 +134,23 @@ const started: ReadonlyArray<Command> = [
   ended(1),
 ];
 
+// witness: apps/server/src/engine/domain/decide.settings.ts | if (settings.on !== undefined) chooseAgent → if (settings.on === undefined) chooseAgent
+it("ED-SENDSETTINGS: A message that carries the person's agent and mode sets them in its own step, before it is taken, and runs on them; a message refused sets nothing; breaks: the tab set the agent and mode as commands of their own before the message, and a send refused or a tab closed after them left them changed with no message", () => {
+  const settings = {
+    on: { instanceId: "codex", driver: "codex", model: "m2", resumes: false },
+    runtimeMode: "approval-required",
+  } as const;
+  const taken = play([...started, send("next", { settings })]);
+  expect(taken.decision._tag).toBe("Accept");
+  expect(taken.state.agent).toMatchObject({ instanceId: "codex", model: "m2" });
+  expect(taken.state.runtimeMode).toBe("approval-required");
+  const tags = taken.events.map((event) => event._tag);
+  expect(tags.indexOf("AgentAssigned")).toBeLessThan(tags.indexOf("ItemOpened"));
+  const refused = play([...started, send("  ", { settings })]);
+  expect(refused.decision._tag).not.toBe("Accept");
+  expect(refused.state.agent?.instanceId).toBe("claude");
+});
+
 // witness: apps/server/src/engine/domain/decide.settings.ts | const keepsThread = carried && current.driver === command.driver && command.resumes; → const keepsThread = carried && command.resumes;
 it("ED90: Before the conversation starts a person may pick any agent; after it started, another driver, or an instance whose sessions do not resume the old one's, takes it over, and its next run opens a session on a new thread", () => {
   const before = play([

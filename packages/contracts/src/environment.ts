@@ -72,6 +72,9 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
       Absent on older servers, which drop it and go on on the old agent, so a client switches
       the agent first there. */
   continueOn: Schema.optionalKey(Schema.Boolean),
+  /** Server's engine send and steer take `settings` (agent, model, mode) and set them in the
+      message's own step. Absent on older servers, which drop them, so a client sets them first. */
+  sendSettings: Schema.optionalKey(Schema.Boolean),
 });
 export type ExecutionEnvironmentCapabilities = typeof ExecutionEnvironmentCapabilities.Type;
 

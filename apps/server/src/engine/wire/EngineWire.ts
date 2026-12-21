@@ -421,6 +421,30 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
           },
         } as const;
       });
+    /**
+     * A message's settings as the engine takes them (`EngineSendInput.settings`): its agent pick
+     * resolved, a mode this engine does not know left out; the message goes with them in one step.
+     */
+    const withSettings = <E, R>(
+      conversationId: EngineAssignAgentInput["conversationId"],
+      asked: EngineSendInput["settings"],
+      then: (settings: {
+        readonly settings?: NonNullable<Extract<Command, { _tag: "Send" }>["settings"]>;
+      }) => Effect.Effect<EngineCallResult, E, R>,
+    ) =>
+      Effect.gen(function* () {
+        if (asked === undefined) return yield* then({});
+        const runtimeMode =
+          asked.runtimeMode === undefined || asked.runtimeMode === "unknown"
+            ? {}
+            : { runtimeMode: asked.runtimeMode };
+        if (asked.on === undefined) return yield* then({ settings: runtimeMode });
+        const on = yield* agentPick(conversationId, asked.on).pipe(
+          Effect.catch(wireError(UNTAKEN)),
+        );
+        if (on._tag === "Rejected") return on satisfies EngineCallResult;
+        return yield* then({ settings: { on: on.pick, ...runtimeMode } });
+      });
 
     /**
      * The window snapshot, within its budget: fewer older groups, then a shorter live tail. Read
@@ -1334,31 +1358,35 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
                     _tag: "Rejected",
                     rejection: { reason: "unknown", detail: CREWMATE_SENDS },
                   })
-                : withPictures(
-                    input.protocol,
-                    input.conversationId,
-                    input.commandId,
-                    caller,
-                    input.attachments ?? [],
-                    (claimed) => ({
-                      _tag: "Send",
-                      text: input.text,
-                      ...(input.context == null ? {} : { context: input.context }),
-                      ...(input.attachments === undefined
-                        ? {}
-                        : {
-                            attachments: claimed as ReadonlyArray<
-                              ChatImageAttachment | ChatFileAttachment
-                            >,
-                          }),
-                      // A mode a newer client knows and this engine does not: the default.
-                      ...(input.interactionMode === undefined || input.interactionMode === "unknown"
-                        ? {}
-                        : { interactionMode: input.interactionMode }),
-                      ...(input.locale === undefined ? {} : { locale: input.locale }),
-                      ...(input.continues === undefined ? {} : { continues: input.continues }),
-                      from: sendFrom(input),
-                    }),
+                : withSettings(input.conversationId, input.settings, (settings) =>
+                    withPictures(
+                      input.protocol,
+                      input.conversationId,
+                      input.commandId,
+                      caller,
+                      input.attachments ?? [],
+                      (claimed) => ({
+                        _tag: "Send",
+                        ...settings,
+                        text: input.text,
+                        ...(input.context == null ? {} : { context: input.context }),
+                        ...(input.attachments === undefined
+                          ? {}
+                          : {
+                              attachments: claimed as ReadonlyArray<
+                                ChatImageAttachment | ChatFileAttachment
+                              >,
+                            }),
+                        // A mode a newer client knows and this engine does not: the default.
+                        ...(input.interactionMode === undefined ||
+                        input.interactionMode === "unknown"
+                          ? {}
+                          : { interactionMode: input.interactionMode }),
+                        ...(input.locale === undefined ? {} : { locale: input.locale }),
+                        ...(input.continues === undefined ? {} : { continues: input.continues }),
+                        from: sendFrom(input),
+                      }),
+                    ),
                   ),
             ),
           ),
@@ -1490,25 +1518,30 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
       steer: (input, caller) =>
         Effect.andThen(
           unfitContext(input),
-          withPictures(
-            input.protocol,
-            input.conversationId,
-            input.commandId,
-            caller,
-            input.attachments ?? [],
-            (claimed) => ({
-              _tag: "Steer",
-              runId: input.runId,
-              text: input.text,
-              ...(input.context == null ? {} : { context: input.context }),
-              ...(input.attachments === undefined
-                ? {}
-                : {
-                    attachments: claimed as ReadonlyArray<ChatImageAttachment | ChatFileAttachment>,
-                  }),
-              ...(input.about === undefined ? {} : { about: input.about }),
-              ...(input.forBoard === true ? { board: true as const } : {}),
-            }),
+          withSettings(input.conversationId, input.settings, (settings) =>
+            withPictures(
+              input.protocol,
+              input.conversationId,
+              input.commandId,
+              caller,
+              input.attachments ?? [],
+              (claimed) => ({
+                _tag: "Steer",
+                ...settings,
+                runId: input.runId,
+                text: input.text,
+                ...(input.context == null ? {} : { context: input.context }),
+                ...(input.attachments === undefined
+                  ? {}
+                  : {
+                      attachments: claimed as ReadonlyArray<
+                        ChatImageAttachment | ChatFileAttachment
+                      >,
+                    }),
+                ...(input.about === undefined ? {} : { about: input.about }),
+                ...(input.forBoard === true ? { board: true as const } : {}),
+              }),
+            ),
           ),
         ),
       switchModel: (input, caller) =>

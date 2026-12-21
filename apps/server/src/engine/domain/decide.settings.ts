@@ -82,6 +82,19 @@ export const setRuntimeMode = (b: StepBuilder, runtimeMode: RuntimeMode): void =
 };
 
 /**
+ * The settings a person's message carries, set in its own step before the message is taken: the
+ * agent or model it picks, then how freely it works.
+ */
+export const applyTurnSettings = (
+  b: StepBuilder,
+  settings: Extract<Command, { _tag: "Send" }>["settings"],
+): void => {
+  if (settings === undefined) return;
+  if (settings.on !== undefined) chooseAgent(b, { _tag: "ChooseAgent", ...settings.on });
+  if (settings.runtimeMode !== undefined) setRuntimeMode(b, settings.runtimeMode);
+};
+
+/**
  * A person's pick of another agent. Before the conversation has started, any instance. After, an
  * instance of its driver whose sessions resume the current one's carries the thread over, and the
  * next session resumes it; any other agent takes the conversation over, and its first session is

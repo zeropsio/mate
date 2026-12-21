@@ -263,10 +263,30 @@ export interface HeldTask {
   readonly title: string | null;
 }
 
+/** A person's pick of an agent as the engine takes it (`ChooseAgent`'s fields). */
+type AgentPick = {
+  readonly instanceId: string;
+  readonly driver: string;
+  readonly model: string;
+  readonly options?: ReadonlyArray<ProviderOptionSelection>;
+  readonly resumes: boolean;
+};
+
+/** What a message carries of the person's settings: its agent or model, and how freely it works. */
+type TurnSettings = {
+  readonly on?: AgentPick;
+  readonly runtimeMode?: RuntimeMode;
+};
+
 export type Command =
   | {
       readonly _tag: "Send";
       readonly text: string;
+      /**
+       * The agent, model and mode the person picked for this message, set in the same step before
+       * it is taken (a ChooseAgent and a SetRuntimeMode): never set without the message.
+       */
+      readonly settings?: TurnSettings;
       /**
        * Pictures by reference, captured into the asset store before the command is told; files by
        * the id they were uploaded under.
@@ -336,13 +356,7 @@ export type Command =
    */
   | {
       readonly _tag: "Continue";
-      readonly on?: {
-        readonly instanceId: string;
-        readonly driver: string;
-        readonly model: string;
-        readonly options?: ReadonlyArray<ProviderOptionSelection>;
-        readonly resumes: boolean;
-      };
+      readonly on?: AgentPick;
     }
   /** What the provider reports now of the usage of the account the agent is signed in to. */
   | { readonly _tag: "ProviderUsage"; readonly usage: ProviderUsageReport }
@@ -367,6 +381,8 @@ export type Command =
       readonly about?: MessageAbout;
       /** Sent to be put on the Board (`/board`): its item keeps it, as a send's does. */
       readonly board?: true;
+      /** As `Send`'s: the person's agent, model and mode for the next run, set in this step. */
+      readonly settings?: TurnSettings;
     }
   /** The next model and, when given, its options: they apply from the next run on. */
   | {

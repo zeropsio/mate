@@ -20,6 +20,7 @@ import { Rejected, type StepBuilder, isLive } from "./decide.step.ts";
 import { actsForSomeone, admitNext, isAutoCompaction, queueRun } from "./decide.runs.ts";
 import type { ItemFrom } from "@t3tools/contracts";
 import { TYPED, typedAbout } from "./itemFrom.ts";
+import { applyTurnSettings } from "./decide.settings.ts";
 
 export const steer = (b: StepBuilder, command: Extract<Command, { _tag: "Steer" }>): void => {
   actsForSomeone(b);
@@ -27,6 +28,7 @@ export const steer = (b: StepBuilder, command: Extract<Command, { _tag: "Steer" 
   const run = b.state.runs[command.runId];
   if (run === undefined) throw new Rejected("unknown-run");
   if (run.state !== "running" && run.state !== "waiting") throw new Rejected("run-not-running");
+  applyTurnSettings(b, command.settings);
   // The engine's own compaction is housekeeping no card draws: a message sent while it runs waits
   // behind the messages already waiting, as the next run, never jumps them into a turn unseen.
   if (run.maintenance && isAutoCompaction(run)) throw new Rejected("run-not-running");

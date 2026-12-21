@@ -96,6 +96,7 @@ const makeServerEnvironmentCapabilities = (
     crewIds: true,
     crewCreate: true,
     continueOn: true,
+    sendSettings: true,
     mateEngine: { protocol: MATE_ENGINE_PROTOCOL },
   };
 };

@@ -456,6 +456,19 @@ export const EngineSendContextField = Schema.Unknown.pipe(
   ),
 );
 
+/** An agent and model a person picks, as `EngineAssignAgentInput` names them. */
+const agentAsked = Schema.Struct({
+  instanceId: Schema.String,
+  model: Schema.String,
+  options: Schema.optionalKey(Schema.Array(ProviderOptionSelection)),
+});
+
+/** What a person's message carries of their settings (`EngineSendInput.settings`). */
+const turnSettings = Schema.Struct({
+  on: Schema.optionalKey(agentAsked),
+  runtimeMode: Schema.optionalKey(TolerantRuntimeMode),
+});
+
 /**
  * A person's message: queued, or sent at once when nothing is on. Pictures by reference, files by
  * the id they were uploaded under; `plan` asks the agent for a plan; `context` is what the agent
@@ -490,6 +503,11 @@ export const EngineSendInput = Schema.Struct({
    * hand it is from then on — a change the conversation opens is linked to it.
    */
   taken: Schema.optionalKey(TakenTask),
+  /**
+   * The agent, model and mode the person picked for this message: set in the message's own step
+   * (`capabilities.sendSettings`); an older Mate drops it, so a client sets them first there.
+   */
+  settings: Schema.optionalKey(turnSettings),
 });
 export type EngineSendInput = typeof EngineSendInput.Type;
 
@@ -498,16 +516,7 @@ export type EngineSendInput = typeof EngineSendInput.Type;
  * provider that still refuses ends the try as a usage limit again.
  */
 /** `on`: the work goes on on this agent and model, picked as an assignAgent would in the same step. */
-export const EngineContinueInput = Schema.Struct({
-  ...call,
-  on: Schema.optionalKey(
-    Schema.Struct({
-      instanceId: Schema.String,
-      model: Schema.String,
-      options: Schema.optionalKey(Schema.Array(ProviderOptionSelection)),
-    }),
-  ),
-});
+export const EngineContinueInput = Schema.Struct({ ...call, on: Schema.optionalKey(agentAsked) });
 export type EngineContinueInput = typeof EngineContinueInput.Type;
 
 /**
@@ -639,6 +648,8 @@ export const EngineSteerInput = Schema.Struct({
   about: Schema.optionalKey(MessageAbout),
   /** As `EngineSendInput`'s: sent to be put on the Board (`/board`); the item keeps it. */
   forBoard: Schema.optionalKey(Schema.Literal(true)),
+  /** As `EngineSendInput`'s: set in the steer's own step. */
+  settings: Schema.optionalKey(turnSettings),
 });
 export type EngineSteerInput = typeof EngineSteerInput.Type;
 

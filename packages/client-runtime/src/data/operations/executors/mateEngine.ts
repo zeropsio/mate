@@ -22,6 +22,7 @@ import {
   type EngineAnswer,
   type EngineCallResult,
   type EngineContinueInput,
+  type EngineSendInput,
   type EngineReceiptResult,
   type EnvironmentId,
   type ChatFileAttachment,
@@ -98,6 +99,8 @@ export interface EngineCallWire {
           readonly about?: MessageAbout;
           /** The run that broke off which the press goes on with (`EngineSendInput.continues`). */
           readonly continues?: RunId;
+          /** The person's settings, set in the message's own step (`EngineSendInput.settings`). */
+          readonly settings?: NonNullable<EngineSendInput["settings"]>;
         }
       | {
           readonly kind: "stop";
@@ -142,6 +145,8 @@ export interface EngineCallWire {
           readonly about?: MessageAbout;
           /** Sent to be put on the Board (`/board`): the item keeps that mark. */
           readonly forBoard?: true;
+          /** As a send's: set in the steer's own step. */
+          readonly settings?: NonNullable<EngineSendInput["settings"]>;
         }
       | {
           readonly kind: "switch-model";
@@ -214,6 +219,7 @@ export function makeEngineCallWire(
               ...(command.forBoard === true ? { forBoard: true as const } : {}),
               ...(command.about === undefined ? {} : { about: command.about }),
               ...(command.continues === undefined ? {} : { continues: command.continues }),
+              ...(command.settings === undefined ? {} : { settings: command.settings }),
               ...(tag !== undefined && isPersonLocale(tag) ? { locale: tag } : {}),
             }),
           );
@@ -268,6 +274,7 @@ export function makeEngineCallWire(
               ...(command.attachments === undefined ? {} : { attachments: command.attachments }),
               ...(command.about === undefined ? {} : { about: command.about }),
               ...(command.forBoard === true ? { forBoard: true as const } : {}),
+              ...(command.settings === undefined ? {} : { settings: command.settings }),
             }),
           );
         case "switch-model":
@@ -552,6 +559,8 @@ export function makeMateEngineOperations(options: {
         readonly about?: MessageAbout;
         /** The run that broke off which the press goes on with: its run joins it. */
         readonly continues?: RunId;
+        /** The person's agent, model and mode, set in the message's own step. */
+        readonly settings?: NonNullable<EngineSendInput["settings"]>;
       },
     ) =>
       execute(
@@ -576,6 +585,7 @@ export function makeMateEngineOperations(options: {
           ...(target.forBoard === true ? { forBoard: true as const } : {}),
           ...(target.about === undefined ? {} : { about: target.about }),
           ...(target.continues === undefined ? {} : { continues: target.continues }),
+          ...(target.settings === undefined ? {} : { settings: target.settings }),
         }),
         target.commandId,
       ),
@@ -677,6 +687,8 @@ export function makeMateEngineOperations(options: {
         readonly about?: MessageAbout;
         /** Sent to be put on the Board (`/board`): the item keeps that mark. */
         readonly forBoard?: true;
+        /** As a send's: set in the steer's own step. */
+        readonly settings?: NonNullable<EngineSendInput["settings"]>;
       },
     ) =>
       execute(
@@ -697,6 +709,7 @@ export function makeMateEngineOperations(options: {
           ...(target.attachments === undefined ? {} : { attachments: target.attachments }),
           ...(target.about === undefined ? {} : { about: target.about }),
           ...(target.forBoard === undefined ? {} : { forBoard: target.forBoard }),
+          ...(target.settings === undefined ? {} : { settings: target.settings }),
         }),
         target.commandId,
       ),

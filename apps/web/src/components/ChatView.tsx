@@ -3255,6 +3255,8 @@ function ConversationView(props: ChatViewProps) {
       },
     );
   }, []);
+  // Every conversation is the engine's once the account's engine is up, its record come or not.
+  const engineConversation = useAtomValue(mateEngineHostAtom) !== null;
   const persistThreadSettingsForNextTurn = useCallback(
     async (input: {
       threadId: ThreadId;
@@ -3270,9 +3272,15 @@ function ConversationView(props: ChatViewProps) {
       let result: AtomCommandResult<void, unknown> = AsyncResult.success(undefined);
       // A crewmate's model is its own, set in its job (`crewRunsOn`): its chat never changes it.
       const crewmateChat = activeThreadShell?.crew != null;
+      // A Mate that sets them in the message's own step (`sendSettings`) gets the agent, model and
+      // mode with the turn: never set here, without the message.
+      const carried =
+        engineConversation &&
+        !crewmateChat &&
+        serverConfig?.environment?.capabilities?.sendSettings === true;
       const metadataUpdate = resolveThreadMetadataUpdateForNextTurn({
         currentModelSelection: serverThread.modelSelection,
-        ...(input.modelSelection && !crewmateChat
+        ...(input.modelSelection && !crewmateChat && !carried
           ? { nextModelSelection: input.modelSelection }
           : {}),
         currentBranch: serverThread.branch,
@@ -3294,7 +3302,7 @@ function ConversationView(props: ChatViewProps) {
         }
       }
 
-      if (input.runtimeMode !== serverThread.runtimeMode) {
+      if (!carried && input.runtimeMode !== serverThread.runtimeMode) {
         result = mapAtomCommandResult(
           await setThreadRuntimeMode({
             environmentId,
@@ -3311,7 +3319,9 @@ function ConversationView(props: ChatViewProps) {
     },
     [
       activeThreadShell?.crew,
+      engineConversation,
       environmentId,
+      serverConfig?.environment?.capabilities?.sendSettings,
       serverThread,
       setThreadRuntimeMode,
       updateThreadMetadata,
@@ -3851,8 +3861,6 @@ function ConversationView(props: ChatViewProps) {
   const shellTaskIds = activeThreadShell?.backgroundTaskIds;
   const shellLiveness = activeThreadShell?.backgroundLiveness ?? null;
   const shellTaskKey = shellTaskIds === undefined ? null : shellTaskIds.join("\n");
-  // Every conversation is the engine's once the account's engine is up, its record come or not.
-  const engineConversation = useAtomValue(mateEngineHostAtom) !== null;
   const liveJobsNow = useMemo(
     () =>
       liveJobsOf({

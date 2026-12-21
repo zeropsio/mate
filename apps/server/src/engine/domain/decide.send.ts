@@ -18,7 +18,7 @@ import { ENGINE_ACTOR, Rejected, type StepBuilder, isLive } from "./decide.step.
 import { workLives } from "./decide.lostWork.ts";
 import { turnDueWakeId, closeSession } from "./decide.sessions.ts";
 import { queueRun, admitNext, endRun, actsForSomeone } from "./decide.runs.ts";
-import { refuseOverWork } from "./decide.settings.ts";
+import { applyTurnSettings, refuseOverWork } from "./decide.settings.ts";
 import { steerInto } from "./decide.steer.ts";
 import { takenBrief } from "./decide.taskChange.ts";
 import { cancelUsageWakes } from "./decide.usage.ts";
@@ -29,6 +29,7 @@ export const send = (b: StepBuilder, command: Extract<Command, { _tag: "Send" }>
   if (b.state.archived) throw new Rejected("archived");
   const attachments = command.attachments ?? [];
   if (command.text.trim() === "" && attachments.length === 0) throw new Rejected("empty-message");
+  applyTurnSettings(b, command.settings);
   refuseOverWork(b);
   // A press that goes on with the run that broke off joins it: it works on what that run did.
   const continues =
