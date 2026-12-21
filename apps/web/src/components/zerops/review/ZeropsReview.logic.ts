@@ -125,6 +125,30 @@ export function absoluteDescription(text: string, hqAddress: string | undefined)
     .join("\n");
 }
 
+/** A picture in Markdown (`![alt](src)`) or in its HTML (`<img … src="…">`). */
+const DESCRIPTION_PICTURE =
+  /!\[[^\]]*\]\(\s*<?([^)\s>]+)>?(?:\s+["'][^"']*["'])?\s*\)|<img\b[^>]*?\bsrc\s*=\s*["']?([^"'\s>]+)/iu;
+
+/**
+ * The first picture a change's description shows, outside its code: what the change looks like, in
+ * its Mate's own words. None where it shows none.
+ */
+export function descriptionFirstPicture(text: string | undefined): string | undefined {
+  if (text === undefined) return undefined;
+  let inCode = false;
+  for (const line of text.split("\n")) {
+    if (FENCE.test(line)) {
+      inCode = !inCode;
+      continue;
+    }
+    if (inCode) continue;
+    const found = DESCRIPTION_PICTURE.exec(line);
+    const src = found?.[1] ?? found?.[2];
+    if (src !== undefined) return src;
+  }
+  return undefined;
+}
+
 /** How many of a change's commits stand before "Show all N". */
 const REVIEW_COMMITS_SHOWN = 5;
 

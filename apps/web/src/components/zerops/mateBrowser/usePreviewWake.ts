@@ -2,7 +2,7 @@ import { operationProgress, type OperationProgress } from "@t3tools/client-runti
 import type { AppAddress, PreviewSleep } from "@t3tools/client-runtime/data/projections/place";
 import type { ChangePart } from "@t3tools/client-runtime/zerops/changeSites";
 import { Atom } from "effect/reactivity";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
 import { randomUUID } from "~/lib/utils";
 import { useAccountDataOptional, useProjection } from "~/zerops/accountData";
@@ -30,11 +30,13 @@ function refusalOf(progress: OperationProgress): string | undefined {
 }
 
 /**
- * A person's wake of an asleep preview or Draft its Mate wakes (`AppAddress.sleep`): sent once
- * while it is shown asleep, through the account's operations to HQ, for the change it serves. Whether it woke is the Mate's runs value's
- * to say, arriving as the address's `sleep`, never HQ's answer; one timer from HQ's take says it
- * late after `WAKE_WAIT_MS`. Waking… counts from when it first showed (the send, or a wake someone
- * else began), on the shared second clock. `again` sends a refused or late wake anew.
+ * A person's wake of an asleep preview or Draft its Mate wakes (`AppAddress.sleep`): sent only on
+ * their press (`wake`), never because it was shown, through the account's operations to HQ, for
+ * the change it serves. Whether it woke is the Mate's runs value's to say, arriving as the
+ * address's `sleep`, never HQ's answer; one timer from HQ's take says it late after
+ * `WAKE_WAIT_MS`. Waking… counts from when it began: the press, or the first sight of a wake
+ * someone else began, on the shared second clock. A press after a refusal or a late wake is a new
+ * request. No press where the account cannot send one.
  */
 export function usePreviewWake(
   appId: string | undefined,
@@ -42,12 +44,11 @@ export function usePreviewWake(
 ) {
   const operations = useAccountOperationsOptional();
   const orgId = useAccountDataOptional()?.orgId;
-  // Each attempt's request id: a Try again is a new request.
+  // Each press's request id: Try again is a new request.
   const [attempt, setAttempt] = useState(randomUUID);
   const [sent, setSent] = useState<string | null>(null);
   const [unconfirmed, setUnconfirmed] = useState<string | null>(null);
   const [late, setLate] = useState(false);
-  const sending = useRef<string | null>(null);
   const progress = useProjection(operationProgress, attempt, UNPRESSED);
   const refusal = unconfirmed === attempt ? NOT_TAKEN : refusalOf(progress);
   const press: WakePress =
@@ -57,25 +58,17 @@ export function usePreviewWake(
         ? { kind: "sent", late }
         : { kind: "none" };
   const shown = previewWakeView(address.sleep, press).kind;
-  const counting = shown === "wake" || shown === "waking";
-  // The clock Waking…'s count reads, ticking while it wakes, and when the wake began: when the
-  // address showed asleep or waking, or Try again was pressed.
+  const counting = shown === "waking";
+  // The clock Waking…'s count reads, ticking while it wakes, and when the wake began.
   const now = useSecondsNowMs(counting);
   const [wakeAt, setWakeAt] = useState(now);
+  const [wasWaking, setWasWaking] = useState(counting);
+  if (wasWaking !== counting) {
+    setWasWaking(counting);
+    if (counting && sent !== attempt) setWakeAt(now);
+  }
   const view = previewWakeView(address.sleep, press, now - wakeAt);
   const { change } = address;
-
-  useEffect(() => {
-    if (view.kind !== "wake" || sending.current === attempt) return;
-    if (operations === null || orgId == null || appId === undefined || change === undefined) return;
-    sending.current = attempt;
-    operations
-      .submit({ kind: "wake-previews", orgId, link: { appId, number: change.number } }, attempt)
-      .then(
-        () => setSent(attempt),
-        () => setUnconfirmed(attempt),
-      );
-  }, [appId, attempt, change, operations, orgId, view.kind]);
 
   const taken =
     progress.stage === "accepted" ||
@@ -88,14 +81,20 @@ export function usePreviewWake(
     return () => clearTimeout(timer);
   }, [asleep, taken]);
 
-  return {
-    view,
-    again: () => {
-      setLate(false);
-      setWakeAt(now);
-      setAttempt(randomUUID());
-    },
-  };
+  const wake =
+    operations === null || orgId == null || appId === undefined || change === undefined
+      ? undefined
+      : () => {
+          const id = randomUUID();
+          setAttempt(id);
+          setLate(false);
+          setSent(id);
+          setWakeAt(Date.now());
+          operations
+            .submit({ kind: "wake-previews", orgId, link: { appId, number: change.number } }, id)
+            .catch(() => setUnconfirmed(id));
+        };
+  return { view, wake };
 }
 
 /**

@@ -10,6 +10,22 @@ export default {
     { id: "colleague", label: "A colleague's Mate, on Terminal", group: "Situations" },
     { id: "reading", label: "Reading which version to show", group: "Situations" },
     { id: "failed", label: "A page whose source failed: Data", group: "Situations" },
+    {
+      id: "app-asleep",
+      label: "A sleeping Draft: its Mate's picture, Asleep, Wake it",
+      group: "App",
+    },
+    {
+      id: "app-asleep-plain",
+      label: "A sleeping Draft whose description has no picture",
+      group: "App",
+    },
+    { id: "app-waking", label: "Waking, after Wake it", group: "App" },
+    {
+      id: "app-stopped-picture",
+      label: "Its Mate stopped: the last picture of its Draft",
+      group: "App",
+    },
     { id: "several-addresses", label: "A version that answers at two addresses", group: "Places" },
     { id: "data-none", label: "Data with no database, the ask offered", group: "Data" },
     { id: "data-reader", label: "Data with no database, for a reader", group: "Data" },

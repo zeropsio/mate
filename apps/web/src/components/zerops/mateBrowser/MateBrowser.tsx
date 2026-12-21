@@ -67,7 +67,8 @@ import {
   type DeviceWidth,
 } from "./mateBrowser.logic";
 import { FramedPage } from "./FramedPage";
-import { PreviewWake } from "./PreviewWake";
+import { PanelPageBar } from "~/components/sidePanel/PanelPageParts";
+import { AppClosedView, PreviewWake, WithChangePicture } from "./PreviewWake";
 
 const WhatChanged = lazy(() =>
   import("../review/ZeropsChangeReview").then((module) => ({
@@ -149,7 +150,8 @@ export function MateBrowser({
   const overApp = onClose !== undefined;
   const [changedOpen, setChangedOpen] = useState(false);
   const [device, setDevice] = useState<DeviceWidth | undefined>(undefined);
-  const [revision, setRevision] = useState(0);
+  // Each page's Reload count, by its host: a reload loads only the page shown.
+  const [revisions, setRevisions] = useState<ReadonlyMap<string, number>>(new Map());
   const [browserWidth, browserRef] = useWidth();
   const [room, roomRef] = useWidth();
   const view = browserView(addresses, hostOf(url), read, from, copy, follow);
@@ -175,8 +177,10 @@ export function MateBrowser({
     target?.change !== undefined && target.mate !== undefined && groupId !== undefined
       ? { groupId, number: target.change.number }
       : undefined;
-  // What changed opens beside the site where the browser has a desktop's width for both.
-  const changedOffered = change !== undefined && browserWidth >= DEVICE_WIDTHS.desktop;
+  // What changed opens beside the site where the browser has a desktop's width for both; beside a
+  // conversation the panel's Changes is what changed.
+  const changedOffered =
+    switches === "versions" && change !== undefined && browserWidth >= DEVICE_WIDTHS.desktop;
   const whatChanged = changedOffered && changedOpen;
   useEffect(() => {
     if (onClose === undefined) return;
@@ -195,6 +199,20 @@ export function MateBrowser({
   // Its place builds a newer version: the page framed is the one before, said over it.
   const building = framed === undefined ? undefined : browserBuilding(view);
   const width = tried === undefined || tried === widest ? undefined : DEVICE_WIDTHS[tried];
+  const panel = switches === "addresses";
+  // Beside a conversation it is one page at a phone's width or the whole room.
+  const [phone, setPhone] = useState(false);
+  const panelWidth = phone ? DEVICE_WIDTHS.phone : undefined;
+  const shownWidth = panel ? panelWidth : width;
+  const reload = () => {
+    if (framed === undefined) return;
+    setRevisions((current) =>
+      new Map(current).set(framed.host, (current.get(framed.host) ?? 0) + 1),
+    );
+  };
+  const kept = useKeptFrames(
+    framed === undefined || shownUrl === undefined ? undefined : { address: framed, url: shownUrl },
+  );
   return (
     <section
       aria-label={version?.label ?? "Browser"}
@@ -205,119 +223,137 @@ export function MateBrowser({
       data-mate-browser={overApp ? "full" : "panel"}
       ref={browserRef}
     >
-      <PanelBar data-mate-bar="" edge="frame">
-        <div className="flex min-w-0 flex-1">
-          {/* Beside a conversation nothing is picked here: the panel's head picks the version. */}
-          {target === undefined &&
-          (switches === "addresses" ||
-            (view.kind !== "pick" &&
-              view.kind !== "own-tab" &&
-              view.kind !== "closed-address" &&
-              view.kind !== "draft-away")) ? null : (
-            <AddressMenu
-              away={away}
-              groupId={groupId}
-              hostOnly={switches === "addresses"}
-              named={overApp}
-              onShow={onShow}
-              shown={target}
-              version={version}
-              versions={
-                switches === "addresses" ? (version === undefined ? [] : [version]) : versions
-              }
-            />
-          )}
-        </div>
-        {changedOffered ? (
-          <Button
-            aria-pressed={changedOpen}
-            data-mate-bar-what-changed=""
-            onClick={() => setChangedOpen((open) => !open)}
-            size="sm"
-            variant={changedOpen ? "secondary" : "ghost"}
-          >
-            <FileDiffIcon />
-            What changed
-          </Button>
-        ) : null}
-        {target === undefined || widths.length === 0 ? null : (
-          <ToggleGroup
-            aria-label="Width"
-            data-mate-bar-widths={widths.join(" ")}
-            onValueChange={([value]) => {
-              const picked = widths.find((each) => each === value);
-              if (picked !== undefined) setDevice(picked);
-            }}
-            value={tried === undefined ? [] : [tried]}
-          >
-            {widths.map((each) => {
-              const Icon = DEVICE_ICONS[each];
-              return (
-                <Toggle
-                  aria-label={DEVICE_WORDS[each]}
-                  key={each}
-                  title={DEVICE_WORDS[each]}
-                  value={each}
-                >
-                  <Icon className="size-3.5" />
-                </Toggle>
-              );
-            })}
-          </ToggleGroup>
-        )}
-        {shownUrl === undefined ? null : (
-          <div className="flex shrink-0 items-center text-muted-foreground">
-            <Button
-              aria-label="Reload"
-              onClick={() => setRevision((value) => value + 1)}
-              size="icon-sm"
-              title="Reload"
-              variant="ghost"
-            >
-              <RotateCwIcon />
-            </Button>
-            <CopyLink url={shownUrl} />
-            <Button
-              render={<a href={shownUrl} rel="noreferrer" target="_blank" />}
-              size="sm"
-              title="Open in new tab: browsers block most cookies here, so sign-ins and carts need one."
-              variant="ghost"
-            >
-              <ExternalLinkIcon />
-              New tab
-            </Button>
+      {panel ? (
+        <PanelAppBar
+          address={target}
+          onPhone={framed === undefined ? undefined : setPhone}
+          onReload={framed === undefined ? undefined : reload}
+          onShow={onShow}
+          phone={phone}
+          url={shownUrl}
+          version={version}
+        />
+      ) : (
+        <PanelBar data-mate-bar="" edge="frame">
+          <div className="flex min-w-0 flex-1">
+            {target === undefined &&
+            view.kind !== "pick" &&
+            view.kind !== "own-tab" &&
+            view.kind !== "closed-address" &&
+            view.kind !== "draft-away" ? null : (
+              <AddressMenu
+                away={away}
+                groupId={groupId}
+                named={overApp}
+                onShow={onShow}
+                shown={target}
+                version={version}
+                versions={versions}
+              />
+            )}
           </div>
-        )}
-        {overApp ? (
-          <Button aria-label="Close browser" onClick={onClose} size="icon-sm" variant="ghost">
-            <XIcon />
-          </Button>
-        ) : null}
-      </PanelBar>
+          {changedOffered ? (
+            <Button
+              aria-pressed={changedOpen}
+              data-mate-bar-what-changed=""
+              onClick={() => setChangedOpen((open) => !open)}
+              size="sm"
+              variant={changedOpen ? "secondary" : "ghost"}
+            >
+              <FileDiffIcon />
+              What changed
+            </Button>
+          ) : null}
+          {target === undefined || widths.length === 0 ? null : (
+            <ToggleGroup
+              aria-label="Width"
+              data-mate-bar-widths={widths.join(" ")}
+              onValueChange={([value]) => {
+                const picked = widths.find((each) => each === value);
+                if (picked !== undefined) setDevice(picked);
+              }}
+              value={tried === undefined ? [] : [tried]}
+            >
+              {widths.map((each) => {
+                const Icon = DEVICE_ICONS[each];
+                return (
+                  <Toggle
+                    aria-label={DEVICE_WORDS[each]}
+                    key={each}
+                    title={DEVICE_WORDS[each]}
+                    value={each}
+                  >
+                    <Icon className="size-3.5" />
+                  </Toggle>
+                );
+              })}
+            </ToggleGroup>
+          )}
+          {shownUrl === undefined ? null : (
+            <div className="flex shrink-0 items-center text-muted-foreground">
+              <Button
+                aria-label="Reload"
+                onClick={reload}
+                size="icon-sm"
+                title="Reload"
+                variant="ghost"
+              >
+                <RotateCwIcon />
+              </Button>
+              <CopyLink url={shownUrl} />
+              <Button
+                render={<a href={shownUrl} rel="noreferrer" target="_blank" />}
+                size="sm"
+                title="Open in new tab: browsers block most cookies here, so sign-ins and carts need one."
+                variant="ghost"
+              >
+                <ExternalLinkIcon />
+                New tab
+              </Button>
+            </div>
+          )}
+          {overApp ? (
+            <Button aria-label="Close browser" onClick={onClose} size="icon-sm" variant="ghost">
+              <XIcon />
+            </Button>
+          ) : null}
+        </PanelBar>
+      )}
       {building === undefined ? null : (
         <Alert data-mate-browser-building="" icon={<Spinner />} surface="band" variant="info">
           {building}
         </Alert>
       )}
       <div className="flex min-h-0 flex-1">
-        <div
-          className={cn(
-            "flex min-h-0 min-w-0 flex-1 justify-center",
-            width !== undefined && "bg-muted/40 py-3",
-          )}
-          ref={roomRef}
-        >
-          {framed !== undefined && shownUrl !== undefined ? (
-            <FramedPage
-              address={framed}
-              refusal={frameRefusal}
-              revision={revision}
-              title={version?.label ?? target?.tab}
-              url={shownUrl}
-              width={width}
-            />
-          ) : view.kind === "asleep" ? (
+        <div className="flex min-h-0 min-w-0 flex-1 justify-center" ref={roomRef}>
+          {kept.map((page) => {
+            const shown = framed !== undefined && page.address.host === framed.host;
+            // A page shown before stays loaded while another is shown, so coming back to it
+            // never loads it again (`useKeptFrames`).
+            return (
+              <div
+                className={cn(
+                  "min-h-0 min-w-0 flex-1 justify-center",
+                  shown ? "flex" : "hidden",
+                  shownWidth !== undefined && "bg-muted/40 py-3",
+                )}
+                key={page.address.host}
+              >
+                <FramedPage
+                  address={page.address}
+                  refusal={frameRefusal}
+                  revision={revisions.get(page.address.host) ?? 0}
+                  title={shown ? (version?.label ?? target?.tab) : page.address.tab}
+                  url={page.url}
+                  width={shownWidth}
+                />
+              </div>
+            );
+          })}
+          {framed !== undefined && shownUrl !== undefined ? null : view.kind === "asleep" ? (
             <PreviewWake address={view.target} appId={groupId} key={view.target.host} />
+          ) : panel && view.kind === "closed-address" && view.target !== undefined ? (
+            <AppClosed address={view.target} groupId={groupId} message={view.message} />
           ) : (
             <BrowserEmpty away={away} view={view} />
           )}
@@ -352,7 +388,6 @@ export function MateBrowser({
 function AddressMenu({
   away,
   groupId,
-  hostOnly,
   named,
   shown,
   version,
@@ -362,8 +397,6 @@ function AddressMenu({
   /** The Draft it was opened on, where nothing of it runs to show (`draft-away`): its name stays. */
   readonly away: DraftChange | undefined;
   readonly groupId: string | undefined;
-  /** Its version is named over it (the panel's head): each address by its host alone. */
-  readonly hostOnly: boolean;
   readonly named: boolean;
   /** The address shown; none while the person picks one (`browserView`'s `pick`). */
   readonly shown: AppAddress | undefined;
@@ -381,8 +414,6 @@ function AddressMenu({
       ) : (
         <DraftName change={away} />
       )
-    ) : hostOnly ? (
-      <span className="truncate font-medium text-foreground">{shown.host}</span>
     ) : (
       <AddressName
         address={shown}
@@ -428,9 +459,7 @@ function AddressMenu({
       </MenuTrigger>
       <MenuPopup align="start" width="fit">
         {choices.map(({ version: each, address }) => {
-          const name = hostOnly ? (
-            <span className="truncate">{address.host}</span>
-          ) : (
+          const name = (
             <AddressName
               address={address}
               groupId={groupId}
@@ -602,5 +631,186 @@ export function OverApp({ shown }: { readonly shown: BrowserOverApp }) {
       read={read}
       url={shown.url}
     />
+  );
+}
+
+/** How many pages the browser keeps loaded: the one shown and the last two shown before it. */
+const KEPT_FRAMES = 3;
+
+interface KeptFrame {
+  readonly address: AppAddress;
+  readonly url: string;
+}
+
+/**
+ * The pages the browser keeps loaded, in a stable order: the one shown, and the last few shown
+ * before it, each by its host, so moving back to an address (another version, another place and
+ * back) shows its page as it was, never loading it again. A page another page of its host replaces
+ * loads that page; past `KEPT_FRAMES` the one shown longest ago goes.
+ */
+function useKeptFrames(current: KeptFrame | undefined): ReadonlyArray<KeptFrame> {
+  const [kept, setKept] = useState<ReadonlyArray<KeptFrame & { readonly at: number }>>([]);
+  const at = kept.find(
+    (page) => current !== undefined && page.address.host === current.address.host,
+  );
+  if (current !== undefined && (at === undefined || at.url !== current.url)) {
+    const latest = Math.max(0, ...kept.map((page) => page.at)) + 1;
+    const next =
+      at === undefined
+        ? [...kept, { ...current, at: latest }]
+        : kept.map((page) => (page === at ? { ...current, at: latest } : page));
+    const oldest = next.length > KEPT_FRAMES ? Math.min(...next.map((page) => page.at)) : undefined;
+    setKept(next.filter((page) => page.at !== oldest));
+  }
+  // The shown page answers at its address as it stands now.
+  return kept.map((page) =>
+    current !== undefined && page.address.host === current.address.host
+      ? { address: current.address, url: page.url }
+      : page,
+  );
+}
+
+/** A part's name, as its tiles say it: never its host, which copy and the tooltip carry. */
+const partName = (address: AppAddress): string =>
+  address.part ?? address.change?.part ?? address.host;
+
+/**
+ * The App's bar beside a conversation: the part shown by its name (its host in the tooltip, or
+ * beside it where the version answers at several addresses, which its menu switches between) and
+ * its address to copy; at its end a phone's width, Reload, and a new tab.
+ */
+export function PanelAppBar({
+  address,
+  version,
+  url,
+  phone,
+  onPhone,
+  onReload,
+  onShow,
+}: {
+  readonly address: AppAddress | undefined;
+  readonly version: BrowserVersion | undefined;
+  readonly url: string | undefined;
+  readonly phone: boolean;
+  /** Its page stands at a phone's width; none while no page is shown. */
+  readonly onPhone: ((phone: boolean) => void) | undefined;
+  readonly onReload: (() => void) | undefined;
+  readonly onShow: (url: string) => void;
+}) {
+  const choices = version?.addresses ?? [];
+  const several = choices.length > 1;
+  const name =
+    address === undefined ? null : (
+      <span className="truncate font-medium text-foreground">{partName(address)}</span>
+    );
+  return (
+    <PanelPageBar
+      end={
+        <>
+          {onPhone === undefined ? null : (
+            <Toggle
+              aria-label="Phone width"
+              data-app-phone=""
+              onPressedChange={onPhone}
+              pressed={phone}
+              size="sm"
+              title="Phone width"
+            >
+              <SmartphoneIcon />
+            </Toggle>
+          )}
+          {onReload === undefined ? null : (
+            <Button
+              aria-label="Reload"
+              onClick={onReload}
+              size="icon-sm"
+              title="Reload"
+              variant="ghost"
+            >
+              <RotateCwIcon />
+            </Button>
+          )}
+          {url === undefined ? null : (
+            <Button
+              aria-label="Open in new tab"
+              render={<a href={url} rel="noreferrer" target="_blank" />}
+              size="icon-sm"
+              title="Open in new tab: browsers block most cookies here, so sign-ins and carts need one."
+              variant="ghost"
+            >
+              <ExternalLinkIcon />
+            </Button>
+          )}
+        </>
+      }
+    >
+      {address === undefined ? null : several ? (
+        <Menu>
+          <MenuTrigger
+            render={
+              <Button
+                className="min-w-0 max-w-full justify-start"
+                data-mate-bar-address={address.host}
+                size="sm"
+                variant="ghost"
+              />
+            }
+          >
+            {name}
+            <span className="truncate text-muted-foreground">{address.host}</span>
+            <ChevronDownIcon className="text-muted-foreground" />
+          </MenuTrigger>
+          <MenuPopup align="start" width="fit">
+            {choices.map((each) => (
+              <MenuItem
+                key={each.key}
+                onClick={() => {
+                  if (each.host !== address.host) onShow(each.url);
+                }}
+              >
+                <span className="truncate">{partName(each)}</span>
+                <span className="truncate text-muted-foreground">{each.host}</span>
+                {each.host === address.host ? <CheckIcon className="ms-auto" /> : null}
+              </MenuItem>
+            ))}
+          </MenuPopup>
+        </Menu>
+      ) : (
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <span
+                className="flex min-w-0 items-center text-body"
+                data-mate-bar-address={address.host}
+                tabIndex={0}
+              />
+            }
+          >
+            {name}
+          </TooltipTrigger>
+          <TooltipPopup>{address.host}</TooltipPopup>
+        </Tooltip>
+      )}
+      {url === undefined ? null : <CopyLink url={url} />}
+    </PanelPageBar>
+  );
+}
+
+/** An address of the version shown where nothing serves now, over its change's picture. */
+function AppClosed({
+  address,
+  groupId,
+  message,
+}: {
+  readonly address: AppAddress;
+  readonly groupId: string | undefined;
+  readonly message: string;
+}) {
+  return groupId === undefined || address.change === undefined ? (
+    <AppClosedView message={message} picture={undefined} />
+  ) : (
+    <WithChangePicture change={{ appId: groupId, number: address.change.number }}>
+      {(picture) => <AppClosedView message={message} picture={picture} />}
+    </WithChangePicture>
   );
 }

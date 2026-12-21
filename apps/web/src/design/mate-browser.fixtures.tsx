@@ -47,6 +47,7 @@ const draft = address({
   host: "appdev-2-3000.nextstore.example",
   place: "draft",
   mate: wren,
+  part: "appdev",
   change: { number: 2 },
   tab: "In progress #2",
   line: ["In progress", "Show delivery estimates", "#2", "temporary"],

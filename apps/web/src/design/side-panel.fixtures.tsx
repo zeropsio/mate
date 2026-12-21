@@ -33,7 +33,8 @@ import {
   type DataServiceRowView,
 } from "~/components/zerops/DataPicker";
 import { TabCount } from "~/components/ui/tab-strip";
-import { MateBrowser } from "~/components/zerops/mateBrowser/MateBrowser";
+import { MateBrowser, PanelAppBar } from "~/components/zerops/mateBrowser/MateBrowser";
+import { AppAsleep, AppClosedView } from "~/components/zerops/mateBrowser/PreviewWake";
 import type { AppAddress } from "@t3tools/client-runtime/data/projections/place";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 
@@ -387,6 +388,40 @@ const stoppedDraft: AppAddress = {
   answers: "stopped",
 };
 
+/** A made-up picture of the Draft's site, as its Mate puts one in its description. */
+const DRAFT_PICTURE = {
+  kind: "read",
+  src: `data:image/svg+xml,${encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="960" height="540" viewBox="0 0 96 54"><rect width="96" height="54" fill="#f4efe6"/><rect width="96" height="8" fill="#2f5d50"/><rect x="6" y="2.5" width="18" height="3" rx="1" fill="#f4efe6"/><rect x="8" y="14" width="44" height="5" rx="1" fill="#2b2b2b"/><rect x="8" y="22" width="34" height="2.5" rx="1" fill="#8a8172"/><rect x="8" y="30" width="20" height="6" rx="1.5" fill="#2f5d50"/><rect x="58" y="13" width="30" height="30" rx="2" fill="#e2d7c3"/><circle cx="73" cy="25" r="6" fill="#d9a441"/><rect x="62" y="35" width="22" height="2" rx="1" fill="#8a8172"/></svg>',
+  )}`,
+} as const;
+
+/** The App on a Draft that shows nothing live: its bar over what it says instead. */
+function AppAt({
+  address,
+  children,
+}: {
+  readonly address: AppAddress;
+  readonly children: ReactNode;
+}) {
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <PanelAppBar
+        address={address}
+        onPhone={undefined}
+        onReload={undefined}
+        onShow={ignore}
+        phone={false}
+        url={address.url}
+        version={undefined}
+      />
+      {children}
+    </div>
+  );
+}
+
+const asleepDraft: AppAddress = { ...A.draft, open: false, answers: "stopped", sleep: "asleep" };
+
 /** Each state of the flow, as the frame draws it. */
 export const sidePanelFixtures = {
   "draft-ready": scene({
@@ -430,6 +465,60 @@ export const sidePanelFixtures = {
   "data-listed": dataScene({ kind: "listed", rows: DATA_SERVICES }),
   "data-reader": dataScene({ kind: "none" }, { reader: true }),
   "data-phone": dataScene({ kind: "none" }, { phone: true }),
+  "app-asleep": scene({
+    head: places(DRAFT, "app"),
+    page: "app",
+    children: (
+      <AppAt address={asleepDraft}>
+        <AppAsleep
+          mate="Wren"
+          onWake={ignore}
+          picture={DRAFT_PICTURE}
+          tab={asleepDraft.tab}
+          view={{ kind: "asleep" }}
+        />
+      </AppAt>
+    ),
+  }),
+  "app-asleep-plain": scene({
+    head: places(DRAFT, "app"),
+    page: "app",
+    children: (
+      <AppAt address={asleepDraft}>
+        <AppAsleep
+          mate="Wren"
+          onWake={ignore}
+          picture={undefined}
+          tab={asleepDraft.tab}
+          view={{ kind: "asleep" }}
+        />
+      </AppAt>
+    ),
+  }),
+  "app-waking": scene({
+    head: places(DRAFT, "app"),
+    page: "app",
+    children: (
+      <AppAt address={asleepDraft}>
+        <AppAsleep
+          mate="Wren"
+          onWake={ignore}
+          picture={DRAFT_PICTURE}
+          tab={asleepDraft.tab}
+          view={{ kind: "waking", elapsed: "4 s so far" }}
+        />
+      </AppAt>
+    ),
+  }),
+  "app-stopped-picture": scene({
+    head: places(DRAFT, "app"),
+    page: "app",
+    children: (
+      <AppAt address={stoppedDraft}>
+        <AppClosedView message="Wren is stopped." picture={DRAFT_PICTURE} />
+      </AppAt>
+    ),
+  }),
   "several-addresses": scene({
     head: places({ kind: "stage" }, "app"),
     page: "app",

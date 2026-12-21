@@ -82,9 +82,10 @@ export type BrowserView =
       /** Followed from the Draft copy it was opened on (`copyFollow`): it keeps that page here. */
       readonly followed?: true;
     }
-  /** A preview or Draft its Mate wakes, asleep or waking: shown where its page would load, and woken. */
+  /** A preview or Draft its Mate wakes, asleep or waking: shown where its page would load, woken by a press. */
   | { readonly kind: "asleep"; readonly target: AppAddress & { readonly sleep: PreviewSleep } }
-  | { readonly kind: "closed-address"; readonly message: string }
+  /** Nothing serves at an address: why, and the address where the browser lists it. */
+  | { readonly kind: "closed-address"; readonly message: string; readonly target?: AppAddress }
   /** The Draft it was opened on runs nowhere to show now: its title stays, and where it went. */
   | {
       readonly kind: "draft-away";
@@ -160,7 +161,7 @@ function addressView(address: AppAddress): BrowserView {
   if (address.open) return { kind: "target", target: address };
   const { sleep } = address;
   return sleep === undefined
-    ? { kind: "closed-address", message: closedAddressMessage(address) }
+    ? { kind: "closed-address", message: closedAddressMessage(address), target: address }
     : { kind: "asleep", target: { ...address, sleep } };
 }
 
@@ -256,16 +257,17 @@ export type WakePress =
 /**
  * What the browser shows of a preview or Draft its Mate wakes, by its run (`sleep`) and the press:
  * the page once it runs; Waking… while its run says so, whoever woke it; otherwise a refusal in
- * HQ's words, a wake to send, Waking… while the sent one has its time, and that it has not woken
- * yet past it. A refusal and a late wake are tried again by hand. Waking… says how long the wake
- * has taken (`waited`, ms since it was sent or first seen waking), counting on into zcp's page.
+ * HQ's words, asleep until the person presses Wake it (showing it wakes nothing), Waking… while
+ * the sent wake has its time, and that it has not woken yet past it. A refusal and a late wake are
+ * tried again by hand. Waking… says how long the wake has taken (`waited`, ms since it was sent or
+ * first seen waking), counting on into zcp's page.
  */
 export function previewWakeView(
   sleep: PreviewSleep | undefined,
   press: WakePress,
   waited?: number,
 ):
-  | { readonly kind: "open" | "wake" | "late" }
+  | { readonly kind: "open" | "asleep" | "late" }
   | { readonly kind: "waking"; readonly elapsed: string | undefined }
   | { readonly kind: "refused"; readonly reason: string } {
   const waking = {
@@ -275,7 +277,7 @@ export function previewWakeView(
   if (sleep === undefined) return { kind: "open" };
   if (sleep === "waking") return waking;
   if (press.kind === "refused") return press;
-  if (press.kind === "none") return { kind: "wake" };
+  if (press.kind === "none") return { kind: "asleep" };
   return press.late ? { kind: "late" } : waking;
 }
 
