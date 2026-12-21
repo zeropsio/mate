@@ -76,7 +76,7 @@ const NEW_TASK_LOOK = {
   lane: { size: "xs", variant: "secondary" },
   board: { size: "md", variant: "primary" },
   backlog: { size: "md", variant: "inverting" },
-  fold: { size: "icon-sm", variant: "ghost-muted" },
+  fold: { size: "icon-md", variant: "ghost-muted" },
 } as const satisfies Record<NewTaskAt, { size: ButtonSize; variant: ButtonVariant }>;
 
 /** New task's press as it looks where it stands; the design harness draws it without its dialog. */
