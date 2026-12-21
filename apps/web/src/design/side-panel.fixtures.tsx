@@ -6,12 +6,15 @@
  * parts every page is built from.
  */
 import type { ReactNode } from "react";
+import type { HqChange, RecordedChangeFile } from "@t3tools/shared/hqChanges";
 
 import { PanelFailure, PanelReading } from "~/components/sidePanel/PanelPageParts";
 import {
   AppNothingRuns,
   NoShellOpen,
   PANEL_PAGES,
+  PanelConversationProvider,
+  type PanelConversation,
   type PanelPageInput,
 } from "~/components/sidePanel/panelPages";
 import { SidePanelFrame, type FrameHead } from "~/components/sidePanel/SidePanelFrame";
@@ -26,7 +29,10 @@ import { MateBrowser } from "~/components/zerops/mateBrowser/MateBrowser";
 import type { AppAddress } from "@t3tools/client-runtime/data/projections/place";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 
+import type { FlowEvidence } from "./mount";
 import { MATE_BROWSER_ADDRESSES as A } from "./mate-browser.fixtures";
+import { projectFixtureBaseline, projectFixtureOrg } from "./project-page.fixtures";
+import type { WorkspaceFixture } from "./workspace.fixtures";
 
 const ignore = () => undefined;
 const THREAD = {
@@ -34,6 +40,8 @@ const THREAD = {
   threadId: ThreadId.make("conversation"),
 };
 const WREN = { name: "Wren", projectId: "nextstore-wren", groupId: undefined };
+/** Wren in its application: what it changed and saved is HQ's. */
+const WREN_APP = { ...WREN, groupId: "nextstore" };
 /** The Mate's own person: every door. */
 const OWN: PanelPageInput["may"] = {
   read: true,
@@ -152,19 +160,158 @@ export function SidePanelScene({ head, page, phone = false, children }: ScenePro
   );
 }
 
-const scene = (props: SceneProps) => ({
+const scene = (props: SceneProps, more: Omit<FlowEvidence, "viewer"> = {}) => ({
   kind: "evidence" as const,
   props,
-  evidence: { viewer: { user: null, activeOrganization: null } },
+  evidence: { viewer: { user: null, activeOrganization: null }, ...more },
   route: {
     path: "/group/$groupId/settings" as const,
     entry: "/group/nextstore/settings?tab=places" as const,
   },
 });
 
-const input = (subject: PanelSubject | null, may = OWN): PanelPageInput => ({
+/** Only what the conversation hands the page drawn; a page reads no other part. */
+const conversationWith = (part: Partial<PanelConversation>) => part as PanelConversation;
+
+/** The conversation's code folder on Wren's computer. */
+const CODE = conversationWith({
+  files: {
+    environmentId: THREAD.environmentId,
+    cwd: "/var/www/nextstore",
+    workspaceRoot: "/var/www/nextstore",
+    projectName: "nextstore",
+    threadRef: THREAD,
+    composerDraftTarget: THREAD,
+    keybindings: [],
+    availableEditors: undefined,
+    file: undefined,
+    onOpenFile: ignore,
+    onSettleReveal: ignore,
+  },
+});
+
+/** A storefront's folder as the Mate lists it: about thirty rows, its top folders open. */
+const STOREFRONT: WorkspaceFixture = {
+  ".zcp": null,
+  ".zcp/dev-servers.json": "{}",
+  public: null,
+  "public/favicon.svg": "<svg />",
+  "public/hero.webp": "",
+  "public/robots.txt": "",
+  src: null,
+  "src/app.ts": 'import { cart } from "./routes/cart";',
+  "src/delivery.ts": "export const estimate = (zip: string) => 2;",
+  "src/routes": null,
+  "src/routes/cart.ts": "export const cart = [];",
+  "src/routes/checkout.ts": "",
+  "src/routes/product.ts": "",
+  "src/routes/search.ts": "",
+  "src/routes/account-settings-and-saved-delivery-addresses.ts": "",
+  "src/db.ts": "",
+  "src/styles.css": "",
+  tests: null,
+  "tests/cart.test.ts": "",
+  "tests/delivery.test.ts": "",
+  "tests/checkout.test.ts": "",
+  ".gitignore": "node_modules",
+  "AGENTS.md": "# Read me first",
+  "README.md": "# Nextstore",
+  "package.json": "{}",
+  "tsconfig.json": "{}",
+  "zerops.yaml": "zerops:",
+};
+
+/** What Draft #2 changed, as HQ recorded its change. */
+const DRAFT_FILES: ReadonlyArray<RecordedChangeFile> = [
+  { path: "src/delivery.ts", added: 48, deleted: 0, binary: false, status: "A" },
+  { path: "src/routes/cart.ts", added: 12, deleted: 3, binary: false, status: "M" },
+  { path: "tests/delivery.test.ts", added: 31, deleted: 0, binary: false, status: "A" },
+  { path: "README.md", added: 4, deleted: 1, binary: false, status: "M" },
+];
+const DRAFT_CHANGE: HqChange = {
+  appId: "nextstore",
+  repos: [
+    {
+      repo: "nextstore",
+      head: "b".repeat(40),
+      mergedSha: null,
+      landedHead: null,
+      mergeability: "clean",
+      behind: false,
+    },
+  ],
+  number: 2,
+  mateProjectId: "nextstore-wren",
+  title: "Show delivery estimates",
+  body: "",
+  state: "open",
+  openedAt: "2026-12-20T09:00:00.000Z",
+  mergedAt: null,
+  closedAt: null,
+  updatedAt: "2026-12-21T09:00:00.000Z",
+  comments: 0,
+  standing: { draft: null, change: { kind: "mergeable" } },
+  may: ["review"],
+  asks: true,
+};
+const owner = JSON.stringify({ link: { appId: "nextstore", number: 2 } });
+/** HQ's record of Draft #2, as its Changes count and its Files read it. */
+const DRAFT_READ: Omit<FlowEvidence, "viewer"> = {
+  account: {
+    orgId: projectFixtureOrg,
+    commits: [
+      projectFixtureBaseline(`hq:${projectFixtureOrg}:hq-change-metadata:${owner}`, [
+        {
+          family: "hqChangeMetadata",
+          id: JSON.stringify([projectFixtureOrg, owner]),
+          revision: { kind: "hq", incarnation: "fixture", revision: 1 },
+          value: {
+            change: DRAFT_CHANGE,
+            review: {
+              mergeBase: "c".repeat(40),
+              files: DRAFT_FILES,
+              filesTruncated: false,
+              conflictPaths: [],
+              commits: null,
+              commitsTruncated: false,
+            },
+          },
+        },
+      ]),
+    ],
+  },
+};
+
+/** The Files place over a folder, as the panel draws it under a version. */
+function filesScene(
+  subject: PanelSubject,
+  folder: WorkspaceFixture | null,
+  options: { readonly phone?: boolean; readonly read?: Omit<FlowEvidence, "viewer"> } = {},
+) {
+  const page = <PANEL_PAGES.files {...input(subject, OWN, WREN_APP)} />;
+  return scene(
+    {
+      head: places(subject, "files"),
+      page: "files",
+      ...(options.phone === undefined ? {} : { phone: options.phone }),
+      children:
+        folder === null ? (
+          page
+        ) : (
+          <PanelConversationProvider value={CODE}>{page}</PanelConversationProvider>
+        ),
+    },
+    { ...options.read, ...(folder === null ? {} : { workspace: folder }) },
+  );
+}
+
+const input = (
+  subject: PanelSubject | null,
+  may = OWN,
+  mate: PanelPageInput["mate"] = WREN,
+): PanelPageInput => ({
   threadRef: THREAD,
-  mate: WREN,
+  mate,
   subject,
   may,
 });
@@ -225,11 +372,13 @@ export const sidePanelFixtures = {
     page: "app",
     children: <App addresses={A.twoAddresses} url={A.stage.url} />,
   }),
-  "files-empty": scene({
-    head: places(DRAFT, "files"),
-    page: "files",
-    children: <PANEL_PAGES.files {...input(DRAFT)} />,
-  }),
+  "files-draft": filesScene(DRAFT, STOREFRONT, { read: DRAFT_READ }),
+  "files-merged": filesScene({ kind: "main" }, STOREFRONT),
+  "files-no-copy": filesScene({ kind: "main" }, null),
+  "files-empty": filesScene(DRAFT, {}),
+  "files-reading": filesScene(DRAFT, "reading"),
+  "files-failed": filesScene(DRAFT, "failed"),
+  "files-phone": filesScene(DRAFT, STOREFRONT, { phone: true, read: DRAFT_READ }),
   "terminal-none": scene({
     head: places({ kind: "main" }, "terminal"),
     page: "terminal",

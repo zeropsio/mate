@@ -5196,7 +5196,6 @@ function ConversationView(props: ChatViewProps) {
               file: storedRightPanel.file,
               onOpenFile: openFileSurface,
               onSettleReveal: settleFileReveal,
-              onPendingChange: () => {},
             },
       data: {
         service: storedRightPanel.data?.service,

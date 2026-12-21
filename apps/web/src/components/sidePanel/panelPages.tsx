@@ -6,7 +6,9 @@
  * draws a head: the frame names it, and its insides are built from `PanelPageParts`.
  */
 import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { HqChangeRepo } from "@t3tools/shared/hqChanges";
 import type { MateReach } from "@t3tools/shared/mateReach";
+import { useNavigate } from "@tanstack/react-router";
 import {
   DatabaseIcon,
   FileDiffIcon,
@@ -31,6 +33,7 @@ import { Loading } from "~/components/ui/loading";
 import { MateFaceAsMark } from "~/components/zerops/primitives";
 import { PanelBrowser } from "~/components/zerops/mateBrowser/PanelBrowser";
 import type { PanelTerminals } from "~/rightPanelStore";
+import { useChangeReviewRead } from "~/zerops/useChangeSheet";
 
 import {
   AgentsPanel,
@@ -261,13 +264,56 @@ function ChangesPlace({ threadRef, mate, subject, may }: PanelPageInput) {
   );
 }
 
-function FilesPlace({ mate, may }: PanelPageInput) {
+/** Where HQ keeps a version's saved files: the Git page at a Draft's head, or the app's code. */
+function useSavedFiles(groupId: string | undefined, draft: HqChangeRepo | undefined) {
+  const navigate = useNavigate();
+  if (groupId === undefined) return undefined;
+  return () =>
+    void navigate({
+      to: "/git",
+      search:
+        draft === undefined || draft.head === null
+          ? { appId: groupId }
+          : { appId: groupId, repo: draft.repo, rev: draft.head, view: "code" },
+    });
+}
+
+/**
+ * The files of the Mate's copy, with what the Draft heading the panel changed marked: its change's
+ * own file list, the one the Changes count reads. A Mate holding no copy says so and opens the
+ * files HQ keeps for the version.
+ */
+function FilesPage({
+  mate,
+  subject,
+  changes,
+  saved,
+}: {
+  readonly mate: PanelMate;
+  readonly subject: PanelSubject | null;
+  readonly changes: NonNullable<ComponentProps<typeof FilePreviewPanel>["changes"]> | null;
+  readonly saved: (() => void) | undefined;
+}) {
   const files = usePanelConversation()?.files ?? null;
-  if (!may.work) return <NotYours mark={<FilesIcon />} mate={mate} />;
+  const name = mate.name ?? "the Mate";
   if (files === null)
     return (
-      <PanelEmpty mark={<FilesIcon />} title="No files yet">
-        {`Everything ${mate.name ?? "the Mate"} writes shows up here.`}
+      <PanelEmpty
+        action={
+          saved === undefined ? undefined : (
+            <Button onClick={saved} size="sm" variant="secondary">
+              Open the saved files
+            </Button>
+          )
+        }
+        mark={<FilesIcon />}
+        title={`No files on ${name}'s computer`}
+      >
+        {saved === undefined
+          ? `Everything ${name} writes shows up here.`
+          : subject?.kind === "draft"
+            ? `HQ keeps what #${String(subject.number)} saved.`
+            : "HQ keeps the merged code."}
       </PanelEmpty>
     );
   const { file, ...panel } = files;
@@ -275,12 +321,65 @@ function FilesPlace({ mate, may }: PanelPageInput) {
     <PageLoading>
       <FilePreviewPanel
         {...panel}
+        changes={changes}
+        empty={
+          <PanelEmpty mark={<FilesIcon />} title="No files yet">
+            {`Everything ${name} writes shows up here.`}
+          </PanelEmpty>
+        }
         key={`${panel.environmentId}:${panel.cwd}`}
         relativePath={file?.relativePath ?? null}
         revealLine={file?.revealLine ?? null}
         revealRequestId={file?.revealRequestId ?? 0}
       />
     </PageLoading>
+  );
+}
+
+/** A Draft's files: its change's own list and its saved head, as HQ recorded them. */
+function DraftFiles({
+  mate,
+  subject,
+  groupId,
+}: {
+  readonly mate: PanelMate;
+  readonly subject: Extract<PanelSubject, { kind: "draft" }>;
+  readonly groupId: string;
+}) {
+  const { read } = useChangeReviewRead({ appId: groupId, number: subject.number });
+  const detail = read.kind === "read" ? read.detail : null;
+  const files = detail?.review.files ?? null;
+  const saved = useSavedFiles(
+    groupId,
+    detail?.change.repos.find((repo) => repo.head !== null),
+  );
+  return (
+    <FilesPage
+      changes={files === null ? null : { number: subject.number, files }}
+      mate={mate}
+      saved={saved}
+      subject={subject}
+    />
+  );
+}
+
+function MergedFiles({
+  mate,
+  subject,
+}: {
+  readonly mate: PanelMate;
+  readonly subject: PanelSubject | null;
+}) {
+  const saved = useSavedFiles(mate.groupId, undefined);
+  return <FilesPage changes={null} mate={mate} saved={saved} subject={subject} />;
+}
+
+function FilesPlace({ mate, subject, may }: PanelPageInput) {
+  if (!may.work) return <NotYours mark={<FilesIcon />} mate={mate} />;
+  return subject?.kind === "draft" && mate.groupId !== undefined ? (
+    <DraftFiles groupId={mate.groupId} key={subject.number} mate={mate} subject={subject} />
+  ) : (
+    <MergedFiles mate={mate} subject={subject} />
   );
 }
 
