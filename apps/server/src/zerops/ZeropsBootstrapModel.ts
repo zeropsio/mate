@@ -81,13 +81,16 @@ export const pickReadyAgentWithoutSignIn = (
 
 /**
  * The model a conversation runs on for an agent the person signed in: the conversation's own when
- * it is on that agent, else the project's default on that agent, else that agent's default model —
- * what the person's composer would send.
+ * it is on that agent, else the project's default on that agent, else the model a new conversation
+ * would open on that agent's instance (`resolveBootstrapModelSlug`, so a default the installed CLI
+ * does not serve yet gives way to one it does), else that agent's default model — what the
+ * person's composer would send.
  */
 const selectionOnAgent = (
   agentId: ZeropsAgentId,
   thread: Pick<OrchestrationThreadShell, "modelSelection"> | undefined,
   projectDefault: ModelSelection | null,
+  providers: ReadonlyArray<ServerProvider>,
 ): ModelSelection => {
   if (
     thread !== undefined &&
@@ -101,9 +104,16 @@ const selectionOnAgent = (
   ) {
     return projectDefault;
   }
+  const instanceId = defaultInstanceIdForAgent(agentId);
+  const snapshot = providers.find(
+    (provider) => provider.instanceId === instanceId && provider.models.length > 0,
+  );
   return {
-    instanceId: defaultInstanceIdForAgent(agentId),
-    model: DEFAULT_MODEL_BY_PROVIDER[driverKindForAgent(agentId)] ?? DEFAULT_MODEL,
+    instanceId,
+    model:
+      snapshot !== undefined
+        ? resolveBootstrapModelSlug(snapshot)
+        : (DEFAULT_MODEL_BY_PROVIDER[driverKindForAgent(agentId)] ?? DEFAULT_MODEL),
   };
 };
 
@@ -194,7 +204,7 @@ export const mainConversationAgent = (input: {
   const agentId = input.agents[0];
   const chosen =
     agentId !== undefined
-      ? (automatedModel ?? selectionOnAgent(agentId, thread, projectDefault))
+      ? (automatedModel ?? selectionOnAgent(agentId, thread, projectDefault, providers))
       : input.ready !== undefined
         ? (automatedModel ?? selectionOnInstance(input.ready, thread, projectDefault))
         : undefined;

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-19T12:00:00Z",
+  "updatedAt": "2026-12-21T21:00:00Z",
   "compatibility": [
     {
       "driver": "codex",
@@ -17,7 +17,7 @@
       "driver": "claudeAgent",
       "t3CodeRange": ">=0.0.42",
       "recommendedRange": ">=2.1.278",
-      "recommendedVersion": "2.1.347",
+      "recommendedVersion": "2.1.354",
       "ranges": [
         { "range": ">=2.1.278", "status": "supported" },
         { "range": ">=2.1.111 <2.1.278", "status": "graceful" },
@@ -70,11 +70,13 @@
       "gpt-daybreak-blue-latest",
       "gpt-daybreak-red-latest"
     ],
-    "claudeAgent": ["claude-fable-5-2", "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"]
+    "claudeAgent": ["claude-fable-5-2", "claude-opus-5-6", "claude-sonnet-5-6", "claude-haiku-5-5"]
   },
   "releasedOn": {
     "codex": { "gpt-6.3-astra": "2026-12-11" },
     "claudeAgent": {
+      "claude-opus-5-6": "2026-12-21",
+      "claude-sonnet-5-6": "2026-12-21",
       "claude-fable-5-2": "2026-11-09",
       "claude-haiku-5-5": "2026-10-07",
       "claude-sonnet-5-5": "2026-09-28",
@@ -84,7 +86,7 @@
   "providers": {
     "claudeAgent": {
       "defaults": {
-        "chat": "claude-opus-5-5"
+        "chat": "claude-opus-5-6"
       },
       "profiles": {
         "fable-5-2": {
@@ -239,6 +241,47 @@
                 "200k": 200000,
                 "1m": 1000000
               }
+            }
+          }
+        },
+        "opus-5-6": {
+          "capabilities": {
+            "optionDescriptors": [
+              {
+                "id": "effort",
+                "label": "Reasoning",
+                "type": "select",
+                "options": [
+                  { "id": "low", "label": "Low" },
+                  { "id": "medium", "label": "Medium" },
+                  { "id": "high", "label": "High", "isDefault": true },
+                  { "id": "xhigh", "label": "Extra High" },
+                  { "id": "max", "label": "Max" },
+                  {
+                    "id": "ultracode",
+                    "label": "Ultracode",
+                    "description": "xhigh effort plus multi-agent workflow orchestration"
+                  },
+                  { "id": "ultrathink", "label": "Ultrathink" }
+                ],
+                "promptInjectedValues": ["ultrathink"]
+              },
+              {
+                "id": "contextWindow",
+                "label": "Context Window",
+                "type": "select",
+                "options": [
+                  { "id": "200k", "label": "200k" },
+                  { "id": "1m", "label": "1M", "isDefault": true }
+                ]
+              }
+            ]
+          },
+          "adapter": {
+            "claudeCode": {
+              "effortMap": { "ultracode": "xhigh", "ultrathink": null },
+              "modelSuffixes": { "contextWindow": { "1m": "[1m]" } },
+              "contextWindowTokens": { "200k": 200000, "1m": 1000000 }
             }
           }
         },
@@ -658,6 +701,47 @@
             }
           }
         },
+        "sonnet-5-6": {
+          "capabilities": {
+            "optionDescriptors": [
+              {
+                "id": "effort",
+                "label": "Reasoning",
+                "type": "select",
+                "options": [
+                  { "id": "low", "label": "Low" },
+                  { "id": "medium", "label": "Medium", "isDefault": true },
+                  { "id": "high", "label": "High" },
+                  { "id": "xhigh", "label": "Extra High" },
+                  { "id": "max", "label": "Max" },
+                  {
+                    "id": "ultracode",
+                    "label": "Ultracode",
+                    "description": "xhigh effort plus multi-agent workflow orchestration"
+                  },
+                  { "id": "ultrathink", "label": "Ultrathink" }
+                ],
+                "promptInjectedValues": ["ultrathink"]
+              },
+              {
+                "id": "contextWindow",
+                "label": "Context Window",
+                "type": "select",
+                "options": [
+                  { "id": "200k", "label": "200k", "isDefault": true },
+                  { "id": "1m", "label": "1M" }
+                ]
+              }
+            ]
+          },
+          "adapter": {
+            "claudeCode": {
+              "effortMap": { "ultracode": "xhigh", "ultrathink": null },
+              "modelSuffixes": { "contextWindow": { "1m": "[1m]" } },
+              "contextWindowTokens": { "200k": 200000, "1m": 1000000 }
+            }
+          }
+        },
         "sonnet-5-5": {
           "capabilities": {
             "optionDescriptors": [
@@ -825,10 +909,26 @@
       },
       "models": [
         {
+          "slug": "claude-opus-5-6",
+          "name": "Claude Opus 5.6",
+          "aliases": ["opus", "opus-5.6", "claude-opus-5.6"],
+          "status": "current",
+          "profile": "opus-5-6",
+          "adapter": { "claudeCode": { "minVersion": "2.1.354" } }
+        },
+        {
+          "slug": "claude-sonnet-5-6",
+          "name": "Claude Sonnet 5.6",
+          "aliases": ["sonnet", "sonnet-5.6", "claude-sonnet-5.6"],
+          "status": "current",
+          "profile": "sonnet-5-6",
+          "adapter": { "claudeCode": { "minVersion": "2.1.354" } }
+        },
+        {
           "slug": "claude-opus-5-5",
           "name": "Claude Opus 5.5",
           "aliases": ["opus", "opus-5.5", "claude-opus-5.5"],
-          "status": "current",
+          "status": "legacy",
           "profile": "opus-5-5",
           "adapter": { "claudeCode": { "minVersion": "2.1.280" } }
         },
@@ -836,7 +936,7 @@
           "slug": "claude-sonnet-5-5",
           "name": "Claude Sonnet 5.5",
           "aliases": ["sonnet", "sonnet-5.5", "claude-sonnet-5.5"],
-          "status": "current",
+          "status": "legacy",
           "profile": "sonnet-5-5",
           "adapter": { "claudeCode": { "minVersion": "2.1.284" } }
         },

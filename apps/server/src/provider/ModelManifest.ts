@@ -5,7 +5,8 @@
  * Provider catalogs and legacy classification live in `model-manifest.json`.
  * The bundled copy ships with every release; at runtime the service refreshes
  * it from the same file on `main`. Preference order is remote, then the last
- * successful on-disk copy, then the bundle. A failed fetch never fails a
+ * successful on-disk copy, then the bundle; a remote or disk copy edited before
+ * the bundle gives way to the bundle. A failed fetch never fails a
  * provider check.
  *
  * Providers with authoritative discovery can use only the classification
@@ -478,8 +479,11 @@ export const make = Effect.gen(function* () {
     );
     if (fetched === null) return manifest;
 
-    manifest = fetched;
     fetchedAtMs = now;
+    // A fetched manifest edited before the bundled one (a build ahead of main,
+    // a stale copy of main) gives way to the bundle, as its disk copy does.
+    if (manifestUpdatedAtMs(BUNDLED_MODEL_MANIFEST) > manifestUpdatedAtMs(fetched)) return manifest;
+    manifest = fetched;
     yield* encodeManifestCache({ fetchedAtMs: now, manifest: fetched }).pipe(
       Effect.flatMap((contents) => writeFileStringAtomically({ filePath: cachePath, contents })),
       Effect.provideService(FileSystem.FileSystem, fileSystem),
