@@ -202,7 +202,7 @@ const renderWebThemeTokens = (): string =>
     `    <meta name="theme-color" content="${themeColorToNativeColor(ZEROPS_THEME.variants!.dark!.chrome)}" />`,
     '    <link rel="icon" type="image/svg+xml" href="%BASE_URL%favicon.svg" />',
     '    <link rel="apple-touch-icon" href="%BASE_URL%apple-touch-icon.png" />',
-    '    <link rel="manifest" href="%BASE_URL%manifest.webmanifest" />',
+    '    <link rel="manifest" href="%BASE_URL%manifest.json" />',
     "    <script>",
     "      (() => {",
     '        const LIGHT_BACKGROUND = "#ffffff";',

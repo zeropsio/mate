@@ -70,7 +70,7 @@ function hasPrefix(pathname: string, prefix: string): boolean {
   return pathname === prefix || pathname.startsWith(`${prefix}/`);
 }
 
-/** A path whose last segment names a file (`manifest.webmanifest`, `sw.js`, `favicon.svg`). */
+/** A path whose last segment names a file (`manifest.json`, `sw.js`, `favicon.svg`). */
 function namesAFile(pathname: string): boolean {
   const last = pathname.slice(pathname.lastIndexOf("/") + 1);
   return last.includes(".");
