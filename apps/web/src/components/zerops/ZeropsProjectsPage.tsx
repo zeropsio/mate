@@ -52,6 +52,7 @@ import { Button } from "../ui/button";
 import { PageHeader } from "../ui/page-header";
 import { Spinner } from "../ui/spinner";
 import { menuMateVisibilities, shownHqProjectPeopleAtom } from "@t3tools/client-runtime/data";
+import { organizationKeyRefused } from "@t3tools/shared/openCodeKeyProviders";
 import { menuTreeAtom } from "~/zerops/menuRows";
 import { useViewerWaits } from "~/components/zerops/useSidebarWaiting";
 import { isSignInAgain, waitingGroupId, waitingProjectId } from "~/zerops/waiting.logic";
@@ -2162,7 +2163,7 @@ export function ZeropsProjectsContent({
                   },
                   { from },
                 );
-              } else if (wait.ask === "failed") {
+              } else if (wait.ask === "failed" && !organizationKeyRefused(wait.mate.error)) {
                 askToFix(wait.mate.projectId, {
                   what: `${wait.mate.name} failed`,
                   error: wait.mate.error,
