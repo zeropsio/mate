@@ -385,9 +385,21 @@ export const settled = (
         case "timed-out":
           park(b, task, "the check timed out");
           return;
-        case "killed":
-          park(b, task, "the check was killed");
+        case "killed": {
+          // A signal is the host's word, not the piece's: another copy's build on the same service
+          // took the memory. The check runs once more on its own; a second kill stops the piece.
+          const asked = pending.payload as Extract<CrewEffectPayload, { kind: "crew.check" }>;
+          if (asked.again === true || member === undefined) {
+            park(b, task, "the check was killed twice");
+            return;
+          }
+          b.effect({ ...asked, again: true }, member.handle, {
+            handle: member.handle,
+            taskId: task.id,
+            attempt: task.counters.attempt,
+          });
           return;
+        }
         case "setup-failed":
           // The check's command never ran: Continue runs it again from its setup.
           parkToGoOn(b, effectId, pending, task, "its setup failed", {

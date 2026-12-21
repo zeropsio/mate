@@ -466,6 +466,8 @@ export type CrewEffectPayload =
       readonly host: string;
       /** The tree the check is for, as the merge left it: a copy at another tip is not checked. */
       readonly tip: string | null;
+      /** Its second run, after a signal killed the first: another kill stops the piece. */
+      readonly again?: true;
     } & LaneEnvironment)
   | {
       readonly kind: "crew.land";

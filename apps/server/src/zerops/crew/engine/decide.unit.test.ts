@@ -1179,6 +1179,27 @@ it("CD18: A discard while the check runs is refused as busy, and the check is no
   expect([refused, w.task(1).state]).toEqual(["wrong-state", "ready"]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.effects.ts | if (asked.again === true || member === undefined) { → if (asked.again !== true || member === undefined) {
+it("CD-KILLEDAGAIN: A check a signal killed runs once more on its own, and only a second kill stops its piece; breaks: a check the host's memory killed stops the piece until a person asks its builder to try again", () => {
+  const w = new CrewWorld();
+  w.apply(home(writer("backend")));
+  newTask(w, "backend", "First");
+  w.start("backend");
+  w.tool("backend", { tool: "report", input: { status: "done", summary: "Done." } });
+  w.end("backend");
+  w.checkpoint("backend");
+  w.settle("crew.mergeIn", "backend", { _tag: "merged", head: "h".repeat(40) });
+  const checks = () =>
+    Object.values(w.state.effects).filter((effect) => effect.kind === "crew.check").length;
+  w.settle("crew.check", "backend", { _tag: "killed" });
+  expect([w.task(1).state, checks()]).toEqual(["checking", 1]);
+  w.settle("crew.check", "backend", { _tag: "killed" });
+  expect([w.task(1).state, w.task(1).wait?.reason]).toEqual([
+    "parked",
+    "the check was killed twice",
+  ]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.presses.ts | refusal !== null && reach.kind !== "reads" && reach.kind !== "stops" → refusal !== null && reach.kind !== "reads"
 it("CD19: The crew's door lets a colleague who may run no login pause and stop a running crew, its turns interrupted, and nothing more", () => {
   const w = crew();
