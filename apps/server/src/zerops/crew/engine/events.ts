@@ -68,6 +68,11 @@ type CrewDomainEventDraft =
     }
   | { readonly _tag: "CrewRemoved" }
   | { readonly _tag: "CrewmateUpdated"; readonly handle: string; readonly set: MemberPatch }
+  /**
+   * A pool writer holds no copy now: its lease given back, or never had. Its copy's place goes with
+   * it (its alias, lease, container, crew port and app), and the alias's host record.
+   */
+  | { readonly _tag: "CopyGivenBack"; readonly handle: string }
   /** A new session in the crewmate's one conversation, between turns. */
   | {
       readonly _tag: "SessionRotated";
@@ -165,6 +170,7 @@ const CREW_EVENT_TAGS: ReadonlySet<string> = new Set<CrewEventTag>([
   "CrewApplied",
   "CrewRemoved",
   "CrewmateUpdated",
+  "CopyGivenBack",
   "SessionRotated",
   "TaskCreated",
   "TaskStepped",

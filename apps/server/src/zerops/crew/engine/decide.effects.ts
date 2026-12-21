@@ -15,6 +15,7 @@ import {
   type CrewInput,
 } from "./command.ts";
 import {
+  isAtWork,
   openTaskOf,
   type AttentionRecord,
   type MemberRecord,
@@ -46,10 +47,11 @@ import {
   treeHandedBack,
   mateCopyFollowed,
   treeStarted,
+  copySettledWhileStarting,
 } from "./decide.run.ts";
 import { queueAfresh, tellGoal } from "./decide.presses.ts";
 import { copyAcquired } from "./decide.home.ts";
-import { copyBaseWords, setupFailedWords } from "./decide.copies.ts";
+import { acquireCopy, copyBaseWords, setupFailedWords } from "./decide.copies.ts";
 
 const isConversationId = Schema.is(ConversationId);
 
@@ -104,6 +106,9 @@ export const settled = (
     case "crew.copy.acquire":
       if (member === undefined) return;
       return goalOnceBegun(b, copyAcquired(b, member, valueOf("crew.copy.acquire", value)));
+    case "crew.copy.release":
+      if (member === undefined) return;
+      return goalOnceBegun(b, copyReleased(b, member, valueOf("crew.copy.release", value)));
     case "crew.tree.handBack":
       return treeHandedBack(b, pending, valueOf("crew.tree.handBack", value));
     case "crew.draft.copy":
@@ -527,6 +532,43 @@ const goalOnceBegun = (b: Builder, begun: StartingRun | undefined): void => {
  * Why a removed copy's lease stays, in plain words: the work only it holds, or that it could not be
  * given back now. zcp's own words stay with the effect.
  */
+/**
+ * A pool writer's copy given back, or not: gone, the writer holds none, and a run that started
+ * meanwhile asks for one again; refused, the copy stays held, `kept` and said on the crew, or
+ * straight back at work where a run started meanwhile. Returns a run that began on it.
+ */
+const copyReleased = (
+  b: Builder,
+  member: MemberRecord,
+  answer: CrewEffectValues["crew.copy.release"],
+): StartingRun | undefined => {
+  const lane = member.lane!;
+  const atWork = isAtWork(b.state);
+  if (answer._tag === "removed" || answer._tag === "lease-ended") {
+    b.emit({ _tag: "CopyGivenBack", handle: member.handle });
+    if (atWork) acquireCopy(b, b.state.members[member.handle]!);
+    return undefined;
+  }
+  const why =
+    answer._tag === "lease-kept" ? leaseKeptWords(answer.unsaved) : "it holds work not landed yet.";
+  const text = `@${member.handle} keeps its copy of the code: ${why}`;
+  b.emit({ _tag: "ErrorNoted", text, about: "crew" });
+  if (atWork) {
+    b.emit({
+      _tag: "CrewmateUpdated",
+      handle: member.handle,
+      set: { lane: { ...lane, state: "ready", detail: null } },
+    });
+    return copySettledWhileStarting(b, b.state.members[member.handle]!);
+  }
+  b.emit({
+    _tag: "CrewmateUpdated",
+    handle: member.handle,
+    set: { lane: { ...lane, state: "kept", detail: null } },
+  });
+  return undefined;
+};
+
 const leaseKeptWords = (
   unsaved: { readonly files: number; readonly commits: number } | undefined,
 ): string => {
@@ -577,6 +619,9 @@ const failedForGood = (b: Builder, effectId: EffectId, pending: PendingEffect): 
   if (pending.kind === "crew.copy.acquire" && member !== undefined) {
     // No words of its own: its row says its copy isn't set up, and Rebuild copy asks again.
     return goalOnceBegun(b, copyAcquired(b, member, { _tag: "failed", detail: "" }));
+  }
+  if (pending.kind === "crew.copy.release" && member !== undefined) {
+    return goalOnceBegun(b, copyReleased(b, member, { _tag: "lease-kept", reason: "failed" }));
   }
   if (draftEffectFailed(b, pending)) return;
   const task = pending.taskId === null ? undefined : b.state.tasks[pending.taskId];

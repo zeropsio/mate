@@ -1,12 +1,22 @@
 /**
  * A builder's copy of the code made, or made again: its lane cut on its dev service or its pool
- * lease, a lease asked for, and the words its failed setup says. Apart from the crew home and the
- * run, which both make copies, so neither imports the other for it.
+ * lease, a lease asked for and given back, and the words its failed setup says. Apart from the
+ * crew home and the run, which both make copies, so neither imports the other for it.
  *
  * @module crew/engine/decide.copies
  */
 import { MAIN_BRANCH } from "../../ZeropsRepositorySource.ts";
-import { runOn, type CrewState, type MemberRecord } from "./state.ts";
+import {
+  hostFrozen,
+  isAtWork,
+  isFree,
+  laneShown,
+  membersInOrder,
+  openTaskOf,
+  runOn,
+  type CrewState,
+  type MemberRecord,
+} from "./state.ts";
 import { type Builder, laneEnvironmentOf } from "./decide.step.ts";
 
 export const createLane = (b: Builder, member: MemberRecord): void => {
@@ -74,8 +84,9 @@ export const setUpCopyAgain = (b: Builder, member: MemberRecord): void => {
 };
 
 /**
- * A pool writer's own copy, asked for once Apply has answered: its lease is acquired after the
- * press, and its lane is cut there once it is held (`copyAcquired`).
+ * A pool writer's own copy, asked for as its crew starts to work (a run's start, a piece of its own
+ * with no run on, Apply while a run is on): its lease is acquired after the press, and its lane is
+ * cut there once it is held (`copyAcquired`).
  */
 export const acquireCopy = (b: Builder, member: MemberRecord): void => {
   if (member.pool === null) return;
@@ -95,4 +106,80 @@ export const acquireCopy = (b: Builder, member: MemberRecord): void => {
   b.effect({ kind: "crew.copy.acquire", handle: member.handle, pool: member.pool }, member.handle, {
     handle: member.handle,
   });
+};
+
+/**
+ * A pool writer needs its copy while its crew works: a run starting or on, or a piece of its own
+ * still open (its work lives in the copy). Nothing else holds a pool's copy.
+ */
+const copyNeeded = (state: CrewState, member: MemberRecord): boolean =>
+  isAtWork(state) || openTaskOf(state, member.handle) !== undefined;
+
+/**
+ * Whether a pool writer's copy is at hand for a piece to start on: a copy kept for its work goes
+ * to work again, and a writer with none asks for one, its piece starting once the copy stands.
+ */
+export const copyAtHand = (b: Builder, member: MemberRecord): boolean => {
+  const lane = member.lane;
+  if (lane === null || lane.state === "ready") return true;
+  if (lane.state === "kept") {
+    b.emit({
+      _tag: "CrewmateUpdated",
+      handle: member.handle,
+      set: { lane: { ...lane, state: "ready", detail: null } },
+    });
+    return true;
+  }
+  if (lane.state === "unheld") acquireCopy(b, member);
+  return false;
+};
+
+/**
+ * A run's start gets each pool writer a copy: one with none asks for it, one kept for its work goes
+ * to work again. The start waits for those coming (`copyComing`).
+ */
+export const copiesForRun = (b: Builder): void => {
+  for (const member of membersInOrder(b.state)) {
+    if (member.kind !== "writer" || member.pool === null) continue;
+    if (member.lane?.state === "unheld" || member.lane?.state === "kept") copyAtHand(b, member);
+  }
+};
+
+/**
+ * Each pool writer's copy nothing needs any more given back, once nothing runs in its copy or its
+ * conversation: through removal's path, which never drops work not landed (`crew.copy.release`).
+ * A lease refused while the crew worked leaves no copy to give back.
+ */
+export const giveBackIdleCopies = (b: Builder): void => {
+  for (const member of membersInOrder(b.state)) {
+    if (member.kind !== "writer" || member.pool === null || copyNeeded(b.state, member)) continue;
+    const state = member.lane?.state;
+    if (member.host === null) {
+      if (state === "failed") b.emit({ _tag: "CopyGivenBack", handle: member.handle });
+      continue;
+    }
+    if (state !== "ready" && state !== "failed" && state !== "missing") continue;
+    if (
+      !isFree(b.state, member.handle) ||
+      laneShown(b.state, member.handle) ||
+      hostFrozen(b.state, member.host)
+    ) {
+      continue;
+    }
+    b.emit({
+      _tag: "CrewmateUpdated",
+      handle: member.handle,
+      set: { lane: { ...member.lane!, state: "releasing", detail: null } },
+    });
+    b.effect(
+      {
+        kind: "crew.copy.release",
+        handle: member.handle,
+        host: member.host,
+        ...(member.leaseId === null ? { pool: member.pool } : { lease: { id: member.leaseId } }),
+      },
+      member.handle,
+      { handle: member.handle, host: member.host },
+    );
+  }
 };

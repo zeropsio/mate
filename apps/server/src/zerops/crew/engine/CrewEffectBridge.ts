@@ -397,60 +397,78 @@ export const makeCrewEngineEffectHandlers = Effect.gen(function* () {
       ),
   };
 
+  /**
+   * A copy given back: its lane goes, unless it holds work not landed and `discardUnlanded` does
+   * not drop it, then its lease, unless zcp holds work there nothing else does. Removal and a copy
+   * nothing needs any more (`crew.copy.release`, which never discards) both go this one way.
+   */
+  const giveBack = (
+    row: EffectRow,
+    asked: {
+      readonly handle: string;
+      readonly discardUnlanded: boolean;
+      readonly lease?: { readonly id: string };
+      readonly host?: string;
+      readonly pool?: string;
+    },
+  ) =>
+    Effect.gen(function* () {
+      const seat = laneKey(row, asked.handle);
+      let needsCleanup = Option.isSome(yield* store.getLane(seat.crew, seat.handle));
+      if (needsCleanup && (asked.lease || asked.pool)) {
+        const mounts = yield* repositories.refresh;
+        if (mounts._tag !== "available")
+          return { _tag: "Retry", reason: "The writer's mount cannot be read." } as const;
+        if (!mounts.repositories.some((repo) => repo.host === asked.host)) {
+          if (mounts.limitations?.length)
+            return { _tag: "Retry", reason: mounts.limitations.join(" ") } as const;
+          yield* store.deleteLane(seat.crew, seat.handle);
+          needsCleanup = false;
+        }
+      }
+      if (needsCleanup) {
+        const cleaned = yield* workspace.cleanup(seat, {
+          discard: asked.discardUnlanded,
+        });
+        if (cleaned._tag !== "removed") return done({ _tag: "unlanded-commits" });
+      }
+      const releasing = asked.lease
+        ? cli.leaseReleaseCopy({ leaseId: asked.lease.id })
+        : asked.pool !== undefined
+          ? cli.leaseReleaseHeld({ pool: asked.pool, branch: leaseBranch(seat) })
+          : undefined;
+      if (releasing !== undefined) {
+        const result = yield* releasing;
+        if (result.outcome === "ended") return done({ _tag: "lease-ended" });
+        if (result.outcome === "failed") return done({ _tag: "lease-kept", reason: result.reason });
+        if (result.outcome === "refused") {
+          const reason = result.leases
+            .map(({ lease, unsaved }) => [lease, ...unsaved.files, ...unsaved.commits].join(" "))
+            .join("\n");
+          return done({
+            _tag: "lease-kept",
+            reason: asked.lease ? reason.replaceAll(asked.lease.id, "[lease id]") : reason,
+            unsaved: {
+              files: result.leases.reduce((sum, { unsaved }) => sum + unsaved.files.length, 0),
+              commits: result.leases.reduce((sum, { unsaved }) => sum + unsaved.commits.length, 0),
+            },
+          });
+        }
+      }
+      return done({ _tag: "removed" });
+    }).pipe(Effect.catch((error) => Effect.succeed(settleError(error))));
+
   /** Removal: the copy goes, unless it holds work not landed and the person kept it. */
   const laneRemove: EffectHandler = {
     kind: "crew.lane.remove",
+    run: (row) => giveBack(row, row.payload as Asked<"crew.lane.remove">),
+  };
+
+  /** A pool writer's copy nothing needs any more: given back, never discarding its work. */
+  const copyRelease: EffectHandler = {
+    kind: "crew.copy.release",
     run: (row) =>
-      Effect.gen(function* () {
-        const asked = row.payload as Asked<"crew.lane.remove">;
-        const seat = laneKey(row, asked.handle);
-        let needsCleanup = Option.isSome(yield* store.getLane(seat.crew, seat.handle));
-        if (needsCleanup && (asked.lease || asked.pool)) {
-          const mounts = yield* repositories.refresh;
-          if (mounts._tag !== "available")
-            return { _tag: "Retry", reason: "The writer's mount cannot be read." } as const;
-          if (!mounts.repositories.some((repo) => repo.host === asked.host)) {
-            if (mounts.limitations?.length)
-              return { _tag: "Retry", reason: mounts.limitations.join(" ") } as const;
-            yield* store.deleteLane(seat.crew, seat.handle);
-            needsCleanup = false;
-          }
-        }
-        if (needsCleanup) {
-          const cleaned = yield* workspace.cleanup(seat, {
-            discard: asked.discardUnlanded,
-          });
-          if (cleaned._tag !== "removed") return done({ _tag: "unlanded-commits" });
-        }
-        const releasing = asked.lease
-          ? cli.leaseReleaseCopy({ leaseId: asked.lease.id })
-          : asked.pool !== undefined
-            ? cli.leaseReleaseHeld({ pool: asked.pool, branch: leaseBranch(seat) })
-            : undefined;
-        if (releasing !== undefined) {
-          const result = yield* releasing;
-          if (result.outcome === "ended") return done({ _tag: "lease-ended" });
-          if (result.outcome === "failed")
-            return done({ _tag: "lease-kept", reason: result.reason });
-          if (result.outcome === "refused") {
-            const reason = result.leases
-              .map(({ lease, unsaved }) => [lease, ...unsaved.files, ...unsaved.commits].join(" "))
-              .join("\n");
-            return done({
-              _tag: "lease-kept",
-              reason: asked.lease ? reason.replaceAll(asked.lease.id, "[lease id]") : reason,
-              unsaved: {
-                files: result.leases.reduce((sum, { unsaved }) => sum + unsaved.files.length, 0),
-                commits: result.leases.reduce(
-                  (sum, { unsaved }) => sum + unsaved.commits.length,
-                  0,
-                ),
-              },
-            });
-          }
-        }
-        return done({ _tag: "removed" });
-      }).pipe(Effect.catch((error) => Effect.succeed(settleError(error)))),
+      giveBack(row, { ...(row.payload as Asked<"crew.copy.release">), discardUnlanded: false }),
   };
 
   const checkpoint = bridged<"crew.checkpoint", CheckpointPayload, CheckpointValue>(
@@ -885,6 +903,7 @@ export const makeCrewEngineEffectHandlers = Effect.gen(function* () {
     laneReset,
     laneKeep,
     laneRemove,
+    copyRelease,
     checkpoint,
     mergeIn,
     check,

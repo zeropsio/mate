@@ -96,9 +96,24 @@ export interface SessionRecord {
   readonly costKept?: number | null;
 }
 
-type LaneState = "creating" | "setting-up" | "ready" | "failed" | "missing";
+/**
+ * Where a writer's copy stands. A dev service's writer has its copy from Apply on. A pool writer
+ * holds its copy only while its crew works (`copyNeeded`): `unheld` it has none, the next run's
+ * start or a piece of its own asks for one (`creating`); once nothing needs it, it is given back
+ * (`releasing`) through the path removal takes, and stands `unheld` again, or `kept` where its
+ * work may not be dropped, until it works again or the Mate restarts.
+ */
+type LaneState =
+  | "unheld"
+  | "creating"
+  | "setting-up"
+  | "ready"
+  | "releasing"
+  | "kept"
+  | "failed"
+  | "missing";
 
-/** A writer's copy of the code: its lane, `.crew/<crew>-<handle>` on its dev service. */
+/** A writer's copy of the code: its lane, `.crew/<crew>-<handle>` on its dev service or lease. */
 export interface LaneRecord {
   readonly branch: string;
   readonly state: LaneState;
@@ -125,7 +140,10 @@ export interface MemberRecord {
   readonly login: string;
   readonly model: string | null;
   readonly effort: string | null;
-  /** The dev service or leased alias its copy lives on; `null` for a read-only crewmate. */
+  /**
+   * The dev service or leased alias its copy lives on; `null` for a read-only crewmate, and for a
+   * pool writer that holds no copy.
+   */
   readonly host: string | null;
   readonly pool: string | null;
   readonly leaseId: string | null;
@@ -1071,6 +1089,7 @@ export const leadReviews = (state: CrewState): boolean => {
 /** The crew effects git work runs as: each holds its crewmate's copy while it runs. */
 export const COPY_EFFECTS: ReadonlySet<string> = new Set([
   "crew.copy.acquire",
+  "crew.copy.release",
   "crew.tree.start",
   "crew.lane.create",
   "crew.lane.reset",

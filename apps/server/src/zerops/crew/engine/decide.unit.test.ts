@@ -38,6 +38,7 @@ import {
   taskAssignment,
   type CrewDecision,
   type CrewEffectPayload,
+  type CrewEffectValues,
   type CrewPieceHead,
 } from "./command.ts";
 import { QUESTION_TO_PERSON_MS } from "./decide.tools.ts";
@@ -1198,10 +1199,20 @@ it("CD19: The crew's door lets a colleague who may run no login pause and stop a
 
 const bobOnPool = writer("bob", { pool: "tinypool", host: "tinypool-1", leaseId: "lease-1" });
 
+/** Bob's pool copy kept after his crew's run: giving it back was refused for work not landed. */
+const keptOnPool = (...others: ReadonlyArray<CrewMemberSpec>): CrewWorld => {
+  const w = new CrewWorld().apply(home(...others, bobOnPool));
+  w.press({ _tag: "start", ...OPTIONS });
+  w.settleAll("crew.tree.start", () => true, { kind: "already-there" });
+  w.poolLends = false;
+  w.press({ _tag: "stop", runId: w.state.run!.id });
+  w.settle("crew.copy.release", "bob", { _tag: "unlanded-commits" });
+  return w;
+};
+
 // witness: apps/server/src/zerops/crew/engine/decide.home.ts | if (old.pool != null) removeLane(b, old, false); → if (old.pool == null) removeLane(b, old, false);
 it("CD20: Apply that drops a writer whose copy is on a pool's lease removes the copy as Remove from crew does, and the lease goes with it", () => {
-  const w = new CrewWorld();
-  w.apply(home(bobOnPool, writer("ada")));
+  const w = keptOnPool(writer("ada"));
   w.apply(home());
   expect(w.pending("crew.lane.remove", "bob")?.payload).toEqual({
     kind: "crew.lane.remove",
@@ -1228,8 +1239,7 @@ it("CD-SAVEWORKING: A save that drops a crewmate whose turn is running is refuse
 
 // witness: apps/server/src/zerops/crew/engine/decide.effects.ts | its lease ${pending.host} stays → its lease ${pending.handle} stays
 it("CD21: A copy's lease zcp keeps at its removal is named, and the crewmate is still removed", () => {
-  const w = new CrewWorld();
-  w.apply(home(bobOnPool));
+  const w = keptOnPool();
   w.press({ _tag: "removeCrewmate", handle: "bob", discardUnlanded: false });
   expect(w.pending("crew.lane.remove", "bob")?.payload).toMatchObject({
     lease: { id: "lease-1" },
@@ -1246,8 +1256,7 @@ it("CD21: A copy's lease zcp keeps at its removal is named, and the crewmate is 
 
 // witness: apps/server/src/zerops/crew/engine/decide.effects.ts | stays: ${leaseKeptWords(removed.unsaved)}` → stays: ${removed.reason}`
 it("CD-PLAINLEASE: A copy's lease zcp could not give back at its removal says so in plain words, never zcp's own words about why; breaks: the person reads zcp's raw failure they can do nothing with", () => {
-  const w = new CrewWorld();
-  w.apply(home(bobOnPool));
+  const w = keptOnPool();
   w.press({ _tag: "removeCrewmate", handle: "bob", discardUnlanded: false });
   w.settle("crew.lane.remove", "bob", {
     _tag: "lease-kept",
@@ -1260,8 +1269,7 @@ it("CD-PLAINLEASE: A copy's lease zcp could not give back at its removal says so
 
 // witness: apps/server/src/zerops/crew/engine/decide.home.ts | leaseId: writer ? (spec.leaseId ?? null) : null → leaseId: writer && existing === undefined ? (spec.leaseId ?? null) : null
 it("CD22: A writer's copy lease is given back by the id zcp gave it, never by its branch", () => {
-  const w = new CrewWorld();
-  w.apply(home(bobOnPool));
+  const w = keptOnPool();
   w.apply(home(bobOnPool));
   w.press({ _tag: "removeCrewmate", handle: "bob", discardUnlanded: false });
   const removal = w.pending("crew.lane.remove", "bob")?.payload;
@@ -1270,8 +1278,7 @@ it("CD22: A writer's copy lease is given back by the id zcp gave it, never by it
 
 // witness: apps/server/src/zerops/crew/engine/decide.effects.ts | copy on ${pending.host} had already ended → copy on ${pending.handle} had already ended
 it("CD23: A copy whose lease had already ended is removed and says so", () => {
-  const w = new CrewWorld();
-  w.apply(home(bobOnPool));
+  const w = keptOnPool();
   w.press({ _tag: "removeCrewmate", handle: "bob", discardUnlanded: false });
   w.settle("crew.lane.remove", "bob", { _tag: "lease-ended" });
   expect(w.state.members.bob).toBeUndefined();
@@ -1309,7 +1316,7 @@ it("CD24: Discarding a writer's task keeps its attempt aside naming every task o
 
 // witness: apps/server/src/zerops/crew/engine/evolve.ts | applied: null, → applied: state.applied,
 it("CD25: Remove the crew takes every crewmate off as Remove from crew does, a pool writer's copy lease by its id, and leaves no crew", () => {
-  const w = new CrewWorld().apply(home(lead(), bobOnPool));
+  const w = keptOnPool().apply(home(lead(), bobOnPool));
   const conversations = [w.state.members.lead!.conversationId, w.state.members.bob!.conversationId];
   w.press({ _tag: "removeCrew" });
   expect(w.state.applied).toBeNull();
@@ -3004,7 +3011,15 @@ it("CD130: A landing made with no run on reaches the Draft before the next run i
   newTask(w, "backend", "Endpoint");
   w.start("backend");
   finish(w, "backend");
+  // zcp keeps a copy whose landing no branch of the origin holds yet.
+  w.poolLends = false;
   landIt(w, 1);
+  w.settle("crew.copy.release", "backend", {
+    _tag: "lease-kept",
+    reason: "1 commit not pushed",
+    unsaved: { files: 0, commits: 1 },
+  });
+  w.poolLends = true;
   newTask(w, "frontend", "Page", PERSON, [w.task(1).id]);
 
   w.advance(60_000);
@@ -3103,49 +3118,61 @@ const copyOf = (w: CrewWorld, handle: string) => {
   return [member?.host, member?.lane?.state, member?.lane?.detail];
 };
 
-// witness: apps/server/src/zerops/crew/engine/decide.home.ts |       if (member.host === null) acquireCopy(b, member); →       if (member.host === null) createLane(b, member);
-it("CD110: Start the crew answers before any builder's copy exists: a pool builder stands on the crew with its copy coming, its lease is asked for after the press and its copy cut on the lease it got, and a lease refused says why on its row until Rebuild copy asks again; breaks: Start waits minutes on every builder's lease and the panel shows a grey button with nothing moving", () => {
-  const w = new CrewWorld();
-  expect(
-    w.press({ _tag: "apply" }, PERSON, home(comingWriter("backend"), comingWriter("frontend")))
-      ._tag,
-  ).toBe("Accept");
-  const asked = () =>
-    w.effects.flatMap(({ payload }) =>
-      payload.kind === "crew.copy.acquire" ? [[payload.handle, payload.pool]] : [],
-    );
-  expect([copyOf(w, "backend"), asked(), w.pending("crew.lane.create")]).toEqual([
-    [null, "creating", null],
-    [
-      ["backend", "apppool"],
-      ["frontend", "apppool"],
-    ],
-    undefined,
-  ]);
+// witness: apps/server/src/zerops/crew/engine/decide.copies.ts |   isAtWork(state) || openTaskOf(state, member.handle) !== undefined; →   isAtWork(state) || openTaskOf(state, member.handle) === undefined;
+it("CD-COPYIDLE: A pool builder holds a copy only while its crew works: Apply asks for none, a run's start asks for one and begins once its tree stands there, and the run's end gives it back by its lease, the builder holding none after; breaks: a crew that ran once holds its pool's copies for days, and the person is told every copy is taken", () => {
+  const w = new CrewWorld().apply(home(comingWriter("backend")));
+  const acquires = () => w.effects.filter((effect) => effect.kind === "crew.copy.acquire").length;
+  expect([copyOf(w, "backend"), acquires()]).toEqual([[null, "unheld", null], 0]);
+  w.press({ _tag: "start", ...OPTIONS });
+  expect([w.state.run, w.state.starting !== null, acquires()]).toEqual([null, true, 1]);
   w.settle("crew.copy.acquire", "backend", acquired("apppool-1"));
-  w.settle("crew.copy.acquire", "frontend", {
-    _tag: "failed",
-    detail: "The pool has no free container.",
-  });
-  const cut = w.effects.flatMap(({ payload }) =>
-    payload.kind === "crew.lane.create" ? [[payload.handle, payload.host]] : [],
-  );
-  expect([cut, w.state.members.backend?.leaseId, copyOf(w, "frontend")]).toEqual([
-    [["backend", "apppool-1"]],
-    "lease-apppool-1",
-    [null, "failed", "The pool has no free container."],
+  w.settle("crew.tree.start", "backend", { kind: "already-there" });
+  w.settle("crew.lane.create", "backend", { _tag: "ready" });
+  expect([w.state.run?.state, copyOf(w, "backend")]).toEqual([
+    "running",
+    ["apppool-1", "ready", null],
   ]);
-  w.press({ _tag: "rebuildCopy", handle: "frontend" });
-  expect([copyOf(w, "frontend"), asked()]).toEqual([
-    [null, "creating", null],
-    [["frontend", "apppool"]],
+  w.press({ _tag: "stop", runId: w.state.run!.id });
+  expect(w.pending("crew.copy.release", "backend")?.payload).toEqual({
+    kind: "crew.copy.release",
+    handle: "backend",
+    host: "apppool-1",
+    lease: { id: "lease-apppool-1" },
+  });
+  w.settle("crew.copy.release", "backend", { _tag: "removed" });
+  expect([copyOf(w, "backend"), w.state.hosts["apppool-1"], w.state.lastError]).toEqual([
+    [null, "unheld", null],
+    undefined,
+    null,
+  ]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.effects.ts |     set: { lane: { ...lane, state: "kept", detail: null } }, →     set: { lane: { ...lane, state: "ready", detail: null } },
+it("CD-COPYKEPT: A pool builder's copy whose giving back is refused for the work it holds stays held and the crew says so, is not asked back again as the crew moves on, and is its builder's copy again at the next run's start; breaks: the crew asks for the same copy back after every event, or a run starts its builder on a new copy without its work", () => {
+  const w = keptOnPool();
+  const releases = () => w.effects.filter((effect) => effect.kind === "crew.copy.release").length;
+  expect([copyOf(w, "bob"), w.state.lastError?.text]).toEqual([
+    ["tinypool-1", "kept", null],
+    "@bob keeps its copy of the code: it holds work not landed yet.",
+  ]);
+  w.tell({ _tag: "Gauge", login: "claudeAgent", usagePercent: 10 });
+  expect(releases()).toBe(0);
+  w.press({ _tag: "start", ...OPTIONS });
+  const asked = w.effects.flatMap(({ payload }) =>
+    payload.kind === "crew.copy.acquire" || payload.kind === "crew.tree.start"
+      ? [[payload.kind, payload.handle]]
+      : [],
+  );
+  expect([asked, copyOf(w, "bob")]).toEqual([
+    [["crew.tree.start", "bob"]],
+    ["tinypool-1", "ready", null],
   ]);
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.presses.ts | if (lane !== "failed" && lane !== "missing") { → if (false) {
 it("CD-REBUILD-STALE: Rebuild copy pressed again from a second tab after the first press brought the copy up is refused as wrong state and sets nothing up again; breaks: the copy under the crewmate's work is cut once more on a stale press", () => {
-  const w = new CrewWorld();
-  w.press({ _tag: "apply" }, PERSON, home(comingWriter("frontend")));
+  const w = new CrewWorld().apply(home(comingWriter("frontend")));
+  w.press({ _tag: "start", ...OPTIONS });
   w.settle("crew.copy.acquire", "frontend", {
     _tag: "failed",
     detail: "The pool has no free container.",
@@ -3407,28 +3434,27 @@ it.effect(
     }),
 );
 
-/** A first run in a Draft pressed from its card, on a pool builder whose copy failed its setup. */
-const failedCopyThenDraft = () => {
-  const w = new CrewWorld();
-  w.apply(home(lead(), comingWriter("backend")));
-  w.settle("crew.copy.acquire", "backend", acquired("apppool-1"));
-  w.settle("crew.lane.create", "backend", NO_PACKAGE);
+/** A pool builder's copy, got at its run's start, set up on the run's code: main's, or Draft #3's. */
+const setUpAtStart = (draft: boolean, setup: CrewEffectValues["crew.lane.create"]) => {
+  const w = new CrewWorld().apply(home(lead(), comingWriter("backend")));
   w.tell({
     _tag: "Press",
-    press: { _tag: "start", ...OPTIONS, draft: { number: 3 } },
+    press: { _tag: "start", ...OPTIONS, ...(draft ? { draft: { number: 3 } } : {}) },
     door: { refusal: null },
-    changes: [DRAFT],
+    ...(draft ? { changes: [DRAFT] } : {}),
   });
-  return w;
+  w.settle("crew.copy.acquire", "backend", acquired("apppool-1"));
+  w.settle("crew.tree.start", "apppool-1", { kind: draft ? "fast-forwarded" : "already-there" });
+  w.settle("crew.lane.create", "backend", setup);
+  return copyOf(w, "backend")[2];
 };
 
 // witness: apps/server/src/zerops/crew/engine/decide.copies.ts |     return `Draft #${draft.number}`; →     return MAIN_BRANCH;
-it("CD-SETUPBASE: A builder's copy whose setup failed says its command, whose code the copy held and why: main's for a copy cut from the pool, the Draft's once a run brought it there; breaks: a copy cut from main fails on \"no package.json\" and nobody sees that it holds main, not the Draft the work lives on", () => {
-  const w = failedCopyThenDraft();
-  const before = copyOf(w, "backend")[2];
-  w.settle("crew.tree.start", "apppool-1", { kind: "fast-forwarded" });
-  w.settle("crew.lane.create", "backend", setupFailed("pnpm: not found"));
-  expect([before, copyOf(w, "backend")[2]]).toEqual([
+it("CD-SETUPBASE: A builder's copy whose setup failed says its command, whose code the copy held and why: main's for a run on main, the Draft's for a run its start brought there; breaks: a copy on a Draft fails on \"pnpm: not found\" and nobody sees that it holds the Draft, not main", () => {
+  expect([
+    setUpAtStart(false, NO_PACKAGE),
+    setUpAtStart(true, setupFailed("pnpm: not found")),
+  ]).toEqual([
     "npm install failed on main: no package.json in this copy",
     "npm install failed on Draft #3: pnpm: not found",
   ]);
@@ -3436,9 +3462,18 @@ it("CD-SETUPBASE: A builder's copy whose setup failed says its command, whose co
 
 // witness: apps/server/src/zerops/crew/engine/decide.run.ts |   setUpFailedCopies(b, (member) => member.host === asked.host); →
 it("CD-SETUPAGAIN: A run that starts in a Draft sets up again each builder's copy whose setup failed, once its tree holds the Draft's code, and never before; breaks: \"Use crew\" brings the copy to the Draft and its pieces still wait forever on a copy marked failed on main's code", () => {
-  const w = failedCopyThenDraft();
+  const w = new CrewWorld();
+  w.press({ _tag: "apply" }, PERSON, home(lead(), writer("backend", { setup: "npm install" })));
+  w.quiet();
+  w.settle("crew.lane.create", "backend", NO_PACKAGE);
+  w.tell({
+    _tag: "Press",
+    press: { _tag: "start", ...OPTIONS, draft: { number: 3 } },
+    door: { refusal: null },
+    changes: [DRAFT],
+  });
   const before = w.pending("crew.lane.create", "backend");
-  w.settle("crew.tree.start", "apppool-1", { kind: "fast-forwarded" });
+  w.settle("crew.tree.start", "appdev", { kind: "fast-forwarded" });
   expect([before, copyOf(w, "backend")[1], w.pending("crew.lane.create", "backend")?.kind]).toEqual(
     [undefined, "creating", "crew.lane.create"],
   );
@@ -3477,8 +3512,8 @@ it("CD-COPYWAIT: A piece queued on a copy whose setup failed says it can't start
 
 // witness: apps/server/src/zerops/crew/engine/decide.home.ts | const port = assignCrewPorts(ownContainerPorts(answer.read.crewPorts), [ → const port = assignCrewPorts(answer.read.crewPorts, [
 it("CD139: A pool builder's copy takes a crew port on its own container even when the pool declares none, and its app answers at that container's private address; breaks: every pool builder's app has \"no crew port\", so neither its reviewer nor its own browser ever opens it", () => {
-  const w = new CrewWorld();
-  w.press({ _tag: "apply" }, PERSON, home(comingWriter("backend")));
+  const w = new CrewWorld().apply(home(comingWriter("backend")));
+  w.press({ _tag: "start", ...OPTIONS });
   w.settle("crew.copy.acquire", "backend", acquired("apppool-4"));
   const backend = w.state.members.backend!;
   expect([
@@ -3494,9 +3529,10 @@ it("CD139: A pool builder's copy takes a crew port on its own container even whe
 
 // witness: apps/server/src/zerops/crew/engine/decide.tools.ts | if (member.pool !== null) { → if (member.pool === "never") {
 it("CD140: A pool builder's request to show its copy on dev is answered at once with its own container's app address, and asks the person nothing; breaks: a builder on its own container waits on a grant no one can give", () => {
-  const w = new CrewWorld();
-  w.press({ _tag: "apply" }, PERSON, home(comingWriter("backend")));
+  const w = new CrewWorld().apply(home(comingWriter("backend")));
+  w.press({ _tag: "start", ...OPTIONS });
   w.settle("crew.copy.acquire", "backend", acquired("apppool-4"));
+  w.settle("crew.tree.start", "apppool-4", { kind: "already-there" });
   w.settle("crew.lane.create", "backend", { _tag: "ready" });
   newTask(w, "backend", "Catalogue shell");
   w.start("backend");
@@ -3542,14 +3578,25 @@ it("CD111: A first run in a Draft waits for its pool builders' copies, brings ea
   expect([w.state.run?.state, w.turns("lead")]).toEqual(["running", ["goal"]]);
 });
 
+/** The crew set up from a Mate's conversation and its first run started there, from its card. */
+const setUpAndStarted = (...members: ReadonlyArray<CrewMemberSpec>) => {
+  const w = new CrewWorld();
+  const from = { conversationId: "mate-thread" };
+  w.tell(
+    {
+      _tag: "Press",
+      press: { _tag: "apply", from, start: { ask: "card", options: OPTIONS, from } },
+      door: { refusal: null },
+      home: { ...home(lead(), ...members), ask: "card" },
+    },
+    OTHER,
+  );
+  return w;
+};
+
 // witness: apps/server/src/zerops/crew/engine/decide.run.ts |   if (to === null || crewStarting(b.state)) return; →   if (to === null) return;
 it("CD112: The conversation a crew was started from waits while the crew starts: its queue is held at Start and goes on once every copy is ready or failed, never while one is still coming; breaks: a message sent during the start runs the Mate's turn against a half-made crew", () => {
-  const w = new CrewWorld();
-  w.press(
-    { _tag: "apply", from: { conversationId: "mate-thread" } },
-    PERSON,
-    home(comingWriter("backend"), comingWriter("frontend")),
-  );
+  const w = setUpAndStarted(comingWriter("backend"), comingWriter("frontend"));
   const holds = () =>
     w.effects.flatMap(({ payload }) =>
       payload.kind === "crew.deliver" && payload.command._tag === "Hold"
@@ -3559,6 +3606,7 @@ it("CD112: The conversation a crew was started from waits while the crew starts:
   expect(holds()).toEqual([["mate-thread", true]]);
   w.settle("crew.copy.acquire", "backend", acquired("apppool-1"));
   w.settle("crew.copy.acquire", "frontend", { _tag: "failed", detail: "No free container." });
+  w.settle("crew.tree.start", "apppool-1", { kind: "already-there" });
   expect([holds().length, w.state.holding]).toEqual([1, "mate-thread"]);
   w.settle("crew.lane.create", "backend", { _tag: "ready" });
   expect([holds(), w.state.holding]).toEqual([
@@ -4617,14 +4665,10 @@ it("CD148: A crew delivery that fails for good stands as a delivery row whose wo
 
 // witness: apps/server/src/zerops/crew/engine/decide.effects.ts |     (isRunReport(pending) || (delivery.command._tag === "Hold" && !delivery.command.held)); →     (isRunReport(pending) || delivery.command._tag === "Hold");
 it("CD149: When the crew's word to the conversation it was set up from that its start is over never arrives, its row's Try again tells it once more, while a hold that never arrived is not sent again; breaks: the conversation stays held for good behind a row with no way out, or a late Try again holds a conversation whose crew started long ago", () => {
-  const w = new CrewWorld();
-  w.press(
-    { _tag: "apply", from: { conversationId: "mate-thread" } },
-    PERSON,
-    home(lead(), comingWriter("backend")),
-  );
+  const w = setUpAndStarted(comingWriter("backend"));
   const hold = failDelivery(w, ({ command }) => command._tag === "Hold" && command.held);
   w.settle("crew.copy.acquire", "backend", acquired("apppool-1"));
+  w.settle("crew.tree.start", "apppool-1", { kind: "already-there" });
   w.settle("crew.lane.create", "backend", { _tag: "ready" });
   const release = failDelivery(w, ({ command }) => command._tag === "Hold" && !command.held);
   const rows = () =>
@@ -5278,6 +5322,7 @@ it("CD169: Each builder's copy says when its making started and when it stood, a
   w.press({ _tag: "apply" }, PERSON, home(writer("backend"), comingWriter("frontend")));
   w.advance(60_000);
   w.settle("crew.lane.create", "backend", { _tag: "ready" });
+  w.press({ _tag: "start", ...OPTIONS });
   w.advance(30_000);
   w.settle("crew.copy.acquire", "frontend", acquired("apppool-1"));
   const coming = snapshotNow(w).crewmates.find((row) => row.handle === "frontend")?.lane;
@@ -5292,7 +5337,7 @@ it("CD169: Each builder's copy says when its making started and when it stood, a
     undefined,
     [
       ["backend", isoAt(applied), isoAt(applied + 60_000)],
-      ["frontend", isoAt(applied), isoAt(applied + 135_000)],
+      ["frontend", isoAt(applied + 60_000), isoAt(applied + 135_000)],
     ],
   ]);
 });

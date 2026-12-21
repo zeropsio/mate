@@ -139,6 +139,8 @@ const laneState = (
   open: TaskRecord | undefined,
 ): { readonly state: CrewLaneState; readonly detail: string | null } => {
   const lane = member.lane!;
+  // A copy being given back, or kept for its work, still stands where it is until it goes.
+  if (lane.state === "unheld") return { state: "unheld", detail: null };
   if (lane.state === "creating" || lane.state === "setting-up" || lane.state === "failed") {
     return { state: lane.state, detail: lane.detail };
   }
@@ -803,7 +805,10 @@ const landingOf = (state: CrewState, read: LandsRead): CrewLanding => {
 const startingOf = (state: CrewState, starting: StartingRun): CrewRunStarting => {
   const { run } = starting;
   const coming = membersInOrder(state).filter(
-    (member) => member.pool !== null && member.host === null && member.lane?.state === "creating",
+    (member) =>
+      member.pool !== null &&
+      ((member.host === null && member.lane?.state === "creating") ||
+        member.lane?.state === "releasing"),
   ).length;
   const held = starting.held ?? [];
   return {

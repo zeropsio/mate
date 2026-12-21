@@ -101,7 +101,7 @@ import {
   continueTask,
   tellLanded,
 } from "./decide.turns.ts";
-import { copyFailed, setUpCopyAgain } from "./decide.copies.ts";
+import { copiesForRun, copyFailed, setUpCopyAgain } from "./decide.copies.ts";
 
 /** The lead's wakes per run, and the least time between two of the engine's own. */
 const LEAD_WAKES_MAX = 30;
@@ -515,10 +515,13 @@ export const startRun = (
         ? run
         : { ...run, lands }
       : { ...run, draft: withoutTitle(decided.draft) };
+  // Each pool writer gets its copy now: one with none asks for it, one kept goes to work again.
+  copiesForRun(b);
   // The trees a run brings to its code first, every builder's: in a Draft, to its head; on main, a
   // pool copy's own tree, which an earlier run may have left on a Draft's code, and a dev service's
   // checked-out main (`landsVerdict`), which may still hold the last run's work, shipped to its
-  // branch of its own, to the origin's main.
+  // branch of its own, to the origin's main. A copy still being given back is asked for again once
+  // it is gone (`copyReleased`).
   const trees = [...builderHosts(b.state)];
   // A copy whose tree moves first is set up again once it is there (`treeStarted`); a lease refused
   // before is asked for again, and the start waits for it as for any copy coming.
@@ -526,7 +529,9 @@ export const startRun = (
     b,
     (member) => member.host === null || !trees.some(([host]) => host === member.host),
   );
-  if (based.draft === undefined && trees.length === 0) return beginRun(b, based);
+  if (based.draft === undefined && trees.length === 0 && !copyComing(b.state)) {
+    return beginRun(b, based);
+  }
   const starting: StartingRun = {
     run: based,
     hosts: trees.map(([host]) => host),
@@ -672,10 +677,16 @@ const owedAtStart = (
   return unhandedOn(state, last, host).filter((commit) => !handed.has(commit));
 };
 
-/** A pool builder whose copy is still being acquired: a run starting in a Draft waits for it too. */
+/**
+ * A pool builder whose copy is still being acquired, or still being given back before it is asked
+ * for again: a starting run waits for it too.
+ */
 const copyComing = (state: CrewState): boolean =>
   membersInOrder(state).some(
-    (member) => member.pool !== null && member.host === null && member.lane?.state === "creating",
+    (member) =>
+      member.pool !== null &&
+      ((member.host === null && member.lane?.state === "creating") ||
+        member.lane?.state === "releasing"),
   );
 
 /**
@@ -722,7 +733,9 @@ export const startStillWaits = (b: Builder, runId: string): void => {
       (member.host !== null &&
         starting.hosts.includes(member.host) &&
         !heldHosts.has(member.host)) ||
-      (member.pool !== null && member.host === null && member.lane?.state === "creating"),
+      (member.pool !== null &&
+        ((member.host === null && member.lane?.state === "creating") ||
+          member.lane?.state === "releasing")),
   );
   if (waiting.length === 0 && heldHosts.size > 0) return;
   const why = waiting.map((member) => {
@@ -733,7 +746,7 @@ export const startStillWaits = (b: Builder, runId: string): void => {
         effect.kind !== "crew.tree.start" &&
         effect.kind !== "crew.copy.acquire",
     );
-    return member.host === null
+    return member.host === null || member.lane?.state === "releasing"
       ? `${member.displayName}'s copy is still being made`
       : busy
         ? `${member.displayName}'s copy is still busy with earlier work`
@@ -773,9 +786,9 @@ const stopStart = (b: Builder, starting: StartingRun): void => {
 };
 
 /**
- * A pool builder's copy, acquired or not, while a run waits to start in a Draft: an acquired copy's
- * tree is brought to the Draft too, and a copy that failed is not waited for. Returns the run once
- * it began.
+ * A pool builder's copy, acquired or not, while a run waits to start (each pool builder's copy is
+ * asked for as its run starts): an acquired copy's tree is brought to the run's code too, the
+ * Draft's head or main's, and a copy that failed is not waited for. Returns the run once it began.
  */
 export const copySettledWhileStarting = (
   b: Builder,
@@ -793,11 +806,15 @@ export const copySettledWhileStarting = (
 /** The run a start's command makes. */
 const runIdOf = (commandId: string): string => `run-${commandId}`;
 
-/** Each dev service or leased copy the crew's builders land on, and the first builder there. */
+/**
+ * Each dev service or leased copy the crew's builders land on, and the first builder there; a copy
+ * being given back is none.
+ */
 const builderHosts = (state: CrewState): ReadonlyMap<string, MemberRecord> => {
   const hosts = new Map<string, MemberRecord>();
   for (const member of membersInOrder(state)) {
     if (member.kind !== "writer" || member.host === null || hosts.has(member.host)) continue;
+    if (member.lane?.state === "releasing") continue;
     hosts.set(member.host, member);
   }
   return hosts;
@@ -1223,7 +1240,8 @@ export const dependencyWait = (
   if (task?.state !== "landed") return "landing";
   if (task.landedCommit === null || task.landedHost === null) return undefined;
   const run = sharedRun(state);
-  const pool = isPoolHost(state, task.landedHost);
+  // Its builder's pool copy, which may have been given back since the landing.
+  const pool = state.members[task.owner]?.pool != null;
   if (run !== undefined && pool && (task.landedAt ?? 0) >= run.startedAt) {
     return sharedBranch(state, run).handed.includes(task.landedCommit) ? undefined : "draft";
   }

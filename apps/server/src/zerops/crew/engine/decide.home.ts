@@ -153,13 +153,17 @@ const memberFromSpec = (
     carryOn: existing?.carryOn ?? null,
     lastNote: existing?.lastNote ?? null,
     lane: writer
-      ? (existing?.lane ?? {
-          branch: `crew/${spec.handle}`,
-          state: "creating",
-          detail: null,
-          stats: null,
-          startedAt: b.now,
-        })
+      ? (existing?.lane ??
+        // A pool writer holds a copy only while its crew works: it comes with its first work.
+        (spec.pool !== undefined && spec.host === undefined
+          ? { branch: `crew/${spec.handle}`, state: "unheld", detail: null, stats: null }
+          : {
+              branch: `crew/${spec.handle}`,
+              state: "creating",
+              detail: null,
+              stats: null,
+              startedAt: b.now,
+            }))
       : null,
     app: existing?.app ?? "stopped",
     appFailure: existing?.appFailure ?? null,
@@ -420,8 +424,10 @@ export const applyHome = (
       b.emit({ _tag: "HostUpdated", host: member.host, set: {} });
     }
     if (old === undefined && member.kind === "writer") {
-      if (member.host === null) acquireCopy(b, member);
-      else createLane(b, member);
+      if (member.host !== null) createLane(b, member);
+      // A pool writer's copy is asked for only while its crew works: now, under a run on, unless
+      // the run this press starts asked for it already.
+      else if (isAtWork(b.state) && member.lane?.state === "unheld") acquireCopy(b, member);
     }
   }
   for (const handle of removed) {

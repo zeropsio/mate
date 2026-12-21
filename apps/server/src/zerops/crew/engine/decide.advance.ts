@@ -31,13 +31,15 @@ import {
 } from "./decide.run.ts";
 import { claimTurn } from "./decide.claims.ts";
 import { appReadyForReview } from "./decide.host.ts";
+import { copyAtHand, giveBackIdleCopies } from "./decide.copies.ts";
 
 /**
  * Starts the crewmate's oldest queued task whose dependencies wait for nothing more
  * (`dependencyWait`), when it is free: a press names its own task, which then starts as the
  * presser; every other starts as the running run's starter, or without a run as its creator. The
  * lead's plan starts only in a running run, a review once the app it opens had its try
- * (`appReadyForReview`), and a start admission refused waits for *Try again* or a sign-in.
+ * (`appReadyForReview`), a pool writer's piece once its copy stands (`copyAtHand`), and a start
+ * admission refused waits for *Try again* or a sign-in.
  */
 export const pump = (
   b: Builder,
@@ -50,7 +52,8 @@ export const pump = (
   if (hostFrozen(b.state, member.host)) return;
   // Its login's plan refused a turn: no piece starts into that limit until the person says.
   if (loginAtLimit(b.state, member.login)) return;
-  if (member.lane !== null && member.lane.state !== "ready") return;
+  const lane = member.lane?.state;
+  if (lane !== undefined && lane !== "ready" && lane !== "kept" && lane !== "unheld") return;
   const run = runningRun(b.state);
   const startable = tasksOf(b.state, handle).filter(
     (task) =>
@@ -66,7 +69,8 @@ export const pump = (
       (task.reviews === undefined || b.state.tasks[task.reviews]?.state === "review"),
   );
   const next = startable.find((task) => task.id === own?.taskId) ?? startable[0];
-  if (next === undefined || draftHold(b, member, "start") !== undefined) return;
+  if (next === undefined || !copyAtHand(b, member)) return;
+  if (draftHold(b, member, "start") !== undefined) return;
   if (!appReadyForReview(b, next)) return;
   const ownCall = own !== undefined && own.taskId === next.id;
   startTask(b, next, ownCall ? own.principal : dispatchPrincipal(b.state, next), ownCall);
@@ -165,7 +169,8 @@ export const advanceMember = (b: Builder, handle: string): void => {
 
 /**
  * The run's clock follows its crew's work, its usage stop is checked, its pool trees' landings go to
- * the branch they share (`shareLandings`), the crew advances, and its lead is woken for what is its
+ * the branch they share (`shareLandings`), the crew advances, the pool copies nothing needs go back
+ * (`giveBackIdleCopies`), and its lead is woken for what is its
  * to do, knowing whether anything of the crew waits on the person (`crewNeedsYou`, which the caller
  * reads).
  */
@@ -175,6 +180,7 @@ export const settle = (b: Builder, waitsOnPerson: (state: CrewState) => boolean)
   // Before any builder moves on: what it waits for is on its way to the branch its tree follows.
   shareLandings(b);
   for (const member of membersInOrder(b.state)) advanceMember(b, member.handle);
+  giveBackIdleCopies(b);
   wakeLead(b, waitsOnPerson(b.state));
   followClock(b);
 };

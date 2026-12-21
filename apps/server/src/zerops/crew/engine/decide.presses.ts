@@ -52,7 +52,7 @@ import {
 import { deliver, sendTurn, rotateSession, startTask, continueTask } from "./decide.turns.ts";
 import { reviewTask, landPress, landNow } from "./decide.land.ts";
 import { applyHome, portsAtStart, removeLane, requireRemovable, saveHome } from "./decide.home.ts";
-import { copyFailed, setUpCopyAgain } from "./decide.copies.ts";
+import { copyAtHand, copyFailed, setUpCopyAgain } from "./decide.copies.ts";
 import {
   pauseRun,
   runFrom,
@@ -574,7 +574,8 @@ export const message = (
     // A builder's own piece with no run on: once it lands, the Mate opens its Draft.
     handTo: member.kind === "writer" && runOn(b.state) === undefined ? mate : undefined,
   });
-  if (!isFree(b.state, handle)) return;
+  // A pool builder with no copy gets one first: its piece starts once the copy stands (`pump`).
+  if (!isFree(b.state, handle) || !copyAtHand(b, member)) return;
   startTask(b, task, as, true, attachments);
 };
 

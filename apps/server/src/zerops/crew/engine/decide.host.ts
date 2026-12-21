@@ -266,6 +266,16 @@ export const recovered = (b: Builder): void => {
   renewLeadWakes(b);
   // A redeploy the restart cut off may still run: its host stays frozen until a read says it ended.
   for (const host of frozenHosts(b.state)) readDeploy(b, host);
+  // A copy kept for its work is given back again once swept, should nothing need it now.
+  for (const member of membersInOrder(b.state)) {
+    if (member.lane?.state === "kept") {
+      b.emit({
+        _tag: "CrewmateUpdated",
+        handle: member.handle,
+        set: { lane: { ...member.lane, state: "ready" } },
+      });
+    }
+  }
   for (const member of membersInOrder(b.state)) {
     if (
       member.kind === "writer" &&

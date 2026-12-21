@@ -101,6 +101,13 @@ export class CrewWorld {
    * finds it there at once. A case about that move clears it and settles the move itself.
    */
   mainAtOrigin = true;
+  /**
+   * The pool copies zcp lends, by crewmate: a pool writer the crew home seats on an alias gets that
+   * alias whenever its crew asks for a copy, set up at once, and zcp takes it back as soon as it is
+   * given back. A case about asking for or giving back a copy clears it and settles them itself.
+   */
+  poolLends = true;
+  private lent = new Map<string, { readonly host: string; readonly leaseId: string }>();
   private commands = 0;
   private log: Array<string> = [];
   private batches = new Map<string, ReadonlyArray<KnownEngineEvent>>();
@@ -133,27 +140,48 @@ export class CrewWorld {
         }
       }
       for (const effect of decision.step.effects) {
-        const { payload } = effect;
-        if (
-          this.mainAtOrigin &&
-          payload.kind === "crew.tree.start" &&
-          !payload.pool &&
-          payload.head === null
-        ) {
-          this.effects = this.effects.filter((other) => other !== effect);
-          this.tell(
-            {
-              _tag: "EffectSettled",
-              effectId: effect.effectId,
-              outcome: { kind: "ok", value: { kind: "already-there" } },
-            },
-            { kind: "engine" },
-          );
-          this.last = decision;
-        }
+        const value = this.settledAtOnce(effect);
+        if (value === undefined) continue;
+        this.effects = this.effects.filter((other) => other !== effect);
+        this.tell(
+          { _tag: "EffectSettled", effectId: effect.effectId, outcome: { kind: "ok", value } },
+          { kind: "engine" },
+        );
+        this.last = decision;
       }
     }
     return decision;
+  }
+
+  /** What the world around the crew answers an effect with at once (`mainAtOrigin`, `poolLends`). */
+  private settledAtOnce(effect: CrewEffectDraft): unknown {
+    const { payload } = effect;
+    if (
+      this.mainAtOrigin &&
+      payload.kind === "crew.tree.start" &&
+      !payload.pool &&
+      payload.head === null
+    ) {
+      return { kind: "already-there" };
+    }
+    if (!this.poolLends) return undefined;
+    if (payload.kind === "crew.copy.acquire") {
+      const lent = this.lent.get(payload.handle);
+      return lent === undefined
+        ? undefined
+        : ({
+            _tag: "acquired",
+            host: lent.host,
+            leaseId: lent.leaseId,
+            container: `${lent.host}.private`,
+            read: { crewPorts: [], integration: null },
+          } satisfies CrewEffectValues["crew.copy.acquire"]);
+    }
+    if (payload.kind === "crew.lane.create" && this.lent.get(payload.handle)?.host === payload.host)
+      return { _tag: "ready" } satisfies CrewEffectValues["crew.lane.create"];
+    if (payload.kind === "crew.copy.release" && this.lent.has(payload.handle))
+      return { _tag: "removed" } satisfies CrewEffectValues["crew.copy.release"];
+    return undefined;
   }
 
   press(press: CrewCommand, principal: Principal = PERSON, home?: CrewDefinition): CrewDecision {
@@ -194,9 +222,20 @@ export class CrewWorld {
     );
   }
 
-  /** The crew home applied, every crewmate's agent and copy settled. */
+  /**
+   * The crew home applied, every crewmate's agent and copy settled. A pool writer it seats on an
+   * alias is lent that alias (`poolLends`), and its spec carries the copy it holds now, as loading
+   * the crew home resolves it.
+   */
   apply(definition: CrewDefinition): this {
-    this.press({ _tag: "apply" }, PERSON, definition);
+    const members = definition.members.map((spec) => {
+      if (spec.pool === undefined || spec.host === undefined) return spec;
+      const { host, leaseId, ...rest } = spec;
+      this.lent.set(spec.handle, { host, leaseId: leaseId ?? `lease-${spec.handle}` });
+      const held = this.state.members[spec.handle];
+      return held?.host == null ? rest : { ...rest, host: held.host, leaseId: held.leaseId! };
+    });
+    this.press({ _tag: "apply" }, PERSON, { ...definition, members });
     this.settleAll("crew.deliver", (command) => command._tag !== "Send");
     this.settleAll("crew.lane.create", () => true, { _tag: "ready" });
     return this;

@@ -166,6 +166,28 @@ const fold = (state: CrewState, event: CrewEvent): CrewState => {
         ? withoutInterruptions(updated, (row) => row.handle === event.handle)
         : updated;
     }
+    case "CopyGivenBack": {
+      const member = state.members[event.handle];
+      if (member === undefined) return state;
+      const alias = member.host;
+      const updated = withMember(state, event.handle, (held) => ({
+        ...held,
+        host: null,
+        leaseId: null,
+        container: null,
+        crewPort: null,
+        app: "stopped",
+        appFailure: null,
+        lane: { branch: `crew/${held.handle}`, state: "unheld", detail: null, stats: null },
+      }));
+      return alias === null
+        ? updated
+        : {
+            ...updated,
+            hosts: without(updated.hosts, alias),
+            claims: without(updated.claims, alias),
+          };
+    }
     case "SessionRotated":
       return withMember(state, event.handle, (member) => ({
         ...member,

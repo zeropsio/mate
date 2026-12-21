@@ -24,6 +24,7 @@ export type CrewMove = "refresh" | "writers" | "turn" | "writers+turn";
 /** The effects whose outcome changes a copy the frame shows. */
 const COPY_EFFECTS: ReadonlySet<string> = new Set([
   "crew.copy.acquire",
+  "crew.copy.release",
   "crew.tree.start",
   "crew.lane.create",
   "crew.lane.remove",

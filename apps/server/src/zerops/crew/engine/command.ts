@@ -227,6 +227,7 @@ export const CREW_EFFECT_KINDS = {
   "crew.tree.handBack": "git",
   "crew.draft.copy": "host",
   "crew.copy.acquire": "git",
+  "crew.copy.release": "git",
   "crew.lane.create": "git",
   "crew.lane.reset": "git",
   "crew.lane.keep": "git",
@@ -371,14 +372,26 @@ export type CrewEffectPayload =
       readonly head: string;
     }
   /**
-   * A pool writer's own copy: its lease, acquired after Apply answered, then its mount read and
-   * its service's crew ports and tree. zcp reuses the pool's lease on the same branch, so a re-run
-   * holds the same copy.
+   * A pool writer's own copy: its lease, acquired as its crew starts to work, then its mount read
+   * and its service's crew ports and tree. zcp reuses the pool's lease on the same branch, so a
+   * re-run holds the same copy.
    */
   | {
       readonly kind: "crew.copy.acquire";
       readonly handle: string;
       readonly pool: string;
+    }
+  /**
+   * A pool writer's copy given back once nothing needs it, as removal gives it back but never
+   * discarding: a copy with work not landed, or work zcp holds nowhere else, stays held.
+   */
+  | {
+      readonly kind: "crew.copy.release";
+      readonly handle: string;
+      readonly host: string;
+      readonly lease?: { readonly id: string };
+      /** A copy whose lease id was never recorded: its lease goes by the seat's branch. */
+      readonly pool?: string;
     }
   | ({
       readonly kind: "crew.lane.create";
@@ -528,6 +541,23 @@ export interface LaneStatsValue {
 }
 
 /**
+ * A pool writer's copy given back (its removal, or nothing needing it): `removed`, gone with its
+ * lease; `lease-ended`, its lease was already lost; `unlanded-commits`, its copy holds work not
+ * landed, so it stays.
+ */
+type CopyGivenBackValue =
+  | { readonly _tag: "removed" | "lease-ended" | "unlanded-commits" }
+  /**
+   * zcp kept the copy's lease: `unsaved`, the work it holds that nothing else does, when that is
+   * why; `reason`, zcp's own words, for diagnosis only.
+   */
+  | {
+      readonly _tag: "lease-kept";
+      readonly reason: string;
+      readonly unsaved?: { readonly files: number; readonly commits: number };
+    };
+
+/**
  * The `ok` values `decideCrew` reads, per effect kind. A handler that could not reach a verdict
  * settles `failed`; one whose verdict is a refusal settles `ok` with the verdict's tag.
  */
@@ -563,17 +593,8 @@ export interface CrewEffectValues {
     | { readonly _tag: "kept" }
     /** `detail`, why in the person's words; `reason`, a failure's own words, for diagnosis only. */
     | { readonly _tag: "failed"; readonly detail: string; readonly reason?: string };
-  readonly "crew.lane.remove":
-    | { readonly _tag: "removed" | "lease-ended" | "unlanded-commits" }
-    /**
-     * zcp kept the copy's lease: `unsaved`, the work it holds that nothing else does, when that is
-     * why; `reason`, zcp's own words, for diagnosis only.
-     */
-    | {
-        readonly _tag: "lease-kept";
-        readonly reason: string;
-        readonly unsaved?: { readonly files: number; readonly commits: number };
-      };
+  readonly "crew.lane.remove": CopyGivenBackValue;
+  readonly "crew.copy.release": CopyGivenBackValue;
   readonly "crew.checkpoint":
     | { readonly _tag: "committed" | "unchanged"; readonly stats?: LaneStatsValue }
     /** `rework`: an open merge still carries conflict markers; nothing was committed. */

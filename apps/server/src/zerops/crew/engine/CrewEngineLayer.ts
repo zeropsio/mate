@@ -966,11 +966,11 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
                 }
                 members.push({ ...spec, host: old.host, leaseId: old.leaseId! });
               } else {
-                // A crewmate whose copy is still coming, or could not be had, keeps its row as it is.
+                // A crewmate holding no copy (between runs, still coming, refused) keeps its row.
                 if (spec.pool !== undefined && old === undefined && !applying)
                   return yield* refuse(
                     "invalid-definition",
-                    `Apply the crew to get @${spec.handle}'s copy.`,
+                    `Apply the crew to add @${spec.handle}.`,
                   );
                 if (
                   spec.pool !== undefined &&
@@ -2134,8 +2134,10 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
 
     /**
      * The Mate is the one owner of its crews' leases, so at boot it lets go of each crew lease no
-     * seat holds now (a writer removed before its release ran, or with no lease id recorded); a
-     * seated pool writer keeps its copy between runs.
+     * seat holds now: a writer removed before its release ran, or with no lease id recorded, and a
+     * seated pool writer its crew records with no copy while no run is on (a lease whose release
+     * failed as it was acquired). A copy the crew records is its crew's to give back: each crew's
+     * boot (`Recovered`) gives back those nothing needs, never dropping work (`giveBackIdleCopies`).
      */
     yield* Effect.gen(function* () {
       const read = yield* cli.inventory;
@@ -2144,7 +2146,8 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
       for (const [crew, front] of fronts) {
         const current = yield* front.state;
         for (const member of Object.values(current.members))
-          if (member.pool !== null) seated.push({ crew, handle: member.handle });
+          if (member.pool !== null && (member.lane?.state !== "unheld" || isAtWork(current)))
+            seated.push({ crew, handle: member.handle });
       }
       for (const { pool, branch } of unseatedLeases(read.lines, seated)) {
         const released = yield* cli.leaseReleaseHeld({ pool, branch });
