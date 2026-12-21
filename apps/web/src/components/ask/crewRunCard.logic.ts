@@ -268,6 +268,12 @@ export interface CrewRunCard {
   readonly press: CrewRunPress | null;
   /** A second press beside it, where what waits offers two (Let it, Not now); `null` for none. */
   readonly beside: CrewRunPress | null;
+  /**
+   * Every other way on that is open while something else waits first: each broken piece's (its
+   * entry in `fixes`) that the press does not offer, so a question asked after a piece broke never
+   * hides that piece's retry. The line still says the first wait alone.
+   */
+  readonly also: ReadonlyArray<CrewRunPress>;
   /** A question of the crew's this reader answers here, in the press's place; `null` for none. */
   readonly reply: CrewRunReply | null;
   /** The quiet ways on, behind ···. */
@@ -558,6 +564,7 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
     waits: null,
     press: null,
     beside: null,
+    also: [],
     reply: null,
     menu: [],
     crew: members,
@@ -806,6 +813,12 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
                         ? "failed"
                         : "held",
             );
+    const fixes = placed.flatMap((piece) => {
+      const fix = pieceFix(piece);
+      return fix === null ? [] : [[piece.task.id, fix] as const];
+    });
+    // The broken piece the press itself offers its way on for, where it waits first.
+    const fixed = waits?.kind === "fails" || waits?.kind === "stuck" ? waits.taskId : null;
     return {
       ...base,
       progress: standing.runProgress,
@@ -813,17 +826,13 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
       waits,
       press: thePress,
       beside: besidePress(),
+      also: fixes.flatMap(([taskId, fix]) => (taskId === fixed ? [] : [fix])),
       reply: replyOf(),
       menu,
       fold: placed.length === 0 ? "crew" : "pieces",
       unfolds: waits?.kind === "plan" && thePress !== null,
       pieces: pieceRows(phase === "stopped"),
-      fixes: Object.fromEntries(
-        placed.flatMap((piece) => {
-          const fix = pieceFix(piece);
-          return fix === null ? [] : [[piece.task.id, fix] as const];
-        }),
-      ),
+      fixes: Object.fromEntries(fixes),
       usage: standing.limits.parts,
       standing: finished ? phaseWords : null,
       end,

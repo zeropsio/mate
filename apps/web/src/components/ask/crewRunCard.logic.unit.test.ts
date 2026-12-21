@@ -941,3 +941,34 @@ it("AK-PIECEFIX: A piece that broke while its run works carries its own way on, 
     fixOf({ ...RUN, state: "stopped" }),
   ]).toEqual(["planAccept", { _tag: "taskRetry", taskId: "task-17" }, null]);
 });
+
+// witness: apps/web/src/components/ask/crewRunCard.logic.ts |       also: fixes.flatMap(([taskId, fix]) => (taskId === fixed ? [] : [fix])), →       also: [],
+it("AK-EVERYPRESS: A crew run card whose lead asks the person after a builder's piece stopped offers the answer and that piece's retry together, and offers a retry once where the stopped piece waits first; breaks: the lead's question takes the retry off the card, so the person can answer but no longer retry", () => {
+  const parked = FIXTURE.attention.find((need) => need.id === "parked:task-17")!;
+  const asked: CrewAttention = {
+    id: "question:lead",
+    kind: "question",
+    handle: "lead",
+    taskId: null,
+    text: "Should the export include archived entries?",
+    paths: [],
+    host: null,
+    at: "2026-09-27T09:40:00.000Z",
+  };
+  const presses = (attention: ReadonlyArray<CrewAttention>) => {
+    const card = crewRunCard(
+      input(crewOn({ attention: [...attention], board: { tasks: [taskOf("task-17")] } })),
+    );
+    return {
+      reply: card?.reply?.handle ?? null,
+      presses: [card?.press, ...(card?.also ?? [])].flatMap((press) =>
+        press?.kind === "command" ? [press.command] : [],
+      ),
+    };
+  };
+  const retry = { _tag: "taskRetry", taskId: "task-17" };
+  expect([presses([parked, asked]), presses([parked])]).toEqual([
+    { reply: "lead", presses: [retry] },
+    { reply: null, presses: [retry] },
+  ]);
+});

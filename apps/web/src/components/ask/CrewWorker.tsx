@@ -645,7 +645,12 @@ export function CrewPresses({
       {crew.presses.length === 0 ? null : (
         <div className="flex flex-wrap gap-2">
           {crew.presses.map((press) => (
-            <CrewPressButton key={press.label} onPress={actions.onPress} press={press} />
+            // Two broken pieces of one builder each offer its retry: their label alone is no key.
+            <CrewPressButton
+              key={`${press.label}:${press.does ?? ""}`}
+              onPress={actions.onPress}
+              press={press}
+            />
           ))}
         </div>
       )}
