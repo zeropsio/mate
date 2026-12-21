@@ -92,6 +92,7 @@ import { useMateTasksAsked } from "~/zerops/mateTasksAsk";
 import { ConversationOpeningAvatar } from "../ConversationOpeningStage";
 import { AppBarView, type BarFace } from "./AppBar";
 import { AppReleaseCard } from "./AppReleaseCard";
+import { crewsCardHandle } from "./crewsCard";
 import { TaskPress, type TasksPanelContent } from "./TasksPanel";
 import { useComposerHandleContext } from "~/composerHandleContext";
 import { NewBoardTask } from "~/components/zerops/projectAutomation/NewBoardTask";
@@ -755,6 +756,8 @@ export function MateAppBar({
             />
           )
         }
+        // The crew line over this conversation's composer opens the same card.
+        crewsHandle={threadId === null ? undefined : crewsCardHandle(environmentId)}
         crewmate={crewmateFace}
         mate={mateBarFace}
         tasks={{

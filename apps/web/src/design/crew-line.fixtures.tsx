@@ -7,7 +7,8 @@ import { CrewPulseRow } from "~/components/zerops/crew/CrewPulseRow";
 
 import { minutesAgo } from "./time.fixtures";
 
-const face = (key: string, tint: MateTintId, state: MateMarkState) => ({
+/** A face on a crew's line. */
+export const face = (key: string, tint: MateTintId, state: MateMarkState) => ({
   key,
   tint,
   shape: undefined,
@@ -18,7 +19,8 @@ const LEAD = face("ines", "violet", "idle");
 const THEO = face("theo", "sky", "working");
 const JUNO = face("juno", "coral", "working");
 
-const line = (minutes: number, fields: Partial<CrewPulseLine>): CrewPulseLine => ({
+/** A crew's line that has stood so for `minutes`. */
+export const line = (minutes: number, fields: Partial<CrewPulseLine>): CrewPulseLine => ({
   crewId: "main",
   name: "Harvest crew",
   state: "works",

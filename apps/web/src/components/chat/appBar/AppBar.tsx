@@ -60,7 +60,8 @@ import {
   MenuTrigger,
 } from "~/components/ui/menu";
 import { PlaceSwitch, PlaceSwitchItem } from "~/components/ui/place-switch";
-import { Popover, PopoverPopup, PopoverTrigger } from "~/components/ui/popover";
+import { Popover, PopoverPopup, PopoverTrigger, type PopoverHandle } from "~/components/ui/popover";
+import type { CrewsCardFrom } from "./crewsCard";
 import { Row } from "~/components/ui/row";
 import { Sheet, SheetPopup, SheetTrigger } from "~/components/ui/sheet";
 import { Spinner } from "~/components/ui/spinner";
@@ -120,6 +121,11 @@ export interface AppBarViewProps {
    * with that crewmate marked and its own presses.
    */
   readonly crewPopover: ReactNode;
+  /**
+   * The handle that lets the crew line over the composer open the same card (`crewsCardHandle`);
+   * absent where nothing else opens it.
+   */
+  readonly crewsHandle?: PopoverHandle<CrewsCardFrom> | undefined;
   /** The workspace's pages; `null` where the person is offered none. */
   readonly panelMenu: ReactNode | null;
   /** The same pages on a phone, as a sheet's rows; `close` shuts the sheet as one opens. */
@@ -488,6 +494,7 @@ export function AppBarView({
   onSettings = null,
   appOnMain = null,
   crewPopover,
+  crewsHandle,
   panelMenu,
   panelSheet,
   onBoard,
@@ -533,13 +540,15 @@ export function AppBarView({
     );
   };
 
-  const crewsCard = (align: "center" | "start") => (
+  // Opened from the crew line over the composer, the card stands over the line at its start.
+  const crewsCard = (align: "center" | "start", from: CrewsCardFrom | undefined) => (
     <PopoverPopup
-      align={align}
+      align={from === "line" ? "start" : align}
       collisionPadding={8}
       initialFocus={keyboardOpens}
       padding="none"
-      sideOffset={10}
+      side={from === "line" ? "top" : "bottom"}
+      sideOffset={from === "line" ? 8 : 10}
     >
       {crewPopover}
     </PopoverPopup>
@@ -548,50 +557,58 @@ export function AppBarView({
   // The Mate's crews after it; in a crewmate's conversation, that crewmate raised in their place.
   const crewPlace =
     mate === null ? null : crewmate !== null ? (
-      <Popover defaultOpen={open === "crew"}>
-        <PopoverTrigger
-          aria-current="page"
-          aria-label={crewmate.said}
-          closeDelay={CARD_CLOSES_MS}
-          delay={CARD_OPENS_MS}
-          openOnHover
-          render={<Button className={PLACE_PRESS} variant="bare" />}
-        >
-          <PlaceSwitchItem raised>
-            <BarMateFace face={crewmate} size={20} />
-            <span className="hidden max-w-32 truncate @md/app-bar:inline">{crewmate.name}</span>
-            <ChevronDownIcon
-              aria-hidden="true"
-              className="size-3.5 shrink-0 text-muted-foreground"
-            />
-          </PlaceSwitchItem>
-        </PopoverTrigger>
-        {crewsCard("start")}
+      <Popover defaultOpen={open === "crew"} handle={crewsHandle}>
+        {({ payload }) => (
+          <>
+            <PopoverTrigger
+              aria-current="page"
+              aria-label={crewmate.said}
+              closeDelay={CARD_CLOSES_MS}
+              delay={CARD_OPENS_MS}
+              openOnHover
+              render={<Button className={PLACE_PRESS} variant="bare" />}
+            >
+              <PlaceSwitchItem raised>
+                <BarMateFace face={crewmate} size={20} />
+                <span className="hidden max-w-32 truncate @md/app-bar:inline">{crewmate.name}</span>
+                <ChevronDownIcon
+                  aria-hidden="true"
+                  className="size-3.5 shrink-0 text-muted-foreground"
+                />
+              </PlaceSwitchItem>
+            </PopoverTrigger>
+            {crewsCard("start", payload)}
+          </>
+        )}
       </Popover>
     ) : crews === null || onProjectPlace ? null : (
-      <Popover defaultOpen={open === "crew"}>
-        <PopoverTrigger
-          aria-label={crewsSaidOf(mate.name, crews.crewmates)}
-          closeDelay={CARD_CLOSES_MS}
-          delay={CARD_OPENS_MS}
-          openOnHover
-          render={<Button className={MARK_PRESS} variant="bare" />}
-        >
-          <PlaceSwitchItem>
-            <FaceCluster
-              corner={crews.cluster.corner === "asks" ? "asks" : null}
-              faces={crews.cluster.faces}
-              ground="muted"
-              size={20}
-            />
-            {crews.cluster.more === 0 ? null : (
-              <Text className="hidden @md/app-bar:inline" render={<span />} variant="meta">
-                {`+${String(crews.cluster.more)}`}
-              </Text>
-            )}
-          </PlaceSwitchItem>
-        </PopoverTrigger>
-        {crewsCard("center")}
+      <Popover defaultOpen={open === "crew"} handle={crewsHandle}>
+        {({ payload }) => (
+          <>
+            <PopoverTrigger
+              aria-label={crewsSaidOf(mate.name, crews.crewmates)}
+              closeDelay={CARD_CLOSES_MS}
+              delay={CARD_OPENS_MS}
+              openOnHover
+              render={<Button className={MARK_PRESS} variant="bare" />}
+            >
+              <PlaceSwitchItem>
+                <FaceCluster
+                  corner={crews.cluster.corner === "asks" ? "asks" : null}
+                  faces={crews.cluster.faces}
+                  ground="muted"
+                  size={20}
+                />
+                {crews.cluster.more === 0 ? null : (
+                  <Text className="hidden @md/app-bar:inline" render={<span />} variant="meta">
+                    {`+${String(crews.cluster.more)}`}
+                  </Text>
+                )}
+              </PlaceSwitchItem>
+            </PopoverTrigger>
+            {crewsCard("center", payload)}
+          </>
+        )}
       </Popover>
     );
 
