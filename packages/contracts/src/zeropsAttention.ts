@@ -107,6 +107,8 @@ export const MateAttentionQuestion = Schema.Struct({
   kind: MateAttentionQuestionKind,
   interruption: Schema.optionalKey(MateInterruption),
   turnId: Schema.NullOr(TurnId),
+  /** The open request it waits on, which tells two questions of one turn apart; none on a failure. */
+  id: Schema.optionalKey(Schema.String),
 });
 export type MateAttentionQuestion = typeof MateAttentionQuestion.Type;
 

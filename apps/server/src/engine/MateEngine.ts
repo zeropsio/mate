@@ -46,7 +46,13 @@ import type {
 } from "./read/conversationView.ts";
 import type { EngineWireShape } from "./wire/EngineWire.ts";
 
-export { attributedLine, conversationRowOf, pauseOf, rowStateOf } from "./read/conversationRow.ts";
+export {
+  attributedLine,
+  conversationRowOf,
+  pauseOf,
+  rowStateOf,
+  waitedOn,
+} from "./read/conversationRow.ts";
 export { turnStateOfEnd } from "./read/runState.ts";
 
 /** Session identity for the engine's provider wiring. */
