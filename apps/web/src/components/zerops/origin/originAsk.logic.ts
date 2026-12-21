@@ -180,8 +180,8 @@ export function originAskAnswer(
 /**
  * Keeping the asked origin's code in Mate: HQ follows a GitHub repository first, for every Mate of
  * the application, and the engine hears the pick once HQ did; a refusal is the person's to read,
- * and the ask stays open. A follow HQ leaves to an owner or admin (`owner-or-admin`) does not hold
- * the pick: the engine hears it, and the person reads who records the follow. A repository outside
+ * and the ask stays open. A follow HQ leaves to an Owner or Admin (`owner-or-admin`) leaves the
+ * ask open too: the engine hears nothing, and the person reads who answers it. A repository outside
  * GitHub is only the engine's to hear. `follow` is `undefined` while HQ cannot be asked; each says
  * `null` once done, else why not.
  */
@@ -192,11 +192,10 @@ export async function keepInMate(
 ): Promise<string | null> {
   if (githubName(url) !== null) {
     if (follow === undefined) return "HQ can't record this yet. Try again in a moment.";
+    // HQ records the follow only for an Owner or Admin: the Mate is told nothing it would take as
+    // kept, and the ask stays open for one of them (audit item 2).
     if (follow === "owner-or-admin")
-      return (
-        (await answer()) ??
-        "Only this Mate follows the repository. An owner or admin of the organization can record the follow for every Mate of the application."
-      );
+      return "Only an Owner or Admin of your organization keeps a GitHub repository's code in Mate. The question stays open for one of them.";
     const refused = await follow(url);
     if (refused !== null) return refused;
   }

@@ -310,6 +310,7 @@ function Automation({
       organization="Acme"
       returnTo="https://acme.example/mate/settings/automation?github=connected"
       returned={view === "requested" ? "requested" : null}
+      question={view === "requested" ? "https://acme.example/mate/t/juno?keep-on-github=x" : null}
     />
   );
   return (

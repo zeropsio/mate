@@ -22,6 +22,7 @@ import type { GitMirrorApps, GitMirrorInstallAction } from "~/zerops/useGitMirro
 import { MAIN_BRANCH_WORDS, mainBranchesOf } from "@t3tools/client-runtime/zerops/repoState";
 import type { PressState } from "../github/repoPress";
 import type { GithubAnswer } from "../github/githubReturn";
+import type { OriginTripPick } from "../github/githubTripPress";
 import { type OriginAsk, originAddress, originMountStep } from "./originAsk.logic";
 import { ElapsedSince } from "~/components/chat/ConversationRows";
 import { Text } from "~/components/ui/text";
@@ -61,10 +62,15 @@ export interface OriginGithubProps {
   readonly onOpenAutomation: () => void;
   /** The person is the organization's Owner or an Admin: they may make the organization's app. */
   readonly admin: boolean;
-  /** Leaves for GitHub's install page of the app `appId` through HQ's trip, coming back here. */
-  readonly onInstall: (appId: number) => void;
+  /**
+   * Leaves for GitHub's install page of the app `appId` through HQ's trip, coming back here to
+   * carry out `pick`.
+   */
+  readonly onInstall: (appId: number, pick: OriginTripPick) => void;
   /** Leaves for GitHub to make the organization's app, named `name`, coming back here. */
-  readonly onMake: (name: string) => void;
+  readonly onMake: (name: string, pick: OriginTripPick) => void;
+  /** GitHub's own page opens in another tab, whose way back lands in Settings › Automation. */
+  readonly onPage?: ((pick: OriginTripPick) => void) | undefined;
 }
 
 export function OriginGithubSheet({
@@ -87,10 +93,13 @@ export function OriginGithubSheet({
   admin,
   onInstall,
   onMake,
+  onPage,
   onClose,
   returned = null,
   pressedTrip = false,
   carry = false,
+  pick = "connected",
+  onKeep,
 }: OriginGithubProps & {
   readonly ask: Pick<OriginAsk, "url" | "repo">;
   readonly mateName: string;
@@ -104,6 +113,12 @@ export function OriginGithubSheet({
    * sheet connects it by itself (D1).
    */
   readonly carry?: boolean;
+  /**
+   * What the trip is for: keeping the code on GitHub, or in Mate for a private repository the app
+   * must see before HQ can read it (D7), which `onKeep` answers (`null` once taken, else why not).
+   */
+  readonly pick?: OriginTripPick;
+  readonly onKeep?: (() => Promise<string | null>) | undefined;
 }) {
   // While the press is sent: once HQ records it, `press` follows it.
   const [busy, setBusy] = useState(false);
@@ -142,10 +157,25 @@ export function OriginGithubSheet({
   };
   const connectingNow = busy || connecting.kind === "working";
   const ready = step.kind === "ready" ? step : null;
+  // In Mate, HQ only reads the repository: an app that sees it is enough, whatever keeps it.
+  const inMate = pick === "declined";
+  const sees =
+    step.kind === "ready" || step.kind === "used" || step.kind === "archived" ? step : null;
+  const keep = async () => {
+    if (onKeep === undefined) return;
+    setBusy(true);
+    setAnswer(null);
+    const refused = await onKeep();
+    setBusy(false);
+    if (refused === null) onClose();
+    else setAnswer(refused);
+  };
   useEffect(() => {
-    if (!carrying || carried.current || ready === null || connectingNow) return;
+    if (!carrying || carried.current || connectingNow) return;
+    if (inMate ? sees === null : ready === null) return;
     carried.current = true;
-    void mount(ready.repository, ready.appId);
+    if (inMate) void keep();
+    else if (ready !== null) void mount(ready.repository, ready.appId);
   });
   // HQ mounts it: the card folds to where its code is kept and main's protection, so the sheet goes.
   const mounted = step.kind === "mounted";
@@ -161,10 +191,10 @@ export function OriginGithubSheet({
     switch (press?.kind) {
       case "install":
         setTripped(true);
-        return onInstall(press.appId);
+        return onInstall(press.appId, pick);
       case "make":
         setTripped(true);
-        return onMake(press.name);
+        return onMake(press.name, pick);
       case "automation":
         return onOpenAutomation();
       case "again":
@@ -191,10 +221,19 @@ export function OriginGithubSheet({
   return (
     <>
       <DialogHeader>
-        <DialogTitle>Keep the code on GitHub</DialogTitle>
+        <DialogTitle>{inMate ? "Keep the code in Mate" : "Keep the code on GitHub"}</DialogTitle>
         <DialogDescription>
-          {mateName} pushes its branches to {address} through your organization's GitHub app, and
-          its changes open there for review. {MAIN_BRANCH_WORDS.follows(branches)}
+          {inMate ? (
+            <>
+              {mateName} brings the code of {address} into Mate and only reads it there. It's
+              private, so your organization's GitHub app has to see it first.
+            </>
+          ) : (
+            <>
+              {mateName} pushes its branches to {address} through your organization's GitHub app,
+              and its changes open there for review. {MAIN_BRANCH_WORDS.follows(branches)}
+            </>
+          )}
         </DialogDescription>
       </DialogHeader>
       <DialogPanel>
@@ -210,6 +249,12 @@ export function OriginGithubSheet({
               {ask.repo} already keeps its code with {gitRemoteLabel(step.url)}. Change it in the
               project's Mirror code to GitHub or GitLab.
             </Text>
+          ) : inMate && sees !== null ? (
+            <p className="text-body leading-5.5 text-pretty">
+              {carrying
+                ? `Back from GitHub: your organization's GitHub app may see ${sees.repository}. Keeping the code in Mate…`
+                : `Your organization's GitHub app may see ${sees.repository}.`}
+            </p>
           ) : step.kind === "ready" ? (
             <p className="text-body leading-5.5 text-pretty">
               {carrying
@@ -253,7 +298,11 @@ export function OriginGithubSheet({
             <Button onClick={onClose} variant="ghost">
               Cancel
             </Button>
-            {step.kind === "ready" ? (
+            {inMate && sees !== null ? (
+              <Button disabled={busy} onClick={() => void keep()}>
+                {busy ? "Keeping…" : "Keep the code in Mate"}
+              </Button>
+            ) : step.kind === "ready" ? (
               <Button
                 disabled={connectingNow}
                 onClick={() => void mount(step.repository, step.appId)}
@@ -262,7 +311,10 @@ export function OriginGithubSheet({
               </Button>
             ) : words?.press === undefined || press === null ? null : press.kind === "page" ? (
               <Button
-                onClick={() => setCarrying(true)}
+                onClick={() => {
+                  onPage?.(pick);
+                  setCarrying(true);
+                }}
                 render={<a href={press.url} rel="noreferrer" target="_blank" />}
               >
                 {words.press}

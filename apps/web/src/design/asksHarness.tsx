@@ -845,6 +845,7 @@ const CHOOSE_STATES = [
   ["refused", "Can't reach it"],
   ["connected", "Kept on GitHub"],
   ["untold", "Kept on GitHub, the Mate didn't hear it"],
+  ["member", "Needs an Owner or Admin"],
   ["declined", "Kept in Mate"],
   ["closed", "Replaced"],
 ] as const;
@@ -905,6 +906,7 @@ function Choose() {
           onMake: NOTHING,
         }}
         mateName={MATE}
+        member={state === "member"}
         onAnswer={async () =>
           state === "keep-refused" ? remoteRefusalWords({ reason: "origin_unreadable" }) : null
         }
@@ -938,7 +940,8 @@ function Choose() {
             state === "private" ||
             state === "private-unreached" ||
             state === "private-unknown" ||
-            state === "untold"
+            state === "untold" ||
+            state === "member"
               ? "open"
               : state,
           pending: state === "pending" ? "declined" : null,
@@ -1123,6 +1126,8 @@ const SHEET_STATES = [
   "used",
   "not-reached-waiting",
   "back-ready",
+  "keep-not-reached",
+  "back-keep",
 ] as const;
 type SheetState = (typeof SHEET_STATES)[number];
 /** A repository on a person's own GitHub account that no installation reaches. */
@@ -1170,7 +1175,11 @@ const ADA_WAITING: ReadyApps = {
 };
 const SHEET_REPOS: ReadonlyArray<RepoListEntry> = [];
 
-function sheetProps(state: SheetState): Parameters<typeof OriginGithubSheet>[0] {
+function sheetProps(asked: SheetState): Parameters<typeof OriginGithubSheet>[0] {
+  // Keep the code in Mate of a private repository the app can't see yet: GitHub's step first (D7).
+  const pick = asked === "keep-not-reached" || asked === "back-keep" ? "declined" : "connected";
+  const state: SheetState =
+    asked === "keep-not-reached" ? "not-reached" : asked === "back-keep" ? "back-ready" : asked;
   const member = state === "not-reached-member" || state === "ask" || state === "no-app-member";
   const onAda = (standing: "accepted" | "waiting" | "suspended") =>
     ({
@@ -1312,6 +1321,8 @@ function sheetProps(state: SheetState): Parameters<typeof OriginGithubSheet>[0] 
     returned: state === "requested" ? "requested" : null,
     pressedTrip: state === "opening" || state === "trip-refused",
     carry: state === "back-ready",
+    pick,
+    onKeep: async () => null,
   };
 }
 

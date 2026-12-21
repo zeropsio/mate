@@ -61,8 +61,9 @@ export function originAppReach(reach: GithubReach): OriginAppReach {
 
 /**
  * What the waiting card says each choice means, for a public, private or unread repository, and
- * whether Keep the code in Mate can work (`inMate`): not for a private repository the
- * organization's app is known not to reach, which HQ could not read. `reach` is the apps' reach of
+ * whether Keep the code in Mate can be answered at once (`inMate`): not for a private repository
+ * the organization's app is known not to reach, which HQ could not read, so the press first gives
+ * the app access on GitHub (D7). `reach` is the apps' reach of
  * it (`originAppReach`).
  */
 export function originAskDetails(input: {
@@ -93,7 +94,7 @@ function detailWords(
       return `${repository} is private, and your organization's GitHub app reaches it, so ${mate} reads it through the app whichever you choose. ${both}`;
     // GitHub hides a private repository and a missing one alike from a reader with no sign-in.
     case "not-reached":
-      return `GitHub doesn't show ${repository} to anyone signed out: it's private, or not there. If it's private, your organization's GitHub app can't reach it yet, so ${mate} can't read it: Keep the code on GitHub to give the app access, and ${mate} pushes its branches there. Once the app reaches it, Keep the code in Mate works too. If the address is wrong, tell ${mate} the right one.`;
+      return `GitHub doesn't show ${repository} to anyone signed out: it's private, or not there. If it's private, your organization's GitHub app can't reach it yet, so either choice first gives the app access on GitHub. On GitHub, ${mate} then pushes its branches there; in Mate, ${mate} brings the code in and only reads it. If the address is wrong, tell ${mate} the right one.`;
     case "unknown":
       return `GitHub doesn't show ${repository} to anyone signed out: it's private, or not there. If it's private, ${mate} reads it through your organization's GitHub app, whichever you choose. ${both} If the app can't reach it yet, Keep the code on GitHub lets you give it access.`;
   }

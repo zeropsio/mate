@@ -15,7 +15,7 @@ import {
 const url = "https://github.com/acme/shop";
 describe("origin ask, a private repository", () => {
   // witness: apps/web/src/components/zerops/origin/originVisibility.ts | return "reached"; → return "not-reached";
-  it("OASK-PRIVATE: A private GitHub repository the organization's GitHub app reaches says the Mate reads it through the app whichever way is picked, and both ways are offered; one the app is known not to reach says the app can't reach it yet and how to give it access, and Keep the code in Mate is not offered; when the web cannot tell, the words say the app reads it either way and how to give access if it can't; breaks: the card says the Mate can't read a repository it reads, or offers Keep in Mate where HQ cannot read it", () => {
+  it("OASK-PRIVATE: A private GitHub repository the organization's GitHub app reaches says the Mate reads it through the app whichever way is picked, and both ways are offered; one the app is known not to reach says the app can't reach it yet and how to give it access, and Keep the code in Mate first goes to GitHub to give it (D7); when the web cannot tell, the words say the app reads it either way and how to give access if it can't; breaks: the card says the Mate can't read a repository it reads, or keeps the code in Mate before the app can read it", () => {
     expect([200, 404, 403, null].map(githubVisibilityOf)).toEqual([
       "public",
       "hidden",
@@ -52,7 +52,7 @@ describe("origin ask, a private repository", () => {
     );
     expect(words("reached")).toContain("In Mate,");
     expect(words("not-reached")).toContain("can't reach it yet");
-    expect(words("not-reached")).toContain("Keep the code on GitHub to give the app access");
+    expect(words("not-reached")).toContain("either choice first gives the app access on GitHub");
     expect(words("unknown")).toBe(
       "GitHub doesn't show acme/shop to anyone signed out: it's private, or not there. If it's private, Amos reads it through your organization's GitHub app, whichever you choose. On GitHub, Amos pushes its branches there and its changes open there for review. In Mate, it keeps the code here and only reads from GitHub. If the app can't reach it yet, Keep the code on GitHub lets you give it access.",
     );
@@ -67,7 +67,7 @@ describe("origin ask, a private repository", () => {
     expect(offer("hidden", "unknown").inMate).toBe(true);
   });
 
-  // witness: apps/web/src/components/zerops/origin/originVisibility.ts |       return `GitHub doesn't show ${repository} to anyone signed out: it's private, or not there. If it's private, your organization's GitHub app can't reach it yet, so ${mate} can't read it: Keep the code on GitHub to give the app access, and ${mate} pushes its branches there. Once the app reaches it, Keep the code in Mate works too. If the address is wrong, tell ${mate} the right one.`; →       return `${repository} is private.`;
+  // witness: apps/web/src/components/zerops/origin/originVisibility.ts |       return `GitHub doesn't show ${repository} to anyone signed out: it's private, or not there. If it's private, your organization's GitHub app can't reach it yet, so either choice first gives the app access on GitHub. On GitHub, ${mate} then pushes its branches there; in Mate, ${mate} brings the code in and only reads it. If the address is wrong, tell ${mate} the right one.`; →       return `${repository} is private.`;
   it("OASK-PRIVATE-GONE: A repository GitHub hides from anyone signed out is said to be private or not there, and the words say what to do for each; breaks: a mistyped address is called private and the person gives the app access to a repository that doesn't exist (audit 25)", () => {
     const said = originAskDetails({
       url,

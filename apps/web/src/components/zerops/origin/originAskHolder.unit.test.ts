@@ -3,8 +3,8 @@ import { afterEach, beforeEach, expect, it } from "vite-plus/test";
 import type { RepoListEntry } from "@t3tools/shared/hqChanges";
 
 import { closeAccountLifetime, openAccountLifetime } from "~/zerops/accountLifetime";
-import { markOriginTrip, takeOriginTrip } from "../github/githubTripPress";
-import { originAskGroup, originAsksFromKey, originAsksKey } from "./originAsk.logic";
+import { markOriginTrip, originTripBack, takeOriginTrip } from "../github/githubTripPress";
+import { originAskGroup, originAsksFromKey, originAsksKey, keepInMate } from "./originAsk.logic";
 
 const URL_ = "https://github.com/krls2020/gite2e-shop";
 const ask = (requestId: string, repo: string) =>
@@ -60,11 +60,29 @@ afterEach(() => {
 // witness: apps/web/src/components/zerops/github/githubTripPress.ts |   originTrip.write(null); →   void originTrip;
 it("OASK-TRIP-RECORD: A trip to GitHub pressed by the signed-in person is carried out on return once, within 15 minutes, and a return address no press of this tab made carries nothing out; breaks: a crafted or reloaded return link connects a repository the person never pressed, or a later return connects again (design D1, D2)", () => {
   const mark = "github.com/krls2020/gite2e-shop";
-  expect(takeOriginTrip(mark)).toBe(false);
-  markOriginTrip(mark, 1_000);
-  expect(takeOriginTrip("github.com/krls2020/other", 2_000)).toBe(false);
-  expect(takeOriginTrip(mark, 2_000)).toBe(true);
-  expect(takeOriginTrip(mark, 3_000)).toBe(false);
-  markOriginTrip(mark, 1_000);
-  expect(takeOriginTrip(mark, 1_000 + 16 * 60_000)).toBe(false);
+  const back = "https://mate.example/t/1?keep-on-github=github.com%2Fkrls2020%2Fgite2e-shop";
+  expect(takeOriginTrip(mark)).toBe(null);
+  markOriginTrip(mark, "declined", back, 1_000);
+  expect(originTripBack(2_000)).toBe(back);
+  expect(takeOriginTrip("github.com/krls2020/other", 2_000)).toBe(null);
+  expect(takeOriginTrip(mark, 2_000)).toBe("declined");
+  expect(takeOriginTrip(mark, 3_000)).toBe(null);
+  markOriginTrip(mark, "connected", back, 1_000);
+  expect(originTripBack(1_000 + 16 * 60_000)).toBe(null);
+  expect(takeOriginTrip(mark, 1_000 + 16 * 60_000)).toBe(null);
+});
+
+// witness: apps/web/src/components/zerops/origin/originAsk.logic.ts |       return "Only an Owner or Admin of your organization keeps a GitHub repository's code in Mate. The question stays open for one of them."; →       return answer();
+it("OASK-MEMBER-KEEP-OPEN: A member's Keep the code in Mate tells the Mate nothing and says an Owner or Admin answers, so the ask stays open for them; breaks: the Mate takes the code as kept in Mate though HQ never follows the repository (audit item 2)", async () => {
+  let told = 0;
+  const said = await keepInMate(
+    "https://github.com/krls2020/gite2e-shop",
+    "owner-or-admin",
+    async () => {
+      told += 1;
+      return null;
+    },
+  );
+  expect(told).toBe(0);
+  expect(said).toContain("Owner or Admin");
 });

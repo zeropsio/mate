@@ -235,6 +235,7 @@ function AskCard({
   const holderEntry = repos?.find((entry) => entry.name === holding);
   return (
     <OriginAskCard
+      member={offer.kind === "refused"}
       ask={unmounted[0] === undefined ? ask : { ...ask, repo: unmounted[0] }}
       github={
         watching || appId === null
@@ -291,14 +292,23 @@ function AskCard({
               admin,
               // Back from GitHub, the sheet opens again here and reads what the app now sees.
               // The press is recorded in this tab first, so the return carries it out (D1).
-              onInstall: (githubAppId) => {
-                markOriginTrip(originSheetMark(ask.url));
-                void github.install(githubAppId, originSheetReturn(window.location.href, ask.url));
+              onInstall: (githubAppId, pick) => {
+                const to = originSheetReturn(window.location.href, ask.url);
+                markOriginTrip(originSheetMark(ask.url), pick, to);
+                void github.install(githubAppId, to);
               },
               // Made on the person's own GitHub account, as the picker's make trip does by default.
-              onMake: (name) => {
-                markOriginTrip(originSheetMark(ask.url));
-                void github.make(null, name, originSheetReturn(window.location.href, ask.url));
+              onPage: (pick) => {
+                markOriginTrip(
+                  originSheetMark(ask.url),
+                  pick,
+                  originSheetReturn(window.location.href, ask.url),
+                );
+              },
+              onMake: (name, pick) => {
+                const to = originSheetReturn(window.location.href, ask.url);
+                markOriginTrip(originSheetMark(ask.url), pick, to);
+                void github.make(null, name, to);
               },
             }
       }
