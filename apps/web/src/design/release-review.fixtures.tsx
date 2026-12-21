@@ -33,6 +33,7 @@ import type {
 } from "~/zerops/releaseSheet.logic";
 import { ReleaseLookContext, useReleaseLook } from "~/components/zerops/review/ReleaseCard";
 import type { ReleaseWayOut } from "~/zerops/useReleaseWayOut";
+import type { ReleaseSheetTags } from "~/zerops/releaseSheet.logic";
 import type { ChangeSites } from "@t3tools/client-runtime/zerops/changeSites";
 import { organizationEvidence } from "./add-mate.fixtures";
 import type { ChangeReviewStageProps } from "./change-review.fixtures";
@@ -962,6 +963,47 @@ const OPERATOR_COMMIT = {
     ],
   },
 } as const;
+/** v0.1.57 gone live: production created its database and runs app's new commit. */
+const RELEASED_OVER = {
+  steps: hqSteps(["done", "done", "done", "done"], secondsAgo(188)),
+  ...APP_ALONE,
+  rollBackTo: "v0.1.56",
+  onRollBack: noop,
+  servicePlan: CREATION_PLAN,
+  started: { at: secondsAgo(422), by: "you" },
+  progress: {
+    creation: creationOf("created", { at: secondsAgo(422), endedAt: secondsAgo(292) }),
+    deploys: [deployOf("app", "live", { at: secondsAgo(292), endedAt: secondsAgo(188) })],
+  },
+} satisfies Partial<ReleaseProps>;
+/** The release's tag push to GitHub, as its review names it (`ReleaseServicePlan.tags`). */
+const TAG_PUSH = { repo: "app", repository: "fernwood-labs/shop", repositoryId: "41" } as const;
+/** v0.1.57's tag in `app`, as HQ records its publication. */
+const tagPublication = (
+  state: "pending" | "pushed" | "refused" | "deleted" | "moved",
+  reason: string | null = null,
+) => ({
+  repo: "app",
+  sha: SEVEN_E,
+  github: {
+    repositoryId: "41",
+    fullName: "fernwood-labs/shop",
+    state,
+    reason,
+    at: secondsAgo(180),
+    askedBy: null,
+  },
+});
+const releasedTags = (
+  recorded: ReadonlyArray<ReturnType<typeof tagPublication>>,
+  refused?: { readonly repo: string; readonly reason: string },
+): ReleaseSheetTags => ({
+  recorded,
+  pushing: new Set(),
+  refused,
+  mayPush: true,
+  onPushAgain: noop,
+});
 const RELEASE_SHEETS = [
   { id: "p65-ready", props: { over: PLANT } },
   {
@@ -986,6 +1028,27 @@ const RELEASE_SHEETS = [
   {
     id: "release-create",
     props: { over: { ...APP_ALONE, servicePlan: CREATION_PLAN } },
+  },
+  {
+    id: "release-tag-workflows",
+    props: {
+      over: {
+        ...APP_ALONE,
+        servicePlan: {
+          ...DEPLOY_PLAN,
+          tags: [{ ...TAG_PUSH, workflows: ["release.yml", "publish.yml"], known: true }],
+        },
+      },
+    },
+  },
+  {
+    id: "release-tag-quiet",
+    props: {
+      over: {
+        ...APP_ALONE,
+        servicePlan: { ...DEPLOY_PLAN, tags: [{ ...TAG_PUSH, workflows: [], known: true }] },
+      },
+    },
   },
   {
     id: "release-create-reading",
@@ -1471,16 +1534,69 @@ const RELEASE_SHEETS = [
     props: {
       outcome: { kind: "released", at: minutesAgo(3) },
       press: { kind: "done" },
+      over: RELEASED_OVER,
+    },
+  },
+  {
+    id: "released-tag-pushed",
+    props: {
+      outcome: { kind: "released", at: minutesAgo(3) },
+      press: { kind: "done" },
+      over: { ...RELEASED_OVER, tags: releasedTags([tagPublication("pushed")]) },
+    },
+  },
+  {
+    id: "released-tag-refused",
+    props: {
+      outcome: { kind: "released", at: minutesAgo(3) },
+      press: { kind: "done" },
       over: {
-        steps: hqSteps(["done", "done", "done", "done"], secondsAgo(188)),
-        ...APP_ALONE,
-        rollBackTo: "v0.1.56",
-        onRollBack: noop,
-        servicePlan: CREATION_PLAN,
-        started: { at: secondsAgo(422), by: "you" },
-        progress: {
-          creation: creationOf("created", { at: secondsAgo(422), endedAt: secondsAgo(292) }),
-          deploys: [deployOf("app", "live", { at: secondsAgo(292), endedAt: secondsAgo(188) })],
+        ...RELEASED_OVER,
+        tags: releasedTags([tagPublication("refused", "GitHub already has v0.1.57 at 85a654c")]),
+      },
+    },
+  },
+  {
+    id: "released-tag-push-refused",
+    props: {
+      outcome: { kind: "released", at: minutesAgo(3) },
+      press: { kind: "done" },
+      over: {
+        ...RELEASED_OVER,
+        tags: releasedTags([tagPublication("refused", "GitHub already has v0.1.57 at 85a654c")], {
+          repo: "app",
+          reason: "GitHub has this tag already, or Mate is pushing it now.",
+        }),
+      },
+    },
+  },
+  {
+    id: "released-tag-gone",
+    props: {
+      outcome: { kind: "released", at: minutesAgo(3) },
+      press: { kind: "done" },
+      over: {
+        ...RELEASED_OVER,
+        tags: releasedTags([
+          tagPublication("deleted"),
+          {
+            ...tagPublication("moved", "85a654c0d1e2f3a4b5c6d7e8f90a1b2c3d4e5f60"),
+            repo: "api",
+          },
+        ]),
+      },
+    },
+  },
+  {
+    id: "released-tag-reader",
+    props: {
+      outcome: { kind: "released", at: minutesAgo(3) },
+      press: { kind: "done" },
+      over: {
+        ...RELEASED_OVER,
+        tags: {
+          ...releasedTags([tagPublication("refused", "GitHub already has v0.1.57 at 85a654c")]),
+          mayPush: false,
         },
       },
     },

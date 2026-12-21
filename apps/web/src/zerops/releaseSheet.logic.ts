@@ -47,6 +47,7 @@ import type { KeyRenewal } from "./renewDeployKey.logic";
 import type { useReleaseServicePlan } from "./useReleaseServicePlan";
 
 import { listWords, oneOrMany } from "@t3tools/shared/listWords";
+import type { ReleaseCodeTag } from "@t3tools/shared/hqRelease";
 
 /** The service plan HQ answered for the release, as its reader hands it over. */
 export type ReleaseSheetServicePlan = Extract<
@@ -132,6 +133,112 @@ export function pressedEffects(input: {
 }): ReleaseSheetEffects {
   if (input.recorded !== undefined) return input.recorded;
   return input.pressed?.tag === input.tag ? planEffects(input.pressed.plan) : undefined;
+}
+
+/**
+ * A release's tags on its sheet once pressed: HQ's record of each (`Release.tags`), the Push tag
+ * again presses on their way and the last one HQ refused, and whether the reader may press it.
+ */
+export interface ReleaseSheetTags {
+  readonly recorded: ReadonlyArray<ReleaseCodeTag> | undefined;
+  readonly pushing: ReadonlySet<string>;
+  readonly refused: { readonly repo: string; readonly reason: string } | undefined;
+  readonly mayPush: boolean;
+  readonly onPushAgain: (repo: string) => void;
+}
+
+/** What a release's tag in one code repository says on its sheet, and whether it may be pushed again. */
+export interface ReleaseTagLine {
+  readonly key: string;
+  readonly words: string;
+  /** GitHub refused it or holds it no more: said as a failure. */
+  readonly failed: boolean;
+  /** The code repository a Push tag again pushes it in; absent where there is nothing to push. */
+  readonly again?: string;
+}
+
+const short = (sha: string) => sha.slice(0, 7);
+const fileName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
+
+/**
+ * The release's tags on GitHub, one line per code repository, before its press as HQ's review
+ * names the pushes (`plan`: where each goes and the workflows it starts there, the one thing a tag
+ * push does beyond the tag), and once pressed as HQ records each (`tags`): pushing, pushed, refused
+ * with GitHub's reason, deleted or moved since; one of the last three may be pushed again. A
+ * repository kept on no GitHub repository says nothing; one whose services carry different commits
+ * says it has no tag. Nothing where neither is known.
+ */
+export function releaseTagsSaid(
+  input:
+    | { readonly tag: string; readonly plan: ReleaseSheetServicePlan | undefined }
+    | {
+        readonly tag: string;
+        readonly tags: ReadonlyArray<ReleaseCodeTag> | undefined;
+        /** The repositories whose Push tag again is on its way: said as pushing. */
+        readonly pushing?: ReadonlySet<string>;
+      },
+): ReadonlyArray<ReleaseTagLine> {
+  const { tag } = input;
+  if ("plan" in input)
+    return (input.plan?.tags ?? []).map(({ repo, repository, workflows, known }) => {
+      const where = `Tags ${tag} in ${repository} on GitHub`;
+      const starts = !known
+        ? `${where}; which workflows that starts could not be read.`
+        : workflows.length === 0
+          ? `${where}; that starts no workflow.`
+          : `${where}, which starts ${listWords(workflows.map(fileName))}.`;
+      return { key: `tag:${repo}`, words: starts, failed: false };
+    });
+  return (input.tags ?? []).flatMap(({ repo, sha, github }): ReadonlyArray<ReleaseTagLine> => {
+    const key = `tag:${repo}`;
+    if (sha === null)
+      return [
+        {
+          key,
+          words: `No tag in ${repo}: its services carry different commits.`,
+          failed: false,
+        },
+      ];
+    if (github === null) return [];
+    const where = `${tag} on GitHub in ${github.fullName}`;
+    const pushing = input.pushing?.has(repo) === true;
+    switch (pushing ? "pending" : github.state) {
+      case "pending":
+        return [{ key, words: `Tagging ${where}.`, failed: false }];
+      case "pushed":
+        return [{ key, words: `Tagged ${where}.`, failed: false }];
+      case "refused":
+        return [
+          {
+            key,
+            words: `Not tagged ${where}${github.reason === null ? "." : `: ${sentence(github.reason)}`}`,
+            failed: true,
+            again: repo,
+          },
+        ];
+      case "deleted":
+        return [
+          {
+            key,
+            words: `${tag} was deleted from ${github.fullName} on GitHub since the release.`,
+            failed: true,
+            again: repo,
+          },
+        ];
+      case "moved":
+        return [
+          {
+            key,
+            words:
+              github.reason === null
+                ? `${tag} in ${github.fullName} on GitHub was moved off the released ${short(sha)}.`
+                : `${tag} in ${github.fullName} on GitHub now points at ${short(github.reason)}, not the released ${short(sha)}.`,
+            failed: true,
+            again: repo,
+          },
+        ];
+    }
+  });
 }
 
 const sentence = (words: string) => (/[.!?]$/u.test(words) ? words : `${words}.`);

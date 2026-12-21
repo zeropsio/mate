@@ -19,6 +19,7 @@ import {
   pressedEffects,
   releaseEffectsSaid,
   releaseProcessOf,
+  releaseTagsSaid,
   releaseSheetOffers,
   releaseStopReason,
   stoppedPressOf,
@@ -677,4 +678,91 @@ it("RV-PRESSED: A pressed release's sheet says what HQ recorded it does to Produ
       pressed: { tag: "v0.1.10", plan: effectsPlan },
     }),
   ]).toEqual([undefined, undefined]);
+});
+
+const tagOn = (
+  state: "pending" | "pushed" | "refused" | "deleted" | "moved",
+  reason: string | null = null,
+) => ({
+  repo: "shop",
+  sha: "7dd06ee1c2b3a4d5e6f708192a3b4c5d6e7f8091",
+  github: {
+    repositoryId: "41",
+    fullName: "acme/shop",
+    state,
+    reason,
+    at: "2026-12-21T10:00:00Z",
+    askedBy: null,
+  },
+});
+
+// witness: apps/web/src/zerops/releaseSheet.logic.ts |     const pushing = input.pushing?.has(repo) === true; →     const pushing = false;
+it("RV-TAGS: A release's sheet says, per code repository, the tag push its review names with the workflows it starts there (none, or not read), and once pressed whether GitHub has the tag: pushing, pushed, refused with GitHub's reason, deleted or moved since, each of the last three offering Push tag again in that repository; a repository kept off GitHub says nothing and one of mixed commits says it has no tag; breaks: a person releases without knowing a customer workflow starts on the tag, or Mate claims a tag GitHub refused and offers no way to push it again", () => {
+  const said = (input: Parameters<typeof releaseTagsSaid>[0]) =>
+    releaseTagsSaid(input).map(({ words, failed, again }) => [words, failed, again ?? null]);
+  const plan = (tags: NonNullable<ReleaseSheetServicePlan>["tags"]) =>
+    ({ vault: "v", hash: "h", operations: [], tags }) as unknown as ReleaseSheetServicePlan;
+  const push = { repo: "shop", repository: "acme/shop", repositoryId: "41" };
+  expect([
+    said({
+      tag: "v1.2.0",
+      plan: plan([
+        { ...push, workflows: ["release.yml", ".github/workflows/deploy.yml"], known: true },
+      ]),
+    }),
+    said({ tag: "v1.2.0", plan: plan([{ ...push, workflows: [], known: true }]) }),
+    said({ tag: "v1.2.0", plan: plan([{ ...push, workflows: [], known: false }]) }),
+    said({ tag: "v1.2.0", plan: plan(undefined) }),
+  ]).toEqual([
+    [["Tags v1.2.0 in acme/shop on GitHub, which starts release.yml and deploy.yml.", false, null]],
+    [["Tags v1.2.0 in acme/shop on GitHub; that starts no workflow.", false, null]],
+    [
+      [
+        "Tags v1.2.0 in acme/shop on GitHub; which workflows that starts could not be read.",
+        false,
+        null,
+      ],
+    ],
+    [],
+  ]);
+  expect([
+    said({ tag: "v1.2.0", tags: [tagOn("pending")] }),
+    said({ tag: "v1.2.0", tags: [tagOn("pushed")] }),
+    said({ tag: "v1.2.0", tags: [tagOn("refused", "GitHub already has v1.2.0 at 85a654c")] }),
+    said({ tag: "v1.2.0", tags: [tagOn("deleted")] }),
+    said({ tag: "v1.2.0", tags: [tagOn("moved", "85a654c0d1e2f3a4b5c6d7e8f90a1b2c3d4e5f60")] }),
+    said({
+      tag: "v1.2.0",
+      tags: [{ repo: "shop", sha: "7dd06ee1c2b3a4d5e6f708192a3b4c5d6e7f8091", github: null }],
+    }),
+    said({ tag: "v1.2.0", tags: [{ repo: "shop", sha: null, github: null }] }),
+    said({ tag: "v1.2.0", tags: undefined }),
+    said({
+      tag: "v1.2.0",
+      tags: [tagOn("refused", "GitHub refused it")],
+      pushing: new Set(["shop"]),
+    }),
+  ]).toEqual([
+    [["Tagging v1.2.0 on GitHub in acme/shop.", false, null]],
+    [["Tagged v1.2.0 on GitHub in acme/shop.", false, null]],
+    [
+      [
+        "Not tagged v1.2.0 on GitHub in acme/shop: GitHub already has v1.2.0 at 85a654c.",
+        true,
+        "shop",
+      ],
+    ],
+    [["v1.2.0 was deleted from acme/shop on GitHub since the release.", true, "shop"]],
+    [
+      [
+        "v1.2.0 in acme/shop on GitHub now points at 85a654c, not the released 7dd06ee.",
+        true,
+        "shop",
+      ],
+    ],
+    [],
+    [["No tag in shop: its services carry different commits.", false, null]],
+    [],
+    [["Tagging v1.2.0 on GitHub in acme/shop.", false, null]],
+  ]);
 });

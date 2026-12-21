@@ -26,6 +26,7 @@ import { GitDeliveryStatus } from "../GitDeliveryStatus";
  */
 import {
   ROLLBACK_ASK_PRESS,
+  PUSH_TAG_AGAIN_PRESS,
   gitWhereLine,
   type GroupFlowAddress,
   releaseReview,
@@ -41,7 +42,7 @@ import {
   type ReleaseVersionSuggestion,
   type ReviewPress,
 } from "@t3tools/client-runtime/zerops";
-import { useId, useState, type ReactNode } from "react";
+import { Fragment, useId, useState, type ReactNode } from "react";
 import { Chip } from "~/components/ui/chip";
 import { Input } from "~/components/ui/input";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
@@ -90,7 +91,10 @@ import {
   inProductionWords,
   releaseNoteSaid,
   releaseEffectsSaid,
+  releaseTagsSaid,
   type ReleaseSheetEffects,
+  type ReleaseSheetTags,
+  type ReleaseTagLine,
   releasePlanned,
   releaseProcessOf,
   RELEASE_SHEET_WORDS,
@@ -259,6 +263,11 @@ export interface ReleaseReviewViewProps {
    * (`Release.effects`); none where that is not known.
    */
   readonly effects?: ReleaseSheetEffects;
+  /**
+   * Its tags on GitHub once pressed, each as HQ records it, with Push tag again
+   * (`Release.tags`); before the press its review's `servicePlan.tags` say them.
+   */
+  readonly tags?: ReleaseSheetTags | undefined;
   readonly servicePlanPending?: boolean | undefined;
   /** How long that read has been waited for, as the person saw it wait; just begun where unsaid. */
   readonly servicePlanWait?: ReleaseSheetPlanWait | undefined;
@@ -697,6 +706,38 @@ function SheetLine({
       )}
     </Text>
   );
+}
+
+const NO_REPOS: ReadonlySet<string> = new Set();
+
+/**
+ * A release's tags on GitHub, a line each (`releaseTagsSaid`): one GitHub refused, deleted or
+ * moved since offers Push tag again to a reader who may release, and HQ's refusal of that press
+ * follows its line.
+ */
+function ReleaseTagLines({
+  lines,
+  tags,
+}: {
+  readonly lines: ReadonlyArray<ReleaseTagLine>;
+  readonly tags: ReleaseSheetTags | undefined;
+}) {
+  return lines.map(({ key, words, failed, again: repo }) => (
+    <Fragment key={key}>
+      <SheetLine
+        words={words}
+        tone={failed ? "failed" : "quiet"}
+        again={
+          repo === undefined || tags === undefined || !tags.mayPush
+            ? undefined
+            : { label: PUSH_TAG_AGAIN_PRESS.label, onPress: () => tags.onPushAgain(repo) }
+        }
+      />
+      {tags?.refused !== undefined && tags.refused.repo === repo ? (
+        <SheetLine tone="failed" words={tags.refused.reason} />
+      ) : null}
+    </Fragment>
+  ));
 }
 
 /**
@@ -1152,6 +1193,13 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
   const plan = unread ? undefined : props.servicePlan;
   // Before the press, HQ's review; once pressed, what the release records.
   const effects = releaseEffectsSaid(offered ? { plan } : { effects: props.effects });
+  const tagLines = offered
+    ? releaseTagsSaid({ tag: props.tag, plan })
+    : releaseTagsSaid({
+        tag: props.tag,
+        tags: props.tags?.recorded,
+        pushing: props.tags?.pushing ?? NO_REPOS,
+      });
   const services = unread ? (props.listed ?? props.services) : props.services;
   const refused = press.kind === "refused" ? press.reason : undefined;
   const problems =
@@ -1365,6 +1413,7 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
         {effects.map(({ key, words }) => (
           <SheetLine key={key} words={words} />
         ))}
+        <ReleaseTagLines lines={tagLines} tags={offered ? undefined : props.tags} />
         {offered ? (
           <ReleaseOthersFoot onAccess={props.project.onAccess} others={props.others} />
         ) : null}
@@ -1795,6 +1844,8 @@ export interface RollbackReviewViewProps {
   readonly permission: ReleaseGate | undefined;
   /** The ask to roll back, where HQ does not let the reader roll back (`rollbackAskOf`). */
   readonly ask?: RollbackAskView | undefined;
+  /** The release the roll back made: its tags on GitHub, as a release's (`ReleaseSheetTags`). */
+  readonly tags?: ReleaseSheetTags | undefined;
   readonly press: ReviewPress;
   /** The person's own Mate a roll back that hasn't landed is handed to, the one they used last. */
   readonly fixer?: string | undefined;
@@ -1938,6 +1989,16 @@ export function RollbackReviewView(props: RollbackReviewViewProps) {
       {refusal === undefined ? null : <SheetLine words={refusal} />}
       {outcome.kind === "released" ? (
         <SheetLine words={RELEASE_SHEET_WORDS.savedAs(props.nextTag, left)} />
+      ) : null}
+      {pressed || outcome.kind !== "offered" ? (
+        <ReleaseTagLines
+          lines={releaseTagsSaid({
+            tag: props.nextTag,
+            tags: props.tags?.recorded,
+            pushing: props.tags?.pushing ?? NO_REPOS,
+          })}
+          tags={props.tags}
+        />
       ) : null}
     </>
   );

@@ -785,6 +785,13 @@ export type FlowVerb =
       readonly groupId: string;
       readonly tag: string;
     }
+  /** Push tag again: the release `tag`'s tag in the code repository `repo`, to GitHub once more. */
+  | {
+      readonly kind: "push-tag-again";
+      readonly groupId: string;
+      readonly tag: string;
+      readonly repo: string;
+    }
   /**
    * In the environment `projectId`: a service's deploy asked again in HQ, or a service its tier
    * declares added.
@@ -808,6 +815,8 @@ export function flowVerbKey(verb: FlowVerb): string {
     case "roll-back":
     case "ask-rollback":
       return `${verb.kind} ${verb.groupId} ${verb.tag}`;
+    case "push-tag-again":
+      return `${verb.kind} ${verb.groupId} ${verb.tag} ${verb.repo}`;
     case "redeploy":
     case "add-service":
       return `${verb.kind} ${verb.groupId}/${verb.projectId}/${verb.service}`;
@@ -822,9 +831,12 @@ export const ROLLBACK_ASK_PRESS = {
   asked: "Asked",
 } as const;
 
+/** Push tag again (`releaseTagsSaid`): what its press says. */
+export const PUSH_TAG_AGAIN_PRESS = { label: "Push tag again", running: "Pushing…" } as const;
+
 /** The wording of a release or environment press. */
 export function flowVerbLabel(
-  kind: Exclude<FlowVerb["kind"], "ask-rollback">,
+  kind: Exclude<FlowVerb["kind"], "ask-rollback" | "push-tag-again">,
   running: boolean,
 ): string {
   switch (kind) {

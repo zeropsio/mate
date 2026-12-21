@@ -39,6 +39,8 @@ export const GitRefItem = Schema.Struct({
   change: Schema.optionalKey(Schema.Struct({ mateId: Schema.String, number: Schema.Int })),
   /** Followed from GitHub, never written by Mate. */
   outsideMate: Schema.Boolean,
+  /** A tag of Mate's that GitHub holds at the same commit (one item for both sides). */
+  onGithub: Schema.optionalKey(Schema.Boolean),
 });
 export type GitRefItem = typeof GitRefItem.Type;
 

@@ -127,6 +127,7 @@ import { useAccountOrgId } from "~/zerops/ZeropsAccountData";
 import {
   pressedEffects,
   releasePressState,
+  type ReleaseSheetTags,
   releaseSeatOf,
   valuesLacking,
   type ReleaseProgress,
@@ -662,6 +663,11 @@ export function useReleaseSheetData({
       }),
   });
   if (keep !== held) setHeld(keep);
+  const pressTags = useReleaseSheetTags(
+    flow,
+    facts.tag,
+    flow.release.permission?.allowed !== false,
+  );
   const orgId = useAccountOrgId();
   const operations = useAccountOperationsOptional();
   useEffect(() => {
@@ -1169,6 +1175,7 @@ export function useReleaseSheetData({
     untold: flow.release.untold,
     services: facts.services,
     tag: facts.tag,
+    tags: pressTags,
     effects: pressedEffects({
       tag: facts.tag,
       recorded: flow.releases.find((entry) => entry.tag === facts.tag)?.effects,
@@ -1361,6 +1368,49 @@ function useRollbackLists(
   }, [compares, groupId, reads]);
 }
 
+const NO_PUSHES: ReadonlySet<string> = new Set();
+
+/**
+ * The release `tag`'s tags on GitHub for its sheet (`ReleaseSheetTags`): HQ's record of each and
+ * Push tag again, which the reader may press where HQ lets them release (`mayPush`); HQ's refusal
+ * of it stays under its tag until the next press.
+ */
+export function useReleaseSheetTags(
+  flow: ZeropsProjectFlow,
+  tag: string | undefined,
+  mayPush: boolean,
+): ReleaseSheetTags {
+  const verbs = useFlowVerbs();
+  const [refused, setRefused] = useState<{ tag: string; repo: string; reason: string }>();
+  const recorded =
+    tag === undefined ? undefined : flow.releases.find((entry) => entry.tag === tag)?.tags;
+  const pushing =
+    tag === undefined || recorded === undefined
+      ? NO_PUSHES
+      : new Set(
+          recorded.flatMap(({ repo }) =>
+            verbs.pending.has(
+              flowVerbKey({ kind: "push-tag-again", groupId: flow.groupId, tag, repo }),
+            )
+              ? [repo]
+              : [],
+          ),
+        );
+  return {
+    recorded,
+    pushing,
+    refused: refused !== undefined && refused.tag === tag ? refused : undefined,
+    mayPush,
+    onPushAgain: (repo) => {
+      if (tag === undefined) return;
+      setRefused(undefined);
+      void verbs.pushTagAgain(flow, tag, repo).then((answer) => {
+        if (!answer.ok) setRefused({ tag, repo, reason: answer.reason });
+      });
+    },
+  };
+}
+
 export function useRollbackSheetData({
   detail,
   flow,
@@ -1415,6 +1465,12 @@ export function useRollbackSheetData({
   if (made === undefined && following === undefined && onItsWay !== undefined)
     setFollowing(onItsWay);
   const followed = made ?? following;
+  // A roll back is a release: its tags go to GitHub as a release's, pushed again as one.
+  const followedTags = useReleaseSheetTags(
+    flow,
+    followed,
+    flow.release.permission?.allowed !== false,
+  );
   const follows = releaseFollows({
     made,
     held: following === undefined ? undefined : { tag: following },
@@ -1536,6 +1592,7 @@ export function useRollbackSheetData({
     leaving: listOf("leaving"),
     live: (keep ?? current).live,
     permission: flow.release.rollback.permission,
+    tags: followedTags,
     ask,
     started: releaseStarted({ tagged, pressedAt, viewer, personOf }),
     nextTag: followed ?? suggestion,

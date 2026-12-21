@@ -207,6 +207,7 @@ export function GitRefPicker({
                     )}
                   </span>
                   {row.outsideMate ? <Badge>outside Mate</Badge> : null}
+                  {row.onGithub ? <Badge>on GitHub</Badge> : null}
                 </ComboboxItem>
               ))}
             </Fragment>
@@ -233,7 +234,10 @@ export function GitRefPicker({
           {reading
             ? `Reading ${noun}…`
             : // Only a whole unfiltered list without one GitHub ref says HQ follows none yet.
-              mounted && q === "" && next === null && !items.some((item) => item.outsideMate)
+              mounted &&
+                q === "" &&
+                next === null &&
+                !items.some((item) => item.outsideMate || item.onGithub === true)
               ? "Other branches and tags are on GitHub."
               : ""}
         </ComboboxStatus>

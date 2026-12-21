@@ -93,6 +93,7 @@ import {
   Release,
   ReleaseListResponse,
   RollbackAskAnswer,
+  PushTagAgainAnswer,
   ReleaseServicePlan,
   type CreateReleaseRequest,
   type ProductionShape,
@@ -1459,6 +1460,15 @@ export interface HqApi {
   readonly release: (appId: string, request: CreateReleaseRequest) => Promise<Asked<Release>>;
   /** Asks the people who may roll back to roll production back to `tag`, as the person. */
   readonly askRollback: (appId: string, tag: string) => Promise<CommittedAnswer<RollbackAskAnswer>>;
+  /**
+   * Push tag again: one more create-only push of the release `tag`'s tag in `repo` to GitHub, as
+   * the person; HQ answers the tag, now pending.
+   */
+  readonly pushTagAgain: (
+    appId: string,
+    tag: string,
+    repo: string,
+  ) => Promise<CommittedAnswer<PushTagAgainAnswer>>;
   /** Production back to `tag` as the person: a new release listing its entries. */
   readonly rollback: (
     appId: string,
@@ -3638,6 +3648,20 @@ export function makeHqApi(input: {
       return decodeChangeWrite(
         RollbackAskAnswer,
         "an ask to roll back",
+      )(response).catch(() => {
+        throw uncertain();
+      });
+    },
+    // HQ makes the tag pending once; a repeat while it is pending is refused `tag_not_refused`.
+    pushTagAgain: async (appId, tag, repo) => {
+      const response = await authorized(
+        `${releasesPath(appId)}/${encodeURIComponent(tag)}/tags/${encodeURIComponent(repo)}/push`,
+        { method: "POST" },
+        true,
+      );
+      return decodeChangeWrite(
+        PushTagAgainAnswer,
+        "a tag pushed again",
       )(response).catch(() => {
         throw uncertain();
       });

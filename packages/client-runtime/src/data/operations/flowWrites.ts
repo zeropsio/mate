@@ -31,14 +31,16 @@ import type {
   TakeBackMergeReceipt,
 } from "@t3tools/shared/hqChanges";
 import type { HqDeliveryAnswer, HqDeployAnswer } from "@t3tools/shared/hqDeploys";
-import type {
-  HqGitReleasePreflight,
-  HqReleaseTarget,
-  ProductionShape,
-  Release,
-  ReleaseServicePlan,
-  RollbackAskAnswer,
+import {
+  PushTagAgainAnswer,
+  type HqGitReleasePreflight,
+  type HqReleaseTarget,
+  type ProductionShape,
+  type Release,
+  type ReleaseServicePlan,
+  type RollbackAskAnswer,
 } from "@t3tools/shared/hqRelease";
+import * as Schema from "effect/Schema";
 import type { HqNavigationEnvironment } from "@t3tools/shared/hqStream";
 
 import { jobsByService } from "../../zerops/hq/environments.ts";
@@ -117,6 +119,16 @@ declare module "../model.ts" {
       readonly appId: string;
       readonly tag: string;
     };
+    /**
+     * Push tag again: one more create-only push to GitHub of the release `tag`'s tag in the code
+     * repository `repo`, refused, deleted or moved there.
+     */
+    readonly "push-tag-again": {
+      readonly orgId: string;
+      readonly appId: string;
+      readonly tag: string;
+      readonly repo: string;
+    };
     readonly "accept-revision": ChangePressTarget &
       ChangeRevisionPin & { readonly wish: AcceptChangeWish };
     readonly "stop-automatic-merge": ChangePressTarget & ChangeVersionPin;
@@ -142,6 +154,8 @@ declare module "../model.ts" {
     readonly "add-service": { readonly deploys: HqDeployAnswer | undefined };
     /** The ask to roll back that stands: perhaps another person's, made first. */
     readonly "ask-rollback": RollbackAskAnswer;
+    /** The tag as HQ names it once asked again: pending. */
+    readonly "push-tag-again": PushTagAgainAnswer;
     readonly "accept-revision": AcceptChangeReceipt;
     readonly "stop-preview-build": StopBuildReceipt;
     readonly "rebuild-version": RebuildChangeReceipt;
@@ -352,6 +366,35 @@ const askRollbackWrite: OperationKind<"ask-rollback"> = {
     rollbackAsked(read, intent.appId, intent.tag) ? [intent.appId] : [],
 };
 
+const isPushTagAgainAnswer = Schema.is(PushTagAgainAnswer);
+
+/**
+ * Whether HQ's release list shows the push asked again: its publication set at HQ's answer or since
+ * (GitHub may answer it before the list is read); after a lost answer, the publication pending.
+ */
+const tagAskedAgain = (
+  read: ProjectionReads,
+  intent: IntentOf<"push-tag-again">,
+  receipt: OperationReceipt,
+): boolean => {
+  const listed = releasesOf(read, intent.appId)
+    .find(({ tag }) => tag === intent.tag)
+    ?.tags?.find(({ repo }) => repo === intent.repo)?.github;
+  if (listed == null) return false;
+  const result = receipt.acceptance.kind === "accepted" ? receipt.acceptance.result : undefined;
+  const answered = isPushTagAgainAnswer(result) ? result.tag.github : null;
+  return answered === null ? listed.state === "pending" : listed.at >= answered.at;
+};
+
+const pushTagAgainWrite: OperationKind<"push-tag-again"> = {
+  kind: "push-tag-again",
+  executor: "hq",
+  reflected: tagAskedAgain,
+  settledBy: (read, intent, receipt) =>
+    tagAskedAgain(read, intent, receipt) ? { kind: "succeeded" } : null,
+  observedIn: (intent) => appDetail(intent.appId),
+};
+
 const wakePreviewsWrite: OperationKind<"wake-previews"> = {
   kind: "wake-previews",
   executor: "hq",
@@ -481,6 +524,7 @@ export const FLOW_WRITE_KINDS = [
   redeployWrite,
   addServiceWrite,
   askRollbackWrite,
+  pushTagAgainWrite,
   wakePreviewsWrite,
   ...changePresses,
 ] as const;

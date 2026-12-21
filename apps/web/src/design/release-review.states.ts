@@ -25,6 +25,11 @@ export default {
     { id: "release-one", label: "Release · one change, one service" },
     { id: "release-create", label: "Release · ready, with a service to create first" },
     {
+      id: "release-tag-workflows",
+      label: "Release · its tag push to GitHub names the two workflows it starts",
+    },
+    { id: "release-tag-quiet", label: "Release · its tag push to GitHub starts no workflow" },
+    {
       id: "release-create-reading",
       label: "Release · the plan is still read, the changes are listed",
     },
@@ -162,6 +167,23 @@ export default {
     },
     { id: "release-late", label: "Releasing · taking longer than usual" },
     { id: "released", label: "Released" },
+    { id: "released-tag-pushed", label: "Released · its tag pushed to GitHub" },
+    {
+      id: "released-tag-refused",
+      label: "Released · GitHub refused its tag, in GitHub's words, with Push tag again",
+    },
+    {
+      id: "released-tag-push-refused",
+      label: "Released · Push tag again refused, HQ's words under the tag",
+    },
+    {
+      id: "released-tag-gone",
+      label: "Released · one tag deleted on GitHub since, another moved, each with Push tag again",
+    },
+    {
+      id: "released-tag-reader",
+      label: "Released · a reader who may not release sees the refused tag, no Push tag again",
+    },
     { id: "release-failed", label: "Release failed · no job says why" },
     { id: "release-failed-words", label: "Release failed · the platform's words" },
     {

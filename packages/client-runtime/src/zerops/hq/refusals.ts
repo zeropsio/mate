@@ -26,7 +26,7 @@ import { HQ_MERGERS_MAX } from "@t3tools/shared/hqMergers";
 import { fileSize } from "../gitBrowse/blob.ts";
 import type { HqOfferState } from "@t3tools/shared/hqOffers";
 import type { HqGateReason } from "@t3tools/shared/hqWork";
-import type { ReleaseRefusal, RollbackAskRefusal } from "@t3tools/shared/hqRelease";
+import type { PushTagRefusal, ReleaseRefusal, RollbackAskRefusal } from "@t3tools/shared/hqRelease";
 import type { HqZeropsAnswer } from "@t3tools/shared/hqOperationFailure";
 import type { Reason } from "@t3tools/shared/zeropsPermissions";
 
@@ -246,6 +246,28 @@ export function rollbackAskRefusalWords(refusal: {
 
 const isRollbackAskRefusal = (reason: string | undefined): reason is RollbackAskRefusal =>
   reason !== undefined && Object.hasOwn(ROLLBACK_ASK_WORDS, reason);
+
+/**
+ * Why HQ pushed no tag again (`PUSH_TAG_REFUSALS`), in words; a release or repository with no tag
+ * is `release_tag_not_found`'s own. A refusal left out does not compile.
+ */
+const PUSH_TAG_WORDS: { readonly [R in PushTagRefusal]: string } = {
+  tag_not_refused: "GitHub has this tag already, or Mate is pushing it now.",
+  not_kept_on_github: "This repository is no longer kept on GitHub, so the tag has nowhere to go.",
+};
+
+/** HQ's refusal of Push tag again in its words; `undefined`: HQ's own words stand. */
+export function pushTagRefusalWords(refusal: {
+  readonly code: string;
+  readonly reason: string | undefined;
+}): string | undefined {
+  const { code, reason } = refusal;
+  if (code === "release_tag_not_found") return "This release has no tag in that repository.";
+  return code === "conflict" && isPushTagRefusal(reason) ? PUSH_TAG_WORDS[reason] : undefined;
+}
+
+const isPushTagRefusal = (reason: string | undefined): reason is PushTagRefusal =>
+  reason !== undefined && Object.hasOwn(PUSH_TAG_WORDS, reason);
 
 /** How long a name HQ takes is. */
 const NAME_LENGTH = "A name has 1 to 100 characters.";

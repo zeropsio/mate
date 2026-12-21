@@ -28,6 +28,8 @@ export interface PickerRow {
   /** The branch's own name under a change's title. */
   readonly detail: string | null;
   readonly outsideMate: boolean;
+  /** A tag of Mate's GitHub holds at the same commit. */
+  readonly onGithub: boolean;
   readonly commit?: { readonly subject: string | null; readonly committedAt: string | null };
 }
 
@@ -75,6 +77,7 @@ export const pickerSections = (input: {
                 label: `Commit ${commit.slice(0, 7)}`,
                 detail: null,
                 outsideMate: false,
+                onGithub: false,
               },
             ],
           },
@@ -93,6 +96,7 @@ export const pickerSections = (input: {
           label: title ?? item.name,
           detail: title === null ? null : item.name,
           outsideMate: item.outsideMate,
+          onGithub: item.onGithub === true,
           commit: {
             subject: metadataPending ? null : (item.subject ?? null),
             committedAt: metadataPending ? null : (item.committedAt ?? null),

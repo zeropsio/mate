@@ -82,6 +82,12 @@ export interface FlowVerbs {
     gitCut?: GitReleaseCut,
   ) => Promise<FlowVerbOutcome>;
   readonly askRollback: (flow: ZeropsProjectFlow, tag: string) => Promise<FlowVerbOutcome>;
+  /** Push tag again: the release `tag`'s tag in the code repository `repo`, to GitHub once more. */
+  readonly pushTagAgain: (
+    flow: ZeropsProjectFlow,
+    tag: string,
+    repo: string,
+  ) => Promise<FlowVerbOutcome>;
   /** A new release listing an earlier release's entries (guide 5.6). */
   readonly rollBack: (flow: ZeropsProjectFlow, tag: string) => Promise<FlowVerbOutcome>;
   /**
@@ -262,6 +268,16 @@ export function useFlowVerbs(): FlowVerbs {
     [run],
   );
 
+  const pushTagAgain = useCallback(
+    (flow: ZeropsProjectFlow, tag: string, repo: string): Promise<FlowVerbOutcome> =>
+      run(
+        { kind: "push-tag-again", groupId: flow.groupId, tag, repo },
+        (orgId) => ({ kind: "push-tag-again", orgId, appId: flow.groupId, tag, repo }),
+        false,
+      ),
+    [run],
+  );
+
   const rollBack = useCallback(
     (flow: ZeropsProjectFlow, earlier: string): Promise<FlowVerbOutcome> => {
       if (flow.release.git !== undefined)
@@ -335,10 +351,11 @@ export function useFlowVerbs(): FlowVerbs {
       trouble,
       release,
       askRollback,
+      pushTagAgain,
       rollBack,
       redeploy,
       addService,
     }),
-    [addService, askRollback, pending, redeploy, release, rollBack, trouble],
+    [addService, askRollback, pending, pushTagAgain, redeploy, release, rollBack, trouble],
   );
 }

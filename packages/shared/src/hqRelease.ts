@@ -20,7 +20,10 @@
  *   unknown one is `404 release_not_found`;
  * - `POST /api/apps/:appId/releases/:tag/rollback/ask` (no body) → {@link RollbackAskAnswer}: a
  *   developer the release permission refuses asks the people who may roll back to roll production
- *   back to `:tag`; an unknown one is `404 release_not_found`.
+ *   back to `:tag`; an unknown one is `404 release_not_found`;
+ * - `POST /api/apps/:appId/releases/:tag/tags/:repo/push` (no body) → {@link PushTagAgainAnswer}:
+ *   Push tag again, one more create-only push of a refused, deleted or moved tag to GitHub; refused
+ *   with one of {@link PUSH_TAG_REFUSALS}, or `404 release_tag_not_found`.
  *
  * A refusal is `409 conflict` with one of {@link RELEASE_REFUSALS}, an ask's with one of
  * {@link ROLLBACK_ASK_REFUSALS}; the words are the client's.
@@ -80,6 +83,47 @@ export type HqRollbackAsk = typeof HqRollbackAsk.Type;
 /** HQ's answer to an ask to roll back: the ask that stands. */
 export const RollbackAskAnswer = Schema.Struct({ asked: HqRollbackAsk });
 export type RollbackAskAnswer = typeof RollbackAskAnswer.Type;
+
+/**
+ * A release's tag in one code repository, its publication to GitHub (`Release.tags[].github`, the
+ * vocabulary's tag publication): bound to the GitHub repository the app kept the repository on when
+ * the release was made, `pending` until GitHub answered its one create-only push, then `pushed` or
+ * `refused` with GitHub's reason; a pushed one HQ reads as `deleted` or `moved` (its reason the
+ * commit it stands at now) where GitHub's refs say so. `askedBy` is whose Push tag again made the last
+ * push, `null` for the release's own.
+ */
+export const TagPublication = Schema.Struct({
+  repositoryId: Schema.String,
+  fullName: Schema.String,
+  state: Schema.Literals(["pending", "pushed", "refused", "deleted", "moved"]),
+  reason: Schema.NullOr(Schema.String),
+  at: Schema.String,
+  askedBy: Schema.NullOr(Schema.String),
+});
+export type TagPublication = typeof TagPublication.Type;
+
+/**
+ * The release's tag in one code repository it released (`Release.tags`): the commit tagged, `null`
+ * where the repository's released services carry different commits (no tag), and its publication,
+ * `null` for a repository the app kept on no GitHub repository then.
+ */
+export const ReleaseCodeTag = Schema.Struct({
+  repo: RepoName,
+  sha: Schema.NullOr(Sha),
+  github: Schema.NullOr(TagPublication),
+});
+export type ReleaseCodeTag = typeof ReleaseCodeTag.Type;
+
+/** HQ's answer to Push tag again: the tag as `Release.tags` names it, now pending. */
+export const PushTagAgainAnswer = Schema.Struct({ tag: ReleaseCodeTag });
+export type PushTagAgainAnswer = typeof PushTagAgainAnswer.Type;
+
+/**
+ * Why HQ pushes no tag again: it is pending or GitHub holds it (`tag_not_refused`), or the app keeps
+ * the repository on GitHub no more (`not_kept_on_github`).
+ */
+export const PUSH_TAG_REFUSALS = ["tag_not_refused", "not_kept_on_github"] as const;
+export type PushTagRefusal = (typeof PUSH_TAG_REFUSALS)[number];
 
 /**
  * Why HQ takes no ask to roll back: the asker may roll back themselves, the release is one a roll
@@ -203,6 +247,11 @@ export const Release = Schema.Struct({
    * first; `[]` for none. Absent from an HQ before it: not known, never none.
    */
   effects: Schema.optionalKey(Schema.Array(ReleaseEffect)),
+  /**
+   * Its tag in each code repository it released, by repository name; `[]` for a release made before
+   * HQ tagged code repositories. Absent from an HQ before it: not known, never none.
+   */
+  tags: Schema.optionalKey(Schema.Array(ReleaseCodeTag)),
 }).check(Schema.makeFilter(releaseTargetMatches));
 export type Release = typeof Release.Type;
 
@@ -349,6 +398,21 @@ export const ReleaseVault = Schema.Struct({
 });
 
 /**
+ * One tag push a release makes, as its review names it (`ReleaseServicePlan.tags`): a code repository
+ * the release tags at one commit that the app keeps on GitHub, `repository` its `owner/name`, and the
+ * workflow files of the released commit that may start a GitHub Actions run on the new tag;
+ * `known: false` with none where HQ could not read them.
+ */
+export const ReleaseTagPush = Schema.Struct({
+  repo: RepoName,
+  repository: Schema.String,
+  repositoryId: Schema.String,
+  workflows: Schema.Array(Schema.String),
+  known: Schema.Boolean,
+});
+export type ReleaseTagPush = typeof ReleaseTagPush.Type;
+
+/**
  * HQ's persisted exact production effects, reviewed before service creation: the creations, the
  * settings it changes on a service production runs, then the deploys; `notCarried` the setup's
  * changes it leaves. A review of a first release before production exists stores nothing and binds
@@ -375,6 +439,8 @@ export const ReleaseServicePlan = Schema.Struct({
     ]),
   ),
   notCarried: Schema.optionalKey(Schema.Array(HqNotCarried)),
+  /** The release's tag pushes to GitHub (`ReleaseTagPush`); absent from an HQ before them. */
+  tags: Schema.optionalKey(Schema.Array(ReleaseTagPush)),
 });
 export type ReleaseServicePlan = typeof ReleaseServicePlan.Type;
 
