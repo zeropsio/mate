@@ -24,13 +24,8 @@ export interface MateStatusResult {
   readonly checkedAt: string;
   readonly error?: string | undefined;
   readonly capabilities?: ReadonlyArray<string> | undefined;
-  readonly updater?: ExecutionEnvironmentUpdate["automatic"] | undefined;
   /** zcp's own reading of itself; an older zcp sends none. */
   readonly zcp?: ExecutionEnvironmentUpdate["zcp"] | undefined;
-  /** Only a container restart gets this Mate current (zcp behind, or a mate before protocol 1). */
-  readonly restartNeeded?: boolean | undefined;
-  /** zcp's one line saying why a restart is needed. */
-  readonly why?: string | undefined;
   /** The release loader's word, when the loader runs this Mate (`loaderUpdateView.ts`). */
   readonly loader?: ExecutionEnvironmentUpdate["loader"] | undefined;
 }
@@ -86,11 +81,8 @@ const RawMateStatusResult = Schema.Struct({
   checkedAt: Schema.String,
   error: Schema.optional(Schema.String),
   capabilities: Schema.optional(Schema.Array(Schema.String)),
-  updater: ExecutionEnvironmentUpdate.fields.automatic,
   // Read on its own below: a reading of zcp this server cannot read never costs the mate status.
   zcp: Schema.optional(Schema.Unknown),
-  restartNeeded: Schema.optional(Schema.Boolean),
-  why: Schema.optional(Schema.String),
 });
 
 const decodeMateStatusResult = Schema.decodeUnknownOption(RawMateStatusResult);

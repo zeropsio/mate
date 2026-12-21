@@ -26,7 +26,6 @@ import {
   updateVerdict,
   watchLoader,
   type LoaderWatch,
-  type MateRestartTarget,
   type MateUpdateTargets,
   type UpdateServer,
 } from "../operations/mateUpdate.ts";
@@ -78,8 +77,6 @@ export interface MateUpdateHost {
     environmentId: EnvironmentId,
     server: UpdateServer,
     to: string,
-    /** The press found that only a container restart gets the Mate current, and what it installs. */
-    restart?: MateRestartTarget,
     /** Under the release loader: the components the person confirmed, at their offered versions. */
     targets?: MateUpdateTargets,
   ) => Promise<void>;
@@ -246,7 +243,7 @@ export function makeMateUpdates(options: {
   const checks = new Map<EnvironmentId, Promise<ExecutionEnvironmentUpdate | null | undefined>>();
   return {
     observe,
-    async update(environmentId, server, to, restart, targets) {
+    async update(environmentId, server, to, targets) {
       if (!current()) return;
       const previous = readsOfState(store.state()).fact("mateUpdateRequest", environmentId);
       if (previous.kind === "known" && previous.value.requestId !== null) {
@@ -277,7 +274,6 @@ export function makeMateUpdates(options: {
             bootId: server.bootId,
             to,
             pressedAt: Effect.runSync(Clock.currentTimeMillis),
-            ...(restart === undefined ? {} : { restart }),
             ...(targets === undefined ? {} : { targets }),
           },
           requestId,

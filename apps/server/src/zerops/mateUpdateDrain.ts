@@ -361,8 +361,8 @@ export function joinUpdateIdleFacts(...facts: ReadonlyArray<UpdateIdleFacts>): U
 const UPDATE_WHY_BYTES = 300;
 
 /**
- * A refused drain's `why`: one line, in the person's words, of the work it waited on, which zcp
- * keeps as the update's `postponedWhy` for the version row. A conversation's turn, else its
+ * A refused drain's `why`: one line, in the person's words, of the work it waited on, for the
+ * caller to say why the update waits (the release loader reads `blockers` instead). A conversation's turn, else its
  * question to the person, leads, after its conversation id and `: ` (the seam's leading `<id>: `),
  * so a client can stop that conversation's run. Any other work is said once, by its crewmate when
  * one is named, else plainly; a session a restart would not resume (the only blocker left once no

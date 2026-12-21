@@ -345,49 +345,39 @@ it.effect(
 );
 
 // witness: apps/server/src/zerops/zcpVersion.ts | export const zcpVersionText = (version: string): string => version.replace(/^v(?=\d)/u, ""); → export const zcpVersionText = (version: string): string => version;
-it("ZC9: zcp's status relays its own version reading without a leading v, whether a restart is needed and why, and a status from an older zcp carries none of them", () => {
+it("ZC9: zcp's status relays its own version reading without a leading v, and a status from an older zcp carries none", () => {
   for (const [line, expected] of [
     [
-      '{"installed":"0.15.200","latest":"0.15.200","contract":1,"updateAvailable":false,"checkedAt":"2026-10-27T00:00:00Z","zcp":{"installed":"9.225.0","latest":"9.226.0","behind":true},"restartNeeded":true,"why":"zcp 9.226.0 is out"}',
+      '{"installed":"0.15.200","latest":"0.15.200","contract":1,"updateAvailable":false,"checkedAt":"2026-10-27T00:00:00Z","zcp":{"installed":"9.225.0","latest":"9.226.0","behind":true}}',
       {
         zcp: { installed: "9.225.0", latest: "9.226.0", behind: true },
-        restartNeeded: true,
-        why: "zcp 9.226.0 is out",
       },
     ],
     [
-      '{"installed":"0.15.200","latest":"0.15.200","contract":1,"updateAvailable":false,"checkedAt":"2026-10-27T00:00:00Z","zcp":{"installed":"v9.225.0","latest":"v9.226.0","behind":true},"restartNeeded":true,"why":"zcp v9.226.0 is out; a restart installs it"}',
+      '{"installed":"0.15.200","latest":"0.15.200","contract":1,"updateAvailable":false,"checkedAt":"2026-10-27T00:00:00Z","zcp":{"installed":"v9.225.0","latest":"v9.226.0","behind":true}}',
       {
         zcp: { installed: "9.225.0", latest: "9.226.0", behind: true },
-        restartNeeded: true,
-        why: "zcp v9.226.0 is out; a restart installs it",
       },
     ],
     [
-      '{"installed":"0.15.200","latest":"0.15.200","contract":1,"updateAvailable":false,"checkedAt":"2026-10-27T00:00:00Z","zcp":{"installed":"v9.226.0","latest":"","behind":false},"restartNeeded":false}',
+      '{"installed":"0.15.200","latest":"0.15.200","contract":1,"updateAvailable":false,"checkedAt":"2026-10-27T00:00:00Z","zcp":{"installed":"v9.226.0","latest":"","behind":false}}',
       {
         zcp: { installed: "9.226.0", latest: "", behind: false },
-        restartNeeded: false,
-        why: undefined,
       },
     ],
     [
-      '{"installed":"0.14.0","latest":"0.16.1","contract":1,"updateAvailable":true,"checkedAt":"2026-10-27T00:00:00Z","zcp":{"installed":"v9.226.0","latest":"v9.226.0","behind":false},"restartNeeded":true,"why":"mate 0.14.0 has no updater; a restart installs mate 0.16.1"}',
+      '{"installed":"0.14.0","latest":"0.16.1","contract":1,"updateAvailable":true,"checkedAt":"2026-10-27T00:00:00Z","zcp":{"installed":"v9.226.0","latest":"v9.226.0","behind":false}}',
       {
         zcp: { installed: "9.226.0", latest: "9.226.0", behind: false },
-        restartNeeded: true,
-        why: "mate 0.14.0 has no updater; a restart installs mate 0.16.1",
       },
     ],
     [
       '{"installed":"0.15.200","latest":"0.15.200","contract":1,"updateAvailable":false,"checkedAt":"2026-10-27T00:00:00Z"}',
-      { zcp: undefined, restartNeeded: undefined, why: undefined },
+      { zcp: undefined },
     ],
   ] as const) {
     const result = parseMateStatusOutput(line);
-    expect({ zcp: result?.zcp, restartNeeded: result?.restartNeeded, why: result?.why }).toEqual(
-      expected,
-    );
+    expect({ zcp: result?.zcp }).toEqual(expected);
   }
 });
 
@@ -759,41 +749,34 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/zerops/ZeropsMateUpdate.ts | needed: status.restartNeeded, → needed: status.updateAvailable,
-it.effect(
-  "ZC20: The update line relays zcp's reading of itself and whether, and why, only a restart gets the Mate current",
-  () =>
-    Effect.gen(function* () {
-      const service = yield* makeMateUpdate({
-        cli: stubCli(() =>
-          Effect.succeed({
-            installed: "0.15.200",
-            latest: "0.15.200",
-            contract: 1,
-            updateAvailable: false,
-            checkedAt: "2026-10-27T00:00:00Z",
-            updater: { protocol: 1, phase: "idle", runningVersion: "0.15.200" },
-            zcp: { installed: "9.225.0", latest: "9.226.0", behind: true },
-            restartNeeded: true,
-            why: "zcp 9.226.0 is out; only a restart installs it",
-          }),
-        ),
-        isZeropsEnvironment: true,
-      });
-      expect(yield* service.current).toMatchObject({
-        zcp: { installed: "9.225.0", latest: "9.226.0", behind: true },
-        restart: { needed: true, why: "zcp 9.226.0 is out; only a restart installs it" },
-      });
-    }).pipe(Effect.scoped),
+// witness: apps/server/src/zerops/ZeropsMateUpdate.ts | ...(status.zcp === undefined ? {} : { zcp: status.zcp }), → ...{},
+it.effect("ZC20: The update line relays zcp's reading of itself", () =>
+  Effect.gen(function* () {
+    const service = yield* makeMateUpdate({
+      cli: stubCli(() =>
+        Effect.succeed({
+          installed: "0.15.200",
+          latest: "0.15.200",
+          contract: 1,
+          updateAvailable: false,
+          checkedAt: "2026-10-27T00:00:00Z",
+          zcp: { installed: "9.225.0", latest: "9.226.0", behind: true },
+        }),
+      ),
+      isZeropsEnvironment: true,
+    });
+    expect(yield* service.current).toMatchObject({
+      zcp: { installed: "9.225.0", latest: "9.226.0", behind: true },
+    });
+  }).pipe(Effect.scoped),
 );
 
-// witness: packages/contracts/src/environment.ts | postponedSince: Schema.optionalKey(Schema.String), → postponedSinceDropped: Schema.optionalKey(Schema.String),
+// witness: apps/server/src/zerops/ZeropsMateUpdate.ts | const readLocal = localStatus.pipe(Effect.flatMap(hold), Effect.asVoid); → const readLocal = Effect.void;
 it.effect(
-  "ZC21: A local re-read of zcp's status relays a postponed update with since, what for and why, and the update line publishes it",
+  "ZC21: A local re-read of zcp's status relays what changed since the last read, and the update line publishes it",
   () =>
     Effect.gen(function* () {
-      // zcp's postponed answer as it prints it, read through the one status decode.
-      const postponed = yield* Effect.fromNullishOr(
+      const moved = yield* Effect.fromNullishOr(
         parseMateStatusOutput(
           JSON.stringify({
             installed: "0.8.0",
@@ -801,14 +784,7 @@ it.effect(
             contract: 1,
             updateAvailable: true,
             checkedAt: "2026-09-09T01:00:00Z",
-            updater: {
-              protocol: 1,
-              phase: "postponed",
-              runningVersion: "0.8.0",
-              postponedSince: "2026-09-09T00:30:00Z",
-              postponedFor: "0.8.1",
-              postponedWhy: "a turn is running",
-            },
+            zcp: { installed: "9.225.0", latest: "9.226.0", behind: true },
           }),
         ),
       );
@@ -816,7 +792,7 @@ it.effect(
       const service = yield* makeMateUpdate({
         cli: stubCli((options) => {
           reads.push(options?.local);
-          return Effect.succeed(reads.length === 1 ? STATUS_RESULT : postponed);
+          return Effect.succeed(reads.length === 1 ? STATUS_RESULT : moved);
         }),
         isZeropsEnvironment: true,
       });
@@ -829,14 +805,7 @@ it.effect(
         latest: "0.8.1",
         available: true,
         checkedAt: "2026-09-09T01:00:00Z",
-        automatic: {
-          protocol: 1,
-          phase: "postponed",
-          runningVersion: "0.8.0",
-          postponedSince: "2026-09-09T00:30:00Z",
-          postponedFor: "0.8.1",
-          postponedWhy: "a turn is running",
-        },
+        zcp: { installed: "9.225.0", latest: "9.226.0", behind: true },
       };
       expect(reads).toEqual([true, true]);
       expect(yield* service.current).toEqual(relayed);
@@ -949,29 +918,6 @@ it.effect(
       });
     }),
 );
-
-// witness: packages/contracts/src/environment.ts | protocol: Schema.Literals([1, 2]), → protocol: Schema.Literal(1),
-it("ZC27: zcp's protocol 2 updater reading, a phase this Mate does not know included, passes through the status decode as zcp wrote it, never costing the mate status; breaks: the Mate zcp's in-place updater requires reads no status from it", () => {
-  const updater = {
-    protocol: 2,
-    phase: "a-phase-from-later",
-    runningVersion: "0.16.0",
-    failedVersion: "0.16.1",
-    zcpVersion: "9.310.0",
-    to: "zcp 9.311.0,mate 0.16.2",
-  };
-  const status = parseMateStatusOutput(
-    JSON.stringify({
-      installed: "0.16.0",
-      latest: "0.16.2",
-      contract: 1,
-      updateAvailable: true,
-      checkedAt: "2026-12-10T12:00:00Z",
-      updater,
-    }),
-  );
-  expect(status?.updater).toEqual(updater);
-});
 
 // witness: apps/server/src/zerops/ZeropsCli.ts | if (code === LEASE_REFUSED_EXIT && answer !== undefined && "refused" in answer) → if (false)
 it.effect(

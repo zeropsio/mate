@@ -4,7 +4,6 @@ import {
   updateHeld,
   type HqOperationStanding,
   type MateProjectChange,
-  type MateRestartTarget,
   type MateUpdateState,
   type MateUpdateTargets,
 } from "@t3tools/client-runtime/data";
@@ -12,7 +11,7 @@ import type { ExecutionEnvironmentUpdate } from "@t3tools/contracts";
 
 import { mateUpdateRunning } from "~/zerops/mateMoments.logic";
 
-/** The Mate's update word, as zcp's status answers it; none outside a Zerops project. */
+/** The Mate's update word, as its release loader and the check answer it; none outside a Zerops project. */
 type UpdateWord = ExecutionEnvironmentUpdate | null | undefined;
 
 export type MateLeadLink = "ready" | "waiting" | "stopped" | "away";
@@ -82,16 +81,12 @@ function offerOf(answer: UpdateWord) {
       ? answer.latest
       : null;
   const zcp = answer?.zcp?.behind === true && answer.zcp.latest !== "" ? answer.zcp.latest : null;
-  if (mate === null && zcp === null && answer?.restart?.needed !== true) return null;
+  if (mate === null && zcp === null) return null;
   const name = listWords(
     [mate, zcp === null ? null : `Zerops Control Plane ${zcp}`].filter(
       (version) => version !== null,
     ),
   );
-  const restart: MateRestartTarget | undefined =
-    answer?.restart?.needed === true
-      ? { ...(mate === null ? {} : { mate }), ...(zcp === null ? {} : { zcp }) }
-      : undefined;
   // Under the release loader a press asks for exactly the components its confirmation names.
   const targets: MateUpdateTargets | undefined =
     answer?.loader === undefined
@@ -99,18 +94,11 @@ function offerOf(answer: UpdateWord) {
       : { ...(mate === null ? {} : { mate }), ...(zcp === null ? {} : { zcp }) };
   return {
     mate,
-    restart,
     targets,
     name: name || "Mate",
     available: name === "" ? "" : `${name} available`,
   };
 }
-
-/** The zcp version an offer or a finished press names: the loader's target, else a restart's. */
-const zcpOf = (offer: {
-  readonly targets?: MateUpdateTargets | undefined;
-  readonly restart?: MateRestartTarget | undefined;
-}) => (offer.targets === undefined ? offer.restart?.zcp : offer.targets.zcp);
 
 /**
  * The newest finished receipt's failed part in words, if it has one (`loader.requests`, newest
@@ -170,19 +158,6 @@ function standingMark(
     : `${pick.name} failed; tries again later · staying on ${pick.on}`;
 }
 
-/** The updater phases this row reads (status protocols 1 and 2); any other is shown as named. */
-const KNOWN_PHASES: ReadonlySet<string> = new Set([
-  "idle",
-  "postponed",
-  "updating",
-  "staging",
-  "draining",
-  "switching",
-  "verifying",
-  "updated",
-  "failed",
-]);
-
 /**
  * The update word the version row reads: the connected Mate's own, as its config feed keeps it
  * (each check's answer and its updater's phases among them, and a new boot's first word), else,
@@ -214,16 +189,15 @@ export function mateVersionStanding({
     state.phase === "updated" &&
     reportedOffer !== null &&
     reportedOffer.mate === state.to &&
-    zcpOf(reportedOffer) === state.zcp;
+    reportedOffer.targets?.zcp === state.zcp;
   const offer = tookReportedOffer ? null : reportedOffer;
-  // The Mate said not now to its update: the work it waited on, and the press that ends it.
-  const held = offer === null || state.phase === "checking" ? undefined : updateHeld(answer);
-  const heldStanding: MateVersionStanding | undefined = held && {
-    line: `Not updated: ${held.words}`,
+  // The loader waits on the Mate's work: the work it waits on, and the press that ends it.
+  const busy = offer === null || state.phase === "checking" ? undefined : updateHeld(answer);
+  const heldStanding: MateVersionStanding | undefined = busy && {
+    line: `Not updated: ${busy.words}`,
     tone: "update",
-    ...(held.conversationId === undefined
-      ? { press: "update" }
-      : { press: "stop-held", stops: held.conversationId }),
+    press: "stop-held",
+    stops: busy.conversationId,
   };
   if (state.phase === "failed") {
     if (state.action === "check") {
@@ -244,43 +218,11 @@ export function mateVersionStanding({
   }
   if (state.phase === "updating")
     return { line: `Updating to ${state.to}…`, press: "update", busy: true };
-  // zcp's updater took a new version by itself: no press of the reader's started it, so none
+  // The loader took a new version by itself: no press of the reader's started it, so none
   // stands busy beside it.
-  if (running) {
-    const target = answer?.automatic?.to;
-    return {
-      line: target === undefined ? "Updating itself…" : `Updating itself to ${target}…`,
-      tone: "update",
-      busy: true,
-    };
-  }
+  if (running) return { line: "Updating itself…", tone: "update", busy: true };
   if (state.phase === "checking" && (justChecked || offer === null)) {
     return { line: "Checking for updates…", press: "check", busy: true };
-  }
-  const automatic = answer?.automatic;
-  // zcp's in-place updater (status protocol 2) rolled a version back, or cannot update at all: zcp
-  // never offers a rolled-back version again, and a broken updater needs a person, so neither
-  // has a retry; a phase this Mate does not know is shown as zcp names it.
-  if (automatic !== undefined && state.phase !== "checking") {
-    if (automatic.phase === "rolled-back")
-      return {
-        line: `Update to ${automatic.failedVersion ?? "a new version"} rolled back`,
-        tone: "failed",
-        dot: true,
-        press: "check",
-      };
-    if (automatic.phase === "broken")
-      return { line: "Updates are broken here: ask Zerops", tone: "failed", dot: true };
-    if (!KNOWN_PHASES.has(automatic.phase))
-      return { line: `Updater: ${automatic.phase}`, tone: "muted", press: "check" };
-  }
-  if (automatic?.phase === "failed" && offer !== null && state.phase !== "checking") {
-    return {
-      line: ["Update failed", offer.available].filter(Boolean).join(" · "),
-      tone: "failed",
-      dot: true,
-      press: "retry-update",
-    };
   }
   // Under the release loader the row reads its record: a version the loader judged bad and went
   // back from, the newest receipt's failed part, what the next version waits on, an
@@ -302,6 +244,9 @@ export function mateVersionStanding({
         };
       // Under a hold a person's Update installs anyway: the press says it overrides.
       const press = held ? "update-anyway" : "update";
+      // Waiting on the Mate's own run or question: its words, and the press that stops that run.
+      if (heldStanding !== undefined)
+        return { ...heldStanding, line: heldStanding.line + holdWords };
       const waits = loader.waiting.mate ?? loader.waiting.zcp;
       if (waits !== undefined)
         return {
@@ -315,9 +260,7 @@ export function mateVersionStanding({
   if (heldStanding !== undefined) return heldStanding;
   if (offer !== null) {
     return {
-      line: offer.available
-        ? `${offer.available}${offer.restart === undefined ? "" : " · needs a restart"}`
-        : "An update needs a restart",
+      line: offer.available,
       tone: "update",
       press: "update",
       busy: state.phase === "checking",
