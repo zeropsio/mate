@@ -246,7 +246,7 @@ it("ZV448: Production outside Mate keeps its line with or without a declared add
       },
       () => "Stage",
     );
-    const line = ["Live", "outside Mate"];
+    const line = ["Production", "outside Mate"];
     expect(placeVersionLines(places, formatMoment)).toMatchObject([
       { line: ["Production", "outside Mate"] },
     ]);
@@ -653,8 +653,8 @@ it("ZV423: Addresses with the same short tab label include their hostnames so pe
     ...unreadServices,
   });
   expect(addresses.map(({ tab }) => tab)).toEqual([
-    "Live v1.8.0 · api.sprig.example",
-    `Live v1.8.0 · ${productionRoute.host}`,
+    "Production v1.8.0 · api.sprig.example",
+    `Production v1.8.0 · ${productionRoute.host}`,
   ]);
 });
 
