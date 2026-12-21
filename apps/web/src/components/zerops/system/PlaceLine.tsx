@@ -108,7 +108,22 @@ export function PlaceLine({
       <>
         {view.pill === undefined ? null : (
           <Badge className="shrink" data-zerops-place-pill="" tone={view.pill.tone}>
-            <span className="truncate">{view.pill.word}</span>
+            {view.pill.folds === undefined ? (
+              <span className="truncate">{view.pill.word}</span>
+            ) : (
+              <span className="truncate">
+                {view.pill.word.slice(0, -view.pill.folds.length)}
+                <span
+                  className={cn(
+                    "whitespace-pre",
+                    density === "compact" && "@max-[21rem]/line:hidden",
+                    density === "row" && "@max-md/place:hidden",
+                  )}
+                >
+                  {view.pill.folds}
+                </span>
+              </span>
+            )}
           </Badge>
         )}
         {header && versionWord === undefined && view.state !== undefined ? (
@@ -140,7 +155,9 @@ export function PlaceLine({
           <span
             className={cn(
               "contents",
-              density === "row" && versionWord !== undefined && "@max-md/place:hidden",
+              density === "row" &&
+                (versionWord !== undefined || line.run !== undefined) &&
+                "@max-md/place:hidden",
             )}
             key={`${String(index)}:${fact}`}
           >
@@ -149,9 +166,15 @@ export function PlaceLine({
           </span>
         ))}
         {line.run !== undefined ? (
-          // At the line's end, where a first release's row draws it.
+          // At the line's end, where a first release's row draws it. A narrow line keeps the version
+          // and the meter: the count folds first, the bar showing the same steps, then the clock.
           <span
-            className="ms-auto flex shrink-0 items-center gap-x-2 ps-2"
+            className={cn(
+              "ms-auto flex shrink-0 items-center gap-x-2 ps-2",
+              density === "compact" &&
+                "@max-[18.5rem]/line:**:data-run-count:hidden @max-[15.5rem]/line:**:data-run-clock:hidden",
+              density === "row" && "@max-md/place:**:data-run-count:hidden",
+            )}
             data-zerops-place-run=""
           >
             <RunMeter meter={line.run} since={line.clock?.since} />
@@ -242,6 +265,8 @@ export function PlaceLine({
         // Beside a page's title the line may wrap; in a card's or a panel's column it stays one
         // line, its facts and address cut at the column's edge.
         header ? "flex-wrap gap-x-2" : "gap-x-1 whitespace-nowrap",
+        // Under way, its own width is the measure of what it folds.
+        runOnly && "@container/line w-full",
       )}
       data-zerops-place-line={density}
       data-zerops-place={line.kind}
