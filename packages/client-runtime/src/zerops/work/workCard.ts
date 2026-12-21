@@ -969,11 +969,13 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
 }
 
 /**
- * A Draft whose Accept (or Accept and merge) was just pressed: its Accept runs in place, its
- * working word in its seat, until HQ's record moves it on (§9's Followed act), as `mergePressed`.
+ * A Draft one of whose Accepts (`draftAccepts`: Accept, Accept and merge, Merge now, unchecked)
+ * was just pressed: its Accept runs in place, its working word in its seat, until HQ's record moves
+ * it on (§9's Followed act), as `mergePressed`.
  */
 export function acceptPressed(process: WorkProcess, press: string | undefined): WorkProcess {
-  return (press === "accept" || press === "accept-merge") && process.at === "draft"
+  return (press === "accept" || press === "accept-merge" || press === "force-merge") &&
+    process.at === "draft"
     ? { ...process, accepting: true }
     : process;
 }

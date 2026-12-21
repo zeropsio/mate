@@ -1,20 +1,56 @@
 /**
- * Which presses a change sheet draws under its steps, and the write each press of a step runs.
+ * The one answer to which HQ press each act of a change's steps sends, read by every surface that
+ * draws them (the change card, its sheet), and which presses the sheet draws under its steps.
  *
- * @module zerops/work/sheetPresses
+ * @module zerops/work/actPresses
  */
 import type { ProcessAct, ProcessPress, ProcessStepView } from "./processSteps.ts";
 
-/** The acts of the reader's step that write to HQ, and the offer each one runs. */
-const WRITE_ACTS: Partial<Record<ProcessAct, string>> = {
+/**
+ * The HQ press each act sends at its press, or none for an act that writes nothing there: total,
+ * so a new act names its write here before any surface draws it. Ask ‹Mate› to change it aims the
+ * composer; HQ's Send back goes once the person's message is out, never at its press. Each value
+ * is HQ's press (`HqChangePress`), which the surfaces' writes take.
+ */
+const ACT_PRESSES = {
   "accept-draft": "accept",
   "accept-merge": "accept-merge",
+  "force-merge": "force-merge",
   merge: "merge",
   "stop-check": "stop",
   "try-again": "try-again",
   "update-preview": "rebuild",
   "update-merge": "rebuild-merge",
-};
+  "ask-to-change": null,
+  drop: null,
+  "ask-to-fix": null,
+  "accept-piece": null,
+  "what-changed": null,
+  release: null,
+  "release-again": null,
+  "run-again": null,
+  "open-log": null,
+  "open-release": null,
+  "open-live-release": null,
+  "reconnect-github": null,
+  "disconnect-github": null,
+  "unarchive-github": null,
+  "check-github": null,
+  "open-review": null,
+  "rebuild-copy": null,
+  "sign-in": null,
+  "tell-crew": null,
+  "open-conversation": null,
+  end: null,
+} as const satisfies { readonly [Act in ProcessAct]: string | null };
+
+/** An HQ press an act sends. */
+type ActPress = NonNullable<(typeof ACT_PRESSES)[ProcessAct]>;
+
+/** The HQ press an act sends at its press; none for an act that writes nothing to HQ. */
+export function actPress(act: ProcessAct): ActPress | undefined {
+  return ACT_PRESSES[act] ?? undefined;
+}
 
 /**
  * The write a press of the work's steps runs: HQ's offer for its act, pinned to what the sheet
@@ -26,7 +62,7 @@ export function stepPressWrite<Write extends { readonly press: string }>(
   writes: ReadonlyArray<Write>,
   firstAccept: string | undefined,
 ): Write | undefined {
-  const offer = WRITE_ACTS[act];
+  const offer = actPress(act);
   if (offer === undefined) return undefined;
   const offered = writes.find(({ press }) => press === offer);
   return (
@@ -36,7 +72,7 @@ export function stepPressWrite<Write extends { readonly press: string }>(
 }
 
 /** What the block's person step holds, where the block draws the standing: the Accepts, Merge and Stop. */
-const PERSON_STEP_PRESSES = new Set(["accept", "accept-merge", "merge", "stop"]);
+const PERSON_STEP_PRESSES = new Set(["accept", "accept-merge", "force-merge", "merge", "stop"]);
 
 /** The acts that ask the work's Mate from its steps: Ask ‹Mate› to change it, to fix it. */
 const ASK_ACTS: ReadonlySet<ProcessAct> = new Set<ProcessAct>(["ask-to-change", "ask-to-fix"]);
@@ -74,7 +110,7 @@ export function sheetFootPresses<Write extends { readonly press: string }>(
   },
 ): ReadonlyArray<Write> {
   const acts = facts.steps.flatMap(stepPresses).map(({ act }) => act);
-  const drawn = new Set(acts.map((act) => WRITE_ACTS[act]));
+  const drawn = new Set<string | undefined>(acts.map(actPress));
   const asks = facts.sendsBack === false || acts.some((act) => ASK_ACTS.has(act));
   return writes.filter(
     ({ press }) =>

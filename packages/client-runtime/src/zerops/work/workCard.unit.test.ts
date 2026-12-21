@@ -40,7 +40,7 @@ import {
   phaseTips,
   type ChangeCardFacts,
 } from "./changeCard.ts";
-import { sheetFootPresses } from "./sheetPresses.ts";
+import { sheetFootPresses } from "./actPresses.ts";
 import { draftlessName } from "./workTitle.ts";
 import { changeWorkProcess, changeBeingChanged } from "./changeWork.ts";
 import { changeWorkStep } from "./workStep.ts";
@@ -3001,14 +3001,20 @@ it("WSA-MERGEDWHERE: A merged change whose home repository GitHub merged outside
 });
 
 // witness: packages/client-runtime/src/zerops/work/workCard.ts | ? { ...process, accepting: true } → ? process
-it("WSA-ACCEPTING: A Draft whose Accept was just pressed says Accepting… in its press's seat at once, running in place until HQ's record moves it on, as Merge does; breaks: the card reads Needs you with Accept greyed for seconds after the press", () => {
+it("WSA-ACCEPTING: A Draft one of whose Accepts was just pressed (Accept, Accept and merge, Merge now, unchecked) says Accepting… in its press's seat at once, running in place until HQ's record moves it on, as Merge does; breaks: the card reads Needs you with Accept greyed for seconds after the press", () => {
   const seat = (press: string | undefined) =>
     changeCard(acceptPressed(draft, press), reader(dana), {
       number: 11,
       app: "web",
       production: false,
     }).seat;
-  expect([seat("accept"), seat("accept-merge"), seat(undefined)?.pending === true]).toEqual([
+  expect([
+    seat("accept"),
+    seat("accept-merge"),
+    seat("force-merge"),
+    seat(undefined)?.pending === true,
+  ]).toEqual([
+    { label: CHANGE_CARD_WORDS.accepting, pending: true },
     { label: CHANGE_CARD_WORDS.accepting, pending: true },
     { label: CHANGE_CARD_WORDS.accepting, pending: true },
     false,

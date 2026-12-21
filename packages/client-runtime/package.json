@@ -167,9 +167,9 @@
       "types": "./src/zerops/work/changeSheetWords.ts",
       "default": "./src/zerops/work/changeSheetWords.ts"
     },
-    "./zerops/work/sheetPresses": {
-      "types": "./src/zerops/work/sheetPresses.ts",
-      "default": "./src/zerops/work/sheetPresses.ts"
+    "./zerops/work/actPresses": {
+      "types": "./src/zerops/work/actPresses.ts",
+      "default": "./src/zerops/work/actPresses.ts"
     },
     "./zerops/work/changeWork": {
       "types": "./src/zerops/work/changeWork.ts",

@@ -37,7 +37,7 @@ import {
   type ProcessReader,
 } from "../../../zerops/work/processSteps.ts";
 import { sheetSendsBack } from "../../../zerops/work/changeCard.ts";
-import { sheetFootPresses } from "../../../zerops/work/sheetPresses.ts";
+import { sheetFootPresses } from "../../../zerops/work/actPresses.ts";
 import {
   changeWorkPeople,
   previewCheckSteps,
