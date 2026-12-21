@@ -103,7 +103,9 @@ function crewPlanPresses(input: {
             const start = crewPlanStart(run, taskIds);
             if (start === null) return;
             if (start.kind === "dialog") {
-              openRunDialog({ after: start.after });
+              const after = start.after;
+              // The run dialog's start and the plan's Accept, pressed as one job of the Mate's.
+              openRunDialog({ after: null, press: (begun) => press(after, [begun]) });
               return;
             }
             const before = start.commands.slice(0, -1);
@@ -114,7 +116,7 @@ function crewPlanPresses(input: {
     change:
       running || phase === "paused" || phase === "limit" || accept === null || locks.change !== null
         ? null
-        : () => openRunDialog({ after: accept }),
+        : () => openRunDialog({ after: null, press: (begun) => press(accept, [begun]) }),
     drop:
       locks.drop !== null
         ? null
@@ -317,9 +319,6 @@ export function CrewLeadPlan({
         hasLead={view.lead != null}
         mateName={mateName}
         onClose={() => setRunDialog(null)}
-        onDone={(after) => {
-          if (after !== null) crewAct.press(after);
-        }}
         snapshot={snapshot}
       />
     </div>

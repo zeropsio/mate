@@ -203,18 +203,20 @@ export function CrewmateJob({
       known,
     );
     const databaseHosts = devHosts.flatMap((host) => (host.database === true ? [host.host] : []));
-    const saved = await save(
-      withSharedDatabase(withMember(definition, known?.handle ?? null, spec), databaseHosts),
-      [CREW_HOME_FILE, crewJobFile(spec.handle)],
-    );
-    if (!saved) return;
+    // The crewmate written and its save applied, one job of the Mate's.
     const command = crewmateSaveCommand({
       handle: spec.handle,
       onRoster: applied.has(spec.handle),
       crewApplied,
       fresh: crewmateNeedsFresh(known, spec),
     });
-    if (command !== null) await commands.send(command, CREW_ORIGIN.crewmate(spec.handle));
+    const saved = await save(
+      withSharedDatabase(withMember(definition, known?.handle ?? null, spec), databaseHosts),
+      [CREW_HOME_FILE, crewJobFile(spec.handle)],
+      command === null ? [] : [command],
+      CREW_ORIGIN.crewmate(spec.handle),
+    );
+    if (!saved) return;
     if (known === undefined) onOpened(spec.handle);
   };
 

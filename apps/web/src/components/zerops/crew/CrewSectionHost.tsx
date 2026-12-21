@@ -288,9 +288,15 @@ export function CrewSectionHost({
     : (home.definition ?? emptyHome);
   /**
    * Writes `next`'s files among `paths`: into the page's own state for a new crew it holds; for a
-   * standing crew only once its files are read (`useCrewHome`'s save says which it writes).
+   * standing crew only once its files are read (`useCrewHome`'s save says which it writes), with
+   * `then` pressed by the Mate in the same job.
    */
-  const save = async (next: CrewDefinition, paths: ReadonlyArray<string>) => {
+  const save = async (
+    next: CrewDefinition,
+    paths: ReadonlyArray<string>,
+    then: Parameters<typeof commands.sendAll>[0] = [],
+    origin?: string,
+  ) => {
     if (fresh) {
       held.onChange(next);
       return true;
@@ -299,7 +305,7 @@ export function CrewSectionHost({
       setFailure(CREW_WORDS.homeReading);
       return false;
     }
-    return home.save(next, paths);
+    return home.save(next, paths, then, origin);
   };
 
   // A view that changes the crew opens only for one who may change what it changes.
@@ -401,9 +407,10 @@ export function CrewSectionHost({
       const saved = await home.save(
         placed,
         files.files.map((file) => file.path),
+        [{ _tag: "apply" }],
+        CREW_ORIGIN.run,
       );
-      if (!saved || (await commands.send({ _tag: "apply" }, CREW_ORIGIN.run)) === null)
-        setCreating(false);
+      if (!saved) setCreating(false);
       return;
     }
     const made = await commands.createCrew(files, CREW_ORIGIN.run);
@@ -424,9 +431,12 @@ export function CrewSectionHost({
   };
 
   const rename = async (name: string) => {
-    if ((await save({ ...definition, name }, [CREW_HOME_FILE])) && created) {
-      await commands.send({ _tag: "apply" }, CREW_ORIGIN.run);
-    }
+    await save(
+      { ...definition, name },
+      [CREW_HOME_FILE],
+      created ? [{ _tag: "apply" }] : [],
+      CREW_ORIGIN.run,
+    );
   };
 
   /**
@@ -435,9 +445,12 @@ export function CrewSectionHost({
    */
   const setAsksFirst = async (on: boolean) => {
     const { leadAsksFirst: _was, ...rest } = definition;
-    if ((await save(on ? rest : { ...rest, leadAsksFirst: false }, [CREW_HOME_FILE])) && created) {
-      await commands.send({ _tag: "apply" }, CREW_ORIGIN.run);
-    }
+    await save(
+      on ? rest : { ...rest, leadAsksFirst: false },
+      [CREW_HOME_FILE],
+      created ? [{ _tag: "apply" }] : [],
+      CREW_ORIGIN.run,
+    );
   };
 
   /**
@@ -474,14 +487,13 @@ export function CrewSectionHost({
     const lock = access.login(spec.login ?? CREW_DEFAULT_LOGIN);
     if (lock !== null) return setFailure(crewLockWords(lock.ownership));
     const next = withSharedDatabase(withMember(definition, null, spec), places.databaseHosts);
-    if (!(await save(next, [CREW_HOME_FILE, crewJobFile(spec.handle)]))) return;
     const command = crewmateSaveCommand({
       handle: spec.handle,
       onRoster: false,
       crewApplied: created,
       fresh: false,
     });
-    if (command !== null) await editorCommands.send(command);
+    await save(next, [CREW_HOME_FILE, crewJobFile(spec.handle)], command === null ? [] : [command]);
   };
 
   /**
@@ -704,6 +716,8 @@ export function CrewSectionHost({
   const lastError =
     failure ??
     commands.errorAt(CREW_ORIGIN.run) ??
+    // A write's presses (Create, rename, a setting) answer on the editor's own requests.
+    editorCommands.errorAt(CREW_ORIGIN.run) ??
     (snapshot?.lastError == null ? null : crewNamingTheMate(snapshot.lastError, mateName));
   const landingRefusal = snapshot?.landing?.refusal;
 

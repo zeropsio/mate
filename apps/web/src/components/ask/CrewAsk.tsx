@@ -229,7 +229,6 @@ function CrewAskCard({
       key: ask.key,
       from: crewRunFrom(threadRef.threadId, task, item),
       ...(runsIn.draft === undefined ? {} : { draft: runsIn.draft }),
-      before: async () => true,
       after: null,
     },
   });
@@ -352,7 +351,7 @@ function CrewAskCard({
     // the card holds then is only a placeholder, which may be a removed crew's.
     const created =
       crewCardWrite(crew.status) === "named"
-        ? (await commands.writeFiles(files)) && (await commands.send(plan.apply)) !== null
+        ? await commands.writeFiles(files, [plan.apply])
         : (await commands.createCrew(files, undefined, plan.apply)) !== null;
     if (created) return;
     const failure = commands.lastFailure();
@@ -394,22 +393,27 @@ function CrewAskCard({
     setRefused(null);
     const files = await commands.readFiles();
     const current = files === null ? undefined : parseCrewHome("crew", files.files).definition;
+    // The brief written, saved and the run started as one job of the Mate's.
     const started =
       current !== undefined &&
-      (await commands.writeFiles({
-        files: renderCrewHome(withBrief(current, goal.title, goal.text)).filter(
-          (file) => file.path === CREW_HOME_FILE || file.path === CREW_BRIEF_FILE,
-        ),
-      })) &&
-      (await commands.send({ _tag: "briefSave", apply: "nextTurn" })) !== null &&
-      (await commands.send({
-        ...startOf(),
-        ask: ask.key,
-        from: crewRunFrom(threadRef.threadId, task, item),
-        ...(runsIn.draft === undefined ? {} : { draft: runsIn.draft }),
-        // The lead is told to plan it as the run begins: now, or once the crew at work is done.
-        goal: goal.title,
-      })) !== null;
+      (await commands.writeFiles(
+        {
+          files: renderCrewHome(withBrief(current, goal.title, goal.text)).filter(
+            (file) => file.path === CREW_HOME_FILE || file.path === CREW_BRIEF_FILE,
+          ),
+        },
+        [
+          { _tag: "briefSave", apply: "nextTurn" },
+          {
+            ...startOf(),
+            ask: ask.key,
+            from: crewRunFrom(threadRef.threadId, task, item),
+            ...(runsIn.draft === undefined ? {} : { draft: runsIn.draft }),
+            // The lead is told to plan it as the run begins: now, or once the crew at work is done.
+            goal: goal.title,
+          },
+        ],
+      ));
     if (!started) setRefused(crewPressFailedWords(commands.lastFailure()));
   };
 

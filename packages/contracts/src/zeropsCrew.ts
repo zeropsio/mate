@@ -1323,6 +1323,14 @@ export type CrewFiles = typeof CrewFiles.Type;
 export const CrewFilesPut = Schema.Struct({
   crewId: Schema.optionalKey(CrewId),
   files: CrewFiles.fields.files,
+  /**
+   * What the Mate does with the files once written, in the same request (`capabilities.crewCreate`):
+   * these presses in order, as one job of the Mate's that a closed tab does not cut (Apply for a new
+   * crew; `briefSave` then `start` for a saved goal). The first refused ends it and fails the put
+   * with that refusal; a new crew whose first press was refused goes with its home. Absent: files
+   * only.
+   */
+  presses: Schema.optionalKey(Schema.Array(CrewCommand)),
 });
 export type CrewFilesPut = typeof CrewFilesPut.Type;
 

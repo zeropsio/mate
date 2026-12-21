@@ -64,6 +64,10 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
       picks and answers it. Absent on older servers, which refuse such a put, so a client offers
       New crew only where it works and asks for the Mate's update elsewhere. */
   crewIds: Schema.optionalKey(Schema.Boolean),
+  /** Server runs the presses a `zerops.crew.files.put` carries (`presses`) after writing, taking a
+      new crew's home back when its first is refused. Absent on older servers, which ignore them,
+      so a client offers New crew only where the Mate makes it whole, the Mate's update elsewhere. */
+  crewCreate: Schema.optionalKey(Schema.Boolean),
 });
 export type ExecutionEnvironmentCapabilities = typeof ExecutionEnvironmentCapabilities.Type;
 

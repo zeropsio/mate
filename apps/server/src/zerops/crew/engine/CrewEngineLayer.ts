@@ -110,6 +110,7 @@ import {
   takenCrewIds,
   type ShownCrewChoice,
 } from "./crewIds.ts";
+import { writeThenPress } from "./crewWriteApply.ts";
 import { parsePieceDiff } from "../crewPieceDiff.ts";
 import { CrewIntegration } from "../CrewIntegration.ts";
 import { makeOver, type CrewMemoryRecords } from "../CrewMemory.ts";
@@ -1877,6 +1878,8 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
 
     const frontsMade = yield* Semaphore.make(1);
     /** A crew's front, made the first time anything asks for that crew. */
+    /** A crew just written, as its put's Apply acts on it. */
+    type WrittenCrew = { readonly crewId: string; readonly front: FrontOfOne };
     const frontOf = (crewId: string): Effect.Effect<FrontOfOne> =>
       Semaphore.withPermits(
         frontsMade,
@@ -2210,28 +2213,54 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
       readFiles: (crewId) => Effect.flatMap(frontOf(crewId), (front) => front.service.readFiles),
       writeFiles: (files, principal) => {
         const named = files.crewId;
+        const then = files.presses ?? [];
+        const press = ({ front }: WrittenCrew, command: CrewCommand) =>
+          front.service.command(command, principal);
         if (named !== undefined) {
           // Judged before the crew's front boots: booting records a crew, a removed one included.
           return Effect.gen(function* () {
             const refusal = crewWriteRefusal(named, yield* home.list, yield* recordedIds);
             if (refusal !== null) return yield* refuse("wrong-state", refusal);
             const front = yield* frontOf(named);
-            yield* front.service.writeFiles({ crewId: named, files: files.files }, principal);
+            yield* writeThenPress(
+              {
+                // A put of no files writes nothing: only its presses run.
+                write: Effect.as(
+                  files.files.length === 0
+                    ? Effect.void
+                    : front.service.writeFiles({ crewId: named, files: files.files }, principal),
+                  { crewId: named, front },
+                ),
+                presses: then,
+                press,
+                takeBack: undefined,
+              },
+              scope,
+            );
             return { crewId: named };
           });
         }
-        // A new crew: the Mate names it, one name at a time, from every id it ever used.
-        return Semaphore.withPermits(
-          naming,
-          1,
-        )(
-          Effect.gen(function* () {
-            const crewId = nextCrewId(yield* usedCrewIds);
-            const front = yield* frontOf(crewId);
-            yield* front.service.writeFiles({ crewId, files: files.files }, principal);
-            return { crewId };
-          }),
-        );
+        // A new crew: the Mate names it, one name at a time, from every id it ever used; its Apply
+        // runs past the naming lock.
+        return writeThenPress(
+          {
+            write: Semaphore.withPermits(
+              naming,
+              1,
+            )(
+              Effect.gen(function* () {
+                const crewId = nextCrewId(yield* usedCrewIds);
+                const front = yield* frontOf(crewId);
+                yield* front.service.writeFiles({ crewId, files: files.files }, principal);
+                return { crewId, front };
+              }),
+            ),
+            presses: then,
+            press,
+            takeBack: ({ front }) => front.service.command({ _tag: "removeCrew" }, principal),
+          },
+          scope,
+        ).pipe(Effect.map(({ crewId }) => ({ crewId })));
       },
       command: (press, principal) =>
         Effect.flatMap(frontOf(press.crewId), (front) => front.service.command(press, principal)),

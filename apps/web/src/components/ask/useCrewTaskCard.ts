@@ -103,10 +103,16 @@ export function useCrewTaskFrame(environmentId: EnvironmentId): CrewTaskFrameRea
   );
 }
 
-/** Start's first step: the goal saved as the crew's brief, which each crewmate reads next. */
+/**
+ * Start: the goal saved as the crew's brief, which each crewmate reads next, then `then` (the
+ * start), one job of the Mate's.
+ */
 export const saveCrewGoal =
   (ask: Pick<CrewRunAsk, "goal">) =>
-  async (commands: UseCrewCommand): Promise<boolean> => {
+  async (
+    commands: UseCrewCommand,
+    then: Parameters<UseCrewCommand["sendAll"]>[0],
+  ): Promise<boolean> => {
     const files = await commands.readFiles();
     if (files === null) return false;
     const definition = parseCrewHome("crew", files.files).definition;
@@ -115,8 +121,10 @@ export const saveCrewGoal =
     const written = renderCrewHome(withBrief(definition, brief.title, brief.text)).filter(
       (file) => file.path === CREW_HOME_FILE || file.path === CREW_BRIEF_FILE,
     );
-    if (!(await commands.writeFiles({ files: written }))) return false;
-    return (await commands.send({ _tag: "briefSave", apply: "nextTurn" })) !== null;
+    return commands.writeFiles({ files: written }, [
+      { _tag: "briefSave", apply: "nextTurn" },
+      ...then,
+    ]);
   };
 
 /** The Mate's standing crew offered for a task, and the press that starts the task on it. */
@@ -169,9 +177,8 @@ export function useCrewRunOffer({
   const mateName = mate?.name ?? MATE_WORD;
   const start = async () => {
     setPressed({ refused: null });
-    const started =
-      (await saveCrewGoal(ask)(commands)) &&
-      (await commands.send({
+    const started = await saveCrewGoal(ask)(commands, [
+      {
         _tag: "start",
         ...crewStartOptions(meter, hasLead),
         ask: ask.key,
@@ -179,7 +186,8 @@ export function useCrewRunOffer({
         ...(draft === undefined ? {} : { draft }),
         // The lead is told to plan it as the run begins: now, or once the crew at work is done.
         goal: brief.title,
-      })) !== null;
+      },
+    ]);
     if (!started) setPressed({ refused: crewPressFailedWords(commands.lastFailure()) });
   };
   const closed = where?.closed === true;

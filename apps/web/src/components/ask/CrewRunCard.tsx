@@ -397,7 +397,6 @@ function useCrewRunSurface({
             key: run.ask,
             from: run.from,
             ...(run.draft === undefined ? {} : { draft: { number: run.draft.number } }),
-            before: async () => true,
           },
           after: null,
         });
@@ -419,7 +418,6 @@ function useCrewRunSurface({
                   key: named.card.key,
                   from: named.card.from,
                   ...(run?.draft === undefined ? {} : { draft: { number: run.draft.number } }),
-                  before: async () => true,
                 },
               },
         );
@@ -486,9 +484,6 @@ function useCrewRunSurface({
         hasLead={view?.lead != null}
         mateName={mateName}
         onClose={() => setDialog(null)}
-        onDone={(after) => {
-          if (after !== null) void commands.send(after);
-        }}
         snapshot={snapshot}
       />
     ),
