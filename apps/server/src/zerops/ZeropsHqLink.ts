@@ -174,6 +174,7 @@ import { ZeropsMateState } from "./ZeropsMateState.ts";
 import { makeDraftMerged, type DraftMerged } from "./draftMerged.ts";
 import { makeOriginTold } from "./ZeropsOriginTold.ts";
 import { makeBoardPut } from "./ZeropsBoardPut.ts";
+import { makeVaultRestarted } from "./ZeropsVaultRestarted.ts";
 import { ZeropsTasks } from "./ZeropsTasks.ts";
 import { ZeropsMateMessages } from "./ZeropsMateMessages.ts";
 import { makeLinkCommands } from "./zeropsLinkCommand.ts";
@@ -403,6 +404,13 @@ interface ZeropsHqLinkOptions {
    */
   readonly boardPut?: (
     put: Omit<Extract<KeyLinkDown, { type: "board-put" }>, "type">,
+  ) => Effect.Effect<boolean>;
+  /**
+   * Answers the vault or secret ask HQ's `vault-restarted` names (`ZeropsVaultRestarted`); true
+   * once the delivery may be acked. None: the delivery is left unacked.
+   */
+  readonly vaultRestarted?: (
+    told: Omit<Extract<KeyLinkDown, { type: "vault-restarted" }>, "type">,
   ) => Effect.Effect<boolean>;
   /** Hands on HQ's `chief` value at its version: the project its mark names, or none. */
   readonly chief?: (version: number, projectId: string | null) => Effect.Effect<void>;
@@ -1245,6 +1253,15 @@ export const makeZeropsHqLink = (
             );
             return Effect.asVoid(Effect.forkChild(told, { startImmediately: true }));
           }
+          case "vault-restarted": {
+            // Told to its conversation off the frame loop, as the person who saved; one the
+            // conversation could not record, or told before the owner was heard, is told again.
+            const { type: _, ...restarted } = frame;
+            const told = (options.vaultRestarted?.(restarted) ?? Effect.succeed(false)).pipe(
+              Effect.flatMap((recorded) => (recorded ? ackDelivery(frame.delivery) : Effect.void)),
+            );
+            return Effect.asVoid(Effect.forkChild(told, { startImmediately: true }));
+          }
           case "preview-closed":
             // Named in the file first: zcp's preview pass, woken by the new id, stops the change's
             // previews; one the file could not name is told again.
@@ -1802,6 +1819,11 @@ export const layer = (
               originTold: makeOriginTold({ asks: engine.originAsks, deliver: engine.deliver }),
             }),
         boardPut: makeBoardPut({ owner: owner.owner, deliver: engine.deliver }),
+        vaultRestarted: makeVaultRestarted({
+          owner: owner.owner,
+          projectId: zerops.projectId,
+          deliver: engine.deliver,
+        }),
         observeFingerprint: observeCredential.fingerprint,
         // A moved Chief mark rotates every session on this engine, so each runs a fresh zcp.
         chief: (yield* makeChiefRestart({

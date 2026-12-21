@@ -107,8 +107,16 @@ export interface VaultPanelBodyProps {
    * each however many values change, and the readers that run nothing now. None restart without it.
    */
   readonly restartsOf?: (scope: VaultScopeRef, writes: ReadonlyArray<VaultWrite>) => VaultRestarts;
-  /** Restarts them after the save, in turn; says which restarted and which did not, and why. */
-  readonly onRestartReaders?: (plan: VaultRestarts) => Promise<RestartsEnded>;
+  /**
+   * Restarts them around the save: starts their restarts, writes through `writeAll` (called once;
+   * `false` where nothing was written), and says which restarted and which did not, and why;
+   * `null` where nothing was written, so nothing restarts.
+   */
+  readonly onRestartReaders?: (
+    plan: VaultRestarts,
+    save: { readonly scope: VaultScopeRef; readonly keys: ReadonlyArray<string> },
+    writeAll: () => Promise<boolean>,
+  ) => Promise<RestartsEnded | null>;
   readonly onRestart: (serviceId: string) => Promise<void>;
   /** A link to an app's deploy config, drawn by whoever knows the workspace; none without one. */
   readonly renderDeployConfig?: (hostname: string) => ReactNode;
@@ -252,18 +260,34 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
   };
 
   /**
-   * Restarts what a save's values reach, then says on the saved rows how it ended — a removal,
-   * whose row is gone, on the panel.
+   * Restarts what a save's values reach around its writes (`writeAll`: the rows it saved and the
+   * removal it names, `null` where none was written), then says on the saved rows how it ended —
+   * a removal, whose row is gone, on the panel.
    */
-  const restartAfter = async (
+  const restartAround = async (
     plan: VaultRestarts,
-    rowKeys: ReadonlyArray<string>,
-    removed: string | null = null,
+    save: { readonly scope: VaultScopeRef; readonly keys: ReadonlyArray<string> },
+    writeAll: () => Promise<{
+      readonly rowKeys: ReadonlyArray<string>;
+      readonly removed: string | null;
+    } | null>,
   ) => {
-    if (props.onRestartReaders === undefined || plan.restart.length === 0) return;
-    if (removed === null) settleRows(rowKeys, restartingWords(plan.restart), true);
-    else setNotice({ line: `Removed ${removed} · ${restartingWords(plan.restart)}`, held: true });
-    const { restarted, failed } = await props.onRestartReaders(plan);
+    if (props.onRestartReaders === undefined || plan.restart.length === 0) {
+      await writeAll();
+      return;
+    }
+    let rowKeys: ReadonlyArray<string> = [];
+    let removed: string | null = null;
+    const ended = await props.onRestartReaders(plan, save, async () => {
+      const written = await writeAll();
+      if (written === null) return false;
+      ({ rowKeys, removed } = written);
+      if (removed === null) settleRows(rowKeys, restartingWords(plan.restart), true);
+      else setNotice({ line: `Removed ${removed} · ${restartingWords(plan.restart)}`, held: true });
+      return true;
+    });
+    if (ended === null) return;
+    const { restarted, failed } = ended;
     const said =
       failed === null
         ? restartedWords(restarted, plan.notRunning, plan.deploying)
@@ -284,11 +308,11 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
         : (restartedWords([], plan.notRunning, plan.deploying) ??
           (impact.unread ? impactLine(impact) : null));
 
-  const write = async (
+  /** Writes one value; `held` keeps its row's line for the restarts around it. */
+  const writeOne = async (
     scope: VaultScope,
     change: VaultWrite,
-    /** Restart its readers once it is saved; a batch restarts once, after all its writes. */
-    restart = true,
+    restart: boolean,
   ): Promise<boolean> => {
     const rowKey = vaultRowKey(scope.id, change.key);
     const impact = props.impactOf(scope.ref, change);
@@ -324,13 +348,23 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
       }
       return { sending, refused, settled };
     });
-    if (outcome.ok && restart && plan !== undefined)
-      void restartAfter(
-        plan,
-        change.kind === "remove" ? [] : [rowKey],
-        change.kind === "remove" ? change.key : null,
-      );
     return outcome.ok;
+  };
+
+  /** Writes one value with its readers' restarts around it; resolves once it is written. */
+  const write = (scope: VaultScope, change: VaultWrite): Promise<boolean> => {
+    const plan = props.restartsOf?.(scope.ref, [change]);
+    if (plan === undefined || plan.restart.length === 0) return writeOne(scope, change, true);
+    return new Promise<boolean>((resolve) => {
+      void restartAround(plan, { scope: scope.ref, keys: [change.key] }, async () => {
+        const ok = await writeOne(scope, change, true);
+        resolve(ok);
+        if (!ok) return null;
+        return change.kind === "remove"
+          ? { rowKeys: [], removed: change.key }
+          : { rowKeys: [vaultRowKey(scope.id, change.key)], removed: null };
+      });
+    });
   };
 
   const restart = (serviceId: string) => {
@@ -553,23 +587,28 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
             setApplying(true);
             // One restart per service for the whole edit, read before any of it is written.
             const plan = props.restartsOf?.(editScope.ref, writes);
-            void (async () => {
+            const writeAll = async () => {
               const saved: string[] = [];
+              const removed: string[] = [];
               for (const change of writes)
-                if ((await write(editScope, change, false)) && change.kind !== "remove")
-                  saved.push(vaultRowKey(editScope.id, change.key));
+                if (await writeOne(editScope, change, false))
+                  if (change.kind === "remove") removed.push(change.key);
+                  else saved.push(vaultRowKey(editScope.id, change.key));
               setApplying(false);
               setMode({ kind: "list" });
-              const removed = writes.flatMap((change) =>
-                change.kind === "remove" ? [change.key] : [],
-              );
-              if (plan !== undefined)
-                await restartAfter(
+              if (saved.length === 0 && removed.length === 0) return null;
+              return {
+                rowKeys: saved,
+                removed: saved.length === 0 ? listWords(removed) : null,
+              };
+            };
+            void (plan === undefined
+              ? writeAll()
+              : restartAround(
                   plan,
-                  saved,
-                  saved.length === 0 && removed.length > 0 ? listWords(removed) : null,
-                );
-            })();
+                  { scope: editScope.ref, keys: writes.map((change) => change.key) },
+                  writeAll,
+                ));
           }}
           onBack={() => setMode({ kind: "text", scopeId: mode.scopeId, text: mode.text })}
           scope={editScope}

@@ -39,7 +39,8 @@ import { useZeropsEnvironmentProject } from "~/zerops/useZeropsEnvironmentProjec
 import { recordVaultWrite } from "~/zerops/vaultTurnNotes";
 import { VaultPanelBody, type VaultPanelBodyProps, type VaultWriteOutcome } from "./VaultPanel";
 import { vaultOutcome } from "./vaultOutcome.logic";
-import { restartInTurn } from "./readerRestarts";
+import { type RestartsEnded, restartInTurn } from "./readerRestarts";
+import { randomUUID } from "~/lib/utils";
 
 const UNREAD = Atom.make(NOT_READ_VAULT);
 
@@ -212,18 +213,62 @@ export function ProjectVaultPanel({
       ),
     [byName, shown],
   );
+  const operations = useAccountOperations();
+  /**
+   * HQ restarts the readers as its `service_restarts` operation (Karel 12-21 #1579 R5): started
+   * before the values are written, so HQ reads Zerops from there, marked written once they are,
+   * and ended where none was. It goes on with the tab closed; the panel reads how it ended off
+   * the project's Zerops history.
+   */
   const onRestartReaders = useCallback(
-    async (plan: VaultRestarts) => {
+    async (
+      plan: VaultRestarts,
+      save: { readonly scope: VaultScopeRef; readonly keys: ReadonlyArray<string> },
+      writeAll: () => Promise<boolean>,
+    ): Promise<RestartsEnded | null> => {
+      const notRestarted = (reason: string): RestartsEnded => ({
+        restarted: [],
+        failed: { hostname: plan.restart[0]?.hostname ?? "", reason, left: plan.restart },
+      });
       if (project === undefined)
-        return {
-          restarted: [],
-          failed: {
-            hostname: plan.restart[0]?.hostname ?? "",
-            reason: "this environment's project is not known yet",
-            left: plan.restart,
+        return (await writeAll())
+          ? notRestarted("this environment's project is not known yet")
+          : null;
+      const { orgId, projectId } = project;
+      const id = randomUUID();
+      const before = operations.restartsListed(orgId, projectId);
+      const started = await run({
+        kind: "start-vault-restarts",
+        orgId,
+        projectId,
+        start: {
+          id,
+          serviceIds: plan.restart.map((service) => service.serviceId),
+          writes: {
+            serviceIds: save.scope.kind === "shared" ? [] : [save.scope.serviceId],
+            shared: save.scope.kind === "shared",
           },
-        };
-      const ended = await restartInTurn(run, project, plan.restart);
+          keys: [...new Set(save.keys)],
+        },
+      });
+      // Refused (another change on the project still runs): the save stands, its readers unrestarted.
+      if (!started.ok) {
+        const written = await writeAll();
+        return written ? notRestarted(started.message ?? "HQ did not start the restarts") : null;
+      }
+      if (!(await writeAll())) {
+        void run({ kind: "end-operation", orgId, projectId, id });
+        return null;
+      }
+      // Without the mark HQ reads Zerops for the write itself: the restarts follow either way.
+      void run({ kind: "mark-restarts-written", orgId, projectId, id });
+      const ended = await operations.untilServiceRestarts(
+        orgId,
+        projectId,
+        id,
+        plan.restart,
+        before,
+      );
       // Every change any of them read hears which restarted, a batch's each one.
       waiting.current = waiting.current.flatMap((entry) => {
         const now = ended.restarted.filter((service) => entry.services.has(service.serviceId));
@@ -238,9 +283,9 @@ export function ProjectVaultPanel({
         onWritten?.({ ...entry.change, restarted: next.restarted });
         return next.services.size === 0 ? [] : [next];
       });
-      return ended;
+      return { restarted: ended.restarted, failed: ended.failed };
     },
-    [onWritten, project, run],
+    [onWritten, operations, project, run],
   );
   const onRestart = useCallback(
     async (serviceId: string): Promise<void> => {

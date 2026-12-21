@@ -473,6 +473,28 @@ export type Command =
       readonly requestId: RequestId;
       readonly taskIds: ReadonlyArray<string>;
     }
+  /**
+   * The Zerops side's, as the person who saved: HQ ended the restarts of the person's save for the
+   * vault or secret ask `requestId` (its `vault-restarted` delivery), in project `projectId`
+   * after `keys` were written. Service ids, named by `names` where the ask carried them. The open
+   * ask is answered saved with them; one HQ found nothing written for is left open.
+   */
+  | {
+      readonly _tag: "VaultRestartedTold";
+      readonly requestId: RequestId;
+      readonly projectId: string;
+      /** Whether `projectId` is the Mate's own project, where its vault asks' values live. */
+      readonly ownProject: boolean;
+      readonly keys: ReadonlyArray<string>;
+      readonly restarted: ReadonlyArray<string>;
+      readonly stopped: ReadonlyArray<string>;
+      readonly failed: {
+        readonly serviceId: string | null;
+        readonly code: string;
+        readonly left: ReadonlyArray<string>;
+      } | null;
+      readonly names: Readonly<Record<string, string>>;
+    }
   /** Records a settled conflict notice as a conversation item without a run. */
   | {
       readonly _tag: "RecordSettledNotice";

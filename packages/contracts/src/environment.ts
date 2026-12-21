@@ -87,6 +87,11 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
    * (`from.ask`) is told by HQ and the tab tells nothing after it.
    */
   boardPutTold: Schema.optionalKey(Schema.Boolean),
+  /**
+   * The Mate answers its vault and secret asks from HQ's `vault-restarted` delivery, so a save
+   * with restarts started at HQ with `tell` is answered by the Mate, not by the tab.
+   */
+  vaultRestartedTold: Schema.optionalKey(Schema.Boolean),
 });
 export type ExecutionEnvironmentCapabilities = typeof ExecutionEnvironmentCapabilities.Type;
 

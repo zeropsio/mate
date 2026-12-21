@@ -8,7 +8,12 @@ import {
   makeOperations,
   readsOfState,
   recordedEnvironment,
+  projectProcesses,
   runToEnd,
+  serviceRestartsRead,
+  serviceRestartsShown,
+  type RestartedService,
+  type ServiceRestartsRead,
   type RunToEnd,
   operationEnd,
   operationProgress,
@@ -154,6 +159,23 @@ export interface AccountOperations {
     appId: string,
     projectId: string,
   ) => Promise<{ readonly name: string; readonly keyed: boolean }>;
+  /**
+   * The restarts Zerops lists on the project now: what a vault change's restarts started after
+   * this are read against (`untilServiceRestarts`). The caller holds the project's history.
+   */
+  readonly restartsListed: (orgId: string, projectId: string) => ReadonlySet<string>;
+  /**
+   * How HQ's restarts `id` ended on the project, service by service, once Zerops lists each
+   * service's restart after `before` or HQ's navigation no longer shows them: they run on at HQ
+   * whether this waits or not. The caller holds the project's history.
+   */
+  readonly untilServiceRestarts: <Service extends RestartedService>(
+    orgId: string,
+    projectId: string,
+    id: string,
+    services: ReadonlyArray<Service>,
+    before: ReadonlySet<string>,
+  ) => Promise<ServiceRestartsRead<Service>>;
   /** Where a creation's steps stand now, read off their operations (`creationSteps`). */
   readonly readCreation: (orgId: string, creationId: string) => CreationRead;
 }
@@ -210,6 +232,52 @@ export function accountOperations(
         { immediate: true },
       );
       if (ended) cancel();
+    });
+  const restartsListed: AccountOperations["restartsListed"] = (orgId, projectId) =>
+    new Set(
+      (registry.get(store.data.project(projectProcesses, { orgId, projectId })).processes ?? [])
+        .filter((process) => process.actionName === "stack.restart")
+        .map((process) => process.id),
+    );
+  const untilServiceRestarts: AccountOperations["untilServiceRestarts"] = (
+    orgId,
+    projectId,
+    id,
+    services,
+    before,
+  ) =>
+    new Promise((resolve) => {
+      const shownAtom = store.data.project(serviceRestartsShown, { orgId, projectId, id });
+      const processesAtom = store.data.project(projectProcesses, { orgId, projectId });
+      // Navigation may never show restarts that end at once: a minute after the start they are over.
+      let late = false;
+      let seen = false;
+      let ended = false;
+      const cancels: Array<() => void> = [];
+      const check = () => {
+        if (ended) return;
+        const shown = registry.get(shownAtom);
+        if (shown === "shown") seen = true;
+        const over = shown !== "shown" && (seen || late);
+        const read = serviceRestartsRead(
+          registry.get(processesAtom).processes ?? [],
+          before,
+          services,
+          over,
+        );
+        if (read.running) return;
+        ended = true;
+        for (const cancel of cancels) cancel();
+        clearTimeout(clock);
+        resolve(read);
+      };
+      const clock = setTimeout(() => {
+        late = true;
+        check();
+      }, 60_000);
+      cancels.push(registry.subscribe(shownAtom, check, { immediate: true }));
+      cancels.push(registry.subscribe(processesAtom, check, { immediate: true }));
+      if (ended) for (const cancel of cancels) cancel();
     });
   const answerOf = (requestId: string): PressAnswer => {
     // Read from the store's state, never the registry: the account may have closed meanwhile.
@@ -332,6 +400,8 @@ export function accountOperations(
     untilApplied: (requestId) => waitForOperationApplied(store, requestId),
     untilEnd,
     untilEnvironment,
+    restartsListed,
+    untilServiceRestarts,
     readCreation: (orgId, creationId) =>
       registry.get(store.data.project(creationSteps, { orgId, creationId })),
     run,

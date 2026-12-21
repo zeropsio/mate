@@ -341,6 +341,14 @@ export {
   type ProposalOperation,
 } from "./projections/proposalEffect.ts";
 export {
+  SERVICE_RESTARTS,
+  serviceRestartsRead,
+  serviceRestartsOf,
+  serviceRestartsShown,
+  type RestartedService,
+  type ServiceRestartsRead,
+} from "./projections/serviceRestarts.ts";
+export {
   creationStepId,
   creationSteps,
   creationsSteps,

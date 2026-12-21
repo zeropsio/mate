@@ -20,6 +20,7 @@ import { MATE_ENGINE_KINDS } from "./mateEngine.ts";
 import type { OperationIntent } from "../model.ts";
 import { cancelBuild } from "./cancelBuild.ts";
 import { HQ_CHIEF_KINDS } from "./hqChief.ts";
+import { HQ_VAULT_RESTARTS_KINDS } from "./hqVaultRestarts.ts";
 import { authorizeObserve } from "./hqObserveAuthorization.ts";
 import { askReadAccess, closeReadAccess } from "./hqReadAccess.ts";
 import { deleteAccessChange, startAccessChanges } from "./hqAccess.ts";
@@ -83,6 +84,7 @@ export const OPERATION_KINDS = defineOperationKinds([
   ...HQ_WRITE_KINDS,
   ...PERSONA_TEMPLATE_KINDS,
   ...HQ_CHIEF_KINDS,
+  ...HQ_VAULT_RESTARTS_KINDS,
   authorizeObserve,
   askReadAccess,
   closeReadAccess,

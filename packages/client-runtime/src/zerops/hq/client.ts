@@ -539,6 +539,18 @@ export type HqProposalEffect =
  * An approval's start: its operation's `id` (made by the client; for `access.set` one of its
  * changes' ids), the proposal's own project (the conversation's) and the reviewed effect.
  */
+/** A vault change's restarts as the tab starts them at HQ; never a value. */
+export interface HqVaultRestartsStart {
+  readonly id: string;
+  /** The running services that read the values, restarted in this order. */
+  readonly serviceIds: ReadonlyArray<string>;
+  /** Where the values are written: services' own vaults, and Shared. */
+  readonly writes: { readonly serviceIds: ReadonlyArray<string>; readonly shared: boolean };
+  readonly keys: ReadonlyArray<string>;
+  /** The Mate told `vault-restarted` at the end, and the ask it answers. */
+  readonly tell?: { readonly mateProjectId: string; readonly ask: string };
+}
+
 export interface HqProposalApproval {
   readonly id: string;
   readonly projectId: string;
@@ -926,6 +938,15 @@ export interface HqApi {
    * and starts it, as its `mate_restart` operation. `id` as `startMateDeletion`'s.
    */
   readonly startMateRestart: (projectId: string, start: { readonly id: string }) => Promise<void>;
+  /**
+   * Starts a vault change's restarts with the person's access token (`POST
+   * /api/projects/{projectId}/restarts`), before the tab writes its values: HQ restarts
+   * `serviceIds` one at a time once the values are written (`markRestartsWritten`, else its own
+   * read of Zerops), as its `service_restarts` operation, and tells `tell`'s Mate at the end.
+   */
+  readonly startVaultRestarts: (projectId: string, start: HqVaultRestartsStart) => Promise<void>;
+  /** The maker's mark that the values are written: HQ's restarts go on at once. */
+  readonly markRestartsWritten: (projectId: string, id: string) => Promise<void>;
   /** HQ starts or stops the services of a Mate's project on the carried access token (S13d). */
   readonly startMatePower: (
     projectId: string,
@@ -2445,6 +2466,22 @@ export function makeHqApi(input: {
         },
         approval.effect.kind !== "mate.message" && approval.effect.kind !== "chief.message",
       ),
+    startVaultRestarts: (projectId, start) =>
+      startOperation(`/api/projects/${encodeURIComponent(projectId)}/restarts`, start, {
+        signIn: "Sign in with your Zerops account to save and restart.",
+        inFlight:
+          "Another change on this project is still running, a save's restarts among them. Save once it ends.",
+        refused: {
+          hq_project: "HQ's own project is not changed from here.",
+        },
+      }),
+    markRestartsWritten: async (projectId, id) => {
+      await authorized(
+        `/api/projects/${encodeURIComponent(projectId)}/restarts/${encodeURIComponent(id)}/written`,
+        { method: "POST", body: JSON.stringify({}) },
+        true,
+      );
+    },
     startMateRestart: (projectId, start) =>
       startOperation(`/api/projects/${encodeURIComponent(projectId)}/restart`, start, {
         signIn: "Sign in with your Zerops account to restart this Mate.",

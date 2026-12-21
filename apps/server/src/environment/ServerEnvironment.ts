@@ -100,6 +100,7 @@ const makeServerEnvironmentCapabilities = (
     settingsKeybindings: true,
     originTold: true,
     boardPutTold: true,
+    vaultRestartedTold: true,
     mateEngine: { protocol: MATE_ENGINE_PROTOCOL },
   };
 };

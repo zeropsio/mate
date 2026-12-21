@@ -316,9 +316,9 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/engine/updateAdmission.ts | const sealedDuringUpdate = (tag: CommandTag): boolean => tag === "Answer" || tag === "BoardPutTold"; → const sealedDuringUpdate = (tag: CommandTag): boolean => tag === "Dismiss";
+// witness: apps/server/src/engine/updateAdmission.ts | tag === "Answer" || tag === "BoardPutTold" || tag === "VaultRestartedTold"; → tag === "Dismiss";
 it.effect(
-  "ED139: Once an update's final idle proof is under way a person's answer, and HQ's word that the person put a Board ask's work, is refused, while a stop still goes through; the answer is taken again when that proof does not hold or the update is called off. Breaks: an answer that looks taken goes into a turn the restart then cuts, and the person is asked again.",
+  "ED139: Once an update's final idle proof is under way a person's answer, and HQ's word that the person put a Board ask's work or that their save's restarts ended, is refused, while a stop still goes through; the answer is taken again when that proof does not hold or the update is called off. Breaks: an answer that looks taken goes into a turn the restart then cuts, and the person is asked again.",
   () =>
     Effect.gen(function* () {
       const admission = yield* makeUpdateAdmission;
@@ -328,6 +328,7 @@ it.effect(
       yield* admission.seal;
       expect(yield* admission.run("Answer", Effect.succeed("answered"))).toBeUndefined();
       expect(yield* admission.run("BoardPutTold", Effect.succeed("put"))).toBeUndefined();
+      expect(yield* admission.run("VaultRestartedTold", Effect.succeed("told"))).toBeUndefined();
       expect(yield* admission.run("Stop", Effect.succeed("stopped"))).toBe("stopped");
       yield* admission.unseal;
       expect(yield* admission.run("Answer", Effect.succeed("answered"))).toBe("answered");

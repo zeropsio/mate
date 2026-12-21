@@ -42,6 +42,7 @@ import type { OperationIntent, OperationReceipt, OperationResult } from "../../m
 import type { StreamFault } from "../../streamMachine.ts";
 import type { OperationExecutor, SubmissionFault, UncertainAcceptance } from "../coordinator.ts";
 import { REVEAL_UNRECORDABLE, PROPOSAL_DECIDED_ELSEWHERE, type HqChiefIntent } from "../hqChief.ts";
+import type { HqVaultRestartsIntent } from "../hqVaultRestarts.ts";
 import type { HqWriteIntent } from "../hqWrites.ts";
 
 import {
@@ -87,6 +88,8 @@ export type HqWrites = Pick<
   | "endOperation"
   | "startMateDeletion"
   | "startMateRestart"
+  | "startVaultRestarts"
+  | "markRestartsWritten"
   | "startMatePower"
   | "startMateRename"
   | "startProductionRemoval"
@@ -673,6 +676,28 @@ export function makeHqExecutor(ports: {
           () => answered(requestId, intent.reveal.projectId, {}),
         );
       }
+    }
+  };
+
+  /** A vault change's restarts at HQ: their start and the mark that the values are written. */
+  const vaultRestartsWrite = (requestId: string, api: HqWrites, intent: HqVaultRestartsIntent) => {
+    switch (intent.kind) {
+      case "start-vault-restarts":
+        return Effect.as(
+          Effect.tryPromise({
+            try: () => api.startVaultRestarts(intent.projectId, intent.start),
+            catch: (cause) => faultOf(cause, true),
+          }),
+          answered(requestId, intent.start.id),
+        );
+      case "mark-restarts-written":
+        return Effect.as(
+          Effect.tryPromise({
+            try: () => api.markRestartsWritten(intent.projectId, intent.id),
+            catch: (cause) => faultOf(cause, true),
+          }),
+          answered(requestId, intent.id),
+        );
     }
   };
 
@@ -1277,6 +1302,8 @@ export function makeHqExecutor(ports: {
             outcome: "definitive-refusal",
             message: HQ_NOT_OPEN,
           });
+        if (intent.kind === "start-vault-restarts" || intent.kind === "mark-restarts-written")
+          return yield* vaultRestartsWrite(requestId, api, intent);
         if (
           intent.kind === "set-chief" ||
           intent.kind === "decide-proposal" ||

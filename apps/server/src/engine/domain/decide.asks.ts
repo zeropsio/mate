@@ -194,6 +194,8 @@ type SecretOutcome = ({ readonly kind: "saved" } & SavedRestarts) | { readonly k
 interface SavedRestarts {
   readonly restarted?: ReadonlyArray<string>;
   readonly notRestarted?: NotRestartedService;
+  /** Services that run nothing: they read the value when they next start. */
+  readonly stopped?: ReadonlyArray<string>;
 }
 
 type NotRestartedService = { readonly hostname: string; readonly reason: string };
@@ -202,8 +204,8 @@ type NotRestartedService = { readonly hostname: string; readonly reason: string 
  * After "saved to …": the services the card restarted — so an agent told to restart them once the
  * message says saved does not restart them again — and the one that did not restart, with why.
  */
-const restartWords = ({ restarted, notRestarted }: SavedRestarts): string =>
-  `${restarted === undefined || restarted.length === 0 ? "" : `; the person's card restarted ${restarted.join(", ")}, which run it — do not restart ${restarted.length === 1 ? "it" : "them"} again`}${notRestarted === undefined ? "" : `; ${notRestarted.hostname} didn't restart: ${notRestarted.reason}`}`;
+const restartWords = ({ restarted, notRestarted, stopped }: SavedRestarts): string =>
+  `${restarted === undefined || restarted.length === 0 ? "" : `; the person's card restarted ${restarted.join(", ")}, which run it — do not restart ${restarted.length === 1 ? "it" : "them"} again`}${stopped === undefined || stopped.length === 0 ? "" : `; ${stopped.join(", ")} ${stopped.length === 1 ? "is" : "are"} stopped and read it when started`}${notRestarted === undefined ? "" : `; ${notRestarted.hostname} didn't restart: ${notRestarted.reason}`}`;
 
 /**
  * The agent's line on a secret it asked for in stage or production: where it went, what restarted
@@ -700,6 +702,84 @@ export const boardPutTold = (
     summary: "On the board",
     tell: null,
     taskId: outcome.taskId,
+  });
+};
+
+/** HQ's or Zerops' code a vault change's restarts ended with, in the agent's and the card's words. */
+const restartsEndWords = (code: string): string => {
+  switch (code) {
+    case "token_expired":
+      return "the person's Zerops sign-in ended before it";
+    case "zerops_not_answering":
+      return "Zerops did not answer";
+    case "service_not_in_project":
+      return "the project no longer holds it";
+    default:
+      return `Zerops ended its restart: ${code}`;
+  }
+};
+
+/**
+ * HQ's `vault-restarted` delivery answers the vault or secret ask it names as the person's save
+ * would: saved, with the services restarted, those stopped, and the one the restarts stopped at
+ * with the ones left. An ask answered already, none, another project's secret, keys that do not
+ * hold the ask's, or restarts HQ ended finding nothing written (`not_written`: the person saved
+ * nothing, so the ask stays open) are left as they are.
+ */
+export const vaultRestartedTold = (
+  b: StepBuilder,
+  told: Extract<Command, { _tag: "VaultRestartedTold" }>,
+): void => {
+  const request = b.state.requests[told.requestId];
+  if (request === undefined || told.failed?.code === "not_written") return;
+  const ask = request.vault ?? request.secret;
+  if (ask === undefined || !told.keys.includes(ask.key)) return;
+  if (
+    request.secret === undefined
+      ? !told.ownProject
+      : told.projectId !== request.secret.environment.projectId
+  )
+    return;
+  const named = (id: string) => (told.names[id] ?? id).slice(0, HOSTNAME_MAX);
+  const failed = told.failed;
+  const others = failed === null ? [] : failed.left.filter((id) => id !== failed.serviceId);
+  const notRestarted =
+    failed === null
+      ? undefined
+      : {
+          hostname: named(failed.serviceId ?? failed.left[0] ?? "a service"),
+          reason:
+            `${restartsEndWords(failed.code)}${others.length === 0 ? "" : `; ${others.map(named).join(", ")} not restarted either`}`.slice(
+              0,
+              RESTART_REASON_MAX,
+            ),
+        };
+  const restarts: SavedRestarts = {
+    ...(told.restarted.length === 0
+      ? {}
+      : { restarted: told.restarted.slice(0, RESTARTED_MAX).map(named) }),
+    ...(told.stopped.length === 0
+      ? {}
+      : { stopped: told.stopped.slice(0, RESTARTED_MAX).map(named) }),
+    ...(notRestarted === undefined ? {} : { notRestarted }),
+  };
+  const didNot = notRestarted === undefined ? "" : `; ${notRestarted.hostname} didn't restart`;
+  if (request.secret !== undefined) {
+    answerOnCard(b, request, {
+      declined: false,
+      summary: `Saved to ${secretPlace(request.secret)}${didNot}`,
+      tell: {
+        wake: VAULT_ANSWER_WAKE,
+        text: secretAnswerWords(request.secret, { kind: "saved", ...restarts }),
+      },
+    });
+    return;
+  }
+  if (request.vault === undefined) return;
+  answerOnCard(b, request, {
+    declined: false,
+    summary: `Saved to ${vaultPlace(request.vault)}${didNot}`,
+    tell: { wake: VAULT_ANSWER_WAKE, text: vaultAnswerWords(request.vault, "saved", restarts) },
   });
 };
 

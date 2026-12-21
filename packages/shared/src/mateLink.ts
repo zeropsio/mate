@@ -1129,6 +1129,30 @@ export const KeyLinkDown = Schema.Union([
    * `taskIds` the tasks it made in the order asked, `putBy` the person's Zerops user id. The Mate
    * answers that ask by it only when `putBy` may act in the conversation (mate-link.md).
    */
+  /**
+   * A delivery: a vault change's restarts HQ ran for the person `by` (their `service_restarts`
+   * operation) ended, in project `projectId` after the values `keys` were written. `ask` is the
+   * restarts' `tell.ask` ({@link encodeVaultRestartAsk}: the conversation, its ask and the services'
+   * names); `restarted` and `stopped` (skipped, they read the value at their next start) are
+   * service ids, `failed` the service it reached, Zerops' or HQ's code and the services left.
+   */
+  Schema.Struct({
+    type: Schema.Literal("vault-restarted"),
+    ask: Schema.String,
+    projectId: Schema.String,
+    keys: Schema.Array(Schema.String),
+    restarted: Schema.Array(Schema.String),
+    stopped: Schema.Array(Schema.String),
+    failed: Schema.NullOr(
+      Schema.Struct({
+        serviceId: Schema.optionalKey(Schema.String),
+        code: Schema.String,
+        left: Schema.Array(Schema.String),
+      }),
+    ),
+    by: Schema.String,
+    delivery: DeliveryId,
+  }),
   Schema.Struct({
     type: Schema.Literal("board-put"),
     conversationId: Schema.String,
@@ -1207,3 +1231,42 @@ const utf8 = new TextEncoder();
 export function linkFrameBytes(frame: string): number {
   return utf8.encode(frame).byteLength;
 }
+
+/** The longest `tell.ask` HQ keeps with a vault change's restarts. */
+export const VAULT_RESTART_ASK_MAX = 256;
+
+/**
+ * Which ask a vault change's restarts answer, as HQ carries it back to the Mate in
+ * `vault-restarted`: the conversation, its request, and the restarted services' names by id
+ * (`names`), which a long list leaves out, so the Mate then names services by id.
+ */
+export interface VaultRestartAsk {
+  readonly conversationId: string;
+  readonly requestId: string;
+  readonly names: Readonly<Record<string, string>>;
+}
+
+/** The ask as `tell.ask`; `null` where even without names it is longer than HQ keeps. */
+export const encodeVaultRestartAsk = (ask: VaultRestartAsk): string | null => {
+  const named = JSON.stringify({ c: ask.conversationId, r: ask.requestId, n: ask.names });
+  if (named.length <= VAULT_RESTART_ASK_MAX) return named;
+  const bare = JSON.stringify({ c: ask.conversationId, r: ask.requestId });
+  return bare.length <= VAULT_RESTART_ASK_MAX ? bare : null;
+};
+
+/** The ask a `tell.ask` names; `null` for one this Mate did not write. */
+export const decodeVaultRestartAsk = (text: string): VaultRestartAsk | null => {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return null;
+  const { c, r, n } = parsed as Record<string, unknown>;
+  if (typeof c !== "string" || typeof r !== "string" || c === "" || r === "") return null;
+  const names: Record<string, string> = {};
+  if (typeof n === "object" && n !== null && !Array.isArray(n))
+    for (const [id, name] of Object.entries(n)) if (typeof name === "string") names[id] = name;
+  return { conversationId: c, requestId: r, names };
+};
