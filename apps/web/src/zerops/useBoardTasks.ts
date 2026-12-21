@@ -23,8 +23,6 @@ import { useCallback, useContext, useMemo } from "react";
 
 import { environmentShell } from "../state/shell";
 import { environmentThreadShells } from "../state/threads";
-import { hqPlacementsAtom } from "../state/zerops";
-import { useOpenReview } from "./review";
 import { buildThreadRouteParams } from "../threadRoutes";
 import { useAccountOrgId, useProjection } from "./accountData";
 import { matesWorkingAtom } from "./mateActivityAtoms";
@@ -215,27 +213,4 @@ export function useMatesWorking(
     const set = new Set(working.split(","));
     return (projectId) => set.has(projectId);
   }, [working]);
-}
-
-/**
- * Opens a task: its sheet over whatever page is open, as a Draft's sheet opens (the review's
- * `task`), never a panel that pushes the page aside.
- */
-export function useOpenAskedTask() {
-  const placements = useAtomValue(hqPlacementsAtom);
-  const openReview = useOpenReview();
-  return useCallback(
-    (
-      task: { readonly taskId: string } & (
-        | { readonly projectId: string }
-        | { readonly appId: string }
-      ),
-      from?: HTMLElement | null,
-    ) => {
-      const appId = "appId" in task ? task.appId : placements?.get(task.projectId)?.appId;
-      if (appId == null) return;
-      openReview({ kind: "task", groupId: appId, taskId: task.taskId }, { from });
-    },
-    [openReview, placements],
-  );
 }

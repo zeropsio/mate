@@ -269,12 +269,6 @@ export const RETIRED_MECHANISMS: ReadonlyArray<RetiredMechanism> = [
     reason: "the open ask holds its own answer field and draft",
   },
   {
-    token: "Replying",
-    family: "ask acts",
-    reason: "AskAct renders the state of the task-message receipt",
-    paths: ["apps/web/src/components/zerops/SidebarWaiting.tsx"],
-  },
-  {
     token: "organizationProjectsRead",
     family: "services",
     reason:

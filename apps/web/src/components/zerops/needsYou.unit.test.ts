@@ -22,11 +22,7 @@ import {
 import { keptOrder, overviewOrder } from "~/components/zerops/projects/projectsView.logic";
 import { workAsksOf } from "~/zerops/useNeedsYou";
 import {
-  crewDevAskOf,
-  heldOpenList,
   needsYouList,
-  needsYouOpensWord,
-  needsYouPress,
   needsYouRow,
   reviewWork,
   waitingPhrase,
@@ -291,43 +287,6 @@ it("MN-HOLDSTOP: The changes of one project that one press frees stand as one Ne
   ]);
 });
 
-// witness: apps/web/src/zerops/waiting.logic.ts |     if (was.kind === "one") return is ?? { ...was, resolved: true }; →     if (was.kind === "one") return is ?? { ...was };
-it("MN-HOLDOPEN: While Needs you stands open, a thing that no longer waits keeps its row in its place, resolved, what starts to wait comes after the rows that stood, and the count is the live one; breaks: a merge elsewhere moves every row up one under the pointer and a press opens the next change", () => {
-  const stand = ["stand", "herbs"] as const;
-  const shop = ["shop", "herbs"] as const;
-  const before = needsYouList([
-    waitingChange("fix", stand, "fix"),
-    waitingChange("box", stand, "reconnect"),
-    waitingChange("pick", stand, "reconnect"),
-    waitingChange("shop", shop, "accept"),
-  ]);
-  const now = needsYouList([
-    waitingChange("new", shop, "merge"),
-    waitingChange("box", stand, "reconnect"),
-    waitingChange("shop", shop, "accept"),
-  ]);
-  const held = heldOpenList(before, now);
-  expect({
-    work: held.work.map((entry) =>
-      entry.kind === "one"
-        ? [entry.key, entry.resolved === true]
-        : entry.items.map(({ item, resolved }) => [item.key, resolved === true]),
-    ),
-    count: held.count,
-  }).toEqual({
-    work: [
-      ["fix", true],
-      [
-        ["box", false],
-        ["pick", true],
-      ],
-      ["shop", false],
-      ["new", false],
-    ],
-    count: now.count,
-  });
-});
-
 // witness: apps/web/src/zerops/waiting.logic.ts |   change?.signIn === true ? NEED_WORDS.signIn : workNeedWord(change?.need ?? "accept"); →   workNeedWord(change?.need ?? "accept");
 it("MN-SIGNIN: A change whose Mate needs the reader's sign-in before it can fix it ends its Needs you row in Sign in, not Fix; breaks: the row offers Fix, a press its signed-out Mate cannot take", () => {
   const fix = waitingChange("fix", ["stand", "herbs"], "fix");
@@ -337,44 +296,6 @@ it("MN-SIGNIN: A change whose Mate needs the reader's sign-in before it can fix 
     mate: { ...fix.mate, change: { ...fix.mate.change, signIn: true } },
   };
   expect([needsYouRow(fix).word, needsYouRow(signedOut).word]).toEqual(["Fix", "Sign in"]);
-});
-
-// witness: apps/web/src/zerops/waiting.logic.ts |   if (change === undefined || change.signIn === true) return undefined; →   if (change === undefined) return undefined;
-it("MN-ROWACTS: A change's Needs you row makes the act its word names at once (Accept, Accept and merge, Merge, Update Preview), and every other row, a signed-out Mate's included, opens where its ask is answered with its word saying so; breaks: a row's Accept or Merge only opens the change and sends nothing, or a row that opens names an act it does not make", () => {
-  const press = (need: HqWorkAsk["kind"], signIn = false) => {
-    const item = waitingChange("draft", ["stand", "herbs"], need);
-    if (item.kind !== "change" || item.mate.change === undefined) throw new Error("no change");
-    const row: WaitingItem = signIn
-      ? { ...item, mate: { ...item.mate, change: { ...item.mate.change, signIn: true } } }
-      : item;
-    const acts = needsYouPress(row);
-    return [
-      acts?.press ?? null,
-      acts === undefined ? needsYouOpensWord(needsYouRow(row).word) : needsYouRow(row).word,
-    ];
-  };
-  expect([
-    press("accept"),
-    press("try-again"),
-    press("accept-merge"),
-    press("merge"),
-    press("rebuild"),
-    press("merge", true),
-    press("review"),
-    press("fix"),
-    press("reconnect"),
-  ]).toEqual([
-    ["accept", "Accept"],
-    ["accept", "Accept"],
-    ["accept-merge", "Accept and merge"],
-    ["merge", "Merge"],
-    ["rebuild", "Update Preview"],
-    [null, "Sign in…"],
-    [null, "Accept…"],
-    [null, "Fix…"],
-    [null, "Reconnect GitHub…"],
-  ]);
-  expect(needsYouOpensWord("See why")).toBe("See why");
 });
 
 // witness: apps/web/src/zerops/waiting.logic.ts |   item.kind === "sign-in" && item.mate.signInNeed === "sign-in-again"; →   item.kind === "sign-in";
@@ -460,28 +381,6 @@ it("MN-CREWPLAN: A crewmate's need in Needs you names the crewmate and the piece
     { lena: true, piece: true, act: false, place: "Opal" },
     { lena: true, piece: false, act: false, place: "Opal" },
   ]);
-});
-
-// witness: apps/web/src/zerops/waiting.logic.ts |   if (need.kind !== "row" || need.row !== "show-on-dev") return null; →   if (need.kind !== "row") return null;
-it("MN-DEVASK: A builder's ask for the shared dev site is answered on its own Needs you row, at the crew and dev service its Mate names, and no other crew need, nor one whose crew or service is not named, is; breaks: the row's Let it only opens the Mate's conversation and sends nothing", () => {
-  const crewNeed = (need: WaitingCrewNeed, environmentId?: string): WaitingItem => ({
-    kind: "crew",
-    key: `crew:${need.kind}`,
-    crew: {
-      projectId: "opal",
-      mateName: "Opal",
-      ...(environmentId === undefined ? {} : { environmentId }),
-      crewmate: { handle: "theo", name: "Theo", tint: "amber", shape: "clover", threadId: null },
-      need,
-    },
-  });
-  const ask = { kind: "row", rowId: "crew5/show-on-dev:appdev", row: "show-on-dev" } as const;
-  expect([
-    crewDevAskOf(crewNeed({ ...ask, crewId: "crew5", host: "appdev" }, "env-opal")),
-    crewDevAskOf(crewNeed({ ...ask, crewId: "crew5" }, "env-opal")),
-    crewDevAskOf(crewNeed({ ...ask, row: "stalled", crewId: "crew5", host: "appdev" }, "env-opal")),
-    crewDevAskOf(crewNeed({ ...ask, crewId: "crew5", host: "appdev" })),
-  ]).toEqual([{ environmentId: "env-opal", crewId: "crew5", host: "appdev" }, null, null, null]);
 });
 
 // witness: apps/web/src/components/zerops/projects/projectsView.logic.ts |   const kept = held.filter((id) => wanted.has(id)); →   const kept = desired.filter((id) => held.includes(id));

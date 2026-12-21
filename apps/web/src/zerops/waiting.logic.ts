@@ -20,13 +20,10 @@ import {
   sameHold,
   sharedHold,
   workNeedPhrase,
-  workAskPress,
   workNeedWord,
   type SharedHold,
 } from "@t3tools/client-runtime/zerops/work/workStep";
-import type { HqChangePress } from "@t3tools/shared/hqChanges";
 import type { HqWorkAsk } from "@t3tools/shared/hqWork";
-import { SIGN_IN_WORDS } from "@t3tools/client-runtime/zerops/signInWords";
 
 /**
  * What waits in a Mate's own conversation: its plan, its question, its stop, its change, its sign-in,
@@ -315,31 +312,6 @@ const changeOf = (item: WaitingItem): WaitingChange | undefined =>
 const changeNeedWord = (change: WaitingChange | undefined): string =>
   change?.signIn === true ? NEED_WORDS.signIn : workNeedWord(change?.need ?? "accept");
 
-/**
- * The press a Needs you row makes at once on its change, through the change's one press: its
- * change and HQ's press for the act its word names (`workAskPress`); none where its Mate needs a
- * sign-in first or its ask is answered where the row opens.
- */
-export function needsYouPress(item: WaitingItem):
-  | {
-      readonly change: { readonly groupId: string; readonly number: number };
-      readonly press: HqChangePress;
-    }
-  | undefined {
-  const change = changeOf(item);
-  if (change === undefined || change.signIn === true) return undefined;
-  const ask = workAskPress(change.need ?? "accept");
-  return ask === undefined ? undefined : { change, press: ask.press };
-}
-
-/**
- * A row's press that opens where its ask is answered says so: its act's word and an ellipsis, as
- * a press that asks for more before it acts; a word that is a look already (See why) stays.
- */
-export function needsYouOpensWord(word: string): string {
-  return word === NEED_WORDS.seeWhy || word.endsWith("…") ? word : `${word}…`;
-}
-
 /** The act a change waits for, said on the work it waits for (`workNeedPhrase`). */
 export function changeNeedPhrase(item: WaitingItem, what: string): string {
   return workNeedPhrase(changeOf(item)?.need ?? "accept", what);
@@ -347,9 +319,6 @@ export function changeNeedPhrase(item: WaitingItem, what: string): string {
 
 /** How many Mates to sign in again stand open under their line; more all fold behind it. */
 const SIGN_INS_SHOWN = 3;
-
-/** The line over the Mates whose coding agent needs them to sign in again: their need, once. */
-export const SIGN_IN_AGAIN_LINE = SIGN_IN_WORDS.needs;
 
 /**
  * One press Needs you owes, as its row: one thing that waits, or the changes of a project one
@@ -372,16 +341,12 @@ export type NeedsYouEntry =
       readonly phrase: string;
       /** The changes it holds, in the list's order, none saying its word again. */
       readonly items: ReadonlyArray<NeedsYouListRow>;
-      /** Nothing it held waits any more (`heldOpenList`). */
-      readonly resolved?: true;
     };
 
 /** A thing that waits, and its row as the list draws it where it stands. */
 export interface NeedsYouListRow {
   readonly item: WaitingItem;
   readonly row: NeedsYouRow;
-  /** It no longer waits, and stands where it stood until the open list closes (`heldOpenList`). */
-  readonly resolved?: true;
 }
 
 /**
@@ -471,60 +436,6 @@ export function needsYouList(items: ReadonlyArray<WaitingItem>): NeedsYouList {
   };
 }
 
-/** Rows by key: the earlier ones where they stood, a gone one resolved, new ones after them. */
-function heldListRows(
-  before: ReadonlyArray<NeedsYouListRow>,
-  now: ReadonlyArray<NeedsYouListRow>,
-): ReadonlyArray<NeedsYouListRow> {
-  const nowByKey = new Map(now.map((row) => [row.item.key, row]));
-  const kept = new Set(before.map(({ item }) => item.key));
-  return [
-    ...before.map((was) => nowByKey.get(was.item.key) ?? { ...was, resolved: true as const }),
-    ...now.filter(({ item }) => !kept.has(item.key)),
-  ];
-}
-
-/**
- * Needs you while its list stands open: what it showed stays where it stood, so a press never
- * lands on a row that moved under the pointer. A thing that no longer waits stays in its place,
- * resolved, until the list closes; what starts to wait comes after what stood; a row whose thing
- * still waits reads as it does now, a change of a held row in it even where it now waits alone.
- * The count is the live one.
- */
-export function heldOpenList(before: NeedsYouList, now: NeedsYouList): NeedsYouList {
-  const nowByKey = new Map(now.work.map((entry) => [entry.key, entry]));
-  const alone = new Map(
-    now.work.flatMap((entry) => (entry.kind === "one" ? [[entry.item.key, entry] as const] : [])),
-  );
-  const placed = new Set<string>();
-  const work = before.work.map((was): NeedsYouEntry => {
-    placed.add(was.key);
-    const is = nowByKey.get(was.key);
-    if (was.kind === "one") return is ?? { ...was, resolved: true };
-    if (is?.kind === "hold") {
-      for (const { item } of is.items) placed.add(item.key);
-      return { ...is, items: heldListRows(was.items, is.items) };
-    }
-    // Its changes that still wait, now each alone, stay in it.
-    const still = was.items.flatMap(({ item }) => {
-      const one = alone.get(item.key);
-      if (one === undefined) return [];
-      placed.add(one.key);
-      return [{ item: one.item, row: { ...one.row, word: null } }];
-    });
-    const items = heldListRows(was.items, still);
-    return still.length === 0 ? { ...was, resolved: true, items } : { ...was, items };
-  });
-  return {
-    work: [...work, ...now.work.filter((entry) => !placed.has(entry.key))],
-    signIns: {
-      shown: heldListRows(before.signIns.shown, now.signIns.shown),
-      folded: heldListRows(before.signIns.folded, now.signIns.folded),
-    },
-    count: now.count,
-  };
-}
-
 /**
  * What a bare count of the waiting things says it counts — its accessible name, and the line its
  * tooltip carries under its name (`NEEDS_YOU_WORD`): the first two presses in the list's order and
@@ -553,16 +464,6 @@ export function waitingCountWords(
 
 /** Where a Needs-you row goes: the conversation it waits in, the Board, the crew, its sheet. */
 export type NeedsYouOpens = "conversation" | "board" | "crew" | "change" | "release" | "rollback";
-
-/** What a Needs-you row's press does, in one sentence (its tooltip). */
-export const NEEDS_YOU_OPENS_WORDS = {
-  conversation: "Show it in the conversation",
-  board: "Show it on the Board",
-  crew: "Show it in the crew",
-  change: "Open the change",
-  release: "Open the release",
-  rollback: "Open the roll back",
-} as const satisfies Record<NeedsYouOpens, string>;
 
 /**
  * A Needs-you row's change, as its lead: its number in its phase's own ink or the failure ink; the
@@ -600,35 +501,6 @@ const markOf = (stand: NeedsYouStand | undefined, number?: number): NeedsYouMark
     tone: stand.failed === true ? "failed" : "own",
   };
 };
-
-/**
- * A builder's ask to show its work on the shared dev site, answered on its own row (Let it, Not
- * now) where its Mate names the crew and the dev service; `null` for every other item, which its
- * row opens where it is answered.
- */
-export function crewDevAskOf(
-  item: WaitingItem,
-): { readonly environmentId: string; readonly crewId: string; readonly host: string } | null {
-  if (item.kind !== "crew") return null;
-  const { need, environmentId } = item.crew;
-  if (need.kind !== "row" || need.row !== "show-on-dev") return null;
-  return environmentId === undefined || need.crewId === undefined || need.host === undefined
-    ? null
-    : { environmentId, crewId: need.crewId, host: need.host };
-}
-
-/**
- * The crew row whose own words a Needs you row reads from its crew's feed: a crewmate's question,
- * where its Mate names the environment; `null` for every other item.
- */
-export function crewQuestionRowOf(
-  item: WaitingItem,
-): { readonly environmentId: string; readonly crewId: string; readonly rowId: string } | null {
-  if (item.kind !== "crew") return null;
-  const { need, environmentId } = item.crew;
-  if (need.kind !== "row" || need.row !== "question" || environmentId === undefined) return null;
-  return { environmentId, crewId: need.crewId ?? "", rowId: need.rowId };
-}
 
 /** Where a row's ask is, on its second line: the parts known, in order, once each. */
 const placeOf = (...parts: ReadonlyArray<string | undefined>): string | undefined => {

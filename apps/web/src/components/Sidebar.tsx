@@ -1,8 +1,5 @@
 import { useOpenReview } from "~/zerops/review";
-import { taskWorkKey } from "@t3tools/shared/hqWork";
-import type { ScopedThreadRef } from "@t3tools/contracts";
 import { ownChiefCandidateAtom } from "~/zerops/useZeropsCandidates";
-import { useOpenAskedTask } from "../zerops/useBoardTasks";
 import { shownHqListNavigationAtom } from "@t3tools/client-runtime/data";
 import {
   shownApplicationFlowsAtom,
@@ -79,7 +76,6 @@ import {
 } from "../zerops/platformProjects";
 import { SidebarScopeButton } from "./zerops/SidebarScopeButton";
 import { SidebarJumpButton } from "./zerops/SidebarJumpButton";
-import { openCrewTask } from "./zerops/crew/useShowCrewTask";
 import { useOpenMate as useOpenMateAction } from "../zerops/useOpenMate";
 import { overviewProjectsOf, useMenuProjects, useOverviewKey } from "./zerops/SidebarOverview";
 import { overviewHeadline } from "./zerops/SidebarOverview.logic";
@@ -450,38 +446,15 @@ export default function Sidebar() {
         : waitingCountWords(needsYouList(zeropsWaiting.items), zeropsWaiting.count).label,
     [zeropsListHeld, zeropsWaiting.count, zeropsWaiting.items],
   );
-  // Where a Needs you row goes: a Mate's conversation, its crew's card there, an asked task, the
-  // Board.
-  const openAskedTask = useOpenAskedTask();
-  const zeropsWaitLabels = useMemo(
-    () => ({
-      onOpenMate: (projectId: string, then?: (conversation: ScopedThreadRef) => void) => {
-        const candidate = zeropsCandidates.find((item) => item.project.id === projectId);
-        if (candidate === undefined) return;
-        if (isMobile) setOpenMobile(false);
-        openMate(candidate, then);
-      },
-      // A crew's ask is answered on its task's card, in the conversation its run reports to: the
-      // Crew tab opens with the Mate and shows that card (`crewTaskCardOf`), scrolled to and rung.
-      onOpenCrew: (projectId: string, crewId: string | null) => {
-        const candidate = zeropsCandidates.find((item) => item.project.id === projectId);
-        if (candidate === undefined) return;
-        if (isMobile) setOpenMobile(false);
-        openMate(candidate, (conversation) => {
-          openCrewTask(conversation, crewId);
-        });
-      },
-      onOpenAskedTask: openAskedTask,
-      onOpenBoard: (appId: string, taskId: string) => {
-        if (isMobile) setOpenMobile(false);
-        void router.navigate({
-          to: "/group/$groupId/board",
-          params: { groupId: appId },
-          search: { work: taskWorkKey(taskId) },
-        });
-      },
-    }),
-    [openAskedTask, isMobile, openMate, router, setOpenMobile, zeropsCandidates],
+  // A rail tile opens its Mate's conversation, closing the phone's menu first.
+  const openZeropsMate = useCallback(
+    (projectId: string) => {
+      const candidate = zeropsCandidates.find((item) => item.project.id === projectId);
+      if (candidate === undefined) return;
+      if (isMobile) setOpenMobile(false);
+      openMate(candidate);
+    },
+    [isMobile, openMate, setOpenMobile, zeropsCandidates],
   );
   // Closed on a desktop, the menu is a rail of tiles: the same projects, in the menu's order.
   const zeropsProjectName = useCallback(
@@ -582,7 +555,7 @@ export default function Sidebar() {
       }}
       onOverview={navigateToZeropsProjects}
       onOpenComing={openComingMate}
-      onSelect={zeropsWaitLabels.onOpenMate}
+      onSelect={openZeropsMate}
       openShortcut={shortcutLabelForCommand(keybindings, "sidebar.toggle") ?? undefined}
       overviewCurrent={zeropsOverviewOpen}
       showMark={!(isElectron && isMacPlatform(navigator.platform))}

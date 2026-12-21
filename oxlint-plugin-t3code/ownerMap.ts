@@ -1328,15 +1328,9 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       `${WEB}/components/chat/conversationCards.logic.ts`,
       `${WEB}/components/zerops/crew/useShowCrewTask.ts`,
     ],
-    answer: [
-      "crewTaskCardOf",
-      "CrewTaskCardPlace",
-      "crewTaskCardId",
-      "useShowCrewTask",
-      "openCrewTask",
-    ],
+    answer: ["crewTaskCardOf", "CrewTaskCardPlace", "crewTaskCardId", "useShowCrewTask"],
     derive: [],
-    read: "`useShowCrewTask` from `components/zerops/crew/useShowCrewTask.ts`: the Crew tab's task and a crew's Needs you row show the task's card where its run reports, its run's own row or the card that started it",
+    read: "`useShowCrewTask` from `components/zerops/crew/useShowCrewTask.ts`: the Crew tab's task shows the task's card where its run reports, its run's own row or the card that started it",
   },
   {
     concept: "what holds a task's card in its conversation",
@@ -1475,13 +1469,6 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     answer: ["useMateMakesCrews"],
     derive: [],
     read: "`useMateMakesCrews` from `zerops/crew/useMateMakesCrews.ts`: the Crew tab offers New crew, or the Mate's update in its place",
-  },
-  {
-    concept: "a builder's dev-site ask answered on its Needs you row",
-    owner: [`${WEB}/zerops/crew/useCrewDevAsk.ts`],
-    answer: ["useCrewDevAsk"],
-    derive: [],
-    read: "`useCrewDevAsk` from `zerops/crew/useCrewDevAsk.ts`: a Needs you row's Let it and Not now",
   },
   {
     concept: "where a crew run started from a card comes from",
@@ -1833,15 +1820,8 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   },
   {
     concept: "waiting for you",
-    owner: [`${WEB}/zerops/waiting.logic.ts`, `${WEB}/components/zerops/useNeedsYouRowSaid.ts`],
-    answer: [
-      "needsYouList",
-      "heldOpenList",
-      "waitingCountWords",
-      "useNeedsYouRowSaid",
-      "needsYouPress",
-      "needsYouOpensWord",
-    ],
+    owner: [`${WEB}/zerops/waiting.logic.ts`],
+    answer: ["needsYouList", "waitingCountWords"],
     derive: [],
     inputs: {
       reader: `${WEB}/zerops/waiting.logic.ts`,
