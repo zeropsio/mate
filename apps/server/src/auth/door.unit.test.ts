@@ -448,7 +448,9 @@ it.effect(
       yield* Fiber.join(yield* door.refreshKeys);
       const strangers = [
         ...Array.from({ length: 64 }, (_, index) => forged(index)),
-        `${honest.slice(0, -2)}AA`,
+        // A changed signature byte: the last characters carry base64's padding bits, so changing
+        // them can leave the bytes, and the signature, as they were.
+        `${honest.slice(0, -10)}${honest.at(-10) === "A" ? "B" : "A"}${honest.slice(-9)}`,
         hq.sign("another-project", 900),
         hqSigner().sign("project", 900),
       ];
