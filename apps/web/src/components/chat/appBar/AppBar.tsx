@@ -21,7 +21,6 @@ import {
   type BarHere,
   type MateBar,
   type MateBarRelease,
-  type ReleaseWaitMark,
   type ReleaseOpens,
 } from "@t3tools/client-runtime/zerops/mateBar";
 import {
@@ -315,27 +314,6 @@ const RELEASE_MARK: Readonly<Record<MateBarRelease["look"], ReactNode>> = {
   failed: <TriangleAlertIcon aria-hidden="true" className="size-4 text-status-failed-text" />,
 };
 
-/**
- * What waits for a release: the count of changes, in the Needs-you tone (the kit's warning, as
- * Overview's Needs you counts it) where the release waits for the reader to make it, in the neutral
- * count where it waits for someone else's. No count where none would be true; a run or a failure
- * says itself in the mark and the word, red only for the failure.
- */
-function ReleaseCount({ waits }: { readonly waits: ReleaseWaitMark | null }) {
-  if (waits === null || waits.count === null) return null;
-  return (
-    <span
-      aria-hidden="true"
-      className="contents"
-      data-zerops-release-waits={waits.can ? "can" : "waits"}
-    >
-      <Badge count tone={waits.can ? "warning" : "neutral"}>
-        {String(waits.count)}
-      </Badge>
-    </span>
-  );
-}
-
 /** The button's words to a screen reader: its word, then what waits. */
 const releaseLabel = (release: MateBarRelease): string => {
   const word =
@@ -362,13 +340,9 @@ function ReleasePart({
   };
   const { opens } = release;
   const mark = RELEASE_MARK[release.look];
-  // A release that waits for the reader inks the rocket as its count: something waits for you.
-  const glyph = mark ?? (
-    <RocketIcon
-      aria-hidden="true"
-      className={release.waits?.can === true ? "text-status-attention-text" : undefined}
-    />
-  );
+  // What waits for a release stays off the button: it reads the same whether or not work waits,
+  // and its card says what the next release takes. A run or a failure still says itself.
+  const glyph = mark ?? <RocketIcon aria-hidden="true" />;
   const words = (
     <>
       {glyph}
@@ -379,7 +353,6 @@ function ReleasePart({
           {release.version}
         </Text>
       )}
-      <ReleaseCount waits={release.waits} />
     </>
   );
   const press = (
