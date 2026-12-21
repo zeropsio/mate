@@ -95,6 +95,7 @@ import {
   wrongState,
   type Builder,
   userOf,
+  countLeadWakesAfresh,
   crewAs,
   dispatchPrincipal,
   step,
@@ -110,7 +111,10 @@ import {
 } from "./decide.turns.ts";
 import { copiesForRun, copyFailed, setUpCopyAgain } from "./decide.copies.ts";
 
-/** The lead's wakes per run, and the least time between two of the engine's own. */
+/**
+ * The lead's wakes with no piece done and no word of a person's between them: more is a lead going
+ * round in circles, never a long run. And the least time between two of the engine's own.
+ */
 const LEAD_WAKES_MAX = 30;
 
 export const LEAD_WAKE_SPACING_MS = 2 * 60_000;
@@ -352,7 +356,7 @@ const nextWake = (
  * Wakes a free lead for the next review, question or stopped piece, or once per moment its run's
  * planned work all landed (`allLanded`), or once per moment it stands with nothing planned or
  * with pieces nothing moves while nothing waits on the person (`standing`), in a running run, at
- * most 30 times; the engine's own wakes stand two minutes apart (a person's Start or Resume wakes
+ * most 30 times in a row (`countLeadWakesAfresh`); the engine's own wakes stand two minutes apart (a person's Start or Resume wakes
  * it at once).
  */
 export const wakeLead = (b: Builder, waitsOnPerson: boolean): void => {
@@ -554,6 +558,7 @@ const takeUpWaiting = (b: Builder): void => {
     });
   }
   b.emit({ _tag: "LeadUpdated", set: { lastWakeAt: null } });
+  countLeadWakesAfresh(b);
   renewLeadWakes(b);
 };
 

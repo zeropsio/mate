@@ -424,7 +424,7 @@ export interface RunRecord {
   readonly since: number | null;
   /** When it last paused, while it is paused; `null` (or absent) otherwise. */
   readonly pausedAt?: number | null;
-  /** The lead's wakes in this run. */
+  /** The lead's wakes since a piece was last done, a person last spoke to it, or it was resumed. */
   readonly leadWakes: number;
   /** The crew-run card whose press started it; absent for any other run. */
   readonly ask?: string;

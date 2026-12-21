@@ -990,6 +990,31 @@ it("CD176: A run whose pieces the person accepts wakes its free lead to finish i
   expect([open, w.turns("lead").length, w.state.lead.serving?.kind]).toEqual([1, 2, "finish"]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.step.ts |   if (moved.to !== "discarded" && CREW_FINISHED_TASK_STATES.has(moved.to)) countLeadWakesAfresh(b); →   if (moved.to === "discarded") countLeadWakesAfresh(b);
+it("CD-WAKESAFRESH: A lead's wakes are capped only in a row, counted again from each piece done and from each word of a person's to it: a long run still wakes its lead for what comes back next, and one going round in circles does not; breaks: after thirty wakes a healthy run's finished pieces wait for a lead nobody wakes and the whole crew stands still", () => {
+  const spent = (w: CrewWorld) => {
+    w.state = { ...w.state, run: { ...w.state.run!, leadWakes: 30 } };
+  };
+  const landing = personAccepts("HUD", "Score");
+  builtAndLanded(landing, 1);
+  spent(landing);
+  builtAndLanded(landing, 2);
+  later(landing);
+  const told = leadLeavesQuestion();
+  spent(told);
+  later(told);
+  const silent = told.turns("lead").length;
+  told.press({ _tag: "message", handle: "lead", text: "Go on.", attachments: [] });
+  told.run("lead");
+  told.end("lead");
+  later(told);
+  expect([landing.state.lead.serving?.kind, silent, told.state.lead.serving?.kind]).toEqual([
+    "finish",
+    1,
+    "still",
+  ]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.run.ts |         used: usagePercentOf(state), →         used: null,
 it("CD-FINISHROOM: The lead's wake once everything planned has landed says how much of its logins' usage the crew has used and where its run stops; breaks: a lead finishes a brief it fell short of with most of the run's room unused", () => {
   const w = personAccepts("HUD");
