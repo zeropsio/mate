@@ -103,6 +103,20 @@ const FIRST_FOR_ANA = NO_PRODUCTION_GATE(2, {
   kind: "theirs",
   releasers: [{ id: "ana", name: "Ana", you: false }],
 });
+/** Code is on main, the project's setup is not: the first release waits for Lark's setup (`setup_not_merged`). */
+const FIRST_SETUP = NO_PRODUCTION_GATE(0, {
+  kind: "waits",
+  empty: false,
+  says: "Waits for Lark's setup to be merged into main",
+});
+/** Nobody can tell which merged changes Production has: a release takes everything merged. */
+const UNKNOWN_GATE: MergedGateState = {
+  g: "unknown",
+  next: "v0.4.2",
+  count: 3,
+  runs: "v0.4.1",
+  halves: null,
+};
 /** Five people the limit lets release, past what the line names. */
 const FIVE_RELEASERS = ["Ana", "Bo", "Cyril", "Dana", "Emil"].map((name) => ({
   id: name.toLowerCase(),
@@ -1223,6 +1237,18 @@ const WIDE_FIXTURES = {
     { ...BAR, version: null, release: gateRelease(FIRST_FOR_FIVE) },
     { open: "release", releaseCard: saidCard(FIRST_FOR_FIVE) },
   ),
+  "release-first-setup": stage(
+    WIDE,
+    { ...BAR, version: null, release: gateRelease(FIRST_SETUP) },
+    { open: "release", releaseCard: saidCard(FIRST_SETUP) },
+  ),
+  "release-unknown": signedIn(
+    stage(
+      WIDE,
+      { ...BAR, release: gateRelease(UNKNOWN_GATE) },
+      { open: "release", releaseCard: card("offered", UNKNOWN_GATE) },
+    ),
+  ),
   "release-offered-bar": stage(WIDE, BAR),
   "release-offered-bar-390": stage(onPhone(390), BAR),
   "task-detail": stage(WIDE, DEMO_BAR, { open: { task: 14 }, tasks: DEMO_TASKS }),
@@ -1277,4 +1303,6 @@ export const appBarFixtures = {
   "release-many-team-390": at390(WIDE_FIXTURES["release-many-team"]),
   "release-first-many-390": at390(WIDE_FIXTURES["release-first-many"]),
   "release-not-yours-390": at390(WIDE_FIXTURES["release-not-yours"]),
+  "release-first-setup-390": at390(WIDE_FIXTURES["release-first-setup"]),
+  "release-unknown-390": at390(WIDE_FIXTURES["release-unknown"]),
 };

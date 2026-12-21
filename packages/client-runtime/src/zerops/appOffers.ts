@@ -149,14 +149,41 @@ const FIRST_OTHERS_REFUSALS: ReadonlySet<string> = new Set([
 ]);
 
 /**
+ * HQ's Put it live refusal where code is on main but the project's setup is not (the recipe
+ * repository's `main` is unborn): the first release waits for it, not for a merge of the reader's.
+ */
+const SETUP_NOT_MERGED = "setup_not_merged";
+/** Its words where HQ sends only the code; HQ's own sentence names the Mate whose setup it waits for. */
+const SETUP_WAITS = "Waits for this project's setup to be merged into main";
+
+/**
  * Before a first Production, a Put it live HQ refuses has nothing merged to take: the candidate
  * carries no change, or HQ refuses it `nothing_merged` (it answers permission first, so a reader
  * it refuses on authority reads only the count of 0). Where HQ allows it, the gate offers it.
  */
 export function firstReleaseEmpty(putLive: HqDecision | undefined, count: number): boolean {
+  if (putLive !== undefined && !putLive.allow && codeOf(putLive) === SETUP_NOT_MERGED) return false;
   return (
     count === 0 || (putLive !== undefined && !putLive.allow && codeOf(putLive) === "nothing_merged")
   );
+}
+
+/**
+ * Why HQ's Put it live waits, where it refuses the reader for neither nothing merged nor who releases:
+ * the setup not merged yet, production missing from the setup, … in the words the person reads beside
+ * it, without a closing stop; `null` where it allows the reader, has not said, or refuses for those two.
+ */
+export function firstReleaseRefusal(putLive: HqDecision | undefined): string | null {
+  if (putLive === undefined || putLive.allow) return null;
+  const code = codeOf(putLive);
+  if (code === "nothing_merged" || FIRST_OTHERS_REFUSALS.has(code)) return null;
+  const words =
+    code === SETUP_NOT_MERGED
+      ? putLive.reason.trim() === "" || putLive.reason === code
+        ? SETUP_WAITS
+        : putLive.reason
+      : decisionWords(putLive, undefined);
+  return words.trim().replace(/\.$/u, "");
 }
 
 /** HQ's Put it live verdict refuses the reader on authority alone: the first release is someone else's. */

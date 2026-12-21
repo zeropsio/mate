@@ -18,6 +18,7 @@ import { productionRollout, rolloutFailed } from "../place/productionRollout.ts"
 import {
   firstReleaseByOthers,
   firstReleaseEmpty,
+  firstReleaseRefusal,
   openGateHalves,
   releaseOfferWords,
 } from "../../../zerops/appOffers.ts";
@@ -38,6 +39,8 @@ export interface ProjectReleaseRead {
   readonly putLiveByOthers: boolean;
   /** Before Production, nothing is merged for the first release (HQ's `nothing_merged`). */
   readonly putLiveEmpty: boolean;
+  /** Why that verdict waits for more than a merge or who releases, in words (`firstReleaseRefusal`); `null` otherwise. */
+  readonly putLiveSays: string | null;
   /** How many changes the next release carries (HQ's `summary.changeCount`). */
   readonly count: number;
   /** The release on its way to production, by its tag. */
@@ -85,6 +88,7 @@ const UNREAD: ProjectReleaseRead = {
   putLive: false,
   putLiveByOthers: false,
   putLiveEmpty: true,
+  putLiveSays: null,
   count: 0,
   inFlight: null,
   suggestion: null,
@@ -134,6 +138,7 @@ function releaseOf(read: ProjectionReads, appId: string): ProjectReleaseRead {
     putLive: releases?.putLive?.allow === true,
     putLiveByOthers: firstReleaseByOthers(releases?.putLive),
     putLiveEmpty: firstReleaseEmpty(releases?.putLive, offer.summary.changeCount),
+    putLiveSays: firstReleaseRefusal(releases?.putLive),
     count: offer.summary.changeCount,
     inFlight: offer.inFlight,
     suggestion: offer.suggestion,

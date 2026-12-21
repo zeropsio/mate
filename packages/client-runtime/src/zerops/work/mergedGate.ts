@@ -40,6 +40,8 @@ export interface MergedGateRelease {
   readonly putLiveByOthers?: boolean;
   /** Nothing is merged for the first release to take (HQ's `nothing_merged`), whatever the count. */
   readonly putLiveEmpty?: boolean;
+  /** Why that verdict waits for more than a merge or who releases, in HQ's words (`firstReleaseRefusal`). */
+  readonly putLiveSays?: string | null;
 }
 
 /** A person the gate names, by their Zerops user id and name; `you`: the reader. */
@@ -140,13 +142,13 @@ export type MergedGateState =
  * Who makes the first release, before Production exists, as HQ's Put it live verdict and its
  * offer's `releasers` say: the reader (`yours`); someone else, named where HQ names them
  * (`theirs`); nobody may now (`nobody`); or it waits (`waits`: nothing merged, or HQ refuses
- * the reader for more than who releases).
+ * the reader for more than who releases, `says` why where it does: its setup not merged yet, …).
  */
 export type FirstReleaser =
   | { readonly kind: "yours" }
   | { readonly kind: "theirs"; readonly releasers: ReadonlyArray<GatePerson> | null }
   | { readonly kind: "nobody" }
-  | { readonly kind: "waits"; readonly empty: boolean };
+  | { readonly kind: "waits"; readonly empty: boolean; readonly says?: string };
 
 /**
  * The gate's state from HQ's release offer for the reader and its Work answer's release: a release
@@ -219,7 +221,10 @@ function firstReleaseOf(
   // Refused, nothing merged comes before any can't (HQ answers permission first): there is no
   // first release yet for anyone.
   const empty = release.putLiveEmpty ?? count === 0;
-  if (empty || release.putLiveByOthers !== true) return { kind: "waits", empty };
+  if (empty || release.putLiveByOthers !== true) {
+    const says = empty ? null : (release.putLiveSays ?? null);
+    return says === null ? { kind: "waits", empty } : { kind: "waits", empty, says };
+  }
   const releasers = release.releasers?.map(person) ?? null;
   if (releasers?.length === 0) return { kind: "nobody" };
   return { kind: "theirs", releasers };
@@ -295,16 +300,12 @@ function cannot(
  */
 export function releaserLine(gate: MergedGateState): ReleaseCardLine | null {
   switch (gate.g) {
+    // The reader may release: the press beside the line says so, so the line says only what the
+    // press does not (playbook 12-21: a state the control already shows gets no words).
     case "ready":
+      return gate.runs === null ? null : said(`Production runs ${gate.runs}`);
     case "unknown":
-      return said(
-        CAN,
-        gate.g === "unknown"
-          ? "it takes everything merged"
-          : gate.runs === null
-            ? null
-            : `Production runs ${gate.runs}`,
-      );
+      return said(EVERYTHING_GOES, `some of these ${changes(gate.count)} may be live already`);
     case "noRelease":
       return cannot(gate.releasers, gate.says);
     case "noReleaser":
@@ -312,13 +313,14 @@ export function releaserLine(gate: MergedGateState): ReleaseCardLine | null {
     case "noProduction":
       switch (gate.first.kind) {
         case "yours":
-          return said(CAN_FIRST, null);
+          // Its press, Put live…, says it is the reader's.
+          return null;
         case "theirs":
           return cannot(gate.first.releasers, null, CANNOT_FIRST);
         case "nobody":
           return said("Nobody can put it live now", "an Owner or Admin sets who releases");
         case "waits":
-          return said(gate.first.empty ? MERGE_FIRST : CANNOT_FIRST, null);
+          return said(gate.first.empty ? MERGE_FIRST : (gate.first.says ?? CANNOT_FIRST), null);
       }
     default:
       return null;
@@ -336,7 +338,7 @@ export function releaseCardLine(gate: MergedGateState, clock: HourClock): Releas
     case "releasing":
       return said(
         gate.version,
-        gate.runs === null ? null : `Production runs ${gate.runs} until it's live`,
+        gate.runs === null ? null : `Your users stay on ${gate.runs} until it's live`,
       );
     case "failed":
       return said(
@@ -367,10 +369,9 @@ export function releaseCardLineFor(
   return own === shown ? releaseCardLine(gate, clock) : null;
 }
 
-const CAN = "You can release";
+/** The line says permission only where it is missing: a reader who may release has the press. */
 const CANNOT = "You can't release";
 /** Before Production, the first release is put live: the same line in its own verb. */
-const CAN_FIRST = "You can put it live";
 const CANNOT_FIRST = "You can't put it live";
 /** The first release's press, wherever it is offered (the Release card, a merged change's card). */
 export const FIRST_PRESS = "Put live…";
@@ -453,6 +454,8 @@ const waiting = (count: number): string => `${changes(count)} merged, waiting fo
  * produkci, když … ani nemůže nic udělat").
  */
 const MERGE_FIRST = "Merge a change into main first";
+/** What a release takes where nobody can tell which merged changes Production already has. */
+const EVERYTHING_GOES = "Everything merged goes live";
 /** How much a first release takes, where the count names any. */
 const firstTakes = (count: number): string | null =>
   count === 0 ? null : `${changes(count)} merged`;
@@ -512,9 +515,9 @@ export function mergedGateView(
     case "unknown": {
       const next = gate.next ?? "the next version";
       return {
-        head: `You can release ${next} · it takes everything merged`,
+        head: `Ready to release ${next}`,
         detail: withHalves(
-          `Mate can't tell which of these ${changes(gate.count)} Production already has${gate.runs === null ? "" : ` · it runs ${gate.runs}`}`,
+          `${EVERYTHING_GOES} · some of these ${changes(gate.count)} may be live already`,
           gate.halves,
         ),
         tone: "neutral",
@@ -536,7 +539,7 @@ export function mergedGateView(
     case "ready": {
       const next = gate.next ?? "the next version";
       return {
-        head: `You can release ${next} · ${changes(gate.count)}`,
+        head: `Ready to release ${next} · ${changes(gate.count)}`,
         detail: gate.halves ?? toProduction(gate.runs),
         tone: "neutral",
         pill: releasePill(next),
@@ -556,7 +559,7 @@ export function mergedGateView(
     case "noReleaser":
       return {
         head: waiting(gate.count),
-        detail: "Nobody can release this now · an Owner or Admin can change who releases here",
+        detail: "Nobody can release this now · an Owner or Admin sets who releases",
         tone: "neutral",
         pill: null,
         presses: [],
@@ -564,7 +567,10 @@ export function mergedGateView(
     case "releasing":
       return {
         head: `${gate.version} is going to Production · ${changes(gate.count)}`,
-        detail: "Production keeps its version until every step passes",
+        detail:
+          gate.runs === null
+            ? "Production keeps its version until every step passes"
+            : `Your users stay on ${gate.runs} until it's live`,
         tone: "info",
         pill: { word: `Releasing ${gate.version}`, tone: "info", pulse: true, press: "log" },
         presses: [{ press: "log", label: "Show the log", primary: false }],
@@ -602,9 +608,15 @@ export function mergedGateView(
           presses: [{ press: "setUp", label: FIRST_PRESS, primary: true }],
         };
       const empty = gate.first.kind === "waits" && gate.first.empty;
+      // HQ's why, where the first release waits for more than a merge: the setup not merged, …
+      const says = gate.first.kind === "waits" ? (gate.first.says ?? null) : null;
       return {
-        head: empty ? "Nothing to release yet" : FIRST_HEAD,
-        detail: empty ? MERGE_FIRST : firstTakes(gate.count),
+        head: empty
+          ? "Nothing to release yet"
+          : says === null
+            ? FIRST_HEAD
+            : "Not ready to put live",
+        detail: empty ? MERGE_FIRST : (says ?? firstTakes(gate.count)),
         tone: "neutral",
         pill: null,
         presses: [],

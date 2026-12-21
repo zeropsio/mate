@@ -35,6 +35,17 @@ export default {
     { id: "release-no-production-390", label: "At 390, ready for the first release" },
     { id: "release-first-team-390", label: "At 390, the first release waits for Ana" },
     {
+      id: "release-first-setup",
+      label:
+        "Release: the code is merged, the project's setup not yet: the first release waits for it",
+    },
+    { id: "release-first-setup-390", label: "At 390, the first release waits for the setup" },
+    {
+      id: "release-unknown",
+      label: "Release: nobody can tell what Production has, everything merged goes live",
+    },
+    { id: "release-unknown-390", label: "At 390, everything merged goes live" },
+    {
       id: "release-first-many",
       label:
         "Release: no Production yet, the first release any of five people's, all one press away",

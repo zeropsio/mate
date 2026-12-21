@@ -111,6 +111,8 @@ import { useNowMs, useSecondsNowMs } from "~/zerops/useNowMs";
 import { usePlaceAddresses } from "~/zerops/usePlaceAddresses";
 import { useProjectName, useProjectOffers, useProjectRelease } from "~/zerops/projectDoor";
 import { useAppTaskSource } from "~/zerops/useTaskSourceSettings";
+import { useHqNavigation } from "~/zerops/useHqOffers";
+import { hqOffer } from "@t3tools/shared/hqOffers";
 import { useMateNames, useProjectFlows, type ZeropsProjectFlow } from "~/zerops/projectFlows";
 import { useReleaseComparisons, type ComparedCommits } from "~/zerops/useReleaseComparisons";
 import {
@@ -461,24 +463,46 @@ export interface ReleaseSheetProject {
   readonly board: number | null;
   readonly onProject: () => void;
   readonly onBoard: () => void;
-  /** Where an Owner or Admin chooses who releases: the project's Access, at Who merges and releases. */
-  readonly onAccess: () => void;
+  /**
+   * Where who releases is chosen, the project's Access: only for a reader HQ lets change it (an
+   * Owner or Admin, its structure verb); `undefined` for everyone else, who can't go there.
+   */
+  readonly onAccess: (() => void) | undefined;
+}
+
+/**
+ * Access, where who releases is chosen, for the reader HQ's structure verb lets set it (an Owner or
+ * Admin); a member, and a reader whose role is not read yet, get none: their line is whole without it.
+ */
+function accessFor(
+  structure: ReturnType<typeof hqOffer>,
+  toAccess: () => void,
+): (() => void) | undefined {
+  switch (structure.kind) {
+    case "allowed":
+      return toAccess;
+    case "refused":
+    case "unknown":
+      return undefined;
+  }
 }
 
 export function useReleaseSheetProject(groupId: string, onClose: () => void): ReleaseSheetProject {
   const navigate = useNavigate();
   const tasks = useAppTaskSource("hqAppTasks", groupId).read.setting;
+  const app = useHqNavigation()?.structure?.apps.find((candidate) => candidate.id === groupId);
+  const toAccess = () => {
+    onClose();
+    void navigate({
+      to: "/group/$groupId/settings",
+      params: { groupId },
+      search: { tab: "access" },
+    });
+  };
   return {
     name: useProjectName(groupId),
     board: boardCount(tasks.state === "known" ? tasks.held : null),
-    onAccess: () => {
-      onClose();
-      void navigate({
-        to: "/group/$groupId/settings",
-        params: { groupId },
-        search: { tab: "access" },
-      });
-    },
+    onAccess: accessFor(hqOffer(app?.can, "structure"), toAccess),
     onProject: () => {
       onClose();
       void navigate({ to: "/group/$groupId/settings", params: { groupId } });

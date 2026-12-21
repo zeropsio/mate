@@ -57,8 +57,8 @@ export const RELEASE_CARD_WORDS = {
   /** The line named a few who can release and counted the rest: the whole list, one press away. */
   everyone: (count: number) => `See all ${count}`,
   fewer: "Show fewer",
-  /** Where who releases is chosen, for a reader who can't release. */
-  where: "An Owner or Admin chooses who releases, in",
+  /** Where who releases is chosen, shown only to an Owner or Admin, who choose it there. */
+  where: "Set who releases in",
   access: "Access",
   title: {
     // The same for every reader: the line under it says whether the release is theirs to make.
@@ -187,8 +187,8 @@ export function ReleaseCardLineText({ line }: { readonly line: ReleaseCardLine }
 }
 
 /**
- * Where who releases is chosen, for a reader who can't release: an Owner or Admin chooses it in
- * the project's Access (Who merges and releases). Nobody is asked from the card.
+ * Where who releases is chosen, for an Owner or Admin who can't release: they choose it in the
+ * project's Access (Who merges and releases). A member's line is whole without it: they can't go there.
  */
 export function ReleasersWhere({ onAccess }: { readonly onAccess: () => void }) {
   return (

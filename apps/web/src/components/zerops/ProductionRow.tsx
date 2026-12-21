@@ -266,8 +266,8 @@ function rowParts(
         words: WORDS.notLive,
         end: (
           <>
-            {/* How Production comes (with the first release), then HQ's verdict: nothing merged. */}
-            {presses.quiet(`${WORDS.firstRelease} ${slot.reason}`)}
+            {/* Nothing merged: the one thing to do, in the menu's words (HQ's verdict says the same). */}
+            {presses.quiet(WORDS.mergeFirst)}
             {presses.putLiveHeld()}
           </>
         ),

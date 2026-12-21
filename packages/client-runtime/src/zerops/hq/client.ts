@@ -2508,6 +2508,7 @@ export function makeHqApi(input: {
         refused: {
           production_exists: "This project has a production already.",
           nothing_merged: "Merge a code change before putting this project live.",
+          setup_not_merged: "Waits for this project's setup to be merged into main.",
         },
       }),
     startProjectMove: (projectId, start) =>

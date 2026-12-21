@@ -750,13 +750,14 @@ function ReleaseOthersFoot({
   readonly others: ReleaseOthers | undefined;
   /** That nobody can now, in the act's words: a release's unless given. */
   readonly nobody?: string;
-  readonly onAccess: () => void;
+  /** Only for a reader who sets who releases (an Owner or Admin). */
+  readonly onAccess: (() => void) | undefined;
 }) {
   if (others === undefined || others.kind === "none") return null;
   return (
     <>
       {others.kind === "nobody" ? <SheetLine words={nobody} /> : null}
-      <ReleasersWhere onAccess={onAccess} />
+      {onAccess === undefined ? null : <ReleasersWhere onAccess={onAccess} />}
     </>
   );
 }

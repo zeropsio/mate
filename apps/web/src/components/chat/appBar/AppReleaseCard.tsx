@@ -170,7 +170,9 @@ export function ReleaseCardFor({
   readonly onAll: (() => void) | undefined;
   /** Before Production: the offer's rows and the first release's press. */
   readonly first:
-    | (Omit<FirstReleaseOffer, "can" | "label" | "onAccess"> & { readonly onAccess: () => void })
+    | (Omit<FirstReleaseOffer, "can" | "label" | "onAccess"> & {
+        readonly onAccess: (() => void) | undefined;
+      })
     | undefined;
   /** What Production runs, `runs`, where it is: its sites. */
   readonly seat: (runs: string) => ReactNode;
