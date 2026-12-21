@@ -52,6 +52,8 @@ const controlVariants = cva(
         "icon-xs": "size-6 [&_svg:not([class*='size-'])]:size-3.5",
         "icon-sm": "size-7 [&_svg:not([class*='size-'])]:size-3.5",
         "icon-md": "size-8",
+        /** `icon-md` that may show its key beside the glyph: the glyph alone makes the square. */
+        "icon-md-key": "h-8 min-w-8 gap-1 px-[calc(--spacing(1.5)-1px)]",
       },
       variant: {
         /** Black on a light page, white on a dark one: the page's own ink. */

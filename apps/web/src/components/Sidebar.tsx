@@ -1,4 +1,3 @@
-import { useOpenReview } from "~/zerops/review";
 import { ownChiefCandidateAtom } from "~/zerops/useZeropsCandidates";
 import { shownHqListNavigationAtom } from "@t3tools/client-runtime/data";
 import {
@@ -224,21 +223,6 @@ export default function Sidebar() {
       void router.navigate({ to: "/group/$groupId/settings", params: { groupId } });
     },
     [isMobile, router, setOpenMobile],
-  );
-  const openReview = useOpenReview();
-  const zeropsSidebarFlowWithPages = useCallback(
-    (groupId: string): SidebarProjectFlow | undefined => {
-      const base = zeropsSidebarFlow(groupId);
-      return base === undefined
-        ? undefined
-        : {
-            ...base,
-            onOpenChange: (change) => {
-              openReview({ kind: "change", groupId, ...change });
-            },
-          };
-    },
-    [zeropsSidebarFlow, openReview],
   );
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
   const timestampFormat = useClientSettings((s) => s.timestampFormat);
@@ -509,8 +493,7 @@ export default function Sidebar() {
   const zeropsJump = (
     <SidebarJumpButton
       onJump={() => {
-        // A phone's menu steps aside for the box, and comes back
-        // to show what is found in it (`SidebarRevealBridge`).
+        // A phone's menu steps aside for the box.
         if (isMobile) setOpenMobile(false);
         openCommandPalette();
       }}
@@ -623,7 +606,7 @@ export default function Sidebar() {
               onBrowseProjects={navigateToZeropsProjects}
               newProjectDoor={newProjectDoor}
               onNewProject={openNewProject}
-              getFlow={zeropsSidebarFlowWithPages}
+              getFlow={zeropsSidebarFlow}
               getApplicationFlow={zeropsApplicationFlow}
               getPlaceLine={zeropsPlaceLine}
               getProjectSites={zeropsSites}

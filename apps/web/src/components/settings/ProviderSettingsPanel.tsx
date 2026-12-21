@@ -181,18 +181,16 @@ function EnvironmentUnavailableRow({
 }) {
   if (access.kind === "loading") {
     return (
-      <SettingsSection title="Providers">
+      <SettingsSection title="Coding agents">
         {deviceTabs}
-        <Loading count={3} label="Provider settings" shape="rows" />
+        <Loading count={3} label="Coding agents" shape="rows" />
       </SettingsSection>
     );
   }
   const title =
-    access.kind === "error"
-      ? "Could not connect to this device"
-      : "Provider settings are unavailable";
+    access.kind === "error" ? "Could not connect to this device" : "Coding agents are unavailable";
   return (
-    <SettingsSection title="Providers">
+    <SettingsSection title="Coding agents">
       {deviceTabs}
       <SettingsRow title={title} description={connectionStatusText(environment.connection)} />
     </SettingsSection>
@@ -339,12 +337,12 @@ function ProviderSettingsPanelContent(target: ProviderSettingsTarget) {
           {targetDialing ? (
             <SettingsRow
               title="Connecting…"
-              description="This Mate's providers show once it answers."
+              description="This Mate's coding agents show once it answers."
             />
           ) : (
             <SettingsRow
               title="Device unavailable"
-              description="Reconnect this device to set up its provider, or select another device."
+              description="Reconnect this device to set up its coding agent, or select another device."
             />
           )}
         </SettingsSection>
@@ -622,7 +620,7 @@ function EnvironmentProviderSettingsBody({
           noticeDoor.stacked({
             type: "error",
             title: `Could not update ${PROVIDER_DISPLAY_NAMES[candidate.driver] ?? candidate.driver}`,
-            description: failureWords(error, "The provider update command could not be started."),
+            description: failureWords(error, "The coding agent update could not be started."),
           }),
         );
       }
@@ -912,10 +910,10 @@ function EnvironmentProviderSettingsBody({
                         onClick={() => void refreshProviders()}
                       >
                         <RefreshCwIcon />
-                        <span className="sr-only">Refresh provider status</span>
+                        <span className="sr-only">Check coding agents again</span>
                         <span className="hidden min-w-0 truncate sm:inline">
                           {isRefreshingProviders ? (
-                            "Refreshing providers"
+                            "Checking coding agents"
                           ) : (
                             <ProviderLastChecked lastCheckedAt={lastCheckedAt} />
                           )}
@@ -923,7 +921,7 @@ function EnvironmentProviderSettingsBody({
                       </Button>
                     }
                   />
-                  <TooltipPopup side="top">Refresh provider status</TooltipPopup>
+                  <TooltipPopup side="top">Check coding agents again</TooltipPopup>
                 </Tooltip>
                 <Tooltip>
                   <TooltipTrigger
@@ -932,13 +930,13 @@ function EnvironmentProviderSettingsBody({
                         size="icon-sm"
                         variant="ghost"
                         onClick={() => setIsAddInstanceDialogOpen(true)}
-                        aria-label="Add provider"
+                        aria-label="Add coding agent"
                       >
                         <PlusIcon />
                       </Button>
                     }
                   />
-                  <TooltipPopup side="top">Add provider</TooltipPopup>
+                  <TooltipPopup side="top">Add coding agent</TooltipPopup>
                 </Tooltip>
               </>
             )}
@@ -949,14 +947,14 @@ function EnvironmentProviderSettingsBody({
         {readOnly ? (
           <SettingsRow
             title="Limited permissions"
-            description={`This session can view ${environmentLabel}'s providers, but its credential does not allow changing their configuration.`}
+            description={`This session can view ${environmentLabel}'s coding agents, but its credential does not allow changing them.`}
           />
         ) : null}
         <div className="space-y-1">
           <Card className="overflow-hidden lg:grid lg:h-[min(38rem,calc(100dvh-16rem))] lg:min-h-[30rem] lg:grid-cols-[20rem_minmax(0,1fr)]">
             <div className="border-b border-rule lg:flex lg:min-h-0 lg:flex-col lg:border-r lg:border-b-0">
               <PanelBar className="justify-between">
-                <span className="text-2xs font-medium text-muted-foreground">Provider</span>
+                <span className="text-2xs font-medium text-muted-foreground">Coding agent</span>
                 <span className="text-2xs font-medium text-muted-foreground">On</span>
               </PanelBar>
               <List className="lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
@@ -973,7 +971,7 @@ function EnvironmentProviderSettingsBody({
                           variant="ghost"
                           disabled={isRefreshingProviders}
                           onClick={() => void refreshProviders()}
-                          aria-label="Refresh provider status"
+                          aria-label="Check coding agents again"
                         >
                           {isRefreshingProviders ? (
                             <Spinner size="xs" />
@@ -983,7 +981,7 @@ function EnvironmentProviderSettingsBody({
                         </Button>
                       }
                     />
-                    <TooltipPopup side="top">Refresh provider status</TooltipPopup>
+                    <TooltipPopup side="top">Check coding agents again</TooltipPopup>
                   </Tooltip>
                 ) : null}
               </PanelBar>
@@ -995,9 +993,9 @@ function EnvironmentProviderSettingsBody({
               ) : (
                 <Text className="p-6" render={<div />} variant="description">
                   {editorEmpty === "missing"
-                    ? "This provider instance is no longer available on this device."
+                    ? "This coding agent is no longer available on this device."
                     : editorEmpty === "none"
-                      ? "No providers configured."
+                      ? "No coding agents yet."
                       : null}
                 </Text>
               )}

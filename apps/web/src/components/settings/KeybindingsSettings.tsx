@@ -1,12 +1,9 @@
 import { oneOrMany } from "@t3tools/shared/listWords";
 import { Alert } from "~/components/ui/alert";
 import {
-  ChevronDownIcon,
-  CircleXIcon,
   EllipsisIcon,
   FileJsonIcon,
   InfoIcon,
-  MinusIcon,
   PlusIcon,
   SearchIcon,
   TriangleAlertIcon,
@@ -39,7 +36,6 @@ import {
 import { isHostedStaticApp } from "../../hostedPairing";
 import { isElectron } from "../../env";
 import { useOpenInPreferredEditor } from "../../editorPreferences";
-import { cn } from "../../lib/utils";
 import {
   primaryServerAvailableEditorsAtom,
   primaryServerKeybindingsAtom,
@@ -53,25 +49,17 @@ import { Input } from "../ui/input";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "../ui/input-group";
 import { Kbd, KbdGroup } from "../ui/kbd";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
-import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
 import { ScrollArea } from "../ui/scroll-area";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../ui/select";
-import { Toggle } from "../ui/toggle";
 import {
   buildKeybindingRows,
   buildKeybindingCommandOptions,
-  buildWhenVariableOptions,
   commandLabel,
-  DEFAULT_WHEN_VARIABLE,
   hostedKeybindings,
-  isKnownWhenVariable,
   keybindingConflictLabels,
   keybindingFromKeyboardEvent,
-  parseWhenExpressionDraft,
   type KeybindingCommandOption,
   type KeybindingRow,
-  type WhenVariableOption,
-  unknownWhenVariables,
   whenAstToExpression,
 } from "./KeybindingsSettings.logic";
 import { SettingsPageContainer, SettingsSection } from "./settingsLayout";
@@ -79,8 +67,6 @@ import { searchableSetting } from "./settingsSearch";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { Text } from "~/components/ui/text";
-import { Card } from "~/components/ui/card";
-import { Overlay } from "~/components/ui/overlay";
 import { List } from "~/components/ui/list";
 import { failureWords } from "@t3tools/shared/failureWords";
 import { noticeDoor } from "~/lib/notices";
@@ -186,104 +172,6 @@ function ExpandableHeaderSearch({
   );
 }
 
-type BooleanOperator = "and" | "or";
-
-function flattenWhenChildren(
-  node: KeybindingWhenNode,
-  operator: BooleanOperator,
-): KeybindingWhenNode[] {
-  if (node.type !== operator) return [node];
-  return [
-    ...flattenWhenChildren(node.left, operator),
-    ...flattenWhenChildren(node.right, operator),
-  ];
-}
-
-function buildWhenExpressionGroup(
-  children: readonly KeybindingWhenNode[],
-  operator: BooleanOperator,
-): KeybindingWhenNode | undefined {
-  const first = children[0];
-  if (!first) return undefined;
-  return children.slice(1).reduce<KeybindingWhenNode>(
-    (left, right) => ({
-      type: operator,
-      left,
-      right,
-    }),
-    first,
-  );
-}
-
-function conditionParts(node: KeybindingWhenNode): { identifier: string; negated: boolean } | null {
-  if (node.type === "identifier") return { identifier: node.name, negated: false };
-  if (node.type === "not" && node.node.type === "identifier") {
-    return { identifier: node.node.name, negated: true };
-  }
-  return null;
-}
-
-function setConditionIdentifier(node: KeybindingWhenNode, identifier: string): KeybindingWhenNode {
-  const parts = conditionParts(node);
-  if (!parts) return node;
-  const next: KeybindingWhenNode = { type: "identifier", name: identifier };
-  return parts.negated ? { type: "not", node: next } : next;
-}
-
-function setConditionNegated(node: KeybindingWhenNode, negated: boolean): KeybindingWhenNode {
-  const parts = conditionParts(node);
-  if (!parts) return negated ? { type: "not", node } : node;
-  const identifier: KeybindingWhenNode = { type: "identifier", name: parts.identifier };
-  return negated ? { type: "not", node: identifier } : identifier;
-}
-
-function defaultWhenCondition(): KeybindingWhenNode {
-  return { type: "identifier", name: DEFAULT_WHEN_VARIABLE };
-}
-
-function defaultWhenGroup(operator: BooleanOperator = "and"): KeybindingWhenNode {
-  return {
-    type: operator,
-    left: defaultWhenCondition(),
-    right: { type: "not", node: defaultWhenCondition() },
-  };
-}
-
-function UnknownWhenVariableWarning({
-  identifiers,
-  focusable = true,
-}: {
-  identifiers: ReadonlyArray<string>;
-  focusable?: boolean;
-}) {
-  if (identifiers.length === 0) return null;
-  const label = oneOrMany(
-    identifiers.length,
-    `Unknown condition: ${identifiers[0]}`,
-    `Unknown conditions: ${identifiers.join(", ")}`,
-  );
-
-  return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <span
-            tabIndex={focusable ? 0 : undefined}
-            aria-label={label}
-            className="inline-flex size-4.5 shrink-0 items-center justify-center rounded-mark text-warning outline-none transition-colors hover:bg-warning/10 focus-visible:ring-3 focus-visible:ring-warning/25"
-          >
-            <TriangleAlertIcon className="size-3.5" />
-          </span>
-        }
-      />
-      <TooltipPopup variant="rich" side="top">
-        Zerops Mate does not recognize this condition yet. It can still be saved, but it may not
-        match unless the runtime provides it.
-      </TooltipPopup>
-    </Tooltip>
-  );
-}
-
 function KeybindingConflictWarning({ labels }: { labels: ReadonlyArray<string> }) {
   if (labels.length === 0) return null;
   const description = oneOrMany(
@@ -309,393 +197,6 @@ function KeybindingConflictWarning({ labels }: { labels: ReadonlyArray<string> }
         {description} The most recent matching binding wins when both conditions can apply.
       </TooltipPopup>
     </Tooltip>
-  );
-}
-
-function WhenVariableSelect({
-  value,
-  variables,
-  unknownIdentifiers,
-  onChange,
-}: {
-  value: string;
-  variables: ReadonlyArray<WhenVariableOption>;
-  unknownIdentifiers?: ReadonlyArray<string>;
-  onChange: (value: string) => void;
-}) {
-  const selected = variables.find((option) => option === value);
-  const options =
-    selected || variables.some((option) => option === value) ? variables : [value, ...variables];
-
-  return (
-    <Select value={value} onValueChange={(nextValue) => nextValue && onChange(nextValue)}>
-      <SelectTrigger size="compact" className="min-w-0 flex-1">
-        <SelectValue placeholder="Condition" />
-        {unknownIdentifiers && unknownIdentifiers.length > 0 ? (
-          <UnknownWhenVariableWarning identifiers={unknownIdentifiers} focusable={false} />
-        ) : null}
-      </SelectTrigger>
-      <SelectContent alignItemWithTrigger={false} matchTriggerWidth={false} className="max-h-72">
-        {options.map((option) => (
-          <SelectItem key={option} value={option} className="w-full">
-            <span className="truncate">{option}</span>
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
-  );
-}
-
-function WhenExpressionNodeEditor({
-  node,
-  variables,
-  depth = 0,
-  onChange,
-  onRemove,
-}: {
-  node: KeybindingWhenNode;
-  variables: ReadonlyArray<WhenVariableOption>;
-  depth?: number;
-  onChange: (node: KeybindingWhenNode) => void;
-  onRemove?: () => void;
-}) {
-  const condition = conditionParts(node);
-
-  if (condition) {
-    const unknownIdentifiers = isKnownWhenVariable(condition.identifier)
-      ? []
-      : [condition.identifier];
-
-    return (
-      <Card variant="inset">
-        <div className="flex items-center gap-2 p-2">
-          <Toggle
-            pressed={condition.negated}
-            onPressedChange={(pressed) => onChange(setConditionNegated(node, pressed))}
-            aria-label={`Negate ${condition.identifier}`}
-            variant="outline"
-            size="compact"
-            className="min-w-10"
-          >
-            Not
-          </Toggle>
-          <WhenVariableSelect
-            value={condition.identifier}
-            variables={variables}
-            unknownIdentifiers={unknownIdentifiers}
-            onChange={(value) => onChange(setConditionIdentifier(node, value))}
-          />
-          {onRemove ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              className="size-7"
-              aria-label="Remove condition"
-              onClick={onRemove}
-            >
-              <MinusIcon />
-            </Button>
-          ) : null}
-        </div>
-      </Card>
-    );
-  }
-
-  if (node.type === "not") {
-    return (
-      <Card variant="well">
-        <div className="space-y-2 p-2">
-          <div className="flex items-center gap-2">
-            <Toggle
-              pressed
-              onPressedChange={(pressed) => onChange(pressed ? node : node.node)}
-              aria-label="Negate group"
-              variant="outline"
-              size="compact"
-              className="min-w-10"
-            >
-              Not
-            </Toggle>
-            {onRemove ? (
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                className="ml-auto size-7"
-                aria-label="Remove negated group"
-                onClick={onRemove}
-              >
-                <MinusIcon />
-              </Button>
-            ) : null}
-          </div>
-          <div className="relative pl-4">
-            <span className="absolute top-0 bottom-0 left-1.5 w-px bg-border/70" aria-hidden />
-            <span className="absolute top-4 left-1.5 h-px w-2.5 bg-border/70" aria-hidden />
-            <WhenExpressionNodeEditor
-              node={node.node}
-              variables={variables}
-              depth={depth + 1}
-              onChange={(next) => onChange({ type: "not", node: next })}
-            />
-          </div>
-        </div>
-      </Card>
-    );
-  }
-
-  const operator: BooleanOperator = node.type === "or" ? "or" : "and";
-  const children = flattenWhenChildren(node, operator);
-  const childKeyCounts = new Map<string, number>();
-  const childEntries = children.map((child) => {
-    const baseKey = `${child.type}-${whenAstToExpression(child)}`;
-    const count = childKeyCounts.get(baseKey) ?? 0;
-    childKeyCounts.set(baseKey, count + 1);
-    return { child, key: count === 0 ? baseKey : `${baseKey}-${count}` };
-  });
-
-  const updateChild = (target: KeybindingWhenNode, next: KeybindingWhenNode) => {
-    let didUpdate = false;
-    const nextChildren = children.map((child) => {
-      if (!didUpdate && child === target) {
-        didUpdate = true;
-        return next;
-      }
-      return child;
-    });
-    const nextNode = buildWhenExpressionGroup(nextChildren, operator);
-    if (nextNode) onChange(nextNode);
-  };
-
-  const removeChild = (target: KeybindingWhenNode) => {
-    let didRemove = false;
-    const nextChildren = children.filter((child) => {
-      if (!didRemove && child === target) {
-        didRemove = true;
-        return false;
-      }
-      return true;
-    });
-    const nextNode = buildWhenExpressionGroup(nextChildren, operator);
-    if (nextNode) {
-      onChange(nextNode);
-    } else {
-      onChange(defaultWhenCondition());
-    }
-  };
-
-  const setOperator = (nextOperator: BooleanOperator) => {
-    if (nextOperator === operator) return;
-    const nextNode = buildWhenExpressionGroup(children, nextOperator);
-    if (nextNode) onChange(nextNode);
-  };
-
-  const addCondition = () => {
-    const nextNode = buildWhenExpressionGroup([...children, defaultWhenCondition()], operator);
-    if (nextNode) onChange(nextNode);
-  };
-
-  const addGroup = () => {
-    const nestedOperator: BooleanOperator = operator === "and" ? "or" : "and";
-    const group: KeybindingWhenNode = {
-      type: nestedOperator,
-      left: defaultWhenCondition(),
-      right: { type: "not", node: defaultWhenCondition() },
-    };
-    const nextNode = buildWhenExpressionGroup([...children, group], operator);
-    if (nextNode) onChange(nextNode);
-  };
-
-  return (
-    <Card variant="well">
-      <div className="space-y-2 p-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <Select value={operator} onValueChange={(value) => setOperator(value as BooleanOperator)}>
-            <SelectTrigger size="compact" className="w-24">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent alignItemWithTrigger={false} matchTriggerWidth={false}>
-              <SelectItem value="and">and</SelectItem>
-              <SelectItem value="or">or</SelectItem>
-            </SelectContent>
-          </Select>
-          <Button type="button" variant="secondary" size="sm" onClick={addCondition}>
-            <PlusIcon />
-            Condition
-          </Button>
-          <Button type="button" variant="secondary" size="sm" onClick={addGroup}>
-            <PlusIcon />
-            Group
-          </Button>
-          {onRemove ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              className="ml-auto size-7"
-              aria-label="Remove group"
-              onClick={onRemove}
-            >
-              <MinusIcon />
-            </Button>
-          ) : null}
-        </div>
-        <div className="space-y-2">
-          {childEntries.map(({ child, key }) => (
-            <div key={key} className="relative pl-4">
-              <span
-                className={cn(
-                  "absolute top-0 bottom-0 left-1.5 w-px",
-                  depth === 0 ? "bg-border" : "bg-border/70",
-                )}
-                aria-hidden
-              />
-              <span
-                className={cn(
-                  "absolute top-4 left-1.5 h-px w-2.5",
-                  depth === 0 ? "bg-border" : "bg-border/70",
-                )}
-                aria-hidden
-              />
-              <WhenExpressionNodeEditor
-                node={child}
-                variables={variables}
-                depth={depth + 1}
-                onChange={(next) => updateChild(child, next)}
-                onRemove={() => removeChild(child)}
-              />
-            </div>
-          ))}
-        </div>
-      </div>
-    </Card>
-  );
-}
-
-function WhenExpressionBuilder({
-  value,
-  variables,
-  onChange,
-  onValidityChange,
-}: {
-  value: KeybindingWhenNode | undefined;
-  variables: ReadonlyArray<WhenVariableOption>;
-  onChange: (value: KeybindingWhenNode | undefined) => void;
-  onValidityChange?: (valid: boolean) => void;
-}) {
-  const expression = whenAstToExpression(value);
-  const [expressionDraft, setExpressionDraft] = useState(expression);
-  const parseResult = useMemo(() => parseWhenExpressionDraft(expressionDraft), [expressionDraft]);
-  const parseError = parseResult.ok ? null : parseResult.message;
-  const unknownIdentifiers = parseResult.ok ? unknownWhenVariables(parseResult.value) : [];
-
-  const updateExpressionDraft = (nextExpression: string) => {
-    setExpressionDraft(nextExpression);
-    const nextResult = parseWhenExpressionDraft(nextExpression);
-    onValidityChange?.(nextResult.ok);
-    if (nextResult.ok) {
-      onChange(nextResult.value);
-    }
-  };
-
-  const updateExpressionValue = (nextValue: KeybindingWhenNode | undefined) => {
-    setExpressionDraft(whenAstToExpression(nextValue));
-    onValidityChange?.(true);
-    onChange(nextValue);
-  };
-
-  const addRootCondition = () => {
-    if (!value) {
-      updateExpressionValue(defaultWhenCondition());
-      return;
-    }
-    updateExpressionValue({ type: "and", left: value, right: defaultWhenCondition() });
-  };
-
-  const addRootGroup = () => {
-    const group = defaultWhenGroup("or");
-    if (!value) {
-      updateExpressionValue(group);
-      return;
-    }
-    updateExpressionValue({ type: "and", left: value, right: group });
-  };
-
-  return (
-    <div className="w-[min(34rem,calc(100vw-2rem))] space-y-3">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <Text render={<div />} variant="heading">
-            When
-          </Text>
-        </div>
-        <div className="flex shrink-0 items-center gap-2">
-          <Button type="button" variant="secondary" size="sm" onClick={addRootCondition}>
-            <PlusIcon />
-            Condition
-          </Button>
-          <Button type="button" variant="secondary" size="sm" onClick={addRootGroup}>
-            <PlusIcon />
-            Group
-          </Button>
-        </div>
-      </div>
-
-      <div className="space-y-1.5">
-        <InputGroup>
-          <InputGroupInput
-            value={expressionDraft}
-            onChange={(event) => updateExpressionDraft(event.currentTarget.value)}
-            placeholder="Always"
-            aria-invalid={Boolean(parseError)}
-            aria-label="When expression"
-            size="compact"
-            font="mono"
-          />
-          {unknownIdentifiers.length > 0 ? (
-            <InputGroupAddon align="inline-end">
-              <UnknownWhenVariableWarning identifiers={unknownIdentifiers} />
-            </InputGroupAddon>
-          ) : null}
-        </InputGroup>
-        {parseError ? (
-          <Text className="flex items-center gap-1.5" role="alert" variant="error">
-            <CircleXIcon className="size-3.5" />
-            {parseError}
-          </Text>
-        ) : null}
-      </div>
-
-      <div className="relative">
-        {value ? (
-          <WhenExpressionNodeEditor
-            node={value}
-            variables={variables}
-            onChange={updateExpressionValue}
-            onRemove={() => updateExpressionValue(undefined)}
-          />
-        ) : (
-          <Card variant="slot">
-            <div className="p-3">
-              <div className="flex flex-wrap gap-2">
-                <Button type="button" size="sm" onClick={addRootCondition}>
-                  <PlusIcon />
-                  Condition
-                </Button>
-                <Button type="button" variant="secondary" size="sm" onClick={addRootGroup}>
-                  <PlusIcon />
-                  Group
-                </Button>
-              </div>
-            </div>
-          </Card>
-        )}
-        <Overlay kind="veil" shown={parseError !== null}>
-          Fix the expression above to continue editing visually.
-        </Overlay>
-      </div>
-    </div>
   );
 }
 
@@ -733,7 +234,6 @@ function rowKeybindingTarget(row: KeybindingRow): ServerRemoveKeybindingInput {
 function KeybindingTableRow({
   row,
   allRows,
-  variables,
   isSaving,
   onSave,
   onReset,
@@ -741,7 +241,6 @@ function KeybindingTableRow({
 }: {
   row: KeybindingRow;
   allRows: ReadonlyArray<KeybindingRow>;
-  variables: ReadonlyArray<WhenVariableOption>;
   isSaving: boolean;
   onSave: (input: ServerUpsertKeybindingInput) => void;
   onReset: (row: KeybindingRow) => void;
@@ -784,7 +283,7 @@ function KeybindingTableRow({
   };
 
   return (
-    <div className="grid grid-cols-[minmax(190px,1.1fr)_minmax(220px,0.85fr)_minmax(210px,1fr)_60px] items-center px-4 py-1.5 text-body even:bg-muted/15 hover:bg-item-hover">
+    <div className="grid grid-cols-[minmax(140px,1.1fr)_minmax(120px,1fr)_60px] items-center px-4 py-1.5 text-body even:bg-muted/15 hover:bg-item-hover">
       <div className="min-w-0 pr-4">
         <div className="flex min-w-0 items-center gap-1.5">
           <Tooltip>
@@ -839,32 +338,6 @@ function KeybindingTableRow({
           </Button>
         ) : null}
       </div>
-      <div className="pr-4">
-        <Popover>
-          <PopoverTrigger
-            aria-label={`Edit when clause for ${commandLabel(row.command)}`}
-            render={<Button className="w-full justify-between" size="sm" variant="secondary" />}
-          >
-            <span
-              className={cn(
-                "min-w-0 truncate font-mono text-caption",
-                !whenDraftExpression && "text-muted-foreground",
-              )}
-            >
-              {whenDraftExpression || "Always"}
-            </span>
-            <ChevronDownIcon className="size-3.5 shrink-0 opacity-60" />
-          </PopoverTrigger>
-          <PopoverContent align="start" sideOffset={6}>
-            <WhenExpressionBuilder
-              value={whenDraft}
-              variables={variables}
-              onChange={(nextWhenDraft) => setDraft({ whenDraft: nextWhenDraft })}
-              onValidityChange={(nextIsValid) => setDraft({ isWhenDraftValid: nextIsValid })}
-            />
-          </PopoverContent>
-        </Popover>
-      </div>
       <div className="flex items-center justify-end gap-1">
         <KeybindingConflictWarning labels={conflictLabels} />
         {hasRowActions ? (
@@ -906,14 +379,12 @@ function KeybindingTableRow({
 function NewKeybindingTableRow({
   commandOptions,
   allRows,
-  variables,
   isSaving,
   onSave,
   onCancel,
 }: {
   commandOptions: ReadonlyArray<KeybindingCommandOption>;
   allRows: ReadonlyArray<KeybindingRow>;
-  variables: ReadonlyArray<WhenVariableOption>;
   isSaving: boolean;
   onSave: (input: ServerUpsertKeybindingInput) => void;
   onCancel: () => void;
@@ -957,7 +428,7 @@ function NewKeybindingTableRow({
   };
 
   return (
-    <div className="grid grid-cols-[minmax(190px,1.1fr)_minmax(220px,0.85fr)_minmax(210px,1fr)_60px] items-center px-4 py-1.5 text-body even:bg-muted/15 hover:bg-item-hover">
+    <div className="grid grid-cols-[minmax(140px,1.1fr)_minmax(120px,1fr)_60px] items-center px-4 py-1.5 text-body even:bg-muted/15 hover:bg-item-hover">
       <div className="min-w-0 pr-4">
         <Select
           value={commandDraft}
@@ -1000,32 +471,6 @@ function NewKeybindingTableRow({
         >
           {isSaving ? "Saving…" : "Save"}
         </Button>
-      </div>
-      <div className="pr-4">
-        <Popover>
-          <PopoverTrigger
-            aria-label={`Edit when clause for ${commandLabelText}`}
-            render={<Button className="w-full justify-between" size="sm" variant="secondary" />}
-          >
-            <span
-              className={cn(
-                "min-w-0 truncate font-mono text-caption",
-                !whenDraftExpression && "text-muted-foreground",
-              )}
-            >
-              {whenDraftExpression || "Always"}
-            </span>
-            <ChevronDownIcon className="size-3.5 shrink-0 opacity-60" />
-          </PopoverTrigger>
-          <PopoverContent align="start" sideOffset={6}>
-            <WhenExpressionBuilder
-              value={whenDraft}
-              variables={variables}
-              onChange={(nextWhenDraft) => setDraft({ whenDraft: nextWhenDraft })}
-              onValidityChange={(nextIsValid) => setDraft({ isWhenDraftValid: nextIsValid })}
-            />
-          </PopoverContent>
-        </Popover>
       </div>
       <div className="flex items-center justify-end gap-1">
         <KeybindingConflictWarning labels={conflictLabels} />
@@ -1089,7 +534,6 @@ export function KeybindingsSettingsPanel() {
     [hosted, keybindings, query],
   );
   const commandOptions = useMemo(() => buildKeybindingCommandOptions(keybindings), [keybindings]);
-  const whenVariables = useMemo(() => buildWhenVariableOptions(), []);
 
   useEffect(() => {
     const handleKeyDown = (event: globalThis.KeyboardEvent) => {
@@ -1281,18 +725,16 @@ export function KeybindingsSettingsPanel() {
           hideScrollbars
           className="w-full max-w-full"
         >
-          <List className="min-w-[680px]">
-            <div className="grid grid-cols-[minmax(190px,1.1fr)_minmax(220px,0.85fr)_minmax(210px,1fr)_60px] bg-muted/25 px-4 py-2 text-2xs font-semibold uppercase tracking-wider text-muted-foreground">
+          <List className="min-w-[320px]">
+            <div className="grid grid-cols-[minmax(140px,1.1fr)_minmax(120px,1fr)_60px] bg-muted/25 px-4 py-2 text-2xs font-semibold uppercase tracking-wider text-muted-foreground">
               <div>Command</div>
               <div>Keybinding</div>
-              <div>When</div>
               <div>{hosted ? null : "Status"}</div>
             </div>
             {isAddingBinding ? (
               <NewKeybindingTableRow
                 commandOptions={commandOptions}
                 allRows={rows}
-                variables={whenVariables}
                 isSaving={savingCommand !== null}
                 onSave={(input) => saveKeybinding(input, true)}
                 onCancel={() => setIsAddingBinding(false)}
@@ -1305,7 +747,7 @@ export function KeybindingsSettingsPanel() {
               hosted ? (
                 <div
                   key={row.id}
-                  className="grid grid-cols-[minmax(190px,1.1fr)_minmax(220px,0.85fr)_minmax(210px,1fr)_60px] items-center px-4 py-1.5 text-body even:bg-muted/15"
+                  className="grid grid-cols-[minmax(140px,1.1fr)_minmax(120px,1fr)_60px] items-center px-4 py-1.5 text-body even:bg-muted/15"
                 >
                   <div className="min-w-0 truncate pr-4 font-medium">
                     {commandLabel(row.command)}
@@ -1313,14 +755,12 @@ export function KeybindingsSettingsPanel() {
                   <div className="pr-4">
                     <KeybindingPill parts={row.keyParts} />
                   </div>
-                  <div className="min-w-0 truncate pr-4 font-mono text-caption">{row.when}</div>
                 </div>
               ) : (
                 <Fragment key={row.id}>
                   <KeybindingTableRow
                     row={row}
                     allRows={rows}
-                    variables={whenVariables}
                     isSaving={savingCommand === row.command}
                     onSave={saveKeybinding}
                     onReset={resetKeybinding}

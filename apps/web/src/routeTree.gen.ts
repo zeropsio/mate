@@ -29,12 +29,12 @@ import { Route as SettingsPersonasRouteImport } from './routes/settings.personas
 import { Route as SettingsKeybindingsRouteImport } from './routes/settings.keybindings'
 import { Route as SettingsGeneralRouteImport } from './routes/settings.general'
 import { Route as SettingsDiagnosticsRouteImport } from './routes/settings.diagnostics'
-import { Route as SettingsConnectionsRouteImport } from './routes/settings.connections'
 import { Route as SettingsBillingRouteImport } from './routes/settings.billing'
 import { Route as SettingsAutomationRouteImport } from './routes/settings.automation'
 import { Route as SettingsArchivedRouteImport } from './routes/settings.archived'
 import { Route as SettingsAppearanceRouteImport } from './routes/settings.appearance'
 import { Route as SettingsActivityRouteImport } from './routes/settings.activity'
+import { Route as SettingsSplatRouteImport } from './routes/settings.$'
 import { Route as ProjectsProjectKeyRouteImport } from './routes/projects.$projectKey'
 import { Route as ChatChiefRouteImport } from './routes/_chat.chief'
 import { Route as SettingsTeamInviteRouteImport } from './routes/settings.team_.invite'
@@ -150,11 +150,6 @@ const SettingsDiagnosticsRoute = SettingsDiagnosticsRouteImport.update({
   path: '/diagnostics',
   getParentRoute: () => SettingsRoute,
 } as any)
-const SettingsConnectionsRoute = SettingsConnectionsRouteImport.update({
-  id: '/connections',
-  path: '/connections',
-  getParentRoute: () => SettingsRoute,
-} as any)
 const SettingsBillingRoute = SettingsBillingRouteImport.update({
   id: '/billing',
   path: '/billing',
@@ -178,6 +173,11 @@ const SettingsAppearanceRoute = SettingsAppearanceRouteImport.update({
 const SettingsActivityRoute = SettingsActivityRouteImport.update({
   id: '/activity',
   path: '/activity',
+  getParentRoute: () => SettingsRoute,
+} as any)
+const SettingsSplatRoute = SettingsSplatRouteImport.update({
+  id: '/$',
+  path: '/$',
   getParentRoute: () => SettingsRoute,
 } as any)
 const ProjectsProjectKeyRoute = ProjectsProjectKeyRouteImport.update({
@@ -276,12 +276,12 @@ export interface FileRoutesByFullPath {
   '/zerops': typeof ZeropsRoute
   '/chief': typeof ChatChiefRoute
   '/projects/$projectKey': typeof ProjectsProjectKeyRoute
+  '/settings/$': typeof SettingsSplatRoute
   '/settings/activity': typeof SettingsActivityRoute
   '/settings/appearance': typeof SettingsAppearanceRoute
   '/settings/archived': typeof SettingsArchivedRoute
   '/settings/automation': typeof SettingsAutomationRoute
   '/settings/billing': typeof SettingsBillingRoute
-  '/settings/connections': typeof SettingsConnectionsRoute
   '/settings/diagnostics': typeof SettingsDiagnosticsRoute
   '/settings/general': typeof SettingsGeneralRoute
   '/settings/keybindings': typeof SettingsKeybindingsRoute
@@ -317,12 +317,12 @@ export interface FileRoutesByTo {
   '/zerops': typeof ZeropsRoute
   '/chief': typeof ChatChiefRoute
   '/projects/$projectKey': typeof ProjectsProjectKeyRoute
+  '/settings/$': typeof SettingsSplatRoute
   '/settings/activity': typeof SettingsActivityRoute
   '/settings/appearance': typeof SettingsAppearanceRoute
   '/settings/archived': typeof SettingsArchivedRoute
   '/settings/automation': typeof SettingsAutomationRoute
   '/settings/billing': typeof SettingsBillingRoute
-  '/settings/connections': typeof SettingsConnectionsRoute
   '/settings/diagnostics': typeof SettingsDiagnosticsRoute
   '/settings/general': typeof SettingsGeneralRoute
   '/settings/keybindings': typeof SettingsKeybindingsRoute
@@ -361,12 +361,12 @@ export interface FileRoutesById {
   '/zerops': typeof ZeropsRoute
   '/_chat/chief': typeof ChatChiefRoute
   '/projects/$projectKey': typeof ProjectsProjectKeyRoute
+  '/settings/$': typeof SettingsSplatRoute
   '/settings/activity': typeof SettingsActivityRoute
   '/settings/appearance': typeof SettingsAppearanceRoute
   '/settings/archived': typeof SettingsArchivedRoute
   '/settings/automation': typeof SettingsAutomationRoute
   '/settings/billing': typeof SettingsBillingRoute
-  '/settings/connections': typeof SettingsConnectionsRoute
   '/settings/diagnostics': typeof SettingsDiagnosticsRoute
   '/settings/general': typeof SettingsGeneralRoute
   '/settings/keybindings': typeof SettingsKeybindingsRoute
@@ -406,12 +406,12 @@ export interface FileRouteTypes {
     | '/zerops'
     | '/chief'
     | '/projects/$projectKey'
+    | '/settings/$'
     | '/settings/activity'
     | '/settings/appearance'
     | '/settings/archived'
     | '/settings/automation'
     | '/settings/billing'
-    | '/settings/connections'
     | '/settings/diagnostics'
     | '/settings/general'
     | '/settings/keybindings'
@@ -447,12 +447,12 @@ export interface FileRouteTypes {
     | '/zerops'
     | '/chief'
     | '/projects/$projectKey'
+    | '/settings/$'
     | '/settings/activity'
     | '/settings/appearance'
     | '/settings/archived'
     | '/settings/automation'
     | '/settings/billing'
-    | '/settings/connections'
     | '/settings/diagnostics'
     | '/settings/general'
     | '/settings/keybindings'
@@ -490,12 +490,12 @@ export interface FileRouteTypes {
     | '/zerops'
     | '/_chat/chief'
     | '/projects/$projectKey'
+    | '/settings/$'
     | '/settings/activity'
     | '/settings/appearance'
     | '/settings/archived'
     | '/settings/automation'
     | '/settings/billing'
-    | '/settings/connections'
     | '/settings/diagnostics'
     | '/settings/general'
     | '/settings/keybindings'
@@ -680,13 +680,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SettingsDiagnosticsRouteImport
       parentRoute: typeof SettingsRoute
     }
-    '/settings/connections': {
-      id: '/settings/connections'
-      path: '/connections'
-      fullPath: '/settings/connections'
-      preLoaderRoute: typeof SettingsConnectionsRouteImport
-      parentRoute: typeof SettingsRoute
-    }
     '/settings/billing': {
       id: '/settings/billing'
       path: '/billing'
@@ -720,6 +713,13 @@ declare module '@tanstack/react-router' {
       path: '/activity'
       fullPath: '/settings/activity'
       preLoaderRoute: typeof SettingsActivityRouteImport
+      parentRoute: typeof SettingsRoute
+    }
+    '/settings/$': {
+      id: '/settings/$'
+      path: '/$'
+      fullPath: '/settings/$'
+      preLoaderRoute: typeof SettingsSplatRouteImport
       parentRoute: typeof SettingsRoute
     }
     '/projects/$projectKey': {
@@ -861,12 +861,12 @@ const ChatRouteChildren: ChatRouteChildren = {
 const ChatRouteWithChildren = ChatRoute._addFileChildren(ChatRouteChildren)
 
 interface SettingsRouteChildren {
+  SettingsSplatRoute: typeof SettingsSplatRoute
   SettingsActivityRoute: typeof SettingsActivityRoute
   SettingsAppearanceRoute: typeof SettingsAppearanceRoute
   SettingsArchivedRoute: typeof SettingsArchivedRoute
   SettingsAutomationRoute: typeof SettingsAutomationRoute
   SettingsBillingRoute: typeof SettingsBillingRoute
-  SettingsConnectionsRoute: typeof SettingsConnectionsRoute
   SettingsDiagnosticsRoute: typeof SettingsDiagnosticsRoute
   SettingsGeneralRoute: typeof SettingsGeneralRoute
   SettingsKeybindingsRoute: typeof SettingsKeybindingsRoute
@@ -879,12 +879,12 @@ interface SettingsRouteChildren {
 }
 
 const SettingsRouteChildren: SettingsRouteChildren = {
+  SettingsSplatRoute: SettingsSplatRoute,
   SettingsActivityRoute: SettingsActivityRoute,
   SettingsAppearanceRoute: SettingsAppearanceRoute,
   SettingsArchivedRoute: SettingsArchivedRoute,
   SettingsAutomationRoute: SettingsAutomationRoute,
   SettingsBillingRoute: SettingsBillingRoute,
-  SettingsConnectionsRoute: SettingsConnectionsRoute,
   SettingsDiagnosticsRoute: SettingsDiagnosticsRoute,
   SettingsGeneralRoute: SettingsGeneralRoute,
   SettingsKeybindingsRoute: SettingsKeybindingsRoute,

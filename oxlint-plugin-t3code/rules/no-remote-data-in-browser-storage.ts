@@ -92,6 +92,8 @@ const ALLOWED_MODULES: ReadonlySet<string> = new Set([
   "apps/web/src/zerops/addressTurnMemory.ts",
   // The names an inviter typed for invitations not joined yet, and whether a welcome was said.
   "apps/web/src/zerops/invitationMemory.ts",
+  // Which Mates' conversations this browser opened last, by id: what the person did here.
+  "apps/web/src/zerops/matesOpened.ts",
   "apps/web/src/zerops/diagnostics.ts",
 ]);
 

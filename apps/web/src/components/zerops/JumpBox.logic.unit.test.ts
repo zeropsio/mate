@@ -4,8 +4,13 @@ import { expect, it } from "vite-plus/test";
 import type { ZeropsAgentActivity } from "@t3tools/client-runtime/data";
 import {
   EMPTY_JUMP_INDEX,
+  JUMP_FROM_NOWHERE,
+  jumpActions,
+  jumpFirstMates,
   jumpGroups,
+  jumpKey,
   jumpWritePlan,
+  type JumpFrom,
   type JumpMate,
   type SidebarJumpIndex,
 } from "./JumpBox.logic.ts";
@@ -38,13 +43,15 @@ const index: SidebarJumpIndex = {
 };
 const othersSignedIn = new Set([noel.projectId]);
 
+const list = (value: string, from: Partial<JumpFrom> = {}, of = index) =>
+  jumpGroups(of, value, { ...JUMP_FROM_NOWHERE, readOnly: othersSignedIn, ...from });
 const itemsOf = (groups: ReturnType<typeof jumpGroups>) =>
   groups.flatMap((group) => group.items.map((item) => item.value));
 
-// witness: apps/web/src/components/zerops/JumpBox.logic.ts | (mate) => !readOnly.has(mate.projectId) && contains(mate.name, query.name), → (mate) => contains(mate.name, query.name),
+// witness: apps/web/src/components/zerops/JumpBox.logic.ts | !from.readOnly.has(mate.projectId) && mate.conversation → mate.conversation
 it("MN5: The jump box finds but never offers writing to a Mate somebody else signed in, and offers a new project only where the viewer's role offers one", () => {
-  expect(itemsOf(jumpGroups(index, "No", othersSignedIn))).toContain("mate:p-noel");
-  const writable = itemsOf(jumpGroups(index, "@No", othersSignedIn));
+  expect(itemsOf(list("No"))).toContain("mate:p-noel");
+  const writable = itemsOf(list("@No"));
   expect(writable).toContain("write:p-nova");
   expect(writable).not.toContain("write:p-noel");
   expect(
@@ -59,9 +66,12 @@ it("MN5: The jump box finds but never offers writing to a Mate somebody else sig
     }).action,
   ).toBe("none");
 
-  expect(itemsOf(jumpGroups(index, "", othersSignedIn, true))).toContain("new-project");
-  expect(itemsOf(jumpGroups(index, "", othersSignedIn, false))).not.toContain("new-project");
-  expect(itemsOf(jumpGroups(index, "new", othersSignedIn, false))).not.toContain("new-project");
+  expect(list("").flatMap((group) => group.items)).toContainEqual(
+    expect.objectContaining({ kind: "write-to", title: "Write to Nova" }),
+  );
+
+  expect(itemsOf(list("new", { newProject: true }))).toContain("new-project");
+  expect(itemsOf(list("new"))).not.toContain("new-project");
 });
 
 // witness: apps/web/src/components/zerops/mateFaceLine.logic.ts | view: mateWithCrews(mateLifeRowView(read, life, facts.coming), facts.crew, known, life), → view: mateWithCrews(read, facts.crew, known, life),
@@ -104,4 +114,69 @@ it("MN62: A Mate's find in the jump box wears the face its menu row wears for it
     });
     expect({ life: row.life, face: view.face }).toEqual({ life: row.life, face: row.face });
   }
+});
+
+// witness: apps/web/src/components/zerops/JumpBox.logic.ts | ...(mate.persona → ...(true
+it("MN-JUMPACTIONS: The jump box's actions are only what works where the person is: the code's finders and a Mate's tools and persona only in that Mate's conversation where its panel draws; the tools and the persona, which have their own buttons, only when typed; breaks: a find offers a file search or a persona with no Mate's code or panel to open", () => {
+  const titles = (input: Parameters<typeof jumpActions>[0]) =>
+    jumpActions(input).map((action) => action.title);
+  expect(titles(undefined)).toEqual([]);
+  expect(titles({ name: "Nova", files: false, tools: true, persona: false })).toEqual([
+    "Nova's tools",
+  ]);
+  const actions = jumpActions({ name: "Nova", files: true, tools: true, persona: true });
+  const inNova = { actions, here: "p-nova" };
+  const listed = ["action:find-file", "action:search-code"];
+  expect(itemsOf(list("", inNova))).toEqual(["mate:p-noel", ...listed]);
+  const alone = { ...index, mates: [nova] };
+  expect(itemsOf(list("", inNova, alone))).toEqual(listed);
+  expect(itemsOf(list("tools", inNova))).toEqual(["action:tools"]);
+  expect(itemsOf(list("persona", inNova))).toEqual(["action:persona"]);
+  expect(itemsOf(list("code", inNova))).toEqual(["action:find-file", "action:search-code"]);
+  expect(itemsOf(list("@No", inNova))).toEqual(["write:p-nova"]);
+});
+
+const team = ["Ada", "Bea", "Cyd", "Dan", "Eve", "Fay", "Gus"].map((name) =>
+  mate(name, name, undefined),
+);
+const facing = (faces: Readonly<Record<string, JumpMate["face"]>>): SidebarJumpIndex => ({
+  ...EMPTY_JUMP_INDEX,
+  mates: team.map((one) => ({ ...one, face: faces[one.name] ?? "idle" })),
+  projects: [{ groupId: "g-shop", name: "Shop", mates: 7 }],
+});
+
+// witness: apps/web/src/components/zerops/JumpBox.logic.ts | return place === -1 ? opened.length : place; → return place;
+it("MN-JUMPFIRST: Before anything is typed the box lists five Mates, the last opened first whoever asks, never the one the person is with, and nothing that arrives while it is open moves a row; no New project before it is typed; breaks: the first row is the conversation already open, or the row under the finger becomes another Mate", () => {
+  const opened = ["Fay", "Ada"];
+  const asOpened = facing({ Eve: "needs", Dan: "done" });
+  const first = jumpFirstMates(asOpened.mates, opened);
+  const from = { here: "Ada", first };
+  const rows = ["mate:Fay", "mate:Bea", "mate:Cyd", "mate:Dan", "mate:Eve", "write-to"];
+  expect(itemsOf(list("", from, asOpened))).toEqual(rows);
+  expect(itemsOf(list("", from, facing({ Gus: "needs", Cyd: "needs" })))).toEqual(rows);
+  expect(itemsOf(list("", { newProject: true }, EMPTY_JUMP_INDEX))).toEqual([]);
+});
+
+// witness: apps/web/src/components/zerops/JumpBox.logic.ts | input.repeat ? "hold" : "send" → "send"
+it("MN-JUMPWRITE: Writing to a Mate has one way in, never a row under the one found or a sentence that finds nothing; no first Enter sends, held down or not; breaks: a name found offers two rows to choose from, or the Enter that picked a Mate sends its words too", () => {
+  const from = { here: "Ada" };
+  const menu = facing({});
+  expect(itemsOf(list("bea", from, menu))).toEqual(["mate:Bea"]);
+  expect(itemsOf(list("write", from, menu))).toEqual(["write-to"]);
+  expect(itemsOf(list("make the logo bigger", from, menu))).toEqual([]);
+  const enter = { key: "Enter", shift: false, composing: false, value: "make the logo bigger" };
+  expect(jumpKey({ ...enter, targeted: false, repeat: false })).toBeUndefined();
+  expect(jumpKey({ ...enter, targeted: true, repeat: true })).toBe("hold");
+  expect(jumpKey({ ...enter, targeted: true, repeat: false })).toBe("send");
+});
+
+// witness: apps/web/src/lib/wordStart.ts | !WORD_PART.test(before) → true
+it("MN-JUMPFOUND: A thing is found from the start of a word, and a Mate by what it is on stands among the Mates after those of that name; breaks: a few letters of Viola's name find every setting that has them inside a word", () => {
+  const viola = mate("p-viola", "Viola", undefined);
+  const yves = { ...mate("p-yves", "Yves", undefined), subject: "Move the footer up" };
+  const page = { ...mate("p-page", "Footer", undefined) };
+  const menu = { ...EMPTY_JUMP_INDEX, mates: [yves, viola, page] };
+  expect(itemsOf(list("vio", {}, menu))).toEqual(["mate:p-viola"]);
+  expect(itemsOf(list("iol", {}, menu))).toEqual([]);
+  expect(itemsOf(list("footer", {}, menu))).toEqual(["mate:p-page", "mate:p-yves"]);
 });

@@ -6,10 +6,7 @@ import {
   type ResolvedKeybindingRule,
   type ResolvedKeybindingsConfig,
 } from "@t3tools/contracts";
-import {
-  DEFAULT_RESOLVED_KEYBINDINGS,
-  parseKeybindingWhenExpression,
-} from "@t3tools/shared/keybindings";
+import { DEFAULT_RESOLVED_KEYBINDINGS } from "@t3tools/shared/keybindings";
 
 import { formatShortcutLabel, hostedKeybindingAvailable } from "../../keybindings";
 import { isMacPlatform } from "../../lib/utils";
@@ -33,28 +30,7 @@ export interface KeybindingRow {
   readonly conflicts: ReadonlyArray<string>;
 }
 
-export type WhenVariableOption = string;
 export type KeybindingCommandOption = KeybindingCommand;
-
-const CORE_WHEN_VARIABLES = [
-  "terminalFocus",
-  "terminalOpen",
-  "isWeb",
-  "isDesktop",
-  "true",
-  "false",
-] as const;
-
-const DEFAULT_WHEN_VARIABLES = new Set<string>(CORE_WHEN_VARIABLES);
-for (const binding of DEFAULT_RESOLVED_KEYBINDINGS) {
-  collectWhenIdentifiersFromNode(binding.whenAst, DEFAULT_WHEN_VARIABLES);
-}
-
-export const DEFAULT_WHEN_VARIABLE =
-  [...DEFAULT_WHEN_VARIABLES].find(
-    (identifier) => identifier !== "true" && identifier !== "false",
-  ) ?? "terminalFocus";
-const KNOWN_WHEN_VARIABLES = new Set(DEFAULT_WHEN_VARIABLES);
 
 /** A shortcut's parts as the keybindings file writes them, the key last: a "+" key is one part. */
 function shortcutToKeybindingParts(shortcut: KeybindingShortcut): ReadonlyArray<string> {
@@ -91,23 +67,6 @@ export function whenAstToExpression(node: KeybindingWhenNode | undefined): strin
 function wrapWhenExpression(node: KeybindingWhenNode): string {
   if (node.type === "identifier" || node.type === "not") return whenAstToExpression(node);
   return `(${whenAstToExpression(node)})`;
-}
-
-export function parseWhenExpressionDraft(
-  expression: string,
-): { ok: true; value: KeybindingWhenNode | undefined } | { ok: false; message: string } {
-  const trimmed = expression.trim();
-  if (trimmed.length === 0) return { ok: true, value: undefined };
-
-  const ast = parseKeybindingWhenExpression(trimmed);
-  if (!ast) {
-    return {
-      ok: false,
-      message: "Use variables with !, &&, ||, and parentheses.",
-    };
-  }
-
-  return { ok: true, value: ast };
 }
 
 function sourceForBinding(binding: ResolvedKeybindingRule): KeybindingSource {
@@ -190,6 +149,23 @@ export function keybindingConflictLabels(
   return [...new Set(conflicts)].toSorted();
 }
 
+/**
+ * What a Mate has: no terminal or editor of the person's own, no local chat, and no local
+ * workspace, host or branch in its composer. Settings lists and offers only the rest.
+ */
+export function mateHasCommand(command: KeybindingCommand): boolean {
+  const name = String(command);
+  if (name.startsWith("terminal.") || name.startsWith("editor.")) return false;
+  return !NOT_IN_MATE.has(name);
+}
+
+const NOT_IN_MATE: ReadonlySet<string> = new Set([
+  "chat.newLocal",
+  "composer.host",
+  "composer.workspace",
+  "composer.branch",
+]);
+
 export function hostedKeybindings(keybindings: ResolvedKeybindingsConfig, platform: string) {
   return keybindings.filter((binding) => hostedKeybindingAvailable(binding, platform));
 }
@@ -200,24 +176,28 @@ export function buildKeybindingRows(
   platform: string,
 ): ReadonlyArray<KeybindingRow> {
   const normalizedQuery = query.trim().toLowerCase();
-  const rows = keybindings.map((binding, index) => {
+  // Only a Mate's commands are listed (`mateHasCommand`).
+  const rows = keybindings.flatMap((binding, index) => {
+    if (!mateHasCommand(binding.command)) return [];
     const defaultBinding = defaultBindingForBinding(binding, keybindings);
     const keyParts = shortcutToKeybindingParts(binding.shortcut);
     const key = keyParts.join("+");
     const when = whenAstToExpression(binding.whenAst);
-    return {
-      id: `${keybindingRowId(binding.command, key, when)}\u0000${index}`,
-      command: binding.command,
-      key,
-      keyParts,
-      label: formatShortcutLabel(binding.shortcut, platform),
-      when,
-      source: sourceForBinding(binding),
-      defaultKey: defaultBinding ? shortcutToKeybindingInput(defaultBinding.shortcut) : null,
-      defaultWhen: whenAstToExpression(defaultBinding?.whenAst),
-      binding,
-      conflicts: [],
-    } satisfies KeybindingRow;
+    return [
+      {
+        id: `${keybindingRowId(binding.command, key, when)}\u0000${index}`,
+        command: binding.command,
+        key,
+        keyParts,
+        label: formatShortcutLabel(binding.shortcut, platform),
+        when,
+        source: sourceForBinding(binding),
+        defaultKey: defaultBinding ? shortcutToKeybindingInput(defaultBinding.shortcut) : null,
+        defaultWhen: whenAstToExpression(defaultBinding?.whenAst),
+        binding,
+        conflicts: [],
+      } satisfies KeybindingRow,
+    ];
   });
 
   const rowsWithConflicts = rows.map((row) => {
@@ -254,52 +234,6 @@ export function buildKeybindingRows(
   });
 }
 
-function collectWhenIdentifiersFromNode(
-  node: KeybindingWhenNode | undefined,
-  identifiers: Set<string>,
-): void {
-  if (!node) return;
-  switch (node.type) {
-    case "identifier":
-      identifiers.add(node.name);
-      return;
-    case "not":
-      collectWhenIdentifiersFromNode(node.node, identifiers);
-      return;
-    case "and":
-    case "or":
-      collectWhenIdentifiersFromNode(node.left, identifiers);
-      collectWhenIdentifiersFromNode(node.right, identifiers);
-      return;
-  }
-}
-
-export function isKnownWhenVariable(identifier: string): boolean {
-  return KNOWN_WHEN_VARIABLES.has(identifier);
-}
-
-export function unknownWhenVariables(node: KeybindingWhenNode | undefined): ReadonlyArray<string> {
-  const identifiers = new Set<string>();
-  collectWhenIdentifiersFromNode(node, identifiers);
-  return [...identifiers].filter((identifier) => !isKnownWhenVariable(identifier)).toSorted();
-}
-
-export function buildWhenVariableOptions(): ReadonlyArray<WhenVariableOption> {
-  return [...KNOWN_WHEN_VARIABLES].toSorted((left, right) => {
-    const leftCoreIndex = CORE_WHEN_VARIABLES.indexOf(left as (typeof CORE_WHEN_VARIABLES)[number]);
-    const rightCoreIndex = CORE_WHEN_VARIABLES.indexOf(
-      right as (typeof CORE_WHEN_VARIABLES)[number],
-    );
-    if (leftCoreIndex !== -1 || rightCoreIndex !== -1) {
-      return (
-        (leftCoreIndex === -1 ? Number.MAX_SAFE_INTEGER : leftCoreIndex) -
-        (rightCoreIndex === -1 ? Number.MAX_SAFE_INTEGER : rightCoreIndex)
-      );
-    }
-    return left.localeCompare(right);
-  });
-}
-
 export function buildKeybindingCommandOptions(
   keybindings: ResolvedKeybindingsConfig,
 ): ReadonlyArray<KeybindingCommandOption> {
@@ -307,9 +241,9 @@ export function buildKeybindingCommandOptions(
   for (const binding of keybindings) {
     commands.add(binding.command);
   }
-  return [...commands].toSorted((left, right) =>
-    commandLabel(left).localeCompare(commandLabel(right)),
-  );
+  return [...commands]
+    .filter(mateHasCommand)
+    .toSorted((left, right) => commandLabel(left).localeCompare(commandLabel(right)));
 }
 
 export function commandLabel(command: KeybindingCommand): string {

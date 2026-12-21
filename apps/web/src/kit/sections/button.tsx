@@ -57,6 +57,7 @@ const SIZES = variantsOf<ButtonSize>({
   "icon-xs": true,
   "icon-sm": true,
   "icon-md": true,
+  "icon-md-key": true,
 });
 
 const TEXT_SIZES = SIZES.filter((size) => !size.startsWith("icon"));

@@ -29,6 +29,11 @@ function KbdSpecimens() {
       </SpecimenBlock>
       <SpecimenBlock title="In place">
         <SpecimenGrid size="md">
+          <Specimen label='<Kbd tone="plain">' note="Beside a quiet press's glyph">
+            <Kbd size="sm" tone="plain">
+              ⌘K
+            </Kbd>
+          </Specimen>
           <Specimen label='<Kbd tone="ink">' note="On a press, in its ink">
             <Button>
               Merge <Kbd tone="ink">⌘↵</Kbd>

@@ -208,14 +208,14 @@ export function AddProviderInstanceDialog({
       updateSettings({ providerInstances: nextMap });
       noticeDoor.add({
         type: "success",
-        title: "Provider instance added",
+        title: "Coding agent added",
         description: `${driverOption.label} instance '${instanceId}' was added.`,
       });
       onOpenChange(false);
     } catch (error) {
       noticeDoor.add({
         type: "error",
-        title: "Could not add provider instance",
+        title: "Could not add the coding agent",
         description: failureWords(error, "Update failed."),
       });
     }
@@ -225,7 +225,7 @@ export function AddProviderInstanceDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogPopup className="max-w-xl overflow-hidden">
         <DialogHeader className="shrink-0">
-          <DialogTitle>Add provider instance</DialogTitle>
+          <DialogTitle>Add coding agent</DialogTitle>
           <DialogDescription>
             Configure an additional provider instance on {environmentLabel} — for example, a second
             Codex install pointed at a different workspace.
@@ -300,7 +300,7 @@ export function AddProviderInstanceDialog({
                 onChange={(event) => setLabel(event.target.value)}
               />
               <span className="text-2xs text-muted-foreground">
-                Shown in the provider list. Optional.
+                Shown in the coding agent list. Optional.
               </span>
             </label>
 

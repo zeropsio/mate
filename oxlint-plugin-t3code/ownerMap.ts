@@ -1226,6 +1226,13 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
   },
   {
+    // The jump box's order (⌘K): the Mates this person opened last in this browser.
+    concept: "Mates last opened here",
+    owner: [`${WEB}/zerops/matesOpened.ts`],
+    answer: ["useMatesOpened", "useRecordMateOpened"],
+    derive: [],
+  },
+  {
     concept: "browser-stored state",
     owner: [`${WEB}/lib/storedState.ts`],
     answer: ["storedStore", "storedValue"],

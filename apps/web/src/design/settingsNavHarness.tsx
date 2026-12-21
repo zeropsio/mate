@@ -12,7 +12,6 @@
 import { StrictMode, useEffect, type CSSProperties } from "react";
 import { createRoot } from "react-dom/client";
 
-import { ConnectionsSettings } from "~/components/settings/ConnectionsSettings";
 import { DiagnosticsSettingsPanel } from "~/components/settings/DiagnosticsSettings";
 import { KeybindingsSettingsPanel } from "~/components/settings/KeybindingsSettings";
 import { ProviderSettingsPanel } from "~/components/settings/ProviderSettingsPanel";
@@ -36,6 +35,7 @@ import {
 } from "~/components/zerops/JumpBox";
 import {
   EMPTY_JUMP_INDEX,
+  JUMP_FROM_NOWHERE,
   jumpMateOf,
   type SidebarJumpIndex,
 } from "~/components/zerops/JumpBox.logic";
@@ -51,7 +51,6 @@ const sections = {
   providers: ProviderSettingsPanel,
   diagnostics: DiagnosticsSettingsPanel,
   keybindings: KeybindingsSettingsPanel,
-  connections: ConnectionsSettings,
   zerops: ZeropsSettings,
 };
 const requested = params.get("page")?.split("/").at(-1);
@@ -110,6 +109,8 @@ const INDEX: SidebarJumpIndex = {
   ],
 };
 
+const NONE_OPENED: ReadonlyArray<string> = [];
+
 /** ⌘K's jump box with `?jump=` typed; what a choice does is logged, as nothing navigates here. */
 function HarnessJump({ text }: { readonly text: string }) {
   const state = useJumpBoxState();
@@ -117,7 +118,7 @@ function HarnessJump({ text }: { readonly text: string }) {
   useEffect(() => {
     setRawValue(text);
   }, [setRawValue, text]);
-  const model = useJumpBoxModel(state, INDEX, new Set());
+  const model = useJumpBoxModel(state, INDEX, { ...JUMP_FROM_NOWHERE, opened: NONE_OPENED });
   const log = (what: string) => {
     console.info(`jump: ${what}`);
   };
@@ -129,7 +130,6 @@ function HarnessJump({ text }: { readonly text: string }) {
           onChoose={(item) => {
             chooseJumpItem(item, {
               model,
-              showable: false,
               close: () => {},
               pages: {
                 openMate: (mate) => log(mate.name),
@@ -138,10 +138,10 @@ function HarnessJump({ text }: { readonly text: string }) {
                 openChange: (change) => log(change.key),
                 openPage: (page) => log(`${page.to}#${page.hash ?? ""}`),
                 newProject: () => log("new project"),
+                act: (id) => log(`act ${id}`),
               },
             });
           }}
-          onCommands={undefined}
           onSend={() => {}}
           write={undefined}
         />

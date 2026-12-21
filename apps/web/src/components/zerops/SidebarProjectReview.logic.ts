@@ -39,7 +39,7 @@ export interface MenuStandingItem {
   /** `#number`. */
   readonly key: string;
   readonly target: Extract<ReviewTarget, { readonly kind: "change" }>;
-  /** "#12": its number alone names it in the project. */
+  /** "Weather dashboard #12" while it waits on the reader, as Needs you names it; else "#12". */
   readonly label: string;
   /** Its Mate, by name. */
   readonly by: { readonly name: string } | undefined;
@@ -51,6 +51,8 @@ export function menuStandingItem(input: {
   readonly change: HqNavigationChange;
   readonly groupId: string;
   readonly by: MenuStandingItem["by"];
+  /** The title of the wait it stands in. */
+  readonly title?: string | undefined;
   readonly reader: StandingReader;
   readonly mateProjectId?: string | null | undefined;
 }): MenuStandingItem | undefined {
@@ -61,7 +63,7 @@ export function menuStandingItem(input: {
   return {
     key: reference,
     target: { kind: "change", groupId, number: change.number },
-    label: reference,
+    label: input.title === undefined ? reference : `${input.title} ${reference}`,
     by,
     mateProjectId:
       input.mateProjectId === null ? undefined : (input.mateProjectId ?? change.mateProjectId),

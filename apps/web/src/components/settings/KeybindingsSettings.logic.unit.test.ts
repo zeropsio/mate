@@ -1,7 +1,11 @@
 import { compileResolvedKeybindingsConfig, DEFAULT_KEYBINDINGS } from "@t3tools/shared/keybindings";
 import { expect, it } from "vite-plus/test";
 
-import { buildKeybindingRows } from "./KeybindingsSettings.logic";
+import {
+  buildKeybindingCommandOptions,
+  buildKeybindingRows,
+  hostedKeybindings,
+} from "./KeybindingsSettings.logic";
 
 // witness: apps/web/src/components/settings/KeybindingsSettings.logic.ts | DEFAULT_RESOLVED_KEYBINDINGS.find((entry) => matches(entry) && !isBound(entry)) ?? → DEFAULT_RESOLVED_KEYBINDINGS.find(matches) ??
 it("TI-RESET-SHORTCUT: Reset on an edited shortcut of a command with two defaults offers the default it replaced, not the one still bound; breaks: Reset binds the other default a second time and the replaced shortcut is lost", () => {
@@ -14,4 +18,24 @@ it("TI-RESET-SHORTCUT: Reset on an edited shortcut of a command with two default
     (row) => row.command === "chat.new" && row.key === "mod+j",
   );
   expect(edited?.defaultKey).toBe("mod+shift+o");
+});
+
+// witness: apps/web/src/components/settings/KeybindingsSettings.logic.ts | if (name.startsWith("terminal.") || name.startsWith("editor.")) return false; → if (name.startsWith("editor.")) return false;
+it("TI-MATE-SHORTCUTS: Settings lists and offers only the shortcuts a Mate has: no terminal, no editor, no local chat and no local workspace, host or branch; breaks: the list names a terminal or a local host the person never meets in Mate", () => {
+  const keybindings = compileResolvedKeybindingsConfig(DEFAULT_KEYBINDINGS);
+  const gone = (command: string) =>
+    command.startsWith("terminal.") ||
+    command.startsWith("editor.") ||
+    ["chat.newLocal", "composer.host", "composer.workspace", "composer.branch"].includes(command);
+  for (const hosted of [false, true]) {
+    const listed = buildKeybindingRows(
+      hosted ? hostedKeybindings(keybindings, "MacIntel") : keybindings,
+      "",
+      "MacIntel",
+    ).map((row) => row.command);
+    expect(listed.filter(gone)).toEqual([]);
+    expect(listed).toContain("commandPalette.toggle");
+    expect(listed).toContain("chat.new");
+  }
+  expect(buildKeybindingCommandOptions(keybindings).filter(gone)).toEqual([]);
 });

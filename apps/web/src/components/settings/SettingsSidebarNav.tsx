@@ -47,10 +47,9 @@ const shownNavGroups = (viewer: Parameters<typeof settingsPageOffered>[1]) =>
 export function SettingsSidebarNav({ pathname }: { pathname: string }) {
   const navigate = useNavigate();
   const organization = useZeropsSessionOptional()?.activeOrganization ?? null;
-  const navGroups = shownNavGroups({
-    withOrganization: organization !== null,
-    administers: mayReadBilling(organization?.roleCode),
-  });
+  const withOrganization = organization !== null;
+  const administers = mayReadBilling(organization?.roleCode);
+  const navGroups = shownNavGroups({ withOrganization, administers });
   const currentHash = useLocation({ select: (location) => location.hash });
   const { isMobile, setOpenMobile, open, setOpen } = useSidebar();
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -58,7 +57,13 @@ export function SettingsSidebarNav({ pathname }: { pathname: string }) {
   const [activeResultIndex, setActiveResultIndex] = useState(0);
   // A result picked by the pointer is already in view: scrolling to it would slide another under it.
   const [scrollActiveResult, setScrollActiveResult] = useState(true);
-  const results = useMemo(() => searchSettings(query), [query]);
+  const results = useMemo(
+    () =>
+      searchSettings(query).filter((item) =>
+        settingsPageOffered(item.to, { withOrganization, administers }),
+      ),
+    [administers, query, withOrganization],
+  );
   const isSearching = query.trim().length > 0;
   const hasResults = results.length > 0;
 

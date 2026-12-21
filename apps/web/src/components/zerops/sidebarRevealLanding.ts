@@ -1,40 +1,12 @@
 import { isCommandPaletteOpen } from "~/commandPaletteBus";
-import type { SidebarRevealTarget } from "~/zerops/sidebarReveal";
 
-/**
- * Where a reveal lands: the control a person would have pressed there takes
- * the focus, and the row that was asked for flashes once — a Mate's own row,
- * a project's heading.
- */
-interface RevealLanding {
-  readonly focus: HTMLElement;
-  readonly flash: HTMLElement;
-}
-
-export function revealLanding(
-  root: HTMLElement | null,
-  target: SidebarRevealTarget,
-): RevealLanding | null {
-  if (root === null) return null;
-  const find = (selector: string) => root.querySelector<HTMLElement>(selector);
-  switch (target.kind) {
-    case "mate": {
-      const row = find(
-        `[data-zerops-mate-row="${target.projectId}"] [data-zerops-surface="sidebar-mate"]`,
-      );
-      return row === null ? null : { focus: row, flash: row };
-    }
-    case "project": {
-      // Its own row: its group's, or its one Mate's.
-      const row = find(`[data-zerops-group="${target.groupId}"] [data-zerops-row]`);
-      if (row === null) return null;
-      return { focus: row, flash: row.closest<HTMLElement>("[data-zerops-mate-unit]") ?? row };
-    }
-    case "change":
-      // The menu only marks what waits for review; its Review is the conversation header's. A
-      // found change opens its own page.
-      return null;
-  }
+/** The row of a revealed Mate, which takes the focus and flashes once. */
+export function revealedMateRow(root: HTMLElement | null, projectId: string): HTMLElement | null {
+  return (
+    root?.querySelector<HTMLElement>(
+      `[data-zerops-mate-row="${projectId}"] [data-zerops-surface="sidebar-mate"]`,
+    ) ?? null
+  );
 }
 
 /**
@@ -57,7 +29,7 @@ export function flashOnce(element: HTMLElement): void {
 }
 
 /**
- * Focus a revealed row once nothing modal holds the focus: the jump box
+ * Focus a revealed row once nothing modal holds the focus: the palette
  * closing hands the focus back as it goes, and a row focused before that
  * would lose it at once.
  */

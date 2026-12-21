@@ -824,7 +824,7 @@ export function ProviderInstanceCard({
                 spellCheck={false}
               />
               <Text className="mt-1 block" variant="note">
-                Optional label shown in the provider list.
+                Optional label shown in the coding agent list.
               </Text>
             </label>
           </div>

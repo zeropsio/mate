@@ -128,7 +128,7 @@ export function useWaitingNext(input: {
     );
     if (target === undefined) return;
     beforeReveal?.();
-    reveal({ kind: "mate", projectId: target });
+    reveal(target);
   }, [activeProjectId, beforeReveal, items]);
 
   useEffect(() => {

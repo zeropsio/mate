@@ -1,6 +1,5 @@
 "use client";
 
-import { EnvironmentId } from "@t3tools/contracts";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import {
   Suspense,
@@ -15,6 +14,7 @@ import { useAtomValue } from "@effect/atom-react";
 
 import { useTheme } from "../hooks/useTheme";
 import { appLazy } from "../lib/appChunks";
+import { useRecordMateOpened } from "../zerops/matesOpened";
 import { useMateReach } from "../zerops/useMateReadOnly";
 import { onOpenCommandPalette } from "../commandPaletteBus";
 import { isTerminalFocused } from "../lib/terminalFocus";
@@ -53,7 +53,6 @@ export function CommandPalette({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(reduceCommandPaletteUiState, {
     open: false,
     mode: "command",
-    openIntent: null,
   });
   const setOpen = useCallback((open: boolean) => dispatch({ _tag: "SetOpen", open }), []);
   // The palette's code loads on its first opening, and stays for the closing's animation.
@@ -63,16 +62,8 @@ export function CommandPalette({ children }: { children: ReactNode }) {
     (mode: SearchOverlayMode) => dispatch({ _tag: "ToggleMode", mode }),
     [],
   );
+  useRecordMateOpened();
   const navigate = useNavigate();
-  const openAddProject = useCallback(
-    (_environmentId?: EnvironmentId) => {
-      setOpen(false);
-      void navigate({ to: "/zerops/new" });
-    },
-    [navigate, setOpen],
-  );
-  const openNewThreadIn = useCallback(() => dispatch({ _tag: "OpenNewThreadIn" }), []);
-  const clearOpenIntent = useCallback(() => dispatch({ _tag: "ClearOpenIntent" }), []);
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
   const { appearanceMode, setAppearanceMode } = useTheme();
   const composerHandleRef = useRef<ChatComposerHandle | null>(null);
@@ -169,20 +160,10 @@ export function CommandPalette({ children }: { children: ReactNode }) {
 
   useEffect(
     () =>
-      onOpenCommandPalette((detail) => {
-        if (detail.open === "new-thread-in") {
-          openNewThreadIn();
-        } else if (detail.open === "add-project") {
-          openAddProject(
-            detail.environmentId !== undefined
-              ? EnvironmentId.make(detail.environmentId)
-              : undefined,
-          );
-        } else {
-          setOpen(true);
-        }
+      onOpenCommandPalette(() => {
+        setOpen(true);
       }),
-    [openAddProject, openNewThreadIn, setOpen],
+    [setOpen],
   );
 
   return (
@@ -206,10 +187,9 @@ export function CommandPalette({ children }: { children: ReactNode }) {
           <Suspense fallback={null}>
             <CommandPaletteDialog
               mode={state.mode}
-              openIntent={state.openIntent}
+              open={state.open}
               setOpen={setOpen}
               openOverlayMode={toggleMode}
-              clearOpenIntent={clearOpenIntent}
             />
           </Suspense>
         ) : null}

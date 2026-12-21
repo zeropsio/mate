@@ -1,11 +1,9 @@
-import { useAtomValue } from "@effect/atom-react";
 import { useMemo, useState, type ReactNode } from "react";
 
 import { useActiveProjectTarget, type ActiveProjectTarget } from "~/hooks/useActiveProjectTarget";
 import { useDelayedStatus } from "~/hooks/useDelayedStatus";
 import { useTheme } from "~/hooks/useTheme";
 import { useRightPanelStore } from "~/rightPanelStore";
-import { primaryServerKeybindingsAtom } from "~/state/server";
 
 import { PierreEntryIcon } from "../chat/PierreEntryIcon";
 import { CommandPaletteContent } from "../CommandPaletteContent";
@@ -83,7 +81,6 @@ function OpenProjectFilePicker(props: ProjectFilePickerProps & { target: ActiveP
     PROJECT_FILE_PICKER_RESULT_LIMIT,
   );
   const { resolvedTheme } = useTheme();
-  const keybindings = useAtomValue(primaryServerKeybindingsAtom);
   const matches = useMemo(
     () => getProjectFilePickerMatches(result.entries, result.matchedQuery),
     [result.entries, result.matchedQuery],
@@ -165,10 +162,8 @@ function OpenProjectFilePicker(props: ProjectFilePickerProps & { target: ActiveP
           items.length > 0 ? [{ value: "project-files", label: target.projectName, items }] : []
         }
         highlightedItemValue={activeItemValue}
-        isActionsOnly={false}
-        keybindings={keybindings}
         onExecuteItem={(item) => {
-          if (item.kind !== "action" || result.isPending) return;
+          if (result.isPending) return;
           props.setOpen(false);
           void item.run();
         }}
