@@ -10,6 +10,7 @@ import {
   mainPreviewReport,
   mainPreviewStanding,
   mergedMainStanding,
+  mainPreviewCodeWithoutPart,
 } from "./mainPreview.ts";
 
 const run = (slot: HqRun["slot"], part: string, state: HqRun["state"]) => ({ slot, part, state });
@@ -194,5 +195,25 @@ it("ZV-FOLLOWS: A Mate's merged app names the GitHub branch its merged code foll
     "Follows api's master and web's main branches on GitHub: every push there updates it.",
     "Follows the press branch on GitHub, updated only when you press Update.",
     [],
+  ]);
+});
+
+// witness: packages/client-runtime/src/zerops/mainPreview.ts | ({ role, mirror, mainHead }) => role === "project" && mirror != null && mainHead != null, → ({ mainHead }) => mainHead != null,
+it("ZV-NO-PART: A Mate's merged app with nothing running says the code is there and the first Draft sets it up where a project repository kept on GitHub has code on main; a repository HQ made with only its first commit, or the setup repository, says nothing is merged yet; breaks: a repository whose pushes arrive reads as having nothing merged", () => {
+  const kept = { syncedAt: null, divergedSince: null, branch: "press" };
+  expect([
+    mainPreviewCodeWithoutPart([{ role: "project", mirror: kept, mainHead: "4d803114" }]),
+    mainPreviewCodeWithoutPart([{ role: "project", mirror: null, mainHead: "a00f198f" }]),
+    mainPreviewCodeWithoutPart([{ role: "setup", mirror: kept, mainHead: "g1" }]),
+    mainPreviewCodeWithoutPart([{ role: "project", mirror: kept, mainHead: null }]),
+    mainPreviewCodeWithoutPart(undefined),
+    MAIN_PREVIEW_WORDS.noPart,
+  ]).toEqual([
+    true,
+    false,
+    false,
+    false,
+    false,
+    "Your code is here, with nothing set up to run it yet: your Mate's first Draft sets that up.",
   ]);
 });

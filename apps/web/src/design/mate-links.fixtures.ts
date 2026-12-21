@@ -253,4 +253,6 @@ export const mateLinksFixtures = {
   "github-one": fixture([main("app", "running")], undefined, (name) =>
     name === "app" ? kept(name) : repo(name),
   ),
+  // Its code kept on GitHub and pushed there, but no part set up yet: the first Draft sets one up.
+  "github-no-part": fixture([], undefined, (name) => (name === "app" ? kept(name) : repo(name))),
 };

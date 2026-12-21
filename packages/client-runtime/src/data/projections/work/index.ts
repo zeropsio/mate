@@ -33,6 +33,7 @@ import {
 import {
   mainPreviewReport,
   mainPreviewBehindBy,
+  mainPreviewCodeWithoutPart,
   mainPreviewFollows,
   mainPreviewStanding,
   type MainPreviewFollow,
@@ -686,6 +687,8 @@ export interface MateMainPreviewRead {
   readonly follows?: ReadonlyArray<MainPreviewFollow> | undefined;
   /** Every push to main moves it; false where its Stage's After merge is Only manually. */
   readonly everyPush?: boolean | undefined;
+  /** Nothing runs, though code kept on GitHub is on main (`mainPreviewCodeWithoutPart`). */
+  readonly codeWithoutPart?: boolean | undefined;
 }
 
 /**
@@ -705,13 +708,19 @@ export const mateMainPreviewOf: Projection<MateMainPreviewKey, MateMainPreviewRe
     const mayUpdate =
       placement.kind === "known" && placement.value.mate?.stage?.may.includes("update") === true;
     const main = mateMainRead(read, orgId, appId, mateProjectId);
-    if (main.kind === "unread")
+    if (main.kind === "unread") {
+      if (main.reading) return { name, standing: "reading", sites: undefined, mayUpdate };
+      const repos = read.derived(hqAppDetail, { orgId, appId }).repos;
+      const kept = mainPreviewFollows(repos);
       return {
         name,
-        standing: main.reading ? "reading" : "none",
+        standing: "none",
         sites: undefined,
         mayUpdate,
+        ...(kept.length === 0 ? {} : { follows: kept, everyPush: true }),
+        ...(mainPreviewCodeWithoutPart(repos) ? { codeWithoutPart: true } : {}),
       };
+    }
     const behindRepos = stageBehindRepos(main.stage);
     const detail = read.derived(hqAppDetail, { orgId, appId });
     const follows = mainPreviewFollows(detail.repos);
@@ -732,6 +741,9 @@ export const mateMainPreviewOf: Projection<MateMainPreviewKey, MateMainPreviewRe
           ? mainPreviewBehindBy(behindRepos, main.runs, detail.changes)
           : undefined,
       ...(follows.length === 0 ? {} : { follows, everyPush: main.stage?.follows !== false }),
+      ...(standing === "none" && mainPreviewCodeWithoutPart(detail.repos)
+        ? { codeWithoutPart: true }
+        : {}),
     };
   },
   equals: sameValue,

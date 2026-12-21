@@ -127,7 +127,11 @@ function MainPreviewBody({
       {read.standing === "none" || read.sites === undefined ? (
         // Nothing merged, or it runs with no part a tile could open.
         <Text render={<p />} variant="remark">
-          {read.standing === "none" ? MAIN_PREVIEW_WORDS.none : MAIN_PREVIEW_WORDS.noAddress}
+          {read.standing !== "none"
+            ? MAIN_PREVIEW_WORDS.noAddress
+            : read.codeWithoutPart === true
+              ? MAIN_PREVIEW_WORDS.noPart
+              : MAIN_PREVIEW_WORDS.none}
         </Text>
       ) : (
         <ChangeSiteTiles parts={read.sites.changed} place={read.sites.place} />

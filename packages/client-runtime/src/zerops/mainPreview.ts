@@ -116,6 +116,12 @@ export const MAIN_PREVIEW_WORDS = {
   updating: "Updating",
   /** Nothing merged yet, so nothing of it runs. */
   none: LINK_WORDS.nothing,
+  /**
+   * Nothing runs, though code kept on GitHub is merged (`mainPreviewCodeWithoutPart`): main has no
+   * setup to run until the Mate's first Draft adds one.
+   */
+  noPart:
+    "Your code is here, with nothing set up to run it yet: your Mate's first Draft sets that up.",
   /** It runs main, but no part of it has a public address to open (`MainPreviewReport.runs`). */
   noAddress: "It runs, with no address to open.",
   /**
@@ -130,6 +136,24 @@ export const MAIN_PREVIEW_WORDS = {
       `${listWords(follows.map(({ repo, branch }) => `${repo}'s ${branch}`))} branches`,
     )} on GitHub${everyPush ? ": every push there updates it" : ", updated only when you press Update"}.`,
 } as const;
+
+/**
+ * Whether a repository of the project kept on GitHub has code on main: pushes arrive there, so a
+ * main preview with nothing running lacks a part, not merged code.
+ */
+export function mainPreviewCodeWithoutPart(
+  repos:
+    | ReadonlyArray<{
+        readonly role?: string | undefined;
+        readonly mirror?: object | null | undefined;
+        readonly mainHead?: string | null | undefined;
+      }>
+    | undefined,
+): boolean {
+  return (repos ?? []).some(
+    ({ role, mirror, mainHead }) => role === "project" && mirror != null && mainHead != null,
+  );
+}
 
 /** A repository kept on GitHub, and the branch there HQ's `main` follows. */
 export interface MainPreviewFollow {

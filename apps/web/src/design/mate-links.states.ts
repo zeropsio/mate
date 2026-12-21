@@ -13,5 +13,10 @@ export default {
     { id: "eight-parts", label: "Eight parts: the front door, three more, then +N" },
     { id: "github", label: "Kept on GitHub: which branch there it calls main, per repository" },
     { id: "github-one", label: "One repository kept on GitHub, its main there is press" },
+    {
+      id: "github-no-part",
+      label:
+        "Code kept on GitHub and pushed there, no part set up yet: the first Draft sets one up",
+    },
   ],
 } as const satisfies FlowStates;
