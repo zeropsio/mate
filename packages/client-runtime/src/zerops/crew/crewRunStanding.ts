@@ -67,6 +67,7 @@ import {
   crewShowOnDevAsk,
   crewAcceptWaitsWords,
   crewShowFailedWords,
+  CREW_PULSE_WORDS,
 } from "./phrases.ts";
 
 export type CrewRunPhase =
@@ -160,6 +161,11 @@ type WaitAbout =
   | { readonly kind: "asks"; readonly who: string }
   /** The lead planned nothing and nothing else moves the run: its last words wait on the reader. */
   | { readonly kind: "idle"; readonly who: string }
+  /**
+   * Its pieces stand with nobody at work and nothing under way, and its lead, woken for it, left it
+   * so (or it has no lead): its lead's last words wait on the reader.
+   */
+  | { readonly kind: "still"; readonly who: string | null }
   /** Every piece is in and the lead's turn ended short of its finish, or there is no lead. */
   | { readonly kind: "finish" }
   /** Every piece is in and the lead did not finish the run: its last words wait on the reader. */
@@ -492,6 +498,8 @@ function waitWords(wait: WaitAbout): string {
       return `${wait.who} asks`;
     case "idle":
       return `${wait.who} planned nothing`;
+    case "still":
+      return CREW_PULSE_WORDS.still;
     case "unfinished":
       return `${wait.who} couldn't finish`;
     case "finish":
@@ -538,6 +546,8 @@ function waitMove(about: WaitAbout, who: string | null): string | null {
       return act("question");
     case "idle":
       return act("nothing-planned");
+    case "still":
+      return act("stands-still");
     // Its landed work moved: no finish verifies it, so none is asked.
     case "unfinished":
       return about.moved ? null : act("finish-left");
@@ -564,6 +574,7 @@ const CREWMATE_ASKS: ReadonlySet<WaitAbout["kind"]> = new Set([
   "plan",
   "asks",
   "idle",
+  "still",
   "unfinished",
   "dev",
   "held",
@@ -887,6 +898,8 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
   );
   // The lead planned nothing and nothing else moves the run: the reader tells it how to go on.
   const leftIdle = attention.find((need) => need.kind === "nothing-planned");
+  // Its pieces stand and nothing moves them: the reader tells its lead how to go on, or ends it.
+  const leftStill = attention.find((need) => need.kind === "stands-still");
   // Every piece is in and the lead's finish did not go: the reader finishes it, or tells the lead.
   const leftUnfinished = attention.find((need) => need.kind === "finish-left");
   const asks = onPlan.filter(
@@ -957,6 +970,7 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
     Number(builderQuestion !== undefined) +
     Number(leadAsks !== undefined) +
     Number(leftIdle !== undefined) +
+    Number(leftStill !== undefined) +
     Number(leftUnfinished !== undefined) +
     failures.length +
     Number(brokenCopy !== undefined) +
@@ -1005,6 +1019,11 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
       return wait(
         { kind: "idle", who: nameOf(leftIdle.handle) },
         { face: leftIdle.handle, need: leftIdle },
+      );
+    if (running && leftStill !== undefined)
+      return wait(
+        { kind: "still", who: leftStill.handle === null ? null : nameOf(leftStill.handle) },
+        { face: leftStill.handle, need: leftStill },
       );
     if (running && leftUnfinished?.handle != null)
       return wait(
@@ -1070,6 +1089,8 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
       say = `${nameOf(question.face)} asks: ${question.need.text.trim()}`;
     } else if (leftIdle?.handle != null && leftIdle.text != null) {
       say = `${nameOf(leftIdle.handle)} planned nothing: ${leftIdle.text.trim()}`;
+    } else if (leftStill?.text != null) {
+      say = `${CREW_PULSE_WORDS.still}: ${leftStill.text.trim()}`;
     } else if (leftUnfinished?.handle != null && leftUnfinished.text != null) {
       say = `${nameOf(leftUnfinished.handle)} couldn't finish: ${leftUnfinished.text.trim()}`;
     } else if (leftUnfinished?.unverified === true) {
@@ -1168,6 +1189,8 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
         return own(question?.need?.text);
       case "idle":
         return own(leftIdle?.text);
+      case "still":
+        return own(leftStill?.text);
       case "unfinished":
         return own(leftUnfinished?.text);
       case "held":

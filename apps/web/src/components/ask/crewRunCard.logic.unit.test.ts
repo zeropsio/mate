@@ -469,7 +469,7 @@ it("AK45: A crew run with every piece in and nothing asked is its lead's to fini
   ]);
 });
 
-// witness: apps/web/src/components/ask/crewRunCard.logic.ts |           (allIn || waits?.kind === "idle") && →           ((allIn && !standing.finishIsReaders) || waits?.kind === "idle") &&
+// witness: apps/web/src/components/ask/crewRunCard.logic.ts |           (allIn || waits?.kind === "idle" || waits?.kind === "still") && →           (waits?.kind === "idle" || waits?.kind === "still") &&
 it("AK-FINISHMENU: A crew run with every piece in offers Finish behind ··· while something else of the crew waits on the reader and its lead is not at work; breaks: a run whose one piece landed offers only Stop, and the person can end it only by stopping it", () => {
   const card = crewRunCard(
     input(
