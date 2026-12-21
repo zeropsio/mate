@@ -66,7 +66,8 @@ export function useMateEnable(projectId: string | null): {
   const ours = press !== null && press.project === projectId ? press : null;
   return {
     enable,
-    known: said,
+    // Said, and where it writes, its project held too: `enable` needs both.
+    known: said && (!writes || candidate !== undefined),
     enabling: ours !== null && ours.kind !== "refused",
     refusal: ours?.kind === "refused" ? ours.message : null,
   };
