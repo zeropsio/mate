@@ -634,7 +634,7 @@ it("MN-PLACE-COSTS: A new place's cost says what Zerops bills, its services by w
   expect(shapes.map(({ shape, figures, costs }) => [shape, figures, costs])).toEqual([
     [
       "small",
-      "Lower cost: 2 copies, a core without high availability.",
+      expect.stringMatching(/^Lower cost: /u),
       "What its 2 copies use; the Lightweight core adds no monthly fee.",
     ],
     [
@@ -652,6 +652,36 @@ it("MN-PLACE-COSTS: A new place's cost says what Zerops bills, its services by w
   expect(putLiveShapes(one)[0]?.costs).toBe(
     "What its 1 copy uses; the Lightweight core adds no monthly fee.",
   );
+});
+
+// witness: apps/web/src/zerops/putLive.logic.ts |           ? "every part highly available. The app keeps running when a server fails or Zerops does maintenance." →           ? "highly available."
+it("MN-PLACE-HA: The answers to who production is for say what a server's failure or Zerops' maintenance does to the app, which parts run on how many copies, that a database made for trying it out cannot be made highly available later, and what the app must handle as several copies; a part the setup files leave on one copy is named so; breaks: a person picks For real customers without knowing every part runs highly available and the app must work as several copies, or Trying it out without knowing its database stays on one copy (Karel 12-21 12:30, #1527)", () => {
+  const services = (dbMode: string) =>
+    [
+      "services:",
+      "  - hostname: app",
+      "    type: bun@1.4",
+      "    zeropsSetup: prod",
+      "  - hostname: db",
+      "    type: postgresql@18",
+      dbMode,
+    ].join("\n");
+  const [trying, customers] = putLiveShapes(services("    mode: HA"));
+  expect([trying?.figures, trying?.runs, trying?.needs]).toEqual([
+    "Lower cost: one copy of each part. The app is down for a while when a server fails or Zerops does maintenance.",
+    "app and db on one copy each, on the Lightweight core. The core can be upgraded later, but db can't be made highly available.",
+    undefined,
+  ]);
+  expect([customers?.figures, customers?.runs]).toEqual([
+    "Higher cost: 5 copies, every part highly available. The app keeps running when a server fails or Zerops does maintenance.",
+    "app on at least 2 copies, db on 3 servers, on the highly available Serious core.",
+  ]);
+  expect(customers?.needs).toMatch(/^An app that works as several copies at once: /u);
+  const [, partly] = putLiveShapes(services(""));
+  expect([partly?.figures, partly?.runs]).toEqual([
+    "Higher cost: 3 copies, highly available but for db. The app keeps running when one of its servers fails; db on one copy can still stop it.",
+    "app on at least 2 copies, db on one copy, on the highly available Serious core.",
+  ]);
 });
 
 // witness: apps/web/src/components/zerops/projects/ProjectAccessChips.tsx |   const who = picks.length === 1 ? first.candidate.name : `${picks.length} people`; →   const who = `${picks.length} people`;

@@ -202,7 +202,8 @@ function LiveDialog({ state }: { readonly state: State }) {
   const way = WAYS[state];
   const nothingMerged = state === "live-unmerged" || state === "live-unmerged-alone";
   const setupMissing = state === "live-setup-missing";
-  const shape = nothingMerged || setupMissing ? undefined : "small";
+  const shape =
+    nothingMerged || setupMissing ? undefined : state === "live-customers" ? "available" : "small";
   const base = LIVE_VIEWS[state] ?? LIVE_VIEW.unpicked;
   const view = base === LIVE_VIEW.unpicked && shape !== undefined ? LIVE_VIEW.picked : base;
   const bare = nothingMerged || setupMissing;

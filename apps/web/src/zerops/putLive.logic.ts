@@ -7,7 +7,7 @@
  *
  * Pure: what each door's slot holds, what the sheet says and offers, and where HQ's run stands.
  */
-import { oneOrMany } from "@t3tools/shared/listWords";
+import { countWords, listWords, oneOrMany } from "@t3tools/shared/listWords";
 import { hqOperationOf, operationFailureWords } from "@t3tools/client-runtime/data";
 import { problemSaid, type HqOperation } from "@t3tools/client-runtime/zerops/hq";
 import type { GroupFlowProduction, ProductionOffer } from "@t3tools/client-runtime/zerops";
@@ -806,12 +806,22 @@ export const putLiveCause = (failure: HqOperationFailure): string =>
 // Who it is for, and what the press approves
 // ---------------------------------------------------------------------------
 
-/** One answer to who production is for: its name, and the figures that tell it apart. */
+/**
+ * One answer to who production is for: its name, the figures that tell it apart, and what it means
+ * for the people who use the app.
+ */
 export interface PutLiveShapeChoice {
   readonly shape: ProductionShape;
   readonly title: string;
-  /** What differs, cost first: "Lower cost: 3 copies, a core without high availability." */
+  /**
+   * What differs, cost first, then what a server's failure or Zerops' maintenance does to the app:
+   * "Lower cost: one copy of each part. The app is down for a while when …".
+   */
   readonly figures: string;
+  /** What runs, part by part, and on which core: "app on at least 2 copies, db on 3 servers, …". */
+  readonly runs: string;
+  /** What the app must handle to run as several copies; only where it runs so. */
+  readonly needs?: string | undefined;
   /** What Zerops bills for it: the services by what they use, and the core's monthly fee or none. */
   readonly costs: string;
 }
@@ -850,10 +860,13 @@ export function highlyAvailableCopies(type: string): number | undefined {
 /**
  * The two answers to who production is for, from its setup files, by what differs: how many
  * copies run and on which core, lower or higher cost, never a price, since no price list the client
- * can read exists. Either way the services are billed by what they use (Zerops pricing); Trying it
- * out runs one copy of each part on the Lightweight core, which has no monthly fee; for real
- * customers the services the files make highly available stay so, each runtime runs on at least
- * two copies, on the highly available Serious core with its monthly fee.
+ * can read exists; and what that means for the app's people when a server fails or Zerops does
+ * maintenance (Karel 12-21 12:30, #1527: say that everything runs highly available and what it
+ * brings). Either way the services are billed by what they use (Zerops pricing); Trying it out runs
+ * one copy of each part on the Lightweight core, which has no monthly fee, and a database made so
+ * cannot be made highly available later (its mode is fixed at creation); for real customers the
+ * services the files make highly available stay so, each runtime runs on at least two copies, on
+ * the highly available Serious core with its monthly fee, and the app must work as several copies.
  */
 export function putLiveShapes(yaml: string): ReadonlyArray<PutLiveShapeChoice> {
   const running = recipeTierRunning(yaml) ?? [];
@@ -867,20 +880,64 @@ export function putLiveShapes(yaml: string): ReadonlyArray<PutLiveShapeChoice> {
   );
   const forCustomers = counted.reduce<number>((sum, copies) => sum + (copies ?? 0), 0);
   const uncounted = counted.some((copies) => copies === undefined);
+  const managed = running.filter((service) => !service.runtime);
+  const single = managed.filter((service) => !service.highlyAvailable);
+  const hostnames = (services: ReadonlyArray<{ readonly hostname: string }>) =>
+    listWords(services.map(({ hostname }) => hostname));
+  const atLeast = uncounted ? "at least " : "";
   return [
     {
       shape: "small",
       title: "Trying it out",
-      figures: `Lower cost: ${copies(running.length)}, a core without high availability.`,
+      figures:
+        "Lower cost: one copy of each part. The app is down for a while when a server fails or Zerops does maintenance.",
+      runs: `${hostnames(running)} on one copy${oneOrMany(running.length, "", " each")}, on the Lightweight core.${
+        managed.length === 0
+          ? ""
+          : ` The core can be upgraded later, but ${hostnames(managed)} can't be made highly available.`
+      }`,
       costs: `What its ${copies(running.length)} ${oneOrMany(running.length, "uses", "use")}; the Lightweight core adds no monthly fee.`,
     },
     {
       shape: "available",
       title: "For real customers",
-      figures: `Higher cost: ${uncounted ? "at least " : ""}${copies(forCustomers)}, highly available.`,
-      costs: `What its ${uncounted ? "at least " : ""}${copies(forCustomers)} ${oneOrMany(forCustomers, "uses", "use")}, plus the Serious core's monthly fee.`,
+      figures: `Higher cost: ${atLeast}${copies(forCustomers)}, ${
+        single.length === 0
+          ? "every part highly available. The app keeps running when a server fails or Zerops does maintenance."
+          : `highly available but for ${hostnames(single)}. The app keeps running when one of its servers fails; ${hostnames(single)} on one copy can still stop it.`
+      }`,
+      runs: `${partsRunning(running)}, on the highly available Serious core.`,
+      needs: running.some((service) => service.runtime)
+        ? "An app that works as several copies at once: sessions and uploads in the database or storage, not in one copy; jobs and migrations run once; a reconnect when the database switches servers."
+        : undefined,
+      costs: `What its ${atLeast}${copies(forCustomers)} ${oneOrMany(forCustomers, "uses", "use")}, plus the Serious core's monthly fee.`,
     },
   ];
+}
+
+/**
+ * Where each part runs for real customers, parts that run alike said together: "app on at least 2
+ * copies, db and cache on 3 servers each".
+ */
+function partsRunning(running: NonNullable<ReturnType<typeof recipeTierRunning>>): string {
+  const groups = new Map<string, Array<string>>();
+  for (const service of running) {
+    const servers = highlyAvailableCopies(service.type);
+    const where = service.runtime
+      ? `at least ${copies(Math.max(service.copies, COPIES_FOR_CUSTOMERS))}`
+      : !service.highlyAvailable
+        ? "one copy"
+        : servers === undefined
+          ? "several servers"
+          : countWords(servers, "server");
+    groups.set(where, [...(groups.get(where) ?? []), service.hostname]);
+  }
+  return [...groups]
+    .map(
+      ([where, names]) =>
+        `${listWords(names)} on ${where}${where === "several servers" ? "" : oneOrMany(names.length, "", " each")}`,
+    )
+    .join(", ");
 }
 
 /** The core package production's project is born on, by who it is for. */

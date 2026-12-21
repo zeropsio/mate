@@ -16,14 +16,20 @@ export const LIVE_SHAPES = [
   {
     shape: "small",
     title: "Trying it out",
-    figures: "Lower cost: 2 copies, a core without high availability.",
+    figures:
+      "Lower cost: one copy of each part. The app is down for a while when a server fails or Zerops does maintenance.",
+    runs: "db and app on one copy each, on the Lightweight core. The core can be upgraded later, but db can't be made highly available.",
     costs: "What its 2 copies use; the Lightweight core adds no monthly fee.",
   },
   {
     shape: "available",
     title: "For real customers",
-    figures: "Higher cost: 4 copies, highly available.",
-    costs: "What its 4 copies use, plus the Serious core's monthly fee.",
+    figures:
+      "Higher cost: 5 copies, every part highly available. The app keeps running when a server fails or Zerops does maintenance.",
+    runs: "db on 3 servers, app on at least 2 copies, on the highly available Serious core.",
+    needs:
+      "An app that works as several copies at once: sessions and uploads in the database or storage, not in one copy; jobs and migrations run once; a reconnect when the database switches servers.",
+    costs: "What its 5 copies use, plus the Serious core's monthly fee.",
   },
 ] as const;
 

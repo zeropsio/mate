@@ -52,6 +52,10 @@ export default {
       label: "First release: Trying it out picked by default, the press ready",
     },
     { id: "live-picked", label: "First release, picked: what goes out, what it creates" },
+    {
+      id: "live-customers",
+      label: "First release, For real customers picked: what it runs, what the app needs",
+    },
     { id: "live-checking", label: "First release while its first release is checked" },
     { id: "live-moved", label: "First release after what goes out changed: Check again" },
     { id: "live-other-change", label: "First release while another change runs: it waits" },

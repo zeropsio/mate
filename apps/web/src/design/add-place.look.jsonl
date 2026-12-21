@@ -40,6 +40,8 @@
 ["/design-add-place.html?state=live-confirm&bare=1",".logs/look/add-place-live-confirm-390.png","--width","390","--wait","[data-kit-state=\"live-confirm\"]","--within","60s"]
 ["/design-add-place.html?state=live-picked&bare=1",".logs/look/add-place-live-picked-1440.png","--width","1440","--wait","[data-kit-state=\"live-picked\"]","--within","60s"]
 ["/design-add-place.html?state=live-picked&bare=1",".logs/look/add-place-live-picked-390.png","--width","390","--wait","[data-kit-state=\"live-picked\"]","--within","60s"]
+["/design-add-place.html?state=live-customers&bare=1",".logs/look/add-place-live-customers-1440.png","--width","1440","--wait","[data-kit-state=\"live-customers\"]","--within","60s"]
+["/design-add-place.html?state=live-customers&bare=1",".logs/look/add-place-live-customers-390.png","--width","390","--wait","[data-kit-state=\"live-customers\"]","--within","60s"]
 ["/design-add-place.html?state=live-checking&bare=1",".logs/look/add-place-live-checking-1440.png","--width","1440","--wait","[data-kit-state=\"live-checking\"]","--within","60s"]
 ["/design-add-place.html?state=live-checking&bare=1",".logs/look/add-place-live-checking-390.png","--width","390","--wait","[data-kit-state=\"live-checking\"]","--within","60s"]
 ["/design-add-place.html?state=live-moved&bare=1",".logs/look/add-place-live-moved-1440.png","--width","1440","--wait","[data-kit-state=\"live-moved\"]","--within","60s"]
