@@ -41,11 +41,11 @@ export const readMateUpdateIdleFacts = Effect.gen(function* () {
   // The engine first: the provider threads its proof leaves to the restart hold no update.
   const proof = yield* (
     engineDrain?.facts ??
-      Effect.succeed({
-        idle: false,
-        blockers: ["engine state unknown"],
-        leftToRestart: new Set<string>(),
-      })
+    Effect.succeed({
+      idle: false,
+      blockers: ["engine state unknown"],
+      leftToRestart: new Set<string>(),
+    })
   );
   const owners = yield* Effect.all([
     Effect.succeed(proof),

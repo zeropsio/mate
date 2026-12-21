@@ -289,15 +289,13 @@ export function projectLimitHistory(input: {
       if (entry.entry?.tone === "error") error = evidence;
       record = evidence;
     }
-    if (
-      !(
-        entry === answer ||
-        entry.kind === "turn-plan" ||
-        (entry.kind === "message" &&
-          (entry.message?.role !== "assistant" || !entry.message.text.trim())) ||
-        evidence !== null
-      )
-    )
+    if (!(
+      entry === answer ||
+      entry.kind === "turn-plan" ||
+      (entry.kind === "message" &&
+        (entry.message?.role !== "assistant" || !entry.message.text.trim())) ||
+      evidence !== null
+    ))
       onlyRefusals = false;
   }
   // A normal answer is recovery; a provider deadline outranks legacy rounded notice text.

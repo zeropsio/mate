@@ -1,15 +1,15 @@
-diff --git a/dist/chunks/cli-api.COfZo8lK.js b/dist/chunks/cli-api.COfZo8lK.js
---- a/dist/chunks/cli-api.COfZo8lK.js
-+++ b/dist/chunks/cli-api.COfZo8lK.js
-@@ -5937,7 +5937,6 @@ const debugFs = createDebugger("vitest:cache:fs");
+diff --git a/dist/chunks/cli-api.9v9AxcPO.js b/dist/chunks/cli-api.9v9AxcPO.js
+--- a/dist/chunks/cli-api.9v9AxcPO.js
++++ b/dist/chunks/cli-api.9v9AxcPO.js
+@@ -6013,7 +6013,6 @@ const debugFs = createDebugger("vitest:cache:fs");
  const debugMemory = createDebugger("vitest:cache:memory");
  const cacheComment = "\n//# vitestCache=";
  const cacheCommentLength = 17;
 -const METADATA_FILE = "_metadata.json";
+ const MANIFEST_SECTIONS = ["modules", "externalized"];
  // Default location of the module cache. It lives inside `node_modules` at the
  // workspace root so it's shared by every project and is naturally invalidated
- // whenever dependencies are reinstalled.
-@@ -5948,14 +5947,11 @@ class FileSystemModuleCache {
+@@ -6025,14 +6024,11 @@ class FileSystemModuleCache {
  	/**
  	* Each project can point its module cache at a different directory with
  	* `fsModuleCachePath`; projects that don't override it fall back to the root
@@ -21,12 +21,12 @@ diff --git a/dist/chunks/cli-api.COfZo8lK.js b/dist/chunks/cli-api.COfZo8lK.js
  	*/
  	rootCache;
 -	metadataFilePath;
- 	version = "1.0.0-beta.9";
+ 	version = "1.0.0-beta.10";
 +	_generation;
  	fsCacheRoots = /* @__PURE__ */ new WeakMap();
  	fsEnvironmentHashMap = /* @__PURE__ */ new WeakMap();
  	fsCacheKeyGenerators = /* @__PURE__ */ new WeakMap();
-@@ -5966,7 +5962,6 @@ class FileSystemModuleCache {
+@@ -6045,7 +6041,6 @@ class FileSystemModuleCache {
  	constructor(vitest) {
  		this.vitest = vitest;
  		this.rootCache = vitest.config.fsModuleCachePath || join(searchForWorkspaceRoot(vitest.viteConfig.root), "node_modules", DEFAULT_CACHE_DIRNAME);
@@ -34,7 +34,7 @@ diff --git a/dist/chunks/cli-api.COfZo8lK.js b/dist/chunks/cli-api.COfZo8lK.js
  	}
  	defineCacheKeyGenerator(config, callback) {
  		let generators = this.fsCacheKeyGenerators.get(config);
-@@ -6091,7 +6086,7 @@ class FileSystemModuleCache {
+@@ -6180,7 +6175,7 @@ class FileSystemModuleCache {
  	/** Returns null when the cache directory cannot be created. */
  	getCacheRoot(vitestConfig) {
  		if (this.fsCacheRoots.has(vitestConfig)) return this.fsCacheRoots.get(vitestConfig) ?? null;
@@ -43,7 +43,7 @@ diff --git a/dist/chunks/cli-api.COfZo8lK.js b/dist/chunks/cli-api.COfZo8lK.js
  		try {
  			mkdirSync(cacheRoot, { recursive: true });
  			tagCacheDir(cacheRoot);
-@@ -6178,49 +6173,10 @@ class FileSystemModuleCache {
+@@ -6357,49 +6352,10 @@ class FileSystemModuleCache {
  		}
  		environmentKeys.set(id, cache);
  	}
@@ -96,8 +96,8 @@ diff --git a/dist/chunks/cli-api.COfZo8lK.js b/dist/chunks/cli-api.COfZo8lK.js
 +		return this._generation ??= getLockfileHash(this.vitest.vite.config.root);
  	}
  }
- /**
-@@ -6814,7 +6770,7 @@ class VitestCache {
+ async function readManifestContent(path) {
+@@ -7007,7 +6963,7 @@ class VitestCache {
  	}
  	/** @internal */
  	async _load() {

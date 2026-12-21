@@ -436,7 +436,7 @@ it.effect(
         // Checked after the files were written.
         yield* (
           provider.keep?.({ ...claudeAnswer, checkedAt: "1970-01-01T00:33:20.000Z" }) ??
-            Effect.die("no kept answer offered")
+          Effect.die("no kept answer offered")
         );
 
         yield* readiness.complete;
