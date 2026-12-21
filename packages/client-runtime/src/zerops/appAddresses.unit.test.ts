@@ -246,7 +246,7 @@ it("ZV448: Production outside Mate keeps its line with or without a declared add
       },
       () => "Stage",
     );
-    const line = ["Live", "outside Mate"];
+    const line = [PHASE_WORDS.production, "outside Mate"];
     expect(placeVersionLines(places, formatMoment)).toMatchObject([
       { line: ["Production", "outside Mate"] },
     ]);
@@ -653,13 +653,13 @@ it("ZV423: Addresses with the same short tab label include their hostnames so pe
     ...unreadServices,
   });
   expect(addresses.map(({ tab }) => tab)).toEqual([
-    "Live v1.8.0 · api.sprig.example",
-    `Live v1.8.0 · ${productionRoute.host}`,
+    `${PHASE_WORDS.production} v1.8.0 · api.sprig.example`,
+    `${PHASE_WORDS.production} v1.8.0 · ${productionRoute.host}`,
   ]);
 });
 
 // witness: packages/client-runtime/src/zerops/phaseWords.ts | stage: WORK_PHASE_WORDS[PLACE_STOP.stage], → stage: "Stage",
-it("ZV557: A place row and an address group read the stop's ladder word; Stage reads Merged [d_db1637e1]", () => {
+it("ZV557: A place row and an address group read the stop's ladder word; Stage reads main [d_db1637e1]", () => {
   const addresses = appAddresses({
     places: [stage, production],
     mates: [wren],
