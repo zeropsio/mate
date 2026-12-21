@@ -46,6 +46,7 @@
  */
 import { RunShimmer } from "../chat/RunShimmer";
 import { PencilLineIcon, SquareKanbanIcon } from "lucide-react";
+import { useState } from "react";
 import { cn } from "~/lib/utils";
 import { useChangedSinceShown } from "~/hooks/useChangedSinceShown";
 import { MateDraftWords } from "./SidebarMateDraftWords";
@@ -88,37 +89,18 @@ export function MateAskLine({
     );
   }
   const ask = line.kind === "ask" ? line.text : line.ask;
-  const by = line.kind === "ask" ? line.by : undefined;
-  const task = line.kind === "ask" && line.task === true;
   const drafting = line.kind === "draft";
   return (
     <span className="grid min-w-0 text-body leading-5.5">
       {ask === undefined ? null : (
-        <span
-          aria-hidden={drafting ? true : undefined}
-          className={cn(
-            "text-sidebar-foreground/76 col-start-1 row-start-1 truncate",
-            drafting && "invisible",
-            rises && "animate-words-in motion-reduce:animate-none",
-          )}
+        <AskWords
           key={ask}
-        >
-          {/* Whose words they are, as a messenger leads a message of yours with "You:". */}
-          {by === undefined ? null : (
-            <span data-zerops-surface="sidebar-mate-asker">{`${by}:`}</span>
-          )}
-          {by === undefined ? null : " "}
-          {/* A task's brief: the Board's mark, as its heading in the conversation wears it. */}
-          {task ? (
-            <SquareKanbanIcon
-              aria-label="Board task"
-              className="me-1.5 inline size-[1em] align-[-0.125em] text-muted-foreground"
-              data-zerops-surface="sidebar-mate-task-mark"
-              role="img"
-            />
-          ) : null}
-          <span data-zerops-surface={drafting ? undefined : "sidebar-mate-subject"}>{ask}</span>
-        </span>
+          ask={ask}
+          by={line.kind === "ask" ? line.by : undefined}
+          hidden={drafting}
+          rises={rises}
+          task={line.kind === "ask" && line.task === true}
+        />
       )}
       {drafting ? (
         <span
@@ -135,6 +117,48 @@ export function MateAskLine({
           <MateDraftWords of={draftOf} />
         </span>
       ) : null}
+    </span>
+  );
+}
+
+/** One ask's words: whether they rise in is settled as they are first drawn, never replayed. */
+function AskWords({
+  ask,
+  by,
+  task,
+  hidden,
+  rises,
+}: {
+  readonly ask: string;
+  readonly by: string | undefined;
+  readonly task: boolean;
+  /** Kept under the draft. */
+  readonly hidden: boolean;
+  readonly rises: boolean;
+}) {
+  const [risesIn] = useState(rises);
+  return (
+    <span
+      aria-hidden={hidden ? true : undefined}
+      className={cn(
+        "text-sidebar-foreground/76 col-start-1 row-start-1 truncate",
+        hidden && "invisible",
+        risesIn && "animate-words-in motion-reduce:animate-none",
+      )}
+    >
+      {/* Whose words they are, as a messenger leads a message of yours with "You:". */}
+      {by === undefined ? null : <span data-zerops-surface="sidebar-mate-asker">{`${by}:`}</span>}
+      {by === undefined ? null : " "}
+      {/* A task's brief: the Board's mark, as its heading in the conversation wears it. */}
+      {task ? (
+        <SquareKanbanIcon
+          aria-label="Board task"
+          className="me-1.5 inline size-[1em] align-[-0.125em] text-muted-foreground"
+          data-zerops-surface="sidebar-mate-task-mark"
+          role="img"
+        />
+      ) : null}
+      <span data-zerops-surface={hidden ? undefined : "sidebar-mate-subject"}>{ask}</span>
     </span>
   );
 }

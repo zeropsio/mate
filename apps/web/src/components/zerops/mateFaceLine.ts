@@ -264,9 +264,11 @@ export function useMateFaceLine<T extends CandidateRow>({
     automated,
   });
   const heldLines = mateRowHeldLines({ second, read: answered });
-  // A new ask rises into the row's second line as the person sets it; the ask this browser
-  // remembered gives way to the one read without a rise.
-  const askChanged = useChangedSinceShown(view.ask, known);
+  // A new ask rises into the row's second line as it is set elsewhere; the ask this browser
+  // remembered gives way to the one read without a rise, and what it just sent stands where its
+  // draft stood.
+  const newAsk = useChangedSinceShown(view.ask, known);
+  const askChanged = newAsk && sentAsk === undefined;
   return {
     name,
     deletion,
