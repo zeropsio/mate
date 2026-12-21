@@ -578,9 +578,9 @@ it.effect(
     }),
 );
 
-// witness: packages/client-runtime/src/data/operations/executors/hq.ts | ...(intent.mate === undefined ? {} : { mate: intent.mate }), → ...{},
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | : { mates: intent.mates }), → : {}),
 it.effect(
-  "OP34: Deleting an application sends HQ one start under one id naming its last Mate, exactly the stages, Zerops projects and productions set to go and the repositories kept, and the web deletes no Mate, stage or production project itself",
+  "OP34: Deleting an application sends HQ one start under one id naming every live Mate, exactly the stages, Zerops projects and productions set to go and the repositories kept, and the web deletes no Mate, stage or production project itself",
   () =>
     Effect.gen(function* () {
       const sent: unknown[] = [];
@@ -597,7 +597,7 @@ it.effect(
         orgId: ORG,
         appId: "app-1",
         id: "op-1",
-        mate: "p-mate",
+        mates: ["p-mate", "p-other"],
         stages: ["p-stage-a", "p-stage-b"],
         plains: ["p-plain"],
         productions: ["p-prod"],
@@ -610,7 +610,7 @@ it.effect(
           "app-1",
           {
             id: "op-1",
-            mate: "p-mate",
+            mates: ["p-mate", "p-other"],
             stages: ["p-stage-a", "p-stage-b"],
             plains: ["p-plain"],
             productions: ["p-prod"],
@@ -621,7 +621,7 @@ it.effect(
       ]);
       for (const optional of [
         {},
-        { names: {}, plains: [], productions: [], keepRepos: [] },
+        { names: {}, mates: [], plains: [], productions: [], keepRepos: [] },
         { plains: [], keepRepos: [] },
       ] as const) {
         const withoutNames: unknown[] = [];

@@ -863,7 +863,9 @@ export function makeHqExecutor(ports: {
               api.startAppDeletion(intent.appId, {
                 id: intent.id,
                 stages: intent.stages,
-                ...(intent.mate === undefined ? {} : { mate: intent.mate }),
+                ...(intent.mates === undefined || intent.mates.length === 0
+                  ? {}
+                  : { mates: intent.mates }),
                 ...(intent.plains === undefined || intent.plains.length === 0
                   ? {}
                   : { plains: intent.plains }),

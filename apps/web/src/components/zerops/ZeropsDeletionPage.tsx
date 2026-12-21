@@ -626,9 +626,9 @@ export function ZeropsDeletionPageContainer({
     );
   };
   /**
-   * The Mates a press deletes first, with the review whose start follows once none of them stands
-   * in HQ's structure. The chain lives in this tab: a person who leaves before it ends has those
-   * Mates deleted and the project still standing, with its page offering the rest.
+   * What a press waits for before the project's one deletion (`review.first`): a birth beside the
+   * project, deleted by its own Delete, or a Mate HQ deletes already. Every live Mate goes in HQ's
+   * deletion itself, so leaving the tab here leaves at most a birth gone and the project standing.
    */
   const [chain, setChain] = useState<{
     readonly orgId: string;

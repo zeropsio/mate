@@ -437,7 +437,7 @@ it("MN84: The page's Delete sends one start: the project's deletion naming its M
     {
       selected: choice(),
       kind: "start-app-deletion",
-      expected: { mate: MATE.projectId, stages: ["Z_STAGE"] },
+      expected: { mates: [MATE.projectId], stages: ["Z_STAGE"] },
     },
     {
       selected: choice(
@@ -448,7 +448,7 @@ it("MN84: The page's Delete sends one start: the project's deletion naming its M
       ),
       kind: "start-app-deletion",
       expected: {
-        mate: MATE.projectId,
+        mates: [MATE.projectId],
         stages: ["Z_STAGE"],
         plains: ["p"],
         productions: ["made", "attached"],
@@ -1034,7 +1034,7 @@ it("MN91: A project's deletion page shows what the person may do there: its form
     if ("held" in row)
       expect(state.kind === "form" && review(state.project, undefined).start).toMatchObject({
         kind: "start-app-deletion",
-        mate: MATE.projectId,
+        mates: [MATE.projectId],
       });
     if ("past" in row) expect(state.kind === "form" && state.offer.kind).toBe("project");
   }
@@ -1170,7 +1170,7 @@ it("MN98: Delete again over a project's deletion that ended failed makes its for
       offer: "project",
       start: {
         ...start,
-        mate: MATE.projectId,
+        mates: [MATE.projectId],
         names: { Z_STAGE: "z_stage", Z_LIVE: "z_live", Z_RYE: "Rye" },
       },
     },
@@ -1922,7 +1922,7 @@ it("MN103: The setup files of a project whose only code they are, with nothing o
     kind: "start-app-deletion",
     appId: "app-bakery",
     stages: [],
-    mate: "Z_RYE",
+    mates: ["Z_RYE"],
     names: { Z_RYE: "Rye" },
   });
   const setup = initial.rows.find((row) => row.kind === "setup");
@@ -1949,7 +1949,7 @@ it("MN103: The setup files of a project whose only code they are, with nothing o
     kind: "start-app-deletion",
     appId: "app-bakery",
     stages: ["s"],
-    mate: "Z_RYE",
+    mates: ["Z_RYE"],
     names: { Z_RYE: "Rye", s: "s" },
   });
 
@@ -2135,7 +2135,7 @@ const mateDeletion = (operation: Partial<HqOperation>) =>
   );
 
 // witness: apps/web/src/components/zerops/deletion.logic.ts | if (placement === undefined && birth === undefined) continue; → if (placement === undefined || birth === undefined) continue;
-it("MN521: A project's deletion page lists every Mate that works on the project under Mates as going, the one it was opened from included, opens Delete once the project's name is typed, and its press deletes the other Mates by their own Deletes and sends the project's deletion, naming the page's Mate, only once HQ holds none of them; breaks: a project with several Mates cannot be deleted, or the project's deletion is sent while another Mate still holds it and HQ refuses it.", () => {
+it("MN521: A project's deletion page lists every Mate that works on the project under Mates as going, the one it was opened from included, opens Delete once the project's name is typed, and its press sends the project's one deletion naming every live Mate, the page's own first, which HQ's job deletes before the rest; only a birth goes first by its own Delete, and a Mate HQ deletes already is waited for; breaks: a project with several Mates cannot be deleted, its other Mates are deleted from the tab so a tab closed mid-press leaves them gone and the project standing, or HQ is asked to delete a Mate it deletes already.", () => {
   const oat = { projectId: "Z_OAT", kind: "mate", name: "bakery - Oat", deletable: true };
   const spelt = { projectId: "Z_SPELT", kind: "devstage", name: "Spelt", deletable: true };
   const project = bakery({ placements: [...bakery().placements, oat, spelt] });
@@ -2162,13 +2162,24 @@ it("MN521: A project's deletion page lists every Mate that works on the project 
     ).toBe(true);
   expect([typed.missing, typed.ready]).toEqual([null, true]);
   expect(review(project, MATE, choice({}, {}, "")).ready).toBe(false);
-  expect(typed.first).toEqual([
-    { id: "Z_OAT", name: "Oat", body: { kind: "start-mate-deletion", projectId: "Z_OAT" } },
-    { id: "Z_SPELT", name: "Spelt", body: { kind: "start-mate-deletion", projectId: "Z_SPELT" } },
-  ]);
+  expect(typed.first).toEqual([]);
   expect(
     deletionStart({ orgId: "org", id: "op", offer: state.offer, review: typed }),
-  ).toMatchObject({ kind: "start-app-deletion", mate: MATE.projectId, stages: ["Z_STAGE"] });
+  ).toMatchObject({
+    kind: "start-app-deletion",
+    mates: [MATE.projectId, "Z_OAT", "Z_SPELT"],
+    stages: ["Z_STAGE"],
+  });
+  const oatDeleting = bakery({
+    placements: [
+      ...bakery().placements,
+      { ...oat, mateDeletion: mateDeletion({ id: "m-oat" }) },
+      spelt,
+    ],
+  });
+  const waits = review(oatDeleting, MATE);
+  expect(waits.first).toEqual([{ id: "Z_OAT", name: "A Mate", running: "m-oat" }]);
+  expect(waits.start).toMatchObject({ mates: [MATE.projectId, "Z_SPELT"] });
 
   const started = [
     { id: "Z_OAT", name: "Oat", started: "m-oat" },
@@ -2188,8 +2199,11 @@ it("MN521: A project's deletion page lists every Mate that works on the project 
   expect(firstMatesStanding(bakery(), started).kind).toBe("gone");
 
   const own = review(project, undefined);
-  expect(own.first.map((mate) => mate.id)).toEqual(["Z_OAT", "Z_SPELT"]);
-  expect(own.start).toMatchObject({ kind: "start-app-deletion", mate: "Z_RYE" });
+  expect(own.first).toEqual([]);
+  expect(own.start).toMatchObject({
+    kind: "start-app-deletion",
+    mates: ["Z_RYE", "Z_OAT", "Z_SPELT"],
+  });
   const born = review(bakery({ births: [birth(null)] }), MATE);
   expect(born.first).toEqual([
     {

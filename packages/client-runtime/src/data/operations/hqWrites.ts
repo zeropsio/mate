@@ -131,7 +131,7 @@ declare module "../model.ts" {
       readonly appId: string;
       readonly id: string;
       readonly stages: ReadonlyArray<string>;
-      readonly mate?: string;
+      readonly mates?: ReadonlyArray<string>;
       readonly plains?: ReadonlyArray<string>;
       readonly productions?: ReadonlyArray<string>;
       readonly keepRepos?: ReadonlyArray<string>;

@@ -568,7 +568,7 @@ type DeletionStartBody =
       readonly kind: "start-app-deletion";
       readonly appId: string;
       readonly stages: ReadonlyArray<string>;
-      readonly mate?: string;
+      readonly mates?: ReadonlyArray<string>;
       readonly plains?: ReadonlyArray<string>;
       readonly productions?: ReadonlyArray<string>;
       readonly keepRepos?: ReadonlyArray<string>;
@@ -660,11 +660,18 @@ export function deletionReview(input: {
       line: `Goes first, with its conversations and its workspace in Platform${each.services === undefined || each.services === 0 ? "" : oneOrMany(each.services, " and its 1 service", ` and its ${String(each.services)} services`)}`,
       summary: lastMateGoes(each.name, each.services),
     });
-  // HQ's deletion of a project names one live Mate: the page's own, else its first. Every other
-  // Mate goes first by its own Delete, since HQ refuses the project while another Mate holds it.
+  // HQ's one deletion of the project deletes every live Mate it names first, in its own job, so
+  // nothing of it waits on this tab: the page's own Mate first, then the others. A Mate HQ already
+  // deletes is waited for, and a birth goes first by its own Delete: HQ refuses the project beside
+  // an open birth (app_has_mate).
   const last = mates.find((each) => each.live);
+  const named = mates.filter(
+    (each) =>
+      each.live &&
+      (each === last || (each.deletion.kind !== "going" && each.deletion.kind !== "waiting")),
+  );
   const first: ReadonlyArray<DeletionFirstMate> = mates
-    .filter((each) => each !== last)
+    .filter((each) => !named.includes(each))
     .map((each) =>
       each.deletion.kind === "going" || each.deletion.kind === "waiting"
         ? { id: each.id, name: each.name, running: each.deletion.id }
@@ -849,7 +856,10 @@ export function deletionReview(input: {
   const actionGone = rows.filter((row) => row.fate === "goes");
   const matesAlone = mates.length > 0 && actionGone.every((row) => row.kind === "mate");
   const onlyMates = matesAlone && (partStays || codeStays);
-  const recordsStay = partStays || onlyMates || (holdings === undefined && matesAlone);
+  // One Mate alone goes by its own deletion, which keeps the records; several go in the
+  // application's deletion, whose code step takes them where no project stays.
+  const mateOnly = onlyMates && named.length <= 1;
+  const recordsStay = partStays || mateOnly || (holdings === undefined && matesAlone);
   const recordRows: DeletionRow[] = project.environmentRecords.map((record) => {
     const tier =
       record.tier === "stage"
@@ -961,13 +971,13 @@ export function deletionReview(input: {
   const start: DeletionStartBody | undefined =
     missing !== null || (onlyMates && last === undefined)
       ? undefined
-      : onlyMates && last !== undefined
+      : mateOnly && last !== undefined
         ? { kind: "start-mate-deletion", projectId: last.id, keptGit: "keep" }
         : {
             kind: "start-app-deletion",
             appId: project.appId,
             stages,
-            ...(last === undefined ? {} : { mate: last.id }),
+            ...(named.length === 0 ? {} : { mates: named.map((each) => each.id) }),
             ...(plains.length === 0 ? {} : { plains }),
             ...(productions.length === 0 ? {} : { productions }),
             ...(keepRepos.length === 0 ? {} : { keepRepos }),
@@ -981,7 +991,10 @@ export function deletionReview(input: {
     stays,
     missing,
     ready: missing === null && deleteMateConfirmed(choice.projectName, project.name),
-    /** The Mates deleted before `start`, each by its own Delete; `start` waits until none stands. */
+    /**
+     * What goes before `start`: a birth by its own Delete, a Mate HQ deletes already by that
+     * deletion; `start` waits until none stands.
+     */
     first: missing === null ? first : [],
     start,
     submit: `Delete ${project.name}`,
@@ -1025,7 +1038,7 @@ export function sameDeletionStart(
   if (left.kind === "start-app-deletion" && right.kind === "start-app-deletion")
     return (
       left.appId === right.appId &&
-      left.mate === right.mate &&
+      JSON.stringify(left.mates ?? []) === JSON.stringify(right.mates ?? []) &&
       JSON.stringify(left.stages) === JSON.stringify(right.stages) &&
       JSON.stringify(left.plains ?? []) === JSON.stringify(right.plains ?? []) &&
       JSON.stringify(left.productions ?? []) === JSON.stringify(right.productions ?? []) &&

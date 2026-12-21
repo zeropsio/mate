@@ -982,7 +982,8 @@ export interface HqApi {
     start: {
       readonly id: string;
       readonly stages: ReadonlyArray<string>;
-      readonly mate?: string;
+      /** Every live Mate of the application, deleted first in the same operation. */
+      readonly mates?: ReadonlyArray<string>;
       readonly plains?: ReadonlyArray<string>;
       readonly productions?: ReadonlyArray<string>;
       readonly keepRepos?: ReadonlyArray<string>;
