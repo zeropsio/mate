@@ -20,7 +20,6 @@ import {
   ChevronDownIcon,
   ChevronRightIcon,
   GitBranchIcon,
-  MessageSquareIcon,
   SquareKanbanIcon,
   XIcon,
 } from "lucide-react";
@@ -86,11 +85,6 @@ export interface TasksPanelContent {
    * or beside a free Mate's Ask while the Board holds nothing.
    */
   readonly newTask: (at: NewTaskAt) => ReactNode;
-  /**
-   * Puts the reader in the Mate's composer, its own conversation's, once the panel has closed: the
-   * free Mate's press. None where no composer stands behind the panel.
-   */
-  readonly ask?: (() => void) | undefined;
   /** Another Mate, by its project id, as its rows on the Task Board name it. */
   readonly mateOf: (projectId: string) => {
     readonly name: string;
@@ -351,7 +345,6 @@ export function TasksList({
   titleId,
   onOpenDraft,
   onClose,
-  onAsk,
 }: {
   readonly view: TasksPanelView;
   readonly mateName: string;
@@ -361,25 +354,12 @@ export function TasksList({
   readonly titleId: string | undefined;
   readonly onOpenDraft: (row: { readonly key: string; readonly number: number }) => void;
   readonly onClose: () => void;
-  /** Closes the panel into the Mate's composer (`TasksPanelContent.ask`); none without one. */
-  readonly onAsk?: (() => void) | undefined;
 }) {
   const { active, rest, backlog: backlogCount, drafts, review, merged, unread } = view;
   const groups = useMemo(() => [...active, ...rest], [active, rest]);
   const others = rest.filter((group) => group.others === true);
-  // Every Task Board lane stands folded until opened; opening one folds the Mate's work to a line.
-  const [openLanes, setOpenLanes] = useState<ReadonlySet<string>>(() => new Set());
+  // The Mate's work stands open until its title line folds it; each Task Board lane stands folded.
   const [workOpen, setWorkOpen] = useState(true);
-  const onLane = (key: string, open: boolean) => {
-    setOpenLanes((was) => {
-      const next = new Set(was);
-      if (open) next.add(key);
-      else next.delete(key);
-      return next;
-    });
-    // Opening a lane folds the Mate's work; closing the last one opens it again.
-    setWorkOpen(!open && openLanes.size === (openLanes.has(key) ? 1 : 0));
-  };
   const othersCount = others.reduce((sum, group) => sum + group.rows.length, 0);
   const way = useWorkWay(groups);
   const lanes = useId();
@@ -389,13 +369,6 @@ export function TasksList({
   const own = (id: MateTaskGroup["id"]): MateTaskGroup =>
     groups.find((group) => group.id === id && group.others !== true) ?? { id, rows: [] };
   const backlogGroup = own("queued");
-  const askPress =
-    onAsk === undefined ? null : (
-      <Button onClick={onAsk} size="xs" variant="secondary">
-        <MessageSquareIcon aria-hidden="true" />
-        {MATE_BAR_WORDS.noWorkPress(mateName)}
-      </Button>
-    );
   const laneId = (group: Pick<MateTaskGroup, "id" | "others">) =>
     `${lanes}-${group.id}${group.others === true ? "-others" : ""}`;
   // A step opens the Mate's own lane in the list, where it holds any work.
@@ -419,9 +392,8 @@ export function TasksList({
   );
   // A Task Board lane under its fold: its chevron, its name, and its count at the end, 0 included.
   const fold = (key: string, title: ReactNode, count: number, body: ReactNode) => {
-    const open = openLanes.has(key);
     return (
-      <Collapsible key={key} onOpenChange={(next) => onLane(key, next)} open={open}>
+      <Collapsible key={key}>
         <section aria-labelledby={`${lanes}-fold-${key}`} className="grid min-w-0 gap-1">
           <h3 className="m-0 min-w-0" id={`${lanes}-fold-${key}`}>
             <CollapsibleTrigger
@@ -473,8 +445,8 @@ export function TasksList({
             shown={way.shown}
           />
         ))}
-        {/* One section that folds in place: a Task Board lane open folds the Mate's work to its
-            title line, its counts and a chevron, its lanes sliding shut under it. */}
+        {/* One section that folds in place under its title line: folded, its counts and a chevron
+            fade in and its lanes slide shut. */}
         <Collapsible onOpenChange={setWorkOpen} open={workOpen}>
           <section aria-labelledby={titleId} className="grid min-w-0">
             <CollapsibleTrigger className="group/work flex h-9 w-full min-w-0 items-center gap-2.5 rounded-control ps-2 pe-1.5 text-start pointer-fine:hover:bg-item-hover">
@@ -516,7 +488,7 @@ export function TasksList({
                 )}
                 {/* Drafts and Pull requests stand whether they hold work or none, each saying so. */}
                 <div className={LANES}>
-                  {lane(own("progress"), drafts === 0 ? askPress : undefined)}
+                  {lane(own("progress"))}
                   {lane(own("review"))}
                 </div>
               </div>
@@ -553,7 +525,7 @@ export function TasksList({
               backlogGroup.rows.length,
               backlogGroup.rows.length === 0 ? (
                 <div className="ps-2 pe-1.5 pt-1">
-                  <BacklogEmpty newTask={content.newTask("backlog")} />
+                  <BacklogEmpty mateName={mateName} newTask={content.newTask("backlog")} />
                 </div>
               ) : (
                 lane(backlogGroup, undefined, true)
@@ -608,7 +580,7 @@ export function TasksPanel({
   onOpenChange,
   opensOn,
   ...list
-}: Omit<Parameters<typeof TasksList>[0], "titleId" | "onOpenDraft" | "onClose" | "onAsk"> & {
+}: Omit<Parameters<typeof TasksList>[0], "titleId" | "onOpenDraft" | "onClose"> & {
   readonly open: boolean;
   readonly from: HTMLElement | null;
   readonly onOpenChange: (open: boolean) => void;
@@ -619,9 +591,6 @@ export function TasksPanel({
   const titleId = useId();
   const [opening, setOpening] = useState(0);
   const [detail, setDetail] = useState(false);
-  // Where focus goes once it closed, where a press in it sent the reader on: the composer.
-  const [after, setAfter] = useState<(() => void) | undefined>(undefined);
-  const { ask } = list.content;
   return (
     <ZeropsReviewDialog
       from={from}
@@ -630,9 +599,7 @@ export function TasksPanel({
         // Each opening starts on the list.
         setOpening((count) => count + 1);
         setDetail(false);
-        setAfter(undefined);
       }}
-      onFinalFocus={after}
       onOpenChange={onOpenChange}
       open={open}
       place={detail ? "panel-detail" : "panel"}
@@ -641,14 +608,6 @@ export function TasksPanel({
       <PanelSteps
         {...list}
         key={opening}
-        onAsk={
-          ask === undefined
-            ? undefined
-            : () => {
-                setAfter(() => ask);
-                onOpenChange(false);
-              }
-        }
         onClose={() => onOpenChange(false)}
         onDetail={setDetail}
         opensOn={opensOn}

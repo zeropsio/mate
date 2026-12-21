@@ -523,7 +523,6 @@ const tasksOf = (
   onPlace: nothing,
   onBoard: nothing,
   newTask: NEW_TASK,
-  ask: nothing,
   mateOf: (projectId) => OTHER_MATES[projectId] ?? { name: projectId, tint: "slate" },
 });
 

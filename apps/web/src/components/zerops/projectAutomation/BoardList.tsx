@@ -1500,21 +1500,25 @@ function EmptyBacklog({ id, newTask }: { readonly id: string; readonly newTask: 
  * free Mate's. Smaller than a free Mate's or an empty Board's: a tile, not a face, and no room
  * claimed beyond its own.
  */
-export function BacklogEmpty({ newTask }: { readonly newTask: ReactNode }) {
+export function BacklogEmpty({
+  newTask,
+  mateName,
+}: {
+  readonly newTask: ReactNode;
+  /** The Mate whose panel it stands in, offered first to take the Backlog's tasks. */
+  readonly mateName?: string | undefined;
+}) {
   return (
     <Card variant="well">
       <EmptyState
         action={newTask}
         level={3}
-        mark={
-          <LogoTile size="lg">
-            <InboxIcon />
-          </LogoTile>
-        }
+        mark={<InboxIcon aria-hidden="true" className="size-8 text-muted-foreground/60" />}
         size="list"
         title={NO_TASKS_WORDS.backlog.title}
       >
-        {NO_TASKS_WORDS.backlog.line}
+        {/* Two short lines read easier than one across the card. */}
+        <span className="mx-auto block max-w-64">{NO_TASKS_WORDS.backlog.line(mateName)}</span>
       </EmptyState>
     </Card>
   );

@@ -969,7 +969,6 @@ export const MATE_BAR_WORDS = {
     backlog: "Ask it for something new, or have it take a task from the Backlog below.",
     elsewhere: "Ask it for something new.",
   },
-  noWorkPress: (mateName: string) => `Ask ${mateName}`,
   /** The way a task goes, step by step, each with what it means. */
   way: {
     works: (mateName: string) => `${mateName} works on your request and turns it into a Draft.`,

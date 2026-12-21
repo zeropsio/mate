@@ -91,7 +91,6 @@ import { ConversationOpeningAvatar } from "../ConversationOpeningStage";
 import { AppBarView, type BarFace } from "./AppBar";
 import { AppReleaseCard } from "./AppReleaseCard";
 import { TaskPress, type TasksPanelContent } from "./TasksPanel";
-import { useComposerHandleContext } from "~/composerHandleContext";
 import { NewBoardTask } from "~/components/zerops/projectAutomation/NewBoardTask";
 import { NOTHING_TO_RELEASE, useProjectTaskReads } from "./projectTaskReads";
 import {
@@ -551,7 +550,6 @@ export function MateAppBar({
   const mainThread = useMateMainConversation(environmentId);
   const openMate = useOpenMate();
   const openWork = useOpenCrewWork(environmentId, groupId);
-  const composer = useComposerHandleContext();
 
   const card = run.card;
   const crewAtWork = card !== null && AT_WORK.has(card.phase);
@@ -769,15 +767,6 @@ export function MateAppBar({
           onBoard: projectParts.onBoard,
           newTask: (at) =>
             groupId === null ? null : <NewBoardTask appId={groupId} at={at} key={groupId} />,
-          // Its own conversation's composer where the bar stands over it, else that conversation;
-          // none for a watcher, who reads it and never writes.
-          ask: watching
-            ? undefined
-            : () => {
-                const own = here === "mate" && crewmateFace === null ? composer?.current : null;
-                if (own != null) own.focusAtEnd();
-                else toMate();
-              },
           mateOf: projectParts.mateOf,
           hold:
             bar.hold === undefined || groupId === null

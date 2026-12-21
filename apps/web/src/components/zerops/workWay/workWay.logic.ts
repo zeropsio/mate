@@ -236,7 +236,7 @@ export interface WayPlan {
 const clamp = (min: number, value: number, max: number) => Math.min(max, Math.max(min, value));
 
 /** A character of a place's name, as the drawing's caption type sets it, on average. */
-const NAME_LETTER = 6.8;
+const NAME_LETTER = 6;
 
 /**
  * The plan at a width (`WAY.narrowest`..`WAY.widest`) for places whose longest line (a name, or the
