@@ -490,6 +490,10 @@ export function RunChat({ row }: { readonly row: RecordRow }) {
       const scrolled =
         landing.scrollTop === null || painted === null ? 0 : painted - landing.scrollTop;
       glideLines(scroll, list, landing.rows, scrolled, landed, landing.viewEnd, travel, gives);
+      // Nothing takes its place in the slot — the card waits on the person, and its head says so:
+      // the log takes its whole height at once. Growing over the line while the slot was shut, it
+      // left a hole where the line had stood, and the line came back up into it.
+      if (slotRef.current?.hidden === true) historyRoomsRef.current?.settle();
     }
     const element = slotRef.current;
     if (landing.slot === null || landing.card === null || element === null) return;
