@@ -1767,8 +1767,20 @@ function ConversationView(props: ChatViewProps) {
     (isSendBusy || phase === "connecting" || phase === "running") &&
     compactRequestIsActive &&
     !compactionSettled;
+  // Whether a message sent now waits, behind the run at work or in a queue a usage limit holds: it
+  // is queued from its first frame, and its send starts no work.
+  const sendWaiting = useProjection(
+    engineSendWaiting,
+    activeThreadRef === null
+      ? null
+      : { environmentId: activeThreadRef.environmentId, conversationId: activeThreadRef.threadId },
+    NOTHING_WAITS,
+  );
   const isWorking =
-    (phase === "running" && !usageRefused) || phase === "connecting" || isSendBusy || isCompacting;
+    (phase === "running" && !usageRefused) ||
+    phase === "connecting" ||
+    (isSendBusy && !sendWaiting.plain) ||
+    isCompacting;
   const activeWorkStartedAt = deriveActiveWorkStartedAt(
     activeLatestTurn,
     activeThread?.session ?? null,
@@ -2175,14 +2187,6 @@ function ConversationView(props: ChatViewProps) {
       ? null
       : { environmentId: activeThreadRef.environmentId, conversationId: activeThreadRef.threadId },
     NO_WORDS_BACK,
-  );
-  // Whether a message sent now waits behind the run at work: it is queued from its first frame.
-  const sendWaiting = useProjection(
-    engineSendWaiting,
-    activeThreadRef === null
-      ? null
-      : { environmentId: activeThreadRef.environmentId, conversationId: activeThreadRef.threadId },
-    NOTHING_WAITS,
   );
   // Since when the engine summarises the earlier conversation on its own: the timeline says so.
   const compactingSince = useProjection(
@@ -5876,8 +5880,9 @@ function ConversationView(props: ChatViewProps) {
                         !admission.canSend
                           ? null
                           : handed.restartContinue,
+                      // A message sent while the limit holds waits, and takes neither press away.
                       onUsageContinue:
-                        watching || isWorking || isSendBusy || queueBlockedByPendingRequest
+                        watching || isWorking || queueBlockedByPendingRequest
                           ? null
                           : inCrewChat
                             ? crewLimit?.again == null
@@ -5885,7 +5890,7 @@ function ConversationView(props: ChatViewProps) {
                               : () => handed.crewContinueOn(crewLimit.again!)
                             : handed.usageContinue,
                       continueOn:
-                        watching || isWorking || isSendBusy || queueBlockedByPendingRequest
+                        watching || isWorking || queueBlockedByPendingRequest
                           ? null
                           : inCrewChat
                             ? crewLimit?.other == null

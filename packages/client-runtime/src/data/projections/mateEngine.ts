@@ -1567,12 +1567,15 @@ export interface EngineSendStanding {
   readonly steers: boolean;
   /** Its steer carries pictures and files (`steerAttachments`). */
   readonly steersAttachments: boolean;
+  /** A usage limit holds its queue until a reset it knows; one it does not know, a send lifts. */
+  readonly held: boolean;
 }
 
 const NOTHING_WORKS: EngineSendStanding = {
   working: null,
   steers: false,
   steersAttachments: false,
+  held: false,
 };
 
 export function engineSendStandingOf(
@@ -1581,14 +1584,16 @@ export function engineSendStandingOf(
 ): EngineSendStanding {
   const conversation = read.fact("mateEngineConversation", engineConversationId(key));
   if (conversation.kind !== "known") return NOTHING_WORKS;
-  const { session, activeRunId } = conversation.value.header;
-  if (activeRunId == null) return NOTHING_WORKS;
+  const { session, activeRunId, pausedUntil } = conversation.value.header;
+  const held = typeof pausedUntil === "number";
+  if (activeRunId == null) return { ...NOTHING_WORKS, held };
   // The engine's own compaction takes no message (its steer is refused): one sent now waits.
   const steers = session?.steer === true && engineCompactingSince(read, key) === null;
   return {
     working: activeRunId,
     steers,
     steersAttachments: steers && session?.steerAttachments === true,
+    held,
   };
 }
 
@@ -1601,6 +1606,7 @@ export function engineSendWaits(
   standing: EngineSendStanding,
   send: { readonly attachments: boolean; readonly own: boolean },
 ): boolean {
+  if (standing.held) return true;
   if (standing.working === null) return false;
   return send.own || !(send.attachments ? standing.steersAttachments : standing.steers);
 }

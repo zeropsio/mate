@@ -924,7 +924,7 @@ export function hasServerAcknowledgedLocalDispatch(input: {
   localDispatch: LocalDispatchSnapshot | null;
   phase: SessionPhase;
   latestTurn: Thread["latestTurn"] | null;
-  latestUserMessageId: ChatMessage["id"] | null;
+  latestUserMessage: Pick<ChatMessage, "id" | "queued"> | null;
   session: Thread["session"] | null;
   hasPendingApproval: boolean;
   hasPendingUserInput: boolean;
@@ -951,7 +951,7 @@ export function hasServerAcknowledgedLocalDispatch(input: {
   const latestTurn = input.latestTurn ?? null;
   const session = input.session ?? null;
   const latestUserMessageChanged =
-    input.localDispatch.latestUserMessageId !== input.latestUserMessageId;
+    input.localDispatch.latestUserMessageId !== (input.latestUserMessage?.id ?? null);
   const latestTurnChanged =
     input.localDispatch.latestTurnTurnId !== (latestTurn?.turnId ?? null) ||
     input.localDispatch.latestTurnRequestedAt !== (latestTurn?.requestedAt ?? null) ||
@@ -983,6 +983,8 @@ export function hasServerAcknowledgedLocalDispatch(input: {
   }
 
   return (
+    // In a queue a usage limit holds, the message stands and nothing else moves until the reset.
+    (latestUserMessageChanged && input.latestUserMessage?.queued === true) ||
     latestTurnChanged ||
     input.localDispatch.sessionStatus !== (session?.status ?? null) ||
     input.localDispatch.sessionUpdatedAt !== (session?.updatedAt ?? null)
@@ -1271,17 +1273,19 @@ export function queuedSendAwaitsServer(input: {
   const { send, thread } = input;
   if (send === undefined) return false;
   if (send.phase === "preparing") return true;
-  const latestUserMessageId =
-    thread?.messages.findLast((message) => message.role === "user")?.id ?? null;
+  const latestUserMessage = thread?.messages.findLast((message) => message.role === "user") ?? null;
   return !hasServerAcknowledgedLocalDispatch({
     localDispatch: send.thread,
     phase: input.phase,
     latestTurn: thread?.latestTurn ?? null,
-    latestUserMessageId,
+    latestUserMessage,
     session: thread?.session ?? null,
     hasPendingApproval: input.pendingRequest,
     hasPendingUserInput: false,
-    latestTurnStartFailureId: latestTurnStartFailureId(thread ?? undefined, latestUserMessageId),
+    latestTurnStartFailureId: latestTurnStartFailureId(
+      thread ?? undefined,
+      latestUserMessage?.id ?? null,
+    ),
     threadError: null,
   });
 }
