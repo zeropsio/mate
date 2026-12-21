@@ -141,32 +141,38 @@ export const engineCreateThread =
 
 /**
  * The settings a message carries to the engine: a new conversation's agent and mode as created,
- * else only what the person's pick changes; nothing where nothing changes.
+ * else exactly what the person changed in the composer at submission (`changed`), as given: no
+ * comparison with what the conversation holds by the time it runs, so a send queued behind
+ * another change never turns a stale value into one. Of two changes to one field the later
+ * wins. A message with no change (the jump box, a resend) carries none.
  */
 const turnSettingsOf = (
   host: MateEngineHost,
   environmentId: string,
-  input: Command<"thread.turn.start">,
+  input: Parameters<typeof engineStartTurn>[1],
   carries: { readonly capabilitiesOf: (selection: ModelSelection) => ModelCapabilities | null },
 ) => {
   const created = input.bootstrap?.createThread;
   if (created !== undefined)
     return { on: agentAskedOf(created.modelSelection), runtimeMode: created.runtimeMode };
-  const header = headerOf(host, environmentId, input.threadId);
-  const selection = input.modelSelection;
+  const changed = input.changed;
+  if (changed === undefined) return undefined;
+  const selection = changed.modelSelection;
   const change =
     selection === undefined
       ? null
       : agentChangeOf(host, environmentId, input.threadId, selection, carries.capabilitiesOf);
+  // The pick as an ask (the same instance's options as changes over its defaults); one the
+  // conversation already holds still goes, so the later of two changes wins.
   const on =
-    change === "closed" ? agentAskedOf(selection!) : change === null ? undefined : change.on;
-  const mode = header?.runtimeMode;
-  const runtimeMode = mode === undefined || mode === "unknown" ? "full-access" : mode;
+    selection === undefined
+      ? undefined
+      : change === "closed" || change === null
+        ? agentAskedOf(selection)
+        : change.on;
   const settings = {
     ...(on === undefined ? {} : { on }),
-    ...(header !== null && input.runtimeMode === runtimeMode
-      ? {}
-      : { runtimeMode: input.runtimeMode }),
+    ...(changed.runtimeMode === undefined ? {} : { runtimeMode: changed.runtimeMode }),
   };
   return Object.keys(settings).length === 0 ? undefined : settings;
 };
@@ -180,17 +186,22 @@ const agentAskedOf = (selection: ModelSelection) => ({
 /**
  * A turn's start as the engine's send or steer: the message's own id is the command id. A send
  * carries its files and pictures, and its interaction mode with it (the engine keeps no
- * thread-wide mode). `carries` (a Mate with `capabilities.sendSettings`): the agent, model and
- * mode the person picked in the composer (`picked`) go with the message and the Mate sets them in
- * its step, a new conversation's agent too; else they are set before it, as separate commands. A
- * message sent from elsewhere (the jump box) names the conversation's settings as it last read
- * them, never a pick: it carries none, so a stale mode never overrides the person's newer one.
+ * thread-wide mode). `carries` (a Mate with `capabilities.sendSettings`): what the person
+ * changed in the composer (`changed`: the agent or model, the mode) goes with the message and the
+ * Mate sets it in its step, a new conversation's agent and mode too; else they are set before it,
+ * as separate commands. The turn's `modelSelection` and `runtimeMode` are what the sender read,
+ * never a change by themselves. Old separate path: goes once every Mate says `sendSettings`.
  */
 export const engineStartTurn =
   (
     environmentId: string,
-    input: Command<"thread.turn.start"> & { readonly picked?: true },
-    picks?: { readonly capabilitiesOf: (selection: ModelSelection) => ModelCapabilities | null },
+    input: Command<"thread.turn.start"> & {
+      readonly changed?: {
+        readonly modelSelection?: ModelSelection;
+        readonly runtimeMode?: Command<"thread.turn.start">["runtimeMode"];
+      };
+    },
+    carries?: { readonly capabilitiesOf: (selection: ModelSelection) => ModelCapabilities | null },
   ) =>
   (host: MateEngineHost) =>
     Effect.gen(function* () {
@@ -199,7 +210,6 @@ export const engineStartTurn =
         return yield* Effect.fail(
           new EngineOperationFailed({ outcome: "refused", message: PICTURES_BY_REFERENCE }),
         );
-      const carries = input.picked === true ? picks : undefined;
       const created = input.bootstrap?.createThread;
       if (created !== undefined && carries === undefined) {
         yield* engineCreateThread(environmentId, { ...created, threadId: input.threadId })(host);

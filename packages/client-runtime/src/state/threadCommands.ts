@@ -126,7 +126,7 @@ export function createThreadEnvironmentAtoms<R, E>(
     startTurn: createEnvironmentCommand(runtime, {
       label: "environment-data:commands:thread:start-turn",
       execute: (
-        input: StartThreadTurnInput & Pick<Parameters<typeof engineStartTurn>[1], "picked">,
+        input: StartThreadTurnInput & Pick<Parameters<typeof engineStartTurn>[1], "changed">,
         registry,
         environmentId,
       ) =>

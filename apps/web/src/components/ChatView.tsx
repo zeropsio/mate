@@ -3264,7 +3264,7 @@ function ConversationView(props: ChatViewProps) {
       modelSelection?: ModelSelection;
       branch?: string;
       runtimeMode: RuntimeMode;
-    }): Promise<AtomCommandResult<void, unknown>> => {
+    }) => {
       if (!serverThread) {
         return AsyncResult.success(undefined);
       }
@@ -3273,19 +3273,34 @@ function ConversationView(props: ChatViewProps) {
       // A crewmate's model is its own, set in its job (`crewRunsOn`): its chat never changes it.
       const crewmateChat = activeThreadShell?.crew != null;
       // A Mate that sets them in the message's own step (`sendSettings`) gets the agent, model and
-      // mode with the turn: never set here, without the message.
+      // mode with the turn: never set here, without the message. What goes is what the person
+      // changed against the conversation as shown now, so a send that waits never takes what it
+      // shows for a change (`engineStartTurn`).
       const carried =
         engineConversation &&
         !crewmateChat &&
         serverConfig?.environment?.capabilities?.sendSettings === true;
-      const metadataUpdate = resolveThreadMetadataUpdateForNextTurn({
+      const update = resolveThreadMetadataUpdateForNextTurn({
         currentModelSelection: serverThread.modelSelection,
-        ...(input.modelSelection && !crewmateChat && !carried
+        ...(input.modelSelection && !crewmateChat
           ? { nextModelSelection: input.modelSelection }
           : {}),
         currentBranch: serverThread.branch,
         ...(input.branch ? { nextBranch: input.branch } : {}),
       });
+      const { modelSelection: carriedModel, ...branchUpdate } = carried ? (update ?? {}) : {};
+      const changed = {
+        ...(carriedModel === undefined ? {} : { modelSelection: carriedModel }),
+        ...(carried && input.runtimeMode !== serverThread.runtimeMode
+          ? { runtimeMode: input.runtimeMode }
+          : {}),
+      };
+      // The branch is set here still: the engine refuses it.
+      const metadataUpdate = !carried
+        ? update
+        : Object.keys(branchUpdate).length === 0
+          ? null
+          : branchUpdate;
       if (metadataUpdate) {
         result = mapAtomCommandResult(
           await updateThreadMetadata({
@@ -3298,7 +3313,7 @@ function ConversationView(props: ChatViewProps) {
           () => undefined,
         );
         if (result._tag === "Failure") {
-          return result;
+          return mapAtomCommandResult(result, () => undefined);
         }
       }
 
@@ -3315,7 +3330,9 @@ function ConversationView(props: ChatViewProps) {
           () => undefined,
         );
       }
-      return result;
+      return mapAtomCommandResult(result, () =>
+        Object.keys(changed).length === 0 ? undefined : changed,
+      );
     },
     [
       activeThreadShell?.crew,

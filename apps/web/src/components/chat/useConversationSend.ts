@@ -133,6 +133,14 @@ type TurnContext = {
   readonly vaultChanges: NonNullable<QueuedComposerMessage["vaultChanges"]>;
 };
 
+type NextTurnSettings = {
+  threadId: ThreadId;
+  createdAt: string;
+  modelSelection?: ModelSelection;
+  branch?: string;
+  runtimeMode: RuntimeMode;
+};
+
 interface ConversationSendInput {
   environmentId: EnvironmentId;
   routeThreadRef: ScopedThreadRef;
@@ -190,13 +198,15 @@ interface ConversationSendInput {
     environmentId: EnvironmentId;
     input: { threadId: ThreadId; title: string };
   }) => Promise<AtomCommandResult<unknown, unknown>>;
-  persistThreadSettingsForNextTurn: (input: {
-    threadId: ThreadId;
-    createdAt: string;
-    modelSelection?: ModelSelection;
-    branch?: string;
-    runtimeMode: RuntimeMode;
-  }) => Promise<AtomCommandResult<void, unknown>>;
+  /** What the person changed (the agent or model, the mode), when the turn is to carry it. */
+  persistThreadSettingsForNextTurn: (
+    input: NextTurnSettings,
+  ) => Promise<
+    AtomCommandResult<
+      Partial<Pick<NextTurnSettings, "modelSelection" | "runtimeMode">> | undefined,
+      unknown
+    >
+  >;
   turnContextFor: (text: string) => TurnContext;
   onTurnContextTold: (
     notes: ReadonlyArray<string>,
@@ -320,7 +330,7 @@ export function useConversationSend(input: ConversationSendInput) {
                 message: { messageId, role: "user", text: "/compact", attachments: [] },
                 modelSelection: context.selectedModelSelection,
                 runtimeMode,
-                picked: true,
+                ...(settingsResult.value === undefined ? {} : { changed: settingsResult.value }),
                 interactionMode: DEFAULT_INTERACTION_MODE,
                 createdAt,
               },
@@ -1084,8 +1094,8 @@ export function useConversationSend(input: ConversationSendInput) {
           // slash command carries none.
           ...(turnAgentNotes.length > 0 ? { agentNotes: turnAgentNotes } : {}),
           runtimeMode,
-          // The composer's agent, model and mode are the person's pick (`engineStartTurn`).
-          picked: true,
+          // What the person changed at submission goes with the message (`engineStartTurn`).
+          ...(settingsResult?.value === undefined ? {} : { changed: settingsResult.value }),
           interactionMode: DEFAULT_INTERACTION_MODE,
           ...(bootstrap ? { bootstrap } : {}),
           // A page's ask never names the conversation (`ComposerSendIds.fromPanel`).
