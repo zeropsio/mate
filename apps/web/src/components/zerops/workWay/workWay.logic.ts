@@ -252,8 +252,9 @@ export function wayPlan(width: number, nameChars: number): WayPlan {
   // Backlog's ground (60 wide) stands clear of the drawing's edge and of the lead's face beside it.
   const backlog = 30;
   const lead = backlog + clamp(48, Math.round(room / 10), 64);
-  // Clear of main's name under its count.
-  const trunkGap = clamp(28, Math.floor(room * 0.055), 34);
+  // Clear of main's name under its count, with air before the places: PRs and main stand back
+  // from Stage and Production so the places' column reads apart from the work's steps.
+  const trunkGap = clamp(44, Math.floor(room * 0.09), 52);
   const toWords = narrow ? 25 : 32;
   const names = Math.ceil(clamp(8, nameChars, 24) * NAME_LETTER);
   const step = clamp(36, Math.floor((room - lead - trunkGap - toWords - names - 6) / 3), 112);
