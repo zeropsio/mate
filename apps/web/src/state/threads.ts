@@ -21,13 +21,6 @@ export const threadEnvironment = createThreadEnvironmentAtoms(
   environmentSnapshotAtom,
   {
     providersAtom: serverEnvironment.providersValueAtom,
-    sendsSettingsAtom: Atom.family((environmentId: EnvironmentId) =>
-      Atom.make(
-        (get) =>
-          get(serverEnvironment.configValueAtom(environmentId))?.environment?.capabilities
-            ?.sendSettings === true,
-      ),
-    ),
   },
 );
 const accountConversations = createAccountConversationAtoms(connectionAtomRuntime);

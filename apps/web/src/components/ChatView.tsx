@@ -667,12 +667,6 @@ function ConversationView(props: ChatViewProps) {
   const updateProjectScriptSettings = useAtomCommand(serverEnvironment.updateSettings, {
     reportFailure: false,
   });
-  const removeKeybinding = useAtomCommand(serverEnvironment.removeKeybinding, {
-    reportFailure: false,
-  });
-  const upsertKeybinding = useAtomCommand(serverEnvironment.upsertKeybinding, {
-    reportFailure: false,
-  });
   const openTerminal = useAtomCommand(terminalEnvironment.open, "terminal open");
   const writeTerminal = useAtomCommand(terminalEnvironment.write, "terminal write");
   const closeTerminalMutation = useAtomCommand(terminalEnvironment.close, "terminal close");
@@ -2833,8 +2827,6 @@ function ConversationView(props: ChatViewProps) {
 
   const { saveProjectScript, updateProjectScript, deleteProjectScript } = useProjectScriptEditing({
     updateProjectScriptSettings,
-    removeKeybinding,
-    upsertKeybinding,
     environmentId,
     environmentById,
     allProjects,
@@ -3275,14 +3267,11 @@ function ConversationView(props: ChatViewProps) {
       let result: AtomCommandResult<void, unknown> = AsyncResult.success(undefined);
       // A crewmate's model is its own, set in its job (`crewRunsOn`): its chat never changes it.
       const crewmateChat = activeThreadShell?.crew != null;
-      // A Mate that sets them in the message's own step (`sendSettings`) gets the agent, model and
-      // mode with the turn: never set here, without the message. What goes is what the person
+      // The Mate sets the agent, model and mode in the message's own step: never set here,
+      // without the message. What goes is what the person
       // changed against the conversation as shown now, so a send that waits never takes what it
       // shows for a change (`engineStartTurn`).
-      const carried =
-        engineConversation &&
-        !crewmateChat &&
-        serverConfig?.environment?.capabilities?.sendSettings === true;
+      const carried = engineConversation && !crewmateChat;
       const update = resolveThreadMetadataUpdateForNextTurn({
         currentModelSelection: serverThread.modelSelection,
         ...(input.modelSelection && !crewmateChat
@@ -3341,7 +3330,6 @@ function ConversationView(props: ChatViewProps) {
       activeThreadShell?.crew,
       engineConversation,
       environmentId,
-      serverConfig?.environment?.capabilities?.sendSettings,
       serverThread,
       setThreadRuntimeMode,
       updateThreadMetadata,
@@ -5199,31 +5187,15 @@ function ConversationView(props: ChatViewProps) {
     if (activeCrewOrigin === null) return;
     continueCrewmateOn(activeCrewOrigin.crew, activeCrewOrigin.crewmate, login);
   };
-  const usageContinueOn = async (target: NonNullable<typeof continueOnTarget>) => {
+  const usageContinueOn = (target: NonNullable<typeof continueOnTarget>) => {
     if (activeThread === undefined) return;
-    // The Mate picks the agent and goes on with it in one step; an older Mate drops `on`, so
-    // the switch goes first there.
-    if (serverConfig?.environment?.capabilities?.continueOn === true) {
-      void continueAfterLimit({
-        environmentId: activeThread.environmentId,
-        input: {
-          threadId: activeThread.id,
-          on: { instanceId: target.instanceId, model: target.model },
-        },
-      });
-      return;
-    }
-    const assigned = await updateThreadMetadata({
+    // The Mate picks the agent and goes on with it in one step.
+    void continueAfterLimit({
       environmentId: activeThread.environmentId,
       input: {
         threadId: activeThread.id,
-        modelSelection: { instanceId: target.instanceId, model: target.model },
+        on: { instanceId: target.instanceId, model: target.model },
       },
-    });
-    if (!AsyncResult.isSuccess(assigned)) return;
-    void continueAfterLimit({
-      environmentId: activeThread.environmentId,
-      input: { threadId: activeThread.id },
     });
   };
   // A run that broke off, tried again: the person's message asking for it, sent as a press that
@@ -5903,7 +5875,7 @@ function ConversationView(props: ChatViewProps) {
                               ? null
                               : {
                                   agent: continueOnTarget.name,
-                                  press: () => void handed.usageContinueOn(continueOnTarget),
+                                  press: () => handed.usageContinueOn(continueOnTarget),
                                 },
                       usageContinueTries: engineConversation || inCrewChat,
                       onWithdrawHeldMessage:
