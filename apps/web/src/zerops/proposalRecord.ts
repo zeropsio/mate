@@ -24,12 +24,11 @@ import type {
   HqProposalDecision,
   HqProposalDecisionWrite,
 } from "@t3tools/client-runtime/zerops/hq";
-import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 
 import { onAccountLifetimeClose } from "./accountLifetime";
 import { browserPlatformSignals, useTabShown } from "./browserSignals";
 import { useOfficialHq } from "./accountHq";
-import { useSecondsNowMs } from "./useNowMs";
 import { HQ_UNFOLLOWED, useAccountOperationsOptional } from "./accountOperations";
 import { useZeropsSessionOptional } from "./ZeropsSessionProvider";
 
@@ -513,16 +512,12 @@ export function useProposalOperationId(id: string): string | undefined {
   return decision?.state === "running" ? decision.operationId : undefined;
 }
 
-/** How often a card another person may decide asks HQ again while it waits on screen. */
-export const SHARED_CARD_REREAD_MS = 15_000;
-
 /**
  * One card's decision, under the project of the conversation it is in. `moved` names how the
  * operation carrying out its approval stands in navigation: while it runs, each change of it reads
  * HQ's decision again, so every tab draws the end HQ recorded. `shared`: another person may decide
- * it (a waiting ask of another Mate, Send or Not now), so while it is undecided and its tab shown it
- * asks HQ again every {@link SHARED_CARD_REREAD_MS} and on the tab's return, and each tab draws the
- * other's decision without a reload.
+ * it (a waiting ask of another Mate, Send or Not now), so while it is undecided a tab that was away
+ * reads it once on its return. Never on a timer: a repeated read hides a missing event and loads HQ.
  */
 export function useProposalDecision(
   id: string,
@@ -541,14 +536,16 @@ export function useProposalDecision(
   useEffect(() => {
     if (at !== null && running && moved !== undefined) void record.reread(at, id);
   }, [at, id, running, moved]);
+  // A tab that was away reads it once on its return: another person may have decided it meanwhile.
   const shown = useTabShown();
   const entry = drawn.entry(id);
   const waitsOnAnyone = shared === true && entry.known && entry.decision === undefined;
-  const hearing = waitsOnAnyone && shown;
-  const beat = Math.floor(useSecondsNowMs(hearing) / SHARED_CARD_REREAD_MS);
+  const wasShown = useRef(shown);
   useEffect(() => {
-    if (at !== null && hearing) void record.reread(at, id);
-  }, [at, id, hearing, beat]);
+    const returned = shown && !wasShown.current;
+    wasShown.current = shown;
+    if (at !== null && waitsOnAnyone && returned) void record.reread(at, id);
+  }, [at, id, waitsOnAnyone, shown]);
   const approve = useCallback(
     async (
       operationId: string,
