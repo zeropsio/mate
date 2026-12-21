@@ -194,7 +194,11 @@ export function MessageReceipt({
         render={
           <span
             aria-label={label}
-            className="inline-flex size-6 items-center justify-center"
+            className={cn(
+              "inline-flex size-6 items-center justify-center",
+              // Said only of a message that waits: one read at once blinked it for 57 ms.
+              receipt === "sent" && "transition-opacity delay-500 duration-200 starting:opacity-0",
+            )}
             data-message-receipt={receipt}
             role="img"
           />
@@ -265,10 +269,14 @@ export function HeldMessageLine({
  */
 export function QueuedMessageLine({
   why,
+  takesBack,
   onTakeBack,
 }: {
   /** Why it waits, as the record holds it (`deliveryWords`): shown on hover, or a tap on touch. */
   readonly why: DeliveryWords;
+  /** The person may take it back, once the engine has it (never a read-along viewer). */
+  readonly takesBack: boolean;
+  /** `null` until the engine has it. */
   readonly onTakeBack: (() => void) | null;
 }) {
   return (
@@ -284,7 +292,14 @@ export function QueuedMessageLine({
           {why.line}
         </span>
       </DeliveryWhy>
-      {onTakeBack === null ? null : <InlineButton onClick={onTakeBack}>Take it back</InlineButton>}
+      {onTakeBack !== null ? (
+        <InlineButton onClick={onTakeBack}>Take it back</InlineButton>
+      ) : takesBack ? (
+        // Its place until then: coming late, it pushed the words before it 76 px left.
+        <span aria-hidden="true" className="invisible">
+          <InlineButton tabIndex={-1}>Take it back</InlineButton>
+        </span>
+      ) : null}
     </Text>
   );
 }

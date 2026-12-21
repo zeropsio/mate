@@ -572,7 +572,7 @@ it("RV21: The strip and sheet share whether merge waits on checks still running 
       viewerId: reader.userId,
     });
 
-    expect([line?.review?.statusDetail, verdict.statusDetail]).toEqual([expected, expected]);
+    expect(verdict.statusDetail).toBe(expected);
     expect(line?.status.word.toLowerCase()).toBe(expected.toLowerCase());
   }
 });

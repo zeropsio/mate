@@ -66,31 +66,46 @@ export type UpdateAdmission = Effect.Success<typeof makeUpdateAdmission>;
  * What an update holds back while it drains besides the commands its fence refuses: an effect
  * whose handler waits out an update (a crew's turn not yet told its crewmate) is put back untried
  * and left, so a moment with no turn running comes while a crew works on. A held row stays a
- * pending row: it starts once the update is called off, or after the restart, which ends the hold
- * with the process.
+ * pending row: it starts once the update is called off, once a row queued behind it in its lane
+ * lets it go (the person's message to the same crewmate), or after the restart, which ends the
+ * hold with the process.
  */
 export const makeUpdateHold = Effect.gen(function* () {
   let holding = false;
   const parked = new Set<EffectId>();
-  /** A row was held back: the drain's proof, which counted it pending, may hold now. */
+  /** Rows let go while the hold stands: they run, and are never held again before it ends. */
+  const letGone = new Set<EffectId>();
+  /** What it holds back changed: the drain's proof, which counts a held row out, reads again. */
   const changed = yield* PubSub.sliding<void>(1);
+  const told = (moved: boolean) =>
+    moved ? PubSub.publish(changed, void 0).pipe(Effect.as(moved)) : Effect.succeed(moved);
   return {
     changed,
     hold: Effect.sync(() => {
       holding = true;
     }),
     /** The update is called off: what it held may start (the caller rings the worker). */
-    release: Effect.sync(() => {
+    release: Effect.suspend(() => {
       holding = false;
+      const moved = parked.size > 0;
       parked.clear();
+      letGone.clear();
+      return told(moved);
     }),
     /** Holds the effect while an update drains or a candidate waits; false otherwise, and it runs. */
     park: (effect: EffectId) =>
-      Effect.sync(() => {
-        const held = holding || isUpdateCandidate();
+      Effect.suspend(() => {
+        const held = (holding || isUpdateCandidate()) && !letGone.has(effect);
         if (held) parked.add(effect);
-        return held;
-      }).pipe(Effect.tap((held) => (held ? PubSub.publish(changed, void 0) : Effect.void))),
+        return told(held);
+      }),
+    /** A held effect may start after all (the caller claims it): false when it was not held. */
+    letGo: (effect: EffectId) =>
+      Effect.suspend(() => {
+        const moved = parked.delete(effect);
+        if (moved) letGone.add(effect);
+        return told(moved);
+      }),
     /** The effects held back: none of them is in flight, and none holds the update. */
     parked: Effect.sync((): ReadonlyArray<EffectId> => [...parked]),
   };

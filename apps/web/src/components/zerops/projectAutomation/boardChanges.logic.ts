@@ -179,9 +179,9 @@ export function overviewSections(input: {
               : (authorName ?? "The author");
       // Its row stands as its card does (`draftMark`): failed only where the card stands failed.
       const mark = input.marks?.[key];
-      // A Draft its Mate is at work on is its Mate's, in the card's word, with no press, until it
-      // stops.
-      const changing = step.state === "making" && mark?.atWork === true ? mark : undefined;
+      // A Draft its Mate or a crew's run is at work on is theirs, in the card's word, with no press,
+      // until it stops: where its card stands it a Draft (a crew's run in a checked change too).
+      const changing = mark?.atWork === true && mark.stop === 1 ? mark : undefined;
       if (changing?.word !== undefined) {
         const word = changing.word;
         drafts.push({

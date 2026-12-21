@@ -1,7 +1,7 @@
 import { expect, it } from "@effect/vitest";
 import { crewOwnerId, RunId, type Principal } from "@t3tools/contracts";
 
-import { waitsOutUpdate, type DeliverCommand } from "./command.ts";
+import { deliveryUnderUpdate, type DeliverCommand } from "./command.ts";
 import { deliveryWaitsOnSweep, initialCrewState, type PendingEffect } from "./state.ts";
 
 const send = (principal: Principal, steer?: string): DeliverCommand => ({
@@ -12,17 +12,21 @@ const send = (principal: Principal, steer?: string): DeliverCommand => ({
   ...(steer === undefined ? {} : { steer: RunId.make(steer) }),
 });
 
-// witness: apps/server/src/zerops/crew/engine/command.ts | command._tag === "Send" && command.steer === undefined && command.principal.kind !== "person"; → command._tag === "Send" && command.steer === undefined;
-it("CD141: A turn the crew sends on its own, as the run's starter or the engine, waits out an update that drains, while a person's message, a steer into a running turn and a Stop go at once; breaks: a person writing to a crewmate waits for an update that may not come, or a running turn never gets the answer it waits on and holds the update itself", () => {
+// witness: apps/server/src/zerops/crew/engine/command.ts |       ? "lets-go" →       ? undefined
+it("CD141: A turn the crew sends on its own, as the run's starter or the engine, waits out an update that drains; a person's message, a steer of theirs among them, lets go of the crew's turn held before it; a steer of the crew's into a running turn and a Stop go in their lane's order; breaks: a person's message to a crewmate stands unseen behind a held turn for as long as the update waits, or a running turn never gets the answer it waits on and holds the update itself", () => {
   const crew: Principal = { kind: "crew", startedBy: "ana" };
-  const rows: ReadonlyArray<readonly [DeliverCommand, boolean]> = [
-    [send(crew), true],
-    [send({ kind: "engine" }), true],
-    [send({ kind: "person", subject: "ana" }), false],
-    [send(crew, "crew-main-rhea-1:run:4"), false],
-    [{ _tag: "Stop", runId: null }, false],
+  const person: Principal = { kind: "person", subject: "ana" };
+  const rows: ReadonlyArray<readonly [DeliverCommand, "waits" | "lets-go" | undefined]> = [
+    [send(crew), "waits"],
+    [send({ kind: "engine" }), "waits"],
+    [send(person), "lets-go"],
+    [send(person, "crew-main-rhea-1:run:4"), "lets-go"],
+    [send(crew, "crew-main-rhea-1:run:4"), undefined],
+    [{ _tag: "Stop", runId: null }, undefined],
   ];
-  expect(rows.map(([command]) => waitsOutUpdate(command))).toEqual(rows.map(([, waits]) => waits));
+  expect(rows.map(([command]) => deliveryUnderUpdate(command))).toEqual(
+    rows.map(([, under]) => under),
+  );
 });
 
 // witness: apps/server/src/zerops/crew/engine/state.ts | (effect) => effect.handle === handle && effect.kind === "crew.sweep", → (effect) => effect.kind === "crew.sweep",

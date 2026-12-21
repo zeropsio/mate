@@ -136,7 +136,7 @@ const provider: ServerProvider = {
   slashCommands: [],
 };
 
-// witness: apps/server/src/provider/model-manifest.json | "profile": "opus-5-5", → "profile": "fable-5-2",
+// witness: apps/server/src/provider/model-manifest.json | "profile": "opus-5-6", → "profile": "fable-5-2",
 it("MC14: Every bundled Claude Opus model defaults to High effort and retains an explicitly chosen effort", () => {
   const catalog = resolveClaudeModelCatalog(BUNDLED_MODEL_MANIFEST);
   const opus = catalog.models.filter(({ model }) => model.slug.startsWith("claude-opus-"));
@@ -862,6 +862,55 @@ it.effect(
         ),
       ),
     ),
+);
+
+// witness: apps/server/src/provider/ModelManifest.ts | if (manifestUpdatedAtMs(BUNDLED_MODEL_MANIFEST) > manifestUpdatedAtMs(fetched)) return manifest; → if (manifestUpdatedAtMs(BUNDLED_MODEL_MANIFEST) < manifestUpdatedAtMs(fetched)) return manifest;
+it.effect(
+  "MC-OLDER-FETCH: A fetched manifest edited before the bundled one, or undated, gives way to the bundled manifest and is not fetched again while fresh, while a newer fetched one replaces it",
+  () => {
+    const { updatedAt: _undated, ...undatedManifest } = REMOTE_MANIFEST;
+    const services = (prefix: string, manifest: ModelManifestData, onFetch: () => void) =>
+      ServerConfig.layerTest(process.cwd(), { prefix }).pipe(
+        Layer.provideMerge(NodeServices.layer),
+        Layer.provideMerge(ServerSettings.layerTest({})),
+        Layer.provideMerge(
+          Layer.succeed(
+            HttpClient.HttpClient,
+            HttpClient.make((request) => {
+              onFetch();
+              return Effect.succeed(HttpClientResponse.fromWeb(request, Response.json(manifest)));
+            }),
+          ),
+        ),
+      );
+    return Effect.gen(function* () {
+      for (const [index, older] of [
+        undatedManifest,
+        { ...REMOTE_MANIFEST, updatedAt: "2000-01-01T00:00:00Z" },
+      ].entries()) {
+        let fetches = 0;
+        yield* Effect.gen(function* () {
+          const service = yield* make;
+          assert.deepStrictEqual(yield* service.refresh, BUNDLED_MODEL_MANIFEST);
+          assert.deepStrictEqual(yield* service.refresh, BUNDLED_MODEL_MANIFEST);
+          assert.strictEqual(fetches, 1);
+          assert.deepStrictEqual(yield* (yield* make).current, BUNDLED_MODEL_MANIFEST);
+        }).pipe(
+          Effect.scoped,
+          Effect.provide(
+            services(`model-manifest-older-fetch-test-${index}`, older, () => fetches++),
+          ),
+        );
+      }
+      yield* Effect.gen(function* () {
+        const service = yield* make;
+        assert.deepStrictEqual(yield* service.refresh, REMOTE_MANIFEST);
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(services("model-manifest-newer-fetch-test", REMOTE_MANIFEST, () => {})),
+      );
+    });
+  },
 );
 
 // witness: apps/server/src/provider/ModelManifest.ts | if (settings !== null && !settings.enableProviderUpdateChecks) return manifest; → if (settings === null) return manifest;

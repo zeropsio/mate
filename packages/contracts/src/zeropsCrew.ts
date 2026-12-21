@@ -290,6 +290,12 @@ export const Crewmate = Schema.Struct({
   showFailure: Schema.optionalKey(
     Schema.Struct({ host: TrimmedNonEmptyString, reason: Schema.String }),
   ),
+  /**
+   * Its next turn waits for its Mate's update: the update holds the crew's own turns while only
+   * the crew's work keeps the Mate busy. Gone once the update passes or lets the crew go. Absent
+   * otherwise, and from an older server.
+   */
+  heldForUpdate: Schema.optionalKey(Schema.Literal(true)),
 });
 export type Crewmate = typeof Crewmate.Type;
 

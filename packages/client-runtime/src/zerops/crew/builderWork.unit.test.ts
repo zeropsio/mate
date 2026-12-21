@@ -84,8 +84,15 @@ it("CA51: A piece a builder was handed has its card in the builder's own convers
   expect(
     handed.map((task) => [
       task.id,
-      handedPieceProcess({ task, builder: lark, owner: dana, nowMs: 0, run: null, mate: "Wren" })
-        .at,
+      handedPieceProcess({
+        task,
+        builder: lark,
+        owner: dana,
+        nowMs: 0,
+        run: null,
+        mate: "Wren",
+        heldForUpdate: false,
+      }).at,
     ]),
   ).toEqual([
     ["task-1", "building"],
@@ -108,6 +115,7 @@ it("CA-PIECESTOP: A handed piece its crew's run stopped before it was built read
           nowMs: 0,
           run: { state },
           mate: "Wren",
+          heldForUpdate: false,
         }).at,
     );
   expect([at("running"), at("stopped")]).toEqual([
@@ -129,12 +137,13 @@ it("CA-PIECEWAIT: A handed piece its builder has not started reads as waiting fo
           nowMs: 0,
           run: { state: "running" },
           mate: "Wren",
+          heldForUpdate: false,
         }).at,
     ),
   ).toEqual(["queued", "stopped"]);
 });
 
-// witness: packages/client-runtime/src/zerops/crew/builderWork.ts | const moment = at === "building" && task.state === "blocked" ? "waits" : at; → const moment = at === "building" && task.state === "working" ? "waits" : at;
+// witness: packages/client-runtime/src/zerops/crew/builderWork.ts | task.state === "blocked" ? "waits" → task.state === "working" ? "waits"
 it("CA-PIECEASKS: A handed piece whose builder asked and waits reads as waiting, for its Mate by name where it asked the Mate for its copy, never as building; breaks: the builder's conversation says it is building while it is blocked on a variable only its Mate can set", () => {
   const asked = { ...piece("task-1", "blocked", false), waitsFor: "mate" as const };
   const question = piece("task-2", "blocked", false);
@@ -147,11 +156,40 @@ it("CA-PIECEASKS: A handed piece whose builder asked and waits reads as waiting,
         nowMs: 0,
         run: { state: "running" },
         mate: "Wren",
+        heldForUpdate: false,
       });
       return [moment.at, moment.waitsFor];
     }),
   ).toEqual([
     ["waits", "Wren"],
+    ["waits", undefined],
+  ]);
+});
+
+// witness: packages/client-runtime/src/zerops/crew/builderWork.ts | input.heldForUpdate ? "held" → !input.heldForUpdate ? "held"
+it("CA-PIECEHELD: A handed piece whose builder's next turn waits for its Mate's update reads as held for that Mate, never as building, while one whose builder asked still waits for the answer; breaks: the builder's conversation says it is building while the update holds its turn and nothing of it runs", () => {
+  const working = piece("task-1", "working", false);
+  const asked = piece("task-2", "blocked", false);
+  expect(
+    [
+      [working, true],
+      [working, false],
+      [asked, true],
+    ].map(([task, heldForUpdate]) => {
+      const moment = handedPieceProcess({
+        task: task as CrewTask,
+        builder: lark,
+        owner: dana,
+        nowMs: 0,
+        run: { state: "running" },
+        mate: "Wren",
+        heldForUpdate: heldForUpdate as boolean,
+      });
+      return [moment.at, moment.waitsFor];
+    }),
+  ).toEqual([
+    ["held", "Wren"],
+    ["building", undefined],
     ["waits", undefined],
   ]);
 });

@@ -35,6 +35,7 @@ import {
   processSteps,
   whoIsReader,
   type ProcessAct,
+  type ProcessCrew,
   type ProcessHold,
   type ProcessMate,
   type ProcessNamedDraft,
@@ -303,7 +304,7 @@ export const CHANGE_CARD_WORDS = {
   mainMoved: "Other changes merged since its check",
   /** GitHub holds its merge (C13): the reader's press frees it, else whom it waits for after. */
   githubNeeded: "Merge needs GitHub",
-  /** A crew's run works in it: its next landing changes it, so nobody accepts it yet. */
+  /** A crew's run works in it: its next landing changes it, so nobody accepts or merges it yet. */
   crewWorking: (crew: string) => ({
     line: `${crew} is working on it`,
     word: `${crew} is working on it`,
@@ -852,14 +853,14 @@ export function changeCard(
       case "draft": {
         // Its Accept on its way says it alone, in its seat, until HQ's record moves.
         if (process.accepting === true) return base;
+        // A crew's run in it: the crew says it, its lead's face leading.
+        const crew = process.crew?.run === undefined ? undefined : process.crew;
         if (process.hold !== undefined)
           return process.hold.failed
-            ? failedModel(own, process.hold, reader, mate, process.changing === true)
+            ? failedModel(own, process.hold, reader, mate, process.changing === true, crew)
             : holdModel(base, process.hold, reader, process.step.cell);
         // Its Mate at it again outranks every Accept: nobody accepts what is still being changed.
         if (process.changing === true) {
-          // A crew's run in it: the crew says it, its lead's face leading.
-          const crew = process.crew?.run === undefined ? undefined : process.crew;
           // Nothing known runs: it says whom it waits for, still, with nothing to press yet.
           if (crew === undefined && process.mateWait?.on === "finish") {
             const words = CHANGE_CARD_WORDS.finish(mate);
@@ -1408,6 +1409,8 @@ function failedModel(
   mate: string,
   /** Its Mate pushes to it now. */
   changing: boolean,
+  /** The crew whose run is in it (`ProcessCrew.run`): it, not its Mate, is on it. */
+  crew?: ProcessCrew,
 ): CardState {
   // HQ's word for the hold says why only where it says more than that the check did not pass.
   const why = hold.reason ?? (hold.word === CHECK_NOT_PASSED_WORD ? undefined : hold.word);
@@ -1416,11 +1419,15 @@ function failedModel(
       ? CHANGE_CARD_WORDS.notMerged(hold.reason, hold.repo)
       : CHANGE_CARD_WORDS.failed(why, hold.repo);
   if (hold.failed && changing) {
-    const fixing = CHANGE_CARD_WORDS.fixing(mate);
+    const fixing =
+      crew === undefined
+        ? CHANGE_CARD_WORDS.fixing(mate)
+        : CHANGE_CARD_WORDS.crewWorking(crew.name).word;
+    const face = crew?.lead === undefined ? {} : { face: crew.lead };
     return own(
       {
-        line: { flag: failed.line, said: fixing, working: true },
-        word: { flag: failed.word, said: fixing, working: true },
+        line: { flag: failed.line, said: fixing, working: true, ...face },
+        word: { flag: failed.word, said: fixing, working: true, ...face },
       },
       { pulse: true },
     );

@@ -92,6 +92,11 @@ export interface CrewView {
   readonly lands?: LandsRead;
   /** The crew whose turn a start up next waits out, by its name (`turnHolder`); none unknown. */
   readonly behind?: string;
+  /**
+   * The effects the Mate's update holds back now, of every owner (`MateUpdateDrain.held`): a
+   * crewmate whose delivery is among them waits for the update. None while no update holds any.
+   */
+  readonly heldForUpdate?: ReadonlyArray<string>;
 }
 
 /** A crewmate's finished tasks the board keeps; older ones page through `crew.taskPage`. */
@@ -548,6 +553,12 @@ const toCrewmate = (
       ? {}
       : { claimLapsed: { host: member.claimLapsed.host, at: iso(member.claimLapsed.at) } }),
     ...(member.showFailure == null ? {} : { showFailure: member.showFailure }),
+    ...((view.heldForUpdate ?? []).some((effectId) => {
+      const held = state.effects[effectId];
+      return held?.kind === "crew.deliver" && held.handle === member.handle;
+    })
+      ? { heldForUpdate: true as const }
+      : {}),
     app: readOnly
       ? null
       : {

@@ -17,7 +17,7 @@ const MATE_UPDATE_QUIET = Duration.minutes(1);
 
 /**
  * How long the organisation's automatic update waits on this server before it holds a working
- * crew ({@link updateCrewHold}): until then the crew works on and the update takes the first idle,
+ * crew ({@link holdsCrew}): until then the crew works on and the update takes the first idle,
  * quiet moment, so a release published mid-piece never freezes reviews and next pieces.
  */
 const MATE_UPDATE_CREW_PATIENCE = Duration.hours(1);
@@ -25,8 +25,13 @@ const MATE_UPDATE_CREW_PATIENCE = Duration.hours(1);
 /** The blocker an automatic update waits on through that quiet minute. */
 const QUIET = "a quiet minute after the last turn";
 
+/** A wait's reading: what holds the update, and whether holding the crew helps ({@link holdsCrew}). */
+export interface UpdateWaitFacts extends UpdateIdleFacts {
+  readonly holdsCrew: boolean;
+}
+
 /** What an automatic update waits on before it closes admission. */
-interface UpdateQuietFacts extends UpdateIdleFacts {
+interface UpdateQuietFacts extends UpdateWaitFacts {
   /** When the Mate's last turn ended (epoch ms); absent when it has had none. */
   readonly lastTurnEndedAt: number | undefined;
 }
@@ -42,18 +47,36 @@ function quietWaitMs(input: {
   return Math.max(0, since + input.quietMs - input.now);
 }
 
-export interface DrainPorts {
-  /**
-   * The drain's crew hold, as {@link updateCrewHold} chose it. Held, from the drain's start until
-   * it is called off: a turn the crew sends on its own waits, so a Mate whose crew works finds a
-   * moment with no turn running. A turn running is never cut. Under the loader a busy answer keeps
-   * it: the wait behind that answer ({@link holdUntilNextDrain}) owns it from there.
-   */
+/** The crew hold: taken, a turn the crew sends on its own waits; released, the turns it held go. */
+interface CrewHoldPorts {
   readonly hold: Effect.Effect<void>;
   readonly release: Effect.Effect<void>;
+}
+
+/**
+ * The crew hold as a wait's readings decide it ({@link holdsCrew}): taken or let go as the work
+ * that keeps the Mate busy changes, each only when the decision does. A turn running is never cut.
+ */
+const followCrewHold = (ports: CrewHoldPorts) => {
+  let held: boolean | undefined;
+  return (holds: boolean) =>
+    Effect.suspend(() => {
+      if (holds === held) return Effect.void;
+      held = holds;
+      return holds ? ports.hold : ports.release;
+    });
+};
+
+export interface DrainPorts extends CrewHoldPorts {
+  /**
+   * Each reading says whether the drain holds the crew ({@link holdsCrew}), which it follows from
+   * then on. Under the loader a busy answer leaves the hold as it stands: the wait behind that
+   * answer ({@link holdUntilNextDrain}) follows it from there. Any other end of a drain that did
+   * not drain releases it.
+   */
+  readonly facts: Effect.Effect<UpdateWaitFacts>;
   readonly begin: Effect.Effect<void>;
   readonly cancel: Effect.Effect<void>;
-  readonly facts: Effect.Effect<UpdateIdleFacts>;
   readonly quiesce: Effect.Effect<UpdateIdleFacts>;
   readonly changed: Effect.Effect<void>;
   /**
@@ -65,8 +88,7 @@ export interface DrainPorts {
   /**
    * The release loader's drain (rev 7): answered at once. Where the drain would wait (on work, or
    * on the quiet minute) it answers not drained with what it would wait on; the server's own wait
-   * ({@link holdUntilNextDrain}) then wakes the loader, the crew held meanwhile when the drain
-   * holds it.
+   * ({@link holdUntilNextDrain}) then wakes the loader, the crew held meanwhile while that helps.
    */
   readonly atOnce?: boolean;
 }
@@ -86,6 +108,7 @@ export function drainMateUpdate(
   // Under the loader a busy answer hands the crew hold to the wait behind it; any other end of a
   // drain that did not drain (a deadline, an interruption) lets the crew go.
   let handedOver = false;
+  const followCrew = followCrewHold(ports);
   // What the drain last waited on: a refused drain names it in the runtime log and its answer.
   let waitedOn: ReadonlyArray<string> = [];
   const waitOn = (facts: UpdateIdleFacts) =>
@@ -104,6 +127,7 @@ export function drainMateUpdate(
       while (true) {
         const now = yield* Clock.currentTimeMillis;
         const read = yield* facts;
+        yield* followCrew(read.holdsCrew);
         if (!read.idle) {
           yield* waitOn(read);
           if (ports.atOnce === true) return false;
@@ -124,13 +148,13 @@ export function drainMateUpdate(
       }
     });
   return Effect.gen(function* () {
-    yield* ports.hold;
     const wait = Effect.gen(function* () {
       while (true) {
         if (ports.quiet !== undefined && !(yield* awaitQuiet(ports.quiet))) return false;
         yield* ports.begin;
         while (true) {
           const facts = yield* ports.facts;
+          yield* followCrew(facts.holdsCrew);
           if (facts.idle) {
             const settled = yield* ports.quiesce;
             if (settled.idle) return true;
@@ -171,12 +195,13 @@ export function drainMateUpdate(
 /**
  * The server's own wait behind a busy answer to the release loader's drain (rev 7): admission
  * open, until the Mate is idle and, for an automatic update, quiet for {@link MATE_UPDATE_QUIET}
- * past its last turn. Then the caller writes one `wake` request.
+ * past its last turn, each reading told to `followCrew`. Then the caller writes one `wake` request.
  */
 export const awaitUpdateQuiet = (
   ports: {
     readonly changed: Effect.Effect<void>;
     readonly quiet: Effect.Effect<UpdateQuietFacts>;
+    readonly followCrew: (holds: boolean) => Effect.Effect<void>;
   },
   quiet: Duration.Input = MATE_UPDATE_QUIET,
 ): Effect.Effect<void> =>
@@ -184,6 +209,7 @@ export const awaitUpdateQuiet = (
     const quietMs = Duration.toMillis(quiet);
     while (true) {
       const read = yield* ports.quiet;
+      yield* ports.followCrew(read.holdsCrew);
       if (!read.idle) {
         yield* ports.changed;
         continue;
@@ -201,19 +227,18 @@ export const awaitUpdateQuiet = (
   });
 
 /**
- * The wait behind a busy answer to the loader's drain, holding the crew the drain held, if it held
- * it ({@link updateCrewHold}): a turn the crew sends on its own waits, so the turns running end,
- * the Mate goes quiet ({@link awaitUpdateQuiet}) and the loader is woken (`wake`). Without the hold
- * a crew that hands its next turn on as one ends may never be quiet: an automatic update waits so
- * only through its patience. The hold lasts until a newer drain takes it over, which interrupts
- * this wait and so releases nothing, or until `deadline`; then the crew goes on and the wait goes
- * on without it. A person's work is never held, a running turn never cut.
+ * The wait behind a busy answer to the loader's drain, holding the crew while that helps ({@link
+ * holdsCrew}): a turn the crew sends on its own waits, so the turns running end, the Mate goes
+ * quiet ({@link awaitUpdateQuiet}) and the loader is woken (`wake`). Without the hold a crew that
+ * hands its next turn on as one ends may never be quiet: an automatic update waits so only through
+ * its patience. The hold, as it stands at the wake, lasts until a newer drain takes it over, which
+ * interrupts this wait and so releases nothing, or until `deadline`; then the crew goes on and the
+ * wait goes on without it. A person's work is never held, a running turn never cut.
  */
 export const holdUntilNextDrain = (
-  ports: {
+  ports: CrewHoldPorts & {
     readonly changed: Effect.Effect<void>;
     readonly quiet: Effect.Effect<UpdateQuietFacts>;
-    readonly release: Effect.Effect<void>;
     readonly wake: Effect.Effect<void>;
   },
   deadline: Duration.Input = MATE_UPDATE_DRAIN_DEADLINE,
@@ -221,41 +246,104 @@ export const holdUntilNextDrain = (
 ): Effect.Effect<void> =>
   Effect.scoped(
     Effect.gen(function* () {
+      let bounded = false;
+      const follow = followCrewHold(ports);
       const bound = yield* Effect.forkScoped(
-        Effect.sleep(deadline).pipe(Effect.andThen(ports.release)),
+        Effect.sleep(deadline).pipe(
+          Effect.andThen(
+            Effect.suspend(() => {
+              bounded = true;
+              return ports.release;
+            }),
+          ),
+        ),
       );
-      yield* awaitUpdateQuiet(ports, quiet);
+      yield* awaitUpdateQuiet(
+        {
+          changed: ports.changed,
+          quiet: ports.quiet,
+          followCrew: (holds) => (bounded ? Effect.void : follow(holds)),
+        },
+        quiet,
+      );
       yield* ports.wake;
       // Held until the loader's drain, which the wake brings, takes the hold over.
       yield* Fiber.join(bound);
     }),
   );
 
+/** What holds an update, by its owner, as a drain reads it (`readMateUpdateOwners`). */
+export interface UpdateOwnerFacts {
+  /**
+   * The engine's: each conversation's run, question and session, led by its id (`<id>: `), and the
+   * machinery that carries them (effects in flight, provider events).
+   */
+  readonly engine: UpdateIdleFacts;
+  /** Live provider processes, which follow the conversations' runs. */
+  readonly provider: UpdateIdleFacts;
+  /** The crews' own operations. */
+  readonly crew: UpdateIdleFacts;
+  /** The person's work outside any conversation: terminals, a client's operation, agent logins. */
+  readonly terminals: UpdateIdleFacts;
+  readonly clients: UpdateIdleFacts;
+  readonly logins: UpdateIdleFacts;
+}
+
+/** Every owner's facts as one proof, the engine's first. */
+export const joinUpdateOwners = (owners: UpdateOwnerFacts): UpdateIdleFacts =>
+  joinUpdateIdleFacts(
+    owners.engine,
+    owners.terminals,
+    owners.provider,
+    owners.clients,
+    owners.crew,
+    owners.logins,
+  );
+
+/** A blocker's conversation and reason, by the seam's leading `<id>: `; none for any other. */
+const conversationBlocker = (blocker: string) => {
+  const named = /^(\S+): (.+)$/u.exec(blocker);
+  return named === null ? undefined : { id: named[1]!, reason: named[2]! };
+};
+
 /**
- * The crew hold a drain takes. An update the person asked for, or a forced one, holds a working
- * crew at once. The organisation's automatic update holds it only once it has waited {@link
+ * Whether a drain holds the crew now: a turn the crew sends on its own waits, so a crew that
+ * hands itself turn after turn finds a moment with none running. That helps only while the crew's
+ * own work is all that keeps the Mate busy: no other conversation's run, question or session, and
+ * nothing of the person's outside a conversation (a terminal, a client's operation, an agent
+ * login). The machinery that carries the conversations' work (provider processes, effects in
+ * flight, the crews' operations) and the quiet minute decide nothing. A wait reads it again at
+ * every change, so the hold comes and goes with the work.
+ *
+ * The organisation's automatic update holds only once it has waited {@link
  * MATE_UPDATE_CREW_PATIENCE} on this server, counted from `firstDrainAt`, the first drain request
  * this server process received: an update applies by restarting the server, so a restart starts
- * the count afresh, and a newer release does not. Before that the drain and the wait behind its
- * busy answer run without a hold, and the update takes the first moment the Mate is idle and
- * quiet.
- *
- * A drain without the hold starts by letting go of any hold left before it: the route ended the
- * older wait that owned it, and this drain takes its place. Its own release is nothing: the crew
- * hold is one flag, so a release from this drain's end, its deadline or the wait behind its answer
- * would otherwise let go of the hold a later drain, past its patience, took.
+ * the count afresh, and a newer release does not. Before that the update takes the first moment the
+ * Mate is idle and quiet. One the person asked for, or a forced one, holds whenever it helps.
  */
-export const updateCrewHold = (
-  update: { readonly automatic: boolean; readonly force: boolean; readonly firstDrainAt: number },
-  crew: { readonly hold: Effect.Effect<void>; readonly release: Effect.Effect<void> },
-): Effect.Effect<{ readonly hold: Effect.Effect<void>; readonly release: Effect.Effect<void> }> =>
-  Effect.map(Clock.currentTimeMillis, (now) =>
-    !update.automatic ||
-    update.force ||
-    now - update.firstDrainAt >= Duration.toMillis(MATE_UPDATE_CREW_PATIENCE)
-      ? crew
-      : { hold: crew.release, release: Effect.void },
-  );
+export function holdsCrew(input: {
+  readonly update: {
+    readonly automatic: boolean;
+    readonly force: boolean;
+    readonly firstDrainAt: number;
+  };
+  readonly now: number;
+  readonly owners: UpdateOwnerFacts;
+  /** The crewmates' conversations. */
+  readonly crew: ReadonlySet<string>;
+}): boolean {
+  const { update, owners } = input;
+  const patient =
+    update.automatic &&
+    !update.force &&
+    input.now - update.firstDrainAt < Duration.toMillis(MATE_UPDATE_CREW_PATIENCE);
+  if (patient || !owners.terminals.idle || !owners.clients.idle || !owners.logins.idle)
+    return false;
+  return owners.engine.blockers.every((blocker) => {
+    const named = conversationBlocker(blocker);
+    return named === undefined || input.crew.has(named.id);
+  });
+}
 
 /**
  * Every owner must affirm idle, including the completed native-close receipt. Each blocker is
@@ -287,8 +375,8 @@ export function updateHeldWhy(
 ): string | undefined {
   if (waitedOn.length === 0) return undefined;
   const held = waitedOn.flatMap((blocker) => {
-    const named = /^(\S+): (.+)$/u.exec(blocker);
-    return named === null ? [] : [{ id: named[1]!, reason: named[2]! }];
+    const named = conversationBlocker(blocker);
+    return named === undefined ? [] : [named];
   });
   const turn = held.find(({ reason }) => reason === "active run" || reason === "accepted run");
   const asks = held.find(({ reason }) => reason === "open request");

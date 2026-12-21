@@ -109,11 +109,13 @@ function claudeModel(
 }
 
 const CLAUDE_MODELS: ReadonlyArray<ServerProviderModel> = [
-  claudeModel("claude-opus-5-5", "Claude Opus 5.5"),
+  claudeModel("claude-opus-5-6", "Claude Opus 5.6", { badge: "new" }),
+  claudeModel("claude-sonnet-5-6", "Claude Sonnet 5.6", { badge: "new" }),
   claudeModel("claude-fable-5-2", "Claude Fable 5.2"),
-  claudeModel("claude-sonnet-5-5", "Claude Sonnet 5.5"),
   claudeModel("claude-haiku-5-5", "Claude Haiku 5.5"),
   ...[
+    ["claude-opus-5-5", "Claude Opus 5.5"],
+    ["claude-sonnet-5-5", "Claude Sonnet 5.5"],
     ["claude-fable-5-1", "Claude Fable 5.1"],
     ["claude-opus-5", "Claude Opus 5"],
     ["claude-sonnet-5", "Claude Sonnet 5"],
@@ -221,7 +223,7 @@ const START =
     ? { instanceId: CODEX_ID, model: "gpt-6-sol" }
     : params.get("instance") === "opencode"
       ? { instanceId: OPENCODE_ID, model: "opencode/swift-1" }
-      : { instanceId: CLAUDE_ID, model: "claude-opus-5-5" };
+      : { instanceId: CLAUDE_ID, model: "claude-opus-5-6" };
 
 /** The context window the meter beside the controls reads: 412k of 1M used. */
 const USAGE = deriveLatestContextWindowSnapshot([

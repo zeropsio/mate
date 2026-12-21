@@ -36,7 +36,7 @@
  *     displayName: Backend          # required; free to rename
  *     tint: sky                     # one of MATE_TINT_IDS; unset = the first nobody wears (crewTints)
  *     login: claudeAgent            # provider instance id; unset = the Mate's default
- *     model: claude-opus-5-5        # unset = the login's default
+ *     model: claude-opus-5-6        # unset = the login's default
  *     effort: high                  # unset = the login's default
  *     context: 200000               # context window, 100,000–1,000,000
  *     rotateAfter: 3                # compactions before a fresh conversation; 0 = never

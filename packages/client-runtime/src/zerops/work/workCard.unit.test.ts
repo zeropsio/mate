@@ -425,6 +425,61 @@ it("WSA211: A checked change's merger step offers Merge only to a reader HQ offe
   expect([merges(true), merges(false)]).toEqual([true, false]);
 });
 
+// witness: packages/client-runtime/src/zerops/work/workCard.ts |     frame.crew?.run !== undefined && →     frame.crew?.run === undefined &&
+it("WSA-CREWMERGE: A change a crew's run works in after its Accept, its check running or passed, stands as the Draft the crew is working on: its card says so and waits on nobody, nothing offers Merge, and its owner's step tells the crew; a merge its person already asked for, which follows the check, stands with its Stop; once the run ended, its check and its Merge are the reader's again; breaks: the owner reads Ready to merge and merges the version accepted before, closing the change under the crew still landing into it", () => {
+  const crew = {
+    name: "Feature crew",
+    lead: { id: "nell", name: "Nell", tint: "sky" as const },
+    builders: [],
+  };
+  const atWork = { ...crew, run: { environmentId: "wren", crewId: "main" } };
+  const checked = (checkRuns: boolean, cell?: "C2") => ({
+    number: 23,
+    step: hq("checked", "", { waits: !checkRuns, ...(cell === undefined ? {} : { cell }) }),
+    record: {
+      acceptedVersion: { acceptedBy: dana.id, acceptedAt: "2026-12-06T12:38:00Z" },
+      ...(checkRuns ? { standing: { draft: { kind: "accepting" } } } : {}),
+    },
+    check: [{ name: "Preview", state: checkRuns ? ("running" as const) : ("done" as const) }],
+    merger: { kind: "person" as const, person: dana },
+    mayMerge: !checkRuns,
+    maySendBack: true,
+  });
+  const seen = (checkRuns: boolean, frameCrew: typeof crew) => {
+    const process = workMoment({ mate: lark, owner: dana, crew: frameCrew }, checked(checkRuns));
+    if (process === null) throw new Error("no moment");
+    const card = changeCard(process, reader(dana), { number: 23, app: "web", production: false });
+    const acts = [
+      ...card.presses.map(({ act }) => act),
+      ...processSteps(process, reader(dana)).steps.flatMap((item) =>
+        item.kind === "step" || item.kind === "person" ? item.presses.map(({ act }) => act) : [],
+      ),
+    ];
+    return {
+      at: process.at,
+      word: card.word?.said,
+      waits: cardStanding(process).waits,
+      merges: acts.includes("merge"),
+      tells: acts.includes("tell-crew"),
+    };
+  };
+  const crewWorks = {
+    at: "draft",
+    word: "Feature crew is working on it",
+    waits: false,
+    merges: false,
+    tells: true,
+  };
+  expect([seen(false, atWork), seen(true, atWork)]).toEqual([crewWorks, crewWorks]);
+  expect([seen(false, crew), seen(true, crew).at]).toEqual([
+    { at: "checked", word: undefined, waits: true, merges: true, tells: false },
+    "checking",
+  ]);
+  expect(workMoment({ mate: lark, owner: dana, crew: atWork }, checked(true, "C2"))?.at).toBe(
+    "checking",
+  );
+});
+
 // witness: packages/client-runtime/src/zerops/work/changeCard.ts |   if (process.maySendBack !== true || reader.asks === false) return false; →   if (process.maySendBack !== true) return false;
 it("WSA207: A reader who cannot ask the work's Mate is drawn no Ask press, on its card or on its steps; breaks: a merger reviewing an automated Mate's Draft reads Ask Lark to change it, and pressing it does nothing", () => {
   const process = workMoment(

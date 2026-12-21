@@ -15,7 +15,9 @@
  * setup may hold its fiber for minutes, and never holds a conversation's send.
  *
  * While an update drains, a row whose handler waits out an update is put back untried and held
- * (`UpdateHold`): it starts once the update is called off, or after the restart. A row whose
+ * (`UpdateHold`): it starts once the update is called off, once a row queued behind it in its lane
+ * lets it go (the person's own, which the hold would otherwise hold too), or after the restart. A
+ * row whose
  * handler says it waits on its owner's other work is put back untried too, and claimed again
  * only once an owner recorded an outcome (the receipt it waits on), never on a timer.
  *
@@ -74,10 +76,13 @@ export interface EffectHandler {
   readonly adopt?: (row: EffectRow) => Effect.Effect<Option.Option<EffectOutcome>>;
   readonly run: (row: EffectRow) => Effect.Effect<HandlerResult>;
   /**
-   * It starts a turn that may as well wait for an update to pass: while one drains it is held back
-   * untried, so the update finds a moment with no turn running.
+   * What an update that drains does with it. `waits`: it starts a turn that may as well wait for
+   * the update to pass, so it is held back untried and the update finds a moment with no turn
+   * running. `lets-go`: it is the person's own, which no update holds, so what the update holds
+   * before it in its lane, which it would wait behind, goes too: that work is its owner's as well,
+   * and the person asked. Neither: it runs, in its lane's order.
    */
-  readonly waitsOutUpdate?: (row: EffectRow) => boolean;
+  readonly underUpdate?: (row: EffectRow) => "waits" | "lets-go" | undefined;
   /**
    * It may not start yet: other work of its owner must settle first (a crewmate's turn waits for
    * the boot's sweep of its copy). It is put back untried and looked at again once an outcome is
@@ -116,10 +121,17 @@ export const makeEffectWorker = Effect.fn("makeEffectWorker")(function* (boot: B
   const waiting = new Set<EffectId>();
   /** Outcomes recorded so far: a row whose wait read an older count looks again. */
   let recorded = 0;
-  const held = Effect.map(
-    hold?.parked ?? Effect.succeed<ReadonlyArray<EffectId>>([]),
-    (parked): ReadonlyArray<EffectId> => (waiting.size === 0 ? parked : [...parked, ...waiting]),
-  );
+  /** Rows no pool may claim now; a held row a row behind it lets go (`underUpdate`) is claimable. */
+  const held = Effect.gen(function* () {
+    if (hold === undefined) return [...waiting];
+    let parked = yield* hold.parked;
+    if (parked.length > 0) {
+      for (const { behind, row } of yield* outbox.queuedBehind(parked))
+        if (handlers.get(row.kind)?.underUpdate?.(row) === "lets-go") yield* hold.letGo(behind);
+      parked = yield* hold.parked;
+    }
+    return waiting.size === 0 ? parked : [...parked, ...waiting];
+  });
   /** A write that changes what the pools may claim or when: the pools look again. */
   const rung = <A, E>(write: Effect.Effect<A, E>) => Effect.tap(write, () => signals.effects.ring);
 
@@ -225,7 +237,7 @@ export const makeEffectWorker = Effect.fn("makeEffectWorker")(function* (boot: B
       const row = claimed.value;
       if (
         hold !== undefined &&
-        handlers.get(row.kind)?.waitsOutUpdate?.(row) === true &&
+        handlers.get(row.kind)?.underUpdate?.(row) === "waits" &&
         (yield* hold.park(row.effectId))
       ) {
         // Rung: an update called off while it was claimed finds it pending again.

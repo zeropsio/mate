@@ -65,9 +65,9 @@ export interface ProcessCrew {
   readonly lead?: ProcessMate | undefined;
   readonly builders: ReadonlyArray<ProcessMate>;
   /**
-   * Its run works in this Draft now (`crewsInDrafts`), by its Mate's environment and the
-   * crew's id, whose feed tells the run: the Draft's next step is the crew's until the run ends.
-   * Absent for a crew that only built it.
+   * Its run works in this change now (`crewsInDrafts`), by its Mate's environment and the
+   * crew's id, whose feed tells the run: the change stands a Draft whose next step is the crew's
+   * until the run ends, accepted or not (`workMoment`). Absent for a crew that only built it.
    */
   readonly run?: { readonly environmentId: string; readonly crewId: string } | undefined;
   /**
@@ -581,10 +581,11 @@ export interface PieceProcess {
   /**
    * `queued`: its builder has not started it (it waits its turn, or goes again after a turn that
    * broke off); `waits`: its builder asked and waits for the answer (`waitsFor`), building nothing;
+   * `held`: its builder's next turn waits for its Mate's update (`waitsFor`), building nothing;
    * `stopped`: it stopped, or its run did, before it was built.
    */
-  readonly at: "queued" | "building" | "waits" | "stopped" | "review" | "done";
-  /** Whose answer it `waits` for: its Mate's, by name; absent: the person's. */
+  readonly at: "queued" | "building" | "waits" | "held" | "stopped" | "review" | "done";
+  /** Whose answer it `waits` for, or whose update it is `held` for: its Mate's, by name; absent: the person's answer. */
   readonly waitsFor?: string | undefined;
   readonly tookMs?: number | undefined;
 }
@@ -1920,10 +1921,10 @@ function pieceSteps(piece: PieceProcess, reader: ProcessReader): ReadonlyArray<P
         actor: personActor(piece.owner, reader),
       }),
     ];
-  if (piece.at === "building" || piece.at === "waits")
+  if (piece.at === "building" || piece.at === "waits" || piece.at === "held")
     return [
       step("build", "running", PROCESS_STEP.build, {
-        // Waiting for an answer, its builder is not at work: no ring on its face.
+        // Waiting for an answer or an update, its builder is not at work: no ring on its face.
         actor: mateActor(piece.builder, piece.at === "building" ? "working" : undefined),
         time: tookOf(piece.tookMs),
       }),

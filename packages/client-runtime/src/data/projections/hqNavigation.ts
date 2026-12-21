@@ -258,12 +258,27 @@ export function applicationPlacements(
   });
 }
 
+/**
+ * The organization's placements by project, listed once for every application that reads its own:
+ * listed again for each, a switch of Mates went through all of them twice per application.
+ */
+const placementsByProject: Projection<string, ReadonlyMap<string, PlacementValue>> = {
+  name: "placementsByProject",
+  keyOf: (orgId) => orgId,
+  derive: (read, orgId) =>
+    new Map(listed(read, "placement", placementsScope(orgId)).map(({ id, value }) => [id, value])),
+  equals: (before, after) =>
+    before.size === after.size &&
+    [...before].every(([id, value]) => sameValue(value, after.get(id))),
+};
+
 /** The projects HQ places in one application, from the organization's placements as listed. */
 export function placedInApplication(read: ProjectionReads, orgId: string, appId: string) {
-  const placements = new Map(
-    listed(read, "placement", placementsScope(orgId)).map(({ id, value }) => [id, value]),
+  return applicationPlacements(
+    appId,
+    knownStructure(read, appId),
+    read.derived(placementsByProject, orgId),
   );
-  return applicationPlacements(appId, knownStructure(read, appId), placements);
 }
 
 /**

@@ -435,6 +435,7 @@ export function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "me
             (at) => formatDayAwareTimestamp(at, ctx.timestampFormat),
           )}
           onTakeBack={withdrawHeld}
+          takesBack={ctx.onWithdrawHeldMessage != null}
         />
       ) : null}
       {held ? (

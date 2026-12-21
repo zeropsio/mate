@@ -63,8 +63,9 @@
 /* A paragraph never ends on one word alone: the last lines are balanced
    where the browser can (a progressive refinement; elsewhere it wraps as ever).
    Not while the words still stream in: balancing moves earlier words from
-   line to line as each new one lands. */
-.chat-markdown:not([data-streaming]) :where(p, li, blockquote) {
+   line to line as each new one lands. Nor once they end in front of the reader
+   (`data-streamed`): every reply wrapped anew in the frame it was finished. */
+.chat-markdown:not([data-streamed]) :where(p, li, blockquote) {
   text-wrap: pretty;
 }
 

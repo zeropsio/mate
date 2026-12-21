@@ -776,10 +776,10 @@ function setupLander(
 }
 
 /**
- * The moment a change stands at: a Draft until accepted, its check while it runs, checked until
- * merged (Merge running in place while its merge is under way), then merged and live, In main
- * taking its time once the change says it. `null` for a change that ended or never started: it
- * has no steps.
+ * The moment a change stands at: a Draft until accepted, and again while a crew's run is in it,
+ * its check while it runs, checked until merged (Merge running in place while its merge is under
+ * way), then merged and live, In main taking its time once the change says it. `null` for a change
+ * that ended or never started: it has no steps.
  */
 export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProcess | null {
   const record = change.record ?? {};
@@ -791,17 +791,29 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
   // is its quiet line (`changedSinceAccept`). Once that Draft is accepted, its own check runs
   // (HQ's Draft `accepting`; newer work stands until it passes): the check is the moment.
   const newerWork = record.standing?.change?.kind === "newer-work";
-  const draftAhead =
+  const newerDraft =
     change.step.state === "checked" &&
     (change.step.readyDraft === true || record.standing?.change?.kind === "newer-work") &&
     (newerWork || !previewCheckRuns(record)) &&
     record.standing?.draft?.kind !== "accepting" &&
     change.merging !== true;
-  const state = draftAhead ? "making" : change.step.state;
   const merging = change.merging === true || record.standing?.change?.kind === "merging";
   // An Accept and merge (or Update and merge) whose build runs: the person chose its merge, and
   // its Stop is the way back.
   const mergeFollows = change.step.cell === "C2";
+  // A crew's run on in an open change (`ProcessCrew.run`) lands its pieces on its branch and hands
+  // them over when it ends: newer work HQ does not know of yet. Accepted or not, it is a Draft
+  // being changed until the run ends: nobody accepts or merges it, it is nobody's turn, and a
+  // check or Merge of the version accepted before is not its moment. A merge already under way, or
+  // following its check, stands as it is with its Stop, and HQ's own setup change is never a Draft.
+  const crewAtIt =
+    frame.crew?.run !== undefined &&
+    (change.step.state === "making" || change.step.state === "checked") &&
+    change.setup !== true &&
+    !merging &&
+    !mergeFollows;
+  const draftAhead = newerDraft || crewAtIt;
+  const state = draftAhead ? "making" : change.step.state;
   const work = {
     process: "work",
     ...frame,
@@ -836,7 +848,8 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
     case "ended":
       return null;
   }
-  const step: ProcessWorkStep = { ...change.step, state };
+  // A crew's run in it makes its step nobody's turn until the run ends.
+  const step: ProcessWorkStep = { ...change.step, state, ...(crewAtIt ? { waits: false } : {}) };
   // An open setup change is never a Draft: no Accept and no Preview check stand on it.
   if (change.setup === true && (state === "making" || state === "checked"))
     return {
@@ -880,7 +893,7 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
             ...(change.heldBy === undefined ? {} : { heldBy: change.heldBy }),
             ...(change.mayDrop === true ? { mayDrop: true } : {}),
             ...(change.mayTryAgain === true ? { mayTryAgain: true } : {}),
-            ...(change.changing === true ? { changing: true } : {}),
+            ...(change.changing === true || crewAtIt ? { changing: true } : {}),
             ...(change.changing === true && change.mateWait !== undefined
               ? { mateWait: change.mateWait }
               : {}),

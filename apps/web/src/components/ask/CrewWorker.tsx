@@ -449,35 +449,27 @@ function PieceLine({
   );
 }
 
-/** The rows the list shows before "N more", which shows them all. */
-const PIECES_SHOWN = 6;
-
 /**
- * Every piece of the plan as a row, in the plan's order; the first few, then the rest. A row opens
+ * Every piece of the plan as a row, in the plan's order: the press that opened the list asked for
+ * all of it, and a shorter one would hide the pieces under way behind the finished. A row opens
  * its review where it waits for the reader's, else the conversation of whom it is about, by the
  * door its face on the crew's line opens (`faceOpens`).
  */
 export function CrewPieceList({
   crew,
   actions: { onPiece, faceOpens },
-  all: whole = false,
 }: {
   readonly crew: CrewOnCard;
   readonly actions: Pick<CrewCardActions, "onPiece" | "faceOpens">;
-  /** Every row from the first frame: the panel's fold. */
-  readonly all?: boolean;
 }) {
-  const [more, setMore] = useState(false);
   const piecePress = (piece: CrewRunPiece): ((from: HTMLElement) => void) | null => {
     if (piece.opens !== null) return (from) => onPiece(piece, from);
     const opens = faceOpens?.(piece.who) ?? null;
     return opens === null ? null : () => opens();
   };
-  const all = whole || more || crew.pieces.length <= PIECES_SHOWN + 1;
-  const rows = all ? crew.pieces : crew.pieces.slice(0, PIECES_SHOWN);
   return (
     <div className="grid min-w-0" role="list">
-      {rows.map((piece) => (
+      {crew.pieces.map((piece) => (
         <PieceLine
           builder={crew.roster.find((face) => face.handle === piece.who)}
           key={piece.id}
@@ -485,13 +477,6 @@ export function CrewPieceList({
           press={piecePress(piece)}
         />
       ))}
-      {all ? null : (
-        <Text className="ps-7.5 pt-1" render={<p />} variant="note">
-          <InlineButton onClick={() => setMore(true)} tone="muted">
-            {`${String(crew.pieces.length - PIECES_SHOWN)} more`}
-          </InlineButton>
-        </Text>
-      )}
     </div>
   );
 }
