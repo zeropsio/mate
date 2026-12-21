@@ -5,6 +5,7 @@
  */
 import * as Schema from "effect/Schema";
 import {
+  type EffectOutcome,
   ProviderUserInputAnswers,
   startAnswerChange,
   startAnswerInto,
@@ -15,6 +16,7 @@ import { HqRemoteUrl } from "@t3tools/shared/hqChanges";
 import type { Command } from "./command.ts";
 import type {
   ConversationState,
+  HeldWake,
   OpenRequest,
   MirrorAsk,
   OriginAsk,
@@ -375,12 +377,17 @@ const answerOnCard = (
      * with it: a run woken only to hear it answered the person with a needless message.
      */
     readonly tell: { readonly wake: string; readonly text: string } | null;
+    /**
+     * The wake is not armed here but handed back: the caller arms it once what the answer tells
+     * another side was told (`EffectRequested.wakes`).
+     */
+    readonly held?: true;
     /** A board ask put: the task it became, which its card follows. */
     readonly taskId?: string;
     /** A plan put: the tasks it became, in its order, which its card follows. */
     readonly taskIds?: ReadonlyArray<string>;
   },
-): void => {
+): HeldWake | null => {
   b.emit({
     _tag: "RequestAnswered",
     runId: request.runId,
@@ -400,16 +407,12 @@ const answerOnCard = (
   }
   if (ended.tell === null) {
     b.result = { ...b.result, requestId: request.id, runId: request.runId };
-    return;
+    return null;
   }
-  const wake = deriveWakeId(b.state.conversationId, ended.tell.wake, request.id);
   const joins = request.runId === b.state.latestRunId ? request.runId : null;
-  b.emit({
-    _tag: "WakeArmed",
-    wakeId: wake,
+  const wake: HeldWake = {
+    wakeId: deriveWakeId(b.state.conversationId, ended.tell.wake, request.id),
     kind: ended.tell.wake,
-    dueAt: b.now,
-    cron: null,
     // An answer the engine records (HQ's delivery) wakes the agent for the person who asked: the
     // engine is never a run's principal.
     principal:
@@ -418,8 +421,76 @@ const answerOnCard = (
         : request.principal,
     joins,
     text: ended.tell.text,
+  };
+  b.result = { ...b.result, requestId: request.id, runId: request.runId, wakeId: wake.wakeId };
+  if (ended.held === true) return wake;
+  armHeldWake(b, wake);
+  return null;
+};
+
+/**
+ * zcp's origin tell settled: the agent hears the person's Keep in Mate now, and when zcp did not
+ * take it, that too, so its next origin step is not a refusal it cannot read.
+ */
+export const originToldSettled = (
+  b: StepBuilder,
+  wake: HeldWake | undefined,
+  outcome: EffectOutcome,
+): void => {
+  if (wake === undefined) return;
+  const missed = originTellMissed(outcome);
+  armHeldWake(
+    b,
+    missed === null
+      ? wake
+      : {
+          ...wake,
+          text: `${wake.text} Mate could not tell zcp so (${missed}): zcp may still hold this origin ask open; say so to the person rather than asking again.`,
+        },
+  );
+};
+
+/** Why zcp did not take the origin tell, or null when it did. */
+const originTellMissed = (outcome: EffectOutcome): string | null => {
+  if (outcome.kind === "failed" || outcome.kind === "cut") return outcome.reason;
+  if (outcome.kind === "timed-out") return "zcp did not answer in time";
+  if (outcome.kind === "unknown") return "an outcome this build does not know";
+  const value = outcome.value as { readonly result?: { readonly outcome?: string } } | undefined;
+  const result = value?.result as
+    | { readonly outcome?: string; readonly code?: string; readonly reason?: string }
+    | undefined;
+  switch (result?.outcome) {
+    case "told":
+      return null;
+    case "refused":
+      return `zcp refused it: ${result.code ?? "no code"}`;
+    case "older-zcp":
+      return "this zcp does not take the tell";
+    case "no-zcp":
+      return "no zcp on this Mate";
+    case "failed":
+    case "unreachable":
+      return result.reason ?? result.outcome;
+    default:
+      return "zcp's answer could not be read";
+  }
+};
+
+/**
+ * Arms a wake due now. One held until an effect settled joins its run only while that is still
+ * the latest; a run started meanwhile is not the asking one's work going on.
+ */
+export const armHeldWake = (b: StepBuilder, wake: HeldWake): void => {
+  b.emit({
+    _tag: "WakeArmed",
+    wakeId: wake.wakeId,
+    kind: wake.kind,
+    dueAt: b.now,
+    cron: null,
+    principal: wake.principal,
+    joins: wake.joins === b.state.latestRunId ? wake.joins : null,
+    text: wake.text,
   });
-  b.result = { ...b.result, requestId: request.id, runId: request.runId, wakeId: wake };
 };
 
 const isUserInputAnswers = Schema.is(ProviderUserInputAnswers);
@@ -532,18 +603,26 @@ export const answerOrigin = (
       "An origin asked of the person is answered kept on GitHub or in Mate, never with a token.",
     );
   }
-  answerOnCard(b, request, {
+  // Outside GitHub HQ records no origin: the card's Keep in Mate is the only record, and zcp
+  // hears it from here (zcp mate-contract "The origin tell"), so its ask of the address ends. The
+  // agent wakes only once zcp's answer is in (`originToldSettled`): woken before, its next
+  // origin step is refused as unanswered.
+  const tellsZcp = outcome === "declined" && !onGithubAddress(request.origin.url);
+  const held = answerOnCard(b, request, {
     declined: outcome === "declined",
     summary: outcome === "connected" ? "Kept on GitHub" : "Kept in Mate",
     tell: { wake: ORIGIN_ANSWER_WAKE, text: originAnswerWords(request.origin, outcome) },
+    ...(tellsZcp ? { held: true as const } : {}),
   });
-  // Outside GitHub HQ records no origin: the card's Keep in Mate is the only record, and zcp
-  // hears it from here (zcp mate-contract "The origin tell"), so its ask of the address ends.
-  if (outcome === "declined" && !onGithubAddress(request.origin.url)) {
-    b.effect("origin.answered", request.id, 1, null, {
-      repo: request.origin.repo,
-      url: request.origin.url,
-    } satisfies OriginAnsweredPayload);
+  if (tellsZcp) {
+    b.effect(
+      "origin.answered",
+      request.id,
+      1,
+      null,
+      { repo: request.origin.repo, url: request.origin.url } satisfies OriginAnsweredPayload,
+      held === null ? {} : { wakes: held },
+    );
   }
 };
 

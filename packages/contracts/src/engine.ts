@@ -1948,6 +1948,19 @@ export const EffectRequested = event("EffectRequested", {
   kind: Schema.String,
   runId: Schema.NullOr(RunId),
   leaseRelease: Schema.optionalKey(LeaseReleaseTarget),
+  /**
+   * The wake armed once the effect's outcome is in, not before: the agent hears an answer only
+   * after what the answer tells another side was told (an origin kept in Mate, zcp's tell).
+   */
+  wakes: Schema.optionalKey(
+    Schema.Struct({
+      wakeId: WakeId,
+      kind: Schema.String,
+      principal: Principal,
+      joins: Schema.NullOr(RunId),
+      text: Schema.String,
+    }),
+  ),
 });
 export const EffectOutcomeRecorded = event("EffectOutcomeRecorded", {
   effectId: EffectId,

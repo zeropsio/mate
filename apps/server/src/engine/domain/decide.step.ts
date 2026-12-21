@@ -28,7 +28,7 @@ import type {
 } from "./command.ts";
 import { evolve, stampEvents } from "./evolve.ts";
 import { undeclaredMove } from "./runTable.ts";
-import type { ConversationState, RunRecord } from "./state.ts";
+import type { ConversationState, HeldWake, RunRecord } from "./state.ts";
 
 /** The effects `decide` asks for, with the lane they queue in and what a restart does to them. */
 const EFFECT_KINDS = {
@@ -102,7 +102,7 @@ export class StepBuilder {
     n: number,
     runId: RunId | null,
     payload: unknown,
-    requested?: { readonly leaseRelease: LeaseReleaseTarget },
+    requested?: { readonly leaseRelease?: LeaseReleaseTarget; readonly wakes?: HeldWake },
   ): EffectId {
     const id = deriveEffectId(cause, kind, n);
     this.effects.push({ effectId: id, kind, ...EFFECT_KINDS[kind], runId, payload });
