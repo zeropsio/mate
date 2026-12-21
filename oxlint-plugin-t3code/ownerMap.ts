@@ -1233,6 +1233,12 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
   },
   {
+    concept: "when this tab lets go of a creation it holds: once HQ's births answer for it",
+    owner: [`${WEB}/zerops/creations.ts`],
+    answer: ["useReleaseHqAnsweredCreations"],
+    derive: [],
+  },
+  {
     concept: "which places of an application are being created, and whose creations are held",
     owner: [`${WEB}/zerops/useEnvironmentCreation.ts`],
     answer: ["useEnvironmentCreationActivity"],
