@@ -14,6 +14,9 @@ import {
   stageSaid,
   stageStartOf,
   stageDeploysOf,
+  stageRemovalStands,
+  stageUpdateEnded,
+  stageUpdateStarted,
 } from "./stage.logic";
 
 const demo: HqStage = {
@@ -234,4 +237,50 @@ it("CDS-STAGE-DEPLOYS: a Stage that builds a branch lists in Deploys what it run
     )?.[0]?.line,
   ).toBe("Update pressed · by Ada · behind release");
   expect(stageDeploysOf({ ...branch, source: { kind: "main" } }, nameOf)).toBeUndefined();
+});
+
+// witness: apps/web/src/zerops/stage.logic.ts |   const going = standing.kind === "going" || (started !== undefined && failed === undefined); →   const going = started !== undefined && failed === undefined;
+it("CDS-STAGE-REMOVAL-STANDS: A Stage HQ shows being removed holds its Remove for every reader and after a reload, and a removal HQ shows failed is said until this page starts a newer one; breaks: a reload during removal offers Remove again", () => {
+  // Reloaded, or another device: HQ's standing alone holds it.
+  expect(stageRemovalStands({ kind: "going", id: "op-1" }, undefined).going).toBe(true);
+  // Taken here, before HQ's navigation shows it.
+  expect(stageRemovalStands({ kind: "none" }, "op-2")).toEqual({ going: true, failed: undefined });
+  const failure = {
+    kind: "failed",
+    id: "op-1",
+    failure: {
+      step: "delete_project",
+      code: "zerops_refused",
+      at: "2026-12-21T10:00:00Z",
+      origin: "zerops",
+    },
+  } as const;
+  // The failure HQ shows, to whoever reads the page.
+  expect(stageRemovalStands(failure, undefined)).toEqual({ going: false, failed: failure });
+  expect(stageRemovalStands(failure, "op-1")).toEqual({ going: false, failed: failure });
+  // A newer start of this page is going, the old failure no longer said.
+  expect(stageRemovalStands(failure, "op-2")).toEqual({ going: true, failed: undefined });
+  expect(stageRemovalStands({ kind: "none" }, undefined)).toEqual({
+    going: false,
+    failed: undefined,
+  });
+});
+
+// witness: apps/web/src/zerops/stage.logic.ts |   return state[environment]?.kind === "updating" →   return Object.values(state).some((stage) => stage.kind === "updating")
+it("CDS-STAGE-UPDATE-EACH: Each Stage's Update is its own: one on its way holds only its own Stage, and each says its own failure; breaks: Update B pressed while A builds silently does nothing", () => {
+  const a = stageUpdateStarted({}, "stage");
+  expect(a).toEqual({ stage: { kind: "updating" } });
+  const both = stageUpdateStarted(a ?? {}, "stage-2");
+  expect(both).toEqual({ stage: { kind: "updating" }, "stage-2": { kind: "updating" } });
+  expect(stageUpdateStarted(both ?? {}, "stage")).toBeNull();
+  const ended = stageUpdateEnded(both ?? {}, "stage", "HQ refused it");
+  expect(ended).toEqual({
+    stage: { kind: "failed", words: "HQ refused it" },
+    "stage-2": { kind: "updating" },
+  });
+  expect(stageUpdateEnded(ended, "stage-2", null)).toEqual({
+    stage: { kind: "failed", words: "HQ refused it" },
+  });
+  // Pressed again, a failed Stage updates anew.
+  expect(stageUpdateStarted(ended, "stage")?.stage).toEqual({ kind: "updating" });
 });

@@ -2,7 +2,9 @@
  * A Zerops Stage's removal from its own page (`start-stage-removal`, mate-hq S17c): the Stage as HQ
  * holds it (its name, its HQ row and whether HQ created its project), its project's name from the
  * reader's list, and the one start this page makes, sent again with the same id until HQ shows it
- * failed. HQ runs it as `stage_removal` on the application; navigation then drops the Stage.
+ * failed. HQ runs it as `stage_removal` on the application and shows it on the Stage's environment,
+ * so its page holds Remove from HQ's standing on every device and after a reload
+ * (`stageRemovalStands`); navigation then drops the Stage.
  */
 import {
   appEnvironments,
@@ -20,7 +22,12 @@ import { randomUUID } from "~/lib/utils";
 
 import { useAccountOrgId, useProjection } from "./accountData";
 import { useAccountOperations } from "./accountOperations";
-import { STAGE_BEING_REMOVED, stageRemovalSaid, stageSaid } from "./stage.logic";
+import {
+  STAGE_BEING_REMOVED,
+  stageRemovalSaid,
+  stageRemovalStands,
+  stageSaid,
+} from "./stage.logic";
 import { useEnvironmentOffers } from "./useAddEnvironment";
 import { writeTrouble } from "./zeropsWrite";
 
@@ -34,7 +41,7 @@ const UNTOLD = Atom.make<AppEnvironmentsRead>({
 
 export interface StageRemovalFacts {
   readonly stage: Parameters<typeof stageRemovalSaid>[0];
-  /** HQ is removing it, from this page's accepted start on until HQ shows that start failed. */
+  /** HQ is removing it: HQ shows it running, or this page's accepted start until HQ shows it failed. */
   readonly going: boolean;
   readonly sending: boolean;
   /** Why HQ refused the last press, said in the dialog under its press. */
@@ -93,15 +100,14 @@ export function useStageRemoval(
   const name = input.name;
   const deleteProject = input.deleteProjectOnRemoval === true;
   // HQ shows a Stage's removal on its own environment (mate-hq b66), on every device.
-  const standing = hqOperationOf(input.operation, "stage_removal");
-  const ours = started !== undefined && "id" in standing && standing.id === started;
+  const stands = stageRemovalStands(hqOperationOf(input.operation, "stage_removal"), started);
   const failed =
-    ours && input.operation?.failure !== undefined
-      ? operationFailureWords(input.operation.failure, "stage_removal")
-      : undefined;
+    stands.failed === undefined
+      ? undefined
+      : operationFailureWords(stands.failed.failure, "stage_removal");
   const attempt = `${environmentId}:${String(deleteProject)}`;
   const remove = () => {
-    if (sending) return;
+    if (sending || stands.going) return;
     const id = (failed === undefined ? ids.current.get(attempt) : undefined) ?? randomUUID();
     ids.current.set(attempt, id);
     setSending(true);
@@ -122,7 +128,7 @@ export function useStageRemoval(
   };
   return {
     stage: { name: title, project: project?.name, deleteProject },
-    going: started !== undefined && failed === undefined,
+    going: stands.going,
     sending,
     refused,
     held: held ?? undefined,

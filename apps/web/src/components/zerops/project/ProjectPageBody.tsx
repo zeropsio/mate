@@ -381,6 +381,15 @@ function ProjectPlaces<T>({
         {view.verb}
       </Button>
     );
+  /** Why a Stage's own last Update failed, under its row. */
+  const stageTrouble = (environment: string | undefined) => {
+    const stage = environment === undefined ? undefined : stageUpdates.stages[environment];
+    return stage?.kind !== "failed" ? null : (
+      <p className={PAGE_WORDS} role="status">
+        {stage.words}
+      </p>
+    );
+  };
   /** *Update <name>* on a Stage whose source moved past what it runs. */
   const updateVerb = (line: PlaceLineData, projectId: string | undefined) => {
     const stage = line.kind === "stage" ? stageOf(projectId) : undefined;
@@ -391,7 +400,7 @@ function ProjectPlaces<T>({
         onUpdate={() => {
           stageUpdates.update(stage.environment);
         }}
-        updating={stageUpdates.updating === stage.environment}
+        updating={stageUpdates.stages[stage.environment]?.kind === "updating"}
       />
     );
   };
@@ -582,12 +591,7 @@ function ProjectPlaces<T>({
             trailing={placeDoors(line, environment.id)}
           />
         )}
-        {stageUpdates.trouble !== null &&
-        stageUpdates.trouble.environment === environment.stage?.environment ? (
-          <p className={PAGE_WORDS} role="status">
-            {stageUpdates.trouble.words}
-          </p>
-        ) : null}
+        {stageTrouble(environment.stage?.environment)}
         {notice !== null ? null : environment.tier === "production" ? (
           productionTail(line, slot.note?.text)
         ) : slot.note === undefined ? null : (

@@ -6,6 +6,7 @@
  *
  * Pure.
  */
+import type { HqOperationStanding } from "@t3tools/client-runtime/data";
 import type { StageOfRow } from "@t3tools/client-runtime/zerops";
 import { environmentTitle } from "@t3tools/client-runtime/zerops/work/placeLine";
 import type { HqFollowSetting, HqFollowValue } from "@t3tools/shared/hqFollow";
@@ -348,4 +349,53 @@ export function stageDeploysOf(
     ].join(" · "),
     at: entry.at,
   }));
+}
+
+/**
+ * Where a Stage's removal stands for the person reading its page: HQ's own standing of
+ * `stage_removal` on the Stage's environment, the same on every device and after a reload, and
+ * `started`, the start this page made and HQ took, until HQ's navigation shows it. `going` holds
+ * its Remove; `failed` is the removal HQ shows failed, unless this page started a newer one.
+ */
+export function stageRemovalStands(
+  standing: HqOperationStanding,
+  started: string | undefined,
+): {
+  readonly going: boolean;
+  readonly failed: Extract<HqOperationStanding, { kind: "failed" }> | undefined;
+} {
+  const failed =
+    standing.kind === "failed" && (started === undefined || standing.id === started)
+      ? standing
+      : undefined;
+  const going = standing.kind === "going" || (started !== undefined && failed === undefined);
+  return { going, failed };
+}
+
+/** A project page's Stage Updates, by the Stage's environment name: on their way, or why one failed. */
+export type StageUpdatesState = Readonly<
+  Record<
+    string,
+    { readonly kind: "updating" } | { readonly kind: "failed"; readonly words: string }
+  >
+>;
+
+/** An Update pressed on `environment`: `null` while that Stage's own is on its way, another Stage's never holds it. */
+export function stageUpdateStarted(
+  state: StageUpdatesState,
+  environment: string,
+): StageUpdatesState | null {
+  return state[environment]?.kind === "updating"
+    ? null
+    : { ...state, [environment]: { kind: "updating" } };
+}
+
+/** HQ answered `environment`'s Update: gone from the state, or failed in `words`. */
+export function stageUpdateEnded(
+  state: StageUpdatesState,
+  environment: string,
+  words: string | null,
+): StageUpdatesState {
+  const { [environment]: _ended, ...rest } = state;
+  return words === null ? rest : { ...rest, [environment]: { kind: "failed", words } };
 }
