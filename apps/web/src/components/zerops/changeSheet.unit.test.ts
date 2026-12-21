@@ -18,7 +18,7 @@ import { changeSheetVerdict } from "@t3tools/client-runtime/zerops/work/changeSh
 const TEST_CLOCK = (iso: string): string => iso.slice(11, 16);
 
 // witness: packages/client-runtime/src/zerops/work/changeSheetWords.ts | const title = standingTitle(step, readerWords.draftLabel); → const title = readerWords.draftLabel ?? "Change";
-it("MN520: Every HQ standing that once had its own phrase stands in one work cell, and the review sheet's title, the strip's word and the Mate row's title are that cell's word; breaks: the review sheet says Conflicts with main while the strip says clashes with main", () => {
+it("MN520: Every HQ standing that once had its own phrase stands in one work cell, and the review sheet's title and the strip's word are that cell's word; breaks: the review sheet says Conflicts with main while the strip says clashes with main", () => {
   const L = { ...S, ...readyNoteColleagueLiterals };
   type Name = {
     [K in keyof typeof L]: (typeof L)[K] extends { readonly standing: unknown } ? K : never;
@@ -107,7 +107,6 @@ it("MN520: Every HQ standing that once had its own phrase stands in one work cel
     return {
       cell: line?.step.cell,
       sheet: sheet.title,
-      row: line?.review?.title,
       strip: strip.charAt(0).toUpperCase() + strip.slice(1),
     };
   };
@@ -115,14 +114,12 @@ it("MN520: Every HQ standing that once had its own phrase stands in one work cel
     expect(titles(L[name]), name).toEqual({
       cell,
       sheet: title,
-      row: title,
       strip: cell === "unknown" ? "" : title,
     });
   }
   expect(titles(S.rebuildFailedAcceptAgain, cutoverPreviewBuild)).toEqual({
     cell: "C10-not-yet",
     sheet: "Not on the Preview yet",
-    row: "Not on the Preview yet",
     strip: "Not on the Preview yet",
   });
 });

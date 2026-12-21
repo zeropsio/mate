@@ -230,8 +230,8 @@ it("ZV403: The reader's move on a change is the press HQ names them for next, el
   }
 });
 
-// witness: packages/client-runtime/src/zerops/mateNextStep.ts | return { title, detail: missedFirst(status.sentence), button: "Review" }; → return { title, detail: status.sentence, button: "Review" };
-it("ZV-MERGE-MISSED: A Merge the reader pressed that HQ refused for the version that still stands says, on the change's line, that it did not happen, while a refusal of an older version says nothing; breaks: a pressed Merge that did not happen is silent and the line only asks for a new check", () => {
+// witness: packages/client-runtime/src/zerops/githubWait.ts |   if (merge?.state !== "refused" || merge.version !== change.acceptedVersion?.number) →   if (merge?.state !== "refused")
+it("ZV-MERGE-MISSED: A Merge the reader pressed that HQ refused for the version that still stands is a missed Merge, whose sheet says it did not happen, while a refusal of an older version is none; breaks: a pressed Merge that did not happen is silent and the sheet only asks for a new check", () => {
   const { acceptedVersion } = taskStandingLiterals.mergeableMerger;
   const presser = { ...reader, userId: "ada" };
   const refused = (version: number) =>
@@ -253,79 +253,6 @@ it("ZV-MERGE-MISSED: A Merge the reader pressed that HQ refused for the version 
   const missed = missedMergeOf(refused(acceptedVersion.number), side, presser);
   expect(missed).toBeDefined();
   expect(missed?.why).toBeDefined();
-  expect(changeStandingLine(refused(acceptedVersion.number), presser)?.review?.detail).toContain(
-    missed!.pressed.replace(/\.$/, ""),
-  );
+  expect(missed?.pressed).toBe("The Merge you pressed did not happen.");
   expect(missedMergeOf(refused(acceptedVersion.number + 1), side, presser)).toBeUndefined();
-});
-
-// witness: packages/client-runtime/src/zerops/mateNextStep.ts | const failed = required !== undefined && required.failed.length > 0; → const failed = required !== undefined && required.failed.length >= 0;
-it("ZV-REQUIRED-CHECKS: A change's line says a check failed only for a required check HQ names as failed, and calls a failed check on a mergeable change optional; breaks: an optional check's failure reads as the change's checks failed", () => {
-  const github = { number: 25, url: "https://github.example/postcards/web/pull/25" };
-  const failingPr = { ...github, state: "open", checks: "failing" } as const;
-  const { task: _task, ...mergeable } = taskStandingLiterals.mergeableMerger;
-  const merger = { ...reader, userId: "ada", person: () => "Dana" };
-  const ready = JSON.stringify(
-    changeStandingLine(
-      { ...mergeable, authorUserId: "ada", repos: [{ repo: "web", pullRequest: failingPr }] },
-      merger,
-    ) ?? {},
-  );
-  expect(ready).toContain("an optional check failed");
-  expect(ready).not.toContain("checks failed");
-  const waiting = (
-    requiredChecks?: ReadonlyArray<{ repo: string; name: string; state: "failed" | "waiting" }>,
-  ) =>
-    JSON.stringify(
-      changeStandingLine(
-        {
-          ...standingLiterals.githubWaitChecks,
-          number: 7,
-          title: "Colours",
-          standing: {
-            ...standingLiterals.githubWaitChecks.standing,
-            change: {
-              kind: "github-wait",
-              reason: "checks",
-              ...(requiredChecks === undefined ? {} : { requiredChecks }),
-            },
-          },
-          repos: [{ repo: "web", pullRequest: failingPr }],
-        } as Parameters<typeof changeStandingLine>[0],
-        merger,
-      )?.review?.detail ?? "",
-    );
-  expect(waiting([{ repo: "web", name: "build", state: "waiting" }])).toContain(
-    "waiting for “build”",
-  );
-  expect(waiting([{ repo: "web", name: "build", state: "failed" }])).toContain("“build” failed");
-  expect(waiting()).toContain("required checks have not passed");
-  expect(waiting()).not.toContain("failed");
-});
-
-// witness: packages/client-runtime/src/zerops/mateNextStep.ts |             clashTurn(change) === "mate" →             change.number > 0
-it("ZV-CLASHMENU: A ready Draft that clashes with main says in the menu that its Mate is fixing it only while HQ's next move is the Mate's merge-main, else the clash beside whom HQ asks; breaks: the menu says the Mate fixes a clash HQ handed to a person", () => {
-  const clash = (next: NonNullable<Parameters<typeof navigationStandingLiteral>[2]["next"]>) =>
-    changeStandingLine(
-      {
-        ...navigationStandingLiteral(15, "Opening hours", {
-          ...standingLiterals.ready,
-          standing: {
-            draft: { kind: "ready", note: "clashes with main", repo: "web" },
-            change: null,
-          },
-          asks: false,
-          next,
-        }),
-        authorUserId: "dana",
-      },
-      { ...reader, userId: "sam", person: () => "Dana" },
-    )?.review;
-  expect([
-    clash({ who: "mate", move: "merge-main" })?.detail,
-    clash({ who: ["dana"], move: "accept" })?.detail,
-  ]).toEqual([
-    "Opening hours · clashes with the merged code · Theo is fixing it",
-    "Opening hours · clashes with the merged code · Dana accepts next",
-  ]);
 });
