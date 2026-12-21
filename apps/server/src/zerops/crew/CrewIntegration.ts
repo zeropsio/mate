@@ -322,6 +322,9 @@ export const make = Effect.gen(function* () {
   /**
    * Refuses a frozen, missing, dirty or foreign-tipped lane before any write.
    * A merge and a landing take the committed tree alone, so `tracked` ignores untracked files.
+   * The tip must be the recorded one, never one past it (`takeMovedTip`): a landing is the tree its
+   * check ran on, and a merge-in that took a moved copy would leave the recorded tip, which its
+   * check is asked for, behind the copy.
    */
   const laneReady = (row: CrewLaneRow, tracked = false): string =>
     `[ -d ${shellQuote(laneDirectory(seatOfLane(row)))} ] || { printf 'status\\tlane-missing\\n'; exit 0; }\n` +

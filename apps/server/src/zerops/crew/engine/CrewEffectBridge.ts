@@ -106,7 +106,7 @@ const refusedFor = (reason: string) =>
   new SettledAtOnce({ _tag: "Done", outcome: { kind: "failed", reason, refused: true } });
 
 /** The words for a guard that stopped a WIP commit. */
-const GUARD_WORDS: Readonly<Record<Exclude<LaneParkReason, "unknown-tip">, string>> = {
+const GUARD_WORDS: Readonly<Record<Exclude<LaneParkReason, "rewritten">, string>> = {
   dependencies: "an unignored dependency directory",
   secrets: "a secret file",
   size: "a file over the size cap",
@@ -313,7 +313,6 @@ export const makeCrewEngineEffectHandlers = Effect.gen(function* () {
           mode: "dispatch",
           handle: asked.handle,
           ...(asked.base == null ? {} : { base: asked.base }),
-          ...(asked.adopt === true ? { adopt: true } : {}),
         }),
       verdict: (value, asked, row): Effect.Effect<Verdict<"crew.lane.reset">> => {
         const dispatched = value as DispatchOutcome;
@@ -365,8 +364,8 @@ export const makeCrewEngineEffectHandlers = Effect.gen(function* () {
             return Effect.succeed({
               _tag: "failed",
               detail:
-                kept.reason === "unknown-tip"
-                  ? CHANGED_OUTSIDE_WORDS.copy
+                kept.reason === "rewritten"
+                  ? CHANGED_OUTSIDE_WORDS.rewritten
                   : `its work could not be kept: ${GUARD_WORDS[kept.reason]}: ${kept.paths.join(", ")}`,
             });
         }
@@ -512,8 +511,8 @@ export const makeCrewEngineEffectHandlers = Effect.gen(function* () {
             return withStats(laneKey(row, asked.handle), {
               _tag: "park",
               detail:
-                commit.reason === "unknown-tip"
-                  ? CHANGED_OUTSIDE_WORDS.copy
+                commit.reason === "rewritten"
+                  ? CHANGED_OUTSIDE_WORDS.rewritten
                   : `the WIP commit stopped on ${GUARD_WORDS[commit.reason]}: ${commit.paths.join(", ")}`,
             } as const);
           case "rework":

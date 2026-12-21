@@ -335,15 +335,7 @@ export const pressed = (
       } else if (task.state === "queued" && task.cantStart !== null) {
         b.emit({ _tag: "TaskUpdated", taskId: task.id, set: { cantStart: null } });
       } else if (task.state === "parked") {
-        const retried = stepOrRefuse(b, task, { type: "retry" }, { wait: null, started: false });
-        // Its copy changed outside the crew: the person's Try again takes the copy as it stands.
-        if (changedOutside(task)) {
-          b.emit({
-            _tag: "TaskUpdated",
-            taskId: task.id,
-            set: { adoptAttempt: retried.counters.attempt },
-          });
-        }
+        stepOrRefuse(b, task, { type: "retry" }, { wait: null, started: false });
       } else {
         throw wrongState(`Piece ${task.number} is ${task.state}`);
       }

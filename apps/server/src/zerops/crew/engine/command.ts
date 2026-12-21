@@ -227,8 +227,8 @@ type CrewEffectClass = "replay-safe";
 export const CHANGED_OUTSIDE_WORDS = {
   copy: "its copy of the code was changed outside the crew",
   /**
-   * Its *Try again* found the copy no longer holding what the crew last saved there: *Start
-   * afresh* puts the copy aside as it stands and starts the piece again.
+   * The copy no longer holds what the crew last saved there, so it is not taken as it stands:
+   * *Start afresh* puts the copy aside as it stands and starts the piece again.
    */
   rewritten:
     "its copy of the code was changed outside the crew and no longer holds what the crew last saved there; Start afresh puts the copy aside and starts the piece again",
@@ -421,11 +421,6 @@ export type CrewEffectPayload =
       readonly attempt: number;
       /** The branch the copy starts from (`baseOf`); `null`: your tree as it stands. */
       readonly base?: string | null;
-      /**
-       * The person's *Try again* on a piece its copy's outside change stopped: the copy is taken as
-       * it stands when it still holds what the crew last saved there.
-       */
-      readonly adopt?: true;
     }
   | ({
       readonly kind: "crew.lane.keep";
@@ -611,7 +606,10 @@ export interface CrewEffectValues {
       };
   readonly "crew.lane.reset":
     | { readonly _tag: "ready"; readonly resetTo: string | null; readonly stats?: LaneStatsValue }
-    /** `rewritten`: an adopting reset found the copy without what the crew last saved there. */
+    /**
+     * `rewritten`: the copy no longer holds what the crew last saved there; `moved`: it moved again
+     * while its start read it.
+     */
     | { readonly _tag: "dirty" | "frozen" | "lane-missing" | "moved" | "rewritten" };
   readonly "crew.lane.keep":
     | { readonly _tag: "kept" }

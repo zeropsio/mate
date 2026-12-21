@@ -328,11 +328,6 @@ export interface TaskRecord {
   readonly appAskedAttempt?: number;
   /** The attempt whose landing already took its one retry after a missing object. */
   readonly landRetriedAttempt: number | null;
-  /**
-   * The attempt the person's *Try again* opened on a piece its copy's outside change stopped: its
-   * start takes the copy as it stands, when that loses nothing the crew saved there.
-   */
-  readonly adoptAttempt?: number;
   /** A turn end waits for its checkpoint before the task moves. */
   readonly checkpointing: boolean;
   /** The crew run it was created in. */

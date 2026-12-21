@@ -379,7 +379,6 @@ export const startTask = (
         taskId: task.id,
         attempt: task.counters.attempt,
         base,
-        ...(task.adoptAttempt === task.counters.attempt ? { adopt: true } : {}),
       },
       member.handle,
       { handle: member.handle, taskId: task.id, attempt: task.counters.attempt },

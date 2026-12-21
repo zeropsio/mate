@@ -5804,30 +5804,16 @@ it("CD-PLAINFAILED: A crew effect that failed for good with no piece waiting on 
   ]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.presses.ts |         if (changedOutside(task)) { →         if (changedOutside(b.task(task.id))) {
-it("CD-ADOPTCOPY: The person's Try again on a piece stopped because its copy changed outside the crew starts it on the copy as it stands, which the crew's own start never does; a copy that no longer holds what the crew saved there stops it again, saying so, and Start afresh puts that copy aside; breaks: Try again stops the piece again at once, every time, and nothing moves it on", () => {
+// witness: apps/server/src/zerops/crew/engine/decide.effects.ts |             reset._tag === "moved" ? CHANGED_OUTSIDE_WORDS.copy : CHANGED_OUTSIDE_WORDS.rewritten, →             reset._tag === "moved" ? CHANGED_OUTSIDE_WORDS.rewritten : CHANGED_OUTSIDE_WORDS.copy,
+it("CD-REWRITTEN: A piece whose copy changed outside the crew and no longer holds what the crew saved there stops at its start, saying that Start afresh puts the copy aside, and Start afresh does so though the piece never started; breaks: the piece stops with no way on but a Try again that stops it again", () => {
   const w = new CrewWorld();
   w.apply(home(writer("backend")));
   newTask(w, "backend", "First");
-  const first = w.pending("crew.lane.reset", "backend")?.payload;
-  w.settle("crew.lane.reset", "backend", { _tag: "moved" });
-  const stopped = [w.task(1).state, w.task(1).wait?.reason];
-  w.press({ _tag: "taskRetry", taskId: w.task(1).id });
-  const retried = w.pending("crew.lane.reset", "backend")?.payload;
   w.settle("crew.lane.reset", "backend", { _tag: "rewritten" });
-  const rewritten = [w.task(1).state, w.task(1).wait?.reason];
+  const stopped = [w.task(1).state, w.task(1).wait?.reason];
   w.press({ _tag: "taskAfresh", taskId: w.task(1).id });
   const kept = w.pending("crew.lane.keep", "backend")?.payload;
-  expect([
-    first && "adopt" in first,
-    stopped,
-    retried && "adopt" in retried && retried.adopt,
-    rewritten,
-    kept && "adopt" in kept && kept.adopt,
-  ]).toEqual([
-    false,
-    ["parked", CHANGED_OUTSIDE_WORDS.copy],
-    true,
+  expect([stopped, kept !== undefined && "adopt" in kept && kept.adopt]).toEqual([
     ["parked", CHANGED_OUTSIDE_WORDS.rewritten],
     true,
   ]);

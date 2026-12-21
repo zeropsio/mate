@@ -3,8 +3,8 @@
  *
  * - `dispatch`, before a task's first turn: a copy with no work of its own is reset to your tree's
  *   head, its dispatch commit recorded and its policed refs snapshotted
- *   (`prepareDispatch` and `snapshotRefs`, unchanged). With `adopt`, the person's *Try again* on
- *   a copy changed outside the crew, a copy that still holds its recorded tip is taken as it stands.
+ *   (`prepareDispatch` and `snapshotRefs`, unchanged); a copy changed outside the crew that still
+ *   holds its recorded tip is taken as it stands.
  * - `discard`, the person's ordinary task discard: the attempt's work kept as a WIP commit under
  *   its attempt ref, the copy reset to where the attempt began (`keepAndReset`, unchanged). With
  *   `adopt`, *Start afresh* on a copy changed outside the crew, the copy is kept as it stands.
@@ -40,8 +40,6 @@ export type LaneResetPayload =
       readonly handle: string;
       /** The branch the copy starts from; absent: your tree as it stands. */
       readonly base?: string;
-      /** The person's *Try again*: a copy changed outside the crew is taken as it stands. */
-      readonly adopt?: boolean;
     }
   | {
       readonly mode: "discard";
@@ -151,7 +149,7 @@ export const makeLaneReset = Effect.gen(function* () {
             });
             return done(kept satisfies LaneResetValue);
           }
-          const ready = yield* workspace.prepareDispatch(key, payload.base, payload.adopt === true);
+          const ready = yield* workspace.prepareDispatch(key, payload.base);
           if (ready._tag === "ready") yield* integration.snapshotRefs(key);
           return done(ready satisfies LaneResetValue);
         }),
