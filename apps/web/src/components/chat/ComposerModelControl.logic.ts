@@ -6,7 +6,6 @@
  */
 import {
   DEFAULT_RUNTIME_MODE,
-  PROVIDER_DISPLAY_NAMES,
   type ProviderDriverKind,
   type ProviderOptionDescriptor,
   type RuntimeMode,
@@ -15,6 +14,8 @@ import {
   getProviderOptionCurrentLabel,
   getProviderOptionCurrentValue,
 } from "@t3tools/shared/model";
+
+import { withoutAgentName } from "./providerIconUtils";
 
 export interface ComposerModelControlLabel {
   /** The model, without the agent's own name — its mark beside it says that. */
@@ -26,21 +27,6 @@ export interface ComposerModelControlLabel {
 }
 
 type SelectDescriptor = Extract<ProviderOptionDescriptor, { type: "select" }>;
-
-/**
- * "Claude Sonnet 5" beside Claude's mark reads "Sonnet 5": what remains is a model's own name and
- * its version. A name the agent's word is all of, whose rest is only a version ("Grok 4"), or
- * whose rest has no version ("Grok Build", the agent's own product) stays whole: a bare number
- * names no model, and "Build" alone names nothing.
- */
-function withoutAgentName(modelName: string, provider: ProviderDriverKind): string {
-  const agent = PROVIDER_DISPLAY_NAMES[provider];
-  if (agent === undefined) return modelName;
-  const prefix = `${agent} `;
-  if (!modelName.toLowerCase().startsWith(prefix.toLowerCase())) return modelName;
-  const rest = modelName.slice(prefix.length).trim();
-  return /\s\d/u.test(rest) ? rest : modelName;
-}
 
 /** Codex spells fast mode as a service tier named "Fast"; its standard tier is the default. */
 function fastTierOf(descriptor: SelectDescriptor): string | undefined {

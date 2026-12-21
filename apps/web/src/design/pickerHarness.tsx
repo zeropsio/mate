@@ -76,7 +76,7 @@ const CLAUDE_TRAITS: ReadonlyArray<ProviderOptionDescriptor> = [
       {
         id: "ultracode",
         label: "Ultracode",
-        description: "xhigh effort plus multi-agent workflow orchestration",
+        description: "Extra High effort plus multi-agent workflow orchestration",
       },
       { id: "ultrathink", label: "Ultrathink" },
     ],
@@ -97,7 +97,7 @@ const CLAUDE_TRAITS: ReadonlyArray<ProviderOptionDescriptor> = [
 function claudeModel(
   slug: string,
   name: string,
-  extra: Partial<Pick<ServerProviderModel, "badge" | "isLegacy">> = {},
+  extra: Partial<Pick<ServerProviderModel, "badge" | "isLegacy" | "description">> = {},
 ): ServerProviderModel {
   return {
     slug,
@@ -109,10 +109,18 @@ function claudeModel(
 }
 
 const CLAUDE_MODELS: ReadonlyArray<ServerProviderModel> = [
-  claudeModel("claude-opus-5-6", "Claude Opus 5.6", { badge: "new" }),
-  claudeModel("claude-sonnet-5-6", "Claude Sonnet 5.6", { badge: "new" }),
-  claudeModel("claude-fable-5-2", "Claude Fable 5.2"),
-  claudeModel("claude-haiku-5-5", "Claude Haiku 5.5"),
+  claudeModel("claude-fable-5-2", "Claude Fable 5.2", {
+    description: "Hardest reasoning, longest work",
+  }),
+  claudeModel("claude-opus-5-6", "Claude Opus 5.6", {
+    badge: "new",
+    description: "Long coding and knowledge work",
+  }),
+  claudeModel("claude-sonnet-5-6", "Claude Sonnet 5.6", {
+    badge: "new",
+    description: "Best mix of speed and intelligence",
+  }),
+  claudeModel("claude-haiku-5-5", "Claude Haiku 5.5", { description: "Fastest, for small tasks" }),
   ...[
     ["claude-opus-5-5", "Claude Opus 5.5"],
     ["claude-sonnet-5-5", "Claude Sonnet 5.5"],
@@ -172,6 +180,7 @@ function provider(
   instanceId: ProviderInstanceId,
   driver: ProviderDriverKind,
   models: ReadonlyArray<ServerProviderModel>,
+  extra: Partial<Pick<ServerProvider, "usageLimits" | "status" | "auth">> = {},
 ): ServerProvider {
   return {
     instanceId,
@@ -185,12 +194,25 @@ function provider(
     models,
     slashCommands: [],
     skills: [],
+    ...extra,
+  };
+}
+
+/** A plan's two windows, by the share of each used. */
+function plan(session: number, week: number): NonNullable<ServerProvider["usageLimits"]> {
+  const at = (hours: number) => new Date(Date.now() + hours * 3_600_000).toISOString();
+  return {
+    checkedAt: at(0),
+    windows: [
+      { id: "session", kind: "session", label: "Session", usedPercent: session, resetsAt: at(3) },
+      { id: "week", kind: "weekly", label: "Week", usedPercent: week, resetsAt: at(61) },
+    ],
   };
 }
 
 const INSTANCE_ENTRIES = deriveProviderInstanceEntries([
-  provider(CLAUDE_ID, CLAUDE, CLAUDE_MODELS),
-  provider(CODEX_ID, CODEX, CODEX_MODELS),
+  provider(CLAUDE_ID, CLAUDE, CLAUDE_MODELS, { usageLimits: plan(38, 71) }),
+  provider(CODEX_ID, CODEX, CODEX_MODELS, { usageLimits: plan(12, 24) }),
   provider(OPENCODE_ID, OPENCODE, OPENCODE_MODELS),
 ]);
 
@@ -198,6 +220,7 @@ const toOptions = (models: ReadonlyArray<ServerProviderModel>): ReadonlyArray<Mo
   models.map((model) => ({
     slug: model.slug,
     name: model.name,
+    ...(model.description ? { description: model.description } : {}),
     ...(model.badge ? { badge: model.badge } : {}),
     ...(model.isLegacy ? { isLegacy: true } : {}),
     ...(model.subProvider ? { subProvider: model.subProvider } : {}),
@@ -310,6 +333,7 @@ function Harness() {
             <div className="-m-1 flex min-w-0 flex-1 items-center gap-2 overflow-x-auto p-1 [scrollbar-width:none]">
               <ProviderModelPicker
                 activeInstanceId={instanceId}
+                runsOn={params.get("started") === "1" ? instanceId : null}
                 model={model}
                 instanceEntries={INSTANCE_ENTRIES}
                 modelOptionsByInstance={MODEL_OPTIONS}

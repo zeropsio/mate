@@ -217,6 +217,14 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
   },
   {
+    // A model's name where its agent's mark or name already stands: the composer's control and the
+    // picker's rows say the same words for one model.
+    concept: "a model's name beside its agent",
+    owner: [`${WEB}/components/chat/providerIconUtils.ts`],
+    answer: ["withoutAgentName"],
+    derive: [],
+  },
+  {
     // Whether an agent's account is at its usage limit and until when, as its provider reports its
     // windows, and the agent a limit's work goes on with: the composer's model control, the
     // picker's rail, the agents' settings rows and the limit pause read these answers, never a
@@ -227,6 +235,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "useAgentLimitClock",
       "AgentLimitClock",
       "agentLimitTitle",
+      "agentPlanLeft",
       "agentUsageLimitLines",
       "continueOnAgent",
     ],

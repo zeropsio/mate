@@ -363,10 +363,9 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
             {availability === null ? null : (
               <AvailabilityNote availability={availability} onOpenSetup={null} />
             )}
-            {/* The models, and beside them the model's effort, its other choices and the access:
-                both columns share one height, capped by the room above the composer, and the
-                choices scroll on their own. A narrow screen stacks them. */}
-            <div className="flex h-[min(28rem,var(--available-height,100vh))] min-h-0 flex-initial *:data-model-picker-content:h-full *:data-model-picker-content:max-h-none max-sm:h-auto max-sm:max-h-[var(--available-height,100vh)] max-sm:flex-col max-sm:overflow-y-auto max-sm:*:data-model-picker-content:h-86.5 max-sm:*:data-model-picker-content:flex-none">
+            {/* One column: the agent and its models, the other agents, then the effort and what else
+                the next message runs with, nearest the control that opened it. */}
+            <div className="flex min-h-0 w-92 max-w-full flex-initial flex-col overflow-y-auto">
               {content}
             </div>
           </div>

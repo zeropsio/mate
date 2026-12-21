@@ -19,7 +19,7 @@ import {
 } from "react";
 import { ChevronRightIcon, SearchIcon } from "lucide-react";
 import { ModelListRow } from "./ModelListRow";
-import { ModelPickerSidebar } from "./ModelPickerSidebar";
+import { ModelPickerAgentHead, ModelPickerOtherAgents } from "./ModelPickerAgents";
 import {
   modelPickerLegacySectionKey,
   modelPickerModelKey,
@@ -47,6 +47,7 @@ import {
 import { useClientSettings, useUpdateClientSettings } from "~/hooks/useSettings";
 import { cn } from "~/lib/utils";
 import { getVirtualizedScrollFadeClassName } from "../ui/scroll-area";
+import { Text } from "../ui/text";
 import { TooltipProvider } from "../ui/tooltip";
 import {
   isProviderInstancePickerReady,
@@ -60,12 +61,12 @@ type ModelPickerItem = {
   slug: string;
   name: string;
   shortName?: string;
+  description?: string;
   subProvider?: string;
   badge?: "new";
   instanceId: ProviderInstanceId;
   driverKind: ProviderDriverKind;
   instanceDisplayName: string;
-  instanceAccentColor?: string | undefined;
   continuationGroupKey?: string | undefined;
   isLegacy?: boolean | undefined;
   isUnavailable?: boolean | undefined;
@@ -75,7 +76,7 @@ type ModelPickerItem = {
 /**
  * An agent's own panel (`ChatComposer`'s `renderInstancePanel`: its Zerops
  * sign-in, or a model list it could not read): a non-null result makes
- * `entry`'s rail icon selectable and swaps the list area for the returned
+ * `entry`'s row selectable and swaps the list area for the returned
  * panel. `requestClose` lets that panel's own action
  * close this popover before it opens anything on top of it (the sign-in
  * dialog).
@@ -141,21 +142,19 @@ function isModelPickerEntryPaneled(
 
 function adjacentModelPickerProvider(input: {
   entries: ReadonlyArray<ProviderInstanceEntry>;
-  selectedInstanceId: ProviderInstanceId | "favorites";
+  selectedInstanceId: ProviderInstanceId;
   direction: 1 | -1;
   selectableUnavailableInstanceIds: ReadonlySet<ProviderInstanceId> | undefined;
 }) {
-  const providers: Array<ProviderInstanceId | "favorites"> = [
-    "favorites",
-    ...input.entries
-      .filter(
-        (entry) =>
-          isProviderInstancePickerReady(entry) ||
-          input.selectableUnavailableInstanceIds?.has(entry.instanceId),
-      )
-      .map((entry) => entry.instanceId),
-  ];
+  const providers = input.entries
+    .filter(
+      (entry) =>
+        isProviderInstancePickerReady(entry) ||
+        input.selectableUnavailableInstanceIds?.has(entry.instanceId),
+    )
+    .map((entry) => entry.instanceId);
   const index = providers.indexOf(input.selectedInstanceId);
+  if (providers.length === 0) return input.selectedInstanceId;
   return providers[
     index < 0
       ? input.direction === 1
@@ -166,11 +165,10 @@ function adjacentModelPickerProvider(input: {
 }
 
 const EMPTY_MODEL_JUMP_LABELS = new Map<string, string>();
-const MODEL_LIST_ESTIMATED_ITEM_SIZE = 52;
+const MODEL_LIST_ESTIMATED_ITEM_SIZE = 32;
 
-function ModelListSeparator() {
-  return <div className="h-0.5" />;
-}
+/** Up to this many models the list stands without its search field. */
+const LISTED_AT_A_GLANCE = 8;
 
 export const ModelPickerContent = memo(function ModelPickerContent(props: {
   /** The instance currently selected in the composer (combobox "value"). */
@@ -198,7 +196,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
   onRequestClose?: () => void;
   getModelDisabledReason?: (instanceId: ProviderInstanceId, model: string) => string | null;
   /**
-   * Zerops sign-in gating: a non-null result makes `entry`'s rail icon
+   * Zerops sign-in gating: a non-null result makes `entry`'s row
    * selectable even while it is not `isProviderInstancePickerReady` (the
    * agent behind it is not runnable by this viewer right now), and swaps
    * the whole list area for the returned panel instead of that instance's
@@ -206,9 +204,9 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
    */
   renderInstancePanel?: ModelPickerRenderInstancePanel;
   /**
-   * What stands beside the models (the composer's effort, the model's other choices, the access):
-   * the picked model's, so it stands only while the open tab lists models, never beside an agent's
-   * own panel, where it would read as that agent's choices.
+   * What stands under the models (the composer's effort, the model's other choices, the access):
+   * the picked model's, so it stands only under the models of the agent the conversation runs on,
+   * never under another's, where it would read as that agent's choices.
    */
   beside?: ReactNode;
   onInstanceModelChange: (instanceId: ProviderInstanceId, model: string) => void;
@@ -252,15 +250,11 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
       }),
     ) &&
     !isProviderInstancePickerReady(activeEntry);
-  const [selectedInstanceId, setSelectedInstanceId] = useState<ProviderInstanceId | "favorites">(
-    () => {
-      if (activeInstanceHasSelectableUnavailableModel) {
-        // Keep the active instance visible when its model is unavailable.
-        return props.activeInstanceId;
-      }
-      return favorites.length > 0 ? "favorites" : props.activeInstanceId;
-    },
-  );
+  // It opens on the agent the conversation runs on; another agent's models are a step in, and back.
+  const [selectedInstanceId, setSelectedInstanceId] = useState(props.activeInstanceId);
+  const atHome = selectedInstanceId === props.activeInstanceId;
+  // A step into another agent keeps the menu as tall as it was, so the pointer stays over it.
+  const [heldHeight, setHeldHeight] = useState(0);
   const [expandedLegacyInstances, setExpandedLegacyInstances] = useState(
     () =>
       new Set<ProviderInstanceId>(
@@ -283,7 +277,8 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
   }, []);
 
   const handleSelectInstance = useCallback(
-    (instanceId: ProviderInstanceId | "favorites") => {
+    (instanceId: ProviderInstanceId) => {
+      setHeldHeight(pickerContentRef.current?.parentElement?.offsetHeight ?? 0);
       setSelectedInstanceId(instanceId);
       window.requestAnimationFrame(() => {
         focusSearchInput();
@@ -346,7 +341,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
   ]);
 
   // Narrower than `selectableUnavailableInstanceIds`: an instance with an actual zerops panel is
-  // named on the rail, never called unavailable — its panel says what it needs.
+  // named among the agents, never called unavailable — its panel says what it needs.
   const panelInstanceIds = useMemo(() => {
     if (!props.renderInstancePanel) return undefined;
     const instanceIds = new Set<ProviderInstanceId>();
@@ -389,6 +384,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
           slug: model.slug,
           name: model.name,
           ...(model.shortName ? { shortName: model.shortName } : {}),
+          ...(model.description ? { description: model.description } : {}),
           ...(model.subProvider ? { subProvider: model.subProvider } : {}),
           ...(model.badge ? { badge: model.badge } : {}),
           ...(model.isLegacy ? { isLegacy: true } : {}),
@@ -397,7 +393,6 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
           instanceId,
           driverKind: entry.driverKind,
           instanceDisplayName: entry.displayName,
-          ...(entry.accentColor ? { instanceAccentColor: entry.accentColor } : {}),
           ...(entry.continuationGroupKey
             ? { continuationGroupKey: entry.continuationGroupKey }
             : {}),
@@ -418,11 +413,22 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
     () => instanceEntries.filter(isProviderInstancePickerVisible),
     [instanceEntries],
   );
-  const showSidebar = !isSearching && sidebarInstanceEntries.length > 0;
-  const instanceOrder = useMemo(
-    () => instanceEntries.map((entry) => entry.instanceId),
-    [instanceEntries],
-  );
+  const otherAgents = useMemo(() => {
+    const ready: Array<(typeof sidebarInstanceEntries)[number]> = [];
+    const waiting: typeof ready = [];
+    for (const entry of sidebarInstanceEntries) {
+      if (entry.instanceId === props.activeInstanceId) continue;
+      if (isProviderInstancePickerReady(entry) && !panelInstanceIds?.has(entry.instanceId))
+        ready.push(entry);
+      else if (selectableUnavailableInstanceIds?.has(entry.instanceId)) waiting.push(entry);
+    }
+    return { ready, waiting };
+  }, [
+    panelInstanceIds,
+    props.activeInstanceId,
+    selectableUnavailableInstanceIds,
+    sidebarInstanceEntries,
+  ]);
 
   // Filter models based on search query and selected instance
   const filteredModels = useMemo(() => {
@@ -466,6 +472,11 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
 
       return rankedMatches
         .toSorted((a, b) => {
+          // A legacy model never stands over a current one: Enter picks the first match.
+          if (a.model.isLegacy !== b.model.isLegacy) return a.model.isLegacy ? 1 : -1;
+          // The agent the conversation runs on comes first: another one is a bigger step.
+          const aHere = a.model.instanceId === props.activeInstanceId;
+          if (aHere !== (b.model.instanceId === props.activeInstanceId)) return aHere ? -1 : 1;
           const scoreDelta = a.score - b.score;
           if (scoreDelta !== 0) {
             return scoreDelta;
@@ -478,21 +489,22 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
         .map((rankedModel) => rankedModel.model);
     }
 
-    if (selectedInstanceId === "favorites") {
-      result = result.filter((m) => favoritesSet.has(providerModelKey(m.instanceId, m.slug)));
-    } else {
-      result = result.filter((m) => m.instanceId === selectedInstanceId);
-    }
+    // At home a starred model stands in the list whichever agent runs it, one press away.
+    result = result.filter(
+      (m) =>
+        m.instanceId === selectedInstanceId ||
+        (atHome && favoritesSet.has(providerModelKey(m.instanceId, m.slug))),
+    );
 
     return sortProviderModelItems(result, {
       favoriteModelKeys: favoritesSet,
-      groupFavorites: selectedInstanceId !== "favorites",
-      instanceOrder: selectedInstanceId === "favorites" ? instanceOrder : [],
+      groupFavorites: true,
+      instanceOrder: [],
     });
-  }, [favoritesSet, flatModels, instanceOrder, searchQuery, selectedInstanceId]);
+  }, [atHome, favoritesSet, flatModels, props.activeInstanceId, searchQuery, selectedInstanceId]);
 
   const legacySection = useMemo(() => {
-    if (isSearching || selectedInstanceId === "favorites") {
+    if (isSearching) {
       return null;
     }
     const currentModels = filteredModels.filter((model) => !model.isLegacy);
@@ -518,8 +530,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
     ];
   }, [filteredModels, legacySection]);
 
-  const selectedEntry =
-    selectedInstanceId === "favorites" ? undefined : entryByInstanceId.get(selectedInstanceId);
+  const selectedEntry = entryByInstanceId.get(selectedInstanceId);
   const selectedInstancePanel =
     selectedEntry !== undefined
       ? (props.renderInstancePanel?.(selectedEntry, () => props.onRequestClose?.()) ?? null)
@@ -676,9 +687,13 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
     }
     return mapping.size > 0 ? mapping : EMPTY_MODEL_JUMP_LABELS;
   }, [keybindings, modelJumpCommandByKey, modelJumpShortcutContext]);
+  // A few models are read at a glance; typing still finds any of them, of every agent.
+  const showsSearch = isSearching || visibleModels.length > LISTED_AT_A_GLANCE;
+  // The list keeps a row it has drawn until one of these changes.
+  const legacyExpanded = legacySection?.isExpanded === true;
   const modelListExtraData = useMemo(
-    () => ({ favoritesSet, modelJumpLabelByKey }),
-    [favoritesSet, modelJumpLabelByKey],
+    () => ({ activeModelKey, favoritesSet, isSearching, legacyExpanded, modelJumpLabelByKey }),
+    [activeModelKey, favoritesSet, isSearching, legacyExpanded, modelJumpLabelByKey],
   );
 
   useEffect(() => {
@@ -762,36 +777,25 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
     <TooltipProvider delay={0}>
       <div
         ref={pickerContentRef}
-        className="relative flex max-h-86.5 w-screen max-w-90 flex-row overflow-hidden"
+        className="relative flex min-h-0 w-full flex-col overflow-hidden"
         // Hold the height from when the search started; results scroll instead of resizing.
-        style={isSearching ? { height: searchHeight } : undefined}
+        style={
+          isSearching ? { height: searchHeight } : atHome ? undefined : { minHeight: heldHeight }
+        }
         data-model-picker-content="true"
         id={MODEL_PICKER_CONTENT_ID}
       >
-        {/* Sidebar */}
-        {showSidebar && (
-          <ModelPickerSidebar
-            selectedInstanceId={selectedInstanceId}
-            onSelectInstance={handleSelectInstance}
-            onFocusSearch={focusSearchInput}
-            instanceEntries={sidebarInstanceEntries}
-            showFavorites
-            {...(selectableUnavailableInstanceIds ? { selectableUnavailableInstanceIds } : {})}
-            {...(panelInstanceIds ? { panelInstanceIds } : {})}
-            runsOn={props.runsOn}
+        {isSearching || selectedEntry === undefined ? null : (
+          <ModelPickerAgentHead
+            entries={instanceEntries}
+            entry={selectedEntry}
+            onBack={atHome ? null : () => handleSelectInstance(props.activeInstanceId)}
           />
         )}
 
         {/* Main content area */}
         {selectedInstancePanel !== null ? (
-          <div
-            className={cn(
-              "flex min-h-0 flex-1 flex-col overflow-hidden bg-muted/40",
-              showSidebar && "border-l border-border/70",
-            )}
-          >
-            {selectedInstancePanel}
-          </div>
+          <div className="flex min-h-0 flex-col overflow-hidden pb-2">{selectedInstancePanel}</div>
         ) : (
           <Combobox
             inline
@@ -826,18 +830,15 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
               }
             }}
           >
-            <div
-              className={cn(
-                "flex min-h-0 flex-1 flex-col overflow-hidden bg-muted/40",
-                showSidebar && "border-l border-border/70",
-              )}
-            >
+            <div className="flex min-h-0 flex-col overflow-hidden">
               {/* Search bar */}
-              <div className="px-2 pt-2">
-                <div className="border-b border-border/70 pb-2.5 transition-colors focus-within:border-ring">
+              <div
+                className={showsSearch ? "border-b border-rule py-1.5 ps-1.5 pe-3.5" : "sr-only"}
+              >
+                <div>
                   <ComboboxInput
                     ref={searchInputRef}
-                    placeholder="Search models..."
+                    placeholder="Search all models"
                     showTrigger={false}
                     startAddon={
                       <SearchIcon className="-translate-x-0.5 size-4 shrink-0 text-muted-foreground opacity-70" />
@@ -859,26 +860,17 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
                         return;
                       }
                       if (
-                        showSidebar &&
+                        !atHome &&
+                        !isSearching &&
                         !e.altKey &&
                         !e.ctrlKey &&
                         !e.metaKey &&
-                        ((e.key === "ArrowLeft" && !e.shiftKey && searchQuery.length === 0) ||
-                          (e.key === "Tab" && e.shiftKey))
+                        e.key === "ArrowLeft"
                       ) {
-                        const sidebar = e.currentTarget
-                          .closest("[data-model-picker-content]")
-                          ?.querySelector("[data-model-picker-sidebar]");
-                        const button =
-                          sidebar?.querySelector<HTMLButtonElement>(
-                            'button[aria-pressed="true"]:not(:disabled)',
-                          ) ?? sidebar?.querySelector<HTMLButtonElement>("button:not(:disabled)");
-                        if (button) {
-                          e.preventDefault();
-                          e.stopPropagation();
-                          button.focus();
-                          return;
-                        }
+                        e.preventDefault();
+                        e.stopPropagation();
+                        handleSelectInstance(props.activeInstanceId);
+                        return;
                       }
                       if (e.key === "Escape") {
                         e.preventDefault();
@@ -917,7 +909,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
 
               {/* Model list */}
               <div
-                className="relative min-h-0 overflow-hidden pr-px"
+                className="relative max-h-72 min-h-0 overflow-hidden pr-px"
                 style={{ height: modelListHeight }}
               >
                 <ComboboxListVirtualized aria-label="Models" flush>
@@ -930,23 +922,15 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
                       if (legacySection?.key === modelKey) {
                         return (
                           <ComboboxItem
-                            hideIndicator
                             index={index}
                             value={modelKey}
                             aria-expanded={legacySection.isExpanded}
-                            className="group w-full cursor-pointer"
+                            className="group min-h-8 w-full cursor-pointer"
                           >
-                            <div className="min-w-0 flex-1 text-left">
-                              <div className="text-caption font-medium leading-snug">
-                                Legacy models
-                              </div>
-                              <div className="mt-1 text-caption font-normal leading-snug text-muted-foreground/70">
-                                {legacySection.legacyModels.length} models
-                              </div>
-                            </div>
+                            <Text variant="description">{`Older models (${String(legacySection.legacyModels.length)})`}</Text>
                             <ChevronRightIcon
                               className={cn(
-                                "size-4 transition-transform",
+                                "ms-auto size-4 transition-transform",
                                 legacySection.isExpanded && "rotate-90",
                               )}
                             />
@@ -967,14 +951,11 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
                           instanceId={model.instanceId}
                           driverKind={model.driverKind}
                           providerDisplayName={model.instanceDisplayName}
-                          providerAccentColor={model.instanceAccentColor}
                           isFavorite={favoritesSet.has(
                             providerModelKey(model.instanceId, model.slug),
                           )}
                           isSelected={modelKey === activeModelKey}
-                          showProvider
-                          preferShortName
-                          useTriggerLabel={false}
+                          showProvider={isSearching || model.instanceId !== selectedInstanceId}
                           showNewBadge={model.badge === "new"}
                           unavailable={model.isUnavailable === true}
                           jumpLabel={modelJumpLabelByKey.get(modelKey) ?? null}
@@ -987,7 +968,6 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
                     drawDistance={480}
                     recycleItems
                     contentContainerClassName="pl-2 pr-px"
-                    ItemSeparatorComponent={ModelListSeparator}
                     onLayout={updateModelListScrollFades}
                     onScroll={updateModelListScrollFades}
                     className={cn(
@@ -1006,8 +986,23 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
             </div>
           </Combobox>
         )}
+        {isSearching || !atHome ? null : (
+          <ModelPickerOtherAgents
+            entries={instanceEntries}
+            onOpen={handleSelectInstance}
+            ready={otherAgents.ready}
+            waiting={otherAgents.waiting}
+          />
+        )}
+        {atHome || isSearching || selectedInstancePanel !== null || props.runsOn === null ? null : (
+          <p className="mt-auto shrink-0 border-rule border-t px-4 py-2.5">
+            <Text variant="note">
+              {`Your next message goes to ${selectedEntry?.displayName ?? "it"}.`}
+            </Text>
+          </p>
+        )}
       </div>
-      {selectedInstancePanel === null ? props.beside : null}
+      {atHome && selectedInstancePanel === null ? props.beside : null}
     </TooltipProvider>
   );
 });
