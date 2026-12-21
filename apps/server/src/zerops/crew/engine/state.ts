@@ -529,17 +529,22 @@ export interface MissedTurn {
 
 /**
  * A wake the lead was given, by its key; the lead's next run serves it: a piece to review, a
- * crewmate's question, the run's planned work all landed (`finish`), or the run with nothing
- * planned and nothing under way (`plan`); the last two are about no task.
+ * crewmate's question, a piece that stopped (`stopped`), the run's planned work all landed
+ * (`finish`), or the run with nothing planned and nothing under way (`plan`); the last two are
+ * about no task.
  */
 export type LeadWake =
-  | { readonly key: string; readonly kind: "review" | "question"; readonly taskId: string }
+  | {
+      readonly key: string;
+      readonly kind: "review" | "question" | "stopped";
+      readonly taskId: string;
+    }
   | { readonly key: string; readonly kind: "finish" | "plan"; readonly taskId: null };
 
 export interface LeadRecord {
   /** The engine's last wake of the lead; a person's Start or Resume clears it. */
   readonly lastWakeAt: number | null;
-  /** Reviews, questions and moments of all work landed the lead was woken for. */
+  /** Reviews, questions, stops and moments of all work landed the lead was woken for. */
   readonly woken: Readonly<Record<string, true>>;
   /** The wake the lead's running (or next) turn serves. */
   readonly serving: LeadWake | null;
@@ -1229,6 +1234,30 @@ export const mateAsksOf = (
       ? [{ number: task.number, handle: task.owner, taskId: task.id }]
       : [],
   );
+
+/**
+ * A stopped piece's key, once per attempt. A stop its lead takes leaves only by *Try again* or
+ * *Start afresh*, which open the next attempt, or by a discard: *Continue* goes on only from a stop
+ * with a failed step, which the lead never takes (`leadTakesStop`). So one attempt holds at most
+ * one stop of the lead's.
+ */
+export const stopKey = (task: Pick<TaskRecord, "id" | "counters">): string =>
+  `stopped:${task.id}:${task.counters.attempt}`;
+
+/**
+ * Its agent refused the stopped piece's turns, and its crewmate still runs on that login and
+ * model: another model is its way on, never the same again.
+ */
+export const agentRefused = (state: CrewState, task: TaskRecord): boolean => {
+  const refusedOn = task.wait?.refusedOn;
+  const owner = state.members[task.owner];
+  return (
+    refusedOn !== undefined &&
+    owner !== undefined &&
+    owner.login === refusedOn.login &&
+    owner.model === refusedOn.model
+  );
+};
 
 /** A review's key, once per attempt. */
 export const reviewKey = (task: Pick<TaskRecord, "id" | "counters">): string =>

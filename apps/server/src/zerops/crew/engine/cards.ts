@@ -243,6 +243,38 @@ export const questionCard = (task: TaskRecord, question: string): SentCard => ({
   }),
 });
 
+/** The last lines of a stopped check's output the lead reads: what it printed, then how it ended. */
+const CHECK_LINES_TO_LEAD = 12;
+
+/**
+ * The lead's wake for a piece that stopped: why, the last lines its check printed where the stop
+ * came from its check, and the lead's ways on. The person hears of it only if the lead's turn ends
+ * with the piece still stopped.
+ */
+export const stoppedCard = (task: TaskRecord): SentCard => {
+  const why = task.wait?.reason ?? "";
+  const printed =
+    task.check?.state === "failed"
+      ? task.check.output.trimEnd().split("\n").slice(-CHECK_LINES_TO_LEAD).join("\n")
+      : "";
+  return {
+    text: lines(`Piece ${task.number} “${task.title}” · @${task.owner}'s piece stopped`, [
+      why === "" ? "It stopped with no reason given." : `It stopped: ${why}.`,
+      ...(printed.trim() === "" ? [] : ["Its check printed last:", printed]),
+      "",
+      "Decide how it goes on:",
+      `- Try it again, its work kept: crew_retry with piece ${task.number}.`,
+      `- Start it afresh, its copy's work put aside: crew_retry with piece ${task.number} and afresh true.`,
+      "- Change the plan instead: crew_edit the pieces that wait on it, or crew_withdraw it.",
+      "If none of these moves it on, end your turn saying why in one or two sentences: the person " +
+        "reads them and decides.",
+    ]),
+    card: taskCardOf(task, "message", why, {
+      links: [{ kind: "crewmate", handle: task.owner }],
+    }),
+  };
+};
+
 /**
  * The lead's wake once every piece of its run has landed and nothing waits: only its finish ends
  * the run, and with it the Mate's step after the crew.

@@ -159,6 +159,11 @@ export class CrewToolHost extends Context.Service<
     ) => Effect.Effect<CrewToolText>;
     /** The lead only: one of its pieces that has not started. */
     readonly edit: (member: CrewThreadMember, input: CrewEditInput) => Effect.Effect<CrewToolText>;
+    /** The lead only: a piece of its run moved on, as the person's *Try again* or *Start afresh*. */
+    readonly retry: (
+      member: CrewThreadMember,
+      input: { readonly task: number; readonly afresh: boolean },
+    ) => Effect.Effect<CrewToolText>;
     /** The lead only: a crewmate's open piece. */
     readonly message: (
       member: CrewThreadMember,

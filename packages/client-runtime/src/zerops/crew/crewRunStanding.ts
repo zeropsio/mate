@@ -36,6 +36,7 @@ import {
   CREW_WORKS_WHEN_ASKED,
   CREW_WRAPPING_UP,
   crewAskedLeadWord,
+  crewStoppedWithLeadWord,
   crewLeadFinishesWords,
   crewBrokenCopyWord,
   crewBrokeWords,
@@ -351,6 +352,8 @@ function placePiece(
 ): PlacedPiece {
   if (offPlan(task)) return { task, lane: "off", kind: null };
   if (task.state === "landed") return { task, lane: "code", kind: "added" };
+  // Stopped, and its lead has it first: nothing of it waits on the reader while the lead decides.
+  if (task.withLead === true) return { task, lane: "build", kind: "waits" };
   const broke = needs.find((need) => BROKE.has(need.kind));
   if (broke !== undefined || task.state === "parked")
     return { task, lane: "build", kind: "broke", need: broke };
@@ -1357,6 +1360,7 @@ export function crewRunPieceWords(
       case "broke":
         return crewBrokeWords(piece.need, piece.task, snapshot, mateName, clock).detail;
       case "waits":
+        if (piece.task.withLead === true) return crewStoppedWithLeadWord(piece.task.reason);
         // Its copy waits for what only the Mate's platform gives: the Mate's to give, not the reader's.
         if (piece.task.state === "blocked" && piece.task.waitsFor === "mate")
           return CREW_PROCESS_WORDS.pieceWaits(mateName);
@@ -1412,6 +1416,7 @@ export function crewRunPieceWords(
       case "builds":
         return crewCountsAsPiece(piece.task) ? "Building" : "Reviewing";
       case "waits":
+        if (piece.task.withLead === true) return CREW_BROKE_WORDS.parked;
         return crewCountsAsPiece(piece.task) ? "Started" : "Reviewing";
       // Its question and its review are the reader's (`acts`): the row says whose move it is.
       case "asks":

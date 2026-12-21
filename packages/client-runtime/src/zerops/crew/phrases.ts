@@ -500,6 +500,10 @@ export const crewAskedLeadWord = (question: string | null): string =>
     ? "Asked the lead a question"
     : `Asked the lead: ${question.trim()}`;
 
+/** Stopped, and its run's lead has it first (`withLead`): why it stopped. */
+export const crewStoppedWithLeadWord = (reason: string | null): string =>
+  reason === null || reason.trim() === "" ? "With the lead" : `With the lead: ${reason.trim()}`;
+
 /** Sent back, while a run sends it on at once. */
 export const crewSentBackWord = (reason: string | null): string =>
   reason === null || reason.trim() === "" ? "Sent back" : `Sent back: ${reason.trim()}`;

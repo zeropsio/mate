@@ -976,6 +976,37 @@ it("CD-FINISHROOM: The lead's wake once everything planned has landed says how m
   ]).toEqual(["finish", true]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/project.ts |       if (stopWithLead(state, task)) return undefined; →       if (!stopWithLead(state, task)) return undefined;
+it("CD-LEADSTOPS: A piece of a led run that stops goes to its lead first, with why and the last lines its check printed, and is not on the person's Needs you while the lead has it; once the lead's turn for it ends with the piece still stopped, the person is asked; breaks: every stopped piece waits on the person while its lead could have tried it again", () => {
+  const w = personAccepts("HUD");
+  w.quiet();
+  w.start("backend");
+  w.tool("backend", { tool: "report", input: { status: "done", summary: "Done." } });
+  w.end("backend");
+  w.checkpoint("backend");
+  w.settle("crew.mergeIn", "backend", { _tag: "merged", head: "h".repeat(40) });
+  w.settle("crew.check", "backend", { _tag: "killed", signal: 9, tail: "building hud\n" });
+  later(w);
+  const needs = () => crewNeedsYou(w.state, w.now).map((row) => row.kind);
+  const held = needs();
+  const card = leadTurnWords(w).at(-1) ?? "";
+  w.run("lead");
+  w.end("lead");
+  const asked = needs();
+  // The stopped piece changes without moving: the same stop, the lead not woken for it again.
+  const leadTurns = w.turns("lead").length;
+  w.press({ _tag: "taskEdit", taskId: w.task(1).id, title: "HUD bar" });
+  later(w);
+  expect([
+    w.task(1).state,
+    held,
+    card.includes("crew_retry with piece 1"),
+    card.includes("building hud\nEnded by signal 9 (SIGKILL)."),
+    asked,
+    [w.task(1).title, w.turns("lead").length - leadTurns, needs()],
+  ]).toEqual(["parked", [], true, true, ["parked"], ["HUD bar", 0, ["parked"]]]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.run.ts |     key: `finish:${run.id}:${pieces.length}`, →     key: `finish:${run.id}`,
 it("CD177: A lead that ended its finish turn without finishing is not woken for that moment again, and is woken again once more work it planned has landed; breaks: the lead is woken every two minutes while it holds the run open, or never again after its plan grew", () => {
   const w = personAccepts("HUD");

@@ -324,23 +324,8 @@ export const pressed = (
     }
     case "taskAfresh":
       return startAfresh(b, b.task(press.taskId), as);
-    case "taskRetry": {
-      const task = b.task(press.taskId);
-      requireFreeCopy(b, task.owner);
-      const owner = b.state.members[task.owner];
-      // A piece that waits on a copy whose setup failed: its copy is set up again, and the piece
-      // starts once it stands (`pump`).
-      if (task.state === "queued" && owner !== undefined && copyFailed(owner)) {
-        setUpCopyAgain(b, owner);
-      } else if (task.state === "queued" && task.cantStart !== null) {
-        b.emit({ _tag: "TaskUpdated", taskId: task.id, set: { cantStart: null } });
-      } else if (task.state === "parked") {
-        stepOrRefuse(b, task, { type: "retry" }, { wait: null, started: false });
-      } else {
-        throw wrongState(`Piece ${task.number} is ${task.state}`);
-      }
-      return pump(b, task.owner, { taskId: task.id, principal: as });
-    }
+    case "taskRetry":
+      return retryPiece(b, b.task(press.taskId), as);
     case "planAccept":
     case "planDiscard": {
       const tasks = press.taskIds.map((id) => b.task(id));
@@ -849,11 +834,33 @@ const keepAside = (
 };
 
 /**
+ * *Try again*, the person's or the lead's (`crew_retry`): a stopped piece queues as its next
+ * attempt, its work kept; one that could not start starts again, its failed copy set up again
+ * first.
+ */
+export const retryPiece = (b: Builder, task: TaskRecord, as: Principal): void => {
+  requireFreeCopy(b, task.owner);
+  const owner = b.state.members[task.owner];
+  // A piece that waits on a copy whose setup failed: its copy is set up again, and the piece
+  // starts once it stands (`pump`).
+  if (task.state === "queued" && owner !== undefined && copyFailed(owner)) {
+    setUpCopyAgain(b, owner);
+  } else if (task.state === "queued" && task.cantStart !== null) {
+    b.emit({ _tag: "TaskUpdated", taskId: task.id, set: { cantStart: null } });
+  } else if (task.state === "parked") {
+    stepOrRefuse(b, task, { type: "retry" }, { wait: null, started: false });
+  } else {
+    throw wrongState(`Piece ${task.number} is ${task.state}`);
+  }
+  pump(b, task.owner, { taskId: task.id, principal: as });
+};
+
+/**
  * *Start afresh*: a started piece's attempt is put aside as a discard puts it, then the piece
  * queues again as its next attempt (`queueAfresh`), keeping its id, brief and dependencies. A
  * piece its copy's outside change stopped before its attempt began has its copy put aside too.
  */
-const startAfresh = (b: Builder, task: TaskRecord, as: Principal): void => {
+export const startAfresh = (b: Builder, task: TaskRecord, as: Principal): void => {
   if (
     (!task.started && !changedOutside(task)) ||
     task.state === "proposed" ||

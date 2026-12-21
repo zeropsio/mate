@@ -49,6 +49,7 @@ type CrewToolName =
   | "crew_propose"
   | "crew_withdraw"
   | "crew_edit"
+  | "crew_retry"
   | "crew_message"
   | "crew_review"
   | "crew_finish"
@@ -69,6 +70,7 @@ export const CREW_TOOLS_BY_KIND: Readonly<Record<CrewMemberKind, ReadonlyArray<C
     "crew_propose",
     "crew_withdraw",
     "crew_edit",
+    "crew_retry",
     "crew_message",
     "crew_review",
     "crew_finish",
@@ -290,6 +292,26 @@ const edit: CrewToolDefinition<typeof EditInput.Type> = {
   run: (host, member, input) => host.edit(member, input),
 };
 
+const RetryInput = Schema.Struct({
+  task: Schema.Int.annotate({
+    description: "The piece's number in the crew's plan: 3 for piece 3.",
+  }),
+  afresh: Schema.optionalKey(
+    Schema.Boolean.annotate({
+      description:
+        "true starts it afresh: its copy's work is put aside and it starts again from the code as it stands. Leave it out to try it again with its work kept.",
+    }),
+  ),
+});
+const retry: CrewToolDefinition<typeof RetryInput.Type> = {
+  name: "crew_retry",
+  description:
+    "Move a stopped piece of your run on, as the person's Try again does: it goes again with its work kept, or with afresh it starts again with its copy's work put aside. A piece that should not go on is yours to change with crew_edit or crew_withdraw.",
+  input: RetryInput,
+  run: (host, member, input) =>
+    host.retry(member, { task: input.task, afresh: input.afresh === true }),
+};
+
 const MessageInput = Schema.Struct({
   handle: Schema.String.annotate({
     description: "The crewmate to message, without the @.",
@@ -501,6 +523,7 @@ const TOOLS: Readonly<Record<CrewToolName, CrewToolBinding>> = {
   crew_propose: prepare(propose),
   crew_withdraw: prepare(withdraw),
   crew_edit: prepare(edit),
+  crew_retry: prepare(retry),
   crew_message: prepare(message),
   crew_review: prepare(review),
   crew_finish: prepare(finish),

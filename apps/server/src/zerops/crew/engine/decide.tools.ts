@@ -48,7 +48,7 @@ import {
   mateAskable,
 } from "./decide.run.ts";
 import { requestClaim, releaseClaim } from "./decide.claims.ts";
-import { discard, editTask } from "./decide.presses.ts";
+import { discard, editTask, retryPiece, startAfresh } from "./decide.presses.ts";
 import { continueTask, sendTurn } from "./decide.turns.ts";
 
 /** A question asked of the Mate (`askMate`). */
@@ -96,6 +96,8 @@ export const tool = (b: Builder, handle: string, call: CrewToolCall): void => {
       return withdraw(b, call.tasks);
     case "edit":
       return edit(b, call.input);
+    case "retry":
+      return retry(b, call.piece, call.afresh);
     case "message":
       return messageCrewmate(b, member, call.input);
     case "finish": {
@@ -523,6 +525,27 @@ const withdraw = (b: Builder, numbers: ReadonlyArray<number>): void => {
         ? []
         : [`${waiting.join("; ")}: change them with crew_edit, or withdraw them too.`]),
     ].join(" "),
+  );
+};
+
+/**
+ * `crew_retry`: the lead moves a piece of its running run on as the person's *Try again* does, or
+ * with `afresh` as their *Start afresh*, the same steps and refusals.
+ */
+const retry = (b: Builder, number: number, afresh: boolean): void => {
+  const run = runningRun(b.state);
+  if (run === undefined) return replyError(b, "No run is on.");
+  const task = tasksInOrder(b.state).find((row) => row.number === number);
+  if (task === undefined) return replyError(b, `There is no piece ${number} in the crew's plan.`);
+  if (task.runId !== run.id) return replyError(b, `Piece ${number} is not of this run.`);
+  const as = dispatchPrincipal(b.state, task);
+  if (afresh) startAfresh(b, task, as);
+  else retryPiece(b, task, as);
+  replyText(
+    b,
+    afresh
+      ? `Piece ${number} starts afresh once its copy's work is put aside.`
+      : `Piece ${number} goes again, its work kept.`,
   );
 };
 

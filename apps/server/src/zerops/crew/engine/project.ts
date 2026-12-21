@@ -45,11 +45,13 @@ import {
   landsVerdict,
   leftUnfinished,
   leftWithNothing,
+  stopWithLead,
   type LandsRead,
 } from "./decide.run.ts";
 import { attemptsOf } from "./decide.step.ts";
 import { landingsToRead } from "./shipReads.ts";
 import {
+  agentRefused,
   builtReviewOf,
   hostFrozen,
   isOpenTask,
@@ -171,6 +173,7 @@ const toTask = (state: CrewState, task: TaskRecord): CrewTask => {
         ? (task.wait?.reason ?? null)
         : null,
     question: task.state === "blocked" ? (task.report?.question ?? null) : null,
+    ...(task.state === "parked" && stopWithLead(state, task) ? { withLead: true as const } : {}),
     ...(task.state === "blocked" && task.report?.needs === "mate"
       ? { waitsFor: "mate" as const }
       : {}),
@@ -278,23 +281,17 @@ const taskAttention = (
     case "waiting-on-you":
       return row("landing-wait", { paths: wait?.paths ?? [] });
     case "parked": {
+      // Its lead has it first (`stopWithLead`): the person is asked once the lead could not move it.
+      if (stopWithLead(state, task)) return undefined;
       // A step of its way that failed for good: its row continues it from that step.
       const failed = state.attention.find(
         (entry) => entry.taskId === task.id && entry.operation?.redo !== undefined,
       );
       const operation = failed === undefined ? undefined : operationOf(state, failed);
-      // Its agent refused it, and its crewmate still runs on that login and model: another model
-      // is its way on, never the same again.
-      const owner = state.members[task.owner];
-      const refused =
-        wait?.refusedOn !== undefined &&
-        owner !== undefined &&
-        owner.login === wait.refusedOn.login &&
-        owner.model === wait.refusedOn.model;
       return {
         ...row("parked", { text: wait?.reason ?? null }),
         ...(operation === undefined ? {} : { operation }),
-        ...(refused ? { agentRefused: true as const } : {}),
+        ...(agentRefused(state, task) ? { agentRefused: true as const } : {}),
       };
     }
     case "rework":

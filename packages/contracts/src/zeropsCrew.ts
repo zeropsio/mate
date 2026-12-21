@@ -388,6 +388,12 @@ export const CrewTask = Schema.Struct({
    * it waits for the Mate, never on the person. Absent otherwise, and from a Mate older than it.
    */
   waitsFor: Schema.optionalKey(Schema.Literal("mate")),
+  /**
+   * `parked`, its run's lead has it first: the lead tries it again, starts it afresh or changes the
+   * plan, and the person is asked (an `attention` row) only once the lead's turn for it ended with
+   * it still stopped. Absent otherwise, and from a Mate older than it.
+   */
+  withLead: Schema.optionalKey(Schema.Literal(true)),
   /** Paths edited in your tree that its landing waits on (`waiting-on-you`). */
   waitingOn: Schema.Array(Schema.String),
   /** Its change against your tree; `null` before the first commit. */

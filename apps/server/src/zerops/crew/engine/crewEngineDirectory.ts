@@ -389,6 +389,8 @@ export const makeEngineCrewDirectory = (inputs: EngineCrewDirectoryInputs) => {
     propose: (member, plan) => tool(member, { tool: "propose", plan }),
     withdraw: (member, tasks) => tool(member, { tool: "withdraw", tasks }),
     edit: (member, input) => tool(member, { tool: "edit", input }),
+    retry: (member, input) =>
+      tool(member, { tool: "retry", piece: input.task, afresh: input.afresh }),
     message: (member, input) => tool(member, { tool: "message", input }),
     review: (member, input) => tool(member, { tool: "review", input }),
     finish: (member, input) => tool(member, { tool: "finish", summary: input.summary }),

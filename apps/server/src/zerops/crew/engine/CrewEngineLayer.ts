@@ -2053,6 +2053,7 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
       propose: (member, plan) => frontOfMember(member)?.toolHost.propose(member, plan) ?? gone,
       withdraw: (member, tasks) => frontOfMember(member)?.toolHost.withdraw(member, tasks) ?? gone,
       edit: (member, input) => frontOfMember(member)?.toolHost.edit(member, input) ?? gone,
+      retry: (member, input) => frontOfMember(member)?.toolHost.retry(member, input) ?? gone,
       message: (member, input) => frontOfMember(member)?.toolHost.message(member, input) ?? gone,
       review: (member, input) => frontOfMember(member)?.toolHost.review(member, input) ?? gone,
       finish: (member, input) => frontOfMember(member)?.toolHost.finish(member, input) ?? gone,
