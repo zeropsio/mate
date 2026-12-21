@@ -335,11 +335,13 @@ function ExpandedWorkflowSection({
   group,
   environmentId,
   threadId,
+  showsScript,
   onCollapse,
 }: {
   group: AgentPanelWorkflowGroup;
   environmentId: EnvironmentId | null;
   threadId: ThreadId | null;
+  showsScript: boolean;
   onCollapse: () => void;
 }) {
   const [scriptOpen, setScriptOpen] = useState(false);
@@ -352,7 +354,8 @@ function ExpandedWorkflowSection({
       member.status === "interrupted",
   ).length;
   const scriptPath = group.workflow.runHandles?.scriptPath;
-  const canShowScript = scriptPath !== undefined && environmentId !== null && threadId !== null;
+  const canShowScript =
+    showsScript && scriptPath !== undefined && environmentId !== null && threadId !== null;
   return (
     <Card render={<section />} size="rows">
       <div className="flex items-center gap-2 px-1.5 pt-0.5 text-3xs font-medium uppercase tracking-wider text-muted-foreground">
@@ -455,11 +458,13 @@ function WorkflowSection({
   group,
   environmentId,
   threadId,
+  showsScript,
   focusAt,
 }: {
   group: AgentPanelWorkflowGroup;
   environmentId: EnvironmentId | null;
   threadId: ThreadId | null;
+  showsScript: boolean;
   focusAt: number | null;
 }) {
   const [chosen, setChosen] = useState({
@@ -473,6 +478,7 @@ function WorkflowSection({
       group={group}
       environmentId={environmentId}
       threadId={threadId}
+      showsScript={showsScript}
       onCollapse={() => setChosen({ at: focusAt, open: false })}
     />
   ) : (
@@ -525,6 +531,7 @@ export function AgentsPanel({
   environmentId = null,
   threadId = null,
   waitingOn = null,
+  showsScript = false,
   onAnswer,
 }: {
   model: AgentPanelModel;
@@ -534,6 +541,8 @@ export function AgentsPanel({
   environmentId?: EnvironmentId | null;
   threadId?: ThreadId | null;
   waitingOn?: string | null;
+  /** A workflow's script is a file of the container: offered only to whom the file page opens. */
+  showsScript?: boolean;
   onAnswer?: (() => void) | undefined;
 }) {
   const threadRef: ScopedThreadRef | null =
@@ -667,6 +676,7 @@ export function AgentsPanel({
                         group={group.workflow}
                         environmentId={environmentId}
                         threadId={threadId}
+                        showsScript={showsScript}
                         focusAt={groupId === group.id ? at : null}
                       />
                     )}

@@ -354,6 +354,7 @@ function Harness() {
               groups={groups}
               threadId={THREAD}
               waitingOn={waitingOn}
+              showsScript
               onAnswer={state === "needs-answer" ? ignore : undefined}
             />
           </RightPanelPage>

@@ -2,6 +2,7 @@ import { expect, it } from "@effect/vitest";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import {
   AuthOrchestrationReadScope,
+  ORCHESTRATION_WS_METHODS,
   EnvironmentAuthorizationError,
   RpcScopeAuthorization,
   WS_METHODS,
@@ -222,4 +223,23 @@ it.effect(
         yield* verdicts([...reads, ...operates], { scopes: [AuthOrchestrationReadScope] }, "acts"),
       ).toEqual({ ...each(reads, "ran"), ...each(operates, REFUSED) });
     }),
+);
+
+// witness: apps/server/src/auth/RpcAuthorization.ts | [ORCHESTRATION_WS_METHODS.getWorkflowScript]: "work", → [ORCHESTRATION_WS_METHODS.getWorkflowScript]: "read",
+it.effect(
+  "AU-SCRIPT: A workflow's script is a file of the container, so a Read-only connection is refused it and a Basic-user one reads it; breaks: a Read-only colleague reads any script of the container's Claude projects",
+  () =>
+    Effect.gen(function* () {
+      const connections = yield* registry({
+        "read-only": { entry: "watches", role: "READ_ONLY" },
+        "basic-user": { entry: "watches", role: "BASIC_USER" },
+      });
+      const script = [ORCHESTRATION_WS_METHODS.getWorkflowScript];
+      expect(yield* verdicts(script, yield* admitted(connections, "read-only"), "acts")).toEqual(
+        each(script, REFUSED),
+      );
+      expect(yield* verdicts(script, yield* admitted(connections, "basic-user"), "acts")).toEqual(
+        each(script, "ran"),
+      );
+    }).pipe(Effect.scoped),
 );

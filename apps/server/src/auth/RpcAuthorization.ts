@@ -197,13 +197,14 @@ const rpcAuthorizationError = (requiredScope: AuthEnvironmentScope) =>
  *   (secrets masked), lifecycle, health, attention, telemetry, the crew's feed and pages, the
  *   tools list, update checks and grant extension.
  * - `work`: what Zerops' Full access gives — the container's files, refs and data, its live
- *   browser view, the terminal, commands and personal runs, process diagnostics.
+ *   browser view, the terminal, commands and personal runs, a workflow's script, process
+ *   diagnostics.
  * - `administer`: deploying a new version of the Mate.
  * - `operate`: what acts for the operator or through their agents and sign-ins — every engine
  *   write, MCP, crew and VCS write, file saves, attachments, agent sign-in, settings, the Mac.
  */
 const RPC_DOORS = {
-  [ORCHESTRATION_WS_METHODS.getWorkflowScript]: "read",
+  [ORCHESTRATION_WS_METHODS.getWorkflowScript]: "work",
   [ORCHESTRATION_WS_METHODS.subscribeShell]: "read",
   [WS_METHODS.serverProbe]: "read",
   [WS_METHODS.serverRefreshProviders]: "operate",

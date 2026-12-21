@@ -5392,6 +5392,7 @@ function ConversationView(props: ChatViewProps) {
                     environmentId={threadRef.environmentId}
                     threadId={threadRef.threadId}
                     waitingOn={helpersWaitOn}
+                    showsScript={drawnRightPanel.draws({ kind: "file" })}
                     onAnswer={
                       conversationOffers.write &&
                       helpersWaitOn === null &&
