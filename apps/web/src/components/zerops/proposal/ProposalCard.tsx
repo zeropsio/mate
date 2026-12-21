@@ -24,6 +24,8 @@ import { Collapsible, CollapsibleTrigger } from "../../ui/collapsible";
 import { Spinner } from "../../ui/spinner";
 import { MateFace } from "../primitives";
 import { ZeropsOperationEnd } from "../ZeropsOperationEnd";
+import { OperationPressSaid } from "../OperationPressSaid";
+import type { OperationPresses } from "~/zerops/useOperationPresses";
 import { blockedNote } from "./BlockedNote";
 import {
   chiefMessageTarget,
@@ -71,6 +73,11 @@ export interface ProposalCardProps {
   readonly onEnd?: (() => void) | undefined;
   /** The word on that Continue's button, by what HQ's operation waits on. */
   readonly continuePress?: string | undefined;
+  /**
+   * That Continue and End as they stand (`useOperationPresses`): working words and hold while HQ
+   * takes one, and what HQ said of it under the card's words.
+   */
+  readonly waiting?: Pick<OperationPresses, "continue" | "end" | "failure" | "line"> | undefined;
   /** `mate.message` and `chief.message`: opens the Mate it went to. */
   readonly onOpenRecipient?: (() => void) | undefined;
   /** `chief.message` where the person has no Chief: setting one up stands in for Approve. */
@@ -185,12 +192,19 @@ export function ProposalCard(props: ProposalCardProps) {
     ) : stage === "running" && (props.onContinue !== undefined || props.onEnd !== undefined) ? (
       <>
         {props.onContinue === undefined ? null : (
-          <Button onClick={props.onContinue} variant="secondary">
-            {props.continuePress ?? "Continue"}
+          <Button
+            aria-busy={props.waiting?.continue?.busy === true || undefined}
+            disabled={props.waiting?.continue?.held === true}
+            onClick={props.onContinue}
+            variant="secondary"
+          >
+            {props.waiting?.continue?.word ?? props.continuePress ?? "Continue"}
           </Button>
         )}
         {props.onEnd === undefined ? null : (
           <ZeropsOperationEnd
+            busy={props.waiting?.end?.busy}
+            disabled={props.waiting?.end?.held}
             kind="proposal_effect"
             name="this approved action"
             onEnd={props.onEnd}
@@ -255,6 +269,7 @@ export function ProposalCard(props: ProposalCardProps) {
             {notRunningWords(props.restarts?.notRunning ?? [])}
           </Text>
         ) : null}
+        {stage === "running" ? <OperationPressSaid presses={props.waiting} /> : null}
         {stage === "open" && props.refusal !== undefined ? (
           <Text render={<p />} variant="error" role="alert">
             {props.refusal}

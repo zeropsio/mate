@@ -21,8 +21,11 @@ import {
 } from "~/zerops/putLive.logic";
 import { cn } from "~/lib/utils";
 
+import type { OperationPresses } from "~/zerops/useOperationPresses";
+
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
+import { Failure } from "../ui/failure";
 import { TooltipWhole } from "../ui/tooltip";
 import { Spinner } from "../ui/spinner";
 import { RunMeter } from "./system/RunMeter";
@@ -44,6 +47,7 @@ export function ProductionRow({
       beside={beside}
       density={density}
       onContinue={slot.onContinue}
+      continuing={slot.continuing}
       elsewhere={slot.elsewhere}
       onOpen={slot.onOpen}
       onReview={slot.onReview}
@@ -66,6 +70,7 @@ export function ProductionRowView({
   onOpen,
   onReview,
   onContinue,
+  continuing,
   elsewhere = "refused",
 }: {
   readonly slot: ProductionSlot;
@@ -81,6 +86,11 @@ export function ProductionRowView({
   /** The maker's Continue of a run that waits for them; absent for anyone else. */
   readonly onContinue: (() => void) | undefined;
   /**
+   * Its Continue as the press draws it (`useOperationPresses`): its working word and hold while
+   * HQ takes it, and HQ's refusal beside it, where the row's words give way, never under the row.
+   */
+  readonly continuing?: Pick<OperationPresses, "continue" | "failure" | "line">;
+  /**
    * The reader may say production already runs elsewhere: where HQ refuses Put it live or nothing
    * is merged, the row's *Put it live…* still opens its dialog, whose first question offers that
    * way (`PutLiveWays`, Karel 12-20 15:01: one press in one seat in every state). Else the press is
@@ -89,8 +99,14 @@ export function ProductionRowView({
   readonly elsewhere?: "allowed" | "refused" | "unknown";
 }) {
   const page = density === "page";
-  const press = (label: string, onPress: (from: HTMLElement) => void, held = false) => (
+  const press = (
+    label: string,
+    onPress: (from: HTMLElement) => void,
+    held = false,
+    busy = false,
+  ) => (
     <Button
+      aria-busy={busy || undefined}
       disabled={held}
       onClick={(event) => onPress(event.currentTarget)}
       size="sm"
@@ -121,7 +137,21 @@ export function ProductionRowView({
     proceed:
       onContinue === undefined || slot.kind !== "waiting" || slot.press === undefined
         ? undefined
-        : () => press(slot.press ?? "", onContinue),
+        : () => (
+            <>
+              {continuing?.failure != null ? (
+                <Failure cause={continuing.failure} role="alert" size="line" />
+              ) : continuing?.line != null ? (
+                quiet(continuing.line)
+              ) : null}
+              {press(
+                continuing?.continue?.word ?? slot.press ?? "",
+                onContinue,
+                continuing?.continue?.held,
+                continuing?.continue?.busy,
+              )}
+            </>
+          ),
     quiet,
   });
   // A stop the reader may not put live again opens the sheet, to read where it stopped.

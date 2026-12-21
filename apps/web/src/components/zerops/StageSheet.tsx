@@ -12,6 +12,7 @@ import type {
 import { useState, type ReactNode, type Ref } from "react";
 
 import type { StageSheetModel } from "~/zerops/addStage.logic";
+import type { OperationPresses } from "~/zerops/useOperationPresses";
 
 import { Button } from "../ui/button";
 import { Skeleton } from "../ui/skeleton";
@@ -19,6 +20,7 @@ import { Text } from "../ui/text";
 import { ProcessLine, StepPress } from "./process/ProcessLine";
 import { ProjectTrail } from "./PutLiveSheet";
 import { HqProblems } from "./review/HqProblems";
+import { OperationPressSaid, operationPressSays } from "./OperationPressSaid";
 import { WorkCardSheet } from "./review/WorkSheet";
 import { ZeropsOperationEndDialog } from "./ZeropsOperationEnd";
 
@@ -35,8 +37,14 @@ export function StageSheet({
   onClose,
   headingRef,
   limit,
+  waiting,
 }: {
   readonly model: StageSheetModel;
+  /**
+   * The Continue and End of a set-up that waits for the reader (`useOperationPresses`): their
+   * working words and hold, and what HQ said of either, under the reader's step.
+   */
+  readonly waiting?: OperationPresses | undefined;
   readonly project: string;
   /** Its steps from the press to done (`processSteps`' `add-stage`). */
   readonly process: AddStageProcess;
@@ -62,6 +70,7 @@ export function StageSheet({
   const { press, stage } = model;
   const [ending, setEnding] = useState(false);
   const end = model.end === true && onEnd !== undefined;
+  const continuing = press?.act === "continue" ? waiting?.continue : undefined;
   const yours =
     press === undefined && !end ? null : (
       <>
@@ -70,16 +79,21 @@ export function StageSheet({
             onPress={press.held || press.sent === true || limit != null ? undefined : onPress}
             press={{
               act: press.act === "ask-to-fix" ? "ask-to-fix" : "release",
-              label: press.label,
+              label: continuing?.word ?? press.label,
               look: "primary",
-              disabled: press.sent === true || limit != null,
+              disabled: press.sent === true || limit != null || continuing?.held === true,
             }}
           />
         )}
         {end ? (
           <StepPress
             onPress={() => setEnding(true)}
-            press={{ act: "end", label: "End", look: "danger" }}
+            press={{
+              act: "end",
+              label: waiting?.end?.word ?? "End",
+              look: "danger",
+              disabled: waiting?.end?.held === true,
+            }}
           />
         ) : null}
       </>
@@ -88,6 +102,8 @@ export function StageSheet({
   // Why the press waits stands under it, where the eye goes when it does not answer; with no press
   // of the reader's, under the steps.
   const atPress = said !== undefined && (press !== undefined || end);
+  // What the reader's Continue or End came to: HQ's refusal, or how long it waits on HQ.
+  const waitSays = (continuing !== undefined || end) && operationPressSays(waiting);
   const sayPress =
     said === undefined ? null : (
       <Text render={<p />} role="status" variant="remark">
@@ -107,10 +123,14 @@ export function StageSheet({
             process={process}
             reader={reader}
             under={
-              atPress
+              atPress || waitSays
                 ? {
-                    [press === undefined || press.act === "continue" ? "yours" : "add-stage"]:
-                      sayPress,
+                    [press === undefined || press.act === "continue" ? "yours" : "add-stage"]: (
+                      <>
+                        {atPress ? sayPress : null}
+                        {waitSays ? <OperationPressSaid presses={waiting} /> : null}
+                      </>
+                    ),
                   }
                 : undefined
             }

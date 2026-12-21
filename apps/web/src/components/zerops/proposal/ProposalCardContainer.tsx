@@ -47,7 +47,7 @@ import { Atom } from "effect/reactivity";
 import { createContext, use, useCallback, useEffect, useMemo, useState } from "react";
 
 import { randomUUID } from "~/lib/utils";
-import { useAccountOperations } from "~/zerops/accountOperations";
+import { useOperationPresses } from "~/zerops/useOperationPresses";
 import { useOpenMate } from "~/zerops/useOpenMate";
 import { usePlacePage } from "~/zerops/usePlaceAddresses";
 import { useDetailDemand, useProjection } from "~/zerops/ZeropsAccountData";
@@ -246,24 +246,25 @@ function Proposal({
   const nameOf = usePersonNames(home?.orgId, "you");
   const viewer = useZeropsSessionOptional()?.user?.id;
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
-  const operations = useAccountOperations();
   // HQ's operation waiting for its maker's fresh sign-in: theirs alone to continue.
   const waiting = stage === "running" ? hqOperationOf(own?.operation, PROPOSAL_EFFECT) : undefined;
-  const onContinue =
+  // Its Continue and End: one press each, said and held from the account's state of it.
+  const waitingPresses = useOperationPresses(
     waiting?.kind === "waiting" && waiting.yours && home !== undefined && own !== undefined
-      ? () =>
-          void operations.submit({
-            kind: "continue-operation",
-            orgId: home.orgId,
-            id: waiting.id,
-            projectId: own.projectId,
-          })
-      : undefined;
-  const endIntent =
+      ? {
+          kind: "continue-operation",
+          orgId: home.orgId,
+          id: waiting.id,
+          projectId: own.projectId,
+        }
+      : undefined,
     waiting === undefined || own === undefined
       ? undefined
-      : endProjectOperationIntent(waiting, home?.orgId, own.projectId);
-  const onEnd = endIntent === undefined ? undefined : () => void operations.submit(endIntent);
+      : endProjectOperationIntent(waiting, home?.orgId, own.projectId),
+    waiting?.kind === "waiting" ? waiting.press : undefined,
+  );
+  const onContinue = waitingPresses.continue?.press;
+  const onEnd = waitingPresses.end?.press;
   const readOnlyChief = proposal.kind === "chief.message" && person?.chief?.mine !== true;
   // The card's own project, where an approval runs as the person who approves it.
   const target = useMemo(
@@ -733,6 +734,7 @@ function Proposal({
       onApprove={() => void approve()}
       onContinue={onContinue}
       onEnd={onEnd}
+      waiting={waitingPresses}
       continuePress={waiting?.kind === "waiting" ? waiting.press : undefined}
       onDecline={() => void decide({ state: "declined", at: new Date().toISOString() })}
       onOpenRecipient={

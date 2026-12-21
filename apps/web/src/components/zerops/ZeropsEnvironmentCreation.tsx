@@ -16,6 +16,7 @@ import type { ReactNode } from "react";
 import { Button } from "../ui/button";
 import { Progress } from "../ui/progress";
 import { ZeropsOperationEnd } from "./ZeropsOperationEnd";
+import type { OperationPresses } from "~/zerops/useOperationPresses";
 import { ZeropsUnplacedProject } from "./ZeropsUnplacedProject";
 import { Card } from "~/components/ui/card";
 import { Text } from "~/components/ui/text";
@@ -65,6 +66,7 @@ export function ZeropsEnvironmentCreation({
   waitingFor,
   onContinue,
   onEnd,
+  waiting,
   onStartAgain,
   onDismiss,
 }: {
@@ -86,6 +88,8 @@ export function ZeropsEnvironmentCreation({
   readonly onContinue?: (() => void) | undefined;
   /** Ends it at HQ; given only where HQ offers its end (`endOperationIntent`). */
   readonly onEnd?: (() => void) | undefined;
+  /** That Continue and End as they stand (`useOperationPresses`): working words and hold. */
+  readonly waiting?: Pick<OperationPresses, "continue" | "end"> | undefined;
   /** Opens the form again, for a setup that failed. */
   readonly onStartAgain?: (() => void) | undefined;
   readonly onDismiss: () => void;
@@ -130,11 +134,24 @@ export function ZeropsEnvironmentCreation({
       ) : null}
       <div className="flex justify-end gap-2">
         {standing.kind === "waiting" && onContinue !== undefined ? (
-          <Button onClick={onContinue} size="sm">
-            {standing.press}
+          <Button
+            aria-busy={waiting?.continue?.busy === true || undefined}
+            disabled={waiting?.continue?.held === true}
+            onClick={onContinue}
+            size="sm"
+          >
+            {waiting?.continue?.word ?? standing.press}
           </Button>
         ) : null}
-        {onEnd === undefined ? null : <ZeropsOperationEnd kind={kind} name={name} onEnd={onEnd} />}
+        {onEnd === undefined ? null : (
+          <ZeropsOperationEnd
+            busy={waiting?.end?.busy}
+            disabled={waiting?.end?.held}
+            kind={kind}
+            name={name}
+            onEnd={onEnd}
+          />
+        )}
         {standing.kind === "failed" && onStartAgain !== undefined ? (
           <Button onClick={onStartAgain} size="sm">
             Start again

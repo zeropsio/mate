@@ -114,3 +114,29 @@ it("CDS-ONEPRESS: A change's press of any kind made on one surface is the press 
     null,
   ]);
 });
+
+// witness: apps/web/src/zerops/accountOperations.ts |       if (attempt === null || attempt.body !== body) return null; → if (attempt === null) return null;
+it("CDS-ACTOF: A refused Continue shows its refusal on that operation's press, and another operation's press in the same application stays as it was; breaks: a press HQ refused says nothing, or one operation's refusal shows on another's Continue", async () => {
+  const registry = AtomRegistry.make();
+  const store = makeAccountStore(registry);
+  const submit: OperationExecutor["submit"] = (id) =>
+    Effect.succeed({
+      requestId: id,
+      operationId: id,
+      executor: "hq",
+      affected: [],
+      handles: [],
+      acceptance: { kind: "refused", reason: "HQ is ending it." },
+      outcome: { kind: "failed", evidence: "HQ refused" },
+    } as const);
+  const operations = accountOperations(store, registry, {
+    ...kitExecutors,
+    hq: { ...kitExecutors.hq, submit },
+  });
+  const go = (id: string) =>
+    ({ kind: "continue-operation", orgId: "example", id, appId: "shop" }) as const;
+  expect(registry.get(operations.actOf(go("op-1")))).toBeNull();
+  await operations.press(go("op-1"));
+  expect(registry.get(operations.actOf(go("op-1")))).toMatchObject({ stage: "failed" });
+  expect(registry.get(operations.actOf(go("op-2")))).toBeNull();
+});

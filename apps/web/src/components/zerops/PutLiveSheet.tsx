@@ -16,11 +16,13 @@ import { useId, type ReactNode, type Ref } from "react";
 
 import { ALREADY_LIVE_ELSEWHERE } from "~/zerops/placeSheet";
 import type { PutLiveSheetView, PutLiveShapeChoice } from "~/zerops/putLive.logic";
+import type { OperationPresses } from "~/zerops/useOperationPresses";
 
 import { Button } from "../ui/button";
 import { RadioGroup, RadioRow } from "../ui/radio-group";
 import { Text } from "../ui/text";
 import { HqProblems } from "./review/HqProblems";
+import { OperationPressSaid, operationPressSays } from "./OperationPressSaid";
 import { ProcessAsk, ProcessLine, StepPress } from "./process/ProcessLine";
 import { ReleaseChangeRows, WhatGoesOut } from "./review/ZeropsReleaseReview";
 import { WorkCardSheet } from "./review/WorkSheet";
@@ -61,6 +63,7 @@ export function PutLiveSheet({
   onProject,
   onClose,
   headingRef,
+  waiting,
 }: {
   readonly project: string;
   readonly view: PutLiveSheetView;
@@ -92,9 +95,16 @@ export function PutLiveSheet({
   readonly onClose: () => void;
   /** Its title, which takes the focus as the sheet opens, so no press lights a ring unasked. */
   readonly headingRef?: Ref<HTMLHeadingElement> | undefined;
+  /**
+   * The Continue and End of a run that waits for the reader (`useOperationPresses`): the
+   * Continue's working word and hold, and what HQ said of either, under the reader's step.
+   */
+  readonly waiting?: OperationPresses | undefined;
 }) {
   const asked = useId();
   const { press } = view;
+  // The reader's Continue, on its way: its working word, held; what came of it, under their step.
+  const continuing = press?.act === "continue" ? waiting?.continue : undefined;
   // Why a held press waits stands right under it, where the eye goes when it does not answer;
   // a hold with no press of the reader's stays under the steps. Said once, either way.
   const holdAtPress = press?.held === true && view.hold !== undefined;
@@ -118,8 +128,9 @@ export function PutLiveSheet({
                 : press.act === "check-again"
                   ? "try-again"
                   : "release",
-            label: press.label,
+            label: continuing?.word ?? press.label,
             look: "primary",
+            disabled: continuing?.held === true,
           }}
         />
         {view.elsewhere ? (
@@ -159,15 +170,17 @@ export function PutLiveSheet({
             reader={reader}
             writing={press?.held === true}
             under={
-              holdAtPress
-                ? {
-                    "put-live": (
-                      <Text render={<p />} role="status" variant="remark">
-                        {view.hold}
-                      </Text>
-                    ),
-                  }
-                : undefined
+              !holdAtPress && press?.act === "continue" && operationPressSays(waiting)
+                ? { yours: <OperationPressSaid presses={waiting} /> }
+                : holdAtPress
+                  ? {
+                      "put-live": (
+                        <Text render={<p />} role="status" variant="remark">
+                          {view.hold}
+                        </Text>
+                      ),
+                    }
+                  : undefined
             }
             yours={yours}
           />

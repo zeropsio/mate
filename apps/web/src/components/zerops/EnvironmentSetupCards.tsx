@@ -4,15 +4,15 @@ import { Atom } from "effect/reactivity";
 import { useState, type ComponentProps, type ReactNode } from "react";
 
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
-import { useAccountOperations } from "~/zerops/accountOperations";
 import { useOpenAddStage } from "~/zerops/placeSheet";
 import { useSecondsNowMs } from "~/zerops/useNowMs";
 import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
-import { writeTrouble } from "~/zerops/zeropsWrite";
+import { useOperationPresses } from "~/zerops/useOperationPresses";
 
 import { Button } from "../ui/button";
 import { Dialog, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from "../ui/dialog";
 import { Failure } from "../ui/failure";
+import { OperationPressSaid } from "./OperationPressSaid";
 import {
   creationStartAgain,
   environmentCreationNames,
@@ -117,24 +117,22 @@ function ShownSetupCard({
   readonly orgId: string | null;
   readonly standing: ComponentProps<typeof ZeropsEnvironmentCreation>["standing"];
 }) {
-  const operations = useAccountOperations();
   const openAddStage = useOpenAddStage();
-  const [trouble, setTrouble] = useState<string | null>(null);
   const creationName = useProjection(environmentCreationNames, [operation.id], NO_CREATION_NAMES)[
     operation.id
   ];
   const nowMs = useSecondsNowMs(standing.kind === "going");
-  const submit = (intent: Parameters<typeof operations.submit>[0]) => {
-    setTrouble(null);
-    void operations.submit(intent).then(({ progress, evidence }) => {
-      setTrouble(writeTrouble(progress, evidence));
-    });
-  };
   const again = creationStartAgain(operation, creationName);
-  const end =
+  // Its Continue and End: one press each, said and held from the account's state of it.
+  const waiting = useOperationPresses(
+    standing.kind === "waiting" && standing.yours && orgId !== null
+      ? { kind: "continue-operation", orgId, id: standing.id, appId: group.groupId }
+      : undefined,
     standing.kind !== "waiting" || orgId === null
       ? undefined
-      : endOperationIntent(standing, orgId, group.groupId);
+      : endOperationIntent(standing, orgId, group.groupId),
+    standing.kind === "waiting" ? standing.press : undefined,
+  );
   const name =
     creationName ??
     (operation.kind === "deploy_key"
@@ -152,24 +150,15 @@ function ShownSetupCard({
           ? {}
           : {
               waitingFor: <EnvironmentWaitingWords orgId={orgId} userId={standing.continueBy} />,
-              ...(standing.yours
-                ? {
-                    onContinue: () =>
-                      submit({
-                        kind: "continue-operation",
-                        orgId,
-                        id: standing.id,
-                        appId: group.groupId,
-                      }),
-                  }
-                : {}),
-              ...(end === undefined ? {} : { onEnd: () => submit(end) }),
+              ...(waiting.continue === undefined ? {} : { onContinue: waiting.continue.press }),
+              ...(waiting.end === undefined ? {} : { onEnd: waiting.end.press }),
             })}
         phase={operation.phase}
         standing={standing}
         startedAtMs={Date.parse(operation.acceptedAt)}
+        waiting={waiting}
       />
-      {trouble === null ? null : <Failure cause={trouble} role="alert" size="line" />}
+      <OperationPressSaid presses={waiting} />
     </>
   );
   return onRow && setupOnItsLine(standing) ? (

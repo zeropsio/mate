@@ -68,7 +68,9 @@ import { releaseFailureFix, wayOutStepPresses } from "~/zerops/releaseSheet.logi
 import { useReleaseWayOut } from "~/zerops/useReleaseWayOut";
 import { useZeropsReviewMates } from "~/zerops/useZeropsReviewMates";
 import { writeTrouble } from "~/zerops/zeropsWrite";
+import { useOperationPresses } from "~/zerops/useOperationPresses";
 import { useHeldUntilShown } from "./place/useHeldUntilShown";
+import { endOperationIntent } from "./ZeropsOperationEnd.logic";
 
 const NOTHING_ON_MAIN = "Nothing is merged yet, so there is nothing to release.";
 const RECIPE_READING = "Reading how the project runs…";
@@ -127,6 +129,15 @@ export function usePutLiveSheet(groupId: string) {
   const orgId = useAccountOrgId();
   const git = useGitEnvironmentFormInputs(orgId, groupId);
   const standing = usePutLiveStanding(groupId);
+  // Its maker's Continue of a run that waits for them, and the End HQ offers of it: one press
+  // each, said and held from the account's state of it (`useOperationPresses`).
+  const waiting = useOperationPresses(
+    standing.kind === "waiting" && orgId !== null
+      ? { kind: "continue-operation", orgId, id: standing.id, appId: groupId }
+      : undefined,
+    endOperationIntent(standing, orgId ?? undefined, groupId),
+    standing.kind === "waiting" ? standing.press : undefined,
+  );
   const [pressed, setPress] = useState<PutLivePress>({ kind: "idle" });
   const press: PutLivePress =
     pressed.kind === "refused" && !startRefusalStands(pressed.under, standing)
@@ -447,15 +458,9 @@ export function usePutLiveSheet(groupId: string) {
       if (asker !== undefined && fix !== undefined) askMateToFix(asker.mateProjectId, fix.problem);
     },
     /** Its maker's Continue of a run that waits for them. */
-    proceed: () => {
-      if (standing.kind === "waiting" && orgId !== null)
-        void operations.submit({
-          kind: "continue-operation",
-          orgId,
-          id: standing.id,
-          appId: groupId,
-        });
-    },
+    proceed: () => waiting.continue?.press(),
+    /** The Continue and End of a run that waits: their words, hold and what HQ said of them. */
+    waiting,
     elsewhere: {
       outside: outside.editable === true ? outside : undefined,
       repositories: gitOffered ? (git?.repos ?? []) : undefined,

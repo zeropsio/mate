@@ -3,6 +3,7 @@
  * through the store. Each operation kind names the executor that takes it.
  */
 import {
+  actState,
   creationSteps,
   makeOperations,
   readsOfState,
@@ -15,6 +16,8 @@ import {
   waitForOperationApplied,
   repositoryPress,
   type RepositoryPressRead,
+  type ActEnd,
+  type ActState,
   type AccountStore,
   type CreationRead,
   type HqGitCandidateIntent,
@@ -98,6 +101,13 @@ export interface AccountOperations {
    * It is the owner's reading (`repositoryPress`), so no row keeps its own idea of "working".
    */
   readonly progressOf: (intent: PressIntent) => Atom.Atom<RepositoryPressRead | null>;
+  /**
+   * Where the last press of this very intent stands (`actState`, ending as `end` says, once the
+   * account holds what HQ's answer names by default); `null` before one, or where its subject's
+   * last press was of another body (another operation's Continue in the same application). Every
+   * surface pressing it draws this one state: none keeps a "working" of its own.
+   */
+  readonly actOf: (intent: PressIntent, end?: ActEnd) => Atom.Atom<ActState | null>;
   /**
    * The last press on one change (`pressId`'s, of any kind, whatever its body and wherever it was
    * made): its request id and its kind; `null` before any. Every surface of the change follows
@@ -283,6 +293,16 @@ export function accountOperations(
       return get(store.data.project(repositoryPress, { requestId: attempt.id, orgId }));
     }),
   );
+  const actOf = Atom.family((key: string) =>
+    Atom.make((get): ActState | null => {
+      const [subject, body, end] = JSON.parse(key) as [string, string, ActEnd];
+      const attempt = get(attempts(subject));
+      if (attempt === null || attempt.body !== body) return null;
+      const { orgId } = JSON.parse(body) as { readonly orgId?: string };
+      if (orgId === undefined) return null;
+      return get(store.data.project(actState, { requestId: attempt.id, orgId, end }));
+    }),
+  );
   return {
     pressId,
     lastChangePressOf: (change) => changePresses(changeKey(change)),
@@ -302,6 +322,8 @@ export function accountOperations(
       return answerOf(requestId);
     },
     progressOf: (intent) => progressOf(subjectOf(intent)),
+    actOf: (intent, end = "applied") =>
+      actOf(JSON.stringify([subjectOf(intent), JSON.stringify(bodyOf(intent)), end])),
     sendBaseRepair: hqExecutor.sendBaseRepair,
     readProgress: (requestId) => registry.get(store.data.project(operationProgress, requestId)),
     untilApplied: (requestId) => waitForOperationApplied(store, requestId),
