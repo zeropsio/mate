@@ -1,3 +1,7 @@
+// @effect-diagnostics nodeBuiltinImport:off -- The guard cache's keys are read from a repository on disk.
+import * as NodeFS from "node:fs";
+import * as NodeOS from "node:os";
+import * as NodePath from "node:path";
 import { expect, it } from "vite-plus/test";
 
 import type { WebModuleGraph } from "@t3tools/oxlint-plugin-t3code/kitModules";
@@ -11,7 +15,7 @@ import {
   newRootRows,
   retiredTokenSeeds,
 } from "./check-guard-exceptions.ts";
-import { graphGuardAnswers, guardCacheKey } from "./lib/guard-cache.ts";
+import { graphGuardAnswers, guardCacheKey, makeGuardSourceHasher } from "./lib/guard-cache.ts";
 
 function moduleGraph(edges: Readonly<Record<string, ReadonlyArray<string>>>): WebModuleGraph {
   return { paths: Object.keys(edges), importsOf: (path) => edges[path] ?? [] };
@@ -148,6 +152,46 @@ it("GA-GRAPHANSWER: a surface keeps its cached guard answer when only another su
 
   expect(answer(otherFlowDeleted, shown)).toBe(answer(edges, shown));
   expect(answer(otherFlowDeleted, other)).not.toBe(answer(edges, other));
+});
+
+// witness: scripts/lib/guard-cache.ts | const walksImports = (path: string) => PROTECTED_ROOTS.has(path) || isPureZone(path); → const walksImports = (_path: string) => true;
+it("GA-IMPORTANSWER: An edit of an imported module keeps the importing file's guard key unless a rule walks its imports; breaks: one edit in a shared module has thousands of files linted again", () => {
+  const cwd = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "guard-key-"));
+  const surface = "apps/web/src/components/Example.tsx";
+  const row = "apps/web/src/components/Row.tsx";
+  const words = "apps/web/src/words.ts";
+  const projection = "packages/client-runtime/src/zerops/projections/example.ts";
+  const fact = "packages/client-runtime/src/zerops/fact.ts";
+  const write = (path: string, source: string) => {
+    NodeFS.mkdirSync(NodePath.dirname(NodePath.join(cwd, path)), { recursive: true });
+    NodeFS.writeFileSync(NodePath.join(cwd, path), source);
+  };
+  try {
+    write("apps/web/package.json", "{}");
+    write("packages/client-runtime/package.json", "{}");
+    write(
+      surface,
+      `import { word } from "../words"; import { Row } from "./Row";
+      export const Example = () => <Row className="p-1">{word}</Row>;`,
+    );
+    write(row, `export const Row = (props) => <div {...props} />;`);
+    write(words, `export const word = "one";`);
+    write(projection, `import { fact } from "../fact"; export const example = fact;`);
+    write(fact, `export const fact = 1;`);
+    const keys = () => {
+      const key = makeGuardSourceHasher(cwd, [surface, projection]);
+      return { surface: key(surface).inputs, projection: key(projection).inputs };
+    };
+    const before = keys();
+    write(words, `export const word = "two";`);
+    write(row, `export const Row = (props) => <section {...props} />;`);
+    write(fact, `export const fact = 2;`);
+    const after = keys();
+    expect(after.surface).toBe(before.surface);
+    expect(after.projection).not.toBe(before.projection);
+  } finally {
+    NodeFS.rmSync(cwd, { recursive: true, force: true });
+  }
 });
 
 // witness: scripts/check-guard-exceptions.ts | if (expires.startsWith("surface:") && changedPaths.has(path)) paths.add(path); → if (!expires.startsWith("surface:") && changedPaths.has(path)) paths.add(path);

@@ -1,5 +1,6 @@
 import { defineRule, type ESTree } from "@oxlint/plugins";
-import { plugin as shadcn } from "@shadcn/lint";
+import { plugin as shadcn, project } from "@shadcn/lint";
+import { parseSync } from "oxc-parser";
 
 import {
   formatFindingMessage,
@@ -29,6 +30,53 @@ export interface ShadcnGuardRuleConfig {
 }
 
 const SHADCN_SETTINGS = { shadcn: { ui: "~/components/ui" } };
+
+// Every place a JSX element can be named, and more: a comparison only adds a name nobody asks for.
+const JSX_NAME = /<\s*([\p{ID_Continue}$]+)(?:\s*\.\s*([\p{ID_Continue}$]+))?/gu;
+const SPECIFIER_TYPES = {
+  Name: "ImportSpecifier",
+  Default: "ImportDefaultSpecifier",
+  NamespaceObject: "ImportNamespaceSpecifier",
+} as const;
+
+/**
+ * The design component each JSX name of a source is, as the upstream rules resolve it. That is all
+ * their findings take from the modules a file imports; the rest they read there words the message.
+ */
+export function shadcnComponentsIn(
+  filename: string,
+  source: string,
+): ReadonlyArray<readonly [name: string, component: string]> {
+  if (!/\.[jt]sx$/u.test(filename)) return [];
+  const names = new Map(
+    [...source.matchAll(JSX_NAME)].map(([, root = "", property]) => [
+      property === undefined ? root : `${root}.${property}`,
+      property === undefined
+        ? { type: "JSXIdentifier", name: root }
+        : {
+            type: "JSXMemberExpression",
+            object: { type: "JSXIdentifier", name: root },
+            property: { type: "JSXIdentifier", name: property },
+          },
+    ]),
+  );
+  if (names.size === 0) return [];
+  const tracker = project.componentTrackerFor(filename, SHADCN_SETTINGS);
+  for (const { moduleRequest, entries } of parseSync(filename, source).module.staticImports)
+    tracker.collectImport({
+      source: { value: moduleRequest.value },
+      specifiers: entries.map(({ importName, localName }) => ({
+        type: SPECIFIER_TYPES[importName.kind],
+        local: { name: localName.value },
+        imported: { name: importName.name },
+      })),
+    });
+  return [...names].flatMap(([name, node]) => {
+    const component = tracker.resolve(node)?.component;
+    return component === undefined ? [] : [[name, component] as const];
+  });
+}
+
 const PLACEHOLDER = /\{\{\s*([\w$]+)\s*\}\}/gu;
 
 const interpolate = (template: string, data: Readonly<Record<string, unknown>>): string =>

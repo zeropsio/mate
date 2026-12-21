@@ -104,6 +104,13 @@ const PURE_PROJECTION_ZONE: PureZone = {
     file === "environments/gate.ts",
 };
 
+/** Whether the rule walks this file's relative value imports, not only its own text. */
+export const isPureZone = (path: string): boolean => {
+  if (!path.startsWith(`${CLIENT_RUNTIME_ZEROPS_DIR}/`)) return false;
+  const file = path.slice(CLIENT_RUNTIME_ZEROPS_DIR.length + 1);
+  return MACHINE_ZONE.contains(file) || PURE_PROJECTION_ZONE.contains(file);
+};
+
 // Rule 6: dependencies run one way — data ← environments ← flow — and nothing under `cr/zerops`
 // depends on `account/` except `account/` itself and the `testing/` harness, which drives sessions.
 // Every import edge counts, type-only included: the rule is about the module

@@ -1,4 +1,5 @@
 import { parseFindingMessage, type ExceptionEntry } from "@t3tools/oxlint-plugin-t3code/exceptions";
+import { ownerMapAnswer } from "@t3tools/oxlint-plugin-t3code/ownerMapView";
 import { createOwnerMapRule } from "@t3tools/oxlint-plugin-t3code/rules/owner-map";
 import { parseSync, visitorKeys } from "oxc-parser";
 import { expect, it } from "vite-plus/test";
@@ -41,7 +42,7 @@ function findings(path: string, source: string, entries: ReadonlyArray<Exception
   return reports;
 }
 
-// witness: oxlint-plugin-t3code/rules/owner-map.ts | const row = derivations.get(name.name) ?? answers.get(name.name); → const row = answers.get(name.name);
+// witness: oxlint-plugin-t3code/rules/owner-map.ts | const row = view.definitions.get(name.name); → const row = view.wireTypes.get(name.name);
 it("GA22: A client that repeats a mapped verdict gets the owner and answer in the lint finding", () => {
   const reports = findings(webPath, releaseCode);
   expect(reports.map((report) => report?.kind)).toEqual([
@@ -93,7 +94,7 @@ it("GA24: A ledgered owner map finding covers one occurrence and cannot hide ano
   ]);
 });
 
-// witness: oxlint-plugin-t3code/rules/owner-map.ts | report(node, "input", read.input, read.row, read.input, [read.row.inputs.reader]); → report(node, "input", read.input, read.row, read.input, read.row.owner);
+// witness: oxlint-plugin-t3code/ownerMapView.ts | const unread = ({ row }: InputRead) => guarded && row.inputs?.reader !== path; → const unread = ({ row }: InputRead) => guarded && foreign(row);
 it("GA35: A module other than an input's reader that reads the input is refused, whatever it calls its copy; breaks: a renamed address rule in a new file or in another owner passes the gate", () => {
   const addressRule = {
     path: "packages/client-runtime/src/data/projections/placeRows.ts",
@@ -160,7 +161,7 @@ it("GA37: The owner map ledger admits new exceptions only for a name its base ma
   ).toEqual([entry("publicRouting")]);
 });
 
-// witness: oxlint-plugin-t3code/rules/owner-map.ts | if (owned !== family || path.startsWith(`${row.directory}/`)) continue; → if (owned !== family || path.startsWith("packages/")) continue;
+// witness: oxlint-plugin-t3code/ownerMapView.ts | guarded && words.has(family) && !path.startsWith(`${row.directory}/`), → guarded && words.has(family) && !path.startsWith("packages/"),
 it("GA46: A module outside an object's directory that reads its family is refused and told who owns it; breaks: a second projection works out the project's repositories from HQ's records and passes the gate", () => {
   const source = `
     export const repoCount = {
@@ -231,4 +232,15 @@ it("GA52: A record's declared type says whose standing a read reads, whatever th
       report?.fingerprint,
     ]),
   ).toEqual([["input", "HqChange.standing"]]);
+});
+
+// witness: oxlint-plugin-t3code/ownerMapView.ts | if (words.has(name) && refused(value)) picked.set(name, value); → if (refused(value)) picked.set(name, value);
+it("GA-MAPVIEW: The guard cache keys a file by the map's lines whose words stand in it, a joined name included; breaks: every landing that adds a line to the map has the whole client linted again", () => {
+  const answer = ownerMapAnswer(webPath, releaseCode);
+  expect(answer).toContain("releaseFailureOf");
+  expect(answer).toContain("ProjectFlowRow.rollBack");
+  expect(answer).not.toContain("crewRunStanding");
+  expect(ownerMapAnswer(webPath, `read.fact("hqApp" + "Detail", id);`)).toContain(
+    "hqAppDetail/repos",
+  );
 });
