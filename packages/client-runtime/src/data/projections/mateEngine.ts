@@ -1275,6 +1275,20 @@ const shellThreadOf = (read: ProjectionReads, key: EngineConversationKey) => {
   });
 };
 
+/**
+ * The engine compacts a long context itself once a turn ended (`/compact` as a maintenance run
+ * joining it): its housekeeping, never a turn of the Mate's. It draws no card, its marker stands in
+ * the card it joins, the conversation is not working on it (an empty "Abel worked 36s" stood under
+ * the finishing message, production look 3), and a message sent meanwhile waits behind it. One the
+ * agent worked in is the Mate's turn and no maintenance any more (the server's `RunTakenUp`): drawn
+ * and working as any turn.
+ */
+const engineHousekeeping = (run: RunRecord): boolean =>
+  run.maintenance &&
+  run.joins !== null &&
+  run.trigger.kind === "wake" &&
+  run.trigger.cause === "compaction";
+
 /** A held conversation's runs, oldest first, with the card each draws on. */
 function cardsOf(read: ProjectionReads, conversationKey: string, header?: ConversationHeader) {
   const every = valuesOf(read, "mateEngineRun", "engineRunsIn", conversationKey).sort(
@@ -1286,16 +1300,7 @@ function cardsOf(read: ProjectionReads, conversationKey: string, header?: Conver
     const end = runId === null ? undefined : byId.get(runId)?.end;
     return end?.kind === "folded" ? end.into : runId;
   };
-  // The engine compacts a long context itself once a turn ended (`/compact` as a maintenance run
-  // joining it): its housekeeping, never a turn of the Mate's. It draws no card, its marker stands
-  // in the card it joins, and the conversation is not working on it: an empty "Abel worked 36s"
-  // stood under the finishing message (production look 3). One the agent worked in is the Mate's
-  // turn and no maintenance any more (the server's `RunTakenUp`): drawn and working as any turn.
-  const hidden = (run: RunRecord): boolean =>
-    run.maintenance &&
-    run.joins !== null &&
-    run.trigger.kind === "wake" &&
-    run.trigger.cause === "compaction";
+  const hidden = engineHousekeeping;
   // A run folded into a later one's turn draws no card either: its message stands with that run's.
   // Nor does one whose message its person took back (`withdrawnRun`).
   const runs = every.filter(
@@ -1535,7 +1540,10 @@ export function engineSendStandingOf(
   if (conversation.kind !== "known") return NOTHING_WORKS;
   const { session, activeRunId } = conversation.value.header;
   if (activeRunId == null) return NOTHING_WORKS;
-  const steers = session?.steer === true;
+  // The engine's own compaction takes no message (its steer is refused): one sent now waits.
+  const active = read.fact("mateEngineRun", engineFactId(key.environmentId, activeRunId));
+  const housekeeping = active.kind === "known" && engineHousekeeping(active.value);
+  const steers = session?.steer === true && !housekeeping;
   return {
     working: activeRunId,
     steers,

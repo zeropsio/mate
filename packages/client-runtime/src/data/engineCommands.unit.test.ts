@@ -680,3 +680,23 @@ it.effect("ST73: A turn's files go to the engine with it, by the id they were up
     expect(r.calls).toMatchObject([{ kind: "send", attachments: [file] }]);
   }),
 );
+
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts |   const steers = session?.steer === true && !housekeeping; →   const steers = session?.steer === true;
+it.effect(
+  "ST-HOUSEKEEPING: A message sent while the engine compacts on its own after a turn goes as the conversation's next run, never steered into the compaction; breaks: the message jumps the waiting ones into a turn no card draws",
+  () =>
+    Effect.gen(function* () {
+      const r = rig(1);
+      const compacting = engineRun("thread-ada", 2, {
+        state: "running",
+        end: null,
+        endedAt: null,
+        maintenance: true,
+        joins: "thread-ada/r/1",
+        trigger: { kind: "wake", cause: "compaction", wakeId: null },
+      } as never);
+      r.runs([engineRun("thread-ada", 1), compacting], SESSION(true));
+      yield* r.run(viaEngine(r.registry, ENV, engineStartTurn(ENV, turn())));
+      expect(r.calls.map((call) => call.kind)).toEqual(["send"]);
+    }),
+);

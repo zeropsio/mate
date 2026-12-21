@@ -558,3 +558,55 @@ it("ED-STEER-BOARD: A message sent to be put on the Board and steered into the r
   const typed = play([...runningWithSteer, steer] as never).state;
   expect(typed.items[into]?.body).toMatchObject({ from: { kind: "person" } });
 });
+
+// witness: apps/server/src/engine/domain/decide.steer.ts | if (run.maintenance && isAutoCompaction(run)) throw new Rejected("run-not-running"); → if (run.maintenance && !isAutoCompaction(run)) throw new Rejected("run-not-running");
+it("ED-STEERHOUSEKEEPING: A message steered while the engine compacts on its own after a turn is refused as a steer, so it goes as the next run behind the messages already waiting, and they go as one turn once the compaction ends; breaks: the message jumps the waiting ones into the compaction's turn, which no card draws, and the agent answers it first", () => {
+  const started = play([...runningWithSteer]).state;
+  const claude = { ...started, session: { ...started.session!, driver: "claudeAgent" } };
+  const compacting = [
+    send("left unify too"),
+    signal({
+      kind: "turn-ended",
+      turn: T(1),
+      outcome: { kind: "completed" },
+      source: "agent",
+      context: { usedTokens: 320_000, maxTokens: 1_000_000, autoCompactThreshold: 367_000 },
+    }),
+    prepared(3),
+    sent(3),
+  ];
+  expect(play(compacting, claude).state.runs[r(3)]).toMatchObject({
+    state: "running",
+    maintenance: true,
+  });
+  expect(
+    play([...compacting, { _tag: "Steer", runId: r(3), text: "and the backlog" }], claude).decision,
+  ).toMatchObject({ _tag: "Reject", rejection: { reason: "run-not-running" } });
+
+  const compacted = play(
+    [
+      ...compacting,
+      send("and the backlog"),
+      signal({ kind: "turn-ended", turn: T(3), outcome: { kind: "completed" }, source: "agent" }),
+    ],
+    claude,
+  ).state;
+  expect(compacted.runs[r(2)]?.end).toEqual({ kind: "folded", into: r(4) });
+  expect(compacted.runs[r(4)]?.state).toBe("admitted");
+});
+
+// witness: apps/server/src/engine/domain/decide.ownTurns.ts | b.state.endedRuns.findLast((id) => b.state.runs[id]?.end?.kind !== "folded") ?? → b.state.endedRuns.at(-1) ??
+it("ED-SELFNOTFOLDED: A turn the agent opens itself while the person's messages wait, folded into one run, joins the latest run that ran, never a message folded into the waiting one; breaks: that message reads as sent during the agent's turn while its words wait for the next", () => {
+  const scene = play([
+    ...runningWithSteer,
+    send("left unify too", { interactionMode: "plan" }),
+    send("and the board's sections", { interactionMode: "plan" }),
+    turnEnded,
+    selfTurn(),
+  ]);
+  expect(scene.state.runs[r(2)]?.end).toEqual({ kind: "folded", into: r(3) });
+  expect(scene.state.runs[r(4)]).toMatchObject({
+    trigger: { kind: "wake", cause: "self" },
+    joins: r(1),
+  });
+});

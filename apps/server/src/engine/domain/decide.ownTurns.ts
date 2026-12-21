@@ -28,7 +28,10 @@ export const selfJoins = (
   | { readonly joins: RunId | null; readonly principal: Principal; readonly latest: boolean }
   | undefined => {
   const named = steered ?? b.state.reportsDue[0];
-  const latestId = b.state.endedRuns.at(-1) ?? b.state.latestRunId;
+  // A message folded into a later run's turn never ran: the latest that ran is before it.
+  const latestId =
+    b.state.endedRuns.findLast((id) => b.state.runs[id]?.end?.kind !== "folded") ??
+    b.state.latestRunId;
   // A run since forgotten (pruned with the oldest ended runs) gives way to the latest.
   const known = named === undefined ? undefined : b.state.runs[named];
   const joined = known ?? (latestId === null ? undefined : b.state.runs[latestId]);
