@@ -78,6 +78,11 @@ export interface MateRowFacts {
    * row adds its read (`mateHasNoContainer`), which never counts services still unread.
    */
   readonly noContainer: boolean;
+  /**
+   * `mate.state` is `being_born` on a placed Mate: Set up Mate makes it a computer again, and its
+   * screens say it comes up, not Not answering, until the birth ends. Absent on an unplaced row.
+   */
+  readonly settingUp?: boolean;
   /** `mate.automated`: HQ marks it automated, a member of its project the organization's key runs. */
   readonly automated: boolean;
   /**
@@ -238,6 +243,7 @@ export const mateRow: Projection<MateProjectKey, MateRowFacts> = {
       version: read.derived(hqMateOverview, key)?.identity?.serverVersion,
       updateFailed: placement.value.mate?.state === "update_failed",
       noContainer: placement.value.mate?.state === "no_container",
+      settingUp: placement.value.mate?.state === "being_born",
       automated: placement.value.mate?.automated === true,
       moment:
         placement.value.mate == null ? undefined : mateMomentOf(read, key, placement.value.mate),

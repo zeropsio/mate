@@ -117,14 +117,18 @@ function useSettingsMateState(
   });
   const projectChange = mateProjectChangeOf(operation.hq.operation);
   const restart = mateRestartOf(operation);
+  // Where its computer stands in a stop and a start, as its row says it (`mateRow.stop`).
+  const row = useMateRow(projectId);
   const inFlight =
     mateDeletionLine(deletion) ??
     mateRestartLine(restart) ??
     mateProjectChangeLine(projectChange) ??
     mateHandOverLine(mateHandOverOf(operation)) ??
-    mateMoveLine(projectMoveOf(operation), candidate?.project.name ?? name);
-  // Where its computer stands in a stop and a start, as its row says it (`mateRow.stop`).
-  const row = useMateRow(projectId);
+    mateMoveLine(projectMoveOf(operation), candidate?.project.name ?? name) ??
+    // Set up Mate makes it a computer: it comes up, as its menu row says, not Not answering.
+    (row.settingUp === true
+      ? { kind: "setting-up", text: `Starting ${name}'s computer…` }
+      : undefined);
   const { stop } = row;
   // No computer, as HQ or the held listing reads it (a computer deleted while its Mate was already
   // offline, which HQ keeps offline): its menu row and page say so, not Not answering.

@@ -319,6 +319,7 @@ const OPERATION_LABELS: Readonly<Partial<Record<string, string>>> = {
   "mate-change-failed": "Settings change failed",
   "handing-over": "Handing over…",
   "handover-failed": "Hand over failed",
+  "setting-up": "Coming up…",
 };
 
 const WORK_FAILURE_WORDS: Record<HqCurrentWork["failed"][number], string> = {
