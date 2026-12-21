@@ -73,6 +73,7 @@ import {
 import { slotBurst, slotCompact, slotHoldsIn } from "./liveSlot.logic";
 import { useLiveSlot } from "./useLiveSlot";
 import { useRunFold } from "./useRunFold";
+import { useStandingHeight } from "./useStandingHeight";
 import { readStandingLog, type StandingLog } from "./standingLog";
 import { foldWork } from "./foldWork";
 import { usePace } from "./usePace";
@@ -319,6 +320,13 @@ export function RunChat({ row }: { readonly row: RecordRow }) {
       cardRoomsRef.current = null;
     };
   }, []);
+  // Its foot stands still while its run goes on. Its work hidden, it is its head alone.
+  const kept = !(use(KeptTimelineContext)?.shown ?? true);
+  useStandingHeight({
+    rootRef,
+    roomsRef: cardRoomsRef,
+    keeps: row.live && fold !== "folded" && !ctx.syncing && !kept,
+  });
   // A run the person comes back to (D3), or one that just settled: its
   // worked line alone — the summary — and "Show work" opens the whole run
   // under it (K12).
