@@ -362,12 +362,14 @@ const PEER_WAIT: ZeropsProposal = {
   id: "peer-wait",
   kind: "mate.message",
   summary: "Ask Rossy when the invoices export lands",
-  reason: "Jana N. uses Nova too and cannot open Shop, so this goes only when you send it.",
+  reason:
+    "Jana N. cannot open Shop - Rossy's project in Zerops and would read the answer, so this question waits. Petr, or anyone else who can open both projects, can send it.",
   projectId: "p-shop",
   projectName: "Shop",
   params: {
     to: { projectId: "p-shop", mateName: "Rossy" },
-    words: "When does the invoices export land on prod? Finance asks for Friday.",
+    words:
+      "Hi Rossy, this is Nova from the Payroll project. The person I work with asks about the invoices export: November's invoices never reached Payroll's customers.\n\nPlease find out why they were not sent and when they will be. Tell a verified cause apart from a guess, and say whether it touches every customer or only some.\n\nOnly find out how it stands: change nothing and send nothing. Two or three sentences are enough; Finance asks for Friday.",
   },
 };
 

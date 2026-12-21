@@ -1,7 +1,7 @@
 import type { ZeropsProposal } from "@t3tools/client-runtime/zerops/model";
 import { describe, expect, it } from "vite-plus/test";
 
-import { approveAuthority } from "./proposal.logic";
+import { approveAuthority, peerAskWhy } from "./proposal.logic";
 
 const ASK = {
   id: "p-1",
@@ -25,6 +25,20 @@ describe("a waiting ask of another Mate (Karel 12-21 22:13)", () => {
     ).toBeUndefined();
     expect(approveAuthority(ASK, false, undefined, { operates: true, project: "Billing" })).toBe(
       "Only someone who can work in this Mate can decide this.",
+    );
+  });
+});
+
+describe("why a question to another Mate waits, on its card (Karel 12-21 23:50)", () => {
+  // witness: apps/web/src/components/zerops/proposal/proposal.logic.ts | if (lacks === null) return reason; → if (true) return reason;
+  it("RA-PEERWHY: HQ's two sentences stand on one short line naming who lacks the project, and words of another shape stand whole; breaks: the card cuts HQ's reason mid-sentence or drops who cannot open the project", () => {
+    expect(
+      peerAskWhy(
+        "Dispo Two cannot open Billing - Vera's project in Zerops and would read the answer, so this question waits. Karlos, or anyone else who can open both projects, can send it.",
+      ),
+    ).toBe("Dispo Two would read the answer but can't open Billing - Vera.");
+    expect(peerAskWhy("Rossy built the checkout and its prod logs show 500s.")).toBe(
+      "Rossy built the checkout and its prod logs show 500s.",
     );
   });
 });

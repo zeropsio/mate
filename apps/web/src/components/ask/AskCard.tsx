@@ -123,8 +123,6 @@ interface AskCardProps {
    * keeps Not now: a waiting ask of another Mate, whose sender must work in both projects.
    */
   readonly mayWithdraw?: boolean | undefined;
-  /** Its why stands whole: the reason is the point (who can send a waiting ask). */
-  readonly whyWhole?: boolean | undefined;
   /**
    * What it became opens over it (a put task, its sheet over the page). Its title
    * is that press, named `name` ("Open task …"), and so is the card wherever nothing else is.
@@ -232,12 +230,7 @@ export function AskCard(props: AskCardProps) {
             </Text>
           )}
           {(why === null || why === undefined) && production === null ? null : (
-            <Text
-              className={props.whyWhole === true ? undefined : "line-clamp-2"}
-              render={<p />}
-              variant="remark"
-              data-ask-why
-            >
+            <Text className="line-clamp-2" render={<p />} variant="remark" data-ask-why>
               {production === null ? null : (
                 <span className="text-foreground" data-ask-production="">
                   {production}{" "}

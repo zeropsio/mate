@@ -171,6 +171,19 @@ const RUNS_ON_TARGET: ReadonlySet<ZeropsProposal["kind"]> = new Set([
 ]);
 
 /**
+ * Why a question to another Mate waits, on one short line: HQ says who cannot open the asked Mate's
+ * project and who can send it in two sentences; the card keeps who lacks it and drops the rest, which
+ * its Send (or its waiting line) already says. Words of another shape stand whole, never cut.
+ */
+export function peerAskWhy(reason: string): string {
+  const lacks = /^(.+?) cannot open (.+?)'s project in Zerops and would read the answer\b/.exec(
+    reason.trim(),
+  );
+  if (lacks === null) return reason;
+  return `${lacks[1]} would read the answer but can't open ${lacks[2]}.`;
+}
+
+/**
  * Why the viewer may not decide a card: HQ keeps a decision only from someone who works in the
  * conversation's Mate, and an approval runs on its project as the person who approves — each Basic
  * user or above there (`projectOperator`). Nothing while Zerops is not read yet: Zerops still
