@@ -5,7 +5,9 @@
  * 21 bytes (`kid`, expiry in Unix seconds big-endian, 16 random) + `.` + base64url of an Ed25519
  * signature over `mate-ticket-v1|` + the Mate's own project id + `|` + those bytes. A Mate that
  * holds HQ's key refuses unasked a signed ticket it cannot verify, and an unsigned one once HQ
- * says it issues none; one that holds no key asks HQ about every ticket, as before.
+ * says it issues none; one that holds no key asks HQ about every ticket, as before. A ticket's
+ * expiry is HQ's to judge (its redeem refuses an expired one): the Mate's clock may be off, and a
+ * signed ticket costs at most one ask whenever it is presented, since HQ takes it once.
  *
  * @module ticketSignature
  */
@@ -18,8 +20,6 @@ export interface TicketKeys {
 }
 export const NO_TICKET_KEYS: TicketKeys = { keys: [], refuseUnsigned: false };
 
-/** How long past its expiry, by the Mate's clock, a signed ticket still verifies. */
-const EXPIRY_GRACE_SECONDS = 30;
 const PAYLOAD_BYTES = 21;
 const SIGNATURE_BYTES = 64;
 const BASE64URL = /^[A-Za-z0-9_-]+$/;
@@ -41,17 +41,17 @@ const publicKeyOf = (publicKey: string) => {
 };
 
 /**
- * Whether the Mate asks HQ about `ticket` (`ask`) or refuses it unasked (`refuse`). A verified
- * ticket is still only asked about: HQ alone admits, and takes each ticket once.
+ * Whether the Mate asks HQ about `ticket` (`ask`), refuses it unasked (`refuse`), or holds no key
+ * of the ticket's `kid` (`unknownKey`: HQ may have a new key the Mate has not read yet). A
+ * verified ticket is still only asked about: HQ alone admits, and takes each ticket once.
  */
 export const ticketVerdict = (
   ticket: string,
   input: {
     readonly projectId: string | undefined;
     readonly held: TicketKeys;
-    readonly nowSeconds: number;
   },
-): "ask" | "refuse" => {
+): "ask" | "refuse" | "unknownKey" => {
   if (input.held.keys.length === 0 || input.projectId === undefined) return "ask";
   if (!ticket.startsWith("m1.")) return input.held.refuseUnsigned ? "refuse" : "ask";
   const parts = ticket.split(".");
@@ -60,9 +60,9 @@ export const ticketVerdict = (
   const signature = decode(parts[2]);
   if (payload?.length !== PAYLOAD_BYTES || signature?.length !== SIGNATURE_BYTES) return "refuse";
   const key = input.held.keys.find(({ kid }) => kid === payload[0]);
-  const publicKey = key === undefined ? undefined : publicKeyOf(key.publicKey);
+  if (key === undefined) return "unknownKey";
+  const publicKey = publicKeyOf(key.publicKey);
   if (publicKey === undefined) return "refuse";
-  if (input.nowSeconds > payload.readUInt32BE(1) + EXPIRY_GRACE_SECONDS) return "refuse";
   const signed = Buffer.concat([Buffer.from(`mate-ticket-v1|${input.projectId}|`), payload]);
   try {
     return NodeCrypto.verify(null, signed, publicKey, signature) ? "ask" : "refuse";

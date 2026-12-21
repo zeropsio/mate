@@ -67,6 +67,7 @@ const hqSigner = () => {
   const raw = Buffer.from(publicKey.export({ format: "jwk" }).x ?? "", "base64url");
   const kid = NodeCrypto.createHash("sha256").update(raw).digest()[0] ?? 0;
   return {
+    kid,
     keys: (refuseUnsigned = false): HqAnswer => ({
       status: 200,
       body: { keys: [{ kid, publicKey: raw.toString("base64url") }], refuseUnsigned },
@@ -432,7 +433,7 @@ it.effect(
     }).pipe(Effect.scoped, Effect.provide(platform)),
 );
 
-// witness: apps/server/src/zerops/ZeropsTicketDoor.ts | ticketVerdict(ticket, { projectId: config.zerops?.projectId, held, nowSeconds }) === → ticketVerdict(ticket, { projectId: config.zerops?.projectId, held: NO_TICKET_KEYS, nowSeconds }) ===
+// witness: apps/server/src/zerops/ZeropsTicketDoor.ts |       const first = ticketVerdict(ticket, { projectId, held }); →       const first = ticketVerdict(ticket, { projectId, held: NO_TICKET_KEYS });
 it.effect(
   "AU-TICKET-SIGNED: A Mate holding HQ's ticket key refuses unasked every ticket HQ did not sign for it (made up, altered, another Mate's, another HQ's), so 64 strangers' first frames before a silent HQ hold no redeem slot and HQ's own ticket still opens; breaks: anonymous first frames with forged tickets lock everyone out of a Mate (Jan's re-audit L-2)",
   () =>
@@ -465,9 +466,47 @@ it.effect(
     }).pipe(Effect.scoped, Effect.provide(platform)),
 );
 
-// witness: apps/server/src/zerops/ticketSignature.ts | if (input.nowSeconds > payload.readUInt32BE(1) + EXPIRY_GRACE_SECONDS) return "refuse"; → if (input.nowSeconds > Infinity) return "refuse";
+// witness: apps/server/src/zerops/ZeropsTicketDoor.ts |     if (unknownKeyRead !== undefined) return Fiber.join(unknownKeyRead); →     if (false) return Fiber.join(unknownKeyRead);
 it.effect(
-  "AU-TICKET-EXPIRY: A signed ticket is asked about until 30 s past its expiry by the Mate's clock, and refused unasked after; an unsigned one is asked about until HQ says it issues none; breaks: a forged ticket of an old key's form, or a stolen expired one, still costs HQ an ask",
+  "AU-TICKET-KID: A ticket signed with a key the Mate does not hold yet reads HQ's keys once and is asked about under the new key; every other unknown key until the next welcome reads nothing and is refused unasked, and the welcome allows one read again; breaks: a ticket signed right after HQ rotates its key is refused, or strangers' made-up key ids make the Mate read HQ's keys on every frame",
+  () =>
+    Effect.gen(function* () {
+      const old = hqSigner();
+      let rotated = hqSigner();
+      while (rotated.kid === old.kid) rotated = hqSigner();
+      let current = old;
+      const { asked, keysAsked, door, connections } = yield* mate(
+        answers({}),
+        { key: MATE_KEY },
+        { answer: () => Effect.succeed(current.keys()) },
+      );
+      yield* Fiber.join(yield* door.refreshKeys);
+      const read = keysAsked.length;
+      current = rotated;
+      const fresh = rotated.sign("project", 900);
+      expect(yield* door.redeem(fresh)).toEqual({ kind: "refused" });
+      expect(asked.map(({ ticket }) => ticket)).toEqual([fresh]);
+      expect(keysAsked.length).toBe(read + 1);
+      const strangers = Array.from({ length: 256 }, (_, index) => forged(index)).filter(
+        (ticket) => Buffer.from(ticket.split(".")[1] ?? "", "base64url")[0] !== rotated.kid,
+      );
+      yield* Effect.forEach(strangers, (ticket) => door.redeem(ticket), { concurrency: 64 });
+      expect(yield* door.redeem(old.sign("project", 900))).toEqual({ kind: "refused" });
+      expect(asked.length).toBe(1);
+      expect(keysAsked.length).toBe(read + 1);
+      yield* connections.linked(true);
+      yield* Effect.yieldNow;
+      const welcomed = keysAsked.length;
+      expect(yield* door.redeem(strangers[0]!)).toEqual({ kind: "refused" });
+      expect(yield* door.redeem(strangers[1]!)).toEqual({ kind: "refused" });
+      expect(keysAsked.length).toBe(welcomed + 1);
+      expect(asked.length).toBe(1);
+    }).pipe(Effect.scoped, Effect.provide(platform)),
+);
+
+// witness: apps/server/src/zerops/ticketSignature.ts |   if (!ticket.startsWith("m1.")) return input.held.refuseUnsigned ? "refuse" : "ask"; →   if (!ticket.startsWith("m1.")) return "refuse";
+it.effect(
+  "AU-TICKET-CLOCK: A ticket HQ signed is asked about whatever the Mate's clock says of its expiry (HQ judges it), and an unsigned one is asked about until HQ says it issues none; breaks: a Mate whose clock runs ahead refuses every person's sign-in",
   () =>
     Effect.gen(function* () {
       const hq = hqSigner();
@@ -475,16 +514,11 @@ it.effect(
       const { asked, door } = yield* mate(
         answers({}),
         { key: MATE_KEY },
-        {
-          answer: () => Effect.succeed(hq.keys(refuseUnsigned)),
-        },
+        { answer: () => Effect.succeed(hq.keys(refuseUnsigned)) },
       );
       yield* Fiber.join(yield* door.refreshKeys);
       const expiring = hq.sign("project", 60);
-      yield* TestClock.adjust("89 seconds");
-      expect(yield* door.redeem(expiring)).toEqual({ kind: "refused" });
-      expect(asked.length).toBe(1);
-      yield* TestClock.adjust("2 seconds");
+      yield* TestClock.adjust("10 days");
       expect(yield* door.redeem(expiring)).toEqual({ kind: "refused" });
       expect(yield* door.redeem("an-unsigned-ticket-of-an-older-hq")).toEqual({ kind: "refused" });
       expect(asked.map(({ ticket }) => ticket)).toEqual([

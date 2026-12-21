@@ -21,8 +21,9 @@ the person's Zerops `role` on the Mate's project. The callers every check is hel
 Before a ticket is asked about at HQ it is checked against HQ's signature
 (`zeropsio/mate-hq:spec/mate-link.md`, Ticket signature): a Mate holding HQ's ticket key
 (`GET /api/mate/ticket-keys`, read at the start and at each link welcome, kept on disk) refuses
-unasked a signed ticket it cannot verify for its own project or that expired over 30 s ago, and an
-unsigned one once HQ says it issues none; at most 64 asks wait on HQ, and an open connection's
+unasked a signed ticket it cannot verify for its own project, and an unsigned one once HQ says it
+issues none; a key it does not hold reads HQ's keys once between two link welcomes, and a ticket's
+expiry is HQ's to judge, never the Mate's clock (AU-TICKET-KID, AU-TICKET-CLOCK); at most 64 asks wait on HQ, and an open connection's
 extension waits one at a time (`zerops/ticketSignature.ts`, AU-TICKET-SIGNED, AU-EXTEND-ONE).
 
 ## RPCs

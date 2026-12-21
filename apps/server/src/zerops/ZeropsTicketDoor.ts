@@ -14,7 +14,10 @@
  * Before a ticket costs one of those asks, the Mate checks HQ's signature on it with the keys
  * HQ publishes (`GET /api/mate/ticket-keys`, read at the start and after each link's welcome,
  * kept on disk): a forged ticket is refused unasked, so strangers' first frames hold no slot
- * (Jan's re-audit L-2; `ticketSignature.ts`).
+ * (Jan's re-audit L-2; `ticketSignature.ts`). A ticket naming a key the Mate does not hold reads
+ * HQ's keys once more (one read between two welcomes, shared by every such ticket), then is
+ * refused if the key is still unknown: a new key reaches the Mate with HQ's deploy, whose relink
+ * welcomes it, and a ticket signed before that welcome still opens.
  *
  * @module ZeropsTicketDoor
  */
@@ -192,8 +195,29 @@ export const make = Effect.gen(function* () {
     ),
   );
   const keysScope = yield* Effect.scope;
-  const refreshKeys = Effect.forkIn(fetchKeys, keysScope);
+  /** The one read of HQ's keys an unknown `kid` may cause since the last welcome. */
+  let unknownKeyRead: Fiber.Fiber<void> | undefined;
+  const refreshKeys = Effect.suspend(() => {
+    unknownKeyRead = undefined;
+    return Effect.forkIn(fetchKeys, keysScope);
+  });
   yield* refreshKeys;
+  const readKeysForUnknown = Effect.suspend(() => {
+    if (unknownKeyRead !== undefined) return Fiber.join(unknownKeyRead);
+    return Effect.flatMap(Effect.forkIn(fetchKeys, keysScope), (fiber) => {
+      unknownKeyRead = fiber;
+      return Fiber.join(fiber);
+    });
+  });
+  const verdict = (ticket: string) =>
+    Effect.gen(function* () {
+      const projectId = config.zerops?.projectId;
+      const first = ticketVerdict(ticket, { projectId, held });
+      if (first !== "unknownKey") return first;
+      yield* readKeysForUnknown;
+      const again = ticketVerdict(ticket, { projectId, held });
+      return again === "unknownKey" ? "refuse" : again;
+    });
 
   const askHq = (ticket: string): Effect.Effect<Asked> =>
     Effect.gen(function* () {
@@ -243,11 +267,7 @@ export const make = Effect.gen(function* () {
   const redeem: ZeropsTicketDoor["Service"]["redeem"] = (ticket) =>
     Effect.gen(function* () {
       if (!hasTicketForm(ticket)) return { kind: "refused" } as const;
-      const nowSeconds = Math.floor((yield* Clock.currentTimeMillis) / 1000);
-      if (
-        ticketVerdict(ticket, { projectId: config.zerops?.projectId, held, nowSeconds }) ===
-        "refuse"
-      ) {
+      if ((yield* verdict(ticket)) === "refuse") {
         yield* Effect.logInfo("zerops ticket door: a ticket HQ did not sign refused unasked");
         return { kind: "refused" } as const;
       }
