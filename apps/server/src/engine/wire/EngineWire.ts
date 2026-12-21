@@ -381,6 +381,46 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
             Effect.orElseSucceed(() => null),
           ),
       });
+    /**
+     * A person's pick of an agent as the engine takes it: its driver, and whether its sessions
+     * resume the current agent's; refused for an instance this Mate has not set up.
+     */
+    const agentPick = (
+      conversationId: EngineAssignAgentInput["conversationId"],
+      asked: Pick<EngineAssignAgentInput, "instanceId" | "model" | "options">,
+    ) =>
+      Effect.gen(function* () {
+        const next = yield* instanceOf(asked.instanceId);
+        if (next === null) {
+          return {
+            _tag: "Rejected",
+            rejection: {
+              reason: "unknown",
+              detail: `This Mate has no agent '${asked.instanceId}' set up.`,
+            },
+          } as const;
+        }
+        const current = yield* conversations
+          .state(conversationId)
+          .pipe(Effect.map((state) => state.agent));
+        const was =
+          current === null || current.instanceId === asked.instanceId
+            ? null
+            : yield* instanceOf(current.instanceId);
+        return {
+          _tag: "Pick",
+          pick: {
+            instanceId: asked.instanceId,
+            driver: next.driver,
+            model: asked.model,
+            ...(asked.options === undefined ? {} : { options: asked.options }),
+            resumes:
+              was !== null &&
+              was.driver === next.driver &&
+              was.continuationKey === next.continuationKey,
+          },
+        } as const;
+      });
 
     /**
      * The window snapshot, within its budget: fewer older groups, then a shorter live tail. Read
@@ -1340,9 +1380,23 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
                 },
         ),
       continue: (input, caller) =>
-        command(input.protocol, input.conversationId, input.commandId, caller, {
-          _tag: "Continue",
-        }),
+        Effect.gen(function* () {
+          if (input.on === undefined) {
+            return yield* command(input.protocol, input.conversationId, input.commandId, caller, {
+              _tag: "Continue",
+            });
+          }
+          const refused = protocolRefusal(input.protocol);
+          if (refused !== undefined) {
+            return { _tag: "Unserved", unserved: refused } satisfies EngineCallResult;
+          }
+          const on = yield* agentPick(input.conversationId, input.on);
+          if (on._tag === "Rejected") return on;
+          return yield* command(input.protocol, input.conversationId, input.commandId, caller, {
+            _tag: "Continue",
+            on: on.pick,
+          });
+        }).pipe(Effect.catch(wireError(UNTAKEN))),
       answer: (input, caller) => {
         const answer = input.answer;
         if (answer.kind === "unknown" && protocolRefusal(input.protocol) === undefined) {
@@ -1479,33 +1533,11 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
           if (refused !== undefined) {
             return { _tag: "Unserved", unserved: refused } satisfies EngineCallResult;
           }
-          const next = yield* instanceOf(input.instanceId);
-          if (next === null) {
-            return {
-              _tag: "Rejected",
-              rejection: {
-                reason: "unknown",
-                detail: `This Mate has no agent '${input.instanceId}' set up.`,
-              },
-            } satisfies EngineCallResult;
-          }
-          const current = yield* conversations
-            .state(input.conversationId)
-            .pipe(Effect.map((state) => state.agent));
-          const was =
-            current === null || current.instanceId === input.instanceId
-              ? null
-              : yield* instanceOf(current.instanceId);
+          const on = yield* agentPick(input.conversationId, input);
+          if (on._tag === "Rejected") return on;
           return yield* command(input.protocol, input.conversationId, input.commandId, caller, {
             _tag: "ChooseAgent",
-            instanceId: input.instanceId,
-            driver: next.driver,
-            model: input.model,
-            ...(input.options === undefined ? {} : { options: input.options }),
-            resumes:
-              was !== null &&
-              was.driver === next.driver &&
-              was.continuationKey === next.continuationKey,
+            ...on.pick,
           });
         }).pipe(Effect.catch(wireError(UNTAKEN))),
     } satisfies EngineWireShape;

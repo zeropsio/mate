@@ -151,7 +151,7 @@ export function createThreadEnvironmentAtoms<R, E>(
      */
     continueAfterLimit: createEnvironmentCommand(runtime, {
       label: "environment-data:commands:thread:continue-after-limit",
-      execute: (input: { readonly threadId: string }, registry, environmentId) =>
+      execute: (input: Parameters<typeof engineContinueAfterLimit>[1], registry, environmentId) =>
         viaEngine(registry, environmentId, engineContinueAfterLimit(environmentId, input)),
       scheduler,
       concurrency,

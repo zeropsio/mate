@@ -5186,6 +5186,18 @@ function ConversationView(props: ChatViewProps) {
   };
   const usageContinueOn = async (target: NonNullable<typeof continueOnTarget>) => {
     if (activeThread === undefined) return;
+    // The Mate picks the agent and goes on with it in one step; an older Mate drops `on`, so
+    // the switch goes first there.
+    if (serverConfig?.environment?.capabilities?.continueOn === true) {
+      void continueAfterLimit({
+        environmentId: activeThread.environmentId,
+        input: {
+          threadId: activeThread.id,
+          on: { instanceId: target.instanceId, model: target.model },
+        },
+      });
+      return;
+    }
     const assigned = await updateThreadMetadata({
       environmentId: activeThread.environmentId,
       input: {

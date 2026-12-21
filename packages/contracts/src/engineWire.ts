@@ -497,7 +497,17 @@ export type EngineSendInput = typeof EngineSendInput.Type;
  * Try the work a usage limit holds now: the held message first, else the limited run's resume. A
  * provider that still refuses ends the try as a usage limit again.
  */
-export const EngineContinueInput = Schema.Struct({ ...call });
+/** `on`: the work goes on on this agent and model, picked as an assignAgent would in the same step. */
+export const EngineContinueInput = Schema.Struct({
+  ...call,
+  on: Schema.optionalKey(
+    Schema.Struct({
+      instanceId: Schema.String,
+      model: Schema.String,
+      options: Schema.optionalKey(Schema.Array(ProviderOptionSelection)),
+    }),
+  ),
+});
 export type EngineContinueInput = typeof EngineContinueInput.Type;
 
 /**

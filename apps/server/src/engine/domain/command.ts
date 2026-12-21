@@ -330,8 +330,20 @@ export type Command =
    * (`queue_after_this`): another task, run as a turn of its own when this one ends.
    */
   | { readonly _tag: "Requeue"; readonly itemId: ItemId }
-  /** The person asks the work a usage limit holds to try the provider now. */
-  | { readonly _tag: "Continue" }
+  /**
+   * The person asks the work a usage limit holds to try the provider now; `on`: on another agent
+   * or model, picked as a ChooseAgent first, so the work goes on there in the same step.
+   */
+  | {
+      readonly _tag: "Continue";
+      readonly on?: {
+        readonly instanceId: string;
+        readonly driver: string;
+        readonly model: string;
+        readonly options?: ReadonlyArray<ProviderOptionSelection>;
+        readonly resumes: boolean;
+      };
+    }
   /** What the provider reports now of the usage of the account the agent is signed in to. */
   | { readonly _tag: "ProviderUsage"; readonly usage: ProviderUsageReport }
   | {

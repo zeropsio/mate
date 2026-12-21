@@ -95,6 +95,7 @@ const makeServerEnvironmentCapabilities = (
     mcpSignInAwait: true,
     crewIds: true,
     crewCreate: true,
+    continueOn: true,
     mateEngine: { protocol: MATE_ENGINE_PROTOCOL },
   };
 };

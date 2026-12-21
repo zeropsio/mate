@@ -118,6 +118,7 @@ const handle = (b: StepBuilder, command: Command): void => {
     case "TakeBack":
       return takeBack(b, command);
     case "Continue":
+      if (command.on !== undefined) chooseAgent(b, { _tag: "ChooseAgent", ...command.on });
       return tryPastLimit(b, "the person asked to continue");
     case "ProviderUsage":
       if (limitGone(b.state, command.usage)) {

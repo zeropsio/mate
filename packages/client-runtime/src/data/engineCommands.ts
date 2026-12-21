@@ -264,10 +264,24 @@ export const engineWithdrawMessage =
       ...(input.itemId === undefined ? {} : { itemId: input.itemId }),
     });
 
-/** The notice's Continue: the work a usage limit holds tries the provider now. */
+/**
+ * The notice's Continue: the work a usage limit holds tries the provider now; `on`: on another
+ * agent or model, which the Mate picks in the same step.
+ */
 export const engineContinueAfterLimit =
-  (environmentId: string, input: { readonly threadId: string }) => (host: MateEngineHost) =>
-    host.operations.continue({ environmentId, conversationId: input.threadId });
+  (
+    environmentId: string,
+    input: {
+      readonly threadId: string;
+      readonly on?: Parameters<MateEngineHost["operations"]["continue"]>[0]["on"];
+    },
+  ) =>
+  (host: MateEngineHost) =>
+    host.operations.continue({
+      environmentId,
+      conversationId: input.threadId,
+      ...(input.on === undefined ? {} : { on: input.on }),
+    });
 
 export const engineSetArchived =
   (

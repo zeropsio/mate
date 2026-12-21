@@ -21,6 +21,7 @@ import {
   type CommandResult,
   type EngineAnswer,
   type EngineCallResult,
+  type EngineContinueInput,
   type EngineReceiptResult,
   type EnvironmentId,
   type ChatFileAttachment,
@@ -114,6 +115,7 @@ export interface EngineCallWire {
           readonly kind: "continue";
           readonly conversationId: string;
           readonly commandId: string;
+          readonly on?: NonNullable<EngineContinueInput["on"]>;
         }
       | {
           readonly kind: "answer";
@@ -230,7 +232,13 @@ export function makeEngineCallWire(
             }),
           );
         case "continue":
-          return registry.run(id, request(WS_METHODS.engineContinue, base));
+          return registry.run(
+            id,
+            request(WS_METHODS.engineContinue, {
+              ...base,
+              ...(command.on === undefined ? {} : { on: command.on }),
+            }),
+          );
         case "answer":
           return registry.run(
             id,
@@ -596,14 +604,22 @@ export function makeMateEngineOperations(options: {
           ...(target.expectTurnId === undefined ? {} : { expectTurnId: target.expectTurnId }),
         }),
       ),
-    continue: (target: EngineOperationTarget) =>
+    /** `on`: the work goes on on this agent and model, which the Mate picks in the same step. */
+    continue: (
+      target: EngineOperationTarget & { readonly on?: NonNullable<EngineContinueInput["on"]> },
+    ) =>
       execute(
         {
           kind: "mate-engine-continue",
           environmentId: target.environmentId,
           conversationId: target.conversationId,
         },
-        (commandId) => ({ kind: "continue", conversationId: target.conversationId, commandId }),
+        (commandId) => ({
+          kind: "continue",
+          conversationId: target.conversationId,
+          commandId,
+          ...(target.on === undefined ? {} : { on: target.on }),
+        }),
       ),
     answer: (
       target: EngineOperationTarget & {
