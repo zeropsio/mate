@@ -530,7 +530,7 @@ export function TasksList({
         <section aria-labelledby={boardId} className="grid min-w-0 gap-3">
           <div className={SECTION_HEAD}>
             <Text className="min-w-0 flex-1" id={boardId} render={<h2 />} truncate variant="lead">
-              {MATE_BAR_WORDS.projectBoard}
+              {MATE_BAR_WORDS.projectTasks}
             </Text>
             <Button
               onClick={() => {
@@ -541,7 +541,7 @@ export function TasksList({
               variant="outline"
             >
               <SquareKanbanIcon aria-hidden="true" />
-              {MATE_BAR_WORDS.allTasks}
+              {MATE_BAR_WORDS.openBoard}
             </Button>
           </div>
           {/* Every lane folded until opened, its count beside its name; the Backlog's empty state
