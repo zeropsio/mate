@@ -224,7 +224,7 @@ function Badge({
         hollow &&
         !cornered &&
         "bg-transparent text-muted-foreground inset-ring-1 inset-ring-foreground/22",
-      solid && "bg-status-busy text-fill-ink",
+      solid && "bg-primary text-primary-foreground",
       round && "h-5.5 min-w-5.5 px-1",
       door && DOOR,
       className,
