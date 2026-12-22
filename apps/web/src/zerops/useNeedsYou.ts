@@ -1,11 +1,18 @@
 import { useAtomValue } from "@effect/atom-react";
-import { needsYou, type NeedsYouItem, type NeedsYouRead } from "@t3tools/client-runtime/data";
+import {
+  appNeedsYou,
+  needsYou,
+  type NeedsYouApp,
+  type NeedsYouItem,
+  type NeedsYouRead,
+} from "@t3tools/client-runtime/data";
 import type { HqWorkAsk } from "@t3tools/shared/hqWork";
 import { Atom } from "effect/reactivity";
 import { useMemo } from "react";
 
 import { sameValue } from "@t3tools/client-runtime/data/projections/equal";
 import { useAccountDataOptional, useAccountOrgId, useProjection } from "./accountData";
+import type { TaskAnswer } from "./waiting.logic";
 
 const NO_WAITS: ReadonlyArray<NeedsYouItem> = [];
 const EMPTY = Atom.make<NeedsYouRead>({ items: NO_WAITS, count: 0, byMate: {}, whole: false });
@@ -19,17 +26,48 @@ export function useNeedsYou(): NeedsYouRead {
   return useAtomValue(useNeedsYouAtom());
 }
 
-/** What waits on the viewer in one application, opened on its Board. */
-export function useBoardNeedsYou(appId: string): ReadonlyArray<NeedsYouItem> {
-  const source = useNeedsYouAtom();
-  const atom = useMemo(
-    () =>
-      Atom.make((get) =>
-        get(source).items.filter((item) => "appId" in item && item.appId === appId),
-      ).pipe(Atom.withEquality(sameValue)),
-    [appId, source],
+/** What waits on the viewer in one application (`appNeedsYou`), as its surfaces look it up. */
+export interface AppNeedsYou {
+  readonly items: ReadonlyArray<NeedsYouItem>;
+  /** What each work waits for, by its Work key. */
+  readonly asks: ReadonlyMap<string, HqWorkAsk>;
+  readonly changes: ReadonlySet<number>;
+  readonly tasks: ReadonlySet<string>;
+  /** The questions on the Board's tasks the viewer answers, by task. */
+  readonly answers: ReadonlyMap<string, TaskAnswer>;
+}
+
+const NO_APP_WAITS = Atom.make<NeedsYouApp>({
+  items: NO_WAITS,
+  asks: {},
+  changes: [],
+  tasks: [],
+  questions: {},
+});
+
+/** What waits on the viewer in one application; nothing without one. */
+export function useAppNeedsYou(appId: string | null): AppNeedsYou {
+  const orgId = useAccountOrgId();
+  const waits = useProjection(
+    appNeedsYou,
+    orgId === null || appId === null ? null : { orgId, appId },
+    NO_APP_WAITS,
   );
-  return useAtomValue(atom);
+  return useMemo(
+    () => ({
+      items: waits.items,
+      asks: new Map(Object.entries(waits.asks)),
+      changes: new Set(waits.changes),
+      tasks: new Set(waits.tasks),
+      answers: new Map(
+        Object.entries(waits.questions).map(([taskId, at]) => [
+          taskId,
+          { appId: appId ?? "", taskId, at },
+        ]),
+      ),
+    }),
+    [appId, waits],
+  );
 }
 
 type MateNeedsYou = NeedsYouRead["byMate"][string];
@@ -46,12 +84,6 @@ export function useMateNeedsYou(projectId: string | undefined): MateNeedsYou {
     [projectId, source],
   );
   return useAtomValue(atom);
-}
-
-export function workAsksOf(items: ReadonlyArray<NeedsYouItem>): ReadonlyMap<string, HqWorkAsk> {
-  return new Map(
-    items.flatMap((item) => (item.kind === "work" ? [[item.sourceKey, item.ask]] : [])),
-  );
 }
 
 const NO_CHANGES: ReadonlyArray<number> = [];

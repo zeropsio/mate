@@ -1679,7 +1679,7 @@ it("WSA-KEPTFAILED: A Draft whose check failed under the Accept HQ keeps for its
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/workStep.ts |       return cell("D6", { reason }, writesWith(recovery("preview"))); →       return cell("D6", { reason }, writesWith(draft?.notice === "taken" ? undefined : recovery("preview")));
+// witness: packages/client-runtime/src/zerops/work/workStep.ts |     ask !== undefined && →     ask !== undefined && ask !== "fix" &&
 it("WSA-REPAIRENDED: A Draft whose check failed and whose Mate's repair ended with nothing new, which HQ asks its author to have fixed, is the author's though HQ still says the Mate took its notice: its steps and its card offer Ask Lark to fix it; breaks: a repair that ended without success asks nobody, and the Draft stands failed for good", () => {
   const literal = navigationStandingLiteral(55, "Greeting", {
     ...failedDraftTold,

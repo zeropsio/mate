@@ -19,7 +19,6 @@ import {
   projectEvidence,
   projectFixtureOrg,
 } from "~/design/project-page.fixtures";
-import { workAsksOf } from "~/zerops/useNeedsYou";
 import {
   needsYouList,
   needsYouRow,
@@ -120,7 +119,7 @@ describe("Navigation Work asks", () => {
           title: standing.title,
           dot: mateDot(standing, false),
         },
-        review: workAsksOf(waits.items).has(key),
+        review: waits.items.some(({ sourceKey }) => sourceKey === key),
         count: waits.count,
         items: waits.items.map(({ sourceKey, kind }) => [sourceKey, kind]),
       };

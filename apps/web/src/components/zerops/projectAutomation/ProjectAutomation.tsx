@@ -17,12 +17,7 @@ import type { HqNavigationMateTask } from "@t3tools/shared/hqStream";
 import { viewerOffers } from "@t3tools/client-runtime/zerops/teamRoles";
 import { changeStandingLine } from "@t3tools/client-runtime/zerops";
 import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
-import {
-  monthSpend,
-  shownMateVisibilitiesAtom,
-  workReference,
-  type NeedsYouItem,
-} from "@t3tools/client-runtime/data";
+import { monthSpend, shownMateVisibilitiesAtom } from "@t3tools/client-runtime/data";
 import { useNavigate } from "@tanstack/react-router";
 import { useMemo, useState, type ReactNode } from "react";
 
@@ -33,7 +28,6 @@ import {
   useAppTaskSource,
   useAppTaskStops,
   useBoardTaskWrites,
-  useBoardWaits,
   useGithubApp,
   useOrgTaskSource,
 } from "~/zerops/useTaskSourceSettings";
@@ -49,7 +43,7 @@ import {
 } from "~/zerops/useBoardTasks";
 import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
 import { useHqAppDetail } from "~/zerops/useHqAppDetail";
-import { useBoardNeedsYou, workAsksOf } from "~/zerops/useNeedsYou";
+import { useAppNeedsYou, type AppNeedsYou } from "~/zerops/useNeedsYou";
 import { useOpenMate } from "~/zerops/useOpenMate";
 import { openCrewTab } from "~/zerops/crew/crewTab";
 import { useCrewOnTask } from "~/zerops/crew/useBoardCrewGive";
@@ -110,14 +104,14 @@ export interface PoolMate {
  */
 export function useAppBoard(groupId: string): {
   readonly board: BoardView;
-  readonly waits: ReadonlyArray<NeedsYouItem>;
+  readonly waits: AppNeedsYou;
   readonly pool: ReadonlyArray<PoolMate>;
   readonly poolKnown: boolean;
   readonly onOpenMate: (projectId: string) => void;
 } {
   const { pool, live, complete } = usePool(groupId);
   const openMate = useOpenMate();
-  const waits = useBoardNeedsYou(groupId);
+  const waits = useAppNeedsYou(groupId);
   const board = useTaskBoard(groupId, live, pool, waits);
   return {
     board,
@@ -349,22 +343,9 @@ function useTaskBoard(
   groupId: string,
   live: ReadonlyMap<string, HqNavigationMateTask>,
   pool: ReadonlyArray<PoolMate>,
-  waits: ReadonlyArray<NeedsYouItem>,
+  { answers, asks, tasks: waitingTasks }: AppNeedsYou,
 ): BoardView {
   const tasks = useAppTaskSource("hqAppTasks", groupId);
-  const { answers } = useBoardWaits(groupId);
-  const waitingTasks = useMemo(
-    () =>
-      new Set(
-        waits.flatMap((item) => {
-          if (item.kind !== "work") return [];
-          const { task } = workReference(item.sourceKey);
-          return task === null ? [] : [task];
-        }),
-      ),
-    [waits],
-  );
-  const asks = useMemo(() => workAsksOf(waits), [waits]);
   const { changes } = useHqAppDetail(groupId);
   const changeLabels = useMemo(
     () =>

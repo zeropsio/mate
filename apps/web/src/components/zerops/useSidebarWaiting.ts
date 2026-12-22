@@ -11,7 +11,6 @@ import { nextWaitingMate, useSidebarReveal } from "~/zerops/sidebarReveal";
 import { useMenuRows } from "~/zerops/useMenuRows";
 import { useMateRowActivity } from "~/zerops/useMenuMateReadings";
 import { useNeedsYou } from "~/zerops/useNeedsYou";
-import { useBoardWaits } from "~/zerops/useTaskSourceSettings";
 import { useMatesActivity } from "~/zerops/useZeropsAgentActivity";
 import { useZeropsCandidates } from "~/zerops/useZeropsCandidates";
 import { useMateRows } from "~/zerops/useMateRows";
@@ -21,7 +20,7 @@ import {
   waitingProjectId,
   type WaitingItem,
 } from "~/zerops/waiting.logic";
-import { waitingRowOf, waitingTaskKey, type WaitingRowFacts } from "~/zerops/waitingRow";
+import { waitingRowOf, type WaitingRowFacts } from "~/zerops/waitingRow";
 
 /**
  * Give each owner item its web row without changing its membership, newest first within each Mate.
@@ -42,7 +41,6 @@ export function useViewerWaits(options?: { readonly text?: boolean }): {
   const order = useSidebarReveal((state) => state.mateOrder);
   const crews = useMateCrews(mateIds);
   const apps = useAtomValue(shownHqNavigationAtom, (read) => read.structure?.apps);
-  const { items: boardDetails } = useBoardWaits();
   const mateRows = useMateRows();
   const crewViews = useMemo(
     () =>
@@ -92,9 +90,6 @@ export function useViewerWaits(options?: { readonly text?: boolean }): {
       faceOf: (id) => ({ name: rowName(mateRows, id), ...rowFace(mateRows, id) }),
       crews: crewViews,
       appNames: new Map(apps?.map((app) => [app.id, app.name])),
-      taskTitles: new Map(
-        boardDetails.map(({ appId, key, title }) => [waitingTaskKey(appId, key), title]),
-      ),
     };
     const rank = new Map(order.map((id, index) => [id, index]));
     const rankOf = (item: NeedsYouItem) =>
@@ -103,7 +98,7 @@ export function useViewerWaits(options?: { readonly text?: boolean }): {
     return needs.items
       .toSorted((left, right) => rankOf(left) - rankOf(right))
       .map((item) => waitingRowOf(item, facts));
-  }, [apps, boardDetails, crewViews, mateRows, needs.items, order, viewMates]);
+  }, [apps, crewViews, mateRows, needs.items, order, viewMates]);
   const count = useMemo(() => needsYouList(items).count, [items]);
   return { items, count: needs.whole ? count : 0 };
 }

@@ -9,6 +9,7 @@
  * Read from the application's flow (`projectFlows`) and HQ's records, while the page shows. What a
  * row says is `projectFlow.ts`'s and `groupHistory.ts`'s (rule R5).
  */
+import { useAppNeedsYou } from "~/zerops/useNeedsYou";
 import { useNowMs } from "~/zerops/useNowMs";
 import type { ProjectId } from "@t3tools/contracts";
 import { hqNavigation } from "@t3tools/client-runtime/data";
@@ -437,6 +438,7 @@ function usePlaceWork({
     notCreated,
   });
   // Still being made: one plain state from the press until it runs — its setting up, how far in
+  const { changes: asked } = useAppNeedsYou(groupId);
   // Running now — and nothing a running Stage says (the changes waiting on it, its deploys).
   // Its row's run line, when it is under way: the page then says that line alone, as its row does.
   const run = appPlace !== undefined && placeUnderWay(appPlace) ? appPlace : undefined;
@@ -451,7 +453,7 @@ function usePlaceWork({
         ? changesWaitingForRelease(flow.merged, flow.releases)
         : NO_CHANGES
       : flow.ladder.mainStages.some(({ id }) => id === stop.id)
-        ? changesWaitingForStage(flow.pullRequests)
+        ? changesWaitingForStage(flow.pullRequests, asked)
         : NO_CHANGES;
   const onItsWay =
     !production || releasingTag === undefined
@@ -735,7 +737,7 @@ function usePlaceWork({
     </div>
   ) : (
     // The card's own title names the place: no section head says it again.
-    <PlaceNextCard state="stage" title={stageNextTitle(nextChanges, placeName)}>
+    <PlaceNextCard state="stage" title={stageNextTitle(nextChanges, asked, placeName)}>
       {nextRows}
     </PlaceNextCard>
   );

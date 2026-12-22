@@ -1,7 +1,6 @@
 /** Needs you's items (`needsOfViewer`) as the web's rows: who asks, in which project, and what the press opens. */
 import {
   workReference,
-  type BoardWait,
   type NeedsYouItem,
   type ZeropsAgentActivity,
 } from "@t3tools/client-runtime/data";
@@ -17,6 +16,7 @@ import { MATE_SHAPE_OF_TINT } from "@t3tools/shared/brand";
 import {
   crewWaitingNeed,
   waitingKindOf,
+  type BoardWait,
   type WaitingItem,
   type WaitingMate,
 } from "~/zerops/waiting.logic";
@@ -44,8 +44,6 @@ export interface WaitingRowFacts {
     }
   >;
   readonly appNames: ReadonlyMap<string, string>;
-  /** The Board's titles, by `waitingTaskKey`. */
-  readonly taskTitles: ReadonlyMap<string, string>;
 }
 
 /** The task a Mate is on, as navigation names it. */
@@ -55,9 +53,6 @@ interface WaitingMateTask {
   readonly url: string | null;
   readonly putBy?: unknown;
 }
-
-export const waitingTaskKey = (appId: string, sourceKey: string): string =>
-  JSON.stringify([appId, sourceKey]);
 
 /** One item's row, named by the project its ask is of, wherever its Mate stands now. */
 export function waitingRowOf(item: NeedsYouItem, facts: WaitingRowFacts): WaitingItem {
@@ -79,7 +74,7 @@ export function waitingRowOf(item: NeedsYouItem, facts: WaitingRowFacts): Waitin
 
 function rowOf(
   item: NeedsYouItem,
-  { mates, faceOf, crews, appNames, taskTitles }: WaitingRowFacts,
+  { mates, faceOf, crews, appNames }: WaitingRowFacts,
 ): WaitingItem {
   const projectId = "projectId" in item ? item.projectId : null;
   const view = projectId === null ? undefined : mates.get(projectId);
@@ -209,11 +204,7 @@ function rowOf(
   const taskId = item.task ?? ref.task ?? item.sourceKey;
   const need = item.ask.kind;
   const task = view?.task?.id === taskId ? view?.task : undefined;
-  const title =
-    task?.title ??
-    item.title ??
-    taskTitles.get(waitingTaskKey(item.appId, item.sourceKey)) ??
-    "Task";
+  const title = task?.title ?? item.title ?? "Task";
   const at = item.ask.since;
   // A task somebody put for the viewer's Mate, still on the Board: who gave it, and Take.
   if (need === "take" && projectId !== null) {

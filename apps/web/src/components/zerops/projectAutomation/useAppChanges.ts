@@ -1,4 +1,4 @@
-import type { HqAppDetailRead, NeedsYouItem } from "@t3tools/client-runtime/data";
+import type { HqAppDetailRead } from "@t3tools/client-runtime/data";
 import { useAtomValue } from "@effect/atom-react";
 import { flowChange } from "@t3tools/client-runtime/zerops";
 import { orgMateRows } from "@t3tools/client-runtime/data/projections/mate";
@@ -21,7 +21,7 @@ import { menuTreeAtom } from "~/zerops/menuRows";
 import { useChangePlacement, useHqAddress } from "~/zerops/projectFlows";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
-import { workAsksOf } from "~/zerops/useNeedsYou";
+import type { AppNeedsYou } from "~/zerops/useNeedsYou";
 import { useHeldAppWork } from "~/zerops/useAppWork";
 
 import { overviewSections } from "./boardChanges.logic";
@@ -42,7 +42,7 @@ const NO_CHANGES: BoardHistory["changes"] = [];
 export function useAppChanges(
   groupId: string,
   detail: HqAppDetailRead,
-  waits: ReadonlyArray<NeedsYouItem>,
+  { asks }: AppNeedsYou,
   faceOf?: BoardView["faceOf"],
   earlier: BoardHistory["changes"] = NO_CHANGES,
 ) {
@@ -137,7 +137,7 @@ export function useAppChanges(
                 ...flowChange(change, address),
                 copyAt: copies[change.number],
               })),
-              workAsks: workAsksOf(waits),
+              workAsks: asks,
               workRows,
               listed,
               marks,
@@ -161,7 +161,7 @@ export function useAppChanges(
       reading,
       timestampFormat,
       user?.id,
-      waits,
+      asks,
       workRows,
       listed,
       marks,

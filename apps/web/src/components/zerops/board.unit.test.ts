@@ -1050,7 +1050,7 @@ it("MN569: A Board row has a phase mark and says a failure in red with its reaso
       task({ id: "w", state: "working", mate: sol, spentUsd: null }),
     ],
     undefined,
-    [{ appId: "shop", appName: "Shop", taskId: "a", title: "Payment", at: NOW_ISO }],
+    new Map([["a", { appId: "shop", taskId: "a", at: NOW_ISO }]]),
   );
   // Under way with no Draft yet, each says so, as the pill's list does.
   const NO_DRAFT_YET = { text: MATE_BAR_WORDS.noDraft, tone: "quiet" };
@@ -1121,7 +1121,7 @@ it("MN365: A task waits on the reader, in its words while its line keeps its pha
       }),
     ],
     undefined,
-    [{ appId: "shop", appName: "Shop", taskId: "a", title: "Payment", at: NOW_ISO }],
+    new Map([["a", { appId: "shop", taskId: "a", at: NOW_ISO }]]),
   );
   const said = (id: string) => {
     const row = rows.find((each) => each.id === id);

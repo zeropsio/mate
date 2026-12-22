@@ -1,7 +1,7 @@
 import type { NeedsYouItem } from "@t3tools/client-runtime/data";
 import { expect, it } from "vite-plus/test";
 
-import { waitingRowOf, waitingTaskKey, type WaitingRowFacts } from "~/zerops/waitingRow";
+import { waitingRowOf, type WaitingRowFacts } from "~/zerops/waitingRow";
 
 const since = "2026-01-15T08:15:00.000Z";
 const facts: WaitingRowFacts = {
@@ -17,7 +17,6 @@ const facts: WaitingRowFacts = {
   faceOf: () => ({ name: "Juno", tint: "olive", shape: "hexagon" }),
   crews: new Map(),
   appNames: new Map([["tea", "Tea"]]),
-  taskTitles: new Map([[waitingTaskKey("tea", "c:17"), "Which tea first"]]),
 };
 const asked = (
   kind: "answer" | "merge" | "take",
@@ -27,6 +26,7 @@ const asked = (
   appId: "tea",
   projectId: "juno",
   sourceKey: "c:17",
+  title: "Which tea first",
   ask: { kind, since },
   ...(task === undefined ? {} : { task }),
 });
@@ -48,7 +48,7 @@ it("CDS-TASKASK: An ask of a task that has a change already opens the task: its 
   });
 });
 
-// witness: apps/web/src/zerops/waitingRow.ts |         ...mate("change"), →         ...mate("change"), appName: view?.appName,
+// witness: apps/web/src/zerops/waitingRow.ts | ("appId" in item ? appNames.get(item.appId) : undefined) ?? "Project" → view?.appName ?? "Project"
 it("CDS-MOVEDMATE: An ask names the project it is of, though its Mate has moved to another; what the Mate itself asks names the Mate's; breaks: a change of one project reads as another project's", () => {
   const rows = [
     waitingRowOf(asked("take", "gifts"), facts),

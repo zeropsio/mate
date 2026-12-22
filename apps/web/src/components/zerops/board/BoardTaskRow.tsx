@@ -1,4 +1,4 @@
-import type { BoardWait } from "@t3tools/client-runtime/data";
+import type { TaskAnswer } from "~/zerops/waiting.logic";
 import { useTaskAnswer } from "~/zerops/useTaskSourceSettings";
 import { boardAnswerState } from "./boardAsk.logic";
 /**
@@ -42,7 +42,7 @@ export function BoardTaskRowView({
   /** What its Mate asks, while it waits on an answer; `null`: it asks nothing. */
   readonly question: string | null;
   /** The answer field, offered to its putter while a pool Mate holds it (`answerTaskPermission`). */
-  readonly answer?: BoardAnswer | undefined;
+  readonly answer?: TaskAnswer | undefined;
   /** Opens the task beside the conversation; its title is that press. */
   readonly onOpen?: (() => void) | undefined;
   /** What it waits for in its plan's own numbers ("After task 1"), said as its wait (`planTaskLife`). */
@@ -83,9 +83,6 @@ export function BoardTaskRowView({
   );
 }
 
-/** Where its putter's answer stands, and the press that sends it. */
-export type BoardAnswer = BoardWait;
-
 /**
  * What a pool Mate asks its task's putter, and, for them, the field that answers it: on a chat's
  * put card for a task put from that chat, in the Board's task panel for one put on the Board itself.
@@ -104,7 +101,7 @@ export function BoardTaskQuestion({
   /** Whom it asks where that is not the reader: "Rhea". */
   readonly asks?: string | undefined;
   readonly question: string;
-  readonly answer: BoardAnswer | undefined;
+  readonly answer: TaskAnswer | undefined;
   /** The answer field, for a press that brings the person to it. */
   readonly fieldRef?: Ref<HTMLTextAreaElement> | undefined;
   /** In the attention's wash: the one thing a task's panel waits on the reader for. */
@@ -132,7 +129,7 @@ function TaskAnswer({
   fieldRef,
 }: {
   readonly asker: string;
-  readonly wait: BoardWait;
+  readonly wait: TaskAnswer;
   readonly fieldRef?: Ref<HTMLTextAreaElement> | undefined;
 }) {
   const { action, send } = useTaskAnswer(wait);
