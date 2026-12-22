@@ -552,18 +552,20 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
     });
   }, [atHome, favoritesSet, flatModels, props.activeInstanceId, searchQuery, selectedInstanceId]);
 
-  // An older model the conversation runs on stands among the current ones, so its check is in sight.
+  // An older model the conversation runs on stands among the current ones, so its check is in sight;
+  // a starred one stands first among them, as its star says.
   const [currentModels, olderModels] = useMemo(() => {
-    const older = filteredModels.filter((model) => model.isLegacy);
+    const older = (model: ModelPickerItem) =>
+      model.isLegacy === true && !favoritesSet.has(providerModelKey(model.instanceId, model.slug));
     return [
       filteredModels.filter(
         (model) =>
-          !model.isLegacy ||
+          !older(model) ||
           (model.instanceId === props.activeInstanceId && model.slug === activeModelSlug),
       ),
-      older,
+      filteredModels.filter(older),
     ];
-  }, [activeModelSlug, filteredModels, props.activeInstanceId]);
+  }, [activeModelSlug, favoritesSet, filteredModels, props.activeInstanceId]);
   const visibleModels = isSearching
     ? filteredModels
     : step === "older"
