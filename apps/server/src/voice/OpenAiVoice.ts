@@ -3,11 +3,16 @@
  * recording as text, and a live call opened and hung up. The model, the voice and the instructions
  * are fixed here; a page gives only its audio (a recording or a WebRTC offer).
  *
- * `MATE_OPENAI_BASE_URL` points it elsewhere (a scripted peer in development).
+ * Only a dev build (a version with `-dev.`, which `bench push` places under a dev pin and no
+ * release carries) may talk to a scripted OpenAI instead: a loopback address written in
+ * `<stateDir>/dev-openai-url`. A release reads no such file.
  *
  * @module voice/OpenAiVoice
  */
-import * as Config from "effect/Config";
+// @effect-diagnostics nodeBuiltinImport:off
+import * as NodeFS from "node:fs";
+import * as NodePath from "node:path";
+
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -16,6 +21,9 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
 import { VoiceError, type VoiceAudioType } from "@t3tools/contracts";
+
+import { ServerConfig } from "../config.ts";
+import { readServerVersion } from "../environment/serverVersion.ts";
 
 /** The live model: ears and mouth only, it never answers on its own. */
 export const VOICE_LIVE_MODEL = "gpt-realtime-2.1-mini";
@@ -187,12 +195,37 @@ export const make = (baseUrl: string) =>
     });
   });
 
+export const OPENAI_URL = "https://api.openai.com";
+/** The file a dev build reads for its scripted OpenAI, in the server's state directory. */
+export const DEV_OPENAI_FILE = "dev-openai-url";
+
+/**
+ * Where voice talks: OpenAI, unless this is a dev build and `written` names a loopback port (a
+ * scripted peer reached through a tunnel). Anything else written is ignored.
+ */
+export const openAiUrlFor = (version: string, written: string | undefined): string => {
+  if (!version.includes("-dev.")) return OPENAI_URL;
+  const address = written?.trim() ?? "";
+  return /^http:\/\/127\.0\.0\.1:\d{2,5}$/.test(address) ? address : OPENAI_URL;
+};
+
 export const layer = Layer.effect(
   OpenAiVoice,
   Effect.gen(function* () {
-    const baseUrl = yield* Config.String("MATE_OPENAI_BASE_URL").pipe(
-      Config.withDefault("https://api.openai.com"),
-    );
+    const version = yield* readServerVersion;
+    const { stateDir } = yield* ServerConfig;
+    const written = version.includes("-dev.")
+      ? yield* Effect.sync(() => {
+          try {
+            return NodeFS.readFileSync(NodePath.join(stateDir, DEV_OPENAI_FILE), "utf8");
+          } catch {
+            return undefined;
+          }
+        })
+      : undefined;
+    const baseUrl = openAiUrlFor(version, written);
+    if (baseUrl !== OPENAI_URL)
+      yield* Effect.logWarning("voice: this dev build talks to a scripted OpenAI", { baseUrl });
     return yield* make(baseUrl);
   }),
 );

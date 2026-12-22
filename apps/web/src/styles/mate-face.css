@@ -128,14 +128,52 @@
       opacity var(--duration-quick) var(--ease-out-strong);
   }
 
-  /* Listening, it leans in: a little larger, eyes up to you. */
-  [data-mate-face-voice="listening"] [data-mate-face-hop] {
+  /* Listening, it leans in: a little larger, eyes up to you, blinking now and then. */
+  :is([data-mate-face-voice="listening"], [data-mate-face-voice="hearing"]) [data-mate-face-hop] {
     scale: 1.06;
     transition: scale var(--duration-base) var(--ease-spring);
   }
 
-  [data-mate-face-voice="listening"] [data-mate-face-look] {
+  :is([data-mate-face-voice="listening"], [data-mate-face-voice="hearing"]) [data-mate-face-look] {
     translate: 0 -4%;
+  }
+
+  [data-mate-face-voice="listening"] [data-mate-face-glance] {
+    transform-origin: 50% var(--mate-face-eyes-y, 45%);
+    animation: mate-face-blink 4.2s infinite;
+    animation-delay: calc(var(--mate-face-phase, 0) * -0.3s);
+  }
+
+  /* Hearing the person, it nods along while they speak. */
+  [data-mate-face-voice="hearing"] [data-mate-face-body] {
+    animation: mate-face-nod 1.1s var(--ease-in-out-strong) infinite;
+  }
+
+  /* Speaking, it swells a little with its own voice. */
+  [data-mate-face-voice="speaking"] [data-mate-face-hop] {
+    scale: calc(1 + var(--mate-face-level, 0) * 0.05);
+    transition: scale 60ms linear;
+  }
+}
+
+@keyframes mate-face-blink {
+  0%,
+  93%,
+  100% {
+    scale: 1 1;
+  }
+  96% {
+    scale: 1 0.08;
+  }
+}
+
+@keyframes mate-face-nod {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  45% {
+    translate: 0 3%;
   }
 }
 

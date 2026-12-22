@@ -1,5 +1,9 @@
 import { ComposerAttachFilesButton } from "~/components/chat/ComposerAttachFilesButton";
-import { ComposerVoiceView, type ComposerVoiceViewProps } from "~/components/chat/ComposerVoice";
+import {
+  ComposerVoiceView,
+  type ComposerVoiceViewProps,
+  VoiceStageSlot,
+} from "~/components/chat/ComposerVoice";
 import { Button } from "~/components/ui/button";
 import { ComposerFrame } from "~/components/ui/composer-frame";
 import { Textarea } from "~/components/ui/textarea";
@@ -34,23 +38,34 @@ function VoiceComposer({ voice, draft, said }: VoiceComposerProps) {
             {said.mate === undefined ? null : <p className="max-w-[90%] text-prose">{said.mate}</p>}
           </div>
         )}
-        {/* As the conversation's composer stands: the words on top, the presses in a row under them. */}
-        <ComposerFrame className="w-full flex-col items-stretch">
-          <Textarea
-            aria-label="Ask Nova anything…"
-            defaultValue={draft}
-            placeholder="Ask Nova anything…"
-            rows={2}
-            size="line"
-          />
-          <div className="flex items-center justify-end gap-2">
-            <ComposerAttachFilesButton disabled={false} onFiles={nothing} pickerRef={picker} />
-            <ComposerVoiceView {...voice} />
-            <Button disabled={!draft} shape="round" size="sm">
-              Send
-            </Button>
-          </div>
-        </ComposerFrame>
+        {/* As the conversation's composer stands: a call's stage over it as its drawer, the words on
+            top, the presses in a row under them. */}
+        <div data-chat-composer-form="true">
+          <VoiceStageSlot>
+            {(stage) => (
+              <ComposerFrame className="w-full flex-col items-stretch">
+                <Textarea
+                  aria-label="Ask Nova anything…"
+                  defaultValue={draft}
+                  placeholder="Ask Nova anything…"
+                  rows={2}
+                  size="line"
+                />
+                <div className="flex items-center justify-end gap-2">
+                  <ComposerAttachFilesButton
+                    disabled={false}
+                    onFiles={nothing}
+                    pickerRef={picker}
+                  />
+                  <ComposerVoiceView {...voice} stageHost={stage} />
+                  <Button disabled={!draft} shape="round" size="sm">
+                    Send
+                  </Button>
+                </div>
+              </ComposerFrame>
+            )}
+          </VoiceStageSlot>
+        </div>
       </div>
     </TooltipProvider>
   );
@@ -105,7 +120,13 @@ export default defineFlow<(typeof states.states)[number], VoiceComposerProps>(st
       said: { you: ASKED },
     },
     speaking: {
-      voice: { ...idle, call: { kind: "speaking" }, callElapsed: 19_000 },
+      voice: {
+        ...idle,
+        call: { kind: "speaking" },
+        callElapsed: 19_000,
+        heard: ASKED,
+        saying: ANSWER,
+      },
       said: { you: ASKED, mate: ANSWER },
     },
     ended: {

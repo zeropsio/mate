@@ -1,7 +1,8 @@
 /**
  * Voice in a Mate's composer: the microphone writes what the person says into the draft
  * (dictation, never sent without Send), and the Mate's own face starts a live call that listens
- * until the same press ends it. Both run on the OpenAI key the person added in the Mate's settings
+ * until the same press ends it. On a call the Mate is present over the composer (`VoiceCallStage`):
+ * its face large enough to see it listen, think and speak, with what it heard and what it says. Both run on the OpenAI key the person added in the Mate's settings
  * › Voice: without one they open that page; with another person's key they say whose it is.
  */
 import { useAtomValue } from "@effect/atom-react";
@@ -11,6 +12,7 @@ import { MicIcon, SquareIcon } from "lucide-react";
 import * as Option from "effect/Option";
 import { AsyncResult } from "effect/reactivity";
 import { type ReactElement, type RefObject, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 
 import { mateSettingsLocation } from "~/components/settingsNext/mates/mates.logic";
 import { useMateSettingsLocation } from "~/components/settingsNext/mates/useMateSettingsLocation";
@@ -50,6 +52,10 @@ export interface ComposerVoiceProps {
   readonly onDictated: (text: string) => boolean;
   /** Sends what was said on a call as the person's message; absent where no call is offered. */
   readonly sendSpoken?: ((text: string) => Promise<boolean>) | undefined;
+  /** The slot over the composer where a call's stage stands; without it the press says it all. */
+  readonly stageHost?: HTMLElement | null | undefined;
+  /** True while a recording or a call runs: the composer stays open, since folding it would end them. */
+  readonly onBusy?: ((busy: boolean) => void) | undefined;
 }
 
 export function ComposerVoice(props: ComposerVoiceProps) {
@@ -95,6 +101,12 @@ function ComposerVoiceLive(
   const recording = dictation.phase.kind === "recording";
   const calling = call.phase.kind !== "off";
   const now = useSecondsNowMs(recording || calling);
+  const busy = recording || calling;
+  const onBusy = props.onBusy;
+  useEffect(() => {
+    onBusy?.(busy);
+    return () => onBusy?.(false);
+  }, [busy, onBusy]);
   const [callSince, setCallSince] = useState<number | null>(null);
   useEffect(() => {
     setCallSince(calling ? Date.now() : null);
@@ -122,6 +134,8 @@ function ComposerVoiceLive(
       disabled={props.disabled}
       heard={call.heard}
       levelHost={call.levelHost}
+      saying={call.saying}
+      stageHost={props.stageHost}
       mate={mate}
       onDictate={press(dictation.toggle)}
       onTalk={calling ? call.toggle : press(call.toggle)}
@@ -145,6 +159,10 @@ export interface ComposerVoiceViewProps {
   readonly call: VoiceCallPhase;
   readonly callElapsed?: number | undefined;
   readonly heard?: string | undefined;
+  /** What the voice reads aloud of the Mate's answer. */
+  readonly saying?: string | undefined;
+  /** The slot over the composer where a call's stage stands (`VoiceCallStage`). */
+  readonly stageHost?: HTMLElement | null | undefined;
   /** A call is offered here (a Mate's conversation). */
   readonly talk: boolean;
   /** Why a press did not start, or how a call ended, at the press. */
@@ -160,26 +178,10 @@ export function ComposerVoiceView(props: ComposerVoiceViewProps) {
   const { mate, dictation, call, addKey } = props;
   const recording = dictation.kind === "recording";
   const calling = call.kind !== "off";
-  const callLabel =
-    call.kind === "connecting"
-      ? "Connecting"
-      : call.kind === "listening"
-        ? call.hearing
-          ? "Hearing you"
-          : "Listening"
-        : call.kind === "thinking"
-          ? "Working on it"
-          : call.kind === "speaking"
-            ? "Speaking"
-            : null;
-  const pose =
-    call.kind === "speaking"
-      ? ({ voice: "speaking", state: "idle" } as const)
-      : call.kind === "thinking"
-        ? ({ state: "working", gaze: "up" } as const)
-        : call.kind === "listening" || call.kind === "connecting"
-          ? ({ voice: "listening", state: "idle" } as const)
-          : ({ state: "idle" } as const);
+  const callLabel = callWords(call);
+  const pose = voicePose(call);
+  // With a stage over the composer the press is the face alone: the stage says the rest.
+  const staged = calling && props.stageHost != null;
   const keep = (event: { preventDefault: () => void }) => event.preventDefault();
   const host = useRef<HTMLSpanElement>(null);
 
@@ -259,14 +261,19 @@ export function ComposerVoiceView(props: ComposerVoiceViewProps) {
                 onClick={addKey === undefined ? props.onTalk : undefined}
                 onPointerDown={addKey === undefined ? keep : undefined}
                 ref={(element: HTMLElement | null) => {
-                  if (props.levelHost !== undefined) props.levelHost.current = element;
+                  if (props.levelHost !== undefined && !staged) props.levelHost.current = element;
                 }}
                 {...(addKey === undefined ? {} : { render: addKey })}
-                size={calling ? "sm" : "icon-sm"}
+                size={calling && !staged ? "sm" : "icon-sm"}
                 variant={calling ? "outline" : "ghost"}
               >
-                <MateFace shape={mate.shape} size={calling ? 24 : 20} tint={mate.tint} {...pose} />
-                {callLabel === null ? null : (
+                <MateFace
+                  shape={mate.shape}
+                  size={calling && !staged ? 24 : 20}
+                  tint={mate.tint}
+                  {...pose}
+                />
+                {callLabel === null || staged ? null : (
                   <span className="flex min-w-0 items-center gap-1.5">
                     <span className="max-sm:hidden" aria-live="polite">
                       {callLabel}
@@ -288,7 +295,20 @@ export function ComposerVoiceView(props: ComposerVoiceViewProps) {
           </TooltipPopup>
         </Tooltip>
       )}
-      {calling && props.heard !== undefined && call.kind === "thinking" ? (
+      {staged && props.stageHost != null
+        ? createPortal(
+            <VoiceCallStage
+              call={call}
+              elapsed={props.callElapsed ?? 0}
+              heard={props.heard}
+              levelHost={props.levelHost}
+              mate={mate}
+              saying={props.saying}
+            />,
+            props.stageHost,
+          )
+        : null}
+      {calling && !staged && props.heard !== undefined && call.kind === "thinking" ? (
         <Text
           className="max-w-56 truncate max-md:hidden"
           data-composer-voice-heard=""
@@ -299,5 +319,128 @@ export function ComposerVoiceView(props: ComposerVoiceViewProps) {
         </Text>
       ) : null}
     </span>
+  );
+}
+
+/** The words for where a call stands, said beside the face. */
+function callWords(call: VoiceCallPhase): string | null {
+  switch (call.kind) {
+    case "connecting":
+      return "Connecting";
+    case "listening":
+      return call.hearing ? "Hearing you" : "Listening";
+    case "thinking":
+      return "Working on it";
+    case "speaking":
+      return "Speaking";
+    case "off":
+      return null;
+  }
+}
+
+/** How the face stands for where a call is. */
+function voicePose(call: VoiceCallPhase) {
+  switch (call.kind) {
+    case "speaking":
+      return { voice: "speaking", state: "idle" } as const;
+    case "thinking":
+      return { state: "working", gaze: "up" } as const;
+    case "listening":
+      return { voice: call.hearing ? "hearing" : "listening", state: "idle" } as const;
+    case "connecting":
+      return { voice: "listening", state: "idle" } as const;
+    case "off":
+      return { state: "idle" } as const;
+  }
+}
+
+/** One face size for the stage, chosen on the real composer (see the compare page). */
+const STAGE_FACE = 128;
+
+export interface VoiceCallStageProps {
+  readonly mate: VoiceMate;
+  readonly call: VoiceCallPhase;
+  readonly elapsed: number;
+  readonly heard?: string | undefined;
+  readonly saying?: string | undefined;
+  readonly levelHost?: RefObject<HTMLElement | null> | undefined;
+}
+
+/**
+ * The Mate on a call, over the composer as its drawer: its face large enough to see it listen,
+ * think and speak, where the call stands and its clock, and the last exchange as words: what it
+ * heard and what it reads aloud. The thread stays above it; on a phone it stacks and fills the
+ * room a call may take above the composer.
+ */
+export function VoiceCallStage({
+  mate,
+  call,
+  elapsed,
+  heard,
+  saying,
+  levelHost,
+}: VoiceCallStageProps) {
+  const words = callWords(call);
+  return (
+    <div
+      className="chat-composer-top-drawer"
+      data-composer-voice-stage={call.kind}
+      ref={(element: HTMLDivElement | null) => {
+        if (levelHost !== undefined) levelHost.current = element;
+      }}
+    >
+      <div className="flex items-center gap-4 px-4 pt-3 pb-2 max-sm:min-h-[38svh] max-sm:flex-col max-sm:justify-center max-sm:gap-3 max-sm:text-center">
+        <MateFace shape={mate.shape} size={STAGE_FACE} tint={mate.tint} {...voicePose(call)} />
+        <div className="grid min-w-0 flex-1 content-center gap-1.5">
+          <Text aria-live="polite" render={<p />} variant="meta">
+            {mate.name} · {words} · {clock(elapsed)}
+          </Text>
+          {heard === undefined ? (
+            call.kind === "listening" || call.kind === "connecting" ? (
+              <Text render={<p />} variant="description">
+                Say what you need; {mate.name} answers aloud.
+              </Text>
+            ) : null
+          ) : (
+            <Text
+              className="line-clamp-2"
+              data-composer-voice-heard=""
+              render={<p />}
+              variant="description"
+            >
+              You: “{heard}”
+            </Text>
+          )}
+          {saying === undefined ? null : (
+            <Text
+              className="line-clamp-3"
+              data-composer-voice-saying=""
+              render={<p />}
+              variant="heading"
+            >
+              {saying}
+            </Text>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Holds the slot a call's stage stands in, over what it wraps: the composer hands its voice presses
+ * the slot (`stageHost`), and a stage they open lands in it, above the composer.
+ */
+export function VoiceStageSlot({
+  children,
+}: {
+  readonly children: (stageHost: HTMLElement | null) => ReactElement;
+}) {
+  const [host, setHost] = useState<HTMLDivElement | null>(null);
+  return (
+    <>
+      <div className="contents" data-composer-voice-stage-slot="" ref={setHost} />
+      {children(host)}
+    </>
   );
 }

@@ -38,8 +38,10 @@ export interface VoiceCall {
   readonly phase: VoiceCallPhase;
   /** When the call ends by itself (its longest length), for its clock. */
   readonly endsAt: number | undefined;
-  /** What the person said last, shown while it is on its way. */
+  /** What the person said last, kept until they speak again. */
   readonly heard: string | undefined;
+  /** What the voice reads aloud of the answer, kept until the person speaks again. */
+  readonly saying: string | undefined;
   readonly toggle: () => void;
   /** The element whose `--mate-face-level` follows the voice's loudness while it speaks. */
   readonly levelHost: React.RefObject<HTMLElement | null>;
@@ -73,6 +75,7 @@ export function useVoiceCall(options: {
   const [phase, setPhase] = useState<VoiceCallPhase>({ kind: "off" });
   const [endsAt, setEndsAt] = useState<number>();
   const [heard, setHeard] = useState<string>();
+  const [saying, setSaying] = useState<string>();
   const levelHost = useRef<HTMLElement | null>(null);
   const call = useRef<{
     readonly hangUp: () => void;
@@ -90,6 +93,7 @@ export function useVoiceCall(options: {
     current?.hangUp();
     setEndsAt(undefined);
     setHeard(undefined);
+    setSaying(undefined);
     setPhase({ kind: "off", words });
   }, []);
 
@@ -125,6 +129,7 @@ export function useVoiceCall(options: {
     };
     const say = (text: string) => {
       lastSaid = text;
+      setSaying(text);
       sendEvent({
         type: "response.create",
         response: {
@@ -192,6 +197,7 @@ export function useVoiceCall(options: {
             messagesRef.current.filter((m) => m.role === "assistant").map((m) => m.id),
           );
           setHeard(text);
+          setSaying(undefined);
           setPhase({ kind: "thinking" });
           void send(text).then((sent) => {
             if (call.current !== mine) return;
@@ -209,7 +215,6 @@ export function useVoiceCall(options: {
         case "output_audio_buffer.stopped":
         case "output_audio_buffer.cleared":
           speaking = false;
-          setHeard(undefined);
           setPhase({ kind: "listening", hearing: false });
           break;
       }
@@ -276,5 +281,5 @@ export function useVoiceCall(options: {
   // Another conversation, or the page gone: the call ends, so no words land where they were not said.
   useEffect(() => () => end(), [conversationKey, end]);
 
-  return { phase, endsAt, heard, toggle, levelHost };
+  return { phase, endsAt, heard, saying, toggle, levelHost };
 }

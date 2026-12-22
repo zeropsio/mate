@@ -1029,8 +1029,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     active: false,
   });
   const isMobileViewport = useMediaQuery("max-sm");
+  // A voice recording or call lives in the open composer: folding it would end them.
+  const [voiceBusy, setVoiceBusy] = useState(false);
   const isComposerCollapsedMobile =
-    isMobileViewport && !forceExpandedOnMobile && !isComposerFocused;
+    isMobileViewport && !forceExpandedOnMobile && !isComposerFocused && !voiceBusy;
 
   // ------------------------------------------------------------------
   // Refs
@@ -1038,6 +1040,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const composerEditorRef = useRef<ComposerPromptEditorHandle>(null);
   const composerFormRef = useRef<HTMLFormElement>(null);
   const composerSurfaceRef = useRef<HTMLDivElement>(null);
+  // Where a voice call's stage stands: over the composer, as its drawer (`VoiceCallStage`).
+  const [voiceStageHost, setVoiceStageHost] = useState<HTMLDivElement | null>(null);
   const providerInputRejectedRef = useRef(false);
 
   const leaveFullComposer = useCallback(() => {
@@ -3307,6 +3311,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
             steps={visibleTaskSteps}
           />
         ) : null}
+        <div className="contents" data-composer-voice-stage-slot="" ref={setVoiceStageHost} />
         <div className="relative">
           {showShoulderTabs && visibleTasksProgress && visibleTaskSteps ? (
             <ComposerTasksBadge
@@ -3729,6 +3734,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                         insertComposerTextAtEnd(text, { ensureLeadingBoundary: true })
                       }
                       sendSpoken={sendSpoken}
+                      stageHost={voiceStageHost}
+                      onBusy={setVoiceBusy}
                     />
                     {boardTask === null || activePendingProgress !== null ? null : (
                       <>

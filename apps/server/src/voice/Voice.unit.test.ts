@@ -7,7 +7,7 @@ import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
 import * as Stream from "effect/Stream";
 
-import { OpenAiVoice, refusalOf } from "./OpenAiVoice.ts";
+import { OPENAI_URL, OpenAiVoice, openAiUrlFor, refusalOf } from "./OpenAiVoice.ts";
 import { make as makeVoice, Voice } from "./Voice.ts";
 import {
   make as makeKeys,
@@ -194,4 +194,14 @@ it("VC-BLAME: OpenAI's refusal names the person's key, their credit, or OpenAI i
     "openai-failed",
   );
   expect(refusalOf(500, "boom").refusal).toBe("openai-failed");
+});
+
+// witness: apps/server/src/voice/OpenAiVoice.ts | if (!version.includes("-dev.")) return OPENAI_URL; → if (false) return OPENAI_URL;
+it("VC-DEVPEER: Only a dev build talks to a scripted OpenAI, and only on a loopback port", () => {
+  expect(openAiUrlFor("0.16.821", "http://127.0.0.1:18890")).toBe(OPENAI_URL);
+  expect(openAiUrlFor("0.16.822-dev.4448a809aa.q1", "http://127.0.0.1:18890\n")).toBe(
+    "http://127.0.0.1:18890",
+  );
+  expect(openAiUrlFor("0.16.822-dev.4448a809aa.q1", "https://evil.example")).toBe(OPENAI_URL);
+  expect(openAiUrlFor("0.16.822-dev.4448a809aa.q1", undefined)).toBe(OPENAI_URL);
 });

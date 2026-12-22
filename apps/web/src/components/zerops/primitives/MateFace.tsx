@@ -40,7 +40,7 @@ import type { MateFaceCue, MateMoment } from "~/zerops/mateMoments.logic";
  * One scale with a person's disc (`PersonAvatar`), so a Mate beside a person stands as tall; 36, 40,
  * 44 and 56 are a crewmate's alone: in a crew's line-up and on its own page.
  */
-type MateFaceSize = 16 | 20 | 24 | 32 | 36 | 40 | 44 | 56 | 64;
+type MateFaceSize = 16 | 20 | 24 | 32 | 36 | 40 | 44 | 56 | 64 | 96 | 128;
 
 const SIZE_CLASS: Record<MateFaceSize, string> = {
   /** In a line of text, where a status dot would be. */
@@ -61,6 +61,10 @@ const SIZE_CLASS: Record<MateFaceSize, string> = {
   56: "size-14",
   /** Alone on a page, where there is no card yet to sit in. */
   64: "size-16",
+  /** Someone talked with: the Mate on a voice call, over the composer (`VoiceCallStage`). */
+  96: "size-24",
+  /** The same on a phone, where the call fills the room above the composer. */
+  128: "size-32",
 };
 
 /** Strokes stay legible at every size: they are set in pixels, not in the box. */
@@ -74,6 +78,8 @@ const STROKE_PX: Record<MateFaceSize, number> = {
   44: 2.6,
   56: 2.75,
   64: 3,
+  96: 3.75,
+  128: 4.5,
 };
 
 /** Its colour, unless what wears the face paints it over (`--mate-face-paint`: the menu's grey). */
@@ -134,11 +140,13 @@ type MateFaceProps = Omit<React.ComponentProps<"span">, "children"> & {
    */
   readonly restarting?: boolean | undefined;
   /**
-   * On a voice call: listening, it leans in with its eyes wide; speaking, its mouth opens with the
-   * voice's loudness, `--mate-face-level` (0 to 1) set on it or an ancestor. Thinking is the
-   * `working` state with its gaze up. With reduced motion, speaking is a still open mouth.
+   * On a voice call: listening, it leans in with its eyes up to you and blinks now and then;
+   * hearing the person speak, it nods along; speaking, its mouth opens with the voice's loudness,
+   * `--mate-face-level` (0 to 1) set on it or an ancestor, and it swells a little with it. Thinking
+   * is the `working` state with its gaze up. With reduced motion, speaking is a still open mouth
+   * and the rest is still.
    */
-  readonly voice?: "listening" | "speaking" | undefined;
+  readonly voice?: "listening" | "hearing" | "speaking" | undefined;
   /** One completed restart loop, for the words alongside it. Never a readiness signal. */
   readonly onRestartCycle?: (() => void) | undefined;
   /**
@@ -353,6 +361,8 @@ function MateShapeFace({
     "--mate-face-origin": `${shape.origin[0]}% ${shape.origin[1]}%`,
     // Mates at work do not turn in step: each its own beat in the cycle.
     "--mate-face-phase": String(MATE_TINT_IDS.indexOf(tint)),
+    // A blink closes the eyes towards their own line, not the box's middle.
+    "--mate-face-eyes-y": `${MATE_FACE.eyeCentreY}%`,
     ...(paces === false ? {} : { "--mate-face-pace": `${paces === true ? size : paces}px` }),
     ...style,
   } as CSSProperties;
