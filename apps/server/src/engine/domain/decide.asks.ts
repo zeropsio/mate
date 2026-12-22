@@ -646,7 +646,8 @@ export const answerOrigin = (
 /**
  * HQ's origin of a repository (its `origin` delivery) answers the open asks of that repository it
  * settles, as the person's pick would: an origin ask once HQ keeps the asked address on GitHub
- * with main copied or paused (kept on GitHub) or followed (kept in Mate); a mirror ask once HQ keeps
+ * with main copied or paused (kept on GitHub, whichever repository the address went to: it is
+ * connected once) or follows it into the asked repository (kept in Mate); a mirror ask once HQ keeps
  * it on GitHub with main copied or paused (a follow mirrors nothing, as zcp's mirror reads it). A
  * main still copying or refused by GitHub, another address and an ask answered already are left as
  * they are: the open card shows GitHub's refusal from HQ's list, and the copy HQ makes once the
@@ -674,13 +675,16 @@ export const originTold = (
       continue;
     }
     const asked = request.origin;
-    if (asked?.repo !== told.repo || !sameOriginAddress(asked.url, origin.url)) continue;
+    if (asked === undefined || !sameOriginAddress(asked.url, origin.url)) continue;
     const settled = origin.mode === "follow" ? "followed" : onGithub ? "connected" : null;
-    if (settled === null) continue;
+    if (settled === null || (settled === "followed" && asked.repo !== told.repo)) continue;
     answerOnCard(b, request, {
       declined: settled !== "connected",
       summary: settled === "connected" ? "Kept on GitHub" : "Kept in Mate",
-      tell: { wake: ORIGIN_ANSWER_WAKE, text: originAnswerWords(asked, settled) },
+      tell: {
+        wake: ORIGIN_ANSWER_WAKE,
+        text: originAnswerWords({ url: asked.url, repo: told.repo }, settled),
+      },
     });
   }
 };

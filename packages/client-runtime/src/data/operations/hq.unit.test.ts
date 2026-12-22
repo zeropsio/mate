@@ -1135,3 +1135,54 @@ it.effect(
       expect(asked).toEqual([{ appId: "app-1", repo: "web" }]);
     }),
 );
+
+// witness: packages/client-runtime/src/data/operations/hqGithubRemote.ts | replayByRequestId: true, →
+it.effect(
+  "OP-FOLLOW-AGAIN: Keeping a GitHub repository in Mate whose answer was lost is sent again under the press's own id; breaks: the card waits on a start HQ never took, or a second press starts a second follow",
+  () =>
+    Effect.gen(function* () {
+      const ids: string[] = [];
+      const operations = operationsOf(account(), {
+        startFollows: async (_appId, request) => {
+          ids.push(request.id);
+          if (ids.length === 1) throw lost;
+        },
+      });
+      const request = yield* operations.submit({
+        kind: "follow-github-repository",
+        orgId: ORG,
+        appId: "app-1",
+        id: "f0b1f7ae-2a5e-4a0b-9d5e-6a1f3f0f7c11",
+        repos: ["web"],
+        url: "https://github.com/o/web",
+      });
+      yield* operations.retry(request);
+      expect(ids).toEqual([
+        "f0b1f7ae-2a5e-4a0b-9d5e-6a1f3f0f7c11",
+        "f0b1f7ae-2a5e-4a0b-9d5e-6a1f3f0f7c11",
+      ]);
+    }),
+);
+
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | intent.kind === "mark-restarts-unwritten" → false
+it.effect(
+  "OP-RESTARTS-UNWRITTEN: A value Zerops refused is told to HQ as not written; breaks: HQ waits for a write that never comes, and the card shows an approval that stands",
+  () =>
+    Effect.gen(function* () {
+      const told: unknown[] = [];
+      const store = account();
+      const operations = operationsOf(store, {
+        markRestartsUnwritten: async (projectId, id) => {
+          told.push({ projectId, id });
+        },
+      });
+      const request = yield* operations.submit({
+        kind: "mark-restarts-unwritten",
+        orgId: ORG,
+        projectId: "p-1",
+        id: "restarts-1",
+      });
+      expect(told).toEqual([{ projectId: "p-1", id: "restarts-1" }]);
+      expect(progress(store, request)).toMatchObject({ stage: "done", outcome: "succeeded" });
+    }),
+);

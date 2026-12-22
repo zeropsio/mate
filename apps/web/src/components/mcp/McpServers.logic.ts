@@ -39,6 +39,21 @@ import {
   type McpSignInVerdict,
 } from "./mcpSignIns";
 
+/**
+ * Where a proposal stands in the Tools view: the Mate's own record of its Add first, since the
+ * Mate carries it to its end whatever became of the tab that pressed, then HQ's decision.
+ */
+export function mcpProposalStands(
+  proposalId: string,
+  decision: "running" | "done" | "failed" | "declined" | undefined,
+  list: McpServersList | null,
+): "proposed" | "adding" | "failed" | "ended" {
+  const add = list?.adds?.find((each) => each.proposal === proposalId);
+  if (add?.state === "added" || decision === "done" || decision === "declined") return "ended";
+  if (add?.state === "failed" || decision === "failed") return "failed";
+  return decision === "running" ? "adding" : "proposed";
+}
+
 /** A row's state: the agent's own, or `absent` when the server isn't set up for it. */
 type McpRowState = McpServerState | "absent";
 

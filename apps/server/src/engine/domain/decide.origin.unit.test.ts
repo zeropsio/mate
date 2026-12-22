@@ -183,7 +183,7 @@ it("ED-ORIGINTOLD: HQ's origin of a repository answers its open origin ask as ke
   expect(copying).toMatchObject({ open: ["apidev", "webdev"], answered: [] });
   const copied = ended([
     asked(origin("apidev")),
-    asked(origin("webdev")),
+    asked(origin("webdev", "https://github.com/acme/web")),
     told("apidev", "github", "copying"),
     told("apidev", "github", "copied", `${KILN}.git`),
     told("apidev", "github", "paused"),
@@ -198,6 +198,25 @@ it("ED-ORIGINTOLD: HQ's origin of a repository answers its open origin ask as ke
       told("apidev", "github", "copied", "https://github.com/acme/other"),
     ]).open,
   ).toEqual(["apidev"]);
+});
+
+// witness: apps/server/src/engine/domain/decide.asks.ts | (settled === "followed" && asked.repo !== told.repo) → asked.repo !== told.repo
+it("ED-ORIGINSHARED: HQ connecting an address on GitHub answers every open ask of that address, whichever repository each was asked for, naming the repository it is connected as, while a follow answers only its own repository's ask; breaks: two parts of one address leave the second card open for good, since an address is connected once", () => {
+  const both = [asked(origin("apidev")), asked(origin("webdev"))];
+  const connected = play([...running, ...both, told("apidev", "github")]);
+  expect(of(connected.log, "RequestAnswered").map((answered) => answered.summary)).toEqual([
+    "Kept on GitHub",
+    "Kept on GitHub",
+  ]);
+  expect(
+    of(connected.log, "WakeArmed")
+      .filter((wake) => wake.kind === ORIGIN_ANSWER_WAKE)
+      .every((wake) => wake.text?.includes("connected as apidev")),
+  ).toBe(true);
+  expect(ended([...both, told("apidev", "follow")])).toMatchObject({
+    open: ["webdev"],
+    answered: ["Kept in Mate"],
+  });
 });
 
 // witness: apps/server/src/engine/domain/decide.asks.ts | origin.mode === "follow" ? "followed" → origin.mode === "followed" ? "followed"

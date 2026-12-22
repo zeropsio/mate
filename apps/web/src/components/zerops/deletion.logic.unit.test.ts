@@ -2315,6 +2315,25 @@ it("MN-BIRTH-ONEPRESS: A project's deletion takes its Mates being born in its on
   ]);
 });
 
+// witness: apps/web/src/components/zerops/deletion.logic.ts | each.adoption !== undefined && joinedOf(each) === "stays" → each.adoption !== undefined
+it("MN-ADOPTION-PLAIN: An adoption HQ never placed as a Mate leaves its Zerops project what its own row says: chosen to go, it goes with the code and the kept repositories are sent; in no application yet, it holds nothing of this one; breaks: the page promises the project and its code stay while HQ deletes both", () => {
+  const adopting = { ...birth("Z_SHOP"), adoption: "goes" as const };
+  const plain = { projectId: "Z_SHOP", kind: "plain", name: "shop", deletable: true };
+  const placements = [...bakery().placements, plain];
+  const gone = review(
+    bakery({ placements, births: [adopting] }),
+    MATE,
+    choice({ Z_SHOP: "goes" }, { Z_SHOP: true }, "bakery", { docs: "stays" }),
+  );
+  expect(gone.start).toMatchObject({ plains: ["Z_SHOP"], keepRepos: ["docs"] });
+  expect(gone.becomes.place).toBe("git");
+  expect(gone.goes).toContain("Bran, with what its setup made");
+  const stays = review(bakery({ placements, births: [adopting] }), MATE);
+  expect(stays.becomes.parts).toEqual(["Zerops project"]);
+  expect(stays.goes).toContain("Bran, but not the Zerops project it joined");
+  expect(review(bakery({ births: [adopting] }), MATE).becomes.place).toBe("gone");
+});
+
 // witness: apps/web/src/components/zerops/deletion.logic.ts | const partStays = joined || → const partStays =
 // witness: apps/web/src/components/zerops/deletion.logic.ts | const adoption = adoptionOf(placement.projectId); → const adoption = undefined as DeletionBirth | undefined;
 it("MN-ADOPTION-FIRST: An adoption under way goes in the project's one press and is not named as a Mate, though HQ places it as one; the Zerops project it joined stays, so the project stays with it; one HQ still sets up holds Delete closed with that said, and appBirthsOf marks only an adopted birth; breaks: the press is refused app_has_mate, a person reads that a project they had before goes, or a born project's Delete waits on a birth HQ takes itself.", () => {
@@ -2334,13 +2353,14 @@ it("MN-ADOPTION-FIRST: An adoption under way goes in the project's one press and
   expect(read.map((each) => each.adoption)).toEqual(["goes", "held", undefined]);
   const adopting = { ...birth("Z_KEPT"), adoption: "goes" as const };
   const placed = { projectId: "Z_KEPT", kind: "mate", name: "shop", deletable: true };
-  for (const placements of [bakery().placements, [...bakery().placements, placed]]) {
-    const offered = review(bakery({ placements, births: [adopting] }), MATE);
-    expect(offered.missing).toBeNull();
-    expect(offered.start).toMatchObject({ kind: "start-app-deletion", mates: [MATE.projectId] });
-    expect([offered.becomes.place, offered.becomes.parts]).toEqual(["menu", ["Zerops project"]]);
-    expect(offered.goes).toContain("Bran, but not the Zerops project it joined");
-  }
+  const offered = review(
+    bakery({ placements: [...bakery().placements, placed], births: [adopting] }),
+    MATE,
+  );
+  expect(offered.missing).toBeNull();
+  expect(offered.start).toMatchObject({ kind: "start-app-deletion", mates: [MATE.projectId] });
+  expect([offered.becomes.place, offered.becomes.parts]).toEqual(["menu", ["Zerops project"]]);
+  expect(offered.goes).toContain("Bran, but not the Zerops project it joined");
   const held = review(bakery({ births: [{ ...adopting, adoption: "held" }] }), MATE);
   expect([held.missing, held.start]).toEqual([
     "HQ is setting up Bran. Delete opens once it is done.",

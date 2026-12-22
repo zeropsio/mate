@@ -111,6 +111,24 @@ export const makeMcpAdds = Effect.fnUntraced(function* (file: McpAddsFile) {
         discard: true,
       }),
     ),
+    /** Whether a restart cut an add whose end is not kept yet. */
+    cut: () =>
+      [...kept].some(([proposal, add]) => add.state === "adding" && !running.has(proposal)),
+    /** Keeps how each add a restart cut ended, over the servers set up now; answers the added ones. */
+    settleCut: (servers: ReadonlyArray<{ readonly name: string }>) =>
+      Effect.gen(function* () {
+        const added: Array<{ readonly proposal: string; readonly name: string }> = [];
+        for (const [proposal, { name, state }] of [...kept]) {
+          if (state !== "adding" || running.has(proposal)) continue;
+          const there = servers.some((server) => server.name === name);
+          if (there) added.push({ proposal, name });
+          yield* keep(
+            proposal,
+            there ? { name, state: "added" } : { name, state: "failed", message: CUT },
+          );
+        }
+        return added;
+      }),
     /** Each card's end, over the servers set up now: an add a restart cut ended as they show it. */
     shown: (servers: ReadonlyArray<{ readonly name: string }>): ReadonlyArray<McpServerAdd> =>
       [...kept].flatMap(([proposal, { name, state, message }]): ReadonlyArray<McpServerAdd> => {

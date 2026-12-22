@@ -1321,7 +1321,11 @@ export function makeHqExecutor(ports: {
             outcome: "definitive-refusal",
             message: HQ_NOT_OPEN,
           });
-        if (intent.kind === "start-vault-restarts" || intent.kind === "mark-restarts-written")
+        if (
+          intent.kind === "start-vault-restarts" ||
+          intent.kind === "mark-restarts-written" ||
+          intent.kind === "mark-restarts-unwritten"
+        )
           return yield* vaultRestartsWrite(requestId, api, intent);
         if (
           intent.kind === "set-chief" ||

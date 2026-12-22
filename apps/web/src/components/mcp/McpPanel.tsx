@@ -55,6 +55,7 @@ import { McpProposalCardContainer } from "../zerops/proposal/McpProposalCardCont
 import type { McpProposal } from "../zerops/proposal/mcpProposal.logic";
 import { mcpPluginRows, type McpPluginRow } from "./mcpPluginRows";
 import {
+  mcpProposalStands,
   agentDisplayName,
   BLANK_SIGN_IN,
   buildMcpRows,
@@ -215,16 +216,17 @@ export function McpPanel(props: {
       ? []
       : all.flatMap((proposal): McpProposalRow[] => {
           const entry = decided(proposal.id);
-          const stage = entry.decision?.state;
-          if (!entry.known || stage === "done" || stage === "declined") return [];
+          if (!entry.known) return [];
+          const stands = mcpProposalStands(proposal.id, entry.decision?.state, state.list);
+          if (stands === "ended") return [];
           return [
             {
               id: proposal.id,
               name: proposal.params.server.name,
               line:
-                stage === "running"
+                stands === "adding"
                   ? "Adding…"
-                  : stage === "failed"
+                  : stands === "failed"
                     ? "Couldn’t add it"
                     : MCP_WORDS.proposedBy(mateName ?? MATE_WORD),
               reason: proposal.reason ?? proposal.summary,

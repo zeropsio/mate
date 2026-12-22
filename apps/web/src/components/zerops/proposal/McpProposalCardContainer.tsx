@@ -40,6 +40,7 @@ import { useMcpServers } from "../../mcp/useMcpServers";
 import { McpProposalCard } from "./McpProposalCard";
 import {
   canAdd,
+  mcpAddedInPart,
   mcpAddInput,
   mcpAskFace,
   mcpKeyUpdate,
@@ -181,7 +182,9 @@ function LiveMcpProposal(
   useEffect(() => {
     if (!keepsAdds || approvedAt === null || readFor === approvedAt) return;
     // Another screen may hear of the approval before the Mate has its Add.
-    const wait = Math.max(0, Date.parse(approvedAt) + ADD_REACHES_MS - Date.now());
+    // At most that long, whatever the clock that wrote the approval says.
+    const left = Date.parse(approvedAt) + ADD_REACHES_MS - Date.now();
+    const wait = Math.min(ADD_REACHES_MS, Math.max(0, left));
     const timer = window.setTimeout(() => {
       refresh();
       setReadFor(approvedAt);
@@ -193,7 +196,8 @@ function LiveMcpProposal(
     stage,
     failure: handle.decision?.state === "failed" ? handle.decision.message : undefined,
     list,
-    readSince: approvedAt !== null && readFor === approvedAt && !mcp.state.busy,
+    readSince:
+      approvedAt !== null && readFor === approvedAt && !mcp.state.busy && mcp.state.error === null,
     driver,
     logins: mcp.logins,
   });
@@ -309,7 +313,9 @@ function LiveMcpProposal(
         }}
         proposal={proposal}
         // A failed Add says why in the card's own line.
-        refusal={status.kind === "add-failed" ? undefined : refusal}
+        refusal={
+          status.kind === "add-failed" ? undefined : (refusal ?? mcpAddedInPart(proposal, list))
+        }
         signIns={signIns}
         status={status}
       />

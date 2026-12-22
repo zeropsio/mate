@@ -131,6 +131,7 @@ export const createGitRemoteViaApp: OperationKind<"create-git-remote-via-app"> =
 export const followGithubRepository: OperationKind<"follow-github-repository"> = {
   kind: "follow-github-repository",
   executor: "hq",
+  replayByRequestId: true,
   ...shownInFacts(
     (intent) => intent.appId,
     (read, intent) => {

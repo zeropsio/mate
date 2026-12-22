@@ -264,6 +264,15 @@ export function mcpProposalStatus(input: {
   }
 }
 
+/** The Mate's own words of an Add that took for some of its agents and not for others. */
+export function mcpAddedInPart(proposal: McpProposal, list: McpServersList | null) {
+  const add = list?.adds?.find((each) => each.proposal === proposal.id);
+  const entry = list === null ? undefined : entryOf(proposal, list);
+  if (add?.state !== "failed" || list === null || entry === undefined) return undefined;
+  const has = new Set(entry.agents.map((each) => each.driver));
+  return list.agents.every((driver) => has.has(driver)) ? undefined : add.message;
+}
+
 /** What the proposal asks of an agent's config: an SSE server, or a sign-in through an own app. */
 function needs(proposal: McpProposal): "sse" | "ownApp" | null {
   const { server } = proposal.params;
