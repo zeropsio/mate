@@ -47,7 +47,11 @@ import { createRoot } from "react-dom/client";
 import { RegistryContext } from "@effect/atom-react";
 import { AtomRegistry } from "effect/reactivity";
 
-import { accountReadsAtom, makeAccountStore } from "@t3tools/client-runtime/data";
+import {
+  type AccountReads,
+  accountReadsAtom,
+  makeAccountStore,
+} from "@t3tools/client-runtime/data";
 import { mateStoppedLine } from "@t3tools/client-runtime/data/mateStatus";
 import {
   fixtureOrganization,
@@ -146,6 +150,7 @@ import { PROJECT_ORDER_STORAGE_KEY, ProjectOrderSchema } from "~/zerops/projectO
 import type { ZeropsMateOwner } from "~/zerops/useZeropsMateOwners";
 import type { CrewDigest } from "@t3tools/shared/mateLink";
 import type { MateLiveView } from "@t3tools/shared/hqMates";
+import { AccountDataContext, type AccountData } from "~/zerops/accountData";
 import { harnessAppBar } from "./app-bar.fixtures";
 import { emptyInventoryRegistry } from "./mount";
 import { ZeropsSessionContext } from "~/zerops/sessionContext";
@@ -1955,6 +1960,23 @@ const HQ_CREWS: Readonly<Record<string, MateLiveView>> = Object.fromEntries(
 const NOTHING_GONE: ReadonlySet<string> = new Set();
 const NO_READY_AGENTS: ReadonlyMap<string, boolean> = new Map();
 
+const nothing = () => {};
+const refused = () => Promise.reject(new Error("A design page asks nothing of an account."));
+
+/** The account the menu's rows, faces and order are read from (`useProjection`): reads alone. */
+const accountOf = (reads: AccountReads): AccountData => ({
+  ...reads,
+  retry: nothing,
+  showHq: nothing,
+  moveOffers: refused,
+  logs: null,
+  readDetail: () => Promise.resolve(false),
+  revalidate: nothing,
+  retryDetail: nothing,
+  readAfresh: () => Promise.resolve("unanswered" as const),
+  compare: refused,
+});
+
 /** The menu's rows as the app's menu reads them on a reload (`?reload=`): HQ's, enriched. */
 function useReloadedRows(candidates: ReadonlyArray<CandidateRow>) {
   const [landed, setLanded] = useState(RELOAD_MS === null);
@@ -1964,7 +1986,7 @@ function useReloadedRows(candidates: ReadonlyArray<CandidateRow>) {
     return () => clearTimeout(timer);
   }, []);
   const answered = useMemo(() => structureOf(candidates), [candidates]);
-  const registry = useMemo(() => {
+  const lent = useMemo(() => {
     if (!landed || COMING_SET) return null;
     // The tree and its row details arrive with the same HQ answer.
     const registry = AtomRegistry.make();
@@ -1974,13 +1996,14 @@ function useReloadedRows(candidates: ReadonlyArray<CandidateRow>) {
       ...(FIXTURES.person === undefined ? {} : { person: FIXTURES.person }),
       mates: HQ_CREWS,
     });
-    registry.set(accountReadsAtom, {
+    const reads = {
       organization: fixtureOrganization(ORGANIZATION.id),
       data: store.data,
       demandDetail: () => () => {},
       renewHeld: () => {},
-    });
-    return registry;
+    };
+    registry.set(accountReadsAtom, reads);
+    return { registry, account: accountOf({ ...reads, orgId: ORGANIZATION.id }) };
   }, [answered, landed]);
   // The listing as read: each row's container known.
   const listed = useMemo(
@@ -2029,7 +2052,7 @@ function useReloadedRows(candidates: ReadonlyArray<CandidateRow>) {
     }
     if (landed) menuReload.landed = rowTops();
   }, [landed]);
-  return { ...menu, registry };
+  return { ...menu, registry: lent?.registry ?? null, account: lent?.account ?? null };
 }
 
 /**
@@ -2073,8 +2096,11 @@ function SidebarFrame({
   setOpen,
   coming,
   comingRegistry,
+  reloaded,
 }: {
   readonly width: number;
+  /** The rows as HQ answered them, and the account they are read from. */
+  readonly reloaded: ReturnType<typeof useReloadedRows>;
   /** `?set=coming`: Quinn's phase (`useComingSet`). */
   readonly coming: ComingMenu | null;
   readonly comingRegistry: AtomRegistry.AtomRegistry | null;
@@ -2087,7 +2113,6 @@ function SidebarFrame({
   const [scope] = useMateScope();
   const outerRegistry = useContext(RegistryContext);
   const candidates = coming?.candidates ?? FIXTURES.candidates;
-  const reloaded = useReloadedRows(candidates);
   const shown = useCallback(
     (item: CandidateRow) =>
       shownInScope(
@@ -2224,6 +2249,7 @@ const HARNESS_PROJECTS = [
   { id: "shop", name: "Shop" },
   { id: "notes", name: "Notes" },
   { id: "todo", name: "Todo" },
+  { id: "tea-shop", name: "Tea Shop" },
   { id: "design-tokens", name: "Design system tokens and primitives" },
 ];
 const HARNESS_HEADLINE = "Todo needs attention";
@@ -2762,6 +2788,7 @@ function Harness() {
   const [jumping, setJumping] = useState(false);
   const index = useSidebarJump((store) => store.index);
   const { coming, registry: comingRegistry } = useComingSet();
+  const reloaded = useReloadedRows(coming?.candidates ?? FIXTURES.candidates);
   const outerRegistry = useContext(RegistryContext);
   // ⌘K, "/" and the menu's own row open the box, as in the app.
   useEffect(() => {
@@ -2786,69 +2813,73 @@ function Harness() {
     };
   }, []);
   return (
-    <div className="flex min-h-screen bg-background">
-      <CommandDialog onOpenChange={setJumping} open={jumping}>
-        {index === null ? null : (
-          <CommandDialogPopup
-            aria-label="Jump to"
-            data-command-palette="true"
-            id={COMMAND_PALETTE_ID}
-            onBackdropPointerDown={() => {
-              setJumping(false);
-            }}
-          >
-            <HarnessJumpBox
-              index={index}
-              onClose={() => {
+    <AccountDataContext value={reloaded.account}>
+      <div className="flex min-h-screen bg-background">
+        <CommandDialog onOpenChange={setJumping} open={jumping}>
+          {index === null ? null : (
+            <CommandDialogPopup
+              aria-label="Jump to"
+              data-command-palette="true"
+              id={COMMAND_PALETTE_ID}
+              onBackdropPointerDown={() => {
                 setJumping(false);
               }}
-            />
-          </CommandDialogPopup>
+            >
+              <HarnessJumpBox
+                index={index}
+                onClose={() => {
+                  setJumping(false);
+                }}
+              />
+            </CommandDialogPopup>
+          )}
+        </CommandDialog>
+        {MENU_CLOSED && !phone ? (
+          <Sidebar collapsible="icon" layered side="left">
+            <SidebarStage
+              rail={
+                // The rail reads the coming Mates the menu's tree lends, in the menu's registry.
+                <RegistryContext value={comingRegistry ?? reloaded.registry ?? outerRegistry}>
+                  <RailFrame
+                    coming={coming}
+                    onJump={() => {
+                      setJumping(true);
+                    }}
+                    open={open}
+                    setOpen={setOpen}
+                  />
+                </RegistryContext>
+              }
+            >
+              <SidebarFrame
+                coming={coming}
+                comingRegistry={comingRegistry}
+                reloaded={reloaded}
+                onJump={() => {
+                  setJumping(true);
+                }}
+                open={open}
+                setOpen={setOpen}
+                width={MENU_WIDTH}
+              />
+            </SidebarStage>
+          </Sidebar>
+        ) : (
+          <SidebarFrame
+            coming={coming}
+            comingRegistry={comingRegistry}
+            reloaded={reloaded}
+            onJump={() => {
+              setJumping(true);
+            }}
+            open={open}
+            setOpen={setOpen}
+            width={phone ? window.innerWidth : MENU_WIDTH}
+          />
         )}
-      </CommandDialog>
-      {MENU_CLOSED && !phone ? (
-        <Sidebar collapsible="icon" layered side="left">
-          <SidebarStage
-            rail={
-              // The rail reads the coming Mates the menu's tree lends, in the menu's registry.
-              <RegistryContext value={comingRegistry ?? outerRegistry}>
-                <RailFrame
-                  coming={coming}
-                  onJump={() => {
-                    setJumping(true);
-                  }}
-                  open={open}
-                  setOpen={setOpen}
-                />
-              </RegistryContext>
-            }
-          >
-            <SidebarFrame
-              coming={coming}
-              comingRegistry={comingRegistry}
-              onJump={() => {
-                setJumping(true);
-              }}
-              open={open}
-              setOpen={setOpen}
-              width={MENU_WIDTH}
-            />
-          </SidebarStage>
-        </Sidebar>
-      ) : (
-        <SidebarFrame
-          coming={coming}
-          comingRegistry={comingRegistry}
-          onJump={() => {
-            setJumping(true);
-          }}
-          open={open}
-          setOpen={setOpen}
-          width={phone ? window.innerWidth : MENU_WIDTH}
-        />
-      )}
-      {phone ? null : <ConversationPane open={open} />}
-    </div>
+        {phone ? null : <ConversationPane open={open} />}
+      </div>
+    </AccountDataContext>
   );
 }
 
