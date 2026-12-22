@@ -98,7 +98,7 @@ it("MB-PICK: The browser opened on no address, where none stands first for it, l
   expect(browserView(unmarked, undefined, "reading", application)).toEqual({ kind: "reading" });
 });
 
-// witness: apps/web/src/components/zerops/mateBrowser/mateBrowser.logic.ts | if (address.open) return → if (address.answers !== "stopped") return
+// witness: apps/web/src/components/zerops/mateBrowser/mateBrowser.logic.ts | if (address.open || pageTells(address)) return → if (address.answers !== "stopped") return
 it("MB2: An explicit address of a known empty Preview shows why nothing runs there and opens no frame.", () => {
   const preview: AppAddress = {
     key: "mika.sprig.example",
@@ -122,6 +122,32 @@ it("MB2: An explicit address of a known empty Preview shows why nothing runs the
       target: preview,
     });
   }
+});
+
+// witness: apps/web/src/components/zerops/mateBrowser/mateBrowser.logic.ts | if (address.open || pageTells(address)) return → if (address.open) return
+it("MB-UNSAID: A dev address whose Mate can't say whether it serves shows its page, never that nothing runs there, unless it is known empty or its Mate is stopped; breaks: an app started by hand in its dev service answers in a tab of its own while the panel beside the chat says nothing runs there", () => {
+  const mate = { projectId: "sprig-wren", name: "Wren" };
+  const dev: AppAddress = {
+    key: "appdev.sprig.example",
+    host: "appdev.sprig.example",
+    url: "https://appdev.sprig.example",
+    place: "draft",
+    kind: "dev",
+    mate,
+    state: "live",
+    answers: "unknown",
+    open: false,
+    listed: false,
+    tab: "Dev · appdev",
+    line: ["Dev", "appdev"],
+    versionKey: undefined,
+  };
+  const shown = (address: AppAddress) =>
+    browserView([...addresses, address], dev.host, "ready", application).kind;
+  expect(shown(dev)).toBe("target");
+  expect(browserShows([dev], dev.url)).toBe(true);
+  expect(shown({ ...dev, answers: "empty" })).toBe("closed-address");
+  expect(shown({ ...dev, mate: { ...mate, stopped: true } })).toBe("closed-address");
 });
 
 // witness: apps/web/src/components/zerops/mateBrowser/mateBrowser.logic.ts |   if (address.mate?.stopped === true) return `${mateStoppedWords(address.mate.name)}.`; →   if (address.mate?.stopped === false) return `${mateStoppedWords(address.mate.name)}.`;

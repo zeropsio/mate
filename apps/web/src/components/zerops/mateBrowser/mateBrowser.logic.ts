@@ -156,9 +156,19 @@ function closedAddressMessage(address: AppAddress): string {
   return `Nothing runs at ${address.host} yet.`;
 }
 
+/**
+ * A routed address whose Mate, not stopped, can't say whether it serves: an app started in the
+ * service by hand, which no report holds. Only the page itself can tell, so the browser shows it.
+ */
+const pageTells = (address: AppAddress): boolean =>
+  address.state === "live" &&
+  address.answers === "unknown" &&
+  address.sleep === undefined &&
+  address.mate?.stopped !== true;
+
 /** What the browser shows of one of its addresses: its page, its wake, or why nothing runs there. */
 function addressView(address: AppAddress): BrowserView {
-  if (address.open) return { kind: "target", target: address };
+  if (address.open || pageTells(address)) return { kind: "target", target: address };
   const { sleep } = address;
   return sleep === undefined
     ? { kind: "closed-address", message: closedAddressMessage(address), target: address }
