@@ -1,9 +1,8 @@
 /**
  * The model picker's list area for an agent that is not `ready`: no models
  * to choose from, just what is going on and the one action that moves it
- * forward. Rendered through `ProviderModelPicker`'s `renderInstancePanel`
- * (`ChatComposer` supplies the callback), which also makes that agent's row
- * selectable even though it has nothing ready to pick.
+ * forward. `ModelPickerContent` draws it (`agentPanels`), which also makes that
+ * agent's row selectable even though it has nothing ready to pick.
  *
  * View logic lives in `ZeropsAgentPickerPanel.logic.ts`; this component only
  * renders what that resolves and wires the one action button to the caller's

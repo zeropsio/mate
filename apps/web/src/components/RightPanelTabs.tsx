@@ -103,7 +103,7 @@ interface RightPanelTabsProps {
   onCloseAllSurfaces: () => void;
   onCopyFilePath: (relativePath: string) => void;
   availability: Record<RightPanelKind, RightPanelAvailability>;
-  /** Whether a person may add a page here: the "+", its shortcut and its cards. */
+  /** Whether a person may add a page here: the "+" and its cards. */
   launcher?: boolean | undefined;
   onAdd: (kind: Exclude<RightPanelLauncherKind, "terminal">) => void;
   onAddTerminal: () => void;

@@ -1,7 +1,7 @@
 /**
  * What the model picker's per-agent panel says and offers, for every
  * `ZeropsAgentAvailability` kind except `ready` (a ready agent renders its
- * models, never this panel — see `ChatComposer`'s `renderInstancePanel`).
+ * models, never this panel — see `ModelPickerContent`'s `agentPanels`).
  * An agent whose sign-in is `unknown` says so through `knownPresentation`:
  * "Checking…" while it is read, the cause once a read failed.
  *
