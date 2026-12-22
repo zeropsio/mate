@@ -159,7 +159,7 @@ function pausedWords(
     // HQ's own rule, not GitHub's: only a release writes a branch a Git production deploys from.
     case "production_branch":
       return {
-        line: "Paused · Production deploys from a branch Mate would push. Only a release writes there",
+        line: "Paused · Production deploys from the branch Mate would push. Release to production to update it",
         tone: "warn",
         fix: null,
       };
