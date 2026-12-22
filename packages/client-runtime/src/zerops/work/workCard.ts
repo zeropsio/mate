@@ -203,7 +203,7 @@ const ASK_ACTS: Partial<Record<HqWorkAsk["kind"], ProcessPress["act"]>> = {
   fix: "ask-to-fix",
   retry: "ask-to-fix",
   accept: "accept-draft",
-  "accept-merge": "accept-draft",
+  "accept-merge": "accept-merge",
   merge: "merge",
 };
 

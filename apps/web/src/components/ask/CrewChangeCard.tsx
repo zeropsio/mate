@@ -13,7 +13,7 @@
  */
 import type { CardFacts } from "@t3tools/client-runtime/zerops/work/changeCard";
 import type {
-  ProcessAct,
+  PressedAct,
   ProcessMate,
   ProcessReader,
   WorkProcess,
@@ -32,7 +32,7 @@ export interface CrewTaskChange {
   readonly facts?: CardFacts | undefined;
   /** HQ asks the reader for its next step. */
   readonly waits: boolean;
-  readonly onPress: (act: ProcessAct) => void;
+  readonly onPress: (press: PressedAct) => void;
 }
 
 export interface CrewChangeCardProps {

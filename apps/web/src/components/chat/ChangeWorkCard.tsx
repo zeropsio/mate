@@ -24,9 +24,10 @@ import { changeReviewActions } from "@t3tools/client-runtime/zerops";
 import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import type { ChangeCardLinks } from "@t3tools/client-runtime/zerops/changeSites";
 import { CHANGE_CARD_WORDS, type CardFacts } from "@t3tools/client-runtime/zerops/work/changeCard";
-import { actPress } from "@t3tools/client-runtime/zerops/work/actPresses";
+import { actPress, pressRoute } from "@t3tools/client-runtime/zerops/work/actPresses";
 import { changePressSaid } from "@t3tools/client-runtime/zerops/work/changePress";
 import type {
+  PressedAct,
   ProcessPart,
   ProcessPress,
   ProcessReader,
@@ -222,11 +223,9 @@ function targetOf(change: ChangeOfRow): ChangeTarget {
 }
 
 /**
- * An open change's presses, as its review sheet acts: Accept and Merge through HQ (`actPress`
- * maps each act to HQ's), Drop, "Ask <Mate> to change it", its live site, its release and Reconnect
- * GitHub.
+ * An open change's presses, each doing what it does on the change's page (`pressRoute`): Accept and
+ * Merge through HQ, Drop, "Ask <Mate> to change it", its release and what frees it on GitHub.
  */
-
 function useChangePresses({
   card,
   change,
@@ -297,47 +296,49 @@ function useChangePresses({
     unarchives && repoOrgId !== null ? { orgId: repoOrgId, appId: link.appId } : null,
     UNREAD_REPOSITORIES,
   );
-  const onAct = (act: ProcessPress["act"]) => {
-    // Its way to its users: Put it live while the application has no production, else its release.
-    if (act === "open-release") return openNextRelease();
-    // HQ's Send back of the version on screen goes once the person's words are out.
-    if (act === "ask-to-change") {
-      const back = sendBack !== undefined && "write" in sendBack ? sendBack : undefined;
-      return askAbout(undefined, back === undefined ? undefined : () => void operation.press(back));
-    }
-    const press = actPress(act);
-    if (press !== undefined) return operation.act([press]);
-    switch (act) {
+  // What a press does is its page's too (`pressRoute`); what only the page holds opens there.
+  const onAct = (press: PressedAct) => {
+    const route = pressRoute(press, { reason: hold?.reason, repo: change.repository });
+    switch (route.to) {
+      case "hq":
+        return operation.act([route.press]);
+      case "mate": {
+        // HQ's Send back of the version on screen goes once the person's words are out.
+        const back =
+          route.sendsBack && sendBack !== undefined && "write" in sendBack ? sendBack : undefined;
+        return askAbout(
+          route.failedCheck,
+          back === undefined ? undefined : () => void operation.press(back),
+        );
+      }
       case "drop":
         return openReview(target, { confirmDrop: true });
-      case "ask-to-fix":
-        return askAbout({ reason: hold?.reason });
+      // Its way to its users: Put it live while the application has no production, else its release.
+      case "release":
+        return openNextRelease();
+      case "live-release":
+        return openReview({ kind: "release", groupId: link.appId, tag: route.tag });
       case "what-changed":
         return openReview(target, { openFold: "what-changed" });
-      case "reconnect-github":
-        return void navigate(githubConnectLocation(link.appId, change.repository));
-      case "open-review": {
-        const url = hold?.also?.url ?? hold?.press?.url;
-        if (url === undefined) return openReview(target);
-        return void window.open(url, "_blank", "noopener,noreferrer");
-      }
-      case "disconnect-github":
-        return void navigate(repoPageLocation(link.appId, change.repository, "disconnect"));
-      case "unarchive-github": {
-        const settings = githubSettingsOf(githubRepos, change.repository);
-        if (settings === null)
-          return void navigate(repoPageLocation(link.appId, change.repository));
-        return void window.open(settings, "_blank", "noopener,noreferrer");
-      }
+      case "page":
+        return void window.open(route.url, "_blank", "noopener,noreferrer");
       case "sign-in":
         return mateSettings === null ? openReview(target) : void navigate(mateSettings);
       // GitHub refused its push: HQ asks GitHub again, once the person fixed it there.
-      case "check-github": {
-        const repo = hold?.press?.target;
-        if (repo === undefined || checkGithub.check === undefined) return openReview(target);
-        return checkGithub.check(repo);
+      case "check-github":
+        return checkGithub.check === undefined ? openReview(target) : checkGithub.check(route.repo);
+      case "reconnect-github":
+        return void navigate(githubConnectLocation(link.appId, route.repo));
+      case "disconnect-github":
+        return void navigate(repoPageLocation(link.appId, route.repo, "disconnect"));
+      case "unarchive-github": {
+        const settings = githubSettingsOf(githubRepos, route.repo);
+        if (settings === null) return void navigate(repoPageLocation(link.appId, route.repo));
+        return void window.open(settings, "_blank", "noopener,noreferrer");
       }
-      default:
+      case "crew":
+      case "conversation":
+      case "nowhere":
         return openReview(target);
     }
   };

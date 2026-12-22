@@ -89,7 +89,7 @@ import {
 import { ReviewConversation } from "./ReviewConversation";
 import { ReviewCommits } from "./ReviewCommits";
 import { sheetFilesOpen, versionTime } from "./ZeropsChangeReview.logic";
-import { stepPressWrite } from "@t3tools/client-runtime/zerops/work/actPresses";
+import { actPress, pressRoute } from "@t3tools/client-runtime/zerops/work/actPresses";
 import { githubConnectLocation, githubSettingsOf, repoPageLocation } from "../gitMirror.logic";
 import { projectRepositories } from "@t3tools/client-runtime/data/projections/project";
 import { UNREAD_REPOSITORIES } from "~/zerops/projectDoor";
@@ -449,7 +449,10 @@ export interface ChangeReviewViewProps {
    * Mate's composer at this Draft.
    */
   readonly onAskChange?:
-    | ((press: PressedAct, reason: string | undefined, onSent?: () => void) => void)
+    | ((
+        failedCheck: { readonly reason: string | undefined } | undefined,
+        onSent?: () => void,
+      ) => void)
     | undefined;
   /** Open conversation, where its Mate fixes it: the Mate's conversation of the change. */
   readonly onOpenConversation?: (() => void) | undefined;
@@ -799,7 +802,6 @@ export function ChangeReviewView({
     action.press === "try-again";
   const reconnectTo = (repo: string | undefined) =>
     repo === undefined ? undefined : githubConnectLocation(change.appId, repo);
-  const reconnect = reconnectTo(copy.reconnect);
   // A Drop asked for on opening confirms the offer it opened on, not whichever arrives later.
   if (initialConfirm && confirmation === null && offeredDrop !== undefined) {
     setConfirmation(offeredDrop);
@@ -824,90 +826,70 @@ export function ChangeReviewView({
     heldWhy === undefined
       ? undefined
       : (act: ProcessAct): PressStanding =>
-          stepPressWrite(act, writes, firstAccept) === undefined ? "free" : { held: heldWhy };
+          actPress(act) === undefined ? "free" : { held: heldWhy };
   const selected = props.selectedVersion;
   const latest = props.onSelect === undefined ? undefined : () => props.onSelect?.(undefined);
+  // What a press does is its card's too (`pressRoute`); the page sends the offers of the version it
+  // shows and confirms its own Drop.
   const onProcessPress = (press: PressedAct) => {
-    // Its way to its users: Put it live while the application has no production, else its release.
-    if (press.act === "open-release") {
-      openNextRelease();
-      return;
-    }
-    // The release a live change went out in: that release's sheet, never this change's.
-    if (press.act === "open-live-release") {
-      if (press.target !== undefined)
-        openReview({ kind: "release", groupId: change.appId, tag: press.target });
-      return;
-    }
-    // Telling the crew writes nothing to HQ: it opens the crew's own tell field.
-    if (press.act === "tell-crew") {
-      setTellingCrew((open) => !open);
-      return;
-    }
-    // The review on GitHub that asked for changes opens there, whatever a press in flight holds.
-    if (press.act === "open-review") {
-      if (press.url !== undefined) window.open(press.url, "_blank", "noopener,noreferrer");
-      return;
-    }
-    // The conversation its Mate fixes it in writes nothing either.
-    if (press.act === "open-conversation") {
-      props.onOpenConversation?.();
-      return;
-    }
-    if (writeDisabled) return;
-    // Ask ‹Mate› to change it aims the composer at the change; HQ's Send back goes with the
-    // person's message there, never at this press, so an aim cleared unsent takes nothing back.
-    if (press.act === "ask-to-change") {
-      const back = writes.find((offer) => offer.press === "send-back");
-      props.onAskChange?.(press, hold?.reason, back && (() => pressWrite(back)));
-      return;
-    }
-    const write = stepPressWrite(press.act, writes, firstAccept);
-    if (write !== undefined) {
-      pressWrite(write);
-      return;
-    }
-    switch (press.act) {
+    const route = pressRoute(press, { reason: hold?.reason, repo: changeHoldRepo(change) });
+    switch (route.to) {
+      case "hq": {
+        const write = writes.find((offer) => offer.press === route.press);
+        if (!writeDisabled && write !== undefined) pressWrite(write);
+        return;
+      }
+      // HQ's Send back goes with the person's message, never at this press, so an aim cleared
+      // unsent takes nothing back.
+      case "mate": {
+        if (writeDisabled) return;
+        const back = route.sendsBack ? offeredSendBack : undefined;
+        props.onAskChange?.(route.failedCheck, back && (() => pressWrite(back)));
+        return;
+      }
       case "drop":
-        if (offeredDrop !== undefined) setConfirmation(offeredDrop);
+        if (!writeDisabled && offeredDrop !== undefined) setConfirmation(offeredDrop);
         return;
-      // What it does stands under its steps already.
-      case "what-changed":
+      // Its way to its users: Put it live while the application has no production, else its release.
+      case "release":
+        openNextRelease();
         return;
-      case "ask-to-fix":
-        props.onAskChange?.(press, hold?.reason);
+      case "live-release":
+        openReview({ kind: "release", groupId: change.appId, tag: route.tag });
+        return;
+      case "page":
+        window.open(route.url, "_blank", "noopener,noreferrer");
+        return;
+      case "crew":
+        setTellingCrew((open) => !open);
+        return;
+      case "conversation":
+        props.onOpenConversation?.();
         return;
       case "sign-in":
         props.onSignIn?.();
         return;
       case "check-github":
-        if (press.target !== undefined) props.onCheckGithub?.(press.target);
+        props.onCheckGithub?.(route.repo);
         return;
-      // The hold's Reconnect GitHub goes where the sheet's own Reconnect GitHub goes.
       case "reconnect-github":
-        if (reconnect === undefined) return;
         props.onClose?.();
-        void navigate(reconnect);
+        void navigate(githubConnectLocation(change.appId, route.repo));
         return;
-      // A gone repository is disconnected on its page; an archived one unarchived on GitHub.
       case "disconnect-github":
+        props.onClose?.();
+        void navigate(repoPageLocation(change.appId, route.repo, "disconnect"));
+        return;
       case "unarchive-github": {
-        const repo = changeHoldRepo(change);
-        if (repo === undefined) return;
-        const settings =
-          press.act === "unarchive-github" ? (props.githubSettingsOf?.(repo) ?? null) : null;
+        const settings = props.githubSettingsOf?.(route.repo) ?? null;
         if (settings !== null) return void window.open(settings, "_blank", "noopener,noreferrer");
         props.onClose?.();
-        void navigate(
-          repoPageLocation(
-            change.appId,
-            repo,
-            press.act === "disconnect-github" ? "disconnect" : undefined,
-          ),
-        );
+        void navigate(repoPageLocation(change.appId, route.repo));
         return;
       }
-      default:
+      // What it does stands under its steps already.
+      case "what-changed":
+      case "nowhere":
         return;
     }
   };
