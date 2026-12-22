@@ -18,6 +18,7 @@ import {
   type OutcomeModel,
 } from "./conversation.logic";
 import { classifyZeropsCall } from "@t3tools/client-runtime/zerops/model";
+import { isQuestionTool, toolInClaudesName } from "~/zerops/runSteps/toolCalls";
 
 /** A call's step as the worked line counts it; a generic or MCP call by its tool. */
 const STEP_KIND: Readonly<Record<string, ActivityKind>> = {
@@ -41,11 +42,13 @@ const NAMED_TOOL_KIND: Readonly<Record<string, ActivityKind>> = {
  * Mate made counts (Milo's third stress run read "1 tool used" for six Zerops calls).
  */
 function toolKind(name: string): ActivityKind | null {
-  const named = NAMED_TOOL_KIND[name];
+  const known = toolInClaudesName(name);
+  const named = NAMED_TOOL_KIND[known];
   if (named !== undefined) return named;
-  const bare = name.split("__").at(-1) ?? name;
+  const bare = known.split("__").at(-1) ?? known;
   // A tool the timeline never draws (the question asked, a tool search) is no effort to count.
-  if (classifyZeropsCall(bare, undefined, "completed") === "hidden") return null;
+  if (isQuestionTool(name) || classifyZeropsCall(bare, undefined, "completed") === "hidden")
+    return null;
   return ZEROPS_TOOL_KIND[bare] ?? "tool";
 }
 

@@ -168,7 +168,10 @@ One word for each thing:
   it is known by, the Board's mark for a task taken from the Board, else a quote. Asked in the chat it has no name
   either: the person's request stands as their words, muted, never as a title (`draftlessName`), and its line says
   **Its Draft comes next**.
-- **Needs you** — the one name of what blocks the person: asks, and a release they pressed that failed. An offer
+- **Needs you** — the one name of what blocks the person: what a Mate, its crew or a colleague asks of them by
+  name (an answer, a task to take, a merge, a release), and a release they pressed that failed. A project's card
+  holds every one of its project (`projectWaits`): who wants what, about what, one press; whoever cannot go on
+  first, then what people ask, then work to check; three stand, the rest behind "+ N more" in place. An offer
   (a ready release, a merge another merger may do) is never in it: a release that is only possible is a press on
   Merged and a quiet tag in the menu, never counted as waiting, and a failed release asks whoever pressed it.
 - **Accept** is the one yes, for a plan, a piece and a Draft; **Ask {maker} to change it** the one not-yet;
@@ -425,8 +428,10 @@ numbered steps of these. Every ask is the same card, in two densities, both comp
   Above the composer's trailing corner floats only the pointer, while a vault value asked here
   waits on the reader: the one value's title, or "N vault values wait", with an arrow the way the
   next one's card lies; each press goes to the next. It floats over the conversation and never
-  comes, goes or moves with scrolling. The composer's top holds only the ask the Mate's turn
-  stopped on (an approval, a question).
+  comes, goes or moves with scrolling. The composer's top holds the ask the Mate's turn stopped
+  on (an approval, a question) and, over it, the Mate's crew line, which stands for as long as one
+  of its crews' runs is on, starts or is up next, never by scroll, in its own room under the
+  conversation's end.
 - **Secrets go card to store**: a value travels from the card to where it is stored, as the
   person. It never enters the agent's context, the conversation, logs, telemetry or a tool
   result; cards show names, masks and facts. The Mate hears outcomes, including Not now, never

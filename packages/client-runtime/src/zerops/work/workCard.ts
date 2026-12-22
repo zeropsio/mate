@@ -783,20 +783,19 @@ function setupLander(
  */
 export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProcess | null {
   const record = change.record ?? {};
-  // HQ may call work checked while a newer Draft beside its accepted version is the version in
-  // play: ready for its Accept (HQ's step stands it a ready Draft, as after a failed Rebuild), or
-  // still being made, where HQ says newer work stands since the Accept (`newer-work`), which stops
-  // the Preview, so a check still open there is the older version's. The Draft is the moment, its
-  // Accept the press once ready, never the accepted version's ticks and Merge; the earlier Accept
-  // is its quiet line (`changedSinceAccept`). Once that Draft is accepted, its own check runs
-  // (HQ's Draft `accepting`; newer work stands until it passes): the check is the moment.
+  // HQ says where a change stands (`work.state`). A Draft handed over that nobody accepted is a
+  // Draft even where HQ still calls the version before it checked: its Accept is the press.
   const newerWork = record.standing?.change?.kind === "newer-work";
+  const accepting = record.standing?.draft?.kind === "accepting";
   const newerDraft =
     change.step.state === "checked" &&
-    (change.step.readyDraft === true || record.standing?.change?.kind === "newer-work") &&
+    change.step.readyDraft === true &&
     (newerWork || !previewCheckRuns(record)) &&
-    record.standing?.draft?.kind !== "accepting" &&
+    !accepting &&
     change.merging !== true;
+  // Newer work HQ still calls checked is its Mate's repair under the Accept HQ keeps for it: it
+  // stays where HQ says, and the check of the version before is no longer its check.
+  const repairing = change.step.state === "checked" && newerWork && !newerDraft && !accepting;
   const merging = change.merging === true || record.standing?.change?.kind === "merging";
   // An Accept and merge (or Update and merge) whose build runs: the person chose its merge, and
   // its Stop is the way back.
@@ -828,7 +827,7 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
       ? { setupVerdict: { setup: change.setupVerdict, reach: change.reach } }
       : {}),
   } as const;
-  const accepted = acceptedOf(record, change);
+  const accepted = acceptedOf(record, change, repairing);
   const reaccepted = changedSinceAccept(record, change);
   const stopped = checkStopped(record, change);
   const checkRuns = previewCheckRuns(record);
@@ -907,7 +906,7 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
     case "checked":
       // HQ calls a work checked from its Accept on: while its Preview check runs it stands at
       // the check, its Merge still ahead, never at a Merge that waits on someone.
-      if (checkRuns && change.hold === undefined && !merging)
+      if (checkRuns && !repairing && change.hold === undefined && !merging)
         return {
           ...work,
           step,
@@ -930,7 +929,8 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
         // Its accepted version's recheck failed, or the check of the version its kept Accept took
         // (HQ keeps a failed Accept for its fix, and stands it checked): no check passed.
         ...(record.standing?.change?.kind === "rebuild-failed" ||
-        record.standing?.draft?.kind === "failed"
+        record.standing?.draft?.kind === "failed" ||
+        repairing
           ? { checkNotPassed: true }
           : {}),
         merger: change.merger,
@@ -939,9 +939,10 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
         ...(change.mayMerge === true ? { mayMerge: true } : {}),
         // A merge under way is what holds it now; a hold returns if the merge does not go through.
         ...(merging ? { merging: true } : change.hold === undefined ? {} : { hold: change.hold }),
-        ...(!merging && change.hold?.failed === true && change.changing === true
+        ...(!merging && (change.hold?.failed === true || repairing) && change.changing === true
           ? { changing: true }
           : {}),
+        ...(repairing && change.mateWait !== undefined ? { mateWait: change.mateWait } : {}),
         ...(change.waitsOn === undefined ? {} : { waitsOn: change.waitsOn }),
       };
     case "merged":
@@ -1084,13 +1085,15 @@ function releaseCarries(
 function acceptedOf(
   change: WorkChangeRecord,
   names: Pick<WorkChangeFacts, "person" | "picture">,
+  /** HQ keeps that Accept for its Mate's repair. */
+  kept: boolean,
 ): { readonly by?: ProcessPerson | undefined; readonly at: string } | undefined {
   const build = change.previewBuild;
   const running =
     change.standing?.draft?.kind === "accepting" && build?.origin === "accept"
       ? { at: build.at }
       : undefined;
-  if (change.standing?.change?.kind === "newer-work") return running;
+  if (change.standing?.change?.kind === "newer-work" && !kept) return running;
   const version = change.acceptedVersion;
   if (version !== undefined) {
     const at = acceptedTime({ acceptedVersion: version, previewBuild: build });

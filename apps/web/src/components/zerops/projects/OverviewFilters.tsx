@@ -1,7 +1,8 @@
 /**
  * The overview's filter (the owner, 2026-10-12: "we are maybe missing some filters like 'waiting
- * on your' at the top"): every project, the ones where something waits on the viewer, or the
- * viewer's own — each a link, so the menu and a shared address can open the overview on one.
+ * on your' at the top"): every project, the ones where something waits on the viewer, the
+ * viewer's own, or the ones where something runs now — each a link, so the menu and a shared
+ * address can open the overview on one.
  */
 import { Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
@@ -23,14 +24,18 @@ const FILTERS_WAIT_FOR_CARDS_MS = 1_500;
 export function OverviewFilters({
   show,
   waiting,
+  working,
   mine,
   ownsMates,
   onShow,
   withCards,
+  counted,
 }: {
   readonly show: OverviewShow | undefined;
   /** How many projects something waits on the viewer in. */
   readonly waiting: number;
+  /** How many projects something runs in now (`projectWorks`). */
+  readonly working: number;
   /** How many projects hold a Mate of the viewer's. */
   readonly mine: number;
   /** The viewer's role may have Mates of its own (`roleOffers`' New project): Mine and Needs you can fill. */
@@ -44,9 +49,17 @@ export function OverviewFilters({
    * a moment of their own, or stood for 0.1 s and went grey again as the first cards came.
    */
   readonly withCards?: boolean | undefined;
+  /**
+   * Every read the counts sum has answered (`NeedsYouRead.whole`: HQ's placements, applications and
+   * Mates' summaries, whose activity and crews Working counts): on a load the filters keep their
+   * seats for it too, so no count comes in after its filter. Once answered it is answered.
+   */
+  readonly counted: boolean;
 }) {
   const filled = useCardRowFirstFilled();
-  const waits = withCards === true && !filled;
+  const [countsKnown, setCountsKnown] = useState(counted);
+  if (counted && !countsKnown) setCountsKnown(true);
+  const waits = withCards === true && (!filled || !countsKnown);
   // No card answering holds the page's own words for long.
   const [waitedOut, setWaitedOut] = useState(false);
   useEffect(() => {
@@ -58,7 +71,7 @@ export function OverviewFilters({
   // Held at any time (the page mounts hidden, and holds only once it shows), they fade in.
   const [stoodIn, setStoodIn] = useState(held);
   if (held && !stoodIn) setStoodIn(true);
-  const tabs = overviewFilterTabs({ waiting, mine, ownsMates, show });
+  const tabs = overviewFilterTabs({ waiting, working, mine, ownsMates, show });
   if (tabs.length === 0) return null;
   if (held) return <OverviewFiltersStandIn />;
   return (
@@ -145,7 +158,9 @@ export function OverviewFilterEmpty({
       <EmptyState action={back} mark={<MateFace size={32} state="idle" tint="slate" />}>
         {show === "waiting"
           ? "Nothing waits on you. A question from one of your Mates, a change to review or a release to make shows up here."
-          : "No Mate of yours yet. The projects where you have a Mate show up here."}
+          : show === "working"
+            ? "Nothing is running. A Mate at work or a crew on its run shows up here."
+            : "No Mate of yours yet. The projects where you have a Mate show up here."}
       </EmptyState>
     </div>
   );

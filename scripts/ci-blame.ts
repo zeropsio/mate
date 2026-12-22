@@ -25,8 +25,6 @@ const jobNames = {
   test_server: "Test Server",
   changes: "Changes",
   release_smoke: "Release Smoke",
-  test_mobile: "Test Mobile",
-  mobile_native_static_analysis: "Mobile Native Static Analysis",
 };
 // The required jobs: Release Smoke's verdict demands `success` from each, and a release needs them green.
 export const checkJobIds = ["check", "check_guards", "check_types", "check_build", "t1"] as const;
@@ -136,7 +134,6 @@ const testJobIds = new Set([
   "test_client_runtime",
   "test_web",
   "test_server",
-  "test_mobile",
 ]);
 type MatrixJob = keyof typeof blameMatrices;
 
@@ -253,7 +250,7 @@ export function ciChangedAreas(root: string, paths: ReadonlyArray<string>, pullR
       optionalDependencies?: Record<string, string>;
     };
   const imports = new Set(
-    ["apps/mobile", "apps/desktop"].flatMap((path) => {
+    ["apps/desktop"].flatMap((path) => {
       const pkg = readPackage(path);
       return Object.keys({
         ...pkg.dependencies,
@@ -273,14 +270,8 @@ export function ciChangedAreas(root: string, paths: ReadonlyArray<string>, pullR
       ),
     native_clients: paths.some(
       (path) =>
-        /^apps\/(?:mobile|desktop)\//u.test(path) ||
+        path.startsWith("apps/desktop/") ||
         nativePackages.some((pkg) => path.startsWith(`${pkg}/`)),
-    ),
-    // The native static check reads only native sources, never a workspace package.
-    mobile_native: paths.some((path) =>
-      /^apps\/mobile\/|^scripts\/mobile-native-static-check\.ts$|^\.github\/workflows\/ci\.yml$/u.test(
-        path,
-      ),
     ),
   };
 }

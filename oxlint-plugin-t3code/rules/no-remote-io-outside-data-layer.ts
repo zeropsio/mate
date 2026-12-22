@@ -12,25 +12,21 @@ import { getPropertyName, resolveVariable, unwrapExpression } from "../utils.ts"
 
 /**
  * Remote I/O happens in the data layer alone: the client runtime's adapters reach Zerops, HQ and
- * the Mates, and everything else reads what they hold. In the web app, the mobile app and the rest
+ * the Mates, and everything else reads what they hold. In the web app and the rest
  * of the client runtime, a `fetch`, a socket, an event source, a raw request, a beacon, Effect's
  * HTTP client, a query library, a remote-query atom, and a Zerops or HQ client built or called
  * directly are reported. Tests and benchmarks are not sources.
  */
 const RULE_NAME = "no-remote-io-outside-data-layer";
 const LEDGER_DIRECTORY_ENV = "T3CODE_REMOTE_IO_LEDGER_DIRECTORY";
-const SCOPE_MARKERS = [
-  "/apps/web/src/",
-  "/apps/mobile/src/",
-  "/packages/client-runtime/src/",
-] as const;
+const SCOPE_MARKERS = ["/apps/web/src/", "/packages/client-runtime/src/"] as const;
 /**
  * The data layer's adapters, the one place remote I/O lives: the Zerops REST client, the HQ
  * client, the Zerops data runtime that drives them, and the Mate transports (RPC, connection,
  * authorization, relay) with the environment atoms built on them, and the new data layer's source
  * adapters and operation executors. A directory is listed only where every module in it is
  * transport; anything else in the client runtime — the data layer's store, reducer, projections,
- * operation kinds, receipts and coordinator included — is reported like the apps.
+ * operation kinds, receipts and coordinator included — is reported like the app.
  */
 const ADAPTER_PATHS = [
   "packages/client-runtime/src/data/adapters/",

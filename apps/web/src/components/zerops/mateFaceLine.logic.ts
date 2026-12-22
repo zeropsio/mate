@@ -24,8 +24,10 @@ import type {
   ZeropsAgentActivity,
 } from "@t3tools/client-runtime/data";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
+import type { ThreadStatusKind } from "@t3tools/shared/threadStatus";
 
 import { withStopPress, type StopPress } from "~/zerops/conversationStop.logic";
+import type { CrewRowSaid } from "./crew/SidebarCrewMinis.logic";
 import type { MateAwayWord } from "~/zerops/mateMoments.logic";
 
 import {
@@ -78,6 +80,17 @@ export interface MateFaceInputs {
     | undefined;
   /** Its update is restarting it, as its link says (`mateUpdating`). */
   readonly updating?: boolean | undefined;
+  /** Its crews, as the menu reads them (`CrewRowFacts`); absent: it has none, or none is read. */
+  readonly crew?: MateCrewsGlance | undefined;
+}
+
+/**
+ * What a Mate's crews add to its face and its clock (`CrewRowFacts`): something of them asks the
+ * reader, which only the reader's own Mate's do; and since when one of them works.
+ */
+export interface MateCrewsGlance {
+  readonly asks: boolean;
+  readonly works: string | undefined;
 }
 
 export interface MateFaceView {
@@ -97,6 +110,58 @@ export interface MateFaceAsk {
   readonly coming: MateComing | undefined;
   /** Its own change waits on the reader's review. */
   readonly reviewWaits: boolean;
+  /** Its crews, as the surface reads them (`CrewRowFacts`). */
+  readonly crew?: MateCrewsGlance | undefined;
+}
+
+/**
+ * A Mate's face and clock with its crews: what needs the reader, then what works, then as its own
+ * conversation has it. Read only once its own state is (`known`), so a row never wears its crews'
+ * answer first and its own a moment later, and only while it is up.
+ *
+ * | its own conversation | its crews          | face             | right of the name       |
+ * | -------------------- | ------------------ | ---------------- | ----------------------- |
+ * | asks the reader      | anything           | needs (its own)  | its own                 |
+ * | works                | one asks           | needs            | its run's clock         |
+ * | works                | one works or none  | working (its own)| its run's clock         |
+ * | anything else        | one asks           | needs            | the crew's clock, else its own |
+ * | anything else        | one works          | working          | the crew's clock        |
+ * | paused at its limit  | one works          | working          | when it picks up        |
+ * | anything             | none, or unread    | its own          | its own                 |
+ */
+export function mateWithCrews(
+  view: MateRowView,
+  crew: MateCrewsGlance | undefined,
+  known: boolean,
+  life: MateLife,
+): MateRowView {
+  if (crew === undefined || !known || life !== "up") return view;
+  const own = view.state === "working";
+  const face =
+    view.face === "needs" || crew.asks
+      ? "needs"
+      : !own && crew.works !== undefined
+        ? "working"
+        : view.face;
+  const slot =
+    own || crew.works === undefined || view.slot.kind === "paused"
+      ? view.slot
+      : { kind: "clock" as const, since: crew.works };
+  return face === view.face && slot === view.slot ? view : { ...view, face, slot };
+}
+
+/**
+ * What a Mate is at, as its project's row picks its lead (`leadReading`): its own run, else a crew
+ * of it at work since its pulse says, the rule its row's clock keeps (`mateWithCrews`).
+ */
+export function mateRunOf<
+  A extends { readonly kind: ThreadStatusKind; readonly runSince?: string },
+>(
+  activity: A | undefined,
+  crew: MateCrewsGlance | undefined,
+): A | { readonly kind: "working"; readonly runSince: string } | undefined {
+  if (activity?.kind === "working" || crew?.works === undefined) return activity;
+  return { kind: "working", runSince: crew.works };
 }
 
 /** The face a Mate wears and the words its row reads of what it does. */
@@ -117,9 +182,10 @@ export function mateFaceView(facts: MateFaceInputs): MateFaceView {
     updating: facts.updating,
     free: mateAutomation(candidate.project.hq?.mate)?.task === null,
   });
+  const known = activity !== undefined && activity.remembered !== true;
   return {
-    view: mateLifeRowView(read, life, facts.coming),
-    known: activity !== undefined && activity.remembered !== true,
+    view: mateWithCrews(mateLifeRowView(read, life, facts.coming), facts.crew, known, life),
+    known,
     life,
     pose,
   };
@@ -186,6 +252,13 @@ export function mateLineOf(input: {
    * never takes. Absent: an ordinary Mate.
    */
   readonly automated?: MateAutomationLine | undefined;
+  /**
+   * Its crewmates' newest finished message (`CrewDigest.said`), once its own conversations are read:
+   * it takes the line from the Mate's own words where it is newer (`mateLastMessage`).
+   */
+  readonly crewSaid?: CrewRowSaid | undefined;
+  /** When the Mate itself last did something, wall ms (`mateRow.ownMoment`): its own words' time. */
+  readonly ownAt?: number | undefined;
 }): MateRowSecond {
   const { view, change, automated } = input;
   if (view.coming !== undefined) return { kind: "coming" };
@@ -242,6 +315,8 @@ function mateLastMessage(input: {
   readonly asks?: boolean | undefined;
   readonly restLine: MateRowSecond | undefined;
   readonly motion?: MateRowSecond | undefined;
+  readonly crewSaid?: CrewRowSaid | undefined;
+  readonly ownAt?: number | undefined;
 }): MateRowSecond {
   const { view, askLine } = input;
   const reply = view.reply;
@@ -259,6 +334,8 @@ function mateLastMessage(input: {
   if (input.motion !== undefined && (view.state === "idle" || view.state === "unread"))
     return input.motion;
   if (reply?.kind === "words") {
+    const crew = crewSaysLast(input);
+    if (crew !== undefined) return crew;
     const asksReader =
       input.mine !== false &&
       ((view.state === "needs" && input.asks === true) ||
@@ -279,6 +356,33 @@ function mateLastMessage(input: {
   if (askLine !== undefined) return { kind: "ask" };
   // A new Mate setting up says so in the person's words: nobody asked it anything.
   return reply?.kind === "live" ? { kind: "reply", tone: undefined } : { kind: "none" };
+}
+
+/**
+ * Its crewmates' newest words over the Mate's own, as one conversation of several people previews
+ * its last message: only over the Mate's own finished words at rest, and only where they are newer
+ * (its own win a tie). What asks the reader, a run that broke off, words last known of a Mate that
+ * does not answer, a run of its own on, and every line that outranks its words keep their place.
+ *
+ * | its own line                         | the crew's words      | the line          |
+ * | ------------------------------------ | --------------------- | ----------------- |
+ * | its words, at rest or unread         | newer                 | the crew's, by whose |
+ * | its words, at rest or unread         | as old, older or none | its own           |
+ * | its words asking, failed, last known | anything              | its own           |
+ * | at work                              | anything              | its own           |
+ */
+function crewSaysLast(input: {
+  readonly view: Pick<MateRowView, "state" | "reply">;
+  readonly crewSaid?: CrewRowSaid | undefined;
+  readonly ownAt?: number | undefined;
+}): MateRowSecond | undefined {
+  const { view, crewSaid } = input;
+  if (crewSaid === undefined || view.reply?.kind !== "words" || view.reply.lastKnown === true)
+    return undefined;
+  if (view.state !== "idle" && view.state !== "unread") return undefined;
+  const at = Date.parse(crewSaid.at);
+  if (!(at > (input.ownAt ?? Number.NEGATIVE_INFINITY))) return undefined;
+  return { kind: "crew", name: crewSaid.name, words: crewSaid.words, at: crewSaid.at };
 }
 
 /**

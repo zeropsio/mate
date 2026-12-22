@@ -33,7 +33,7 @@ import type {
   ProcessReader,
   WorkProcess,
 } from "@t3tools/client-runtime/zerops/work/processSteps";
-import { crewPieceOrdinal } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
+import { crewPulseWho } from "@t3tools/client-runtime/zerops/crew/crewPulse";
 import { workReading, type WorkReading } from "@t3tools/client-runtime/data/projections/work";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import { Atom } from "effect/reactivity";
@@ -62,7 +62,6 @@ import { useSecondsNowMs } from "../../zerops/useNowMs";
 import { ConversationCard } from "../ask/AskCard";
 import { Button, InlineButton } from "../ui/button";
 import { Card } from "../ui/card";
-import { Chip } from "../ui/chip";
 import { Text } from "../ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { CrewFace } from "../zerops/crew/CrewFace";
@@ -120,6 +119,8 @@ export function BuilderPieceRow({
   // Work's time moves on by the second while the piece builds.
   const nowMs = useSecondsNowMs(task !== undefined && builderPieceBuilds(task));
   const { snapshot, view } = useCrewValue(environmentId, crewId);
+  // Who of the crew has a turn running, as its pulse says: only they build anything now.
+  const pulseWho = snapshot === null ? null : crewPulseWho(snapshot);
   const door = useCrewAccess(environmentId, snapshot);
   // The Mate's open Draft that carries its own piece, as the conversation holds its application.
   const openDrafts = useHeldHqAppDetail(groupId ?? null).openChanges;
@@ -191,6 +192,7 @@ export function BuilderPieceRow({
       crew: snapshot,
       mate: mate?.name ?? MATE_FALLBACK,
       heldForUpdate: builder.heldForUpdate === true,
+      working: pulseWho === null ? null : pulseWho.has(builder.handle),
     });
     const card = (stopped: CrewPieceStopped | null) => (
       <HandedPieceCard
@@ -214,9 +216,6 @@ export function BuilderPieceRow({
           if (threadRef !== null) writePieceChangeAsk(threadRef, task.title);
         }}
         onOpen={openSheet}
-        ordinal={
-          snapshot === null ? null : crewPieceOrdinal(snapshot.board.tasks, snapshot.run, task.id)
-        }
         doneAt={task.landedAt === null ? null : reader.clock(task.landedAt)}
         process={process}
         owner={owner?.name ?? null}
@@ -306,7 +305,6 @@ export function HandedPieceCard({
   onAccept,
   onChange,
   acceptWaits = null,
-  ordinal = null,
   doneAt = null,
   stopped = null,
 }: {
@@ -322,18 +320,12 @@ export function HandedPieceCard({
   readonly onAccept: () => void;
   /** Asks its builder to change it, written into the builder's composer for the reader to finish. */
   readonly onChange: () => void;
-  /** Its place among its run's pieces (`crewPieceOrdinal`); `null` off the plan. */
-  readonly ordinal?: { readonly at: number; readonly of: number } | null;
   /** When it went into the task's work, said on its row; `null` while unknown. */
   readonly doneAt?: string | null;
   /** Stopped: why, and its way on, as its crew's card says them; `null` where none is read. */
   readonly stopped?: CrewPieceStopped | null;
 }) {
   const { at, builder, reviewer } = process;
-  const lead =
-    ordinal === null ? null : (
-      <Chip form="change" muted>{`${String(ordinal.at)} of ${String(ordinal.of)}`}</Chip>
-    );
   const name = (
     <InlineButton onClick={onOpen} tone="plain">
       {title}
@@ -343,7 +335,6 @@ export function HandedPieceCard({
     return (
       <Card data-handed-piece="done" variant="default">
         <div className="flex min-h-12 min-w-0 items-center gap-3 px-3 py-2 sm:px-4">
-          {lead}
           <Text className="min-w-0 flex-1" truncate variant="heading">
             {name}
           </Text>
@@ -374,6 +365,11 @@ export function HandedPieceCard({
       // Its next turn waits for its Mate's update: it builds nothing until then.
       <Text render={<p />} variant="remark">
         {CREW_PROCESS_WORDS.pieceHeld(process.waitsFor ?? MATE_FALLBACK)}
+      </Text>
+    ) : at === "next-turn" ? (
+      // Under way, its builder in no turn: nothing of it is built this moment.
+      <Text render={<p />} variant="remark">
+        {CREW_PROCESS_WORDS.pieceNextTurn}
       </Text>
     ) : at === "queued" ? (
       <Text render={<p />} variant="remark">
@@ -445,7 +441,7 @@ export function HandedPieceCard({
           </Tooltip>
         ) : null
       }
-      mark={lead}
+      mark={null}
       marks={{ role: "group", "aria-label": title }}
       onGround={onOpen}
       title={name}

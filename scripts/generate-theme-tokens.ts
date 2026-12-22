@@ -4,11 +4,6 @@
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
-  createMobileThemeVariables,
-  themeColorToNativeColor,
-  type MobileThemeVariables,
-} from "@t3tools/shared/mobileThemeVariables";
-import {
   THEME_COLOR_ROLES,
   WEB_THEME_ROLE_TOKENS,
   ZEROPS_THEME,
@@ -16,6 +11,7 @@ import {
   type ThemeColors,
   type ThemeDefinition,
 } from "@t3tools/shared/themePalettes";
+import { themeColorToSrgb } from "@t3tools/shared/themeColor";
 import { MATE_MARK, MOTION, RADII, TYPE_SCALE } from "@t3tools/shared/brand";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
@@ -34,11 +30,6 @@ export const WEB_THEME_TOKEN_MARKERS = {
 export const WEB_BOOT_MARK_MARKERS = {
   start: "<!-- generated:boot-mark start -->",
   end: "<!-- generated:boot-mark end -->",
-} as const;
-
-export const MOBILE_THEME_TOKEN_MARKERS = {
-  start: "/* generated:theme-tokens start */",
-  end: "/* generated:theme-tokens end */",
 } as const;
 
 export const WEB_SCALE_TOKEN_MARKERS = {
@@ -66,8 +57,7 @@ export interface ThemeTokenProjectionOutput {
     | "apps/web/index.html"
     | "apps/web/public/favicon.svg"
     | "apps/web/src/styles/foundation.css"
-    | "apps/web/src/styles/tokens.css"
-    | "apps/mobile/global.css";
+    | "apps/web/src/styles/tokens.css";
   readonly path: string;
   readonly contents: string;
 }
@@ -199,7 +189,7 @@ const renderThemePalettes = (): string => {
 
 const renderWebThemeTokens = (): string =>
   [
-    `    <meta name="theme-color" content="${themeColorToNativeColor(ZEROPS_THEME.variants!.dark!.chrome)}" />`,
+    `    <meta name="theme-color" content="${themeColorToSrgb(ZEROPS_THEME.variants!.dark!.chrome)}" />`,
     '    <link rel="icon" type="image/svg+xml" href="%BASE_URL%favicon.svg" />',
     '    <link rel="apple-touch-icon" href="%BASE_URL%apple-touch-icon.png" />',
     '    <link rel="manifest" href="%BASE_URL%manifest.webmanifest" />',
@@ -328,32 +318,11 @@ const projectWebPaletteTokens = (source: string): string =>
     WEB_THEME_COLOR_MARKERS,
   );
 
-const renderVariant = (name: ThemeAppearance, variables: MobileThemeVariables): string => {
-  const declarations = Object.entries(variables)
-    .map(([variable, value]) => `      ${variable}: ${value};`)
-    .join("\n");
-  return `    @variant ${name} {\n${declarations}\n    }`;
-};
-
-const projectMobileThemeTokens = (source: string): string =>
-  replaceGeneratedRegion(
-    source,
-    APPEARANCES.map((appearance) =>
-      renderVariant(
-        appearance,
-        createMobileThemeVariables(colorsForTheme(ZEROPS_THEME, appearance), appearance),
-      ),
-    ).join("\n\n"),
-    "apps/mobile/global.css",
-    MOBILE_THEME_TOKEN_MARKERS,
-  );
-
 export function getThemeTokenProjectionOutputs(
   repositoryRoot = DEFAULT_REPOSITORY_ROOT,
 ): ReadonlyArray<ThemeTokenProjectionOutput> {
   const webPath = NodePath.join(repositoryRoot, "apps/web/index.html");
   const webFaviconPath = NodePath.join(repositoryRoot, "apps/web/public/favicon.svg");
-  const mobilePath = NodePath.join(repositoryRoot, "apps/mobile/global.css");
   const foundationPath = NodePath.join(repositoryRoot, "apps/web/src/styles/foundation.css");
   const tokensPath = NodePath.join(repositoryRoot, "apps/web/src/styles/tokens.css");
   return [
@@ -376,11 +345,6 @@ export function getThemeTokenProjectionOutputs(
       target: "apps/web/src/styles/tokens.css",
       path: tokensPath,
       contents: projectWebPaletteTokens(NodeFS.readFileSync(tokensPath, "utf8")),
-    },
-    {
-      target: "apps/mobile/global.css",
-      path: mobilePath,
-      contents: projectMobileThemeTokens(NodeFS.readFileSync(mobilePath, "utf8")),
     },
   ];
 }

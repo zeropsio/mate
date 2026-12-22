@@ -11,7 +11,6 @@ export const guardScopePaths = ["apps", "packages", "infra"] as const;
 export const runtimeCycleSourceRoots = [
   "apps/web/src",
   "apps/server/src",
-  "apps/mobile/src",
   "apps/desktop/src",
   "packages/client-runtime/src",
   "packages/contracts/src",

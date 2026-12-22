@@ -47,7 +47,7 @@ const removeClaimedAttachmentPaths = Effect.fn("Normalizer.removeClaimedAttachme
 
 /**
  * The picture fitted to what the providers take, or null when it goes as it
- * came. The composer fits its own pictures; mobile and older web clients send
+ * came. The composer fits its own pictures; older web clients send
  * theirs as taken.
  */
 const fitPicture = Effect.fn("Normalizer.fitPicture")(function* (

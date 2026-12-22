@@ -71,7 +71,7 @@ const decodeSecurityWarning = Schema.decodeUnknownOption(
 
 /**
  * The agent marks "Allow Always" on shell and web tools with a prompt injection
- * warning in `_meta`. Surface it as option text so both clients can show it.
+ * warning in `_meta`. Surface it as option text so the client can show it.
  */
 function antigravitySecurityWarning(option: EffectAcpSchema.PermissionOption): string | undefined {
   const meta = option._meta;

@@ -17,8 +17,18 @@ import {
   type CrewAskSeatOf,
 } from "./crews.ts";
 import { crewRemovalPutsBack } from "../projections/crew.ts";
-import { crewNeedAct } from "./phrases.ts";
+import { crewNeedAct, crewRemoveQuestion } from "./phrases.ts";
 import { crewSnapshotFixture } from "./testing/fixtures.ts";
+
+// witness: packages/client-runtime/src/zerops/crew/phrases.ts | return input.last || input.from === "page" ? → return input.from === "page" ?
+it("CA-LASTSEAT: Taking a crewmate off the last crew that seats it asks first in the same words from its crew's card as from its page, and the card's mark takes one another crew still seats off at once; breaks: one press on the card loses the crewmate's name, face and persona without a question", () => {
+  const ask = (last: boolean, from: "page" | "card") =>
+    crewRemoveQuestion({ name: "Ivy", work: [], last, from });
+  expect(ask(true, "card")).toBe("Remove Ivy for good? Ivy is in no other crew.");
+  expect(ask(true, "page")).toBe(ask(true, "card"));
+  expect(ask(false, "card")).toBeNull();
+  expect(ask(false, "page")).toBe("Remove Ivy from the crew?");
+});
 
 // witness: packages/client-runtime/src/zerops/crew/crews.ts | return crewmates.filter((crewmate) => !seated.includes(crewmate.handle)); → return crewmates;
 it("CA47: A crew's + seat offers the Mate's crewmates not seated in this crew yet, in the Mate's order; breaks: a crewmate is offered twice to one crew", () => {

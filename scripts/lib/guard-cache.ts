@@ -4,9 +4,18 @@ import * as NodeFS from "node:fs";
 import * as NodeModule from "node:module";
 import * as NodePath from "node:path";
 import * as NodeURL from "node:url";
-import type { WebModuleGraph } from "@t3tools/oxlint-plugin-t3code/kitModules";
+import {
+  DESIGN_SOURCE,
+  readWebModuleGraph,
+  WEB_SOURCE,
+  type WebModuleGraph,
+} from "@t3tools/oxlint-plugin-t3code/kitModules";
+import { ownerMapAnswer } from "@t3tools/oxlint-plugin-t3code/ownerMapView";
 import { missingKitCoverage } from "@t3tools/oxlint-plugin-t3code/rules/kit-module-shown";
+import { PROTECTED_ROOTS } from "@t3tools/oxlint-plugin-t3code/rules/no-infinite-motion";
 import { surfacesWithoutFlow } from "@t3tools/oxlint-plugin-t3code/rules/surface-in-flow";
+import { isPureZone } from "@t3tools/oxlint-plugin-t3code/rules/zerops-runtime-zones";
+import { shadcnComponentsIn } from "@t3tools/oxlint-plugin-t3code/shadcnGuard";
 import { isPlainStringLiteral } from "@t3tools/oxlint-plugin-t3code/zoneSource";
 import { parseSync } from "oxc-parser";
 import * as Schema from "effect/Schema";
@@ -180,9 +189,16 @@ const matchPath = (pattern: string, value: string): string | undefined => {
     : undefined;
 };
 
-/** The shadcn guards also read local imports, UI exports and theme/config files. Hash those
- * inputs without rescanning their ASTs for every consumer; imported source bytes are read once.
- * Client-runtime guards also follow imports.
+// The rules that walk an import closure step only into the repository's own web and client-runtime
+// modules; any other import they judge by its specifier, which stands in the importing file.
+const WALKED_IMPORT = /^(?:\.|~\/|@t3tools\/client-runtime\/)/u;
+
+/**
+ * What the file rules read of one file: its own bytes, and of everything else only the answer the
+ * rules take from it (the owner map's lines its words name, the design component each of its JSX
+ * names is, the modules a flow imports). A landing elsewhere that leaves those answers as they were
+ * keeps the file's findings. Bytes of other files key only a file whose rule walks its imports, a
+ * flow that names the contracts, and the web client by its theme.
  */
 export const makeGuardSourceHasher = (cwd: string, paths: ReadonlyArray<string>) => {
   const nodes = new Map<
@@ -200,7 +216,7 @@ export const makeGuardSourceHasher = (cwd: string, paths: ReadonlyArray<string>)
       }>;
     }
   >();
-  const globalInputs = new Set<string>();
+  const themeInputs = new Set<string>();
   // One run reads a fixed tree: each manifest is parsed once and each import is resolved once per
   // directory, instead of once per importing file (a package.json with a large exports map was
   // re-read and re-scanned for every import of that package).
@@ -260,7 +276,7 @@ export const makeGuardSourceHasher = (cwd: string, paths: ReadonlyArray<string>)
     const readConfig = (filename: string) => {
       if (!NodeFS.existsSync(filename) || configs.has(filename)) return;
       configs.add(filename);
-      globalInputs.add(filename);
+      themeInputs.add(filename);
       const config = readManifest(filename);
       if (typeof config.extends === "string") {
         let parent: string | undefined;
@@ -306,22 +322,20 @@ export const makeGuardSourceHasher = (cwd: string, paths: ReadonlyArray<string>)
     }
   };
   // Resolution reads only the importing file's directory, so that directory keys the answer.
-  const resolve = (specifier: string, file: string, directory = false): ReadonlyArray<string> => {
-    const key = `${NodePath.dirname(file)}\0${specifier}\0${directory}`;
+  const resolve = (specifier: string, file: string): ReadonlyArray<string> => {
+    const key = `${NodePath.dirname(file)}\0${specifier}`;
     const hit = resolutions.get(key);
     if (hit !== undefined) return hit;
-    const resolved = resolveUncached(specifier, file, directory);
+    const resolved = resolveUncached(specifier, file);
     resolutions.set(key, resolved);
     return resolved;
   };
-  const resolveUncached = (
-    specifier: string,
-    file: string,
-    directory: boolean,
-  ): ReadonlyArray<string> => {
+  const resolveUncached = (specifier: string, file: string): ReadonlyArray<string> => {
     if (NodeModule.isBuiltin(specifier)) return [];
     const project = projectOf(file);
     const candidates: Array<string> = [];
+    // The manifest an import resolves through decides it as much as the file it names.
+    const through: Array<string> = [];
     if (specifier.startsWith("."))
       candidates.push(NodePath.resolve(NodePath.dirname(file), specifier));
     else if (NodePath.isAbsolute(specifier)) candidates.push(specifier);
@@ -350,7 +364,7 @@ export const makeGuardSourceHasher = (cwd: string, paths: ReadonlyArray<string>)
             packageAt(project.root, name) ??
             packageAt(NodePath.dirname(file), name));
         if (manifest !== undefined && NodeFS.existsSync(manifest)) {
-          globalInputs.add(manifest);
+          through.push(manifest);
           const metadata = readManifest(manifest);
           const subpath = specifier.slice(name.length);
           const mappings = packageImport
@@ -386,22 +400,14 @@ export const makeGuardSourceHasher = (cwd: string, paths: ReadonlyArray<string>)
         }
       }
     }
-    return (
-      candidates
-        .map((candidate) =>
-          directory && NodeFS.existsSync(candidate) && NodeFS.statSync(candidate).isDirectory()
-            ? [candidate]
-            : localFiles(candidate),
-        )
-        .find((files) => files.length > 0) ?? []
-    );
+    const files = candidates
+      .map((candidate) => localFiles(candidate))
+      .find((found) => found.length > 0);
+    return [...(files ?? []), ...through];
   };
   const read = (file: string) => {
     if (nodes.has(file)) return;
-    // No guard rule reads an installed package's files: the rules that follow imports follow only
-    // the repository's own modules, and the rules' own dependencies are hashed into the context.
-    // So a file in node_modules is keyed by its bytes and its imports are not walked (they were
-    // two thirds of the graph, each one parsed on every run).
+    // No guard rule walks an installed package: a file in node_modules is keyed by its bytes.
     if (file.includes(`${NodePath.sep}node_modules${NodePath.sep}`)) {
       nodes.set(file, { hash: hashGuardSource(file), dependencies: [] });
       return;
@@ -410,7 +416,9 @@ export const makeGuardSourceHasher = (cwd: string, paths: ReadonlyArray<string>)
     // The imported implementation may resolve a previously absent import. Keep the raw
     // specifier in the hash, and rebuild the graph on every run instead of caching resolution.
     const specifiers = /\.[cm]?[jt]sx?$/u.test(file)
-      ? moduleSpecifiers(file, source).literalSpecifiers
+      ? moduleSpecifiers(file, source).literalSpecifiers.filter((specifier) =>
+          WALKED_IMPORT.test(specifier),
+        )
       : file.endsWith(".css")
         ? [...source.matchAll(/@(?:import|plugin|config)\s+["']([^"']+)["']/gu)].map(
             (match) => match[1]!,
@@ -420,63 +428,37 @@ export const makeGuardSourceHasher = (cwd: string, paths: ReadonlyArray<string>)
     nodes.set(file, { hash: hashGuardSource(file), dependencies });
     for (const dependency of dependencies) read(dependency);
   };
-  // Discovery/config and the implicit component index affect every file, even a file with no
-  // imports. Include names as well as bytes so adding/removing an input invalidates the result.
-  const uiRoots = [NodePath.join(cwd, "apps/web/src/components/ui")];
-  const walkProject = (directory: string) => {
+  // The shadcn rules find the web client's theme and aliases through these files by discovery, so
+  // names count as well as bytes: adding or removing one invalidates the result.
+  const skipped = new Set(["node_modules", "dist", "build", "out", "coverage", "public"]);
+  const themeConfigs = new Set([
+    "package.json",
+    "components.json",
+    "tsconfig.json",
+    "jsconfig.json",
+  ]);
+  const walkTheme = (directory: string) => {
     for (const entry of NodeFS.readdirSync(directory, { withFileTypes: true })) {
-      if (
-        [
-          "node_modules",
-          ".git",
-          "dist",
-          "build",
-          "out",
-          "coverage",
-          "public",
-          ".next",
-          ".turbo",
-          ".registry",
-        ].includes(entry.name) ||
-        entry.name.startsWith(".")
-      )
-        continue;
+      if (skipped.has(entry.name) || entry.name.startsWith(".")) continue;
       const file = NodePath.join(directory, entry.name);
-      if (entry.isDirectory()) walkProject(file);
-      else if (
-        entry.isFile() &&
-        (entry.name.endsWith(".css") ||
-          ["package.json", "components.json", "tsconfig.json", "jsconfig.json"].includes(
-            entry.name,
-          ) ||
-          uiRoots.some((root) => file.startsWith(`${root}${NodePath.sep}`)))
-      )
-        globalInputs.add(file);
+      if (entry.isDirectory()) walkTheme(file);
+      else if (entry.isFile() && (entry.name.endsWith(".css") || themeConfigs.has(entry.name)))
+        themeInputs.add(file);
     }
   };
-  for (const path of paths) projectOf(NodePath.join(cwd, path));
-  // Only web shadcn guards consult these project inputs in the current rule set.
   const webRoot = NodePath.join(cwd, "apps/web");
   if (NodeFS.existsSync(webRoot)) {
-    walkProject(webRoot);
-    for (const input of [...globalInputs].filter((file) => file.endsWith("/components.json"))) {
-      const config = readManifest(input);
-      const aliases = decodeObject(config.aliases ?? {});
-      const specifier =
-        typeof aliases.ui === "string"
-          ? aliases.ui
-          : `${typeof aliases.components === "string" ? aliases.components : "@/components"}/ui`;
-      const directory = resolve(specifier, input, true)[0];
-      if (directory !== undefined) {
-        uiRoots.push(directory);
-        walkProject(directory);
-      }
-    }
+    projectOf(NodePath.join(cwd, WEB_SOURCE, "main.tsx"));
+    walkTheme(webRoot);
   }
-  const closureKeyed = (path: string) =>
-    path.startsWith("apps/web/src/") || path.startsWith("packages/client-runtime/src/");
-  for (const path of paths) if (closureKeyed(path)) read(NodePath.join(cwd, path));
-  for (const input of globalInputs) read(input);
+  const theme = [...themeInputs];
+  for (const input of theme) read(input);
+  const contracts = ["@t3tools/contracts", "@t3tools/contracts/settings"].flatMap((specifier) =>
+    resolve(specifier, NodePath.join(cwd, DESIGN_SOURCE, "flow.tsx")),
+  );
+  for (const file of contracts) read(file);
+  const walksImports = (path: string) => PROTECTED_ROOTS.has(path) || isPureZone(path);
+  for (const path of paths) if (walksImports(path)) read(NodePath.join(cwd, path));
   const identities = new Map(
     [...nodes.keys()].map((file) => [
       file,
@@ -542,16 +524,40 @@ export const makeGuardSourceHasher = (cwd: string, paths: ReadonlyArray<string>)
     NodeCrypto.createHash("sha256")
       .update(JSON.stringify(roots.map((file) => componentHash(componentOf.get(file)!)).toSorted()))
       .digest("hex");
-  const projectHash = closureHash([...globalInputs]);
-  return (path: string) => {
+  const themeHash = closureHash(theme);
+  const contractsHash = closureHash(contracts);
+  let graph: ReturnType<typeof readWebModuleGraph> | undefined;
+  const flowImports = (path: string, source: string) => {
+    const modules = (graph ??= readWebModuleGraph(cwd));
+    return moduleSpecifiers(path, source).literalSpecifiers.map((specifier) =>
+      specifier.startsWith("@t3tools/contracts")
+        ? contractsHash
+        : (modules.resolve(path, specifier) ?? null),
+    );
+  };
+  /** The file's own bytes as `content`; `inputs` adds what the rules read elsewhere for it. */
+  return (path: string): { readonly content: string; readonly inputs: string } => {
     const file = NodePath.join(cwd, path);
-    if (!closureKeyed(path)) return hashGuardSource(file);
-    const closure = closureHash([file]);
-    return path.startsWith("apps/web/src/")
-      ? NodeCrypto.createHash("sha256").update(projectHash).update(closure).digest("hex")
-      : closure;
+    const bytes = NodeFS.readFileSync(file);
+    const source = bytes.toString("utf8");
+    const content = NodeCrypto.createHash("sha256").update(bytes).digest("hex");
+    const inputs = JSON.stringify([
+      content,
+      ownerMapAnswer(path, source),
+      path.startsWith(WEB_SOURCE) ? [themeHash, shadcnComponentsIn(file, source)] : null,
+      path.startsWith(DESIGN_SOURCE) ? flowImports(path, source) : null,
+      walksImports(path) ? closureHash([file]) : null,
+    ]);
+    return { content, inputs };
   };
 };
+
+// These imports move with other people's landings. `makeGuardSourceHasher` keys each file by what
+// its rules read through them, so the common key leaves them out.
+const ANSWERED_PER_FILE = new Map([
+  ["oxlint-plugin-t3code/ownerMapView.ts", /^\.\/ownerMap\.ts$/u],
+  ["oxlint-plugin-t3code/rules/flow-renders-only.ts", /^@t3tools\/contracts(?:\/|$)/u],
+]);
 
 /** Hash the local import closure and installed external implementations, not just rule names. */
 export const hashGuardContext = (options: {
@@ -588,13 +594,14 @@ export const hashGuardContext = (options: {
     if (visited.has(file)) return;
     visited.add(file);
     const source = NodeFS.readFileSync(file, "utf8");
-    add(NodePath.relative(options.cwd, file), source);
+    const path = NodePath.relative(options.cwd, file);
+    add(path, source);
     const specifiers = moduleSpecifiers(file, source);
     if (specifiers.dynamic) {
       throw new Error(`Guard cache cannot establish dynamic import closure in ${file}`);
     }
     for (const specifier of [...new Set(specifiers.static)].toSorted()) {
-      if (NodeModule.isBuiltin(specifier)) continue;
+      if (NodeModule.isBuiltin(specifier) || ANSWERED_PER_FILE.get(path)?.test(specifier)) continue;
       if (specifier.startsWith(".")) {
         visitModule(NodeModule.createRequire(file).resolve(specifier));
         continue;
@@ -606,8 +613,8 @@ export const hashGuardContext = (options: {
       } else {
         // Workspace packages can expose only an ESM import condition; require.resolve cannot
         // resolve those exports. Read their declared source, keeping unrelated workspace bytes out.
+        // Of the manifest only the module it names counts, and that module's path is in the key.
         const metadata = decodePackage(NodeFS.readFileSync(manifest, "utf8"));
-        add(NodePath.relative(options.cwd, manifest), NodeFS.readFileSync(manifest));
         const subpath = specifier.slice(packageName(specifier).length);
         const exported = decodeExport(
           decodeObject(metadata.exports ?? {})[subpath === "" ? "." : `.${subpath}`],

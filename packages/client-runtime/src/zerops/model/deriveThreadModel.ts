@@ -2,8 +2,8 @@ import type { RestartReading, RestartProcess } from "../restart.ts";
 /**
  * `deriveZeropsThreadModel` — the one function. Pure, memoisable on
  * `(activities, lifecycle, runningTurnId, builds)`; what the platform says of a
- * build a deploy named is an input, never a clock. Web and mobile both call
- * this instead of hand-rolling their own activity → card derivation. See
+ * build a deploy named is an input, never a clock. The web calls
+ * this instead of hand-rolling its own activity → card derivation. See
  * `mate-session-model-2026-09-05-designs/C-client-domain.md` §1.2.
  */
 import type { OrchestrationThreadActivity, ZeropsLifecycle } from "@t3tools/contracts";

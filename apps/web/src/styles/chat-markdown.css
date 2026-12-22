@@ -64,9 +64,20 @@
    where the browser can (a progressive refinement; elsewhere it wraps as ever).
    Not while the words still stream in: balancing moves earlier words from
    line to line as each new one lands. Nor once they end in front of the reader
-   (`data-streamed`): every reply wrapped anew in the frame it was finished. */
-.chat-markdown:not([data-streamed]) :where(p, li, blockquote) {
+   (`data-streamed`), or land as the answer from where they were written
+   (`data-landed`): every reply wrapped anew in the frame it was finished. */
+.chat-markdown:not([data-streamed], [data-landed] *) :where(p, li, blockquote) {
   text-wrap: pretty;
+}
+
+/* An answer's words are as wide as they were written: in the working row the face's column (28 px)
+   and the dots' seat (16 px) stand beside them, and given that room back a reply of two lines
+   wrapped anew as it landed. A block with edges of its own (code, a table) takes the whole width,
+   and so do the words on a phone. */
+@media (width >= 48rem) {
+  .chat-markdown[data-variant="answer"] > :is(p, ul, ol, blockquote, h1, h2, h3, h4, h5, h6) {
+    padding-inline-end: 44px;
+  }
 }
 
 /* The blocks' rhythm, at the lowest specificity so any rule below can adjust it. */

@@ -20,11 +20,11 @@ The zcp↔mate release and environment contract belongs to `zeropsio/zcp:docs/ma
   `imported.lock` owns its upstream identity; no edit of ours is allowed.
 - **Ported** — `apps/server/src/provider/**`, `packages/contracts/src/provider*.ts`,
   `apps/server/src/codexModelOptions.ts`. Port upstream changes behind the SPI; keep our edits minimal.
-- **Owned core** — the remaining server and web code, shared packages, desktop and mobile source.
+- **Owned core** — the remaining server and web code, shared packages and desktop source.
   Upstream changes are optional.
 - **Owned product** — `apps/server/src/zerops/**`, `apps/server/src/engine/**`,
   `packages/contracts/src/engine*.ts`, `apps/web/src/zerops/**`, `apps/web/src/components/zerops/**`,
-  `packages/client-runtime/src/zerops/**`, `apps/mobile/src/features/zerops/**`,
+  `packages/client-runtime/src/zerops/**`,
   `packages/shared/src/{brand,threadStatus,crewHome,crewTemplates}.ts` and
   `docs/internals/zerops/**`. This code is ours only. Client code follows the [design guide](design-system.md).
 - **Removed** — delete retired code; do not disable it or preserve compatibility shims.
@@ -41,13 +41,21 @@ reaches conversations through the engine. Zerops services enter the engine throu
 
 Repair a changed provider shape at the SPI boundary, never by teaching product consumers its raw
 format. A changed public SPI expectation requires explicit contract/version review; do not silently
-regenerate goldens. Shared changes preserve affected desktop and mobile compilation. Synthetic
+regenerate goldens. Shared changes preserve affected desktop compilation. Synthetic
 fixtures prove translation, not native CLI enforcement.
 
 ## 4. Product constraints
 
-Keep desktop and mobile source. Release only the hosted web client.
+Keep desktop source. Release only the hosted web client.
 Do not offer upstream desktop or mobile packages to users.
+
+The mobile client (upstream's Expo and React Native app, the workspace's `mobile` app) was deleted
+on 2026-12-21: it was never released, its screen only sent people to the web, and every install,
+lockfile change and CI run still paid for it. The last commit that changed it is
+`279c35854fce6cbedb30afeb4f54ffbf0e416861`; that tree holds the whole client with its patches, CI
+jobs and lockfile. A phone uses the hosted web client. Do not bring the old client back piece by
+piece, and take no upstream change to it. The `mobile` device and surface values stay in the wire
+schemas, because stored sessions carry them.
 
 Account-backed Zerops access replaces upstream pairing, managed endpoints and Tailscale.
 The container is the product environment; do not restore a local backend or a device-local

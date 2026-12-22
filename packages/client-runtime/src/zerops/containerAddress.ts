@@ -39,7 +39,7 @@ export function mateContainerOf(services: ReadonlyArray<ZeropsService>): MateCon
  * `"fte23….prg1-zerops.zone"` gives `prg1.zerops.app`; a dev platform's
  * `"….<name>.dev-zerops.cloud"` gives that platform's app domain (its zcp service's
  * `zeropsSubdomain`, read 2026-11-02). The container origin must never hard-code a region:
- * `publicZone` already rides in the project detail both clients fetch. Returns null when the zone
+ * `publicZone` already rides in the project detail the client fetches. Returns null when the zone
  * has neither shape.
  */
 export function zeropsSubdomainDomainFromPublicZone(publicZone: string): string | null {

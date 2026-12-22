@@ -429,6 +429,21 @@ it("MN243: The work sheet's Accept under Now presses the first Accept HQ offers,
   }
 });
 
+// witness: packages/client-runtime/src/zerops/work/changeSheetWords.ts | return sheet({ body: "", notes: [PREVIEW_BUILD_MAY_FINISH] }); → return sheet({ body: PREVIEW_BUILD_MAY_FINISH });
+it("MN-STOPNOTE: A stopped accept says in the sheet's notes, which its moment never hides, that a build already started may still finish; breaks: after Stop the sheet offers Accept again and holds back that the build goes on", () => {
+  const change = { ...changeNoticeLiterals.accepted, ...S.readyStopped };
+  const sheet = changeSheetVerdict(change, changeReviewLook(change, undefined, false), {
+    canViewBase: true,
+    conflictCount: 0,
+    mateName: "Wren",
+    nameOf: () => undefined,
+    now: Date.parse(change.updatedAt),
+    clock: TEST_CLOCK,
+    parts: [],
+  });
+  expect(sheet.notes).toEqual(["A build already started may still finish."]);
+});
+
 // witness: packages/client-runtime/src/zerops/work/changeSheetWords.ts |     writes, →     writes: watching ? [] : writes,
 it("MN244: A watcher gets the change presses HQ offers even when they cannot write in the conversation", () => {
   for (const [answer, expected] of [

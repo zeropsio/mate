@@ -934,6 +934,7 @@ function mateRowState(activity: ZeropsAgentActivity, face: MateMarkState): MateR
  * | an unsent draft                            | the unsent mark and its words               |
  * | at rest, its change on its way             | that motion, "#3 checking" (`mateMotionLine`) |
  * | the Mate wrote last                        | its words                                   |
+ * | a crewmate wrote last, after the Mate      | their words, led by whose (`crewSaysLast`)  |
  * | the person wrote last                      | their words, led by whose (`mateAsker`)     |
  * | an automated Mate saying nothing           | its task's title                            |
  * | nobody asked it anything                   | "Nothing asked yet"                         |
@@ -990,6 +991,11 @@ type MateRowLine =
       readonly task?: string;
     }
   | { readonly kind: "paused"; readonly until: string }
+  /**
+   * Its crewmates' newest finished message, newer than its own (`crewSaysLast`): led by the
+   * crewmate's name as a project's row leads its Mate's words; its time is the row's age.
+   */
+  | { readonly kind: "crew"; readonly name: string; readonly words: string; readonly at: string }
   /**
    * An automated Mate's line where it says nothing of its own (`mateAutomatedLine`): the task it is
    * on, its change waiting for review, or what it waits for; in ink where `on`.
@@ -1059,8 +1065,8 @@ function lastTaskLine(last: MateLastTask): string {
 
 /**
  * When a row dates its Mate, in its time slot: a free automated Mate (`task` null), when its last
- * task ended — none where it never had one; at work, paused, or any other Mate, its own slot and
- * its last word's time.
+ * task ended — none where it never had one; at work, a crew of it at work, paused, or any other
+ * Mate, its own slot and its last word's time.
  */
 export function mateRowTime(input: {
   readonly view: Pick<MateRowView, "state" | "slot">;
@@ -1069,7 +1075,12 @@ export function mateRowTime(input: {
 }): { readonly slot: MateRowSlot; readonly at: string | undefined } {
   const { view, at, automated } = input;
   const { state, slot } = view;
-  if (automated?.task !== null || state === "working" || slot.kind === "paused")
+  if (
+    automated?.task !== null ||
+    state === "working" ||
+    slot.kind === "paused" ||
+    slot.kind === "clock"
+  )
     return { slot, at };
   if (automated.last === undefined) return { slot: { kind: "none" }, at: undefined };
   if (automated.last.endedAt === undefined) return { slot, at };

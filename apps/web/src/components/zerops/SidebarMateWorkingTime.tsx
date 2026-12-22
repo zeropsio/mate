@@ -10,7 +10,8 @@ import { mateTintStyle } from "./mateTint";
  * The working clock, ticking once a second — a step, never a continuous repaint (R6) — read as a
  * live clock, not a timestamp (the owner, 2026-09-30): 600 and tabular in its Mate's own hue,
  * after a small dot of the same hue breathing slowly. The dot stands outside the clock's box, in
- * the gap before it, so nothing beside it moves; reduced motion holds it still.
+ * room of its own before it (`ms-1.5` past the row's gap), so a long name ends short of it;
+ * reduced motion holds it still.
  */
 export function MateWorkingTime({
   since,
@@ -25,7 +26,7 @@ export function MateWorkingTime({
   return (
     <span
       className={cn(
-        "relative shrink-0 text-caption font-semibold text-mate-ink tabular-nums",
+        "relative ms-1.5 shrink-0 text-caption font-semibold text-mate-ink tabular-nums",
         className,
       )}
       style={mateTintStyle(tint)}

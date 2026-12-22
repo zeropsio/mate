@@ -424,7 +424,7 @@ export interface RunRecord {
   readonly since: number | null;
   /** When it last paused, while it is paused; `null` (or absent) otherwise. */
   readonly pausedAt?: number | null;
-  /** The lead's wakes in this run. */
+  /** The lead's wakes since a piece was last done, a person last spoke to it, or it was resumed. */
   readonly leadWakes: number;
   /** The crew-run card whose press started it; absent for any other run. */
   readonly ask?: string;
@@ -535,8 +535,8 @@ export interface MissedTurn {
 /**
  * A wake the lead was given, by its key; the lead's next run serves it: a piece to review, a
  * crewmate's question, a piece that stopped (`stopped`), the run's planned work all landed
- * (`finish`), or the run with nothing planned and nothing under way (`plan`); the last two are
- * about no task.
+ * (`finish`), the run with nothing planned and nothing under way (`plan`), or the run with pieces
+ * not finished that nothing moves (`still`); the last three are about no task.
  */
 export type LeadWake =
   | {
@@ -544,7 +544,7 @@ export type LeadWake =
       readonly kind: "review" | "question" | "stopped";
       readonly taskId: string;
     }
-  | { readonly key: string; readonly kind: "finish" | "plan"; readonly taskId: null };
+  | { readonly key: string; readonly kind: "finish" | "plan" | "still"; readonly taskId: null };
 
 export interface LeadRecord {
   /** The engine's last wake of the lead; a person's Start or Resume clears it. */
@@ -885,6 +885,16 @@ export const usesPort = (state: CrewState, member: MemberRecord): boolean =>
   Object.values(state.tasks).some(
     (task) => task.owner === member.handle && (task.starting !== null || isOpenTask(task.state)),
   );
+
+/**
+ * The task's landing waits for the Mate's own chat to end its turn: only a writer without a pool
+ * lands in the Mate's own checkout, under its chat's feet; a pool writer lands on its own leased
+ * tree, and a reader lands nothing.
+ */
+export const landWaitsOnMate = (state: CrewState, task: TaskRecord): boolean => {
+  const member = state.members[task.owner];
+  return member?.kind === "writer" && member.pool === null && state.mate.runId !== null;
+};
 
 /** A piece merging the code landed meanwhile because its builder asked, not to be checked. */
 export const takingLanded = (task: TaskRecord): boolean =>

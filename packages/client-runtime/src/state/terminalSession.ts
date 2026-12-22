@@ -17,7 +17,6 @@ import {
 export {
   INITIAL_TERMINAL_OUTPUT_CURSOR,
   readTerminalOutputUpdate,
-  terminalOutputText,
   type TerminalOutputCursor,
   type TerminalOutputState,
   type TerminalOutputUpdate,

@@ -974,7 +974,7 @@ export const ZeropsAgentLoginSubmitCodeInput = Schema.Struct({
 });
 export type ZeropsAgentLoginSubmitCodeInput = typeof ZeropsAgentLoginSubmitCodeInput.Type;
 
-/** `zerops.agentLogin.signOut` — any client (web, later mobile) can sign an agent out. */
+/** `zerops.agentLogin.signOut` — any client can sign an agent out. */
 export const ZeropsAgentSignOutInput = Schema.Struct({
   agentId: ZeropsAgentId,
   ...loginTarget,

@@ -14,6 +14,7 @@ import {
   hasMate,
   type FlowPullRequest,
   type GroupFlowComing,
+  type GroupFlowMate,
   type GroupFlowInput,
   type GroupFlowStop,
   type GroupFlowStopState,
@@ -42,9 +43,10 @@ import { COMING_UP_LINE, NOT_SET_UP_LINE, type MenuTreeState } from "@t3tools/cl
 /** The page's URL: `/zerops?group=<groupId>` opens that project's row. */
 /**
  * The overview's filter (the owner, 2026-10-12: "we are maybe missing some filters like 'waiting
- * on your' at the top"): the projects where something waits on the viewer, or the viewer's own.
+ * on your' at the top"): the projects where something waits on the viewer, where something runs
+ * now, or the viewer's own.
  */
-export type OverviewShow = "waiting" | "mine";
+export type OverviewShow = "waiting" | "working" | "mine";
 
 export interface ProjectsSearch {
   /** The group whose row opens and scrolls into view. */
@@ -53,10 +55,11 @@ export interface ProjectsSearch {
   readonly show?: OverviewShow;
 }
 
-/** `/zerops?group=<groupId>&show=waiting|mine`; anything else is the list as it stands. */
+/** `/zerops?group=<groupId>&show=waiting|working|mine`; anything else is the list as it stands. */
 export function parseProjectsSearch(raw: Record<string, unknown>): ProjectsSearch {
   const group = typeof raw.group === "string" && raw.group.length > 0 ? raw.group : undefined;
-  const show = raw.show === "waiting" || raw.show === "mine" ? raw.show : undefined;
+  const show =
+    raw.show === "waiting" || raw.show === "working" || raw.show === "mine" ? raw.show : undefined;
   return {
     ...(group === undefined ? {} : { group }),
     ...(show === undefined ? {} : { show }),
@@ -76,12 +79,15 @@ export function overviewKeeps(input: {
   readonly show: OverviewShow | undefined;
   /** Something of it waits on the viewer: a Mate of theirs asks, a change or a release waits. */
   readonly waits: boolean;
+  /** Something of it runs now (`projectWorks`). */
+  readonly works: boolean;
   /** A Mate of it is the viewer's, as HQ records it. */
   readonly mine: boolean;
   /** A Mate holds it, anyone's. */
   readonly held: boolean;
 }): boolean {
   if (input.show === "waiting") return input.waits;
+  if (input.show === "working") return input.works;
   if (input.show === "mine") {
     return projectShownInScope("mine", {
       mates: input.mine ? 1 : 0,
@@ -90,6 +96,20 @@ export function overviewKeeps(input: {
     });
   }
   return true;
+}
+
+/**
+ * Whether a project runs now, as *Working* lists it: a Mate of it whose own conversation moves (its
+ * menu row's answer, `GroupFlowMate.working`), or one of whose crews moves by its pulse (its row's
+ * `crewWorks`). A crew's pulse spans the moments between its crewmates' turns, so its project stays
+ * listed through a run; a Mate's own conversation leaves the list when its turn ends, as a card
+ * leaves Needs you once answered.
+ */
+export function projectWorks(
+  mates: ReadonlyArray<Pick<GroupFlowMate, "projectId" | "working">>,
+  crewWorks: (projectId: string) => boolean,
+): boolean {
+  return mates.some((mate) => mate.working === true || crewWorks(mate.projectId));
 }
 
 /** What a project's card says needs the person, as the overview orders by it. */
@@ -158,15 +178,19 @@ interface OverviewFilterTab {
 
 /**
  * The overview's filters as offered: All, then Needs you — counting the things that wait on
- * the viewer, as the menu's badge does (`useViewerWaits`) — and Mine, counting the projects it
- * holds; each says nothing at none (a zero names nothing to look at). A role that never has a
- * Mate of its own (`ownsMates` false: no project, so no Mate, to make) is offered neither while
- * it could not fill them — Needs you comes when something does wait — and the one an address
- * opened stays. With All alone left there is no filter at all.
+ * the viewer, as the menu's badge does (`useViewerWaits`) — then Mine and Working, counting the
+ * projects each holds; each says nothing at none (a zero names nothing to look at). A role that
+ * never has a Mate of its own (`ownsMates` false: no project, so no Mate, to make) is offered
+ * neither Needs you nor Mine while it could not fill them — Needs you comes when something does
+ * wait — and the one an address opened stays. Working is offered wherever the filters stand: a
+ * colleague's Mate at work fills it for anyone. It stands last, so its count, coming and going as
+ * Mates work, moves no other filter.
  */
 export function overviewFilterTabs(input: {
   /** How many things wait on the viewer (`useViewerWaits().items`), not how many projects. */
   readonly waiting: number;
+  /** How many projects run now (`projectWorks`). */
+  readonly working: number;
   readonly mine: number;
   readonly ownsMates: boolean;
   readonly show: OverviewShow | undefined;
@@ -185,6 +209,7 @@ export function overviewFilterTabs(input: {
       count: counted(input.mine),
       fills: input.ownsMates || input.mine > 0,
     },
+    { show: "working", label: "Working", count: counted(input.working), fills: true },
   ];
   const offered = filters
     .filter((filter) => filter.fills || filter.show === input.show)

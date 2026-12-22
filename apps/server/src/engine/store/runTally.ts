@@ -14,7 +14,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 export interface RunTally {
   readonly items: number;
   readonly lastItemSeq: number | null;
-  /** The run's own calls (never its helpers') by step. */
+  /** The run's own calls (never its helpers', nor one the person declined) by step. */
   readonly calls: Readonly<Record<string, number>>;
   /** Its own generic and MCP calls by tool. */
   readonly tools: Readonly<Record<string, number>>;
@@ -104,7 +104,8 @@ interface Contribution {
 
 const contributionOf = (item: TalliedItem): Contribution => {
   const by = field(parsed(item.by_json), "kind");
-  if (item.kind === "call" && by !== "helper") {
+  // One the person declined never ran: it is nothing the run did.
+  if (item.kind === "call" && by !== "helper" && item.state !== "declined") {
     const body = parsed(item.body_json);
     const rawStep = field(body, "step");
     const step = keyOf(rawStep);

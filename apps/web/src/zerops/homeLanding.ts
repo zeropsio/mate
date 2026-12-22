@@ -88,7 +88,7 @@ export function useHomeLanding(): void {
  * there, while the filter is still the one it opened on. `shown` is the page's filter, `null` in a
  * panel, which has no landing.
  */
-export function useHomeLandingSettles(shown: HomeShow | "waiting" | null): void {
+export function useHomeLandingSettles(shown: HomeShow | "waiting" | "working" | null): void {
   const { organizationId, settled } = useHqMatesRead();
   const facts = useAtomValue(shownHqPersonFactsAtom);
   const navigate = useNavigate();

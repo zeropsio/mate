@@ -24,6 +24,7 @@ import {
   ComposerVaultKeysContext,
   type ComposerPromptEditorHandle,
 } from "~/components/ComposerPromptEditor";
+import { ConfirmDialogHost } from "~/components/ConfirmDialogHost";
 import { RightPanelPage } from "~/components/RightPanelPage";
 import { RightPanelTabs } from "~/components/RightPanelTabs";
 import type { RightPanelSurface } from "~/rightPanelStore";
@@ -232,6 +233,7 @@ if (host) {
   createRoot(host).render(
     <StrictMode>
       <Harness />
+      <ConfirmDialogHost />
     </StrictMode>,
   );
 }

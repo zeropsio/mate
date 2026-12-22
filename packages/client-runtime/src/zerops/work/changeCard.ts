@@ -764,40 +764,8 @@ export function changeCard(
             ? failedModel(own, process.hold, reader, mate, process.changing === true, crew)
             : holdModel(base, process.hold, reader, process.step.cell);
         // Its Mate at it again outranks every Accept: nobody accepts what is still being changed.
-        if (process.changing === true) {
-          // Nothing known runs: it says whom it waits for, still, with nothing to press yet.
-          if (crew === undefined && process.mateWait?.on === "finish") {
-            const words = CHANGE_CARD_WORDS.finish(mate);
-            return own(said(words.line, words.word));
-          }
-          const words =
-            crew !== undefined
-              ? CHANGE_CARD_WORDS.crewWorking(crew.name)
-              : process.mateWait?.on === "work"
-                ? CHANGE_CARD_WORDS.waitsWhile(mate)
-                : process.mateWait?.on === "resume"
-                  ? CHANGE_CARD_WORDS.waitsResume(
-                      mate,
-                      // A reset already past says no time: the Mate resumes once it is back.
-                      process.mateWait.at === null || process.mateWait.at <= reader.now
-                        ? null
-                        : reader.clock(
-                            DateTime.formatIso(DateTime.makeUnsafe(process.mateWait.at)),
-                          ),
-                    )
-                  : CHANGE_CARD_WORDS.changing(mate);
-          const face = crew?.lead === undefined ? {} : { face: crew.lead };
-          // Waiting out a usage limit, nothing works on it: its face sleeps, its stop rests.
-          const rests = crew === undefined && process.mateWait?.on === "resume";
-          const mark = rests ? { resting: true as const } : { working: true as const };
-          return own(
-            {
-              line: { said: words.line, ...mark, ...face },
-              word: { said: words.word, ...mark, ...face },
-            },
-            { pulse: !rests },
-          );
-        }
+        if (process.changing === true)
+          return changingModel(own, process, reader, CHANGE_CARD_WORDS.changing(mate), crew);
         // Its rule stopped its automatic Accept (D7): no failure; its Accepts stay the reader's,
         // with Let it try again where HQ offers it.
         if (process.step.cell === "D7") {
@@ -915,6 +883,11 @@ export function changeCard(
             ? failedModel(own, process.hold, reader, mate, process.changing === true)
             : holdModel(base, process.hold, reader, process.step.cell);
         if (process.merging === true) return base;
+        // Its Mate repairs it under the Accept HQ keeps: it says so where HQ stands it.
+        if (process.changing === true) {
+          const fixing = CHANGE_CARD_WORDS.fixing(mate);
+          return changingModel(own, process, reader, { line: fixing, word: fixing });
+        }
         // Its seat names the Draft it waits for, which opens; its folded row, that Draft's number.
         if (process.waitsOn !== undefined)
           return own(
@@ -1077,7 +1050,7 @@ export function changeCard(
     tips: phaseTips(process, at, facts),
     // Its Mate changes it, or repairs its clash with main as HQ's next move: HQ's ask waits for it.
     mateAtIt:
-      (process.at === "draft" &&
+      ((process.at === "draft" || process.at === "checked") &&
         process.changing === true &&
         process.hold === undefined &&
         process.mateWait?.on !== "finish") ||
@@ -1348,6 +1321,52 @@ function failedModel(
   return own(
     { line: { flag: failed.line }, word: { flag: failed.word } },
     !asked ? {} : { presses: cardHoldPresses(reader, hold) },
+  );
+}
+
+/** Its Mate, or a crew's run, at it: who, and what they do or wait for, with nothing to press yet. */
+function changingModel(
+  own: (
+    words: { readonly line?: ChangeCardWords; readonly word?: ChangeCardWords },
+    extra?: Partial<CardState>,
+  ) => CardState,
+  {
+    mate: { name: mate },
+    mateWait,
+  }: Pick<Extract<WorkProcess, { at: "draft" }>, "mate" | "mateWait">,
+  reader: ProcessReader,
+  atWork: { readonly line: string; readonly word: string },
+  crew?: ProcessCrew,
+): CardState {
+  // Nothing known runs: it says whom it waits for, still, with nothing to press yet.
+  if (crew === undefined && mateWait?.on === "finish") {
+    const words = CHANGE_CARD_WORDS.finish(mate);
+    return own(said(words.line, words.word));
+  }
+  const words =
+    crew !== undefined
+      ? CHANGE_CARD_WORDS.crewWorking(crew.name)
+      : mateWait?.on === "work"
+        ? CHANGE_CARD_WORDS.waitsWhile(mate)
+        : mateWait?.on === "resume"
+          ? CHANGE_CARD_WORDS.waitsResume(
+              mate,
+              // A reset already past says no time: the Mate resumes once it is back.
+              mateWait.at === null || mateWait.at <= reader.now
+                ? null
+                : reader.clock(DateTime.formatIso(DateTime.makeUnsafe(mateWait.at))),
+            )
+          : atWork;
+  const face = crew?.lead === undefined ? {} : { face: crew.lead };
+  // Waiting out a usage limit, nothing works on it: its face sleeps, its stop rests.
+  const rests = crew === undefined && mateWait?.on === "resume";
+  const mark = rests ? { resting: true as const } : { working: true as const };
+  return own(
+    {
+      line: { said: words.line, ...mark, ...face },
+      word: { said: words.word, ...mark, ...face },
+    },
+    { pulse: !rests },
   );
 }
 

@@ -16,6 +16,7 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import { crewMenuFailureWord } from "@t3tools/client-runtime/zerops/crew/phrases";
 import { builderPieces } from "@t3tools/client-runtime/zerops/crew/builderWork";
+import { crewPulseWho } from "@t3tools/client-runtime/zerops/crew/crewPulse";
 import { crewAsking } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import {
   MATE_BAR_WORDS,
@@ -63,6 +64,7 @@ import { buildThreadRouteParams } from "~/threadRoutes";
 import { crewCommands } from "~/zerops/crew/crewCommands";
 import { crewOfThread, openCrewTab, openCrewView } from "~/zerops/crew/crewTab";
 import { useCrew, useCrewsOfMate } from "~/zerops/crew/useCrew";
+import { useCrewCardRuns } from "~/components/zerops/crew/crewPulseReads";
 import { useCrewAccess } from "~/zerops/crew/useCrewAccess";
 import { crewFailureSentence } from "~/zerops/crew/useCrewCommand";
 import { useCrewRunTask } from "~/zerops/crew/useCrewRunTask";
@@ -90,6 +92,7 @@ import { useMateTasksAsked } from "~/zerops/mateTasksAsk";
 import { ConversationOpeningAvatar } from "../ConversationOpeningStage";
 import { AppBarView, type BarFace } from "./AppBar";
 import { AppReleaseCard } from "./AppReleaseCard";
+import { crewsCardHandle } from "./crewsCard";
 import { TaskPress, type TasksPanelContent } from "./TasksPanel";
 import { NewBoardTask } from "~/components/zerops/projectAutomation/NewBoardTask";
 import { useTaskTake } from "~/components/zerops/projectAutomation/useTaskTake";
@@ -267,7 +270,7 @@ function MateCrewPopover({
   watching,
   crewmate,
   ...popover
-}: Omit<ComponentProps<typeof CrewPopover>, "crewmate"> & {
+}: Omit<ComponentProps<typeof CrewPopover>, "crewmate" | "runs"> & {
   readonly environmentId: EnvironmentId;
   readonly watching: boolean;
   readonly crewmate: {
@@ -278,7 +281,9 @@ function MateCrewPopover({
   };
 }) {
   const presses = useCrewmatePresses({ environmentId, watching, ...crewmate });
-  return <CrewPopover {...popover} crewmate={presses} />;
+  // What each crew has under way, read only while the card stands.
+  const runs = useCrewCardRuns(environmentId, popover.mateName);
+  return <CrewPopover {...popover} crewmate={presses} runs={runs} />;
 }
 
 /**
@@ -574,7 +579,12 @@ export function MateAppBar({
       const held = crew.snapshot;
       if (held?.crew == null) return [];
       const working = crewAtWork && held.crewId === snapshot?.crewId;
-      const roster = working ? (card?.roster ?? []) : [];
+      // The crew at work wears its run card's moods (their working its pulse's); every other crew
+      // its own pulse's, so a crew working while another is read stands working too.
+      const who = crewPulseWho(held);
+      const roster = working
+        ? (card?.roster ?? [])
+        : [...(who ?? [])].map((handle) => ({ handle, state: "working" }));
       return [
         {
           id: crewId,
@@ -748,6 +758,8 @@ export function MateAppBar({
             />
           )
         }
+        // The crew line over this conversation's composer opens the same card.
+        crewsHandle={threadId === null ? undefined : crewsCardHandle(environmentId)}
         crewmate={crewmateFace}
         mate={mateBarFace}
         tasks={{

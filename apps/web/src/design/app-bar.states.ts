@@ -142,6 +142,12 @@ export default {
     { id: "p117-crews", label: "The crews' card: a block per crew, its line-up" },
     { id: "p118-crews-work", label: "The crews' card: one at work, Mira asks; one up next" },
     { id: "p127-crews-used-up", label: "The crews' card: the crew at work held by a used-up plan" },
+    {
+      id: "p145-crews-moving",
+      label: "The crews' card: two pieces moving, one held for the update, two more up next",
+    },
+    { id: "p146-crews-moving-long", label: "The crews' card: long piece titles end in …" },
+    { id: "p147-crews-moving-360", label: "At 360, the crews' card with pieces under way" },
     { id: "p119-theo", label: "Theo's conversation: his chip in the cluster's place" },
     { id: "p120-theo-crews", label: "Theo's chip, pressed: Theo marked, his own presses" },
     { id: "p121-one-crew", label: "Opal with one crew: the bar as wide as with three" },

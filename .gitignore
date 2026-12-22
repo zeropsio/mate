@@ -32,14 +32,12 @@ squashfs-root/
 dist-electron/
 apps/desktop/prod-resources/web/
 .electron-runtime/
-apps/mobile/.build/
 .github/pr-assets/
 native/**/target/
 node_modules/
 .alchemy/
 *.log
 .env*
-!.env.example
 
 # hand-delivered dev tarballs (eval/scripts/mate-dev-push.sh in ../zcp)
 /builds/

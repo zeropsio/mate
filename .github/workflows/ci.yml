@@ -579,7 +579,7 @@ jobs:
         run: vp run --filter @t3tools/desktop ensure:electron
 
       - name: Test
-        run: vp run --parallel --concurrency-limit 4 --filter '!t3' --filter '!@t3tools/web' --filter '!@t3tools/mobile' --filter '!@t3tools/monorepo' --filter '!@t3tools/scripts' --filter '!@t3tools/client-runtime' test
+        run: vp run --parallel --concurrency-limit 4 --filter '!t3' --filter '!@t3tools/web' --filter '!@t3tools/monorepo' --filter '!@t3tools/scripts' --filter '!@t3tools/client-runtime' test
 
       # Reuse Packages' Electron install for the complete Linux runtime smoke.
       - name: Build desktop pipeline
@@ -693,7 +693,7 @@ jobs:
 
       - name: Install dependencies
         env: *verified_lockfile
-        run: &hosted_dependencies vp install --frozen-lockfile --filter='!@t3tools/mobile' --filter='!@t3tools/desktop'
+        run: &hosted_dependencies vp install --frozen-lockfile --filter='!@t3tools/desktop'
 
       - name: Test
         run: vp run --filter @t3tools/client-runtime test --shard ${{ matrix.shard }}/${{ matrix.total }}
@@ -806,7 +806,7 @@ jobs:
             echo "Transfer budget report was not produced." >> "$GITHUB_STEP_SUMMARY"
           fi
 
-  # Changed paths select native checks. An unresolved diff enables all three areas.
+  # Changed paths select native checks. An unresolved diff enables both areas.
   changes:
     name: Changes
     needs: [selection, verification]
@@ -819,14 +819,12 @@ jobs:
     outputs:
       resource_monitor: ${{ steps.detect.outputs.resource_monitor }}
       native_clients: ${{ steps.detect.outputs.native_clients }}
-      mobile_native: ${{ steps.detect.outputs.mobile_native }}
     steps:
       - name: Checkout workspace manifest
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           sparse-checkout: |
             /package.json
-            /apps/mobile/package.json
             /apps/desktop/package.json
             /packages/*/package.json
             /scripts/ci-blame.ts
@@ -847,7 +845,7 @@ jobs:
         run: |
           set -uo pipefail
 
-          areas=(resource_monitor native_clients mobile_native)
+          areas=(resource_monitor native_clients)
 
           fail_open() {
             echo "$* Running every gated job."
@@ -890,7 +888,7 @@ jobs:
 
           paths=$(tr '\t' '\n' <<< "$rows")
           printf '%s\n' "$paths" | node scripts/ci-blame.ts --areas \
-            || fail_open "Could not resolve CI selection or native client dependencies."
+            || fail_open "Could not resolve CI selection."
 
   # The units, whole, on every push and pull request (scripts/t1.ts), and the only CI run of the
   # sentence check. Required for a release.
@@ -929,18 +927,7 @@ jobs:
 
   release_smoke:
     name: Release Smoke
-    needs:
-      [
-        selection,
-        verification,
-        check,
-        check_guards,
-        check_types,
-        check_build,
-        t1,
-        test_mobile,
-        mobile_native_static_analysis,
-      ]
+    needs: [selection, verification, check, check_guards, check_types, check_build, t1]
     if: ${{ !cancelled() && needs.verification.outputs.hq_ref_valid == 'success' && needs.selection.result == 'success' && contains(fromJSON(needs.selection.outputs.jobs), 'release_smoke') }}
     runs-on: ubuntu-latest
     timeout-minutes: 1
@@ -950,66 +937,3 @@ jobs:
           for result in "${{ needs.check.result }}" "${{ needs.check_guards.result }}" "${{ needs.check_types.result }}" "${{ needs.check_build.result }}" "${{ needs.t1.result }}"; do
             test "$result" = success || exit 1
           done
-          for result in "${{ needs.test_mobile.result }}" "${{ needs.mobile_native_static_analysis.result }}"; do
-            case "$result" in success|skipped) ;; *) exit 1 ;; esac
-          done
-
-  test_mobile:
-    name: Test Mobile
-    needs: [selection, verification, changes]
-    if: ${{ !cancelled() && needs.verification.outputs.hq_ref_valid == 'success' && needs.selection.result == 'success' && contains(fromJSON(needs.selection.outputs.jobs), 'test_mobile') && needs.changes.outputs.native_clients != 'false' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - name: Checkout
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-
-      - name: Setup Vite+
-        uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb # v1.15.0
-        with:
-          node-version-file: package.json
-          cache: false
-          run-install: false
-
-      - name: Resolve store path
-        id: paths
-        shell: bash
-        run: *store_path
-
-      - name: Restore pnpm store
-        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        with: *pnpm_store
-
-      - name: Install dependencies
-        env: *verified_lockfile
-        run: *full_dependencies
-
-      - name: Test
-        run: vp run --filter @t3tools/mobile test
-
-  mobile_native_static_analysis:
-    name: Mobile Native Static Analysis
-    needs: [selection, verification, changes]
-    if: ${{ !cancelled() && needs.verification.outputs.hq_ref_valid == 'success' && needs.selection.result == 'success' && contains(fromJSON(needs.selection.outputs.jobs), 'mobile_native_static_analysis') && needs.changes.outputs.mobile_native != 'false' }}
-    runs-on: macos-latest
-    timeout-minutes: 10
-    steps:
-      - name: Checkout
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-
-      - name: Setup Vite+
-        uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb # v1.15.0
-        with:
-          node-version-file: package.json
-          cache: false
-          run-install: false
-
-      - name: Install dependencies
-        env: *verified_lockfile
-        run: vp install --frozen-lockfile --filter=@t3tools/scripts...
-
-      - name: Install mobile native static analysis tools
-        run: brew bundle install --file apps/mobile/Brewfile
-
-      - name: Lint mobile native sources
-        run: vp run lint:mobile

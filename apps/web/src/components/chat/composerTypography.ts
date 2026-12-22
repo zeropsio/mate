@@ -12,5 +12,6 @@ export const COMPOSER_ATTACHMENT_SLOT_CLASS_NAME =
 export const COMPOSER_ATTACHMENT_RUNS_CLASS_NAME =
   "[&_span:not([data-attachment-slot]):has(+[data-attachment-slot])]:after:block [&_[data-attachment-slot]+:not([data-attachment-slot],br)]:before:block";
 
+/** Under a finger the prompt types at 16 px or more, as every field does (`Input`). */
 export const COMPOSER_PROMPT_TYPE_CLASS_NAME =
-  "relative [font-family:var(--font-composer,var(--font-sans))] [font-size:var(--font-size-prompt,0.875rem)] [@media(max-width:39.999rem)_and_(pointer:coarse)]:[font-size:max(var(--font-size-prompt,1rem),16px)]";
+  "relative [font-family:var(--font-composer,var(--font-sans))] [font-size:var(--font-size-prompt,0.875rem)] [@media(pointer:coarse)]:[font-size:max(var(--font-size-prompt,1rem),16px)]";

@@ -1,6 +1,5 @@
 import {
   type AuthClientPresentationMetadata,
-  type AuthEnvironmentScope,
   type DesktopSshEnvironmentBootstrap,
   type DesktopSshEnvironmentTarget,
   EnvironmentId,
@@ -16,16 +15,10 @@ interface PreparedSshEnvironment {
   readonly bearerToken: string;
 }
 
-interface ProvisionedSshEnvironment extends PreparedSshEnvironment {
-  readonly environmentId: EnvironmentId;
-  readonly label: string;
-}
-
 export class ClientPresentation extends Context.Service<
   ClientPresentation,
   {
     readonly metadata: AuthClientPresentationMetadata;
-    readonly scopes: ReadonlyArray<AuthEnvironmentScope>;
   }
 >()("@t3tools/client-runtime/platform/capabilities/ClientPresentation") {}
 
@@ -39,9 +32,6 @@ export class PrimaryEnvironmentAuth extends Context.Service<
 export class SshEnvironmentGateway extends Context.Service<
   SshEnvironmentGateway,
   {
-    readonly provision: (
-      target: DesktopSshEnvironmentTarget,
-    ) => Effect.Effect<ProvisionedSshEnvironment, ConnectionAttemptError>;
     readonly prepare: (input: {
       readonly connectionId: string;
       readonly expectedEnvironmentId: EnvironmentId;

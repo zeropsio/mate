@@ -294,8 +294,9 @@ type WorkMoment =
       /** Its repositories in HQ's merge order, where it has several: the Merge step names those left. */
       readonly repoMerges?: ReadonlyArray<ProcessRepoMerge> | undefined;
       readonly hold?: ProcessHold | undefined;
-      /** Its check failed and its Mate pushes to it again. */
+      /** Its Mate pushes to it again: its check failed, or it repairs it under the Accept HQ keeps. */
       readonly changing?: true | undefined;
+      readonly mateWait?: ProcessMateWait | undefined;
       /** Its merge is under way (pressed, or HQ merging it) before main holds it: Merge runs in place. */
       readonly merging?: true | undefined;
       /** The unmerged Draft it is built on, which must merge first (HQ's C6c). */
@@ -582,9 +583,18 @@ export interface PieceProcess {
    * `queued`: its builder has not started it (it waits its turn, or goes again after a turn that
    * broke off); `waits`: its builder asked and waits for the answer (`waitsFor`), building nothing;
    * `held`: its builder's next turn waits for its Mate's update (`waitsFor`), building nothing;
+   * `next-turn`: under way, its builder in no turn as its crew's pulse says, building nothing;
    * `stopped`: it stopped, or its run did, before it was built.
    */
-  readonly at: "queued" | "building" | "waits" | "held" | "stopped" | "review" | "done";
+  readonly at:
+    | "queued"
+    | "building"
+    | "waits"
+    | "held"
+    | "next-turn"
+    | "stopped"
+    | "review"
+    | "done";
   /** Whose answer it `waits` for, or whose update it is `held` for: its Mate's, by name; absent: the person's answer. */
   readonly waitsFor?: string | undefined;
   /** The crewmate who judges it at `review`, its Accept asked of nobody meanwhile; absent: the person's. */
@@ -880,6 +890,31 @@ function checked(parts: number, tookMs: number | undefined): StepOf<"step"> {
  */
 const mateFixes = (hold: ProcessHold, changing: boolean): boolean =>
   hold.failed && (hold.who.kind === "mate" || changing);
+
+/** Its Mate's repair: at work while its run is known to be, and its conversation for who may open it. */
+function fixStep(
+  work: Pick<WorkProcess, "mate">,
+  reader: ProcessReader,
+  runs: boolean,
+  hold: Pick<ProcessHold, "remark" | "also"> = {},
+): ProcessStepView {
+  return step("fix", runs ? "running" : "waiting", PROCESS_STEP.fix, {
+    actor: mateActor(work.mate, runs ? "working" : "idle"),
+    remark: hold.remark,
+    presses: [
+      ...(reader.asks === false
+        ? []
+        : [
+            {
+              act: "open-conversation" as const,
+              ...PROCESS_PRESS.openConversation(work.mate.name),
+              look: "quiet" as const,
+            },
+          ]),
+      ...holdPresses(reader, hold.also),
+    ],
+  });
+}
 
 /** A hold's words as a step's title: HQ says them in lower case, within a line. */
 function holdTitle(hold: ProcessHold): string {
@@ -1232,22 +1267,7 @@ function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<Proc
             ? // A failed check its Mate repairs (HQ's next move is its, it took HQ's notice, or its
               // run is at it): its Fix, its face at work while its run is known to be, nobody
               // asked to ask it, and its conversation for a reader who may open it.
-              step("fix", work.changing === true ? "running" : "waiting", PROCESS_STEP.fix, {
-                actor: mateActor(work.mate, work.changing === true ? "working" : "idle"),
-                remark: hold.remark,
-                presses: [
-                  ...(reader.asks === false
-                    ? []
-                    : [
-                        {
-                          act: "open-conversation" as const,
-                          ...PROCESS_PRESS.openConversation(work.mate.name),
-                          look: "quiet" as const,
-                        },
-                      ]),
-                  ...holdPresses(reader, hold.also),
-                ],
-              })
+              fixStep(work, reader, work.changing === true, hold)
             : whoseStep("hold", holdTitle(hold), hold.who, work.mate, reader, {
                 title: holdTitle(hold),
                 tone: hold.failed ? "failed" : "attention",
@@ -1283,6 +1303,16 @@ function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<Proc
           step("merge", "waiting", merge.label, { actor: personActor(work.owner, reader) }),
         ];
       }
+      // Its Mate repairs it under the Accept HQ keeps: the repair is checked before anybody merges.
+      if (work.changing === true)
+        return [
+          ...head,
+          fixStep(work, reader, work.mateWait === undefined),
+          step("check", "waiting", PROCESS_STEP.check, { actor: place(PLACE_WORDS.preview) }),
+          step("merge", "waiting", merge.label, {
+            actor: mergerActor(work.merger, work.mate, reader),
+          }),
+        ];
       // Several repositories merge one after another, called parts first: the step says the order
       // of those left, then each already merged and where (one merged on GitHub never blocks it).
       const remark = work.repoMerges === undefined ? undefined : mergeRemark(work.repoMerges);
@@ -1923,10 +1953,16 @@ function pieceSteps(piece: PieceProcess, reader: ProcessReader): ReadonlyArray<P
         actor: personActor(piece.owner, reader),
       }),
     ];
-  if (piece.at === "building" || piece.at === "waits" || piece.at === "held")
+  if (
+    piece.at === "building" ||
+    piece.at === "waits" ||
+    piece.at === "held" ||
+    piece.at === "next-turn"
+  )
     return [
       step("build", "running", PROCESS_STEP.build, {
-        // Waiting for an answer or an update, its builder is not at work: no ring on its face.
+        // Waiting for an answer, an update or its next turn, its builder is not at work: no ring
+        // on its face.
         actor: mateActor(piece.builder, piece.at === "building" ? "working" : undefined),
         time: tookOf(piece.tookMs),
       }),

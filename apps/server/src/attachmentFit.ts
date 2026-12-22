@@ -2,7 +2,7 @@
  * Fits a picture to what every provider takes before a turn sends it: at most
  * `PICTURE_MAX_EDGE` px a side and `PICTURE_MAX_BYTES` bytes. The web composer
  * fits its pictures itself; this is the fallback for clients that send them as
- * taken (the mobile app, older web builds): camera photos of up to 10 MiB.
+ * taken (older web builds): camera photos of up to 10 MiB.
  *
  * It opens PNG and JPEG only. The work is synchronous and CPU-bound, and runs
  * on whichever thread calls it: a 12-megapixel photo takes most of a second,

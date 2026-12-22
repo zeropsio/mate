@@ -70,6 +70,7 @@ export {
   needsYou,
   type NeedsYouItem,
   type NeedsYouRead,
+  type NeedsYouPerson,
   type NeedsYouStand,
   type ReaderChangeKey,
 } from "./projections/viewer/index.ts";
@@ -381,7 +382,6 @@ export {
   releaseRequestOf,
   UNREVIEWED_CANDIDATE,
   type FlowWriteIntent,
-  type GitReleaseCut,
 } from "./operations/flowWrites.ts";
 export { flowAnswer } from "./projections/flowAnswer.ts";
 export { restartWay } from "./operations/mateRestart.ts";

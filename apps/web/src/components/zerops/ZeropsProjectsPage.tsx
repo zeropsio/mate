@@ -1,4 +1,5 @@
 import { useNeedsYou } from "~/zerops/useNeedsYou";
+import { useTakeGiven } from "~/zerops/useTaskSourceSettings";
 import { useReleaseOffers } from "~/zerops/useAppWork";
 import { rowAppId, rowFace, rowName, rowTint } from "~/zerops/mateRowFallback";
 import { makeOrganizationRef } from "@t3tools/client-runtime/zerops/data";
@@ -52,10 +53,14 @@ import { Button } from "../ui/button";
 import { PageHeader } from "../ui/page-header";
 import { Spinner } from "../ui/spinner";
 import { menuMateVisibilities, shownHqProjectPeopleAtom } from "@t3tools/client-runtime/data";
-import { organizationKeyRefused } from "@t3tools/shared/openCodeKeyProviders";
 import { menuTreeAtom } from "~/zerops/menuRows";
 import { useViewerWaits } from "~/components/zerops/useSidebarWaiting";
-import { isSignInAgain, waitingGroupId, waitingProjectId } from "~/zerops/waiting.logic";
+import {
+  isSignInAgain,
+  waitingGroupId,
+  waitingProjectId,
+  type WaitingItem,
+} from "~/zerops/waiting.logic";
 import { useApplicationEnvironmentFacts } from "~/zerops/useAddEnvironment";
 import { hqPlacementsAtom, hqPlacementStatusAtom } from "~/state/zerops";
 import { useProjectOrderOptions } from "~/zerops/projectOrderPreference";
@@ -144,7 +149,6 @@ import { environmentSetupStep } from "./ZeropsEnvironmentCreation";
 import { Failure } from "../ui/failure";
 import { ZeropsProjectMenu, type ZeropsMenuEntry } from "./ZeropsProjectMenu";
 import { githubHoldLocation } from "./gitMirror.logic";
-import { GitHubIcon } from "../Icons";
 import { useEnableRoute } from "~/zerops/useEnableRoute";
 import { useMateActions } from "./mateActions/useMateActions";
 import { useMateStates } from "./mateActions/useMateStates";
@@ -168,10 +172,13 @@ import {
   type ProjectsFlowGroup,
   type StageSettingUp,
 } from "./projects/ZeropsProjectsFlow";
-import { projectWaits, signInAsked } from "./projects/projectCard.logic";
+import { CardWaitFace } from "./projects/CardWaitFace";
+import { fixRequest, projectWaits, signInAsked } from "~/zerops/projectWaits.logic";
+import { openCrewWait } from "~/zerops/waitingOpens";
 import { CardGroupMenu } from "./projects/CardGroupMenu";
 import {
   overviewKeeps,
+  projectWorks,
   overviewOrder,
   parseProjectsSearch,
   shownUngrouped,
@@ -1271,7 +1278,7 @@ export function ZeropsProjectsContent({
   // Every group's flow — its declared environments and what they run, what
   // is waiting to land, what was released — read while the page is drawn.
   // What a release would put live is compared on the project's own page.
-  const { byMate: waitsByMate } = useNeedsYou();
+  const { byMate: waitsByMate, whole: waitsKnown } = useNeedsYou();
   const projectFlow = useCompactProjectFlows("every");
   const verbs = useFlowVerbs();
   const deployments = useStopDeploymentsShown();
@@ -1418,6 +1425,7 @@ export function ZeropsProjectsContent({
   // (`useViewerWaits`) — a Mate of theirs that asks, its changes for their review, its sign-in, a
   // release they may make — and theirs is what HQ records as theirs.
   const waiting = useViewerWaits({ text: true });
+  const takeGiven = useTakeGiven();
   const releaseOffers = useReleaseOffers();
   const mineView = useMineMates();
   const filterFacts = useMemo(() => {
@@ -1443,6 +1451,28 @@ export function ZeropsProjectsContent({
     );
     return { waits, mine };
   }, [candidates, mateFacts, mineView, waiting.items]);
+  // What runs in each project (`projectWorks`): its Mates' own conversations and their crews'
+  // pulses, as their rows read them.
+  const workingGroups = useMemo(
+    () =>
+      new Set(
+        flowGroups.flatMap((entry) =>
+          projectWorks(entry.flow.mates, (projectId) => mateFacts[projectId]?.crewWorks === true)
+            ? [entry.group.groupId]
+            : [],
+        ),
+      ),
+    [flowGroups, mateFacts],
+  );
+  // One answer per filter: the cards it lists and the count on its tab.
+  const keeps = (show: OverviewShow | undefined, entry: (typeof flowGroups)[number]) =>
+    overviewKeeps({
+      show,
+      waits: filterFacts.waits.has(entry.group.groupId),
+      works: workingGroups.has(entry.group.groupId),
+      mine: filterFacts.mine.has(entry.group.groupId),
+      held: entry.flow.mates.length > 0,
+    });
   // A first visit's welcome (`arrival.logic`): the projects as listed, which hold a Mate of the
   // viewer's own and which take one; decided once who started each Mate and HQ's offers are read.
   const arrivalApps = useMemo(
@@ -1479,6 +1509,7 @@ export function ZeropsProjectsContent({
       if (!isSignInAgain(item)) work.add(groupId);
       const review =
         item.kind === "release" ||
+        item.kind === "release-asked" ||
         item.kind === "change" ||
         item.kind === "work" ||
         (item.kind === "crew" && item.crew.need.kind === "ready");
@@ -1489,14 +1520,7 @@ export function ZeropsProjectsContent({
   // The overview's order (`overviewOrder`): what waits on the viewer first, most urgent first, as
   // known when its cards first stand, and kept from then on (`useKeptOverviewOrder`).
   const orderedGroups = overviewOrder(
-    flowGroups.filter((entry) =>
-      overviewKeeps({
-        show: search.show,
-        waits: filterFacts.waits.has(entry.group.groupId),
-        mine: filterFacts.mine.has(entry.group.groupId),
-        held: entry.flow.mates.length > 0,
-      }),
-    ),
+    flowGroups.filter((entry) => keeps(search.show, entry)),
     (entry) => ({
       broken: overview.productionBroken(entry),
       asks: waitKinds.asks.has(entry.group.groupId),
@@ -1563,10 +1587,77 @@ export function ZeropsProjectsContent({
       : () => openMate(candidate);
   };
 
-  /** Opens a Mate's conversation by its project, where it can open. */
-  const openMateById = (projectId: string) => {
+  /** Opens a Mate's conversation by its project, where it can open; `then` once it is known. */
+  const openMateById = (projectId: string, then?: Parameters<typeof openMate>[1]) => {
     const candidate = candidates.find((entry) => entry.project.id === projectId);
-    if (candidate !== undefined) mateOpenerOf(candidate)?.();
+    if (candidate !== undefined && mateOpenerOf(candidate) !== undefined) openMate(candidate, then);
+  };
+
+  /** A card's wait pressed: done in place, or opened where it is met. */
+  const openWait = (item: WaitingItem, from: HTMLElement) => {
+    switch (item.kind) {
+      case "release":
+        openReview(
+          { kind: "release", groupId: item.release.groupId, tag: item.release.tag },
+          { from },
+        );
+        return;
+      case "release-asked":
+        openReview({ kind: "release", groupId: item.asked.groupId }, { from });
+        return;
+      case "asked":
+      case "held":
+        openReview(
+          { kind: "task", groupId: item.board.appId, taskId: item.board.taskId },
+          { from },
+        );
+        return;
+      case "work":
+        openReview(
+          { kind: "change", groupId: item.change.groupId, number: item.change.number },
+          { from },
+        );
+        return;
+      case "task": {
+        const { projectId, put, taskId } = item.task;
+        const groupId = rowAppId(mateFacts, projectId);
+        // The viewer answers a task they put on the Board on its own card there.
+        if (put === true && groupId !== undefined)
+          openReview({ kind: "task", groupId, taskId }, { from });
+        else openMateById(projectId);
+        return;
+      }
+      case "crew":
+        openMateById(item.crew.projectId, (thread) => {
+          openCrewWait(thread, item.crew);
+        });
+        return;
+      case "change": {
+        const { change } = item.mate;
+        if (change === undefined) openMateById(item.mate.projectId);
+        else
+          openReview({ kind: "change", groupId: change.groupId, number: change.number }, { from });
+        return;
+      }
+      case "given": {
+        const { given, projectId } = item.mate;
+        if (given === undefined || given.signIn === true || takeGiven === null)
+          openMateById(projectId);
+        else takeGiven(given.appId, given.taskId, projectId);
+        return;
+      }
+      case "failed": {
+        const request = fixRequest(item.mate);
+        if (request === undefined) openMateById(item.mate.projectId);
+        else askToFix(item.mate.projectId, request);
+        return;
+      }
+      case "question":
+      case "plan":
+      case "sign-in":
+      case "replied":
+        openMateById(item.mate.projectId);
+    }
   };
 
   const renderEnvironment = (
@@ -1942,21 +2033,15 @@ export function ZeropsProjectsContent({
   const filters =
     project === undefined && flowGroups.some((entry) => entry.flow.mates.length > 0) ? (
       <OverviewFilters
-        mine={
-          flowGroups.filter((entry) =>
-            overviewKeeps({
-              show: "mine",
-              waits: false,
-              mine: filterFacts.mine.has(entry.group.groupId),
-              held: entry.flow.mates.length > 0,
-            }),
-          ).length
-        }
+        // Its counts come with the filters, once every read they sum is in.
+        counted={waitsKnown}
+        mine={flowGroups.filter((entry) => keeps("mine", entry)).length}
         onShow={onShow}
         ownsMates={newProjectDoor.kind === "offered"}
         show={search.show}
         // The things that wait on the viewer, the menu's badge's number at the same moment.
         waiting={waiting.count}
+        working={flowGroups.filter((entry) => keeps("working", entry)).length}
         withCards={painted && (keptGroups.length > 0 || placementWaiting.reading)}
       />
     ) : null;
@@ -2006,7 +2091,8 @@ export function ZeropsProjectsContent({
       search.show !== undefined &&
       keptGroups.length === 0 &&
       projectFlow.groupsRead &&
-      (search.show !== "mine" || mineView !== undefined) ? (
+      (search.show !== "mine" || mineView !== undefined) &&
+      (search.show !== "working" || waitsKnown) ? (
         <OverviewFilterEmpty onShow={onShow} show={search.show} />
       ) : null}
       <ZeropsProjectsFlow
@@ -2133,43 +2219,13 @@ export function ZeropsProjectsContent({
         cardWaits={(entry) =>
           projectWaits({ items: waiting.items, flow: entry.flow }).map((wait) => ({
             wait,
-            face:
-              wait.kind === "hold" ? (
-                <GitHubIcon className="size-4" />
-              ) : (
-                <MateFace
-                  shape={wait.mate.shape}
-                  size={24}
-                  state={wait.mate.face}
-                  tint={wait.mate.tint}
-                />
-              ),
+            face: <CardWaitFace wait={wait} />,
             onVerb: (from) => {
               if (wait.kind === "hold") {
                 void navigate(githubHoldLocation(entry.group.groupId, wait.entry.hold));
                 return;
               }
-              if (wait.kind === "review") {
-                const { change } = wait;
-                if (change === undefined) {
-                  openMateById(wait.mate.projectId);
-                  return;
-                }
-                openReview(
-                  {
-                    kind: "change",
-                    groupId: change.groupId,
-                    number: change.number,
-                  },
-                  { from },
-                );
-              } else if (wait.ask === "failed" && !organizationKeyRefused(wait.mate.error)) {
-                askToFix(wait.mate.projectId, {
-                  what: `${wait.mate.name} failed`,
-                  error: wait.mate.error,
-                  ask: "Find out why, fix it, and carry on.",
-                });
-              } else openMateById(wait.mate.projectId);
+              openWait(wait.item, from);
             },
           }))
         }

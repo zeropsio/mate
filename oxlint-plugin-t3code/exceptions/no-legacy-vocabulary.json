@@ -1,7 +1,4 @@
 [
   {"path":"apps/desktop/src/app/DesktopEnvironment.ts","kind":"Literal","fingerprint":"\"T3 Code (Alpha)\"","owner":"maintainers","reason":"persisted user-data directory name; renaming it strands existing desktop profiles","expires":"no-legacy-vocabulary"},
-  {"path":"apps/desktop/src/app/DesktopEnvironment.ts","kind":"Literal","fingerprint":"\"T3 Code (Dev)\"","owner":"maintainers","reason":"persisted user-data directory name; renaming it strands existing desktop profiles","expires":"no-legacy-vocabulary"},
-  {"path":"apps/mobile/src/features/review/ReviewSheet.tsx","kind":"JSXText","fingerprint":"This thread has no ready turn diffs and the worktree diff is empty.","owner":"maintainers","reason":"user-facing worktree copy retained for environments that support worktrees (DN3 capability)","expires":"no-legacy-vocabulary"},
-  {"path":"apps/mobile/src/features/review/reviewModel.ts","kind":"Literal","fingerprint":"\"Dirty worktree\"","owner":"maintainers","reason":"user-facing worktree copy retained for environments that support worktrees (DN3 capability)","expires":"no-legacy-vocabulary"},
-  {"path":"apps/mobile/src/features/review/reviewModel.ts","kind":"Literal","fingerprint":"\"Tracked, staged, and untracked worktree changes\"","owner":"maintainers","reason":"user-facing worktree copy retained for environments that support worktrees (DN3 capability)","expires":"no-legacy-vocabulary"}
+  {"path":"apps/desktop/src/app/DesktopEnvironment.ts","kind":"Literal","fingerprint":"\"T3 Code (Dev)\"","owner":"maintainers","reason":"persisted user-data directory name; renaming it strands existing desktop profiles","expires":"no-legacy-vocabulary"}
 ]

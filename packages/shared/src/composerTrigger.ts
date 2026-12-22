@@ -1,14 +1,3 @@
-import { isCurrencyAmountQuery } from "./composerInlineTokens.ts";
-
-export type ComposerTriggerKind = "path" | "slash-command" | "slash-model" | "skill";
-
-export interface ComposerTrigger {
-  kind: ComposerTriggerKind;
-  query: string;
-  rangeStart: number;
-  rangeEnd: number;
-}
-
 function composerFileLinkBasename(path: string): string {
   const separatorIndex = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
   return separatorIndex >= 0 ? path.slice(separatorIndex + 1) : path;
@@ -30,94 +19,6 @@ function encodeMarkdownLinkDestination(path: string): string {
 export function serializeComposerFileLink(path: string): string {
   const label = escapeMarkdownLinkLabel(composerFileLinkBasename(path));
   return `[${label}](${encodeMarkdownLinkDestination(path)})`;
-}
-
-function clampCursor(text: string, cursor: number): number {
-  if (!Number.isFinite(cursor)) return text.length;
-  return Math.max(0, Math.min(text.length, Math.floor(cursor)));
-}
-
-/** Any Unicode space ends a word, as it does for the chips: a full-width or non-breaking one too. */
-function isWhitespace(char: string): boolean {
-  return /\s/.test(char);
-}
-
-/**
- * Detect an active trigger (@path, $skill, /command) at the cursor position.
- *
- * Accepts an optional `isWhitespaceChar` override so callers with inline
- * placeholder characters (e.g. terminal context chips on web) can treat
- * those as token boundaries.
- */
-export function detectComposerTrigger(
-  text: string,
-  cursorInput: number,
-  isWhitespaceChar?: (char: string) => boolean,
-): ComposerTrigger | null {
-  const cursor = clampCursor(text, cursorInput);
-  const lineStart = text.lastIndexOf("\n", Math.max(0, cursor - 1)) + 1;
-  const linePrefix = text.slice(lineStart, cursor);
-
-  if (linePrefix.startsWith("/")) {
-    const commandMatch = /^\/(\S*)$/.exec(linePrefix);
-    if (commandMatch) {
-      const commandQuery = commandMatch[1] ?? "";
-      if (commandQuery.toLowerCase() === "model") {
-        return {
-          kind: "slash-model",
-          query: "",
-          rangeStart: lineStart,
-          rangeEnd: cursor,
-        };
-      }
-      return {
-        kind: "slash-command",
-        query: commandQuery,
-        rangeStart: lineStart,
-        rangeEnd: cursor,
-      };
-    }
-
-    const modelMatch = /^\/model(?:\s+(.*))?$/.exec(linePrefix);
-    if (modelMatch) {
-      return {
-        kind: "slash-model",
-        query: (modelMatch[1] ?? "").trim(),
-        rangeStart: lineStart,
-        rangeEnd: cursor,
-      };
-    }
-  }
-
-  const wsCheck = isWhitespaceChar ?? isWhitespace;
-  let tokenIdx = cursor - 1;
-  while (tokenIdx >= 0 && !wsCheck(text[tokenIdx] ?? "")) {
-    tokenIdx -= 1;
-  }
-  const tokenStart = tokenIdx + 1;
-
-  const token = text.slice(tokenStart, cursor);
-  const skillPrefix = /^\p{Sc}/u.exec(token);
-  if (skillPrefix) {
-    const query = token.slice(skillPrefix[0].length);
-    if (isCurrencyAmountQuery(query)) return null;
-    return {
-      kind: "skill",
-      query,
-      rangeStart: tokenStart,
-      rangeEnd: cursor,
-    };
-  }
-  if (!token.startsWith("@")) {
-    return null;
-  }
-
-  return {
-    kind: "path",
-    query: token.slice(1),
-    rangeStart: tokenStart,
-    rangeEnd: cursor,
-  };
 }
 
 export function replaceTextRange(

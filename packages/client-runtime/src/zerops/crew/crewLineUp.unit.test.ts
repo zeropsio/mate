@@ -62,22 +62,22 @@ it("CA59: A crew's line-up stands each crewmate under its seat's caption in the 
 });
 
 // witness: packages/client-runtime/src/zerops/crew/crewLineUp.ts |     more: Math.max(0, once.size - CLUSTER_ROOM), →     more: Math.max(0, crewmates.length - CLUSTER_ROOM),
-it("CA60: A Mate's cluster draws each crewmate once wherever it sits, in the given order whatever it is at, three faces at most and the count of the rest, its corner the needs-you dot over the spinner; breaks: a crewmate sitting in two crews takes two faces or counts twice, or the cluster reorders when a crewmate starts to ask", () => {
+it("CA60: While nobody works, a Mate's cluster draws each crewmate once wherever it sits, in the given order whatever it asks, three faces at most and the count of the rest, its corner the needs-you dot over the spinner; breaks: a crewmate sitting in two crews takes two faces or counts twice, or the cluster reorders when a crewmate starts to ask", () => {
   const crewmate = (handle: string, state: CrewLineUpSeat["state"] = "idle") => ({
     handle,
     tint: "sky" as const,
     state,
   });
   const cluster = crewCluster([
-    crewmate("ines", "working"),
-    crewmate("theo"),
     crewmate("ines"),
+    crewmate("theo"),
+    crewmate("ines", "asks"),
     crewmate("mira", "asks"),
     crewmate("pax"),
-    crewmate("theo", "working"),
+    crewmate("theo"),
   ]);
   expect([
-    cluster.faces.map((face) => [face.key, face.state]),
+    cluster.faces.map((face) => [face.key, face.state, face.quiet]),
     cluster.more,
     cluster.corner,
     crewCluster([crewmate("ines", "working")]).corner,
@@ -85,15 +85,41 @@ it("CA60: A Mate's cluster draws each crewmate once wherever it sits, in the giv
     crewCluster([crewmate("ines")]).corner,
   ]).toEqual([
     [
-      ["ines", "working"],
-      ["theo", "working"],
-      ["mira", "needs"],
+      ["ines", "needs", false],
+      ["theo", "idle", false],
+      ["mira", "needs", false],
     ],
     1,
     "asks",
     "working",
     "asks",
     null,
+  ]);
+});
+
+// witness: packages/client-runtime/src/zerops/crew/crewLineUp.ts |   asks: 0, →   asks: 2,
+it("CA-WORKFIRST: While anyone of a Mate's crews works, its cluster draws who asks the reader first, then who works, then the rest in the given order, and only the rest recede; breaks: the three faces drawn are crewmates at rest while the one at work or the one asking hides in +N", () => {
+  const crewmate = (handle: string, state: CrewLineUpSeat["state"] = "idle") => ({
+    handle,
+    tint: "sky" as const,
+    state,
+  });
+  const faces = (crewmates: ReadonlyArray<ReturnType<typeof crewmate>>) =>
+    crewCluster(crewmates).faces.map((face) => [face.key, face.state, face.quiet]);
+  expect([
+    faces([crewmate("lead"), crewmate("bo"), crewmate("cy", "working"), crewmate("dee", "asks")]),
+    faces([crewmate("lead"), crewmate("bo"), crewmate("cy"), crewmate("dee", "working")]),
+  ]).toEqual([
+    [
+      ["dee", "needs", false],
+      ["cy", "working", false],
+      ["lead", "idle", true],
+    ],
+    [
+      ["dee", "working", false],
+      ["lead", "idle", true],
+      ["bo", "idle", true],
+    ],
   ]);
 });
 
@@ -141,7 +167,7 @@ it("CA-CREWS: A Mate's crews as one mark stand the crew at work first, then the 
   };
   expect([marks([fix, feature]), marks([fix, { ...feature, atWork: false }])]).toEqual([
     [
-      ["nell", "pax", "theo"],
+      ["pax", "nell", "theo"],
       1,
       [
         ["nell", "working"],
@@ -151,7 +177,7 @@ it("CA-CREWS: A Mate's crews as one mark stand the crew at work first, then the 
       ],
     ],
     [
-      ["nell", "theo", "mira"],
+      ["pax", "nell", "theo"],
       1,
       [
         ["nell", "working"],

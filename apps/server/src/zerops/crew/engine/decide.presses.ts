@@ -52,6 +52,7 @@ import {
   stepOrRefuse,
   createTask,
   attemptsOf,
+  countLeadWakesAfresh,
   requireApplied,
   requireFreeCopy,
   stopApp,
@@ -528,6 +529,8 @@ export const message = (
 ): void => {
   const member = b.member(handle);
   const sent = { text, card };
+  // A person's own words, not a crew's card or the Mate's.
+  if (member.kind === "lead" && mate === undefined && card === null) countLeadWakesAfresh(b);
   if (member.active !== null) {
     sendTurn(
       b,
@@ -666,6 +669,7 @@ const answer = (
   if (taskId === null) {
     const { [handle]: _answered, ...questions } = b.state.lead.questions;
     b.emit({ _tag: "LeadUpdated", set: { questions } });
+    countLeadWakesAfresh(b);
     sendTurn(b, member, { text, card: null }, as, "lead-message", null);
     return;
   }

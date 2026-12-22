@@ -48,23 +48,15 @@ export const MIGRATIONS = {
   },
   "no-legacy-vocabulary": {
     by: "2027-03-31",
-    end: "Mobile copy and the internal mode tag take the product's words; the rule names the persisted desktop directory itself.",
+    end: "The internal mode tag takes the product's words; the rule names the persisted desktop directory itself.",
   },
   "no-raw-controls": {
     by: "2027-02-28",
     end: "Rendered markdown draws its links and file chips with the kit's link and chip.",
   },
-  "no-remote-io-outside-data-layer": {
-    by: "2027-06-30",
-    end: "The mobile client reads through the client data layer.",
-  },
-  "no-retired-mechanism": {
-    by: "2027-06-30",
-    end: "The mobile client reads through the client data layer and the retired readers are deleted.",
-  },
   "no-theme-escape-hatches": {
     by: "2027-03-31",
-    end: "Vendor icons draw from one vendor-icon module the rule knows; mobile interop and the video stage take theme tokens.",
+    end: "Vendor icons draw from one vendor-icon module the rule knows; the video stage takes theme tokens.",
   },
   "no-unknown-classes": {
     by: "2027-01-31",

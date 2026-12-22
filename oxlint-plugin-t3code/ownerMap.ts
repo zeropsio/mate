@@ -85,11 +85,6 @@ export interface FreeName {
 export const FREE_NAMES: ReadonlyArray<FreeName> = [
   { kind: "read", module: `${WEB}/zerops/accountData.ts`, names: ["useProjection"] },
   { kind: "session", module: `${WEB}/zerops/sessionContext.ts`, names: ["useZeropsSession"] },
-  {
-    kind: "session",
-    module: "apps/mobile/src/features/zerops/ZeropsSessionProvider.tsx",
-    names: ["useZeropsSession"],
-  },
   { kind: "session", module: `${WEB}/zerops/accountData.ts`, names: ["useAccountOrgId"] },
   {
     kind: "session",
@@ -191,7 +186,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     // The composer asks and draws from this answer; it never guesses the scan's state.
     concept: "workspace snapshot state",
     owner: ["packages/client-runtime/src/providerSkills.ts"],
-    answer: ["providerWorkspaceSnapshotState", "hasCompleteProviderWorkspaceSnapshot"],
+    answer: ["providerWorkspaceSnapshotState"],
     derive: [],
   },
   {
@@ -1201,6 +1196,9 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "useMateFaceViews",
       "mateFaceView",
       "mateLineOf",
+      "mateWithCrews",
+      "mateRunOf",
+      "MateCrewsGlance",
       "MateFaceAsk",
       "MateFaceView",
       "MateFaceInputs",
@@ -1266,6 +1264,14 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     answer: ["appOpenChanges", "appsOpenChanges", "openChangesListed", "useOpenChanges"],
     derive: [],
     read: "`appOpenChanges` in a projection, `useOpenChanges` from `zerops/useOpenChanges.ts`",
+  },
+  {
+    // The composer asks it; its run's card says what waits, and what became of it.
+    concept: "a call its agent has to be allowed, as its run's card says it",
+    owner: [`${WEB}/zerops/runSteps/approvals.ts`],
+    answer: ["askedStep", "isApprovalLine", "wantsToRun"],
+    derive: [],
+    read: "`isApprovalLine`, `askedStep` and `wantsToRun` from `zerops/runSteps/approvals.ts`",
   },
   {
     // As HQ places it, or as the last visit had it until HQ's navigation is read.
@@ -1383,6 +1389,35 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     answer: ["useOpenCrewSeat", "CrewSeatsOpened"],
     derive: [],
     read: "`useOpenCrewSeat` opens a crewmate pressed for its crew: its conversation in that crew, else its page in the Crew tab, where `crewSeatOpens` from `@t3tools/client-runtime/zerops/crew/crewLineUp` says",
+  },
+  {
+    // Whether a crew runs is its Mate's pulse, from the turns that really run: the line over the
+    // composer, the menu's row, the overview's card and the crews card draw this one answer, and
+    // none works it out from the plan.
+    concept: "whether a crew runs",
+    owner: [`${RUNTIME}/crew/crewPulse.ts`],
+    answer: [
+      "CrewPulseLine",
+      "CrewPulseState",
+      "crewPulseLine",
+      "mateCrewPulse",
+      "digestCrewPulses",
+      "digestCrewWorks",
+      "snapshotCrewPulse",
+      "crewPulseWho",
+      "crewPulsePieces",
+    ],
+    derive: [],
+    read: "`crewPulseLine` from `@t3tools/client-runtime/zerops/crew/crewPulse` (`digestCrewPulses` from HQ's digest, `snapshotCrewPulse` from the Mate's own frame, `mateCrewPulse` for a Mate with several crews), drawn by `CrewPulseRow`",
+  },
+  {
+    // A Mate's crews in its conversation are read once from their pulses: the line over the
+    // composer and the crews card's rows draw these answers and work nothing out.
+    concept: "a Mate's crews in its conversation",
+    owner: [`${WEB}/components/zerops/crew/crewPulseReads.ts`],
+    answer: ["useConversationCrewLine", "useCrewCardRuns", "useCrewLineReading", "CrewLinePress"],
+    derive: [],
+    read: "`useConversationCrewLine` for the line over a conversation's composer and its press, `useCrewCardRuns` for the crews card's rows, `useCrewLineReading` while the line is not known yet",
   },
   {
     concept: "a Mate's crews as one mark",
@@ -1767,7 +1802,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: ["makePlatformSignals", "makeTabVisibility"],
   },
   {
-    // Both clients' settings stores keep only what differs from the defaults.
+    // The settings stores keep only what differs from the defaults.
     concept: "what a client settings store keeps",
     owner: [`${SHARED}/clientSettingsStore.ts`],
     answer: ["storedClientSettings"],
@@ -1969,8 +2004,23 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   },
   {
     concept: "waiting for you",
-    owner: [`${WEB}/zerops/waiting.logic.ts`],
-    answer: ["needsYouList", "waitingCountWords"],
+    owner: [
+      `${WEB}/zerops/waiting.logic.ts`,
+      `${WEB}/zerops/projectWaits.logic.ts`,
+      `${WEB}/zerops/waitingOpens.ts`,
+    ],
+    answer: [
+      "needsYouList",
+      "waitingCountWords",
+      "ProjectWait",
+      "projectWaits",
+      "projectWaitWords",
+      "projectWaitLabel",
+      "fixRequest",
+      "waitAskers",
+      "signInAsked",
+      "openCrewWait",
+    ],
     derive: [],
     inputs: {
       reader: `${WEB}/zerops/waiting.logic.ts`,

@@ -71,6 +71,7 @@ import rehypeRaw from "rehype-raw";
 import rehypeSanitize from "rehype-sanitize";
 import { MARKDOWN_SANITIZE_SCHEMA } from "./markdownSanitizeSchema";
 import { ticksTask } from "./markdownTaskBox";
+import { markdownWhileWritten } from "./markdownWhileWritten";
 import remarkBreaks from "remark-breaks";
 import remarkGfm from "remark-gfm";
 import { bareUrlLabel } from "../markdown-bare-urls";
@@ -3078,7 +3079,7 @@ function sharedMarkdownRenderer(remarkPlugins: PluggableList, rehypePlugins: Plu
 }
 
 function ChatMarkdown({
-  text,
+  text: written,
   className,
   lineBreaks = false,
   parseRawHtml = true,
@@ -3087,6 +3088,7 @@ function ChatMarkdown({
   onOpenImage,
   ...props
 }: ChatMarkdownProps) {
+  const text = props.isStreaming === true ? markdownWhileWritten(written) : written;
   const { componentState, handleCopy } = useChatMarkdownState({
     text,
     ...props,

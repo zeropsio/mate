@@ -50,9 +50,11 @@ function Input({
   const secret = given.type === "password";
   const props = secret ? { ...given, ...SECRET_FIELD } : given;
   const inputClassName = cn(
+    // Under a finger no field types below 16 px, whatever text it stands in: iOS zooms the page
+    // on a smaller one and leaves it zoomed.
+    "pointer-coarse:text-[length:max(1em,16px)]",
     secret && "[-webkit-text-security:disc]",
     "h-8.5 w-full min-w-0 rounded-[inherit] px-[calc(--spacing(3)-1px)] leading-8.5 outline-none placeholder:text-placeholder sm:h-7.5 sm:leading-7.5 [transition:background-color_5000000s_ease-in-out_0s]",
-    // Below 640 even the compact field types at 16 px: a smaller one makes iOS zoom the page.
     size === "compact" &&
       "h-7 px-[calc(--spacing(2.5)-1px)] text-typed leading-7 sm:h-7 sm:text-caption sm:leading-7",
     size === "sm" && "h-7.5 px-[calc(--spacing(2.5)-1px)] leading-7.5 sm:h-6.5 sm:leading-6.5",

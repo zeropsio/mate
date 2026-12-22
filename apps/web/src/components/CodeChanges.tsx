@@ -213,6 +213,27 @@ export function CodeChanges({ composerDraftTarget, top, commitsFor, className }:
         });
     refreshPreview();
   }, [environmentId, reads, refreshPreview, refreshVcsStatus]);
+  // A turn that ended with no page watching leaves its status as it was read before: each checkout
+  // is read once as the page opens, and until then nothing says all of it is merged.
+  const checkoutsKey =
+    reads === null ? null : reads.map(({ repository }) => repository.cwd).join("\n");
+  const [checkedKey, setCheckedKey] = useState<string | null>(null);
+  useEffect(() => {
+    if (environmentId === undefined || checkoutsKey === null) return;
+    let left = false;
+    void Promise.all(
+      checkoutsKey
+        .split("\n")
+        .filter(Boolean)
+        .map((cwd) => refreshVcsStatus({ environmentId, input: { cwd } })),
+    ).finally(() => {
+      if (!left) setCheckedKey(`${environmentId}\n${checkoutsKey}`);
+    });
+    return () => {
+      left = true;
+    };
+  }, [environmentId, checkoutsKey, refreshVcsStatus]);
+  const statusChecked = checkedKey === `${environmentId}\n${checkoutsKey}`;
   const latestTurnKey = activeThread?.latestTurn?.completedAt
     ? `${activeThread.latestTurn.turnId}:${activeThread.latestTurn.completedAt}`
     : null;
@@ -556,6 +577,9 @@ export function CodeChanges({ composerDraftTarget, top, commitsFor, className }:
       Try again
     </Button>
   );
+  // An empty diff proves nothing while whitespace is hidden: git's status does, of the default base.
+  const nothingToHide =
+    shownChoice !== null && shownChoice.clean && selectedBaseRef === shownChoice.baseRef;
   const nothingShown = shownSources.every((source) => source.diff.trim().length === 0);
   const state: ReactNode = !activeThread ? (
     // A conversation on its way in loads; only no conversation at all asks for one.
@@ -564,7 +588,7 @@ export function CodeChanges({ composerDraftTarget, top, commitsFor, className }:
     ) : (
       <CodeChangesEmpty title="Select a thread to see its changes." />
     )
-  ) : shown.kind === "reading" ? (
+  ) : shown.kind === "reading" || (shown.kind === "nothing-outside-main" && !statusChecked) ? (
     <DiffPanelLoadingState label="The changes" />
   ) : shown.kind === "no-code" ? null : shown.kind === "nothing-outside-main" ? (
     <CodeChangesEmpty line="Every change is committed and merged." title="Nothing left to merge." />
@@ -588,6 +612,16 @@ export function CodeChanges({ composerDraftTarget, top, commitsFor, className }:
   ) : isLoadingPreview || preview === null ? (
     <DiffPanelLoadingState
       label={selectedGitScope === "unstaged" ? "The uncommitted changes" : "The branch's changes"}
+    />
+  ) : nothingShown && shownChoice && diffIgnoreWhitespace && !nothingToHide ? (
+    <CodeChangesEmpty
+      action={
+        <Button size="sm" variant="link" onClick={() => setDiffIgnoreWhitespace(false)}>
+          Show whitespace changes
+        </Button>
+      }
+      line="Whitespace changes are hidden."
+      title={`No changes to show in ${shownChoice.repository.label}.`}
     />
   ) : nothingShown && shownChoice ? (
     <CodeChangesEmpty title={shownChoice.nothing} />

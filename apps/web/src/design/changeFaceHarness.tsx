@@ -110,8 +110,6 @@ const ACTIVITY = new Map<string, ZeropsAgentActivity>([
   ],
 ]);
 
-const NO_CREW = { status: "none", crew: null, logins: {} } as const;
-
 declare global {
   interface Window {
     __faceHarness?: {
@@ -218,7 +216,6 @@ function Harness() {
                 candidates={mates}
                 complete
                 getActivity={(item) => ACTIVITY.get(item.project.id)}
-                getCrew={() => NO_CREW}
                 onBrowseProjects={() => {}}
                 onSelect={() => {}}
                 timestampFormat="24-hour"

@@ -277,6 +277,37 @@ export function useCrewsOfMate(environmentId: EnvironmentId | null): ReadonlyArr
 }
 
 /**
+ * The Mate's crews as their own feeds say them, with no thread joined: a reader of their frames
+ * alone (the crew line over the composer) draws again only when one changes.
+ */
+export function useCrewFramesOfMate(environmentId: EnvironmentId | null) {
+  return useAtomValue(environmentId === null ? NO_CREWS_OF_MATE : crewsOfMateAtom(environmentId));
+}
+
+/** The crew the Mate's run card reads (`useCrewRunNow`): its crew at work, else its first that stands. */
+export function useCrewAtWorkId(environmentId: EnvironmentId | null): string | null {
+  const { snapshot } = useAtomValue(
+    environmentId === null ? NO_CREW_VALUE_ATOM : crewValueAtom(environmentId)(""),
+  );
+  return snapshot?.crewId ?? null;
+}
+
+const NOT_READING = Atom.make(false);
+const crewsReadingAtom = Atom.family((environmentId: EnvironmentId) =>
+  Atom.make((get) =>
+    get(crewsOfMateAtom(environmentId)).some(({ crew }) => crew.status === null),
+  ).pipe(Atom.withLabel("zerops:crews-reading")),
+);
+
+/**
+ * Whether one of the Mate's crews' feeds has not answered yet: whether a crew line stands over its
+ * composer is not known, and a conversation opening holds its placing for it (`footReading`).
+ */
+export function useCrewsReading(environmentId: EnvironmentId | null): boolean {
+  return useAtomValue(environmentId === null ? NOT_READING : crewsReadingAtom(environmentId));
+}
+
+/**
  * What holds a task's card among the Mate's crews (`crewTaskCardHold`), each from its own feed, by
  * the card's key and the end report in its conversation that names it, and the feed the crew that
  * holds it is read at (`useCrewFeedKey`); `""` while nothing does. A report's crew that is gone

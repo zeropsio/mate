@@ -58,6 +58,11 @@ export function namedToolCall(
   const name = entry.toolName?.trim();
   if (name === undefined || name.length === 0 || UNNAMED_KINDS.has(name)) return null;
   if (name.startsWith("mcp__")) return name.replace(/^mcp__[^_]+(?:_[^_]+)*?__/, "");
+  return toolInClaudesName(name);
+}
+
+/** A tool every driver has, by Claude's name for it; one only its driver has, by its own. */
+export function toolInClaudesName(name: string): string {
   return TOOL_NAMES[name.toLowerCase()] ?? name;
 }
 
@@ -166,6 +171,11 @@ export function toolCallWords(name: string, detail?: string, clock?: WakeClock):
     .trim()
     .toLowerCase();
   return words.length > 0 ? `Using ${words}` : "Using a tool";
+}
+
+/** The tool an agent asks the person a question with, by whichever name its driver gives it. */
+export function isQuestionTool(name: string): boolean {
+  return toolInClaudesName(name) === "AskUserQuestion";
 }
 
 /** The question tool, however the runtime names its call. */

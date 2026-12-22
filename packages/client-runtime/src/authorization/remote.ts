@@ -1,14 +1,6 @@
-import {
-  AuthAccessTokenType,
-  type AuthClientPresentationMetadata,
-  AuthEnvironmentBootstrapTokenType,
-  AuthTokenExchangeGrantType,
-  type ClientConnectionMethod,
-  type AuthEnvironmentScope,
-} from "@t3tools/contracts";
+import type { AuthClientPresentationMetadata, ClientConnectionMethod } from "@t3tools/contracts";
 import { socketUrlFromWsBaseUrl } from "@t3tools/shared/basePath";
 import { appendClientConnectionParams } from "./connectionParams.ts";
-import { encodeOAuthScope } from "@t3tools/shared/oauthScope";
 import * as Effect from "effect/Effect";
 import { environmentEndpointUrl } from "../environment/endpoint.ts";
 import {
@@ -24,64 +16,6 @@ export {
 export type RemoteEnvironmentAuthError = RemoteEnvironmentRequestError;
 
 const DEFAULT_REMOTE_REQUEST_TIMEOUT_MS = 10_000;
-
-const clientMetadataTokenExchangeFields = (
-  clientMetadata: AuthClientPresentationMetadata | undefined,
-) => {
-  const displayOs = clientMetadata?.os;
-  return {
-    ...(clientMetadata?.label ? { client_label: clientMetadata.label } : {}),
-    ...(clientMetadata?.deviceType ? { client_device_type: clientMetadata.deviceType } : {}),
-    ...(displayOs && displayOs !== "unknown" && displayOs !== "other"
-      ? { client_os: displayOs }
-      : {}),
-  };
-};
-
-export const bootstrapRemoteBearerSession = Effect.fn(
-  "clientRuntime.authorization.bootstrapRemoteBearerSession",
-)(function* (input: {
-  readonly httpBaseUrl: string;
-  readonly credential: string;
-  readonly scopes?: ReadonlyArray<AuthEnvironmentScope>;
-  readonly clientMetadata?: AuthClientPresentationMetadata;
-  readonly timeoutMs?: number;
-}) {
-  const client = yield* makeEnvironmentHttpApiGroupClient(input.httpBaseUrl, "auth");
-  return yield* executeEnvironmentHttpRequest(
-    environmentEndpointUrl(input.httpBaseUrl, "/oauth/token"),
-    input.timeoutMs ?? DEFAULT_REMOTE_REQUEST_TIMEOUT_MS,
-    client.token({
-      payload: {
-        grant_type: AuthTokenExchangeGrantType,
-        subject_token: input.credential,
-        subject_token_type: AuthEnvironmentBootstrapTokenType,
-        requested_token_type: AuthAccessTokenType,
-        ...(input.scopes ? { scope: encodeOAuthScope(input.scopes) } : {}),
-        ...clientMetadataTokenExchangeFields(input.clientMetadata),
-      },
-    }),
-  );
-});
-
-export const fetchRemoteSessionState = Effect.fn(
-  "clientRuntime.authorization.fetchRemoteSessionState",
-)(function* (input: {
-  readonly httpBaseUrl: string;
-  readonly bearerToken: string;
-  readonly timeoutMs?: number;
-}) {
-  const client = yield* makeEnvironmentHttpApiGroupClient(input.httpBaseUrl, "auth");
-  return yield* executeEnvironmentHttpRequest(
-    environmentEndpointUrl(input.httpBaseUrl, "/api/auth/session"),
-    input.timeoutMs ?? DEFAULT_REMOTE_REQUEST_TIMEOUT_MS,
-    client.session({
-      headers: {
-        authorization: `Bearer ${input.bearerToken}`,
-      },
-    }),
-  );
-});
 
 export const issueRemoteWebSocketTicket = Effect.fn(
   "clientRuntime.authorization.issueRemoteWebSocketTicket",

@@ -1,5 +1,13 @@
 import { hqFiled } from "@t3tools/client-runtime/zerops/__fixtures__/hqTaskFiled";
+import {
+  EnvironmentId,
+  ThreadId,
+  TurnId,
+  type CrewPulse,
+  type MateAttention,
+} from "@t3tools/contracts";
 import type { HqAppTask } from "@t3tools/shared/hqIntake";
+import type { CrewDigest, MateThreadKind } from "@t3tools/shared/mateLink";
 import type { ComponentProps } from "react";
 
 import type { ZeropsProjectsPage } from "~/components/zerops/ZeropsProjectsPage";
@@ -9,12 +17,23 @@ import {
   matePlacement,
   projectApp,
   projectDetail,
+  knownProjectFixture,
   projectEvidence,
+  projectFixtureEnvironment,
+  projectFixtureWeb,
+  stopServices,
+  projectFixtureBaseline,
   projectFixtureOrg,
   projectPageFixtures,
   zeropsProject,
 } from "./project-page.fixtures";
-import { kettleHeldOverview } from "./project-home.fixtures";
+import {
+  kettleHeldOverview,
+  overviewAddress,
+  overviewCandidate,
+  overviewMateActivity,
+  overviewStop,
+} from "./project-home.fixtures";
 import { minutesAgo } from "./time.fixtures";
 
 export type OverviewProps = ComponentProps<typeof ZeropsProjectsPage>;
@@ -125,17 +144,491 @@ const boards = {
   ],
 };
 
+/** A Mate HQ holds live: its own conversation, and its crews as HQ's digest of it says them. */
+interface LiveMate {
+  readonly projectId: string;
+  /** What its person last asked it, and its last words. */
+  readonly asked: string;
+  readonly said: string;
+  /** Its own conversation's turn runs, begun `minutes` ago; else it ended then. */
+  readonly working: boolean;
+  readonly minutes: number;
+  readonly crew?: CrewDigest;
+}
+
+/**
+ * HQ's Mates as one answer, as HQ sends them: each live, its attention and its overview with its
+ * crews. Every overview below has it, as HQ answers it before the cards fill; none live by default.
+ */
+function liveMates(mates: ReadonlyArray<LiveMate>): ReadonlyArray<Commit> {
+  const revision = { kind: "hq", incarnation: "fixture", revision: 1 } as const;
+  const rows = mates.map((mate) => {
+    const at = minutesAgo(mate.minutes);
+    const environmentId = EnvironmentId.make(mate.projectId);
+    const threadId = ThreadId.make(`${mate.projectId}-main`);
+    const turnId = TurnId.make(`${mate.projectId}-turn`);
+    const attention: MateAttention = {
+      source: { environmentId, epoch: 1, incarnation: "fixture", revision: 1 },
+      mainThreadId: threadId,
+      lastThreadId: threadId,
+      working: mate.working ? 1 : 0,
+      waiting: 0,
+      results: mate.working ? [] : [{ threadId, turnId, completedAt: at }],
+      questions: [],
+      truncated: false,
+    };
+    return { mate, at, environmentId, threadId, turnId, attention };
+  });
+  return [
+    projectFixtureBaseline(
+      `hq:${projectFixtureOrg}:hq-mates`,
+      rows.map(({ mate, at, environmentId, threadId, turnId, attention }) => ({
+        family: "hqMate",
+        id: mate.projectId,
+        revision,
+        value: {
+          presence: { online: true, since: minutesAgo(600), overview: "live" },
+          overview: {
+            identity: { environmentId, serverVersion: "0.16.800" },
+            threads: { list: [], omitted: 0 },
+            crew: mate.crew === undefined ? { status: "off" } : { status: "applied", ...mate.crew },
+            logins: {},
+            main: {
+              id: threadId,
+              title: mate.asked,
+              hasPendingApprovals: false,
+              hasPendingUserInput: false,
+              hasActionableProposedPlan: false,
+              interactionMode: "default",
+              backgroundLiveness: null,
+              session: null,
+              latestTurn: {
+                turnId,
+                state: mate.working ? "running" : "completed",
+                requestedAt: at,
+                startedAt: at,
+                completedAt: mate.working ? null : at,
+              },
+              latestUserMessageAt: at,
+              updatedAt: at,
+              latestUserMessagePreview: { text: mate.asked },
+              latestMessagePreview: { role: "assistant", text: mate.said },
+              planProgress: null,
+              pendingQuestion: null,
+              usagePause: null,
+              liveStep: null,
+            },
+          },
+          attention,
+          attentionState: "live",
+          unread: [],
+        },
+      })),
+    ),
+    projectFixtureBaseline(
+      `hq:${projectFixtureOrg}:mate-attention`,
+      rows.map(({ mate, attention }) => ({
+        family: "mateAttention",
+        id: mate.projectId,
+        revision,
+        value: attention,
+      })),
+    ),
+  ];
+}
+
+// What people and Mates want of Tea's owner: what Needs you says of it on Tea's card, by case.
+const roster = projectFixtureBaseline(`zerops:${projectFixtureOrg}:members:${projectFixtureOrg}`, [
+  {
+    family: "organizationMembers",
+    id: projectFixtureOrg,
+    revision: { kind: "zerops", version: 1 },
+    value: (
+      [
+        ["studio-viewer", "Petra Malá"],
+        ["studio-kim", "Kim Lane"],
+        ["studio-ada", "Ada Park"],
+      ] as const
+    ).map(([userId, fullName]) => ({
+      id: userId === "studio-viewer" ? "studio-membership" : `cu-${userId}`,
+      userId,
+      status: "ACTIVE",
+      roleCode: userId === "studio-viewer" ? "OWNER" : "ADMIN",
+      user: { id: userId, fullName },
+    })),
+  },
+]);
+type Asks = NonNullable<Parameters<typeof projectApp>[2]>["asks"];
+
+/** A task Kim put for the owner's Wren on Tea's Board. */
+const docsHeader = {
+  "t:docs-header": {
+    kind: "take",
+    since: minutesAgo(12),
+    title: "Fix the docs header",
+    mate: "wren",
+    by: "studio-kim",
+  },
+} as const satisfies Asks;
+/** Merged work Kim, then Ada, want live and may not release themselves. */
+const giftCards = {
+  "c:12": {
+    kind: "release",
+    since: minutesAgo(25),
+    title: "Gift cards at checkout",
+    by: "studio-kim",
+  },
+} as const satisfies Asks;
+const wantedLive = {
+  ...giftCards,
+  "c:14": { kind: "release", since: minutesAgo(20), title: "Prices with VAT", by: "studio-ada" },
+  "c:15": { kind: "release", since: minutesAgo(18), title: "Tea of the month", by: "studio-ada" },
+} as const satisfies Asks;
+/** Ada's own change, which she asked the owner by name to merge. */
+const search18 = {
+  "c:18": {
+    kind: "merge",
+    since: minutesAgo(50),
+    title: "Faster search in the tea list",
+    by: "studio-ada",
+  },
+} as const satisfies Asks;
+/** Tasks of the owner's that wait on them with no Mate of theirs, and one from outside the team. */
+const boardAsks = {
+  "t:newsletter": { kind: "answer", since: minutesAgo(9), title: "Send a monthly newsletter" },
+  "t:sizes": { kind: "retry", since: minutesAgo(70), title: "Show parcel sizes" },
+  "t:outside": { kind: "approve", since: minutesAgo(120), title: "Wrong price of Sencha" },
+} as const satisfies Asks;
+
+const teaProduction = "tea-production";
+/** Tea with its Production and the owner's Wren, whose card asks for what `asks` says. */
+function askingOverview(
+  asks: Asks,
+  wrenIs: {
+    /** Its computer is stopped. */
+    readonly stopped?: true;
+    /** Its agent waits for the owner's sign-in. */
+    readonly signIn?: true;
+    readonly question?: string;
+    /** Its Draft is ready to accept. */
+    readonly draft?: true;
+  } = {},
+): EvidenceFixture<OverviewProps> {
+  const draft = {
+    key: "c:21",
+    number: 21,
+    title: "Seasonal tea list",
+    standing: { draft: { kind: "ready" }, change: null },
+  } as const;
+  const base = matePlacement(tea.id, "wren", "Tea - Wren", {
+    mine: true,
+    entry: "operates",
+    ownerUserId: "studio-viewer",
+    waitsOnViewer: true,
+  });
+  const placement =
+    wrenIs.draft === true
+      ? {
+          ...base,
+          mate: {
+            ...base.mate,
+            work: {
+              key: draft.key,
+              state: "making",
+              title: draft.title,
+              standing: draft.standing,
+              liveTag: null,
+              busy: [],
+              failed: [],
+            },
+          },
+        }
+      : base;
+  const app = projectApp("tea", "Tea", {
+    projectIds: ["wren", teaProduction],
+    environments: [projectFixtureEnvironment(teaProduction, "production", "Production")],
+    asks: {
+      ...asks,
+      ...(wrenIs.draft === true
+        ? { [draft.key]: { kind: "accept", since: minutesAgo(40), title: draft.title } }
+        : {}),
+    },
+    changes:
+      wrenIs.draft === true
+        ? [
+            {
+              number: draft.number,
+              repos: [{ repo: "tea", hasHead: true }],
+              mateProjectId: "wren",
+              title: draft.title,
+              state: "open",
+              updatedAt: minutesAgo(40),
+              standing: draft.standing,
+              may: ["review"],
+              asks: true,
+            },
+          ]
+        : [],
+  });
+  const web = {
+    ...projectFixtureWeb(teaProduction),
+    activeAppVersion: { id: "tea-7", name: "v7 7c1f0aa", source: "GIT" },
+  };
+  const fixture = overview(
+    {
+      ...listed,
+      apps: [app, postcards],
+      placements: [placement as typeof base, finch],
+      projects: [...projects, zeropsProject(teaProduction, "Tea Production")],
+      services: [
+        {
+          id: "wren-zcp",
+          projectId: "wren",
+          name: "zcp",
+          base: "zcp@1",
+          status: wrenIs.stopped === true ? "STOPPED" : "ACTIVE",
+        },
+        web,
+      ],
+      routings: [overviewAddress(teaProduction, ["tea.example.com"])],
+      stopServices: {
+        [teaProduction]: stopServices(teaProduction, {
+          state: "known",
+          asOf: { ordinal: 1, atMs: Date.parse(minutesAgo(300)) },
+          coverage: "complete",
+          freshness: { kind: "live" },
+          value: {
+            kind: "running",
+            activatedAt: minutesAgo(300),
+            version: {
+              name: "v7",
+              label: "v7",
+              sha: "7c1f0aa".padEnd(40, "0"),
+              commit: "7c1f0aa",
+              taggedBy: undefined,
+            },
+          },
+        }),
+      },
+      commits: [
+        roster,
+        projectDetail(tea.id, []),
+        projectDetail(postcards.id, []),
+        projectFixtureBaseline(`zerops:${projectFixtureOrg}:project-services:${teaProduction}`, [
+          {
+            family: "service",
+            id: web.id,
+            value: web,
+            revision: { kind: "zerops", version: 1 },
+          },
+        ]),
+        boardTasks(tea.id, [
+          task("brewing", "Show brewing times in °C and °F", 2_880, { position: 3 }),
+        ]),
+        boardTasks(postcards.id, [
+          task("by-city", "Group postcards by city", 900, taken("studio-colleague", "finch", 190)),
+        ]),
+        projectFixtureBaseline(`hq:${projectFixtureOrg}:hq-mate-parts`, [
+          {
+            family: "mateParts",
+            id: "wren",
+            revision: { kind: "hq", incarnation: "fixture", revision: 1 },
+            value: { everSignedIn: {} },
+          },
+        ]),
+        ...overviewMateActivity(
+          "wren",
+          "Add a seasonal tea list",
+          wrenIs.question ??
+            (wrenIs.draft === true
+              ? "The Draft is ready."
+              : "Seasonal teas now have their own page."),
+          3,
+          wrenIs.signIn === true ? "needed" : undefined,
+          wrenIs.question,
+        ),
+      ],
+    },
+    "",
+    null,
+  );
+  return {
+    ...fixture,
+    evidence: {
+      ...fixture.evidence,
+      atomSeeds: {
+        ...fixture.evidence.atomSeeds,
+        candidates: knownProjectFixture([
+          overviewCandidate("wren", "Wren", tea.id, "Tea"),
+          overviewCandidate("finch", "Finch", postcards.id, "Postcards"),
+          overviewStop(
+            teaProduction,
+            "Production",
+            "production",
+            ["tea.example.com"],
+            "ACTIVE",
+            tea.id,
+            "Tea",
+          ),
+        ]),
+      },
+    },
+  };
+}
+
 function overview(
   facts: ProjectFacts,
-  search: "" | "?show=mine" | "?show=waiting" = "",
+  search: "" | "?show=mine" | "?show=waiting" | "?show=working" = "",
+  /** Its live Mates; `null` where `facts` commit HQ's Mates themselves. */
+  mates: ReadonlyArray<LiveMate> | null = [],
 ): EvidenceFixture<OverviewProps> {
   return {
     kind: "evidence",
     props: {},
     route: { path: "/zerops", entry: `/zerops${search}` },
-    evidence: projectEvidence(facts),
+    evidence: projectEvidence(
+      facts.apps === undefined || mates === null
+        ? facts
+        : { ...facts, commits: [...(facts.commits ?? []), ...liveMates(mates)] },
+    ),
   };
 }
+
+/** A crewmate as HQ's digest names it, at work or at rest. */
+function crewmate(handle: string, tint: string, kind: MateThreadKind = "idle", lead = false) {
+  return {
+    handle,
+    displayName: handle[0]!.toUpperCase() + handle.slice(1),
+    tint,
+    lead,
+    threadId: ThreadId.make(`${handle}-crew`),
+    threadKind: kind,
+    loginKey: null,
+  };
+}
+
+const pulse = (kind: CrewPulse["kind"], minutes: number, fields: Partial<CrewPulse> = {}) => ({
+  kind,
+  since: minutesAgo(minutes),
+  who: [],
+  ...fields,
+});
+
+/** A digest with nothing waiting on its person. */
+function crewDigest(fields: Pick<CrewDigest, "crewmates" | "crews" | "others">): CrewDigest {
+  return { attention: [], readyTasks: [], personLands: true, ...fields };
+}
+
+// Ledger: a colleague's Rook, whose crew stands waiting on its owner by name.
+const ledger = projectApp("ledger", "Ledger", { projectIds: ["rook"] });
+const colleague = { mine: false, entry: "read_only", ownerUserId: "studio-colleague" } as const;
+const working = {
+  apps: [tea, postcards, ledger],
+  placements: [
+    wren,
+    { ...finch, person: colleague },
+    matePlacement(ledger.id, "rook", "Ledger - Rook", colleague),
+  ],
+  projects: [...projects, zeropsProject("rook", "Ledger - Rook", ["mate"])],
+  commits: [
+    ...listed.commits,
+    projectDetail(ledger.id, []),
+    boardTasks(ledger.id, []),
+    // Who the colleague is, as the organization's members name them.
+    projectFixtureBaseline(`zerops:${projectFixtureOrg}:members:${projectFixtureOrg}`, [
+      {
+        family: "organizationMembers",
+        id: projectFixtureOrg,
+        revision: { kind: "zerops", version: 1 },
+        value: [
+          {
+            id: "studio-membership",
+            userId: "studio-viewer",
+            status: "ACTIVE",
+            roleCode: "OWNER",
+            user: { id: "studio-viewer", fullName: "Ada Viewer" },
+          },
+          {
+            id: "colleague-membership",
+            userId: "studio-colleague",
+            status: "ACTIVE",
+            roleCode: "ADMIN",
+            user: { id: "studio-colleague", fullName: "Dana Kerr" },
+          },
+        ],
+      },
+    ]),
+  ],
+};
+
+// Wren works in its own conversation, and has two crews: one at work, one up next behind it. Finch,
+// a colleague's, rests while its crew works. Rook's crew stands on its owner.
+const workingMates: ReadonlyArray<LiveMate> = [
+  {
+    projectId: "wren",
+    asked: "Add a seasonal tea list",
+    said: "Reading the menu's data model.",
+    working: true,
+    minutes: 6,
+    crew: crewDigest({
+      crewmates: [
+        crewmate("ines", "violet", "idle", true),
+        crewmate("theo", "sky", "working"),
+        crewmate("juno", "coral", "working"),
+      ],
+      others: [{ handle: "pax", displayName: "Pax", tint: "olive", lead: true }],
+      crews: [
+        {
+          crew: "main",
+          name: "Harvest crew",
+          pulse: pulse("works", 42, { who: ["theo", "juno"] }),
+          progress: { done: 11, total: 20 },
+        },
+        {
+          crew: "pack",
+          name: "Packaging crew",
+          pulse: pulse("waits", 60, { on: "crew", behind: "Harvest crew" }),
+        },
+      ],
+    }),
+  },
+  {
+    projectId: "finch",
+    asked: "Group postcards by city",
+    said: "The crew is on it.",
+    working: false,
+    minutes: 25,
+    crew: crewDigest({
+      crewmates: [crewmate("lena", "rose", "idle", true), crewmate("milo", "sky", "working")],
+      crews: [
+        {
+          crew: "main",
+          name: "Print crew",
+          pulse: pulse("works", 9, { who: ["milo"] }),
+          progress: { done: 3, total: 8 },
+        },
+      ],
+    }),
+  },
+  {
+    projectId: "rook",
+    asked: "Reconcile the March invoices",
+    said: "Two invoices need a decision.",
+    working: false,
+    minutes: 14,
+    crew: crewDigest({
+      crewmates: [crewmate("vera", "teal", "idle", true), crewmate("odin", "amber")],
+      crews: [
+        {
+          crew: "main",
+          name: "Audit crew",
+          pulse: pulse("waits", 14, { on: "you" }),
+          progress: { done: 5, total: 7 },
+        },
+      ],
+    }),
+  },
+];
 
 function newTeammate(canCreateProjects: boolean): EvidenceFixture<OverviewProps> {
   const grant = canCreateProjects ? "ADMIN" : "READ_ONLY";
@@ -204,6 +697,14 @@ const platformOnly = [zeropsProject("office", "Office")];
 export const overviewFixtures = {
   default: overview(listed),
   board: overview(boards),
+  "asks-several": askingOverview(
+    { ...docsHeader, ...wantedLive, ...search18 },
+    { question: "Should sold-out teas stay in the list?", draft: true },
+  ),
+  "asks-release": askingOverview(giftCards),
+  "asks-board": askingOverview(boardAsks),
+  "asks-stopped": askingOverview(docsHeader, { stopped: true }),
+  "asks-sign-in": askingOverview(docsHeader, { signIn: true }),
   "waits-held": {
     ...kettleHeldOverview,
     evidence: withEmptyBoards(kettleHeldOverview.evidence, ["kettle"]),
@@ -226,6 +727,9 @@ export const overviewFixtures = {
   }),
   mine: overview(listed, "?show=mine"),
   waiting: overview(listed, "?show=waiting"),
+  working: overview(working, "?show=working", workingMates),
+  "working-all": overview(working, "", workingMates),
+  "working-empty": overview(listed, "?show=working"),
   unread: overview({}),
   partial: overview({ apps: listed.apps, placements: listed.placements }),
   "detail-unread": overview({ ...listed, commits: [] }),

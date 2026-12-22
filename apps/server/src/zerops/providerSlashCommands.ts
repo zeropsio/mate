@@ -7,8 +7,7 @@
  * answers with text the conversation shows, or hands the command to the
  * model. A few answer and still do nothing a Mate can see, or act behind a
  * control Mate owns; those go. Every list a client receives — the global one
- * and each workspace's, which replaces it — goes through this, so web and
- * mobile offer the same commands.
+ * and each workspace's, which replaces it — goes through this.
  *
  * Pure: no network, no clock.
  *

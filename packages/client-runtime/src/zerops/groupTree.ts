@@ -5,9 +5,8 @@
  *
  * `deriveCanonicalGroups` answers "what groups exist"; this answers "and what do I
  * already know about each member". It is generic over the carrier so web's
- * candidate presentation, mobile's row and a bare project all work without
- * this module knowing any of them — and so the tree is built once, not once
- * per client.
+ * candidate presentation and a bare project both work without this module
+ * knowing either.
  *
  * Ordering and naming are entirely `deriveCanonicalGroups`; nothing is decided
  * twice here.

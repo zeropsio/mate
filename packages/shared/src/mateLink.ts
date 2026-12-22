@@ -48,6 +48,9 @@ import {
   ZeropsUserId,
   ConversationRow,
   CrewAttention,
+  CrewProgress,
+  CrewPulse,
+  CrewSaid,
   MateInterruption,
   CrewHandle,
   CrewTask,
@@ -424,6 +427,33 @@ export const CrewDigest = Schema.Struct({
         draft: PositiveInt,
       }),
     ).check(atMost(MATE_CREW_BOUNDS.runs)),
+  ),
+  /**
+   * Each of the Mate's crews that has a pulse (`CrewPulse`: its run on, starting or up next), the
+   * crew at work first, then in the order they were made: what the menu, the overview and a
+   * conversation of another Mate say of it. `who` names crewmates of `crewmates` or `others`. Absent
+   * when none has one, and from a Mate older than it.
+   */
+  crews: Schema.optionalKey(
+    Schema.Array(
+      Schema.Struct({
+        crew: TrimmedNonEmptyString,
+        name: Title,
+        pulse: CrewPulse,
+        progress: Schema.optionalKey(CrewProgress),
+      }),
+    ).check(atMost(MATE_CREW_BOUNDS.runs)),
+  ),
+  /**
+   * The newest finished message of any of the Mate's crewmates, on one line: whose, by handle, and
+   * when. Absent before one, and from a Mate older than it.
+   */
+  said: Schema.optionalKey(
+    Schema.Struct({
+      ...CrewSaid.fields,
+      name: TrimmedNonEmptyString,
+      words: Line,
+    }),
   ),
 });
 export type CrewDigest = typeof CrewDigest.Type;

@@ -110,7 +110,7 @@ function ColourPage() {
                         <span className="flex flex-col">
                           <code className="font-mono font-medium text-caption">{role}</code>
                           <code className="whitespace-normal font-mono text-caption text-muted-foreground">
-                            {WEB_THEME_ROLE_TOKENS[role].join(", ") || "native clients only"}
+                            {WEB_THEME_ROLE_TOKENS[role].join(", ") || "boot frame only"}
                           </code>
                         </span>
                       </TableCell>

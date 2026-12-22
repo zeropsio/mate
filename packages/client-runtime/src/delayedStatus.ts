@@ -24,7 +24,7 @@ interface DelayedStatus<A> {
  * shown. A shown status stays for at least `STATUS_MIN_VISIBLE_MS`. Values
  * compare by identity, so use strings or other stable values.
  *
- * Web and mobile wrap this in a small `useDelayedStatus` hook.
+ * The web wraps this in a small `useDelayedStatus` hook.
  */
 export function createDelayedStatus<A>(
   onChange: (shown: ShownStatus<A> | null) => void,

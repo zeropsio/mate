@@ -473,7 +473,7 @@ it("CA33: A late start asks about the named builder and dates that builder's wai
   });
 });
 
-// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | Date.parse(task.landedAt) >= start → Date.parse(task.createdAt) >= start
+// witness: packages/shared/src/crewPieces.ts | task.landedAt >= startedAt → task.createdAt >= startedAt
 it("CA34: The card and head count the same pieces, carrying forward work added after the run began", () => {
   const historical = task(11, "landed", { createdAt: at("08:00"), landedAt: at("08:30") });
   const carried = task(12, "landed", { createdAt: at("08:00"), landedAt: at("09:04") });
@@ -573,7 +573,7 @@ it("CA57: A run's pieces are counted only where it has more than one: a run of o
   ]).toEqual([null, null, null, { done: 0, total: 2 }, { done: 3, total: 3 }]);
 });
 
-// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |   const pieces = runTasks(tasks, run).filter((task) => !offPlan(task) && crewCountsAsPiece(task)); →   const pieces = tasks.filter((task) => !offPlan(task) && crewCountsAsPiece(task));
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |   const pieces = crewRunTasks(tasks, run).filter( →   const pieces = tasks.filter(
 it("CA-ORDINAL: A piece's sheet numbers it among its run's pieces, as the run's card counts them: none in the code before the run began, none dropped; breaks: the sheet says Piece 3/4 while the run's card counts 2", () => {
   const fixture = crewSnapshotFixture();
   const run = { ...fixture.run!, startedAt: "2026-09-27T09:00:00.000Z" };

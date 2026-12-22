@@ -1,7 +1,9 @@
 /**
  * What rings, over the Mates the person may observe: a pure fold the coordinator runs on every
  * change of what is known of them. A Mate rings off its attention — what it waits on its person
- * for, the turns it finished — while that word is of now.
+ * for, the turns it finished — while that word is of now, and off what its crews wait on the
+ * person for while HQ's word of them is of now. A crewmate's chat is never in its Mate's attention
+ * (the Mate's server leaves it out): what it asks rings once, as its crew's.
  *
  * @module ThreadNotificationCoordinator.logic
  */
@@ -20,10 +22,31 @@ interface WatchedThread {
   readonly completedAt: number | null;
 }
 
-/** A Mate as the watch reads it: its environment and its chats. */
+/**
+ * Something a Mate's crew waits on its person for, as Needs you lists it (`needsOfViewer`'s crew
+ * rows): keyed by what it asks, so the same ask is one ring however often it is read.
+ */
+export interface WatchedCrewAsk {
+  readonly key: string;
+  /** What it asks, in the words Needs you says it in (`needsYouRow`). */
+  readonly title: string;
+  /** Where it is: its Mate. */
+  readonly place: string;
+  /**
+   * It waits silent in Needs you for now: a finished piece to accept while its crew still works. It
+   * rings once its crew has nothing else to do, unless it was rung for before.
+   */
+  readonly silent: boolean;
+}
+
+/** A Mate as the watch reads it: its environment, its chats and its crews' asks. */
 export interface WatchedMate {
   readonly environmentId: EnvironmentId;
+  /** Its person's main chat, where its crews' asks are answered; `null` before the first. */
+  readonly mainThreadId: WatchedThread["id"] | null;
   readonly threads: ReadonlyArray<WatchedThread>;
+  /** What its crews wait on its person for; `null` while HQ's word of its crews is not of now. */
+  readonly crew: ReadonlyArray<WatchedCrewAsk> | null;
 }
 
 /** One thread as the last look left it. */
@@ -35,7 +58,12 @@ interface ThreadMark {
 /** What the watch keeps between looks, by the Mate's project. */
 export type MatesBaseline = ReadonlyMap<
   string,
-  { readonly since: number; readonly threads: ReadonlyMap<ThreadId, ThreadMark> }
+  {
+    readonly since: number;
+    readonly threads: ReadonlyMap<ThreadId, ThreadMark>;
+    /** Its crews' asks already rung for, or there at the look they became known in. */
+    readonly crew: ReadonlySet<string> | null;
+  }
 >;
 
 /** A thread that rings: something it waits on the person for, or a turn it completed. */
@@ -45,6 +73,14 @@ interface ThreadRing {
   readonly title: string;
   readonly kind: "input" | "completion";
   readonly status: MateThreadKind;
+}
+
+/** A crew's ask that rings, opening its Mate's main chat, where its crews' asks stand. */
+interface CrewRing extends Pick<WatchedMate, "environmentId" | "mainThreadId"> {
+  readonly kind: "crew";
+  readonly key: string;
+  readonly title: string;
+  readonly place: string;
 }
 
 /** What the person is waited on for: a question, an approval or a failure, once per turn. */
@@ -57,7 +93,7 @@ const ATTENTION: ReadonlySet<MateThreadKind> = new Set(["input", "approval", "fa
 export function attentionWatch(
   attention: MateAttention,
   titleOf: (threadId: ThreadId) => string,
-): WatchedMate {
+): Omit<WatchedMate, "crew"> {
   const threads = new Map<ThreadId, WatchedThread>();
   const thread = (id: ThreadId): WatchedThread =>
     threads.get(id) ?? {
@@ -84,7 +120,11 @@ export function attentionWatch(
       attention: `${question.turnId ?? ""}:${question.kind}`,
     });
   }
-  return { environmentId: attention.source.environmentId, threads: [...threads.values()] };
+  return {
+    environmentId: attention.source.environmentId,
+    mainThreadId: attention.mainThreadId,
+    threads: [...threads.values()],
+  };
 }
 
 /**
@@ -93,16 +133,26 @@ export function attentionWatch(
  * Mate left out of a look (its word no longer of now) starts from a baseline again. After it, a
  * thread rings when it comes to wait on the person — once per turn and kind — or when it settles
  * with a turn completed after the last one it rang for. A chat first seen after the baseline
- * counts from nothing.
+ * counts from nothing. Its crews' asks keep their own baseline, taken when HQ's word of them comes
+ * to be of now: after it, an ask rings once when it comes, or, held silent, once it no longer is.
  */
+/** What rings: a chat of a Mate, or one of its crews' asks. */
+type MateRing = ThreadRing | CrewRing;
+
 export function watchMates(
   previous: MatesBaseline | null,
   mates: ReadonlyMap<string, WatchedMate> | null,
   nowMs: number,
-): { readonly next: MatesBaseline | null; readonly rings: ReadonlyArray<ThreadRing> } {
+): {
+  readonly next: MatesBaseline | null;
+  readonly rings: ReadonlyArray<MateRing>;
+} {
   if (mates === null) return { next: null, rings: [] };
-  const next = new Map<string, { since: number; threads: Map<ThreadId, ThreadMark> }>();
-  const rings: Array<ThreadRing> = [];
+  const next = new Map<
+    string,
+    { since: number; threads: Map<ThreadId, ThreadMark>; crew: Set<string> | null }
+  >();
+  const rings: Array<MateRing> = [];
   for (const [projectId, view] of mates) {
     const held = previous?.get(projectId);
     const threads = new Map<ThreadId, ThreadMark>();
@@ -134,7 +184,28 @@ export function watchMates(
         status: watched.status,
       });
     }
-    next.set(projectId, { since, threads });
+    // An ask its look still holds stays rung; one silent at the crews' baseline rings once let go.
+    const crewHeld = held?.crew ?? null;
+    const crew =
+      view.crew === null
+        ? null
+        : new Set(
+            view.crew.flatMap((ask) => {
+              if (crewHeld?.has(ask.key) === true) return [ask.key];
+              if (ask.silent) return [];
+              if (crewHeld !== null)
+                rings.push({
+                  environmentId: view.environmentId,
+                  mainThreadId: view.mainThreadId,
+                  kind: "crew",
+                  key: ask.key,
+                  title: ask.title,
+                  place: ask.place,
+                });
+              return [ask.key];
+            }),
+          );
+    next.set(projectId, { since, threads, crew });
   }
   return { next, rings };
 }

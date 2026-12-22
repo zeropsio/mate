@@ -363,6 +363,72 @@ export const nothingPlannedCard = (): SentCard => {
   };
 };
 
+/** Where a piece nothing moves stands, in the words the lead's other cards use. */
+const standsAt = (state: CrewState, task: TaskRecord): string => {
+  const reason = task.wait?.reason?.trim() ?? "";
+  const waitsFor = task.dependsOn.flatMap((id) => {
+    const before = state.tasks[id];
+    return before === undefined || before.state === "landed" ? [] : [`piece ${before.number}`];
+  });
+  switch (task.state) {
+    case "queued":
+      return waitsFor.length === 0 ? "not started" : `not started, after ${waitsFor.join(", ")}`;
+    case "working":
+      return task.midway === null
+        ? "its turn ended without a report"
+        : `its turn ended without a report (${task.midway.why})`;
+    case "blocked":
+      return task.report?.question == null ? "blocked" : `asks: ${task.report.question.trim()}`;
+    case "rework":
+      return task.wait?.on === "conflict"
+        ? "conflicts to resolve in its copy"
+        : task.wait?.on === "check-failed"
+          ? "its check failed"
+          : reason === ""
+            ? "sent back"
+            : `sent back: ${reason}`;
+    case "review":
+      return "waits for your review";
+    case "ready":
+      return "built and checked, not landed";
+    case "parked":
+      return reason === "" ? "stopped" : `stopped: ${reason}`;
+    default:
+      return task.state;
+  }
+};
+
+/**
+ * The lead's wake while its run has pieces not finished and nothing moves any of them: nobody has
+ * a turn, nothing is under way, and nothing waits on the person or the Mate. Each piece and where
+ * it stands, and the lead's ways on.
+ */
+export const standsStillCard = (state: CrewState, pieces: ReadonlyArray<TaskRecord>): SentCard => {
+  const title = "Nobody is working and nothing starts by itself";
+  const why =
+    "The run is on and has pieces not finished, but no crewmate has a turn, nothing is under " +
+    "way and nothing waits on the person or the Mate.";
+  return {
+    text: lines(title, [
+      why,
+      "Not finished:",
+      ...pieces.map(
+        (task) =>
+          `- Piece ${task.number} “${task.title}” (@${task.owner}): ${standsAt(state, task)}`,
+      ),
+      "",
+      "Move it on:",
+      "- Tell a crewmate how to go on with its open piece: crew_message.",
+      "- Try a stopped piece again: crew_retry with its number.",
+      "- Change the plan: crew_edit, crew_withdraw or crew_propose.",
+      "- Finish the run with crew_finish if the brief is met.",
+      "If none of these moves it on, end your turn saying why in one or two sentences: the person " +
+        "reads them and tells you how to go on.",
+    ]),
+    card: { kind: "message", taskId: null, number: null, title, why, doneWhen: null, links: [] },
+  };
+};
+
 /** An answer to a crewmate's question: the lead's reply, or the person's. */
 export const answerCard = (task: TaskRecord, from: string | null, answer: string): SentCard => ({
   text: lines(

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // @effect-diagnostics nodeBuiltinImport:off globalConsole:off globalDate:off - a thin runner over CI's own job definition.
 /**
- * Manual diagnostic for CI's parallel Check jobs, run locally with desktop/mobile work deferred during the test phase, read from
+ * Manual diagnostic for CI's parallel Check jobs, run locally with desktop work deferred during the test phase, read from
  * `.github/workflows/ci.yml` at run time. One line per step,
  * the first error and a short tail on failure, then stop with its exit code.
  *
@@ -64,8 +64,8 @@ export function checkSteps(workflowYaml: string, jobId?: string): ReadonlyArray<
         return [];
       // The hosted web test phase needs neither native-client generation nor Electron setup.
       if (
-        /@t3tools\/(?:mobile|desktop)\b/u.test(step.run) ||
-        /^apps\/(?:mobile|desktop)(?:\/|$)/u.test(step["working-directory"] ?? "")
+        /@t3tools\/desktop\b/u.test(step.run) ||
+        /^apps\/desktop(?:\/|$)/u.test(step["working-directory"] ?? "")
       )
         return [];
       if (jobId === undefined && step.name === "Install dependencies") {

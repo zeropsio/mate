@@ -99,6 +99,7 @@ it("CA51: A piece a builder was handed has its card in the builder's own convers
         crew: null,
         mate: "Wren",
         heldForUpdate: false,
+        working: null,
       }).at,
     ]),
   ).toEqual([
@@ -123,6 +124,7 @@ it("CA-PIECESTOP: A handed piece its crew's run stopped before it was built read
           crew: crewAt(state),
           mate: "Wren",
           heldForUpdate: false,
+          working: null,
         }).at,
     );
   expect([at("running"), at("stopped")]).toEqual([
@@ -145,6 +147,7 @@ it("CA-PIECEWAIT: A handed piece its builder has not started reads as waiting fo
           crew: crewAt("running"),
           mate: "Wren",
           heldForUpdate: false,
+          working: null,
         }).at,
     ),
   ).toEqual(["queued", "stopped"]);
@@ -164,6 +167,7 @@ it("CA-PIECEASKS: A handed piece whose builder asked and waits reads as waiting,
         crew: crewAt("running"),
         mate: "Wren",
         heldForUpdate: false,
+        working: null,
       });
       return [moment.at, moment.waitsFor];
     }),
@@ -191,6 +195,7 @@ it("CA-PIECEHELD: A handed piece whose builder's next turn waits for its Mate's 
         crew: crewAt("running"),
         mate: "Wren",
         heldForUpdate: heldForUpdate as boolean,
+        working: null,
       });
       return [moment.at, moment.waitsFor];
     }),
@@ -255,6 +260,7 @@ it("CA-LEADJUDGES: A built piece is its lead's to judge, said by name, while its
       crew,
       mate: "Wren",
       heldForUpdate: false,
+      working: null,
     }).reviewer?.name;
   const leads = crewAt("running", "lead");
   const passedOn = (taskId: string) => ({
@@ -274,4 +280,24 @@ it("CA-LEADJUDGES: A built piece is its lead's to judge, said by name, while its
     judge(piece("task-1", "ready", false), leads),
     judge(piece("task-1", "waiting-on-you", false), leads),
   ]).toEqual([undefined, undefined, undefined, undefined, undefined, undefined]);
+});
+
+// witness: packages/client-runtime/src/zerops/crew/builderWork.ts |   return moment === "building" && input.working === false ? "next-turn" : moment; →   return moment;
+it("CA-PIECETURN: A handed piece under way reads as built by its builder only while its crew's pulse names the builder in a turn; named in none it waits for its next turn, and from a Mate that sends no pulse its state says it as before; breaks: the builder's conversation says it is building while nobody of the crew has a turn running", () => {
+  const working = piece("task-1", "working", false);
+  expect(
+    [true, false, null].map(
+      (on) =>
+        handedPieceProcess({
+          task: working,
+          builder: lark,
+          owner: dana,
+          nowMs: 0,
+          crew: crewAt("running"),
+          mate: "Wren",
+          heldForUpdate: false,
+          working: on,
+        }).at,
+    ),
+  ).toEqual(["building", "next-turn", "building"]);
 });

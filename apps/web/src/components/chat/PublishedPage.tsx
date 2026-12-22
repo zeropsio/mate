@@ -12,7 +12,6 @@ import { Dialog, DialogHeader, DialogPopup, DialogTitle } from "../ui/dialog";
 import { Failure } from "../ui/failure";
 import { Skeleton } from "../ui/skeleton";
 import type { ExpandedImagePreview } from "./ExpandedImagePreview";
-import { keepFrameOnMove } from "./keepFrameOnMove";
 import { useTimelineRowSettling } from "./timelineRowReads";
 import {
   knownPageHeights,
@@ -152,7 +151,7 @@ interface PublishedPageFrameProps {
  *
  * This frame loads again too, whenever the conversation moves it (React reordering its rows, the
  * list recycling one): a frame taken out of the document and put back loads its document anew —
- * except where the browser moves it whole (`keepFrameOnMove`). It always holds the wrapper and
+ * except where the browser moves it whole (`moveBefore`, the list's own patch). It always holds the wrapper and
  * nothing else — the sandbox lets no page navigate it — so its own loads are never counted:
  * counting them closed every page that landed as its run settled.
  */
@@ -170,7 +169,6 @@ function PublishedPageFrame(props: PublishedPageFrameProps) {
   const boxRef = useRef<HTMLDivElement>(null);
   const frameRef = useRef<HTMLIFrameElement>(null);
   const near = useNearView(boxRef);
-  useEffect(() => (boxRef.current === null ? undefined : keepFrameOnMove(boxRef.current)), []);
   const [fit, setFit] = useState(PAGE_FIT_START);
   // The frame's width, read before its first paint: which recorded height it stands at; and a
   // screen of the conversation it stands in, for a page its viewport sizes.

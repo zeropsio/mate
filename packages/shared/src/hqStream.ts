@@ -812,6 +812,13 @@ export const HqNavigationChanges = Schema.Array(HqNavigationChange);
 export const HqNavigationAsk = Schema.Struct({
   ...HqWorkAsk.fields,
   title: Schema.optionalKey(Schema.String),
+  /** A `take` ask: the reader's Mate the task was put for, by project id. */
+  mate: Schema.optionalKey(Schema.String),
+  /**
+   * Who asked the reader for it, by Zerops user id: who put a task for their Mate (`take`), who
+   * asked them by name to merge (`merge`), or to put merged work live (`release`).
+   */
+  by: Schema.optionalKey(Schema.String),
 });
 export type HqNavigationAsk = typeof HqNavigationAsk.Type;
 const AskEntries = Schema.Record(Schema.String, Schema.Unknown);

@@ -207,6 +207,9 @@ function headSays(filler: SlotFiller): boolean {
   return filler.kind === "waiting" || filler.kind === "after" || filler.kind === "paused";
 }
 
+/** What the slot says while its question stands in the composer: nothing, the head says the wait. */
+const ASKED_BELOW = { kind: "waiting", on: "answer" } as const;
+
 /** What the empty slot says, as a key: the same words are no change. */
 function fillerKey(filler: SlotFiller): string {
   return filler.kind === "waiting" ? `${filler.kind}:${filler.on}` : filler.kind;
@@ -260,7 +263,12 @@ export function LiveSlot({
   const latest = useCalmLine(doing, nowLineWords(doing), !status.live);
   // "Thinking", "Writing": what the empty slot says stands its dwell too. A wait is the head's to
   // say, at once: the slot leaves with the turn's last words, never saying "Writing" a second more.
-  const said = useCalmLine(filler, fillerKey(filler), !status.live || headSays(filler));
+  // A question the person answers in the composer's ask box is such a wait too.
+  const waitsForAnswer = (item: (typeof live)[number]) =>
+    item.kind === "question" && item.standing.kind === "waiting";
+  const askedBelow = ctx.questionAskedBelow === true && live.some(waitsForAnswer);
+  const between = askedBelow ? ASKED_BELOW : filler;
+  const said = useCalmLine(between, fillerKey(between), !status.live || headSays(between));
   // What each entry last showed live: one that ended with no line of its own
   // in the record yet stands its minimum as it last showed, never a gap.
   const [lastLive, setLastLive] = useState<ReadonlyMap<string, RecordItem>>(NO_ITEMS);
@@ -294,8 +302,7 @@ export function LiveSlot({
     if (item === undefined) return [];
     // A question still waiting stands in the composer's ask box when the person answers it there:
     // the head says the card waits on them, and the slot says nothing twice.
-    if (item.kind === "question" && item.standing.kind === "waiting" && ctx.questionAskedBelow)
-      return [];
+    if (ctx.questionAskedBelow && waitsForAnswer(item)) return [];
     // A question's answer rises in under it, and the pair plops as one.
     const said =
       item.kind === "question" && entry.answer !== undefined ? byKey.get(entry.answer) : undefined;

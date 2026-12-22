@@ -86,6 +86,8 @@ export interface DiffChoice {
   readonly count: number | null;
   /** What the body says when there is nothing to show. */
   readonly nothing: string;
+  /** Git's status says there is nothing here, whatever the diff hides. */
+  readonly clean: boolean;
   /**
    * What git compares the commits with unless the person chose: on main, its upstream, so every
    * Mate's server shows the commits not pushed that `count` counts (an older one compares main
@@ -112,6 +114,8 @@ export function diffChoices(reads: ReadonlyArray<DiffRepositoryRead>): ReadonlyA
     const read = typeof status === "object" ? status : null;
     const onMain = read?.isDefaultRef === true;
     const neverPushed = onMain && read?.hasUpstream === false;
+    const committed = read !== null && read.workingTree.files.length === 0;
+    const ahead = onMain ? read.aheadCount : read?.aheadOfDefaultCount;
     return [
       {
         repository,
@@ -119,23 +123,20 @@ export function diffChoices(reads: ReadonlyArray<DiffRepositoryRead>): ReadonlyA
         label: "Not committed",
         count: read === null ? null : read.workingTree.files.length,
         nothing: `Everything in ${repository.label} is committed.`,
+        clean: committed,
         baseRef: null,
       },
       {
         repository,
         scope: "branch",
         label: onMain ? "Not pushed" : "Not merged",
-        count:
-          read === null || neverPushed
-            ? null
-            : onMain
-              ? read.aheadCount
-              : (read.aheadOfDefaultCount ?? null),
+        count: neverPushed ? null : (ahead ?? null),
         nothing: neverPushed
           ? `${repository.label} has never been pushed: there is nothing to compare it with.`
           : onMain
             ? `Everything in ${repository.label} is pushed.`
             : `Everything in ${repository.label} is merged.`,
+        clean: committed && (neverPushed || ahead === 0),
         baseRef: onMain && !neverPushed ? "@{upstream}" : null,
       },
     ];

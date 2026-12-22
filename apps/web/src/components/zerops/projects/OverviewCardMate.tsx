@@ -12,8 +12,10 @@ const OWNER_ON_ROW = "top-auto -right-1 -bottom-0.75 left-auto size-3.5 text-4xs
  * face, the same owner's mark, the same line 2 and the same right edge with its time. What waits
  * on the viewer is lifted with its buttons, answered in place (`CardMateWrite`).
  */
-import { mateRow } from "@t3tools/client-runtime/data/projections/mate";
+import { mateCrewLines, mateRow } from "@t3tools/client-runtime/data/projections/mate";
+import { mateCrewPulse, type CrewPulseLine } from "@t3tools/client-runtime/zerops/crew/crewPulse";
 import { NO_MATE_ROW } from "~/zerops/mateRowFallback";
+import { Atom } from "effect/reactivity";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import type { MatePart } from "@t3tools/client-runtime/zerops/mateParts";
 import type { CandidateRow } from "@t3tools/client-runtime/zerops/projections";
@@ -39,6 +41,7 @@ import {
 import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
 import { MateAutomatedMark } from "../MateAutomatedMark";
 import { MateOwnerMark } from "../MateOwnerMark";
+import { CrewPulseRow } from "../crew/CrewPulseRow";
 import { MateFace } from "../primitives";
 import { mateBornLine, mateBornLineText } from "../SidebarMateRow.logic";
 import { MateDeletionWaitingWords } from "../SidebarMateDeletingLine";
@@ -50,6 +53,8 @@ import { OverviewStandingRows } from "./OverviewStandingRows";
 import { overviewStandingRows } from "./projectsPageRows";
 import { PlaceDoors } from "../place/PlaceDoors";
 import { OverviewMateCard } from "../system/MateCard";
+
+const NO_CREW_LINES = Atom.make<ReadonlyArray<CrewPulseLine>>([]);
 
 export function OverviewCardMate({
   candidate,
@@ -90,8 +95,8 @@ export function OverviewCardMate({
   readonly containerActions: ReactNode;
   readonly onOpen: (() => void) | undefined;
   /**
-   * On the projects list's row: it says only what the Mate is doing and when, as its menu row
-   * does, with no write and no standing rows.
+   * On the projects list's row: it says only what the Mate and its crews are doing and when, with
+   * no write and no standing rows.
    */
   readonly quiet?: boolean;
   /**
@@ -123,6 +128,12 @@ export function OverviewCardMate({
     mateRow,
     orgId === null ? null : { orgId, projectId },
     NO_MATE_ROW,
+  );
+  // Its crews' lines (`mateCrewLines`), a colleague's naming its owner where one waits on them.
+  const crewLines = useProjection(
+    mateCrewLines,
+    orgId === null ? null : { orgId, projectId },
+    NO_CREW_LINES,
   );
   const session = useZeropsSessionOptional();
   const viewer = session?.user?.id;
@@ -166,6 +177,18 @@ export function OverviewCardMate({
           }),
         });
   const reading: CardMateReading = quiet ? { ...said, lift: undefined } : said;
+  // Its crews' one line (`mateCrewPulse`). It comes with the card, whose first fill waits for HQ's
+  // Mates (`useBoardWhileSeen`); where they answer later, or a crew starts, it opens in the row.
+  const crewLine = mateCrewPulse(crewLines);
+  const crew =
+    crewLine === null || view.coming !== undefined || deleting || outsideHq ? null : (
+      <CrewPulseRow
+        // While it moves, the row above it already counts the time.
+        end={crewLine.state === "works" ? false : undefined}
+        line={crewLine}
+        named={crewLines.length > 1}
+      />
+    );
   const askMate = useAskMate();
   const askToFix = useAskMateToFix();
   const write =
@@ -259,6 +282,7 @@ export function OverviewCardMate({
         actions={write ?? containerActions}
         face={faceDrawn}
         line={line}
+        crew={crew}
         mark={mark}
         name={name}
         onOpen={onOpen}

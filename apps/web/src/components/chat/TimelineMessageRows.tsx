@@ -664,7 +664,10 @@ function MateProse({
   useLayoutEffect(() => {
     const words = wordsRef.current;
     const stood = takeWordsStood(id);
-    if (words !== null && stood !== null) onAnswerLands?.(words, stood);
+    if (words === null || stood === null) return;
+    // Read on these lines a moment ago: they are not balanced anew (`chat-markdown.css`).
+    words.toggleAttribute("data-landed", true);
+    onAnswerLands?.(words, stood);
   }, [id, onAnswerLands]);
   const copy = resolveAssistantMessageCopyState({
     text: message.text ?? null,

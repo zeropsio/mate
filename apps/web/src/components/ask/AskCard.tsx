@@ -440,7 +440,7 @@ export function ConversationCard({
 }: {
   /** What reads the card finds it by these (`askMarks`). */
   readonly marks?: Readonly<Record<string, string>> | undefined;
-  /** Its lead: its kind's glyph (a key, a board, a plug), or a face. */
+  /** Its lead: its kind's glyph (a key, a board, a plug), or a face; `null`: its title leads. */
   readonly mark: ReactNode;
   readonly title: ReactNode;
   /** Its title heads a part of the conversation (a task's chapter): a heading, not a paragraph. */
@@ -496,9 +496,11 @@ export function ConversationCard({
         {/* The head and the line it owns, 8 px apart. */}
         <div className="grid min-w-0 gap-2">
           <div className="flex min-w-0 items-start gap-2">
-            <span className="flex h-6 shrink-0 items-center">
-              {waits ? <WaitsOnYou>{lead}</WaitsOnYou> : lead}
-            </span>
+            {mark === null ? null : (
+              <span className="flex h-6 shrink-0 items-center">
+                {waits ? <WaitsOnYou>{lead}</WaitsOnYou> : lead}
+              </span>
+            )}
             {heading ? (
               <Text className="line-clamp-2 min-w-0 flex-1" render={<h3 />} variant="headline">
                 {title}

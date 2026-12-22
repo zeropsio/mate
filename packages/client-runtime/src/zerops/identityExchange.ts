@@ -5,7 +5,7 @@
  * ticket on every connection attempt. Nothing is minted and no credential is kept.
  *
  * `servedApp` is passed only by a client that might itself be the bundle a container is serving
- * (the web app, same-origin) — a client with no such notion (mobile) omits it and always gets the
+ * (the web app, same-origin) — a client with no such notion omits it and always gets the
  * plain `/mate` prefix.
  */
 import type { EnvironmentId } from "@t3tools/contracts";

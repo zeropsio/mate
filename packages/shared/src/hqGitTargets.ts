@@ -12,7 +12,7 @@ import {
 } from "./hqChanges.ts";
 import { HqGitBranch } from "./hqEnvironment.ts";
 import { HqDeliveryAnswer } from "./hqDeploys.ts";
-import { HqGitReleaseCut, HqGitReleasePreflight } from "./hqRelease.ts";
+import { HqGitReleasePreflight } from "./hqRelease.ts";
 
 /**
  * Refusal reasons are shared with the copy owner so adding one requires a next step. The reason is
@@ -211,11 +211,6 @@ export const HqGitTargetIntent = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("preflight-git-release"),
     ...app,
-    /**
-     * A release of chosen merges: HQ reviews each repository at the commit that release takes there
-     * (HQ `spec/protocol.md` S18b-1), never at `main`; the release names the same `selection`.
-     */
-    cut: Schema.optionalKey(HqGitReleaseCut),
     /**
      * The release's tag: HQ answers each repository the application keeps on GitHub with that tag's
      * push and the workflows it may start there (`HqGitReleasePreflight.tag`).

@@ -1,0 +1,36 @@
+diff --git a/dist/index.d.ts b/dist/index.d.ts
+index b31dbbd609f881d1de8dc5125f6949a9ef2daa8c..443ae028f32e0fa0c94b24229aaeaf337817d046 100644
+--- a/dist/index.d.ts
++++ b/dist/index.d.ts
+@@ -593,6 +593,11 @@ type ComponentIndex = {
+   owns: (file: string) => boolean;
+ };
+ declare function componentsFor(fromFile: string): ComponentIndex;
++type ComponentTracker = {
++  collectImport: (node: object) => void;
++  resolve: (jsxName: object) => { component: string; file: string | null; wrapper: string | null } | null;
++};
++declare function componentTrackerFor(filename: string, settings: object): ComponentTracker;
+ //#endregion
+ //#region src/project/components-json.d.ts
+ type Project = {
+@@ -624,6 +629,7 @@ declare const project: {
+   themeFileFor: typeof themeFileFor;
+   colorTokensFor: typeof colorTokensFor;
+   componentsFor: typeof componentsFor;
++  componentTrackerFor: typeof componentTrackerFor;
+   variantDefinitionsOf: typeof variantDefinitionsOf;
+   variantNamesFor: typeof variantNamesFor;
+ };
+diff --git a/dist/index.js b/dist/index.js
+index 699e86f97fcf6f1aa3998cc3061ac8abc6a74272..bc729ad557514b3a588f5c1a660774663095c210 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -5988,6 +5988,7 @@ const project = {
+ 	themeFileFor,
+ 	colorTokensFor,
+ 	componentsFor,
++	componentTrackerFor: (filename, settings) => createComponentTracker({ physicalFilename: filename }, withSettings({ settings }, {})),
+ 	variantDefinitionsOf,
+ 	variantNamesFor
+ };

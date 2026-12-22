@@ -14,6 +14,7 @@ import {
   type CrewStartHeld,
 } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import { crewRunLock } from "@t3tools/client-runtime/zerops/crew/crewAccess";
+import { crewPulseWho } from "@t3tools/client-runtime/zerops/crew/crewPulse";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   type CrewCommand,
@@ -351,11 +352,16 @@ function useCrewRunSurface({
   const ownRun = crewRunOfCard(run, ask);
   const nowMs = useNowMs(ownRun !== null && crewRunPhase(ownRun) === "running");
   const clock = useHourClock();
+  // Who works is the crew's pulse, where its Mate sends one: a piece's row and a face claim no
+  // work its pulse denies. A Mate older than the pulse: its crewmates' own conversations.
+  const pulseWho = snapshot === null ? null : crewPulseWho(snapshot);
   const workingKey =
-    view?.crewmates
-      .filter((row) => row.working)
-      .map((row) => row.crewmate.handle)
-      .join("\n") ?? "";
+    pulseWho !== null
+      ? [...pulseWho].join("\n")
+      : (view?.crewmates
+          .filter((row) => row.working)
+          .map((row) => row.crewmate.handle)
+          .join("\n") ?? "");
   const working = useMemo(
     () => new Set(workingKey === "" ? [] : workingKey.split("\n")),
     [workingKey],

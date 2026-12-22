@@ -246,12 +246,15 @@ export const settled = (
     case "crew.lane.remove": {
       const removed = valueOf("crew.lane.remove", value);
       if (removed._tag === "lease-kept") {
+        const lease = pending.host === null ? "its lease" : `its lease ${pending.host}`;
         b.emit({
           _tag: "ErrorNoted",
-          text: `@${pending.handle}'s copy is removed; its lease ${pending.host} stays: ${leaseKeptWords(removed.unsaved)}`,
+          text: `@${pending.handle}'s copy is removed; ${lease} stays: ${leaseKeptWords(removed.unsaved)}`,
           about: "crew",
         });
       } else if (removed._tag === "lease-ended") {
+        // Never given a copy, it had none to lose: zcp answers "ended" for a lease nobody took.
+        if (pending.host === null) return;
         const displayName = pending.payload.displayName ?? pending.handle;
         b.emit({
           _tag: "ErrorNoted",

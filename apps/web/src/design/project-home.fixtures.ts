@@ -308,7 +308,7 @@ function spendEvidence(costs: Readonly<Record<string, number>>) {
   );
 }
 
-function overviewAddress(projectId: string, domains: ReadonlyArray<string>) {
+export function overviewAddress(projectId: string, domains: ReadonlyArray<string>) {
   return {
     id: `${projectId}-route`,
     value: {
@@ -325,7 +325,7 @@ function overviewAddress(projectId: string, domains: ReadonlyArray<string>) {
   };
 }
 
-function overviewCandidate(
+export function overviewCandidate(
   projectId: string,
   name: string,
   appId: string,
@@ -344,13 +344,15 @@ function overviewCandidate(
   };
 }
 
-function overviewMateActivity(
+export function overviewMateActivity(
   projectId: string,
   title: string,
   reply: string,
   minutes: number,
   /** Its coding agent waits for its owner's sign-in. */
   signIn?: "needed",
+  /** It asks its owner this and waits for the answer. */
+  question?: string,
 ) {
   const at = minutesAgo(minutes);
   const threadId = ThreadId.make(`${projectId}-main`);
@@ -365,9 +367,9 @@ function overviewMateActivity(
     mainThreadId: threadId,
     lastThreadId: threadId,
     working: 0,
-    waiting: 0,
+    waiting: question === undefined ? 0 : 1,
     results: [{ threadId, turnId, completedAt: at }],
-    questions: [],
+    questions: question === undefined ? [] : [{ threadId, turnId, kind: "input" }],
     truncated: false,
   };
   return [
@@ -391,7 +393,7 @@ function overviewMateActivity(
               id: threadId,
               title,
               hasPendingApprovals: false,
-              hasPendingUserInput: false,
+              hasPendingUserInput: question !== undefined,
               hasActionableProposedPlan: false,
               interactionMode: "default",
               backgroundLiveness: null,
@@ -408,7 +410,7 @@ function overviewMateActivity(
               latestUserMessagePreview: { text: title },
               latestMessagePreview: { role: "assistant", text: reply },
               planProgress: null,
-              pendingQuestion: null,
+              pendingQuestion: question ?? null,
               usagePause: null,
               liveStep: null,
             },
@@ -430,7 +432,7 @@ function overviewMateActivity(
   ];
 }
 
-function overviewStop(
+export function overviewStop(
   projectId: string,
   title: string,
   tier: "production" | "stage",

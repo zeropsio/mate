@@ -1,7 +1,5 @@
 import { withBasePath } from "@t3tools/shared/basePath";
 
-export * from "@t3tools/shared/advertisedEndpoint";
-
 /**
  * Resolve a server route against an environment's HTTP base URL.
  *

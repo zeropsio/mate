@@ -486,7 +486,7 @@ const offScaleBaseline = (root: string) => {
   return { budget: offScaleCountsAt(root, grownAt), messages };
 };
 
-/** Walks the web and mobile CSS roots and reconciles every ad-hoc raw-colour declaration. */
+/** Walks the web CSS root and reconciles every ad-hoc raw-colour declaration. */
 const checkCssTokens = Effect.fn("checkCssTokens")(function* ({
   cwd = DEFAULT_REPO_ROOT,
   directory = DEFAULT_EXCEPTION_DIRECTORY,

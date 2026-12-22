@@ -495,7 +495,8 @@ export function changeSheetVerdict(
     case "D12": {
       const ready = draftSide?.kind === "ready" ? draftSide.note : undefined;
       if (draftSide?.kind !== "ready") return sheet({ body: step.explain ?? "" });
-      if (ready === "stopped") return sheet({ body: PREVIEW_BUILD_MAY_FINISH });
+      // The moment says it is ready to accept again; what a stop leaves running is a note beside it.
+      if (ready === "stopped") return sheet({ body: "", notes: [PREVIEW_BUILD_MAY_FINISH] });
       if (ready === "first version") return sheet({ body: "Its first version." });
       if (ready === "needs a Mate update")
         return sheet({

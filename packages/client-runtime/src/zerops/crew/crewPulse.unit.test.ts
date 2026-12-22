@@ -1,0 +1,145 @@
+import type { CrewPulse, CrewTask } from "@t3tools/contracts";
+import type { CrewDigest } from "@t3tools/shared/mateLink";
+import { expect, it } from "vite-plus/test";
+
+import { crewPulsePieces, digestCrewPulses, mateCrewPulse } from "./crewPulse.ts";
+import { crewSnapshotFixture } from "./testing/fixtures.ts";
+
+const SINCE = "2026-12-21T20:00:00.000Z";
+
+const pulse = (kind: CrewPulse["kind"], fields: Partial<CrewPulse> = {}): CrewPulse => ({
+  kind,
+  since: SINCE,
+  who: [],
+  ...fields,
+});
+
+const mate = (handle: string, lead = false) => ({
+  handle,
+  displayName: handle[0]!.toUpperCase() + handle.slice(1),
+  tint: "violet",
+  lead,
+  threadId: null,
+  threadKind: null,
+  loginKey: null,
+});
+
+type Row = NonNullable<CrewDigest["crews"]>[number];
+
+const digest = (crews: ReadonlyArray<Row>, fields: Partial<CrewDigest> = {}): CrewDigest => ({
+  crewmates: [mate("ines", true), mate("theo"), mate("juno"), mate("pax")],
+  others: [{ handle: "bo", displayName: "Bo", tint: "coral", lead: true }],
+  attention: [],
+  readyTasks: [],
+  personLands: false,
+  crews: [...crews],
+  ...fields,
+});
+
+const row = (crew: string, of: CrewPulse, done = 0): Row => ({
+  crew,
+  name: `${crew} crew`,
+  pulse: of,
+  progress: { done, total: 9 },
+});
+
+const lines = (read: CrewDigest, owner: string | null = null) =>
+  digestCrewPulses({ digest: read, mateName: "Lark", owner });
+
+// witness: packages/client-runtime/src/zerops/crew/crewPulse.ts |       : working.length > 0 →       : working.length > 9
+it("CA-LINEFACES: A crew's line draws who has a turn running now, three at most with the rest counted, and its lead at rest while nobody works; breaks: a crew at work shows the faces of who sits first and nobody can tell who works", () => {
+  const facesOf = (of: CrewPulse) => {
+    const [line] = lines(digest([row("main", of)]));
+    return [line?.faces.map(({ key, state }) => `${key} ${state}`), line?.more, line?.words];
+  };
+  expect([
+    facesOf(pulse("works", { who: ["theo"] })),
+    facesOf(pulse("works", { who: ["ines", "theo", "juno", "pax"] })),
+    facesOf(pulse("waits", { on: "update" })),
+  ]).toEqual([
+    [["theo working"], 0, "Theo is working"],
+    [["ines working", "theo working", "juno working"], 1, "4 working"],
+    [["ines idle"], 0, "Waits for Lark's update"],
+  ]);
+});
+
+// witness: packages/client-runtime/src/zerops/crew/crewPulse.ts | const FIRST: Readonly<Record<CrewPulseState, number>> = { asks: 0, works: 1, still: 2, waits: 3 }; → const FIRST: Readonly<Record<CrewPulseState, number>> = { asks: 1, works: 0, still: 2, waits: 3 };
+it("CA-ONELINE: A Mate with several crews has one line: the crew that needs its reader, else the one at work, else one that stands, and one up next only alone; breaks: the crew that asks is hidden behind the one at work, or the one at work behind the one waiting its turn", () => {
+  const working = row("main", pulse("works", { who: ["theo"] }));
+  const next = row("side", pulse("waits", { on: "crew", behind: "main crew" }));
+  const paused = row("third", pulse("waits", { on: "paused" }));
+  const asking = { attention: [{ id: "side/q", kind: "question", handle: "bo", crew: "side" }] };
+  const first = (read: CrewDigest, owner: string | null = null) => {
+    const line = mateCrewPulse(lines(read, owner));
+    return [line?.crewId, line?.state, line?.words];
+  };
+  expect([
+    first(digest([next, working])),
+    first(digest([working, next], asking)),
+    first(digest([working, next], asking), "Dana"),
+    first(digest([next, paused])),
+    first(digest([next])),
+    mateCrewPulse(lines(digest([]))),
+  ]).toEqual([
+    ["main", "works", "Theo is working"],
+    ["side", "asks", "Bo asks you something"],
+    ["main", "works", "Theo is working"],
+    ["third", "waits", "Paused"],
+    ["side", "waits", "Up next, after main crew"],
+    null,
+  ]);
+});
+
+// witness: packages/client-runtime/src/zerops/crew/crewPulse.ts |       const moves = who.has(task.owner); →       const moves = UNDER_WAY.has(task.state);
+it("CA-PIECEROWS: The crews card lists a crew's pieces under way, a review among them, each moving only while its crewmate has a turn running, one that does not saying why as its builder's card does, and counts those still to start; built and finished pieces are no rows; breaks: the card says three builders work while one turn runs, or lists done work as under way", () => {
+  const fixture = crewSnapshotFixture();
+  const base = fixture.board.tasks[0]!;
+  const task = (id: string, owner: string, state: CrewTask["state"], fields = {}): CrewTask => ({
+    ...base,
+    id,
+    number: Number(id.slice(1)),
+    title: `Piece ${id}: its brief`,
+    owner,
+    state,
+    createdAt: "2026-09-27T09:00:00.000Z",
+    ...fields,
+  });
+  const read = crewPulsePieces({
+    snapshot: {
+      ...fixture,
+      crewmates: fixture.crewmates.map((mate) =>
+        mate.handle === "frontend" ? { ...mate, heldForUpdate: true as const } : mate,
+      ),
+      pulse: pulse("works", { who: ["backend", "lead"] }),
+      board: {
+        tasks: [
+          task("t1", "backend", "working"),
+          task("t2", "erik", "rework"),
+          task("t3", "erik", "blocked", { waitsFor: "mate" }),
+          task("t4", "frontend", "working"),
+          task("t5", "lead", "working", { reviews: "t1" }),
+          task("t6", "erik", "ready"),
+          task("t7", "erik", "landed"),
+          task("t8", "erik", "queued"),
+          task("t9", "backend", "queued"),
+        ],
+      },
+    },
+    mateName: "Lark",
+  });
+  expect([
+    read?.pieces.map(({ taskId, title, moves, why }) => [taskId, title, moves, why]),
+    read?.upNext,
+    crewPulsePieces({ snapshot: fixture, mateName: "Lark" }),
+  ]).toEqual([
+    [
+      ["t1", "Piece t1", true, null],
+      ["t2", "Piece t2", false, "Waits for its next turn"],
+      ["t3", "Piece t3", false, "Waits for Lark"],
+      ["t4", "Piece t4", false, "Waits for Lark's update"],
+      ["t5", "Review: Piece t1", true, null],
+    ],
+    2,
+    null,
+  ]);
+});

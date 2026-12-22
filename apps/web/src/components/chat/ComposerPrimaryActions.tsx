@@ -63,12 +63,8 @@ const sendLabels = {
 const formatPendingPrimaryActionLabel = (input: {
   compact: boolean;
   isLastQuestion: boolean;
-  isResponding: boolean;
   questionIndex: number;
 }) => {
-  if (input.isResponding) {
-    return "Submitting…";
-  }
   if (input.compact) {
     return input.isLastQuestion ? "Submit" : "Next";
   }
@@ -172,8 +168,9 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
           variant="send"
           shape="round"
           size="sm"
-          className="h-8 sm:h-7"
+          className="relative h-8 sm:h-7"
           {...pointerFocusProps}
+          aria-label={pendingAction.isResponding ? "Submitting" : undefined}
           disabled={answerHeld({
             unavailable: away !== null,
             responding: pendingAction.isResponding,
@@ -182,12 +179,19 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
             canAdvance: pendingAction.canAdvance,
           })}
         >
-          {formatPendingPrimaryActionLabel({
-            compact,
-            isLastQuestion: pendingAction.isLastQuestion,
-            isResponding: pendingAction.isResponding,
-            questionIndex: pendingAction.questionIndex,
-          })}
+          {/* On its way it turns in its words' own room, as Send does: Stop beside it stays put. */}
+          <span className={cn(pendingAction.isResponding && "invisible")}>
+            {formatPendingPrimaryActionLabel({
+              compact,
+              isLastQuestion: pendingAction.isLastQuestion,
+              questionIndex: pendingAction.questionIndex,
+            })}
+          </span>
+          {pendingAction.isResponding ? (
+            <span className="absolute inset-0 grid place-items-center">
+              <Spinner size="sm" aria-hidden="true" />
+            </span>
+          ) : null}
         </Button>
       </div>
     );

@@ -1603,7 +1603,7 @@ export async function runGate(root: string, args: ReadonlyArray<string>): Promis
       encoding: "utf8",
     })
       .split("\0")
-      .filter((path) => path && !/^(?:apps\/desktop|apps\/mobile)\//u.test(path));
+      .filter((path) => path && !path.startsWith("apps/desktop/"));
     for (const stage of ciStageSteps(root, id as StageId, tracked)) {
       const cache = stage.name === "lockfile policy" ? stage.env?.PNPM_CONFIG_CACHE_DIR : undefined;
       if (cache) prepareLockPolicyCache(cache, stage.env?.MATE_LOCK_POLICY_METADATA);

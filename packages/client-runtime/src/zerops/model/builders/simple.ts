@@ -96,7 +96,6 @@ export function buildSimpleFields(
     kind === "manage" && outcome?.process?.actionName === "stack.restart"
       ? outcome.process
       : undefined;
-  // Mobile later: native still supplies tool results, without account observation demand.
   const reading =
     returnedRestart === undefined
       ? undefined
