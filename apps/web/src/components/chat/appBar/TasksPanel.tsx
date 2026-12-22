@@ -279,7 +279,7 @@ function ReleaseLane({
   return (
     <section
       aria-labelledby={titleId}
-      className="grid min-w-0 gap-0.5 pt-4 pb-3.5"
+      className="grid min-w-0 gap-1.5 pt-4 pb-3.5"
       data-work-lane="release"
     >
       <Text className={SECTION_TITLE} id={titleId} render={<h2 />} variant="headline">
@@ -515,7 +515,7 @@ export function TasksList({
             {active.map((group, index) => (
               <section
                 aria-labelledby={laneId(group.id)}
-                className="grid min-w-0 scroll-mt-3 gap-0.5"
+                className="grid min-w-0 scroll-mt-3 gap-1.5"
                 data-work-lane={group.id}
                 key={group.id}
               >
