@@ -134,6 +134,14 @@ export interface DetailListing {
    */
   readonly member?: true;
   /**
+   * A member read by its id that has an end (`FamilySpec.ended`): while it is demanded and has not
+   * ended it is read again after a tenth of the time it was followed, 1 to 10 s, until its end is
+   * read — its owner's push may be a minute late. A hidden tab reads nothing and looks once when it
+   * returns. Followed for `boundMs` without an end, the listing is refused with `overdue`: nobody
+   * asks again but the person, and its reader says the end is not known.
+   */
+  readonly follow?: { readonly boundMs: number; readonly overdue: string };
+  /**
    * A preview of what the family's own scope will say of one owner — the route's project, before
    * the organization's listing lands: read once per hold over plain REST (`ZeropsWire.read`),
    * outside the receiver, so neither its socket's login nor its family's registration holds it
@@ -248,7 +256,8 @@ export interface FamilySpec<F extends Family> {
   /**
    * Whether a value is its entity's end, after which it never changes (a process finished): an
    * end that a read or a baseline brings replaces a value that is no end, though the read carries
-   * no revision to compare — the end is the evidence. A push never needs it: it carries one.
+   * no revision to compare — the end is the evidence. A push never needs it: it carries one. An
+   * end held yields to no value that is no end, a late push's included.
    */
   readonly ended?: (value: FamilyValues[F]) => boolean;
   /**

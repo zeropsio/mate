@@ -152,13 +152,13 @@ export function ZeropsAccountData({ children }: { readonly children: ReactNode }
     [observation, registry, settingsReads],
   );
   useEffect(() => () => observation.stop(), [observation]);
-  useEffect(
-    () =>
-      browserPlatformSignals.listen((signal) => {
-        if (signal.type === "wake" && signal.visible) observation.resume();
-      }),
-    [observation],
-  );
+  useEffect(() => {
+    observation.visibility(browserPlatformSignals.hidden());
+    return browserPlatformSignals.listen((signal) => {
+      if (signal.type === "visibility") observation.visibility(signal.hidden);
+      if (signal.type === "wake" && signal.visible) observation.resume();
+    });
+  }, [observation]);
   const value = useMemo(
     () => ({
       data: store.data,

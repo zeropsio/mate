@@ -250,6 +250,15 @@ function admits(
 ): boolean {
   if (isFinalDeletion(row.family, current)) return false;
   if (current.content.kind === "purged" && input.method === "push") return false;
+  const ended = familySpec(row.family).ended as ((value: unknown) => boolean) | undefined;
+  // An end is final: a push or a listing that trails the read that brought it says nothing new.
+  if (
+    ended !== undefined &&
+    current.content.kind === "value" &&
+    ended(current.content.value) &&
+    !ended(row.value)
+  )
+    return false;
   const readIsNewer = familySpec(row.family).readIsNewer as
     | ((held: unknown, read: unknown) => boolean)
     | undefined;
@@ -278,7 +287,6 @@ function admits(
   )
     return true;
   // An end a read brings is the owner's last word, over a value that is no end (`FamilySpec.ended`).
-  const ended = familySpec(row.family).ended as ((value: unknown) => boolean) | undefined;
   if (
     ended !== undefined &&
     input.method !== "push" &&

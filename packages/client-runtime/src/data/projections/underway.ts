@@ -6,6 +6,7 @@
  * @module data/projections/underway
  */
 import { isUnderway, underwayOfProcess, type Underway } from "../../zerops/underway.ts";
+import { followingProcess, processScope } from "../families/process.ts";
 import { processRunning } from "../../zerops/platformStatus.ts";
 import type { ProcessValue } from "../../zerops/projectProcesses.ts";
 import { projectOperationsKey } from "../operations/receipts.ts";
@@ -21,6 +22,21 @@ const BOOTS: ReadonlySet<string> = new Set([RESTART, "stack.start", "stack.deplo
 
 interface ServiceKey extends ProjectKey {
   readonly serviceId: string;
+}
+
+/**
+ * A process as Zerops says it; one followed to the bound without an end (`DetailListing.follow`)
+ * is neither running nor ended: nobody can say.
+ */
+function saidOf(read: ProjectionReads, orgId: string, process: ProcessValue): Underway {
+  const said = underwayOfProcess(process);
+  const scope = processScope(orgId, process.id);
+  if (!processRunning(process.status) || read.phase(scope) !== "refused") return said;
+  return {
+    ...said,
+    state: "unknown",
+    failure: read.fault(scope)?.message ?? "Zerops did not say how it ended.",
+  };
 }
 
 /** This tab's newest restart of the service, where Zerops' process does not speak for it yet. */
@@ -91,7 +107,7 @@ const serviceRestartUnderway: Projection<ServiceKey, Underway | null> = {
     const onService = ofService(processes);
     const running = onService
       .filter((process) => process.actionName === RESTART)
-      .map(underwayOfProcess)
+      .map((process) => saidOf(read, orgId, process))
       .find(isUnderway);
     if (running !== undefined) return running;
     const lastBoot = (known: ReadonlyArray<ProcessValue>) =>
@@ -104,7 +120,7 @@ const serviceRestartUnderway: Projection<ServiceKey, Underway | null> = {
     // project's history is held that word comes, now or with its next read, so it is not over yet.
     const ending =
       history === "read" || history === "reading" ? lastBoot(ofService(retained)) : undefined;
-    if (ending !== undefined && processRunning(ending.status)) return underwayOfProcess(ending);
+    if (ending !== undefined && processRunning(ending.status)) return saidOf(read, orgId, ending);
     const last = lastBoot(onService);
     const attempt = attemptOf(read, key, onService);
     if (attempt !== undefined) {
@@ -117,11 +133,15 @@ const serviceRestartUnderway: Projection<ServiceKey, Underway | null> = {
         Date.parse(last.created) > sentAt;
       if (!past) return press;
     }
-    return last?.actionName === RESTART ? underwayOfProcess(last) : null;
+    return last?.actionName === RESTART ? saidOf(read, orgId, last) : null;
   },
 };
 
-/** Each named service's restart (`serviceRestartUnderway`), by service; none where nothing is to say. */
+/**
+ * Each named service's restart (`serviceRestartUnderway`), by service; none where nothing is to
+ * say. One that has not ended is followed by its process' id for as long as this is drawn, whoever
+ * pressed it.
+ */
 export const restartsUnderway: Projection<
   ProjectKey & { readonly serviceIds: ReadonlyArray<string> },
   Readonly<Record<string, Underway>>
@@ -129,6 +149,17 @@ export const restartsUnderway: Projection<
   name: "restartsUnderway",
   keyOf: ({ orgId, projectId, serviceIds }) => `${orgId}/${projectId}/${serviceIds.join(",")}`,
   equals: sameValue,
+  demand: (read, { orgId, projectId, serviceIds }) => {
+    const { retained } = read.derived(projectProcesses, { orgId, projectId });
+    return (retained ?? [])
+      .filter(
+        (process) =>
+          process.actionName === RESTART &&
+          processRunning(process.status) &&
+          process.serviceStackIds.some((id) => serviceIds.includes(id)),
+      )
+      .map(({ id }) => followingProcess(id));
+  },
   derive: (read, { orgId, projectId, serviceIds }) =>
     Object.fromEntries(
       serviceIds.flatMap((serviceId) => {

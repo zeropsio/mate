@@ -23,6 +23,7 @@ declare module "../model.ts" {
 }
 
 const HISTORY = "history";
+const PROCESS = "process";
 /** How many of a project's newest processes its history read asks Zerops for. */
 export const HISTORY_PAGE = 100;
 
@@ -108,10 +109,16 @@ export const processFamily: FamilySpec<"process"> = {
       },
     },
     {
-      // An accepted import keeps its own identity after it leaves the newest project history.
-      suffix: "process",
+      // One process by its id, whatever the lists say of it: an accepted import that left the newest
+      // project history, a restart followed to its end.
+      suffix: PROCESS,
       leaving: "absent-unverified",
       member: true,
+      // Zerops ends a build itself after an hour.
+      follow: {
+        boundMs: 60 * 60_000,
+        overdue: "Zerops has not said within an hour how it ended.",
+      },
       zerops: {
         path: ({ ownerId }) => `/process/${encodeURIComponent(ownerId ?? "")}`,
         items: (answer) =>
@@ -126,3 +133,11 @@ export const runningScope = (orgId: string) => scopeOf(processFamily, orgId);
 /** One project's newest hundred processes, observed while a screen demands them. */
 export const historyScope = (orgId: string, projectId: string): ScopeKey =>
   `zerops:${orgId}:${HISTORY}:${projectId}`;
+
+/** One process read by its id, followed to its end while demanded. */
+export const processScope = (orgId: string, processId: string): ScopeKey =>
+  `zerops:${orgId}:${PROCESS}:${processId}`;
+
+/** The demand that follows one process to its end. */
+export const followingProcess = (processId: string) =>
+  ({ family: "process", listing: PROCESS, ownerId: processId }) as const;

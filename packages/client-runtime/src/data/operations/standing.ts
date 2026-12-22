@@ -3,7 +3,8 @@
  * handle — declared by its kind's `observedIn` — and the one that shows the write (`reflectedIn`)
  * are held through the same `demandDetail` screens use, from acceptance until the operation is done
  * or refused. An end that came while the account was away is then read in that detail's next
- * baseline, and settles the operation. A write shown before its end is read afresh there, once.
+ * baseline, and settles the operation. The processes Zerops answered with are followed to their end
+ * by id (`DetailListing.follow`). A write shown before its end is read afresh there, once.
  *
  * Our own write is read back where a screen shows it: once its owner accepted it, each member it
  * affected whose own row a screen holds (a family's `member` listing) is read again, once — no push
@@ -14,6 +15,7 @@
 import type { DetailDemand } from "../demand.ts";
 import type { OperationReceipt } from "../model.ts";
 import { familySpec } from "../families/index.ts";
+import { followingProcess } from "../families/process.ts";
 import { operationProgressOf } from "../projections/operation.ts";
 import { readsOfState, type AccountStore } from "../store.ts";
 import type { RegisteredOperationKind } from "./kind.ts";
@@ -97,7 +99,11 @@ export function holdStandingDemands(options: {
         readAtReflection.add(requestId);
         afresh.push(observed);
       }
-      const demands = [observed, reflection].filter((demand) => demand !== null);
+      // The processes it started are followed to their end by id: a list says it when it says it.
+      const started = receipt.affected.flatMap(({ family, id }) =>
+        family === "process" ? [followingProcess(id)] : [],
+      );
+      const demands = [observed, reflection, ...started].filter((demand) => demand !== null);
       if (demands.length > 0) open.set(requestId, demands);
     }
     for (const [requestId, release] of held)

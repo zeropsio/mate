@@ -139,7 +139,8 @@ export type StreamEvent =
   | { readonly kind: "socket-created" }
   /**
    * `freshUntil`: when the value read stops being fresh by its family's own age; a sampled source
-   * is read again then, on the cadence where it names none. `readAt`: when the source answered it.
+   * is read again then, on the cadence where it names none, and so is a member followed to its
+   * end (`DetailListing.follow`). `readAt`: when the source answered it.
    */
   | {
       readonly kind: "baseline-committed";
@@ -478,7 +479,7 @@ function step(state: StreamState, event: StreamEvent, now: number): StreamTransi
             fault: null,
             ...(event.readAt === undefined ? {} : { readAt: event.readAt }),
             next:
-              state.mode === "sampled"
+              state.mode === "sampled" || event.freshUntil !== undefined
                 ? {
                     kind: "revalidate",
                     at: event.freshUntil ?? now + STREAM_POLICY.sampledIntervalMs,

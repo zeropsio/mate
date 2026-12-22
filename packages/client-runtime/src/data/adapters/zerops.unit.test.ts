@@ -11,6 +11,7 @@ import { fixtureWire, settle, type WireRequest } from "../__fixtures__/zeropsWir
 import { makeAccountRuntime } from "../accountRuntime/accountRuntime.ts";
 import type { DoorRequest } from "../accountRuntime/environments.ts";
 import { detailScopeOf } from "../demand.ts";
+import { followingProcess, processScope } from "../families/process.ts";
 import { projectsScope, ROUTE_PROJECT } from "../families/project.ts";
 import {
   PROJECT_SERVICES,
@@ -1256,6 +1257,109 @@ it.effect(
       );
       expect(fixture.requests.filter(({ path }) => path === "/user/info").length).toBe(2);
       yield* Fiber.interrupt(fiber);
+    }),
+);
+
+/** A service's restart that Zerops answers by its id, on a link that follows it. */
+const followedRestart = Effect.gen(function* () {
+  const store = makeAccountStore(AtomRegistry.make());
+  const row = {
+    id: "v-proc",
+    projectId: "v2",
+    status: "RUNNING",
+    actionName: "stack.restart",
+    created: "2026-12-22T01:00:01Z",
+    serviceStacks: [{ id: "v-app" }],
+  };
+  const zerops = { status: "RUNNING" };
+  const fixture = fixtureWire(
+    platform(
+      () => ({ items: [] }),
+      () => ({ status: 200, body: { ...row, status: zerops.status } }),
+    ),
+  );
+  const { fiber, link } = yield* running(store, fixture);
+  const demand = followingProcess(row.id);
+  link.demandDetail(demand);
+  yield* settle;
+  return {
+    link,
+    demand,
+    zerops,
+    reads: () => fixture.requests.filter(({ path }) => path === "/process/v-proc").length,
+    said: () => {
+      const fact = readsOfState(store.state()).fact("process", row.id);
+      return fact.kind === "known" ? fact.value.status : fact.kind;
+    },
+    stream: () => streamOf(store.state(), processScope(ORG, row.id)),
+    push: (status: string, version: number) =>
+      fixture
+        .push(fixture.subscription("/process/search", "updateStream"), {
+          update: [{ ...row, status, _version: version }],
+        })
+        .pipe(Effect.andThen(settle)),
+    pass: (ms: number) => TestClock.adjust(ms).pipe(Effect.andThen(settle)),
+    stop: Fiber.interrupt(fiber),
+  };
+});
+
+// witness: packages/client-runtime/src/data/reducer.ts |     ended(current.content.value) && →     false &&
+it.effect(
+  "AD-FOLLOWEND: A process known to run is read by its id until its end, then no more, and a late push cannot make it run again; breaks: a restart of 13 s reads Restarting for two minutes",
+  () =>
+    Effect.gen(function* () {
+      const restart = yield* followedRestart;
+      expect([restart.said(), restart.reads()]).toEqual(["RUNNING", 1]);
+      yield* restart.pass(1_000);
+      expect(restart.reads()).toBe(2);
+      restart.zerops.status = "FINISHED";
+      yield* restart.pass(1_000);
+      expect([restart.said(), restart.reads()]).toEqual(["FINISHED", 3]);
+      yield* restart.push("RUNNING", 7);
+      expect(restart.said()).toBe("FINISHED");
+      yield* restart.pass(60_000);
+      expect(restart.reads()).toBe(3);
+      yield* restart.stop;
+    }),
+);
+
+// witness: packages/client-runtime/src/data/adapters/zerops.ts | if (hiddenTab && scopeListing(scope).detail?.follow !== undefined) continue; → if (false) continue;
+it.effect(
+  "AD-FOLLOWHIDDEN: A hidden tab reads no process it follows and looks once when it is shown again; breaks: every tab left open asks Zerops all day",
+  () =>
+    Effect.gen(function* () {
+      const restart = yield* followedRestart;
+      restart.link.visibility(true);
+      yield* restart.pass(60_000);
+      const whileHidden = restart.reads();
+      expect(whileHidden).toBe(1);
+      restart.zerops.status = "FINISHED";
+      restart.link.visibility(false);
+      yield* settle;
+      expect([restart.said(), restart.reads()]).toEqual(["FINISHED", 2]);
+      yield* restart.stop;
+    }),
+);
+
+// witness: packages/client-runtime/src/data/adapters/zerops.ts | if (now - since >= detail.follow.boundMs) { → if (false) {
+it.effect(
+  "AD-FOLLOWBOUND: A process that says no end within an hour is asked no more until the person asks, and its reader is told why; breaks: it is asked for ever, or its button is held for ever",
+  () =>
+    Effect.gen(function* () {
+      const restart = yield* followedRestart;
+      for (let minute = 0; minute <= 61 * 6; minute += 1) yield* restart.pass(10_000);
+      expect(restart.stream()).toMatchObject({
+        phase: "refused",
+        fault: { message: "Zerops has not said within an hour how it ended." },
+      });
+      const asked = restart.reads();
+      expect(asked).toBeLessThan(400);
+      yield* restart.pass(600_000);
+      expect(restart.reads()).toBe(asked);
+      restart.link.retryDetail(restart.demand);
+      yield* settle;
+      expect(restart.reads()).toBe(asked + 1);
+      yield* restart.stop;
     }),
 );
 

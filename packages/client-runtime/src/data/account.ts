@@ -51,6 +51,8 @@ interface RunningLink {
    * and a link refused or waiting to retry tries at once.
    */
   readonly reread: () => void;
+  /** The tab was hidden or shown: hidden, it follows no process (`DetailListing.follow`). */
+  readonly visibility: (hidden: boolean) => void;
   /** Ends the demand: the link and its scopes pause, their facts stay. */
   readonly stop: () => void;
 }
@@ -61,6 +63,7 @@ function startZeropsNavigation(options: {
   readonly wire: ZeropsWire;
   readonly repairSession: Effect.Effect<void, StreamFault>;
   readonly verifiedUser?: ZeropsUser | undefined;
+  readonly hidden: boolean;
 }): RunningLink {
   const { store } = options;
   // Subscription names only need to differ within one receiver.
@@ -70,6 +73,7 @@ function startZeropsNavigation(options: {
     wire: options.wire,
     store,
     verifiedUser: options.verifiedUser,
+    hidden: options.hidden,
     makeId: () => `subscription-${(subscriptions += 1)}`,
   });
   const supervisor = Effect.runSync(
@@ -87,6 +91,7 @@ function startZeropsNavigation(options: {
       link.reread();
       Effect.runFork(supervisor.signal("input-changed"));
     },
+    visibility: link.visibility,
     stop: () => {
       Effect.runSync(supervisor.release);
       Effect.runFork(Fiber.interrupt(fiber));
@@ -94,7 +99,10 @@ function startZeropsNavigation(options: {
   };
 }
 
-interface RunningHq extends Omit<RunningLink, "revalidate" | "owedRead" | "renew" | "reread"> {
+interface RunningHq extends Omit<
+  RunningLink,
+  "revalidate" | "owedRead" | "renew" | "reread" | "visibility"
+> {
   /** The same organization's HQ reached over a new wire: the next socket opens over it. */
   readonly rewire: (wire: HqWire) => void;
   /** Asks HQ where a Mate may move, as the move opens. */
@@ -222,6 +230,8 @@ export interface AccountObservation {
   readonly retry: () => void;
   /** Network or renderer returned: retry a recovering source without reviving refusals. */
   readonly resume: () => void;
+  /** The tab was hidden or shown: hidden, it follows no process; shown again, it looks once. */
+  readonly visibility: (hidden: boolean) => void;
   /**
    * Renews each held member row no push keeps current (a project's own row, whose grants only it
    * names): an access round's renewal of what the account knows of everybody's grants.
@@ -246,6 +256,7 @@ export function observeAccount(options: {
   readonly kinds?: ReadonlyArray<RegisteredOperationKind>;
 }): AccountObservation {
   let shown: { readonly orgId: string; readonly link: RunningLink } | null = null;
+  let hidden = false;
   /**
    * Lets go of what the shown organization holds beside its link: the own rows of the Mates HQ
    * places that the roster does not list yet, and the member list that names HQ's people.
@@ -343,7 +354,7 @@ export function observeAccount(options: {
         revalidate: (demand) => shown?.link.revalidate(demand),
         ...(options.kinds === undefined ? {} : { kinds: options.kinds }),
       });
-      const link = startZeropsNavigation({ ...options, orgId, verifiedUser });
+      const link = startZeropsNavigation({ ...options, orgId, verifiedUser, hidden });
       shown = { orgId, link };
       attach("zerops");
       const stopRows = holdPlacedProjectRows({
@@ -473,6 +484,10 @@ export function observeAccount(options: {
     resume: () => {
       shown?.link.signal("resume");
       for (const { link } of hqs.values()) link.signal("resume");
+    },
+    visibility: (now) => {
+      hidden = now;
+      shown?.link.visibility(now);
     },
     stop: () => {
       stopStanding?.();

@@ -333,3 +333,37 @@ it.effect(
       expect(streamOf(store.state(), detailScopeOf("org", set)).demanded).toBe(false);
     }),
 );
+
+// witness: packages/client-runtime/src/data/operations/standing.ts | family === "process" ? [followingProcess(id)] : [], → [],
+it.effect(
+  "ST-FOLLOW: A write Zerops answered with a process has that process read by its id at once, with no screen asking; breaks: the presser waits minutes for Zerops to say its restart ended",
+  () =>
+    Effect.gen(function* () {
+      const store = makeAccountStore(AtomRegistry.make());
+      const fixture = emptyZerops();
+      const account = observeAccount({ store, wire: fixture.wire, repairSession: Effect.void });
+      yield* Effect.addFinalizer(() => Effect.sync(() => account.close()));
+      account.show("org");
+      yield* settle;
+      store.dispatch({
+        kind: "operation-recorded",
+        requestId: "r1",
+        intent: { kind: "service-restart", orgId: "org", projectId: "p1", serviceId: "app" },
+        sentAt: 0,
+      });
+      store.dispatch({
+        kind: "operation-receipt",
+        receipt: {
+          requestId: "r1",
+          operationId: "proc-1",
+          executor: "zerops",
+          affected: [{ family: "process", id: "proc-1" }],
+          handles: ["proc-1"],
+          acceptance: { kind: "accepted" },
+          outcome: { kind: "pending" },
+        },
+      });
+      yield* settle;
+      expect(fixture.requests.some(({ path }) => path === "/process/proc-1")).toBe(true);
+    }),
+);

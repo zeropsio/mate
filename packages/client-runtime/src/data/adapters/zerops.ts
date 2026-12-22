@@ -196,6 +196,10 @@ function freshUntil(
   return sampled.freshMs !== null && sampled.freshMs > 0 ? readAt + sampled.freshMs : undefined;
 }
 
+/** How soon a followed member is read again, at least and at most (`DetailListing.follow`). */
+const FOLLOW_MIN_MS = 1_000;
+const FOLLOW_MAX_MS = 10_000;
+
 /** Each row its family decodes; a damaged row is refused alone, its neighbours admitted. */
 function rowsOf(family: Family, raw: ReadonlyArray<unknown>): ReadonlyArray<Row> {
   const spec = familySpec(family);
@@ -252,6 +256,8 @@ export function zeropsNavigationLink(options: {
   readonly wire: ZeropsWire;
   readonly store: AccountStore;
   readonly verifiedUser?: ZeropsUser | undefined;
+  /** Whether the tab is hidden as the link starts (`visibility` tells it from then on). */
+  readonly hidden?: boolean;
   /** A fresh subscription name. */
   readonly makeId: () => string;
 }): Pick<LinkOptions, "key" | "scopes" | "details" | "attempt" | "childMoved"> & {
@@ -274,6 +280,8 @@ export function zeropsNavigationLink(options: {
   readonly renew: (demand: DetailDemand) => void;
   /** Refresh the project and service memberships on the open receiver. */
   readonly reread: () => void;
+  /** The tab was hidden or shown: hidden, it follows no process (`DetailListing.follow`). */
+  readonly visibility: (hidden: boolean) => void;
 } {
   const { orgId, store } = options;
   // Catalogue verification, route previews and detail holds all read the same member's fact.
@@ -525,6 +533,33 @@ export function zeropsNavigationLink(options: {
     )
       oweAfresh(scope);
     tellScope(scope, { kind: "revalidate" });
+  };
+  let hiddenTab = options.hidden === true;
+  /** Since when each member that has not ended is followed (`DetailListing.follow`). */
+  const followedSince = new Map<ScopeKey, number>();
+  /**
+   * When a member just read is read again: `null` once it ended (or is not followed), `overdue`
+   * past its bound.
+   */
+  const followedNext = (scope: ScopeKey, id: string, now: number): number | "overdue" | null => {
+    const { spec, detail } = scopeListing(scope);
+    const fact = store.state().facts.get(factKey(spec.family, id));
+    const ended = spec.ended as ((value: unknown) => boolean) | undefined;
+    if (
+      detail?.follow === undefined ||
+      fact?.content.kind !== "value" ||
+      ended?.(fact.content.value) !== false
+    ) {
+      followedSince.delete(scope);
+      return null;
+    }
+    const since = followedSince.get(scope) ?? now;
+    if (now - since >= detail.follow.boundMs) {
+      followedSince.delete(scope);
+      return "overdue";
+    }
+    followedSince.set(scope, since);
+    return now + Math.min(Math.max((now - since) / 10, FOLLOW_MIN_MS), FOLLOW_MAX_MS);
   };
   /** The entity a detail scope observes: `zerops:org:services:p1` → `p1`. */
   const ownerOf = (scope: ScopeKey) => scope.split(":").slice(3).join(":");
@@ -1422,7 +1457,17 @@ export function zeropsNavigationLink(options: {
               partial: partialAnswer(items, rows, undefined),
             }),
           );
-          yield* signal(scope, { kind: "baseline-committed" });
+          const next = followedNext(scope, ownerId, yield* Clock.currentTimeMillis);
+          if (next === "overdue")
+            return yield* signal(scope, {
+              kind: "fault",
+              fault: { outcome: "definitive-refusal", message: detail?.follow?.overdue ?? "" },
+              jitter: 0,
+            });
+          yield* signal(scope, {
+            kind: "baseline-committed",
+            ...(next === null ? {} : { freshUntil: next }),
+          });
         });
 
       /**
@@ -1467,6 +1512,7 @@ export function zeropsNavigationLink(options: {
         for (const scope of observed.keys())
           if (!demanded.has(scope)) {
             observed.delete(scope);
+            followedSince.delete(scope);
             dirtyDetails.delete(scope);
             yield* forgetQueries(scope);
           }
@@ -1520,6 +1566,8 @@ export function zeropsNavigationLink(options: {
           }
           // A sampled detail's revalidation comes due on its cadence while it stays demanded.
           if (stream.phase === "live" && stream.next.kind === "revalidate") {
+            // A hidden tab follows nothing; its return looks once (`visibility`).
+            if (hiddenTab && scopeListing(scope).detail?.follow !== undefined) continue;
             if (stream.next.at > now) wakeAt = Math.min(wakeAt, stream.next.at);
             else fresh.push(scope);
             continue;
@@ -1736,5 +1784,12 @@ export function zeropsNavigationLink(options: {
     },
     renew: (demand) => demands.renew(detailScopeOf(orgId, demand)),
     reread: () => rereadAttempt?.(),
+    visibility: (hidden) => {
+      if (hiddenTab === hidden) return;
+      hiddenTab = hidden;
+      // The time nobody looked is no time followed.
+      followedSince.clear();
+      if (!hidden) wakeAttempt?.();
+    },
   };
 }
