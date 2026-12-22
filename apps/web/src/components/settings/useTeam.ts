@@ -29,7 +29,7 @@ import {
   useDetailDemand,
   useProjection,
 } from "~/zerops/accountData";
-import { randomUUID } from "~/lib/utils";
+import { accessChangePress } from "~/zerops/accessChangePress";
 import { useAccountOperationsOptional, type AccountOperations } from "~/zerops/accountOperations";
 import { isChief } from "@t3tools/client-runtime/zerops/chief";
 import { invitedNames } from "~/zerops/invitationMemory";
@@ -234,20 +234,19 @@ export function useTeam(grantsOf?: ReadonlyArray<string>) {
   );
 
   /**
-   * Starts one person's access change at HQ (`start-access-changes`), under an id chosen here:
-   * resolves once HQ took it, rejects with HQ's refusal in words. HQ runs it whatever becomes of
-   * this tab; its row reads how it goes (`accessOperations`).
+   * Starts one person's access change at HQ (`accessChangePress`): resolves once HQ took it,
+   * rejects with HQ's refusal in words; pressed again after a lost answer it is the same change.
+   * HQ runs it whatever becomes of this tab; its row reads how it goes (`accessOperations`).
    */
   const startAccessChange = useCallback(
-    (change: HqAccessChange) => {
-      if (clientId === null) return Promise.reject(new Error("Zerops isn't reachable from here."));
-      return write({
-        kind: "start-access-changes",
-        orgId: clientId,
-        changes: [{ id: randomUUID(), change }],
-      });
+    async (change: HqAccessChange): Promise<void> => {
+      if (clientId === null || operations === null)
+        throw new Error("Zerops isn't reachable from here.");
+      const { progress, evidence } = await operations.press(accessChangePress(clientId, [change]));
+      const trouble = writeTrouble(progress, evidence);
+      if (trouble !== null) throw new Error(trouble);
     },
-    [clientId, write],
+    [clientId, operations],
   );
   /** Continue on a change waiting for the viewer's fresh sign-in; Delete on one that stopped. */
   const continueAccessChange = useCallback(
@@ -277,7 +276,7 @@ export function useTeam(grantsOf?: ReadonlyArray<string>) {
     [clientId, write],
   );
 
-  // The viewer's access changes, as HQ shows them to their maker.
+  // The access changes HQ shows the viewer: their own, and what a colleague is changing now.
   const operationsOf = useProjection(
     accessOperations,
     clientId === null ? null : { orgId: clientId, viewer: viewerUserId },

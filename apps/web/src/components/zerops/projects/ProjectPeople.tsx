@@ -41,7 +41,6 @@ import { zeropsErrorMessage } from "@t3tools/client-runtime/zerops/errors";
 import { Atom } from "effect/reactivity";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-import { randomUUID } from "~/lib/utils";
 import {
   useAccountDataOptional,
   useAccountOrgId,
@@ -49,6 +48,7 @@ import {
   useDetailReadAsOpened,
   useProjection,
 } from "~/zerops/accountData";
+import { accessChangePress } from "~/zerops/accessChangePress";
 import { captureAccountLifetime } from "~/zerops/accountLifetime";
 import { useAccountOperationsOptional } from "~/zerops/accountOperations";
 import { useZeropsSessionOptional } from "~/zerops/sessionContext";
@@ -269,7 +269,7 @@ function changedPeople(
   ];
 }
 
-/** The viewer's changes of people's access to these places, a read access grant aside. */
+/** The changes of people's access to these places, whoever made them, a read access grant aside. */
 function placeChanges(
   changes: ReadonlyArray<AccessOperation>,
   places: Parameters<typeof changeConcerns>[1],
@@ -308,13 +308,8 @@ export function useAccessChanges() {
       if (changes.length === 0) return;
       setSaving((held) => new Set(held).add(key));
       said(null);
-      // One id per change, chosen once per press: the same start sent again answers the same ones.
       void operations
-        .submit({
-          kind: "start-access-changes",
-          orgId,
-          changes: changes.map((change) => ({ id: randomUUID(), change })),
-        })
+        .press(accessChangePress(orgId, changes))
         .then(
           ({ progress, evidence }) => {
             if (isCurrent()) said(writeTrouble(progress, evidence));

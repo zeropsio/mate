@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect";
 import { AtomRegistry } from "effect/reactivity";
 import { expect, it } from "vite-plus/test";
 import { kitExecutors } from "~/design/mount";
+import { accessChangePress } from "~/zerops/accessChangePress";
 import { accountOperations } from "~/zerops/accountOperations";
 
 // witness: apps/web/src/zerops/accountOperations.ts | pressAttemptFor(held, → pressAttemptFor(null,
@@ -179,4 +180,45 @@ it("CDS-STAGE-UPDATE-EACH: Each Stage's Update is its own press: Update pressed 
   expect(registry.get(operations.actOf(update("stage-2")))).toMatchObject({ stage: "working" });
   for (const answer of answers.values()) answer();
   await second;
+});
+
+// witness: apps/web/src/zerops/accountOperations.ts | ...(body.kind === "start-access-changes" → ...(body.kind === "ask-read-access"
+it("CDS19: An access choice pressed again after a lost answer goes to HQ as the same change, also after a press for another person, and each change of one start keeps its own id; breaks: a repeated press is a second access change, or a choice for one person forgets the lost press for another", async () => {
+  const registry = AtomRegistry.make();
+  const store = makeAccountStore(registry);
+  const sent: Array<ReadonlyArray<string>> = [];
+  let lost = 2;
+  const submit: OperationExecutor["submit"] = (id, intent) => {
+    if (intent.kind === "start-access-changes") sent.push(intent.changes.map((one) => one.id));
+    if (lost-- > 0) return Effect.fail({ outcome: "uncertain-acceptance", message: "No answer." });
+    return Effect.succeed({
+      requestId: id,
+      operationId: id,
+      executor: "hq",
+      affected: [],
+      handles: [],
+      acceptance: { kind: "accepted" },
+      outcome: { kind: "succeeded", evidence: "HQ took it." },
+    } as const);
+  };
+  const operations = accountOperations(store, registry, {
+    ...kitExecutors,
+    hq: { ...kitExecutors.hq, submit },
+  });
+  const remove = (...people: ReadonlyArray<string>) =>
+    accessChangePress(
+      "example",
+      people.map((userId) => ({ kind: "remove", userId })),
+    );
+
+  await operations.press(remove("u1", "u2"));
+  await operations.press(remove("u3"));
+  await operations.press(remove("u1", "u2"));
+
+  const [first, other, again] = sent;
+  expect(again).toEqual(first);
+  expect(other).not.toEqual(first);
+  expect(new Set(first).size).toBe(2);
+  const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+  expect(first?.every((id) => uuid.test(id))).toBe(true);
 });

@@ -17,14 +17,11 @@ import { Atom } from "effect/reactivity";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { captureAccountLifetime } from "./accountLifetime";
-import { useAccountOperationsOptional, type AccountOperations } from "./accountOperations";
+import { accessChangePress } from "./accessChangePress";
+import { useAccountOperationsOptional, type PressIntent } from "./accountOperations";
 import { useSettingsReadHost } from "./accountSettingsReads";
 import { useAccountOrgId, useAccountStoreForAdapters } from "./ZeropsAccountData";
-import { randomUUID } from "~/lib/utils";
-import { readAccessGrantChanges } from "./readAccessRequests.logic";
 import { writeTrouble } from "./zeropsWrite";
-
-type Intent = Parameters<AccountOperations["submit"]>[0];
 
 const UNREAD = Atom.make<ReadAccessRead>({ state: "unread" });
 
@@ -71,7 +68,7 @@ export function useReadAccessRequests(
    * asks, grants or declines twice.
    */
   const run = useCallback(
-    (at: string, intent: Intent) => {
+    (at: string, intent: PressIntent) => {
       if (operations === null || host === null || key === null) return;
       const isCurrent = captureAccountLifetime();
       const said = (trouble: string | null) =>
@@ -81,7 +78,7 @@ export function useReadAccessRequests(
       setBusy((held) => new Set(held).add(at));
       said(null);
       void operations
-        .submit(intent)
+        .press(intent)
         .then(({ progress, evidence }) => writeTrouble(progress, evidence))
         .then(
           (trouble) => {
@@ -122,11 +119,10 @@ export function useReadAccessRequests(
      */
     grant: (request: ReadAccessRequest) => {
       if (key !== null)
-        run(request.id, {
-          kind: "start-access-changes",
-          orgId: key.orgId,
-          changes: readAccessGrantChanges(request, randomUUID()),
-        });
+        run(
+          request.id,
+          accessChangePress(key.orgId, [{ kind: "readAccess", requestId: request.id }]),
+        );
     },
     decline: (request: ReadAccessRequest) => {
       if (key !== null)
