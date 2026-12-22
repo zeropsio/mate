@@ -204,7 +204,7 @@ export function PanelRows({
 }) {
   return (
     <Card size="rows" variant="flat">
-      <div className="grid min-w-0" data-panel-rows="" {...data}>
+      <div className="flex min-w-0 flex-col" data-panel-rows="" {...data}>
         {children}
       </div>
     </Card>

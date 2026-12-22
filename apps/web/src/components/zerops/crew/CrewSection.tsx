@@ -190,7 +190,7 @@ function CrewAtWork({
     return (theirs.find(({ piece }) => piece.moves) ?? theirs[0])?.piece;
   };
   return (
-    <div className="grid min-w-0" data-crew-pieces="">
+    <div className="flex min-w-0 flex-col" data-crew-pieces="">
       {lineUp.groups.flatMap(({ kind, caption, faces, you }) => [
         ...faces.map((face) => {
           const piece = onIt(face.handle);

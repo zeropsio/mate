@@ -521,7 +521,7 @@ function RowBody(props: VaultRowProps) {
             Hide it
           </Button>
         )}
-        <Button disabled={busy} onClick={() => void remove()} size="sm" variant="destructive">
+        <Button disabled={busy} onClick={() => void remove()} size="sm" variant="destructive-ghost">
           Remove
         </Button>
       </div>
