@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { STAGE_SETTING_UP } from "@t3tools/client-runtime/zerops";
@@ -15,11 +17,36 @@ export const STAGE_MISSING_WORDS = {
 } as const;
 
 /**
+ * A place nothing runs in, on one quiet line in its seat: a hollow dot, its name, what there is to
+ * say, and its one way forward at the line's end, where it has one.
+ */
+export function MissingPlaceLine({
+  name,
+  words,
+  children,
+}: {
+  readonly name: string;
+  readonly words: string;
+  readonly children?: ReactNode;
+}) {
+  return (
+    <div
+      className="flex min-h-8 min-w-0 items-center gap-x-2 text-body"
+      data-zerops-missing-place=""
+    >
+      <Badge aria-label={words} dot hollow tone="neutral" />
+      <span className="shrink-0 font-medium text-foreground">{name}</span>
+      <span className="min-w-0 flex-1 truncate text-muted-foreground">{words}</span>
+      {children}
+    </div>
+  );
+}
+
+/**
  * A project with no Stage, said wherever its release would open on Stage: the project page's
  * places, the Places page, Production's page, Release in the app bar and the release's sheet.
- * Stage is optional, so it is one quiet line in Stage's seat, no taller than Production's: a
- * hollow dot (nothing runs there), its name, that it is optional, and its one way forward at the
- * line's end, whose tooltip says what Stage is for.
+ * Stage is optional, so it is one quiet line in Stage's seat (`MissingPlaceLine`), no taller than
+ * Production's, that says it is optional; its way forward's tooltip says what Stage is for.
  */
 export function StageMissing({
   onAdd,
@@ -34,15 +61,7 @@ export function StageMissing({
   readonly blocked?: boolean | undefined;
 }) {
   return (
-    <div
-      className="flex min-h-8 min-w-0 items-center gap-x-2 text-body"
-      data-zerops-stage-missing=""
-    >
-      <Badge aria-label={STAGE_MISSING_WORDS.optional} dot hollow tone="neutral" />
-      <span className="shrink-0 font-medium text-foreground">{STAGE_MISSING_WORDS.name}</span>
-      <span className="min-w-0 flex-1 truncate text-muted-foreground">
-        {STAGE_MISSING_WORDS.optional}
-      </span>
+    <MissingPlaceLine name={STAGE_MISSING_WORDS.name} words={STAGE_MISSING_WORDS.optional}>
       {onAdd === undefined ? null : (
         <Tooltip>
           <TooltipTrigger
@@ -55,7 +74,7 @@ export function StageMissing({
           <TooltipPopup>{STAGE_MISSING_WORDS.why}</TooltipPopup>
         </Tooltip>
       )}
-    </div>
+    </MissingPlaceLine>
   );
 }
 

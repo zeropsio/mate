@@ -14,6 +14,7 @@ import { Section } from "~/components/ui/section";
 import { Skeleton } from "~/components/ui/skeleton";
 import { Text } from "~/components/ui/text";
 import { MateGrid } from "~/components/zerops/primitives/MateCard";
+import { MissingPlaceLine } from "~/components/zerops/place/StageMissing";
 import { PlaceRow } from "~/components/zerops/primitives/PlaceRow";
 
 import { PlacePageLink } from "../SettingsSubPage";
@@ -32,8 +33,9 @@ export interface PlaceFooterFacts {
  * Places, under its title on the page's rhythm: one card per place in the one place grammar
  * (`placeRows`), 12 px apart, Production first, then each Stage, then Dev with its line and its
  * Mates as cards. Each card ends with its services, Vault and cost; every card's words start 18 px
- * inside its edge, the missing Stage's line with them. An application with no Stage has the one quiet line that says so everywhere
- * (`StageMissing`) on a card in Stage's seat; Add a Stage stands after the last Stage where HQ offers another. Pure: the design
+ * inside its edge, a missing place's line with them. An application with no Stage has the one quiet
+ * line that says so everywhere (`StageMissing`) on a card in Stage's seat, and Production that
+ * nothing runs yet has the same line in its own (`MissingPlaceLine`); Add a Stage stands after the last Stage where HQ offers another. Pure: the design
  * flows draw it with fixtures.
  */
 export function PlacesView({
@@ -85,10 +87,16 @@ export function PlacesView({
           <Loading count={3} label="Reading places" shape="rows" />
         ) : (
           rows.rows.map((row) =>
-            row.noStage === true ? (
+            row.noStage === true || row.notLive === true ? (
               <Card data-place-row={row.id} key={row.id} size="rows">
                 {/* Its line starts where a place's name does: a row's own inset. */}
-                <div className="px-3 py-1.5">{stageMissing}</div>
+                <div className="px-3 py-1.5">
+                  {row.noStage === true ? (
+                    stageMissing
+                  ) : (
+                    <MissingPlaceLine name={row.name} words={row.state?.word ?? ""} />
+                  )}
+                </div>
               </Card>
             ) : (
               <div className="flex min-w-0 flex-col gap-3" key={row.id}>

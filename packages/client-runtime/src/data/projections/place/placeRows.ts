@@ -109,6 +109,8 @@ export interface PlaceRowRead {
    * that says so (`StageMissing`), never as a place's row.
    */
   readonly noStage?: true | undefined;
+  /** Production that nothing runs yet: a place missing as `noStage` is, drawn as its quiet line. */
+  readonly notLive?: true | undefined;
 }
 
 /** What a Stage builds from, by name, and whether it is behind that branch's head. */
@@ -545,6 +547,7 @@ export function placeRowsOf(facts: PlaceRowsFacts): PlaceRowsRead {
             : [
                 {
                   ...emptyRow("production", "production"),
+                  notLive: true,
                   state: word(PLACE_ROW_WORDS.notLive, "neutral"),
                 },
               ];
