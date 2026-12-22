@@ -10,7 +10,7 @@
  * standing when the conversation opens, or with reduced motion, it is placed.
  */
 import type { CrewPulseLine } from "@t3tools/client-runtime/zerops/crew/crewPulse";
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 
 import { COMPOSER_ATTACHED_OUTLINE } from "~/components/chat/composerAttached";
 import { type CrewsCardFrom, crewsCardHandle } from "~/components/chat/appBar/crewsCard";
@@ -61,6 +61,7 @@ export function CrewLineDrawer({
   readonly held?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const words = useId();
   // The line drawn: the Mate's, else the last one while it glides away.
   const [shown, setShown] = useState(line);
   const [leaving, setLeaving] = useState(false);
@@ -117,28 +118,31 @@ export function CrewLineDrawer({
       <div className="chat-composer-drawer-slot">
         <div
           className={cn(
-            "chat-composer-drawer-surface chat-composer-drawer-attached flex min-h-10 items-center gap-2 ps-1.5 pe-2 pt-1",
+            "chat-composer-drawer-surface chat-composer-drawer-attached flex min-h-10 items-center gap-2 ps-3",
+            // Its press stands as far from the card's end as from its top and bottom.
+            end === null ? "pe-3" : "pe-1",
             COMPOSER_ATTACHED_OUTLINE,
           )}
         >
-          {handle === undefined ? (
-            <span className="flex min-w-0 flex-1 px-1.5 py-1">{row}</span>
-          ) : (
-            <PopoverTrigger
-              handle={handle}
-              onClick={(event) => holdPress(handle, event.currentTarget.id)}
-              payload="line"
-              render={
-                <Button className="group/line flex min-w-0 flex-1 text-start" variant="bare" />
-              }
-            >
-              {/* Lit under the pointer, and while the card it opened stands. */}
-              <span className="flex min-w-0 flex-1 rounded-control px-1.5 py-1 transition-colors duration-150 ease-out-strong group-data-popup-open/line:bg-item-hover pointer-fine:group-hover/line:bg-item-hover motion-reduce:transition-none">
-                {row}
-              </span>
-            </PopoverTrigger>
+          {handle === undefined ? null : (
+            // The whole card is the press, a layer its size under what it says.
+            <span className="absolute inset-x-0 top-0 bottom-(--chat-composer-attachment-overlap) flex">
+              <PopoverTrigger
+                aria-labelledby={words}
+                handle={handle}
+                onClick={(event) => holdPress(handle, event.currentTarget.id)}
+                payload="line"
+                render={<Button className="group/line flex-1" shape="card" variant="bare" />}
+              >
+                {/* Lit under the pointer, and while the crews card it opened stands. */}
+                <span className="block size-full rounded-card transition-colors duration-150 ease-out-strong group-data-popup-open/line:bg-item-hover pointer-fine:group-hover/line:bg-item-hover motion-reduce:transition-none" />
+              </PopoverTrigger>
+            </span>
           )}
-          {end}
+          <span className="pointer-events-none relative flex min-w-0 flex-1" id={words}>
+            {row}
+          </span>
+          {end === null ? null : <span className="relative flex shrink-0">{end}</span>}
         </div>
       </div>
     </div>
