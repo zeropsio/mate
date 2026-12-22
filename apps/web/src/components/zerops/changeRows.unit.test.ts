@@ -478,7 +478,9 @@ it('MN-DEVLOOK: A turn that only looked whether a dev server runs reports nothin
       span: { opener: null },
       stretches: [{ entries }],
     } as unknown as Parameters<typeof deriveOutcome>[0]["turn"];
-    return deriveOutcome({ turn, landed: [] })?.live.map((service) => service.word) ?? [];
+    return (
+      deriveOutcome({ turn, landed: [], stoodBy: [] })?.live.map((service) => service.word) ?? []
+    );
   };
   expect([
     report([call("status", false)]),
