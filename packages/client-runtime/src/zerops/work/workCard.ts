@@ -559,7 +559,15 @@ export interface WorkChangeRecord {
   readonly previewBuild?: HqChange["previewBuild"];
   readonly standing?:
     | {
-        readonly draft?: { readonly kind: string; readonly note?: string } | null | undefined;
+        readonly draft?:
+          | {
+              readonly kind: string;
+              readonly note?: string;
+              /** The person whose Accept of it a void ended (HQ's `voidedAccept`). */
+              readonly voidedAccept?: { readonly by: string } | undefined;
+            }
+          | null
+          | undefined;
         readonly change?: { readonly kind: string; readonly repo?: string } | null | undefined;
       }
     | null
@@ -1015,13 +1023,18 @@ function acceptedOf(
 }
 
 /**
- * Whom an earlier Accept is put on, where HQ says new work stands since it (`newer-work`): the
- * Draft waits for its Accept again. No one named for a rule's accept.
+ * Whom an earlier Accept is put on, where its Draft waits for its Accept again: the person whose
+ * Accept of this Draft a void ended, as HQ names them (`voidedAccept`); else, where HQ says new work
+ * stands since the accepted version (`newer-work`), whoever accepted that version, no one for a
+ * rule's. The Draft's own Accept outranks the version's: it is the later one, pressed on what the
+ * reader sees.
  */
 function changedSinceAccept(
   change: WorkChangeRecord,
   names: Pick<WorkChangeFacts, "person" | "picture">,
 ): { readonly by?: ProcessPerson | undefined } | undefined {
+  const voided = change.standing?.draft?.voidedAccept;
+  if (voided !== undefined) return { by: namedPerson(voided.by, names) };
   if (change.standing?.change?.kind !== "newer-work") return undefined;
   const version = change.acceptedVersion;
   return version?.acceptedBy === undefined || version.byRule === true

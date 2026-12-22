@@ -970,6 +970,66 @@ it("WSA-NEWERACCEPTED: A newer Draft beside an accepted version, once accepted a
   ]);
 });
 
+// witness: packages/client-runtime/src/zerops/work/workCard.ts |   if (voided !== undefined) return { by: namedPerson(voided.by, names) }; →   if (false) return { by: namedPerson(voided.by, names) };
+it("WSA-VOIDEDACCEPT: A Draft whose Accept a void ended says beside the Accept offered again that its Mate changed it after that Accept, in the card's words for its reader (you, or the person by name); the Draft's own voided Accept outranks the accepted version's, and a Draft HQ names none of says nothing of it; breaks: a person's Accept and merge is gone with nothing said, or the card blames an older Accept than the one just undone", () => {
+  const names: Readonly<Record<string, string>> = { dana: "Dana", rhea: "Rhea" };
+  const seen = (
+    draft: { readonly kind: "ready"; readonly voidedAccept?: { readonly by: string } },
+    userId: string,
+    acceptedBy?: string,
+  ) => {
+    const listed = navigationStandingLiteral(21, "Cart", {
+      standing: { draft, change: acceptedBy === undefined ? null : { kind: "newer-work" } },
+      may: ["review", "accept", "send-back", "drop"],
+      asks: true,
+    });
+    const change = {
+      ...listed,
+      authorUserId: "dana",
+      ...(acceptedBy === undefined
+        ? {}
+        : {
+            acceptedVersion: {
+              number: 1,
+              title: "Cart",
+              heads: { web: "a".repeat(40) },
+              acceptedAt: "2026-01-15T08:15:00.000Z",
+              acceptedBy,
+            },
+          }),
+    };
+    const standingReader = { mateName: "Lark", userId, person: (id: string) => names[id] };
+    const step = changeWorkStep(change, standingReader);
+    const people = changeWorkPeople(
+      change,
+      { accept: true, merge: false, waits: step.waits },
+      standingReader,
+    );
+    const { process } = changeWorkProcess(
+      change,
+      { step, people, presses: ["review", "accept", "send-back"] },
+      { ...standingReader, mate: lark },
+    );
+    if (process === null) throw new Error("no moment");
+    const card = cardSeen(process, reader(people.reader));
+    return [card.says, card.short?.says];
+  };
+  const voided = { kind: "ready", voidedAccept: { by: "dana" } } as const;
+  expect([
+    seen({ kind: "ready" }, "dana"),
+    seen(voided, "dana"),
+    seen(voided, "rhea"),
+    seen(voided, "dana", "rhea"),
+    seen({ kind: "ready" }, "dana", "rhea"),
+  ]).toEqual([
+    [undefined, undefined],
+    ["Lark changed it after you accepted", "Changed after your Accept"],
+    ["Lark changed it after Dana accepted", "Changed after its Accept"],
+    ["Lark changed it after you accepted", "Changed after your Accept"],
+    ["Lark changed it after Rhea accepted", "Changed after its Accept"],
+  ]);
+});
+
 const prUrl = "https://github.com/acme/shop/pull/58";
 
 // witness: packages/client-runtime/src/zerops/work/workCard.ts |     : { number: pullRequest.number, url: pullRequest.url }; →     : undefined;

@@ -510,6 +510,12 @@ const ClashRepo = Schema.optionalKey(RepoName);
 const HqChangeNotice = Schema.Literals(["waiting", "taken"]);
 export type HqChangeNotice = typeof HqChangeNotice.Type;
 const Notice = Schema.optionalKey(HqChangeNotice);
+/**
+ * The person whose Accept a void ended (a push, a stale take, an authorship hand, a placement
+ * change), as HQ names it on a `working` or `ready` Draft until its next Accept, drop or merge;
+ * absent from an HQ that does not say it.
+ */
+const VoidedAccept = Schema.optionalKey(Schema.Struct({ by: Schema.String }));
 
 export const HqDraftStanding = Schema.Union([
   Schema.Struct({
@@ -517,6 +523,7 @@ export const HqDraftStanding = Schema.Union([
     note: Schema.optionalKey(Schema.Literal(CLASHES_WITH_MAIN)),
     repo: ClashRepo,
     notice: Notice,
+    voidedAccept: VoidedAccept,
   }),
   Schema.Struct({ kind: Schema.Literal("rule-stopped") }),
   Schema.Struct({ kind: Schema.Literal("failed"), notice: Notice }),
@@ -554,6 +561,7 @@ export const HqDraftStanding = Schema.Union([
     note: Schema.optionalKey(Schema.String),
     repo: ClashRepo,
     notice: Notice,
+    voidedAccept: VoidedAccept,
   }),
   UnrecognizedStanding,
 ]);
