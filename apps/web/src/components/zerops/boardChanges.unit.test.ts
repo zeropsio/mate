@@ -682,7 +682,7 @@ it("MN550: A change on Production with no release attribution is listed under Li
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |         earlier: (folds && !opened.has(lane.id) ? items.length - fold : 0) + unread, →         earlier: folds && !opened.has(lane.id) ? items.length - fold : 0,
-it("MN-LIVEUNREAD: Live counts every change HQ holds live, the ones the Board has not read yet among them, and its fold says how many it shows earlier, those folded and those to read, until all are read and shown; a picked version holds what HQ says it brought, its counts HQ's; breaks: each new merge pushes the oldest live task out of Live without a word, or the version menu counts only what the Board happens to hold", () => {
+it("MN-LIVEUNREAD: Live's fold says how many it shows earlier, those folded and those to read, until all are read and shown; a picked version holds what HQ says it brought, its counts HQ's; breaks: each new merge pushes the oldest live task out of Live without a word, or the version menu counts only what the Board happens to hold", () => {
   const [, change] = literals.author;
   const mergedAt = "2026-12-01T10:00:00Z";
   const live = (number: number) => ({
@@ -715,7 +715,6 @@ it("MN-LIVEUNREAD: Live counts every change HQ holds live, the ones the Board ha
     );
     const found = read.lanes.find(({ id }) => id === "live");
     return {
-      count: found?.count,
       shown: found?.items.length,
       earlier: found?.earlier,
       unread: found?.unread,
@@ -728,14 +727,13 @@ it("MN-LIVEUNREAD: Live counts every change HQ holds live, the ones the Board ha
     allRead: lane(true, 0),
   }).toEqual({
     folded: {
-      count: "29",
       shown: RECENT_SHOWN,
       earlier: 6 - RECENT_SHOWN + 23,
       unread: 23,
       brought: 29,
     },
-    opened: { count: "29", shown: RECENT_SHOWN, earlier: 23, unread: 23, brought: 29 },
-    allRead: { count: "6", shown: RECENT_SHOWN, earlier: 0, unread: 0, brought: 29 },
+    opened: { shown: RECENT_SHOWN, earlier: 23, unread: 23, brought: 29 },
+    allRead: { shown: RECENT_SHOWN, earlier: 0, unread: 0, brought: 29 },
   });
 });
 
@@ -822,7 +820,7 @@ it("MN552: Each version Live offers counts the rows Live holds once it is picked
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | const known = read.state !== "reading" && changeRead?.state !== "reading"; → const known = read.state !== "reading";
-it("MN-STANDING: How the Board stands is one answer over every state of its tasks' read, its changes' read with HQ's word on its releases, and that read's failure: rows to come while nothing is in hand, nothing where its tasks are withheld, None yet once all is read and empty, else its lanes under each read that failed or is not whole, as placeholders with no count until every read answered; breaks: a reloaded Board draws rows and counts it then takes back, or a read that failed or left changes out shows as an empty Board", () => {
+it("MN-STANDING: How the Board stands is one answer over every state of its tasks' read, its changes' read with HQ's word on its releases, and that read's failure: rows to come while nothing is in hand, nothing where its tasks are withheld, None yet once all is read and empty, else its lanes under each read that failed or is not whole, as placeholders until every read answered; breaks: a reloaded Board draws rows it then takes back, or a read that failed or left changes out shows as an empty Board", () => {
   const sections = read(literals.legend);
   const mergedAt = "2026-12-01T10:00:00Z";
   const ended = (id: string) =>
@@ -892,9 +890,7 @@ it("MN-STANDING: How the Board stands is one answer over every state of its task
                 ? standing.failures.map(({ read }) => read)
                 : []),
             ].join(" "),
-            lanes.map(({ id, count, items, placeholders }) =>
-              [id, count ?? null, items.length, placeholders].join(" "),
-            ),
+            lanes.map(({ id, items, placeholders }) => [id, items.length, placeholders].join(" ")),
           ];
         }),
       ),
@@ -909,38 +905,38 @@ it("MN-STANDING: How the Board stands is one answer over every state of its task
     ["reading placing failure", "settling changes", []],
     ["reading known -", "reading", []],
     ["reading known failure", "settling changes", []],
-    ["known absent -", "read", ["progress 1 1 0", "done 7 7 0"]],
-    ["known absent failure", "read changes", ["progress 1 1 0", "done 7 7 0"]],
-    ["known reading -", "settling", ["progress  0 1", "done  0 5"]],
-    ["known reading failure", "settling changes", ["progress  0 1", "done  0 5"]],
-    ["known placing -", "settling", ["progress  0 2", "review  0 3", "done  0 5"]],
-    ["known placing failure", "settling changes", ["progress  0 2", "review  0 3", "done  0 5"]],
-    ["known known -", "read", ["progress 2 2 0", "review 3 3 0", "done 7 7 0"]],
-    ["known known failure", "read changes", ["progress 2 2 0", "review 3 3 0", "done 7 7 0"]],
+    ["known absent -", "read", ["progress 1 0", "done 7 0"]],
+    ["known absent failure", "read changes", ["progress 1 0", "done 7 0"]],
+    ["known reading -", "settling", ["progress 0 1", "done 0 5"]],
+    ["known reading failure", "settling changes", ["progress 0 1", "done 0 5"]],
+    ["known placing -", "settling", ["progress 0 2", "review 0 3", "done 0 5"]],
+    ["known placing failure", "settling changes", ["progress 0 2", "review 0 3", "done 0 5"]],
+    ["known known -", "read", ["progress 2 0", "review 3 0", "done 7 0"]],
+    ["known known failure", "read changes", ["progress 2 0", "review 3 0", "done 7 0"]],
     ["empty absent -", "none", []],
     ["empty absent failure", "read changes", []],
     ["empty reading -", "reading", []],
     ["empty reading failure", "settling changes", []],
-    ["empty placing -", "settling", ["progress  0 1", "review  0 3"]],
-    ["empty placing failure", "settling changes", ["progress  0 1", "review  0 3"]],
-    ["empty known -", "read", ["progress 1 1 0", "review 3 3 0"]],
-    ["empty known failure", "read changes", ["progress 1 1 0", "review 3 3 0"]],
+    ["empty placing -", "settling", ["progress 0 1", "review 0 3"]],
+    ["empty placing failure", "settling changes", ["progress 0 1", "review 0 3"]],
+    ["empty known -", "read", ["progress 1 0", "review 3 0"]],
+    ["empty known failure", "read changes", ["progress 1 0", "review 3 0"]],
     ["failed absent -", "read tasks", []],
     ["failed absent failure", "read tasks changes", []],
     ["failed reading -", "settling tasks", []],
     ["failed reading failure", "settling tasks changes", []],
-    ["failed placing -", "settling tasks", ["progress  0 1", "review  0 3"]],
-    ["failed placing failure", "settling tasks changes", ["progress  0 1", "review  0 3"]],
-    ["failed known -", "read tasks", ["progress 1 1 0", "review 3 3 0"]],
-    ["failed known failure", "read tasks changes", ["progress 1 1 0", "review 3 3 0"]],
+    ["failed placing -", "settling tasks", ["progress 0 1", "review 0 3"]],
+    ["failed placing failure", "settling tasks changes", ["progress 0 1", "review 0 3"]],
+    ["failed known -", "read tasks", ["progress 1 0", "review 3 0"]],
+    ["failed known failure", "read tasks changes", ["progress 1 0", "review 3 0"]],
     ["none absent -", "withheld", []],
     ["none absent failure", "read changes", []],
     ["none reading -", "withheld", []],
     ["none reading failure", "settling changes", []],
-    ["none placing -", "settling", ["progress  0 1", "review  0 3"]],
-    ["none placing failure", "settling changes", ["progress  0 1", "review  0 3"]],
-    ["none known -", "read", ["progress 1 1 0", "review 3 3 0"]],
-    ["none known failure", "read changes", ["progress 1 1 0", "review 3 3 0"]],
+    ["none placing -", "settling", ["progress 0 1", "review 0 3"]],
+    ["none placing failure", "settling changes", ["progress 0 1", "review 0 3"]],
+    ["none known -", "read", ["progress 1 0", "review 3 0"]],
+    ["none known failure", "read changes", ["progress 1 0", "review 3 0"]],
   ]);
 });
 
@@ -1254,8 +1250,8 @@ it("MN-RECIPEBOARD: An open recipe change HQ's Work lists stands on the Board in
   expect([...inProgress, ...inReview].map(({ number }) => number).toSorted()).toEqual([24, 25]);
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |       items.filter((item) => item.kind !== "change" || item.outsideRelease !== true).length + →       items.length +
-it("MN-MERGEDCOUNT: Merged counts the changes HQ's release carries, one count with the Release button's, and still lists the merged changes HQ stands in no release, each saying Not in the release; breaks: the Board says Merged 5 while the Release card says 3 changes wait, the Mate's setup changes counted among them", () => {
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | ...(outside ? { outsideRelease: true as const } : {}), → ...{},
+it("MN-MERGEDCOUNT: Merged lists the merged changes HQ stands in no release, each saying Not in the release; breaks: the Board lists five merged changes while the Release card says 3 wait, and nothing says which ones it leaves out", () => {
   const [, change] = literals.author;
   const mergedAt = "2026-12-01T10:00:00Z";
   const merged = (number: number, release: "carried" | "pending" | null) => ({
@@ -1277,7 +1273,6 @@ it("MN-MERGEDCOUNT: Merged counts the changes HQ's release carries, one count wi
     new Set(),
     Date.parse(mergedAt),
   ).lanes.find(({ id }) => id === "merged");
-  expect(lane?.count).toBe("2");
   expect(
     lane?.items.map((item) => [
       item.key,

@@ -13,8 +13,8 @@ export const PLACE_RAISED = "bg-popover text-foreground shadow-sm ring-1 ring-fo
 
 /**
  * Places side by side on one ground, the one the person stands on raised: a header's way between
- * a project, its Mate and a crewmate. Each place is its own press (a bare `Button`, a menu's or a
- * popover's trigger) around a `PlaceSwitchItem`. A choice of one value is a segmented
+ * a project, its Mate and a crewmate, a pill 36 px tall with its edge. Each place is its own press
+ * (a bare `Button`, a menu's or a popover's trigger) around a `PlaceSwitchItem`. A choice of one value is a segmented
  * `ToggleGroup`; a page's own sections are its tabs.
  */
 export function PlaceSwitch({
@@ -31,6 +31,8 @@ export function PlaceSwitch({
       className={cn(
         "flex h-8.5 min-w-0 items-center gap-0.75 p-0.75 [-webkit-app-region:no-drag]",
         PLACE_GROUND,
+        // The app bar's switch is a pill; the ground alone keeps the control's corner elsewhere.
+        "rounded-full",
       )}
       data-slot="place-switch"
     >
@@ -48,7 +50,7 @@ export function PlaceSwitchItem({
   return (
     <span
       className={cn(
-        "inline-flex h-7 min-w-0 items-center gap-1.5 rounded-mark px-2 text-body font-medium whitespace-nowrap transition-colors duration-150 ease-out-strong",
+        "inline-flex h-7 min-w-0 items-center gap-1.5 rounded-full px-2.5 text-body font-medium whitespace-nowrap transition-colors duration-150 ease-out-strong",
         raised
           ? PLACE_RAISED
           : "text-muted-foreground pointer-fine:group-hover/place:bg-sidebar-foreground/6 pointer-fine:group-hover/place:text-foreground",

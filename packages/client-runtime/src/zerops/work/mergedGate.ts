@@ -404,6 +404,8 @@ export interface MergedGatePill {
 export interface MergedGateView {
   readonly head: string;
   readonly detail: string | null;
+  /** With nothing new to release: Production itself, and the version it runs since when. */
+  readonly production?: { readonly head: string; readonly detail: string };
   readonly tone: "neutral" | "info" | "ok" | "danger";
   /** `null`: the gate offers no press from the pill, which then stands no Release segment. */
   readonly pill: MergedGatePill | null;
@@ -504,14 +506,22 @@ export function mergedGateView(
       };
     case "released": {
       const landed = gate.at === null ? Number.NaN : Date.parse(gate.at);
-      if (!(nowMs - landed <= RELEASED_FOR_MS))
-        return mergedGateView({ g: "nothing", runs: gate.version }, nowMs, clock);
+      const since = Number.isNaN(landed) ? null : clockWords(landed, "dayTime", clock);
+      const production =
+        since === null
+          ? {}
+          : { production: { head: "Production", detail: `${gate.version} live since ${since}` } };
+      if (!(nowMs - landed <= RELEASED_FOR_MS)) {
+        const nothing = mergedGateView({ g: "nothing", runs: gate.version }, nowMs, clock);
+        return nothing === null ? null : { ...nothing, ...production };
+      }
       return {
         head:
           gate.count === 0
             ? `${gate.version} is live`
             : `${gate.version} is live · ${changes(gate.count)}`,
         detail: `In Production since ${clockWords(landed, "dayTime", clock)}`,
+        ...production,
         tone: "ok",
         // The pill names Production's version already: it stands no Release segment.
         pill: null,

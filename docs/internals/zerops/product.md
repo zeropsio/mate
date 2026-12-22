@@ -110,6 +110,13 @@ V: the work ladder table (**Backlog**, **Drafts**, **Pull requests**, **main**, 
 ## 5. Surfaces
 
 - **Pill**: Mate · Board · Project with its version, then Release only where it does something.
+  The project's own page has no Release in the pill: the page itself offers it.
+  The Board has no pill: its line holds a close alone, which goes back to the page the Board was
+  opened from. Its Merged lane offers the release.
+  In a Mate's conversation the release stands at the foot of the panel of its work instead: folded to
+  how it stands, opening whole there from a press anywhere on its head. The panel is as tall as what
+  it holds, up to the window. The panel's button wears a mark while a release runs or failed, and while
+  the reader can release merged changes, a rocket with their count in place of its own tasks' count.
   The top bar belongs to the Mate you are in; the side
   panel's button sits beside it. No Mate list or home icon in it.
 - **Menu**: Orientation and notifications. A group has a project link on its row; a button goes
@@ -207,7 +214,8 @@ V: the work ladder table (**Backlog**, **Drafts**, **Pull requests**, **main**, 
   draws a head that replaces or repeats it.
 - The pill's controls keep their place when the view changes, so a hand finds each where it was; a
   control that does nothing in a view stays in place, greyed out. Release is the exception: it
-  stands only where it does something, and the version chip then ends the pill.
+  stands only where it does something and never on the project's own page, and the version chip then
+  ends the pill.
 - Notices sit in one place, by the composer, stacked and expandable. One event shows as one
   coherent thing, and an HQ outage shows as one calm notice, never as a flicker of many.
 - The UI is instant and live: the menu changes the moment its data does and never re-renders

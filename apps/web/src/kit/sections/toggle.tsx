@@ -15,6 +15,7 @@ const VARIANTS = variantsOf<ToggleVariant>({
   ghost: true,
   inked: true,
   outline: true,
+  pill: true,
   segmented: true,
   toolbar: true,
 });
@@ -24,6 +25,7 @@ const SIZES = variantsOf<ToggleSize>({
   default: true,
   lg: true,
   compact: true,
+  pill: true,
   segmented: true,
   "segmented-body": true,
   "segmented-sm": true,

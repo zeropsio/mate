@@ -111,8 +111,8 @@ export interface MateBarBuilderPiece {
   readonly draft?: { readonly number: number } | undefined;
 }
 
-/** A place of a project the person may stand on, or none of the three. */
-export type BarHere = "mate" | "board" | "project" | null;
+/** A place of a project the person may stand on, or neither. */
+export type BarHere = "mate" | "project" | null;
 
 /**
  * How the head's Release button looks: at rest, a release to make, on its way, just live, nothing
@@ -154,6 +154,10 @@ export interface ReleaseWaitMark {
 export interface MateBarRelease {
   readonly look: ReleaseButtonLook;
   readonly said: string;
+  /** The gate's line under its sentence, where it has one. */
+  readonly detail?: string;
+  /** With nothing new to release: Production, and the version it runs since when. */
+  readonly production?: MergedGateView["production"];
   readonly opens: ReleaseOpens;
   /** What waits for a release; `null`: nothing does, or a release runs (its look says it). */
   readonly waits: ReleaseWaitMark | null;
@@ -174,20 +178,25 @@ const counted = (count: number): number | null => (count > 0 ? count : null);
  */
 export function mateBarRelease(
   gate: MergedGateState,
-  view: Pick<MergedGateView, "head" | "tone"> | null,
+  view:
+    | (Pick<MergedGateView, "head" | "tone"> &
+        Partial<Pick<MergedGateView, "detail" | "production">>)
+    | null,
   rollbacks: Readonly<Record<string, string>>,
 ): MateBarRelease | null {
   if (view === null) return null;
-  const said = view.head;
+  const detail = view.detail == null ? {} : { detail: view.detail };
+  const says = { said: view.head, ...detail };
   const card = { kind: "card" } as const;
   switch (gate.g) {
     case "releasing": {
       const goesBackTo = rollbacks[gate.version];
       return goesBackTo === undefined
-        ? { look: "releasing", said, opens: card, waits: null }
+        ? { look: "releasing", ...says, opens: card, waits: null }
         : {
             look: "rollingBack",
             said: MATE_BAR_WORDS.rollingBackTo(goesBackTo),
+            ...detail,
             opens: { kind: "rollback", tag: goesBackTo },
             waits: null,
           };
@@ -195,7 +204,7 @@ export function mateBarRelease(
     case "failed":
       return {
         look: "failed",
-        said,
+        ...says,
         opens: gate.next === null ? { kind: "card", tag: gate.version } : card,
         // The changes it carried still wait: the count stays, the reader's where they may go again.
         waits: gate.count === 0 ? null : { can: gate.next !== null, count: gate.count },
@@ -204,12 +213,14 @@ export function mateBarRelease(
       // Just live for a day (the gate's own clock), and only a release that carried changes: a
       // first Production made from nothing merged is no news (a new project read "Released").
       const wentBackTo = rollbacks[gate.version];
+      const production = view.production === undefined ? {} : { production: view.production };
       if (view.tone !== "ok" || (gate.count === 0 && wentBackTo === undefined))
-        return { look: "current", said, opens: card, waits: null };
+        return { look: "current", ...says, ...production, opens: card, waits: null };
       return wentBackTo === undefined
         ? {
             look: "released",
-            said,
+            ...says,
+            ...production,
             opens: { kind: "card", tag: gate.version },
             waits: null,
             version: gate.version,
@@ -217,35 +228,36 @@ export function mateBarRelease(
         : {
             look: "rolledBack",
             said: MATE_BAR_WORDS.rolledBackTo(wentBackTo),
+            ...detail,
             opens: { kind: "card", tag: gate.version },
             waits: null,
           };
     }
     case "nothing":
-      return { look: "current", said, opens: card, waits: null };
+      return { look: "current", ...says, opens: card, waits: null };
     case "ready":
       return {
         look: "offered",
-        said,
+        ...says,
         opens: card,
         waits: { can: true, count: counted(gate.count) },
       };
     case "unknown":
       // Nobody can tell which merged changes Production has: a number would claim it.
-      return { look: "offered", said, opens: card, waits: { can: true, count: null } };
+      return { look: "offered", ...says, opens: card, waits: { can: true, count: null } };
     case "noProduction":
       // HQ's Put it live verdict says the first release is the reader's, whatever the count; with
       // only the application's own setup merged it is an offer nobody's work waits on.
       if (gate.first.kind === "yours" && !gate.first.empty)
         return {
           look: "offered",
-          said,
+          ...says,
           opens: card,
           waits: { can: true, count: counted(gate.count) },
         };
       return {
         look: "rest",
-        said,
+        ...says,
         opens: card,
         waits: gate.count === 0 ? null : { can: false, count: gate.count },
       };
@@ -253,12 +265,12 @@ export function mateBarRelease(
     case "noReleaser":
       return {
         look: "rest",
-        said,
+        ...says,
         opens: card,
         waits: { can: false, count: counted(gate.count) },
       };
     default:
-      return { look: "rest", said, opens: card, waits: null };
+      return { look: "rest", ...says, opens: card, waits: null };
   }
 }
 
@@ -915,19 +927,12 @@ export const MATE_BAR_WORDS = {
   work: (mateName: string) => `${mateName}'s work`,
   workSaid: (mateName: string, count: number, waits: boolean) =>
     `${mateName}'s work, ${countWords(count, "open", "open")}${waits ? ", waiting for you" : ""}`,
-  /** The Mate's work folded to one line while a Task Board lane is open: its Drafts and PRs. */
-  workFolded: (drafts: number, review: number) =>
-    `${countWords(drafts, "draft", "drafts")} · ${countWords(review, "PR", "PRs")}`,
-  /** The Task Board's landed lanes by their folds' names: merged into main, then released. */
-  mergedTo: "Merged to",
-  released: "Released",
-  /** A lane that holds nothing, its words under its name. */
-  emptyLane: (mate: string) => ({
-    progress: `${mate} is not working on any drafts`,
-    review: `${mate} has no open pull requests`,
-    merged: "Nothing merged yet",
-    live: "Nothing released yet",
-  }),
+  /** The release tray in the work panel: opens what the next release takes, or how one goes. */
+  releaseReview: "Review release",
+  releaseShow: "Show the release",
+  releaseFold: "Fold the release",
+  /** A lane of the Mate's own in its work panel: whose Drafts, whose Pull requests. */
+  lane: (mateName: string, lane: string) => `${mateName}\u2019s ${lane}`,
   /** A Backlog task's quick press in the work panel: the Mate takes it, as the Board's Take does. */
   assign: (mate: string) => `Assign to ${mate}`,
   assigning: "Assigning",
@@ -936,24 +941,27 @@ export const MATE_BAR_WORDS = {
   /** The panel's part below the Mate's own work: the project's Board, and its press. */
   taskBoard: "Task Board",
   openBoard: "Open Task board",
-  /** The Task Board's heading in the Mate's work panel. */
-  projectOverview: "Project overview",
-  /** The Task Board's one fold of the other Mates' work under way, closed until opened. */
-  otherMates: "Other Mates' work",
-  /**
-   * The Mate's own part with no work under way: that it is free, and how it gets work, by what the
-   * Board holds: nothing at all (`empty`), tasks in the Backlog under it (`backlog`), or work only
-   * in other lanes (`elsewhere`). Its press puts the reader in its chat.
-   */
-  noWorkTitle: (mateName: string) => `${mateName} is free`,
-  noWork: {
-    empty: "Say what to build. Its Drafts show up here as it works.",
-    backlog: "Ask it for something new, or have it take a task from the Backlog below.",
-    elsewhere: "Ask it for something new.",
-  },
+  /** Beside Production at the panel's foot: a version runs there. */
+  live: "Live",
+  /** The Board's close, back to the page it was opened from. */
+  closeBoard: "Close Task board",
+  /** The Mate's own part with no work under way: free, or at work on what has no Draft yet. */
+  noWork: (mateName: string) => ({
+    free: {
+      title: `${mateName} is ready for a task`,
+      line: `Tell ${mateName} what to do in chat, or assign a\u00a0task from the backlog.`,
+    },
+    working: {
+      title: `${mateName} is working`,
+      line: "Its Drafts show up here as it works.",
+    },
+  }),
   /** The way a task goes, step by step, each with what it means. */
   way: {
     works: (mateName: string) => `${mateName} works on your request and turns it into a Draft.`,
+    /** The Board's drawing while it shows some Mates' work together. */
+    workTogether: (mateNames: string) =>
+      `${mateNames} work on your requests and turn them into Drafts.`,
     /** The first step: the tasks nobody started yet, which a Mate takes into a Draft. */
     backlog: "Tasks nobody started yet. A Mate takes them from here into a Draft.",
     /** The Board's drawing while it shows every Mate's work. */

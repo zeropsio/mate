@@ -73,7 +73,6 @@ export default {
     },
     { id: "release-not-yours-390", label: "At 390, the reader may not release" },
     { id: "release-halves", label: "Release: a change merged in web alone, in HQ's words" },
-    { id: "p136-board-here", label: "On the Board: the project raised" },
     { id: "p80-parts", label: "The header, part by part" },
     {
       id: "p127-drafts",
@@ -119,7 +118,7 @@ export default {
     {
       id: "p144-others-only",
       label:
-        "The tasks panel with nothing of the Mate's, an empty Backlog and one other Mate's Draft",
+        "The tasks panel with nothing of the Mate's, an empty Backlog and another Mate's Draft, which the Board lists",
     },
     {
       id: "p145-free-backlog",
@@ -129,6 +128,7 @@ export default {
     { id: "p3-crews-free-open", label: "Three free crews, pressed" },
     { id: "p3-crews", label: "Three crews, one at work, one up next, pressed" },
     { id: "p4-reading", label: "While its reads come in: no count yet" },
+    { id: "p149-working-no-draft", label: "The tasks panel of a Mate at work with no Draft yet" },
     { id: "p72-mate", label: "The tasks panel" },
     { id: "p78-mate", label: "The tasks panel, a busy day" },
     {
@@ -179,6 +179,8 @@ export default {
     { id: "p126-two-crewmates", label: "Opal's crews hold two crewmates: side by side" },
     { id: "p122-figure-12", label: "Twelve at work: its count" },
     { id: "p123-no-release", label: "Opal with nothing to release" },
+    { id: "project-page", label: "The project's page: its Task Board alone, no Release" },
+    { id: "project-page-390", label: "At 390, the project's page" },
     { id: "p124-no-mate", label: "No current Mate, on the project's page: nothing shifts" },
     { id: "p81-panel-menu", label: "The Mate's menu before the first subagent" },
     { id: "p83-panel-open", label: "The Mate's menu after a subagent has run, panel open" },

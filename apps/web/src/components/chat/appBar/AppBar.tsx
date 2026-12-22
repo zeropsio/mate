@@ -4,8 +4,9 @@
  * Mate is a menu of its own, its settings, its app on main as a second level and its workspace's
  * pages; the Mate's crews follow it,
  * and in a crewmate's conversation that crewmate stands raised in their place. At its end what the
- * person acts on: the Mate's work, which opens as a panel (`TasksPanel`) and off the Mate lead to
- * the Board, then Release, which opens the release's card.
+ * person acts on: the Mate's work, which opens as a panel (`TasksPanel`) with the project's release
+ * at its foot; off the Mate its place leads to the Board, then Release opens the release's card. On the Board, whose Merged lane offers
+ * the release, the close stands in its place, back to where the reader came from.
  *
  * As its column narrows the presses fold to their marks by the column's own width, never the
  * window's: first the tasks' words, then the project's name.
@@ -24,7 +25,6 @@ import {
   type ReleaseOpens,
 } from "@t3tools/client-runtime/zerops/mateBar";
 import {
-  CheckIcon,
   ChevronDownIcon,
   FolderIcon,
   GlobeIcon,
@@ -62,7 +62,6 @@ import { PlaceSwitch, PlaceSwitchItem } from "~/components/ui/place-switch";
 import { Popover, PopoverPopup, PopoverTrigger } from "~/components/ui/popover";
 import { Row } from "~/components/ui/row";
 import { Sheet, SheetPopup, SheetTrigger } from "~/components/ui/sheet";
-import { Spinner } from "~/components/ui/spinner";
 import { Text } from "~/components/ui/text";
 import { LeaveDialogContext } from "~/components/zerops/gitBrowser/GitBrowserLink";
 import { CrewLights, type CrewsPart } from "~/components/zerops/crew/CrewLights";
@@ -71,8 +70,9 @@ import type { MateFaceCue } from "~/zerops/mateMoments.logic";
 import { useMediaQuery } from "~/hooks/useMediaQuery";
 import { cn } from "~/lib/utils";
 
+import { RELEASE_MARK } from "./releaseMark";
 import { tasksPanelView } from "./tasksPanel.logic";
-import { TasksPanel, type TasksPanelContent } from "./TasksPanel";
+import { TasksPanel, type ReleaseCardShown, type TasksPanelContent } from "./TasksPanel";
 import { registerThreadSyncSlot } from "../threadSyncSlot";
 
 /** A face as the bar wears it. */
@@ -147,12 +147,10 @@ export interface AppBarViewProps {
   /** Goes to the project's page. */
   readonly onProject?: (() => void) | undefined;
   /** The release's card, `close` shutting it as a press leads elsewhere; `null`: no Release here. */
-  readonly releaseCard:
-    | ((shown: { readonly tag: string | undefined; readonly close: () => void }) => ReactNode)
-    | null;
+  readonly releaseCard: ((shown: ReleaseCardShown) => ReactNode) | null;
   /** Opens what has a sheet of its own (a roll back, a first Put it live), from its press. */
   readonly onReleaseSheet?:
-    | ((opens: Exclude<ReleaseOpens, { readonly kind: "card" }>, from: HTMLElement) => void)
+    | ((opens: Exclude<ReleaseOpens, { readonly kind: "card" }>, from: HTMLElement | null) => void)
     | undefined;
   /** Goes to the Mate's own conversation. */
   readonly onMate?: (() => void) | undefined;
@@ -183,17 +181,29 @@ const MATE_PRESS = "group/place flex min-w-0 @md/app-bar:shrink-0";
 /** A place drawn as its mark alone keeps its width. */
 const MARK_PRESS = "group/place flex shrink-0";
 
-function BarMateFace({ face, size }: { readonly face: BarFace; readonly size: 20 | 24 | 56 }) {
+function BarMateFace({
+  face,
+  size,
+  still = false,
+}: {
+  readonly face: BarFace;
+  readonly size: 20 | 24 | 124;
+  /** It wears its state and plays nothing: a mark on the work's drawing, not the Mate at work. */
+  readonly still?: boolean | undefined;
+}) {
   return (
     <MateFace
-      cues={face.cues}
-      greets={face.known !== undefined}
+      className={still ? "animate-none! **:animate-none!" : undefined}
+      cues={still ? undefined : face.cues}
+      greets={!still && face.known !== undefined}
       known={face.known ?? true}
-      restarting={face.restarting}
+      restarting={still ? undefined : face.restarting}
       shape={face.shape}
       size={size}
       state={face.state}
       tint={face.tint}
+      // Looking over the rule in the Mate's empty panel, it is large and alone: its eyes follow.
+      tracks={size === 124}
     />
   );
 }
@@ -237,6 +247,7 @@ function PlaceMenu({
       aria-current="page"
       aria-label={label}
       className={shrinks ? MATE_PRESS : MARK_PRESS}
+      shape="round"
       variant="bare"
     />
   );
@@ -373,30 +384,6 @@ function MatePlaceMenu({
   );
 }
 
-/** A release, or a roll back, that just landed: a check in Production's ink. */
-function ReleasedMark() {
-  return (
-    <span
-      aria-hidden="true"
-      className="flex size-4 items-center justify-center rounded-full bg-success-foreground text-primary-foreground"
-    >
-      <CheckIcon className="size-3 text-primary-foreground" />
-    </span>
-  );
-}
-
-/** The Release button's mark before its word, where its state has one. */
-const RELEASE_MARK: Readonly<Record<MateBarRelease["look"], ReactNode>> = {
-  rest: null,
-  offered: null,
-  current: null,
-  releasing: <Spinner aria-hidden="true" size="sm" tone="busy" />,
-  rollingBack: <Spinner aria-hidden="true" size="sm" tone="busy" />,
-  released: <ReleasedMark />,
-  rolledBack: <ReleasedMark />,
-  failed: <TriangleAlertIcon aria-hidden="true" className="size-4 text-status-failed-text" />,
-};
-
 /**
  * Release's place while HQ has said nothing of the application's releases: its own box at rest,
  * unseen, so the work button beside it stands where it will (it jumped 124 px left as Release came).
@@ -404,7 +391,7 @@ const RELEASE_MARK: Readonly<Record<MateBarRelease["look"], ReactNode>> = {
 function ReleaseRoom() {
   return (
     <span aria-hidden="true" className="invisible flex">
-      <Button tabIndex={-1} variant="secondary">
+      <Button shape="round" size="bar" tabIndex={-1} variant="secondary">
         <RocketIcon />
         <span className="hidden @md/app-bar:inline">{MATE_BAR_WORDS.release.rest}</span>
         <span className="size-3.5" />
@@ -486,6 +473,8 @@ function ReleasePart({
       aria-description={release.said}
       aria-label={releaseLabel(release)}
       className="group/release [--mark-ground:var(--color-popover)]"
+      shape="round"
+      size="bar"
       variant="secondary"
     />
   );
@@ -496,6 +485,8 @@ function ReleasePart({
         aria-label={releaseLabel(release)}
         className="[--mark-ground:var(--color-popover)]"
         onClick={(event) => onReleaseSheet?.(opens, event.currentTarget)}
+        shape="round"
+        size="bar"
         variant="secondary"
       >
         {words}
@@ -551,10 +542,12 @@ export function AppBarView({
   mateFaceSlot,
 }: AppBarViewProps) {
   const opensTask = typeof open === "object" ? open.task : undefined;
-  const [tasksOpen, setTasksOpen] = useState(open === "tasks" || opensTask !== undefined);
+  const [tasksOpen, setTasksOpen] = useState(
+    open === "tasks" || opensTask !== undefined || (open === "release" && mate !== null),
+  );
   const [tasksFrom, setTasksFrom] = useState<HTMLElement | null>(null);
   const crews = bar.crew;
-  const onProjectPlace = here === "project" || here === "board";
+  const onProjectPlace = here === "project";
   // Only a bar that draws the Mate's tasks takes the ask: off its conversation it waits for that bar.
   // The ask opens the panel as it comes, and is cleared once taken.
   const takesTasksAsk = tasksAsked && mate !== null && !onProjectPlace;
@@ -568,6 +561,22 @@ export function AppBarView({
   }, [onTasksAskTaken, takesTasksAsk]);
   const tasksView = tasksPanelView(bar);
   const { open: openTasks, waits } = tasksView;
+  // In a Mate's conversation the release stands in its work panel; the bar's button stays where
+  // there is no panel (a reader with no Mate), but on the project's page, which offers it itself.
+  const inPanel = mate !== null && !onProjectPlace;
+  const goes =
+    releaseCard !== null &&
+    bar.release !== null &&
+    (bar.release.look === "releasing" ||
+      bar.release.look === "rollingBack" ||
+      bar.release.look === "failed")
+      ? bar.release.look
+      : null;
+  // Merged changes the reader can release now: the work button says them in place of its tasks.
+  const ready =
+    releaseCard !== null && bar.release?.look === "offered" && bar.release.waits?.can === true
+      ? bar.release.waits
+      : null;
   const drawnRef = useRef(false);
   useEffect(() => {
     drawnRef.current = true;
@@ -601,6 +610,7 @@ export function AppBarView({
             place === "after" ? "hidden @2xl/app-bar:flex" : "flex",
             place === "narrow-before" && "@2xl/app-bar:hidden",
           )}
+          shape="round"
           variant="bare"
         />
       }
@@ -659,7 +669,13 @@ export function AppBarView({
     );
 
   const boardPress = (
-    <Button aria-label={MATE_BAR_WORDS.taskBoard} onClick={onBoard} variant="secondary">
+    <Button
+      aria-label={MATE_BAR_WORDS.taskBoard}
+      onClick={onBoard}
+      shape="round"
+      size="bar"
+      variant="secondary"
+    >
       <SquareKanbanIcon aria-hidden="true" />
       <span className="hidden @2xl/app-bar:inline">{MATE_BAR_WORDS.taskBoard}</span>
     </Button>
@@ -687,6 +703,7 @@ export function AppBarView({
                     )
               }
               onClick={onProject}
+              shape="round"
               variant="bare"
             >
               <PlaceSwitchItem raised={onProjectPlace}>
@@ -726,6 +743,7 @@ export function AppBarView({
               aria-label={MATE_BAR_WORDS.back(mate.name)}
               className={MARK_PRESS}
               onClick={onMate}
+              shape="round"
               variant="bare"
             >
               <PlaceSwitchItem data-app-bar-mate="">
@@ -758,8 +776,7 @@ export function AppBarView({
             ref={registerThreadSyncSlot}
           />
           {mate === null || onProjectPlace ? (
-            // On the Board itself its press would only lead back to where the reader stands.
-            project === null || here === "board" ? null : (
+            project === null ? null : (
               boardPress
             )
           ) : (
@@ -767,17 +784,19 @@ export function AppBarView({
               <Button
                 aria-expanded={tasksOpen}
                 aria-haspopup="dialog"
-                aria-label={MATE_BAR_WORDS.workSaid(mate.name, openTasks, waits)}
+                aria-label={`${MATE_BAR_WORDS.workSaid(mate.name, openTasks, waits)}${goes === null ? "" : `, ${MATE_BAR_WORDS.release[goes]}`}${ready === null ? "" : `, ${MATE_BAR_WORDS.releaseWaits(ready)}`}`}
                 className="[--mark-ground:var(--color-popover)]"
                 data-pressed={tasksOpen ? "" : undefined}
                 onClick={(event) => {
                   setTasksFrom(event.currentTarget);
                   setTasksOpen(true);
                 }}
+                shape="round"
+                size="bar"
                 variant="secondary"
               >
                 {/* Its count alone: that something waits on the reader is the Needs you count's to say. */}
-                {openTasks === 0 ? (
+                {openTasks === 0 || ready !== null ? (
                   <SquareKanbanIcon aria-hidden="true" />
                 ) : (
                   // A red dot on its glyph while the Mate has Drafts or pull requests open, seen from
@@ -796,19 +815,46 @@ export function AppBarView({
                 >
                   {MATE_BAR_WORDS.work(mate.name)}
                 </span>
-                {openTasks === 0 ? null : (
+                {ready === null ? null : (
+                  // At every width: the bar has no Release button of its own beside it.
+                  // Last in the button, it stands as far from its end as from its top and bottom.
+                  <span className={cn("flex", bar.unread === undefined && "-me-1.5")}>
+                    <BarCount>
+                      <span className="flex">
+                        <Badge solid tone="info">
+                          <RocketIcon aria-hidden="true" className="text-fill-ink" />
+                          {ready.count === null ? null : (
+                            <span className="tabular-nums">{String(ready.count)}</span>
+                          )}
+                        </Badge>
+                      </span>
+                    </BarCount>
+                  </span>
+                )}
+                {openTasks === 0 || ready !== null ? null : (
                   <span
                     className={cn(
                       "hidden",
-                      crews === null ? "@2xl/app-bar:inline-flex" : "@3xl/app-bar:inline-flex",
+                      crews === null ? "@2xl/app-bar:flex" : "@3xl/app-bar:flex",
+                      goes === null && bar.unread === undefined && "-me-1.75",
                     )}
                   >
                     <BarCount>
-                      <Badge count tone="neutral">
-                        {String(openTasks)}
-                      </Badge>
+                      <span className="flex">
+                        <Badge count round tone="neutral">
+                          {String(openTasks)}
+                        </Badge>
+                      </span>
                     </BarCount>
                   </span>
+                )}
+                {goes === null ? null : (
+                  // A release that runs or failed says so on the button that opens it.
+                  <BarCount>
+                    <span className="flex size-4 items-center justify-center">
+                      {RELEASE_MARK[goes]}
+                    </span>
+                  </BarCount>
                 )}
                 {bar.unread === undefined ? null : (
                   // HQ sent changes this build could not read: the count beside it is not whole.
@@ -822,16 +868,27 @@ export function AppBarView({
               <TasksPanel
                 view={tasksView}
                 content={tasks}
-                face={(size) => <BarMateFace face={mate} size={size} />}
+                face={(size) => <BarMateFace face={mate} size={size} still={size === 20} />}
                 from={tasksFrom}
                 mateName={mate.name}
                 onOpenChange={setTasksOpen}
                 open={tasksOpen}
                 opensOn={opensTask}
+                opensRelease={open === "release"}
+                release={
+                  releaseCard === null || bar.release === null
+                    ? null
+                    : {
+                        release: bar.release,
+                        card: releaseCard,
+                        onSheet: (opens) => onReleaseSheet?.(opens, tasksFrom),
+                      }
+                }
+                working={mate.state === "working"}
               />
             </>
           )}
-          {releaseCard === null ? null : bar.release === null ? (
+          {releaseCard === null || inPanel || onProjectPlace ? null : bar.release === null ? (
             <ReleaseRoom />
           ) : (
             <ReleasePart

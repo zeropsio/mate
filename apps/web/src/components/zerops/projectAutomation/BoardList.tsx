@@ -57,7 +57,6 @@ import { SectionHeader } from "../../ui/section";
 import { Tooltip, TooltipPopup, TooltipTrigger, TooltipWhole } from "../../ui/tooltip";
 import { Chip } from "../../ui/chip";
 import { numberInk, StopGlyph, stopInk, WaitsOnYou } from "../../ui/stops";
-import { TaskGlyph } from "../board/TaskGlyph";
 import {
   BoardPersonMark,
   CrewMeter,
@@ -73,7 +72,6 @@ import { WAY_AT_REST, type WayShown, type WayStep } from "../workWay/workWay.log
 import type { BoardChangesView, BoardVerbs, BoardView } from "./boardView";
 import { ChangeBylineMark } from "../board/ChangeBylineMark";
 import { EmptyState } from "../../ui/empty";
-import { Card } from "../../ui/card";
 import { LogoTile } from "../../ui/logo-tile";
 import { Loading } from "../../ui/loading";
 import type { RowPress } from "./projectAutomation.logic";
@@ -100,7 +98,6 @@ import {
   type RowLook,
   type TaskVerb,
   TAKEN_TASK_PRESSES,
-  LANE_STOP,
 } from "./taskBoard.logic";
 
 const RESTS: RowPress = { kind: "idle" };
@@ -517,7 +514,13 @@ function BoardItemRow({
             >
               <span className={LEAD}>{mark}</span>
               {after === null ? (
-                <Text className={TITLE} ref={titleRef} render={<span />} truncate variant="heading">
+                <Text
+                  className={cn(TITLE, "font-normal")}
+                  ref={titleRef}
+                  render={<span />}
+                  truncate
+                  variant="heading"
+                >
                   {title}
                   {part === undefined ? null : (
                     <Text className="ms-2" render={<span />} variant="meta">
@@ -528,7 +531,7 @@ function BoardItemRow({
               ) : (
                 <span className={cn(TITLE, "flex items-center gap-3")}>
                   <Text
-                    className="min-w-0"
+                    className="min-w-0 font-normal"
                     ref={titleRef}
                     render={<span />}
                     truncate
@@ -556,9 +559,21 @@ function BoardItemRow({
 }
 
 /**
+ * What a task with no Draft is known by, on the Board and in a Mate's work panel: a bare `#`.
+ * `wide`, on the Board: as wide as the `#N` it stands among.
+ */
+export function NoNumberMark({ wide = false }: { readonly wide?: boolean }) {
+  return (
+    <Chip aria-hidden="true" className={wide ? undefined : "min-w-5"} form="mark" muted>
+      <span className="text-caption font-medium">#</span>
+    </Chip>
+  );
+}
+
+/**
  * What leads a row, as the pill's list leads it: a Draft's `#N` in its stop's ink (muted for one
- * that ended unmerged), else the Board's mark for work with no Draft; the reader's mark on it where
- * its next step is theirs.
+ * that ended unmerged), else a bare `#` for work with no Draft (`NoNumberMark`); the reader's mark
+ * on it where its next step is theirs.
  */
 function WorkMark({
   number,
@@ -575,7 +590,7 @@ function WorkMark({
 }) {
   const mark =
     number === null ? (
-      <SquareKanbanIcon aria-hidden="true" className="size-4 text-muted-foreground" />
+      <NoNumberMark wide />
     ) : phase === null ? (
       <Chip form="change" muted>
         {number}
@@ -666,7 +681,7 @@ export function TaskRowLead({
 
 /**
  * One task of the Board, in its lane, in the grammar of every row: its `#N` once it has a Draft,
- * else the Board's mark, its title, its card's words, and Take or Let its Mate try again where the
+ * else a bare `#`, its title, its card's words, and Take or Let its Mate try again where the
  * Board offers it.
  */
 function TaskItem({
@@ -1165,9 +1180,8 @@ function ReadFailed({ board, words }: { readonly board: BoardView; readonly word
 }
 
 /**
- * A lane's head, the kit's label over a group of rows (`SectionHeader size="group"`): its glyph in
- * its stop's ink, its name and its count, or what its count says ("3 this week"), in a badge; its
- * one action after them.
+ * A lane's head, the kit's label over a group of rows (`SectionHeader size="group"`): its name
+ * and its count, or what its count says ("3 this week"), in a badge; its one action after them.
  */
 export function LaneHeading({
   id,
@@ -1177,20 +1191,13 @@ export function LaneHeading({
   action,
 }: {
   readonly id?: string | undefined;
-  /** The Board's lane it heads, by which its moves are found (`useRowMotion`) and its glyph drawn. */
+  /** The Board's lane it heads, by which its moves are found (`useRowMotion`). */
   readonly lane?: Lane | undefined;
   readonly name: string;
   readonly count?: string | number | undefined;
   /** Its one action, right after its count (the sources' *Add*). */
   readonly action?: ReactNode;
 }) {
-  const stop = lane === undefined ? null : LANE_STOP[lane];
-  const glyph =
-    stop !== null ? (
-      <StopGlyph label={name} size="md" stop={stop} />
-    ) : lane === "done" || lane === "stopped" ? (
-      <TaskGlyph className="size-4" glyph={lane} />
-    ) : null;
   return (
     <SectionHeader
       action={action}
@@ -1199,7 +1206,6 @@ export function LaneHeading({
       data-zerops-lane={lane}
       id={id}
       level={3}
-      mark={glyph === null ? undefined : <span className={HEADING_GLYPH}>{glyph}</span>}
       size="group"
       title={name}
     />
@@ -1447,7 +1453,6 @@ export function BoardLanes({
               />
             ) : undefined
           }
-          count={lane.count}
           id={heading}
           lane={lane.id}
           name={lane.name}
@@ -1551,23 +1556,22 @@ export interface BoardWayFacts {
 
 /**
  * The Backlog with no task in it while other lanes hold work: its head kept, so the Board's first
- * lane stands where it always does, and its own small state under it (`BacklogEmpty`).
+ * lane stands where it always does, and Add task to backlog under it.
  */
 function EmptyBacklog({ id, newTask }: { readonly id: string; readonly newTask: ReactNode }) {
   const name = WORK_PHASE_WORDS[0];
   return (
     <section aria-labelledby={id} className={LANE} data-zerops-board={name}>
       <LaneHeading id={id} lane="queued" name={name} />
-      <BacklogEmpty newTask={newTask} />
+      <div className="flex pt-1">{newTask}</div>
     </section>
   );
 }
 
 /**
- * An empty Backlog's state under its head, on the Board and in a Mate's work panel: what the lane
- * is for, with New task its one press (the head then carries none), on the same quiet ground as a
- * free Mate's. Smaller than a free Mate's or an empty Board's: a tile, not a face, and no room
- * claimed beyond its own.
+ * An empty Backlog's state under its head in a Mate's work panel: what the lane is for, with New
+ * task its press, on the panel's own ground, as the Backlog's rows stand. Smaller than a free
+ * Mate's or an empty Board's: a tile, not a face, and no room claimed beyond its own.
  */
 export function BacklogEmpty({
   newTask,
@@ -1575,15 +1579,13 @@ export function BacklogEmpty({
 }: {
   readonly newTask: ReactNode;
   /** The Mate whose panel it stands in, offered first to take the Backlog's tasks. */
-  readonly mateName?: string | undefined;
+  readonly mateName: string;
 }) {
   return (
-    <Card variant="well">
-      <EmptyState action={newTask} level={3} mark={<BacklogMark />} size="list">
-        {/* Narrow enough that it breaks into two short lines, as one across the card reads harder. */}
-        <span className="mx-auto block max-w-76">{NO_TASKS_WORDS.backlog.line(mateName)}</span>
-      </EmptyState>
-    </Card>
+    <EmptyState action={newTask} level={3} mark={<BacklogMark />} size="list">
+      {/* Narrow enough that it breaks into two short lines, as one across the card reads harder. */}
+      <span className="mx-auto block max-w-76">{NO_TASKS_WORDS.backlog.line(mateName)}</span>
+    </EmptyState>
   );
 }
 
@@ -1631,7 +1633,7 @@ function BacklogMark() {
  * A lane's rows, as the pill's list draws its: one grid whose columns run down it — the `#N`, the
  * title, the card's words, the press — every row 2 px from the next, no rule between them: the
  * lane's head parts the groups. Its grounds reach past the page's edge by their own padding, so
- * every `#N` stands on its head's glyph's edge, and every title on one edge down the lane.
+ * every `#N` stands on its head's edge, and every title on one edge down the lane.
  */
 const ROWS =
   "-mx-2.5 my-0 grid min-w-0 list-none grid-cols-[minmax(3.5rem,auto)_minmax(0,1fr)_auto_auto] gap-y-0.5 p-0 [--row-pad-x:--spacing(2.5)] [--row-pad-y:--spacing(3)]";
@@ -1645,12 +1647,11 @@ const ROW =
 const PRESS = "col-span-full row-start-1 grid grid-cols-subgrid items-center";
 
 /**
- * The `#N` or the Board's mark, centred in one column as wide as a two-figure `#N` with its gap and
- * the row's own padding (a subgrid's first track holds it), so every title starts on one edge down
- * the page and a lone mark stands no further from its title than a `#N` does; a longer `#N` widens
- * its own lane.
+ * The `#N` or the bare `#`, on its lane's head's edge, in one column as wide as a two-figure `#N` with
+ * its gap and the row's own padding (a subgrid's first track holds it), so every title starts on
+ * one edge down the page; a longer `#N` widens its own lane.
  */
-const LEAD = "col-start-1 row-start-1 me-2.5 flex h-5 items-center justify-center";
+const LEAD = "col-start-1 row-start-1 me-2.5 flex h-5 items-center";
 const TITLE = "col-start-2 row-start-1 min-w-0";
 /**
  * The card's words at the row's end, right-aligned; a press after them keeps its own column. On a
@@ -1669,17 +1670,10 @@ const SEAT = "z-1 col-start-4 row-start-1 ms-3 me-2.5 self-center justify-self-e
  */
 const LANES_CLASS = "@container relative grid min-w-0 grid-cols-[minmax(0,1fr)] gap-12";
 /**
- * A lane, on the page's edge: its head's glyph and its rows' `#N` stand on one edge, its head 8 px
+ * A lane, on the page's edge: its head's name and its rows' `#N` stand on one edge, its head 8 px
  * over its first row.
  */
 const LANE = "grid min-w-0 gap-2";
-/**
- * A lane head's glyph, centred over its rows' marks in a slot as wide as their column (`LEAD`,
- * 36 px), so the lane's name, 6 px after it in its heading, starts on
- * its titles' edge.
- */
-const HEADING_GLYPH = "me-1 flex w-9 shrink-0 justify-center";
-
 /** A row's quiet words on the Overview's card and the Board's other lists. */
 const META = "truncate text-line leading-4.5 text-muted-foreground tabular-nums";
 

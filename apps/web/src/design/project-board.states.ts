@@ -14,6 +14,7 @@ export default {
     { id: "O-none", shows: "read", label: "Nothing on the Board: no task and no change" },
     { id: "O-legend", shows: "read", label: "Open changes and a draft in progress" },
     { id: "O-legend-wren", shows: "read", label: "The same Board showing Wren's work alone" },
+    { id: "O-legend-two", shows: "read", label: "The same Board showing two Mates' work" },
     { id: "O-backlog", shows: "read", label: "Open changes and a Backlog of five issues" },
     { id: "O-stage", shows: "read", label: "Merged changes going on Stage, on Stage and failed" },
     { id: "O-preview-builds", shows: "read", label: "Accept and rebuild on the Preview" },

@@ -357,12 +357,6 @@ const otherRow = (number: number, title: string, stop: 1 | 2, mate: string): Mat
   stop,
   mate,
 });
-/** The other Mates of the fixtures, as the Task Board names them. */
-const OTHER_MATES: Readonly<Record<string, ReturnType<TasksPanelContent["mateOf"]>>> = {
-  wren: { name: "Wren", tint: "sky", shape: "gem" },
-  ivy: { name: "Ivy", tint: "violet" },
-};
-
 /**
  * The pill in P80: a crew at work, two waiting turns and a task nobody took, a release to cut,
  * two merged changes and one the last release put live; Wren and Ivy at work of their own.
@@ -536,7 +530,6 @@ const tasksOf = (
   onPlace: nothing,
   onBoard: nothing,
   newTask: NEW_TASK,
-  mateOf: (projectId) => OTHER_MATES[projectId] ?? { name: projectId, tint: "slate" },
 });
 
 /** The Board's New task where the panel draws it: its dialog is the Board's. */
@@ -1197,7 +1190,13 @@ const WIDE_FIXTURES = {
   }),
   "p123-no-release": opalStage({ ...OPAL_BAR, release: currentRelease("v0.1.12") }),
   // On the project's page with no current Mate: Board, the project and Release in their places.
-  "p124-no-mate": stage(WIDE, BAR, { mate: null, here: "project", panelMenu: null }),
+  "p124-no-mate": stage(WIDE, BAR, {
+    mate: null,
+    here: "project",
+    panelMenu: null,
+  }),
+  "project-page": stage(WIDE, BAR, { here: "project" }),
+  "project-page-390": stage(PHONE, BAR, { here: "project" }),
   "p80-parts": stage(WIDE, BAR),
   "p72-mate": stage(WIDE, CALM_BAR, { open: "tasks" }),
   "p114-both-stops": stage(WIDE, BOTH_STOPS_BAR),
@@ -1235,6 +1234,10 @@ const WIDE_FIXTURES = {
   "p3-crews": stage(WIDE, BAR, { open: "crew" }),
   "p3-crews-free-open": stage(WIDE, CREWS_FREE_BAR, { open: "crew" }),
   "p4-reading": stage(WIDE, READING_BAR),
+  "p149-working-no-draft": stage(WIDE, QUIET_BAR, {
+    mate: { ...LARK, state: "working" },
+    open: "tasks",
+  }),
   "p1-asked-task": stage(WIDE, ASKED_TASK_BAR, { open: "tasks" }),
   "p1-replied-task": stage(WIDE, REPLIED_TASK_BAR, { open: "tasks" }),
   "p105-390-mate": stage(onPhone(390), BAR, { open: "tasks" }),
@@ -1403,7 +1406,6 @@ const WIDE_FIXTURES = {
   "release-offered-bar-390": stage(onPhone(390), BAR),
   "task-detail": stage(WIDE, DEMO_BAR, { open: { task: 14 }, tasks: DEMO_TASKS }),
   "task-detail-390": stage(onPhone(390), DEMO_BAR, { open: { task: 14 }, tasks: DEMO_TASKS }),
-  "p136-board-here": stage(WIDE, BAR, { here: "board" }),
 };
 
 /**

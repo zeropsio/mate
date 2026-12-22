@@ -15,6 +15,7 @@ const VARIANTS = variantsOf<ToggleVariant>({
   ghost: true,
   inked: true,
   outline: true,
+  pill: true,
   toolbar: true,
 });
 

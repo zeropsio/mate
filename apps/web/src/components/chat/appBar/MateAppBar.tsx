@@ -77,9 +77,7 @@ import { mateProjectPage, type ZeropsMateIdentity } from "~/zerops/mateIdentitie
 import { useChangeAskPress } from "~/zerops/useChangeSheet";
 import { placeLineAtom } from "~/zerops/applicationFlow";
 import { useHeldHqAppDetail } from "~/zerops/useHqAppDetail";
-import { orgMateRows } from "@t3tools/client-runtime/data/projections/mate";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
-import { NO_MATE_ROWS, rowFace, rowName } from "~/zerops/mateRowFallback";
 import { useMateMainConversation } from "~/zerops/useBoardTasks";
 import { useOpenCrewWork } from "~/zerops/crew/useOpenCrewWork";
 import { useMateFaceFacts } from "~/zerops/useMateFace";
@@ -96,7 +94,7 @@ import { ConversationOpeningAvatar } from "../ConversationOpeningStage";
 import { AppBarView, type BarFace } from "./AppBar";
 import { AppReleaseCard } from "./AppReleaseCard";
 import { panelPageStates } from "./PanelPageStates";
-import { TaskPress, type TasksPanelContent } from "./TasksPanel";
+import { TaskPress, type ReleaseCardShown, type TasksPanelContent } from "./TasksPanel";
 import { NewBoardTask } from "~/components/zerops/projectAutomation/NewBoardTask";
 import { useTaskTake } from "~/components/zerops/projectAutomation/useTaskTake";
 import { NOTHING_TO_RELEASE, useProjectTaskReads } from "./projectTaskReads";
@@ -300,9 +298,6 @@ function MateCrewsCard({
  */
 function useProjectParts(groupId: string | null) {
   const navigate = useNavigate();
-  // The organization's Mates, by which the Task Board names another Mate's work.
-  const orgId = useAccountOrgId();
-  const mateRows = useProjection(orgMateRows, orgId, NO_MATE_ROWS);
   const { tasks, openWork, landedWork, asks, marks, unread } = useProjectTaskReads(groupId);
   // The pill's Release segment is the Merged gate's word (`mergedGateView`), as the Board's gate.
   const gate = useMergedGate(groupId ?? "");
@@ -338,10 +333,6 @@ function useProjectParts(groupId: string | null) {
       if (groupId === null) return;
       void navigate({ to: "/group/$groupId/board", params: { groupId } });
     },
-    mateOf: (projectId: string) => {
-      const face = rowFace(mateRows, projectId);
-      return { name: rowName(mateRows, projectId), tint: face.tint, shape: face.shape };
-    },
     onPlace: (place: WayPlace) => {
       if (groupId === null || place.page === undefined) return;
       void navigate(placePageLocation(groupId, place.page));
@@ -352,7 +343,7 @@ function useProjectParts(groupId: string | null) {
     },
     onReleaseSheet: (
       opens: Exclude<ReleaseOpens, { readonly kind: "card" }>,
-      from: HTMLElement,
+      from: HTMLElement | null,
     ) => {
       if (groupId === null) return;
       if (opens.kind === "put-live") return openPutLive(groupId);
@@ -362,8 +353,8 @@ function useProjectParts(groupId: string | null) {
     releaseCard:
       groupId === null
         ? null
-        : ({ tag, close }: { readonly tag: string | undefined; readonly close: () => void }) => (
-            <AppReleaseCard groupId={groupId} onClose={close} tag={tag} />
+        : ({ tag, close, onChange }: ReleaseCardShown) => (
+            <AppReleaseCard groupId={groupId} onChange={onChange} onClose={close} tag={tag} />
           ),
   };
 }
@@ -378,7 +369,6 @@ const NO_PANEL: TasksPanelContent = {
   onPlace: () => {},
   onBoard: () => {},
   newTask: () => null,
-  mateOf: () => ({ name: "", tint: "slate" }),
 };
 
 /** The places main and other branches build, read while the panel's drawing stands. */
@@ -472,7 +462,7 @@ export function ProjectAppBar({
 }
 
 /**
- * A Mate's pill off its conversation (the Board, the project's pages): its work is read from its
+ * A Mate's pill off its conversation (the project's pages): its work is read from its
  * main conversation, the side panel press stands dimmed, and nobody starts that conversation fresh here.
  */
 export function MateAppBarOffChat({
@@ -515,8 +505,8 @@ export function MateAppBar({
   readonly crewmateHandle: string | null;
   readonly watching: boolean;
   /**
-   * Where the person stands: the Mate in its conversation (the default), the Board or the project
-   * elsewhere. In a crewmate's conversation the person stands on none of the three.
+   * Where the person stands: the Mate in its conversation (the default) or the project
+   * elsewhere. In a crewmate's conversation the person stands on neither.
    */
   readonly here?: BarHere;
   /** The side panel's pages; without them (off a conversation) the side panel press stands dimmed. */
@@ -840,7 +830,6 @@ export function MateAppBar({
           onBoard: projectParts.onBoard,
           newTask: (at) =>
             groupId === null ? null : <NewBoardTask appId={groupId} at={at} key={groupId} />,
-          mateOf: projectParts.mateOf,
           hold:
             bar.hold === undefined || groupId === null
               ? undefined

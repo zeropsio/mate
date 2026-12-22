@@ -20,7 +20,7 @@ import { Dot } from "./dot";
  * which keeps its one look. The dot form is a `Dot` before its words.
  */
 const badgeVariants = cva(
-  "relative inline-flex min-w-0 shrink-0 items-center gap-1 whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background [&_svg:not([class*='size-'])]:size-3 [&_svg]:pointer-events-none [&_svg]:shrink-0",
+  "relative inline-flex min-w-0 shrink-0 items-center gap-1 whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background [&_svg:not([class*='size-'])]:size-3! [&_svg]:pointer-events-none [&_svg]:shrink-0",
   {
     defaultVariants: { tone: "neutral", form: "pill", corner: "none" },
     variants: {
@@ -148,6 +148,8 @@ type BadgeProps = Omit<useRender.ComponentProps<"span">, "children"> & {
         readonly dot?: false;
         readonly pulse?: never;
         readonly count?: false;
+        /** `info` on its full fill with white words: the one label on a press that asks for it. */
+        readonly solid?: boolean;
         readonly children: ReactNode;
       }
     | {
@@ -166,6 +168,8 @@ type BadgeProps = Omit<useRender.ComponentProps<"span">, "children"> & {
          * (the app bar's "+2" after the Drafts' 2).
          */
         readonly hollow?: boolean;
+        /** A 22 px circle with 12 px figures, beside a section title or a button word; more widen it. */
+        readonly round?: boolean;
         readonly children: ReactNode;
       }
     | {
@@ -204,9 +208,11 @@ function Badge({
   const wraps = "wrap" in props && props.wrap === true;
   const hollow = "hollow" in props && props.hollow === true;
   const counts = "count" in props && props.count === true;
+  const round = counts && "round" in props && props.round === true;
   const corner = (counts && "corner" in props ? props.corner : undefined) ?? "none";
   const cornered = corner !== "none";
   const form = dot === true ? "dot" : counts ? "count" : "pill";
+  const solid = form === "pill" && tone === "info" && "solid" in props && props.solid === true;
   const breathes = dot === true && !hollow && (pulse ?? tone === "info");
   const labelled = dot === true && props.children === undefined;
   const mark = hollow ? <Dot hollow tone={tone} /> : <Dot pulse={breathes} tone={tone} />;
@@ -218,6 +224,8 @@ function Badge({
         hollow &&
         !cornered &&
         "bg-transparent text-muted-foreground inset-ring-1 inset-ring-foreground/22",
+      solid && "bg-primary text-primary-foreground",
+      round && "h-5.5 min-w-5.5 px-1 text-caption",
       door && DOOR,
       className,
     ),
@@ -249,11 +257,15 @@ function Badge({
     hollow: _hollow,
     count: _count,
     corner: _corner,
+    round: _round,
+    solid: _solid,
     ...rest
   } = given as typeof given & {
     readonly wrap?: boolean;
     readonly hollow?: boolean;
     readonly count?: boolean;
+    readonly round?: boolean;
+    readonly solid?: boolean;
     readonly corner?: "out" | "in";
   };
 

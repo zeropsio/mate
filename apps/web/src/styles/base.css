@@ -415,6 +415,19 @@
   background-size: var(--surface-grain-size);
 }
 
+/* A field of 1 px dots in the page's ink, whole in its bottom right corner and gone by its far
+   sides: laid as a layer of its own behind what a surface's last part says (the work panel's release). */
+@utility surface-dots {
+  background-image: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--foreground) 9%, transparent) 1px,
+    transparent 1.25px
+  );
+  background-position: right bottom;
+  background-size: 10px 10px;
+  mask-image: radial-gradient(farthest-side at 100% 100%, black, transparent);
+}
+
 /* Suppress all transitions during theme changes */
 .no-transitions,
 .no-transitions *,

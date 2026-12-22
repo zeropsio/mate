@@ -9,6 +9,7 @@ import type { ReleaseCardLine } from "@t3tools/client-runtime/zerops/work/merged
 import { countWords, oneOrMany } from "@t3tools/shared/listWords";
 import { ArrowRightIcon, SettingsIcon } from "lucide-react";
 import { createContext, use, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 
 import { Button, InlineButton } from "~/components/ui/button";
 import { Popover, PopoverPopup, PopoverTitle, PopoverTrigger } from "~/components/ui/popover";
@@ -31,6 +32,14 @@ export type ReleaseLook =
 export const ReleaseLookContext = createContext<ReleaseLook>({ kind: "sheet" });
 
 export const useReleaseLook = () => use(ReleaseLookContext);
+
+/**
+ * Set where the card stands under a head of its own (the work panel's release tray), which says
+ * how the release stands: the card draws no title there and puts its settings press in `actions`.
+ */
+export const ReleaseTrayContext = createContext<{
+  readonly actions: HTMLElement | null;
+} | null>(null);
 
 /**
  * A release's list heading: its changes and what they do, and with the list showing only the
@@ -120,6 +129,25 @@ export function ReleaseCardFrame({
   readonly foot?: ReactNode;
   readonly children?: ReactNode;
 }) {
+  const tray = use(ReleaseTrayContext);
+  const look = useReleaseLook();
+  if (tray !== null) {
+    // Its head names a few who can release; the whole list is this line's.
+    const named = look.kind === "card" && look.line?.everyone !== undefined;
+    return (
+      <div className="flex min-h-0 w-full min-w-0 flex-col" data-release-card="">
+        {action == null || tray.actions === null ? null : createPortal(action, tray.actions)}
+        {named ? <div className="shrink-0 px-5 pt-4">{line}</div> : null}
+        {children}
+        {foot === undefined ? null : (
+          <>
+            <Separator />
+            {foot}
+          </>
+        )}
+      </div>
+    );
+  }
   return (
     <div className="flex max-h-(--available-height) w-full min-w-0 flex-col" data-release-card="">
       <div className="flex shrink-0 items-center gap-3 px-5 py-4">

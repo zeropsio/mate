@@ -12,6 +12,7 @@ import { variantsOf } from "../specimenLabel";
 const SIZES = variantsOf<NonNullable<ComponentProps<typeof PageHeader>["size"]>>({
   page: true,
   panel: true,
+  display: true,
 });
 /** The mark before the title: a person's page, a Mate's, a page with an icon of its own. */
 const LEADS = ["none", "person", "mate", "icon"] as const;
@@ -32,7 +33,7 @@ export default definePlayground({
     size: {
       kind: "enum",
       options: SIZES,
-      note: "panel: a side panel's page, its line kept to one",
+      note: "panel: a side panel's page, its line kept to one; display: a page its title alone names",
     },
     trail: { kind: "boolean", note: "where the page sits, above its title" },
     title: { kind: "text", note: "what the page is, in the words that opened it" },

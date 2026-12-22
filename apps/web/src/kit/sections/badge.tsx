@@ -86,6 +86,19 @@ function BadgeSpecimens() {
               <Badge count>12</Badge>
             </span>
           </Specimen>
+          <Specimen label='solid tone="info"' note="The one label on a press that asks for it">
+            <Badge solid tone="info">
+              3
+            </Badge>
+          </Specimen>
+          <Specimen label="count round" note="A 22 px circle beside a section's title">
+            <span className="flex items-center gap-2 font-medium text-body">
+              Backlog
+              <Badge count round>
+                3
+              </Badge>
+            </span>
+          </Specimen>
           <Specimen label="count hollow" note="What waits its turn, beside what is under way">
             <span className="flex items-center gap-1 font-medium text-body">
               In progress

@@ -39,6 +39,7 @@ const SIZES = variantsOf<ButtonSize>({
   "icon-2xs": true,
   "icon-xs": true,
   "icon-sm": true,
+  bar: true,
   "icon-md": true,
   "icon-md-key": true,
 });

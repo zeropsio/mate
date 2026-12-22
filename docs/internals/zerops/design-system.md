@@ -202,7 +202,7 @@ One word for each thing:
 - **Side panel** — the app bar's last press opens pages for a conversation's work. The Mate's
   settings page owns its version, computer, agents and workspace.
 - **pill** — the app bar's navigation. The pill reads Mate · Board · Project with its version from every entry,
-  then Release, the project's release in the same word on every bar, a Mate's conversation's included: with
+  then, off a Mate's conversation and the project's own page, Release; in a conversation the release stands in the panel of the Mate's work. With
   nothing merged that Production lacks it says **Released** and its card what Production runs, never a slide
   with nothing to release.
 - **PR #n** — only for the GitHub pull request a change is mirrored to, linked to it ("PR #2 on GitHub"); Mate's
@@ -326,7 +326,8 @@ Nested rounded edges run parallel: the outer radius is the inner radius plus the
 - An action is a `Button`: `primary` for the one next step, `secondary` beside it, `ghost` for
   quiet tools, `sidebar` for the menu's own presses on its ground, `destructive` only for what deletes, stops or acts on Production, `link` inside
   text. Buttons are rectangles, except `shape="round"`: the round icon press (the composer's send)
-  and the pill press (a quiet choice under a name, like Shuffle). A word that acts inside a sentence
+  and the pill press (a quiet choice under a name, like Shuffle; the app bar's, `size="bar"`, as tall
+  as the place switch). A word that acts inside a sentence
   is `InlineButton`; a name that opens what it names is its `plain` tone. A list's row is `Row`,
   `xs` for a tree or a dense list.
 - A hairline that parts things inside one surface is drawn in one ink, the rule (`--color-rule`),
