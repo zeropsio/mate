@@ -918,6 +918,30 @@ const OPAL_MOVING: MateBar = {
     },
   ),
 };
+/** Its Docs crew at its own task while the Guestbook crew is at one; Mira asks where `asks`. */
+const twoCrews = (asks: boolean): MateBar => ({
+  ...OPAL_BAR,
+  crew: crewsOf([
+    {
+      id: "guestbook",
+      name: "Guestbook crew",
+      doing: { kind: "at-work", task: { id: "task-heart", title: HEART }, draft: null },
+      seats: [INES, { ...THEO, working: true }, RUI, asks ? { ...MIRA, asks: true } : MIRA],
+      progress: { done: 4, total: 9 },
+    },
+    {
+      id: "docs",
+      name: "Docs crew",
+      doing: {
+        kind: "at-work",
+        task: { id: "task-readme", title: "Write the README" },
+        draft: null,
+      },
+      seats: [INES, { ...THEO, working: true }],
+      progress: { done: 1, total: 3 },
+    },
+  ]),
+});
 /** Each crew's run as its pulse says it: two pieces moving, one held for the update, a review. */
 const movingRuns = (
   titles: { readonly heart: string; readonly counter: string; readonly form: string } = {
@@ -998,10 +1022,10 @@ const THEO_HERE = {
   handle: "theo",
   said: "Theo, in Guestbook crew",
 } as const;
-const theoStage = (open: boolean) =>
-  opalStage(OPAL_BAR, {
+const theoStage = (open: boolean, bar: MateBar = OPAL_BAR) =>
+  opalStage(bar, {
     crewmate: THEO_HERE,
-    crewPopover: crewPopoverOf(OPAL_BAR, OPAL.name, {
+    crewPopover: crewPopoverOf(bar, OPAL.name, {
       crewId: "guestbook",
       handle: "theo",
       name: "Theo",
@@ -1138,6 +1162,9 @@ const WIDE_FIXTURES = {
     open: "crew",
     crewPopover: crewPopoverOf(OPAL_MOVING, OPAL.name, null, null, movingRuns(LONG_TITLES)),
   }),
+  "p148-two-crews": opalStage(twoCrews(false)),
+  "p149-two-crews-theo": theoStage(false, twoCrews(false)),
+  "p150-two-crews-asks": opalStage(twoCrews(true)),
   "p119-theo": theoStage(false),
   "p120-theo-crews": theoStage(true),
   "p121-one-crew": opalStage({ ...OPAL_BAR, crew: crewsOf(opalCrews().slice(0, 1)) }),

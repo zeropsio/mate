@@ -915,6 +915,8 @@ export const MATE_BAR_WORDS = {
     `${countWords(count, "change", "changes")} in Drafts or pull requests`,
   /** The crews' place: whose crews, then every crewmate of them. */
   crews: (mateName: string) => `${mateName}'s crews`,
+  /** The crews' part of the bar while two or more are at a task at once. */
+  crewsAtWork: (count: number) => ({ count: countWords(count, "crew", "crews"), said: "at work" }),
   /** The crews' popover's foot: the Crew tab itself. */
   crewTab: "Crew tab",
   /**

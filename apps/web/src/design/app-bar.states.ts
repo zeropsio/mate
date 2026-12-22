@@ -151,6 +151,12 @@ export default {
     },
     { id: "p146-crews-moving-long", label: "The crews' card: long piece titles end in …" },
     { id: "p147-crews-moving-360", label: "At 360, the crews' card with pieces under way" },
+    { id: "p148-two-crews", label: "Two crews at a task at once: one sign with their count" },
+    {
+      id: "p149-two-crews-theo",
+      label: "Two crews at a task, in Theo's conversation: he stands raised after their sign",
+    },
+    { id: "p150-two-crews-asks", label: "Two crews at a task, Mira asks: her face in the sign" },
     { id: "p119-theo", label: "Theo's conversation: his light raised by name among his crew's" },
     { id: "p120-theo-crews", label: "Theo's light, pressed: his row picked, his own presses" },
     { id: "p121-one-crew", label: "Opal with one crew: the bar as wide as with three" },

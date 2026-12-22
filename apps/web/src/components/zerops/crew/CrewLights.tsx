@@ -4,7 +4,8 @@
  * one that asks the reader with the amber dot. So a glance says how many work and who, and nothing
  * moves as one stops and another starts. Then how far its run is, after two bars while it is
  * paused. The Mate's other crews follow as one small mark each. On a bar with no room for the
- * lights the crew stands as its one mark, ringed while anyone works.
+ * lights the crew stands as its one mark, ringed while anyone works. Where two or more are at a task
+ * at once, no one of them stands for the rest: they are one sign with their count (`CrewsSign`).
  *
  * In a crewmate's conversation its light stands raised in its own place, by name, its crew in sight
  * around it.
@@ -14,10 +15,11 @@ import {
   barCrewWorks,
   barSeatState,
   crewInLight,
+  MATE_BAR_WORDS,
   type MateBarCrew,
 } from "@t3tools/client-runtime/zerops/mateBar";
 import type { MateMarkState, MateShapeId, MateTintId } from "@t3tools/shared/brand";
-import { PauseIcon } from "lucide-react";
+import { PauseIcon, UsersIcon } from "lucide-react";
 
 import { cn } from "~/lib/utils";
 
@@ -114,6 +116,60 @@ export function CrewFar({
   );
 }
 
+/**
+ * Two or more crews at a task at once, as one sign: the crews' mark, in the turning ring while anyone
+ * works, and how many are at it. A crewmate who asks the reader stands in the mark's place with the
+ * amber dot. It is one size with two crews or ten; who works on what is its card's. In a
+ * crewmate's conversation that crewmate stands raised after it.
+ */
+function CrewsSign({
+  crews,
+  atTask,
+  open,
+}: {
+  readonly crews: ReadonlyArray<MateBarCrew>;
+  /** How many of them are at a task. */
+  readonly atTask: number;
+  readonly open: { readonly crewId: string; readonly handle: string } | null;
+}) {
+  const raised = crews
+    .find((crew) => crew.id === open?.crewId)
+    ?.seats.find((seat) => seat.handle === open?.handle);
+  const asks = crews.flatMap((crew) => crew.seats).find((seat) => seat.asks && seat !== raised);
+  const { count, said } = MATE_BAR_WORDS.crewsAtWork(atTask);
+  return (
+    <span
+      className="flex items-center gap-2 [--mark-ground:var(--place-switch-ground)] [--menu-ground:var(--place-switch-ground)]"
+      data-crews-sign=""
+    >
+      {asks === undefined ? (
+        <span className="relative flex size-5 shrink-0 items-center justify-center">
+          <UsersIcon aria-hidden="true" className="size-4" />
+          <WorkRing on={crews.some(barCrewWorks)} />
+        </span>
+      ) : (
+        <CrewLight face={{ ...asks, state: "needs" }} />
+      )}
+      <span className="hidden whitespace-nowrap @md/app-bar:inline">
+        {count}
+        {/* On a bar with little room its ring says it alone. */}
+        <span className="hidden @2xl/app-bar:inline">{` ${said}`}</span>
+      </span>
+      {raised === undefined ? null : (
+        <PlaceSwitchItem
+          className="-me-1 ms-1 [--mark-ground:var(--color-popover)] [--menu-ground:var(--color-popover)]"
+          raised
+        >
+          <CrewLight
+            face={{ ...raised, state: raised.asks ? "needs" : raised.working ? "working" : "idle" }}
+          />
+          <span className="ms-0.5 max-w-32 truncate">{raised.name}</span>
+        </PlaceSwitchItem>
+      )}
+    </span>
+  );
+}
+
 export function CrewLights({
   crews,
   open = null,
@@ -124,6 +180,8 @@ export function CrewLights({
 }) {
   const lit = crewInLight(crews, open?.crewId);
   if (lit === undefined) return null;
+  const atTask = crews.filter((crew) => crew.doing.kind === "at-work").length;
+  if (atTask > 1) return <CrewsSign atTask={atTask} crews={crews} open={open} />;
   const others = crews.filter((crew) => crew !== lit);
   const on = lit.doing.kind === "at-work";
   const { faces, more, moreAsks } = crewLights(

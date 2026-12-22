@@ -80,7 +80,8 @@ export function crewRowFacts(read: CrewRowRead): CrewRowFacts | undefined {
   const crews = current ? (crew.crews ?? []) : [];
   const working = crews.find(({ pulse }) => pulse.kind === "works")?.pulse;
   // The Mate sends the crew at work first; one up next behind another has not begun.
-  const run = crews.find(({ pulse }) => pulse.kind !== "unknown" && pulse.on !== "crew");
+  const runs = crews.filter(({ pulse }) => pulse.kind !== "unknown" && pulse.on !== "crew");
+  const run = runs[0];
   const first = new Set(crew.crewmates.map((mate) => mate.handle));
   return {
     lights: crewLights(
@@ -88,7 +89,8 @@ export function crewRowFacts(read: CrewRowRead): CrewRowFacts | undefined {
       { on: run !== undefined, room: FACES },
     ),
     progress:
-      run?.progress === undefined
+      // Several runs at once are no one count: the bar and the card say each.
+      runs.length > 1 || run?.progress === undefined
         ? undefined
         : (crewPiecesCounted(run.progress.done, run.progress.total) ?? undefined),
     paused: crewPulsePaused(run?.pulse),
