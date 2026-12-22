@@ -224,15 +224,18 @@ export function MateBrowser({
       ref={browserRef}
     >
       {panel ? (
-        <PanelAppBar
-          address={target}
-          onPhone={framed === undefined ? undefined : setPhone}
-          onReload={framed === undefined ? undefined : reload}
-          onShow={onShow}
-          phone={phone}
-          url={shownUrl}
-          version={version}
-        />
+        // Over the page under it: a press's focus ring is drawn over the page, never under it.
+        <div className="relative z-10">
+          <PanelAppBar
+            address={target}
+            onPhone={framed === undefined ? undefined : setPhone}
+            onReload={framed === undefined ? undefined : reload}
+            onShow={onShow}
+            phone={phone}
+            url={shownUrl}
+            version={version}
+          />
+        </div>
       ) : (
         <PanelBar data-mate-bar="" edge="frame">
           <div className="flex min-w-0 flex-1">
