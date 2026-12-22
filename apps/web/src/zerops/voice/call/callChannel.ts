@@ -483,7 +483,11 @@ export function callChannel({
         orderOver();
         lostAtEnd = false;
         const answer = await hands.stop(args.what === "work" ? "work" : "last");
-        if (answer.stopped) uses(handOver, null);
+        if (answer.stopped) {
+          uses(handOver, null);
+          // What the stopped work said on its way would sound as if it still went on.
+          news = news.filter(({ passing }) => passing !== true);
+        }
         return answer;
       }
       case "answer": {

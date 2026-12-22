@@ -225,6 +225,17 @@ describe("a call's line", () => {
     expect(line.told()).toEqual(["Hotovo."]);
   });
 
+  // witness: apps/web/src/zerops/voice/call/callChannel.ts | news = news.filter(({ passing }) => passing !== true); →
+  it("VCH-STOPSAYSNONE: What stopped work said along the way is not told after it", async () => {
+    const line = onTheLine({ stop: async () => ({ stopped: true, was: "nothing had begun" }) });
+    line.channel.tell({ kind: "say", passing: true, text: "Měním nadpis." });
+    line.calls("stop", { what: "last" }, "a");
+    await line.pass(100);
+    line.through();
+    await line.pass(6000);
+    expect(line.told()).toEqual([]);
+  });
+
   // witness: apps/web/src/zerops/voice/call/callChannel.ts | if (leaving) return end("said"); →
   it("VCH-GOODBYE: Told to hang up, it says its goodbye first and then ends", async () => {
     const line = onTheLine();
