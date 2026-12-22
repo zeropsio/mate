@@ -531,8 +531,11 @@ export function releaseProcessOf(input: {
   readonly releaser?: string | undefined;
   /** A roll back: its first step is named so. */
   readonly rollback?: boolean | undefined;
-  /** The reader has a way out on its failed step (`ReleaseProcess.failedYours`). */
-  readonly failedYours: boolean;
+  /**
+   * What the reader may press on its failed step: the step is theirs where one of them acts
+   * (`ReleaseProcess.failedYours`); the log alone only reads, and leaves it nobody's.
+   */
+  readonly failedPresses: ReadonlyArray<ProcessPress>;
   /** Why it stopped: HQ's reason on what failed, else the release's own. */
   readonly why: string | undefined;
   /** HQ's cause of the failed job its steps draw (`ReleaseProcess.finding`). */
@@ -563,7 +566,11 @@ export function releaseProcessOf(input: {
     ...(input.frontDoor === undefined ? {} : { frontDoor: input.frontDoor }),
     ...(input.why === undefined ? {} : { cause: input.why }),
     ...(input.finding === undefined ? {} : { finding: input.finding }),
-    ...(input.failedYours ? { failedYours: true } : {}),
+    ...(input.failedPresses.length === 0
+      ? {}
+      : input.failedPresses.some(({ act }) => act !== "open-log")
+        ? { failedYours: true }
+        : { failedReads: input.failedPresses }),
     ...(input.added === undefined || input.added.length === 0 ? {} : { added: input.added }),
   };
 }
