@@ -15,13 +15,13 @@ this repository's checks, inputs and suites. Suites other than T1 run only when 
   escape a case title's `(`, `[` and `.`, or give only its id, as in `-t 'GA-WORDED-IDS:'`.
 - The gate (`scripts/gate-changed.ts`) and CI's required jobs run the same stage table. The gate
   runs only the cheap checks scoped to its diff that catch what CI would otherwise turn red
-  for everyone: the sentence check, the touched files, the owner map, guard and data-path ledgers,
-  the repository's static guards, typecheck of the touched packages and their dependents, the
-  runtime cycle ratchet when the diff gives a source file a new runtime import (the scans of the tree and
-  of its merge base run at once) and the replay of new or changed witnesses. T1, the web build, the server pack,
+  for everyone: the sentence check, the touched files, the owner map, guard ledgers,
+  the repository's static guards, typecheck of the touched packages and their dependents
+  and the replay of new or changed witnesses. T1, the runtime cycle ratchet, the data-path ledger, the web build, the server pack,
   kit render, the lockfile policy and the resource monitor's checks run only in CI, on every pull request and push to `main` (the
   resource monitor's tests on a manual dispatch), and the change that broke one fixes it
-  forward. The gate keeps no receipt and reuses no stage's verdict. Each stage's verdict and minutes go to `MATE_GATE_CHECKS_LOG` when it is set, with the CPU seconds witness replay measures (`MATE_GATE_CPU`). A part built to land with others as one whole runs `--item`: the sentence
+  forward. On a push to `main` the runtime cycles and the data-path ledger compare with the push before and
+  with the newest commit whose CI was green (`ratchetBases`), so growth stays red until it is gone. The gate keeps no receipt and reuses no stage's verdict. Each stage's verdict and minutes go to `MATE_GATE_CHECKS_LOG` when it is set, with the CPU seconds witness replay measures (`MATE_GATE_CPU`). A part built to land with others as one whole runs `--item`: the sentence
   check, its touched files, the owner map, typecheck of its packages and T1's cases of the units its
   diff reaches (`t1.ts units`); the whole's gate and CI run the rest. On a builder's machine those
   leave out each unit file that already passed there, in any checkout, on the same content: T1's

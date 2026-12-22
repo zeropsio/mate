@@ -59,6 +59,8 @@ it("GA66: A ship's gate runs the cheap checks scoped to its diff and leaves T1, 
       "kit render",
       "pack server",
       "lockfile policy",
+      "runtime cycle ratchet",
+      "data paths",
       "resource monitor formatting",
       "resource monitor tests",
     ])
@@ -104,56 +106,6 @@ it("GA-TYPES-COMPILES: A ship's gate typechecks a package whose tsconfig compile
     const names = select(["scripts/lib/shared.ts"]).steps.map((stage) => stage.name);
     expect(names).toContain("typecheck app");
     expect(names).toContain("typecheck scripts");
-  } finally {
-    NodeFS.rmSync(root, { recursive: true, force: true });
-  }
-});
-
-// witness: scripts/gate-changed.ts | !/^(?:apps|packages)\/[^/]+\/src\//u.test(path) || → !path.startsWith("apps/web/src/") ||
-it("GA-CYCLES-PACKAGES: A ship's gate runs the runtime cycle ratchet when a workspace package outside the ratchet's roots gains a runtime import, since the ratchet follows its aliases there; breaks: a re-export closes a cycle through that package, lands, and main's ratchet turns red", () => {
-  const { root } = stageFixture();
-  try {
-    const path = "packages/lib/src/shared.ts";
-    NodeFS.mkdirSync(NodePath.join(root, "packages/lib/src"), { recursive: true });
-    NodeFS.writeFileSync(NodePath.join(root, path), 'export { id } from "../protocol";\n');
-    const graph = buildGateGraph(root, new Map([[path, "export const id = 1;\n"]]));
-    const names = selectGateSteps(graph, {
-      comparison: "base",
-      existing: [path],
-      paths: [path],
-      tests: false,
-    }).steps.map((stage) => stage.name);
-    expect(names).toContain("runtime cycle ratchet");
-  } finally {
-    NodeFS.rmSync(root, { recursive: true, force: true });
-  }
-});
-
-// witness: scripts/gate-changed.ts | [...now].some((request) => !before.has(request)) → [...now].some((request) => before.has(request))
-it("GA-CYCLES: A ship's gate runs the runtime cycle ratchet when its diff gives a source file a runtime import its base lacks, and leaves it to CI for a change that adds none; breaks: a ship lands the import that closes a cycle, and main's runtime cycle ratchet turns red for every release behind it", () => {
-  const { root } = stageFixture();
-  try {
-    const path = "apps/web/src/b.ts";
-    NodeFS.mkdirSync(NodePath.join(root, "apps/web/src"), { recursive: true });
-    const names = (text: string) => {
-      NodeFS.writeFileSync(NodePath.join(root, path), text);
-      const graph = buildGateGraph(
-        root,
-        new Map([[path, 'import type { A } from "./a";\nexport const b = 1;\n']]),
-      );
-      return selectGateSteps(graph, {
-        comparison: "base",
-        existing: [path],
-        paths: [path],
-        tests: false,
-      }).steps.map((stage) => stage.name);
-    };
-    expect(names('import type { A } from "./a";\nexport const b = 2;\n')).not.toContain(
-      "runtime cycle ratchet",
-    );
-    expect(names('import { a } from "./a";\nexport const b = a;\n')).toContain(
-      "runtime cycle ratchet",
-    );
   } finally {
     NodeFS.rmSync(root, { recursive: true, force: true });
   }

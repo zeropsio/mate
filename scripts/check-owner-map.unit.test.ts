@@ -14,7 +14,7 @@ import {
   inspectRawReads,
   makeResolver,
 } from "./check-owner-map.ts";
-import { ratchetGrowsOf } from "./lib/github-ratchet.ts";
+import { heldSteps, ratchetGrowsOf } from "./lib/github-ratchet.ts";
 
 const place = "apps/web/src/place.ts";
 const project = "packages/client-runtime/src/project.ts";
@@ -367,6 +367,21 @@ export const projectRepositories: Projection<ProjectKey, number> = { name: "r", 
       new Map([[door, `${answers}\nexport function shownOf(repos: string[]) { return repos; }`]]),
     ),
   ).toHaveLength(1);
+});
+
+// witness: scripts/lib/github-ratchet.ts | const commits = approved.toReversed(); → const commits = approved.slice(0, 1);
+it("GA-HELDSTEPS: A count only CI checks may not grow on the push before nor on the last green commit, and each approved growth between them passes on its own; breaks: two approved growths since the last green commit keep main red until someone removes one", () => {
+  expect(
+    heldSteps([
+      { base: "previous", approved: [] },
+      { base: "green", approved: ["second", "first"] },
+    ]),
+  ).toEqual([
+    ["previous", "HEAD"],
+    ["green", "first^"],
+    ["first", "second^"],
+    ["second", "HEAD"],
+  ]);
 });
 
 // witness: scripts/lib/github-ratchet.ts | const match = /^(\S+) - \S/u.exec(value.trim()); → const match = /^(\S+)/u.exec(value.trim());

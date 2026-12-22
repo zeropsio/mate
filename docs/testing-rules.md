@@ -50,10 +50,9 @@ or test machinery.
   witnesses). A cheap local check that catches bugs stays even
   when CI repeats it; per-repo placement lives in that repo's testing contract (its `AGENTS.md`
   and testing guide). The whole suite, the builds, whole-tree static analysis and the lockfile
-  policy run in CI, fixed forward by whoever broke them. A whole-tree ratchet runs in
-  the gate too, only when the diff can grow what it counts (the runtime cycle ratchet: a new
-  runtime import, a removed source file or a changed manifest), because a red main blocks every
-  release. While developing, run
+  policy run in CI, fixed forward by whoever broke them. A whole-tree ratchet that seldom
+  catches anything (runtime cycles, the data-path ledger) runs in CI alone and compares with the last
+  green commit too, so growth stays red until it is gone. While developing, run
   the cases of the units the change reaches, not the whole suite, whose cost belongs to CI.
 - **A bug** first fixes the missing or wrong sentence. Replace a wrong test; add a distinct missing
   behaviour as its own case.

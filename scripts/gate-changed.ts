@@ -24,7 +24,6 @@ import { unitReplaySelection } from "./t1.ts";
 import { laptopRunWorkers } from "./lib/test-worker-budget.ts";
 import { stageCpuSeconds, stageCpuVariable } from "./lib/worker-cpu.ts";
 import { parseSync, Visitor } from "oxc-parser";
-import { runtimeCycleExcludes } from "./gate-input-scopes.ts";
 import { transform as parseCss } from "lightningcss";
 import { parse as parseHtml, type DefaultTreeAdapterMap } from "parse5";
 import { parse as parseYaml } from "yaml";
@@ -914,61 +913,6 @@ export function buildGateGraph(
   return Object.freeze({ root, workspace, units, related, files, previous });
 }
 
-const runtimeCycleStage = "runtime cycle ratchet";
-
-/**
- * Whether the diff can give the runtime import graph an edge its base lacks, the only way the cycle
- * ratchet's count grows: a workspace package's source file that gains a runtime import (each import of a
- * new file is new), one that leaves (an import may then resolve to another file), or a package
- * manifest (the workspace aliases the ratchet resolves through). A file that does not parse counts,
- * so the ratchet decides it.
- */
-export function runtimeEdgesMayGrow(
-  root: string,
-  previous: ReadonlyMap<string, string>,
-  paths: ReadonlyArray<string>,
-): boolean {
-  const imports = (path: string, text: string): Set<string> | undefined => {
-    const parsed = parseSync(path, text);
-    if (parsed.errors.length) return undefined;
-    const requests = new Set<string>();
-    new Visitor({
-      ImportDeclaration: (node) => {
-        if (node.importKind !== "type") requests.add(node.source.value);
-      },
-      ExportNamedDeclaration: (node) => {
-        if (node.source && node.exportKind !== "type") requests.add(node.source.value);
-      },
-      ExportAllDeclaration: (node) => {
-        if (node.exportKind !== "type") requests.add(node.source.value);
-      },
-      ImportExpression: (node) => {
-        if (node.source.type === "Literal" && typeof node.source.value === "string")
-          requests.add(node.source.value);
-      },
-    }).visit(parsed.program);
-    return requests;
-  };
-  return paths.some((path) => {
-    if (/^(?:apps|packages)\/[^/]+\/package\.json$/u.test(path)) return true;
-    // The ratchet's graph reaches every workspace source its aliases resolve to, beyond its roots.
-    if (
-      !sourceFile.test(path) ||
-      !/^(?:apps|packages)\/[^/]+\/src\//u.test(path) ||
-      runtimeCycleExcludes.some((pattern) => pattern.test(path))
-    )
-      return false;
-    const file = NodePath.join(root, path);
-    if (!NodeFS.existsSync(file)) return true;
-    const now = imports(path, NodeFS.readFileSync(file, "utf8"));
-    const old = previous.get(path);
-    const before = old === undefined ? new Set<string>() : imports(path, old);
-    return (
-      now === undefined || before === undefined || [...now].some((request) => !before.has(request))
-    );
-  });
-}
-
 /**
  * The two builds of the hosted product, run at once: the web client's and the server's pack (the
  * pack bundles sources, never the web client's output, so neither waits for the other).
@@ -1137,8 +1081,6 @@ type StageContext = {
   readonly paths: ReadonlyArray<string>;
   /** Every changed path, a comment-only edit too: a compiler directive lives in a comment. */
   readonly changed: ReadonlyArray<string>;
-  /** Each changed path's text at the comparison, for a path the comparison holds. */
-  readonly previous: ReadonlyMap<string, string>;
   readonly packages: ReadonlyArray<GatePackage>;
   readonly ci: boolean;
   readonly unitReplays: ReadonlyArray<string>;
@@ -1149,8 +1091,8 @@ const nodeCheck = (name: string, script: string, args: string[] = []): GateStage
   args: [script, ...args],
 });
 /**
- * A stage only CI on main runs: T1, the builds, the lockfile policy and
- * the resource monitor's checks. A ship runs on the laptop only the cheap checks scoped to its diff
+ * A stage only CI on main runs: T1, the builds, the lockfile policy, the runtime cycles, the
+ * data-path ledger and the resource monitor's checks. A ship runs on the laptop only the cheap checks scoped to its diff
  * that catch what CI would otherwise turn red for everyone; the rest runs once, in CI, and is fixed
  * forward by the bench that broke it (owner's testing rules, "What runs where", 2026-12-11).
  */
@@ -1179,10 +1121,11 @@ const gateStageTable = {
       c.ci ? [] : ["--base", c.comparison!],
     ),
   ],
-  // Unscoped: a need names a sentence any unit's list may retire.
-  "data-paths": (c: StageContext): GateStage[] => [
-    nodeCheck("data paths", "scripts/check-data-paths.ts", c.ci ? [] : ["--base", c.comparison!]),
-  ],
+  // Growth is compared with main's last green commit there, so it stays red until it is gone.
+  "data-paths": ciOnly((): GateStage[] => [nodeCheck("data paths", "scripts/check-data-paths.ts")]),
+  "runtime-cycles": ciOnly((): GateStage[] => [
+    nodeCheck("runtime cycle ratchet", "scripts/check-runtime-cycles.ts"),
+  ]),
   "refusal-words": (c: StageContext): GateStage[] => [
     nodeCheck(
       "refusal words",
@@ -1193,17 +1136,6 @@ const gateStageTable = {
   "owner-map": (c: StageContext): GateStage[] => [
     nodeCheck("owner map", "scripts/check-owner-map.ts", c.ci ? [] : ["--base", c.comparison!]),
   ],
-  // A ship runs the whole-tree scan (about 25 s) only when its diff can add an import edge.
-  "runtime-cycles": (c: StageContext): GateStage[] =>
-    c.ci || runtimeEdgesMayGrow(c.root, c.previous, c.paths)
-      ? [
-          nodeCheck(
-            runtimeCycleStage,
-            "scripts/check-runtime-cycles.ts",
-            c.ci ? [] : ["--base", c.comparison!],
-          ),
-        ]
-      : [],
   sentences: (c: StageContext): GateStage[] => [
     nodeCheck(
       "sentences",
@@ -1357,7 +1289,6 @@ export function ciStageSteps(
     existing: tracked,
     paths: [],
     changed: [],
-    previous: new Map(),
     packages: workspacePackages(root),
     ci: true,
     unitReplays: [],
@@ -1398,7 +1329,6 @@ export function selectGateSteps(
     existing,
     paths,
     changed,
-    previous: graph.previous,
     packages: workspace,
     ci: false,
     unitReplays,
@@ -1573,9 +1503,9 @@ export async function runGate(root: string, args: ReadonlyArray<string>): Promis
     console.log(
       "Usage: node scripts/gate-changed.ts [--base origin/main] [--list] [--verbose] [--item] [--tests] [--fix]\n" +
         "Default: the ship's gate, the cheap checks scoped to the diff that catch what CI would otherwise\n" +
-        "turn red for everyone: sentences, touched files, owner map, guard and data-path ledgers, the\n" +
-        "tree's static checks, typecheck of the touched packages, the runtime cycle ratchet when an import\n" +
-        "was added and the replay of new or changed witnesses. T1, the builds and the lockfile policy\n" +
+        "turn red for everyone: sentences, touched files, owner map, guard ledgers, the\n" +
+        "tree's static checks, typecheck of the touched packages and the replay of new or changed\n" +
+        "witnesses. T1, the builds, the lockfile policy, the runtime cycles and the data-path ledger\n" +
         "run only in CI on main (--stage).\n" +
         "--tests adds changed-test witness replay and related units.\n" +
         "--item is a whole's part checking its items: sentences, touched files, owner map, typecheck of the\n" +
@@ -1689,7 +1619,10 @@ export async function runGate(root: string, args: ReadonlyArray<string>): Promis
     console.log(
       `Item check: ${steps.map((step) => step.name).join(", ")}; the ship's gate and CI check the rest.`,
     );
-  else console.log("T1, the builds and the lockfile policy run in CI on main, not here.");
+  else
+    console.log(
+      "T1, the builds, the lockfile policy, runtime cycles and data paths run in CI, not here.",
+    );
   if (args.includes("--list")) {
     console.log(`Diff from ${base}: ${paths.length} files`);
     for (const step of steps)

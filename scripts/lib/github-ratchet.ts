@@ -3,6 +3,8 @@ import * as Schema from "effect/Schema";
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 
+import { githubApi, newestGreen } from "../ci-blame.ts";
+
 const GitHubEvent = Schema.Struct({
   before: Schema.optional(Schema.String),
   ref: Schema.optional(Schema.String),
@@ -119,3 +121,54 @@ export function ratchetBase(root: string, base: string): string {
   }
   return git("merge-base", comparison, "HEAD");
 }
+
+/**
+ * What a check only CI runs compares with: `ratchetBase` and, on a push to main, the newest commit
+ * before it whose CI was green too. The first keeps a decrease of the push before, the second keeps
+ * growth red past the push that brought it. An unreadable run list fails the check.
+ */
+export function ratchetBases(root: string, base: string): ReadonlyArray<string> {
+  const previous = ratchetBase(root, base);
+  if (process.env.GITHUB_ACTIONS !== "true") return [previous];
+  const event = decodeGitHubEvent(NodeFS.readFileSync(process.env.GITHUB_EVENT_PATH!, "utf8"));
+  if (event.pull_request || event.ref !== "refs/heads/main" || !event.before) return [previous];
+  const history = NodeChildProcess.execFileSync(
+    "git",
+    ["rev-list", "--first-parent", "--max-count=300", "HEAD^"],
+    { cwd: root, encoding: "utf8" },
+  );
+  const green = newestGreen(
+    githubApi(root),
+    process.env.GITHUB_REPOSITORY!,
+    previous,
+    "",
+    history.trim().split("\n"),
+  ).source;
+  return [...new Set([previous, green])];
+}
+
+/**
+ * The pairs of commits a counting check holds apart, each to no growth from the first to the
+ * second: from every base to HEAD, except across a commit whose trailer lets it grow (`approved`,
+ * newest first). Every approval in the range counts, and only its own commit's growth passes.
+ */
+export const heldSteps = (
+  bases: ReadonlyArray<{ readonly base: string; readonly approved: ReadonlyArray<string> }>,
+): ReadonlyArray<readonly [from: string, to: string]> =>
+  bases.flatMap(({ base, approved }) => {
+    const commits = approved.toReversed();
+    return [base, ...commits].map(
+      (from, index) => [from, index < commits.length ? `${commits[index]}^` : "HEAD"] as const,
+    );
+  });
+
+/** The steps `check`, which counts the tree itself, holds in this run. */
+export const ratchetSteps = (root: string, base: string, check: string) =>
+  heldSteps(
+    ratchetBases(root, base).map((revision) => ({
+      base: revision,
+      approved: growthCommits(root, revision, "HEAD")
+        .filter(([, ledgers]) => ledgers.includes(check))
+        .map(([commit]) => commit),
+    })),
+  );

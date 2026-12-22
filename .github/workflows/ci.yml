@@ -372,6 +372,12 @@ jobs:
     if: ${{ !cancelled() && needs.verification.outputs.hq_ref_valid == 'success' && needs.selection.result == 'success' && contains(fromJSON(needs.selection.outputs.jobs), 'check_guards') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # Its CI-only ratchet compares with main's last green commit, read from the repository's runs.
+    permissions:
+      actions: read
+      contents: read
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
@@ -451,6 +457,12 @@ jobs:
     if: ${{ !cancelled() && needs.verification.outputs.hq_ref_valid == 'success' && needs.selection.result == 'success' && contains(fromJSON(needs.selection.outputs.jobs), 'check_types') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # Its CI-only ratchet compares with main's last green commit, read from the repository's runs.
+    permissions:
+      actions: read
+      contents: read
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0

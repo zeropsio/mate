@@ -6,7 +6,7 @@ import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as NodeURL from "node:url";
-import { ratchetBase, ratchetGrownAt } from "./lib/github-ratchet.ts";
+import { ratchetSteps } from "./lib/github-ratchet.ts";
 
 const ROOT = NodePath.resolve(NodePath.dirname(NodeURL.fileURLToPath(import.meta.url)), "..");
 const CHECK = "scripts/check-runtime-cycles.ts";
@@ -189,25 +189,25 @@ if (
   if (args[0] === "--commit") {
     console.log(JSON.stringify((await scanCommit(ROOT, args[1]!)).components));
   } else {
-    // The comparison is the same scan of the merge base's tree: nothing is stored. A Ratchet-grows
-    // commit's tree is the comparison instead, and the tree before it may not grow on the base, so
-    // the trailer lets only its own commit's growth through.
-    const base = ratchetBase(ROOT, args[1] ?? "origin/main");
-    const grownAt = ratchetGrownAt(ROOT, base, "HEAD", CHECK);
-    const [scan, baseComponents, grownComponents, beforeGrown] = await Promise.all([
-      scanRuntimeCycles(ROOT),
-      scanCommitApart(base),
-      grownAt === undefined ? undefined : scanCommitApart(grownAt),
-      grownAt === undefined ? undefined : scanCommitApart(`${grownAt}^`),
-    ]);
-    console.log(
-      `Runtime cycles: ${scan.components.length} components, ${scan.nodes} nodes; ${scan.skipped.length} external/bundler targets skipped.`,
+    // Each comparison is the same scan of another commit's tree: nothing is stored.
+    const steps = ratchetSteps(ROOT, args[1] ?? "origin/main", CHECK);
+    const scan = scanRuntimeCycles(ROOT);
+    const trees = new Map(
+      [...new Set(steps.flat())].map((commit) => [
+        commit,
+        commit === "HEAD" ? scan.then(({ components }) => components) : scanCommitApart(commit),
+      ]),
     );
-    for (const component of scan.components) console.log(component.join(" ↔ "));
-    const problems = [
-      cycleGrowth(scan.components, grownComponents ?? baseComponents),
-      beforeGrown === undefined ? undefined : cycleGrowth(beforeGrown, baseComponents),
-    ].filter((problem) => problem !== undefined);
+    const { components, nodes, skipped } = await scan;
+    console.log(
+      `Runtime cycles: ${components.length} components, ${nodes} nodes; ${skipped.length} external/bundler targets skipped.`,
+    );
+    for (const component of components) console.log(component.join(" ↔ "));
+    const problems: string[] = [];
+    for (const [from, to] of steps) {
+      const growth = cycleGrowth((await trees.get(to))!, (await trees.get(from))!);
+      if (growth !== undefined) problems.push(`${from} → ${to}: ${growth}`);
+    }
     if (problems.length) {
       console.error(problems.join("\n"));
       process.exitCode = 1;

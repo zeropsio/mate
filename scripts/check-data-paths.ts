@@ -15,7 +15,7 @@ import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import * as NodeURL from "node:url";
 import { readLists } from "./check-sentences.ts";
-import { ratchetBase } from "./lib/github-ratchet.ts";
+import { ratchetBases } from "./lib/github-ratchet.ts";
 import type { SentenceList } from "./sentence-list.ts";
 
 const ROOT = NodePath.resolve(NodePath.dirname(NodeURL.fileURLToPath(import.meta.url)), "..");
@@ -90,8 +90,7 @@ function growthProblems(ledger: Ledger, base: Ledger): string[] {
 }
 
 /** The base's ledger; none at the commit that installs it. */
-function baseLedger(base: string): Ledger | null {
-  const revision = ratchetBase(ROOT, base);
+function baseLedger(revision: string): Ledger | null {
   const has = (path: string) =>
     NodeChildProcess.spawnSync("git", ["cat-file", "-e", `${revision}:${path}`], { cwd: ROOT })
       .status === 0;
@@ -121,9 +120,10 @@ if (
     return NodeFS.existsSync(file) ? NodeFS.readFileSync(file, "utf8") : null;
   };
   const problems = ledgerProblems(ledger, read, readLists(ROOT));
-  const base = baseLedger(args[1] ?? "origin/main");
-  if (problems.length === 0 && base !== null)
-    problems.push(...growthProblems(ledger as Ledger, base));
+  const bases = ratchetBases(ROOT, args[1] ?? "origin/main").map(baseLedger);
+  if (problems.length === 0)
+    for (const base of bases)
+      if (base !== null) problems.push(...growthProblems(ledger as Ledger, base));
   if (problems.length > 0) {
     console.error(`${LEDGER}:\n${problems.map((problem) => `  ${problem}`).join("\n")}`);
     process.exit(1);

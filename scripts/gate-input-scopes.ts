@@ -17,7 +17,7 @@ export const runtimeCycleSourceRoots = [
   "packages/shared/src",
 ];
 
-/** The files the runtime cycle ratchet leaves out of its graph; the gate's input set for it too. */
+/** The files the runtime cycle ratchet leaves out of its graph. */
 export const runtimeCycleExcludes = [
   /\.test\./,
   /\.spec\./,
@@ -28,7 +28,7 @@ export const runtimeCycleExcludes = [
 
 /**
  * The ratchet's resolution of workspace imports, from each package's `exports` into its `src`: the
- * ratchet follows these into packages beyond its source roots, so the gate reads them as its inputs.
+ * ratchet follows these into packages beyond its source roots.
  */
 export function sourceAliases(root: string): Record<string, string[]> {
   const paths: Record<string, string[]> = { "~/*": ["apps/web/src/*"] };
