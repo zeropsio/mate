@@ -57,6 +57,13 @@ function framesText(error: Error): string {
 }
 
 /** Where the browser itself says an error happened (`ErrorEvent`), for a thrown non-error. */
+/** An error and what it says caused it, outermost first. */
+function causesOf(error: unknown): readonly Error[] {
+  const causes: Error[] = [];
+  for (let at = error; at instanceof Error && causes.length < 5; at = at.cause) causes.push(at);
+  return causes;
+}
+
 interface ThrownAt {
   readonly address: string;
   readonly line: number;
@@ -75,9 +82,12 @@ export function browserErrorOf(
   },
 ): BrowserError | null {
   const known = error instanceof Error;
+  const causes = causesOf(error);
   // An abort is our own cancelled work.
-  if (known && error.name === "AbortError") return null;
-  const places = known ? placesOf(framesText(error), page.origin) : [];
+  if (causes.some((cause) => cause.name === "AbortError")) return null;
+  // The cause says what broke: React reports a draw it repeated as an error of its own around ours.
+  const broke = causes.findLast((cause) => placesOf(framesText(cause), page.origin).length > 0);
+  const places = broke === undefined ? [] : placesOf(framesText(broke), page.origin);
   if (places.length === 0 && known)
     places.push(...placesOf(page.componentStack ?? "", page.origin));
   if (places.length === 0 && page.thrownAt !== undefined) {
@@ -87,7 +97,8 @@ export function browserErrorOf(
   }
   const route = page.routeId === "__root__" ? "/" : page.routeId;
   if (places.length === 0 || !ROUTE.test(route)) return null;
-  const name = known && ERROR_NAME.test(error.name) ? error.name : "Error";
+  const named = broke ?? causes[0];
+  const name = named !== undefined && ERROR_NAME.test(named.name) ? named.name : "Error";
   return { source, name, place: places.join(" "), route };
 }
 

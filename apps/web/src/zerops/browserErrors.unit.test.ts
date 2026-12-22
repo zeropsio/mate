@@ -64,6 +64,36 @@ it("CDS-ERROR-OURS: An error with no place in our own files is not told, nor is 
   });
 });
 
+// witness: apps/web/src/zerops/browserErrors.ts | causes.findLast( → causes.find(
+it("CDS-ERROR-CAUSE: An error that wraps another is told as the innermost one with a place in our files; breaks: a draw React repeats is told as React's own error, at places inside React", () => {
+  const ours = thrown(
+    "RangeError",
+    "x",
+    "RangeError: x\n    at f (https://mate.example/assets/a.js:1:1)",
+  );
+  const react = thrown(
+    "Error",
+    "y",
+    "Error: y\n    at g (https://mate.example/assets/index.js:9:9)",
+  );
+  react.cause = ours;
+  expect(browserErrorOf("uncaught", react, page)).toMatchObject({
+    name: "RangeError",
+    place: "a.js:1:1",
+  });
+  ours.cause = thrown(
+    "TypeError",
+    "z",
+    "TypeError: z\n    at chrome-extension://abc/content.js:1:1",
+  );
+  expect(browserErrorOf("uncaught", react, page)).toMatchObject({
+    name: "RangeError",
+    place: "a.js:1:1",
+  });
+  ours.cause = thrown("AbortError", "z", "");
+  expect(browserErrorOf("uncaught", react, page)).toBeNull();
+});
+
 // witness: apps/web/src/zerops/browserErrors.ts | if (told.size >= BROWSER_ERRORS_PER_TAB || told.has(keyOf(error))) return; →
 it("CDS-ERROR-ONCE: Each error is told once per tab and build, a few at most, a reload included; one met before HQ answers waits for it; breaks: a page failing in a loop spends the person's allowance, or an error while the page opens is lost", () => {
   const sent: string[] = [];
