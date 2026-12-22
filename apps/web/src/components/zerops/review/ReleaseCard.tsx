@@ -165,10 +165,11 @@ export function ReleaseCardLineText({ line }: { readonly line: ReleaseCardLine }
     <>
       <Text render={<p />} variant="description">
         <span className="font-medium text-foreground">{line.who}</span>
-        {line.then === null ? null : ` · ${line.then}`}
+        {/* A no-break space before each dot: a wrapped line never starts with one. */}
+        {line.then === null ? null : `\u00a0· ${line.then}`}
         {everyone === undefined ? null : (
           <>
-            {" · "}
+            {"\u00a0· "}
             <InlineButton
               aria-expanded={all}
               data-release-everyone=""

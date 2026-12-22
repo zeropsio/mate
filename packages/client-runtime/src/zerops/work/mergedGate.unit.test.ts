@@ -380,7 +380,7 @@ const askAt = (by: string, minute: number) => ({
 });
 
 // witness: packages/client-runtime/src/zerops/work/mergedGate.ts |   if (own !== undefined && own.declined === undefined) return "asked"; →   if (own !== undefined) return "asked";
-it("WSA-ASKRELEASE: One who can't release may ask for it, then reads that they asked and who can, by name where the project names them, else everyone who can; told not now they read by whom and may ask again; a stopped release keeps its own line first with the ask beside it, and with nobody named able to release the ask says an Owner or Admin can; breaks: a declined request reads as never asked, or the asker isn't told whom it waits for", () => {
+it("WSA-ASKRELEASE: One who can't release may ask for it, then reads whom they asked, by name where HQ names them, else everyone who can, and with more than one that any of them can answer; told not now they read by whom and may ask again; a stopped release keeps its own line first with the ask beside it, and with nobody named able to release it went to every Owner and Admin; breaks: a declined request reads as never asked, or one who asked five people thinks one of them owes the answer", () => {
   const closed = { offered: false, refused: true, releasers: ["ana"], mayRequest: true };
   const told = { ...askAt("kim", 12), declined: { by: "ana", at: "2026-12-02T14:05:00Z" } };
   const of = (release: Partial<MergedGateRelease>, reason: HqWork["release"]["reason"] = null) => {
@@ -389,10 +389,13 @@ it("WSA-ASKRELEASE: One who can't release may ask for it, then reads that they a
     return ["request" in state ? state.request?.kind : undefined, line?.who, line?.then];
   };
   const asked = { mayRequest: false, requests: [askAt("kim", 12)] };
+  const ANY = expect.stringMatching(/^\d\d:12 · any of them can answer$/);
   expect({
     before: of({}),
     noDoor: of({ mayRequest: false }),
     asked: of(asked),
+    two: of({ ...asked, releasers: ["ana", "bo"] }),
+    five: of({ ...asked, releasers: ["ana", "bo", "cy", "ada", "eve"] }),
     anyone: of({ ...asked, releasers: null }),
     nobody: of({ ...asked, releasers: [] }),
     declined: of({ requests: [told] }),
@@ -402,22 +405,20 @@ it("WSA-ASKRELEASE: One who can't release may ask for it, then reads that they a
   }).toEqual({
     before: ["mayAsk", "You can't release", "Ana can"],
     noDoor: [undefined, "You can't release", "Ana can"],
-    asked: ["asked", "You asked", expect.stringMatching(/^\d\d:12 · Ana can release$/)],
-    anyone: [
-      "asked",
-      "You asked",
-      expect.stringMatching(/^\d\d:12 · everyone who can release sees it$/),
-    ],
-    nobody: ["asked", "You asked", expect.stringMatching(/^\d\d:12 · an Owner or Admin can$/)],
+    asked: ["asked", "You asked Ana", expect.stringMatching(/^\d\d:12$/)],
+    two: ["asked", "You asked Ana and Bo", expect.stringMatching(/^\d\d:12 · either can answer$/)],
+    five: ["asked", "You asked Ana, Bo and 3 others", ANY],
+    anyone: ["asked", "You asked everyone who can release", ANY],
+    nobody: ["asked", "You asked every Owner and Admin", ANY],
     declined: ["declined", "Ana said not now", expect.stringMatching(/^Dec 2, \d\d:05$/)],
     failed: ["asked", "v0.4.2 didn't go live", expect.stringMatching(/^you asked \d\d:12$/)],
-    firstAsked: ["asked", "You asked", expect.stringMatching(/^\d\d:12 · Ana can put it live$/)],
+    firstAsked: ["asked", "You asked Ana", expect.stringMatching(/^\d\d:12$/)],
     someoneElse: ["mayAsk", "You can't release", "Ana can"],
   });
 });
 
 // witness: packages/client-runtime/src/zerops/work/mergedGate.ts |       .filter(({ by, declined }) => declined === undefined && by !== reader) →       .filter(({ by }) => by !== reader)
-it("WSA-ASKEDOF: One who can release reads who asked for it, first ask first, past three the first two and how many others, never a request already answered, and Not now carries exactly the requests shown; breaks: a declined request still asks, or a newer request is declined unseen", () => {
+it("WSA-ASKEDOF: One who can release reads who asked for it, first ask first, past three the first two and how many others, and who else was asked, themselves first; never a request already answered, whose not now they read instead, by whom and to whom; and Not now carries exactly the requests shown; breaks: a declined request still asks, a newer one is declined unseen, or an ask one of five answered vanishes on the other four", () => {
   const of = (
     requests: MergedGateRelease["requests"],
     release: Partial<MergedGateRelease> = {},
@@ -442,13 +443,20 @@ it("WSA-ASKEDOF: One who can release reads who asked for it, first ask first, pa
     many: of([askAt("kim", 12), askAt("ada", 13), askAt("bo", 14), askAt("cy", 15)]).said[0],
     answered: of([told, askAt("kim", 12)]).shown,
     none: of([told]),
+    five: of([askAt("kim", 12)], { releasers: ["bo", "cy", "ada", "ana", "eve"] }).said[0],
+    own: of([{ ...askAt("ada", 10), declined: { by: "bo", at: "2026-12-03T09:00:00Z" } }]).said[0],
     unknown: of([askAt("kim", 12)], { fromRoot: true }).said,
   }).toEqual({
-    two: { said: ["Kim and Ada asked", expect.stringMatching(/^\d\d:12$/)], shown: ["kim", "ada"] },
-    many: "Kim, Ada and 2 others asked",
+    two: {
+      said: ["Kim and Ada asked everyone who can release", expect.stringMatching(/^\d\d:12$/)],
+      shown: ["kim", "ada"],
+    },
+    many: "Kim, Ada and 2 others asked everyone who can release",
     answered: ["kim"],
-    none: { said: ["Production runs v0.4.1", null], shown: null },
-    unknown: ["Kim asked", expect.stringMatching(/^\d\d:12$/)],
+    none: { said: ["You said not now to Ada", expect.stringMatching(/^\d\d:00$/)], shown: null },
+    five: "Kim asked you, Bo and 3 others",
+    own: "Bo said not now to Ada",
+    unknown: ["Kim asked everyone who can release", expect.stringMatching(/^\d\d:12$/)],
   });
 });
 

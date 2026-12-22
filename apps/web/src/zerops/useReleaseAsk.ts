@@ -24,12 +24,26 @@ const words = (label: string, working: string): ActWords => ({
   failed: ({ reason }) => reason ?? OPERATION_PRESS_REFUSED,
 });
 
-const WORDS = {
-  mayAsk: words("Ask for a release", "Asking…"),
-  asked: words("Take back", "Taking back…"),
-  declined: words("Ask again", "Asking…"),
-  askedOf: words("Not now", "Answering…"),
-} as const satisfies Record<GateRequest["kind"], ActWords>;
+/** One press asks everyone who can release, so where they are several it says all of them. */
+function askLabel(asks: number | null): string {
+  if (asks === null) return "Ask everyone who can release";
+  if (asks === 1) return "Ask for a release";
+  return asks === 2 ? "Ask both for a release" : `Ask all ${String(asks)} for a release`;
+}
+
+/** The press's words for where the ask stands. */
+function releaseAskWords(request: GateRequest): ActWords {
+  switch (request.kind) {
+    case "mayAsk":
+      return words(askLabel(request.asks), "Asking…");
+    case "asked":
+      return words("Take back", "Taking back…");
+    case "declined":
+      return words("Ask again", "Asking…");
+    case "askedOf":
+      return words("Not now", "Answering…");
+  }
+}
 
 /** The press as the card draws it. */
 export interface ReleaseAskPress {
@@ -48,7 +62,7 @@ const releaseAskPress = (
   press: Pick<ReleaseAskPress, "held" | "onPress">,
 ): ReleaseAskPress => ({
   kind: request.kind,
-  view: actView(WORDS[request.kind], act, nowMs),
+  view: actView(releaseAskWords(request), act, nowMs),
   ...press,
 });
 

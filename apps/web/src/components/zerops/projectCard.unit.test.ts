@@ -185,8 +185,8 @@ it("MN-CARDWAITS: Needs you holds whatever a person or a Mate wants of the reade
   expect(work.map((entry) => (entry.kind === "one" ? entry.row.title : entry.title))).toEqual([
     "Release v4 failed",
     "Which tea?",
-    "Kim asks you to release: Beans",
-    "Kim asks you to release: Gift cards",
+    "Kim asks for a release: Beans",
+    "Kim asks for a release: Gift cards",
     "Kim asks you to merge: Faster search",
     "Seasonal list",
   ]);
