@@ -63,6 +63,7 @@ import {
 } from "../../providerInstances";
 import { providerModelKey, sortProviderModelItems } from "../../modelOrdering";
 import { hasRuntimeModelCatalog } from "../../providerModels";
+import { agentModels } from "./modelListState";
 
 type ModelPickerItem = {
   slug: string;
@@ -126,6 +127,19 @@ function shouldIncludeModelPickerOption(input: {
     input.option.slug === input.activeModel &&
     input.option.isUnavailable === true
   );
+}
+
+/**
+ * Why an agent the picker lists cannot run, as its Mate said it (too old, a sign-in it could not
+ * verify, a check that failed): `null` for one that can, or that is not signed in, which its own
+ * panel says.
+ */
+function cannotRunReason(entry: {
+  readonly snapshot: Parameters<typeof agentModels>[0];
+  readonly displayName: string;
+}): string | null {
+  if (agentModels(entry.snapshot) !== "unusable") return null;
+  return entry.snapshot.message?.trim() || `${entry.displayName} can't run right now.`;
 }
 
 /** Where the menu stands: an agent's models, its older ones, or the agents that need a sign-in. */
@@ -473,13 +487,20 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
   const otherAgents = useMemo(() => {
     const ready: Array<(typeof sidebarInstanceEntries)[number]> = [];
     const waiting: typeof ready = [];
+    // Signed in but unable to run: listed, standing off, with its Mate's reason.
+    const cannotRun: Array<{ readonly entry: (typeof ready)[number]; readonly reason: string }> =
+      [];
     for (const entry of sidebarInstanceEntries) {
       if (entry.instanceId === props.activeInstanceId) continue;
       if (isProviderInstancePickerReady(entry) && !panelInstanceIds?.has(entry.instanceId))
         ready.push(entry);
       else if (selectableUnavailableInstanceIds?.has(entry.instanceId)) waiting.push(entry);
+      else {
+        const reason = cannotRunReason(entry);
+        if (reason !== null) cannotRun.push({ entry, reason });
+      }
     }
-    return { ready, waiting };
+    return { ready, waiting, cannotRun };
   }, [
     panelInstanceIds,
     props.activeInstanceId,
@@ -1040,7 +1061,10 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
                   </ComboboxListVirtualized>
                 </div>
                 <ComboboxEmpty>
-                  {isSearching ? "No model matches." : "No models to pick from."}
+                  {isSearching
+                    ? "No model matches."
+                    : ((selectedEntry === undefined ? null : cannotRunReason(selectedEntry)) ??
+                      "No models to pick from.")}
                 </ComboboxEmpty>
               </div>
             </Combobox>
@@ -1050,6 +1074,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
               entries={instanceEntries}
               onOpen={(instanceId) => goTo(instanceId, "models", true)}
               onOpenSignIns={() => goTo(selectedInstanceId, "sign-ins", true)}
+              cannotRun={otherAgents.cannotRun}
               ready={otherAgents.ready}
               signIn={signInOf}
               waiting={otherAgents.waiting}
