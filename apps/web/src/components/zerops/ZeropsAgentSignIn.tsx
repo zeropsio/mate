@@ -9,7 +9,7 @@ import { useProjection } from "~/zerops/accountData";
  * picker, the band, the Crew tab's lock, the project panel's coding agents — it sits in a small
  * dialog (`ZeropsAgentSignInDialog`), opened on the agent that was asked for.
  *
- * A card per agent, with its own logo, says Connect and its name, the project's usual one
+ * A card per agent, with its own logo, says its name, the project's usual one
  * first, all of them shown. The chosen card opens into its numbered steps
  * where it stands, the others sitting back; one is open at a time, and its login starts that moment so the provider's page is ready by the time it is
  * asked for. *Open
@@ -300,6 +300,7 @@ export function AgentSignInView(props: AgentSignInViewProps) {
       <div className={CARD_CLASS} data-agent-id={OPENCODE} key={OPENCODE}>
         <Row
           aria-disabled={props.available === false || undefined}
+          className={CARD_ROW_CLASS}
           lead={<OpenCodeLogoTile />}
           meta={<ArrowRightIcon aria-hidden="true" className="size-4" />}
           onClick={() => {
@@ -309,7 +310,7 @@ export function AgentSignInView(props: AgentSignInViewProps) {
           pressable
           render={<button disabled={props.available === false} type="button" />}
           size="lg-line"
-          title={OPENCODE_CONNECT}
+          title="OpenCode"
         />
       </div>
     );
@@ -355,6 +356,9 @@ export function AgentSignInView(props: AgentSignInViewProps) {
  */
 const CARD_GROUND_CLASS = "rounded-card bg-surface-raised ring-1 ring-border";
 const CARD_CLASS = `${CARD_GROUND_CLASS} transition-[box-shadow,scale] duration-150 ease-out-strong hover:shadow-(--zerops-shadow-card) hover:ring-foreground/16 active:scale-[0.985] motion-reduce:transition-none`;
+
+/** A card's row keeps the same room around its logo above, below and beside it. */
+const CARD_ROW_CLASS = "py-2.5";
 
 /** An open card: its logo and title over a rule, its steps, its foot. */
 const OPEN_CLASS = `${CARD_GROUND_CLASS} overflow-hidden`;
@@ -419,6 +423,7 @@ function AgentCard({
     <div className={CARD_CLASS} data-agent-id={agentId}>
       <Row
         aria-disabled={disabled || undefined}
+        className={CARD_ROW_CLASS}
         lead={<AgentLogoTile agentId={agentId} />}
         line={replaces ? "Replaces current sign-in" : undefined}
         meta={<ArrowRightIcon aria-hidden="true" className="size-4" />}
@@ -426,7 +431,7 @@ function AgentCard({
         pressable
         render={<button disabled={disabled} type="button" />}
         size={replaces ? "lg" : "lg-line"}
-        title={`Connect ${card.name}`}
+        title={card.name}
       />
     </div>
   );
