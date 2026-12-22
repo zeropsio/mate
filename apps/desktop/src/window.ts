@@ -18,6 +18,7 @@ import {
   type MenuItemConstructorOptions,
   type Rectangle,
   type WebContents,
+  nativeTheme,
 } from "electron";
 
 import {
@@ -34,6 +35,7 @@ const BUTTONS_AT = { x: 11, y: Channels.WINDOW_BAR / 2 - 7 };
 const CRASH_RELOADS = 3;
 const CRASH_WINDOW_MS = 60_000;
 const OFFLINE_RETRY_MS = 5_000;
+const SHOW_AT_LATEST_MS = 1_500;
 /** What a browser tells a page that Back brings again as it was left. */
 const BACK_ON_PAGE = `window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }))`;
 
@@ -267,7 +269,7 @@ export function openWindow(places: Places, address = `${places.web}/`): BrowserW
     minHeight: 560,
     show: false,
     title: app.name,
-    backgroundColor: kept.background ?? "#161616",
+    backgroundColor: kept.background ?? (nativeTheme.shouldUseDarkColors ? "#161616" : "#ffffff"),
     disableAutoHideCursor: true,
     titleBarStyle: "hidden",
     trafficLightPosition: BUTTONS_AT,
@@ -288,10 +290,17 @@ export function openWindow(places: Places, address = `${places.web}/`): BrowserW
   if (first && kept.maximized === true) window.maximize();
   const contents = window.webContents;
 
-  window.once("ready-to-show", () => {
+  const present = () => {
+    // Once: a page that comes after its window must not take the front from another app.
+    clearTimeout(late);
+    window.off("ready-to-show", present);
+    if (window.isDestroyed()) return;
     contents.setBackgroundThrottling(true);
     window.show();
-  });
+  };
+  // A page that is slow to come may not leave the person with no window at all.
+  const late = setTimeout(present, SHOW_AT_LATEST_MS);
+  window.once("ready-to-show", present);
   window.on("close", () => {
     keep({ bounds: window.getNormalBounds(), maximized: window.isMaximized() });
   });
