@@ -35,6 +35,7 @@ import {
   type ProcessMate,
   type ProcessNamedDraft,
   type ProcessPerson,
+  processSteps,
   type ProcessReader,
   type WorkProcess,
 } from "./processSteps.ts";
@@ -439,14 +440,16 @@ export function pathStopOf(stop: WorkStop): PathStop {
 
 /**
  * Whether its sheet stands HQ's Send back under its steps for the reader: only where the work offers
- * it, no crew's run works in it (its owner tells the crew), and its card does not ask its Mate to change it, which
- * sends it back with their words.
+ * it, no crew's run works in it (its owner tells the crew), and the sheet does not draw its card's
+ * ask to change it, which sends it back with their words. The sheet draws the card's presses only
+ * on the reader's own step: while a check runs, or while somebody else is to merge, Send back is
+ * its one way back.
  */
 export function sheetSendsBack(process: WorkProcess, reader: ProcessReader): boolean {
-  return (
-    process.maySendBack === true &&
-    process.crew?.run === undefined &&
-    !changeCard(process, reader).reply
+  if (process.maySendBack !== true || process.crew?.run !== undefined) return false;
+  return !(
+    changeCard(process, reader).reply &&
+    processSteps(process, reader, { sheet: true }).steps.some(({ kind }) => kind === "person")
   );
 }
 

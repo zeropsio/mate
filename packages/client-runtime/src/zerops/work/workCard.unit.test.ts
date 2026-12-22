@@ -873,7 +873,7 @@ it("WSA-THENMERGES: A Preview build that an Accept and merge or an Update and me
 });
 
 // witness: packages/client-runtime/src/zerops/work/workCard.ts |   const mergeFollows = change.step.cell === "C2"; →   const mergeFollows = false;
-it("WSA-MERGEFOLLOWS: While the build an Accept and merge started runs, its card and its sheet offer no way back even where HQ offers Send back; a plain Accept's build keeps the one way back on its card, beside its dimmed Merge; breaks: the person accepts and merges and the card still asks them whether to send it back, or a check that runs leaves nothing to say to its Mate", () => {
+it("WSA-MERGEFOLLOWS: While the build an Accept and merge started runs, its card and its sheet offer no way back even where HQ offers Send back; a plain Accept's build keeps the one way back on its card, beside its dimmed Merge, and on its sheet, which draws no step of the reader's while the check runs, Send back; breaks: the person accepts and merges and the card still asks them whether to send it back, or a check that runs leaves nothing to say to its Mate", () => {
   const asks = (cell: "C1" | "C2") => {
     const record: WorkChangeRecord = {
       acceptedVersion: { acceptedAt: "2026-12-09T21:45:16Z" },
@@ -905,7 +905,7 @@ it("WSA-MERGEFOLLOWS: While the build an Accept and merge started runs, its card
   };
   expect([asks("C2"), asks("C1")]).toEqual([
     [0, "Merge", false, false],
-    [0, "Merge", true, false],
+    [0, "Merge", true, true],
   ]);
 });
 
@@ -1773,8 +1773,8 @@ it("WSA-NEWERFINISH: An accepted change whose Mate pushed a newer version it nev
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeCard.ts | !changeCard(process, reader).reply → true
-it("WSA-ONEWAYBACK: Where HQ offers its reader Send back, a change's sheet stands one way back: Ask its Mate to change it on its card, on a ready Draft as on an accepted change that clashes with main, and no Send back under it; a reader who cannot ask its Mate keeps Send back alone; breaks: the sheet offers that ask and Send back side by side, or leaves a reader who cannot ask with no way back", () => {
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts | some(({ kind }) => kind === "person") → some(({ kind }) => kind !== "person")
+it("WSA-ONEWAYBACK: Where HQ offers its reader Send back, a change's sheet stands one way back: on a ready Draft, Ask its Mate to change it on the reader's step and no Send back under it; on an accepted change that clashes with main and somebody else merges, which draws no step of the reader's, Send back under it; a reader who cannot ask its Mate keeps Send back alone; breaks: the sheet offers that ask and Send back side by side, or leaves its reader with no way back", () => {
   const standingReader = { mateName: "Lark", userId: "dana", person: () => "Dana" };
   const seen = (answer: Parameters<typeof navigationStandingLiteral>[2], asks: boolean) => {
     const change = {
@@ -1823,7 +1823,7 @@ it("WSA-ONEWAYBACK: Where HQ offers its reader Send back, a change's sheet stand
   ]).toEqual([
     [true, false],
     [false, true],
-    [true, false],
+    [true, true],
     [false, true],
   ]);
 });
