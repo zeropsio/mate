@@ -843,6 +843,20 @@ export const HqNavigationAsks = AskEntries.pipe(
     }),
   ),
 );
+/**
+ * A person's request that somebody who may release puts an application's merged work live. It ends
+ * once Production runs those changes, whoever released them; everyone who reads the offer reads it.
+ */
+export const HqReleaseRequest = Schema.Struct({
+  /** Who asked, by Zerops user id. */
+  by: Schema.String,
+  at: Schema.String,
+  /** The changes it asks for, by number. */
+  changes: Schema.Array(Schema.Int),
+  /** Somebody who may release said not now, and when; asking again starts it anew. */
+  declined: Schema.optionalKey(Schema.Struct({ by: Schema.String, at: Schema.String })),
+});
+export type HqReleaseRequest = typeof HqReleaseRequest.Type;
 /** Compact navigation offer; review contents and service entries remain in detail. */
 export const HqNavigationReleaseOffer = Schema.Struct({
   problems: Schema.optionalKey(Schema.Array(HqProblem)),
@@ -870,6 +884,13 @@ export const HqNavigationReleaseOffer = Schema.Struct({
    * where the application limits who merges and releases, `[]` while nobody named may.
    */
   releasers: Schema.optionalKey(Schema.Array(Schema.String)),
+  /** Who asked for this release (`HqReleaseRequest`); absent for none. */
+  requests: Schema.optionalKey(Schema.Array(HqReleaseRequest)),
+  /**
+   * This reader may ask for the release: they can't make it, and something merged waits. Also after
+   * a declined request. Absent from an HQ that takes no requests.
+   */
+  mayRequest: Schema.optionalKey(Schema.Boolean),
   releaseTarget: Schema.optionalKey(HqReleaseTarget),
   inFlight: Schema.NullOr(Schema.String),
   /**
@@ -1092,6 +1113,8 @@ export const HqNavigationAppReleases = Schema.Struct({
   putLive: Schema.optionalKey(HqDecision),
   /** The application's problems; empty when none. */
   problems: Schema.Array(HqProblem),
+  /** What of its releases asks this reader, by key: `release`, merged work somebody asked live. */
+  asks: Schema.optionalKey(HqNavigationAsks),
 });
 export type HqNavigationAppReleases = typeof HqNavigationAppReleases.Type;
 export const HqNavigationProject = Schema.Struct({

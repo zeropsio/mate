@@ -7,6 +7,7 @@ import {
   ZeropsUserId,
 } from "@t3tools/contracts";
 import type { MateLiveView } from "@t3tools/shared/hqMates";
+import type { HqNavigationAppReleases, HqReleaseRequest } from "@t3tools/shared/hqStream";
 import type { HqWork, HqWorkRow } from "@t3tools/shared/hqWork";
 import { AtomRegistry } from "effect/reactivity";
 import { expect, it, onTestFinished } from "vite-plus/test";
@@ -33,6 +34,7 @@ import {
   hqAppChangesScope,
   hqAppDeploysFamily,
   hqAppDeploysScope,
+  hqAppReleasesScope,
   hqAppsScope,
   mateInventoryFamily,
   placementsScope,
@@ -1653,46 +1655,89 @@ it("PJ-GIVEN: A task a colleague put for the reader's Mate asks the reader to ta
   ]);
 });
 
-// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | by: [...new Set(releaseAsks.map(({ ask }) => ask.by))].flatMap( → by: releaseAsks.map(({ ask }) => ask.by).flatMap(
-it("PJ-RELEASEASK: Merged work people asked the reader to put live waits as one release, with who asked once and every title; breaks: a release a colleague waits for is a row per change, or stands nowhere", () => {
-  const { store, read } = account();
-  for (const input of membershipInputs("OWNER")) store.dispatch(input);
-  seedMembers(store, orgId, { [colleague]: { name: "Kim Lane" } });
-  const apps = hqAppChangesScope(orgId);
-  store.dispatch({ kind: "stream", key: apps, event: { kind: "attempt" }, now: 0 });
-  store.dispatch({ kind: "stream", key: apps, event: { kind: "handshake" }, now: 0 });
-  store.dispatch({
-    kind: "baseline-commit",
-    scope: apps,
-    generation: store.state().streams.get(apps)?.generation ?? 0,
-    via: "hq-stream",
-    members: [appId],
-    rows: [
-      {
-        family: "hqAppChanges",
-        id: appId,
-        revision,
-        value: {
+// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | ({ by, declined }) => declined === undefined && by !== viewer, → ({ by }) => by !== viewer,
+it("PJ-RELEASEASK: Merged work people asked the reader to put live waits as one release, once HQ asks the reader for it, with who asks and for how many changes, a change two people ask for counted once; one told not now asks no more, and with one change its title is said; breaks: a release a colleague waits for is a row per person, or asks a reader HQ does not", () => {
+  const request = (by: string, changes: ReadonlyArray<number>) => ({ by, at, changes });
+  const items = (releases: Partial<HqNavigationAppReleases>) => {
+    const { store, read } = account();
+    for (const input of membershipInputs("OWNER")) store.dispatch(input);
+    seedMembers(store, orgId, {
+      [colleague]: { name: "Kim Lane" },
+      "u-ada": { name: "Ada Moss" },
+    });
+    const apps = hqAppReleasesScope(orgId);
+    store.dispatch({ kind: "stream", key: apps, event: { kind: "attempt" }, now: 0 });
+    store.dispatch({ kind: "stream", key: apps, event: { kind: "handshake" }, now: 0 });
+    store.dispatch({
+      kind: "baseline-commit",
+      scope: apps,
+      generation: store.state().streams.get(apps)?.generation ?? 0,
+      via: "hq-stream",
+      members: [appId],
+      rows: [
+        {
+          family: "hqAppReleases",
           id: appId,
-          asks: {
-            "c:12": { kind: "release", since: at, title: "Gift cards", by: colleague },
-            "c:14": { kind: "release", since: at, title: "VAT prices", by: colleague },
-          },
+          revision,
+          value: { id: appId, problems: [], ...releases },
         },
+      ],
+    });
+    store.dispatch({ kind: "stream", key: apps, event: { kind: "baseline-committed" }, now: 0 });
+    return read().items;
+  };
+  const offer = (requests: ReadonlyArray<HqReleaseRequest>) => ({
+    releaseOffer: {
+      head: "a".repeat(40),
+      suggestion: "v1.2.5",
+      summary: { total: 3, changeCount: 3, atLeast: false },
+      gate: { allow: true as const },
+      releaser: { allow: true as const },
+      inFlight: null,
+      fromRoot: false,
+      repos: [],
+      requests,
+    },
+  });
+  const both = offer([
+    request(colleague, [12, 14]),
+    request("u-ada", [14]),
+    { ...request("u-bo", [15]), declined: { by: "u-ana", at } },
+  ]);
+  expect({
+    both: items({ ...both, asks: { release: { kind: "release", since: at } } }),
+    one: items({
+      ...offer([request(colleague, [12])]),
+      asks: { release: { kind: "release", since: at, title: "Gift cards" } },
+    }),
+    notAsked: items(both),
+  }).toEqual({
+    both: [
+      {
+        kind: "release-asked",
+        appId,
+        sourceKey: "release",
+        since: at,
+        by: [
+          { called: "Kim", avatarUrl: null },
+          { called: "Ada", avatarUrl: null },
+        ],
+        count: 2,
       },
     ],
+    one: [
+      {
+        kind: "release-asked",
+        appId,
+        sourceKey: "release",
+        since: at,
+        by: [{ called: "Kim", avatarUrl: null }],
+        count: 1,
+        title: "Gift cards",
+      },
+    ],
+    notAsked: [],
   });
-  store.dispatch({ kind: "stream", key: apps, event: { kind: "baseline-committed" }, now: 0 });
-  expect(read().items).toEqual([
-    {
-      kind: "release-asked",
-      appId,
-      sourceKey: "release",
-      since: at,
-      by: [{ called: "Kim", avatarUrl: null }],
-      titles: ["Gift cards", "VAT prices"],
-    },
-  ]);
 });
 
 // witness: packages/client-runtime/src/data/projections/work/index.ts |             asks?.[key]?.title ?? →             undefined ??

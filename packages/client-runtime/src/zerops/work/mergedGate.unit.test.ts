@@ -14,6 +14,7 @@ import {
 
 /** The reader's clock: two days after Production's v0.4.1 landed. */
 const NOW = Date.parse("2026-12-03T10:00:00Z");
+const READS = { clock: "24-hour", nowMs: NOW } as const;
 
 /** HQ's release offer to the reader, as `projectRelease` reads it: open, three changes. */
 const open: MergedGateRelease = {
@@ -195,7 +196,7 @@ function gateFor(release: Partial<MergedGateRelease>) {
       };
 }
 
-// witness: packages/client-runtime/src/zerops/work/mergedGate.ts |   if (releasers?.length === 0) return { g: "noReleaser", count, runs }; →   if (releasers === null) return { g: "noReleaser", count, runs };
+// witness: packages/client-runtime/src/zerops/work/mergedGate.ts |   if (releasers?.length === 0) return { g: "noReleaser", count, runs, ...asks }; →   if (releasers === null) return { g: "noReleaser", count, runs, ...asks };
 it("WSA199: Where HQ's gate refuses the reader, the Merged gate names who may release, for any number of them, and offers no press: nobody is asked from the gate; a limit that names nobody who may release says so; breaks: a reader HQ refuses is offered a press, or a limit naming nobody reads as HQ's sentence", () => {
   const many = ["u-ben", "u-ana", "u-cy", "u-dee", "u-eve"];
   expect({
@@ -208,7 +209,7 @@ it("WSA199: Where HQ's gate refuses the reader, the Merged gate names who may re
     noLimit: { detail: "Only Ben and Ana release here.", presses: [], pill: null },
     many: { detail: "Ben, Ana and 3 others can release", presses: [], pill: null },
     nobody: {
-      detail: "Nobody can release this now · an Owner or Admin sets who releases",
+      detail: "An Owner or Admin can release",
       presses: [],
       pill: null,
     },
@@ -260,7 +261,7 @@ it("WSA202: Where HQ records nothing some Production part runs, the gate says ev
   });
 });
 
-// witness: packages/client-runtime/src/zerops/work/mergedGate.ts |     return { g: "unknown", next: release.suggestion, count, runs, halves: release.halves }; →     return { g: "unknown", next: release.suggestion, count, runs, halves: null };
+// witness: packages/client-runtime/src/zerops/work/mergedGate.ts |     return { g: "unknown", next: release.suggestion, count, runs, halves: release.halves, ...asks }; →     return { g: "unknown", next: release.suggestion, count, runs, halves: null, ...asks };
 it("WSA-HALVES: HQ's words on a change merged in only some of its repositories stand in the gate's detail wherever its gate is open: beside everything merged going live, and alone on a plain open gate; breaks: an unknown Production drops \"#5 merged in web, not in api\"", () => {
   const halves = "#5 merged in web, not in api";
   expect({
@@ -298,7 +299,7 @@ it("WSA-CARDLINE: The Release card's line says permission only where it is missi
         : work(),
       reader,
     );
-    const said = releaseCardLine(gateOf, "24-hour");
+    const said = releaseCardLine(gateOf, READS);
     return said === null
       ? null
       : [said.who, said.then, ...(said.everyone === undefined ? [] : [said.everyone])];
@@ -319,7 +320,7 @@ it("WSA-CARDLINE: The Release card's line says permission only where it is missi
         work("first-setup"),
         ana,
       ),
-      "24-hour",
+      READS,
     );
     return said === null ? null : [said.who, said.then];
   };
@@ -359,7 +360,7 @@ it("WSA-CARDLINE: The Release card's line says permission only where it is missi
     firstYours: null,
     firstTeam: ["You can't put it live", null],
     firstTheirs: ["You can't put it live", "Ana can"],
-    firstNobody: ["Nobody can put it live now", "an Owner or Admin sets who releases"],
+    firstNobody: ["You can't put it live", "an Owner or Admin can"],
     firstEmptyOthers: ["Merge a change into main first", null],
     firstEmpty: ["Merge a change into main first", null],
     firstSetup: ["Waits for Lark's setup to be merged into main", null],
@@ -367,20 +368,123 @@ it("WSA-CARDLINE: The Release card's line says permission only where it is missi
   });
 });
 
-// witness: packages/client-runtime/src/zerops/work/mergedGate.ts |   return own === shown ? releaseCardLine(gate, clock) : null; →   return releaseCardLine(gate, clock);
+/** Kim reads the card; Ana may release, or is who answers. */
+const KIM: MergedGateReader = {
+  id: "kim",
+  nameOf: (id) => ({ kim: "Kim", ana: "Ana", ada: "Ada", bo: "Bo", cy: "Cy" })[id] ?? id,
+};
+const askAt = (by: string, minute: number) => ({
+  by,
+  at: `2026-12-03T08:${String(minute)}:00Z`,
+  changes: [7],
+});
+
+// witness: packages/client-runtime/src/zerops/work/mergedGate.ts |   if (own?.declined === undefined) return { request: { kind: "mayAsk" } }; →   return { request: { kind: "mayAsk" } };
+it("WSA-ASKRELEASE: One who can't release may ask for it, then reads that they asked and who can, by name where the project names them, else everyone who can; told not now they read by whom and may ask again; a stopped release keeps its own line first with the ask beside it, and with nobody named able to release the ask says an Owner or Admin can; breaks: a declined request reads as never asked, or the asker isn't told whom it waits for", () => {
+  const closed = { offered: false, refused: true, releasers: ["ana"], mayRequest: true };
+  const told = { ...askAt("kim", 12), declined: { by: "ana", at: "2026-12-02T14:05:00Z" } };
+  const of = (release: Partial<MergedGateRelease>, reason: HqWork["release"]["reason"] = null) => {
+    const state = mergedGateOf({ ...open, ...closed, ...release }, work(reason), KIM);
+    const line = releaseCardLine(state, READS);
+    return ["request" in state ? state.request?.kind : undefined, line?.who, line?.then];
+  };
+  const asked = { mayRequest: false, requests: [askAt("kim", 12)] };
+  expect({
+    before: of({}),
+    noDoor: of({ mayRequest: false }),
+    asked: of(asked),
+    anyone: of({ ...asked, releasers: null }),
+    nobody: of({ ...asked, releasers: [] }),
+    declined: of({ requests: [told] }),
+    failed: of({ ...asked, failed: "v0.4.2" }),
+    firstAsked: of({ ...asked, putLive: false, putLiveByOthers: true, count: 1 }, "first-setup"),
+    someoneElse: of({ requests: [askAt("ada", 10)] }),
+  }).toEqual({
+    before: ["mayAsk", "You can't release", "Ana can"],
+    noDoor: [undefined, "You can't release", "Ana can"],
+    asked: ["asked", "You asked", expect.stringMatching(/^\d\d:12 · Ana can release$/)],
+    anyone: [
+      "asked",
+      "You asked",
+      expect.stringMatching(/^\d\d:12 · everyone who can release sees it$/),
+    ],
+    nobody: ["asked", "You asked", expect.stringMatching(/^\d\d:12 · an Owner or Admin can$/)],
+    declined: ["declined", "Ana said not now", expect.stringMatching(/^Dec 2, \d\d:05$/)],
+    failed: ["asked", "v0.4.2 didn't go live", expect.stringMatching(/^you asked \d\d:12$/)],
+    firstAsked: ["asked", "You asked", expect.stringMatching(/^\d\d:12 · Ana can put it live$/)],
+    someoneElse: ["mayAsk", "You can't release", "Ana can"],
+  });
+});
+
+// witness: packages/client-runtime/src/zerops/work/mergedGate.ts |       .filter(({ by, declined }) => declined === undefined && by !== reader) →       .filter(({ by }) => by !== reader)
+it("WSA-ASKEDOF: One who can release reads who asked for it, first ask first, past three the first two and how many others, never a request already answered, and Not now carries exactly the requests shown; breaks: a declined request still asks, or a newer request is declined unseen", () => {
+  const of = (
+    requests: MergedGateRelease["requests"],
+    release: Partial<MergedGateRelease> = {},
+  ) => {
+    const state = mergedGateOf(
+      { ...open, ...release, ...(requests === undefined ? {} : { requests }) },
+      work(),
+      { ...KIM, id: "ana" },
+    );
+    const line = releaseCardLine(state, READS);
+    return {
+      said: [line?.who, line?.then],
+      shown:
+        "request" in state && state.request?.kind === "askedOf"
+          ? state.request.requests.map(({ by }) => by)
+          : null,
+    };
+  };
+  const told = { ...askAt("ada", 10), declined: { by: "ana", at: "2026-12-03T09:00:00Z" } };
+  expect({
+    two: of([askAt("ada", 30), askAt("kim", 12)]),
+    many: of([askAt("kim", 12), askAt("ada", 13), askAt("bo", 14), askAt("cy", 15)]).said[0],
+    answered: of([told, askAt("kim", 12)]).shown,
+    none: of([told]),
+    unknown: of([askAt("kim", 12)], { fromRoot: true }).said,
+  }).toEqual({
+    two: { said: ["Kim and Ada asked", expect.stringMatching(/^\d\d:12$/)], shown: ["kim", "ada"] },
+    many: "Kim, Ada and 2 others asked",
+    answered: ["kim"],
+    none: { said: ["Production runs v0.4.1", null], shown: null },
+    unknown: ["Kim asked", expect.stringMatching(/^\d\d:12 · everything merged goes live$/)],
+  });
+});
+
+// witness: packages/client-runtime/src/zerops/work/mergedGate.ts |   return own === shown ? releaseCardLine(gate, reads) : null; →   return releaseCardLine(gate, reads);
 it("WSA-PASTLINE: A past release's card says no line of the gate's own release: v0.4.0's card, with v0.4.2 live, says nothing under its title, while v0.4.2's card and the next release's say v0.4.2 and when it landed; breaks: an older release's sheet reads as the live one (Release v0.4.0 · v0.4.2 Today)", () => {
   const gate = mergedGateOf(open, {
     ...work("nothing-new"),
     live: { tag: "v0.4.2", at: "2026-12-03T09:59:00Z" },
   });
   const words = (shown: string | undefined) => {
-    const said = releaseCardLineFor(gate, shown, "24-hour");
+    const said = releaseCardLineFor(gate, shown, READS);
     return said === null ? null : said.who;
   };
   expect({ past: words("v0.4.0"), live: words("v0.4.2"), next: words(undefined) }).toEqual({
     past: null,
     live: "v0.4.2",
     next: "v0.4.2",
+  });
+});
+
+// witness: packages/client-runtime/src/zerops/work/mergedGate.ts |   const own = "version" in gate ? gate.version : null; →   const own = gate.g === "released" ? gate.version : null;
+it("WSA-STOPPEDLINE: A release that stopped says on its own card that it didn't go live, and when the reader had asked for it; breaks: whoever asked opens Release failed and reads nothing of their request", () => {
+  const gate = mergedGateOf(
+    {
+      ...open,
+      offered: false,
+      refused: true,
+      failed: "v0.4.2",
+      requests: [{ by: "u-me", at: "2026-12-03T09:12:00Z", changes: [12] }],
+    },
+    work(),
+    { id: "u-me", nameOf: () => undefined },
+  );
+  expect(releaseCardLineFor(gate, "v0.4.2", READS)).toEqual({
+    who: "v0.4.2 didn't go live",
+    then: expect.stringMatching(/^you asked \d\d:12$/),
   });
 });
 

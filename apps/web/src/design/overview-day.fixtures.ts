@@ -33,6 +33,33 @@ import {
 import { overviewCandidate, overviewStop } from "./project-home.fixtures";
 import { minutesAgo } from "./time.fixtures";
 
+type ReleaseRequests = NonNullable<
+  NonNullable<Parameters<typeof projectApp>[2]>["releaseOffer"]
+>["requests"];
+/** Merged work whose release `requests` ask of the owner; `title`: the one change's. */
+export const wantedLive = (requests: NonNullable<ReleaseRequests>, title?: string) => {
+  const changeCount = new Set(requests.flatMap(({ changes }) => changes)).size;
+  return {
+    releaseOffer: {
+      head: "a".repeat(40),
+      suggestion: "v0.4.2",
+      summary: { total: changeCount, changeCount, atLeast: false },
+      gate: { allow: true },
+      releaser: { allow: true as const },
+      inFlight: null,
+      fromRoot: false,
+      repos: [],
+      requests,
+    },
+    releaseAsks: {
+      release: {
+        kind: "release",
+        since: minutesAgo(25),
+        ...(title === undefined ? {} : { title }),
+      },
+    },
+  } as const;
+};
 type Commit = NonNullable<FlowEvidence["account"]>["commits"][number];
 type StopServices = NonNullable<NonNullable<FlowEvidence["atomSeeds"]>["stopServices"]>;
 
@@ -420,18 +447,6 @@ export function overviewDay(
               },
             ] as const,
           ]),
-      ...(project.releaseAsked ?? []).map(
-        (asked) =>
-          [
-            `c:${String(asked.number)}`,
-            {
-              kind: "release" as const,
-              since: minutesAgo(asked.minutes),
-              title: asked.title,
-              by: asked.by,
-            },
-          ] as const,
-      ),
     ]);
     return projectApp(project.id, project.name, {
       projectIds: [
@@ -511,6 +526,16 @@ export function overviewDay(
               fromRoot: false,
               repos: [],
             },
+      ...(project.releaseAsked === undefined
+        ? {}
+        : wantedLive(
+            project.releaseAsked.map(({ number, by, minutes }) => ({
+              by,
+              at: minutesAgo(minutes),
+              changes: [number],
+            })),
+            project.releaseAsked[0]?.title,
+          )),
     });
   });
   const placements = projects.flatMap((project) =>
@@ -955,13 +980,13 @@ export const ASKED_DAY: ReadonlyArray<DayProject> = BUSY_DAY.map((project) => {
         releaseFailed: "v0.2.0",
         mates: project.mates.map((mate) => ({ ...mate, stopped: true as const })),
         given: { mate: "wren", title: "Fix the docs header", by: "studio-kim", minutes: 12 },
-        releaseAsked: [
-          { number: 9, title: "Gift cards at checkout", by: "studio-kim", minutes: 25 },
-        ],
       };
     case "plants":
       return {
         ...project,
+        releaseAsked: [
+          { number: 9, title: "Gift cards for plants", by: "studio-kim", minutes: 25 },
+        ],
         mates: project.mates.map((mate) =>
           mate.crew === undefined
             ? mate

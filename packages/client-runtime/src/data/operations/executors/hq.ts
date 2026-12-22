@@ -108,6 +108,9 @@ export type HqWrites = Pick<
   | "claimMate"
   | "askReadAccess"
   | "closeReadAccess"
+  | "askRelease"
+  | "takeBackReleaseAsk"
+  | "declineReleaseAsks"
   | "startAccessChanges"
   | "deleteAccessChange"
   | "handOver"
@@ -1376,6 +1379,20 @@ export function makeHqExecutor(ports: {
             requestId,
             intent.kind === "ask-read-access" ? intent.projectId : intent.id,
           );
+        }
+        if (
+          intent.kind === "ask-release" ||
+          intent.kind === "take-back-release-ask" ||
+          intent.kind === "decline-release-asks"
+        ) {
+          const call =
+            intent.kind === "ask-release"
+              ? () => api.askRelease(intent.appId, intent.changes)
+              : intent.kind === "take-back-release-ask"
+                ? () => api.takeBackReleaseAsk(intent.appId)
+                : () => api.declineReleaseAsks(intent.appId, intent.requests);
+          yield* Effect.tryPromise({ try: call, catch: faultOf });
+          return answered(requestId, intent.appId);
         }
         if (intent.kind === "start-access-changes") {
           // A refusal names HQ's reason (`admin_required`, `already_member`, the target's

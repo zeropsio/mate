@@ -13,10 +13,13 @@ import { createContext, use, useState, type ReactNode } from "react";
 import { Button, InlineButton } from "~/components/ui/button";
 import { Popover, PopoverPopup, PopoverTitle, PopoverTrigger } from "~/components/ui/popover";
 import { Dot } from "~/components/ui/dot";
+import { Failure } from "~/components/ui/failure";
 import { ScrollArea } from "~/components/ui/scroll-area";
 import { Separator } from "~/components/ui/separator";
 import { SlideGo } from "~/components/ui/slide-go";
+import { Spinner } from "~/components/ui/spinner";
 import { Text } from "~/components/ui/text";
+import type { ReleaseAskPress } from "~/zerops/useReleaseAsk";
 
 /** How a release is drawn: its sheet, or the card its button opens, with where its foot leads. */
 export type ReleaseLook =
@@ -26,6 +29,8 @@ export type ReleaseLook =
       readonly onAll: (() => void) | undefined;
       /** Under its title: whether the reader can release, or the version and what Production took. */
       readonly line?: ReleaseCardLine | null | undefined;
+      /** The reader's press about asking for this release, where there is one. */
+      readonly ask?: ReleaseAskPress | undefined;
     };
 
 export const ReleaseLookContext = createContext<ReleaseLook>({ kind: "sheet" });
@@ -280,6 +285,35 @@ export function ReleaseSlide({
         words={rollback ? RELEASE_CARD_WORDS.rollBackSlide(tag) : RELEASE_CARD_WORDS.slide(tag)}
       />
       {beside == null ? null : <div className="flex justify-center">{beside}</div>}
+    </div>
+  );
+}
+
+/**
+ * Where others have the slide, the press that asks for the release or takes the ask back; for whoever
+ * can release and is asked, a quiet Not now under their own press. A refusal is said under it.
+ */
+export function ReleaseAsk({ ask }: { readonly ask: ReleaseAskPress }) {
+  const { view } = ask;
+  const quiet = ask.kind === "askedOf";
+  return (
+    <div className="grid justify-items-center gap-2" data-release-ask={ask.kind}>
+      <Button
+        aria-busy={view.busy || undefined}
+        className={quiet ? undefined : "w-full"}
+        disabled={view.busy || ask.held}
+        onClick={ask.onPress}
+        variant={quiet ? "ghost-muted" : ask.kind === "mayAsk" ? "primary" : "outline"}
+      >
+        {view.cue ? <Spinner size="xs" /> : null}
+        {view.word}
+      </Button>
+      {view.failure === null ? null : <Failure cause={view.failure} size="line" />}
+      {view.line === null ? null : (
+        <Text render={<p />} variant="remark">
+          {view.line}
+        </Text>
+      )}
     </div>
   );
 }
