@@ -43,6 +43,7 @@ import { resolveSidebarOpenerPlacement } from "./ui/sidebarState";
 import { Button } from "./ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "./ui/tooltip";
 import { HeldWordsSender } from "./zerops/HeldWordsSender";
+import { useSidebarJump } from "./zerops/sidebarJump";
 import { SidebarRevealBridge } from "./zerops/SidebarRevealBridge";
 import { SidebarAccountMenuProvider } from "./zerops/SidebarZeropsAccount";
 
@@ -220,6 +221,21 @@ function ProjectProjectionRetention() {
   return null;
 }
 
+/**
+ * ⌘K finds the menu's Mates in Settings too: a menu that no page has drawn since the load is drawn
+ * here out of sight, for the index it publishes (`sidebarJump.ts`).
+ */
+function JumpIndexSource() {
+  const missing = useSidebarJump((store) => store.index === null);
+  const [held, setHeld] = useState(missing);
+  if (missing && !held) setHeld(true);
+  return held ? (
+    <div hidden inert>
+      <MateSidebar unseen />
+    </div>
+  ) : null;
+}
+
 export function AppSidebarLayout({
   children,
   status,
@@ -297,6 +313,7 @@ export function AppSidebarLayout({
             <>
               <SidebarChromeHeader isElectron={isElectron} />
               <SettingsSidebarNav pathname={pathname} />
+              <JumpIndexSource />
             </>
           ) : (
             <MateSidebar />

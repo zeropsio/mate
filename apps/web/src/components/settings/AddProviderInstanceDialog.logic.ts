@@ -4,14 +4,14 @@ export type WizardNavigation =
 
 const IDENTITY_STEP = 1;
 
-export const ADD_PROVIDER_WIZARD_STEPS = ["Driver", "Identity", "Config"] as const;
+export const ADD_PROVIDER_WIZARD_STEPS = ["Coding agent", "Name", "Settings"] as const;
 
 /**
  * Resolve navigation within the add-provider wizard.
  *
- * Moving forward past Identity requires a valid instance id, whether the user
- * advances one step at a time or skips directly to Config from a step header.
- * A blocked skip lands on Identity so its existing inline validation is
+ * Moving forward past Name (`IDENTITY_STEP`) requires a valid instance id, whether the user
+ * advances one step at a time or skips directly to Settings from a step header.
+ * A blocked skip lands on Name so its existing inline validation is
  * visible. Backward navigation is always preserved.
  */
 export function resolveWizardNavigation(

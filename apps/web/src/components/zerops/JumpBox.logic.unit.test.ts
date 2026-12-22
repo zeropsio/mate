@@ -6,10 +6,14 @@ import {
   EMPTY_JUMP_INDEX,
   JUMP_FROM_NOWHERE,
   jumpActions,
+  jumpChangesOf,
   jumpFirstMates,
+  jumpEnterWaits,
   jumpGroups,
   jumpKey,
   jumpWritePlan,
+  changeFoundLine,
+  mateFoundLine,
   type JumpFrom,
   type JumpMate,
   type SidebarJumpIndex,
@@ -171,7 +175,7 @@ it("MN-JUMPWRITE: Writing to a Mate has one way in, never a row under the one fo
 });
 
 // witness: apps/web/src/lib/wordStart.ts | !WORD_PART.test(before) → true
-it("MN-JUMPFOUND: A thing is found from the start of a word, and a Mate by what it is on stands among the Mates after those of that name; breaks: a few letters of Viola's name find every setting that has them inside a word", () => {
+it("MN-JUMPFOUND: A thing is found from the start of a word, and a Mate that only mentions it stands last, under everything found by name, its row quoting the words that say why; breaks: a few letters of Viola's name find every setting that has them inside a word, or persona typed in a conversation lists Mates whose rows never show it over the Mate's persona", () => {
   const viola = mate("p-viola", "Viola", undefined);
   const yves = { ...mate("p-yves", "Yves", undefined), subject: "Move the footer up" };
   const page = { ...mate("p-page", "Footer", undefined) };
@@ -179,4 +183,81 @@ it("MN-JUMPFOUND: A thing is found from the start of a word, and a Mate by what 
   expect(itemsOf(list("vio", {}, menu))).toEqual(["mate:p-viola"]);
   expect(itemsOf(list("iol", {}, menu))).toEqual([]);
   expect(itemsOf(list("footer", {}, menu))).toEqual(["mate:p-page", "mate:p-yves"]);
+  const said = "I moved the links, the opening hours and the map into the new footer.";
+  const wren = { ...mate("p-wren", "Wren", undefined), subject: "Contact page", snippet: said };
+  const mentioned = {
+    ...EMPTY_JUMP_INDEX,
+    mates: [{ ...wren, snippet: "The shop is in." }],
+    projects: [{ groupId: "g-deli", name: "Shop two", mates: 0 }],
+  };
+  const groups = list(
+    "sho",
+    {},
+    { ...mentioned, mates: [{ ...mentioned.mates[0]!, projectName: "Deli" }] },
+  );
+  expect(groups.at(-1)?.items.map(({ value }) => value)).toEqual(["mate:p-wren"]);
+  expect(itemsOf(groups)[0]).toBe("project:g-deli");
+  expect(mateFoundLine(wren, "")).toBe("Shop · Contact page");
+  expect(mateFoundLine(wren, "wren")).toBe("Shop · Contact page");
+  expect(mateFoundLine(wren, "footer")).toMatch(/^….{0,30}footer\.$/u);
+});
+
+// witness: apps/web/src/components/zerops/JumpBox.logic.ts | mateProjectId == null || mateGone === true || mates.has(mateProjectId), → mates.has(mateProjectId ?? ""),
+it("MN-JUMPCHANGES: The box finds every open change and Draft of the menu's projects by its title, whoever it waits on, and leaves out those of a Mate the menu's scope hides; breaks: a person's own Draft is not found by its title until it waits on them", () => {
+  const change = (number: number, title: string, mateProjectId: string | null, gone = false) => ({
+    number,
+    title,
+    mateProjectId,
+    ...(gone ? { mateGone: true } : {}),
+  });
+  const found = jumpChangesOf(index, {
+    "g-shop": [
+      change(3, "Footer links", nova.projectId),
+      change(9, "", null),
+      change(4, "Old banner", "p-deleted", true),
+      change(5, "Somebody's", "p-hidden"),
+    ],
+    "g-other": [change(1, "Elsewhere", null)],
+  });
+  expect(found.map(({ label, whose }) => [label, whose])).toEqual([
+    ["#9", undefined],
+    ["Old banner #4", undefined],
+    ["Footer links #3", "Nova"],
+  ]);
+  expect(itemsOf(list("foot", {}, { ...index, changes: found }))).toContain("change:g-shop:#3");
+});
+
+// witness: apps/web/src/components/zerops/JumpBox.logic.ts | ...foundChanges.filter(numbered), → ...[],
+it("MN-JUMPCHANGENUMBER: A change's number typed whole finds that change first, however many newer ones start with it; breaks: #1 is missing from the list while #10 to #13 are open", () => {
+  const changes = jumpChangesOf(index, {
+    "g-shop": [1, 10, 11, 12, 13].map((number) => ({ number, title: `Page ${number}` })),
+  });
+  for (const typed of ["#1", "1"])
+    expect(
+      itemsOf(list(typed, {}, { ...index, changes })).find((item) => item.startsWith("change:")),
+    ).toBe("change:g-shop:#1");
+});
+
+// witness: apps/web/src/components/zerops/JumpBox.logic.ts | (change.ownTitle !== undefined && wordStarts(change.ownTitle, text)), → false,
+it("MN-JUMPCHANGETITLES: A change whose work goes by its Board task's title is found by that title and by its own, which its row then quotes; breaks: the title Needs you shows finds nothing, or a row does not say why it was found", () => {
+  const changes = jumpChangesOf(index, {
+    "g-shop": [{ number: 14, title: "Weather dashboard", ownTitle: "Add forecast widget" }],
+  });
+  const [change] = changes;
+  const found = (text: string) => [
+    itemsOf(list(text, {}, { ...index, changes })).includes("change:g-shop:#14"),
+    changeFoundLine(change!, text),
+  ];
+  expect(found("weather")).toEqual([true, "Shop"]);
+  expect(found("forecast")).toEqual([true, "Add forecast widget"]);
+});
+
+// witness: apps/web/src/components/zerops/JumpBox.logic.ts | at.reading && !at.moved → !at.moved
+it("MN-JUMPENTERWAITS: Enter waits for Mates not read yet, once; breaks: a Mate's name typed at load opens a Settings page", () => {
+  const at = { reading: true, value: "eve", moved: false, held: null };
+  expect(jumpEnterWaits(at)).toBe(true);
+  expect(jumpEnterWaits({ ...at, held: "eve" })).toBe(false);
+  expect(jumpEnterWaits({ ...at, moved: true })).toBe(false);
+  expect(jumpEnterWaits({ ...at, value: " " })).toBe(false);
+  expect(jumpEnterWaits({ ...at, reading: false })).toBe(false);
 });

@@ -2,10 +2,12 @@
  * The jump box's reading of the left menu: what a query finds, in which
  * groups, and what writing to a Mate from here does.
  *
- * The menu publishes what it holds (`sidebarJump.ts`) — its Mates, projects,
- * changes and stops, in its own order and its own scope — so the box finds
- * what the menu shows and nothing the menu hides. A Mate is found by its name, its project's, and
- * what the menu already says of it (the task it is on and its last words).
+ * The menu publishes what it holds (`sidebarJump.ts`) — its Mates, projects
+ * and stops, in its own order and its own scope — so the box finds
+ * what the menu shows and nothing the menu hides; the open changes of those projects, Drafts among
+ * them, come from HQ's own list of them (`jumpChangesOf`). A Mate is found by its name, its
+ * project's, and what the menu already says of it (the task it is on and its last words): found so,
+ * its row quotes the words that say why (`mateFoundLine`), under everything found by name.
  *
  * Beyond the menu, the box finds the app's own pages by name (`JumpPage`): the overview, Git,
  * Usage, each settings section and each setting in one, from the settings' own search
@@ -88,9 +90,11 @@ export interface JumpChange {
   readonly groupId: string;
   readonly number: number;
   readonly projectName: string | undefined;
-  /** Its title and number, as Needs you says it: found by either. */
+  /** Its title and number: found by either. */
   readonly label: string;
-  /** The Mate's name, where the menu knows it. */
+  /** Its own title, where its work goes by another: found by it too, and its row then quotes it. */
+  readonly ownTitle: string | undefined;
+  /** Its Mate's name; none once that Mate is gone. */
   readonly whose: string | undefined;
 }
 
@@ -127,11 +131,15 @@ export interface JumpPage {
 }
 
 /** Everything the menu holds, in its own order. */
-export interface SidebarJumpIndex {
+export interface SidebarMenuIndex {
   readonly mates: ReadonlyArray<JumpMate>;
   readonly projects: ReadonlyArray<JumpProject>;
-  readonly changes: ReadonlyArray<JumpChange>;
   readonly stops: ReadonlyArray<JumpStop>;
+}
+
+/** What the box finds: the menu, and the open changes of its projects. */
+export interface SidebarJumpIndex extends SidebarMenuIndex {
+  readonly changes: ReadonlyArray<JumpChange>;
 }
 
 export const EMPTY_JUMP_INDEX: SidebarJumpIndex = {
@@ -140,6 +148,50 @@ export const EMPTY_JUMP_INDEX: SidebarJumpIndex = {
   changes: [],
   stops: [],
 };
+
+/**
+ * The open changes and Drafts of the menu's projects, the newest first under each: every one of a
+ * Mate the menu shows, whoever it waits on, and those whose Mate is gone. A Mate the menu's scope
+ * hides keeps its changes hidden with it.
+ */
+export function jumpChangesOf(
+  menu: SidebarMenuIndex,
+  byApp: Readonly<
+    Record<
+      string,
+      ReadonlyArray<{
+        readonly number: number;
+        readonly title: string;
+        readonly ownTitle?: string | undefined;
+        readonly mateProjectId?: string | null;
+        readonly mateGone?: boolean;
+      }>
+    >
+  >,
+): ReadonlyArray<JumpChange> {
+  const mates = new Map(menu.mates.map((mate) => [mate.projectId, mate.name]));
+  return menu.projects.flatMap(({ groupId, name }) =>
+    (byApp[groupId] ?? [])
+      .filter(
+        ({ mateProjectId, mateGone }) =>
+          mateProjectId == null || mateGone === true || mates.has(mateProjectId),
+      )
+      .toSorted((a, b) => b.number - a.number)
+      .map((change) => {
+        const key = `#${String(change.number)}`;
+        const title = change.title.trim();
+        return {
+          key,
+          groupId,
+          number: change.number,
+          projectName: name,
+          label: title === "" ? key : `${title} ${key}`,
+          ownTitle: change.ownTitle,
+          whose: change.mateProjectId == null ? undefined : mates.get(change.mateProjectId),
+        };
+      }),
+  );
+}
 
 /** What the menu's row of a Mate says of its conversation (`agentActivity.ts`). */
 export type JumpActivity = Pick<
@@ -207,10 +259,10 @@ export const jumpIndexOfMates = (
  * Mate is doing moves on without it.
  */
 export function withLiveMates(
-  index: SidebarJumpIndex,
+  index: SidebarMenuIndex,
   activityOf: (mate: JumpMate) => ZeropsAgentActivity | undefined,
   faceOf: (ask: MateFaceAsk) => MateMarkState,
-): SidebarJumpIndex {
+): SidebarMenuIndex {
   return {
     ...index,
     mates: index.mates.map((mate) => {
@@ -496,7 +548,58 @@ export function jumpSharingGroups(
   );
 }
 
-/** What the box lists for what was typed, group by group. */
+/** Its name or its project's says why it was found. */
+const mateNamed = (mate: Pick<JumpMate, "name" | "projectName">, text: string) =>
+  wordStarts(`${mate.projectName ?? ""} ${mate.name}`, text);
+
+/** How far before the words that matched a quote begins, at a word's start. */
+const QUOTE_LEAD = 24;
+
+/** The words from just before what matched, so the match is in sight on a row that cuts its end. */
+function quoteAt(words: string, text: string): string {
+  const line = words.replace(/\s+/gu, " ").trim();
+  const at = wordStartAt(fold(line), fold(text));
+  if (at <= QUOTE_LEAD) return line;
+  const from = line.indexOf(" ", at - QUOTE_LEAD);
+  return `…${line.slice(from === -1 || from >= at ? at : from + 1)}`;
+}
+
+/**
+ * A Mate's second line for what was typed: its project and what it is on; found only by what it is
+ * on or last said, those words from just before the match, so the row says why it is there.
+ */
+export function mateFoundLine(
+  mate: Pick<JumpMate, "name" | "projectName" | "subject" | "snippet">,
+  text: string,
+): string {
+  if (text !== "" && !mateNamed(mate, text)) {
+    const why = [mate.subject, mate.snippet].find(
+      (words) => words !== undefined && wordStarts(words, text),
+    );
+    if (why !== undefined) return quoteAt(why, text);
+  }
+  return [mate.projectName, mate.subject].filter((part) => part !== undefined).join(" · ");
+}
+
+/** A change's second line: its own title where only that was found, else whose it is and where. */
+export function changeFoundLine(
+  change: Pick<JumpChange, "label" | "ownTitle" | "whose" | "projectName">,
+  text: string,
+): string {
+  if (
+    text !== "" &&
+    change.ownTitle !== undefined &&
+    !wordStarts(change.label, text) &&
+    wordStarts(change.ownTitle, text)
+  )
+    return quoteAt(change.ownTitle, text);
+  return [change.whose, change.projectName].filter((part) => part !== undefined).join(" · ");
+}
+
+/**
+ * What the box lists for what was typed, group by group: what matches by name, what can be done
+ * here, the app's pages, and last the Mates that only mention it.
+ */
 export function jumpGroups(
   index: SidebarJumpIndex,
   value: string,
@@ -532,31 +635,41 @@ export function jumpGroups(
       ]),
     ];
   }
-  // A Mate is found by its own name and by its project's, then by what it is on or last said.
   const named = startsFirst(
-    index.mates.filter((mate) => wordStarts(`${mate.projectName ?? ""} ${mate.name}`, text)),
+    index.mates.filter((mate) => mateNamed(mate, text)),
     (mate) => mate.name,
     text,
-  );
-  const onIt = index.mates.filter(
-    (mate) =>
-      !named.includes(mate) &&
-      [mate.subject, mate.snippet].some((words) => words !== undefined && wordStarts(words, text)),
-  );
-  const mates = [...named, ...onIt].slice(0, JUMP_LIMITS.mates);
+  ).slice(0, JUMP_LIMITS.mates);
+  const mentions = index.mates
+    .filter(
+      (mate) =>
+        !mateNamed(mate, text) &&
+        [mate.subject, mate.snippet].some(
+          (words) => words !== undefined && wordStarts(words, text),
+        ),
+    )
+    .slice(0, JUMP_LIMITS.mates);
   const projects = index.projects
     .filter((project) => wordStarts(project.name, text))
     .slice(0, JUMP_LIMITS.projects);
-  const changes = index.changes
-    .filter((change) => wordStarts(change.label, text))
-    .slice(0, JUMP_LIMITS.changes);
+  // The number typed whole is that change, however many newer ones start with it.
+  const numbered = (change: JumpChange) => change.key === text || String(change.number) === text;
+  const foundChanges = index.changes.filter(
+    (change) =>
+      wordStarts(change.label, text) ||
+      (change.ownTitle !== undefined && wordStarts(change.ownTitle, text)),
+  );
+  const changes = [
+    ...foundChanges.filter(numbered),
+    ...foundChanges.filter((change) => !numbered(change)),
+  ].slice(0, JUMP_LIMITS.changes);
   const stops = index.stops.filter((stop) => stopFoundBy(stop, text)).slice(0, JUMP_LIMITS.stops);
   const pages = startsFirst(from.findPages(text), (page) => page.title, text).slice(
     0,
     JUMP_LIMITS.pages,
   );
   return [
-    ...group("mates", "Mates", text, mates.map(mateItem)),
+    ...group("mates", "Mates", text, named.map(mateItem)),
     ...group("projects", "Projects", text, [
       ...projects.map(projectItem),
       ...(wordStarts(NEW_PROJECT_LABEL, text) ? newProjectItems : []),
@@ -577,12 +690,6 @@ export function jumpGroups(
       text,
       stops.map((stop) => ({ kind: "stop" as const, value: `stop:${stop.projectId}`, stop })),
     ),
-    ...group(
-      "pages",
-      "Pages and settings",
-      text,
-      pages.map((page) => ({ kind: "page" as const, value: `page:${page.key}`, page })),
-    ),
     ...group("actions", "Actions", text, [
       ...(WRITE_WORDS.some((words) => wordStarts(words, text)) ? writeTo : []),
       ...actions
@@ -592,6 +699,13 @@ export function jumpGroups(
         )
         .map(actionItem),
     ]),
+    ...group(
+      "pages",
+      "Pages and settings",
+      text,
+      pages.map((page) => ({ kind: "page" as const, value: `page:${page.key}`, page })),
+    ),
+    ...group("mentions", "Mates that mention it", text, mentions.map(mateItem)),
   ];
 }
 
@@ -731,6 +845,19 @@ export function jumpWritePlan(input: {
     action: input.started === undefined && plan.action === "send" ? "wait" : plan.action,
   };
 }
+
+/**
+ * Whether Enter waits: before the menu named its Mates the list holds the app's own pages only,
+ * so its first row is not yet the best match for what was typed. A row the person moved to, or a
+ * second Enter on the same words, opens at once.
+ */
+export const jumpEnterWaits = (at: {
+  readonly reading: boolean;
+  readonly value: string;
+  readonly moved: boolean;
+  /** The words an Enter already waits with. */
+  readonly held: string | null;
+}): boolean => at.reading && !at.moved && at.value.trim().length > 0 && at.held !== at.value;
 
 /** What a key does in the box, where the box answers it rather than its list. */
 type JumpKeyAction = "send" | "back-to-list" | "back-to-find" | "choose" | "hold";

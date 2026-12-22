@@ -43,6 +43,7 @@ import {
   type MainPreviewReport,
   type MainPreviewStanding,
 } from "../../../zerops/mainPreview.ts";
+import { changeStandingLine } from "../../../zerops/mateNextStep.ts";
 import { nextReleaseStanding, type NextReleaseStanding } from "../../../zerops/nextReleaseLinks.ts";
 import type { ChangePlacement } from "../../../zerops/changeStatus.ts";
 import type { ZeropsOrganization } from "../../../zerops/api/account.ts";
@@ -1480,6 +1481,72 @@ export const mateWorkMarks: Projection<string, Readonly<Record<string, MateWorkM
       marks[projectId] = { failed: step.tone === "failed" };
     }
     return marks;
+  },
+  equals: sameValue,
+};
+
+/** An open change as a list that finds it names it. */
+export interface NamedChange {
+  readonly number: number;
+  /** Its Work title, as every surface names it, where any record held says it; else its own. */
+  readonly title: string;
+  /** The change's own title, where its Work goes by another (its Board task's). */
+  readonly ownTitle: string | undefined;
+  readonly mateProjectId: string | null;
+  /** Its Mate is gone: HQ says so of the change. */
+  readonly mateGone: boolean;
+}
+
+/**
+ * Facts: each application's open changes (`appOpenChanges`), the asks for them and each Mate's
+ * current Work, with the held detail's Work verdicts. Question: what the open changes and Drafts of
+ * these applications are called and whose they are, by application; an application HQ has said none
+ * of is absent. Demand: navigation, whose change carries no Work title: one that nobody is asked
+ * about and no Mate works on now goes by its own.
+ */
+export const appsChangesNamed: Projection<
+  { readonly orgId: string; readonly appIds: ReadonlyArray<string> },
+  Readonly<Record<string, ReadonlyArray<NamedChange>>>
+> = {
+  name: "appsChangesNamed",
+  keyOf: ({ orgId, appIds }) => JSON.stringify([orgId, appIds]),
+  derive: (read, { orgId, appIds }) => {
+    const worked = new Map(
+      read.members(placementsScope(orgId)).ids.flatMap((projectId) => {
+        const placement = read.fact("placement", projectId);
+        if (placement.kind !== "known") return [];
+        const { appId, mate } = placement.value;
+        return appId == null || mate?.work == null
+          ? []
+          : [[`${appId}/${mate.work.key}`, mate.work.title] as const];
+      }),
+    );
+    return Object.fromEntries(
+      appIds.flatMap((appId) => {
+        const open = read.derived(appOpenChanges, { orgId, appId });
+        if (open === undefined) return [];
+        const asks = knownAppChanges(read, appId)?.asks;
+        const detail = read.derived(hqAppDetail, { orgId, appId }).changes;
+        // One whose standing offers this reader no press leads nowhere from a list.
+        const opens = open.filter((change) => changeStandingLine(change)?.button !== undefined);
+        const named = opens.map((change): NamedChange => {
+          const key = changeWorkKey(change.number);
+          const work = detail?.find(({ number }) => number === change.number)?.work;
+          const title =
+            asks?.[key]?.title ??
+            worked.get(`${appId}/${key}`) ??
+            (work === undefined || work.state === "unknown" ? change.title : work.title);
+          return {
+            number: change.number,
+            title,
+            ownTitle: title === change.title ? undefined : change.title,
+            mateProjectId: change.mateProjectId ?? null,
+            mateGone: change.mateGone === true,
+          };
+        });
+        return [[appId, named] as const];
+      }),
+    );
   },
   equals: sameValue,
 };

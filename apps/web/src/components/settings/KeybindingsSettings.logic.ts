@@ -151,11 +151,14 @@ export function keybindingConflictLabels(
 
 /**
  * What a Mate has: no terminal or editor of the person's own, no local chat, and no local
- * workspace, host or branch in its composer. Settings lists and offers only the rest.
+ * workspace, host or branch in its composer, and no list of conversations its number and bracket
+ * keys would step through: nothing in the app answers those. Settings lists and offers only the
+ * rest.
  */
 export function mateHasCommand(command: KeybindingCommand): boolean {
   const name = String(command);
-  if (name.startsWith("terminal.") || name.startsWith("editor.")) return false;
+  if (["terminal.", "editor.", "thread.jump."].some((family) => name.startsWith(family)))
+    return false;
   return !NOT_IN_MATE.has(name);
 }
 
@@ -164,7 +167,57 @@ const NOT_IN_MATE: ReadonlySet<string> = new Set([
   "composer.host",
   "composer.workspace",
   "composer.branch",
+  "thread.previous",
+  "thread.next",
 ]);
+
+/** What each shortcut does, in the words of the thing it moves. */
+const COMMAND_NAMES: Readonly<Record<string, string>> = {
+  "appearance.cycle": "Switch between light, dark and the system's look",
+  "chat.new": "Start a new conversation",
+  "commandPalette.toggle": "Open search",
+  "composer.effort": "Choose how hard the Mate thinks",
+  "composer.mode": "Choose what the Mate may do without asking",
+  "composer.stash": "Set the message you are writing aside",
+  "diff.toggle": "Show or hide the changed files",
+  "filePicker.toggle": "Find a file in the Mate's code",
+  "modelPicker.nextProvider": "In the open model list: next coding agent",
+  "modelPicker.previousProvider": "In the open model list: previous coding agent",
+  "modelPicker.toggle": "Choose the model",
+  "navigation.back": "Go back",
+  "navigation.forward": "Go forward",
+  "projectSearch.toggle": "Search inside the Mate's code",
+  "rightPanel.toggle": "Show or hide the side panel",
+  "rightPanel.toggleMaximized": "Make the side panel fill the page",
+  "sidebar.toggle": "Show or hide the menu",
+  "thread.steerQueuedMessage": "Send the waiting message now",
+  "thread.stop": "Stop the Mate",
+  "thread.undo": "Undo what you just did",
+  "usage.open": "Open Usage",
+};
+
+/** The keys a keycap writes other than as its letter. */
+const KEY_CAPS: Readonly<Record<string, string>> = {
+  arrowdown: "↓",
+  arrowleft: "←",
+  arrowright: "→",
+  arrowup: "↑",
+  backspace: "Backspace",
+  delete: "Delete",
+  end: "End",
+  enter: "Enter",
+  esc: "Esc",
+  home: "Home",
+  pagedown: "Page Down",
+  pageup: "Page Up",
+  space: "Space",
+  tab: "Tab",
+};
+
+/** A key as its keycap writes it: an arrow, a named key, or its letter. */
+export function keyCap(key: string): string {
+  return KEY_CAPS[key] ?? key.toUpperCase();
+}
 
 export function hostedKeybindings(keybindings: ResolvedKeybindingsConfig, platform: string) {
   return keybindings.filter((binding) => hostedKeybindingAvailable(binding, platform));
@@ -212,7 +265,11 @@ export function buildKeybindingRows(
   });
 
   rowsWithConflicts.sort((left, right) => {
-    const commandCompare = left.command.localeCompare(right.command);
+    const commandCompare = commandLabel(left.command).localeCompare(
+      commandLabel(right.command),
+      undefined,
+      { numeric: true },
+    );
     if (commandCompare !== 0) return commandCompare;
     return left.key.localeCompare(right.key);
   });
@@ -248,12 +305,16 @@ export function buildKeybindingCommandOptions(
 
 export function commandLabel(command: KeybindingCommand): string {
   const usageMetric = METRIC_OPTIONS.find((option) => option.command === command);
-  if (usageMetric) return `Usage: ${usageMetric.label}`;
+  if (usageMetric) return `On the Usage page: ${usageMetric.label}`;
   const usagePeriod = WINDOW_OPTIONS.find((option) => option.command === command);
-  if (usagePeriod) return `Usage: Period: ${usagePeriod.label}`;
+  if (usagePeriod) return `On the Usage page: ${usagePeriod.label}`;
   const raw = String(command);
+  const name = COMMAND_NAMES[raw];
+  if (name !== undefined) return name;
+  if (raw.startsWith("modelPicker.jump."))
+    return `In the open model list: choose model ${raw.slice("modelPicker.jump.".length)}`;
   if (raw.startsWith("script.") && raw.endsWith(".run")) {
-    return `Run Script: ${titleCaseCommandSegment(raw.slice("script.".length, -".run".length))}`;
+    return `Run script: ${titleCaseCommandSegment(raw.slice("script.".length, -".run".length))}`;
   }
   return raw.split(".").map(titleCaseCommandSegment).join(": ");
 }

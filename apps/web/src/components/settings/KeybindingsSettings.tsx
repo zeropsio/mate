@@ -1,5 +1,5 @@
 import { oneOrMany } from "@t3tools/shared/listWords";
-import { Alert } from "~/components/ui/alert";
+import { Alert, AlertAction } from "~/components/ui/alert";
 import {
   EllipsisIcon,
   FileJsonIcon,
@@ -34,7 +34,9 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 
 import { isHostedStaticApp } from "../../hostedPairing";
+import { appBasePath } from "../../basePath";
 import { isElectron } from "../../env";
+import { onMac } from "../../lib/onMac";
 import { useOpenInPreferredEditor } from "../../editorPreferences";
 import {
   primaryServerAvailableEditorsAtom,
@@ -58,6 +60,7 @@ import {
   hostedKeybindings,
   keybindingConflictLabels,
   keybindingFromKeyboardEvent,
+  keyCap,
   type KeybindingCommandOption,
   type KeybindingRow,
   whenAstToExpression,
@@ -95,9 +98,7 @@ function KeybindingPill({ parts }: { parts: ReadonlyArray<string> }) {
                   : part}
         </Kbd>
       ))}
-      {keyPart === undefined ? null : (
-        <Kbd key="key">{keyPart.length === 1 ? keyPart.toUpperCase() : keyPart}</Kbd>
-      )}
+      {keyPart === undefined ? null : <Kbd key="key">{keyCap(keyPart)}</Kbd>}
     </KbdGroup>
   );
 }
@@ -286,16 +287,7 @@ function KeybindingTableRow({
     <div className="grid grid-cols-[minmax(140px,1.1fr)_minmax(120px,1fr)_60px] items-center px-4 py-1.5 text-body even:bg-muted/15 hover:bg-item-hover">
       <div className="min-w-0 pr-4">
         <div className="flex min-w-0 items-center gap-1.5">
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <div aria-label={row.command} className="truncate font-medium text-foreground" />
-              }
-            >
-              {commandLabel(row.command)}
-            </TooltipTrigger>
-            <TooltipPopup side="top">{row.command}</TooltipPopup>
-          </Tooltip>
+          <div className="min-w-0 font-medium text-foreground">{commandLabel(row.command)}</div>
         </div>
       </div>
       <div className="flex min-w-0 items-center gap-2 pr-4">
@@ -713,8 +705,19 @@ export function KeybindingsSettingsPanel() {
       >
         {!isElectron ? (
           <Alert icon={<InfoIcon />} surface="band" variant="warning">
-            Some shortcuts may be claimed by the browser before Zerops Mate sees them. Use the
-            desktop app for better keybinding support.
+            Your browser keeps some shortcuts for itself.
+            {onMac() ? " The Mac app has them all." : ""}
+            {onMac() ? (
+              <AlertAction>
+                <Button
+                  render={<a href={`${appBasePath()}/mac`} rel="noreferrer" target="_blank" />}
+                  size="sm"
+                  variant="link"
+                >
+                  Get the Mac app
+                </Button>
+              </AlertAction>
+            ) : null}
           </Alert>
         ) : null}
 
@@ -749,9 +752,7 @@ export function KeybindingsSettingsPanel() {
                   key={row.id}
                   className="grid grid-cols-[minmax(140px,1.1fr)_minmax(120px,1fr)_60px] items-center px-4 py-1.5 text-body even:bg-muted/15"
                 >
-                  <div className="min-w-0 truncate pr-4 font-medium">
-                    {commandLabel(row.command)}
-                  </div>
+                  <div className="min-w-0 pr-4 font-medium">{commandLabel(row.command)}</div>
                   <div className="pr-4">
                     <KeybindingPill parts={row.keyParts} />
                   </div>

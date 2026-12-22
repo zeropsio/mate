@@ -24,7 +24,7 @@ export function CommandPaletteDialog(props: {
 }) {
   const composerHandleRef = useComposerHandleContext();
   // Before the menu has drawn, the box finds the app's own pages and does its actions.
-  const jumpIndex = useSidebarJump((store) => store.index) ?? EMPTY_JUMP_INDEX;
+  const jumpIndex = useSidebarJump((store) => store.index);
 
   return (
     <CommandDialogPopup
@@ -61,7 +61,8 @@ export function CommandPaletteDialog(props: {
         <SharedFilesBox />
       ) : (
         <SidebarJumpBox
-          index={jumpIndex}
+          index={jumpIndex ?? EMPTY_JUMP_INDEX}
+          reading={jumpIndex === null}
           open={props.open}
           openOverlayMode={props.openOverlayMode}
           setOpen={props.setOpen}

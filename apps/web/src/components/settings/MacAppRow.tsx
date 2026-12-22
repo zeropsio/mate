@@ -1,10 +1,8 @@
 import { appBasePath } from "../../basePath";
 import { useReadyAppUpdate } from "../../lib/appUpdate";
+import { onMac } from "../../lib/onMac";
 import { Button } from "../ui/button";
 import { SettingsRow } from "./settingsLayout";
-
-/** A Mac with a mouse: an iPad names itself a Mac too, and the app is not for it. */
-const onMac = () => /^mac/iu.test(navigator.platform) && navigator.maxTouchPoints === 0;
 
 /**
  * The Mac app: in it, its version and the restart that brings a newer one; in a browser on a Mac,

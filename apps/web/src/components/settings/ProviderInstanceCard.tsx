@@ -61,7 +61,6 @@ import {
   PROVIDER_STATUS_TONE,
   getProviderSummary,
   getProviderVersionLabel,
-  type ProviderStatusKey,
 } from "./providerStatus";
 import { Text } from "~/components/ui/text";
 import { Card } from "~/components/ui/card";
@@ -258,7 +257,7 @@ function ProviderEnvironmentSection(props: {
       </div>
       {rows.length === 0 ? (
         <Text render={<p />} variant="note">
-          Add variables to pass API keys, base URLs, or other per-instance CLI settings.
+          Add variables to pass API keys, base URLs, or other settings this coding agent reads.
         </Text>
       ) : (
         <Card className="overflow-hidden">
@@ -354,6 +353,9 @@ interface ProviderInstanceCardProps {
   readonly driverOption: DriverOption | undefined;
   readonly liveProvider: ServerProvider | undefined;
   readonly mode: "list" | "editor";
+  readonly name: string;
+  /** Another in the list is called the same: its row then says its ID. */
+  readonly nameShared?: boolean | undefined;
   readonly selected?: boolean | undefined;
   readonly onSelect?: (() => void) | undefined;
   readonly readOnly?: boolean | undefined;
@@ -409,6 +411,8 @@ export function ProviderInstanceCard({
   driverOption,
   liveProvider,
   mode,
+  name: displayName,
+  nameShared = false,
   selected = false,
   onSelect,
   readOnly = false,
@@ -430,14 +434,13 @@ export function ProviderInstanceCard({
   const enabled = resolveProviderInstanceEnabled(instance);
   // A locally disabled provider stays neutral even if its last server status
   // is stale. Enabled providers use the server status when one is available.
-  const statusKey: ProviderStatusKey = enabled
-    ? ((liveProvider?.status as ProviderStatusKey | undefined) ?? "warning")
-    : "disabled";
-  const statusTone = PROVIDER_STATUS_TONE[statusKey];
   const rawSummary = getProviderSummary(liveProvider);
-  const summary = enabled ? rawSummary : { headline: "Disabled", detail: null };
+  const summary = enabled
+    ? rawSummary
+    : { status: "disabled" as const, headline: "Disabled", detail: null };
+  const statusTone = PROVIDER_STATUS_TONE[summary.status];
   const authEmail = liveProvider?.auth.email;
-  const showEditorStatus = enabled && (statusKey === "warning" || statusKey === "error");
+  const showEditorStatus = ["checking", "error", "warning"].includes(summary.status);
   const versionLabel = getProviderVersionLabel(liveProvider?.version);
   const compatibility = enabled ? liveProvider?.compatibilityAdvisory : undefined;
   const versionAdvisory = getProviderVersionAdvisoryPresentation(
@@ -462,8 +465,6 @@ export function ProviderInstanceCard({
   // container restart would put its own version back.
   const onRunVersionAction = versionAdvisory?.targetVersion ? undefined : onRunUpdate;
   const FallbackIconComponent = driverOption?.icon;
-  const displayName =
-    instance.displayName?.trim() || driverOption?.label || String(instance.driver);
   const accentColor = normalizeProviderAccentColor(instance.accentColor);
 
   // Narrow `instance.driver` for callers that key on the closed
@@ -600,13 +601,13 @@ export function ProviderInstanceCard({
                   size="icon-sm"
                   variant="ghost"
                   onClick={() => setDeleting(true)}
-                  aria-label={`Delete provider instance ${instanceId}`}
+                  aria-label={`Delete ${displayName}`}
                 >
                   <Trash2Icon />
                 </Button>
               }
             />
-            <TooltipPopup side="top">Delete instance</TooltipPopup>
+            <TooltipPopup side="top">Delete coding agent</TooltipPopup>
           </Tooltip>
           {/* Its settings go with it — sign-in, environment, models — and nothing brings them back. */}
           <ConfirmDialog
@@ -614,7 +615,7 @@ export function ProviderInstanceCard({
             onOpenChange={setDeleting}
             title={`Delete ${displayName}?`}
             description="Its settings go with it, and it can't be brought back."
-            confirm="Delete instance"
+            confirm="Delete coding agent"
             tone="destructive"
             onConfirm={onDelete}
           />
@@ -650,7 +651,9 @@ export function ProviderInstanceCard({
               <Badge className="max-w-full" dot tone={statusTone}>
                 {summary.headline}
                 {compatibilityLabel ? ` · ${compatibilityLabel}` : null}
-                {String(instanceId) !== String(instance.driver) ? ` · ${instanceId}` : null}
+                {nameShared && String(instanceId) !== String(instance.driver)
+                  ? ` · ${instanceId}`
+                  : null}
               </Badge>
             }
           />
@@ -820,7 +823,7 @@ export function ProviderInstanceCard({
                 className="mt-1.5"
                 value={instance.displayName ?? ""}
                 onCommit={updateDisplayName}
-                placeholder={driverOption?.label ?? "Instance label"}
+                placeholder={driverOption?.label ?? "Name"}
                 spellCheck={false}
               />
               <Text className="mt-1 block" variant="note">
@@ -835,7 +838,7 @@ export function ProviderInstanceCard({
               value={accentColor}
               onCommit={updateAccentColor}
               commitDelayMs={120}
-              description="Used to distinguish this instance in picker rails and model lists."
+              description="Marks this coding agent where you choose a model."
             />
           </div>
 
@@ -859,10 +862,9 @@ export function ProviderInstanceCard({
           {driverOption === undefined ? (
             <div>
               <Text render={<p />} variant="note">
-                This instance uses a driver (
-                <code className="text-foreground">{String(instance.driver)}</code>) that is not
-                shipped with the current build. Configuration values are preserved but cannot be
-                edited here.
+                This version of Mate does not know the coding agent{" "}
+                <code className="text-foreground">{String(instance.driver)}</code>. Its settings are
+                kept, but cannot be edited here.
               </Text>
             </div>
           ) : null}

@@ -22,14 +22,17 @@
  * and code search take the box's place, and the Mate's tools or persona open beside its
  * conversation.
  */
+import { appsChangesNamed } from "@t3tools/client-runtime/data/projections/work";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import { useRouter } from "@tanstack/react-router";
+import { Atom } from "effect/reactivity";
 import { useEffect, useMemo, useState } from "react";
 
 import { useConversationToolsStore } from "~/conversationToolsStore";
 import { useRightPanelStore } from "~/rightPanelStore";
 import { zeropsMateAt } from "~/zerops/mateIdentities";
+import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { holdMateWords, setWritingTo, useHeldWords } from "~/zerops/heldWords";
 import { useMateReach, useMateReadOnly, useReadOnlyMates } from "~/zerops/useMateReadOnly";
 import type { SearchOverlayMode } from "../CommandPalette.logic";
@@ -56,13 +59,14 @@ import { placePageLocation } from "~/components/settingsNext/settingsNext.logic"
 
 import {
   jumpActions,
+  jumpChangesOf,
   jumpWritePlan,
   withLiveMates,
   type JumpAction,
   type JumpActionId,
   type JumpMate,
   type JumpWriteAction,
-  type SidebarJumpIndex,
+  type SidebarMenuIndex,
 } from "./JumpBox.logic";
 import { useMateFaceViews } from "./mateFaceLine";
 import { mateDecision } from "~/zerops/mateDecision.logic";
@@ -77,13 +81,18 @@ const ENTER_WORD: Record<JumpWriteAction, string | undefined> = {
   none: undefined,
 };
 
+const NO_CHANGES = Atom.make<ReturnType<typeof appsChangesNamed.derive>>({});
+
 export function SidebarJumpBox({
   index: drawn,
+  reading,
   open,
   setOpen,
   openOverlayMode,
 }: {
-  readonly index: SidebarJumpIndex;
+  readonly index: SidebarMenuIndex;
+  /** The menu has not drawn its Mates yet. */
+  readonly reading: boolean;
   readonly open: boolean;
   readonly setOpen: (open: boolean) => void;
   /** Hands the palette to the file finder or the code search. */
@@ -94,9 +103,18 @@ export function SidebarJumpBox({
   // last drew: a phone's menu is put away while the box is open.
   const activity = useMatesActivity();
   const faceOf = useMateFaceViews();
+  // Read of the account, not of the menu: a phone's menu put away reads no project's changes.
+  const orgId = useAccountOrgId();
+  const appIds = useMemo(() => drawn.projects.map(({ groupId }) => groupId), [drawn.projects]);
+  const changes = useProjection(
+    appsChangesNamed,
+    orgId === null ? null : { orgId, appIds },
+    NO_CHANGES,
+  );
   const index = useMemo(
-    () =>
-      withLiveMates(
+    () => ({
+      changes: jumpChangesOf(drawn, changes),
+      ...withLiveMates(
         drawn,
         (mate) =>
           activity.ofProject(mate.projectId) ??
@@ -105,7 +123,8 @@ export function SidebarJumpBox({
             : undefined),
         (ask) => faceOf(ask).view.face,
       ),
-    [activity, drawn, faceOf],
+    }),
+    [activity, changes, drawn, faceOf],
   );
   const close = () => {
     setOpen(false);
@@ -128,6 +147,7 @@ export function SidebarJumpBox({
         chooseJumpItem(item, { model, close, pages });
       }}
       onSend={write.send}
+      reading={reading}
       write={write.line}
     />
   );

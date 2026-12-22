@@ -11,7 +11,7 @@
  *
  * It is the app's own palette — the same field, list and keys row
  * (`CommandPaletteContent`) — with the menu's own glyphs in its rows: a
- * Mate's face, a place's dot, a settings section's glyph; a change's row is its title and whose it is. Its
+ * Mate's face, a place's dot, a settings section's glyph, a change's stop. Its
  * "Actions" are writing to a Mate and what `jumpActions` offers where the person is.
  *
  * `useJumpBoxState` keeps what is typed and which Mate the words are for,
@@ -45,6 +45,7 @@ import {
 } from "react";
 
 import { useZeropsSessionOptional } from "~/zerops/sessionContext";
+import { useChangeTokenFace } from "~/zerops/useChangeTokenFace";
 
 import { CommandPaletteContent } from "../CommandPaletteContent";
 import { shortcutLabelForCommand } from "../../keybindings";
@@ -69,6 +70,9 @@ import {
   jumpGroups,
   jumpKey,
   jumpSharingGroups,
+  changeFoundLine,
+  jumpEnterWaits,
+  mateFoundLine,
   NEW_PROJECT_LABEL,
   readJumpQuery,
   type JumpActionId,
@@ -82,6 +86,7 @@ import {
   type SidebarJumpIndex,
 } from "./JumpBox.logic";
 import { findJumpPages } from "./jumpPages";
+import { ChangeStopGlyph } from "./ChangeToken";
 import { MateFace } from "./primitives";
 import { EnvDot } from "./SidebarProductionChip";
 import { mayReadBilling } from "@t3tools/client-runtime/zerops/billingAccess";
@@ -327,7 +332,10 @@ export function JumpBoxView({
   write,
   onChoose,
   onSend,
+  reading = false,
 }: {
+  /** The menu has not named its Mates yet: an Enter waits for them (`jumpEnterWaits`). */
+  readonly reading?: boolean;
   readonly model: JumpBoxModel;
   /** The picked Mate's line; unread while nobody is picked. */
   readonly write: JumpWriteLine | undefined;
@@ -353,7 +361,7 @@ export function JumpBoxView({
   }, [backToFind, target]);
 
   return target === undefined ? (
-    <JumpFindView model={model} onChoose={onChoose} />
+    <JumpFindView model={model} onChoose={onChoose} reading={reading} />
   ) : (
     <JumpWriteView
       key={target.projectId}
@@ -405,6 +413,7 @@ function JumpFindView({
   model,
   onChoose,
   sharing,
+  reading = false,
 }: {
   readonly model: Pick<
     JumpBoxModel,
@@ -412,8 +421,20 @@ function JumpFindView({
   >;
   readonly onChoose: (item: JumpItem) => void;
   readonly sharing?: string;
+  /** The menu has not named its Mates yet. */
+  readonly reading?: boolean;
 }) {
   const { value, groups, highlighted } = model;
+  const best = groups[0]?.items[0];
+  // The words an Enter waits with until the Mates are read; then it opens their best match.
+  const [held, setHeld] = useState<string | null>(null);
+  const waits = held === value;
+  const opened = useRef(false);
+  useEffect(() => {
+    if (reading || !waits || opened.current || best === undefined) return;
+    opened.current = true;
+    onChoose(best);
+  }, [best, onChoose, reading, waits]);
   const writing = readJumpQuery(value).mode === "write";
   const asks = sharing === undefined ? undefined : `Which Mate gets ${sharing}?`;
   const footerKeys = asks ? (
@@ -457,10 +478,9 @@ function JumpFindView({
       // A keyboard's own keys mean nothing under a finger.
       footerKeysOnTouch={asks !== undefined}
       inputProps={{
-        // Of the changes the box holds just those that wait on the reader, as the menu does, so it
-        // promises none.
-        placeholder: asks ?? "Go to a Mate, project or setting",
-        "aria-label": asks ?? "Go to a Mate, project or setting",
+        // As long as a phone's box can show whole.
+        placeholder: asks ?? "Mate, project, change or setting",
+        "aria-label": asks ?? "Go to a Mate, project, change or setting",
         onKeyDown: (event) => {
           const action = jumpKey({
             key: event.key,
@@ -470,6 +490,17 @@ function JumpFindView({
             targeted: false,
             value,
           });
+          const enters = event.key === "Enter" && !event.nativeEvent.isComposing;
+          if (action !== "choose" && !enters) return;
+          const moved = highlighted?.value !== best?.value;
+          const pressed = event.repeat ? null : held;
+          if (jumpEnterWaits({ reading, value, moved, held: pressed })) {
+            event.preventDefault();
+            // The list opens its row on Enter itself.
+            event.preventBaseUIHandler();
+            setHeld(value);
+            return;
+          }
           if (action !== "choose") return;
           event.preventDefault();
           if (highlighted !== undefined) onChoose(highlighted);
@@ -482,20 +513,29 @@ function JumpFindView({
         model.setHighlighted(typeof highlightedValue === "string" ? highlightedValue : null);
       }}
       onValueChange={(next) => {
+        // Enter itself reports the same words again.
+        if (next !== value) setHeld(null);
         model.setValue(next);
       }}
       testId="jump-box"
       value={value}
     >
-      {groups.length === 0 ? (
-        <Text
-          className="px-4 py-10 text-center"
-          render={<div />}
-          variant="description"
-          data-zerops-surface="jump-empty"
-        >
-          {emptyLine(asks ? `@${value}` : value)}
+      {reading && value.trim().length > 0 ? (
+        <Text className="px-4 pb-2" render={<p role="status" />} variant="remark">
+          {waits ? "Opens the best match once your Mates are read." : "Reading your Mates…"}
         </Text>
+      ) : null}
+      {groups.length === 0 ? (
+        reading ? null : (
+          <Text
+            className="px-4 py-10 text-center"
+            render={<div />}
+            variant="description"
+            data-zerops-surface="jump-empty"
+          >
+            {emptyLine(asks ? `@${value}` : value)}
+          </Text>
+        )
       ) : (
         <CommandList>
           {groups.map((group) => (
@@ -712,6 +752,11 @@ function Marked({ text, match }: { readonly text: string; readonly match: string
   );
 }
 
+/** A change's mark as its card, its link and its page's head wear it: the glyph of its stop. */
+function ChangeLead({ change }: { readonly change: JumpChange }) {
+  return <ChangeStopGlyph face={useChangeTokenFace(change.groupId, change)} />;
+}
+
 /** One row: the menu's own glyph, what matched, and where it lives. */
 function JumpRow({ item, match }: { readonly item: JumpItem; readonly match: string }) {
   let lead: ReactNode;
@@ -723,7 +768,10 @@ function JumpRow({ item, match }: { readonly item: JumpItem; readonly match: str
       const { mate } = item;
       lead = <MateFace shape={mate.shape} size={20} state={mate.face} tint={mate.tint} />;
       title = <Marked match={match} text={mate.name} />;
-      sub = [mate.projectName, mate.subject].filter((part) => part !== undefined).join(" · ");
+      // Writing finds a Mate by its name alone.
+      const found = item.kind === "mate" ? match : "";
+      const line = mateFoundLine(mate, found);
+      sub = line === "" ? "" : <Marked match={found} text={line} />;
       break;
     }
     case "project":
@@ -733,9 +781,9 @@ function JumpRow({ item, match }: { readonly item: JumpItem; readonly match: str
       break;
     case "change": {
       const { change } = item;
-      lead = null;
+      lead = <ChangeLead change={change} />;
       title = <Marked match={match} text={change.label} />;
-      sub = [change.whose, change.projectName].filter((part) => part !== undefined).join(" · ");
+      sub = <Marked match={match} text={changeFoundLine(change, match)} />;
       break;
     }
     case "stop":

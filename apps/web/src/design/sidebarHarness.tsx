@@ -115,8 +115,9 @@ import {
 } from "~/components/zerops/JumpBox";
 import {
   jumpActions as offeredJumpActions,
+  jumpChangesOf,
   jumpWritePlan,
-  type SidebarJumpIndex,
+  type SidebarMenuIndex,
 } from "~/components/zerops/JumpBox.logic";
 import { SidebarJumpButton } from "~/components/zerops/SidebarJumpButton";
 import { SidebarZeropsAccount } from "~/components/zerops/SidebarZeropsAccount";
@@ -2447,21 +2448,45 @@ const NO_MATE_OPENED: ReadonlyArray<string> = [];
 const jumpActions: string[] = [];
 (window as unknown as { __jumpActions?: string[] }).__jumpActions = jumpActions;
 
+/** Open changes of the menu's first project: a Mate's, a Draft its Board task names, one of nobody. */
+const harnessChanges = (index: SidebarMenuIndex) => {
+  const [project] = index.projects;
+  const mateProjectId = index.mates[0]?.projectId ?? null;
+  return project === undefined
+    ? []
+    : jumpChangesOf(index, {
+        [project.groupId]: [
+          { number: 12, title: "Contact form on the home page", mateProjectId },
+          {
+            number: 14,
+            title: "Weather dashboard",
+            ownTitle: "Add forecast widget",
+            mateProjectId,
+          },
+          { number: 15, title: "Set up the app's environments", mateProjectId: null },
+        ],
+      });
+};
+
 /** The jump box over the harness's menu: its index and a send that is recorded. */
 function HarnessJumpBox({
   index,
   onClose,
 }: {
-  readonly index: SidebarJumpIndex;
+  readonly index: SidebarMenuIndex;
   readonly onClose: () => void;
 }) {
   const state = useJumpBoxState();
-  const model = useJumpBoxModel(state, index, {
-    readOnly: READ_ONLY_MATES,
-    actions: HARNESS_ACTIONS,
-    here: index.mates.find((mate) => mate.name === "Nova")?.projectId,
-    opened: NO_MATE_OPENED,
-  });
+  const model = useJumpBoxModel(
+    state,
+    { ...index, changes: harnessChanges(index) },
+    {
+      readOnly: READ_ONLY_MATES,
+      actions: HARNESS_ACTIONS,
+      here: index.mates.find((mate) => mate.name === "Nova")?.projectId,
+      opened: NO_MATE_OPENED,
+    },
+  );
   const { target } = model;
   const plan =
     target?.conversation === undefined

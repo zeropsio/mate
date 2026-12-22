@@ -53,7 +53,6 @@ import {
 import { deriveMessagesTimelineRows } from "../chat/MessagesTimeline.logic";
 import { chatStandingRow } from "../chat/runResult.logic";
 import { overviewSections } from "./projectAutomation/boardChanges.logic";
-import { menuStandingItem } from "./SidebarProjectReview.logic";
 import { releaseOfferProcess, releaseOfferView } from "./proposal/productionAsk.logic";
 import { processSteps } from "@t3tools/client-runtime/zerops/work/processSteps";
 
@@ -458,30 +457,18 @@ it("MN249: A Merge or Drop in the transcript also settles the repair notice for 
   }
 });
 
-function menuItem(change: (typeof navigationStandingLiterals)[number]) {
-  return menuStandingItem({
-    change,
-    groupId,
-    by: undefined,
-  });
-}
-
 // witness: apps/web/src/components/chat/runResult.logic.ts | words: line.words ?? null, → words: line.step.explain ?? null,
-it("MN182: The menu finds each change the reader may open and the chat uses the strip's standing phrase and offers for each HQ answer; breaks: the menu's box finds a change whose press leads nowhere, or the chat says ready to merge under a strip that says it conflicts.", () => {
-  const menus = navigationStandingLiterals.map((change) => menuItem(change));
+it("MN182: The chat uses the strip's standing phrase and offers for each HQ answer; breaks: the chat says ready to merge above a strip that says it conflicts.", () => {
   const chats = navigationStandingLiterals.map((change) =>
     chatStandingRow(change, groupId, reader),
   );
   for (const [index, change] of navigationStandingLiterals.entries()) {
     const standing = changeStandingLine(change, reader)!;
-    const menu = menus[index];
     const chat = chats[index];
     expect(chat?.words).toBe(standing.words ?? null);
     if (standing.button === undefined) {
-      expect(menu).toBeUndefined();
       expect(chat?.action).toBeNull();
     } else {
-      expect(menu?.target.number).toBe(change.number);
       // An ended change's box offers nothing in the chat: its number in the words opens it.
       if (["ended", "merged", "live"].includes(standing.step.state ?? ""))
         expect(chat?.action).toBeNull();
@@ -600,7 +587,6 @@ it("MN181: Each reader surface shows an HQ Draft with View and no author presses
   const titled = reader;
   const overview = changeStandingLine(change, titled)!;
   const named = { ...titled, person: () => "Dana" };
-  const menu = menuItem(change)!;
   const yourApp = { runs: undefined, changes: [change], history: [detail] };
   const { sites } = mateAddressSites({
     projectId: "mate",
@@ -622,9 +608,8 @@ it("MN181: Each reader surface shows an HQ Draft with View and no author presses
     yourApp,
   });
   const site = sites.find((service) => service.url === lease.devServers![0]!.url);
-  // Its title is HQ's Work title, which only its detail record carries: these doors read navigation.
+  // Its title is HQ's Work title, which only its detail record carries: this door reads navigation.
   expect(overview).toMatchObject({ number: change.number, button: "View" });
-  expect(menu.target.number).toBe(change.number);
   expect(site?.kind).toBe("draft");
   expect(chatStandingRow(change, groupId, reader)).toMatchObject({
     action: { label: "View", target: { number: change.number } },

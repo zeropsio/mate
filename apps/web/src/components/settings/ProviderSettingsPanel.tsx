@@ -806,8 +806,16 @@ function EnvironmentProviderSettingsBody({
     });
   };
 
+  // What each is called: its person's name for it, else the agent's own.
+  const namedRows = new Map(
+    rows.map((row) => {
+      const driverOption = getDriverOption(row.driver);
+      const name = row.instance.displayName?.trim() || driverOption?.label || String(row.driver);
+      return [row.instanceId, { driverOption, name }];
+    }),
+  );
   const renderProviderInstance = (row: InstanceRow, mode: "list" | "editor") => {
-    const driverOption = getDriverOption(row.driver);
+    const { driverOption, name } = namedRows.get(row.instanceId)!;
     const liveProvider = serverProviders.find(
       (candidate) => candidate.instanceId === row.instanceId,
     );
@@ -835,6 +843,8 @@ function EnvironmentProviderSettingsBody({
         driverOption={driverOption}
         liveProvider={liveProvider}
         mode={mode}
+        name={name}
+        nameShared={[...namedRows.values()].filter((other) => other.name === name).length > 1}
         selected={mode === "list" && selectedRow?.instanceId === row.instanceId}
         onSelect={mode === "list" ? () => setSelectedInstanceId(row.instanceId) : undefined}
         readOnly={readOnly}

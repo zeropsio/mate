@@ -1,7 +1,7 @@
 import { ProviderDriverKind, ProviderInstanceId, type ServerProvider } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
-import { getProviderSummary } from "./providerStatus";
+import { getProviderSummary, PROVIDER_STATUS_TONE } from "./providerStatus";
 
 // The snapshot a Mate reports for an enabled agent before its first check answers.
 const beforeFirstCheck: ServerProvider = {
@@ -26,4 +26,10 @@ it("TI-AGENT-CHECKING: An agent whose first check has not answered reads as bein
   expect(getProviderSummary(beforeFirstCheck)).toEqual(checking);
   const { inventory: _answered, ...checkedMissing } = beforeFirstCheck;
   expect(getProviderSummary(checkedMissing)).not.toEqual(checking);
+  // Nor does it wear an alarm: a Mate's first snapshot may call it an error.
+  for (const unchecked of [undefined, { ...beforeFirstCheck, status: "error" as const }])
+    expect(PROVIDER_STATUS_TONE[getProviderSummary(unchecked).status]).toBe("neutral");
+  expect(
+    PROVIDER_STATUS_TONE[getProviderSummary({ ...checkedMissing, status: "error" }).status],
+  ).toBe("danger");
 });

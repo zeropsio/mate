@@ -4,6 +4,7 @@ import { expect, it } from "vite-plus/test";
 import {
   buildKeybindingCommandOptions,
   buildKeybindingRows,
+  commandLabel,
   hostedKeybindings,
 } from "./KeybindingsSettings.logic";
 
@@ -20,13 +21,21 @@ it("TI-RESET-SHORTCUT: Reset on an edited shortcut of a command with two default
   expect(edited?.defaultKey).toBe("mod+shift+o");
 });
 
-// witness: apps/web/src/components/settings/KeybindingsSettings.logic.ts | if (name.startsWith("terminal.") || name.startsWith("editor.")) return false; → if (name.startsWith("editor.")) return false;
-it("TI-MATE-SHORTCUTS: Settings lists and offers only the shortcuts a Mate has: no terminal, no editor, no local chat and no local workspace, host or branch; breaks: the list names a terminal or a local host the person never meets in Mate", () => {
+// witness: apps/web/src/components/settings/KeybindingsSettings.logic.ts | if (["terminal.", "editor.", "thread.jump."].some( → if (["editor.", "thread.jump."].some(
+it("TI-MATE-SHORTCUTS: Settings lists and offers only the shortcuts a Mate has: no terminal, no editor, no local chat, no local workspace, host or branch, and no conversation list to step through; breaks: the list names a terminal the person never meets in Mate, or ⌘1 a second time for a jump nothing answers", () => {
   const keybindings = compileResolvedKeybindingsConfig(DEFAULT_KEYBINDINGS);
   const gone = (command: string) =>
     command.startsWith("terminal.") ||
     command.startsWith("editor.") ||
-    ["chat.newLocal", "composer.host", "composer.workspace", "composer.branch"].includes(command);
+    command.startsWith("thread.jump.") ||
+    [
+      "chat.newLocal",
+      "composer.host",
+      "composer.workspace",
+      "composer.branch",
+      "thread.previous",
+      "thread.next",
+    ].includes(command);
   for (const hosted of [false, true]) {
     const listed = buildKeybindingRows(
       hosted ? hostedKeybindings(keybindings, "MacIntel") : keybindings,
@@ -37,5 +46,10 @@ it("TI-MATE-SHORTCUTS: Settings lists and offers only the shortcuts a Mate has: 
     expect(listed).toContain("commandPalette.toggle");
     expect(listed).toContain("chat.new");
   }
-  expect(buildKeybindingCommandOptions(keybindings).filter(gone)).toEqual([]);
+  const offered = buildKeybindingCommandOptions(keybindings);
+  expect(offered.filter(gone)).toEqual([]);
+  // Each says what it does in a name of its own, never its command's spelling.
+  const names = offered.map(commandLabel);
+  expect(new Set(names).size).toBe(names.length);
+  expect(names.filter((name) => /toggle|queued|picker|: Jump/iu.test(name))).toEqual([]);
 });

@@ -47,7 +47,7 @@ import { crewSnapshotFixture } from "../../zerops/crew/testing/fixtures.ts";
 import { makeAccountStore, readsOfState, type AccountStore, type Projection } from "../store.ts";
 import { changeWaitsOnYou, needsYou } from "./viewer/index.ts";
 import { mateTurnsAtWork } from "./work/atWork.ts";
-import { draftMark, draftMarks, mateWorkMarks } from "./work/index.ts";
+import { appsChangesNamed, draftMark, draftMarks, mateWorkMarks } from "./work/index.ts";
 
 const orgId = "org";
 const appId = "shop";
@@ -1676,5 +1676,58 @@ it("PJ-RELEASEASK: Merged work people asked the reader to put live waits as one 
       by: [{ called: "Kim", avatarUrl: null }],
       titles: ["Gift cards", "VAT prices"],
     },
+  ]);
+});
+
+// witness: packages/client-runtime/src/data/projections/work/index.ts |             asks?.[key]?.title ?? →             undefined ??
+it("PJ-CHANGESNAMED: An open change the reader can open is named by its Work title wherever HQ's ask or its Mate's current Work says one, with its own title kept beside it, and by its own where none does; breaks: a change of a Board task is not found by the title Needs you shows, or one whose press leads nowhere is listed", () => {
+  const { store, registry } = account();
+  const own = (number: number, title: string) => ({
+    ...navigationStandingLiteral(number, title, standingLiterals.working),
+    mateProjectId: projectId,
+  });
+  const strip = ({ work: _work, ...listed }: ReturnType<typeof own>) => listed;
+  app(store, {
+    asks: { "c:44": { kind: "accept", since: at, title: "Checkout redesign" } },
+    changes: [
+      strip(own(44, "Replace payment form")),
+      strip(own(45, "Add forecast widget")),
+      strip(own(46, "Fix the footer")),
+      // This client cannot read how it stands: nothing of it opens.
+      strip({
+        ...own(47, "Rename the logo"),
+        ...standingLiterals.unknownDraft,
+      }),
+    ],
+  });
+  baseline(store, placementsScope(orgId), [
+    {
+      family: "placement",
+      id: projectId,
+      revision,
+      value: {
+        projectId,
+        appId,
+        kind: "mate",
+        mate: {
+          face: "wren",
+          work: {
+            key: "c:45",
+            state: "making",
+            standing: null,
+            title: "Weather dashboard",
+            liveTag: null,
+            busy: [],
+            failed: [],
+          },
+        },
+      },
+    },
+  ]);
+  const named = registry.get(store.data.project(appsChangesNamed, { orgId, appIds: [appId] }));
+  expect(named[appId]?.map(({ title, ownTitle }) => [title, ownTitle])).toEqual([
+    ["Checkout redesign", "Replace payment form"],
+    ["Weather dashboard", "Add forecast widget"],
+    ["Fix the footer", undefined],
   ]);
 });
