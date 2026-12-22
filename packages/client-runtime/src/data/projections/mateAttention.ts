@@ -15,6 +15,7 @@ import { SHOWN_MATES } from "../families/mateLink.ts";
 import { placementsScope } from "../families/hqNavigation.ts";
 import type { Projection, ProjectionReads } from "../store.ts";
 import { sameValue } from "./equal.ts";
+import { mateOwnFacts } from "./mateOwnFacts.ts";
 
 export interface MateAttentionRead {
   /** The Mate's attention; `null` while none was said. */
@@ -28,7 +29,9 @@ export interface MateAttentionRead {
 function attentionOf(read: ProjectionReads, projectId: string, listed: boolean): MateAttentionRead {
   const placement = read.fact("placement", projectId);
   const unseen =
-    placement.kind === "known" && listed ? (placement.value.person?.unseen ?? null) : null;
+    placement.kind === "known" && listed
+      ? (mateOwnFacts(read, projectId, placement.value).unseen ?? null)
+      : null;
   const fact = read.fact("mateAttention", projectId);
   if (fact.kind !== "known") return { attention: null, live: false, unseen };
   const relayed = read.fact("hqMate", projectId);

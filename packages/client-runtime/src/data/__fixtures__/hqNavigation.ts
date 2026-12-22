@@ -187,12 +187,17 @@ export function seedHqNavigation(store: AccountStore, orgId: string, seed: Seede
     ...(mate.task === undefined ? {} : { task: mate.task }),
     ...(mate.keyRefused === true ? { keyRefused: true as const } : {}),
   });
+  const person = seed.person ?? PERSON;
   // Each placed Mate's own parts on navigation: nobody signed in. What runs for it is its detail's.
   const partsOf = (projectId: string): Row => ({
     family: matePartsFamily.family,
     id: projectId,
     revision,
-    value: { everSignedIn: {} },
+    value: {
+      everSignedIn: {},
+      ...(person.waitsOnViewer === undefined ? {} : { waitsOnViewer: person.waitsOnViewer }),
+      ...(person.unseen === undefined ? {} : { unseen: person.unseen }),
+    },
   });
   // Each Mate whose runs the seed says, as its `mate-detail` carries them (wire 8).
   const detailed = [
@@ -314,7 +319,7 @@ export function seedHqNavigation(store: AccountStore, orgId: string, seed: Seede
           name: project.name,
           kind: project.kind,
           mate: project.mate == null ? null : mateOf(project.mate),
-          person: seed.person ?? PERSON,
+          person,
         },
       })),
       ...app.projects.flatMap((project) =>
@@ -331,7 +336,7 @@ export function seedHqNavigation(store: AccountStore, orgId: string, seed: Seede
         name: project.name,
         kind: "mate",
         mate: mateOf(project.mate),
-        person: seed.person ?? PERSON,
+        person,
         ...(project.operation === undefined ? {} : { operation: project.operation }),
       },
     })),

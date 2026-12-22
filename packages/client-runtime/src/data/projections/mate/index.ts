@@ -41,6 +41,7 @@ import type { MateProjectKey } from "../mateAttention.ts";
 import { mateLink } from "../mateLinks.ts";
 import { mateBackBeforeHq } from "../mateRestart.ts";
 import { mateSignersOf } from "./mateSignIn.ts";
+import { mateOwnFacts } from "../mateOwnFacts.ts";
 import { hqMateIdentities } from "../hqMateIdentity.ts";
 import { hqProjectPerson } from "../hqProjectPeople.ts";
 import { menuTree, type MenuMate } from "../menuTree.ts";
@@ -263,14 +264,15 @@ export const mateRow: Projection<MateProjectKey, MateRowFacts> = {
     const named = placedMateName(read, key.projectId, zeropsName);
     const appId = placement.value.appId;
     const crew = liveCrewOf(read.derived(hqMateOverview, key));
+    const { state, waitsOnViewer } = mateOwnFacts(read, key.projectId, placement.value);
     return {
       mate: placement.value.mate != null,
       name: named?.name || MATE_WORD,
       up: mateAwake(container, read.derived(hqMatePresence, key)?.online === true),
       version: read.derived(hqMateOverview, key)?.identity?.serverVersion,
-      updateFailed: placement.value.mate?.state === "update_failed",
-      noContainer: placement.value.mate?.state === "no_container",
-      settingUp: placement.value.mate?.state === "being_born",
+      updateFailed: state === "update_failed",
+      noContainer: state === "no_container",
+      settingUp: state === "being_born",
       automated: placement.value.mate?.automated === true,
       ...(placement.value.mate == null
         ? { moment: undefined, ownMoment: undefined }
@@ -283,7 +285,7 @@ export const mateRow: Projection<MateProjectKey, MateRowFacts> = {
         backAtOf(read, key.projectId),
       ),
       mine: placement.value.person?.mine,
-      actsForViewer: placement.value.person?.waitsOnViewer === true,
+      actsForViewer: waitsOnViewer === true,
       crewWorks: crew !== null && digestCrewWorks(crew),
     };
   },

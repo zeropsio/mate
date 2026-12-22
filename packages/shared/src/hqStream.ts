@@ -1151,10 +1151,16 @@ export const HqNavigationProject = Schema.Struct({
 export type HqNavigationProject = typeof HqNavigationProject.Type;
 /**
  * The parts of a Mate a reader may see beside its summary, on navigation's `mate:<projectId>`
- * (HQ's `spec/live.md`): each present only where the reader may see it. The key moves when a
- * report, a runs report or a sign-in moves them, never the project's placement.
+ * (HQ's `spec/live.md`): each present only where the reader may see it. Whatever changes one of
+ * them moves this key.
  */
 export const HqMateParts = Schema.Struct({
+  /** Its lifecycle state (`HqNavigationMate.state`); absent where the reader may not operate the Mate. */
+  state: Schema.optionalKey(Schema.String),
+  /** What the Mate waits for waits on the reader. */
+  waitsOnViewer: Schema.optionalKey(Schema.Boolean),
+  /** Its results that the reader has not seen; `null` while HQ has no evidence to count them. */
+  unseen: Schema.optionalKey(Schema.NullOr(Schema.Int)),
   /**
    * Login ID to the person signed in with it now, API tokens excluded: HQ's one answer to who
    * signs the Mate's agents. Absent while the organisation view does not know the Mate's project.

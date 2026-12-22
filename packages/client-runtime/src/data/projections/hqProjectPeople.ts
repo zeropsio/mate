@@ -16,6 +16,7 @@ import type { MatePartsValue, PlacementValue } from "../families/hqNavigation.ts
 import { placementsScope } from "../families/hqNavigation.ts";
 import type { Projection, ProjectionReads } from "../store.ts";
 import { sameValue } from "./equal.ts";
+import { mateOwnFacts } from "./mateOwnFacts.ts";
 import { zeropsPeople } from "./zeropsPeople.ts";
 
 /** A Mate's owner: HQ's user id, as the member list names them. */
@@ -81,7 +82,7 @@ function peopleOf(
     mine: person?.mine,
     ...(person?.entry === undefined ? {} : { entry: person.entry }),
     ...(person?.role === undefined ? {} : { role: person.role }),
-    waitsOnViewer: person?.waitsOnViewer,
+    waitsOnViewer: mateOwnFacts(read, projectId, placement).waitsOnViewer,
     keyRefused: placement.mate?.keyRefused,
     everSignedIn,
   };

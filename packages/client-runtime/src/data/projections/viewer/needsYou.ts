@@ -28,6 +28,7 @@ import { sameValue } from "../equal.ts";
 import { productionRollout, rolloutFailed } from "../place/productionRollout.ts";
 import { hqMateOverview } from "../hqMates.ts";
 import { matesAttention } from "../mateAttention.ts";
+import { mateOwnFacts } from "../mateOwnFacts.ts";
 import { mateSignIn } from "../mate/mateSignIn.ts";
 import { matesStopped } from "../mate/index.ts";
 import { zeropsPeople, zeropsViewerId, type ZeropsPerson } from "../zeropsPeople.ts";
@@ -282,11 +283,9 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
       answered(hqMatesScope(orgId));
     for (const projectId of read.members(placementsScope(orgId)).ids) {
       const placement = read.fact("placement", projectId);
-      if (placement.kind !== "known") continue;
-      const { mate, person } = placement.value;
-      if (mate == null) continue;
+      if (placement.kind !== "known" || placement.value.mate == null) continue;
 
-      if (person?.waitsOnViewer === true) {
+      if (mateOwnFacts(read, projectId, placement.value).waitsOnViewer === true) {
         const current = attention[projectId];
         if (current?.live === true && current.attention !== null) {
           // The aggregate waiting count can include questions past the published keys.
