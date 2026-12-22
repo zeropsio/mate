@@ -73,6 +73,9 @@ const ZCP_WHERE_SINCE = "9.275.0";
 /** zcp owns the 3 s deadline. Allow its last stdout line to arrive after hosts time out. */
 const INVENTORY_TIMEOUT = Duration.seconds(4);
 const INVENTORY_MAX_OUTPUT_BYTES = 256 * 1024;
+/** zcp bounds its own read of the service at 4 s and says so on its one line. */
+const NODE_HEAP_TIMEOUT = Duration.seconds(6);
+const NODE_HEAP_MAX_OUTPUT_BYTES = 8 * 1024;
 /** zcp reserved or released nothing. */
 const LEASE_REFUSED_EXIT = 3;
 
@@ -220,6 +223,20 @@ const decodeInventory = Schema.decodeUnknownOption(
   Schema.fromJsonString(Schema.Union([ZcpInventory, Schema.Struct({ error: Schema.String })])),
 );
 
+/** The heap limit a Node process gets in a service, and the RAM maximum it is a share of. */
+export interface ServiceNodeHeap {
+  readonly limitMb: number;
+  readonly serviceGb: number;
+}
+const decodeNodeHeap = Schema.decodeUnknownOption(
+  Schema.fromJsonString(
+    Schema.Union([
+      Schema.Struct({ maxRamGb: Schema.Number, heapMb: Schema.Number }),
+      Schema.Struct({ error: Schema.String }),
+    ]),
+  ),
+);
+
 /** Withdrawal belongs to the conversation, before it invokes zcp. */
 type CliReleaseResult = Exclude<LeaseReleaseResult, { readonly outcome: "withdrawn" }>;
 
@@ -336,6 +353,11 @@ export class ZeropsCli extends Context.Service<
     readonly where: (leases: ReadonlyArray<string>) => Effect.Effect<string | null>;
     /** Copies and branches as zcp read them. Call only with the installed zcp's inventory capability. */
     readonly inventory: Effect.Effect<ZcpInventory | undefined>;
+    /**
+     * The heap a Node process gets in `host`, a service or a lease alias: zcp's measure, the one its
+     * `zcp run` gives. `null` where zcp did not say it, an older zcp included.
+     */
+    readonly nodeHeap: (host: string) => Effect.Effect<ServiceNodeHeap | null>;
     /** A lease answer consumed here or by the provider tool result reader. */
     readonly leaseAnswers: Stream.Stream<void>;
     readonly noteLeaseAnswer: Effect.Effect<void>;
@@ -692,6 +714,38 @@ export const make = (options: ZeropsCliOptions) =>
       return answer.value;
     });
 
+    const nodeHeap: ZeropsCli["Service"]["nodeHeap"] = (host) =>
+      Effect.gen(function* () {
+        const result = yield* processRunner
+          .run({
+            command,
+            args: [...baseArgs, "node-heap", host],
+            cwd,
+            stdin: "",
+            timeout: NODE_HEAP_TIMEOUT,
+            maxOutputBytes: NODE_HEAP_MAX_OUTPUT_BYTES,
+            outputMode: "error",
+          })
+          .pipe(Effect.result);
+        const answer =
+          result._tag === "Failure"
+            ? Option.none()
+            : decodeNodeHeap(result.success.stdout.trimEnd().split("\n").at(-1) ?? "");
+        if (Option.isSome(answer) && "heapMb" in answer.value && answer.value.heapMb > 0) {
+          return { limitMb: answer.value.heapMb, serviceGb: answer.value.maxRamGb };
+        }
+        yield* Effect.logWarning("zcp node-heap gave no heap", {
+          host,
+          reason:
+            result._tag === "Failure"
+              ? processFailure(command, result.failure)
+              : Option.isSome(answer) && "error" in answer.value
+                ? answer.value.error
+                : `exit ${result.success.code}`,
+        });
+        return null;
+      });
+
     const leaseAnswers = yield* PubSub.unbounded<void>();
     const noteLeaseAnswer = PubSub.publish(leaseAnswers, undefined).pipe(Effect.asVoid);
     const leaseAcquire: ZeropsCli["Service"]["leaseAcquire"] = ({ pool, branch }) =>
@@ -996,6 +1050,7 @@ export const make = (options: ZeropsCliOptions) =>
       mateConfigure,
       where,
       inventory,
+      nodeHeap,
       leaseAnswers: Stream.fromPubSub(leaseAnswers),
       noteLeaseAnswer,
       leaseAcquire,

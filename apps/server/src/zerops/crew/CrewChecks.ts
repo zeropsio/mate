@@ -15,8 +15,8 @@
  * reason and the output it printed, and waits for a person to choose what
  * continues.
  *
- * Node's heap follows the RAM the service may grow to (`ZeropsServiceMemory`), unless the project
- * sets the heap itself; a command whose heap still ran out is its own outcome, which names both.
+ * Node's heap follows the RAM the service may grow to, by zcp's measure (`ZeropsCli.nodeHeap`), the
+ * one a builder's own commands run with, unless the project sets the heap itself; a command whose heap still ran out is its own outcome, which names both.
  *
  * @module CrewChecks
  */
@@ -27,7 +27,7 @@ import * as Layer from "effect/Layer";
 
 import { shellQuote } from "../ZeropsWorkspaceAccess.ts";
 import { laneDirectory, type CrewSeat } from "./crewLanes.ts";
-import { ZeropsServiceMemory } from "../ZeropsServiceMemory.ts";
+import { ZeropsCli, type ServiceNodeHeap } from "../ZeropsCli.ts";
 import { CrewShell, script, type CrewShellError } from "./CrewShell.ts";
 
 /** Both run at most ten minutes unless the crewmate says otherwise (CONCEPT §3.1). */
@@ -64,31 +64,19 @@ export type CheckOutcome =
       readonly tail: string;
     }
   /** Node's heap ran out; `heap` is the limit the check gave it, `null` where the project's own or Node's held. */
-  | { readonly _tag: "out-of-heap"; readonly heap: CheckHeap | null; readonly tail: string }
+  | { readonly _tag: "out-of-heap"; readonly heap: ServiceNodeHeap | null; readonly tail: string }
   | { readonly _tag: "lane-missing" };
-
-/** Node's heap limit for a command, and the service's RAM maximum it is a share of. */
-export interface CheckHeap {
-  readonly limitMb: number;
-  readonly serviceGb: number;
-}
-
-/** The rest of the service's RAM stays for what a Node process holds outside its heap. */
-const HEAP_SHARE = 0.75;
-
-export const heapFor = (serviceGb: number | null): CheckHeap | null =>
-  serviceGb === null ? null : { limitMb: Math.floor(serviceGb * 1024 * HEAP_SHARE), serviceGb };
 
 /**
  * Sets `heap` for every Node the command starts, and `$heap` to 1 where it did. A heap size already
  * in `NODE_OPTIONS` (the service's variable or the crewmate's `env:`) stands, and so do its other
  * options; one the command itself passes to node wins over `NODE_OPTIONS` anyway.
  */
-const heapEnvironment = (heap: CheckHeap | null): string =>
+const heapEnvironment = (heap: ServiceNodeHeap | null): string =>
   heap === null
     ? "heap=0\n"
     : `case "\${NODE_OPTIONS-}" in\n` +
-      `  *max-old-space-size*|*max_old_space_size*) heap=0 ;;\n` +
+      `  *max[-_]old[-_]space[-_]size*|*max[-_]heap[-_]size*) heap=0 ;;\n` +
       `  *) heap=1; export NODE_OPTIONS="\${NODE_OPTIONS:+$NODE_OPTIONS }--max-old-space-size=${heap.limitMb}" ;;\n` +
       `esac\n`;
 
@@ -139,7 +127,7 @@ export const classifyExit = (
   elapsed: number,
   limit: number,
   memory: {
-    readonly heapFull?: { readonly heap: CheckHeap | null };
+    readonly heapFull?: { readonly heap: ServiceNodeHeap | null };
     readonly oomKills?: number;
   } = {},
 ): CheckOutcome =>
@@ -191,16 +179,13 @@ const PUT_BACK_UNTRACKED =
 
 export const make = Effect.gen(function* () {
   const shell = yield* CrewShell;
-  const memory = yield* ZeropsServiceMemory;
+  const zcp = yield* ZeropsCli;
 
   const run: CrewChecksService["run"] = (input) =>
     Effect.gen(function* () {
       const timeout = Duration.fromInputUnsafe(input.timeout ?? DEFAULT_CHECK_TIMEOUT);
       const seconds = Math.max(1, Math.ceil(Duration.toSeconds(timeout)));
-      const { identity } = yield* shell.repository(input.host);
-      const heap = heapFor(
-        identity === undefined ? null : yield* memory.maximumGb(identity.serviceId),
-      );
+      const heap = yield* zcp.nodeHeap(input.host);
       const body = script(
         `cd ${shellQuote(laneDirectory(input.lane))} 2>/dev/null || { printf '%s\\n' ${LANE_MISSING_MARKER}; exit 0; }\n` +
           laneEnvironment(input.crewPort, input.env) +

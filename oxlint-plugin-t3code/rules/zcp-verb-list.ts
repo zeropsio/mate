@@ -6,6 +6,7 @@
 //   key the server holds, ZeropsMateConfigure.ts);
 // - `version` (ZeropsCli.ts: which zcp the container runs);
 // - `where` (ZeropsCli.ts: where the work stands, before a run's message);
+// - `node-heap <host>` (ZeropsCli.ts: Node's heap for a crewmate's setup and check, spec §6.9);
 // - `inventory` (ZeropsCli.ts: the copies and branches reported to HQ, spec §2.8d);
 // - `lease acquire` (ZeropsCli.ts: a crew writer takes its own copy);
 // - `lease task` (ZeropsCli.ts: tells zcp the task of a particular lease holding);
@@ -45,6 +46,7 @@ const ALLOWED_ARGV = [
   "version",
   "where",
   "inventory",
+  "node-heap",
   "git * ls-remote",
 ];
 

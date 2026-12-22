@@ -556,3 +556,18 @@ it("CM-UNLISTED: The tools a crew request leaves out are ones the gate refuses e
   ];
   expect(worksWith.filter((toolName) => CREW_UNLISTED_TOOLS.includes(toolName))).toEqual([]);
 });
+
+// witness: apps/server/src/zerops/crew/CrewPolicy.ts | name === "NODE_OPTIONS" ? → name === "NODE_OPTION" ?
+it("CM-BUILDERHEAP: A builder's own command keeps the heap zcp run gives Node beside the crewmate's own NODE_OPTIONS, as its check does, unless they set the heap; breaks: a build passes in the check and dies in the shell of a builder with any Node option", () => {
+  const prefixed = (options: string) => {
+    const member = { ...writer.member, env: { NODE_OPTIONS: options } };
+    const decided = decision({ ...writer, member }, "Bash", { command: "npm test" });
+    return decided.kind === "allow" ? String(decided.updatedInput?.command) : decided.kind;
+  };
+  expect([
+    prefixed("--enable-source-maps").includes(
+      'NODE_OPTIONS="${NODE_OPTIONS:+$NODE_OPTIONS }"--enable-source-maps timeout',
+    ),
+    prefixed("--max-old-space-size=300").includes("NODE_OPTIONS=--max-old-space-size=300 timeout"),
+  ]).toEqual([true, true]);
+});

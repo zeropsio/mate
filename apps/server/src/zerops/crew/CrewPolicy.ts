@@ -713,12 +713,22 @@ const killRefusal = (payload: string): string | undefined => {
 /** Single-quoted for sh whatever it holds, so a payload has one lane form. */
 const singleQuoted = (text: string): string => `'${text.replaceAll("'", `'\\''`)}'`;
 
+/**
+ * What goes ahead of a crewmate's own `NODE_OPTIONS`: the options `zcp run` set, its heap among
+ * them, unless the crewmate sets the heap. The crew's check gives the heap beside `env:` too.
+ */
+const besideZcpHeap = (value: string): string =>
+  /max[-_](?:old[-_]space|heap)[-_]size/u.test(value) ? "" : '"${NODE_OPTIONS:+$NODE_OPTIONS }"';
+
 /** What runs on the host ahead of a payload: into the copy, the port and env, the timeout. */
 const laneRunPrefix = (ctx: LiveGateContext, lane: CrewLane): string =>
   [
     `cd ${shellQuote(lane.remoteDir)} &&`,
     ...(ctx.member.crewPort === undefined ? [] : [`CREW_PORT=${ctx.member.crewPort}`]),
-    ...Object.entries(ctx.member.env).map(([name, value]) => `${name}=${shellQuote(value)}`),
+    ...Object.entries(ctx.member.env).map(
+      ([name, value]) =>
+        `${name}=${name === "NODE_OPTIONS" ? besideZcpHeap(value) : ""}${shellQuote(value)}`,
+    ),
     `timeout ${ctx.payloadTimeoutSeconds} sh -c`,
   ].join(" ");
 
