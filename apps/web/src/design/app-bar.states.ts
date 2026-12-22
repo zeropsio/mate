@@ -179,6 +179,8 @@ export default {
     { id: "p126-two-crewmates", label: "Opal's crews hold two crewmates: side by side" },
     { id: "p122-figure-12", label: "Twelve at work: its count" },
     { id: "p123-no-release", label: "Opal with nothing to release" },
+    { id: "project-page", label: "The project's page: its Task Board and a close" },
+    { id: "project-page-390", label: "At 390, the project's page" },
     { id: "p124-no-mate", label: "No current Mate, on the project's page: nothing shifts" },
     { id: "p81-panel-menu", label: "The Mate's menu before the first subagent" },
     { id: "p83-panel-open", label: "The Mate's menu after a subagent has run, panel open" },

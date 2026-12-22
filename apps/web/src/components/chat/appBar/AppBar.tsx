@@ -32,6 +32,7 @@ import {
   SettingsIcon,
   SquareKanbanIcon,
   TriangleAlertIcon,
+  XIcon,
 } from "lucide-react";
 import {
   createContext,
@@ -146,6 +147,8 @@ export interface AppBarViewProps {
   readonly onBoard: () => void;
   /** Goes to the project's page. */
   readonly onProject?: (() => void) | undefined;
+  /** Leaves the project's page; its close stands last on that page, which offers the release itself. */
+  readonly onClose?: (() => void) | undefined;
   /** The release's card, `close` shutting it as a press leads elsewhere; `null`: no Release here. */
   readonly releaseCard: ((shown: ReleaseCardShown) => ReactNode) | null;
   /** Opens what has a sheet of its own (a roll back, a first Put it live), from its press. */
@@ -245,6 +248,7 @@ function PlaceMenu({
       aria-current="page"
       aria-label={label}
       className={shrinks ? PLACE_PRESS : MARK_PRESS}
+      shape="round"
       variant="bare"
     />
   );
@@ -388,12 +392,27 @@ function MatePlaceMenu({
 function ReleaseRoom() {
   return (
     <span aria-hidden="true" className="invisible flex">
-      <Button tabIndex={-1} variant="secondary">
+      <Button shape="round" size="bar" tabIndex={-1} variant="secondary">
         <RocketIcon />
         <span className="hidden @md/app-bar:inline">{MATE_BAR_WORDS.release.rest}</span>
         <span className="size-3.5" />
       </Button>
     </span>
+  );
+}
+
+/** The close at a bar's end, the way off its page: the project's own and the Board's. */
+export function BarClose({
+  label,
+  onClose,
+}: {
+  readonly label: string;
+  readonly onClose: () => void;
+}) {
+  return (
+    <Button aria-label={label} onClick={onClose} shape="round" size="icon-md" variant="ghost-muted">
+      <XIcon aria-hidden="true" />
+    </Button>
   );
 }
 
@@ -470,6 +489,8 @@ function ReleasePart({
       aria-description={release.said}
       aria-label={releaseLabel(release)}
       className="group/release [--mark-ground:var(--color-popover)]"
+      shape="round"
+      size="bar"
       variant="secondary"
     />
   );
@@ -480,6 +501,8 @@ function ReleasePart({
         aria-label={releaseLabel(release)}
         className="[--mark-ground:var(--color-popover)]"
         onClick={(event) => onReleaseSheet?.(opens, event.currentTarget)}
+        shape="round"
+        size="bar"
         variant="secondary"
       >
         {words}
@@ -526,6 +549,7 @@ export function AppBarView({
   panelSheet,
   onBoard,
   onProject,
+  onClose,
   releaseCard,
   onReleaseSheet,
   onMate,
@@ -555,7 +579,7 @@ export function AppBarView({
   const tasksView = tasksPanelView(bar);
   const { open: openTasks, waits } = tasksView;
   // In a Mate's conversation the release stands in its work panel; the bar's button stays where
-  // there is no panel (the project's pages, a reader with no Mate).
+  // there is no panel (a reader with no Mate), but on the project's page, which offers it itself.
   const inPanel = mate !== null && !onProjectPlace;
   const goes =
     releaseCard !== null &&
@@ -603,6 +627,7 @@ export function AppBarView({
             place === "after" ? "hidden @xl/app-bar:flex" : "flex",
             place === "narrow-before" && "@xl/app-bar:hidden",
           )}
+          shape="round"
           variant="bare"
         />
       }
@@ -659,7 +684,13 @@ export function AppBarView({
     );
 
   const boardPress = (
-    <Button aria-label={MATE_BAR_WORDS.taskBoard} onClick={onBoard} variant="secondary">
+    <Button
+      aria-label={MATE_BAR_WORDS.taskBoard}
+      onClick={onBoard}
+      shape="round"
+      size="bar"
+      variant="secondary"
+    >
       <SquareKanbanIcon aria-hidden="true" />
       <span className="hidden @2xl/app-bar:inline">{MATE_BAR_WORDS.taskBoard}</span>
     </Button>
@@ -687,6 +718,7 @@ export function AppBarView({
                     )
               }
               onClick={onProject}
+              shape="round"
               variant="bare"
             >
               <PlaceSwitchItem raised={onProjectPlace}>
@@ -726,6 +758,7 @@ export function AppBarView({
               aria-label={MATE_BAR_WORDS.back(mate.name)}
               className={MARK_PRESS}
               onClick={onMate}
+              shape="round"
               variant="bare"
             >
               <PlaceSwitchItem data-app-bar-mate="">
@@ -773,6 +806,8 @@ export function AppBarView({
                   setTasksFrom(event.currentTarget);
                   setTasksOpen(true);
                 }}
+                shape="round"
+                size="bar"
                 variant="secondary"
               >
                 {/* Its count alone: that something waits on the reader is the Needs you count's to say. */}
@@ -849,7 +884,11 @@ export function AppBarView({
               />
             </>
           )}
-          {releaseCard === null || inPanel ? null : bar.release === null ? (
+          {onProjectPlace ? (
+            onClose === undefined ? null : (
+              <BarClose label={MATE_BAR_WORDS.closeProject} onClose={onClose} />
+            )
+          ) : releaseCard === null || inPanel ? null : bar.release === null ? (
             <ReleaseRoom />
           ) : (
             <ReleasePart

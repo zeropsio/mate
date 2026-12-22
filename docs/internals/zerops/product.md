@@ -110,6 +110,8 @@ V: the work ladder table (**Backlog**, **Drafts**, **Pull requests**, **main**, 
 ## 5. Surfaces
 
 - **Pill**: Mate · Board · Project with its version, then Release only where it does something.
+  On the project's own page a close stands in Release's place: it goes back to the page the project was
+  opened from, and the page itself offers the release.
   The Board has no pill: its line holds a close alone, which goes back to the page the Board was
   opened from. Its Merged lane offers the release.
   In a Mate's conversation the release stands at the foot of the panel of its work instead: folded to
@@ -213,7 +215,8 @@ V: the work ladder table (**Backlog**, **Drafts**, **Pull requests**, **main**, 
   draws a head that replaces or repeats it.
 - The pill's controls keep their place when the view changes, so a hand finds each where it was; a
   control that does nothing in a view stays in place, greyed out. Release is the exception: it
-  stands only where it does something, and the version chip then ends the pill.
+  stands only where it does something and never on the project's own page, and the version chip then
+  ends the pill.
 - Notices sit in one place, by the composer, stacked and expandable. One event shows as one
   coherent thing, and an HQ outage shows as one calm notice, never as a flicker of many.
 - The UI is instant and live: the menu changes the moment its data does and never re-renders

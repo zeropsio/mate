@@ -6,7 +6,7 @@ import { cn } from "~/lib/utils";
 
 /**
  * Places side by side on one ground, the one the person stands on raised: a header's way between
- * a project, its Mate and a crewmate. Each place is its own press (a bare `Button`, a menu's or a
+ * a project, its Mate and a crewmate, a pill 36 px tall with its edge. Each place is its own press (a bare `Button`, a menu's or a
  * popover's trigger) around a `PlaceSwitchItem`. A choice of one value is a segmented
  * `ToggleGroup`; a page's own sections are its tabs.
  */
@@ -21,7 +21,7 @@ export function PlaceSwitch({
   return (
     <nav
       aria-label={label}
-      className="flex h-8.5 min-w-0 items-center gap-0.75 rounded-control bg-(--place-switch-ground) p-0.75 ring-1 ring-sidebar-border [--place-switch-ground:var(--color-sidebar)] [-webkit-app-region:no-drag]"
+      className="flex h-8.5 min-w-0 items-center gap-0.75 rounded-full bg-(--place-switch-ground) p-0.75 ring-1 ring-sidebar-border [--place-switch-ground:var(--color-sidebar)] [-webkit-app-region:no-drag]"
       data-slot="place-switch"
     >
       {children}
@@ -38,7 +38,7 @@ export function PlaceSwitchItem({
   return (
     <span
       className={cn(
-        "inline-flex h-7 min-w-0 items-center gap-1.5 rounded-mark px-2 text-body font-medium whitespace-nowrap transition-colors duration-150 ease-out-strong",
+        "inline-flex h-7 min-w-0 items-center gap-1.5 rounded-full px-2.5 text-body font-medium whitespace-nowrap transition-colors duration-150 ease-out-strong",
         raised
           ? "bg-popover text-foreground shadow-sm ring-1 ring-foreground/6"
           : "text-muted-foreground pointer-fine:group-hover/place:bg-sidebar-foreground/6 pointer-fine:group-hover/place:text-foreground",

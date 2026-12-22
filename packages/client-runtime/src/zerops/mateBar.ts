@@ -959,6 +959,7 @@ export const MATE_BAR_WORDS = {
   live: "Live",
   /** The Board's close, back to the page it was opened from. */
   closeBoard: "Close Task board",
+  closeProject: "Close project",
   /** The Mate's own part with no work under way: free, or at work on what has no Draft yet. */
   noWork: (mateName: string) => ({
     free: {

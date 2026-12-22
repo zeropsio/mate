@@ -1188,7 +1188,14 @@ const WIDE_FIXTURES = {
   }),
   "p123-no-release": opalStage({ ...OPAL_BAR, release: currentRelease("v0.1.12") }),
   // On the project's page with no current Mate: Board, the project and Release in their places.
-  "p124-no-mate": stage(WIDE, BAR, { mate: null, here: "project", panelMenu: null }),
+  "p124-no-mate": stage(WIDE, BAR, {
+    mate: null,
+    here: "project",
+    onClose: nothing,
+    panelMenu: null,
+  }),
+  "project-page": stage(WIDE, BAR, { here: "project", onClose: nothing }),
+  "project-page-390": stage(PHONE, BAR, { here: "project", onClose: nothing }),
   "p80-parts": stage(WIDE, BAR),
   "p72-mate": stage(WIDE, CALM_BAR, { open: "tasks" }),
   "p114-both-stops": stage(WIDE, BOTH_STOPS_BAR),
