@@ -133,8 +133,11 @@ export class VoiceKeys extends Context.Service<
     readonly changes: Stream.Stream<VoiceKeyState>;
     /** Whether a key `subject` adds would be there: the Mate is theirs. */
     readonly keepsFor: (subject: string) => Effect.Effect<boolean>;
-    /** Whose key is kept, also one that is no longer there for anybody: what offboarding removes. */
-    readonly keptFor: Effect.Effect<string | undefined>;
+    /**
+     * Whose key the store holds, read from it now: a read that failed at start left no key in
+     * `current`, and says nothing about what is kept. What offboarding removes by.
+     */
+    readonly keptFor: Effect.Effect<string | undefined, VoiceError>;
     /** Keeps `key` as `subject`'s, replacing any other. */
     readonly set: (
       subject: string,
@@ -191,8 +194,8 @@ export const make = (store: VoiceKeyStore, mateOwner?: VoiceKeyOwner) =>
         () => current,
       ),
       keepsFor,
-      keptFor: Effect.map(SubscriptionRef.get(state), (now) =>
-        Option.getOrUndefined(Option.map(now.stored, (stored) => stored.addedBy)),
+      keptFor: Effect.map(store.read, (stored) =>
+        Option.getOrUndefined(Option.map(stored, ({ addedBy }) => addedBy)),
       ),
       set: (subject, key, language) =>
         Effect.gen(function* () {
