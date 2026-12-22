@@ -209,7 +209,11 @@ export function CodeCompare({
   readonly children: ReactNode;
 }) {
   return (
-    <span className="flex min-w-0 items-center" aria-label={`${head} compared with ${base}`}>
+    // Short of room, what it is compared with gives way before what it shows.
+    <span
+      className="flex min-w-0 shrink-[1000] items-center"
+      aria-label={`${head} compared with ${base}`}
+    >
       <Tooltip>
         <TooltipTrigger render={<Text render={<span />} variant="note" />}>against</TooltipTrigger>
         <TooltipPopup>{`${head} compared with ${base}`}</TooltipPopup>

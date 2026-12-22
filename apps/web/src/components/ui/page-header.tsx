@@ -69,6 +69,14 @@ function PageHeader({
   const panel = size === "panel";
   const stacked = !panel && stackActionsOnPhone;
   const Title = panel ? "h2" : "h1";
+  const lineBelow = given(line) ? (
+    <span
+      className={cn("min-w-0 text-muted-foreground text-body", panel && "truncate")}
+      data-slot="page-header-line"
+    >
+      {line}
+    </span>
+  ) : null;
   const head = (
     <span className={cn("flex min-w-0 items-start gap-3", stacked && "max-sm:flex-wrap")}>
       {given(lead) ? (
@@ -104,14 +112,7 @@ function PageHeader({
             </span>
           ) : null}
         </span>
-        {given(line) ? (
-          <span
-            className={cn("min-w-0 text-muted-foreground text-body", panel && "truncate")}
-            data-slot="page-header-line"
-          >
-            {line}
-          </span>
-        ) : null}
+        {panel ? null : lineBelow}
       </span>
       {given(actions) ? (
         <span
@@ -134,7 +135,15 @@ function PageHeader({
     children: (
       <>
         {trail}
-        {head}
+        {/* In a panel the line runs under the action too: beside it a narrow one cuts it short. */}
+        {panel ? (
+          <span className="flex min-w-0 flex-col gap-0.5">
+            {head}
+            {lineBelow}
+          </span>
+        ) : (
+          head
+        )}
       </>
     ),
   };
