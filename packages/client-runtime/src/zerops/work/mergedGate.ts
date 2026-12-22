@@ -279,11 +279,29 @@ function asksOf(
     };
   }
   const own = requests.find(({ by }) => by === reader);
-  if (own !== undefined && own.declined === undefined)
-    return { request: { kind: "asked", at: own.at } };
-  if (release.mayRequest !== true) return {};
-  if (own?.declined === undefined) return { request: { kind: "mayAsk" } };
-  return { request: { kind: "declined", at: own.declined.at, by: person(own.declined.by) } };
+  switch (releaseAskOf(release, reader)) {
+    case "asked":
+      return own === undefined ? {} : { request: { kind: "asked", at: own.at } };
+    case "may":
+      return own?.declined === undefined
+        ? { request: { kind: "mayAsk" } }
+        : { request: { kind: "declined", at: own.declined.at, by: person(own.declined.by) } };
+    default:
+      return {};
+  }
+}
+
+/**
+ * Where a reader who can't release stands with asking for it: their ask waits (`asked`), or they
+ * `may` ask, also again after a not now; `undefined` where HQ takes no ask of theirs.
+ */
+export function releaseAskOf(
+  release: Pick<MergedGateRelease, "requests" | "mayRequest">,
+  reader: string | undefined,
+): "asked" | "may" | undefined {
+  const own = release.requests?.find(({ by }) => by === reader);
+  if (own !== undefined && own.declined === undefined) return "asked";
+  return release.mayRequest === true ? "may" : undefined;
 }
 
 /** Who makes the first release (`FirstReleaser`): HQ's Put it live verdict first, then its releasers. */
@@ -385,8 +403,7 @@ const joined = (...parts: ReadonlyArray<string | null>): string | null =>
 
 /**
  * The line of a gate somebody asked about: that the reader asked, and who can; that they were told
- * not now, by whom; or who asks the reader, and what a release takes where that needs saying
- * (`takes`). `null` while nobody asked: the gate says its own line.
+ * not now, by whom; or who asks the reader. `null` while nobody asked: the gate says its own line.
  */
 function askedLine(
   request: GateRequest | undefined,
@@ -394,7 +411,6 @@ function askedLine(
   about: {
     readonly releasers?: ReadonlyArray<GatePerson> | null;
     readonly act?: string;
-    readonly takes?: string;
   },
 ): ReleaseCardLine | null {
   switch (request?.kind) {
@@ -413,10 +429,7 @@ function askedLine(
     case "declined":
       return said(`${request.by.name} said not now`, whenSaid(request.at, reads));
     case "askedOf":
-      return said(
-        `${whoAsked(request.people)} asked`,
-        joined(whenSaid(request.at, reads), about.takes ?? null),
-      );
+      return said(`${whoAsked(request.people)} asked`, whenSaid(request.at, reads));
     default:
       return null;
   }
@@ -464,12 +477,8 @@ const PUT_LIVE = "put it live";
 export function releaserLine(gate: MergedGateState, reads?: GateClock): ReleaseCardLine | null {
   switch (gate.g) {
     case "ready":
-      return askedLine(gate.request, reads, {}) ?? ownReleaserLine(gate);
     case "unknown":
-      return (
-        askedLine(gate.request, reads, { takes: "everything merged goes live" }) ??
-        ownReleaserLine(gate)
-      );
+      return askedLine(gate.request, reads, {}) ?? ownReleaserLine(gate);
     case "noRelease":
       return askedLine(gate.request, reads, { releasers: gate.releasers }) ?? ownReleaserLine(gate);
     case "noReleaser":

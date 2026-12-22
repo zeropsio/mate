@@ -436,6 +436,7 @@ function AskRow({
 }) {
   const act = needsYouAct(entry);
   const look = lookOf(entry, undefined);
+  const asked = entry.kind === "one" && waitAskers(entry.item).length > 0;
   // Its press named with its own change or task and where it is: rows of several projects stand here.
   const label = projectWaitLabel(entry);
   const nowMs = useNowMs();
@@ -514,7 +515,9 @@ function AskRow({
           <span className="pointer-events-none min-w-0">
             <span
               className={cn(
-                "line-clamp-2 text-body font-medium [overflow-wrap:anywhere] [text-wrap-style:pretty]",
+                "text-body font-medium [overflow-wrap:anywhere] [text-wrap-style:pretty]",
+                // Who asks and for what stand before the thing itself: such a title is read whole.
+                asked ? "line-clamp-3 max-sm:line-clamp-4" : "line-clamp-2",
                 leaving && settled && "font-normal opacity-78",
               )}
             >

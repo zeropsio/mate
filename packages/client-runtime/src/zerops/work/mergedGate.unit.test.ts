@@ -378,7 +378,7 @@ const askAt = (by: string, minute: number) => ({
   changes: [7],
 });
 
-// witness: packages/client-runtime/src/zerops/work/mergedGate.ts |   if (own?.declined === undefined) return { request: { kind: "mayAsk" } }; →   return { request: { kind: "mayAsk" } };
+// witness: packages/client-runtime/src/zerops/work/mergedGate.ts |   if (own !== undefined && own.declined === undefined) return "asked"; →   if (own !== undefined) return "asked";
 it("WSA-ASKRELEASE: One who can't release may ask for it, then reads that they asked and who can, by name where the project names them, else everyone who can; told not now they read by whom and may ask again; a stopped release keeps its own line first with the ask beside it, and with nobody named able to release the ask says an Owner or Admin can; breaks: a declined request reads as never asked, or the asker isn't told whom it waits for", () => {
   const closed = { offered: false, refused: true, releasers: ["ana"], mayRequest: true };
   const told = { ...askAt("kim", 12), declined: { by: "ana", at: "2026-12-02T14:05:00Z" } };
@@ -447,7 +447,7 @@ it("WSA-ASKEDOF: One who can release reads who asked for it, first ask first, pa
     many: "Kim, Ada and 2 others asked",
     answered: ["kim"],
     none: { said: ["Production runs v0.4.1", null], shown: null },
-    unknown: ["Kim asked", expect.stringMatching(/^\d\d:12 · everything merged goes live$/)],
+    unknown: ["Kim asked", expect.stringMatching(/^\d\d:12$/)],
   });
 });
 

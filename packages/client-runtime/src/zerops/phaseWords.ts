@@ -315,6 +315,8 @@ export const NEED_WORDS = {
   putOnBoard: "Put on board",
   /** A task its Mate answered without a change: the reply is read before Mark done. */
   readReply: "Read reply",
+  /** A release somebody asks for: the row says the release, so its press only names the act. */
+  review: "Review",
 } as const;
 
 /** Words with the names in them (a vault key) set apart: a surface draws those in code type. */

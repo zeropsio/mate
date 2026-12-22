@@ -210,17 +210,16 @@ function OutsideCommitsList({
   }
   return (
     <>
-      <Text className="mt-1.5" render={<p />} variant="description">
-        {outsideCommitsWords(outside.count, outside.atLeast)}
+      <div className="mt-1.5 flex flex-wrap items-center gap-x-3">
+        <Text render={<p />} variant="description">
+          {outsideCommitsWords(outside.count, outside.atLeast)}
+        </Text>
         {list.state === "closed" ? (
-          <>
-            {" · "}
-            <Button onClick={list.onShow} size="sm" variant="link">
-              Show commits
-            </Button>
-          </>
+          <Button className="-ms-2" onClick={list.onShow} size="sm" variant="link">
+            Show commits
+          </Button>
         ) : null}
-      </Text>
+      </div>
       {list.state === "reading" ? (
         <Loading className="mt-1.5" label="Comparing" shape="words" />
       ) : null}
@@ -904,6 +903,8 @@ const askPress = (fixer: string | undefined): ProcessPress => ({
   look: "primary",
 });
 
+const NO_PRESSES: ReadonlyArray<ProcessPress> = [];
+
 const NO_CARD = { kind: "card", onAll: undefined, line: null, ask: undefined } as const;
 
 function ReleaseSheet(props: {
@@ -983,8 +984,7 @@ function ReleaseSheet(props: {
     mayRelease: props.releaser === undefined && props.alone === undefined,
     releaser: props.releaser,
     rollback: props.rollback,
-    // Its failed step is the reader's where they have a way out of it: its presses stand there.
-    failedYours: stopped !== undefined && presses.length > 0,
+    failedPresses: stopped === undefined ? NO_PRESSES : presses,
     why: props.why,
     finding: props.finding,
     added: props.added,

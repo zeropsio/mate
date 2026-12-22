@@ -134,6 +134,18 @@ export function ProductionRowView({
     putLiveHeld: () => press(WORDS.putLiveOpen, onOpen, elsewhere === "refused"),
     again: () => press(WORDS.againOpen, onOpen),
     review: () => press(WORDS.reviewPress, onReview),
+    // The ask stands on the release's card; a reader with the other way keeps it in the seat.
+    ask:
+      elsewhere !== "refused" || slot.kind !== "who-can" || slot.ask === undefined
+        ? undefined
+        : slot.ask === "may"
+          ? () => press(WORDS.askOpen, onReview)
+          : () => (
+              <>
+                {quiet(WORDS.asked)}
+                {press(WORDS.takeBackOpen, onReview)}
+              </>
+            ),
     proceed:
       onContinue === undefined || slot.kind !== "waiting" || slot.press === undefined
         ? undefined
@@ -243,6 +255,8 @@ function rowParts(
     readonly putLiveHeld: () => ReactNode;
     readonly again: () => ReactNode;
     readonly review: () => ReactNode;
+    /** Asking for the first release, where it is the reader's to ask (`ProductionSlot.ask`). */
+    readonly ask: (() => ReactNode) | undefined;
     readonly proceed: (() => ReactNode) | undefined;
     readonly quiet: (words: string) => ReactNode;
   },
@@ -256,7 +270,7 @@ function rowParts(
       return {
         mark: hollow,
         words: WORDS.notLive,
-        end: (
+        end: presses.ask?.() ?? (
           <>
             {/* HQ's own words: its Put it live verdict names who can, or why not. */}
             {presses.quiet(slot.reason)}

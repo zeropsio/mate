@@ -151,7 +151,7 @@ it("RV45: One release stopped at a service's deploy names that service and HQ's 
       steps,
       released: { by: dana, at: release.taggedAt },
       mayRelease: true,
-      failedYours: true,
+      failedPresses: [{ act: "run-again", label: "Run again", look: "primary" }],
       why: why?.reason,
     }),
     { person: dana, now: 0, clock: () => "" },
@@ -347,7 +347,7 @@ it("RV-VALUES-ADDED: A release under way says under its first step the values th
       steps: [],
       released: { by: dana, at: "2026-12-06T16:38:00Z" },
       mayRelease: true,
-      failedYours: false,
+      failedPresses: [],
       why: undefined,
       added: valuesAdded([
         value("AUTH_SECRET", { kind: "saved" }),
@@ -360,6 +360,31 @@ it("RV-VALUES-ADDED: A release under way says under its first step the values th
   expect(named.flatMap((word) => (typeof word === "string" ? [] : [word.code]))).toEqual([
     "AUTH_SECRET",
   ]);
+});
+
+// witness: apps/web/src/zerops/releaseSheet.logic.ts |       : input.failedPresses.some(({ act }) => act !== "open-log") →       : input.failedPresses.length > 0
+it("RV-FAILED-WHOSE: A failed release's step is the reader's where they may act on it; whoever may only open its log reads a plain failed step with the log's press; breaks: the one who asked for a release reads its failure as theirs to fix", () => {
+  const dana = { id: "dana", name: "Dana" };
+  const deploy = (act: "open-log" | "run-again") =>
+    processSteps(
+      releaseProcessOf({
+        tag: "v0.4.2",
+        outcome: { kind: "failed", services: ["api"], error: "build command failed" },
+        replaces: { kind: "release", tag: "v0.4.1" },
+        steps: [{ name: "deploy", state: "failed", at: null }],
+        released: { by: { id: "karlos", name: "Karlos" }, at: "2026-12-06T16:38:00Z" },
+        mayRelease: false,
+        failedPresses: [{ act, label: act, look: "secondary" }],
+        why: "build command failed",
+      }),
+      { person: dana, now: 0, clock: () => "" },
+    ).steps.find(({ key }) => key === "deploy");
+  expect(deploy("run-again")).toMatchObject({ kind: "person", person: dana });
+  expect(deploy("open-log")).toMatchObject({
+    kind: "step",
+    mark: "failed",
+    presses: [{ act: "open-log" }],
+  });
 });
 
 // witness: apps/web/src/zerops/releaseSheet.logic.ts |   if (!stopped || (!input.theirs && input.next === undefined)) return undefined; →   if (!stopped || !input.theirs) return undefined;
