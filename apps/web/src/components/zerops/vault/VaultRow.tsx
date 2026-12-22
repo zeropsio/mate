@@ -219,7 +219,7 @@ export function VaultRow(props: VaultRowProps) {
   const stale = value.readers.some((reader) => reader.state === "restart");
   const { title, named } = valueWords(props.label, value.key);
   const line =
-    activity.kind === "refused" ? (
+    activity.kind === "refused" && !open ? (
       <span className="flex min-w-0 items-center gap-1.25 text-status-failed-text" role="alert">
         <TriangleAlertIcon aria-hidden="true" className="size-3 shrink-0" />
         <span className="truncate">{activity.reason}</span>

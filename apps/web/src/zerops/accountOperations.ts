@@ -53,6 +53,9 @@ export type PressIntent = OperationIntent | ((requestId: string) => OperationInt
 
 type OperationIntent = Parameters<Operations["submit"]>[0];
 
+/** How late Zerops may push a process it ran. */
+const RESTART_PUSH_MS = 60_000;
+
 /** One change a press acts on, in its organization. */
 interface PressedChange {
   readonly orgId: string;
@@ -275,13 +278,22 @@ export function accountOperations(
       // Navigation may never show restarts that end at once: a minute after the start they are over.
       let late = false;
       let seen = false;
+      // Zerops may push a restart up to a minute after it ran, so after HQ's last: only then is one
+      // it lists nowhere a restart that did not happen.
+      let settled = false;
+      let settling: ReturnType<typeof setTimeout> | undefined;
       let ended = false;
       const cancels: Array<() => void> = [];
       const check = () => {
         if (ended) return;
         const shown = registry.get(shownAtom);
         if (shown === "shown") seen = true;
-        const over = shown !== "shown" && (seen || late);
+        if (shown !== "shown" && seen && settling === undefined)
+          settling = setTimeout(() => {
+            settled = true;
+            check();
+          }, RESTART_PUSH_MS);
+        const over = shown !== "shown" && (settled || (late && !seen));
         const read = serviceRestartsRead(
           registry.get(processesAtom).processes ?? [],
           before,
@@ -292,6 +304,7 @@ export function accountOperations(
         ended = true;
         for (const cancel of cancels) cancel();
         clearTimeout(clock);
+        clearTimeout(settling);
         resolve(read);
       };
       const clock = setTimeout(() => {
