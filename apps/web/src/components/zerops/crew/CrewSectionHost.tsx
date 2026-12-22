@@ -461,18 +461,10 @@ export function CrewSectionHost({
   };
 
   /**
-   * Remove crew, answered on its line: the crew and its home go, its crewmates stay the Mate's. A
-   * Board task waiting up next for it goes back on the Board first (its Put back), else it stayed
-   * taken on the Mate with nothing to start it; HQ's refusal of that is said on the line.
+   * Remove crew, answered on its line: the crew and its home go, its crewmates stay the Mate's. One
+   * with a task up next is not removed: the line offers its Put back, and the Mate refuses.
    */
   const removeCrew = async () => {
-    const waiting = crew?.putsBackOnRemove ?? null;
-    if (waiting !== null) {
-      if (putBack === null) return;
-      setFailure(null);
-      const refused = await putBack(waiting);
-      if (refused !== null) return setFailure(refused);
-    }
     // The question named the work that goes with it: its press drops it.
     const removed = await commands.send(
       { _tag: "removeCrew", ...(crewDrops.length === 0 ? {} : { discardUnlanded: true }) },
@@ -568,8 +560,10 @@ export function CrewSectionHost({
     setGiving(false);
     if (!given.given) setFailure(crewGiveRefusalWords(given.why, mateName));
   };
-  // New task…: the Board's own dialog, written for this crew. The task it put is given once this
-  // host draws the Board read that holds it, so the Give reads it among the crew's tasks.
+  // New task…: the Board's own dialog, written for this crew, whose put takes it for the crew. For a
+  // Mate that does not start a Take's crew itself the task is given once this host draws the Board
+  // read that holds it, so the Give reads it among the crew's tasks.
+  const { takeOnPut } = give;
   const [newTaskOpen, setNewTaskOpen] = useState(false);
   const [putToGive, setPutToGive] = useState<string | null>(null);
   const givePut = useEffectEvent((taskId: string) => void giveTask(taskId));
@@ -857,10 +851,17 @@ export function CrewSectionHost({
       {appId === null || give.newTaskMate === null ? null : (
         <NewBoardTaskDialog
           appId={appId}
-          for={{ mateProjectId: give.newTaskMate, crewName: definition.name }}
+          for={{
+            mateProjectId: give.newTaskMate,
+            crewName: definition.name,
+            take:
+              takeOnPut === null
+                ? undefined
+                : () => takeOnPut({ _tag: "start", ...crewStartOptions(meter, hasLead) }),
+          }}
           onOpenChange={setNewTaskOpen}
           onPut={(taskId) => {
-            if (taskId !== null) setPutToGive(taskId);
+            if (taskId !== null && takeOnPut === null) setPutToGive(taskId);
           }}
           open={newTaskOpen}
         />

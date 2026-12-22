@@ -6,7 +6,7 @@
  * from no conversation: the same check and write (`useManualTaskPut`), for any Mate, not urgent.
  *
  * A crew's *Give it a task* opens the same dialog written for the crew (`NewTaskFor`): its task is
- * the crew's Mate's alone, its press says it goes to the crew, and the crew is given it once put.
+ * the crew's Mate's alone, its press says it goes to the crew, and its put takes it for the crew.
  *
  * The draft lives while its press is drawn and nowhere else: each draft has its own id, the card
  * its put is recorded and sent under (`boardPutRequestId`), so a second press or a Try again after
@@ -20,7 +20,7 @@
  * it was sent, since its task may exist.
  */
 import { BACKLOG_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
-import { BOARD_BRIEF_MAX } from "@t3tools/shared/hqIntake";
+import { BOARD_BRIEF_MAX, type HqPutTaskRequest } from "@t3tools/shared/hqIntake";
 import type { TaskWriteAction } from "@t3tools/client-runtime/data";
 import { PlusIcon } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
@@ -127,20 +127,25 @@ export function NewBoardTask({ appId, at }: { readonly appId: string; readonly a
   );
 }
 
-/** Who a New task is written for, where it is not the Board at large: a crew, given it once put. */
+/** Who a New task is written for, where it is not the Board at large: a crew. */
 export interface NewTaskFor {
   /** The crew's Mate, the only one that may take it, by project id. */
   readonly mateProjectId: string;
   /** The crew's name, as its press says where the task goes. */
   readonly crewName: string;
+  /**
+   * The crew's take of it, HQ's in the put's own write, read at the press; absent for a Mate that
+   * does not start a Take's crew itself: whoever opened the dialog gives the task once put.
+   */
+  readonly take?: (() => NonNullable<HqPutTaskRequest["take"]>) | undefined;
 }
 
 /**
  * The New task dialog over application `appId`, open while `open`. Its draft lives while this is
  * drawn: Esc or a press beside it closes it and keeps the draft; Cancel drops it. Once the Board
  * read after HQ's answer holds the task, it closes, a new draft waits, and `onPut` is told the
- * task's id. Written `for` a crew, the task is its Mate's alone and its press says it goes to the
- * crew; whoever opened it gives it.
+ * task's id. Written `for` a crew, the task is its Mate's alone, its press says it goes to the
+ * crew, and the put takes it for the crew (`NewTaskFor.take`).
  */
 export function NewBoardTaskDialog({
   appId,
@@ -211,6 +216,7 @@ export function NewBoardTaskDialog({
                   draft: draft.brief,
                   pictures: images,
                   choice,
+                  ...(forCrew?.take === undefined ? {} : { take: forCrew.take() }),
                 });
                 if (checked.kind === "ready") {
                   const sentFrom = draft.id;

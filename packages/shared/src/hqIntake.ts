@@ -619,6 +619,25 @@ export const HqPutTaskRequest = Schema.Struct({
   forMate: Schema.optionalKey(TrimmedNonEmptyString),
   /** In line before every task that is not urgent; absent: by when it came in. */
   urgent: Schema.optionalKey(Schema.Boolean),
+  /**
+   * The open ask of a Mate that the put answers, whichever application that Mate works in: HQ tells
+   * it the task in the put's own write (`board-put`), and the task's source stays as `from` says.
+   * One of a Mate the person may not operate is `forbidden/not_mate_operator`.
+   */
+  answers: Schema.optionalKey(
+    Schema.Struct({
+      mateProjectId: TrimmedNonEmptyString,
+      conversationId: TrimmedNonEmptyString,
+      ask: TrimmedNonEmptyString.check(Schema.isMaxLength(TASK_ASK_MAX)),
+    }),
+  ),
+  /**
+   * The person's take of the task in the put's own write (`HqTakeTaskRequest`), refused as a take
+   * is: nothing is put then.
+   */
+  take: Schema.optionalKey(
+    Schema.Struct({ mateProjectId: TrimmedNonEmptyString, crew: Schema.optionalKey(CrewTake) }),
+  ),
 });
 export type HqPutTaskRequest = typeof HqPutTaskRequest.Type;
 

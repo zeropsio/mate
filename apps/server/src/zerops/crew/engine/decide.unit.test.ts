@@ -5606,6 +5606,17 @@ it("CD163: A start given while another of the Mate's crews works waits as the cr
   ]).toEqual(["Accept", null, "Remember the last address at checkout", OTHER, "Reject"]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.presses.ts |     throw wrongState("the crew has a task up next: put it back on the Board first"); →     void b;
+it("CD-REMOVE-UPNEXT: Remove the crew is refused while a task waits up next for it, and nothing changes; breaks: the removed crew's Board task stays taken on the Mate with nothing left to start it", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), writer("builder")));
+  startUpNext(w, "Remember the last address at checkout");
+  const waiting = w.state;
+  w.press({ _tag: "removeCrew" });
+  expect(w.rejection()).toBe("wrong-state");
+  expect(w.state).toBe(waiting);
+});
+
 // witness: apps/server/src/zerops/crew/engine/project.ts |             ...(state.upNext.press.ask === undefined ? {} : { ask: state.upNext.press.ask }), →             ...{},
 it("CD-UPNEXTCARD: A start up next names, on the crew's frame, the card pressed and the crew whose turn it waits out; breaks: the card that gave it spins as starting, and after a reload offers its crew again, while its crew only waits its turn", () => {
   const w = new CrewWorld();

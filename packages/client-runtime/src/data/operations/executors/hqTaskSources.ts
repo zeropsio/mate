@@ -111,6 +111,7 @@ function boardRefusal(cause: HqError, write: TaskSourceWrite["kind"]): string | 
     return write === "task-take"
       ? "That Mate is no longer in this project. Take it into another of your Mates."
       : "This Mate is no longer in the project, so it cannot put work on its Board.";
+  if (cause.reason === "answers") return "The Mate that proposed this is no longer in Mate.";
   if (cause.reason === "need_not_found") return "That task no longer waits for it.";
   if (cause.reason === "task_not_held") return "This task waits for no other task now.";
   if (cause.reason === "task_not_awaiting") return "This task no longer waits for approval.";

@@ -26,6 +26,7 @@ import type {
   EnvironmentId,
   ThreadId,
 } from "@t3tools/contracts";
+import type { HqPutTaskRequest, HqTakeTaskRequest } from "@t3tools/shared/hqIntake";
 import {
   CREW_BRIEF_FILE,
   CREW_HOME_FILE,
@@ -81,6 +82,11 @@ export interface CrewGive {
    * put: the Board cannot be written, the reader may not put on it, or the Mate is not known.
    */
   readonly newTaskMate: string | null;
+  /**
+   * A New task's take for the crew with `start`'s values, in its put's own write; `null` for a Mate
+   * that does not start a Take's crew itself, which is given the task once put (`give`).
+   */
+  readonly takeOnPut: ((start: CrewStartPress) => NonNullable<HqPutTaskRequest["take"]>) | null;
   /** Hands the task to the crew with `start`'s values. */
   readonly give: (
     taskId: string,
@@ -133,6 +139,22 @@ export interface CrewGiveTo {
   }) => Promise<AtomCommandResult<CrewSnapshot, unknown>>;
 }
 
+type CrewStartPress = Extract<CrewCommand, { readonly _tag: "start" }>;
+
+/** The crew a Take names, started with `start`'s values by its Mate. */
+const crewTakeOf = (
+  crewId: string,
+  start: CrewStartPress,
+): NonNullable<HqTakeTaskRequest["crew"]> => ({
+  crewId,
+  start: {
+    stopAtUsagePercent: start.stopAtUsagePercent,
+    landing: start.landing,
+    devGrant: start.devGrant,
+    ...(start.draft === undefined ? {} : { draft: start.draft }),
+  },
+});
+
 /** Hands `taskId` to the crew with `start`'s values: every surface that gives a crew a task. */
 export async function giveCrewTask(
   to: CrewGiveTo,
@@ -168,15 +190,7 @@ export async function giveCrewTask(
   if (task === undefined) return refused({ kind: "task-gone" });
   if (writes === null || mateProjectId === undefined) return refused({ kind: "board-unwritable" });
   if (to.mateTakesCrew) {
-    const taken = await writes.take(taskId, mateProjectId, {
-      crewId,
-      start: {
-        stopAtUsagePercent: start.stopAtUsagePercent,
-        landing: start.landing,
-        devGrant: start.devGrant,
-        ...(start.draft === undefined ? {} : { draft: start.draft }),
-      },
-    });
+    const taken = await writes.take(taskId, mateProjectId, crewTakeOf(crewId, start));
     if (taken.kind === "done") return { given: true };
     return refused(
       taken.kind === "refused"
@@ -239,6 +253,10 @@ export function useCrewGive(
     tasks: tasks.map((task) => ({ id: task.id, title: task.title })),
     newTaskMate:
       writes === null || offers?.put !== true || mateProjectId === undefined ? null : mateProjectId,
+    takeOnPut:
+      mateTakesCrew && mateProjectId !== undefined
+        ? (start) => ({ mateProjectId, crew: crewTakeOf(crewId, start) })
+        : null,
     give: (taskId, start) =>
       giveCrewTask(
         {
