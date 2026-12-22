@@ -270,13 +270,16 @@ export function observeAccount(options: {
     readonly demand: DetailDemand;
     readonly source: "zerops" | "hq";
     release: (() => void) | null;
+    /** Let go this turn: it goes on until the turn ends, and moves to no other link. */
+    letGo: boolean;
   }
   const holds = new Set<Hold>();
   const linkOf = (source: Hold["source"]): Pick<RunningLink, "demandDetail"> | null =>
     source === "hq" ? hq : (shown?.link ?? null);
   const attach = (source: Hold["source"]) => {
     for (const hold of holds)
-      if (hold.source === source) hold.release = linkOf(source)?.demandDetail(hold.demand) ?? null;
+      if (hold.source === source && !hold.letGo)
+        hold.release = linkOf(source)?.demandDetail(hold.demand) ?? null;
   };
   const detach = (source: Hold["source"]) => {
     for (const hold of holds) {
@@ -390,12 +393,19 @@ export function observeAccount(options: {
     opened: (open) => hq?.opened(open),
     demandDetail: (demand) => {
       const source = familySpec(demand.family).scope.source === "hq" ? "hq" : "zerops";
-      const hold: Hold = { demand, source, release: null };
+      const hold: Hold = { demand, source, release: null, letGo: false };
       hold.release = linkOf(source)?.demandDetail(demand) ?? null;
       holds.add(hold);
-      return () => {
-        if (!holds.delete(hold)) return;
+      const end = () => {
+        holds.delete(hold);
         hold.release?.();
+      };
+      // Let go at the end of this turn, not at once: a reader rebuilt by an answer lets go of what
+      // it reads and holds it again in the same turn, and what it held already is not asked again.
+      return () => {
+        if (hold.letGo) return;
+        hold.letGo = true;
+        queueMicrotask(end);
       };
     },
     renewHeld: () => {

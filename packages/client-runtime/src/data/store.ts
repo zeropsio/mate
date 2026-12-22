@@ -250,25 +250,29 @@ function valueOf(state: AccountState, key: ReadKey): unknown {
 
 /**
  * The complete set scope under `<prefix>|<owner>`'s prefix whose owners name the owner; of
- * several, the first by key, so every reader reads the same one.
+ * several, one demanded now before one let go, which nothing keeps current, then the first by
+ * key, so every reader reads the same one.
  */
 function coveringScope(state: AccountState, key: string): ScopeKey | null {
   const bar = key.lastIndexOf("|");
   const prefix = `${key.slice(0, bar)}:`;
   const owner = key.slice(bar + 1);
   let found: ScopeKey | null = null;
+  const demanded = (scope: ScopeKey) => state.streams.get(scope)?.demanded === true;
   for (const [scope, membership] of state.memberships) {
     if (membership.coverage !== "complete" || !scope.startsWith(prefix)) continue;
     if (!scope.slice(prefix.length).split(",").includes(owner)) continue;
-    if (found === null || scope < found) found = scope;
+    if (found === null || (demanded(scope) === demanded(found) ? scope < found : demanded(scope)))
+      found = scope;
   }
   return found;
 }
 
-/** Whether a changed scope's coverage can change what a `covering:` read answers. */
+/** Whether a changed scope's coverage or stream can change what a `covering:` read answers. */
 function coveringChanged(changed: ReadonlySet<ReadKey>, coveringKey: string): boolean {
-  const prefix = `coverage:${coveringKey.slice("covering:".length, coveringKey.lastIndexOf("|"))}:`;
-  for (const key of changed) if (key.startsWith(prefix)) return true;
+  const prefix = `${coveringKey.slice("covering:".length, coveringKey.lastIndexOf("|"))}:`;
+  for (const key of changed)
+    if (key.startsWith(`coverage:${prefix}`) || key.startsWith(`stream:${prefix}`)) return true;
   return false;
 }
 

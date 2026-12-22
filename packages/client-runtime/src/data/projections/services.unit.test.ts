@@ -261,3 +261,44 @@ it("PJ-AHEAD-CONTAINERS: The route's project's services read ahead stay known as
   const services = projectServices.derive(readsOfState(state), { orgId: ORG, projectId: "p1" });
   expect(services.services?.map(({ id }) => id)).toEqual(["app", "zcp1"]);
 });
+
+// witness: packages/client-runtime/src/data/store.ts | (demanded(scope) === demanded(found) ? scope < found : demanded(scope)) → scope < found
+it("PJ-SET-NOW: A project two sets' listings name is as fresh as the one demanded now says, not the one let go; breaks: a project's card reads as offline for good once the menu's set of applications changes", () => {
+  const listed = (projectIds: ReadonlyArray<string>) => ({
+    scope: projectsServicesScope(ORG, projectIds),
+    via: "zerops-realtime" as const,
+    members: ["s1"],
+    rows: [setService("s1", "p1")],
+  });
+  const state = apply([
+    ...liveZerops({ running: [], projects: [{ id: "p1" }] }),
+    ...liveScopes(linkKeys.zerops(ORG), [listed(["p1", "p2"]), listed(["p1", "p3"])]),
+    {
+      kind: "stream",
+      key: projectsServicesScope(ORG, ["p1", "p2"]),
+      now: 0,
+      event: { kind: "demand", demanded: false },
+    },
+  ]);
+  const services = projectServices.derive(readsOfState(state), { orgId: ORG, projectId: "p1" });
+  expect(services.live).toBe(true);
+});
+
+// witness: packages/client-runtime/src/data/reducer.ts | taker === scope || listsAllOf(scope, taker) → taker === scope
+it("PJ-AHEAD-SET: A set's listing naming the route's project takes over its services read ahead as the project's own would; breaks: a service deleted meanwhile stays drawn, since the project's own listing is not asked beside the set", () => {
+  const at = "2026-12-22T06:33:00Z";
+  const state = apply([
+    ...liveZerops({ running: [], projects: [{ id: "p1" }] }),
+    ...listingRead(ROUTE_SERVICES, [servedAt("gone", "ACTIVE", at, null)]),
+    ...liveScopes(linkKeys.zerops(ORG), [
+      {
+        scope: projectsServicesScope(ORG, ["p1", "p2"]),
+        via: "zerops-realtime",
+        members: ["s1"],
+        rows: [setService("s1", "p1")],
+      },
+    ]),
+  ]);
+  const services = projectServices.derive(readsOfState(state), { orgId: ORG, projectId: "p1" });
+  expect(services.services?.map(({ id }) => id)).toEqual(["s1"]);
+});

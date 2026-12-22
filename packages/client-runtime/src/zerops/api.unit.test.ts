@@ -373,3 +373,17 @@ it("ZV110: Parallel requests refused for an expired token share one refresh", as
   expect(platform.received.filter((request) => request.path === "/auth/refresh")).toHaveLength(1);
   expect(client.session?.accessToken).toBe("access-2");
 });
+
+// witness: packages/client-runtime/src/zerops/api.ts | this.#verified = { read, generation: this.#generation }; → await read; this.#verified = { read, generation: this.#generation };
+it("ZV-USER-READ: The session's own read of its user is there to wait on from the moment it is asked, and gone with the session; breaks: whoever opens beside it asks Zerops for the same user again", async () => {
+  const answer = Promise.withResolvers<Response>();
+  const platform = zeropsPlatform(() => answer.promise);
+  const client = signedIn(platform.respond);
+  const read = client.fetchUser();
+  const waited = client.verifiedUser();
+  answer.resolve(reply(200, { id: "user-1", email: "a@b.c", clientUserList: [] }));
+  expect((await waited)?.user).toEqual(await read);
+  expect(platform.received).toHaveLength(1);
+  await client.signOutLocally();
+  expect(client.verifiedUser()).toBeNull();
+});

@@ -39,7 +39,9 @@ export function fixtureWire(
   options: Pick<ZeropsWire, "held"> & {
     /** Offers the session's REST reads beside the receiver. */
     readonly rest?: boolean;
-    /** The receiver's opening — its web-socket login, its greeting — before it is open. */
+    /** The receiver's web-socket login. */
+    readonly login?: Effect.Effect<void>;
+    /** The receiver's socket and its greeting, after its login. */
     readonly opening?: Effect.Effect<void>;
   } = {},
 ): FixtureWire {
@@ -91,7 +93,9 @@ export function fixtureWire(
             StreamFault
           >;
         }),
-      open: Effect.gen(function* () {
+      open: Effect.fn(function* (loggedIn) {
+        if (options.login !== undefined) yield* options.login;
+        loggedIn();
         if (options.opening !== undefined) yield* options.opening;
         opens += 1;
         const queue = yield* Queue.unbounded<unknown, StreamFault>();

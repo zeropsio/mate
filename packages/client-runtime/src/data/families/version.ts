@@ -105,6 +105,7 @@ export const versionFamily: FamilySpec<"version"> = {
       // project. Refused, its readers ask each project's own listing (`applicationsReads`).
       suffix: PROJECTS_VERSIONS,
       leaving: "removed",
+      setOf: PROJECT_VERSIONS,
       zerops: { subscription: activeOfSet },
     },
     {

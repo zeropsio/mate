@@ -51,12 +51,17 @@ export function servicesListingCovers(
   return roster.ids.includes(projectId) || roster.unverified.includes(projectId);
 }
 
+/** How far the project's own listing answered, or a set's that answered for it (`covering`). */
+export const projectServicesCoverage = (read: ProjectionReads, orgId: string, projectId: string) =>
+  read.covering(projectsServicesPrefix(orgId), projectId) !== null
+    ? "complete"
+    : read.coverage(projectServicesScope(orgId, projectId));
+
 /** Whether the project's own listing, or the route's read ahead of it, holds all its services. */
 function projectListingCovers(read: ProjectionReads, orgId: string, projectId: string) {
   return (
-    read.coverage(projectServicesScope(orgId, projectId)) === "complete" ||
-    read.coverage(routeServicesScope(orgId, projectId)) === "complete" ||
-    read.covering(projectsServicesPrefix(orgId), projectId) !== null
+    projectServicesCoverage(read, orgId, projectId) === "complete" ||
+    read.coverage(routeServicesScope(orgId, projectId)) === "complete"
   );
 }
 

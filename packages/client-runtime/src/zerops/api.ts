@@ -343,6 +343,12 @@ function waitForPromiseOrAbort<T>(
   });
 }
 
+/** A `GET /user/info` answered, and when (wall ms). */
+interface VerifiedUser {
+  readonly user: ZeropsUser;
+  readonly atMs: number;
+}
+
 /**
  * Owns request serialization so N parallel 401s cause exactly one refresh, and
  * so the caller never has to think about the Authorization header.
@@ -561,27 +567,27 @@ export class ZeropsApiClient {
   }
 
   async #readUser(signal: AbortSignal | null, options: RequestOptions): Promise<ZeropsUser> {
-    const generation = this.#generation;
-    const user = await this.#request<ZeropsUser>("/user/info", { signal }, options);
-    // @effect-diagnostics-next-line globalDate:off -- dated on the wall clock its readers' Clock reads.
-    this.#verified = { user, atMs: Date.now(), generation };
-    return user;
+    const read = this.#request<ZeropsUser>("/user/info", { signal }, options).then((user) => ({
+      user,
+      // @effect-diagnostics-next-line globalDate:off -- dated on the wall clock its readers' Clock reads.
+      atMs: Date.now(),
+    }));
+    this.#verified = { read, generation: this.#generation };
+    return (await read).user;
   }
 
   /**
-   * The user the platform last answered `GET /user/info` with for this session, and when — so a
-   * reader moments after the session's own read takes it rather than asking again.
+   * This session's last `GET /user/info`, answered or still under way: the user it answers with
+   * and when, so a reader beside the session's own read waits on that answer rather than asking
+   * again. It rejects as that read does.
    */
-  verifiedUser(): { readonly user: ZeropsUser; readonly atMs: number } | null {
+  verifiedUser(): Promise<VerifiedUser> | null {
     const verified = this.#verified;
-    return verified === null || verified.generation !== this.#generation
-      ? null
-      : { user: verified.user, atMs: verified.atMs };
+    return verified === null || verified.generation !== this.#generation ? null : verified.read;
   }
 
   #verified: {
-    readonly user: ZeropsUser;
-    readonly atMs: number;
+    readonly read: Promise<VerifiedUser>;
     readonly generation: number;
   } | null = null;
 

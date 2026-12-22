@@ -158,17 +158,20 @@ export function makeZeropsWire(options: {
       ),
     );
 
-  /** The verified answer already handed out: it answers one first read, never a later one. */
+  /** The verifying read already handed out: it answers one first read, never a later one. */
   let heldTaken: unknown = null;
   return {
-    // Verifying the session read `/user/info`; that answer is the account's, for this session only,
-    // and for its first reader only: a later read may follow our own write.
+    // Verifying the session reads `/user/info`; that answer, or its wait, is the account's, for this
+    // session only, and for its first reader only: a later read may follow our own write.
     held: (path) => {
       if (path !== "/user/info") return undefined;
       const verified = client.verifiedUser?.();
-      if (verified == null || verified.user === heldTaken) return undefined;
-      heldTaken = verified.user;
-      return { body: verified.user, atMs: verified.atMs };
+      if (verified == null || verified === heldTaken) return undefined;
+      heldTaken = verified;
+      return Effect.map(
+        Effect.tryPromise({ try: () => verified, catch: zeropsFault }),
+        ({ user, atMs }) => ({ body: user, atMs }),
+      );
     },
     rest: {
       post: (path, body) =>
@@ -176,12 +179,13 @@ export function makeZeropsWire(options: {
     },
     // The session's REST client alone: no web-socket login, no receiver.
     read: get,
-    open: Effect.gen(function* () {
+    open: Effect.fn(function* (loggedIn) {
       const id = yield* receiverId;
       const { webSocketToken } = yield* Effect.tryPromise({
         try: (signal) => client.exchangeWebSocketToken(signal),
         catch: zeropsFault,
       });
+      loggedIn();
       const frames = yield* Queue.unbounded<unknown, StreamFault>();
       const greeted = yield* Deferred.make<void, StreamFault>();
       const pongs = yield* Queue.sliding<void>(1);

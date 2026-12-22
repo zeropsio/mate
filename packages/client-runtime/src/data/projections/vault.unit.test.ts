@@ -4,6 +4,7 @@ import { membershipInputs } from "../__fixtures__/membership.ts";
 import { liveZerops, ORG, processValue } from "../__fixtures__/account.ts";
 import { historyScope } from "../families/process.ts";
 import { projectVariablesFamily, projectVariablesScope } from "../families/projectVariables.ts";
+import { projectsServicesScope } from "../families/service.ts";
 import { serviceVariableFamily, serviceVariablesScope } from "../families/serviceVariables.ts";
 import { emptyAccount, type AccountState, type ScopeKey } from "../model.ts";
 import { reduceAccount, type AccountInput, type Row } from "../reducer.ts";
@@ -225,6 +226,30 @@ it("PJ-VAULTUNREAD: A project whose shared values are not read leaves the vault 
   const view = viewOf(base, committed(SHARED_SCOPE, []), servicesAnswer);
   expect(view.status).toBe("unread");
   expect(view.complete).toBe(false);
+});
+
+// witness: packages/client-runtime/src/data/projections/services.ts | read.covering(projectsServicesPrefix(orgId), projectId) !== null → false
+it("PJ-VAULTSET: A project whose services one listing of several projects holds has its vault ready, its own listing unasked; breaks: the vault of an application's place loads for good beside the menu", () => {
+  const view = viewOf(
+    liveZerops({ running: [], projects: [{ id: PROJECT }] }),
+    membershipInputs("ADMIN"),
+    committed(
+      projectsServicesScope(ORG, [PROJECT, "p2"]),
+      SERVICES.map(
+        (value) =>
+          ({
+            family: "service",
+            id: value.id,
+            value: { status: "ACTIVE", ...value },
+            revision: { kind: "zerops", version: 1 },
+          }) as Row,
+      ),
+    ),
+    sharedAnswer,
+    servicesAnswer,
+  );
+  expect(view.status).toBe("ready");
+  expect(valueOf(view, "s-app", "API_TOKEN")).toMatchObject({ sensitive: true });
 });
 
 // witness: packages/client-runtime/src/data/families/projectVariables.ts | const sensitive = row.sensitive === true; → const sensitive = row.sensitive === false;

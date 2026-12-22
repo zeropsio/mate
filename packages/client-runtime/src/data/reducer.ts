@@ -17,6 +17,7 @@ import {
   familySpec,
   ownScopeOf,
   forgottenOnRelease,
+  listsAllOf,
   scopeListing,
   scopeSpec,
   streamMode,
@@ -527,7 +528,11 @@ function commitBaseline(
 /** The scopes read ahead that a scope's whole read takes over (`aheadTakerOf`), holding anything. */
 function readsAheadOf(state: AccountState, scope: ScopeKey): ReadonlyArray<ScopeKey> {
   if (!takesOverAhead(scope)) return [];
-  const ahead = (candidate: ScopeKey) => candidate !== scope && aheadTakerOf(candidate) === scope;
+  // A set takes over what its owners' own listings would (`listsAllOf`).
+  const ahead = (candidate: ScopeKey) => {
+    const taker = candidate === scope ? null : aheadTakerOf(candidate);
+    return taker !== null && (taker === scope || listsAllOf(scope, taker));
+  };
   const scopes = new Set<ScopeKey>();
   for (const candidate of state.memberships.keys()) if (ahead(candidate)) scopes.add(candidate);
   for (const fact of state.facts.values()) if (ahead(fact.scope)) scopes.add(fact.scope);

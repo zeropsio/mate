@@ -383,12 +383,32 @@ export function aheadTakerOf(scope: ScopeKey): ScopeKey | null {
   return `${source}:${linkOwner}:${detail.aheadOf}:${owner.join(":")}` as ScopeKey;
 }
 
-/** The listings whose whole read takes over a read ahead: those named, and the families' own. */
+/**
+ * Whether a set's listing (`DetailListing.setOf`) lists all another scope does: one owner's
+ * listing of the same kind, or a smaller set, whose every owner the set names.
+ */
+export function listsAllOf(set: ScopeKey, scope: ScopeKey): boolean {
+  const { detail } = scopeListing(set);
+  if (detail?.setOf === undefined || set === scope) return false;
+  const [source, linkOwner, , ...owners] = set.split(":");
+  const [scopeSource, scopeLinkOwner, suffix, ...scopeOwners] = scope.split(":");
+  if (scopeSource !== source || scopeLinkOwner !== linkOwner) return false;
+  if (suffix !== detail.setOf && suffix !== detail.suffix) return false;
+  const named = new Set(owners.join(":").split(","));
+  return scopeOwners
+    .join(":")
+    .split(",")
+    .every((owner) => named.has(owner));
+}
+
+/** The listings whose whole read takes over a read ahead: those named, the families' own, and sets of them. */
 const AHEAD_TAKERS = new Set(
   [...bySuffix.values()].flatMap(({ spec, detail }) =>
     detail?.ahead === true ? [detail.aheadOf ?? spec.scope.suffix] : [],
   ),
 );
+for (const [suffix, { detail }] of bySuffix)
+  if (detail?.setOf !== undefined && AHEAD_TAKERS.has(detail.setOf)) AHEAD_TAKERS.add(suffix);
 
 /** Whether a scope's whole read may take over a read ahead (`aheadTakerOf`). */
 export const takesOverAhead = (scope: ScopeKey): boolean =>

@@ -15,12 +15,12 @@ import { isManagedDataService, isRuntimeService } from "../../zerops/topology.ts
 import { historyScope } from "../families/process.ts";
 import { projectVariablesScope, type VariableRow } from "../families/projectVariables.ts";
 import { serviceVariablesScope, type ServiceVariableValue } from "../families/serviceVariables.ts";
-import { projectServicesScope } from "../families/service.ts";
 import type { ServiceValue } from "../../zerops/projectServices.ts";
 import { linkKeys, type LinkKey, type ScopeKey } from "../model.ts";
 import type { Projection, ProjectionReads } from "../store.ts";
 import { platformCapabilities, platformMembership } from "./platformCapabilities.ts";
 import { sameValue } from "./equal.ts";
+import { projectServicesCoverage } from "./services.ts";
 import type {
   VaultNotLive,
   VaultRead,
@@ -225,7 +225,7 @@ function vaultWorldOf(read: ProjectionReads, { orgId, projectId }: VaultKey) {
   const coverage = [
     read.coverage(sharedScope),
     read.coverage(variablesScope),
-    read.coverage(projectServicesScope(orgId, projectId)),
+    projectServicesCoverage(read, orgId, projectId),
   ];
   const shared = sharedRowsOf(read, projectId);
   const status: VaultView["status"] =

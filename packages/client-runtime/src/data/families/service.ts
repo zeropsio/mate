@@ -297,6 +297,7 @@ export const serviceFamily: FamilySpec<"service"> = {
       // ask each project's own listing (`projectsServices`).
       suffix: PROJECTS_SERVICES,
       leaving: "absent-unverified",
+      setOf: PROJECT_SERVICES,
       zerops: {
         subscription: ({ orgId, ownerId }) => [
           ...organization(orgId),

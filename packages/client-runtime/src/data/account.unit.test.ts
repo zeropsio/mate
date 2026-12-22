@@ -10,8 +10,10 @@ import { listedProject, projectGone } from "./projections/projects.ts";
 import { hqFixtureWire } from "./__fixtures__/hqWire.ts";
 import { fixtureWire, settle } from "./__fixtures__/zeropsWire.ts";
 import { observeAccount } from "./account.ts";
+import { detailScopeOf } from "./demand.ts";
 import { membersScope } from "./families/organizationMembers.ts";
 import { historyScope } from "./families/process.ts";
+import { PROJECTS_SERVICES } from "./families/service.ts";
 import { linkKeys, type OperationIntent } from "./model.ts";
 import type { RegisteredOperationKind } from "./operations/kind.ts";
 import { autoUpdatePolicySettings } from "./projections/hqAutoUpdatePolicy.ts";
@@ -181,7 +183,7 @@ it.effect(
         const store = makeAccountStore(AtomRegistry.make());
         const account = observeAccount({
           store,
-          wire: { open: Effect.fail({ outcome, message: outcome }) },
+          wire: { open: () => Effect.fail({ outcome, message: outcome }) },
           repairSession: Effect.void,
         });
         yield* Effect.addFinalizer(() => Effect.sync(() => account.close()));
@@ -302,5 +304,32 @@ it.effect(
       // A hold kept past the switch moves to the new organization's link and reads org-a's list there.
       expect(streamOf(store.state(), membersScope("org-b", "org-a")).demanded).toBe(false);
       expect(streamOf(store.state(), membersScope("org-b")).demanded).toBe(true);
+    }),
+);
+
+// witness: packages/client-runtime/src/data/account.ts | queueMicrotask(end); → end();
+it.effect(
+  "ST-SAME-TURN: A detail let go and held again in one turn is asked of Zerops once, and let go for good is no longer read; breaks: each answer about the person's access reads every project's services again",
+  () =>
+    Effect.gen(function* () {
+      const store = makeAccountStore(AtomRegistry.make());
+      const fixture = emptyZerops();
+      const account = observeAccount({ store, wire: fixture.wire, repairSession: Effect.void });
+      yield* Effect.addFinalizer(() => Effect.sync(() => account.close()));
+      account.show("org");
+      const set = { family: "service", listing: PROJECTS_SERVICES, ownerId: "p1,p2" } as const;
+      const asked = () =>
+        fixture.requests.filter(({ body }) => JSON.stringify(body ?? {}).includes("p2")).length;
+      const release = account.demandDetail(set);
+      yield* settle;
+      const once = asked();
+      expect(once).toBeGreaterThan(0);
+      release();
+      const again = account.demandDetail(set);
+      yield* settle;
+      expect(asked()).toBe(once);
+      again();
+      yield* settle;
+      expect(streamOf(store.state(), detailScopeOf("org", set)).demanded).toBe(false);
     }),
 );

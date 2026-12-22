@@ -90,7 +90,7 @@ it.effect(
       const receiver = yield* Effect.forkChild(
         Effect.scoped(
           Effect.gen(function* () {
-            const { frames } = yield* wire.open;
+            const { frames } = yield* wire.open(() => {});
             yield* Deferred.succeed(opened, undefined);
             yield* Stream.runDrain(frames);
           }),

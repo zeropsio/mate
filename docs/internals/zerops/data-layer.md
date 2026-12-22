@@ -50,7 +50,11 @@ its observations before disposing their state.
 Share account-wide observations. A view reads the data it really shows: when what it shows
 changes (a list after a roll back, an old change's title), it reads that then, so it never stands
 empty or wrong. Hold detail only while a consumer or an accepted operation
-needs it; share demand and release it at the last holder. A view's demand opens when the view is
+needs it; share demand and release it at the last holder, at the end of the turn it let go in: a
+view rebuilt by an answer holds again in that turn, and what it held is not read again. One
+question has one read: a project's own listing is not asked while a demanded listing of several
+projects covers it, and a connection opening waits for a list's first read instead of cutting it
+off. A view's demand opens when the view is
 shown and never while it is only rendered: React may hold a render or throw it away. Forgetting returns released detail to
 unknown; it never claims deletion. The last release forgets detail unless its family declares it
 kept for reuse (a return, a remount, a sampled freshness); the account's end forgets the rest.

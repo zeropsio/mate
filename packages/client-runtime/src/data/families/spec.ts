@@ -148,6 +148,12 @@ export interface DetailListing {
    * absent, the family's own scope does.
    */
   readonly aheadOf?: string;
+  /**
+   * The listing of one owner this listing reads for several at once, their ids joined by commas:
+   * while a set is demanded, a listing never read whose owners it all names waits on the set's
+   * answer (`listsAllOf`), never asking for the same members beside it.
+   */
+  readonly setOf?: string;
   /** Zerops: the `GET` whose answer is the listing's baseline, and the rows in that answer. */
   readonly zerops: {
     readonly path?: (owner: ScopeOwner) => string;
