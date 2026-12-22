@@ -7,7 +7,7 @@
  * - Coming up: one line that names the step it is on ("Preparing Wren's tools & services…"), its
  *   clock and a bar paced by time; the line under the bar never changes (the owner's design,
  *   2026-12-16). Up, it goes straight to its sign-in.
- * - Signing in: awake, "Workspace is ready!", "Connect your AI provider" under it, and the sign-in
+ * - Signing in: awake, "Workspace is ready!", what powers it under that, and the sign-in
  *   itself (`ZeropsAgentSignIn`). A colleague who opens a Mate nobody has signed in reads
  *   "Connect your AI provider" as the headline, and under it who added it and that signing it in
  *   makes it theirs. A watcher, whom HQ
@@ -195,7 +195,7 @@ export function arrivalSentence(
       return context.why ?? "";
     case "sign-in":
     case "sign-in-plain":
-      return "Connect your AI provider";
+      return `Your AI subscription powers ${name}. Connect it to start building.`;
     case "sign-in-colleague":
       return context.addedBy === undefined
         ? `Nobody has signed ${name} in yet. Sign it in with your own account and it's yours.`
