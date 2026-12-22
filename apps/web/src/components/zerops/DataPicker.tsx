@@ -113,7 +113,11 @@ export function DataPicker({
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-zerops-data-panel="picker">
       {state.kind === "failed" ? (
-        <PanelFailure cause="The database didn't answer." onRetry={onRefresh} why={state.reason} />
+        <PanelFailure
+          cause="Data isn't available right now."
+          onRetry={onRefresh}
+          why={state.reason}
+        />
       ) : state.kind === "reading" ? (
         <PanelReading label="The databases" />
       ) : state.kind === "none" ? (
