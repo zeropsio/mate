@@ -197,11 +197,12 @@ function TabStrip({ items, activeId, onSelect, action, children, dragRegion }: T
             ref={listRef}
             scrollFade
           >
-            {/* The room around them scrolls with them, so the raised tab's shadow is never cut. */}
+            {/* The room around them scrolls with them, so the raised tab's shadow is never cut. An
+            only tab never scrolls: its row is the room, and a long name is cut at its edge. */}
             <div
               className={cn(
-                "flex h-full w-max min-w-full items-center gap-0.75",
-                !alone && "p-0.75",
+                "flex h-full items-center gap-0.75",
+                alone ? "w-full" : "w-max min-w-full p-0.75",
               )}
             >
               <TabAloneContext value={alone}>{children}</TabAloneContext>
@@ -224,7 +225,7 @@ function TabStrip({ items, activeId, onSelect, action, children, dragRegion }: T
               {action}
             </span>
           )}
-          {onSelect !== undefined && hidden.length > 0 ? (
+          {onSelect !== undefined && hidden.length > 0 && !alone ? (
             <Menu>
               <MenuTrigger
                 render={
@@ -274,7 +275,7 @@ const tabVariants = cva(
         place:
           "h-7 max-w-52 gap-1.5 rounded-mark px-2 text-body font-medium pointer-coarse:h-8 [&_svg:not([class*='size-'])]:size-4",
         alone:
-          "h-7 gap-1.5 rounded-mark text-body font-medium pointer-coarse:h-8 [&_svg:not([class*='size-'])]:size-4",
+          "h-7 min-w-0 shrink gap-1.5 rounded-mark text-body font-medium pointer-coarse:h-8 [&_svg:not([class*='size-'])]:size-4",
         stacked:
           "h-6 w-full gap-1 rounded-control px-1.5 text-caption pointer-coarse:h-8 [&_svg:not([class*='size-'])]:size-3",
       },
