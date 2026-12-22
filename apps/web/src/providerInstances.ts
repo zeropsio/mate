@@ -80,7 +80,7 @@ export function isProviderInstancePickerReady(entry: ProviderInstanceEntry): boo
   return entry.enabled && agentModels(entry.snapshot) === "usable";
 }
 
-/** Picker rails contain configured, enabled instances only. */
+/** A model picker lists configured, enabled instances only. */
 export function isProviderInstancePickerVisible(entry: ProviderInstanceEntry): boolean {
   return entry.enabled;
 }

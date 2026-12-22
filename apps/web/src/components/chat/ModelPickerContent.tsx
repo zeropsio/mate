@@ -203,8 +203,8 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
    */
   runsOn: ProviderInstanceId | null;
   /**
-   * All configured provider instances in display order. Used to render
-   * the sidebar (one button per instance) and to resolve display names.
+   * All configured provider instances in display order: the agents the picker lists, a line
+   * each, and where their display names are read.
    */
   instanceEntries: ReadonlyArray<ProviderInstanceEntry>;
   keybindings?: ResolvedKeybindingsConfig;
@@ -485,17 +485,17 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
   ]);
 
   const isSearching = searchQuery.trim().length > 0;
-  const sidebarInstanceEntries = useMemo(
+  const pickerInstanceEntries = useMemo(
     () => instanceEntries.filter(isProviderInstancePickerVisible),
     [instanceEntries],
   );
   const otherAgents = useMemo(() => {
-    const ready: Array<(typeof sidebarInstanceEntries)[number]> = [];
+    const ready: Array<(typeof pickerInstanceEntries)[number]> = [];
     const waiting: typeof ready = [];
     // Signed in but unable to run: listed, standing off, with its Mate's reason.
     const cannotRun: Array<{ readonly entry: (typeof ready)[number]; readonly reason: string }> =
       [];
-    for (const entry of sidebarInstanceEntries) {
+    for (const entry of pickerInstanceEntries) {
       if (entry.instanceId === props.activeInstanceId) continue;
       if (isProviderInstancePickerReady(entry) && !panelInstanceIds?.has(entry.instanceId))
         ready.push(entry);
@@ -510,7 +510,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
     panelInstanceIds,
     props.activeInstanceId,
     selectableUnavailableInstanceIds,
-    sidebarInstanceEntries,
+    pickerInstanceEntries,
   ]);
 
   // Filter models based on search query and selected instance
@@ -790,7 +790,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
         event.preventDefault();
         event.stopPropagation();
         const next = adjacentModelPickerProvider({
-          entries: sidebarInstanceEntries,
+          entries: pickerInstanceEntries,
           selectedInstanceId,
           direction: command === "modelPicker.nextProvider" ? 1 : -1,
           selectableUnavailableInstanceIds,
@@ -830,7 +830,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
     props.activeInstanceId,
     selectableUnavailableInstanceIds,
     selectedInstanceId,
-    sidebarInstanceEntries,
+    pickerInstanceEntries,
   ]);
 
   useLayoutEffect(() => {
