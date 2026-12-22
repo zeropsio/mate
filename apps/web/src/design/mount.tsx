@@ -3,8 +3,6 @@ import {
   accountReadsAtom,
   agentUsage,
   makeAccountStore,
-  makeWorkspaceReads,
-  type StreamFault,
   makeMateImages,
   mateFeedReadsAtom,
   platformMembership,
@@ -63,7 +61,6 @@ import { deriveTimelineEntries, deriveWorkLogEntries } from "~/session-logic";
 import { harnessRunCards, type HarnessTimeline } from "~/components/chat/__fixtures__/runCards";
 import { GivenRunCards } from "~/components/chat/useEngineCardPaging";
 import { environmentThreadStateAtom } from "~/state/threads";
-import { workspaceHostAtom } from "~/state/workspace";
 import type { ChatMessage } from "~/types";
 import { AccountDataContext, AccountStoreContext, type AccountData } from "~/zerops/accountData";
 import { bindAccountFlow } from "~/zerops/accountForge";
@@ -83,61 +80,6 @@ import { zeropsMatesAtom } from "~/zerops/useZeropsMates";
 import type { ZeropsSessionValue } from "~/zerops/ZeropsSessionProvider";
 
 import { NOW } from "./time.fixtures";
-import type { WorkspaceFixture } from "./workspace.fixtures";
-
-/* A Mate's folder (`FlowEvidence.workspace`): the product's workspace reads over a literal wire. */
-const refused: StreamFault = {
-  outcome: "definitive-refusal",
-  message: "The Mate's computer didn't answer.",
-};
-
-type WorkspaceWire = Parameters<typeof makeWorkspaceReads>[1];
-
-function wireOf(folder: WorkspaceFixture): WorkspaceWire {
-  return {
-    read: (kind, target) => {
-      if (folder === "reading") return Effect.never;
-      if (folder === "failed") return Effect.fail(refused);
-      if (kind === "entries")
-        return Effect.succeed({
-          entries: Object.entries(folder).map(([path, text]) => ({
-            path,
-            kind: text === null ? ("directory" as const) : ("file" as const),
-          })),
-          truncated: false,
-        }) as never;
-      if (kind === "file" && "relativePath" in target.input) {
-        const text = folder[String(target.input.relativePath)];
-        return typeof text === "string"
-          ? (Effect.succeed({
-              relativePath: target.input.relativePath,
-              contents: text,
-              byteLength: text.length,
-              truncated: false,
-            }) as never)
-          : Effect.fail(refused);
-      }
-      return Effect.fail(refused);
-    },
-  };
-}
-
-/** The folder, held as the account's workspace host holds a Mate's. */
-function seedWorkspace(
-  registry: AtomRegistry.AtomRegistry,
-  store: AccountStore,
-  folder: WorkspaceFixture,
-): void {
-  const reads = makeWorkspaceReads(store, wireOf(folder));
-  registry.set(workspaceHostAtom, {
-    data: store.data,
-    reads,
-    // The pages a flow draws over this folder list and read it; none of them acts or writes.
-    vcs: undefined as never,
-    act: undefined as never,
-    writeFile: undefined as never,
-  });
-}
 
 /** The kit's reference clock as a DateTime, for fixtures whose contract holds one. */
 export const fixtureNow = DateTime.makeUnsafe(NOW);
@@ -226,12 +168,6 @@ export interface FlowEvidence {
    * (a picture ask's) or a sent picture's attachment id, the SVG each is drawn from.
    */
   readonly pictures?: Readonly<Record<string, string>>;
-  /**
-   * A Mate's folder as it lists it, read through the product's own workspace reads: each path
-   * with what a file holds (`null` for a folder); `"failed"` for a listing that fails, `"reading"`
-   * for one never answered.
-   */
-  readonly workspace?: WorkspaceFixture;
   /** The picture ask's step open in Adobe Express, its card saying so (`useExpressOpen`). */
   readonly expressWorking?: { readonly key: string; readonly step: number };
   /**
@@ -478,7 +414,6 @@ function withEvidence(evidence: FlowEvidence, view: ReactElement): ReactElement 
   const registry = AtomRegistry.make({ initialValues: seeds });
   const store = makeAccountStore(registry);
   const operations = accountOperations(store, registry, kitExecutors);
-  if (evidence.workspace !== undefined) seedWorkspace(registry, store, evidence.workspace);
   const pictures =
     evidence.pictures === undefined ? null : drawnMateImages(store, evidence.pictures);
   let account: AccountData | null = null;
