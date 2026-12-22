@@ -34,6 +34,7 @@ import {
   CREW_TASK_WORDS,
   CREW_WORDS,
   crewCreateOff,
+  crewDefaultName,
   crewRemoveAsk,
 } from "@t3tools/client-runtime/zerops/crew/phrases";
 import {
@@ -291,6 +292,8 @@ export function CrewSection({
   readonly onRemoveFace: ((handle: string) => void) | undefined;
 }) {
   const named = line.kind === "edit" || line.kind === "create";
+  // Only a crew being made has no name yet; one not read yet is not called new.
+  const called = name !== "" ? name : named ? CREW_WORDS.unnamed : crewDefaultName(1);
   // While its line asks Remove crew's question, the heading offers nothing else.
   const asking = line.kind === "remove";
   // A viewer who may not run the crew still reads what it does: its work takes the line, and why it
@@ -325,9 +328,9 @@ export function CrewSection({
       </Button>
     );
   return (
-    <PanelGroup action={action} data-crew-card={line.kind} title={name || CREW_WORDS.unnamed}>
+    <PanelGroup action={action} data-crew-card={line.kind} title={called}>
       <Card size="rows" variant="flat">
-        <section aria-label={name || CREW_WORDS.unnamed} className="flex min-w-0 flex-col">
+        <section aria-label={called} className="flex min-w-0 flex-col">
           {named ? (
             <div className="flex min-w-0 px-2.5 pt-2">
               <CrewNameField name={name} onName={onName} />
