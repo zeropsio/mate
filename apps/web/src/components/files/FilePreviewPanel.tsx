@@ -1,7 +1,5 @@
 import type { RecordedChangeFile } from "@t3tools/shared/hqChanges";
-import { countWords } from "@t3tools/shared/listWords";
 import { Alert } from "~/components/ui/alert";
-import { Badge } from "~/components/ui/badge";
 import { PanelPageBar } from "~/components/sidePanel/PanelPageParts";
 import { resolveDiffThemeName } from "~/lib/diffPresentation";
 import { AssetImage } from "~/assets/AssetImage";
@@ -76,8 +74,8 @@ import { useFileSaveCoordinator } from "./useFileSaveCoordinator";
 import {
   getProjectFileDraft,
   setProjectFileDraft,
+  UnsavedFiles,
   useProjectFileQuery,
-  useUnsavedFiles,
 } from "./projectFilesQueryState";
 import { noticeDoor } from "~/lib/notices";
 
@@ -614,18 +612,12 @@ function WorkspaceFilePreviewPanel({
   changes = null,
   empty,
 }: FilePreviewPanelProps & { codeFolder?: string; commentFilePath?: string }) {
-  const unsaved = useUnsavedFiles(environmentId, cwd);
   const changed = useMemo(
     () => (changes === null ? undefined : changedFileMarks(changes.files)),
     [changes],
   );
   // What was typed here and not written yet: said on the page's bar, whichever file is open.
-  const unsavedBadge =
-    unsaved.length === 0 ? null : (
-      <Badge data-files-unsaved="" dot tone="warning">
-        {`${countWords(unsaved.length, "file")} not saved`}
-      </Badge>
-    );
+  const unsavedBadge = <UnsavedFiles cwd={cwd} environmentId={environmentId} />;
   const { resolvedTheme } = useTheme();
   const wordWrap = useClientSettings((settings) => settings.wordWrap);
   const primaryEnvironmentId = usePrimaryEnvironmentId();

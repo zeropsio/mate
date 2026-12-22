@@ -44,9 +44,10 @@ import {
   type MateShapeId,
   type MateTintId,
 } from "@t3tools/shared/brand";
-import { snapshotCrewPulse } from "@t3tools/client-runtime/zerops/crew/crewPulse";
-import { useZeropsSessionOptional } from "~/zerops/sessionContext";
-import { useHqProjectPerson, zeropsMateOwnerOf } from "~/zerops/useZeropsMateOwners";
+import { mateCrewLines } from "@t3tools/client-runtime/data/projections/mate";
+import type { CrewPulseLine } from "@t3tools/client-runtime/zerops/crew/crewPulse";
+import { Atom } from "effect/reactivity";
+import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import type { CrewDefinition } from "@t3tools/shared/crewHome";
 import type { ReactNode } from "react";
 import { useNavigate } from "@tanstack/react-router";
@@ -132,7 +133,11 @@ export function CrewPanel({
   const signIn = useMateSignIn(
     whoLivesHere.kind === "mate" ? whoLivesHere.mate.projectId : undefined,
   );
-  const now = useCrewNow(environmentId, whoLivesHere.kind === "mate" ? whoLivesHere.mate : null);
+  const now = useCrewNow(
+    environmentId,
+    crews,
+    whoLivesHere.kind === "mate" ? whoLivesHere.mate : null,
+  );
   if (whoLivesHere.kind === "mate" && mateSignInNeeded(signIn)) {
     return (
       <div className="h-full" data-crew-panel="no-agent">
@@ -197,32 +202,31 @@ export function CrewPanel({
 }
 
 /**
- * What each crew with a pulse does now, from the same answers as the crews card: its line
- * (`snapshotCrewPulse`, a wait on a colleague's Mate naming its person) and its pieces under way
- * (`useCrewCardRuns`).
+ * What each crew with a pulse does now: its line as HQ's word of the Mate says it, the overview's
+ * (`mateCrewLines`, a wait on a colleague's Mate naming its person), and its pieces under way as
+ * the crews card lists them (`useCrewCardRuns`).
  */
 function useCrewNow(
   environmentId: EnvironmentId,
+  crews: ReadonlyArray<CrewOfMate>,
   mate: { readonly name: string; readonly projectId?: string | undefined } | null,
 ): ReadonlyArray<CrewNowCrew> {
-  const crews = useCrewsOfMate(environmentId);
-  const mateName = mate?.name ?? MATE_WORD;
-  const runs = useCrewCardRuns(environmentId, mateName);
-  const people = useHqProjectPerson(mate?.projectId ?? "");
-  const viewer = useZeropsSessionOptional()?.user?.id;
-  const ownerOf = zeropsMateOwnerOf(people?.owner, viewer);
-  const owner = ownerOf === undefined || ownerOf.isViewer ? null : ownerOf.name;
-  return crews.flatMap(({ crewId, crew }) => {
-    const snapshot = crew.snapshot;
-    if (snapshot === null) return [];
-    const line = snapshotCrewPulse({ snapshot, asks: null, mateName, owner });
-    if (line === null) return [];
+  const runs = useCrewCardRuns(environmentId, mate?.name ?? MATE_WORD);
+  const orgId = useAccountOrgId();
+  const projectId = mate?.projectId;
+  const lines = useProjection(
+    mateCrewLines,
+    orgId === null || projectId === undefined ? null : { orgId, projectId },
+    NO_CREW_LINES,
+  );
+  return lines.flatMap((line) => {
+    const snapshot = crews.find((row) => row.crewId === line.crewId)?.crew.snapshot ?? null;
     return [
       {
-        crewId,
+        crewId: line.crewId,
         line,
-        run: runs[crewId],
-        seats: snapshot.crewmates.map((crewmate) => {
+        run: runs[line.crewId],
+        seats: (snapshot?.crewmates ?? []).map((crewmate) => {
           const tint = MATE_TINT_IDS.find((id) => id === crewmate.tint) ?? MATE_TINT_IDS[0];
           return {
             handle: crewmate.handle,
@@ -235,6 +239,8 @@ function useCrewNow(
     ];
   });
 }
+
+const NO_CREW_LINES = Atom.make<ReadonlyArray<CrewPulseLine>>([]);
 
 /** The page's key for a new crew before the Mate names it: never a crew id, so never sent as one. */
 const NEW_CREW = "new crew";

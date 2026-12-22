@@ -290,16 +290,29 @@ export function ZeropsDataPanel({
       });
   }, [dataConsoleSupported, serviceIsMissing, missingServiceKey]);
 
+  // The data services as the console lists them; none until it has.
+  const listed: ReadonlyArray<DataServiceRowView> | null =
+    services === undefined
+      ? null
+      : serviceRows.map((row) => {
+          const affordances = resolveServiceAffordances(row.service);
+          return {
+            hostname: row.service.hostname,
+            topologyService: row.topologyService,
+            typeWords:
+              row.topologyService !== undefined
+                ? zeropsTypeShort(row.topologyService)
+                : (FAMILY_WORDS[row.service.family] ?? row.service.type),
+            viewOnly: row.service.support !== "supported",
+            canBrowse: affordances.canBrowse,
+            vpnGateReason: affordances.vpnGateReason,
+          };
+        });
+
   // A Mate with one database shows its tables straight away, once: back on the list, it stays.
   const openedOnly = useRef(false);
-  const only =
-    service === undefined && services !== undefined && serviceRows.length === 1
-      ? serviceRows[0]
-      : undefined;
-  const onlyHostname =
-    only !== undefined && resolveServiceAffordances(only.service).canBrowse
-      ? only.service.hostname
-      : undefined;
+  const only = service === undefined && listed?.length === 1 ? listed[0] : undefined;
+  const onlyHostname = only?.canBrowse === true ? only.hostname : undefined;
   useEffect(() => {
     if (onlyHostname === undefined || openedOnly.current) return;
     openedOnly.current = true;
@@ -725,23 +738,6 @@ export function ZeropsDataPanel({
             vpnGateReason: undefined,
           }));
   if (service === undefined) {
-    const listed: ReadonlyArray<DataServiceRowView> | null =
-      services === undefined
-        ? null
-        : serviceRows.map((row) => {
-            const affordances = resolveServiceAffordances(row.service);
-            return {
-              hostname: row.service.hostname,
-              topologyService: row.topologyService,
-              typeWords:
-                row.topologyService !== undefined
-                  ? zeropsTypeShort(row.topologyService)
-                  : (FAMILY_WORDS[row.service.family] ?? row.service.type),
-              viewOnly: row.service.support !== "supported",
-              canBrowse: affordances.canBrowse,
-              vpnGateReason: affordances.vpnGateReason,
-            };
-          });
     const state: DataPickerState =
       status === "unavailable"
         ? { kind: "failed", reason: session?.reason }

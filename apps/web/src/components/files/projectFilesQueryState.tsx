@@ -9,6 +9,9 @@ import * as Option from "effect/Option";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { useCallback } from "react";
 
+import { countWords } from "@t3tools/shared/listWords";
+
+import { Badge } from "~/components/ui/badge";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { projectEnvironment } from "~/state/projects";
 import { useProjectPathSearch } from "~/state/queries";
@@ -124,9 +127,23 @@ export function confirmProjectFileQueryData(
   return true;
 }
 
-/** The folder's files typed here and not yet written, in the order they were first typed in. */
-export function useUnsavedFiles(environmentId: EnvironmentId, cwd: string): ReadonlyArray<string> {
-  return useAtomValue(unsavedAtom(environmentId, cwd));
+/**
+ * What was typed in a folder here and not written yet, as a page's bar says it: how many files,
+ * none while every draft is written.
+ */
+export function UnsavedFiles({
+  environmentId,
+  cwd,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly cwd: string;
+}) {
+  const unsaved = useAtomValue(unsavedAtom(environmentId, cwd));
+  return unsaved.length === 0 ? null : (
+    <Badge data-files-unsaved="" dot tone="warning">
+      {`${countWords(unsaved.length, "file")} not saved`}
+    </Badge>
+  );
 }
 
 function failureCause<A>(result: AsyncResult.AsyncResult<A, unknown>): unknown {
