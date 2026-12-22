@@ -551,10 +551,7 @@ export function ChangeReviewView({
   // What its card's path says of its application, as its card in the conversation says it.
   const cardFacts = useMemo(
     () => ({
-      number: detail?.change.number ?? 0,
       app: appName ?? detail?.change.repos[0]?.repo ?? "",
-      production: detail?.change.work?.reach?.production === true,
-      stage: false,
       ...(sources.appProduction === undefined ? {} : { appProduction: sources.appProduction }),
       ...(sources.mainBuilding === true ? { mainBuilding: true as const } : {}),
       ...(sources.checkUsualMs === undefined ? {} : { checkUsualMs: sources.checkUsualMs }),
@@ -562,9 +559,7 @@ export function ChangeReviewView({
     }),
     [
       appName,
-      detail?.change.number,
       detail?.change.repos,
-      detail?.change.work?.reach?.production,
       sources.appProduction,
       sources.mainBuilding,
       sources.checkUsualMs,

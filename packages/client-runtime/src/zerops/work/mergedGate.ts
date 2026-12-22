@@ -302,7 +302,7 @@ function cannot(
 /**
  * The Release card's line where it says only whether the reader may release and who can
  * (`releaseCardLine`, which reads no clock for it): a merged change's card says the same line
- * (`releaseWayOf`). `null` for a gate whose line tells a release instead.
+ * (`changeCard`). `null` for a gate whose line tells a release instead.
  */
 export function releaserLine(gate: MergedGateState): ReleaseCardLine | null {
   switch (gate.g) {

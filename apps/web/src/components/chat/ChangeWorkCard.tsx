@@ -529,7 +529,7 @@ function useChangeCardFacts(change: ChangeOfRow, mateProjectId: string | undefin
     [link.appId, link.number, mateProjectId, orgId],
   );
   const links = useProjection(changeCardLinksOf, sitesKey, NO_LINKS);
-  // Its way to its release stands only where HQ's offer lets the reader release (`releaseWayOf`).
+  // Its way to its release stands only where HQ's offer lets the reader release (`releasePress`).
   const releaseGate = useMergedGate(link.appId);
   return useMemo(
     () => ({

@@ -144,9 +144,9 @@ One word for each thing:
   tasks. A release is said by its count of changes, its makers' faces (all of them or
   none) and when it went live ("Today 10:19", "Dec 17", "Dec 17, 2025"); its changes' titles stand only where it
   is released, its sheet and the app bar's **Release**.
-  It is named by the version its slide makes (**Release v0.1.27**; a merged change's card **In v0.1.27 with N
-  others**), as HQ suggests it until the person names another as they release it; plain words (**Release**,
-  **Waits for a release**) only while that version is unread, never **Next release**. Production's page says its
+  It is named by the version its slide makes (**Release v0.1.27**; a merged change's card **Goes live in v0.1.27
+  with N others**), as HQ suggests it until the person names another as they release it; plain words (**Release**,
+  **Not live yet**) only while that version is unread, never **Next release**. Production's page says its
   live release once, on its Releases row; a roll back says **Rolled back to** the version, and who. Once live, a
   change's rule **Merged #N · Live in** the version opens that release. One owner of the words:
   `LINK_WORDS` in client-runtime's `zerops/phaseWords.ts`, the tiles' `CHANGE_SITES_WORDS` in `zerops/changeSites.ts`.
