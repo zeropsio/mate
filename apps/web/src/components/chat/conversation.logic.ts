@@ -2597,10 +2597,10 @@ export function deriveOutcome(input: {
   if (turn.live || (turn.limitOnly && input.unheld !== true)) return null;
   // What a setup stood up belongs to the turn zcp's answer came in, and any check of it is later.
   const window = { fromMs: parseMs(turn.ranFrom) ?? turn.startMs ?? -Infinity, toMs: turn.endMs };
-  const stood = input.stoodBy
-    .flatMap((each) => each.stretches)
-    .flatMap(stretchOperations)
-    .flatMap((setup) => stagesStoodIn(setup, window).map((stage) => ({ setup, stage })));
+  const setups = input.stoodBy.flatMap((each) => each.stretches).flatMap(stretchOperations);
+  const stood = setups.flatMap((setup) =>
+    stagesStoodIn(setup, window).map((stage) => ({ setup, stage })),
+  );
   const standing = (serves: "main" | "placeholder") =>
     stood.flatMap(({ stage }) => (stage.serves === serves ? [stage.hostname] : []));
   const operations = [
@@ -2734,6 +2734,19 @@ export function deriveOutcome(input: {
   for (const host of standing("main")) {
     const service = services.get(host);
     if (service !== undefined) services.set(host, { ...service, main: true });
+  }
+  // Main's stage already stands under the answer that brought the code in: a later turn that only
+  // checked it, and found it well, left nothing new there (Hana, 12-22: one import, two tiles).
+  const deployed = new Set(
+    settled.flatMap((operation) =>
+      operation.kind === "deploy" ? [operationTargetKey(operation)] : [],
+    ),
+  );
+  for (const { hostname, serves } of setups.flatMap((setup) =>
+    stagesStoodIn(setup, { fromMs: -Infinity, toMs: window.fromMs }),
+  )) {
+    if (serves === "main" && services.get(hostname)?.tone === "ok" && !deployed.has(hostname))
+      services.delete(hostname);
   }
 
   const checks = settled.filter((operation) => operation.kind === "browser");

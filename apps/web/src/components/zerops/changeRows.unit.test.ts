@@ -545,7 +545,7 @@ it("MN-ANSWERED4XX: A health check whose addresses the running server answered w
 });
 
 // witness: apps/web/src/components/chat/conversation.logic.ts |     if (placeholders.has(host)) continue; →     if (placeholders.size < 0) continue;
-it("MN-ONMAIN: A setup that stood a repository's main up leaves the turn its answer came in one part of main, a check of it after or none, and the turn that only began it nothing; a stage that shows zcp's own placeholder leaves none, though a check finds its page answering; breaks: code brought in and running has no tile under its answer or two, or the not built yet page stands there as the person's app", () => {
+it("MN-ONMAIN: A setup that stood a repository's main up leaves the turn its answer came in one part of main, a check of it after or none, and the turn that only began it nothing; a later turn that only checked it adds none, and one that deployed to it does; a stage that shows zcp's own placeholder leaves none, though a check finds its page answering; breaks: code brought in and running has no tile under its answer or two, or the not built yet page stands there as the person's app", () => {
   const at = "2026-12-21T13:16:00Z";
   const operation = (kind: string, patch: object) =>
     ({
@@ -584,6 +584,13 @@ it("MN-ONMAIN: A setup that stood a repository's main up leaves the turn its ans
         operation("verify", { target: { hostname: "appstage" } }),
       ]),
       turnOf("unchecked", "2026-12-21T13:14:00Z", "2026-12-21T13:20:00Z", []),
+      turnOf("checked later", "2026-12-21T13:30:00Z", "2026-12-21T13:31:00Z", [
+        operation("verify", { target: { hostname: "appstage" } }),
+      ]),
+      turnOf("deployed later", "2026-12-21T13:40:00Z", "2026-12-21T13:42:00Z", [
+        operation("deploy", { target: { hostname: "appstage" } }),
+        operation("verify", { target: { hostname: "appstage" } }),
+      ]),
     ];
     return turns.map((turn) =>
       (deriveOutcome({ turn, landed: [], stoodBy: turns })?.live ?? []).map((service) => [
@@ -592,8 +599,8 @@ it("MN-ONMAIN: A setup that stood a repository's main up leaves the turn its ans
       ]),
     );
   };
-  expect([left("main"), left("placeholder")]).toEqual([
-    [[], [["appstage", true]], [["appstage", true]]],
+  expect([left("main"), left("placeholder").slice(0, 3)]).toEqual([
+    [[], [["appstage", true]], [["appstage", true]], [], [["appstage", undefined]]],
     [[], [], []],
   ]);
 });

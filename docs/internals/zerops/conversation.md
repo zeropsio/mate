@@ -23,7 +23,8 @@ where a test sentence names that row, and updates the row in the same commit.
   card. A turn whose setup stood a repository's main up as it is has no Draft, so its answer says it
   in words and stands on main's tile under the word **Main**, the one **Open app** draws. The tile
   stays under that answer when a later Draft's card draws main beside its copy; a stage that still
-  shows zcp's own "not built yet" page is no result and has none. No card says it a second time.
+  shows zcp's own "not built yet" page is no result and has none. No card says it a second time, and
+  a later answer that only checked main adds no second tile.
   _Why:_ Karel 12-22: after a repository was brought in from GitHub nothing said where the code is,
   on main or in a Draft. _Held by:_ ZV-STOOD, ZV-TURNMAIN, PJ-TURNMAIN, MN-ONMAIN
 - On returning after more than 70 minutes to a Claude conversation at three quarters of its
