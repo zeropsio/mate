@@ -627,7 +627,7 @@ export interface CrewEffectValues {
      * `rewritten`: the copy no longer holds what the crew last saved there; `moved`: it moved again
      * while its start read it.
      */
-    | { readonly _tag: "dirty" | "frozen" | "lane-missing" | "moved" | "rewritten" };
+    | { readonly _tag: "frozen" | "lane-missing" | "moved" | "rewritten" };
   readonly "crew.lane.keep":
     | { readonly _tag: "kept" }
     /** `detail`, why in the person's words; `reason`, a failure's own words, for diagnosis only. */

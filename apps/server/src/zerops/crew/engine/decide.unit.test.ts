@@ -3063,8 +3063,8 @@ it("CD-STARTHELD: A start whose builder's copy holds work no Draft has waits on 
   ]);
 });
 
-// witness: apps/server/src/zerops/crew/CrewWorkspace.ts | return copy.dirty || copy.ownWork ? "tip" : "head"; → return "tip";
-it("CD102: A builder's copy with no work of its own starts its task at its tree's head", () => {
+// witness: apps/server/src/zerops/crew/CrewWorkspace.ts | if (copy.tip === copy.head || copy.dirty) return "tip"; → if (copy.tip === copy.head) return "tip";
+it("CD102: A builder's copy with no work of its own starts its task at its tree's head, and one that holds edits nobody saved goes on from them, resting at its last landing or not; breaks: a piece whose save was refused can never start again, its own edits in its way, and its Continue does nothing", () => {
   const copy = { tip: COMMIT, head: HEAD, lastLanding: null, dirty: false, ownWork: false };
   expect([
     dispatchStart(copy),
@@ -3073,7 +3073,7 @@ it("CD102: A builder's copy with no work of its own starts its task at its tree'
     dispatchStart({ ...copy, dirty: true }),
     dispatchStart({ ...copy, lastLanding: COMMIT, ownWork: true }),
     dispatchStart({ ...copy, lastLanding: COMMIT, dirty: true }),
-  ]).toEqual(["head", "tip", "tip", "tip", "head", "dirty"]);
+  ]).toEqual(["head", "tip", "tip", "tip", "head", "tip"]);
 });
 
 /** A run in a Draft with one landing on its builder's tree, finished by the person. */

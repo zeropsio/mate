@@ -199,19 +199,6 @@ export const settled = (
             task.starting.attachments ?? [],
           );
           return;
-        case "dirty":
-          b.emit({ _tag: "TaskUpdated", taskId: task.id, set: { starting: null } });
-          b.emit({
-            _tag: "AttentionRaised",
-            row: {
-              id: `preserved:${member.handle}`,
-              handle: member.handle,
-              taskId: task.id,
-              text: "its copy still has preserved edits; continue or preserve them first",
-              at: b.now,
-            },
-          });
-          return;
         case "frozen":
           b.emit({ _tag: "TaskUpdated", taskId: task.id, set: { starting: null } });
           return;

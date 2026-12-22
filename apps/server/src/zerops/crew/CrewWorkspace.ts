@@ -232,7 +232,6 @@ export const attemptRef = (input: Pick<KeepInput, "run" | "assignment" | "attemp
   `refs/t3/crew/${(input.run ?? "manual").replace(/[^A-Za-z0-9._-]/g, "-")}/${input.assignment}/${input.attempt}`;
 
 export type DispatchOutcome =
-  | { readonly _tag: "dirty" }
   | { readonly _tag: "ready"; readonly dispatchCommit: string; readonly reset: boolean }
   /**
    * `rewritten`: the copy no longer holds its recorded tip (`takeMovedTip`); `moved`: it moved again
@@ -244,7 +243,8 @@ export type DispatchOutcome =
 
 /**
  * Where a copy starts a task: at your tree's head when it holds no work of its own, else where it
- * is (it takes the head in by a merge). A copy resting at its last landing has none in any tree.
+ * is (it takes the head in by a merge). Edits nobody saved are work: a piece whose save was refused
+ * and that is tried again goes on from them. A copy resting at its last landing holds no other.
  */
 export const dispatchStart = (copy: {
   readonly tip: string;
@@ -254,10 +254,9 @@ export const dispatchStart = (copy: {
   readonly dirty: boolean;
   /** A commit neither your tree's head nor a branch of the origin holds. */
   readonly ownWork: boolean;
-}): "head" | "tip" | "dirty" => {
-  if (copy.tip === copy.head) return "tip";
-  if (copy.tip === copy.lastLanding) return copy.dirty ? "dirty" : "head";
-  return copy.dirty || copy.ownWork ? "tip" : "head";
+}): "head" | "tip" => {
+  if (copy.tip === copy.head || copy.dirty) return "tip";
+  return copy.ownWork && copy.tip !== copy.lastLanding ? "tip" : "head";
 };
 
 /** `$own`: a commit of `from` that neither `$head` nor a branch of the origin holds. */
@@ -763,7 +762,6 @@ export const make = Effect.gen(function* () {
         dirty: field(out, "dirty") === "yes",
         ownWork: field(out, "own") === "yes",
       });
-      if (start === "dirty") return { _tag: "dirty" } satisfies DispatchOutcome;
       const reset = start === "head";
       if (reset) {
         tip = field(out, "head") ?? "";
