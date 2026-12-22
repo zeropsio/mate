@@ -16,26 +16,26 @@ import { useAccountDataOptional } from "./ZeropsAccountData";
 type Outcome = NonNullable<ReturnType<typeof vaultOutcome>>;
 type Intent = Parameters<AccountOperations["submit"]>[0] & { readonly orgId: string };
 
-/** How often, and how many times, the vault is read after a lost answer: half a minute. */
+/** How many times the vault is read after a lost answer, and the wait between two reads. */
 const LOOK_MS = 5_000;
 const LOOKS = 6;
 
 /**
- * A write whose answer was lost, read off the vault itself: read again (`lookAgain`) and the write
- * asked about by what it shows, never sent again, until the vault shows it or half a minute went
- * by; then it is still not known.
+ * A write whose answer was lost, read off the vault itself: read again (`lookAgain`, resolved once
+ * that read ended) and the write asked about by what it shows, never sent again, until the vault
+ * shows it or `LOOKS` reads did not; then it is still not known.
  */
 export async function readWhetherItStands(
   operations: Pick<AccountOperations, "askAgain" | "readProgress">,
   requestId: string,
   lost: Outcome,
-  lookAgain: () => void,
+  lookAgain: () => Promise<unknown>,
   wait: () => Promise<void> = () => new Promise((resolve) => setTimeout(resolve, LOOK_MS)),
 ): Promise<Outcome> {
   let outcome = lost;
   for (let look = 0; look < LOOKS && !outcome.ok && outcome.unsure === true; look++) {
-    lookAgain();
-    await wait();
+    if (look > 0) await wait();
+    await lookAgain();
     await operations.askAgain(requestId);
     outcome = vaultOutcome(operations.readProgress(requestId)) ?? outcome;
   }
@@ -43,7 +43,9 @@ export async function readWhetherItStands(
 }
 
 function useRunOn<Held extends AccountOperations | null>(operations: Held) {
-  const retryDetail = useAccountDataOptional()?.retryDetail;
+  const account = useAccountDataOptional();
+  const revalidate = account?.revalidate;
+  const readDetail = account?.readDetail;
   return useMemo(() => {
     const run =
       (held: AccountOperations) =>
@@ -53,17 +55,20 @@ function useRunOn<Held extends AccountOperations | null>(operations: Held) {
           vaultOutcome(await held.untilEnd(requestId, intent.orgId)) ?? { ok: true };
         if (intent.kind !== "vault-write") return outcome;
         const { projectId, scope } = intent;
-        return readWhetherItStands(held, requestId, outcome, () =>
-          retryDetail?.({
-            family: scope.kind === "shared" ? "projectVariables" : "serviceVariable",
-            ownerId: projectId,
-          }),
-        );
+        const vault = {
+          family: scope.kind === "shared" ? "projectVariables" : "serviceVariable",
+          ownerId: projectId,
+        } as const;
+        // Zerops may push the change minutes late: the vault is read, not waited for.
+        return readWhetherItStands(held, requestId, outcome, async () => {
+          revalidate?.(vault);
+          await readDetail?.(vault);
+        });
       };
     return (operations === null ? null : run(operations)) as Held extends null
       ? null
       : ReturnType<typeof run>;
-  }, [operations, retryDetail]);
+  }, [operations, revalidate, readDetail]);
 }
 
 /** Runs an operation to its end; `null` where no account is signed in. */

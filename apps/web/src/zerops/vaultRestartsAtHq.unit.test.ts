@@ -71,22 +71,30 @@ it("CDS-VAULTLOSTASK: A Mate's ask whose value got no answer leaves HQ to look f
   expect(await askSave(false)).toEqual(["No answer.", "mark-restarts-unwritten"]);
 });
 
-// witness: apps/web/src/zerops/vaultRun.ts | outcome = vaultOutcome(operations.readProgress(requestId)) ?? outcome; → vaultOutcome(operations.readProgress(requestId));
-it("CDS-VAULTSTANDS: A lost answer is looked for in the vault until it shows the value, for half a minute; breaks: the page says not saved over a value that stands", async () => {
+// witness: apps/web/src/zerops/vaultRun.ts | await lookAgain(); → void lookAgain();
+it("CDS-VAULTSTANDS: A lost answer is read back from the vault, each read awaited, until one shows the value or six did not; breaks: the page says not saved over a value that stands", async () => {
   const lost = { ok: false, code: null, message: "No answer.", unsure: true } as const;
   const looked = async (standsAt: number) => {
+    let reads = 0;
+    let shown = 0;
     let asks = 0;
     const outcome = await readWhetherItStands(
       {
-        askAgain: async () => void asks++,
+        askAgain: async () => {
+          asks++;
+          shown = reads;
+        },
         readProgress: () =>
-          (asks >= standsAt
+          (shown >= standsAt
             ? { stage: "done", outcome: "succeeded" }
             : { stage: "uncertain", next: "ask-owner-again" }) as never,
       },
       "r",
       lost,
-      () => {},
+      async () => {
+        await Promise.resolve();
+        reads++;
+      },
       async () => {},
     );
     return [outcome.ok, asks];
