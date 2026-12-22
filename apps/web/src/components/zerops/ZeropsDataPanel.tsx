@@ -72,12 +72,8 @@ import { Button } from "../ui/button";
 import { Card } from "../ui/card";
 import { Input } from "../ui/input";
 import { PanelEmpty, PanelPageBody } from "../sidePanel/PanelPageParts";
-import {
-  DataPageBar,
-  DataPicker,
-  type DataPickerState,
-  type DataServiceRowView,
-} from "./DataPicker";
+import { dataPickerState } from "./dataPicker.logic";
+import { DataPageBar, DataPicker, type DataServiceRowView } from "./DataPicker";
 import { ZeropsDataFilters } from "./ZeropsDataFilters";
 import { ZeropsDataQuery } from "./ZeropsDataQuery";
 import { ZeropsDataBlob } from "./ZeropsDataBlob";
@@ -263,6 +259,18 @@ export function ZeropsDataPanel({
       void database.read({ request: { kind: "refresh" }, target: "services", manual: false });
     }
   }, [environmentId, dataConsoleSupported, databaseAvailable, status]);
+
+  // A read belongs to the pane that asked it: the pane's release drops it (`useDatabasePanel`), so
+  // what was asked is forgotten with it and a remount (StrictMode's second run among them) asks
+  // again.
+  useEffect(
+    () => () => {
+      servicesRequestedForRef.current = null;
+      openedServiceRef.current = null;
+      missingServiceRefreshRef.current = null;
+    },
+    [environmentId, service],
+  );
 
   // A tab named after a service the listing does not carry is the one case a
   // re-discovery can still fix — the service may have been created after the
@@ -721,8 +729,7 @@ export function ZeropsDataPanel({
       </div>
     ) : null;
 
-  // Until the console lists its services, whether it is still opening or has opened.
-  const awaitingListing = services === undefined && status !== "unavailable";
+  // Zerops' own data services, standing in until the console lists its own (`dataPickerState`).
   const standInRows: ReadonlyArray<DataServiceRowView> =
     serviceRows.length > 0 || topologyView === undefined
       ? []
@@ -738,16 +745,12 @@ export function ZeropsDataPanel({
             vpnGateReason: undefined,
           }));
   if (service === undefined) {
-    const state: DataPickerState =
-      status === "unavailable"
-        ? { kind: "failed", reason: session?.reason }
-        : awaitingListing && standInRows.length > 0
-          ? { kind: "listed", rows: standInRows }
-          : listed === null
-            ? { kind: "reading" }
-            : listed.length === 0
-              ? { kind: "none" }
-              : { kind: "listed", rows: listed };
+    const state = dataPickerState({
+      unavailable: status === "unavailable" ? { reason: session?.reason } : null,
+      listed,
+      listingFailed: database.readStates.services?.error,
+      standIn: standInRows,
+    });
     return (
       <DataPicker
         mateName={mateName}

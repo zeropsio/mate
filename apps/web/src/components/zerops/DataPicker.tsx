@@ -10,20 +10,16 @@ import { platformLabel } from "@t3tools/client-runtime/zerops/platformStatus";
 import { DatabaseIcon, RefreshCwIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
-import {
-  PanelEmpty,
-  PanelFailure,
-  PanelPageBar,
-  PanelPageBody,
-  PanelReading,
-} from "../sidePanel/PanelPageParts";
+import { PanelEmpty, PanelFailure, PanelPageBar, PanelPageBody } from "../sidePanel/PanelPageParts";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Card } from "../ui/card";
 import { List } from "../ui/list";
+import { Loading } from "../ui/loading";
 import { Row } from "../ui/row";
-import { Text } from "../ui/text";
+import { Skeleton } from "../ui/skeleton";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import type { DataPickerStateOf } from "./dataPicker.logic";
 import { STATUS_BADGE_TONE } from "./primitives";
 
 /** One data service as the list draws it, from the console's listing or, while it opens, Zerops'. */
@@ -36,31 +32,23 @@ export interface DataServiceRowView {
   readonly vpnGateReason: string | undefined;
 }
 
-export type DataPickerState =
-  | { readonly kind: "reading" }
-  | { readonly kind: "failed"; readonly reason: string | undefined }
-  | { readonly kind: "none" }
-  | { readonly kind: "listed"; readonly rows: ReadonlyArray<DataServiceRowView> };
+export type DataPickerState = DataPickerStateOf<DataServiceRowView>;
 
-/** The Data page's bar: whose database it is and Read again, at its end. */
+/**
+ * The Data page's bar: whose database it is as its title at the start, as the App names its part,
+ * and Read again at its end.
+ */
 export function DataPageBar({
   whose,
   onRefresh,
-  children,
 }: {
   readonly whose: string | undefined;
   readonly onRefresh: () => void;
-  readonly children?: ReactNode;
 }) {
   return (
     <PanelPageBar
       end={
         <>
-          {whose === undefined ? null : (
-            <Text className="me-1" data-panel-whose="" render={<span />} variant="meta">
-              {whose}
-            </Text>
-          )}
           <Tooltip>
             <TooltipTrigger
               render={
@@ -80,8 +68,38 @@ export function DataPageBar({
         </>
       }
     >
-      {children}
+      {whose === undefined ? null : (
+        <span className="truncate font-medium text-foreground" data-panel-whose="">
+          {whose}
+        </span>
+      )}
     </PanelPageBar>
+  );
+}
+
+/**
+ * The list's place while the console reads: a card of three rows in the real rows' shape, a
+ * square mark and two lines, so the services take their place without a move.
+ */
+function ServiceRowsReading() {
+  return (
+    <PanelPageBody>
+      <Card size="rows" variant="flat">
+        <Loading label="The database">
+          <List>
+            {Array.from({ length: 3 }, (_, index) => (
+              <div className="flex min-h-14 items-center gap-3 px-2.5" key={index}>
+                <Skeleton className="size-8 shrink-0" />
+                <div className="flex min-w-0 flex-1 flex-col gap-2">
+                  <Skeleton className="h-3 w-1/4" />
+                  <Skeleton className="h-3 w-2/5" />
+                </div>
+              </div>
+            ))}
+          </List>
+        </Loading>
+      </Card>
+    </PanelPageBody>
   );
 }
 
@@ -161,7 +179,7 @@ export function DataPicker({
       {state.kind === "failed" ? (
         <PanelFailure cause="The database didn't answer." onRetry={onRefresh} why={state.reason} />
       ) : state.kind === "reading" ? (
-        <PanelReading label="The database" />
+        <ServiceRowsReading />
       ) : state.kind === "none" ? (
         <PanelEmpty
           action={
