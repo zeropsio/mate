@@ -22,7 +22,7 @@ import {
 import { readUnits } from "./check-sentences.ts";
 import { unitReplaySelection } from "./t1.ts";
 import { laptopRunWorkers } from "./lib/test-worker-budget.ts";
-import { stageCpuSeconds, stageCpuVariable } from "./lib/worker-cpu.ts";
+import { measuredCommand, stageCpuSeconds } from "./lib/worker-cpu.ts";
 import { parseSync, Visitor } from "oxc-parser";
 import { transform as parseCss } from "lightningcss";
 import { parse as parseHtml, type DefaultTreeAdapterMap } from "parse5";
@@ -1662,11 +1662,11 @@ export async function runGate(root: string, args: ReadonlyArray<string>): Promis
       const env: NodeJS.ProcessEnv = {
         ...stageEnvironment(root, step),
         MATE_GATE_TIMINGS: timingPath,
-        [stageCpuVariable]: cpuPath,
       };
+      const { command, args } = measuredCommand(cpuPath, step.command, step.args);
       const run = runLoggedAsync(
-        step.command,
-        step.args,
+        command,
+        args,
         { cwd: NodePath.join(root, step.cwd ?? "."), env },
         logPath,
       );

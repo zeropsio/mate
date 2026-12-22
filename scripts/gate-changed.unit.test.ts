@@ -14,7 +14,7 @@ import {
 } from "./gate-changed.ts";
 import { failureSummary } from "./gate-log.ts";
 import { laptopRunWorkers } from "./lib/test-worker-budget.ts";
-import { reportStageCpu, stageCpuSeconds, stageCpuVariable } from "./lib/worker-cpu.ts";
+import { stageCpuSeconds } from "./lib/worker-cpu.ts";
 
 /** A workspace of two typechecked packages and the gate's selection for a diff of `paths`. */
 function stageFixture() {
@@ -322,7 +322,7 @@ it("GA65: The lockfile policy's run starts with no recorded pass and keeps the r
 });
 
 // witness: scripts/gate-changed.ts | const cpu = result.cpuSeconds === undefined ? "" : result.cpuSeconds.toFixed(2); → const cpu = "";
-it("GA-CPU-LOGGED: A stage's row in the checks log carries the CPU seconds the stage measured and leaves the column empty when it measured none; breaks: a landing's CPU cost leaves no trace in the log, or an unmeasured stage reads as zero CPU", () => {
+it("GA-CPU-LOGGED: A stage's row in the checks log carries the CPU seconds the stage used and leaves the column empty when none were measured; breaks: a landing's CPU cost leaves no trace in the log, or an unmeasured stage reads as zero CPU", () => {
   const time = "2026-12-11 07:00 CET";
   expect(
     checksLogRow(time, "z3 b33", { name: "t1", status: 0, durationMs: 90_000, cpuSeconds: 47.256 }),
@@ -332,21 +332,17 @@ it("GA-CPU-LOGGED: A stage's row in the checks log carries the CPU seconds the s
   );
 });
 
-// witness: scripts/lib/worker-cpu.ts | NodeFS.writeFileSync(path, `${seconds.toFixed(2)}\n`); → NodeFS.writeFileSync(path, "");
-it("GA-CPU-HANDOFF: The CPU seconds a stage reports under the gate's variable read back for its row, and a stage that wrote none or no number reads as unmeasured; breaks: every row's CPU column stays empty while the gate is green, or a missing file logs zero CPU", () => {
+// witness: scripts/lib/worker-cpu.ts | .split("\n")[1] ?? "" → .split("\n")[0] ?? ""
+it("GA-CPU-MEASURED: A stage's CPU seconds are those of the processes it started, and a stage whose shell wrote no times reads as unmeasured; breaks: a costly stage reads as free, or a stopped one logs zero CPU", () => {
   const directory = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "stage-cpu-"));
-  const previous = process.env[stageCpuVariable];
   try {
     const path = NodePath.join(directory, "1.cpu");
-    process.env[stageCpuVariable] = path;
-    reportStageCpu(47.256);
-    expect(stageCpuSeconds(path)).toBe(47.26);
-    expect(stageCpuSeconds(NodePath.join(directory, "2.cpu"))).toBeUndefined();
-    NodeFS.writeFileSync(path, "\n");
+    NodeFS.writeFileSync(path, "0m0.01s 0m0.02s\n1m2.50s 0m3.25s\n");
+    expect(stageCpuSeconds(path)).toBe(65.75);
+    NodeFS.writeFileSync(path, "");
     expect(stageCpuSeconds(path)).toBeUndefined();
+    expect(stageCpuSeconds(NodePath.join(directory, "2.cpu"))).toBeUndefined();
   } finally {
-    if (previous === undefined) delete process.env[stageCpuVariable];
-    else process.env[stageCpuVariable] = previous;
     NodeFS.rmSync(directory, { recursive: true, force: true });
   }
 });

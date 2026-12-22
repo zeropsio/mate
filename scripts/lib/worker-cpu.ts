@@ -16,31 +16,24 @@ export function workerCpuMicroseconds(reports: ReadonlyArray<string>): number {
   return cpuMicroseconds;
 }
 
-/** The file the gate names for each stage; a stage that measures its CPU writes the seconds there. */
-export const stageCpuVariable = "MATE_GATE_CPU";
-
 /**
- * Hands a stage's CPU seconds to the gate's checks log when the gate runs the stage. A failed write
- * is ignored: the number is a measure, never the stage's verdict.
+ * A stage's command, run by a shell that writes its CPU times to `path`: every process the stage
+ * started and waited for counts. A stop reaches the stage, and the shell ends with its status.
  */
-export function reportStageCpu(seconds: number): void {
-  const path = process.env[stageCpuVariable];
-  if (!path) return;
-  try {
-    NodeFS.writeFileSync(path, `${seconds.toFixed(2)}\n`);
-  } catch {
-    // The stage's verdict is its checks', never its measure's.
-  }
-}
+export const measuredCommand = (path: string, command: string, args: ReadonlyArray<string>) => ({
+  command: "/bin/sh",
+  args: ["-c", `trap : TERM; "$@"; code=$?; times > "$0"; exit $code`, path, command, ...args],
+});
 
-/** The CPU seconds a stage wrote, or undefined when it measured none or its file holds no number. */
+/** The CPU seconds (user + sys) of a `measuredCommand`, or undefined when its shell wrote none. */
 export function stageCpuSeconds(path: string): number | undefined {
-  let text: string;
-  try {
-    text = NodeFS.readFileSync(path, "utf8").trim();
-  } catch {
-    return undefined;
-  }
-  const seconds = Number(text);
-  return text && Number.isFinite(seconds) ? seconds : undefined;
+  if (!NodeFS.existsSync(path)) return undefined;
+  // `times` prints the shell's own line, then its children's: user and system, as 1m2.34s.
+  const children = NodeFS.readFileSync(path, "utf8").split("\n")[1] ?? "";
+  const times = [...children.matchAll(/(\d+)m([\d.]+)s/gu)];
+  if (times.length !== 2) return undefined;
+  return times.reduce(
+    (sum, [, minutes, seconds]) => sum + Number(minutes) * 60 + Number(seconds),
+    0,
+  );
 }

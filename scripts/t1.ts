@@ -13,8 +13,7 @@
  *
  * `replay <base> [<file>…]` replays the witnesses of the cases new or changed against `<base>` and
  * those whose owner changed, in the named unit files or, with none named, in the unit files
- * `<base>..HEAD` selects (CI) (docs/internals/testing.md). Both modes hand their CPU seconds to the
- * gate's checks log (`reportStageCpu`).
+ * `<base>..HEAD` selects (CI) (docs/internals/testing.md).
  */
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
@@ -28,7 +27,7 @@ import { witnessOwners } from "./gate-input-scopes.ts";
 import { packageWorkerShares, testWorkerBudget } from "./lib/test-worker-budget.ts";
 import { openUnitMemory, type UnitRunEvidence, unitMemoryDirectory } from "./lib/unit-memory.ts";
 import type { UnitRead } from "./lib/unit-reads.ts";
-import { reportStageCpu, workerCpuMicroseconds } from "./lib/worker-cpu.ts";
+import { workerCpuMicroseconds } from "./lib/worker-cpu.ts";
 import { decodeVitestReport } from "./witness-replay.ts";
 
 /** Unit files changed in `paths`, or holding a witness whose owner is in `paths`. */
@@ -334,7 +333,6 @@ if (import.meta.main) {
     if (evidence.length) memory!.keep(evidence, startedAt);
     const wallSeconds = Number(process.hrtime.bigint() - started) / 1e9;
     const cpuSeconds = workerCpuMicroseconds(timings) / 1e6;
-    reportStageCpu(cpuSeconds);
     console.log(
       `T1 ${cases} cases worker CPU (user + sys) ${cpuSeconds.toFixed(2)} s wall ${wallSeconds.toFixed(1)} s${files ? ` (${files.length} unit files)` : ""}`,
     );

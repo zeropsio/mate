@@ -18,7 +18,7 @@ import {
 import { parseWitness } from "./gate-input-scopes.ts";
 import { gateLogDirectory, removeGateLogs } from "./gate-log.ts";
 import { laptopRunWorkers } from "./lib/test-worker-budget.ts";
-import { reportStageCpu, workerCpuMicroseconds } from "./lib/worker-cpu.ts";
+import { workerCpuMicroseconds } from "./lib/worker-cpu.ts";
 
 const usage =
   "Usage: node scripts/witness-replay.ts [--changed <base>] [--overlap] [<test file>…]\n" +
@@ -762,7 +762,6 @@ if (import.meta.main) {
   // Printed and logged, never a verdict: on a shared machine the time measures the machine.
   const own = process.cpuUsage();
   const cpuSeconds = ((own.user + own.system) / 1000 + runner.workerCpuMs()) / 1000;
-  reportStageCpu(cpuSeconds);
   console.log(
     `witness replay · ${replays.length} cases · ${failed} not witnessed · CPU (user + sys) ${cpuSeconds.toFixed(2)} s · ${((Date.now() - started) / 1000).toFixed(2)}s wall`,
   );

@@ -21,7 +21,7 @@ this repository's checks, inputs and suites. Suites other than T1 run only when 
   kit render, the lockfile policy and the resource monitor's checks run only in CI, on every pull request and push to `main` (the
   resource monitor's tests on a manual dispatch), and the change that broke one fixes it
   forward. On a push to `main` the runtime cycles and the data-path ledger compare with the push before and
-  with the newest commit whose CI was green (`ratchetBases`), so growth stays red until it is gone. The gate keeps no receipt and reuses no stage's verdict. Each stage's verdict and minutes go to `MATE_GATE_CHECKS_LOG` when it is set, with the CPU seconds witness replay measures (`MATE_GATE_CPU`). A part built to land with others as one whole runs `--item`: the sentence
+  with the newest commit whose CI was green (`ratchetBases`), so growth stays red until it is gone. The gate keeps no receipt and reuses no stage's verdict. Each stage's verdict and minutes go to `MATE_GATE_CHECKS_LOG` when it is set, with the CPU seconds of everything the stage started. A part built to land with others as one whole runs `--item`: the sentence
   check, its touched files, the owner map, typecheck of its packages and T1's cases of the units its
   diff reaches (`t1.ts units`); the whole's gate and CI run the rest. On a builder's machine those
   leave out each unit file that already passed there, in any checkout, on the same content: T1's
