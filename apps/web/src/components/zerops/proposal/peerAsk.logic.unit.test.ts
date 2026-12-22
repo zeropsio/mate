@@ -1,7 +1,8 @@
 import type { ZeropsProposal } from "@t3tools/client-runtime/zerops/model";
 import { describe, expect, it } from "vite-plus/test";
 
-import { approveAuthority, peerAskWhy } from "./proposal.logic";
+import { peerAskWhy } from "../../../zerops/peerAskWords";
+import { approveAuthority } from "./proposal.logic";
 
 const ASK = {
   id: "p-1",
@@ -30,7 +31,7 @@ describe("a waiting ask of another Mate (Karel 12-21 22:13)", () => {
 });
 
 describe("why a question to another Mate waits, on its card (Karel 12-21 23:50)", () => {
-  // witness: apps/web/src/components/zerops/proposal/proposal.logic.ts | if (lacks === null) return reason; → if (true) return reason;
+  // witness: apps/web/src/zerops/peerAskWords.ts | if (lacks === null) return reason; → if (true) return reason;
   it("RA-PEERWHY: HQ's two sentences stand on one short line naming who lacks the project, and words of another shape stand whole; breaks: the card cuts HQ's reason mid-sentence or drops who cannot open the project", () => {
     expect(
       peerAskWhy(

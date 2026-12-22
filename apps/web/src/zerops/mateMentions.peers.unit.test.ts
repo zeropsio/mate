@@ -105,7 +105,7 @@ describe("two Mates of one name", () => {
 });
 
 describe("mateMenuDescription", () => {
-  // witness: apps/web/src/zerops/mateMentions.ts | return mate.waits === undefined ? where : `${where} · ${mate.waits.words}`; → return where;
+  // witness: apps/web/src/zerops/mateMentions.ts | return `${where} · ${why}`; → return where;
   it("CDS-PEERWORDS: a colleague's Mate says whose it is and HQ's reason", () => {
     const [, lumi] = withPeers(
       [OWN],
@@ -127,6 +127,12 @@ describe("mateMenuDescription", () => {
     );
     expect(mateMenuDescription(OWN)).toBe("Mate Web");
     expect(mateMenuDescription(lumi!)).toBe("Ada K.'s · Docs · Waits for a Send.");
+    expect(
+      mateMenuDescription({
+        ...lumi!,
+        waits: { reason: "owner_only", words: "Docs - Lumi's owner…" },
+      }),
+    ).toBe("Ada K.'s · Docs · Only Ada K.'s own Mates can ask it");
     expect(mateMentionNotes("ask @Lumi", [OWN, lumi!], undefined)[0]).toContain(
       "The ask waits for a person's Send: Waits for a Send.",
     );

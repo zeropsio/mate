@@ -27,10 +27,10 @@ import { Spinner } from "../../ui/spinner";
 import { ZeropsOperationEnd } from "../ZeropsOperationEnd";
 import { OperationPressSaid } from "../OperationPressSaid";
 import type { OperationPresses } from "~/zerops/useOperationPresses";
+import { peerAskWhy } from "~/zerops/peerAskWords";
 import { blockedNote } from "./BlockedNote";
 import {
   chiefMessageTarget,
-  peerAskWhy,
   proposalAskState,
   proposalAskWhere,
   proposalPress,

@@ -21,6 +21,7 @@ import { useContext, useEffect, useMemo } from "react";
 
 import { workspaceQuery } from "../state/workspace";
 import { useAccountOrgId, useProjection } from "./accountData";
+import { peerAskWhy } from "./peerAskWords";
 
 export type { MentionableMate };
 
@@ -126,7 +127,13 @@ export function mateMenuDescription(mate: MentionableMate): string {
   if (mate.owner === undefined) return mate.project ?? "";
   const whose = mate.owner.trim() === "" ? "A colleague's" : `${mate.owner.trim()}'s`;
   const where = mate.project === undefined ? whose : `${whose} · ${mate.project}`;
-  return mate.waits === undefined ? where : `${where} · ${mate.waits.words}`;
+  if (mate.waits === undefined) return where;
+  // One line: HQ's words name the Mate in full and run past the row; the Mate itself hears them whole.
+  const why =
+    mate.waits.reason === "owner_only"
+      ? `Only ${ownerOf(mate) === "" ? "its owner" : ownerOf(mate)}'s own Mates can ask it`
+      : peerAskWhy(mate.waits.words);
+  return `${where} · ${why}`;
 }
 
 /**
