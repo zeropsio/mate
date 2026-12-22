@@ -120,7 +120,6 @@
       #boot-shell {
         position: fixed;
         inset: 0;
-        overflow: hidden;
         display: flex;
         align-items: center;
         justify-content: center;
@@ -162,7 +161,9 @@
       html:not([data-boot-frame="app"]) #boot-shell-card {
         width: auto;
         height: 80px;
-        margin-top: 22vh;
+        /* What stands here stands below the strip with the Mac app's window buttons, as #root does
+           (`--window-bar`, none in a browser). */
+        margin-top: calc(22vh + var(--window-bar, 0px));
       }
 
       html:not([data-boot-frame="app"]) #boot-shell-logo {
@@ -204,7 +205,7 @@
       /* Under the sign-in's mark (22vh from the top, 80 px tall), a step below it. */
       html[data-boot-failed]:not([data-boot-frame="app"]) #boot-shell-page {
         justify-content: flex-start;
-        padding-top: calc(22vh + 80px + 32px);
+        padding-top: calc(22vh + 80px + 32px + var(--window-bar, 0px));
       }
 
       html[data-boot-failed] #boot-shell-page > p {
@@ -256,7 +257,7 @@
         /* The boot frame and the menu share their loading geometry (sidebarGeometry.css). */
         html[data-boot-frame="app"] #boot-shell-menu-loading {
           position: absolute;
-          top: var(--sidebar-menu-header-height);
+          top: calc(var(--window-bar, 0px) + var(--sidebar-menu-header-height));
           right: var(--sidebar-content-inset);
           /* The list's room ends where the menu's foot begins: its 72 px and the 8 px above it. */
           bottom: 80px;
@@ -299,7 +300,8 @@
         html[data-boot-frame="app"] #boot-shell-card {
           position: absolute;
           top: calc(
-            var(--sidebar-menu-headline-height) + (var(--sidebar-chief-row-height) - 36px) / 2
+            var(--window-bar, 0px) + var(--sidebar-menu-headline-height) +
+              (var(--sidebar-chief-row-height) - 36px) / 2
           );
           left: calc(var(--sidebar-content-inset) + 1px + 10px + 3px);
           display: block;
@@ -320,7 +322,7 @@
         }
 
         html[data-boot-frame="app"][data-boot-menu="rail"] #boot-shell-card {
-          top: 16px;
+          top: calc(var(--window-bar, 0px) + 16px);
           left: 30px;
           width: 28px;
           height: 33px;
@@ -335,12 +337,10 @@
     <script>
       // Which first frame: the app's, for a browser whose last session was
       // signed in to Zerops HQ's (`mate:boot-frame`, written by the session,
-      // cleared on sign out); else, and in a desktop window, the sign-in's
-      // centred mark. The menu column takes the width the menu will
+      // cleared on sign out); else the sign-in's centred mark. The menu column takes the width the menu will
       // (`resolveInitialThreadSidebarWidth`). Mirrored by bootFrame.logic.ts.
       (() => {
         const root = document.documentElement;
-        if (window.desktopBridge !== undefined) return;
         let signedIn = false;
         try {
           signedIn = window.localStorage.getItem("mate:boot-frame") === "zerops-hq";

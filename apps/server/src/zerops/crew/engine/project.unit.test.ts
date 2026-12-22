@@ -14,6 +14,7 @@ import type {
   RunRecord,
   TaskRecord,
 } from "./state.ts";
+import { reviewKey } from "./state.ts";
 
 const AT = Date.parse("2026-09-27T10:00:00.000Z");
 /** How long a task stands unattended before it waits on you (`UNATTENDED_MS`). */
@@ -333,7 +334,7 @@ it("CD34: A crewmate's copy reads as being made, set up, frozen by a redeploy, g
   expect(laneOf(withLane(applied(), { state: "failed", detail: "lost" }))).toBe("failed");
 });
 
-// witness: apps/server/src/zerops/crew/engine/project.ts | return reviewing || reviewUnderWay(state, task) || nowMs - task.updatedAt < UNATTENDED_MS → return reviewing || nowMs - task.updatedAt < UNATTENDED_MS
+// witness: apps/server/src/zerops/crew/engine/project.ts |         reviewUnderWay(state, task) || →         false ||
 it("CD89: Work waiting for the lead's review raises no need of its own while a review the lead planned of it is under way, its question to the person included; once that review is over, an unattended wait shows again; breaks: one question to the person shows as two crewmates needing them", () => {
   const since = AT - UNATTENDED;
   const built = task("t-1", 1, { state: "review", started: true, updatedAt: since });
@@ -355,6 +356,32 @@ it("CD89: Work waiting for the lead's review raises no need of its own while a r
       view({ nowMs: AT + 30 * 60_000 }),
     ).attention.map((row) => row.id);
   expect([waits("blocked"), waits("landed")]).toEqual([["question:t-2"], ["review-wait:t-1"]]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | && withLead(state, reviewKey(task)); → && false;
+it("CD-REVIEWLEAD: A finished piece of a run on waits for its lead, however long the lead's other work takes, and for the person only once the lead's turn for it ended with no verdict or the lead can be woken no more; breaks: every piece its lead has not reached within minutes asks the person to do the lead's work", () => {
+  const built = task("t-1", 1, {
+    state: "review",
+    started: true,
+    runId: "run-1",
+    updatedAt: AT - 60 * 60_000,
+  });
+  const waits = (woken: boolean, leadWakes: number) => {
+    const state = withTasks(applied(), [built]);
+    return crewSnapshotOf(
+      {
+        ...state,
+        run: { ...run("running"), leadWakes },
+        lead: { ...state.lead, woken: woken ? { [reviewKey(built)]: true as const } : {} },
+      },
+      view(),
+    ).attention.map((row) => row.id);
+  };
+  expect([waits(false, 0), waits(true, 1), waits(false, 30)]).toEqual([
+    [],
+    ["review-wait:t-1"],
+    ["review-wait:t-1"],
+  ]);
 });
 
 // witness: apps/server/src/zerops/crew/engine/shipReads.ts | tasks.toSorted((a, b) => b.landedAt! - a.landedAt!).slice(0, SHIP_READS_PER_HOST), → tasks.toSorted((a, b) => b.landedAt! - a.landedAt!),

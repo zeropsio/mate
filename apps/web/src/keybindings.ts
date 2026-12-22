@@ -306,14 +306,14 @@ const LOCAL_WORKSPACE_SHORTCUTS: ReadonlySet<KeybindingCommand> = new Set([
   "editor.openFavorite",
 ]);
 
-const WEB_WHEN_CONTEXT = { isDesktop: false, isWeb: true };
+const SHELL_WHEN_CONTEXT = { isDesktop: isElectron, isWeb: !isElectron };
 
 export function hostedKeybindingAvailable(binding: ResolvedKeybindingRule, platform: string) {
   if (LOCAL_WORKSPACE_SHORTCUTS.has(binding.command)) return false;
-  if (browserKeepsShortcut(binding.shortcut, platform)) return false;
+  if (!isElectron && browserKeepsShortcut(binding.shortcut, platform)) return false;
   // Keep bindings whose conditions depend on where someone is in the app.
   return (
-    binding.whenAst === undefined || evaluateWhenNode(binding.whenAst, WEB_WHEN_CONTEXT) !== false
+    binding.whenAst === undefined || evaluateWhenNode(binding.whenAst, SHELL_WHEN_CONTEXT) !== false
   );
 }
 

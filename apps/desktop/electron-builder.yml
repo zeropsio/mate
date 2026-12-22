@@ -1,0 +1,27 @@
+# The Mac app's bundle. No Developer ID: it is signed ad hoc ("-"), which Apple silicon asks of every program.
+appId: io.zerops.mate
+productName: Zerops Mate
+directories:
+  output: release
+  buildResources: resources
+files:
+  - dist/*.cjs
+  - offline.html
+  - package.json
+  - "!node_modules"
+npmRebuild: false
+publish: null
+electronFuses:
+  runAsNode: false
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true
+mac:
+  target: [dir]
+  identity: "-"
+  hardenedRuntime: false
+  category: public.app-category.developer-tools
+  icon: icon.png
+  extendInfo:
+    NSMicrophoneUsageDescription: Speak to a Mate instead of typing.

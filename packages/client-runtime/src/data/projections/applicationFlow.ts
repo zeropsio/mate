@@ -42,10 +42,7 @@ export interface ApplicationFlowKey {
 }
 
 /** `groupFlow`'s input but its Mates and creations under way, which the surfaces' rows hold. */
-export type ApplicationFlow = Omit<GroupFlowInput, "groupId" | "mates" | "pending"> & {
-  /** The Mate tier as `main` holds it, which pairs each Mate's previews; `undefined` while unread. */
-  readonly mateTier: string | undefined;
-};
+export type ApplicationFlow = Omit<GroupFlowInput, "groupId" | "mates" | "pending">;
 
 /** A release is not offered on a flow nobody has read: there is no gate to open. */
 const FLOW_NOT_READ: ReleaseGate = {
@@ -55,7 +52,6 @@ const FLOW_NOT_READ: ReleaseGate = {
 
 /** The flow of an application HQ does not list, or of no mounted account: nothing to draw yet. */
 export const UNREAD_APPLICATION_FLOW: ApplicationFlow = {
-  mateTier: undefined,
   pullRequests: [],
   merged: [],
   mainStages: undefined,
@@ -240,7 +236,6 @@ export const applicationFlow: Projection<ApplicationFlowKey, ApplicationFlow> = 
         ? undefined
         : (release.summary ?? releaseContentsSummary(release.contents));
     return {
-      mateTier: flow?.mateTier,
       pullRequests: flow?.pullRequests ?? [],
       merged: flow?.merged ?? [],
       mainStages: flow?.ladder.mainStages,

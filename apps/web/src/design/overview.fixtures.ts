@@ -1,13 +1,7 @@
 import { hqFiled } from "@t3tools/client-runtime/zerops/__fixtures__/hqTaskFiled";
-import {
-  EnvironmentId,
-  ThreadId,
-  TurnId,
-  type CrewPulse,
-  type MateAttention,
-} from "@t3tools/contracts";
+import { EnvironmentId, ThreadId, TurnId, type MateAttention } from "@t3tools/contracts";
 import type { HqAppTask } from "@t3tools/shared/hqIntake";
-import type { CrewDigest, MateThreadKind } from "@t3tools/shared/mateLink";
+import type { CrewDigest } from "@t3tools/shared/mateLink";
 import type { ComponentProps } from "react";
 
 import type { ZeropsProjectsPage } from "~/components/zerops/ZeropsProjectsPage";
@@ -35,8 +29,25 @@ import {
   overviewStop,
 } from "./project-home.fixtures";
 import { minutesAgo } from "./time.fixtures";
+import {
+  answeredLater,
+  BUSY_MERGED,
+  boardTasks,
+  crewDigest,
+  crewmate,
+  pulse,
+  asksDay,
+  ASKED_DAY,
+  BUSY_DAY,
+  CALM_DAY,
+  COLLEAGUES_ONLY,
+  GITHUB_OFF,
+  ONE_PROJECT,
+  overviewDay,
+} from "./overview-day.fixtures";
 
 export type OverviewProps = ComponentProps<typeof ZeropsProjectsPage>;
+export { boardTasks };
 type Commit = NonNullable<FlowEvidence["account"]>["commits"][number];
 type ProjectFacts = Parameters<typeof projectEvidence>[0];
 
@@ -51,21 +62,6 @@ const projects = [
   zeropsProject("wren", "Tea - Wren", ["mate"]),
   zeropsProject("finch", "Postcards - Finch", ["mate"]),
 ];
-
-/** A project's Board as HQ answered its tasks: what its card's In progress and Backlog draw. */
-export function boardTasks(appId: string, tasks: ReadonlyArray<HqAppTask>): Commit {
-  const id = JSON.stringify([projectFixtureOrg, appId]);
-  return {
-    kind: "rows",
-    scope: `hq:${projectFixtureOrg}:app-tasks:${id}`,
-    generation: 0,
-    via: "hq-stream",
-    method: "read",
-    rows: [
-      { family: "hqAppTasks", id, revision: { kind: "mate-link", sequence: 1 }, value: tasks },
-    ],
-  };
-}
 
 /** Evidence that also holds each project's Board as empty: its card paints with what it reads. */
 function withEmptyBoards(evidence: FlowEvidence, appIds: ReadonlyArray<string>): FlowEvidence {
@@ -478,7 +474,7 @@ function askingOverview(
 
 function overview(
   facts: ProjectFacts,
-  search: "" | "?show=mine" | "?show=waiting" | "?show=working" = "",
+  search: "" | "?show=mine" | "?show=working" = "",
   /** Its live Mates; `null` where `facts` commit HQ's Mates themselves. */
   mates: ReadonlyArray<LiveMate> | null = [],
 ): EvidenceFixture<OverviewProps> {
@@ -492,31 +488,6 @@ function overview(
         : { ...facts, commits: [...(facts.commits ?? []), ...liveMates(mates)] },
     ),
   };
-}
-
-/** A crewmate as HQ's digest names it, at work or at rest. */
-function crewmate(handle: string, tint: string, kind: MateThreadKind = "idle", lead = false) {
-  return {
-    handle,
-    displayName: handle[0]!.toUpperCase() + handle.slice(1),
-    tint,
-    lead,
-    threadId: ThreadId.make(`${handle}-crew`),
-    threadKind: kind,
-    loginKey: null,
-  };
-}
-
-const pulse = (kind: CrewPulse["kind"], minutes: number, fields: Partial<CrewPulse> = {}) => ({
-  kind,
-  since: minutesAgo(minutes),
-  who: [],
-  ...fields,
-});
-
-/** A digest with nothing waiting on its person. */
-function crewDigest(fields: Pick<CrewDigest, "crewmates" | "crews" | "others">): CrewDigest {
-  return { attention: [], readyTasks: [], personLands: true, ...fields };
 }
 
 // Ledger: a colleague's Rook, whose crew stands waiting on its owner by name.
@@ -694,7 +665,47 @@ function connectionLost(now: number): Commit {
 // Zerops still lists a project while HQ cannot place Mates in the organization.
 const platformOnly = [zeropsProject("office", "Office")];
 
+/** A day's evidence while HQ's stream is lost past its grace: what it last said stands. */
+function hqSilent(fixture: EvidenceFixture<OverviewProps>): EvidenceFixture<OverviewProps> {
+  const { account } = fixture.evidence;
+  if (account === undefined) return fixture;
+  return {
+    ...fixture,
+    evidence: {
+      ...fixture.evidence,
+      account: {
+        ...account,
+        commits: [
+          ...account.commits,
+          hqDemand,
+          { kind: "stream", key: scope, now: atMs, event: { kind: "handshake" } },
+          { kind: "stream", key: scope, now: atMs, event: { kind: "baseline-committed" } },
+          connectionLost(atMs),
+          {
+            kind: "stream",
+            key: scope,
+            now: atMs + 30_000,
+            event: { kind: "grace-over", since: atMs },
+          },
+        ],
+      },
+    },
+  };
+}
+
 export const overviewFixtures = {
+  "day-busy": overviewDay(BUSY_DAY),
+  "day-calm": overviewDay(CALM_DAY),
+  "day-one": overviewDay(ONE_PROJECT),
+  "day-new": overview({ apps: [], placements: [], projects: [] }),
+  "day-colleagues": overviewDay(COLLEAGUES_ONLY),
+  "day-github": overviewDay(GITHUB_OFF),
+  "day-asked": overviewDay(ASKED_DAY),
+  "day-hq-silent": hqSilent(overviewDay(BUSY_DAY)),
+  "day-answered": answeredLater(BUSY_DAY, BUSY_MERGED, 4_000),
+  "asks-3": overviewDay(asksDay(3)),
+  "asks-15": overviewDay(asksDay(15)),
+  "asks-30": overviewDay(asksDay(30)),
   default: overview(listed),
   board: overview(boards),
   "asks-several": askingOverview(
@@ -726,7 +737,6 @@ export const overviewFixtures = {
     commits: [projectDetail(postcards.id, []), boardTasks(postcards.id, [])],
   }),
   mine: overview(listed, "?show=mine"),
-  waiting: overview(listed, "?show=waiting"),
   working: overview(working, "?show=working", workingMates),
   "working-all": overview(working, "", workingMates),
   "working-empty": overview(listed, "?show=working"),

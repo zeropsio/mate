@@ -106,12 +106,11 @@ function resolveSessionOperateAccess(input: {
 /** Operate access for the primary environment's own browser session. */
 export function resolvePrimaryOperateAccess(input: {
   readonly isPrimary: boolean;
-  readonly hasDesktopBridge: boolean;
   readonly session: Pick<AuthSessionState, "authenticated" | "scopes"> | null;
   readonly isPending: boolean;
   readonly hasError: boolean;
 }): ProviderOperateAccess {
-  if (!input.isPrimary || input.hasDesktopBridge) {
+  if (!input.isPrimary) {
     return "granted";
   }
   return resolveSessionOperateAccess({

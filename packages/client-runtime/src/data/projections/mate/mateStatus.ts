@@ -118,6 +118,11 @@ export function mateStoppedLine(run: MateStoppedRun, mateName: string): string {
   return `${WORK_STOPPED} · ${mateStoppedReason(run, mateName).words}`;
 }
 
+/** The same where nothing beside it names the Mate (a Needs you row): "<Mate> stopped · why". */
+export function mateStoppedNamed(run: MateStoppedRun, mateName: string): string {
+  return `${mateName} stopped · ${mateStoppedReason(run, mateName).words}`;
+}
+
 /**
  * A Mate whose computer stopped or restarted under its turn, and when, where that is known and the
  * surface hands in its clock.

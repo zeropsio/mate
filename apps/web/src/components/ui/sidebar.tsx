@@ -456,7 +456,7 @@ function Sidebar({
           <div
             className={cn(
               "flex h-full w-full flex-col",
-              !layered && "bg-sidebar surface-grain",
+              !layered && "bg-sidebar surface-grain pt-safe",
               "group-data-[variant=floating]:rounded-card group-data-[variant=floating]:border group-data-[variant=floating]:border-sidebar-border group-data-[variant=floating]:shadow-sm/5",
             )}
             data-sidebar="sidebar"

@@ -33,7 +33,6 @@ import * as Result from "effect/Result";
 import { CloudIcon, MonitorIcon, PlusIcon, RefreshCwIcon, TerminalIcon } from "lucide-react";
 import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 
-import { isElectron } from "../../env";
 import { usePrimarySessionState } from "../../environments/primary";
 import { useEnvironmentSettings, useUpdateEnvironmentSettings } from "../../hooks/useSettings";
 import {
@@ -391,18 +390,6 @@ function SelectedEnvironmentProviderSettings({
 }) {
   const isPrimary = environment.entry.target._tag === "PrimaryConnectionTarget";
   if (isPrimary) {
-    // The desktop app owns its primary server outright; a browser session
-    // checks the scopes its cookie session was granted.
-    if (isElectron) {
-      return (
-        <AccessGatedProviderSettings
-          environment={environment}
-          operateAccess="granted"
-          deviceTabs={deviceTabs}
-          targetInstanceId={targetInstanceId}
-        />
-      );
-    }
     return (
       <PrimarySessionGatedProviderSettings
         environment={environment}
@@ -432,7 +419,6 @@ function PrimarySessionGatedProviderSettings({
   const primarySessionState = usePrimarySessionState();
   const operateAccess = resolvePrimaryOperateAccess({
     isPrimary: true,
-    hasDesktopBridge: false,
     session: primarySessionState.data,
     isPending: primarySessionState.isPending,
     hasError: primarySessionState.error !== null,

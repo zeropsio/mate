@@ -51,8 +51,8 @@ const ReviewQueueSteps = appLazy(() =>
  */
 export const WORK_SHEET_PLACE = {
   beside:
-    "top-19 right-3 max-h-[calc(100dvh-88px)] w-[min(640px,calc(100%-24px))] max-sm:top-[max(8px,env(safe-area-inset-top))] max-sm:right-2 max-sm:w-[calc(100%-16px)]",
-  wide: "top-19 right-3 bottom-3 left-[calc(var(--work-sheet-left,0px)+12px)] max-sm:top-[max(8px,env(safe-area-inset-top))] max-sm:right-2 max-sm:left-2",
+    "top-[calc(var(--safe-area-top)+76px)] right-3 max-h-[calc(100dvh-88px-var(--safe-area-top))] w-[min(640px,calc(100%-24px))] max-sm:top-[max(8px,var(--safe-area-top))] max-sm:right-2 max-sm:w-[calc(100%-16px)]",
+  wide: "top-[calc(var(--safe-area-top)+76px)] right-3 bottom-3 left-[calc(var(--work-sheet-left,0px)+12px)] max-sm:top-[max(8px,var(--safe-area-top))] max-sm:right-2 max-sm:left-2",
 } as const;
 
 /** The sheet's own ground: the review's card, raised over the page. */

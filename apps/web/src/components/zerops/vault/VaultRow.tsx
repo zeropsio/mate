@@ -3,7 +3,6 @@
  * read-only rows. Drawn from props only; the panel (`VaultPanel.tsx`) holds which row is open and
  * what is in flight.
  */
-import { Alert } from "~/components/ui/alert";
 import { Failure } from "~/components/ui/failure";
 import type {
   VaultImpact,
@@ -15,7 +14,7 @@ import type {
   VaultWrite,
 } from "@t3tools/client-runtime/data";
 import { vaultRemoval } from "@t3tools/client-runtime/data";
-import { listWords, oneOrMany } from "@t3tools/shared/listWords";
+import { oneOrMany } from "@t3tools/shared/listWords";
 import {
   ChevronDownIcon,
   CheckIcon,
@@ -30,6 +29,7 @@ import {
 import { useState, type ReactNode } from "react";
 import { SLOW_AFTER_MS, STILL_WAITING } from "@t3tools/client-runtime/data";
 
+import { askConfirm } from "~/confirmDialog";
 import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
 import { useHeldFor } from "~/zerops/useHeldFor";
 
@@ -40,12 +40,7 @@ import { Input } from "../../ui/input";
 import { MiddleTruncate } from "../../ui/middle-truncate";
 import { Spinner } from "../../ui/spinner";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../../ui/tooltip";
-import {
-  generateVaultValue,
-  referenceFor,
-  removeGuardWords,
-  type VaultWordPart,
-} from "./vault.logic";
+import { generateVaultValue, referenceFor, removeAsk } from "./vault.logic";
 import {
   looksSecret,
   revealRefusalWords,
@@ -64,37 +59,6 @@ export type VaultRowActivity =
   | { readonly kind: "busy" }
   | { readonly kind: "settled"; readonly line: string | null; readonly check: boolean }
   | { readonly kind: "refused"; readonly reason: string };
-
-/** Each part with where it starts in the sentence: its key. */
-function placeWords(parts: ReadonlyArray<VaultWordPart>) {
-  let offset = 0;
-  return parts.map((part) => {
-    const at = offset;
-    offset += part.text.length;
-    return { part, at };
-  });
-}
-
-function VaultWords({ parts }: { readonly parts: ReadonlyArray<VaultWordPart> }) {
-  const placed = placeWords(parts);
-  return (
-    <>
-      {placed.map(({ part, at: index }) =>
-        part.kind === "strong" ? (
-          <b className="font-medium" key={index}>
-            {part.text}
-          </b>
-        ) : part.kind === "code" ? (
-          <code className="font-mono font-medium" key={index}>
-            {part.text}
-          </code>
-        ) : (
-          <span key={index}>{part.text}</span>
-        ),
-      )}
-    </>
-  );
-}
 
 function Tip({ tip, children }: { readonly tip: string; readonly children: ReactNode }) {
   return (
@@ -344,7 +308,6 @@ function RowBody(props: VaultRowProps) {
     setDraft(revealed);
     setReveal(true);
   };
-  const [guard, setGuard] = useState(false);
   const [locking, setLocking] = useState(false);
   const busy = props.activity.kind === "busy";
   // The Mate's own vault: only the Mate gets the value, and no deploy config names it.
@@ -354,11 +317,9 @@ function RowBody(props: VaultRowProps) {
     ? draft !== "" && draft !== revealed
     : draft !== (value.value ?? "");
   const restarts = value.readers.filter((reader) => reader.state === "restart");
-  // How each reader starts after a removal: its confirm says so; none left on `${KEY}` restarts.
-  const removal = guard ? vaultRemoval(props.view, scope.ref, value.id) : null;
-  const breaks = removal?.literal ?? [];
   const { copyToClipboard, isCopied } = useCopyToClipboard();
 
+  const usedBy = usedByWords(value, scope, props.mateName);
   // A value not set yet whose name says secret is saved hidden.
   const unset = !value.sensitive && (value.value ?? "") === "";
   const save = () => {
@@ -371,8 +332,19 @@ function RowBody(props: VaultRowProps) {
       sensitive: value.sensitive || (unset && looksSecret(value.key)),
     });
   };
-  const remove = () => {
-    if (value.readers.length > 0 && !guard) return setGuard(true);
+  // A removed value is gone from Zerops too, so every press asks first; an empty one loses nothing.
+  const remove = async () => {
+    const { literal, absent, shared } = vaultRemoval(props.view, scope.ref, value.id);
+    const ask = removeAsk(
+      value.key,
+      { unset, usedBy },
+      {
+        literal: literal.map((service) => service.hostname),
+        absent: absent.map((service) => service.hostname),
+        shared: shared.map((service) => service.hostname),
+      },
+    );
+    if (ask !== null && !(await askConfirm(ask))) return;
     props.onWrite({ kind: "remove", id: value.id, key: value.key });
   };
 
@@ -453,7 +425,7 @@ function RowBody(props: VaultRowProps) {
         {revealRefusal === null ? null : <Failure cause={revealRefusal} role="alert" size="line" />}
         {stepUp ? <VaultStepUp onConfirmed={() => void show()} /> : null}
         <p>
-          {usedByWords(value, scope, props.mateName)}
+          {usedBy}
           {restarts.length > 0 ? (
             <span className="text-warning-foreground">
               {" "}
@@ -493,8 +465,7 @@ function RowBody(props: VaultRowProps) {
             Hide it
           </Button>
         )}
-        {/* With nothing reading it, one press removes it: the red is the only warning. */}
-        <Button disabled={busy} onClick={remove} size="sm" variant="destructive">
+        <Button disabled={busy} onClick={() => void remove()} size="sm" variant="destructive">
           Remove
         </Button>
       </div>
@@ -529,41 +500,6 @@ function RowBody(props: VaultRowProps) {
             </div>
           </div>
         </Card>
-      ) : null}
-
-      {guard ? (
-        <Alert
-          aria-label={`Remove ${value.key}`}
-          controlAlignment="first-line"
-          icon={<TriangleAlertIcon aria-hidden="true" />}
-          role="alertdialog"
-          surface="tint"
-          variant="warning"
-        >
-          <p className="m-0">
-            <VaultWords
-              parts={removeGuardWords(value.key, {
-                literal: breaks.map((service) => service.hostname),
-                absent: (removal?.absent ?? []).map((service) => service.hostname),
-                shared: (removal?.shared ?? []).map((service) => service.hostname),
-              })}
-            />
-          </p>
-          {breaks.length === 0 ? null : (
-            <p className="m-0" data-vault-remove-breaks>
-              Removing it breaks {listWords(breaks.map((service) => service.hostname))} until it's
-              replaced, so nothing restarts {oneOrMany(breaks.length, "it", "them")} now.
-            </p>
-          )}
-          <div className="mt-2 flex justify-end gap-1.5">
-            <Button onClick={remove} size="sm" variant="destructive">
-              Remove anyway
-            </Button>
-            <Button onClick={() => setGuard(false)} size="sm" variant="secondary">
-              Cancel
-            </Button>
-          </div>
-        </Alert>
       ) : null}
     </div>
   );

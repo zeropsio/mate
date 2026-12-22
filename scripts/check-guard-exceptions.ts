@@ -715,26 +715,24 @@ const collectGuardFindings = <E, R>(
       })),
     ];
     const snapshot = () => {
-      const hashInputs = makeGuardSourceHasher(options.cwd, paths);
-      const content = new Map<string, string>();
-      const sourceHash = (path: string) => {
-        const existing = content.get(path);
-        if (existing !== undefined) return existing;
-        const digest = hashGuardSource(NodePath.join(options.cwd, path));
-        content.set(path, digest);
-        return digest;
-      };
+      const hashSource = makeGuardSourceHasher(options.cwd, paths);
+      const sources = new Map(paths.map((path) => [path, hashSource(path)]));
       const graph = graphRules.length === 0 ? undefined : readWebModuleGraph(options.cwd);
       return scopes.map((scope) => {
         const answer =
           scope.graph && graph !== undefined ? graphGuardAnswers(scope.rule, graph) : undefined;
         return {
           rules: scope.rules,
-          files: scope.paths.map((path) => ({
-            path,
-            content: sourceHash(path),
-            key: guardCacheKey(context, path, hashInputs(path), answer?.(path)),
-          })),
+          files: scope.paths.map((path) => {
+            const { content, inputs } = sources.get(path)!;
+            const key = guardCacheKey(
+              context,
+              path,
+              scope.graph ? content : inputs,
+              answer?.(path),
+            );
+            return { path, content, key };
+          }),
         };
       });
     };

@@ -240,39 +240,14 @@ export function parseCiSelectionManifest(value: string, candidate?: string): CiS
   return manifest as CiSelectionManifest;
 }
 
-/** CI's native jobs follow the apps' actual workspace dependencies, including renamed paths. */
-export function ciChangedAreas(root: string, paths: ReadonlyArray<string>, pullRequest: boolean) {
-  const readPackage = (path: string) =>
-    JSON.parse(NodeFS.readFileSync(NodePath.join(root, path, "package.json"), "utf8")) as {
-      name?: string;
-      dependencies?: Record<string, string>;
-      devDependencies?: Record<string, string>;
-      optionalDependencies?: Record<string, string>;
-    };
-  const imports = new Set(
-    ["apps/desktop"].flatMap((path) => {
-      const pkg = readPackage(path);
-      return Object.keys({
-        ...pkg.dependencies,
-        ...pkg.devDependencies,
-        ...pkg.optionalDependencies,
-      });
-    }),
-  );
-  const nativePackages = NodeFS.globSync("packages/*/package.json", { cwd: root })
-    .map((path) => path.slice(0, -"/package.json".length))
-    .filter((path) => imports.has(readPackage(path).name ?? ""));
+/** The areas whose checks run only when a path in them changed. */
+export function ciChangedAreas(paths: ReadonlyArray<string>, pullRequest: boolean) {
   return {
     resource_monitor:
       !pullRequest ||
       paths.some((path) =>
         /^native\/resource-monitor\/|^\.github\/workflows\/ci\.yml$/u.test(path),
       ),
-    native_clients: paths.some(
-      (path) =>
-        path.startsWith("apps/desktop/") ||
-        nativePackages.some((pkg) => path.startsWith(`${pkg}/`)),
-    ),
   };
 }
 
@@ -286,7 +261,7 @@ if (
       process.env.GITHUB_SHA,
     );
     const paths = NodeFS.readFileSync(0, "utf8").split("\n").filter(Boolean);
-    const changes = ciChangedAreas(process.cwd(), paths, Boolean(process.env.PR_NUMBER));
+    const changes = ciChangedAreas(paths, Boolean(process.env.PR_NUMBER));
     const manifest = { ...selection, paths, changes };
     const outputs = Object.entries(changes).map(([area, selected]) => `${area}=${selected}`);
     console.log(`CI selection: ${JSON.stringify(manifest)}`);

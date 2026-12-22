@@ -772,6 +772,12 @@ it("HO7: A secret in a chat's title never leaves the Mate, in the main chat or i
   expect(overview.threads.list[0]?.title).not.toContain("hunter2");
 });
 
+// witness: apps/server/src/zerops/hqOverview/zeropsHqOverview.ts |         .replace(/[\uD800-\uDBFF]$/, "") →         .replace(/$^/, "")
+it("HO-WHOLECHAR: A title cut where an emoji stands leaves the whole emoji out; breaks: half a character makes HQ's database refuse the Mate's whole report, and close its link, at every reconnect", () => {
+  const title = overviewOf([chat("main", { title: `${"a".repeat(118)}😀 and more` })]).main?.title;
+  expect(title).toBe(`${"a".repeat(118)}…`);
+});
+
 // witness: apps/server/src/zerops/hqOverview/zeropsHqOverview.ts | .filter((login) => !login.default) → .filter((login) => login.default)
 it("HO8: Each login reaches HQ under the key its signer goes by, the agents' own first and the default logins left out, with who signed it in, whether its credential is there and whether it is an API key", () => {
   const agent = (agentId: "claude-code" | "codex", extra: object) => ({

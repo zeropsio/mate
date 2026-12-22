@@ -2,6 +2,35 @@ export default {
   title: "Overview",
   area: "Projects",
   states: [
+    {
+      id: "day-busy",
+      label: "A busy day: what waits on you across projects, then each project's work",
+      shows: "known",
+    },
+    { id: "day-calm", label: "A calm day: work under way, nothing waits on you", shows: "known" },
+    { id: "day-one", label: "One project and one Draft to accept", shows: "known" },
+    { id: "day-new", label: "A new account with no project yet", shows: "known" },
+    { id: "day-colleagues", label: "Only colleagues' projects", shows: "known" },
+    {
+      id: "day-github",
+      label: "GitHub's lost connection holds changes in three projects",
+      shows: "known",
+    },
+    {
+      id: "day-asked",
+      label:
+        "Everything people and Mates want of you: your failed release, a crewmate's question, a task for your stopped Mate, a release and a merge asked by name",
+      shows: "known",
+    },
+    { id: "day-hq-silent", label: "A busy day while HQ isn't answering", shows: "known" },
+    {
+      id: "day-answered",
+      label: "A busy day where Juno's merge is answered 4 s in: its row leaves",
+      shows: "known",
+    },
+    { id: "asks-3", label: "Three asks", shows: "known" },
+    { id: "asks-15", label: "Fifteen asks", shows: "known" },
+    { id: "asks-30", label: "Thirty asks", shows: "known" },
     { id: "default", label: "Projects and their Mates", shows: "known" },
     { id: "board", label: "Projects with tasks in progress and in the backlog", shows: "known" },
     {
@@ -34,7 +63,6 @@ export default {
     { id: "outside-cards", label: "Containers outside the project cards", shows: "known" },
     { id: "viewer-owner", label: "Owner with no Mates of their own", shows: "known" },
     { id: "mine", label: "Projects filtered to Mine", shows: "known" },
-    { id: "waiting", label: "Projects filtered to Needs you", shows: "known" },
     {
       id: "working",
       label: "Projects filtered to Working: a Mate with two crews, a colleague's crew at work",

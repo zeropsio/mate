@@ -14,7 +14,6 @@
  * from the sidebar context, so the same page needs no prop to say which.
  */
 
-import { DRAG_REGION_CLASS_NAME } from "~/lib/windowControlsOverlay";
 import { Link } from "@tanstack/react-router";
 import { useState, type ReactNode } from "react";
 
@@ -137,11 +136,6 @@ export function ZeropsHostedFrame({
           <WorkspacePageHeader className="pr-4" data-zerops-frame="phone" electron={isElectron}>
             <div className="flex h-full min-w-0 flex-1 items-center gap-3" ref={setPhoneBar} />
           </WorkspacePageHeader>
-        ) : isElectron ? (
-          <div
-            aria-hidden="true"
-            className={cn(DRAG_REGION_CLASS_NAME, "h-[var(--workspace-topbar-height)] shrink-0")}
-          />
         ) : null}
 
         {centered ? (

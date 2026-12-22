@@ -3,8 +3,6 @@ import { useAtomValue } from "@effect/atom-react";
 import { accountReadsAtom, projectSummary } from "@t3tools/client-runtime/data";
 import { mateRow } from "@t3tools/client-runtime/data/projections/mate";
 import { groupFlow, type CanonicalGroupTreeView } from "@t3tools/client-runtime/zerops";
-import { changeStandingLine, type StandingReader } from "@t3tools/client-runtime/zerops";
-import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import { Atom } from "effect/reactivity";
 import { useMemo } from "react";
 import { sameValue } from "@t3tools/client-runtime/data/projections/equal";
@@ -19,26 +17,11 @@ import {
 } from "./projectsView.logic";
 import { mateActivityAtom } from "~/zerops/mateActivityAtoms";
 import { mateConversationsReadAtom } from "~/zerops/useMenuMateReadings";
-import {
-  candidateHoldingAtom,
-  type ZeropsCandidatePresentation,
-} from "~/zerops/useZeropsCandidates";
+import type { ZeropsCandidatePresentation } from "~/zerops/useZeropsCandidates";
 import { applicationFlowAtom } from "~/zerops/applicationFlow";
 import type { ProjectFlows } from "~/zerops/projectFlows";
 
 type Row = ProjectsFlowGroup<ZeropsCandidatePresentation>;
-
-export function overviewStandingRows(
-  changes: ReadonlyArray<HqNavigationChange> | undefined,
-  mateProjectId: string,
-  reader: StandingReader,
-) {
-  return (changes ?? []).flatMap((change) => {
-    if (change.mateProjectId !== mateProjectId) return [];
-    const row = changeStandingLine(change, reader);
-    return row === undefined ? [] : [row];
-  });
-}
 
 interface ProjectsRowsInput {
   readonly groups: CanonicalGroupTreeView<ZeropsCandidatePresentation>["groups"];
@@ -68,7 +51,6 @@ function projectsRowsAtom(input: ProjectsRowsInput) {
           account?.orgId == null
             ? undefined
             : get(account.data.project(mateRow, { orgId: account.orgId, projectId })),
-        (projectId) => get(candidateHoldingAtom(projectId)),
       );
       const app =
         account?.orgId == null

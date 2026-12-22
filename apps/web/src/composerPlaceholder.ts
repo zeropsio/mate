@@ -14,6 +14,11 @@ function taskComposerPlaceholder(mate: string | null): string {
   return `Tell ${mate ?? "this Mate"} something about this task…`;
 }
 
+/** Aimed at a Draft (its card's Reply), the next message says what should change in it. */
+function draftComposerPlaceholder(mate: string | null): string {
+  return `What should ${mate ?? "this Mate"} change?`;
+}
+
 /**
  * What the composer says while it waits, before and after its link is made. A Mate's
  * conversation says one thing — the stand-in's words, before its link is made and after — where it
@@ -29,7 +34,13 @@ export function resolveComposerPlaceholders(input: {
   readonly chief?: boolean;
   /** The conversation works a task (`conversationTask`), for the Mate named, when known. */
   readonly task?: { readonly mate: string | null };
+  /** The composer is aimed at a Draft (`ComposerAim`), of the Mate named, when known. */
+  readonly aimed?: { readonly mate: string | null };
 }): { readonly connected: string; readonly idle: string } {
+  if (input.whoLivesHere === "mate" && input.aimed !== undefined) {
+    const said = draftComposerPlaceholder(input.aimed.mate);
+    return { connected: said, idle: said };
+  }
   if (input.whoLivesHere === "mate" && input.task !== undefined) {
     const said = taskComposerPlaceholder(input.task.mate);
     return { connected: said, idle: said };

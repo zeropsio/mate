@@ -175,10 +175,8 @@ export function ThreadNotificationCoordinator() {
     };
     clear();
     if (!hasDesktopNotifications(mode)) return;
-    const unsubscribe = window.desktopBridge?.onNotificationBadgeClear?.(clear);
     window.addEventListener("focus", clear);
     return () => {
-      unsubscribe?.();
       window.removeEventListener("focus", clear);
       clear();
     };

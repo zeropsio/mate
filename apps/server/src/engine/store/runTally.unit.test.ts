@@ -48,6 +48,14 @@ describe("runTally", () => {
     expect(tally.unnamedEdits).toBe(0);
   });
 
+  // witness: apps/server/src/engine/store/runTally.ts | if (item.kind === "call" && by !== "helper" && item.state !== "declined") { → if (item.kind === "call" && by !== "helper") {
+  it('ES-RUN-DECLINED: A run\'s card counts no call the person declined, though it was counted while it waited on them; breaks: a run whose one command was refused reads "1 command"', () => {
+    const command = call("command", 2, "mate", { step: "command" });
+    const asked = fold([[undefined, command]]);
+    expect(asked.calls).toEqual({ command: 1 });
+    expect(tallied(asked, command, { ...command, state: "declined" }).tally.calls).toEqual({});
+  });
+
   // witness: apps/server/src/engine/store/runTally.ts | const { cards: _read, ...current } = tally; → const { ...current } = tally;
   it("ES-RUN-CARDS: A run's kept closed cards go with the next change of any of its items, and each change moves the revision they were kept at; breaks: a run whose call ended after its cards were kept opens on the call still running", () => {
     const grep = call("grep", 3, "mate", { step: "tool", tool: { name: "grep" } });

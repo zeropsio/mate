@@ -1,0 +1,51 @@
+# The Mac app's own checks, beside CI: a red one here holds no landing and no release of the web or
+# the Mate. The app is one window over the web and is released by hand (`apps/desktop/README.md`).
+name: Mac app
+run-name: Mac app · ${{ github.ref_name }}
+
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - .github/workflows/desktop.yml
+      - apps/desktop/**
+      - apps/web/public/install-mac.sh
+      - packages/contracts/src/ipc.ts
+      - packages/shared/src/desktopReleases.ts
+  pull_request:
+    paths: *paths
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Mac app
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - name: Setup Vite+ and install dependencies
+        uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb # v1.15.0
+        env:
+          PNPM_CONFIG_FROZEN_LOCKFILE: "true"
+          PNPM_CONFIG_TRUST_LOCKFILE: "true"
+        with:
+          node-version-file: package.json
+          cache: true
+          run-install: true
+
+      - name: Typecheck
+        run: vp run --filter @t3tools/desktop typecheck
+
+      - name: Test
+        run: vp run --filter @t3tools/desktop test
+
+      - name: Pack
+        run: vp run --filter @t3tools/desktop build

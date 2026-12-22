@@ -130,7 +130,7 @@ it("CS-SAID-NOTHING: A run over that made no call and wrote nothing says it wrot
   expect(workedMeta({ ...ended, worked: true })).toBe("worked 2m");
 });
 
-// witness: apps/web/src/zerops/runSteps/steps.ts |   const plainCommand = described === null && code !== null ? commandWords(code, running) : null; →   const plainCommand = null;
+// witness: apps/web/src/zerops/runSteps/steps.ts | described === null && code !== null && declined === null ? commandWords(code, running) : null; → null;
 it("CS-COMMANDTITLE: A command its agent described nothing of (Codex, Grok) is titled in words by the program it runs, its code kept behind the title as a described command's is; breaks: the step's title is the raw shell line, globs and paths", () => {
   const command = (raw: string) =>
     stepOf(

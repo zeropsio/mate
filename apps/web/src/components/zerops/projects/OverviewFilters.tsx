@@ -1,8 +1,7 @@
 /**
- * The overview's filter (the owner, 2026-10-12: "we are maybe missing some filters like 'waiting
- * on your' at the top"): every project, the ones where something waits on the viewer, the
- * viewer's own, or the ones where something runs now — each a link, so the menu and a shared
- * address can open the overview on one.
+ * The overview's views: every project, the viewer's own, or the ones where something runs now —
+ * each a link, so a shared address opens the overview on one. What waits on the viewer is the
+ * row's first card in each (`NeedsYouCard`), never a view of its own.
  */
 import { Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
@@ -23,7 +22,7 @@ const FILTERS_WAIT_FOR_CARDS_MS = 1_500;
 
 export function OverviewFilters({
   show,
-  waiting,
+  all,
   working,
   mine,
   ownsMates,
@@ -32,13 +31,13 @@ export function OverviewFilters({
   counted,
 }: {
   readonly show: OverviewShow | undefined;
-  /** How many projects something waits on the viewer in. */
-  readonly waiting: number;
+  /** How many projects the overview holds. */
+  readonly all: number;
   /** How many projects something runs in now (`projectWorks`). */
   readonly working: number;
   /** How many projects hold a Mate of the viewer's. */
   readonly mine: number;
-  /** The viewer's role may have Mates of its own (`roleOffers`' New project): Mine and Needs you can fill. */
+  /** The viewer's role may have Mates of its own (`roleOffers`' New project): Mine can fill. */
   readonly ownsMates: boolean;
   /** In a conversation's panel the filter stays where it is: no address to go to. */
   readonly onShow?: ((show: OverviewShow | undefined) => void) | undefined;
@@ -71,7 +70,7 @@ export function OverviewFilters({
   // Held at any time (the page mounts hidden, and holds only once it shows), they fade in.
   const [stoodIn, setStoodIn] = useState(held);
   if (held && !stoodIn) setStoodIn(true);
-  const tabs = overviewFilterTabs({ waiting, working, mine, ownsMates, show });
+  const tabs = overviewFilterTabs({ all, working, mine, ownsMates, show });
   if (tabs.length === 0) return null;
   if (held) return <OverviewFiltersStandIn />;
   return (
@@ -88,10 +87,7 @@ export function OverviewFilters({
         const words = (
           <>
             {filter.label}
-            {filter.count === undefined ? null : (
-              // What waits on the viewer is counted in the menu's amber.
-              <TabCount waiting={filter.show === "waiting"}>{filter.count}</TabCount>
-            )}
+            {filter.count === undefined ? null : <TabCount>{filter.count}</TabCount>}
           </>
         );
         if (onShow !== undefined) {
@@ -135,7 +131,7 @@ export function OverviewFilters({
   );
 }
 
-/** A filter that leaves no project: what it would show, said calmly, and the way back to all. */
+/** A view that leaves no project: what it would show, said calmly, and the way back to all. */
 export function OverviewFilterEmpty({
   show,
   onShow,
@@ -156,11 +152,9 @@ export function OverviewFilterEmpty({
   return (
     <div data-zerops-surface="overview-filter-empty" role="status">
       <EmptyState action={back} mark={<MateFace size={32} state="idle" tint="slate" />}>
-        {show === "waiting"
-          ? "Nothing waits on you. A question from one of your Mates, a change to review or a release to make shows up here."
-          : show === "working"
-            ? "Nothing is running. A Mate at work or a crew on its run shows up here."
-            : "No Mate of yours yet. The projects where you have a Mate show up here."}
+        {show === "working"
+          ? "Nothing is running. A Mate at work or a crew on its run shows up here."
+          : "No Mate of yours yet. The projects where you have a Mate show up here."}
       </EmptyState>
     </div>
   );

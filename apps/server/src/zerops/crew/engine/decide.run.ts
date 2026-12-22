@@ -260,6 +260,10 @@ export const leftUnfinished = (
   return { lead, at: lead.lastEnd?.at ?? run.startedAt, run };
 };
 
+/** A piece of the run on, paused or not. */
+const ofRunOn = (state: CrewState, task: TaskRecord): boolean =>
+  task.runId !== null && task.runId === runOn(state)?.id;
+
 /**
  * A piece of the run on that stopped, which its lead takes first: a crewmate's, with no failed step
  * the person's *Continue* goes on from, and not refused by its agent on the model its crewmate still
@@ -268,8 +272,7 @@ export const leftUnfinished = (
  */
 const leadTakesStop = (state: CrewState, task: TaskRecord): boolean =>
   task.state === "parked" &&
-  task.runId !== null &&
-  task.runId === runOn(state)?.id &&
+  ofRunOn(state, task) &&
   leadOf(state) !== undefined &&
   state.members[task.owner]?.kind !== "lead" &&
   !state.attention.some(
@@ -278,22 +281,30 @@ const leadTakesStop = (state: CrewState, task: TaskRecord): boolean =>
   !agentRefused(state, task);
 
 /**
- * A stopped piece its lead holds: the lead is woken for this stop, or will be, and its turn for it
- * has not ended. The person is asked only once that turn ended with the piece still stopped, or
- * when the lead can be woken no more: its wakes spent, or its login at its limit.
+ * What the lead of the run on has before the person: it is woken for `key`, or will be, however
+ * long its other work takes, and its turn for it has not ended. The person is asked only once that
+ * turn ended with nothing moved, or when the lead can be woken no more: its wakes spent, or its
+ * login at its limit.
  */
-export const stopWithLead = (state: CrewState, task: TaskRecord): boolean => {
-  if (!leadTakesStop(state, task)) return false;
-  const key = stopKey(task);
+const withLead = (state: CrewState, key: string): boolean => {
+  const lead = leadOf(state);
+  const run = runOn(state);
+  if (lead === undefined || run == null) return false;
   if (state.lead.serving?.key === key) return true;
-  const lead = leadOf(state)!;
-  const run = runOn(state)!;
   return (
     state.lead.woken[key] === undefined &&
     run.leadWakes < LEAD_WAKES_MAX &&
     !loginAtLimit(state, lead.login)
   );
 };
+
+/** A stopped piece its lead holds (`withLead`). */
+export const stopWithLead = (state: CrewState, task: TaskRecord): boolean =>
+  leadTakesStop(state, task) && withLead(state, stopKey(task));
+
+/** A finished piece of the run on that its lead has yet to judge (`withLead`). */
+export const reviewWithLead = (state: CrewState, task: TaskRecord): boolean =>
+  task.state === "review" && ofRunOn(state, task) && withLead(state, reviewKey(task));
 
 const nextWake = (
   state: CrewState,

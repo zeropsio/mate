@@ -275,9 +275,12 @@ zerops:
         PUPPETEER_SKIP_DOWNLOAD: "1"
       prepareCommands:
         - sudo sh -c 'u=https://github.com/zeropsio/zcp/releases/download/v9.221.0/zcp-devsup-linux-amd64; f=/usr/local/bin/zcp-devsup; if command -v curl >/dev/null; then curl -fsSL "$u" -o "$f"; else wget -qO "$f" "$u"; fi && chmod 0755 "$f"'
-        # The web client's closure only, as `prod` installs it: the dev server
-        # calls its tools by path, since pnpm's pre-run check would read a
-        # filtered tree as stale and install the whole workspace.
+        # The web client's closure, as `prod` installs it, and the scripts'
+        # (the lint plugin's among it), so `vp lint` and the sentence check
+        # start in a lease; `.zcp/dev-servers.json`'s prepare names the same
+        # two. The dev server calls its tools by path, since pnpm's pre-run
+        # check would read a filtered tree as stale and install the whole
+        # workspace.
         - cp -a /home/zerops/pooldeps/. /var/www/
-        - cd /var/www && CI=true COREPACK_ENABLE_DOWNLOAD_PROMPT=0 pnpm install --frozen-lockfile --filter "@t3tools/web..." </dev/null
+        - cd /var/www && CI=true COREPACK_ENABLE_DOWNLOAD_PROMPT=0 pnpm install --frozen-lockfile --filter "@t3tools/web..." --filter "@t3tools/scripts..." </dev/null
       start: zcp-devsup run

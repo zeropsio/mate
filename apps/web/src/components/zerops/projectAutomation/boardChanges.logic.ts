@@ -179,12 +179,14 @@ export function overviewSections(input: {
               : (authorName ?? "The author");
       // Its row stands as its card does (`draftMark`): failed only where the card stands failed.
       const mark = input.marks?.[key];
-      // A Draft its Mate or a crew's run is at work on is theirs, in the card's word, with no press,
-      // until it stops: where its card stands it a Draft (a crew's run in a checked change too).
-      const changing = mark?.atWork === true && mark.stop === 1 ? mark : undefined;
+      // A change its Mate or a crew's run is at work on is theirs, in the card's word, with no press,
+      // until it stops, in the lane where its card stands it: a Draft, or a checked change while its
+      // Mate repairs it.
+      const changing =
+        mark?.atWork === true && (mark.stop === 1 || mark.rung === "busy") ? mark : undefined;
       if (changing?.word !== undefined) {
         const word = changing.word;
-        drafts.push({
+        (changing.stop === 1 ? drafts : open).push({
           pull,
           title: changeWorkTitle(pull),
           state: step.state,

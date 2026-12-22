@@ -149,8 +149,6 @@ export interface CanonicalProjectFlow extends ZeropsProjectFlow {
   >;
   /** The current reader's change rows as HQ lists them in navigation. */
   readonly changeStandings?: ReadonlyArray<HqNavigationChange> | undefined;
-  /** The Mate tier as `main` holds it: what pairs a Mate's dev with each part's preview; `undefined` while unread. */
-  readonly mateTier: string | undefined;
 }
 export const projectFlow: Projection<ProjectFlowKey, CanonicalProjectFlow | undefined> = {
   name: "projectFlow",
@@ -175,7 +173,7 @@ export const projectFlow: Projection<ProjectFlowKey, CanonicalProjectFlow | unde
     if (fact.kind !== "known") return undefined;
     const app = fact.value;
     const detail = read.derived(hqAppDetail, key);
-    const { mate, stage, production } = detail.recipes;
+    const { stage, production } = detail.recipes;
     const recipe =
       stage === undefined || production === undefined
         ? undefined
@@ -376,7 +374,6 @@ export const projectFlow: Projection<ProjectFlowKey, CanonicalProjectFlow | unde
       declarations: stops?.declarations ?? [],
       environmentInputs: stops?.environments ?? [],
       ...(outside === undefined ? {} : { outside }),
-      mateTier: mate?.state === "present" ? mate.importYaml : undefined,
       environments: (stops?.environments ?? []).map((entry) =>
         canonicalStopRow(entry, (detail.releases ?? []).map(flowReleaseOf)),
       ),

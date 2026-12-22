@@ -101,7 +101,6 @@ export function useMateFaceLine<T extends CandidateRow>({
   timestampFormat,
   reviewWaits,
   change,
-  signInAsked,
   draftWords = false,
 }: {
   readonly candidate: T;
@@ -112,11 +111,6 @@ export function useMateFaceLine<T extends CandidateRow>({
   readonly timestampFormat: TimestampFormat;
   readonly reviewWaits: boolean;
   readonly change?: MateLineStanding | undefined;
-  /**
-   * A box over it already asks the reader to sign it in: its own words stand. Absent, its sign-in
-   * standing decides (`mateSignIn`'s `asksViewer`).
-   */
-  readonly signInAsked?: boolean | undefined;
   /** The surface says its unsent draft's words itself (the card); the row draws them on its own. */
   readonly draftWords?: boolean;
 }) {
@@ -179,7 +173,7 @@ export function useMateFaceLine<T extends CandidateRow>({
   const signInStanding = useMateSignIn(candidate.project.id);
   const seat = mateOwnerSeat(owner, hqPeople?.owned);
   // Its sign-in holds the reader, as its standing says it (`mateSignIn`'s `asksViewer`).
-  const waitsOnViewer = signInAsked ?? signInStanding.asksViewer === true;
+  const waitsOnViewer = signInStanding.asksViewer === true;
   const signInLine = mateSignInLine(signInStanding, view.ask !== undefined);
   const admission = mateSignInAttention(signInStanding, name);
   // A Mate with no container the listing has read — none in its project, or its services not

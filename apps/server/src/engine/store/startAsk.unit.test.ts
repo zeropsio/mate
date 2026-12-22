@@ -26,7 +26,9 @@ import {
   turn,
 } from "../testing/fixtures.ts";
 import { makeRecords } from "../wire/records.ts";
+import { closeUnnamedStarts } from "../unnamedStarts.ts";
 import { EngineStore, makeEngineStore } from "./EngineStore.ts";
+import listUnnamedStarts from "./Migrations/0022_EngineUnnamedStart.ts";
 
 const start: StartAskValue = {
   id: "start-choices",
@@ -379,6 +381,57 @@ it.effect(
           lease: { alias: "apppool-2", pool: "apppool", branch: null },
         }),
       ]);
+      expect(yield* readRequests).toMatchObject([{ id, state: "open" }]);
+    }).pipe(Effect.provide(engine)),
+);
+
+// witness: apps/server/src/engine/updateAdmission.ts | case "CloseUnnamedStart": → case "Archive":
+it.effect(
+  "ES-UNNAMED-CLOSED: A release closes, while it is still a candidate, each ask where to start that names no branch and whose conversation went on without its answer, once, leaves one that names its branch open, and never closes one asked after it; breaks: a Mate waits for its person with nothing to answer (Pipa and Fido, 2026-12-20)",
+  () =>
+    Effect.gen(function* () {
+      const store = yield* EngineStore;
+      const named = { requested: { start: { ...start, id: "named", branch: "export" } } };
+      yield* drive(store, initialState(conversation), [
+        ...starting,
+        ...leaseCalls(requested, named),
+        ended(),
+        send("Go on without it"),
+      ]);
+      yield* listUnnamedStarts;
+      const conversations = yield* Conversations.Conversations;
+      yield* conversations.updateAdmission!.begin;
+      yield* closeUnnamedStarts;
+      yield* conversations.updateAdmission!.cancel;
+      expect(yield* readRequests).toMatchObject([
+        { id: requestId(r(1), 1), state: "dismissed" },
+        { id: requestId(r(1), 2), state: "open", ask: { start: { id: "named" } } },
+      ]);
+
+      const later = { requested: { start: { ...start, id: "later" } } };
+      const [, , , laterAsk] = leaseCalls(requested, named, named, later);
+      yield* conversations.tell(envelope(laterAsk!));
+      yield* closeUnnamedStarts;
+      expect((yield* readRequests).at(-1)).toMatchObject({
+        state: "open",
+        ask: { start: { id: "later" } },
+      });
+    }).pipe(Effect.provide(engine)),
+);
+
+// witness: apps/server/src/engine/domain/decide.asks.ts | if (request.runId === b.state.latestRunId) return; → if (request.runId === null) return;
+it.effect(
+  "ES-UNNAMED-STANDS: The release leaves open an ask where to start that names no branch while its conversation still stands at it; breaks: a question the person was about to answer in the morning is gone after the night's update, and the work never starts",
+  () =>
+    Effect.gen(function* () {
+      const store = yield* EngineStore;
+      yield* drive(store, initialState(conversation), [
+        ...starting,
+        ...leaseCalls(requested),
+        ended(),
+      ]);
+      yield* listUnnamedStarts;
+      yield* closeUnnamedStarts;
       expect(yield* readRequests).toMatchObject([{ id, state: "open" }]);
     }).pipe(Effect.provide(engine)),
 );

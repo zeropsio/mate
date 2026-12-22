@@ -707,7 +707,6 @@ function ProjectMates<T>({
       <Fragment key={props.getKey(mate.item)}>
         {props.renderMate(mate.item, {
           layout: "page-card",
-          parts: mate.mate.parts ?? [],
           spent: automated?.spentOf(mate.mate.projectId),
         })}
       </Fragment>

@@ -16,15 +16,7 @@ import {
 import { crewPossessive } from "@t3tools/client-runtime/zerops/crew/phrases";
 import { listWords, oneOrMany } from "@t3tools/shared/listWords";
 
-/** A run of words, some of them a name: a hostname is strong, a key is code. */
-export interface VaultWordPart {
-  readonly kind: "text" | "strong" | "code";
-  readonly text: string;
-}
-
-const t = (text: string): VaultWordPart => ({ kind: "text", text });
-const strong = (text: string): VaultWordPart => ({ kind: "strong", text });
-const code = (text: string): VaultWordPart => ({ kind: "code", text });
+import type { ConfirmAsk } from "~/confirmDialog";
 
 /** "app", "app and api", "app, api and web". */
 const ref = (name: string) => `\${${name}}`;
@@ -318,59 +310,41 @@ export function reviewLine(
 }
 
 /**
- * The guard a removal shows while services read the value, a sentence for each way they would
- * start after it: on the literal `${KEY}`, without it, or on Shared's value of that key.
+ * What removing a value asks first, on every value that holds something: the value by its key, who
+ * loses it and how (left on the literal `${KEY}`, without it, or on the shared vault's), and that
+ * it can't be brought back. `null` where nothing is lost: an empty value no app reads.
  */
-export function removeGuardWords(
+export function removeAsk(
   key: string,
+  held: { readonly unset: boolean; readonly usedBy: string },
   removal: {
     readonly literal: ReadonlyArray<string>;
     readonly absent: ReadonlyArray<string>;
     readonly shared: ReadonlyArray<string>;
   },
-): ReadonlyArray<VaultWordPart> {
-  const sentence = (
-    hosts: ReadonlyArray<string>,
-    verb: readonly [string, string],
-    after: readonly [string, string],
-    tail: ReadonlyArray<VaultWordPart>,
-  ): ReadonlyArray<VaultWordPart> => {
-    if (hosts.length === 0) return [];
-    const many = hosts.length > 1 ? 1 : 0;
-    return [
-      ...hosts.flatMap((host, index) => {
-        const joiner = index === 0 ? [] : index === hosts.length - 1 ? [t(" and ")] : [t(", ")];
-        return [...joiner, strong(host)];
-      }),
-      t(` ${verb[many]} `),
-      code(key),
-      t(`. ${after[many]}`),
-      ...tail,
-    ];
+): ConfirmAsk | null {
+  const { literal, absent, shared } = removal;
+  const unread = literal.length + absent.length + shared.length === 0;
+  if (held.unset && unread) return null;
+  const lines = [
+    unread ? held.usedBy : null,
+    literal.length === 0
+      ? null
+      : `${reads(literal)}. After the next restart ${oneOrMany(literal.length, "it gets", "they get")} only the text ${ref(key)}, so what needs the value stops working.`,
+    absent.length === 0
+      ? null
+      : `${reads(absent)}. After the next restart ${oneOrMany(absent.length, "it", "they")} won't have it, so what needs the value stops working.`,
+    shared.length === 0
+      ? null
+      : `${listWords(shared)} ${oneOrMany(shared.length, "gets", "get")} the shared vault's ${key} after the next restart.`,
+    held.unset ? null : "The saved value can't be brought back.",
+  ];
+  return {
+    title: `Remove ${key} for good?`,
+    description: lines.filter((line) => line !== null).join("\n"),
+    confirm: "Remove",
+    tone: "destructive",
   };
-  const restart = ["After its next restart it", "After their next restart they"] as const;
-  return [
-    sentence(
-      removal.literal,
-      ["reads", "read"],
-      [`${restart[0]}'d get the literal text `, `${restart[1]}'d get the literal text `],
-      [code(ref(key)), t(".")],
-    ),
-    sentence(
-      removal.absent,
-      ["gets", "get"],
-      [`${restart[0]} won't have it.`, `${restart[1]} won't have it.`],
-      [],
-    ),
-    sentence(
-      removal.shared,
-      ["gets", "get"],
-      [`${restart[0]} gets Shared's `, `${restart[1]} get Shared's `],
-      [code(key), t(".")],
-    ),
-  ]
-    .filter((part) => part.length > 0)
-    .flatMap((part, index) => (index === 0 ? part : [t(" "), ...part]));
 }
 
 /**

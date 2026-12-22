@@ -53,6 +53,7 @@ patchedDependencies:
   '@ff-labs/fff-node@0.9.4': ab9ff544009e1891cfe3930105862d3699007f38922a79f3c98d90018deca368
   '@legendapp/list@3.3.5': 899d7f273670708aed1f4ce75d822a7d91365c2f2a16b038a49846ddd7cec904
   '@pierre/diffs@1.3.0-beta.10': 0ccee155b93b63d810e2c1a40c1fd676fb6fbcfa72cf6430dcedf1a3ae475ab4
+  '@shadcn/lint@0.1.5': 5f75ad9783420fcd26c4624551dcb7faeea0ef5ab40b27b45d694677d3fecbd1
   '@zerops/session@0.0.3': f275895b3cdc477a1b2bcb01eecb806b680c69371405cb87bccc90a5fbec2646
   effect@4.2.1: 9fe4400f6518e45866905c9dd65a24fbcd4a87f03c12c68d9a1de735351ad868
   micromark-core-commonmark@2.0.3: 994374df12c668885e1550ae4fd1be3c59b67419c196855b63e4dab9d862a1f8
@@ -77,41 +78,19 @@ importers:
         version: 1.11.1(@types/node@24.12.4)(@vitest/ui@5.1.2)(bufferutil@4.1.0)(esbuild@0.28.1)(happy-dom@21.0.4(bufferutil@4.1.0)(utf-8-validate@6.0.6))(jiti@2.7.0)(msw@2.12.11(@types/node@24.12.4)(typescript@7.0.2))(terser@5.51.4)(typescript@7.0.2)(unrun@0.2.39)(utf-8-validate@6.0.6)(yaml@2.9.0)
 
   apps/desktop:
-    dependencies:
-      '@effect/platform-node':
-        specifier: 4.2.1
-        version: 4.2.1(bufferutil@4.1.0)(effect@4.2.1(patch_hash=9fe4400f6518e45866905c9dd65a24fbcd4a87f03c12c68d9a1de735351ad868))(redis@6.2.1)(utf-8-validate@6.0.6)
-      '@t3tools/client-runtime':
-        specifier: workspace:*
-        version: link:../../packages/client-runtime
+    devDependencies:
       '@t3tools/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
       '@t3tools/shared':
         specifier: workspace:*
         version: link:../../packages/shared
-      effect:
-        specifier: 4.2.1
-        version: 4.2.1(patch_hash=9fe4400f6518e45866905c9dd65a24fbcd4a87f03c12c68d9a1de735351ad868)
-      electron:
-        specifier: 44.10.1
-        version: 44.10.1
-      electron-updater:
-        specifier: ^6.8.9
-        version: 6.8.9
-    devDependencies:
-      '@effect/vitest':
-        specifier: 4.2.1
-        version: 4.2.1(patch_hash=77bc6474a20669205342bfa40b08fe2c65c1e1fe15aa03de4866b4e037538895)(@types/node@24.12.4)(@vitest/ui@5.1.2(vitest@5.1.2))(bufferutil@4.1.0)(effect@4.2.1(patch_hash=9fe4400f6518e45866905c9dd65a24fbcd4a87f03c12c68d9a1de735351ad868))(esbuild@0.28.1)(happy-dom@21.0.4(bufferutil@4.1.0)(utf-8-validate@6.0.6))(jiti@2.7.0)(msw@2.12.11(@types/node@24.12.4)(typescript@7.0.2))(terser@5.51.4)(typescript@7.0.2)(unrun@0.2.39)(utf-8-validate@6.0.6)(vitest@5.1.2)(yaml@2.9.0)
       '@types/node':
         specifier: 24.12.4
         version: 24.12.4
-      acorn:
-        specifier: 8.16.0
-        version: 8.16.0
-      cross-env:
-        specifier: ^10.1.0
-        version: 10.1.0
+      electron:
+        specifier: 44.10.1
+        version: 44.10.1
       electron-builder:
         specifier: 26.15.6
         version: 26.15.6(electron-builder-squirrel-windows@26.15.6)
@@ -395,7 +374,7 @@ importers:
         version: 1.68.0
       '@shadcn/lint':
         specifier: 0.1.5
-        version: 0.1.5
+        version: 0.1.5(patch_hash=5f75ad9783420fcd26c4624551dcb7faeea0ef5ab40b27b45d694677d3fecbd1)
       '@t3tools/contracts':
         specifier: workspace:*
         version: link:../packages/contracts
@@ -546,9 +525,6 @@ importers:
       '@effect/platform-node':
         specifier: 4.2.1
         version: 4.2.1(bufferutil@4.1.0)(effect@4.2.1(patch_hash=9fe4400f6518e45866905c9dd65a24fbcd4a87f03c12c68d9a1de735351ad868))(redis@6.2.1)(utf-8-validate@6.0.6)
-      '@electron/osx-sign':
-        specifier: 2.7.0
-        version: 2.7.0
       '@t3tools/contracts':
         specifier: workspace:*
         version: link:../packages/contracts
@@ -897,11 +873,6 @@ packages:
     engines: {node: '>=12.0.0'}
     hasBin: true
 
-  '@electron/osx-sign@2.7.0':
-    resolution: {integrity: sha512-9DGhNqKMl6ibkhUoXbN7OHX2gZznfY10L3ZwG0u6r667Kfb6kec4JEfFTXftoqzmOfZ+OzwDbr4p/nKBMHnz0g==}
-    engines: {node: '>=22.12.0'}
-    hasBin: true
-
   '@electron/rebuild@4.0.4':
     resolution: {integrity: sha512-Rzc39XPdk/+/wBG8MfwAHohXflep0ITUfulb6Rgz3R0NeSB1noE+E9/M/cb8ftCAiyDD9PPhLuuWgE1GaInbKg==}
     engines: {node: '>=22.12.0'}
@@ -927,9 +898,6 @@ packages:
 
   '@emnapi/wasi-threads@1.2.1':
     resolution: {integrity: sha512-uTII7OYF+/Mes/MrcIOYp5yOtSMLBWSIoLPpcgwipoiKbli6k322tcoFsxoIIxPDqW01SQGAgko4EzZi2BNv2w==}
-
-  '@epic-web/invariant@1.0.0':
-    resolution: {integrity: sha512-lrTPqgvfFQtR/eY/qkIzp98OGdNJu0m5ji3q/nJI8v3SXkRKEnWiOxMmbvcSoAIzv/cGiuvRy57k4suKQSAdwA==}
 
   '@esbuild/aix-ppc64@0.28.1':
     resolution: {integrity: sha512-Svl7tq8k/08+p6CXPpRjQ1fKX+1odH/BQbb48fV6fj3CWHhsoIOoY87w1oHXm0qEpkIK3ZfVgp0hed3XBXzXMQ==}
@@ -3710,11 +3678,6 @@ packages:
   cross-dirname@0.1.0:
     resolution: {integrity: sha512-+R08/oI0nl3vfPcqftZRpytksBXDzOUveBq/NBVx0sUp1axwzPQrKinNx5yd5sxPu8j1wIy8AfnVQ+5eFdha6Q==}
 
-  cross-env@10.1.0:
-    resolution: {integrity: sha512-GsYosgnACZTADcmEyJctkJIoqAhHjttw7RsFrVoJNXbsWWqaq6Ym+7kZjq6mS45O0jij6vtiReppKQEtqWy6Dw==}
-    engines: {node: '>=20'}
-    hasBin: true
-
   cross-spawn@7.1.2:
     resolution: {integrity: sha512-8BPK2r+sKWC8sDinRwLwrFMq2lXTBBwzYYEB9LiCznfMurOi4FOvQflq3XOLGG+HPdMSVpe+k/s96+AtDEOgPg==}
     engines: {node: '>= 8'}
@@ -4063,9 +4026,6 @@ packages:
 
   electron-to-chromium@1.5.430:
     resolution: {integrity: sha512-e1QEj72Y4zd8RlNZVmoTg+iCOSVwpk05IOiiQwdrkwCSVlZfPthevErhE+nckGd2YbsXfp1SkisznhGVIXP2NQ==}
-
-  electron-updater@6.8.9:
-    resolution: {integrity: sha512-ZhVxM9iGONUpZGI1FxdMRgJjUFXi7AYGVa5PwKlO1tV1/4zDxQmfKpXOHVztKrd6L9rLcFjERvi1Mf2vxyTkig==}
 
   electron-winstaller@5.4.0:
     resolution: {integrity: sha512-bO3y10YikuUwUuDUQRM4KfwNkKhnpVO7IPdbsrejwN9/AABJzzTQ4GeHwyzNSrVO+tEH3/Np255a3sVZpZDjvg==}
@@ -4835,13 +4795,6 @@ packages:
 
   lodash.debounce@4.0.8:
     resolution: {integrity: sha512-FT1yDzDYEoYWhnSGnpE/4Kj1fLZkDFyqRb7fNt6FdYOSxlUWAtp42Eh6Wb0rGIv/m9Bgo7x4GhQbm5Ys4SG5ow==}
-
-  lodash.escaperegexp@4.1.2:
-    resolution: {integrity: sha512-TM9YBvyC84ZxE3rgfefxUWiQKLilstD6k7PTGt6wfbtXF8ixIJLOL3VYyV/z+ZiPLsVxAsKAFVwWlWeb2Y8Yyw==}
-
-  lodash.isequal@4.5.0:
-    resolution: {integrity: sha512-pDo3lu8Jhfjqls6GkMgpahsF9kCyayhgykjyLMNFTKWrpVdAQtYyB4muAMWozBB4ig/dtWAmsMxLEI8wuz+DYQ==}
-    deprecated: This package is deprecated. Use require('node:util').isDeepStrictEqual instead.
 
   lodash@4.18.1:
     resolution: {integrity: sha512-dMInicTPVE8d1e5otfwmmjlxkZoUpiVLwyeTdUsi/Caj/gfzzblBcCE5sRHV/AsjuCmxWrte2TNGSYuCeCq+0Q==}
@@ -5994,9 +5947,6 @@ packages:
   tiny-async-pool@1.3.0:
     resolution: {integrity: sha512-01EAw5EDrcVrdgyCLgoSPvqznC0sVxDSVeiOz09FUpjh71G79VCqneOr+xvt7T1r76CF6ZZfPjHorN2+d+3mqA==}
 
-  tiny-typed-emitter@2.1.0:
-    resolution: {integrity: sha512-qVtvMxeXbVej0cQWKqVSSAHmKZEHAvxdF8HEUBFWts8h+xEo5m/lEiPakuyZ3BnCBjOD8i24kzNOiOLLgsSxhA==}
-
   tinybench@6.2.3:
     resolution: {integrity: sha512-Al01C2JIBnO2CXCAPbpAl6sUiOZHeThGtHYNTa51JRw9PyWOCdr+9Ong05R4qg/Sk3+H645E8ov1h2c58ityNw==}
     engines: {node: '>=20.0.0'}
@@ -6830,15 +6780,6 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@electron/osx-sign@2.7.0':
-    dependencies:
-      debug: 4.4.3
-      isbinaryfile: 4.0.10
-      plist: 3.1.1
-      semver: 7.8.6
-    transitivePeerDependencies:
-      - supports-color
-
   '@electron/rebuild@4.0.4':
     dependencies:
       '@malept/cross-spawn-promise': 2.0.0
@@ -6893,8 +6834,6 @@ snapshots:
     dependencies:
       tslib: 2.8.1
     optional: true
-
-  '@epic-web/invariant@1.0.0': {}
 
   '@esbuild/aix-ppc64@0.28.1':
     optional: true
@@ -7879,7 +7818,7 @@ snapshots:
 
   '@rolldown/pluginutils@1.1.1': {}
 
-  '@shadcn/lint@0.1.5':
+  '@shadcn/lint@0.1.5(patch_hash=5f75ad9783420fcd26c4624551dcb7faeea0ef5ab40b27b45d694677d3fecbd1)':
     dependencies:
       '@eslint/core': 0.17.0
       cn: 0.3.2
@@ -8782,7 +8721,8 @@ snapshots:
       mime-types: 3.0.2
       negotiator: 1.0.0
 
-  acorn@8.16.0: {}
+  acorn@8.16.0:
+    optional: true
 
   agent-base@7.1.4: {}
 
@@ -9221,11 +9161,6 @@ snapshots:
   cross-dirname@0.1.0:
     optional: true
 
-  cross-env@10.1.0:
-    dependencies:
-      '@epic-web/invariant': 1.0.0
-      cross-spawn: 7.1.2
-
   cross-spawn@7.1.2:
     dependencies:
       path-key: 3.1.1
@@ -9636,19 +9571,6 @@ snapshots:
       - supports-color
 
   electron-to-chromium@1.5.430: {}
-
-  electron-updater@6.8.9:
-    dependencies:
-      builder-util-runtime: 9.7.0
-      fs-extra: 10.1.0
-      js-yaml: 4.3.2
-      lazy-val: 1.0.5
-      lodash.escaperegexp: 4.1.2
-      lodash.isequal: 4.5.0
-      semver: 7.7.4
-      tiny-typed-emitter: 2.1.0
-    transitivePeerDependencies:
-      - supports-color
 
   electron-winstaller@5.4.0:
     dependencies:
@@ -10470,10 +10392,6 @@ snapshots:
 
   lodash.debounce@4.0.8:
     optional: true
-
-  lodash.escaperegexp@4.1.2: {}
-
-  lodash.isequal@4.5.0: {}
 
   lodash@4.18.1: {}
 
@@ -12082,8 +12000,6 @@ snapshots:
   tiny-async-pool@1.3.0:
     dependencies:
       semver: 5.7.3
-
-  tiny-typed-emitter@2.1.0: {}
 
   tinybench@6.2.3: {}
 

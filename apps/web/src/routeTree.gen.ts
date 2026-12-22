@@ -15,6 +15,7 @@ import { Route as SupportRouteImport } from './routes/support'
 import { Route as SignupRouteImport } from './routes/signup'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as PairRouteImport } from './routes/pair'
+import { Route as MacRouteImport } from './routes/mac'
 import { Route as KitRouteImport } from './routes/kit'
 import { Route as GitRouteImport } from './routes/git'
 import { Route as ChatLinkRouteImport } from './routes/chat-link'
@@ -80,6 +81,11 @@ const SettingsRoute = SettingsRouteImport.update({
 const PairRoute = PairRouteImport.update({
   id: '/pair',
   path: '/pair',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MacRoute = MacRouteImport.update({
+  id: '/mac',
+  path: '/mac',
   getParentRoute: () => rootRouteImport,
 } as any)
 const KitRoute = KitRouteImport.update({
@@ -274,6 +280,7 @@ export interface FileRoutesByFullPath {
   '/chat-link': typeof ChatLinkRoute
   '/git': typeof GitRoute
   '/kit': typeof KitRoute
+  '/mac': typeof MacRoute
   '/pair': typeof PairRoute
   '/settings': typeof SettingsRouteWithChildren
   '/signup': typeof SignupRoute
@@ -316,6 +323,7 @@ export interface FileRoutesByTo {
   '/chat-link': typeof ChatLinkRoute
   '/git': typeof GitRoute
   '/kit': typeof KitRoute
+  '/mac': typeof MacRoute
   '/pair': typeof PairRoute
   '/settings': typeof SettingsRouteWithChildren
   '/signup': typeof SignupRoute
@@ -361,6 +369,7 @@ export interface FileRoutesById {
   '/chat-link': typeof ChatLinkRoute
   '/git': typeof GitRoute
   '/kit': typeof KitRoute
+  '/mac': typeof MacRoute
   '/pair': typeof PairRoute
   '/settings': typeof SettingsRouteWithChildren
   '/signup': typeof SignupRoute
@@ -407,6 +416,7 @@ export interface FileRouteTypes {
     | '/chat-link'
     | '/git'
     | '/kit'
+    | '/mac'
     | '/pair'
     | '/settings'
     | '/signup'
@@ -449,6 +459,7 @@ export interface FileRouteTypes {
     | '/chat-link'
     | '/git'
     | '/kit'
+    | '/mac'
     | '/pair'
     | '/settings'
     | '/signup'
@@ -493,6 +504,7 @@ export interface FileRouteTypes {
     | '/chat-link'
     | '/git'
     | '/kit'
+    | '/mac'
     | '/pair'
     | '/settings'
     | '/signup'
@@ -538,6 +550,7 @@ export interface RootRouteChildren {
   ChatLinkRoute: typeof ChatLinkRoute
   GitRoute: typeof GitRoute
   KitRoute: typeof KitRoute
+  MacRoute: typeof MacRoute
   PairRoute: typeof PairRoute
   SettingsRoute: typeof SettingsRouteWithChildren
   SignupRoute: typeof SignupRoute
@@ -593,6 +606,13 @@ declare module '@tanstack/react-router' {
       path: '/pair'
       fullPath: '/pair'
       preLoaderRoute: typeof PairRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/mac': {
+      id: '/mac'
+      path: '/mac'
+      fullPath: '/mac'
+      preLoaderRoute: typeof MacRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/kit': {
@@ -927,6 +947,7 @@ const rootRouteChildren: RootRouteChildren = {
   ChatLinkRoute: ChatLinkRoute,
   GitRoute: GitRoute,
   KitRoute: KitRoute,
+  MacRoute: MacRoute,
   PairRoute: PairRoute,
   SettingsRoute: SettingsRouteWithChildren,
   SignupRoute: SignupRoute,

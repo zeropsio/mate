@@ -6,10 +6,19 @@ import { expect, it } from "vite-plus/test";
 
 import {
   fixRequest,
+  needsYouList,
+  needsYouRow,
   projectWaitLabel,
-  projectWaits,
-  projectWaitWords,
-} from "~/zerops/projectWaits.logic";
+  type NeedsYouEntry,
+  type WaitingItem,
+} from "~/zerops/waiting.logic";
+
+/** The one row Needs you draws of a single thing that waits. */
+const entryOf = (item: WaitingItem): NeedsYouEntry => {
+  const [entry] = needsYouList([item]).work;
+  if (entry === undefined) throw new Error("no row");
+  return entry;
+};
 
 // witness: apps/web/src/zerops/waiting.logic.ts |   kind === "failed" && organizationKeyRefused(error); →   kind === "failed" && error === undefined;
 it("MN-KEYREFUSED: A Mate stopped by the organization's refused API key says so and opens to why; breaks: the card asks the Mate to fix it, which the same key refuses again", () => {
@@ -21,22 +30,24 @@ it("MN-KEYREFUSED: A Mate stopped by the organization's refused API key says so 
       shape: "hexagon",
       face: "needs",
       kind: "failed",
+      appName: "Tea",
       error,
     }) as const;
-  const words = (error: string) =>
-    projectWaitWords({
-      kind: "one",
-      key: "f:kit",
-      item: { kind: "failed", key: "f:kit", mate: kit(error) },
-    });
+  const said = (error: string) => {
+    const item: WaitingItem = { kind: "failed", key: "f:kit", mate: kit(error) };
+    return { word: needsYouRow(item).word, label: projectWaitLabel(entryOf(item)) };
+  };
   const refused = openCodeKeyRefusedWords(OPENCODE_KEY_PROVIDERS[0]!, true);
-  expect(words(refused)).toEqual({ text: "Kit's API key was refused", verb: "See why" });
+  expect(said(refused)).toEqual({ word: "See why", label: "See why Kit stopped in Tea" });
   expect(fixRequest(kit(refused))).toBeUndefined();
-  expect(words("The type check stopped")).toEqual({ text: "Kit failed", verb: "Ask to fix it" });
+  expect(said("The type check stopped")).toEqual({
+    word: "Ask Kit to fix it",
+    label: "Ask Kit to fix it in Tea",
+  });
   expect(fixRequest(kit("The type check stopped"))?.error).toBe("The type check stopped");
 });
 
-// witness: apps/web/src/zerops/projectWaits.logic.ts | : `${work.whose}: ${change.title}`; → : `${item.mate.name}'s change: ${change.title}`;
+// witness: apps/web/src/zerops/waiting.logic.ts |     whose: work.single ? `${name}'s ${work.words}` : `${work.words} from ${name}`, →     whose: work.single ? `${name}'s change` : `${work.words} from ${name}`,
 it("MN442: The Overview card calls a Draft a draft", () => {
   const change = {
     groupId: "tea",
@@ -46,16 +57,14 @@ it("MN442: The Overview card calls a Draft a draft", () => {
     title: "Gift cards at checkout",
   };
   for (const [reviewCounts, words] of [
-    [{ drafts: 1, changes: 0 }, "Raya's draft: Gift cards at checkout"],
-    [{ drafts: 0, changes: 1 }, "Raya's change: Gift cards at checkout"],
-    [{ drafts: 2, changes: 0 }, "2 drafts from Raya ready"],
-    [{ drafts: 1, changes: 1 }, "1 draft and 1 change from Raya ready"],
+    [{ drafts: 1, changes: 0 }, "Accept Raya's draft in Tea: Gift cards at checkout"],
+    [{ drafts: 0, changes: 1 }, "Accept Raya's change in Tea: Gift cards at checkout"],
+    [{ drafts: 2, changes: 0 }, "Accept 2 drafts from Raya in Tea"],
+    [{ drafts: 1, changes: 1 }, "Accept 1 draft and 1 change from Raya in Tea"],
   ] as const) {
     expect(
-      projectWaitWords({
-        kind: "one",
-        key: "m:raya",
-        item: {
+      projectWaitLabel(
+        entryOf({
           kind: "change",
           key: "m:raya",
           mate: {
@@ -68,13 +77,13 @@ it("MN442: The Overview card calls a Draft a draft", () => {
             reviewCounts,
             change,
           },
-        },
-      }).text,
+        }),
+      ),
     ).toBe(words);
   }
 });
 
-// witness: apps/web/src/zerops/projectWaits.logic.ts | : entry.groupId === groupId → : entry.groupId !== groupId
+// witness: apps/web/src/zerops/waiting.logic.ts |       items: group.items.map((held) => ({ item: held, row: { ...needsYouRow(held), word: null } })), →       items: group.items.map((held) => ({ item: held, row: needsYouRow(held) })),
 it("MN-CARDHOLD: The Overview card says the hold one press frees across its changes once, counted, as Needs you does; breaks: the card repeats Reconnect GitHub on every held change", () => {
   const mate = (projectId: string, name: string, number: number) =>
     ({
@@ -97,39 +106,33 @@ it("MN-CARDHOLD: The Overview card says the hold one press frees across its chan
         },
       },
     }) as const;
-  const waits = projectWaits({
-    items: [
-      {
+  const { work, count } = needsYouList([
+    {
+      kind: "question",
+      key: "q:juno",
+      mate: {
+        projectId: "juno",
+        name: "Juno",
+        tint: "olive",
+        shape: "hexagon",
+        face: "needs",
         kind: "question",
-        key: "q:juno",
-        mate: {
-          projectId: "juno",
-          name: "Juno",
-          tint: "olive",
-          shape: "hexagon",
-          face: "needs",
-          kind: "question",
-        },
       },
-      mate("tess", "Tess", 21),
-      mate("wren", "Wren", 22),
-      mate("wren", "Wren", 23),
-    ],
-    flow: {
-      groupId: "tea",
-      mates: [{ projectId: "juno" }, { projectId: "tess" }, { projectId: "wren" }],
     },
-  });
-  expect(
-    waits.map((wait) => [wait.kind, wait.kind === "hold" ? wait.entry.items.length : null]),
-  ).toEqual([
-    ["one", null],
-    ["hold", 3],
+    mate("tess", "Tess", 21),
+    mate("wren", "Wren", 22),
+    mate("wren", "Wren", 23),
   ]);
+  expect(
+    work.map((entry) =>
+      entry.kind === "hold" ? entry.items.map(({ row }) => row.word) : entry.kind,
+    ),
+  ).toEqual(["one", [null, null, null]]);
+  expect(count).toBe(2);
 });
 
-// witness: apps/web/src/zerops/projectWaits.logic.ts | .toSorted((left, right) => waitRank(left) - waitRank(right)); → ;
-it("MN-CARDWAITS: The card holds whatever a person or a Mate wants of the reader in the project, whoever cannot go on first, then what people ask by name, then work to check; breaks: a merge or a release a colleague asked for is counted and stands nowhere, or finished work hides a waiting question", () => {
+// witness: apps/web/src/zerops/waiting.logic.ts |     .toSorted((a, b) => a.rank - b.rank || b.since - a.since || a.at - b.at) →     .toSorted((a, b) => b.since - a.since || a.at - b.at)
+it("MN-CARDWAITS: Needs you holds whatever a person or a Mate wants of the reader, a release of theirs that failed first, then whoever cannot go on, then what people ask by name, then work to check, the newest first in each; breaks: a merge or a release a colleague asked for is counted and stands nowhere, or finished work hides a waiting question", () => {
   const face = { tint: "olive", shape: "hexagon", face: "needs" } as const;
   const kim = { called: "Kim", avatarUrl: null };
   const change = {
@@ -139,10 +142,11 @@ it("MN-CARDWAITS: The card holds whatever a person or a Mate wants of the reader
     number: 18,
     title: "Faster search",
   };
-  const items: Parameters<typeof projectWaits>[0]["items"] = [
+  const items: ReadonlyArray<WaitingItem> = [
     {
       kind: "change",
       key: "c:21",
+      since: "2026-12-20T10:00:00.000Z",
       mate: {
         ...face,
         projectId: "raya",
@@ -152,30 +156,41 @@ it("MN-CARDWAITS: The card holds whatever a person or a Mate wants of the reader
         change: { ...change, number: 21, title: "Seasonal list" },
       },
     },
-    { kind: "work", key: "c:18", change: { ...change, need: "merge", askedBy: kim } },
+    {
+      kind: "work",
+      key: "c:18",
+      since: "2026-12-20T07:00:00.000Z",
+      change: { ...change, need: "merge", askedBy: kim },
+    },
     {
       kind: "release-asked",
       key: "release",
+      since: "2026-12-20T09:00:00.000Z",
       asked: { groupId: "tea", name: "Tea", by: [kim], titles: ["Gift cards"] },
     },
     {
       kind: "question",
       key: "m:raya",
+      since: "2026-12-20T08:00:00.000Z",
       mate: { ...face, projectId: "raya", name: "Raya", kind: "question", text: "Which tea?" },
     },
     {
       kind: "release-asked",
       key: "other",
+      since: "2026-12-20T11:00:00.000Z",
       asked: { groupId: "coffee", name: "Coffee", by: [kim], titles: ["Beans"] },
     },
+    { kind: "release", key: "failed", release: { groupId: "tea", name: "Tea", tag: "v4" } },
   ];
-  const waits = projectWaits({ items, flow: { groupId: "tea", mates: [{ projectId: "raya" }] } });
-  expect(waits.map((wait) => projectWaitWords(wait).text)).toEqual([
-    "Raya asks: Which tea?",
-    "Kim asks you to merge: Faster search",
+  const { work } = needsYouList(items);
+  expect(work.map((entry) => (entry.kind === "one" ? entry.row.title : entry.title))).toEqual([
+    "Release v4 failed",
+    "Which tea?",
+    "Kim asks you to release: Beans",
     "Kim asks you to release: Gift cards",
-    "Raya's draft: Seasonal list",
+    "Kim asks you to merge: Faster search",
+    "Seasonal list",
   ]);
-  // One Mate's changes stand side by side: each press names its own.
-  expect(projectWaitLabel(waits[3]!, "Tea")).toBe("Accept Raya's draft in Tea: Seasonal list");
+  // One Mate's changes stand side by side, of several projects: each press names its own.
+  expect(projectWaitLabel(work[5]!)).toBe("Accept Raya's draft in Tea: Seasonal list");
 });

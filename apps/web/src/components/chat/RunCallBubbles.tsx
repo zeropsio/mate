@@ -263,7 +263,15 @@ export function StepBubble({
       now={running ? <RunsNow since={step.startedAt} /> : null}
       opens={opens}
       running={running}
-      time={failure !== null ? "Failed" : step.state === "stopped" ? "Stopped" : time}
+      time={
+        failure !== null
+          ? "Failed"
+          : step.state === "stopped"
+            ? "Stopped"
+            : step.state === "declined"
+              ? "Declined"
+              : time
+      }
       timeTone={failure === "broken" ? "failed" : "muted"}
     >
       {step.kind === "command" ? (

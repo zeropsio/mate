@@ -1,7 +1,7 @@
 {
   "version": 1,
   "previewPortBase": 5740,
-  "prepare": "CI=true pnpm install --frozen-lockfile --prefer-offline --filter \"@t3tools/web...\" </dev/null",
+  "prepare": "CI=true pnpm install --frozen-lockfile --prefer-offline --filter \"@t3tools/web...\" --filter \"@t3tools/scripts...\" </dev/null",
   "servers": [
     {
       "name": "web",

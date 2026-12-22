@@ -21,7 +21,7 @@ import { jobLost, type LiveJobs } from "./liveJobs";
 
 export type StepKind = "command" | "look" | "read" | "edit" | "search" | "web" | "tool";
 
-type StepState = "running" | "done" | "failed" | "stopped";
+type StepState = "running" | "done" | "failed" | "stopped" | "declined";
 
 /**
  * A call said plainly, in its parts: what it did and what it did it to — the
@@ -859,6 +859,8 @@ function titleName(label: string): string | null {
 function stepState(entry: WorkLogEntry, live: boolean): StepState {
   // The record's word: the person's Stop broke it off, whatever error that left.
   if (entry.toolLifecycleStatus === "stopped") return "stopped";
+  // The person said no: it never ran.
+  if (entry.toolLifecycleStatus === "declined") return "declined";
   if (entry.toolLifecycleStatus === "failed" || entry.tone === "error") return "failed";
   return live && entry.toolLifecycleStatus === "inProgress" ? "running" : "done";
 }
@@ -904,18 +906,21 @@ export function stepOf(
           : `Using ${presented}`));
   const ofJob =
     kind === "read" && described === null ? spilledReadPhrase(entry, tracked, running) : null;
-  const plainCommand = described === null && code !== null ? commandWords(code, running) : null;
+  const declined = kind === "command" && state === "declined" ? "Wanted to run a command" : null;
+  const plainCommand =
+    described === null && code !== null && declined === null ? commandWords(code, running) : null;
   return {
     key: entry.id,
     kind,
     words:
+      declined ??
       described ??
       plainCommand ??
       (ofJob === null
         ? plainWords(entry, kind, running)
         : [ofJob.verb, ...ofJob.targets].join(" ")),
     phrase:
-      described !== null
+      described !== null || declined !== null
         ? null
         : plainCommand !== null
           ? { verb: plainCommand, targets: [], more: 0, code: false }
@@ -984,8 +989,7 @@ export function foldSteps(
       previous.kind === "edit" &&
       step.kind === "edit" &&
       previous.state === "done" &&
-      step.state !== "running" &&
-      step.state !== "failed" &&
+      step.state === "done" &&
       step.words === plainWords(entry, "edit", false) &&
       previous.entries.every((earlier) => earlier.callInput?.description === undefined)
     ) {

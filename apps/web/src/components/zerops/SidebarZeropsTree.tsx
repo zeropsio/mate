@@ -205,11 +205,7 @@ import {
   type SidebarJumpIndex,
 } from "./JumpBox.logic";
 import { movedAnnouncement, useProjectReorder } from "./SidebarProjectReorder";
-import {
-  groupFlowInputOf,
-  groupMemberFactsOf,
-  type GroupMemberHolding,
-} from "./projects/projectsView.logic";
+import { groupFlowInputOf, groupMemberFactsOf } from "./projects/projectsView.logic";
 import { NO_CONTAINER_LINE } from "@t3tools/client-runtime/zerops/candidates";
 import { NOT_IN_HQ_LINE } from "./ZeropsProjectRow.logic";
 import { sidebarMenuShown } from "./SidebarStage";
@@ -277,7 +273,6 @@ const NO_COMING: ReadonlyArray<ZeropsGroupPendingMember> = [];
  * The menu draws a flow's production and stages, which never read a member's addresses or
  * services (`groupFlow`): it reads none, so no project's services answer redraws the menu.
  */
-const NOTHING_HELD_READ: GroupMemberHolding = {};
 
 /**
  * One project's flow, as the menu needs it beside its application's flow: each declared
@@ -1208,7 +1203,6 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
           (item) => getActivity?.(item),
           (item) => getConversationsRead?.(item) === true,
           (projectId) => mateFacts[projectId],
-          () => NOTHING_HELD_READ,
         ),
         flow: getApplicationFlow?.(id) ?? UNREAD_APPLICATION_FLOW,
         pending: group?.pending ?? [],

@@ -52,9 +52,15 @@ export function useFileSaveCoordinator({
       change: (contents: string) => coordinatorRef.current?.change(contents),
       draftContents,
       setup: () => {
+        const flush = () => coordinator.flush();
         const coordinator = new FileSaveCoordinator({
           debounceMs: FILE_SAVE_DEBOUNCE_MS,
-          onPendingChange: (pending) => onPendingChange(relativePath, pending),
+          onPendingChange: (pending) => {
+            // A quit within the pause still sends the draft; nothing waits for the unload otherwise.
+            if (pending) window.addEventListener("beforeunload", flush);
+            else window.removeEventListener("beforeunload", flush);
+            onPendingChange(relativePath, pending);
+          },
           persist: (nextContents) =>
             writeFile({
               environmentId,
@@ -67,6 +73,7 @@ export function useFileSaveCoordinator({
         });
         coordinatorRef.current = coordinator;
         return () => {
+          window.removeEventListener("beforeunload", flush);
           coordinatorRef.current = null;
           coordinator.dispose();
         };

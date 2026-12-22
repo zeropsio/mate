@@ -193,7 +193,7 @@ export function MateBrowser({
       aria-label={version?.label ?? "Browser"}
       className={cn(
         "flex min-h-0 min-w-0 flex-col bg-background",
-        overApp ? "fixed inset-0 z-50" : "h-full",
+        overApp ? "fixed inset-0 z-50 pt-safe" : "h-full",
       )}
       data-mate-browser={overApp ? "full" : "panel"}
       ref={browserRef}
@@ -266,13 +266,13 @@ export function MateBrowser({
             </Button>
             <CopyLink url={shownUrl} />
             <Button
-              aria-label="Open in new tab"
               render={<a href={shownUrl} rel="noreferrer" target="_blank" />}
-              size="icon-sm"
+              size="sm"
               title="Open in new tab: browsers block most cookies here, so sign-ins and carts need one."
               variant="ghost"
             >
               <ExternalLinkIcon />
+              New tab
             </Button>
           </div>
         )}

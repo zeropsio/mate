@@ -5,11 +5,7 @@ import * as Layer from "effect/Layer";
 import { resolvePrimaryEnvironmentHttpUrl } from "./target";
 
 function isSameOriginBrowserPrimary(): boolean {
-  if (
-    typeof window === "undefined" ||
-    window.desktopBridge !== undefined ||
-    !window.location.origin.startsWith("http")
-  ) {
+  if (typeof window === "undefined" || !window.location.origin.startsWith("http")) {
     return false;
   }
 

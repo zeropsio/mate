@@ -220,8 +220,15 @@ const STATE_PUSH_DEBOUNCE_MS = 400;
  */
 const PROVIDER_CHECK_DEBOUNCE_MS = 1000;
 
-/** A sign-in a check verified: when that check started, and whether this server wrote its platform flag. */
-const KeptSignIn = Schema.Struct({ checkedAt: Schema.Number, marked: Schema.Boolean });
+/**
+ * What a check answered: when that check started, whether this server wrote the sign-in's platform
+ * flag, and whether the agent refused the login.
+ */
+const KeptSignIn = Schema.Struct({
+  checkedAt: Schema.Number,
+  marked: Schema.Boolean,
+  refused: Schema.optionalKey(Schema.Literal(true)),
+});
 type KeptSignIn = typeof KeptSignIn.Type;
 type KeptSignIns = Readonly<Partial<Record<ZeropsAgentId, KeptSignIn>>>;
 const KeptSignInsJson = Schema.fromJsonString(Schema.Record(Schema.String, KeptSignIn));
@@ -327,9 +334,10 @@ export interface ZeropsAgentAuthOptions {
   readonly homeDir: string;
   readonly envStorePath: string;
   /**
-   * Where each agent's last verified sign-in is kept across restarts. A boot checks an agent again
-   * only when it has no kept sign-in, or what that sign-in rests on (its credential file and
-   * platform flag, or the env store holding its token) was written since. Absent, every boot checks.
+   * Where each agent's last verdict is kept across restarts. A boot checks an agent again only when
+   * it has no kept sign-in, or what that sign-in rests on (its credential file and platform flag, or
+   * the env store holding its token) was written since; a login refused before the boot is checked
+   * again and reads refused until that check answers. Absent, every boot checks.
    */
   readonly keptSignInsPath?: string;
   /**
@@ -705,12 +713,19 @@ export const make = (options: ZeropsAgentAuthOptions) =>
           agentId,
           status === "authenticated"
             ? { checkedAt: startedAt, marked: (yield* Ref.get(state)).markedOAuth[agentId] }
-            : undefined,
+            : status === "unauthenticated"
+              ? { checkedAt: startedAt, marked: false, refused: true }
+              : undefined,
         );
         yield* publish;
         // After the publish: the card flips now, the picker's re-probe (a
-        // Claude probe takes seconds) follows on this agent's own queue.
-        if (reconcileProviderAuth !== undefined && status !== before.providerAuth[agentId]) {
+        // Claude probe takes seconds) follows on this agent's own queue. A refusal kept from before
+        // this server started is news to the picker at the first check.
+        if (
+          reconcileProviderAuth !== undefined &&
+          (status !== before.providerAuth[agentId] ||
+            (status === "unauthenticated" && completedChecks[agentId] < 0))
+        ) {
           yield* reconcileProviderAuth(agentId, status);
         }
         // A credential replaced while signed in may be another account: the provider reads its
@@ -860,8 +875,22 @@ export const make = (options: ZeropsAgentAuthOptions) =>
       // A sign-in verified before this restart stands while nothing it rests on was written since:
       // checking it again runs the agent's CLI, seconds of a one-core Mate's first minute.
       const kept = Option.getOrUndefined(keptSignIns)?.[agentId];
+      if (kept?.refused === true) {
+        // Refused before this restart and nothing it rests on written since: it reads refused from
+        // the first word, never signed in for the seconds until the check below answers.
+        const renewed =
+          (present && (yield* writtenAfter(credentialPath(agentId), kept.checkedAt))) ||
+          (token && (yield* writtenAfter(envStorePath, kept.checkedAt)));
+        if (!renewed) {
+          yield* Ref.update(state, (current) => ({
+            ...current,
+            providerAuth: { ...current.providerAuth, [agentId]: "unauthenticated" },
+          }));
+        }
+      }
       const keptStands =
         kept !== undefined &&
+        kept.refused !== true &&
         (!present ||
           (kept.marked &&
             initialEnv?.[`ZCP_AGENT_OAUTH_${suffix}`] === "true" &&

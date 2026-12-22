@@ -818,7 +818,7 @@ function ConversationView(props: ChatViewProps) {
   const setComposerDraftPrompt = useComposerDraftStore((store) => store.setPrompt);
   // The store's own reader, for a step that reads it once (zustand's getState is stable).
   const composerDrafts = useComposerDraftStore.getState;
-  const setComposerDraftModelSelection = useComposerDraftStore((store) => store.setModelSelection);
+  const { setModelSelection: setComposerDraftModelSelection } = composerDrafts();
   const setComposerDraftRuntimeMode = useComposerDraftStore((store) => store.setRuntimeMode);
   const setDraftThreadContext = useComposerDraftStore((store) => store.setDraftThreadContext);
   const setLogicalProjectDraftThreadId = useComposerDraftStore(
@@ -3031,13 +3031,16 @@ function ConversationView(props: ChatViewProps) {
   const zeropsSendBlockReason = admission.sendBlockReason;
   const zeropsArrivalHoldsComposer = admission.holdsComposer || mateSignIn;
   const activeProjectDisplayName = zeropsChrome.projectName ?? activeProject?.title;
+  const composerAimed = useComposerDraftStore(
+    (store) => store.getComposerAim(composerDraftTarget) !== undefined,
+  );
+  const mateHereName = admissionMate.kind === "mate" ? admissionMate.mate.name : null;
   const composerPlaceholders = resolveComposerPlaceholders({
     whoLivesHere: whoLivesHereKind,
     zeropsAvailable: zeropsChrome.projectAvailability === "available",
     chief: chiefConversation,
-    ...(activeThreadTask === null
-      ? {}
-      : { task: { mate: admissionMate.kind === "mate" ? admissionMate.mate.name : null } }),
+    ...(composerAimed ? { aimed: { mate: mateHereName } } : {}),
+    ...(activeThreadTask === null ? {} : { task: { mate: mateHereName } }),
   });
   const openFileSurface = useCallback(
     (relativePath: string, line?: number) => {

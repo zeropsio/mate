@@ -2,8 +2,8 @@
  * The page's side of the app-shell worker (`sw.ts`): whether this load registers it, and which
  * build the origin serves now, as its newest worker names it.
  *
- * The worker registers in production builds of the hosted app (`isHostedStaticApp`) at `/`, outside
- * Electron, when `navigator.serviceWorker` is available. `zerops.yml` enables it in `prod` and
+ * The worker registers in production builds of the hosted app (`isHostedStaticApp`) at `/`,
+ * when `navigator.serviceWorker` is available. `zerops.yml` enables it in `prod` and
  * `staging` with `VITE_APP_SHELL_WORKER=app-shell`.
  */
 
@@ -18,7 +18,6 @@ export interface AppShellWorkerSite {
   readonly hosted: boolean;
   /** `appBasePath()`: `""` at an origin root. */
   readonly basePath: string;
-  readonly electron: boolean;
   readonly serviceWorkers: boolean;
 }
 
@@ -31,7 +30,7 @@ export function appShellWorkerMode(site: AppShellWorkerSite): AppShellWorkerMode
   const mode = site.mode?.trim().toLowerCase();
   if (mode === "retire") return "retire";
   if (mode !== "app-shell") return "none";
-  if (!site.production || !site.hosted || site.basePath !== "" || site.electron) return "none";
+  if (!site.production || !site.hosted || site.basePath !== "") return "none";
   return "app-shell";
 }
 

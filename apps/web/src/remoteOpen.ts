@@ -8,15 +8,10 @@
  * beats server-advertised names (mDNS `<hostname>.local`).
  */
 import type { ConnectionTarget } from "@t3tools/client-runtime/connection";
-import {
-  REMOTE_CAPABLE_EDITOR_IDS,
-  type EditorId,
-  type EnvironmentId,
-  type RemoteOpenTarget,
-} from "@t3tools/contracts";
+import type { EnvironmentId, RemoteOpenTarget } from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 
 import { isLoopbackHostname } from "~/environments/primary/target";
 import { storedValue } from "~/lib/storedState";
@@ -60,8 +55,6 @@ function resolveRemoteOpenState(input: {
   readonly sshAlias: string | null;
   /** Server-advertised hosts; undefined on servers that predate the feature. */
   readonly remoteOpenTargets: ReadonlyArray<RemoteOpenTarget> | undefined;
-  /** True when running inside the desktop app's renderer. */
-  readonly isDesktopRenderer: boolean;
 }): RemoteOpenState {
   const { target } = input;
   // No catalog entry: keep today's exec behavior rather than guessing.
@@ -69,13 +62,8 @@ function resolveRemoteOpenState(input: {
     return LOCAL_EXEC;
   }
   if (target._tag === "PrimaryConnectionTarget") {
-    // The desktop app manages its own primary backend, so it is always on
-    // this machine even when its URL is not loopback (wsl-only mode binds
-    // the WSL2 NAT address). In a browser, a loopback primary means the
-    // browser runs on the serving machine; a tailnet/LAN URL means remote.
-    if (input.isDesktopRenderer) {
-      return LOCAL_EXEC;
-    }
+    // A loopback primary means the browser runs on the serving machine; a
+    // tailnet/LAN URL means remote.
     const hostname = parseHostname(target.httpBaseUrl);
     if (hostname !== null && isLoopbackHostname(hostname)) {
       return LOCAL_EXEC;
@@ -107,7 +95,6 @@ export function useRemoteOpenResolution(environmentId: EnvironmentId | null): Re
         target: presentation.entry.target,
         sshAlias,
         remoteOpenTargets: presentation.serverConfig?.remoteOpenTargets,
-        isDesktopRenderer: window.desktopBridge !== undefined,
       }),
       isResolved: true,
     };
@@ -118,74 +105,12 @@ export function useRemoteOpenState(environmentId: EnvironmentId | null): RemoteO
   return useRemoteOpenResolution(environmentId).state;
 }
 
-/**
- * Editors offered in remote-link mode. The desktop app probes the machine the
- * renderer runs on; a browser cannot, so it offers VS Code only.
- */
-const REMOTE_FALLBACK_EDITORS: ReadonlyArray<EditorId> = ["vscode"];
+/** Editors offered in remote-link mode: a browser cannot see which are installed. */
+export const REMOTE_LINK_EDITORS = ["vscode"] as const;
 
-let cachedProbedEditors: ReadonlyArray<EditorId> | null = null;
-
-function __resetRemoteEditorProbeForTests(): void {
-  cachedProbedEditors = null;
-}
-
-export function useRemoteCapableEditors(): ReadonlyArray<EditorId> {
-  const [editors, setEditors] = useState<ReadonlyArray<EditorId>>(
-    () => cachedProbedEditors ?? REMOTE_FALLBACK_EDITORS,
-  );
-
-  useEffect(() => {
-    if (cachedProbedEditors !== null) {
-      return;
-    }
-    const probe = window.desktopBridge?.probeRemoteEditors;
-    if (probe === undefined) {
-      cachedProbedEditors = REMOTE_FALLBACK_EDITORS;
-      return;
-    }
-    let cancelled = false;
-    probe().then(
-      (ids) => {
-        const remoteCapable = ids.filter((id) => REMOTE_CAPABLE_EDITOR_IDS.includes(id));
-        cachedProbedEditors = remoteCapable.length > 0 ? remoteCapable : REMOTE_FALLBACK_EDITORS;
-        if (!cancelled) {
-          setEditors(cachedProbedEditors);
-        }
-      },
-      () => {
-        cachedProbedEditors = REMOTE_FALLBACK_EDITORS;
-      },
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  return editors;
-}
-
-/**
- * Fire a remote editor deep link. In desktop, route through the Electron
- * shell so the OS handler opens without navigating the renderer; in a
- * browser, assign the location — unlike window.open this does not leave a
- * blank tab behind.
- *
- * Resolves false when the desktop shell refused the URL (e.g. an older
- * build whose protocol allowlist predates editor schemes) so callers do not
- * record a successful open that never happened.
- */
-export async function openRemoteEditorUrl(url: string): Promise<boolean> {
-  const bridge = window.desktopBridge;
-  if (bridge !== undefined) {
-    try {
-      return await bridge.openExternal(url);
-    } catch {
-      return false;
-    }
-  }
+/** Fire a remote editor deep link: unlike window.open, assigning leaves no blank tab behind. */
+export function openRemoteEditorUrl(url: string): void {
   window.location.assign(url);
-  return true;
 }
 
 /**

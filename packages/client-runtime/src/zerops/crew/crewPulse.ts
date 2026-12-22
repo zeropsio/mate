@@ -213,6 +213,19 @@ export function digestCrewWorks(digest: CrewDigest, of?: string): boolean {
   );
 }
 
+/**
+ * Whether a crew of the Mate's stands in its run, as HQ's digest of it last said: one moves, waits
+ * (up next, or on a person), or asks its person, or a piece waits to land. The overview gives a
+ * project with one a card of its own; a crew at rest asks for none.
+ */
+export function digestCrewActive(digest: CrewDigest): boolean {
+  return (
+    digest.attention.length > 0 ||
+    digest.readyTasks.length > 0 ||
+    (digest.crews ?? []).some(({ pulse }) => pulse.kind === "works" || pulse.kind === "waits")
+  );
+}
+
 /** A Mate's crews from HQ's digest of it, open or not: a line each, the crew at work first. */
 export function digestCrewPulses(input: {
   readonly digest: CrewDigest;

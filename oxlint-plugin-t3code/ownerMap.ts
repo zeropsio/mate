@@ -110,6 +110,22 @@ export const DOOR_ONLY: ReadonlyArray<string> = [`${WEB}/components/zerops/revie
 
 export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   {
+    // A Mate's run that stopped, named where nothing beside it names the Mate (a Needs you row):
+    // who stopped and why, in the words its status owner gives every surface.
+    concept: "a Mate's stopped run, named",
+    owner: [`${PROJECTIONS}/mate/mateStatus.ts`],
+    answer: ["mateStoppedNamed"],
+    derive: [],
+  },
+  {
+    // A task its Mate answered without a change waits for its taker's Mark done: its conversation's
+    // card and Needs you's row press the one the Board offers, under the reply read whole.
+    concept: "a task its Mate answered: its reply and Mark done",
+    owner: [`${WEB}/zerops/useTaskSession.ts`],
+    answer: ["useTaskMarkDone", "useTaskReply"],
+    derive: [],
+  },
+  {
     // Words the jump box sent a Mate (production 12-21: they went to the Mate picked next): held
     // with their Mate from the press and sent by one owner, whatever the box shows by then.
     concept: "words sent to a Mate from outside its conversation",
@@ -557,6 +573,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "ChangeSheetSideAsk",
       "useChangeReviewRead",
       "useChangeAskPress",
+      "useChangeOpening",
       "useReviewFiles",
       "useSheetClock",
       "ChangeSheetTarget",
@@ -565,7 +582,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "ChangeSheetComments",
     ],
     derive: [],
-    read: "`changeSheet` from the work door, joined with the tab's ask through `changeSheetOf`; on the web its surface reads its record and everything beside it through `useChangeSheetRead` and `useChangeSheetSide`, and a Needs you row presses its change's act through `useChangeAskPress`",
+    read: "`changeSheet` from the work door, joined with the tab's ask through `changeSheetOf`; on the web its surface reads its record and everything beside it through `useChangeSheetRead` and `useChangeSheetSide`, and a Needs you row presses its change's act through `useChangeAskPress` and opens to it through `useChangeOpening`",
   },
   {
     concept: "release verdict",
@@ -1266,6 +1283,14 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "`appOpenChanges` in a projection, `useOpenChanges` from `zerops/useOpenChanges.ts`",
   },
   {
+    // The composer asks it; its run's card says what waits, and what became of it.
+    concept: "a call its agent has to be allowed, as its run's card says it",
+    owner: [`${WEB}/zerops/runSteps/approvals.ts`],
+    answer: ["askedStep", "isApprovalLine", "wantsToRun"],
+    derive: [],
+    read: "`isApprovalLine`, `askedStep` and `wantsToRun` from `zerops/runSteps/approvals.ts`",
+  },
+  {
     // As HQ places it, or as the last visit had it until HQ's navigation is read.
     concept: "which application a Mate is of, and its changes as its conversation draws them",
     owner: [`${WEB}/zerops/useMateGroup.ts`, `${WEB}/zerops/useMateWork.ts`],
@@ -1299,7 +1324,6 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "zoneDay",
       "personClock",
       "useHourClock",
-      "resolveTimestampLocale",
       "formatTimestamp",
       "formatChatTimestampTooltip",
       "formatShortTimestamp",
@@ -1996,22 +2020,24 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   },
   {
     concept: "waiting for you",
-    owner: [
-      `${WEB}/zerops/waiting.logic.ts`,
-      `${WEB}/zerops/projectWaits.logic.ts`,
-      `${WEB}/zerops/waitingOpens.ts`,
-    ],
+    owner: [`${WEB}/zerops/waiting.logic.ts`, `${WEB}/zerops/waitingOpens.ts`],
     answer: [
       "needsYouList",
       "waitingCountWords",
-      "ProjectWait",
-      "projectWaits",
-      "projectWaitWords",
       "projectWaitLabel",
       "fixRequest",
       "waitAskers",
-      "signInAsked",
       "openCrewWait",
+      // Needs you's rows as its card draws and presses them: each row's press and what it opens to.
+      "needsYouAct",
+      "NeedsYouAct",
+      "needsYouSettledWord",
+      "NeedsYouEntry",
+      "NeedsYouList",
+      "NeedsYouListRow",
+      "WaitingItem",
+      "WaitingMateItem",
+      "isMateWait",
     ],
     derive: [],
     inputs: {

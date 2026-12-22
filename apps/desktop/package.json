@@ -3,29 +3,22 @@
   "version": "0.15.101",
   "private": true,
   "type": "module",
-  "main": "dist-electron/boot.cjs",
+  "main": "dist/main.cjs",
   "scripts": {
-    "ensure:electron": "node scripts/ensure-electron-runtime.mjs",
-    "start": "node scripts/start-electron.mjs",
-    "typecheck": "node ../../scripts/typecheck.ts",
-    "smoke-test": "node scripts/smoke-test.mjs"
-  },
-  "dependencies": {
-    "@effect/platform-node": "catalog:",
-    "@t3tools/client-runtime": "workspace:*",
-    "@t3tools/contracts": "workspace:*",
-    "@t3tools/shared": "workspace:*",
-    "effect": "catalog:",
-    "electron": "44.10.1",
-    "electron-updater": "^6.8.9"
+    "build": "vp pack",
+    "build:mac": "node scripts/build.ts",
+    "release:mac": "node scripts/release.ts",
+    "start": "vp pack && electron .",
+    "test": "vp test run",
+    "typecheck": "node ../../scripts/typecheck.ts"
   },
   "devDependencies": {
-    "@effect/vitest": "catalog:",
+    "@t3tools/contracts": "workspace:*",
+    "@t3tools/shared": "workspace:*",
     "@types/node": "catalog:",
-    "acorn": "8.16.0",
-    "cross-env": "^10.1.0",
+    "electron": "44.10.1",
     "electron-builder": "26.15.6",
     "vite-plus": "catalog:"
   },
-  "productName": "Zerops Mate (Alpha)"
+  "productName": "Zerops Mate"
 }
