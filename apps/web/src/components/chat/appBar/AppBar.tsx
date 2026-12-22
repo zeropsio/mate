@@ -721,6 +721,7 @@ export function AppBarView({
                 onOpenChange={setTasksOpen}
                 open={tasksOpen}
                 opensOn={opensTask}
+                release={releaseCard === null ? null : bar.release}
                 working={mate.state === "working"}
               />
             </>

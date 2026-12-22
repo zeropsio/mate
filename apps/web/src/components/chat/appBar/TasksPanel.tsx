@@ -3,15 +3,17 @@
  * (`WorkWay`), with how many stand at each step, where main stands and the places it builds; then
  * its own work under way, its Drafts and its Pull requests, each lane only where it holds work, or
  * with none that the Mate is free and how it gets some; then the project's Backlog, folded to its
- * count until opened, with the way to the whole Board. What landed and what other Mates do is the
- * Board's to list. A row of the Mate's own that waits on a press the reader makes carries it
- * (Accept, Merge); a row itself opens its change's review in the same panel, with the way back
- * (`useReleaseSteps`), or its task. It floats over the page's right edge as the review's dialog
- * does, and moves nothing behind it.
+ * count until opened, with the way to the whole Board; and at its foot, always in sight, how the
+ * project's release stands (`ReleaseTray`). What landed and what other Mates do is the Board's to
+ * list. A row of the Mate's own that waits on a press the reader makes carries it (Accept, Merge); a
+ * row itself opens its change's review in the same panel, with the way back (`useReleaseSteps`), or
+ * its task. It floats over the page's right edge as the review's dialog does, and moves nothing
+ * behind it.
  */
 import {
   MATE_BAR_WORDS,
   mateTaskGroupName,
+  type MateBarRelease,
   type MateBarRow,
   type MateTaskGroup,
 } from "@t3tools/client-runtime/zerops/mateBar";
@@ -303,7 +305,7 @@ function NoWork({
   return (
     <section
       aria-labelledby={titleId}
-      className="relative mx-2 grid min-h-37 content-start gap-1 pt-5"
+      className="relative mx-2 grid min-h-38 content-start gap-2 pt-5"
       data-work-free=""
     >
       <Text className="font-medium" id={titleId} render={<h2 />} variant="lead">
@@ -324,6 +326,25 @@ function NoWork({
   );
 }
 
+/**
+ * How the project's release stands, in the Merged gate's own words, always in sight under the list.
+ * It says and offers nothing to press: the release is made from the bar's Release.
+ */
+function ReleaseTray({ release }: { readonly release: MateBarRelease }) {
+  return (
+    <div className="grid shrink-0 gap-0.5 border-t border-border px-5 py-5" data-release-tray="">
+      <Text className="font-medium" render={<p />} variant="heading">
+        {release.said}
+      </Text>
+      {release.detail === undefined ? null : (
+        <Text render={<p />} variant="description">
+          {release.detail}
+        </Text>
+      )}
+    </div>
+  );
+}
+
 /** The list the panel opens on. */
 export function TasksList({
   view,
@@ -331,6 +352,7 @@ export function TasksList({
   working,
   face,
   content,
+  release,
   titleId,
   onOpenDraft,
   onClose,
@@ -342,6 +364,8 @@ export function TasksList({
   /** The Mate's face: 20 px in the drawing, 86 px where it holds no work. */
   readonly face: (size: 20 | 86) => ReactNode;
   readonly content: TasksPanelContent;
+  /** The project's release; `null` with no application, or until its Merged gate is read. */
+  readonly release: MateBarRelease | null;
   readonly titleId: string | undefined;
   readonly onOpenDraft: (row: { readonly key: string; readonly number: number }) => void;
   readonly onClose: () => void;
@@ -512,6 +536,7 @@ export function TasksList({
           </Text>
         )}
       </div>
+      {release === null ? null : <ReleaseTray release={release} />}
     </div>
   );
 }

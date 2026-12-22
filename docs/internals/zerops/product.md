@@ -112,6 +112,7 @@ V: the work ladder table (**Backlog**, **Drafts**, **Pull requests**, **main**, 
 - **Pill**: Mate · Board · Project with its version, then Release only where it does something.
   On the Board, whose Merged lane offers the release, a close stands in Release's place and goes back
   to the page the Board was opened from.
+  The panel of a Mate's work says at its foot how the release stands; the release is made from Release.
   The top bar belongs to the Mate you are in; the side
   panel's button sits beside it. No Mate list or home icon in it.
 - **Menu**: Orientation and notifications. A group has a project link on its row; a button goes

@@ -154,6 +154,8 @@ export interface ReleaseWaitMark {
 export interface MateBarRelease {
   readonly look: ReleaseButtonLook;
   readonly said: string;
+  /** The gate's line under its sentence, where it has one. */
+  readonly detail?: string;
   readonly opens: ReleaseOpens;
   /** What waits for a release; `null`: nothing does, or a release runs (its look says it). */
   readonly waits: ReleaseWaitMark | null;
@@ -174,20 +176,22 @@ const counted = (count: number): number | null => (count > 0 ? count : null);
  */
 export function mateBarRelease(
   gate: MergedGateState,
-  view: Pick<MergedGateView, "head" | "tone"> | null,
+  view: (Pick<MergedGateView, "head" | "tone"> & Partial<Pick<MergedGateView, "detail">>) | null,
   rollbacks: Readonly<Record<string, string>>,
 ): MateBarRelease | null {
   if (view === null) return null;
-  const said = view.head;
+  const detail = view.detail == null ? {} : { detail: view.detail };
+  const says = { said: view.head, ...detail };
   const card = { kind: "card" } as const;
   switch (gate.g) {
     case "releasing": {
       const goesBackTo = rollbacks[gate.version];
       return goesBackTo === undefined
-        ? { look: "releasing", said, opens: card, waits: null }
+        ? { look: "releasing", ...says, opens: card, waits: null }
         : {
             look: "rollingBack",
             said: MATE_BAR_WORDS.rollingBackTo(goesBackTo),
+            ...detail,
             opens: { kind: "rollback", tag: goesBackTo },
             waits: null,
           };
@@ -195,7 +199,7 @@ export function mateBarRelease(
     case "failed":
       return {
         look: "failed",
-        said,
+        ...says,
         opens: gate.next === null ? { kind: "card", tag: gate.version } : card,
         // The changes it carried still wait: the count stays, the reader's where they may go again.
         waits: gate.count === 0 ? null : { can: gate.next !== null, count: gate.count },
@@ -205,11 +209,11 @@ export function mateBarRelease(
       // first Production made from nothing merged is no news (a new project read "Released").
       const wentBackTo = rollbacks[gate.version];
       if (view.tone !== "ok" || (gate.count === 0 && wentBackTo === undefined))
-        return { look: "current", said, opens: card, waits: null };
+        return { look: "current", ...says, opens: card, waits: null };
       return wentBackTo === undefined
         ? {
             look: "released",
-            said,
+            ...says,
             opens: { kind: "card", tag: gate.version },
             waits: null,
             version: gate.version,
@@ -217,35 +221,36 @@ export function mateBarRelease(
         : {
             look: "rolledBack",
             said: MATE_BAR_WORDS.rolledBackTo(wentBackTo),
+            ...detail,
             opens: { kind: "card", tag: gate.version },
             waits: null,
           };
     }
     case "nothing":
-      return { look: "current", said, opens: card, waits: null };
+      return { look: "current", ...says, opens: card, waits: null };
     case "ready":
       return {
         look: "offered",
-        said,
+        ...says,
         opens: card,
         waits: { can: true, count: counted(gate.count) },
       };
     case "unknown":
       // Nobody can tell which merged changes Production has: a number would claim it.
-      return { look: "offered", said, opens: card, waits: { can: true, count: null } };
+      return { look: "offered", ...says, opens: card, waits: { can: true, count: null } };
     case "noProduction":
       // HQ's Put it live verdict says the first release is the reader's, whatever the count; with
       // only the application's own setup merged it is an offer nobody's work waits on.
       if (gate.first.kind === "yours" && !gate.first.empty)
         return {
           look: "offered",
-          said,
+          ...says,
           opens: card,
           waits: { can: true, count: counted(gate.count) },
         };
       return {
         look: "rest",
-        said,
+        ...says,
         opens: card,
         waits: gate.count === 0 ? null : { can: false, count: gate.count },
       };
@@ -253,12 +258,12 @@ export function mateBarRelease(
     case "noReleaser":
       return {
         look: "rest",
-        said,
+        ...says,
         opens: card,
         waits: { can: false, count: counted(gate.count) },
       };
     default:
-      return { look: "rest", said, opens: card, waits: null };
+      return { look: "rest", ...says, opens: card, waits: null };
   }
 }
 
