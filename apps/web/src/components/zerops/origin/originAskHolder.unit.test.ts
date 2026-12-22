@@ -162,8 +162,8 @@ it("OASK-PART-FAILED: Where one of several asked repositories was not brought in
   const repos = [follows("app"), { name: "web" }, { name: "api" }];
   const asked = ["app", "web", "api"];
   const bringing = originBringing(record, repos, asked, { url: URL_ });
-  if (bringing.kind !== "failed") throw new Error(bringing.kind);
-  const said = originNotBrought(bringing.parts, asked.length);
+  expect(bringing.kind).toBe("failed");
+  const said = originNotBrought(bringing.kind === "failed" ? bringing.parts : [], asked.length);
   expect(said).toMatch(/^web: .+ api: The code wasn't brought in from GitHub\. Choose again\.$/u);
   expect(originNotBrought([{ repo: "web", code: "not_finished" }], 1)).toBe(
     "Bringing the code in from GitHub didn't finish. Choose again.",

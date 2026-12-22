@@ -1164,7 +1164,7 @@ it.effect(
     }),
 );
 
-// witness: packages/client-runtime/src/data/operations/executors/hq.ts | intent.kind === "mark-restarts-unwritten" → false
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | try: () => api.markRestartsUnwritten(intent.projectId, intent.id), → try: async () => undefined,
 it.effect(
   "OP-RESTARTS-UNWRITTEN: A value Zerops refused is told to HQ as not written; breaks: HQ waits for a write that never comes, and the card shows an approval that stands",
   () =>

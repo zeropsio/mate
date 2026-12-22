@@ -87,7 +87,7 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/zerops/mcp/McpServers.ts | ready.added(proposal, name), { → Effect.void, {
+// witness: apps/server/src/zerops/mcp/McpServers.ts | ready.added(proposal, name), { → ready.added(name, name), {
 it.effect(
   "RH-MCPADDRESUME: A Mate that starts with a card's add the restart cut keeps how it ended and, where the server was written, reads the proposal's conversation so its agent hears, all once; breaks: the tool stands, the card says added and the agent that asked for it is never told",
   () =>
