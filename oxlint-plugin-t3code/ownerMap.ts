@@ -1640,6 +1640,13 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "`useCrewOfAsk` from `zerops/crew/useCrew.ts`: a crew ask's card nobody holds offers a standing crew only where its fence names it as it stands, and proposes its own crew otherwise",
   },
   {
+    concept: "the crew at work a crew's start would wait behind",
+    owner: [`${WEB}/zerops/crew/useCrew.ts`],
+    answer: ["useCrewAheadOf"],
+    derive: [],
+    read: "`useCrewAheadOf` from `zerops/crew/useCrew.ts`: a Mate's crews work one at a time, so a card that offers a crew names the one that works now before its press",
+  },
+  {
     concept: "a taken task's head in its conversation",
     owner: [
       `${WEB}/components/zerops/taskChapter.logic.ts`,
