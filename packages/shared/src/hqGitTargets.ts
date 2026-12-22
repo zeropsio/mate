@@ -157,8 +157,7 @@ const REMOTE_WORDS: Record<KnownRemoteRefusalReason, string> = {
     "The repository has no branch or tag by the name asked for. Ask your Mate to ask again with the right name.",
   origin_unreadable:
     "Mate couldn't read this repository. If it is private, your organization's GitHub app can't reach it yet: choose Keep the code on GitHub to give it access. Otherwise try again in a moment.",
-  superseded:
-    "Someone picked another GitHub repository for this one since, so Mate follows that one instead.",
+  superseded: "Someone changed where this repository comes from since, so Mate kept their change.",
 };
 
 /** The same explanation reaches HTTP clients and internal Git consumers. */
