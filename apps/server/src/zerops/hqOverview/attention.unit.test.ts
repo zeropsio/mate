@@ -144,7 +144,7 @@ it("HO31: The attention's main chat is the one the person spoke to, and its last
   assert.strictEqual(stamped.lastThreadId, "b");
 });
 
-// witness: apps/server/src/zerops/zeropsAttentionValue.ts | truncated: results.length > MATE_ATTENTION_IDS_MAX || questions.length > MATE_ATTENTION_IDS_MAX, → truncated: results.length > MATE_ATTENTION_IDS_MAX,
+// witness: apps/server/src/zerops/zeropsAttentionValue.ts | truncated: [results, questions, sends].some( → truncated: [results].some(
 it("HO32: Each attention list holds at most its bound of entries and the value is marked cut when either list is longer, while the waiting count counts every one", () => {
   const rows: ReadonlyArray<readonly [number, number, boolean]> = [
     [MATE_ATTENTION_IDS_MAX, 0, false],
@@ -200,7 +200,7 @@ it("HO33: An incarnation's attention starts at revision 0, keeps its revision wh
   }
 });
 
-// witness: apps/server/src/zerops/zeropsAttentionValue.ts | ? { ...candidate, results: candidate.results.slice(0, -1), truncated: true } → ? { ...candidate, results: candidate.results.slice(1), truncated: true }
+// witness: apps/server/src/zerops/zeropsAttentionValue.ts | ? { results: results.slice(0, -1) } → ? { results: results.slice(1) }
 it("HO34: An attention over one frame of the link drops the oldest entries of its longer list, marked cut, until it fits", () => {
   const long = (prefix: string, n: number) => `${prefix}-${n}-${"x".repeat(1_500)}`;
   const attention = attentionOf([
