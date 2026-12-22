@@ -127,8 +127,9 @@ export interface ChangeCardProps {
   /** HQ asks the reader for its next step: the stop it stands at wears their mark. */
   readonly waits?: boolean | undefined;
   /**
-   * Its side panel is open, or a message is aimed at it: it stands on the picked ground, and folded
-   * it carries no press (the panel holds them).
+   * Its sheet or the side panel's Changes shows it, or a message is aimed at it: it stands on the
+   * picked ground, its presses quiet, and folded it carries no press (the panel holds them), so one
+   * primary press stands on the screen.
    */
   readonly picked?: boolean | undefined;
   /** The caller's clock, for a still picture of a run. */
@@ -899,6 +900,7 @@ function OpenCard({
   crew,
   crewActions = NO_CREW_ACTIONS,
   piecesOpen = false,
+  picked = false,
 }: DrawnProps) {
   // The press hovered or focused: the arrow and the band say where it takes the card.
   const [hovered, setHovered] = useState<ChangeCardPress | undefined>(undefined);
@@ -982,6 +984,8 @@ function OpenCard({
           onHover={setHovered}
           onPress={(press) => onPress(press.act)}
           presses={presses}
+          // Its sheet or the side panel shows it: their press is the one that stands out.
+          quiet={picked}
         />
       )}
     </div>
@@ -1253,6 +1257,7 @@ function CardPresses({
   number,
   disabled,
   standingOf,
+  quiet = false,
   onHover,
   onPress,
 }: {
@@ -1263,6 +1268,8 @@ function CardPresses({
   readonly number: number | undefined;
   readonly disabled: boolean;
   readonly standingOf?: ((act: ProcessAct) => PressStanding) | undefined;
+  /** Another surface shows the work with its own press: no press of these stands out. */
+  readonly quiet?: boolean | undefined;
   readonly onHover: (press: ChangeCardPress | undefined) => void;
   readonly onPress: (press: ChangeCardPress) => void;
 }) {
@@ -1281,7 +1288,7 @@ function CardPresses({
       standsHeld={heldPress(press)}
       onHover={onHover}
       onPress={onPress}
-      press={press}
+      press={quiet && press.look === "primary" ? { ...press, look: "secondary" } : press}
     />
   );
   if (lead === undefined || destinations.length < 2 || number === undefined)
@@ -1310,7 +1317,7 @@ function CardPresses({
                 aria-label={howFar}
                 disabled={destinations.every(waitsPress)}
                 size="icon-md"
-                variant="primary"
+                variant={quiet ? "secondary" : "primary"}
               />
             }
           >

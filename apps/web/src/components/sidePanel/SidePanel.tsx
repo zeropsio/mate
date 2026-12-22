@@ -40,6 +40,7 @@ import {
   placeOfLetter,
   VISIT_WORDS,
   type PanelSubject,
+  type PanelVersions,
 } from "./sidePanel.logic";
 import { SubjectMenu } from "./SubjectMenu";
 
@@ -69,6 +70,40 @@ const typing = (target: EventTarget) =>
   target instanceof Element &&
   target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])') !==
     null;
+
+/**
+ * The version heading a conversation's panel (`panelSubject`) and the versions its menu lists: the
+ * panel's head, and the conversation, whose card of the change the panel shows on Changes steps
+ * back, read this one answer.
+ */
+export function usePanelSubject({
+  threadRef,
+  chief,
+  mate,
+  addresses,
+}: {
+  readonly threadRef: ScopedThreadRef | null;
+  readonly chief: boolean;
+  readonly mate: PanelMate;
+  readonly addresses: PanelConversation["app"]["addresses"];
+}): { readonly subject: PanelSubject | null; readonly versions: PanelVersions } {
+  const stored = useRightPanelStore((state) =>
+    selectThreadRightPanelState(state.byThreadKey, threadRef),
+  );
+  const drafts = useMateDraftRows(chief ? undefined : mate.groupId, mate.projectId);
+  const versions = panelVersions(drafts, addresses);
+  const subject = chief
+    ? null
+    : panelSubject({
+        chosen: stored.subject,
+        site: stored.site,
+        versions,
+        addresses,
+        draftsRead: drafts !== null,
+        mate: mate.projectId ?? "",
+      });
+  return { subject, versions };
+}
 
 export function SidePanel({
   threadRef,
@@ -100,19 +135,12 @@ export function SidePanel({
     selectThreadRightPanelState(state.byThreadKey, threadRef),
   );
   const phone = useMediaQuery("max-sm");
-  const drafts = useMateDraftRows(chief ? undefined : mate.groupId, mate.projectId);
-  const { addresses } = conversation.app;
-  const versions = panelVersions(drafts, addresses);
-  const subject = chief
-    ? null
-    : panelSubject({
-        chosen: stored.subject,
-        site: stored.site,
-        versions,
-        addresses,
-        draftsRead: drafts !== null,
-        mate: mate.projectId ?? "",
-      });
+  const { subject, versions } = usePanelSubject({
+    threadRef,
+    chief,
+    mate,
+    addresses: conversation.app.addresses,
+  });
   const places = sidePanelPlaces(chief);
   const place = shownPlace(stored, places);
   const visit =

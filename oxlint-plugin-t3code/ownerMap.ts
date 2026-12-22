@@ -725,6 +725,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       `${WEB}/rightPanelStore.ts`,
       `${WEB}/components/sidePanel/sidePanel.logic.ts`,
       `${WEB}/components/sidePanel/panelPages.tsx`,
+      `${WEB}/components/sidePanel/SidePanel.tsx`,
       `${WEB}/zerops/openInMatePanel.tsx`,
     ],
     answer: [
@@ -736,6 +737,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "PanelTerminalGroup",
       "panelVersions",
       "panelSubject",
+      "usePanelSubject",
       "subjectSite",
       "PanelSubject",
       "PanelVersions",
@@ -748,7 +750,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "chooseChangeInPanel",
     ],
     derive: [],
-    read: "the panel reads where it stands from `useRightPanelStore` and its subject from `panelSubject` over `panelVersions`; a page is `PANEL_PAGES[place or visit]` handed a `PanelPageInput`; a press elsewhere opens it through the store's own presses, `openSiteInPanel` or `chooseChangeInPanel`",
+    read: "the panel reads where it stands from `useRightPanelStore` and its subject from `panelSubject` over `panelVersions` (`usePanelSubject`, which the conversation reads too); a page is `PANEL_PAGES[place or visit]` handed a `PanelPageInput`; a press elsewhere opens it through the store's own presses, `openSiteInPanel` or `chooseChangeInPanel`",
   },
   {
     // The empty link opens the overview on Mine or All: from the organization's remembered landing
