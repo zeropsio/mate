@@ -79,6 +79,27 @@ export function originAskDetails(input: {
   };
 }
 
+/**
+ * The same for a member, whom HQ lets keep the code in Mate but not connect GitHub: `keeps` false
+ * for one who only reads the project and answers neither. HQ admits a private repository to a member
+ * only where a project they read holds its code already.
+ */
+export function originMemberWords(input: {
+  readonly url: string;
+  readonly mateName: string;
+  readonly organization: string | undefined;
+  readonly visibility: OriginVisibility;
+  readonly keeps: boolean;
+}): string {
+  const { mateName: mate } = input;
+  const admin = `an Owner or Admin of ${input.organization ?? "your organization"}`;
+  if (!input.keeps)
+    return `You can only read this project. Someone who works on it can keep the code in Mate, and ${admin} can also connect it to GitHub.`;
+  if (input.visibility === "hidden")
+    return `${githubName(input.url) ?? originAddress(input.url)} is private, or not there. You can keep its code in Mate if a project you work in already has it. Otherwise ${admin} answers this question.`;
+  return `In Mate, ${mate} keeps the code here and only reads from GitHub. To have its changes open on GitHub, ask ${admin}: they answer this same question.`;
+}
+
 function detailWords(
   input: { readonly url: string; readonly mateName: string; readonly visibility: OriginVisibility },
   reach: OriginAppReach,

@@ -82,12 +82,12 @@ it("OASK-TRIP-RECORD: A trip to GitHub pressed by the signed-in person is carrie
   expect(takeOriginTrip(mark, 1_000 + 16 * 60_000)).toBe(null);
 });
 
-// witness: apps/web/src/components/zerops/origin/originAsk.logic.ts |     return "Only an Owner or Admin of your organization keeps a GitHub repository's code in Mate. The question stays open for one of them."; →     return answer();
-it("OASK-MEMBER-KEEP-OPEN: A member's Keep the code in Mate tells the Mate nothing and says an Owner or Admin answers, so the ask stays open for them; breaks: the Mate takes the code as kept in Mate though HQ never follows the repository (audit item 2)", async () => {
+// witness: apps/web/src/components/zerops/origin/originAsk.logic.ts |   return follow(url); →   return (await follow(url)) === null ? null : answer();
+it("OASK-MEMBER-KEEP-OPEN: A Keep the code in Mate HQ refuses a member tells the Mate nothing and says an Owner or Admin answers, so the ask stays open for them; breaks: the Mate takes the code as kept in Mate though HQ never follows the repository (audit item 2)", async () => {
   let told = 0;
   const said = await keepInMate(
     "https://github.com/krls2020/gite2e-shop",
-    "owner-or-admin",
+    async () => originNotBrought([{ repo: "web", code: "origin_needs_admin" }], 1),
     async () => {
       told += 1;
       return null;

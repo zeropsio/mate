@@ -11,6 +11,7 @@
 import type { HqDecision, HqOffers } from "./hqOffers.ts";
 import {
   addMatePermission,
+  appPermission,
   attachPermission,
   changePermission,
   createAppPermission,
@@ -86,6 +87,10 @@ export function applicationOffers(facts: PermissionFacts, app: ApplicationFacts)
   return {
     add_mate: addMatePermission(facts, app.projectIds, creator),
     structure,
+    // HQ still refuses a member a repository it can't tell they may read (`origin_needs_admin`).
+    follow_repository: structure.allow
+      ? structure
+      : appPermission(facts, "push_repo", app.projectIds, creator),
     connect_remote: structure,
     replace_remote_token: structure,
     update_remote_address: structure,

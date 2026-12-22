@@ -179,27 +179,24 @@ function AskCard({
       setPending(outcome);
       const refused = await keepInMate(
         ask.url,
-        // HQ follows on the same verdict it connects on.
-        offer.kind === "refused"
-          ? "owner-or-admin"
-          : follow === undefined
-            ? undefined
-            : async (url) => {
-                try {
-                  // Each repository the asks name, but one brought in already, follows the one
-                  // address. The branch the ask named comes in as main: the code asked for.
-                  await follow(originLeft(detail.follows, repos, asked, ask), url, ask.ref);
-                  return null;
-                } catch (cause) {
-                  return cause instanceof OperationStopped ? cause.message : FOLLOW_UNSURE;
-                }
-              },
+        follow === undefined
+          ? undefined
+          : async (url) => {
+              try {
+                // Each repository the asks name, but one brought in already, follows the one
+                // address. The branch the ask named comes in as main: the code asked for.
+                await follow(originLeft(detail.follows, repos, asked, ask), url, ask.ref);
+                return null;
+              } catch (cause) {
+                return cause instanceof OperationStopped ? cause.message : FOLLOW_UNSURE;
+              }
+            },
         () => tell(outcome),
       );
       if (pendingRef.current === null) setPending(null);
       return refused;
     },
-    [ask, asked, detail.follows, follow, offer.kind, repos, tell],
+    [ask, asked, detail.follows, follow, repos, tell],
   );
   const outcome = group.outcome(repos);
   // The one repository that keeps its code on the address (item 10), while HQ does not mount it.
@@ -240,7 +237,8 @@ function AskCard({
   const holderEntry = repos?.find((entry) => entry.name === holding);
   return (
     <OriginAskCard
-      member={offer.kind === "refused"}
+      member={!watching && offer.kind === "refused"}
+      keeps={target.keeps}
       ask={unmounted[0] === undefined ? ask : { ...ask, repo: unmounted[0] }}
       github={
         watching || appId === null

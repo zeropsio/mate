@@ -57,6 +57,7 @@ export type HqMoveRefusals = typeof HqMoveRefusals.Type;
 export type HqApplicationVerb =
   | "add_mate"
   | "structure"
+  | "follow_repository"
   | "add_stage"
   | "add_production"
   | "add_git_environment";
@@ -64,9 +65,12 @@ export type HqApplicationOffers = { readonly [K in HqApplicationVerb]?: HqDecisi
 
 /**
  * The verb HQ admits every write to a repository's remote on: mirroring it through the GitHub app
- * or with a token, its token, its address, disconnecting it, following a GitHub repository.
+ * or with a token, its token, its address, disconnecting it, ending a follow.
  */
 export const HQ_REMOTE_WRITE_VERB = "structure" satisfies HqApplicationVerb;
+
+/** The verb HQ admits bringing a GitHub repository's code into Mate on: whoever develops there. */
+export const HQ_FOLLOW_VERB = "follow_repository" satisfies HqApplicationVerb;
 
 /** HQ's offer on a project (its `offers`): set a Mate up on it again after a deleted adoption. */
 export const HQ_OFFER_SET_UP_MATE = "set_up_mate";

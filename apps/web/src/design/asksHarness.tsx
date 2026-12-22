@@ -848,7 +848,10 @@ const CHOOSE_STATES = [
   ["not-connected", "Picked GitHub, not connected now"],
   ["untold", "Kept on GitHub, the Mate didn't hear it"],
   ["follow-failed", "Keep in Mate: HQ couldn't bring the code in"],
-  ["member", "Needs an Owner or Admin"],
+  ["member", "A member: public"],
+  ["member-private", "A member: private"],
+  ["member-refused", "A member: HQ can't tell they may read it"],
+  ["member-reads", "A member who only reads the project"],
   ["declined", "Kept in Mate"],
   ["closed", "Replaced"],
 ] as const;
@@ -869,7 +872,19 @@ const BRANCH_REF = originAskGroup(
 
 // The press began a while ago: its line counts from here.
 const PRESSED_AT = new Date(Date.now() - 12_000).toISOString();
-const CHOOSE_PRIVATE = new Set<ChooseState>(["private", "private-unreached", "private-unknown"]);
+const CHOOSE_PRIVATE = new Set<ChooseState>([
+  "private",
+  "private-unreached",
+  "private-unknown",
+  "member-private",
+  "member-refused",
+]);
+const CHOOSE_MEMBER = new Set<ChooseState>([
+  "member",
+  "member-private",
+  "member-refused",
+  "member-reads",
+]);
 
 function Choose() {
   const [state, setState] = useState<ChooseState>(
@@ -909,7 +924,8 @@ function Choose() {
           onMake: NOTHING,
         }}
         mateName={MATE}
-        member={state === "member"}
+        member={CHOOSE_MEMBER.has(state)}
+        keeps={state !== "member-reads"}
         onAnswer={async () =>
           state === "keep-refused" ? remoteRefusalWords({ reason: "origin_unreadable" }) : null
         }
@@ -922,7 +938,9 @@ function Choose() {
         notBrought={
           state === "follow-failed"
             ? originNotBrought([{ repo: "shop", code: "github_unavailable" }], 1)
-            : undefined
+            : state === "member-refused"
+              ? originNotBrought([{ repo: "shop", code: "origin_needs_admin" }], 1)
+              : undefined
         }
         protection={
           state === "connected" || state === "untold"
@@ -939,22 +957,11 @@ function Choose() {
         }
         state={originAskState({
           state:
-            state === "pending" ||
-            state === "branch" ||
-            state === "copying" ||
-            state === "paused" ||
-            state === "refused" ||
-            state === "keep-refused" ||
-            state === "private" ||
-            state === "private-unreached" ||
-            state === "private-unknown" ||
-            state === "untold" ||
-            state === "follow-failed" ||
-            state === "member"
-              ? "open"
+            state === "connected" || state === "declined" || state === "closed"
+              ? state
               : state === "not-connected"
                 ? "connected"
-                : state,
+                : "open",
           pending: null,
           bringing: state === "pending" ? { kind: "running", since: PRESSED_AT } : { kind: "none" },
           outcome:

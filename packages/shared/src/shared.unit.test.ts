@@ -15,7 +15,7 @@ import {
 } from "./crewHome.ts";
 import { crewFromAsk } from "./crewTemplates.ts";
 import { boardPutRequestId, boardTaskOf, HqAppTasksView, type HqAppTask } from "./hqIntake.ts";
-import { hqOffer } from "./hqOffers.ts";
+import { hqOffer, HQ_FOLLOW_VERB, HQ_REMOTE_WRITE_VERB } from "./hqOffers.ts";
 import { HqPersonFacts } from "./hqStream.ts";
 import { HqChangeLifecycleFields, leaseMayBeOf } from "./hqChanges.ts";
 import { HqMateParts } from "./hqStream.ts";
@@ -581,6 +581,30 @@ it("SH-PUT-LIVE-HQ: The doors' Put it live offer is HQ's verdict on the reader's
   expect(offer(refused)).toMatchObject({ kind: "refused", reason: refused.reason });
   expect(offer({ allow: true }).kind).toBe("allowed");
   expect(offer(undefined).kind).toBe("unknown");
+});
+
+// witness: packages/shared/src/zeropsOffers.ts |       : appPermission(facts, "push_repo", app.projectIds, creator), →       : structure,
+it("SH-FOLLOW-MEMBER: Bringing a GitHub repository's code into Mate is offered to an Owner, an Admin and whoever develops in the application, connecting GitHub to an Owner or Admin alone, and neither to a reader; breaks: a Basic user's Mate waits for an Admin to keep a public repository's code, or a reader presses what HQ refuses", () => {
+  const offered = (["OWNER", "ADMIN", "BASIC_USER", "READ_ONLY"] as const).map((roleCode) => {
+    const can = applicationOffers(
+      {
+        member: { roleCode, status: "ACTIVE", canCreateProjects: false },
+        project: (id) => (id === "mate" ? {} : undefined),
+      },
+      {
+        projectIds: ["mate"],
+        placements: [{ projectId: "mate", kind: "mate" }],
+        production: null,
+      },
+    );
+    return [hqOffer(can, HQ_FOLLOW_VERB).kind, hqOffer(can, HQ_REMOTE_WRITE_VERB).kind];
+  });
+  expect(offered).toEqual([
+    ["allowed", "allowed"],
+    ["allowed", "allowed"],
+    ["allowed", "refused"],
+    ["refused", "refused"],
+  ]);
 });
 
 // witness: packages/shared/src/zeropsPermissions.ts |     app.listed === true && →     false &&

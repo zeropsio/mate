@@ -53,6 +53,8 @@ export const HqRemoteRefusalReason = openLiterals([
   "ref_missing",
   "origin_unreadable",
   "superseded",
+  "not_app_developer",
+  "origin_needs_admin",
 ]);
 export type HqRemoteRefusalReason = typeof HqRemoteRefusalReason.Type;
 type KnownRemoteRefusalReason = Exclude<HqRemoteRefusalReason, UnknownWord>;
@@ -158,6 +160,11 @@ const REMOTE_WORDS: Record<KnownRemoteRefusalReason, string> = {
   origin_unreadable:
     "Mate couldn't read this repository. If it is private, your organization's GitHub app can't reach it yet: choose Keep the code on GitHub to give it access. Otherwise try again in a moment.",
   superseded: "Someone changed where this repository comes from since, so Mate kept their change.",
+  not_app_developer:
+    "You need more than Read access to one of this project's Zerops projects to bring code into it.",
+  // Everybody who reads the question reads this, the Owner who answers it too.
+  origin_needs_admin:
+    "This repository is private, or not there, and Mate can't tell that the person who chose this may read it. An Owner or Admin answers here instead.",
 };
 
 /** The same explanation reaches HTTP clients and internal Git consumers. */

@@ -1,7 +1,7 @@
 /** Mounted Git controls use the account coordinator and the official HQ's offered verdicts. */
 import { hqEnvironmentOffers, hqNavigation } from "@t3tools/client-runtime/data";
 import type { HqEnvironmentId } from "@t3tools/contracts";
-import type { HqOffers } from "@t3tools/shared/hqOffers";
+import { HQ_FOLLOW_VERB, type HqOffers, hqOffer } from "@t3tools/shared/hqOffers";
 import { Atom } from "effect/reactivity";
 import { useAccountOrgId, useProjection } from "./ZeropsAccountData";
 import {
@@ -41,6 +41,8 @@ export function useGitTargetOperations(appId: string) {
   return {
     orgId,
     can: app?.can,
+    /** Whether HQ lets the person bring a GitHub repository's code into Mate (`actions.follow`). */
+    keeps: hqOffer(app?.can, HQ_FOLLOW_VERB).kind !== "refused",
     /**
      * Presses a remote write (`press`) without waiting for its end: `requestId`, the press's own,
      * is there at once, so the press follows it through its operation's record (`useRepoPress`),

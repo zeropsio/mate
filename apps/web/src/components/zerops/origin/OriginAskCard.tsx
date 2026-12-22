@@ -29,7 +29,12 @@ import {
 } from "./originAsk.logic";
 import { takeOriginReturn } from "../github/githubReturn";
 import { type OriginTripPick, takeOriginTrip } from "../github/githubTripPress";
-import { type OriginAppReach, type OriginVisibility, originAskDetails } from "./originVisibility";
+import {
+  type OriginAppReach,
+  type OriginVisibility,
+  originAskDetails,
+  originMemberWords,
+} from "./originVisibility";
 import type { OriginAskActivityPayload } from "@t3tools/client-runtime/data";
 import { Text } from "~/components/ui/text";
 
@@ -43,11 +48,10 @@ export interface OriginAskCardProps {
    * HQ has not placed the Mate, and the GitHub way waits.
    */
   readonly github: OriginGithubProps | undefined;
-  /**
-   * HQ leaves a GitHub repository's code to an Owner or Admin (audit item 2): a member reads who
-   * answers before any press, and the ask stays open for them.
-   */
+  /** HQ leaves connecting GitHub to an Owner or Admin: a member is offered only keeping in Mate. */
   readonly member?: boolean;
+  /** Whether HQ lets the person bring the code into Mate: not one who only reads the project. */
+  readonly keeps?: boolean;
   /** Tells the engine the pick; `null` once it took it, else why not. */
   readonly onAnswer: (outcome: OriginAskSaid) => Promise<string | null>;
   /** Whether GitHub shows the repository to anyone: a private one is given access on GitHub. */
@@ -72,6 +76,7 @@ export function OriginAskCard({
   mateName,
   github,
   member = false,
+  keeps = true,
   onAnswer,
   visibility = "unknown",
   reach = "unknown",
@@ -137,18 +142,18 @@ export function OriginAskCard({
     step !== null && CARD_STOPS.has(step.kind) && step.words !== null ? step.words : null;
   // A private repository the app can't reach yet HQ can't read: the press first lets the app see
   // it on GitHub, and back here the sheet keeps the code in Mate by itself (D7).
-  // A member answers neither way on GitHub's side: an Owner or Admin does, from this question.
-  const leftToAdmin = member && waiting && repository !== null;
+  // A member is never sent to GitHub to give the app access: HQ answers their press.
+  const byMember = member && waiting && repository !== null;
   const inMate = {
     label: "Keep the code in Mate",
     onPress: () => {
-      if (details.inMate || github === undefined) void answer("declined");
+      if (byMember || details.inMate || github === undefined) void answer("declined");
       else {
         setPick("declined");
         setSheet(true);
       }
     },
-    disabled: leftToAdmin || (!details.inMate && github === undefined),
+    disabled: byMember ? !keeps : !details.inMate && github === undefined,
   };
 
   // The sheet outlives the card's answer: HQ's mount answers on GitHub, and the sheet goes on to
@@ -162,7 +167,7 @@ export function OriginAskCard({
             kept !== null ? null : (
               <AskFooter
                 also={
-                  repository === null ? undefined : (
+                  repository === null || byMember ? undefined : (
                     <Button
                       className="@max-md:flex-1"
                       disabled={inMate.disabled}
@@ -175,7 +180,7 @@ export function OriginAskCard({
                   )
                 }
                 main={
-                  repository === null
+                  repository === null || byMember
                     ? inMate
                     : ready !== null
                       ? {
@@ -190,7 +195,6 @@ export function OriginAskCard({
                             setSheet(true);
                           },
                           disabled:
-                            leftToAdmin ||
                             github === undefined ||
                             step?.kind === "archived" ||
                             step?.kind === "used",
@@ -202,7 +206,7 @@ export function OriginAskCard({
           }
           // What each choice means, one press away while it waits.
           details={
-            waiting && visibility !== "hidden" && ready === null && !leftToAdmin ? (
+            waiting && visibility !== "hidden" && ready === null && !byMember ? (
               <Text render={<p />} variant="description">
                 {details.words}
               </Text>
@@ -236,14 +240,18 @@ export function OriginAskCard({
               : { who: mateName, words: ask.reason }
           }
         >
-          {leftToAdmin ? (
+          {byMember && !(visibility === "hidden" && said !== null) ? (
             <Text data-origin-member="" render={<p />} variant="description">
-              Only an Owner or Admin of {github?.organization ?? "your organization"} connects a
-              Mate's code to GitHub. Ask one: they find this question in {mateName}'s conversation
-              and connect it with one press.
+              {originMemberWords({
+                url: ask.url,
+                mateName,
+                organization: github?.organization,
+                visibility,
+                keeps,
+              })}
             </Text>
           ) : null}
-          {waiting && visibility === "hidden" && ready === null && !leftToAdmin ? (
+          {waiting && visibility === "hidden" && ready === null && !byMember ? (
             <Text data-origin-private="" render={<p />} variant="description">
               {details.words}
             </Text>

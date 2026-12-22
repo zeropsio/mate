@@ -391,7 +391,13 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     // answers, never GitHub's answer itself.
     concept: "an origin repository's visibility on GitHub",
     owner: [`${WEB}/components/zerops/origin/originVisibility.ts`],
-    answer: ["useGithubVisibility", "OriginVisibility", "originAskDetails", "githubVisibilityUrl"],
+    answer: [
+      "useGithubVisibility",
+      "OriginVisibility",
+      "originAskDetails",
+      "originMemberWords",
+      "githubVisibilityUrl",
+    ],
     derive: [],
   },
   {
