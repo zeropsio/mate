@@ -5,13 +5,12 @@ import {
 import { expect, it } from "vite-plus/test";
 
 import {
-  fixRequest,
   needsYouList,
-  needsYouRow,
   projectWaitLabel,
   type NeedsYouEntry,
   type WaitingItem,
 } from "~/zerops/waiting.logic";
+import { fixRequest, needsYouRow } from "~/zerops/waitingKinds";
 
 /** The one row Needs you draws of a single thing that waits. */
 const entryOf = (item: WaitingItem): NeedsYouEntry => {
@@ -20,7 +19,7 @@ const entryOf = (item: WaitingItem): NeedsYouEntry => {
   return entry;
 };
 
-// witness: apps/web/src/zerops/waiting.logic.ts |   kind === "failed" && organizationKeyRefused(error); →   kind === "failed" && error === undefined;
+// witness: apps/web/src/zerops/waitingKinds.ts |   kind === "failed" && organizationKeyRefused(error); →   kind === "failed" && error === undefined;
 it("MN-KEYREFUSED: A Mate stopped by the organization's refused API key says so and opens to why; breaks: the card asks the Mate to fix it, which the same key refuses again", () => {
   const kit = (error: string) =>
     ({
@@ -47,7 +46,7 @@ it("MN-KEYREFUSED: A Mate stopped by the organization's refused API key says so 
   expect(fixRequest(kit("The type check stopped"))?.error).toBe("The type check stopped");
 });
 
-// witness: apps/web/src/zerops/waiting.logic.ts |     whose: work.single ? `${name}'s ${work.words}` : `${work.words} from ${name}`, →     whose: work.single ? `${name}'s change` : `${work.words} from ${name}`,
+// witness: apps/web/src/zerops/waitingKinds.ts |     whose: work.single ? `${name}'s ${work.words}` : `${work.words} from ${name}`, →     whose: work.single ? `${name}'s change` : `${work.words} from ${name}`,
 it("MN442: The Overview card calls a Draft a draft", () => {
   const change = {
     groupId: "tea",

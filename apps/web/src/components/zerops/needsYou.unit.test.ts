@@ -21,15 +21,13 @@ import {
 } from "~/design/project-page.fixtures";
 import {
   needsYouList,
-  needsYouRow,
-  reviewWork,
-  waitingPhrase,
   type WaitingCrewNeed,
   type WaitingItem,
   type WaitingMateItem,
 } from "~/zerops/waiting.logic";
+import { needsYouRow, reviewWork, waitingPhrase } from "~/zerops/waitingKinds";
 
-// witness: apps/web/src/zerops/waiting.logic.ts | const work = reviewWork(reviewCounts); → const work = reviewWork(undefined);
+// witness: apps/web/src/zerops/waitingKinds.ts | const work = reviewWork(reviewCounts); → const work = reviewWork(undefined);
 it("MN445: A Mate's review wait names Drafts and accepted changes in Needs you, and treats absent counts as one change; breaks: a Draft waiting for Accept is called a change in the menu", () => {
   const title = "Save a search";
   for (const [reviewCounts, work, phrase] of [
@@ -285,7 +283,7 @@ it("MN-HOLDSTOP: The changes of one project that one press frees stand as one Ne
   ]);
 });
 
-// witness: apps/web/src/zerops/waiting.logic.ts |   change?.signIn === true ? NEED_WORDS.signIn : workNeedWord(change?.need ?? "accept"); →   workNeedWord(change?.need ?? "accept");
+// witness: apps/web/src/zerops/waitingKinds.ts |   change?.signIn === true ? NEED_WORDS.signIn : workNeedWord(change?.need ?? "accept"); →   workNeedWord(change?.need ?? "accept");
 it("MN-SIGNIN: A change whose Mate needs the reader's sign-in before it can fix it ends its Needs you row in Sign in, not Fix; breaks: the row offers Fix, a press its signed-out Mate cannot take", () => {
   const fix = waitingChange("fix", ["stand", "herbs"], "fix");
   if (fix.kind !== "change" || fix.mate.change === undefined) throw new Error("no change");
@@ -296,7 +294,7 @@ it("MN-SIGNIN: A change whose Mate needs the reader's sign-in before it can fix 
   expect([needsYouRow(fix).word, needsYouRow(signedOut).word]).toEqual(["Fix", "Sign in"]);
 });
 
-// witness: apps/web/src/zerops/waiting.logic.ts |   item.kind === "sign-in" && item.mate.signInNeed === "sign-in-again"; →   item.kind === "sign-in";
+// witness: apps/web/src/zerops/waitingKinds.ts |   item.kind === "sign-in" && item.mate.signInNeed === "sign-in-again"; →   item.kind === "sign-in";
 it("MN486: Needs you stands every Mate to sign in again after the work rows, in their order, standing open where three or fewer and all folded behind their line where more, each counted as its own press, while a Mate's first sign-in stays among the work rows, with whoever else cannot go on; breaks: twelve stale sign-ins bury the work, or a Mate being set up waits folded behind them", () => {
   expect(
     listed([
@@ -324,7 +322,7 @@ it("MN486: Needs you stands every Mate to sign in again after the work rows, in 
   ).toEqual({ work: ["fix"], shown: ["ada", "bram"], folded: [], count: 3 });
 });
 
-// witness: apps/web/src/zerops/waiting.logic.ts |         title: crewAskWords(item.crew.crewmate.name, item.crew.need, item.crew.title, question), →         title: crewAskWords(item.crew.crewmate.name, item.crew.need, undefined, question),
+// witness: apps/web/src/zerops/waitingKinds.ts | crewAskWords(crew.crewmate.name, crew.need, crew.title, question) → crewAskWords(crew.crewmate.name, crew.need, undefined, question)
 it("MN-CREWPLAN: A crewmate's need in Needs you names the crewmate and the piece it waits on, the Mate it is in on the line under, and leaves its act to its press; breaks: a lead's plan reads only the lead's name, with no piece, or says Accept twice", () => {
   const crewNeed = (title: string | undefined, need: WaitingCrewNeed): WaitingItem => ({
     kind: "crew",
@@ -359,7 +357,7 @@ it("MN-CREWPLAN: A crewmate's need in Needs you names the crewmate and the piece
   ]);
 });
 
-// witness: apps/web/src/zerops/waiting.logic.ts |         title: placeOf(`${item.mate.name} replied`, item.mate.text) ?? `${item.mate.name} replied`, →         title: item.mate.text ?? `${item.mate.name} replied`,
+// witness: apps/web/src/zerops/waitingKinds.ts | placeOf(`${mate.name} replied`, mate.text) ?? → mate.text ??
 it('MN-REPLIED: A task the reader took whose Mate replied without a change stands in Needs you as that Mate\'s reply to it — its face, "<Mate> replied · <task>", its project under it — and its press is Read reply, which opens the reply with Mark done under it; breaks: HQ asks the reader to mark it done and Needs you says nothing, or names the task with no word of who answered it', () => {
   const replied: WaitingItem = {
     kind: "replied",

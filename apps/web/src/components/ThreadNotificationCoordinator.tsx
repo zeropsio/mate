@@ -19,7 +19,8 @@ import { getClientSettings, useClientSettings } from "../hooks/useSettings";
 import { hqMatesAtom } from "../state/zerops";
 import { isTabShown } from "../zerops/browserSignals";
 import { useMutedMates } from "../zerops/mutedMates";
-import { crewAskWords, crewWaitingNeed } from "../zerops/waiting.logic";
+import { crewWaitingNeed } from "../zerops/waiting.logic";
+import { crewAskWords } from "../zerops/waitingKinds";
 import { useAccountOrgId, useProjection } from "../zerops/ZeropsAccountData";
 import {
   hasDesktopNotifications,

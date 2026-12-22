@@ -14,12 +14,8 @@ import { useNeedsYou } from "~/zerops/useNeedsYou";
 import { useMatesActivity } from "~/zerops/useZeropsAgentActivity";
 import { useZeropsCandidates } from "~/zerops/useZeropsCandidates";
 import { useMateRows } from "~/zerops/useMateRows";
-import {
-  needsYouList,
-  waitingNextKey,
-  waitingProjectId,
-  type WaitingItem,
-} from "~/zerops/waiting.logic";
+import { needsYouList, waitingNextKey, type WaitingItem } from "~/zerops/waiting.logic";
+import { waitingProjectId } from "~/zerops/waitingKinds";
 import { waitingRowOf, type WaitingRowFacts } from "~/zerops/waitingRow";
 
 /**
