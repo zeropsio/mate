@@ -185,12 +185,12 @@ const OPENCODE = "opencode" as const;
 /** How many agents the list shows before *Show more*. */
 const CARDS_SHOWN = 3;
 
-/** The cards, one under another, and the one that stands open among them. */
 /** A card's opening, or its press again: its login as it stood there, an earlier attempt's. */
 interface SignInOpening {
   readonly before: AgentSignInViewProps["agents"][number]["login"];
 }
 
+/** The cards, one under another, and the one that stands open among them. */
 export function AgentSignInView(props: AgentSignInViewProps) {
   const { agents, fixed = false } = props;
   const [chosen, setChosen] = useState<ZeropsAgentId | null>(() =>

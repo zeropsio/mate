@@ -12,7 +12,7 @@ function login(phase: ZeropsAgentLoginState["phase"], startedAt: string): Zerops
   return { phase, startedAt: DateTime.makeUnsafe(startedAt) };
 }
 
-// witness: apps/web/src/components/zerops/ZeropsAgentSignIn.logic.ts | return DateTime.Equivalence(before.startedAt, login.startedAt) ? undefined : login; → return login;
+// witness: apps/web/src/components/zerops/ZeropsAgentSignIn.logic.ts | return ended ? login : undefined; → return login;
 it("MN6: A sign-in card shows only its own attempt's outcome, never one that stood finished as it opened; a login still running is running however old", () => {
   const leftFailed = login("failed", "2026-11-20T09:59:00Z");
   expect(currentAttempt(leftFailed, { before: leftFailed })).toBeUndefined();
@@ -24,6 +24,10 @@ it("MN6: A sign-in card shows only its own attempt's outcome, never one that sto
   expect(currentAttempt(runningSinceYesterday, null)).toBe(runningSinceYesterday);
   const opening = { before: runningSinceYesterday };
   expect(currentAttempt(runningSinceYesterday, opening)).toBe(runningSinceYesterday);
+  const itsEnd = login("succeeded", "2026-11-19T10:00:00Z");
+  expect(currentAttempt(itsEnd, opening)).toBe(itsEnd);
+  const restored = login("succeeded", "2026-11-18T10:00:00Z");
+  expect(currentAttempt(restored, opening)).toBeUndefined();
 });
 
 // witness: apps/web/src/components/zerops/ZeropsAgentSignIn.logic.ts | if (login?.phase === "cancelled") return { kind: "failed", why: SIGN_IN_STOPPED_LINE }; → if (login?.phase === "cancelled") return { kind: "signed-in" };

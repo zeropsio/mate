@@ -151,9 +151,6 @@ const AWAITING_CODE_PHASES: ReadonlySet<ZeropsAgentLoginState["phase"]> = new Se
   "awaiting-code",
 ]);
 
-/** Phases before the CLI showed its link or prompt: the person has nothing to act on yet. */
-const PAGELESS_PHASES: ReadonlySet<ZeropsAgentLoginState["phase"]> = new Set(["starting", "menu"]);
-
 /**
  * How long a login's CLI may run without showing its link or prompt before the sign-in fails and
  * says so. Its page came within 10 s in every measured run, also of a machine held for 3 s.
@@ -754,7 +751,7 @@ export const make = (options: ZeropsAgentLoginOptions) =>
       Effect.gen(function* () {
         const session = liveSession(key, token);
         const phase = (yield* Ref.get(state)).logins[key]?.phase;
-        if (session === undefined || phase === undefined || !PAGELESS_PHASES.has(phase)) return;
+        if (session === undefined || phase !== "menu") return;
         yield* failSession(
           key,
           session,
@@ -850,7 +847,7 @@ export const make = (options: ZeropsAgentLoginOptions) =>
 
           yield* setLoginState(key, { phase: "menu", terminal, startedAt, startedBy });
           yield* Effect.sleep(PAGE_WITHIN).pipe(
-            Effect.andThen(endWithoutPage(key, token)),
+            Effect.andThen(Effect.uninterruptible(endWithoutPage(key, token))),
             Effect.forkIn(connection.scope),
           );
           // Arms the FIRST countdown too — mirrors the GUI walker sending

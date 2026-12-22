@@ -112,9 +112,9 @@ export function openAgentOf(
 
 /**
  * The attempt a card shows: a login still running, however old; a finished one, a stopped one too,
- * unless it had finished before the card opened (`before`: the login as it stood then). An outcome left from an earlier attempt is not
- * this one's, and the card starts afresh. Told by the attempt itself, never by comparing this
- * browser's clock with the Mate's.
+ * unless it is from before the card opened (`before`: the login as it stood then). An outcome left
+ * from an earlier attempt is not this one's, and the card starts afresh. Both starts are by the
+ * Mate's clock, never compared with this browser's.
  */
 export function currentAttempt(
   login: ZeropsAgentLoginState | undefined,
@@ -123,8 +123,10 @@ export function currentAttempt(
   if (login === undefined || loginRunning(login)) return login;
   if (opening === null) return undefined;
   const { before } = opening;
-  if (before === undefined || loginRunning(before)) return login;
-  return DateTime.Equivalence(before.startedAt, login.startedAt) ? undefined : login;
+  if (before === undefined || DateTime.isGreaterThan(login.startedAt, before.startedAt))
+    return login;
+  const ended = loginRunning(before) && DateTime.Equivalence(before.startedAt, login.startedAt);
+  return ended ? login : undefined;
 }
 
 /**

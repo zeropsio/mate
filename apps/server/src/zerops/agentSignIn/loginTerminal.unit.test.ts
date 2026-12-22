@@ -208,7 +208,7 @@ it.effect(
     }).pipe(Effect.scoped),
 );
 
-// witness: apps/server/src/zerops/ZeropsAgentLogin.ts | Effect.andThen(endWithoutPage(key, token)), → Effect.andThen(Effect.void),
+// witness: apps/server/src/zerops/ZeropsAgentLogin.ts | Effect.andThen(Effect.uninterruptible(endWithoutPage(key, token))), → Effect.andThen(Effect.void),
 it.effect(
   "ZS-NO-PAGE: A sign-in whose CLI shows neither its page nor its prompt for a minute fails, saying so, and its terminal closes; breaks: the person waits on a starting sign-in with no end",
   () =>
