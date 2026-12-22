@@ -168,19 +168,29 @@ const PLACE_PRESS = "group/place flex min-w-0";
 /** A place drawn as its mark alone keeps its width; the raised Mate's name gives way. */
 const MARK_PRESS = "group/place flex shrink-0";
 
-function BarMateFace({ face, size }: { readonly face: BarFace; readonly size: 20 | 24 | 86 }) {
+function BarMateFace({
+  face,
+  size,
+  still = false,
+}: {
+  readonly face: BarFace;
+  readonly size: 20 | 24 | 104;
+  /** It wears its state and plays nothing: a mark on the work's drawing, not the Mate at work. */
+  readonly still?: boolean | undefined;
+}) {
   return (
     <MateFace
-      cues={face.cues}
-      greets={face.known !== undefined}
+      className={still ? "animate-none! **:animate-none!" : undefined}
+      cues={still ? undefined : face.cues}
+      greets={!still && face.known !== undefined}
       known={face.known ?? true}
-      restarting={face.restarting}
+      restarting={still ? undefined : face.restarting}
       shape={face.shape}
       size={size}
       state={face.state}
       tint={face.tint}
       // Looking over the rule in the Mate's empty panel, it is large and alone: its eyes follow.
-      tracks={size === 86}
+      tracks={size === 104}
     />
   );
 }
@@ -711,7 +721,7 @@ export function AppBarView({
               <TasksPanel
                 view={tasksView}
                 content={tasks}
-                face={(size) => <BarMateFace face={mate} size={size} />}
+                face={(size) => <BarMateFace face={mate} size={size} still={size === 20} />}
                 from={tasksFrom}
                 mateName={mate.name}
                 onOpenChange={setTasksOpen}

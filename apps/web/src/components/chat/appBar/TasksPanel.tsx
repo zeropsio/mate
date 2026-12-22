@@ -322,7 +322,7 @@ function NoWork({
   return (
     <section
       aria-labelledby={titleId}
-      className="relative mx-2 grid min-h-31.5 content-start gap-1.5 pt-5"
+      className="relative mx-2 grid min-h-37.5 content-start gap-1.5 pt-5"
       data-work-free=""
     >
       <Text className="font-medium" id={titleId} render={<h2 />} variant="lead">
@@ -335,7 +335,7 @@ function NoWork({
           hops above its own height. */}
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute end-6 bottom-0 h-14.5 [clip-path:inset(-100vmax_-100vmax_0)]"
+        className="pointer-events-none absolute end-6 bottom-0 h-17.5 [clip-path:inset(-100vmax_-100vmax_0)]"
       >
         {face}
       </span>
@@ -475,8 +475,8 @@ export function TasksList({
   readonly mateName: string;
   /** The Mate has a turn running: with no Draft yet, it is still not free. */
   readonly working: boolean;
-  /** The Mate's face: 20 px in the drawing, 86 px where it holds no work. */
-  readonly face: (size: 20 | 86) => ReactNode;
+  /** The Mate's face: 20 px in the drawing, 104 px where it holds no work. */
+  readonly face: (size: 20 | 104) => ReactNode;
   readonly content: TasksPanelContent;
   /** The project's release; `null` with no application, or until its Merged gate is read. */
   readonly release: PanelRelease | null;
@@ -491,6 +491,12 @@ export function TasksList({
   // The Backlog stands folded to its count until opened.
   const [backlogOpen, setBacklogOpen] = useState(false);
   const way = useWorkWay(groups);
+  // Its fold under the pointer or the focus lights the Backlog in the drawing, as its rows do.
+  const [backlogPointed, setBacklogPointed] = useState(false);
+  const shown =
+    backlogPointed && way.shown.step === undefined
+      ? { ...way.shown, step: "queued" as const }
+      : way.shown;
   const lanes = useId();
   const { hold } = content;
   const own = (id: MateTaskGroup["id"]): MateTaskGroup =>
@@ -501,6 +507,11 @@ export function TasksList({
     onClose();
     content.onBoard();
   };
+  const openBoard = (
+    <Button onClick={toBoard} size="sm" variant="ghost-muted">
+      {MATE_BAR_WORDS.openBoard}
+    </Button>
+  );
   // A step opens its lane in the list, the Backlog unfolded; what merged is the Board's to list.
   const onStep = (step: WayStep) => {
     if (step === "merged") return toBoard();
@@ -559,11 +570,11 @@ export function TasksList({
             onStep={onStep}
             places={places}
             review={review}
-            shown={way.shown}
+            shown={shown}
           />
         ))}
         {!read ? null : active.length === 0 ? (
-          <NoWork face={face(86)} mateName={mateName} titleId={titleId} working={working} />
+          <NoWork face={face(104)} mateName={mateName} titleId={titleId} working={working} />
         ) : (
           <div className="grid min-w-0 gap-3 pt-4 pb-3.5">
             {hold === undefined ? null : (
@@ -611,6 +622,10 @@ export function TasksList({
               <CollapsibleTrigger
                 className="group/fold flex h-10 w-full min-w-0 items-center gap-2 rounded-control px-2 text-start"
                 data-board-fold="queued"
+                onBlur={() => setBacklogPointed(false)}
+                onFocus={() => setBacklogPointed(true)}
+                onPointerEnter={() => setBacklogPointed(true)}
+                onPointerLeave={() => setBacklogPointed(false)}
               >
                 <Text className="font-medium" render={<span />} variant="headline">
                   {mateTaskGroupName("queued")}
@@ -626,26 +641,34 @@ export function TasksList({
                     {String(backlog.rows.length)}
                   </Badge>
                 )}
-                {/* Under the panel's close and over the release's own, on one line down the edge. */}
-                <ChevronDownIcon
-                  aria-hidden="true"
-                  className="ms-auto size-4 shrink-0 text-muted-foreground transition-[rotate,color] duration-200 ease-out-strong group-aria-expanded/fold:rotate-180 motion-reduce:transition-none pointer-fine:group-hover/fold:text-foreground"
-                />
+                {/* Under the panel's close and over the release's own, on one line down the edge,
+                    its ground lit as the release's is. */}
+                <span className="-me-1.5 ms-auto grid size-7 shrink-0 place-items-center rounded-control text-muted-foreground transition-colors duration-150 pointer-fine:group-hover/fold:bg-item-hover pointer-fine:group-hover/fold:text-foreground">
+                  <ChevronDownIcon
+                    aria-hidden="true"
+                    className="size-4 transition-[rotate] duration-200 ease-out-strong group-aria-expanded/fold:rotate-180 motion-reduce:transition-none"
+                  />
+                </span>
               </CollapsibleTrigger>
             </h2>
             <CollapsiblePanel>
               {backlog.rows.length === 0 ? (
                 // It grows from its centre as the fold opens, and goes back into it as it shuts.
                 <div className="origin-center pt-4 transition-[scale,opacity] duration-250 ease-out-strong motion-reduce:transition-none starting:scale-30 starting:opacity-0 in-data-ending-style:scale-30 in-data-ending-style:opacity-0">
-                  <BacklogEmpty mateName={mateName} newTask={content.newTask("backlog")} />
+                  <BacklogEmpty
+                    mateName={mateName}
+                    newTask={
+                      <div className="grid justify-items-center gap-3">
+                        {content.newTask("backlog")}
+                        {openBoard}
+                      </div>
+                    }
+                  />
                 </div>
               ) : (
                 <div className="grid min-w-0 justify-items-start gap-4 pt-1 *:first:w-full">
                   {rowsOf(backlog)}
-                  <Button className="-ms-0.5" onClick={toBoard} size="sm" variant="ghost-muted">
-                    {MATE_BAR_WORDS.openBoard}
-                    <ChevronRightIcon aria-hidden="true" />
-                  </Button>
+                  <div className="-ms-0.5">{openBoard}</div>
                 </div>
               )}
             </CollapsiblePanel>
