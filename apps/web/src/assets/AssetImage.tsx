@@ -220,8 +220,9 @@ export function AssetImage(
      */
     readonly reserved?: boolean;
     /**
-     * Its picture cannot be shown — its read failed, or its bytes did not decode: a place that
-     * says so itself (a result's tile) takes it over instead of the words drawn here.
+     * Its picture cannot be shown — its read was refused, or its bytes did not decode: a place
+     * that says so itself (a result's tile) takes it over instead of the words drawn here. A read
+     * still asked again is not told: taken over, the picture could never come back.
      */
     readonly onUnavailable?: (reason: string | undefined) => void;
     /** A picture drawn under the Mate's copy until that copy is shown. */
@@ -323,11 +324,24 @@ function ManagedAssetImage({
     : read.kind === "failed"
       ? read.reason
       : undefined;
+  const askedAgain = !decodeFailed && read.kind === "failed" && read.retryable;
   // Before paint: a place that says so itself takes over in the same frame, and this frame's own
   // words, at a height of their own, are never shown between the picture's room and that place's.
   useLayoutEffect(() => {
-    if (unavailable) onUnavailable?.(unavailableReason);
-  }, [onUnavailable, unavailable, unavailableReason]);
+    if (unavailable && !askedAgain) onUnavailable?.(unavailableReason);
+  }, [askedAgain, onUnavailable, unavailable, unavailableReason]);
+  if (unavailable && askedAgain && onUnavailable !== undefined)
+    // The room stays, marked, until the read asked again brings the picture. No button: the room
+    // is often one itself.
+    return (
+      <span
+        className={cn(FRAME_CLASS_NAME, props.className)}
+        data-image-frame=""
+        style={reservedImageStyle(props)}
+      >
+        <ImageUnavailable className="size-full" reason={unavailableReason} />
+      </span>
+    );
   if (unavailable)
     return (
       <span

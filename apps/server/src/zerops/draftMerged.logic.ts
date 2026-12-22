@@ -142,6 +142,24 @@ const IF_PROMISED =
 const mainPreview = (hosts: string) =>
   `the merged app (${hosts}; call it the merged app to the person, never Stage or a hostname)`;
 
+/**
+ * How the person's message opens, whatever the verdict: that the Draft is on main comes first, and
+ * what it means for them after it.
+ */
+const opensWith = (draft: MergedDraft, rest: string) =>
+  `tell the person, in their language, in a message that opens with "#${String(draft.number)} is on main${rest}"`;
+
+/** Where the person opens it: the wake can come before the first address is on, so none is named. */
+const addressOf = (hosts: ReadonlyArray<string>) =>
+  hosts.length === 1
+    ? "its public address (zerops_discover's subdomainUrl; wait until it is on)"
+    : "each one's public address (zerops_discover's subdomainUrl; wait until it is on)";
+
+const runsAt = (draft: MergedDraft, hosts: ReadonlyArray<string>) =>
+  hosts.length === 1
+    ? `${opensWith(draft, " and runs at [this address](<its public address>).")} (without "at …" when it has no public address)`
+    : `${opensWith(draft, " and runs:")} and each public address as a link, named by what it serves (web, api)`;
+
 const named = (draft: MergedDraft) => `#${String(draft.number)} "${draft.title}"`;
 
 const hostsLine = (hosts: ReadonlyArray<string>) =>
@@ -165,14 +183,14 @@ export const settledNote = (
   switch (verdict.kind) {
     case "runs": {
       const hosts = hostsLine(verdict.hosts);
-      return `${named(draft)} merged, and ${mainPreview(hosts)} now runs it. Request the change's main routes there, one of each kind of page, and ${IF_PROMISED}; then tell the person in one short line how they answered, saying only what you saw.${heldToo(draft)}`;
+      return `${named(draft)} merged, and ${mainPreview(hosts)} now runs it. Read ${addressOf(verdict.hosts)}, request the change's main routes there, one of each kind of page, and ${IF_PROMISED}. Then ${runsAt(draft, verdict.hosts)}; then one short line of what you saw there. How you checked, such as a page that does not exist, stays out of it.${heldToo(draft)}`;
     }
     case "failed":
-      return `${named(draft)} merged, but ${mainPreview(hostsLine(verdict.hosts))} failed to build it. Find out why and tell the person in one short line what failed and what you will do.`;
+      return `${named(draft)} merged, but ${mainPreview(hostsLine(verdict.hosts))} failed to build it. Find out why, then ${opensWith(draft, ", but the merged app failed to build it.")}, and one short line of what failed and what you will do.`;
     case "held":
-      return `${named(draft)} merged; ${heldLine(verdict.repos)}. Do now whatever you told the person you would do once it merged, and tell them in one short line that it merged and that the merged app shows it after an Update.`;
+      return `${named(draft)} merged; ${heldLine(verdict.repos)}. Do now whatever you told the person you would do once it merged, and ${opensWith(draft, "; the merged app shows it after an Update.")}.`;
     case "none":
-      return `${named(draft)} merged; no service runs its repository's main. Do now whatever you told the person you would do once it merged, and tell them in one short line that it merged and anything you did.`;
+      return `${named(draft)} merged; no service runs its repository's main. Do now whatever you told the person you would do once it merged, and ${opensWith(draft, ".")}, and one short line of anything you did.`;
     case "waiting":
       return undefined;
   }
@@ -180,4 +198,4 @@ export const settledNote = (
 
 /** The note the Draft's conversation is woken with once {@link MAIN_PREVIEW_BOUND_MS} passed unsettled. */
 export const boundNote = (draft: MergedDraft): string =>
-  `${named(draft)} merged; Mate did not see the merged app run it within 30 minutes. Check the merged app before you say it is done, and tell the person in one short line where it stands.`;
+  `${named(draft)} merged; Mate did not see the merged app run it within 30 minutes. Check the merged app before you say it is done, then ${opensWith(draft, "")}, and one short line of where it stands, with its public address as a link once it runs.`;

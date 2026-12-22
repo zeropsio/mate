@@ -1,6 +1,6 @@
 import { mateImageSource } from "@t3tools/client-runtime/data";
 import type { AssetImageDimensions, AssetResource, EnvironmentId } from "@t3tools/contracts";
-import { isWorkspaceImagePreviewPath } from "@t3tools/shared/filePreview";
+import { isKeptPicturePath, isWorkspaceImagePreviewPath } from "@t3tools/shared/filePreview";
 import { useAtomValue } from "@effect/atom-react";
 import { AsyncResult } from "effect/reactivity";
 import { useMemo } from "react";
@@ -18,12 +18,19 @@ export type AssetUrlState =
       readonly imageDimensions?: AssetImageDimensions;
     };
 
-function stillImage(resource: AssetResource) {
+/**
+ * A picture the account's image reads bring: asked again after a failed or stalled read, its bytes
+ * kept. One its Mate names by an id (`shot-3`) is one too: drawn from a signed link it had a single
+ * request, and one lost to a network change left an answer with an empty room for good.
+ */
+export function stillImage(resource: AssetResource) {
   return (
     resource._tag === "project-favicon" ||
     (resource._tag === "attachment"
       ? resource.mimeType === undefined || resource.mimeType.startsWith("image/")
-      : resource.path.startsWith("mate-asset:") || isWorkspaceImagePreviewPath(resource.path))
+      : resource.path.startsWith("mate-asset:") ||
+        isKeptPicturePath(resource.path) ||
+        isWorkspaceImagePreviewPath(resource.path))
   );
 }
 

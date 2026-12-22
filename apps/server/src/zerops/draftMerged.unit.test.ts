@@ -18,6 +18,7 @@ import {
   mainPreviewVerdict,
   mergedDraftOf,
   settledNote,
+  type MainPreviewVerdict,
 } from "./draftMerged.logic.ts";
 import { makeDraftMerged } from "./draftMerged.ts";
 
@@ -262,6 +263,26 @@ it("RH-HELDREASON: A merged Draft whose every repository's main's preview is hel
   const partVerdict = mainPreviewVerdict(partly, new Map([["api", sha("c")]]), runs);
   assert.strictEqual(partVerdict.kind, "runs");
   assert.include(settledNote(partly, partVerdict) ?? "", "the merged app of web is held");
+});
+
+// witness: apps/server/src/zerops/draftMerged.logic.ts | is on main${rest}" → merged${rest}"
+it("RH-MERGEDWORDS: Whatever its main's previews' word, a merged Draft's wake has the person's message open with the Draft being on main, and one that runs links the address it runs at, each service's where there are several, the checks kept out of it (Karel #1418); breaks: after an import is merged the person is told how a missing page answered and never where their app runs", () => {
+  const draft = mergedDraftOf([change(12, sha("c"), ["api", "web"])], 12);
+  assert.isDefined(draft);
+  if (draft === undefined) return;
+  const verdicts: ReadonlyArray<MainPreviewVerdict> = [
+    { kind: "runs", hosts: ["apistage"] },
+    { kind: "runs", hosts: ["apistage", "webstage"] },
+    { kind: "failed", hosts: ["apistage"] },
+    { kind: "held", repos: ["api", "web"] },
+    { kind: "none" },
+  ];
+  const notes = verdicts.map((verdict) => settledNote(draft, verdict) ?? "");
+  for (const note of [...notes, boundNote(draft)])
+    assert.include(note, 'opens with "#12 is on main');
+  assert.include(notes[0], '"#12 is on main and runs at [this address](<its public address>)."');
+  assert.include(notes[1], "each public address as a link");
+  assert.include(notes[0], "a page that does not exist, stays out of it");
 });
 
 // witness: apps/server/src/zerops/draftMerged.logic.ts | if (runs === undefined) return { kind: "waiting", unnamed: [] }; → if (runs === undefined) return { kind: "none" };

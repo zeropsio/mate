@@ -10,8 +10,8 @@
  */
 import * as NodePath from "node:path";
 
-/** zcp's picture id, as its description reader matches it (`workflow.pictureRef`). */
-const PICTURE_ID = /^shot-[1-9][0-9]*$/;
+// zcp's picture id, as its description reader matches it (`workflow.pictureRef`).
+import { KEPT_PICTURE_ID } from "@t3tools/shared/filePreview";
 
 /**
  * The file of the picture `target` names, under the Mate's working directory; none when `target`
@@ -31,7 +31,9 @@ export const keptPictureFile = (
       : target;
   if (inside.startsWith("..") || NodePath.isAbsolute(inside)) return null;
   const id = NodePath.basename(inside);
-  return PICTURE_ID.test(id) ? NodePath.join(cwd, ".zcp", "state", "pictures", `${id}.png`) : null;
+  return KEPT_PICTURE_ID.test(id)
+    ? NodePath.join(cwd, ".zcp", "state", "pictures", `${id}.png`)
+    : null;
 };
 
 /**

@@ -46,6 +46,16 @@ export function isWorkspaceImagePreviewPath(path: string): boolean {
   return hasPreviewExtension(path, WORKSPACE_IMAGE_PREVIEW_EXTENSIONS);
 }
 
+/** The id zcp gives a picture it keeps, as an answer shows it: `![x](shot-3)`. */
+export const KEPT_PICTURE_ID = /^shot-[1-9][0-9]*$/;
+
+/** A path whose last part is a kept picture's id: how the chat asks for `![x](shot-3)`. */
+export function isKeptPicturePath(path: string): boolean {
+  return KEPT_PICTURE_ID.test(
+    path.slice(Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\")) + 1),
+  );
+}
+
 export function isWorkspacePreviewEntryPath(path: string): boolean {
   return isWorkspaceBrowserPreviewPath(path) || isWorkspaceImagePreviewPath(path);
 }
