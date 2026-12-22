@@ -1,14 +1,12 @@
 /**
- * The Mate on a call, as numbers: its own face looking over the message box's top edge, and that
- * edge as the string between the two of you, where each voice runs from its speaker's end. It is
+ * The Mate on a call, as numbers: its own face looking over the message box's top edge, and the
+ * fine marks that stand up out of that edge, where each voice runs from its speaker's end. It is
  * told what the call is doing and how loud each voice is; it knows nothing of a page. The numbers
  * are the voice design's, in the face's own 100-box (`brand.ts`).
  *
  * It costs nothing at rest: `busy` says whether anything still moves, and `stirsIn` when the next
  * blink or turn is due, so whoever draws it can sleep until then (`callLoop.ts`).
  */
-import { smooth } from "../voiceString";
-
 /** What the Mate is doing, as its face shows it. */
 export type CallPose =
   | "gone"
@@ -108,15 +106,27 @@ const LOOKS = [
 
 const STEP = 1 / 120;
 const HISTORY = 512;
-/** The string lies still inside the box's corners. */
+/** No mark stands inside the box's corners. */
 const EDGE = 14;
-const DECAY = 0.62;
-/** Your end of the string, from the right. */
+/** The marks' distance from each other, px. */
+const APART = 5;
+/** How fast a voice runs along the edge, px a second, and how much of the edge it carries over. */
+const SPEED = 300;
+const CARRIES = 0.7;
+/** Your end of the edge, from the right. */
 const YOUR_END = 18;
+/** Quieter than this a voice raises no mark. */
+const UNSEEN = 0.03;
+/** With reduced motion: how wide a voice's still group is, px. */
+const STILL_GROUP = 90;
+/** Your ink is lighter than the Mate's tint. */
+const INK = { mate: 0.95, you: 0.6 } as const;
+/** The Mate nods at a stress of yours this long after it. */
+const NODS_AFTER_S = 1.2;
 const BLINK_S = 0.19;
 const RUN_S = 0.62;
 const HOME_S = 0.23;
-/** The face waits for its string before it sinks. */
+/** The face waits for its marks before it sinks. */
 const SINK_AFTER_S = 0.21;
 const FADE_S = 0.12;
 const QUIET = 0.012;
@@ -132,12 +142,14 @@ export interface CallFigureShape {
   readonly sink: number;
 }
 
-export interface CallStringPoint {
+/** One mark across the edge: a voice at that place, as loud as the mark is high. */
+export interface CallMark {
   readonly x: number;
-  /** Away from the edge, up is negative. */
-  readonly y: number;
-  readonly mate: number;
-  readonly you: number;
+  readonly by: "mate" | "you";
+  /** How far it reaches over and under the edge, px. */
+  readonly half: number;
+  /** 0 to 1. */
+  readonly ink: number;
 }
 
 /** The face at one moment, in its own 100-box, for whoever draws it. */
@@ -166,6 +178,10 @@ export interface CallFace {
 
 const clamp = (value: number, from: number, to: number) => Math.min(to, Math.max(from, value));
 const between = (from: number, to: number, part: number) => from + (to - from) * part;
+export const smooth = (from: number, to: number, value: number) => {
+  const part = clamp((value - from) / (to - from), 0, 1);
+  return part * part * (3 - 2 * part);
+};
 const near = (seconds: number, rate: number) => 1 - Math.exp(-seconds * rate);
 
 export class CallFigure {
@@ -196,12 +212,10 @@ export class CallFigure {
   /** How much of the edge is wholly the Mate's while it calls. */
   private live = 0;
   private liveTo = 0;
-  private slack = 0;
   private muted = 0;
   private mutedTo = 0;
   private gap = 0;
   private gapTo = 0;
-  private pluckedAt = Number.NEGATIVE_INFINITY;
   private endedAt: number | null = null;
   private nod = 0;
   private nodPace = 0;
@@ -229,7 +243,7 @@ export class CallFigure {
     this.width = width;
   }
 
-  /** It runs along the edge from the press that called it, its string unrolling behind. */
+  /** It runs along the edge from the press that called it, its marks rising behind. */
   call(from: number) {
     this.endedAt = null;
     this.gapTo = this.gap = 0;
@@ -239,7 +253,6 @@ export class CallFigure {
     this.stance = { ...POSES.running, up: 0.1 };
     this.live = 0.2;
     this.liveTo = 1;
-    this.slack = 1;
     this.runPace = Math.abs(from - this.shape.faceX) / RUN_S;
   }
 
@@ -250,19 +263,18 @@ export class CallFigure {
     this.x = this.shape.faceX;
   }
 
-  /** The string is taut: the line stands. */
+  /** The line stands: the edge is free for both voices. */
   answered() {
     this.liveTo = 0;
     this.gapTo = 0;
-    this.pluckedAt = this.time;
   }
 
-  /** The line dropped: the string's middle is gone. */
+  /** The line dropped: the edge's middle is gone. */
   dropped() {
     this.gapTo = 1;
   }
 
-  /** The call is over: the string goes home to the face, and the face goes under the edge. */
+  /** The call is over: the marks go home to the face, and the face goes under the edge. */
   leave() {
     if (this.endedAt !== null || this.pose === "gone") return;
     this.endedAt = this.time;
@@ -334,7 +346,7 @@ export class CallFigure {
     this.live = this.liveTo;
     this.muted = this.mutedTo;
     this.gap = this.gapTo;
-    this.slack = this.nod = this.nodPace = this.squash = this.height = this.lift = 0;
+    this.nod = this.nodPace = this.squash = this.height = this.lift = 0;
   }
 
   private stepMoving(levels: CallLevels) {
@@ -365,9 +377,6 @@ export class CallFigure {
     this.live += (this.liveTo - this.live) * near(STEP, this.liveTo > this.live ? 22 : 7);
     this.muted += (this.mutedTo - this.muted) * near(STEP, 14);
     this.gap += (this.gapTo - this.gap) * near(STEP, 12);
-    const slack =
-      this.liveTo === 0 || this.endedAt !== null ? 0 : this.pose === "running" ? 1 : 0.28;
-    this.slack += (slack - this.slack) * 0.05;
     if (time > this.nextBlink && this.pose !== "running" && this.stance.up > 0.1) this.blink();
     this.newest = (this.newest + 1) % HISTORY;
     this.yours[this.newest] = this.you * (1 - this.muted);
@@ -406,7 +415,7 @@ export class CallFigure {
 
   /** What only the body does: a small bow at your stresses, a leap, the turn while it works. */
   private stepBody() {
-    const arrived = this.heard(this.yours, this.reach() / this.speed());
+    const arrived = this.heard(this.yours, NODS_AFTER_S);
     if (arrived > 0.62 && !this.heardStress) this.nodPace += 15;
     this.heardStress = arrived > (this.heardStress ? 0.35 : 0.62);
     this.nodPace += (-190 * this.nod - 17 * this.nodPace) * STEP;
@@ -448,14 +457,13 @@ export class CallFigure {
         (this.faded !== null && this.time - this.faded.at < FADE_S)
       );
     return (
-      this.time - this.loudAt < this.width / this.speed() + 0.25 ||
+      this.time - this.loudAt < this.width / SPEED + 0.25 ||
       this.time - this.blinkAt < 0.25 ||
-      this.time - this.pluckedAt < 1.15 ||
       this.pose === "speaking" ||
       this.pose === "running" ||
       this.pose === "lost" ||
       this.pose === "bye" ||
-      this.slack > 0.02 ||
+      this.liveTo > 0 ||
       this.height > 0 ||
       Math.abs(this.nodPace) > 0.4 ||
       Math.abs(this.squashPace) > 0.02 ||
@@ -485,19 +493,6 @@ export class CallFigure {
     return this.pose === "gone" && !this.busy();
   }
 
-  private wave() {
-    return 54 * Math.sqrt(this.width / 445);
-  }
-
-  /** How fast a sound travels along the string, px a second. */
-  private speed() {
-    return this.wave() * 7.8;
-  }
-
-  private reach() {
-    return Math.max(60, this.width - this.x - 16);
-  }
-
   private heard(history: Float32Array, ago: number): number {
     const at = ago / STEP;
     if (at < 0 || at > HISTORY - 3) return 0;
@@ -507,66 +502,75 @@ export class CallFigure {
     return between(newer, older, at - index);
   }
 
-  /** The string along the edge, `height` px at its loudest. */
-  string(height: number): ReadonlyArray<CallStringPoint> {
-    const { size } = this.shape;
-    const from = this.x + size * 0.18;
-    const length = Math.max(80, this.width - 60);
-    const turn = (2 * Math.PI) / this.wave();
-    const beat = turn * this.speed();
+  /** The marks on the edge now, `height` px at their loudest. */
+  marks(height: number): ReadonlyArray<CallMark> {
+    if (this.still) return this.stillMarks(height);
+    const from = this.x + this.shape.size * 0.18;
+    const until = this.width - YOUR_END;
+    const carries = Math.max(80, this.width - 60) * CARRIES;
     const stands = smooth(0.2, 0.5, this.stance.up);
-    const plucked = this.time - this.pluckedAt;
-    const points: CallStringPoint[] = [];
-    for (let x = EDGE; x <= this.width - EDGE; x += 2) {
+    const behind = this.x + this.shape.size * 0.3;
+    const marks: CallMark[] = [];
+    const raise = (by: CallMark["by"], x: number, loud: number) => {
+      if (loud >= UNSEEN)
+        marks.push({
+          x,
+          by,
+          half: 0.4 + loud ** 1.4 * height * 1.15,
+          ink: INK[by] * smooth(0.02, 0.3, loud),
+        });
+    };
+    for (let x = EDGE; x <= this.width - EDGE; x += APART) {
       const fromMate = Math.abs(x - from);
-      const fromYou = this.width - YOUR_END - x;
+      const fromYou = Math.max(0, until - x);
       const taper = smooth(EDGE, EDGE + 26, x) * smooth(EDGE, EDGE + 30, this.width - x);
-      // Under the face the string lies flat, so the face is not cut by its own voice.
-      const free = between(1, smooth(this.x + size * 0.3, this.x + size * 0.3 + 34, x), stands);
+      // No mark stands before the face.
+      const free = between(1, smooth(behind, behind + 34, x), stands);
       const mate =
-        this.heard(this.mates, fromMate / this.speed()) *
-        Math.exp(-fromMate / (length * DECAY)) *
-        free;
+        this.heard(this.mates, fromMate / SPEED) * Math.exp(-fromMate / carries) * free * taper;
       const you =
-        fromYou < -6
-          ? 0
-          : this.heard(this.yours, Math.max(0, fromYou) / this.speed()) *
-            Math.exp(-Math.max(0, fromYou) / (length * DECAY)) *
-            between(1, free, 0.75);
-      let y =
-        mate * Math.sin(turn * fromMate - beat * this.time) +
-        you * Math.sin(turn * fromYou - beat * this.time + 1.1);
-      if (this.slack > 0.001)
-        y +=
-          this.slack *
-          Math.sin(turn * 0.62 * fromMate - this.time * 9) *
-          smooth(0, 60, fromMate) *
-          0.6;
-      if (plucked >= 0 && plucked < 1.1) {
-        const front = plucked * this.speed() * 2.1;
-        y +=
-          0.9 *
-          Math.exp(-plucked * 4.2) *
-          Math.sin(turn * fromYou - beat * 1.6 * plucked) *
-          smooth(front + 6, front - 40, fromYou);
-      }
-      points.push({
-        x,
-        y: this.still ? 0 : y * height * taper,
-        mate: this.still ? 0 : Math.max(mate * taper, this.called(x)),
-        you: this.still ? 0 : you * taper,
-      });
+        this.heard(this.yours, fromYou / SPEED) *
+        Math.exp(-fromYou / carries) *
+        between(1, free, 0.75) *
+        taper;
+      raise("mate", x, Math.max(mate, this.called(x) * taper));
+      raise("you", x, you);
     }
-    return points;
+    return marks;
   }
 
-  /** The Mate's own ink along the edge while it calls and as the string goes home. */
+  /** With reduced motion each voice is a still group of marks at its speaker's end. */
+  private stillMarks(height: number): ReadonlyArray<CallMark> {
+    const behind = this.x + this.shape.size * 0.55;
+    const last = this.width - EDGE - 4;
+    const calls = this.live > 0.02;
+    const group = (by: CallMark["by"], from: number, to: number, strength: number) => {
+      const marks: CallMark[] = [];
+      if (strength > 0.01)
+        for (let x = from; x <= to; x += APART)
+          marks.push({ x, by, half: height * 0.45, ink: INK[by] * strength });
+      return marks;
+    };
+    return [
+      ...group(
+        "mate",
+        behind,
+        calls ? last : behind + STILL_GROUP,
+        calls ? 0.75 : smooth(0.05, 0.3, this.mate),
+      ),
+      ...group("you", last - STILL_GROUP, last, smooth(0.05, 0.3, this.you)),
+    ];
+  }
+
+  /** How high the Mate's marks stand while it calls, a slow swell, and as they go home. */
   private called(x: number): number {
-    if (this.live < 0.01 || x < this.x + this.shape.size * 0.2) return 0;
-    if (this.endedAt === null) return this.live * 0.6;
+    const from = this.x + this.shape.size * 0.2;
+    if (this.live < 0.01 || x < from) return 0;
+    const swell = 0.24 + 0.14 * Math.sin((x - from) / 26 - this.time * 5);
+    if (this.endedAt === null) return this.live * swell;
     const gone = smooth(0, HOME_S, this.time - this.endedAt);
     const end = between(this.width - YOUR_END, this.x, gone);
-    return x > end ? 0 : this.live * 0.6 * smooth(end, end - 30, x);
+    return x > end ? 0 : this.live * swell * smooth(end, end - 30, x);
   }
 
   /** Where the edge is dotted: your end while you are muted, its middle while the line is down. */
@@ -576,28 +580,6 @@ export class CallFigure {
     if (this.muted > 0.02)
       return { from: this.width - EDGE - 104 * this.muted, to: this.width - EDGE };
     return null;
-  }
-
-  /** With reduced motion each voice is a still bar at its speaker's end. */
-  bars(): {
-    readonly mate: { readonly from: number; readonly to: number; readonly strength: number };
-    readonly you: { readonly from: number; readonly to: number; readonly strength: number };
-  } | null {
-    if (!this.still) return null;
-    const from = this.x + this.shape.size * 0.55;
-    const calls = this.live > 0.02;
-    return {
-      mate: {
-        from,
-        to: calls ? this.width - EDGE - 4 : from + 96,
-        strength: calls ? 0.75 : smooth(0.05, 0.3, this.mate),
-      },
-      you: {
-        from: this.width - EDGE - 96,
-        to: this.width - EDGE - 4,
-        strength: smooth(0.05, 0.3, this.you),
-      },
-    };
   }
 
   /** The face now; under reduced motion also the pose it fades out of. */

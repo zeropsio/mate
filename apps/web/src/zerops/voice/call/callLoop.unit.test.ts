@@ -96,22 +96,28 @@ describe("the Mate on a call", () => {
     expect(face()!.x).toBeCloseTo(38, 0);
   });
 
-  // witness: apps/web/src/zerops/voice/call/callFigure.ts | const from = this.x + size * 0.18; → const from = this.width;
-  it("VCH-STRING: Each voice is strongest at its speaker's end of the edge", () => {
-    const strongest = (voice: "mate" | "you", heard: Partial<CallLevels>) => {
-      const call = onACall();
-      call.hear(heard);
-      call.loop.wake();
-      call.run(2);
-      const points = call.figure.string(7);
-      return points.reduce((best, point) => (point[voice] > best[voice] ? point : best)).x;
-    };
-    expect(strongest("mate", { mate: 1 })).toBeLessThan(360);
-    expect(strongest("you", { you: 1 })).toBeGreaterThan(360);
+  // witness: apps/web/src/zerops/voice/call/callFigure.ts | const fromYou = Math.max(0, until - x); → const fromYou = x;
+  it("VCH-MARKS: Each voice stands highest at its speaker's end of the edge, moving or still, and in silence nothing stands on it", () => {
+    for (const reduced of [false, true]) {
+      const highest = (heard: Partial<CallLevels>) => {
+        const call = onACall(reduced);
+        expect(call.figure.marks(7)).toEqual([]);
+        call.hear(heard);
+        call.loop.wake();
+        call.run(3);
+        return call.figure.marks(7).reduce((best, mark) => (mark.half > best.half ? mark : best));
+      };
+      const mate = highest({ mate: 1 });
+      expect(mate.by).toBe("mate");
+      expect(mate.x).toBeLessThan(180);
+      const you = highest({ you: 1 });
+      expect(you.by).toBe("you");
+      expect(you.x).toBeGreaterThan(540);
+    }
   });
 
   // witness: apps/web/src/zerops/voice/call/callFigure.ts | this.change(since < SINK_AFTER_S && !this.still ? "bye" : "gone"); → this.change("bye");
-  it("VCH-LEAVES: The end takes the face and its string away, and then nothing runs", () => {
+  it("VCH-LEAVES: The end takes the face and its marks away, and then nothing runs", () => {
     for (const reduced of [false, true]) {
       const { figure, loop, run, awake } = onACall(reduced);
       figure.leave();
@@ -131,7 +137,7 @@ describe("the Mate on a call", () => {
     hear({ you: 1 });
     loop.wake();
     run(3);
-    expect(Math.max(...figure.string(7).map(({ you }) => you))).toBeLessThan(0.02);
+    expect(figure.marks(7)).toEqual([]);
     expect(figure.dots()?.to).toBe(706);
   });
 });

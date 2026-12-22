@@ -7,10 +7,12 @@ import { type Call, callPose } from "~/zerops/voice/call/call.logic";
 import { CallFigure, type CallLevels } from "~/zerops/voice/call/callFigure";
 import { type CallLoop, createCallLoop } from "~/zerops/voice/call/callLoop";
 
-import { ON_THE_EDGE } from "../voiceEdge";
 import { CALL_ABOVE, CALL_BELOW, callColorsOf, callShapeOf, drawCall } from "./callDrawing";
 
-/** The wave at its loudest in the edge, and over it where something stands on that edge, px. */
+/** What stands on the box's top edge: a drawer, a tab, the crew's line, a question. */
+const ON_THE_EDGE =
+  ".chat-composer-top-drawer, .chat-composer-shoulder-tab, .chat-composer-glass-shell-attached, [data-composer-crew-line], [data-chat-composer-asks]";
+/** A mark at its loudest across the edge, and over what stands on that edge, px. */
 const HEIGHT = 7;
 const HEIGHT_OVER = 4;
 const OVER = 6;
@@ -23,8 +25,8 @@ export interface CallSound {
 }
 
 /**
- * The Mate's face over the edge it stands on, and that edge as the string both voices run in. It
- * lies over the lane's foot; the message box under it is never touched.
+ * The Mate's face over the edge it stands on, and both voices as marks along that edge. It lies over
+ * the lane's foot; the message box under it is never touched.
  */
 export function CallStage({
   call,

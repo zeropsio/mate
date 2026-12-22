@@ -31,7 +31,7 @@ const QUIET_END_MS = 300_000;
 /** While the Mate works its person stays on the line for the end of it. */
 const QUIET_WORK_END_MS = 1_800_000;
 const MOMENT_MS = { cut: 350, done: 1000 } as const;
-/** The string runs home and the face sinks before the lane closes. */
+/** The marks go home and the face sinks before the lane closes. */
 const LEAVES_MS = 350;
 /** Another view of the same conversation takes the call over within this. */
 const MOVES_MS = 600;

@@ -5,7 +5,6 @@
  */
 import type { VoiceCallTrace } from "@t3tools/contracts";
 
-import { loudnessOf } from "../voiceString";
 import type { CallEnding, CallEngine, CallEvent, ConnectCall } from "./callEngine";
 import { callChannel } from "./callChannel";
 import { type CallLevels, SILENCE } from "./callFigure";
@@ -39,6 +38,10 @@ export class CallRefused extends Error {
     this.why = why;
   }
 }
+
+/** A sound's strength as an ear takes it: 0 in a quiet room, 1 for speech close to the microphone. */
+const loudnessOf = (rms: number): number =>
+  rms <= 0 ? 0 : Math.max(0, Math.min(1, (20 * Math.log10(rms) + 50) / 35));
 
 const microphoneEnding = (cause: unknown): CallEnding =>
   cause instanceof DOMException &&

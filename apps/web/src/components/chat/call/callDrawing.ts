@@ -1,36 +1,47 @@
-/** Draws a call's figure: the Mate's face over the edge, then the edge with both voices in it. */
+/** Draws a call's figure: the Mate's face over the edge, and both voices as fine marks along it. */
 import { MATE_FACE, MATE_SHAPES, type MateShapeId } from "@t3tools/shared/brand";
 
-import type { CallFace, CallFigure, CallFigureShape } from "~/zerops/voice/call/callFigure";
-import { smooth } from "~/zerops/voice/voiceString";
-
 import {
-  drawEdgeBar,
-  drawEdgeGround,
-  drawEdgeVoice,
-  type EdgeColors,
-  edgeColorsOf,
-  rgbOf,
-  traceEdge,
-  YOUR_INK_ALPHA,
-  YOUR_INK_GROWS,
-} from "../voiceEdge";
+  type CallFace,
+  type CallFigure,
+  type CallFigureShape,
+  smooth,
+} from "~/zerops/voice/call/callFigure";
 
-/** Room over the edge for the face and its leap, and under it for the wave, px. */
+/** Room over the edge for the face and its leap, and under it for the marks, px. */
 export const CALL_ABOVE = 60;
 export const CALL_BELOW = 14;
 const STROKE = 2.6;
 
-export interface CallColors extends EdgeColors {
+const MARK = 1.5;
+
+export interface CallColors {
+  readonly card: string;
+  readonly ink: string;
   readonly dots: string;
   readonly tint: string;
   readonly face: string;
 }
 
+/** A theme's colour as the page draws it, whatever colour space it is written in. */
+function rgbOf(canvas: HTMLCanvasElement, color: string): string {
+  const read = document.createElement("canvas");
+  read.width = read.height = 1;
+  const pen = read.getContext("2d", { willReadFrequently: true });
+  if (pen === null) return "0 0 0";
+  canvas.style.color = color;
+  pen.fillStyle = getComputedStyle(canvas).color;
+  canvas.style.color = "";
+  pen.fillRect(0, 0, 1, 1);
+  const [red, green, blue] = pen.getImageData(0, 0, 1, 1).data;
+  return `${red} ${green} ${blue}`;
+}
+
 /** Read once per theme: a computed colour every frame would lay the page out each time. */
 export function callColorsOf(canvas: HTMLCanvasElement): CallColors {
   return {
-    ...edgeColorsOf(canvas),
+    card: `rgb(${rgbOf(canvas, "var(--card)")})`,
+    ink: rgbOf(canvas, "var(--foreground)"),
     dots: `rgb(${rgbOf(canvas, "color-mix(in srgb, var(--foreground) 34%, var(--card))")})`,
     tint: rgbOf(canvas, "var(--mate-tint)"),
     face: `rgb(${rgbOf(canvas, "var(--zerops-mate-face-ink)")})`,
@@ -38,7 +49,7 @@ export function callColorsOf(canvas: HTMLCanvasElement): CallColors {
 }
 
 export function callShapeOf(shape: MateShapeId, size: number, faceX: number): CallFigureShape {
-  // The clover stands on its valley's edge: it sinks a little, or its lobes hang over the string.
+  // The clover stands on its valley's edge: it sinks a little, or its lobes hang over the edge.
   return {
     size,
     faceX,
@@ -163,12 +174,18 @@ function drawFace(
   pen.restore();
 }
 
+/** Part of the box's own edge gives way to dots; over what stands on the edge they only join it. */
 function drawDots(
   pen: CanvasRenderingContext2D,
   dots: { readonly from: number; readonly to: number },
-  color: string,
+  colors: CallColors,
+  covers: boolean,
 ) {
-  pen.fillStyle = color;
+  if (covers) {
+    pen.fillStyle = colors.card;
+    pen.fillRect(dots.from, 0, dots.to - dots.from, 1);
+  }
+  pen.fillStyle = colors.dots;
   for (let x = dots.from + 5; x <= dots.to - 2; x += 7) {
     pen.beginPath();
     pen.arc(x, 0.5, 1, 0, 2 * Math.PI);
@@ -183,9 +200,9 @@ export function drawCall(
     readonly shape: MateShapeId;
     readonly size: number;
     readonly colors: CallColors;
-    /** The wave at its loudest, px. */
+    /** A mark at its loudest, px. */
     readonly height: number;
-    /** Something stands on the box's edge: the string runs this far over it, and no edge is redrawn. */
+    /** Something stands on the box's edge: the marks stand this far over it. */
     readonly over: number;
   },
 ) {
@@ -198,40 +215,22 @@ export function drawCall(
   if (width === 0 || figure.isGone()) return;
   pen.setTransform(ratio, 0, 0, ratio, 0, ratio * (CALL_ABOVE - look.over));
   const { colors } = look;
-  const points = figure.string(look.height);
-  // The box has no width yet: its first frame comes with one.
-  if (points.length < 2) return;
-  // The face is cut by the string itself: it looks over whatever the edge is doing.
+  // The face looks over the box's own edge.
   pen.save();
   pen.beginPath();
-  pen.moveTo(0, -CALL_ABOVE);
-  pen.lineTo(0, 0.5);
-  traceEdge(pen, points, ({ y }) => 0.5 + y);
-  pen.lineTo(width, 0.5);
-  pen.lineTo(width, -CALL_ABOVE);
-  pen.closePath();
+  pen.rect(0, -CALL_ABOVE, width, CALL_ABOVE);
   pen.clip();
   for (const { face, alpha } of figure.faces()) drawFace(pen, face, { ...look, alpha });
   pen.restore();
   const dots = figure.dots();
-  if (look.over === 0) drawEdgeGround(pen, points, colors, dots);
-  if (dots !== null) drawDots(pen, dots, colors.dots);
-  const bars = figure.bars();
-  if (bars !== null) {
-    drawEdgeBar(pen, bars.mate, colors.tint, bars.mate.strength);
-    drawEdgeBar(pen, bars.you, colors.ink, YOUR_INK_ALPHA * bars.you.strength);
-    return;
+  if (dots !== null) drawDots(pen, dots, colors, look.over === 0);
+  pen.lineCap = "round";
+  pen.lineWidth = MARK;
+  for (const { x, by, half, ink } of figure.marks(look.height)) {
+    pen.strokeStyle = `rgb(${by === "mate" ? colors.tint : colors.ink} / ${ink.toFixed(2)})`;
+    pen.beginPath();
+    pen.moveTo(x, 0.5 - half);
+    pen.lineTo(x, 0.5 + half);
+    pen.stroke();
   }
-  drawEdgeVoice(pen, points, {
-    loud: ({ mate }) => mate,
-    ink: colors.tint,
-    alpha: 1,
-    grows: 1.4,
-  });
-  drawEdgeVoice(pen, points, {
-    loud: ({ you }) => you,
-    ink: colors.ink,
-    alpha: YOUR_INK_ALPHA,
-    grows: YOUR_INK_GROWS,
-  });
 }
