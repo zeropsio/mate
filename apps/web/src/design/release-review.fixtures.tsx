@@ -738,6 +738,7 @@ export type PlantRelease =
   | "offered"
   | "pressed"
   | "releasing"
+  | "releasingByBo"
   | "failed"
   | "released"
   | "notYours"
@@ -752,6 +753,13 @@ const PLANT_CARD: Readonly<Record<PlantRelease, () => ReleaseSheet["props"]>> = 
   offered: () => ({ over: PLANT }),
   pressed: () => ({ over: PLANT, press: { kind: "running" } }),
   releasing: () => PLANT_RELEASING,
+  releasingByBo: () => ({
+    ...PLANT_RELEASING,
+    over: {
+      ...PLANT_RELEASING.over,
+      started: { at: secondsAgo(152), by: { id: "bo", name: "Bo" } },
+    },
+  }),
   failed: () => PLANT_FAILED,
   released: () => ({
     outcome: { kind: "released", at: secondsAgo(8) },

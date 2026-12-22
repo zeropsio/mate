@@ -5,7 +5,11 @@ import type {
   MateBarRow,
   MateBarSeat,
 } from "@t3tools/client-runtime/zerops/mateBar";
-import type { GateRequest, MergedGateState } from "@t3tools/client-runtime/zerops/work/mergedGate";
+import type {
+  GatePerson,
+  GateRequest,
+  MergedGateState,
+} from "@t3tools/client-runtime/zerops/work/mergedGate";
 import {
   FIXTURE_NOW,
   teamGate,
@@ -91,13 +95,21 @@ const gateCard =
   };
 /** The words of the press about asking, at rest (`useReleaseAsk`). */
 const ASK_WORDS = {
-  mayAsk: "Ask for a release",
   asked: "Take back",
   declined: "Ask again",
   askedOf: "Not now",
-} as const satisfies Record<GateRequest["kind"], string>;
-const askView = ({ kind }: GateRequest, failure: string | null) => ({
-  word: ASK_WORDS[kind],
+} as const;
+const MAY_ASK_WORDS = new Map<number | null, string>([
+  [null, "Ask everyone who can release"],
+  [1, "Ask for a release"],
+  [2, "Ask both for a release"],
+  [5, "Ask all 5 for a release"],
+]);
+const askWord = (request: GateRequest): string =>
+  request.kind === "mayAsk" ? (MAY_ASK_WORDS.get(request.asks) ?? "") : ASK_WORDS[request.kind];
+/** The press about asking, at rest. */
+const askView = (request: GateRequest, failure: string | null) => ({
+  word: askWord(request),
   busy: false,
   cue: false,
   line: null,
@@ -128,26 +140,54 @@ const FIRST_FOR_ANA = NO_PRODUCTION_GATE(2, {
   kind: "theirs",
   releasers: [{ id: "ana", name: "Ana", you: false }],
 });
+/** People the gate names; the reader is "Dana", where they are one of them. */
+const named = (...names: ReadonlyArray<string>): ReadonlyArray<GatePerson> =>
+  names.map((name) => ({ id: name.toLowerCase(), name, you: false }));
 /** Three changes wait for Ana's release: where the reader's ask for it stands. */
-const askGate = (request: GateRequest): MergedGateState => ({
+const askGate = (
+  request: GateRequest,
+  releasers: ReadonlyArray<GatePerson> | null = named("Ana"),
+  says: string | null = null,
+): MergedGateState => ({
   g: "noRelease",
   count: 3,
   runs: "v0.4.1",
-  says: null,
-  releasers: [{ id: "ana", name: "Ana", you: false }],
+  says,
+  releasers,
   request,
 });
 const askedAt = new Date(FIXTURE_NOW - 25 * 60_000).toISOString();
-const MAY_ASK = askGate({ kind: "mayAsk" });
+const MAY_ASK = askGate({ kind: "mayAsk", asks: 1 });
 const ASKED = askGate({ kind: "asked", at: askedAt });
 const DECLINED = askGate({
   kind: "declined",
   at: askedAt,
   by: { id: "ana", name: "Ana", you: false },
 });
+const TWO = named("Ana", "Bo");
+const FIVE = named("Ana", "Bo", "Cyril", "Dana", "Emil");
+/** The same release where no limit names who releases: HQ says only why the reader can't. */
+const NOT_THEIR_ROLE = "Your role does not allow releasing to Production.";
 const READY = readyGate(3, "v0.4.2");
-/** The same three changes, the reader's to release: Kim and Ben ask for them. */
-const ASKED_OF: MergedGateState =
+/** Dana, one of the five who can release, reads it: she is named first. */
+const FIVE_WITH_DANA: ReadonlyArray<GatePerson> = [
+  { id: "dana", name: "Dana", you: true },
+  ...named("Ana", "Bo", "Cyril", "Emil"),
+];
+/** The three changes with nobody asking now: Bo answered Kim's ask not now for all five. */
+const ANSWERED: MergedGateState =
+  READY.g !== "ready"
+    ? READY
+    : {
+        ...READY,
+        answered: {
+          at: askedAt,
+          by: { id: "bo", name: "Bo", you: false },
+          people: named("Kim"),
+        },
+      };
+/** The same three changes, the reader's and four others' to release: `askers` ask for them. */
+const askedOf = (...askers: ReadonlyArray<string>): MergedGateState =>
   READY.g !== "ready"
     ? READY
     : {
@@ -155,21 +195,16 @@ const ASKED_OF: MergedGateState =
         request: {
           kind: "askedOf",
           at: askedAt,
-          people: [
-            { id: "kim", name: "Kim", you: false },
-            { id: "ben", name: "Ben", you: false },
-          ],
-          requests: [
-            { by: "kim", at: askedAt },
-            { by: "ben", at: askedAt },
-          ],
+          people: named(...askers),
+          asked: FIVE_WITH_DANA,
+          requests: named(...askers).map(({ id }) => ({ by: id, at: askedAt })),
         },
       };
 /** Two changes merged before Production, Ana's to put live: the reader may ask her. */
 const FIRST_MAY_ASK: MergedGateState =
   FIRST_FOR_ANA.g !== "noProduction"
     ? FIRST_FOR_ANA
-    : { ...FIRST_FOR_ANA, request: { kind: "mayAsk" } };
+    : { ...FIRST_FOR_ANA, request: { kind: "mayAsk", asks: 1 } };
 const ASK_FAILED: MergedGateState = {
   g: "failed",
   version: "v0.4.2",
@@ -1121,6 +1156,7 @@ const PLANT_GATES: Readonly<Record<PlantRelease, ReadonlyArray<MergedGateState["
   notYours: ["noRelease", "noReleaser"],
   manyTeam: ["noRelease", "noReleaser"],
   releasing: ["releasing"],
+  releasingByBo: ["releasing"],
   failed: ["failed"],
   released: ["released"],
 };
@@ -1424,7 +1460,22 @@ const WIDE_FIXTURES = {
   "release-ask": askStage("notYours", MAY_ASK),
   "release-asked": askStage("notYours", ASKED),
   "release-ask-declined": askStage("notYours", DECLINED),
-  "release-asked-of": askStage("offered", ASKED_OF),
+  "release-ask-two": askStage("notYours", askGate({ kind: "mayAsk", asks: 2 }, TWO)),
+  "release-asked-two": askStage("notYours", askGate({ kind: "asked", at: askedAt }, TWO)),
+  "release-ask-five": askStage("notYours", askGate({ kind: "mayAsk", asks: 5 }, FIVE)),
+  "release-asked-five": askStage("notYours", askGate({ kind: "asked", at: askedAt }, FIVE)),
+  "release-ask-unnamed": askStage(
+    "notYours",
+    askGate({ kind: "mayAsk", asks: null }, null, NOT_THEIR_ROLE),
+  ),
+  "release-asked-unnamed": askStage(
+    "notYours",
+    askGate({ kind: "asked", at: askedAt }, null, NOT_THEIR_ROLE),
+  ),
+  "release-asked-of": askStage("offered", askedOf("Kim", "Ada")),
+  "release-asked-of-one": askStage("offered", askedOf("Kim")),
+  "release-answered": askStage("offered", ANSWERED),
+  "release-taken": askStage("releasingByBo", releasingGate("v0.4.2")),
   "release-ask-failed": askStage("failed", ASK_FAILED),
   "release-ask-refused": askStage(
     "notYours",
@@ -1500,6 +1551,7 @@ export const appBarFixtures = {
   "release-asked-390": at390(WIDE_FIXTURES["release-asked"]),
   "release-ask-declined-390": at390(WIDE_FIXTURES["release-ask-declined"]),
   "release-asked-of-390": at390(WIDE_FIXTURES["release-asked-of"]),
+  "release-asked-five-390": at390(WIDE_FIXTURES["release-asked-five"]),
   "release-first-live-390": at390(WIDE_FIXTURES["release-first-live"]),
   "release-fresh-390": at390(WIDE_FIXTURES["release-fresh"]),
   "release-nothing-390": at390(WIDE_FIXTURES["release-nothing"]),

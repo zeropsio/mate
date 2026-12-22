@@ -71,24 +71,35 @@ export interface ShownReleaseRequest {
 }
 
 /**
- * Where asking for this release stands for the reader. One who can't release may ask (`mayAsk`),
- * has asked (`asked`), or was told not now (`declined`), and may ask again; one who can is asked by
- * `people` (`askedOf`), the first of them at `at`.
+ * Where asking for this release stands for the reader. One who can't release may ask (`mayAsk`:
+ * all `asks` of them at once, where HQ names who can), has asked (`asked`), or was told not now
+ * (`declined`), and may ask again; one who can is asked by `people` (`askedOf`), the first of
+ * them at `at`, together with everyone in `asked`, the reader first (`null`: HQ names nobody).
  */
 export type GateRequest =
-  | { readonly kind: "mayAsk" }
+  | { readonly kind: "mayAsk"; readonly asks: number | null }
   | { readonly kind: "asked"; readonly at: string }
   | { readonly kind: "declined"; readonly at: string; readonly by: GatePerson }
   | {
       readonly kind: "askedOf";
       readonly at: string;
       readonly people: ReadonlyArray<GatePerson>;
+      readonly asked: ReadonlyArray<GatePerson> | null;
       readonly requests: ReadonlyArray<ShownReleaseRequest>;
     };
+
+/** A not now that ended `people`'s ask for everyone who can release: whose word it was, and when. */
+export interface GateAnswer {
+  readonly at: string;
+  readonly by: GatePerson;
+  readonly people: ReadonlyArray<GatePerson>;
+}
 
 /** On a gate somebody releases from: absent where nobody asked and the reader may not ask. */
 interface GateAsks {
   readonly request?: GateRequest;
+  /** For whoever can release, while nobody asks: the last ask one of them answered not now. */
+  readonly answered?: GateAnswer;
 }
 
 const NO_READER: MergedGateReader = { id: undefined, nameOf: () => undefined };
@@ -265,17 +276,20 @@ function asksOf(
   person: (id: string) => GatePerson,
 ): GateAsks {
   const requests = release.requests ?? [];
+  // A limit that names nobody able to release now asks the Owners and Admins, whom HQ doesn't name.
+  const named = release.releasers?.length ? release.releasers.map(person) : null;
   if (release.offered || release.putLive === true) {
     const open = requests
       .filter(({ by, declined }) => declined === undefined && by !== reader)
       .toSorted((left, right) => left.at.localeCompare(right.at));
     const first = open[0];
-    if (first === undefined) return {};
+    if (first === undefined) return answeredOf(requests, reader, person);
     return {
       request: {
         kind: "askedOf",
         at: first.at,
         people: open.map(({ by }) => person(by)),
+        asked: named?.toSorted((left, right) => Number(right.you) - Number(left.you)) ?? null,
         requests: open.map(({ by, at }) => ({ by, at })),
       },
     };
@@ -286,11 +300,33 @@ function asksOf(
       return own === undefined ? {} : { request: { kind: "asked", at: own.at } };
     case "may":
       return own?.declined === undefined
-        ? { request: { kind: "mayAsk" } }
+        ? { request: { kind: "mayAsk", asks: named?.length ?? null } }
         : { request: { kind: "declined", at: own.declined.at, by: person(own.declined.by) } };
     default:
       return {};
   }
+}
+
+/** The last not now, which ended every ask it answered: one press answers all that stood then. */
+function answeredOf(
+  requests: ReadonlyArray<HqReleaseRequest>,
+  reader: string | undefined,
+  person: (id: string) => GatePerson,
+): GateAsks {
+  const told = requests.flatMap(({ by, declined }) =>
+    declined === undefined || by === reader ? [] : [{ by, declined }],
+  );
+  const last = told.toSorted((left, right) => right.declined.at.localeCompare(left.declined.at))[0]
+    ?.declined;
+  if (last === undefined) return {};
+  const ended = told.filter(({ declined }) => declined.by === last.by && declined.at === last.at);
+  return {
+    answered: {
+      at: last.at,
+      by: person(last.by),
+      people: ended.map(({ by }) => person(by)),
+    },
+  };
 }
 
 /**
@@ -404,8 +440,32 @@ const joined = (...parts: ReadonlyArray<string | null>): string | null =>
   parts.filter((part) => part !== null).join(" · ") || null;
 
 /**
- * The line of a gate somebody asked about: that the reader asked, and who can; that they were told
- * not now, by whom; or who asks the reader. `null` while nobody asked: the gate says its own line.
+ * Whom an ask went to, by name, the reader as "you": up to three, else the first two and how many
+ * others, with `everyone` named; where HQ names nobody, everyone who can.
+ */
+function whomAsked(
+  people: ReadonlyArray<GatePerson> | null,
+  act: string,
+): { readonly words: string; readonly everyone?: ReadonlyArray<string> } {
+  if (people === null || people.length === 0) return { words: `everyone who can ${act}` };
+  const names = people.map(({ name, you }) => (you ? "you" : name));
+  return names.length <= NAMED_AT_MOST
+    ? { words: namesWords(names) }
+    : { words: namesWords(names), everyone: people.map(({ name, you }) => (you ? "You" : name)) };
+}
+
+/** Asked together, nobody in particular owes the answer: the first one to give it answers for all. */
+const anyAnswers = (people: ReadonlyArray<GatePerson> | null): string | null =>
+  people?.length === 1
+    ? null
+    : people?.length === 2
+      ? "either can answer"
+      : "any of them can answer";
+
+/**
+ * The line of a gate somebody asked about: whom the reader asked, and that any of them can answer;
+ * that they were told not now, by whom; or who asks the reader, and who else is asked. `null` while
+ * nobody asked: the gate says its own line.
  */
 function askedLine(
   request: GateRequest | undefined,
@@ -415,27 +475,43 @@ function askedLine(
     readonly act?: string;
   },
 ): ReleaseCardLine | null {
+  const act = about.act ?? "release";
   switch (request?.kind) {
     case "asked": {
-      const act = about.act ?? "release";
-      const can = whoCan(about.releasers ?? null);
+      const people = about.releasers ?? null;
+      const { words, everyone } = whomAsked(people, act);
       return {
-        who: "You asked",
-        then: joined(
-          whenSaid(request.at, reads),
-          can === null ? `everyone who can ${act} sees it` : `${can.words} can ${act}`,
-        ),
-        ...(can?.everyone === undefined ? {} : { everyone: can.everyone }),
+        who: `You asked ${words}`,
+        then: joined(whenSaid(request.at, reads), anyAnswers(people)),
+        ...(everyone === undefined ? {} : { everyone }),
       };
     }
     case "declined":
       return said(`${request.by.name} said not now`, whenSaid(request.at, reads));
-    case "askedOf":
-      return said(`${whoAsked(request.people)} asked`, whenSaid(request.at, reads));
+    case "askedOf": {
+      const { words, everyone } = whomAsked(request.asked, act);
+      return {
+        who: `${whoAsked(request.people)} asked ${words}`,
+        then: whenSaid(request.at, reads),
+        ...(everyone === undefined ? {} : { everyone }),
+      };
+    }
     default:
       return null;
   }
 }
+
+/** For everyone else who can release: the ask they had was answered, by whom, so none looks for it. */
+const answeredLine = (
+  answered: GateAnswer | undefined,
+  reads: GateClock | undefined,
+): ReleaseCardLine | null =>
+  answered === undefined
+    ? null
+    : said(
+        `${answered.by.you ? "You" : answered.by.name} said not now to ${whoAsked(answered.people)}`,
+        whenSaid(answered.at, reads),
+      );
 
 /** The same request said beside a line that comes first: "you asked 10:12". */
 const askedBeside = (
@@ -459,14 +535,15 @@ const askedBeside = (
 };
 
 /** Who asked, by name: up to three, else the first two and how many others. */
-const whoAsked = (people: ReadonlyArray<GatePerson>): string => {
-  const names = people.map(({ name }) => name);
-  return listWords(
+const whoAsked = (people: ReadonlyArray<GatePerson>): string =>
+  namesWords(people.map(({ name }) => name));
+
+const namesWords = (names: ReadonlyArray<string>): string =>
+  listWords(
     names.length <= NAMED_AT_MOST
       ? names
       : [...names.slice(0, 2), countWords(names.length - 2, "other")],
   );
-};
 
 /** The act of a first release, which creates Production, in the lines about it. */
 const PUT_LIVE = "put it live";
@@ -480,19 +557,28 @@ export function releaserLine(gate: MergedGateState, reads?: GateClock): ReleaseC
   switch (gate.g) {
     case "ready":
     case "unknown":
-      return askedLine(gate.request, reads, {}) ?? ownReleaserLine(gate);
+      return (
+        askedLine(gate.request, reads, {}) ??
+        answeredLine(gate.answered, reads) ??
+        ownReleaserLine(gate)
+      );
     case "noRelease":
       return askedLine(gate.request, reads, { releasers: gate.releasers }) ?? ownReleaserLine(gate);
     case "noReleaser":
       return gate.request?.kind === "asked"
-        ? said("You asked", joined(whenSaid(gate.request.at, reads), OWNER_CAN))
+        ? said(
+            "You asked every Owner and Admin",
+            joined(whenSaid(gate.request.at, reads), anyAnswers(null)),
+          )
         : ownReleaserLine(gate);
     case "noProduction":
       return (
         askedLine(gate.request, reads, {
           act: PUT_LIVE,
           releasers: gate.first.kind === "theirs" ? gate.first.releasers : null,
-        }) ?? ownReleaserLine(gate)
+        }) ??
+        answeredLine(gate.answered, reads) ??
+        ownReleaserLine(gate)
       );
     default:
       return null;
