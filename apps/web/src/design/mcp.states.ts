@@ -2,9 +2,9 @@ export default {
   title: "Tools",
   area: "Panels",
   states: [
-    { id: "default", label: "Mate settings" },
+    { id: "default", label: "Every group, opened on a tool" },
     { id: "conversation", label: "A conversation's side panel, opened on a tool" },
-    { id: "read-only", label: "Mate settings for a reader" },
+    { id: "read-only", label: "A reader" },
     { id: "loading", label: "Loading" },
     { id: "error", label: "Read failed" },
     { id: "offline", label: "The Mate stopped answering" },

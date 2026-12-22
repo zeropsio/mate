@@ -1,12 +1,13 @@
 /**
  * Tools: what this Mate's coding agents can use right now and, where something doesn't work, why
- * and what to do. Rows group by what needs the person — Needs you (the Mate's proposals, a
- * sign-in, a key, a failure to try again), Ready, Not checked yet, Off — and every row has the same
- * four columns: a neutral tile, the name and its meta line (each installed agent as a mark), a
- * right column holding either the one thing to do or the state, and the chevron. An open row lines
- * its facts up in one label column and keeps maintenance quiet at its foot: one outlined action, a
- * quiet Turn off or on, and Remove alone at the right edge. "Add a tool" at the head's edge opens
- * the same card the Mate proposes with; a sign-in runs in its own dialog (`ToolSignInDialog`).
+ * and what to do. Rows group by what needs the person: Needs you (the Mate's proposals, a
+ * sign-in, a key, a failure to try again), Ready, Not checked yet, Off, then what Claude Code's
+ * plugins bring. Every tool is the side panel's row (`PanelRows`): its letters on a tile, its name,
+ * one line (each installed agent as a mark, then what matters most), its state or the one thing to
+ * do, and the unfold mark. An open row's facts stand under it on the name's edge, one label column,
+ * with maintenance quiet at its foot: one outlined action, a quiet Turn off or on, and Remove alone
+ * at the right edge. "Add a tool" at the head's edge opens the add card at the page's top; a
+ * sign-in runs in its own dialog (`ToolSignInDialog`).
  *
  * Every Mate's conversation opens it as a side-panel page; a Mate's Settings show it as a page.
  * A person who only reads the Mate sees each tool's state, never an action on it.
@@ -22,7 +23,7 @@ import {
   type ProviderDriverKind,
   type ThreadId,
 } from "@t3tools/contracts";
-import { ChevronRightIcon, PlugIcon, PlusIcon } from "lucide-react";
+import { PlugIcon, PlusIcon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
@@ -30,21 +31,26 @@ import { useEnvironment } from "~/state/environments";
 import { useProposalDecisions } from "~/zerops/proposalRecord";
 import { useKnownMate } from "~/zerops/useZeropsMates";
 
-import { AskCard, AskFooter } from "../ask/AskCard";
 import { ConversationWatchContext } from "../chat/conversationWatch";
 import { PROVIDER_ICON_BY_PROVIDER } from "../chat/providerIconUtils";
-import { RightPanelPageEdge } from "../RightPanelPage";
-import { PanelEmpty, PanelFailure, PanelPageBody, PanelReading } from "../sidePanel/PanelPageParts";
+import { RightPanelPage, RightPanelPageEdge } from "../RightPanelPage";
+import {
+  PanelEmpty,
+  PanelFailure,
+  PanelGroup,
+  PanelPageBody,
+  PanelReading,
+  PanelRowEnd,
+  PanelRows,
+} from "../sidePanel/PanelPageParts";
 import { Badge } from "../ui/badge";
 import { Button, InlineButton } from "../ui/button";
-import { Card } from "../ui/card";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
 import { Failure } from "../ui/failure";
 import { Fact, Facts } from "../ui/facts";
 import { Input } from "../ui/input";
-import { List } from "../ui/list";
 import { LogoTile } from "../ui/logo-tile";
-import { PageHeader } from "../ui/page-header";
+import { Row } from "../ui/row";
 import { Spinner } from "../ui/spinner";
 import { Text } from "../ui/text";
 import { Textarea } from "../ui/textarea";
@@ -120,14 +126,11 @@ const MCP_WORDS = {
   signsIn: "Signs in",
   signedIn: "Signed in",
   whenAsked: "In the browser, when the server asks",
-  comesWith: "Comes with",
-  everyMate: "every Mate (zcp)",
   keptIn: "Kept in",
   fromRepo: "this repo's .mcp.json; edit it there",
   agents: "Agents",
   reconnect: "Reconnect",
   signIn: "Sign in",
-  signInAgain: "Sign in again",
   signOut: "Sign out",
   edit: "Edit",
   editEnv: "Edit environment",
@@ -370,6 +373,7 @@ export function McpPanelBody(props: {
           size="sm"
           variant="secondary"
         >
+          <PlusIcon />
           {MCP_WORDS.addTool}
         </Button>
       ) : null}
@@ -386,11 +390,14 @@ export function McpPanelBody(props: {
 
       {state.error === null || state.list === null ? null : (
         <Failure
-          action={<InlineButton onClick={props.onRetry}>{MCP_WORDS.tryAgain}</InlineButton>}
+          action={
+            <Button onClick={props.onRetry} size="sm" variant="secondary">
+              {MCP_WORDS.tryAgain}
+            </Button>
+          }
           cause={MCP_WORDS.readFailed}
           details={state.error}
           role="alert"
-          size="line"
         />
       )}
 
@@ -400,74 +407,69 @@ export function McpPanelBody(props: {
           agents={state.list.agents}
           disabled={unavailable}
           existing={state.list.servers.map((entry) => entry.name)}
+          failure={failure}
           mate={mate}
-          onClose={() => setAdding(false)}
+          onClose={() => {
+            setFailure(null);
+            setAdding(false);
+          }}
           onAdded={(name) => {
             setAdding(false);
             toggleOpen(name, true);
           }}
         />
       ) : null}
-      {failure === null ? null : (
-        <Text role="alert" variant="error">
-          {failure}
-        </Text>
-      )}
 
       {shown.map((group) => (
-        <section className="flex flex-col gap-2" data-mcp-group={group.id} key={group.id}>
-          <Text className="flex items-center gap-2" render={<h3 />} variant="label">
-            {MCP_WORDS.groups[group.id]}
-            <span className="tabular-nums" data-mcp-group-count>
-              {group.count}
-            </span>
-          </Text>
-          <Card className="overflow-hidden">
-            <List className="flex flex-col" render={<ul />}>
-              {group.id === "waiting"
-                ? proposals.map((proposal) => (
-                    <ProposalRowView
-                      key={`proposal:${proposal.id}`}
-                      onOpenChange={(next) => toggleOpen(`proposal:${proposal.id}`, next)}
-                      open={open.names.has(`proposal:${proposal.id}`)}
-                      proposal={proposal}
-                    />
-                  ))
-                : null}
-              {(groups.find((found) => found.id === group.id)?.rows ?? []).map((row) => (
-                <ToolRow
-                  act={props.act}
-                  agents={state.list?.agents ?? []}
-                  focus={focus?.server === row.name ? focus : undefined}
-                  key={row.name}
-                  onOpenChange={(next) => toggleOpen(row.name, next)}
-                  onSignIn={(signer) => setSigning({ name: row.name, signer })}
-                  open={open.names.has(row.name)}
-                  row={row}
-                />
-              ))}
-            </List>
-          </Card>
-        </section>
+        <PanelGroup
+          count={group.count}
+          data-mcp-group={group.id}
+          key={group.id}
+          title={MCP_WORDS.groups[group.id]}
+        >
+          <PanelRows>
+            {group.id === "waiting"
+              ? proposals.map((proposal) => (
+                  <ProposalRowView
+                    key={`proposal:${proposal.id}`}
+                    onOpenChange={(next) => toggleOpen(`proposal:${proposal.id}`, next)}
+                    open={open.names.has(`proposal:${proposal.id}`)}
+                    proposal={proposal}
+                  />
+                ))
+              : null}
+            {(groups.find((found) => found.id === group.id)?.rows ?? []).map((row) => (
+              <ToolRow
+                act={props.act}
+                agents={state.list?.agents ?? []}
+                focus={focus?.server === row.name ? focus : undefined}
+                key={row.name}
+                onOpenChange={(next) => toggleOpen(row.name, next)}
+                onSignIn={(signer) => setSigning({ name: row.name, signer })}
+                open={open.names.has(row.name)}
+                row={row}
+              />
+            ))}
+          </PanelRows>
+        </PanelGroup>
       ))}
 
       {pluginRows.length > 0 ? (
-        <section className="flex flex-col gap-2" data-mcp-group="plugins">
-          <Text className="flex items-center gap-2" render={<h3 />} variant="label">
-            {MCP_WORDS.plugins}
-            <span className="tabular-nums" data-mcp-group-count>
-              {pluginRows.length}
-            </span>
+        <PanelGroup count={pluginRows.length} data-mcp-group="plugins" title={MCP_WORDS.plugins}>
+          <Text render={<p />} variant="note">
+            {MCP_WORDS.pluginsHow}
           </Text>
-          <Text variant="meta">{MCP_WORDS.pluginsHow}</Text>
-          <Card className="overflow-hidden">
-            <List className="flex flex-col" render={<ul />}>
-              {pluginRows.map((row) => (
-                <PluginRow key={row.key} row={row} />
-              ))}
-            </List>
-          </Card>
-        </section>
+          <PanelRows>
+            {pluginRows.map((row) => (
+              <PluginRow
+                key={row.key}
+                onOpenChange={(next) => toggleOpen(`plugin:${row.key}`, next)}
+                open={open.names.has(`plugin:${row.key}`)}
+                row={row}
+              />
+            ))}
+          </PanelRows>
+        </PanelGroup>
       ) : null}
 
       {signInOpen ? (
@@ -519,63 +521,31 @@ export function McpPanelBody(props: {
       </PanelEmpty>
     ) : null;
 
-  if (presentation.kind === "page") {
-    return (
-      <div aria-busy={state.busy} className="flex min-w-0 flex-col gap-6" data-mcp-panel>
-        <PageHeader
-          actions={held === null ? edge : null}
-          line={`${props.mateName ?? "This Mate"}'s agents use these while they work.`}
-          size="panel"
-          title={MCP_WORDS.tools}
-        />
-        {held ?? content}
-      </div>
-    );
-  }
-  if (held !== null) return held;
-  return (
+  const page = held ?? (
     <div aria-busy={state.busy} className="contents" data-mcp-panel>
       <RightPanelPageEdge>{edge}</RightPanelPageEdge>
       <PanelPageBody>{content}</PanelPageBody>
     </div>
   );
-}
-
-// ── A row ────────────────────────────────────────────────────────────
-
-/** A plugin's server: its name, the plugin and any failure, and its state; nothing to press. */
-function PluginRow({ row }: { readonly row: McpPluginRow }) {
-  return (
-    <li
-      className="grid grid-cols-[32px_minmax(0,1fr)_auto] items-center gap-x-3 px-3 py-2.5"
-      data-mcp-plugin-row
-      data-mcp-state={row.state}
-    >
-      <Tile letters={mcpTileInitials(row.name)} />
-      <span className="flex min-w-0 flex-col gap-0.5">
-        <span className="min-w-0 truncate font-medium text-body">{row.name}</span>
-        <span className="line-clamp-2 break-words leading-none">
-          <Text variant="meta">{row.meta}</Text>
-        </span>
-      </span>
-      <Badge dot tone={STATUS_BADGE_TONE[row.tone]}>
-        <Text variant="meta" data-mcp-state-words>
-          {row.words}
-        </Text>
-      </Badge>
-    </li>
+  // In Settings the page stands in the side panel's own frame: its head, its words, its edge.
+  return presentation.kind === "page" ? (
+    <RightPanelPage kind="mcp" mate={props.mateName}>
+      {page}
+    </RightPanelPage>
+  ) : (
+    page
   );
 }
 
-/** The neutral tile: colour belongs to state, never to what a tool is. */
-function Tile({ letters }: { readonly letters: string }) {
-  return <LogoTile>{letters}</LogoTile>;
-}
+// ── A row ──────────────────────────────────────────────────────────
 
 /** Each installed agent as its own icon with a dot for its state; the words in its tooltip. */
 function AgentMarks({ marks }: { readonly marks: McpServerRow["marks"] }) {
   return (
-    <span className="relative flex shrink-0 items-center gap-1.5" data-mcp-agents>
+    <span
+      className="pointer-events-auto relative flex shrink-0 items-center gap-1.5"
+      data-mcp-agents
+    >
       {marks.map((mark) => {
         const Icon = PROVIDER_ICON_BY_PROVIDER[mark.driver] ?? null;
         return (
@@ -607,45 +577,98 @@ function AgentMarks({ marks }: { readonly marks: McpServerRow["marks"] }) {
 }
 
 /**
- * The row's four columns. The whole row opens it (the trigger lies under its content); only the
- * right column's action and the agent marks' tooltips stand above it.
+ * A tool's row, which unfolds what it holds under it, on its name's edge. The whole row is the
+ * press: its trigger lies under the row's words, and only the row's own press (Sign in, Review)
+ * and the agents' marks stand above it.
  */
-function RowHead(props: {
+function UnfoldingRow(props: {
   readonly label: string;
   readonly open: boolean;
-  readonly tile: ReactNode;
+  readonly onOpenChange: (open: boolean) => void;
+  readonly letters: string;
   readonly title: ReactNode;
-  readonly meta: ReactNode;
-  readonly right: ReactNode;
+  readonly line: ReactNode;
+  readonly meta?: ReactNode;
+  /** The one thing the row asks of the person, beside its unfold mark. */
+  readonly press?: ReactNode;
+  readonly children: ReactNode;
 }) {
   return (
-    <div
-      className={cn(
-        "group/tool relative grid grid-cols-[32px_minmax(0,1fr)_auto_14px] items-center gap-x-3 px-3 py-2.5 transition-colors duration-150 hover:bg-item-hover",
-        props.open && "bg-item-hover",
+    <Collapsible onOpenChange={props.onOpenChange} open={props.open}>
+      <div className="relative">
+        <CollapsibleTrigger
+          aria-label={props.label}
+          className="absolute inset-0 rounded-card outline-none transition-colors duration-150 hover:bg-item-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset data-panel-open:bg-item-hover motion-reduce:transition-none"
+        />
+        <div className="pointer-events-none">
+          <Row
+            control={
+              <>
+                {props.press === undefined || props.press === null ? null : (
+                  <span className="pointer-events-auto flex items-center">{props.press}</span>
+                )}
+                <PanelRowEnd does="unfolds" open={props.open} />
+              </>
+            }
+            lead={<LogoTile>{props.letters}</LogoTile>}
+            line={props.line}
+            meta={props.meta}
+            size="md"
+            title={props.title}
+          />
+        </div>
+      </div>
+      <CollapsiblePanel>
+        {/* On the name's edge: the row's 10 px, its 32 px mark and the 12 px after it. */}
+        <div className="flex flex-col gap-3 ps-13.5 pe-2.5 pt-1 pb-3">{props.children}</div>
+      </CollapsiblePanel>
+    </Collapsible>
+  );
+}
+
+/** A plugin's server: its plugin and its state; Mate can change nothing, so only a failure unfolds. */
+function PluginRow(props: {
+  readonly row: McpPluginRow;
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
+}) {
+  const { row } = props;
+  const letters = mcpTileInitials(row.name);
+  const state = (
+    <Badge dot tone={STATUS_BADGE_TONE[row.tone]}>
+      <span data-mcp-state-words>{row.words}</span>
+    </Badge>
+  );
+  return (
+    <div data-mcp-plugin-row data-mcp-state={row.state}>
+      {row.error === null ? (
+        <Row
+          control={<PanelRowEnd does="none" />}
+          lead={<LogoTile>{letters}</LogoTile>}
+          line={row.from}
+          meta={state}
+          size="md"
+          title={row.name}
+        />
+      ) : (
+        <UnfoldingRow
+          label={`${row.name}: ${row.words}`}
+          letters={letters}
+          line={`${row.from}: ${row.error}`}
+          meta={state}
+          onOpenChange={props.onOpenChange}
+          open={props.open}
+          title={row.name}
+        >
+          <Facts>
+            <Fact label={MCP_WORDS.error}>
+              <span className="whitespace-pre-wrap break-words font-mono text-status-failed-text">
+                {row.error}
+              </span>
+            </Fact>
+          </Facts>
+        </UnfoldingRow>
       )}
-    >
-      <CollapsibleTrigger
-        aria-label={props.label}
-        className="absolute inset-0 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-      />
-      {props.tile}
-      <span className="flex min-w-0 flex-col gap-0.5">
-        <span className="flex h-5 min-w-0 items-center gap-2">{props.title}</span>
-        <Text className="flex h-4.5 min-w-0 items-center gap-2 overflow-hidden" variant="meta">
-          {props.meta}
-        </Text>
-      </span>
-      <span className="relative flex min-w-22 items-center justify-end" data-mcp-right>
-        {props.right}
-      </span>
-      <ChevronRightIcon
-        aria-hidden="true"
-        className={cn(
-          "size-3.5 text-muted-foreground transition-transform duration-150",
-          props.open && "rotate-90",
-        )}
-      />
     </div>
   );
 }
@@ -657,33 +680,26 @@ function ProposalRowView(props: {
 }) {
   const { proposal } = props;
   return (
-    <li data-mcp-proposal={proposal.id}>
-      <Collapsible onOpenChange={props.onOpenChange} open={props.open}>
-        <RowHead
-          label={`${proposal.name}: ${proposal.line}`}
-          meta={<span className="truncate">{proposal.reason}</span>}
-          open={props.open}
-          right={
-            props.open ? null : (
-              <Button onClick={() => props.onOpenChange(true)} size="sm" variant="primary">
-                {MCP_WORDS.review}
-              </Button>
-            )
-          }
-          tile={<Tile letters={mcpTileInitials(proposal.name)} />}
-          title={
-            <>
-              <span className="min-w-0 truncate font-medium text-body">{proposal.name}</span>
-              <Badge>{proposal.line}</Badge>
-            </>
-          }
-        />
-        <CollapsiblePanel>
-          {/* Content ends where the head's right column does: padding, chevron and gap (12 + 14 + 12). */}
-          <div className="pt-1 pr-9.5 pb-4 pl-13">{proposal.card}</div>
-        </CollapsiblePanel>
-      </Collapsible>
-    </li>
+    <div data-mcp-proposal={proposal.id}>
+      <UnfoldingRow
+        label={`${proposal.name}: ${proposal.line}`}
+        letters={mcpTileInitials(proposal.name)}
+        line={proposal.reason}
+        meta={proposal.line}
+        onOpenChange={props.onOpenChange}
+        open={props.open}
+        press={
+          props.open ? null : (
+            <Button onClick={() => props.onOpenChange(true)} size="sm" variant="primary">
+              {MCP_WORDS.review}
+            </Button>
+          )
+        }
+        title={proposal.name}
+      >
+        {proposal.card}
+      </UnfoldingRow>
+    </div>
   );
 }
 
@@ -701,7 +717,7 @@ function ToolRow(props: {
   readonly focus?: { readonly server: string } | undefined;
 }) {
   const { act, row, focus } = props;
-  const element = useRef<HTMLLIElement>(null);
+  const element = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (focus !== undefined) element.current?.scrollIntoView({ block: "nearest" });
   }, [focus]);
@@ -761,14 +777,8 @@ function ToolRow(props: {
   };
 
   const { right } = row;
-  const rightColumn =
-    right.kind === "state" ? (
-      <Badge dot tone={STATUS_BADGE_TONE[right.tone]}>
-        <Text variant="meta" data-mcp-state-words>
-          {right.words}
-        </Text>
-      </Badge>
-    ) : (
+  const press =
+    right.kind === "state" ? null : (
       <Button
         disabled={pending !== null}
         onClick={() => {
@@ -784,155 +794,137 @@ function ToolRow(props: {
       </Button>
     );
 
-  // The meta line: the agents as marks, then the one thing the right column can't say.
-  const metaWords =
+  // The line: the agents as marks, then the one thing the state can't say, else what it runs.
+  const words =
     row.cannot.length > 0
-      ? row.cannot.length === 1
-        ? row.cannot[0]
-        : row.cannot.join(" ")
+      ? row.cannot.join(" ")
       : right.kind === "action" && right.action !== "tryAgain" && right.action !== "addKey"
         ? null
         : (row.note?.text ?? null);
 
   return (
-    <li
+    <div
       data-mcp-group={row.group}
       data-mcp-server={row.name}
       data-mcp-state={row.state}
       ref={element}
     >
-      <Collapsible onOpenChange={props.onOpenChange} open={props.open}>
-        <RowHead
-          label={`${row.name}: ${right.kind === "state" ? right.words : right.label}`}
-          meta={
-            <>
-              {row.marks.length > 0 ? <AgentMarks marks={row.marks} /> : null}
-              {metaWords === null ? null : (
-                <span
-                  className={cn(
-                    "min-w-0 truncate",
-                    row.note?.kind === "error" &&
-                      row.cannot.length === 0 &&
-                      "text-status-failed-text",
-                  )}
-                  data-mcp-note={row.note?.kind}
-                >
-                  {metaWords}
-                </span>
-              )}
-            </>
-          }
-          open={props.open}
-          right={rightColumn}
-          tile={<Tile letters={row.initials} />}
-          title={
-            <>
+      <UnfoldingRow
+        label={`${row.name}: ${right.kind === "state" ? right.words : right.label}`}
+        letters={row.initials}
+        line={
+          <span className="flex min-w-0 items-center gap-2">
+            {row.marks.length > 0 ? <AgentMarks marks={row.marks} /> : null}
+            {words === null ? (
+              <span className="min-w-0 truncate">{row.runs}</span>
+            ) : (
               <span
                 className={cn(
-                  "min-w-0 shrink truncate font-medium text-body",
-                  row.state === "disabled" && "text-muted-foreground",
+                  "min-w-0 truncate",
+                  row.note?.kind === "error" &&
+                    row.cannot.length === 0 &&
+                    "text-status-failed-text",
                 )}
+                data-mcp-note={row.note?.kind}
               >
-                {row.name}
+                {words}
               </span>
-              <Text className="min-w-0 shrink-[2]" truncate variant="note">
-                {row.runs}
-              </Text>
-            </>
-          }
-        />
-        <CollapsiblePanel>
-          {/* Content ends where the head's right column does: padding, chevron and gap (12 + 14 + 12). */}
-          <div className="flex flex-col gap-3 pt-2 pr-9.5 pb-3 pl-13" data-mcp-details={row.name}>
-            <ToolFacts
-              onSignIn={props.onSignIn}
-              onSignOut={(signer) =>
-                void run("signOut", {
-                  kind: "signOut",
-                  name: row.name,
-                  ...(signer === null ? {} : { signer }),
-                })
-              }
-              pending={pending}
-              row={row}
-            />
+            )}
+          </span>
+        }
+        meta={
+          right.kind === "state" ? (
+            <Badge dot tone={STATUS_BADGE_TONE[right.tone]}>
+              <span data-mcp-state-words>{right.words}</span>
+            </Badge>
+          ) : null
+        }
+        onOpenChange={props.onOpenChange}
+        open={props.open}
+        press={press}
+        title={row.name}
+      >
+        <div className="flex flex-col gap-3" data-mcp-details={row.name}>
+          <ToolFacts
+            onSignIn={props.onSignIn}
+            onSignOut={(signer) =>
+              void run("signOut", {
+                kind: "signOut",
+                name: row.name,
+                ...(signer === null ? {} : { signer }),
+              })
+            }
+            pending={pending}
+            row={row}
+          />
 
-            {editing === null ? null : (
-              <form
-                className="flex flex-col gap-3"
-                data-mcp-editing
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  void saveEdit(editing);
-                }}
+          {editing === null ? null : (
+            <form
+              className="flex flex-col gap-3"
+              data-mcp-editing
+              onSubmit={(event) => {
+                event.preventDefault();
+                void saveEdit(editing);
+              }}
+            >
+              {remote ? (
+                <SignInFields
+                  editing
+                  fields={signInFields}
+                  onChange={setSignInFields}
+                  redirects={mcpAppRedirects(props.agents)}
+                />
+              ) : null}
+              <FieldLine
+                error={undefined}
+                hint={row.secrets.kind === "env" ? MCP_WORDS.envHint : MCP_WORDS.headersHint}
+                label={row.secrets.kind === "env" ? MCP_WORDS.env : MCP_WORDS.headers}
               >
-                {remote ? (
-                  <SignInFields
-                    editing
-                    fields={signInFields}
-                    onChange={setSignInFields}
-                    redirects={mcpAppRedirects(props.agents)}
-                  />
-                ) : null}
-                <FieldLine
-                  error={undefined}
-                  hint={row.secrets.kind === "env" ? MCP_WORDS.envHint : MCP_WORDS.headersHint}
-                  label={row.secrets.kind === "env" ? MCP_WORDS.env : MCP_WORDS.headers}
+                <Textarea
+                  aria-label={
+                    row.secrets.kind === "env" ? MCP_WORDS.editEnv : MCP_WORDS.editHeaders
+                  }
+                  autoCapitalize="off"
+                  autoComplete="off"
+                  onChange={(event) => setEditing(event.target.value)}
+                  rows={3}
+                  size="sm"
+                  spellCheck={false}
+                  value={editing}
+                />
+              </FieldLine>
+              <Text variant="note">{MCP_WORDS.editHint}</Text>
+              {editError === null ? null : <Failure cause={editError} role="alert" size="line" />}
+              <div className="flex items-center gap-2">
+                <Button disabled={pending !== null} size="sm" type="submit" variant="primary">
+                  {pending === "save" ? <Spinner size="xs" /> : null}
+                  {MCP_WORDS.save}
+                </Button>
+                <Button
+                  disabled={pending !== null}
+                  onClick={() => setEditing(null)}
+                  size="sm"
+                  variant="ghost"
                 >
-                  <Textarea
-                    aria-label={
-                      row.secrets.kind === "env" ? MCP_WORDS.editEnv : MCP_WORDS.editHeaders
-                    }
-                    autoCapitalize="off"
-                    autoComplete="off"
-                    onChange={(event) => setEditing(event.target.value)}
-                    rows={3}
-                    size="sm"
-                    spellCheck={false}
-                    value={editing}
-                  />
-                </FieldLine>
-                <Text variant="note">{MCP_WORDS.editHint}</Text>
-                {editError === null ? null : (
-                  <Text variant="error" role="alert">
-                    {editError}
-                  </Text>
-                )}
-                <div className="flex items-center gap-2">
-                  <Button disabled={pending !== null} size="sm" type="submit" variant="primary">
-                    {pending === "save" ? <Spinner size="xs" /> : null}
-                    {MCP_WORDS.save}
-                  </Button>
-                  <Button
-                    disabled={pending !== null}
-                    onClick={() => setEditing(null)}
-                    size="sm"
-                    variant="ghost"
-                  >
-                    {MCP_WORDS.cancel}
-                  </Button>
-                </div>
-              </form>
-            )}
+                  {MCP_WORDS.cancel}
+                </Button>
+              </div>
+            </form>
+          )}
 
-            <ToolFoot
-              armed={armed}
-              editing={editing !== null}
-              onArm={setArmed}
-              onEdit={() => openEdit()}
-              pending={pending}
-              row={row}
-              run={run}
-            />
-            {failure === null ? null : (
-              <Text render={<p />} variant="error" role="alert">
-                {failure}
-              </Text>
-            )}
-          </div>
-        </CollapsiblePanel>
-      </Collapsible>
-    </li>
+          <ToolFoot
+            armed={armed}
+            editing={editing !== null}
+            onArm={setArmed}
+            onEdit={() => openEdit()}
+            pending={pending}
+            row={row}
+            run={run}
+          />
+          {failure === null ? null : <Failure cause={failure} role="alert" size="line" />}
+        </div>
+      </UnfoldingRow>
+    </div>
   );
 }
 
@@ -1321,15 +1313,17 @@ const BLANK_FORM: McpAddForm = {
 };
 
 /**
- * "Add a tool": the card the Mate proposes with, filled in by the person — where it connects,
- * its name, how it signs in and only the fields that needs. The agents that can't use it as set
- * up are named before it is added, from the same table the Mate's list reads.
+ * "Add a tool": one card, headed like a tool's row, its fields under it: where it connects, its
+ * name, how it signs in and only the fields that needs. The agents that can't use it as set up are
+ * named before it is added, from the same table the Mate's list reads.
  */
 function McpAddCard(props: {
   readonly disabled: boolean;
   readonly existing: ReadonlyArray<string>;
   readonly agents: ReadonlyArray<ProviderDriverKind>;
   readonly mate: string;
+  /** Why the Mate refused the last add. */
+  readonly failure: string | null;
   readonly act: (action: McpAction) => Promise<McpActionResult>;
   readonly onAdded: (name: string) => void;
   readonly onClose: () => void;
@@ -1369,108 +1363,107 @@ function McpAddCard(props: {
     if (result.ok) props.onAdded(input.name);
   };
   const filled = form.name.trim() !== "" && where.trim() !== "";
+  const title = MCP_WORDS.addTitle(props.mate);
   return (
     <form
+      aria-label={title}
       data-mcp-add
       onSubmit={(event) => {
         event.preventDefault();
         void submit();
       }}
     >
-      <AskCard
-        askId="mcp-add"
-        footer={
-          <AskFooter
-            also={
-              <Button
-                className="@max-md:basis-full"
-                disabled={pending}
-                onClick={props.onClose}
-                size="md"
-                variant="ghost"
-              >
-                {MCP_WORDS.cancel}
-              </Button>
-            }
-            main={{
-              label: MCP_WORDS.addPress(props.mate),
-              onPress: () => void submit(),
-              disabled: !filled || props.disabled,
-            }}
-            state={
-              pending ? { kind: "working", words: "Adding…", pressed: "main" } : { kind: "waiting" }
-            }
-          />
-        }
-        note={MCP_WORDS.addNote(props.mate)}
-        kind="mcp-add"
-        state={pending ? "working" : "waiting"}
-        title={MCP_WORDS.addTitle(props.mate)}
-        waits={false}
-        where={{ scope: "mate", detail: null }}
-      >
-        <Text render={<p />} variant="note">
-          {MCP_WORDS.addLine}
-        </Text>
-        <FieldLine error={errors.target} label={MCP_WORDS.where}>
-          <Input
-            autoCapitalize="off"
-            autoComplete="off"
-            autoFocus
-            nativeInput
-            onChange={(event) => {
-              setWhere(event.target.value);
-              setErrors(({ target: _target, ...rest }) => rest);
-            }}
-            placeholder={MCP_WORDS.wherePlaceholder}
-            size="sm"
-            spellCheck={false}
-            value={where}
-          />
-        </FieldLine>
-        {reach.words === null ? null : (
-          <Text variant="note" data-mcp-reach>
-            {reach.words}
-          </Text>
-        )}
-        <FieldLine error={errors.name} label={MCP_WORDS.name}>
-          <Input
-            autoCapitalize="off"
-            autoComplete="off"
-            nativeInput
-            onChange={(event) => edit({ name: event.target.value }, "name")}
-            placeholder={MCP_WORDS.namePlaceholder}
-            size="sm"
-            spellCheck={false}
-            value={form.name}
-          />
-        </FieldLine>
-        {command ? (
-          <FieldLine error={errors.extra} hint={MCP_WORDS.envHint} label={MCP_WORDS.env}>
-            <Textarea
+      <PanelRows>
+        <Row
+          lead={
+            <LogoTile>
+              <PlugIcon />
+            </LogoTile>
+          }
+          line={MCP_WORDS.addLine}
+          size="md"
+          title={title}
+        />
+        {/* On the row's mark edge, the card's whole width: fields and presses on one inset. */}
+        <div className="flex flex-col gap-3 px-2.5 pt-3 pb-2.5">
+          <FieldLine error={errors.target} label={MCP_WORDS.where}>
+            <Input
               autoCapitalize="off"
               autoComplete="off"
-              onChange={(event) => edit({ extra: event.target.value }, "extra")}
-              rows={2}
+              autoFocus
+              nativeInput
+              onChange={(event) => {
+                setWhere(event.target.value);
+                setErrors(({ target: _target, ...rest }) => rest);
+              }}
+              placeholder={MCP_WORDS.wherePlaceholder}
               size="sm"
               spellCheck={false}
-              value={form.extra}
+              value={where}
             />
           </FieldLine>
-        ) : (
-          <SignInFields
-            error={errors.auth}
-            fields={form.signIn}
-            onChange={(signIn) => edit({ signIn }, "auth")}
-            redirects={mcpAppRedirects(props.agents)}
-          />
-        )}
-        {cannot.length === 0 ? null : (
-          <Text render={<p />} variant="note" data-mcp-add-cannot>
-            {cannot.join(" ")}
-          </Text>
-        )}
-      </AskCard>
+          {reach.words === null ? null : (
+            <Text variant="note" data-mcp-reach>
+              {reach.words}
+            </Text>
+          )}
+          <FieldLine error={errors.name} label={MCP_WORDS.name}>
+            <Input
+              autoCapitalize="off"
+              autoComplete="off"
+              nativeInput
+              onChange={(event) => edit({ name: event.target.value }, "name")}
+              placeholder={MCP_WORDS.namePlaceholder}
+              size="sm"
+              spellCheck={false}
+              value={form.name}
+            />
+          </FieldLine>
+          {command ? (
+            <FieldLine error={errors.extra} hint={MCP_WORDS.envHint} label={MCP_WORDS.env}>
+              <Textarea
+                autoCapitalize="off"
+                autoComplete="off"
+                onChange={(event) => edit({ extra: event.target.value }, "extra")}
+                rows={2}
+                size="sm"
+                spellCheck={false}
+                value={form.extra}
+              />
+            </FieldLine>
+          ) : (
+            <SignInFields
+              error={errors.auth}
+              fields={form.signIn}
+              onChange={(signIn) => edit({ signIn }, "auth")}
+              redirects={mcpAppRedirects(props.agents)}
+            />
+          )}
+          {cannot.length === 0 ? null : (
+            <Text render={<p />} variant="note" data-mcp-add-cannot>
+              {cannot.join(" ")}
+            </Text>
+          )}
+          <Text variant="note">{MCP_WORDS.addNote(props.mate)}</Text>
+          {props.failure === null ? null : (
+            <Failure cause={props.failure} role="alert" size="line" />
+          )}
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <Button
+              disabled={!filled || pending || props.disabled}
+              size="sm"
+              type="submit"
+              variant="primary"
+            >
+              {pending ? <Spinner size="xs" /> : null}
+              {MCP_WORDS.addPress(props.mate)}
+            </Button>
+            <Button disabled={pending} onClick={props.onClose} size="sm" variant="ghost">
+              {MCP_WORDS.cancel}
+            </Button>
+          </div>
+        </div>
+      </PanelRows>
     </form>
   );
 }

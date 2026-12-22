@@ -144,7 +144,6 @@ const ASK_KINDS: Readonly<
   start: { words: "Starting point", icon: GitBranchIcon },
   reveal: { words: "Reveal", icon: EyeIcon },
   mcp: { words: "Tool", icon: PlugIcon },
-  "mcp-add": { words: "Tool", icon: PlugIcon },
   picture: { words: "Picture", icon: ImageIcon },
   schedule: { words: "Schedule", icon: CalendarClockIcon },
   crew: { words: "Crew", icon: UsersIcon },

@@ -4,6 +4,7 @@ import type { ComponentProps } from "react";
 import type { McpPanelBody } from "~/components/mcp/McpPanel";
 import { McpProposalCardContent } from "~/components/zerops/proposal/McpProposalCardContainer";
 
+import type mateStates from "./mate-tools.states";
 import type states from "./mcp.states";
 
 const CLAUDE = ProviderDriverKind.make("claudeAgent");
@@ -101,13 +102,13 @@ const refusal = "The Mate did not answer the request.";
 const ignore = () => undefined;
 const mateName = "Amos";
 
-const settings = {
+const page = {
   act: async () => ({ ok: true }) as const,
   driver: null,
   focus: { server: "Linear" },
   mateName,
   onRetry: ignore,
-  presentation: { kind: "page" },
+  presentation: { kind: "panel" },
   signIn: async () => ({ ok: true, signIn: { kind: "signed-in" } }) as const,
   // The browser sign-in fixture stays open while the person is on the Mate's page.
   awaitSignIn: () => new Promise<never>(ignore),
@@ -115,21 +116,23 @@ const settings = {
   writable: true,
 } satisfies McpFixtureProps;
 
-const conversation = { ...settings, driver: CLAUDE, presentation: { kind: "panel" } } as const;
+const conversation = { ...page, driver: CLAUDE } as const;
 const signInPage = {
   kind: "open",
   url: "https://mcp.example.invalid/sign-in",
   flow: "design-sign-in",
 } as const;
 
+const none = { ...idle, list: { agents: servers.agents, servers: [zerops] } };
+
 export const mcpFixtures = {
-  default: settings,
+  default: page,
   conversation,
-  "read-only": { ...settings, writable: false },
-  loading: { ...settings, state: { ...idle, busy: true } },
-  error: { ...settings, state: { ...idle, error: refusal } },
-  offline: { ...settings, offline: true },
-  empty: { ...settings, state: { ...idle, list: { agents: servers.agents, servers: [zerops] } } },
+  "read-only": { ...page, writable: false },
+  loading: { ...page, state: { ...idle, busy: true } },
+  error: { ...page, state: { ...idle, error: refusal } },
+  offline: { ...page, offline: true },
+  empty: { ...page, state: none },
   // Claude Code's plugins bring servers of their own: two ask for a sign-in, one refuses Mate's.
   plugins: {
     ...conversation,
@@ -221,7 +224,7 @@ export const mcpFixtures = {
       },
     ],
   },
-  "action-refused": { ...settings, act: async () => ({ ok: false, message: refusal }) },
+  "action-refused": { ...page, act: async () => ({ ok: false, message: refusal }) },
   "sign-in-mate": {
     ...conversation,
     signIn: async () => ({ ok: true, signIn: { ...signInPage, landing: "mate" } }),
@@ -231,3 +234,11 @@ export const mcpFixtures = {
     signIn: async () => ({ ok: true, signIn: { ...signInPage, landing: "paste" } }),
   },
 } satisfies Record<(typeof states.states)[number]["id"], McpFixtureProps>;
+
+/** The same page in Mate Settings' column, under the Mate (`mate-tools.flow.tsx`). */
+const settings = { ...page, presentation: { kind: "page" } } as const;
+export const mateToolsFixtures = {
+  default: settings,
+  "read-only": { ...settings, writable: false },
+  empty: { ...settings, state: none },
+} satisfies Record<(typeof mateStates.states)[number]["id"], McpFixtureProps>;
