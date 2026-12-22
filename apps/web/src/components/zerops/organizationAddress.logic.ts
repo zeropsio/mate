@@ -1,6 +1,6 @@
 /**
- * What an address naming an organization (`/org/<id>`, or a conversation in it) shows while the
- * session chooses the organization: it is open, still opening, or not the person's.
+ * What an address naming an organization (`/org/<id>`, a conversation or a release request in it)
+ * shows while the session chooses the organization: it is open, still opening, or not the person's.
  */
 import type { ZeropsOrganizationStatus, ZeropsSessionStatus } from "~/zerops/ZeropsSessionProvider";
 

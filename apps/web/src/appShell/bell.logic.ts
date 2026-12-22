@@ -1,8 +1,9 @@
 /**
  * What HQ's push says and where it leads (mate-hq `spec/bell.md`), pure, for the worker that shows it
- * and the page it opens. The push names a conversation and why it waits, never its words: what the
- * Mate asked stands only in the conversation, behind the person's sign-in.
+ * and the page it opens. The push names a conversation and why it waits, or who asks for a release
+ * of which application, never their words: those stand behind the person's sign-in.
  */
+import { countWords } from "@t3tools/shared/listWords";
 
 /** The page's message from the worker: a notification was pressed, open `path`. */
 const OPEN_MESSAGE = "mate-bell-open";
@@ -17,7 +18,7 @@ const WAITS: Readonly<Record<string, string>> = {
 export interface Ring {
   readonly title: string;
   readonly body: string;
-  /** One notification per conversation: the same tag as the open page's own. */
+  /** One notification per conversation (the open page's own tag), or per application's release. */
   readonly tag: string;
   /** Where the press leads, under the app's root. */
   readonly path: string;
@@ -35,10 +36,14 @@ const UNREAD: Ring = {
 const conversationPath = (orgId: string, environmentId: string, threadId: string) =>
   `/org/${[orgId, environmentId, threadId].map(encodeURIComponent).join("/")}`;
 
+/** An application's release request in its organization: `routes/org.$orgId.release-ask.$appId.tsx`. */
+const releaseAskPath = (orgId: string, appId: string) =>
+  `/org/${encodeURIComponent(orgId)}/release-ask/${encodeURIComponent(appId)}`;
+
 /**
  * The organization an address under the app's root names, `null` for one that names none: the
- * organization's own (`routes/org.$orgId.index.tsx`, with or without its trailing slash) or a
- * conversation in it.
+ * organization's own (`routes/org.$orgId.index.tsx`, with or without its trailing slash), a
+ * conversation or a release request in it.
  */
 export function organizationInPath(pathname: string): string | null {
   const named = /^\/org\/([^/]+)(?:\/|$)/u.exec(pathname)?.[1];
@@ -50,10 +55,25 @@ export function organizationInPath(pathname: string): string | null {
   }
 }
 
+/** Starts with the asker's first name and the count, because a locked phone cuts the end of a title. */
+function releaseAskRing(said: Readonly<Record<string, unknown>>): Ring {
+  const { orgId, appId, asker, app, count } = said;
+  if (typeof orgId !== "string" || typeof appId !== "string") return UNREAD;
+  const who = (typeof asker === "string" && asker.trim().split(/\s+/u)[0]) || "Somebody";
+  const what = typeof count === "number" && count > 0 ? ` ${countWords(count, "change")}` : "";
+  return {
+    title: `${who} asks you to release${what}`,
+    body: typeof app === "string" ? app : "",
+    tag: `release-ask:${appId}`,
+    path: releaseAskPath(orgId, appId),
+  };
+}
+
 export function ringOf(payload: unknown): Ring {
   if (typeof payload !== "object" || payload === null) return UNREAD;
   const said = payload as Readonly<Record<string, unknown>>;
   const { mate, kind, orgId, environmentId, threadId } = said;
+  if (kind === "releaseAsk") return releaseAskRing(said);
   if (typeof orgId !== "string" || typeof environmentId !== "string") return UNREAD;
   if (typeof threadId !== "string") return UNREAD;
   return {

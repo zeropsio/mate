@@ -480,6 +480,31 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
   equals: sameValue,
 };
 
+/**
+ * Whether an application's release waits on the reader as HQ has it now: `unread` until its releases
+ * are read on the open connection, so rows kept from before a phone slept decide nothing.
+ */
+export type ReleaseWait = "waits" | "none" | "unread";
+
+export const releaseWaitOfViewer: Projection<
+  { readonly orgId: string; readonly appId: string },
+  ReleaseWait
+> = {
+  name: "releaseWait",
+  keyOf: ({ orgId, appId }) => JSON.stringify([orgId, appId]),
+  derive: (read, { orgId, appId }) => {
+    const { items, whole } = read.derived(needsOfViewer, orgId);
+    if (!whole || read.phase(hqAppReleasesScope(orgId)) !== "live") return "unread";
+    return items.some(
+      (item) =>
+        (item.kind === "release-asked" || item.kind === "release-failed") && item.appId === appId,
+    )
+      ? "waits"
+      : "none";
+  },
+  equals: Object.is,
+};
+
 /** What waits on the reader in one application: its items, and what each is about. */
 export interface NeedsYouApp {
   readonly items: ReadonlyArray<NeedsYouItem>;

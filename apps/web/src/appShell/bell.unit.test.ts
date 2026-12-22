@@ -31,6 +31,32 @@ it("SW-BELL-OPENS: A push names the Mate and why it waits, and its press leads t
   expect(organizationInPath("/env-1/thread-1")).toBeNull();
 });
 
+// witness: apps/web/src/appShell/bell.logic.ts | tag: `release-ask:${appId}` → tag: `release-ask:${appId}:${String(count)}`
+it("SW-BELL-RELEASE: A person's release request says who asks and for how many changes, then the application, and its press leads to that application's request in its organization, one notification per application; breaks: a phone says a Mate is waiting, or keeps an older request beside the newer one.", () => {
+  const asked = {
+    kind: "releaseAsk",
+    orgId: "org-2",
+    appId: "app-1",
+    asker: "Dana Hale",
+    app: "Shop",
+    count: 3,
+  };
+  const ring = ringOf(asked);
+  expect(ring).toEqual({
+    title: "Dana asks you to release 3 changes",
+    body: "Shop",
+    tag: "release-ask:app-1",
+    path: "/org/org-2/release-ask/app-1",
+  });
+  expect(ringOf({ ...asked, count: 1 })).toMatchObject({
+    title: "Dana asks you to release 1 change",
+    tag: ring.tag,
+  });
+  expect(ringOf({ ...asked, asker: "", count: null }).title).toBe("Somebody asks you to release");
+  expect(organizationInPath(ring.path)).toBe("org-2");
+  expect(ringOf({ ...asked, appId: undefined }).path).toBe("/");
+});
+
 // witness: apps/web/src/appShell/bell.logic.ts | const named = /^\/org\/([^/]+)(?:\/|$)/u.exec(pathname)?.[1]; → const named = /^\/org\/([^/]+)\//u.exec(pathname)?.[1];
 it("SW-ORGADDRESS: An organization's own address names it with or without its trailing slash, as a conversation's address in it does, and no other address names one; breaks: a link to an organization opens the one the browser had last.", () => {
   expect(organizationInPath("/org/org-2")).toBe("org-2");

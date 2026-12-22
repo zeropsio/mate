@@ -168,9 +168,9 @@ export const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "notify-me-here",
-    title: "Notify me when a Mate needs me",
+    title: "Notify me when I'm needed",
     to: "/settings/notifications",
-    searchTerms: ["notification alert push phone iphone browser desktop question approval"],
+    searchTerms: ["notification alert push phone iphone browser desktop question approval release"],
   },
   {
     id: "mates-that-notify",

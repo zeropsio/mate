@@ -9,14 +9,23 @@ import {
   changeWaitsOnViewer,
   needsOfApp,
   needsOfViewer,
+  releaseWaitOfViewer,
   type NeedsYouApp,
   type NeedsYouItem,
   type NeedsYouRead,
   type NeedsYouPerson,
   type ReaderChangeKey,
+  type ReleaseWait,
 } from "./needsYou.ts";
 
-export type { NeedsYouApp, NeedsYouItem, NeedsYouRead, NeedsYouPerson, ReaderChangeKey };
+export type {
+  NeedsYouApp,
+  NeedsYouItem,
+  NeedsYouRead,
+  NeedsYouPerson,
+  ReaderChangeKey,
+  ReleaseWait,
+};
 
 /** What waits on the reader: every item, its count, and each Mate's (`viewer.asks`). */
 export const needsYou: Projection<string, NeedsYouRead> = needsOfViewer;
@@ -26,6 +35,12 @@ export const appNeedsYou: Projection<
   { readonly orgId: string; readonly appId: string },
   NeedsYouApp
 > = needsOfApp;
+
+/** Whether an application's release waits on the reader now, where a pressed notification lands. */
+export const releaseWait: Projection<
+  { readonly orgId: string; readonly appId: string },
+  ReleaseWait
+> = releaseWaitOfViewer;
 
 /** HQ asks the reader for one change's next step: the waits-on-you mark on its phase glyph. */
 export const changeWaitsOnYou: Projection<ReaderChangeKey, boolean> = changeWaitsOnViewer;

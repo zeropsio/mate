@@ -47,7 +47,12 @@ export function NotificationSettings() {
   );
 }
 
-const WHAT_RINGS = "It asks a question, needs approval, has a plan ready or stops on an error";
+const MATE_RINGS = "A Mate asks a question, needs approval, has a plan ready or stops on an error";
+/** HQ rings for a person's release request; an open desktop window rings for its Mates alone. */
+const WHAT_RINGS = {
+  window: `${MATE_RINGS}.`,
+  device: `${MATE_RINGS}, or a person asks you to release, even with Mate closed.`,
+};
 
 /** Only an app on the home screen rings on an iPhone, so there the way to it stands for the switch. */
 const HOME_SCREEN_STEPS = [
@@ -98,7 +103,7 @@ export function ThisDeviceView({
     <SettingsRow
       id={setting.id}
       title={setting.title}
-      description={blocked ?? `${WHAT_RINGS}${byWindow ? "" : ", even with Mate closed"}.`}
+      description={blocked ?? (byWindow ? WHAT_RINGS.window : WHAT_RINGS.device)}
       status={
         turning !== null ? (
           turning === "on" ? (

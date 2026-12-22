@@ -62,11 +62,13 @@ export {
   changeWaitsOnYou,
   appNeedsYou,
   needsYou,
+  releaseWait,
   type NeedsYouApp,
   type NeedsYouItem,
   type NeedsYouRead,
   type NeedsYouPerson,
   type ReaderChangeKey,
+  type ReleaseWait,
 } from "./projections/viewer/index.ts";
 export {
   mateAttention,

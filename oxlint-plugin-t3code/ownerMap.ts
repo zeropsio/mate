@@ -2327,6 +2327,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     concept: "waiting for you",
     owner: [
       `${WEB}/zerops/useNeedsYou.ts`,
+      `${WEB}/zerops/usePressedAsk.ts`,
       `${WEB}/zerops/waiting.logic.ts`,
       `${WEB}/zerops/waitingKinds.ts`,
       `${WEB}/zerops/waitingRow.ts`,
@@ -2340,6 +2341,9 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "useAppNeedsYou",
       "AppNeedsYou",
       "needsYouList",
+      // Where a pressed release request opens: Needs you, or its Task Board once it was answered.
+      "usePressedAsk",
+      "PressedAskPlace",
       // Needs you's entries, and those in one project: what its overview card asks.
       "needsYouEntries",
       "needsYouIn",

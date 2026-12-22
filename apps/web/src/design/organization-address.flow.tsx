@@ -18,5 +18,7 @@ export default defineFlow<
     "organization-not-a-member": { subject: "home", member: false, email },
     "conversation-opening": { subject: "conversation", member: true, email },
     "conversation-not-a-member": { subject: "conversation", member: false, email },
+    "release-ask-opening": { subject: "release-ask", member: true, email },
+    "release-ask-not-a-member": { subject: "release-ask", member: false, email },
   },
 });

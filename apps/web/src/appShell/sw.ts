@@ -147,7 +147,7 @@ worker.addEventListener("push", (event) => {
     const [front] = await openPages();
     const read =
       front?.focused === true && new URL(front.url).pathname.endsWith(`/${tag.replace(":", "/")}`);
-    // `renotify` is not in the DOM library's options: a second question of one conversation rings.
+    // `renotify` is not in the DOM library's options: a second ring of one tag sounds too.
     const options: NotificationOptions & { readonly renotify: boolean } = {
       body,
       tag,
@@ -163,7 +163,7 @@ worker.addEventListener("push", (event) => {
   event.waitUntil(show());
 });
 
-// The press opens the conversation: in the app's page where one is open, else in a new one.
+// The press opens what the notification speaks of: in the app's page where one is open, else in a new one.
 worker.addEventListener("notificationclick", (event) => {
   event.notification.close();
   const path = typeof event.notification.data === "string" ? event.notification.data : "/";

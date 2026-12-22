@@ -1,6 +1,7 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
 
+import { usePressedAsk } from "~/zerops/usePressedAsk";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 
 import { Button } from "../ui/button";
@@ -8,14 +9,15 @@ import { Spinner } from "../ui/spinner";
 import { StatusPage } from "../ui/status-page";
 import { organizationAddressVerdict } from "./organizationAddress.logic";
 
-/** What an address naming an organization opens there: home, or a conversation in it. */
+/** What an address naming an organization opens there: home, a conversation or a release request. */
 export type OrganizationAddressTarget =
   | { readonly kind: "home" }
-  | { readonly kind: "conversation"; readonly environmentId: string; readonly threadId: string };
+  | { readonly kind: "conversation"; readonly environmentId: string; readonly threadId: string }
+  | { readonly kind: "release-ask"; readonly appId: string };
 
 /**
  * Opens an address that names its organization from outside the app (HQ's link to one it just
- * made, a notification's conversation): that organization is selected first, then the target's own
+ * made, what a notification speaks of): that organization is selected first, then the target's own
  * address takes this one's place, so Back and a reload never pass here again.
  */
 export function OrganizationAddress({
@@ -46,9 +48,22 @@ export function OrganizationAddress({
   )?.membershipId;
   const environmentId = target.kind === "conversation" ? target.environmentId : null;
   const threadId = target.kind === "conversation" ? target.threadId : null;
+  const appId = target.kind === "release-ask" ? target.appId : null;
+  const askPlace = usePressedAsk(verdict === "open" ? appId : null);
 
   useEffect(() => {
     if (verdict === "open") {
+      if (appId !== null) {
+        if (askPlace === "board")
+          void navigate({ to: "/group/$groupId/board", params: { groupId: appId }, replace: true });
+        if (askPlace === "needs-you")
+          void navigate({
+            to: "/zerops",
+            search: { show: "waiting", group: appId },
+            replace: true,
+          });
+        return;
+      }
       void (environmentId === null || threadId === null
         ? navigate({ to: "/", replace: true })
         : navigate({
@@ -60,7 +75,16 @@ export function OrganizationAddress({
     }
     // An address followed inside the app, where the session has chosen already, selects it here.
     if (verdict === "opening" && membershipId !== undefined) void selectOrganization(membershipId);
-  }, [environmentId, membershipId, navigate, selectOrganization, threadId, verdict]);
+  }, [
+    appId,
+    askPlace,
+    environmentId,
+    membershipId,
+    navigate,
+    selectOrganization,
+    threadId,
+    verdict,
+  ]);
 
   return (
     <OrganizationAddressView
@@ -81,6 +105,11 @@ const WORDS = {
   conversation: {
     opening: "Opening the conversation…",
     refused: "You can't open this conversation",
+    because: () => "It is in an organization you are not a member of.",
+  },
+  "release-ask": {
+    opening: "Opening the release request…",
+    refused: "You can't open this release request",
     because: () => "It is in an organization you are not a member of.",
   },
 } as const;

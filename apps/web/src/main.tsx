@@ -100,7 +100,7 @@ startAppShellWorker(
   }),
 );
 
-// A pressed notification opens its conversation in this page (`appShell/sw.ts`).
+// A pressed notification opens what it speaks of in this page (`appShell/sw.ts`).
 if ("serviceWorker" in navigator)
   navigator.serviceWorker.addEventListener("message", ({ data }: MessageEvent<unknown>) => {
     const path = pathToOpen(data);

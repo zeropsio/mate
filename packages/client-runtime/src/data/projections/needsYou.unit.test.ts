@@ -42,13 +42,14 @@ import {
   type HqAppChangesValue,
   type HqAppValue,
 } from "../families/hqNavigation.ts";
+import { hqMatesScope } from "../families/hqMate.ts";
 import { scopeOf } from "../families/spec.ts";
 import type { ScopeKey } from "../model.ts";
 import type { Row } from "../reducer.ts";
 import { crewFeedDelivery } from "../__fixtures__/mateCrew.ts";
 import { crewSnapshotFixture } from "../../zerops/crew/testing/fixtures.ts";
 import { makeAccountStore, readsOfState, type AccountStore, type Projection } from "../store.ts";
-import { changeWaitsOnYou, needsYou } from "./viewer/index.ts";
+import { changeWaitsOnYou, needsYou, releaseWait } from "./viewer/index.ts";
 import { mateTurnsAtWork } from "./work/atWork.ts";
 import { appsChangesNamed, draftMark, draftMarks, mateWorkMarks } from "./work/index.ts";
 
@@ -1783,6 +1784,37 @@ it("PJ-RELEASEASK: Merged work people asked the reader to put live waits as one 
     ],
     notAsked: [],
   });
+});
+
+// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | if (!whole || read.phase(hqAppReleasesScope(orgId)) !== "live") return "unread"; → if (!whole) return "unread";
+it("PJ-RELEASEWAIT: An application's release waits on the reader or not only as HQ says it on the open connection; breaks: a pressed notification opens the Task Board for a request the phone had not read yet.", () => {
+  const { store, registry } = account();
+  const wait = store.data.project(releaseWait, { orgId, appId });
+  const other = store.data.project(releaseWait, { orgId, appId: "blog" });
+  for (const scope of [
+    placementsScope(orgId),
+    hqAppsScope(orgId),
+    hqAppChangesScope(orgId),
+    hqMatesScope(orgId),
+  ])
+    baseline(store, scope, []);
+  expect(registry.get(wait)).toBe("unread");
+  baseline(store, hqAppReleasesScope(orgId), [
+    {
+      family: "hqAppReleases",
+      id: appId,
+      revision,
+      value: { id: appId, problems: [], asks: { release: { kind: "release", since: at } } },
+    },
+  ]);
+  expect([registry.get(wait), registry.get(other)]).toEqual(["waits", "none"]);
+  store.dispatch({
+    kind: "stream",
+    key: hqAppReleasesScope(orgId),
+    event: { kind: "parent-lost" },
+    now: 1,
+  });
+  expect([registry.get(wait), registry.get(other)]).toEqual(["unread", "unread"]);
 });
 
 // witness: packages/client-runtime/src/data/projections/work/index.ts |             asks?.[key]?.title ?? →             undefined ??
