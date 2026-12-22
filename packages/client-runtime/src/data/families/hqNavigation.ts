@@ -142,14 +142,14 @@ const Project = navigationRecord({
 
 export type HqAppValue = typeof App.Type;
 /**
- * An application's environments and recent rollouts, as its `deploys:<appId>` carries them; each
- * absent while unsaid.
+ * An application's environments, as navigation's `deploys:<appId>` carries them; its rollouts are
+ * on its `app-deploys` alone. Each absent while unsaid.
  */
-export type HqAppDeploysValue = Omit<typeof AppDeploys.Type, "environments"> & {
+export type HqAppDeploysValue = Omit<typeof AppDeploys.Type, "environments" | "rollouts"> & {
   /**
-   * The readable environments in HQ's order, the outside production among them, each with its
-   * jobs' brief, and its jobs while HQ still sends them here (before wire 7; `knownAppDeliveries`
-   * holds them after); absent while unsaid.
+   * The readable environments in HQ's order, the outside production among them, a Zerops one
+   * with its jobs' brief (`knownAppDeliveries` holds the jobs), a Git one with its push jobs;
+   * absent while unsaid.
    */
   readonly environments?: ReadonlyArray<HqNavigationDeliveryEnvironment | HqOutsideEnvironment>;
   /** The environments HQ sent that this build cannot read; absent when none. */

@@ -759,13 +759,14 @@ export type HqNavigationCreationFailed = typeof HqNavigationCreationFailed.Type;
  * What navigation's `deploys:<appId>` says of a Zerops environment's jobs in brief (spec/live.md,
  * Environment `services`), which only the `app-deploys` scope carries whole: each service's newest
  * job and the deploy it runs, its newest creation, whether any job has not ended and its failed
- * release creations. Absent from an HQ before it; its jobs are whole there.
+ * release creations. A Git environment has none: navigation carries its push jobs.
  */
 export const HqNavigationJobsSummary = Schema.Struct({
-  services: Schema.optionalKey(Schema.Array(HqNavigationServiceJobs)),
+  services: Schema.Array(HqNavigationServiceJobs),
+  /** Absent: it created none. */
   delta: Schema.optionalKey(HqNavigationJob),
-  inFlight: Schema.optionalKey(Schema.Boolean),
-  creationsFailed: Schema.optionalKey(Schema.Array(HqNavigationCreationFailed)),
+  inFlight: Schema.Boolean,
+  creationsFailed: Schema.Array(HqNavigationCreationFailed),
 });
 /** Only what the menu draws and orders; commit contents, history and Work belong to detail scopes. */
 const NavigationChangeRecord = Schema.Struct({

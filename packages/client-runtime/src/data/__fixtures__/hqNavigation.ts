@@ -9,7 +9,7 @@ import type { MateLiveView } from "@t3tools/shared/hqMates";
 import { HqNavigationEnvironments } from "@t3tools/shared/hqStream";
 import * as Schema from "effect/Schema";
 import type { HqStructure } from "../../zerops/hq/client.ts";
-import { readNavigationEnvironments } from "../../zerops/hq/environments.ts";
+import { navigationEnvironmentsOf } from "../../zerops/__fixtures__/navigationDeploys.ts";
 import { hqMateFamily, hqMatesScope } from "../families/hqMate.ts";
 import {
   hqMateDetailFamily,
@@ -250,7 +250,7 @@ export function seedHqNavigation(store: AccountStore, orgId: string, seed: Seede
         revision,
         value: {
           id: app.id,
-          environments: [...readNavigationEnvironments(app.environments ?? []).environments],
+          environments: navigationEnvironmentsOf(app.environments ?? []),
         },
       },
       // The application's whole deploys, as a screen that holds its `app-deploys` reads them.

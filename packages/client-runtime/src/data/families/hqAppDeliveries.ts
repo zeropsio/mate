@@ -91,14 +91,13 @@ const newestFirst = (left: HqNavigationJob, right: HqNavigationJob) =>
         : 0;
 
 /**
- * The jobs navigation's brief of an environment names (each service's newest job and the deploy it
- * runs, its newest creation), newest first: true jobs, never all of them. A Git environment's brief
- * names none.
+ * The jobs navigation names of an environment, newest first: a Git environment's push jobs, all of
+ * them; of a Zerops one those of its brief (each service's newest job and the deploy it runs, its
+ * newest creation), true jobs, never all of them.
  */
 export function briefJobs(
   environment: HqNavigationDeliveryEnvironment,
 ): HqDeliveryEnvironment["jobs"] {
-  // Its jobs whole where navigation sends them (a Git environment's always).
   if (environment.jobs !== undefined) return environment.jobs;
   const jobs = new Map<string, HqNavigationJob>();
   for (const { latest, live } of environment.services) {
@@ -117,13 +116,12 @@ const isOutside = (
 export interface EnvironmentsWithJobs {
   readonly environments?: ReadonlyArray<HqDeliveryEnvironment | HqOutsideEnvironment>;
   readonly unreadEnvironments?: ReadonlyArray<UnreadEnvironment>;
-  /** The application's recent rollouts: `undefined` unless its `app-deploys` is held, or navigation still says them. */
+  /** The application's recent rollouts: `undefined` unless its `app-deploys` is held. */
   readonly rollouts?: ReadonlyArray<HqNavigationRollout>;
   /**
-   * Each environment's jobs are HQ's whole list: its `app-deploys` is held and read, or navigation
-   * still sends every environment's jobs (an HQ before wire 7). Otherwise they are navigation's
-   * brief of them (`briefJobs`): each service's newest and live job and its newest creation, true
-   * but not its history.
+   * Each environment's jobs are HQ's whole list: its `app-deploys` is held and read, or it has
+   * no Zerops environment. Otherwise a Zerops one's are navigation's brief of them (`briefJobs`):
+   * each service's newest and live job and its newest creation, true but not its history.
    */
   readonly whole: boolean;
 }
@@ -148,7 +146,7 @@ export function environmentsWithJobs(
     };
   const deploys = knownAppDeploys(read, appId);
   if (deploys === undefined) return undefined;
-  const { environments, unreadEnvironments, rollouts } = deploys;
+  const { environments, unreadEnvironments } = deploys;
   const whole =
     environments !== undefined &&
     environments.every((environment) => isOutside(environment) || environment.jobs !== undefined);
@@ -164,7 +162,6 @@ export function environmentsWithJobs(
           ),
         }),
     ...(unreadEnvironments === undefined ? {} : { unreadEnvironments }),
-    ...(rollouts === undefined ? {} : { rollouts }),
     whole,
   };
 }

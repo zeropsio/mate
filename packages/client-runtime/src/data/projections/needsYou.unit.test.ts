@@ -409,7 +409,9 @@ it("PJ209: Needs you never lists a ready release, and lists a failed release for
               order: 1,
               keyHeld: true,
               keyInvalid: false,
-              jobs: [],
+              services: [],
+              inFlight: false,
+              creationsFailed: [],
               birth: null,
               release: {
                 id: "rollout",
