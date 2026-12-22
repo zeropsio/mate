@@ -271,7 +271,7 @@ describe("a call's line", () => {
     expect(line.orders).toEqual(["Smaž nadpis."]);
     line.through();
     line.through();
-    await line.pass(2100);
+    await line.pass(7100);
     expect(await closed).toBe(false);
 
     const slow = onTheLine();
@@ -358,6 +358,7 @@ describe("a call's line", () => {
     line.you("smaž ten nadpis");
     line.mate("Beru to.");
     line.thinks("d1");
+    expect(calledOff()).toBe(1);
     line.mate(" Jdu na to.");
     expect(calledOff()).toBe(1);
     line.you("a zmenši patičku");
