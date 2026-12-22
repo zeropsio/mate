@@ -7,8 +7,8 @@
  * evidence about a Mate: what HQ said stands until a live HQ says otherwise.
  *
  * Only the menu's header says it, and only past {@link HQ_AWAY_BUDGET_MS}, longer than a deploy:
- * shorter, nothing on screen changes. An HQ write while it is away is answered at once
- * ({@link hqAwayAnswer}); controls stay as they are. A link that has not answered here yet is not
+ * shorter, nothing on screen changes. A write goes by HQ's stream alone ({@link hqLineOf}), never
+ * by the navigation: while the stream is lost it is answered at once ({@link hqAwayAnswer}). A link that has not answered here yet is not
  * away: HQ's HTTP API answers without the stream, so a write pressed before it first answers is
  * sent, and an outage then shows as that send's own fault.
  *
@@ -55,6 +55,20 @@ export function hqLinkOf(read: ProjectionReads, orgId: string): HqLink {
     (link.phase === "live" && liveOrHeld(navigation))
   )
     return LIVE;
+  return awaySince(link, streams);
+}
+
+/**
+ * HQ's stream alone, which a write goes by: a failed read of the navigation is an answer of an HQ
+ * that is there, and holds no write.
+ */
+export function hqLineOf(read: ProjectionReads, orgId: string): HqLink {
+  const link = read.stream(linkKeys.hq(orgId));
+  return link.phase === "live" || link.phase === "refused" ? LIVE : awaySince(link, [link]);
+}
+
+/** Away since the earliest loss among `streams`. */
+function awaySince(link: StreamState, streams: ReadonlyArray<StreamState>): HqLink {
   const lost = streams.flatMap((stream) => (stream.lostAt === undefined ? [] : [stream.lostAt]));
   const since = lost.length === 0 ? null : Math.min(...lost);
   return link.restarting === true && since !== null

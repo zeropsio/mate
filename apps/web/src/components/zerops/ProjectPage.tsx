@@ -508,6 +508,7 @@ const NO_ROUTE_NAVIGATION = Atom.make<HqNavigationRead>({
   updateRequired: false,
   coreBuild: undefined,
   link: { kind: "unreachable", since: null },
+  writesHeld: false,
   retrying: false,
 });
 const NO_ROUTE_ENVIRONMENTS = Atom.make<AppEnvironmentsRead>({

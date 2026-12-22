@@ -1,6 +1,5 @@
 import {
   actState,
-  hqAwaySaidAt,
   operationEnd,
   operationProgress,
   shownHqNavigationAtom,
@@ -65,8 +64,8 @@ export interface ChangePressesDrawn {
  */
 export function useChangeReviewPress(read: HqChangeMetadata, drawn?: ChangePressesDrawn) {
   const operations = useAccountOperationsOptional();
-  // HQ's link lost: a write now would be answered at once, unsent, so the press waits for it.
-  const hqAway = useAtomValue(shownHqNavigationAtom, (read) => hqAwaySaidAt(read.link) !== null);
+  // HQ's stream lost: a write now would be answered at once, unsent, so the press waits for it.
+  const hqAway = useAtomValue(shownHqNavigationAtom, (read) => read.writesHeld);
   const orgId = useAccountDataOptional()?.orgId;
   const sending = useRef(false);
   const [request, setRequest] = useState<{

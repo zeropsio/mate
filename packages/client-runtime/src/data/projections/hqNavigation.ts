@@ -59,7 +59,7 @@ import {
 } from "./permissionFacts.ts";
 import { scopeFreshness, scopeSlow } from "./freshness.ts";
 import type { ScopeFreshness } from "../../zerops/scopeFreshness.ts";
-import { hqFirstAnswerFailing, hqLinkOf, type HqLink } from "./hqLink.ts";
+import { hqAwayAnswer, hqFirstAnswerFailing, hqLineOf, hqLinkOf, type HqLink } from "./hqLink.ts";
 import { hqMateLink } from "./hqMates.ts";
 import type { RosterRead } from "./projects.ts";
 
@@ -70,6 +70,8 @@ export type HqNavigationPeople = Readonly<
 export interface HqNavigationRead extends Pick<ScopeFreshness, "unavailableReason"> {
   /** The viewer's link to HQ (`hqLink`): the one word on whether HQ answers now. */
   readonly link: HqLink;
+  /** HQ's stream is lost: a write now is answered at once, unsent (`hqAwayAnswer`). */
+  readonly writesHeld: boolean;
   /** `null` until HQ's navigation said anything of the organization's applications. */
   readonly structure: HqStructure | null;
   readonly organization: HqOrganizationValue | null;
@@ -454,6 +456,7 @@ function navigationOf(
     read: complete ? "read" : phase === "idle" || phase === "paused" ? "unread" : "reading",
     refusal: refused?.fault?.message ?? null,
     link: hqLinkOf(read, orgId),
+    writesHeld: hqAwayAnswer(hqLineOf(read, orgId)) !== null,
     retrying: !complete && reconnecting,
     capped:
       !complete &&

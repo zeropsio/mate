@@ -7,6 +7,7 @@ import { liveZerops, ORG } from "../__fixtures__/account.ts";
 import { gitEnvironment } from "../__fixtures__/hqWire.ts";
 import { seedHqNavigation, type SeededHq } from "../__fixtures__/hqNavigation.ts";
 import { HQ_AWAY_BUDGET_MS, hqAwayAnswer } from "../projections/hqLink.ts";
+import { hqNavigation } from "../projections/hqNavigation.ts";
 import { operationProgress } from "../projections/operation.ts";
 import { mateProjectChangeOf } from "../projections/mateProjectChange.ts";
 import { recoveryOutcome } from "../projections/restartEvidence.ts";
@@ -16,7 +17,7 @@ import { makeOperations } from "./coordinator.ts";
 import { makeHqExecutor, type HqWrites } from "./executors/hq.ts";
 import { HQ_WRITE_KINDS } from "./hqWrites.ts";
 import { personaTemplatesScope } from "../families/hqPersonaTemplates.ts";
-import { placementFamily, placementsScope } from "../families/hqNavigation.ts";
+import { hqAppsScope, placementFamily, placementsScope } from "../families/hqNavigation.ts";
 import { personaTemplateWrite } from "../projections/hqPersonaTemplates.ts";
 import { hqBirthDeletionFamily, hqBirthDeletionsScope } from "../families/hqBirthDeletion.ts";
 import {
@@ -736,7 +737,7 @@ it.effect(
 
 // witness: packages/client-runtime/src/data/projections/hqLink.ts | || hqAwaySaidAt(link) === null) return null; → ) return null;
 it.effect(
-  "OP61: A person's access change pressed before this tab's HQ link first answered is sent to HQ, one pressed while the link is lost after answering or once the sign-in ended is said at once and not sent, and HQ's refusal is said in its words; breaks: a Remove pressed while a member's page is still loading is refused as HQ not reachable",
+  "OP61: A person's access change pressed before this tab's HQ link first answered is sent to HQ, as is one pressed while the menu's read keeps failing on a live link, one pressed while the link is lost after answering or once the sign-in ended is said at once and not sent, and HQ's refusal is said in its words; breaks: a Remove pressed while a member's page is still loading is refused as HQ not reachable",
   () =>
     Effect.gen(function* () {
       const remove = {
@@ -759,6 +760,29 @@ it.effect(
         });
         return store;
       };
+      const menuReadFailing = () => {
+        const store = account();
+        const key = hqAppsScope(ORG);
+        const fault = { outcome: "transient", message: "HQ could not read this." } as const;
+        store.dispatch({
+          kind: "stream",
+          key,
+          now: 1_000,
+          event: { kind: "fault", fault, jitter: 0 },
+        });
+        store.dispatch({
+          kind: "stream",
+          key,
+          now: 6_001,
+          event: { kind: "grace-over", since: 1_000 },
+        });
+        const read = readsOfState(store.state());
+        expect(hqNavigation.derive(read, ORG)).toMatchObject({
+          link: { kind: "unreachable" },
+          writesHeld: false,
+        });
+        return store;
+      };
       const inFlight = new HqError({
         kind: "refused",
         code: "conflict",
@@ -776,6 +800,14 @@ it.effect(
           said: null,
         },
         { name: "live", store: account(), active: true, refuse: false, sent: true, said: null },
+        {
+          name: "the menu's read failing",
+          store: menuReadFailing(),
+          active: true,
+          refuse: false,
+          sent: true,
+          said: null,
+        },
         {
           name: "refused by HQ",
           store: account(),

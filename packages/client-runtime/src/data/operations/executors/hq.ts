@@ -1,7 +1,7 @@
 import type { HqDeliveryAnswer } from "@t3tools/shared/hqDeploys";
 import { hqOffer } from "@t3tools/shared/hqOffers";
 import { hqNavigation, hqEnvironmentOffers } from "../../projections/hqNavigation.ts";
-import { hqAwayAnswer, hqLinkOf } from "../../projections/hqLink.ts";
+import { hqAwayAnswer, hqLineOf } from "../../projections/hqLink.ts";
 import { readsOfState, type AccountStore } from "../../store.ts";
 import { sameValue } from "../../projections/equal.ts";
 import {
@@ -188,7 +188,7 @@ const declaredCore = (store: AccountStore, orgId: string) =>
       const read = readsOfState(store.state());
       const core = hqProtocolOf(read, orgId);
       if (core !== null) return end(Effect.succeed(core));
-      const away = hqAwayAnswer(hqLinkOf(read, orgId));
+      const away = hqAwayAnswer(hqLineOf(read, orgId));
       if (away !== null)
         end(Effect.fail({ outcome: "definitive-refusal", message: away, writeNotSent: true }));
     };
@@ -518,7 +518,7 @@ export function makeHqExecutor(ports: {
   const hqWriteRefusal = (orgId: string) => {
     if (ports.store === undefined || ports.apiOf(orgId) === null) return undefined;
     // A link that has not answered yet is no outage: the write is sent.
-    const message = hqAwayAnswer(hqLinkOf(readsOfState(ports.store.state()), orgId));
+    const message = hqAwayAnswer(hqLineOf(readsOfState(ports.store.state()), orgId));
     return message === null
       ? undefined
       : ({ outcome: "definitive-refusal", message, writeNotSent: true } as const);

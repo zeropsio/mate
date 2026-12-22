@@ -51,7 +51,7 @@ import {
 } from "../operations/executors/hqTaskSources.ts";
 import { taskSourceWriteSetting, type TaskSourceWrite } from "../operations/hqTaskSources.ts";
 import { taskSourceWriteAction, taskWriteAnswer } from "../projections/hqTaskSources.ts";
-import { hqAwayAnswer, hqLinkOf } from "../projections/hqLink.ts";
+import { hqAwayAnswer, hqLineOf } from "../projections/hqLink.ts";
 import type { ScopeKey } from "../model.ts";
 import { readsOfState, type AccountStore } from "../store.ts";
 import { streamOf } from "../reducer.ts";
@@ -363,7 +363,7 @@ export function makeTaskSourceSettings(options: {
         answeredPlan: (requestId, answered) => {
           if (!closed) plans.set(requestId, answered);
         },
-        away: (orgId) => hqAwayAnswer(hqLinkOf(readsOfState(store.state()), orgId)),
+        away: (orgId) => hqAwayAnswer(hqLineOf(readsOfState(store.state()), orgId)),
       }),
     },
   });
