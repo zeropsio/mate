@@ -286,6 +286,13 @@ it("WSA203: For a day after Production's latest release landed, with nothing new
     today: expect.stringMatching(/^v0\.4\.1 is live · 2 changes \| In Production since /),
     later: "Nothing new to release | Production runs v0.4.1",
   });
+  // Production's own line, for a place that says it rather than the release, ages without turning.
+  const own = (nowMs: number) => mergedGateView(state, nowMs, "24-hour")?.production;
+  expect(own(NOW)).toEqual({
+    head: "Production",
+    detail: expect.stringMatching(/^v0\.4\.1 live since /),
+  });
+  expect(own(Date.parse("2026-12-01T20:00:00Z"))).toEqual(own(NOW));
 });
 
 // witness: packages/client-runtime/src/zerops/work/mergedGate.ts |   if (names.length <= NAMED_AT_MOST) return { words: listWords(names, "or") }; →   if (names.length > 0) return { words: listWords(names, "or") };

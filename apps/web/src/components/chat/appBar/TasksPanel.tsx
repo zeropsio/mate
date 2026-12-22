@@ -374,7 +374,11 @@ function ReleaseTray({
   const [asked, setAsked] = useState(opensAtOnce);
   const [actions, setActions] = useState<HTMLElement | null>(null);
   const tray = useMemo(() => ({ actions }), [actions]);
-  const { opens, look, waits, said, detail } = release;
+  const { opens, look, waits } = release;
+  const { head: said, detail } = release.production ?? {
+    head: release.said,
+    detail: release.detail,
+  };
   // Nothing merged yet, or Production not the reader's to see: its words are all there is.
   const holds = waits !== null || look !== "rest";
   const open = asked && holds && opens.kind === "card";

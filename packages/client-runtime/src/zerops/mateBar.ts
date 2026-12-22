@@ -156,6 +156,8 @@ export interface MateBarRelease {
   readonly said: string;
   /** The gate's line under its sentence, where it has one. */
   readonly detail?: string;
+  /** With nothing new to release: Production, and the version it runs since when. */
+  readonly production?: MergedGateView["production"];
   readonly opens: ReleaseOpens;
   /** What waits for a release; `null`: nothing does, or a release runs (its look says it). */
   readonly waits: ReleaseWaitMark | null;
@@ -176,7 +178,10 @@ const counted = (count: number): number | null => (count > 0 ? count : null);
  */
 export function mateBarRelease(
   gate: MergedGateState,
-  view: (Pick<MergedGateView, "head" | "tone"> & Partial<Pick<MergedGateView, "detail">>) | null,
+  view:
+    | (Pick<MergedGateView, "head" | "tone"> &
+        Partial<Pick<MergedGateView, "detail" | "production">>)
+    | null,
   rollbacks: Readonly<Record<string, string>>,
 ): MateBarRelease | null {
   if (view === null) return null;
@@ -208,12 +213,14 @@ export function mateBarRelease(
       // Just live for a day (the gate's own clock), and only a release that carried changes: a
       // first Production made from nothing merged is no news (a new project read "Released").
       const wentBackTo = rollbacks[gate.version];
+      const production = view.production === undefined ? {} : { production: view.production };
       if (view.tone !== "ok" || (gate.count === 0 && wentBackTo === undefined))
-        return { look: "current", ...says, opens: card, waits: null };
+        return { look: "current", ...says, ...production, opens: card, waits: null };
       return wentBackTo === undefined
         ? {
             look: "released",
             ...says,
+            ...production,
             opens: { kind: "card", tag: gate.version },
             waits: null,
             version: gate.version,
