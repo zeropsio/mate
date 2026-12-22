@@ -61,7 +61,7 @@ import { useProjectName } from "~/zerops/projectDoor";
 import { placePageLocation } from "../../settingsNext/settingsNext.logic";
 import { useWayPlaces } from "../workWay/useWayPlaces";
 import { useCloseBoard } from "./boardClose";
-import { boardMates, boardOfMates } from "./boardMate.logic";
+import { boardMates, boardOfMate } from "./boardMate.logic";
 import { BoardWay, SourcesPress } from "./BoardWay";
 
 /** The Board's history before its pages are read: nothing beyond the detail. */
@@ -243,7 +243,7 @@ export function BoardPage({
         : [{ projectId, name: face.name, tint: face.tint ?? "slate", shape: face.shape }];
     },
   );
-  const shown = boardOfMates(view, changes, picks);
+  const shown = boardOfMate(view, changes, picks);
   const places = useWayPlaces(groupId);
   // Its line holds the way back to the page it was opened from, and nothing else.
   const pill = (

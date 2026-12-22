@@ -39,7 +39,7 @@ export function boardMates(
 }
 
 /** The Board as it stands for the picked Mates' work alone (none picked: everyone's, as it is). */
-export function boardOfMates(
+export function boardOfMate(
   board: BoardView,
   changes: BoardChangesView,
   picked: ReadonlyArray<string>,
