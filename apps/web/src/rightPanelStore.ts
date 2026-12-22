@@ -337,10 +337,15 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
         set((state) => ({
           byThreadKey: updateThread(state.byThreadKey, scopedThreadKey(ref), (current) => {
             const surface: RightPanelSurface = { id: `data:${service}`, kind: "data", service };
+            // The picker (singleton `data`) hands over to the tab it opened, or to the one that
+            // stands open already: one tab per database.
             if (current.surfaces.some((entry) => entry.id === surface.id)) {
-              return { ...current, isOpen: true, activeSurfaceId: surface.id };
+              return {
+                isOpen: true,
+                activeSurfaceId: surface.id,
+                surfaces: current.surfaces.filter((entry) => entry.id !== "data"),
+              };
             }
-            // The picker (singleton `data`) hands over to the tab it opened.
             const pickerIndex = current.surfaces.findIndex((entry) => entry.id === "data");
             const surfaces =
               pickerIndex === -1
