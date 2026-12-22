@@ -15,6 +15,16 @@ import { Tooltip, TooltipPopup, TooltipTrigger, TooltipWhole } from "../ui/toolt
 import { cn } from "~/lib/utils";
 import { modelPickerModelKey } from "./modelPickerKeys";
 
+/** What a model is for, past this many letters, is cut to its first clause: its row holds no more. */
+const LINE_FITS = 34;
+
+/** "Fast, go-to model for coding and everyday work" as its row says it: "Fast, go-to model". */
+function firstClause(line: string): string {
+  if (line.length <= LINE_FITS) return line;
+  const end = line.search(/ (?:for|that|with|when|which) /u);
+  return end < 8 ? line : line.slice(0, end);
+}
+
 /**
  * A model as one line: its name as the composer's control says it, what it is for in its maker's
  * words, and a check on the one that runs the next message. Its star shows under the cursor and
@@ -54,12 +64,13 @@ export const ModelListRow = memo(function ModelListRow(props: {
   // Said whole before what the model is for, which gives way first: it may not run at all, or it
   // cannot see a picture the person sends.
   const fact = props.unavailable ? "Unavailable" : props.model.textOnly ? "Text only" : null;
-  const line = [
+  const whole = [
     props.showProvider ? props.providerDisplayName : null,
     props.showProvider ? source : (props.model.description ?? source),
   ]
     .filter((part) => part !== null && part !== undefined)
     .join(" · ");
+  const line = props.showProvider ? whole : firstClause(whole);
 
   const row = (
     <ComboboxItem
@@ -73,7 +84,7 @@ export const ModelListRow = memo(function ModelListRow(props: {
       )}
     >
       {props.showProvider && ProviderIcon ? <ProviderIcon className="size-3.5 shrink-0" /> : null}
-      <TooltipWhole render={<span className="min-w-20 truncate font-medium" />}>
+      <TooltipWhole render={<span className="min-w-24 truncate font-medium" />}>
         {name}
       </TooltipWhole>
       {fact === null ? null : (
@@ -81,9 +92,18 @@ export const ModelListRow = memo(function ModelListRow(props: {
           <Text variant="meta">{fact}</Text>
         </span>
       )}
-      <TooltipWhole render={<span className="min-w-0 flex-1 truncate" />}>
-        <Text variant="meta">{line}</Text>
-      </TooltipWhole>
+      {line === whole ? (
+        <TooltipWhole render={<span className="min-w-0 flex-1 truncate" />}>
+          <Text variant="meta">{line}</Text>
+        </TooltipWhole>
+      ) : (
+        <Tooltip>
+          <TooltipTrigger render={<span className="min-w-0 flex-1 truncate" />}>
+            <Text variant="meta">{line}</Text>
+          </TooltipTrigger>
+          <TooltipPopup>{whole}</TooltipPopup>
+        </Tooltip>
+      )}
       {props.jumpLabel ? <Kbd>{props.jumpLabel}</Kbd> : null}
       <span className="group/star relative -my-1 flex shrink-0 items-center gap-1">
         {/* The star's own place says New until the star is wanted there; a finger sees both. */}

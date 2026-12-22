@@ -92,7 +92,7 @@ const CLAUDE_TRAITS: ReadonlyArray<ProviderOptionDescriptor> = [
   { id: "fastMode", label: "Fast Mode", type: "boolean" },
   {
     id: "contextWindow",
-    label: "Context Window",
+    label: "Context window",
     type: "select",
     options: [
       { id: "200k", label: "200k" },
