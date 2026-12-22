@@ -112,43 +112,6 @@ function linksOf(
   );
 }
 
-// witness: packages/client-runtime/src/data/projections/work/index.ts | if (isMergedChange(change)) { → if (!isMergedChange(change)) {
-it("PJ-MERGEDLINKS: A merged change's card reads its Mate's main from the runs report: main's own preview once it runs the merge, its own copy while main still builds; breaks: a merged card has nothing to open", () => {
-  const run = (slot: "main" | "preview", extra: Partial<HqRun>): HqRun => ({
-    slot,
-    repo: repo?.repo ?? "",
-    part: "webstage",
-    host: slot === "main" ? "webstage" : "webc15",
-    commit: null,
-    state: "running",
-    address: `https://${slot}-a001.prg1.zerops.app`,
-    ...extra,
-  });
-  const merge = "d".repeat(40);
-  const merged = {
-    ...record,
-    appId: "shop",
-    mateProjectId: WREN,
-    open: null,
-    repos: record.repos.map((each) => ({ ...each, mergedSha: merge, landedHead: each.head })),
-  };
-  const seen = (main: Partial<HqRun>) => {
-    const registry = AtomRegistry.make();
-    const links = linksOf(makeAccountStore(registry), registry, merged, [
-      run("preview", { change: record.number }),
-      run("main", main),
-    ]);
-    registry.dispose();
-    return links?.kind !== "copy"
-      ? links?.kind
-      : [links.place, links.main, links.parts.map((part) => part.address?.host)];
-  };
-  expect([seen({ commit: merge }), seen({ state: "building" })]).toEqual([
-    ["main", undefined, ["main-a001.prg1.zerops.app"]],
-    ["preview", "building", ["preview-a001.prg1.zerops.app"]],
-  ]);
-});
-
 // witness: packages/client-runtime/src/data/projections/work/index.ts | return door?.open === true ? door.url : undefined; → return undefined;
 it("PJ-PARTDOOR: A change's part zcp reports no address of opens at its service's own public address where its project serves one, whether zcp says it runs or cannot tell; it says it has no public address yet only while that address serves nothing yet, and one with no door says it runs; breaks: a site that is up, its server started by hand or on the person's own domain, reads as a dead name nobody can open", () => {
   const registry = AtomRegistry.make();

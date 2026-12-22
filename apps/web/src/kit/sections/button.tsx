@@ -16,7 +16,6 @@ import {
 import { Button, InlineButton, type ButtonSize, type ButtonVariant } from "~/components/ui/button";
 import { Group } from "~/components/ui/group";
 import { Spinner } from "~/components/ui/spinner";
-import { Text } from "~/components/ui/text";
 
 import { defineKitSection } from "../kitSection";
 import { Specimen, SpecimenBlock, SpecimenGrid, SpecimenMatrix, Specimens } from "../Specimen";
@@ -38,16 +37,12 @@ const VARIANTS = variantsOf<ButtonVariant>({
   send: true,
   scrim: true,
   warning: true,
-  address: true,
-  title: true,
   bare: true,
   "adobe-express": true,
 });
 
-/** Drawn on a ground of their own (`scrim` on the picture stage) or by their content (`bare`, `title`). */
-const MATRIX_VARIANTS = VARIANTS.filter(
-  (variant) => variant !== "scrim" && variant !== "bare" && variant !== "title",
-);
+/** Drawn on a ground of their own (`scrim` on the picture stage) or by their content (`bare`). */
+const MATRIX_VARIANTS = VARIANTS.filter((variant) => variant !== "scrim" && variant !== "bare");
 
 const SIZES = variantsOf<ButtonSize>({
   "2xs": true,
@@ -207,11 +202,6 @@ function ButtonSpecimens() {
               </Button>
             </div>
           </Specimen>
-          <Specimen label='variant="title"' note="A card's name that opens the card">
-            <Button variant="title">
-              <Text variant="headline">Add dark mode</Text>
-            </Button>
-          </Specimen>
           <Specimen label='variant="bare"' note="A press whose picture or tile is its look">
             <div className="flex items-center gap-3">
               <Button aria-label="Open the screenshot" className="cursor-zoom-in" variant="bare">
@@ -348,7 +338,7 @@ export default defineKitSection({
   id: "button",
   title: "Button",
   purpose:
-    "The one action: primary for the single next step, secondary beside it, ghost for quiet tools, destructive only for what deletes, link inside text; send in the composer's ink, scrim on a picture's stage, warning for a count that opens what waits, address on what opens something running, title for a card's name, bare around a picture or tile. A rectangle on the control radius; md by default, sm in dense rows, lg for a page's one hero action.",
+    "The one action: primary for the single next step, secondary beside it, ghost for quiet tools, destructive only for what deletes, link inside text; send in the composer's ink, scrim on a picture's stage, warning for a count that opens what waits, bare around a picture or tile. A rectangle on the control radius; md by default, sm in dense rows, lg for a page's one hero action.",
   group: "Chosen",
   kind: "Actions",
   source: "apps/web/src/components/ui/button.tsx",

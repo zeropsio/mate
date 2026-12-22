@@ -85,11 +85,6 @@
   --zerops-shadow-tab: 0 -8px 24px -18px rgb(0 0 0 / 45%);
   --zerops-shadow-dialog: 0 24px 64px -24px rgb(0 0 0 / 65%);
   --zerops-shadow-card: 0 1px 2px rgb(0 0 0 / 4%), 0 8px 24px -12px rgb(0 0 0 / 8%);
-  /* An address a person opens, as a tile: the link's ink and the quiet ground it stands on, a step
-     deeper under the pointer. */
-  --zerops-address: oklch(0.53 0.155 249.8);
-  --zerops-address-surface: color-mix(in oklab, var(--color-primary) 7%, transparent);
-  --zerops-address-surface-hover: color-mix(in oklab, var(--color-primary) 14%, transparent);
   /* A dim behind a dialog that leaves the page readable under it. */
   --zerops-scrim: rgb(0 0 0 / 8%);
   /* A press's shade over a solid fill (the blue Release tag, the review door): darker ink, alike
@@ -214,9 +209,6 @@
     --zerops-shadow-tab: 0 -10px 28px -18px rgb(0 0 0 / 80%);
     --zerops-shadow-dialog: inset 0 1px rgb(255 255 255 / 4%), 0 24px 72px -20px rgb(0 0 0 / 90%);
     --zerops-shadow-card: 0 1px 2px rgb(0 0 0 / 20%), 0 8px 24px -12px rgb(0 0 0 / 40%);
-    --zerops-address: oklch(0.76 0.11 249.8);
-    --zerops-address-surface: color-mix(in oklab, var(--color-primary) 18%, transparent);
-    --zerops-address-surface-hover: color-mix(in oklab, var(--color-primary) 28%, transparent);
     --zerops-scrim: rgb(0 0 0 / 30%);
     --zerops-seam-shade: rgb(0 0 0 / 18%);
     --zerops-attachment-lift: rgb(255 255 255 / 2%);

@@ -136,13 +136,13 @@ const TWELVE_PARTS: ChangeCardLinks = {
     changed,
   })),
 };
-/** A change of the app alone, the parts it uses on its Mate's main. */
-const besideMain = (...main: ReadonlyArray<ChangePart>): ChangeCardLinks => ({
+/** A change of the app alone, the parts it uses running beside it unchanged. */
+const besideIt = (...unchanged: ReadonlyArray<ChangePart>): ChangeCardLinks => ({
   kind: "copy",
   place: "draft",
   parts: [
     { ...part("app", APP_DEV), changed: true },
-    ...main.map((one) => ({ ...one, changed: false, main: true as const })),
+    ...unchanged.map((one) => ({ ...one, changed: false })),
   ],
 });
 const LONG_TITLE =
@@ -183,27 +183,6 @@ const buildingParts = (...names: ReadonlyArray<string>): ChangeCardLinks => ({
   place: "preview",
   parts: names.map((name) => ({ ...part(name, undefined, BUILDING), changed: true })),
 });
-/** Its Mate's main running the merged change, the same two parts. */
-const MAIN_SITES: ChangeCardLinks = {
-  kind: "copy",
-  place: "main",
-  parts: [
-    { ...part("app", "appstage-a001-3000.prg1.zerops.app"), changed: false },
-    { ...part("api", "apistage-a001-8080.prg1.zerops.app"), changed: true },
-  ],
-};
-
-/** Merged, main still building it: its preview's two parts keep opening. */
-const UNTIL_MAIN = {
-  kind: "copy",
-  place: "preview",
-  main: "building",
-  parts: [
-    { ...part("app", APP_PREVIEW), changed: false },
-    { ...part("api", API_PREVIEW), changed: true },
-  ],
-} as const satisfies ChangeCardLinks;
-
 /** An address opens beside the conversation through the viewer's session: the state hands one in. */
 const signedIn = (state: CardState) => ({
   kind: "evidence" as const,
@@ -888,31 +867,6 @@ export default defineFlow(states, {
       process: noProduction,
       facts: facts({ releaseGate: noProductionGate(1) }),
     },
-    // Merged, its Mate's main not running it yet: its own copy keeps opening.
-    "merged-main-building": signedIn({
-      process: { ...mergedWith, release: { tag: "v0.2.1", state: "ready" } },
-      facts: facts({ links: UNTIL_MAIN }),
-    }),
-    // Its Mate's main runs it: main's tiles, the addresses that stay.
-    "merged-main-address": signedIn({
-      process: { ...mergedWith, release: { tag: "v0.2.1", state: "ready" } },
-      facts: facts({ links: MAIN_SITES }),
-    }),
-    // Nothing ran main before: main is set up first, then runs it.
-    "merged-first-main": signedIn({
-      process: noProduction,
-      facts: facts({ releaseGate: noProductionGate(1), links: UNTIL_MAIN }),
-    }),
-    // Main did not build it: its own copy still opens.
-    "merged-main-failed": signedIn({
-      process: { ...mergedWith, release: { tag: "v0.2.1", state: "ready" } },
-      facts: facts({ links: { ...UNTIL_MAIN, main: "failed" } }),
-    }),
-    // Main builds and its own copy is gone: nothing to open, only its status.
-    "merged-main-no-copy": signedIn({
-      process: { ...mergedWith, release: { tag: "v0.2.1", state: "ready" } },
-      facts: facts({ links: { kind: "copy", place: "preview", main: "building", parts: [] } }),
-    }),
     "merged-outside": {
       process: { ...mergedWith, outsideProduction: true },
     },
@@ -945,12 +899,12 @@ export default defineFlow(states, {
     },
     "try-main-beside": signedIn({
       process: ready,
-      facts: facts({ links: besideMain(part("api", "apistage-a001-8080.prg1.zerops.app")) }),
+      facts: facts({ links: besideIt(part("api", "apistage-a001-8080.prg1.zerops.app")) }),
     }),
     "try-main-many": signedIn({
       process: ready,
       facts: facts({
-        links: besideMain(
+        links: besideIt(
           part("api", "apistage-a001-8080.prg1.zerops.app"),
           part("admin", "adminstage-a001-3000.prg1.zerops.app"),
           part("docs", "docsstage-a001-3000.prg1.zerops.app"),
