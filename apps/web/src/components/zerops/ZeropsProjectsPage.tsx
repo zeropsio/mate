@@ -176,7 +176,6 @@ import {
 } from "./projects/projectsView.logic";
 import { OverviewFilterEmpty, OverviewFilters } from "./projects/OverviewFilters";
 import { OverviewCardsStandIn, OverviewStandInBody } from "./projects/OverviewStandIn";
-import { WaitsElsewhere } from "./projects/ProjectCards";
 import { useLoadFill } from "~/lib/loadFills";
 
 import { groupIsEmpty } from "./projects/emptyApps.logic";
@@ -1967,9 +1966,9 @@ export function ZeropsProjectsContent({
     ) : null;
 
   const body = (
-    // The page's end clears the app's fixed "Open main sidebar" control, so
-    // the last row is never under it with the menu closed.
-    <div className="space-y-6 pb-12">
+    // The room under the last row is the page's own (`Page`): a second one here would be more than
+    // the row of cards keeps in sight, and the page would scroll for it.
+    <div className="space-y-6">
       {listingNotice === null ? null : listingNotice.region === "placeholder" ? (
         // Nothing read yet: the cards' shape, where they will stand.
         <OverviewCardsStandIn />
@@ -2007,9 +2006,6 @@ export function ZeropsProjectsContent({
       ) : null}
       {inBar ? <div className="-mt-1.5">{filters}</div> : null}
       {/* Said once what it says is read: HQ's projects, and for Mine whose Mates are the viewer's. */}
-      {project === undefined && search.show === "waiting" && projectFlow.groupsRead ? (
-        <WaitsElsewhere openMate={openMateById} waits={asksElsewhere} />
-      ) : null}
       {project === undefined &&
       search.show !== undefined &&
       keptGroups.length === 0 &&
@@ -2107,6 +2103,11 @@ export function ZeropsProjectsContent({
           };
         }}
         cardWaits={(entry) => projectAsks.get(entry.group.groupId) ?? NO_ROWS}
+        waitsOutside={
+          project === undefined && search.show === "waiting" && projectFlow.groupsRead
+            ? asksElsewhere
+            : NO_ROWS
+        }
         openWaitMate={openMateById}
         renderReleaseVerb={({ group }) =>
           releaseOffers.has(group.groupId) ? (

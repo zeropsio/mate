@@ -212,6 +212,8 @@ export interface ZeropsProjectsFlowProps<T> {
    * order (`needsYouIn`), said on its card with each one's press (`NeedsYouWait`).
    */
   readonly cardWaits?: ((entry: ProjectsFlowGroup<T>) => ReadonlyArray<NeedsYouEntry>) | undefined;
+  /** What waits on the viewer in no project, each with its press, on cards of its own (`OutsideCard`). */
+  readonly waitsOutside?: ReadonlyArray<NeedsYouEntry> | undefined;
   /** Opens a Mate's conversation by its project, where a card's wait is met there. */
   readonly openWaitMate?: OpenMateIn | undefined;
   /**

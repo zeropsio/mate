@@ -58,7 +58,7 @@ import { placePageLocation } from "../../settingsNext/settingsNext.logic";
 import { useStagesBeingRemoved } from "../system/useStagesBeingRemoved";
 import { comingMateLine, stopLine } from "./projectsView.logic";
 import { useReleaseOffers } from "~/zerops/useAppWork";
-import type { NeedsYouEntry } from "~/zerops/waiting.logic";
+import { isMateWait, type NeedsYouEntry } from "~/zerops/waiting.logic";
 import { ComingMateRow } from "../system/MateRow";
 import { PlaceLine } from "../system/PlaceLine";
 import { placeVaultOf, type PlaceVault } from "../vault/placeVault.logic";
@@ -230,8 +230,13 @@ export function CardRow({
         first = false;
         // A different set starts at its first card; scroll snap must not retain a filtered card.
         element.scrollLeft = 0;
+        // Every box around it up to the page's scroll: whatever comes in above the row (the
+        // filters, a notice) moves its top without a change to the row's own size.
         const scroller = scrollingParent(element);
-        if (scroller !== null) observer?.observe(scroller);
+        for (let at = element.parentElement; at !== null; at = at.parentElement) {
+          observer?.observe(at);
+          if (at === scroller) break;
+        }
       }
       measure();
       fit();
@@ -239,7 +244,6 @@ export function CardRow({
     if (typeof ResizeObserver === "undefined") settle();
     else observer = new ResizeObserver(settle);
     observer?.observe(element);
-    if (element.parentElement !== null) observer?.observe(element.parentElement);
     window.addEventListener("resize", fit);
     element.addEventListener("scroll", measure, { passive: true });
     return () => {
@@ -724,25 +728,48 @@ function BrokenPlaceWait({
   );
 }
 
-/** What waits on the viewer on no project's card, as a card says it and as wide as one. */
-export function WaitsElsewhere({
+/**
+ * What waits on the viewer in no project, as cards of their own in the row, first: their Chief's
+ * asks, then those of a Mate no project holds.
+ */
+function outsideCards(waits: ReadonlyArray<NeedsYouEntry>) {
+  const ofChief = (wait: NeedsYouEntry) =>
+    wait.kind === "one" && isMateWait(wait.item) && wait.item.mate.chief === true;
+  return [
+    { name: "Chief", waits: waits.filter(ofChief) },
+    { name: "No project", waits: waits.filter((wait) => !ofChief(wait)) },
+  ].filter((card) => card.waits.length > 0);
+}
+
+/** A card of asks in no project: whose they are, and what waits, as a project's card says it. */
+function OutsideCard({
+  name,
   waits,
   openMate,
 }: {
+  readonly name: string;
   readonly waits: ReadonlyArray<NeedsYouEntry>;
   readonly openMate: OpenMateIn;
 }) {
   return (
-    // Its box brings a card section's own room above it, which here is the page's.
-    <div className="-mt-4 grid max-w-95">
-      <CardWaits
-        project={NEEDS_YOU_WORD}
-        waits={waits.map((wait) => ({
-          key: wait.key,
-          row: <NeedsYouWait entry={wait} openMate={openMate} />,
-        }))}
-      />
-    </div>
+    <article aria-label={name} className={ROW_CARD} role="listitem">
+      <Card className="min-h-0 w-full" variant="sheet">
+        <div className={CARD_ROOM}>
+          <header className="px-1.5">
+            <h2 className="truncate text-title leading-7 font-semibold tracking-tight">{name}</h2>
+          </header>
+          <CardBody>
+            <CardWaits
+              project={name}
+              waits={waits.map((wait) => ({
+                key: wait.key,
+                row: <NeedsYouWait entry={wait} openMate={openMate} />,
+              }))}
+            />
+          </CardBody>
+        </div>
+      </Card>
+    </article>
   );
 }
 
@@ -1105,7 +1132,12 @@ export function ProjectCards<T>({
   readonly focusGroup: string | undefined;
 }) {
   const shown = groups.some((entry) => entry.group.groupId === focusGroup);
-  const orderKey = groups.map((entry) => entry.group.groupId).join(",");
+  const openMate = props.openWaitMate;
+  const outside = openMate === undefined ? [] : outsideCards(props.waitsOutside ?? []);
+  const orderKey = [
+    ...outside.map((card) => card.name),
+    ...groups.map((entry) => entry.group.groupId),
+  ].join(",");
   const scrolledTo = useRef<string | undefined>(undefined);
   const following = useRef(true);
   const [pulsed, setPulsed] = useState<string | undefined>(undefined);
@@ -1137,9 +1169,12 @@ export function ProjectCards<T>({
   useEffect(() => {
     rememberOverviewCards(groups.length);
   }, [groups.length]);
-  if (groups.length === 0) return null;
+  if (groups.length === 0 && outside.length === 0) return null;
   return (
     <CardRow contentsKey={orderKey}>
+      {openMate === undefined
+        ? null
+        : outside.map((card) => <OutsideCard key={card.name} openMate={openMate} {...card} />)}
       {groups.map((entry, index) => (
         <ProjectCard
           ahead={index < aheadCount}
