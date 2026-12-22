@@ -9,6 +9,7 @@ import {
   MATE_ENGINE_PROTOCOLS,
   MATE_MESSAGES_PROTOCOL,
   type MateAttention,
+  type MateHealth,
   OrchestrationThreadShell,
   ProjectId,
   ServerProvider,
@@ -37,6 +38,7 @@ import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
+import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as TestClock from "effect/testing/TestClock";
 import * as Random from "effect/Random";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
@@ -266,6 +268,9 @@ const rig = (
     readonly crewsLetGo?: (taskId: string) => Effect.Effect<boolean>;
     readonly inventory?: Parameters<typeof makeZeropsHqLink>[0]["inventory"];
     readonly attention?: Stream.Stream<MateAttention>;
+    readonly health?: Stream.Stream<MateHealth>;
+    /** The report cannot be read. */
+    readonly unread?: boolean;
     /** The down values the Mate kept, shared across rigs that stand for one Mate's restarts. */
     readonly values?: LinkValues;
     readonly run?: string;
@@ -325,6 +330,7 @@ const rig = (
       },
       report: Effect.sync(() => {
         reads.count += 1;
+        if (options.unread === true) return Option.none();
         return Option.some({
           summary: options.overview?.() ?? overview("Add a login page"),
           ...(options.operator === undefined ? {} : { operator: options.operator() }),
@@ -344,6 +350,7 @@ const rig = (
       changes: Stream.fromPubSub(changes),
       ...(options.inventory === undefined ? {} : { inventory: options.inventory }),
       attention: options.attention ?? Stream.never,
+      ...(options.health === undefined ? {} : { health: options.health }),
       gitCredential: (credential) => Effect.sync(() => void credentials.push(credential)),
       ...(options.observeCredential === undefined
         ? {}
@@ -869,6 +876,66 @@ const ATTENTION: MateAttention = {
   questions: [],
   truncated: false,
 };
+
+const HEALTH: MateHealth = {
+  source: ATTENTION.source,
+  sampledAt: "2026-11-29T08:00:00.000Z",
+  evidence: {
+    status: "ok",
+    severity: "warning",
+    resources: [],
+    memory: null,
+    io: null,
+    disk: { free: 5, total: 10 },
+    unavailable: [],
+  },
+};
+
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | if (ready === undefined) return sendValues(values); → if (true) return sendValues(values);
+it.effect(
+  "HL-FIRSTFRAME: A link's first frame carries the overview, the attention and the health together, and an attention that moves after it goes at once in its own frame; breaks: every Mate that relinks after a release makes HQ store and announce it three times, or a question waits behind the overview's window",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const attention = yield* SubscriptionRef.make(ATTENTION);
+        const { sockets } = yield* rig({
+          attention: SubscriptionRef.changes(attention),
+          health: Stream.concat(Stream.make(HEALTH), Stream.never),
+        });
+        const socket = yield* linked(sockets, 0);
+        const values = () => socket.wire.filter(({ type }) => type === "values");
+        expect(values()).toEqual([
+          {
+            type: "values",
+            overview: { full: true, overview: overview("Add a login page"), version: 1 },
+            attention: { attention: ATTENTION, version: 1 },
+            health: { health: HEALTH, version: 1 },
+          },
+        ]);
+        const asked = { ...ATTENTION, truncated: true };
+        yield* SubscriptionRef.set(attention, asked);
+        yield* TestClock.adjust(Duration.zero);
+        expect(values().slice(1)).toEqual([
+          { type: "values", attention: { attention: asked, version: 2 } },
+        ]);
+      }),
+    ),
+);
+
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | if (Option.isNone(report)) return yield* tellReport({}); → if (Option.isNone(report)) return;
+it.effect(
+  "HL-UNREAD: A Mate whose report cannot be read still tells its attention; breaks: a question the Mate asks its person never reaches HQ while its settings cannot be read",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { sockets } = yield* rig({ unread: true, attention: Stream.make(ATTENTION) });
+        const socket = yield* linked(sockets, 0);
+        expect(socket.sent.slice(1)).toEqual([
+          { type: "attention", attention: ATTENTION, version: 1 },
+        ]);
+      }),
+    ),
+);
 
 // witness: apps/server/src/zerops/ZeropsHqLink.ts | if (hq.get(kind) === version) return undefined; → if (false) return undefined;
 it.effect(

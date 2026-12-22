@@ -17,7 +17,8 @@ import { ZeropsToldToStop, type StopCause } from "./ZeropsToldToStop.ts";
  *   holds none of the run's, else only the sections that changed, at most once per
  *   `MATE_OVERVIEW_EVERY_MS`, looked at again when something it is made of moves — a domain
  *   event, the crew's snapshot, a login, the update line — and never on a timer; the Mate's
- *   attention and health (`ZeropsMateAttention`) at each new revision; and the inventory, after
+ *   attention and health (`ZeropsMateAttention`) at each new revision, the first ones beside the
+ *   link's first overview, so a relink is one frame HQ stores at once; and the inventory, after
  *   the overview, read from zcp once in the run and at each lease answer. What only HQ's operator
  *   reads (`operator`) goes beside the overview, whole at each new version; what runs for the
  *   application (`runs`, zcp's status file's), whole each time it differs, its `at` later than any
@@ -1071,12 +1072,30 @@ export const makeZeropsHqLink = (
       // the first looks at what HQ lacks of it.
       const woken = yield* Queue.dropping<void>(1);
       yield* Queue.offer(woken, undefined);
+      // What attention and health say while the link's first report is read: it goes in the first
+      // frame, beside the overview. None once that frame went; from then on each value goes at once.
+      let ready: { -readonly [K in keyof UpValues]: UpValues[K] } | undefined = {};
+      const telling = yield* Semaphore.make(1);
+      /** One value: in the link's first frame, or at once after it. */
+      const tell = (values: UpValues) =>
+        Effect.suspend(() => {
+          if (ready === undefined) return sendValues(values);
+          Object.assign(ready, values);
+          return Effect.void;
+        }).pipe(telling.withPermit);
+      /** What a look at the report gave, with what waited for the link's first frame. */
+      const tellReport = (values: UpValues) =>
+        Effect.suspend(() => {
+          const waited = ready;
+          ready = undefined;
+          return sendValues({ ...waited, ...values });
+        }).pipe(telling.withPermit);
       const overviews = Effect.forever(
         Effect.gen(function* () {
           yield* Queue.take(woken);
           const report = yield* options.report;
-          // Unread, it is read again at the next change.
-          if (Option.isNone(report)) return;
+          // Unread, it is read again at the next change; what waited for it goes without it.
+          if (Option.isNone(report)) return yield* tellReport({});
           const { summary: overview, operator, runs } = report.value;
           // One read is one burst: what moved of the summary, the operator and the runs, together.
           const values: { -readonly [K in keyof UpValues]: UpValues[K] } = {};
@@ -1092,7 +1111,7 @@ export const makeZeropsHqLink = (
             values.operator = { operator, version: operatorVersion };
           const told = yield* runsValue(runs);
           if (told !== undefined) values.runs = told;
-          yield* sendValues(values);
+          yield* tellReport(values);
           yield* Deferred.succeed(overviewSent, undefined);
           // At most one frame per window: a change inside it waits for its end.
           yield* Effect.sleep(overviewEvery);
@@ -1106,13 +1125,13 @@ export const makeZeropsHqLink = (
               const version = offered("health", JSON.stringify(value));
               return version === undefined
                 ? Effect.void
-                : sendValues({ health: { health: value, version } });
+                : tell({ health: { health: value, version } });
             });
       const attention = Stream.runForEach(options.attention, (value) => {
         const version = offered("attention", JSON.stringify(value));
         return version === undefined
           ? Effect.void
-          : sendValues({ attention: { attention: value, version } });
+          : tell({ attention: { attention: value, version } });
       });
       const afterState = (heard: Effect.Effect<void>, wait = HQ_TASK_HOLD) =>
         Deferred.await(answered).pipe(
@@ -1468,10 +1487,11 @@ export const makeZeropsHqLink = (
           Effect.raceFirst(Effect.raceFirst(relay, silence), Deferred.await(ending)),
           Effect.all(
             [
-              onceAcked(overviews),
-              heard,
+              // Before the overview: what they hold already goes in its first frame.
               onceAcked(attention),
               onceAcked(health),
+              onceAcked(overviews),
+              heard,
               inventory,
               signedIn,
               ...(usage ? [onceAnswered(usage.run)] : []),
