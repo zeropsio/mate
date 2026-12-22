@@ -172,8 +172,8 @@ export function callPose(call: Call): CallPose {
   if (call.message?.phase === "written" || call.message?.phase === "going") return "sending";
   if (call.thinking) return "thinking";
   if (call.work === "asks") return "asking";
-  if (call.resting) return "resting";
-  return call.work === "works" ? "working" : "listening";
+  if (call.work === "works") return "working";
+  return call.resting ? "resting" : "listening";
 }
 
 /** The one press that helps, beside a line. */
