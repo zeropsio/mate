@@ -357,11 +357,14 @@ function RowSlots({
               // Keep the control's natural height for wrapping. Its centre sits on the title
               // line while there's room beside the words; beside an `md` row's two lines, where
               // it stays, on their middle, as the row's mark is.
+              // A setting's stays on that middle too, except on a phone, where it may stand under.
               !hasDetail
                 ? "self-center"
-                : rowSize === "md" && !endWraps
-                  ? "self-start translate-y-[calc((var(--row-head-height)+var(--row-line-height)+var(--row-line-gap)-100%)/2)]"
-                  : "self-start translate-y-[calc((var(--row-head-height)-100%)/2)]",
+                : rowSize === "md" && endWraps && fieldUnder
+                  ? "self-start translate-y-[calc((var(--row-head-height)-100%)/2)] sm:translate-y-[calc((var(--row-head-height)+var(--row-line-height)+var(--row-line-gap)-100%)/2)]"
+                  : rowSize === "md" && !endWraps
+                    ? "self-start translate-y-[calc((var(--row-head-height)+var(--row-line-height)+var(--row-line-gap)-100%)/2)]"
+                    : "self-start translate-y-[calc((var(--row-head-height)-100%)/2)]",
               fieldUnder &&
                 "max-sm:self-start max-sm:has-[[data-slot=select-trigger],[data-slot=input-control],[data-slot=number-field],input[type=range]]:basis-full max-sm:has-[[data-slot=select-trigger],[data-slot=input-control],[data-slot=number-field],input[type=range]]:translate-y-0 max-sm:**:data-[slot=select-trigger]:min-h-9",
             )}

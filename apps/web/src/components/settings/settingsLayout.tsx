@@ -1,6 +1,7 @@
 import { InfoIcon, Undo2Icon } from "lucide-react";
 import { useLocation, useNavigate } from "@tanstack/react-router";
 import {
+  type ComponentProps,
   createContext,
   type ComponentPropsWithoutRef,
   type ReactNode,
@@ -16,7 +17,7 @@ import { Card } from "../ui/card";
 import { List } from "../ui/list";
 import { Page, type PageWidth } from "../ui/page";
 import { Row } from "../ui/row";
-import { SectionHeader } from "../ui/section";
+import { Section, SectionHeader } from "../ui/section";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 
 interface SettingsSearchTargetContextValue {
@@ -163,10 +164,40 @@ export function SettingsLines({ children }: { readonly children: ReactNode }) {
   );
 }
 
+/**
+ * A heading on its card's own edge and what it names: its rows on one card, or with `bare` whatever
+ * stands on a card of its own (a chart, a grid of faces, a choice in pictures). Its `id` is where a
+ * found setting lands.
+ */
+export function SettingsGroup({
+  id,
+  bare = false,
+  children,
+  ...section
+}: Pick<ComponentProps<typeof Section>, "title" | "mark" | "count" | "action" | "line"> & {
+  readonly id?: string | undefined;
+  readonly bare?: boolean | undefined;
+  readonly children: ReactNode;
+}) {
+  const targetRef = useSettingsSearchTarget<HTMLElement>(id);
+  return (
+    <Section
+      {...section}
+      actionWraps
+      id={id}
+      ref={targetRef}
+      tabIndex={id === undefined ? undefined : -1}
+    >
+      {bare ? children : <SettingsLines>{children}</SettingsLines>}
+    </Section>
+  );
+}
+
 /** Whether a row stands on a card of rows, which gives it its edges and its room. */
 const LinedContext = createContext(false);
 
 export function SettingsRow({
+  lead,
   title,
   description,
   status,
@@ -176,6 +207,8 @@ export function SettingsRow({
   className,
   ...rowProps
 }: Omit<ComponentPropsWithoutRef<"div">, "title"> & {
+  /** Whose or what it is, before its words: a Mate's face, a person, a logo tile, 32 px. */
+  lead?: ReactNode;
   title: ReactNode;
   description?: ReactNode;
   status?: ReactNode;
@@ -193,7 +226,7 @@ export function SettingsRow({
       ref={targetRef}
       tabIndex={rowProps.id ? -1 : rowProps.tabIndex}
       className={cn(
-        onCard ? "px-2 py-1.5" : "rounded-control",
+        onCard ? "px-2.5 py-1" : "rounded-control",
         !onCard && children ? "pb-1" : undefined,
         className,
       )}
@@ -219,8 +252,9 @@ export function SettingsRow({
           ) : undefined
         }
         fieldUnder
+        lead={lead}
         lineWraps
-        size="sm"
+        size={onCard ? "md" : "sm"}
         title={title}
       />
       {children}
@@ -268,9 +302,12 @@ export function SettingResetButton({
 export function SettingsPageContainer({
   children,
   width = "page",
+  inset = "page",
 }: {
   children: ReactNode;
   width?: PageWidth;
+  /** `rows` where its rows stand on no card and carry their own inset. */
+  inset?: "page" | "rows";
 }) {
   const navigate = useNavigate();
   const hash = useLocation({ select: (location) => location.hash });
@@ -287,8 +324,7 @@ export function SettingsPageContainer({
         className="topbar-scroll-fade scrollbar-gutter-both flex-1 overflow-y-auto [--topbar-scroll-fade-height:1.5rem] sm:[--topbar-scroll-fade-height:1.5rem] max-sm:[&_.text-2xs]:text-caption max-sm:[&_.text-3xs]:text-caption"
         data-settings-page-scroll
       >
-        {/* Its rows carry their own inset: on a phone their words start 16 px in. */}
-        <Page inset="rows" width={width}>
+        <Page inset={inset} width={width}>
           {children}
         </Page>
       </div>

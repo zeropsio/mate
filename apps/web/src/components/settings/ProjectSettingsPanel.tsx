@@ -497,7 +497,7 @@ function ProjectDetail({ group }: { group: SidebarProjectSnapshot }) {
 
   return (
     <>
-      <SettingsPageContainer>
+      <SettingsPageContainer inset="rows">
         <SettingsSection
           title="Checkout"
           headerAction={

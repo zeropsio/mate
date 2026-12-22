@@ -1,7 +1,8 @@
 import { SettingsBarView, type SettingsBarViewProps } from "~/components/settings/SettingsBar";
-import { SETTINGS_ROOMS } from "~/components/settings/settingsRooms";
+import { SettingsFind } from "~/components/settings/settingsParts";
 
 import { defineFlow } from "./mount";
+import { ORGANIZATION_PAGES, YOUR_PAGES } from "./settings-bar.fixtures";
 import states from "./settings-bar.states";
 
 const person = { name: "Nina Hart", picture: null };
@@ -9,9 +10,10 @@ const organization: SettingsBarViewProps = {
   room: "organization",
   owner: "Northwind",
   person,
-  pages: SETTINGS_ROOMS.organization,
+  pages: ORGANIZATION_PAGES,
   current: "/settings/team",
   viewOnly: false,
+  end: <SettingsFind label="Find a person" onChange={() => {}} value="" />,
 };
 
 export default defineFlow<
@@ -25,7 +27,7 @@ export default defineFlow<
     organization,
     "view-only": {
       ...organization,
-      pages: SETTINGS_ROOMS.organization.filter(
+      pages: ORGANIZATION_PAGES.filter(
         ({ to }) => to !== "/settings/billing" && to !== "/settings/activity",
       ),
       viewOnly: true,
@@ -34,7 +36,7 @@ export default defineFlow<
       room: "you",
       owner: "You",
       person,
-      pages: SETTINGS_ROOMS.you,
+      pages: YOUR_PAGES,
       current: "/settings/general",
       viewOnly: false,
     },
