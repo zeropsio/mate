@@ -1350,8 +1350,6 @@ it("SH28: HQ person facts decode a watcher's entry without replacing it with the
     entry: "watches",
     mine: false,
     ownerUserId: "opener",
-    unseen: null,
-    waitsOnViewer: false,
   };
   expect(Option.getOrUndefined(Schema.decodeUnknownOption(HqPersonFacts)(fact))).toEqual(fact);
 });

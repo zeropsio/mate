@@ -33,6 +33,7 @@ import {
   type HqAppReleasesValue,
   type HqStructureValue,
   type HqPersonFacts,
+  type MatePartsValue,
 } from "../families/hqNavigation.ts";
 import { linkKeys, type ScopeKey } from "../model.ts";
 import { graceOver } from "./account.ts";
@@ -55,6 +56,8 @@ type Unoffered<T> = T extends string | number | boolean | null | undefined
       ? { readonly [K in keyof T as K extends "can" ? never : K]: Unoffered<T[K]> }
       : T;
 
+type SeededPerson = HqPersonFacts & Pick<MatePartsValue, "waitsOnViewer" | "unseen">;
+
 export interface SeededHq {
   readonly structure?: Unoffered<HqStructure>;
   /** Each Mate HQ relays, by project. */
@@ -66,7 +69,8 @@ export interface SeededHq {
   >;
   /** HQ answers now; `false` leaves it as it was read, its link down. */
   readonly live?: boolean;
-  readonly person?: HqPersonFacts;
+  /** The reader's facts of every seeded project; the last two go on each Mate's own value. */
+  readonly person?: SeededPerson;
   readonly releaseOffers?: Readonly<Record<string, HqAppReleasesValue["releaseOffer"]>>;
   /** Each application's open changes as the menu draws them, by its id. */
   readonly changes?: Readonly<Record<string, HqAppChangesValue["changes"]>>;
@@ -117,7 +121,7 @@ function matesListed(app: SeededApp): HqStructureValue["mates"] {
   );
 }
 
-const PERSON: HqPersonFacts = {
+const PERSON: SeededPerson = {
   mine: false,
   ownerUserId: null,
   waitsOnViewer: false,
@@ -187,7 +191,7 @@ export function seedHqNavigation(store: AccountStore, orgId: string, seed: Seede
     ...(mate.task === undefined ? {} : { task: mate.task }),
     ...(mate.keyRefused === true ? { keyRefused: true as const } : {}),
   });
-  const person = seed.person ?? PERSON;
+  const { waitsOnViewer, unseen, ...person } = seed.person ?? PERSON;
   // Each placed Mate's own parts on navigation: nobody signed in. What runs for it is its detail's.
   const partsOf = (projectId: string): Row => ({
     family: matePartsFamily.family,
@@ -195,8 +199,8 @@ export function seedHqNavigation(store: AccountStore, orgId: string, seed: Seede
     revision,
     value: {
       everSignedIn: {},
-      ...(person.waitsOnViewer === undefined ? {} : { waitsOnViewer: person.waitsOnViewer }),
-      ...(person.unseen === undefined ? {} : { unseen: person.unseen }),
+      ...(waitsOnViewer === undefined ? {} : { waitsOnViewer }),
+      ...(unseen === undefined ? {} : { unseen }),
     },
   });
   // Each Mate whose runs the seed says, as its `mate-detail` carries them (wire 8).

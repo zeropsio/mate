@@ -384,7 +384,6 @@ export const HqPersonFacts = Schema.Struct({
   ownerUserId: Schema.NullOr(Schema.String),
   /** The viewer's own Chief, on Mates the viewer owns. */
   chiefProjectId: Schema.optionalKey(Schema.NullOr(Schema.String)),
-  waitsOnViewer: Schema.Boolean,
   /** What the viewer's ticket into a Mate on the project would meet, from their held standing. */
   entry: HqMateEntry,
   /**
@@ -392,8 +391,6 @@ export const HqPersonFacts = Schema.Struct({
    * the platform spells it (`asOrgRole` normalises it); absent with `entry: none`.
    */
   role: Schema.optionalKey(Schema.String),
-  /** Today's overview does not prove result identities: unknown until source attention arrives. */
-  unseen: Schema.NullOr(Schema.Int),
   /** The project is a Chief: the viewer's own, or another person's. */
   chief: Schema.optionalKey(Schema.Literals(["mine", "another"])),
 });
@@ -569,13 +566,6 @@ export const HqNavigationMate = Schema.Struct({
    * precision. Its row's one clock: it does not move at the hello.
    */
   bornAt: Schema.String,
-  /**
-   * The Mate's lifecycle state as HQ decides it (_Lifecycle states_): `handing_over`,
-   * `key_refused`, `update_failed`, `being_born`, `online`, `offline`, `starting` or
-   * `no_container`; absent where the reader may not operate the Mate. Read as a string so a state
-   * HQ adds later reads as none of these, never as an undecodable navigation.
-   */
-  state: Schema.optionalKey(Schema.String),
   /** Its stage (`HqMateStage`); absent for a Mate in no application. */
   stage: Schema.optionalKey(HqNavigationMateStage),
   /**
@@ -1155,7 +1145,11 @@ export type HqNavigationProject = typeof HqNavigationProject.Type;
  * them moves this key.
  */
 export const HqMateParts = Schema.Struct({
-  /** Its lifecycle state (`HqNavigationMate.state`); absent where the reader may not operate the Mate. */
+  /**
+   * The Mate's lifecycle state as HQ decides it: `handing_over`, `key_refused`, `update_failed`,
+   * `being_born`, `online`, `offline`, `starting` or `no_container`; absent where the reader may not
+   * operate the Mate. Read as a string, so a state that HQ adds later still decodes.
+   */
   state: Schema.optionalKey(Schema.String),
   /** What the Mate waits for waits on the reader. */
   waitsOnViewer: Schema.optionalKey(Schema.Boolean),

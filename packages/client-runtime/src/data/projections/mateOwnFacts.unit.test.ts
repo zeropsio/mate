@@ -14,11 +14,11 @@ import { hqProjectPerson } from "./hqProjectPeople.ts";
 import { mateRow } from "./mate/index.ts";
 import { mateAttention } from "./mateAttention.ts";
 
-// witness: packages/client-runtime/src/data/projections/mateOwnFacts.ts | waitsOnViewer: own.waitsOnViewer ?? placed.waitsOnViewer, → waitsOnViewer: placed.waitsOnViewer,
-it("PJ-MATESOWN: A Mate's state, whether it waits on the reader and its unseen count are read from HQ's own value of the Mate, and from its project only where that value does not carry them; breaks: once HQ stops moving the project, a Mate that asks or finishes leaves the menu, the badge and Needs you as they were", () => {
+// witness: packages/client-runtime/src/data/projections/mate/index.ts | const state = parts.kind === "known" && parts.value.state; → const state = false;
+it("PJ-MATESOWN: A Mate's state, whether it waits on the reader and its unseen count are read from HQ's own value of the Mate alone, and a project value reads the same with those three or without them; breaks: once HQ takes them off the project, a Mate that asks or finishes leaves the menu, the badge and Needs you as they were", () => {
   const key = { orgId: ORG, projectId: "m" };
   const read = (
-    mate: Readonly<Record<string, unknown>>,
+    mate: Readonly<Record<string, unknown>> | null,
     project: { readonly state?: string; readonly person?: Readonly<Record<string, unknown>> },
   ) => {
     const registry = AtomRegistry.make();
@@ -57,17 +57,22 @@ it("PJ-MATESOWN: A Mate's state, whether it waits on the reader and its unseen c
             "project:m",
           )!,
         },
-        {
-          family: "mateParts",
-          id: "m",
-          revision,
-          value: matePartsFamily.hq!.decode(mate, "mate:m")!,
-        },
+        ...(mate === null
+          ? []
+          : [
+              {
+                family: "mateParts" as const,
+                id: "m",
+                revision,
+                value: matePartsFamily.hq!.decode(mate, "mate:m")!,
+              },
+            ]),
       ],
-      removals: [],
+      removals: mate === null ? [{ family: "mateParts", id: "m" }] : [],
     });
     const row = registry.get(store.data.project(mateRow, key));
     const answer = {
+      mine: row.mine,
       noContainer: row.noContainer,
       actsForViewer: row.actsForViewer,
       waitsOnViewer: registry.get(store.data.project(hqProjectPerson, key))?.waitsOnViewer,
@@ -76,21 +81,27 @@ it("PJ-MATESOWN: A Mate's state, whether it waits on the reader and its unseen c
     registry.dispose();
     return answer;
   };
-  const asks = { noContainer: true, actsForViewer: true, waitsOnViewer: true, unseen: 2 };
   const facts = { waitsOnViewer: true, unseen: 2 };
   const quiet = { waitsOnViewer: false, unseen: 0 };
-  // Both carry them, the project behind; then the project carries none.
+  const asks = { mine: true, noContainer: true, actsForViewer: true, ...facts };
+  expect(read({ state: "no_container", ...facts }, {})).toEqual(asks);
   expect(read({ state: "no_container", ...facts }, { state: "online", person: quiet })).toEqual(
     asks,
   );
-  expect(read({ state: "no_container", ...facts }, {})).toEqual(asks);
-  // An HQ that sends them on the project alone.
-  expect(read({}, { state: "no_container", person: facts })).toEqual(asks);
-  // No count yet is the Mate's own word.
+  // No count yet is the Mate's own word; a reader who may not observe it is told no state.
   expect(read({ waitsOnViewer: false, unseen: null }, { person: facts })).toEqual({
+    mine: true,
     noContainer: false,
     actsForViewer: false,
     waitsOnViewer: false,
+    unseen: null,
+  });
+  // A project HQ sends no value of a Mate for.
+  expect(read(null, { state: "no_container", person: facts })).toEqual({
+    mine: true,
+    noContainer: false,
+    actsForViewer: false,
+    waitsOnViewer: undefined,
     unseen: null,
   });
 });

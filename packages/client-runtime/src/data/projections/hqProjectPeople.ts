@@ -16,7 +16,6 @@ import type { MatePartsValue, PlacementValue } from "../families/hqNavigation.ts
 import { placementsScope } from "../families/hqNavigation.ts";
 import type { Projection, ProjectionReads } from "../store.ts";
 import { sameValue } from "./equal.ts";
-import { mateOwnFacts } from "./mateOwnFacts.ts";
 import { zeropsPeople } from "./zeropsPeople.ts";
 
 /** A Mate's owner: HQ's user id, as the member list names them. */
@@ -41,28 +40,18 @@ export interface HqProjectPeople {
   readonly entry?: NonNullable<PlacementValue["person"]>["entry"];
   /** The reader's effective Zerops role on the project, as HQ read it with `entry`. */
   readonly role?: string | undefined;
-  /** Its Mate waits on the reader, as HQ says (`waitsOnViewer`). */
-  readonly waitsOnViewer: boolean | undefined;
+  /** Its Mate waits on the reader, as HQ says in its parts (`mateParts`); absent while unread. */
+  readonly waitsOnViewer?: MatePartsValue["waitsOnViewer"];
   /** Zerops refused its key and HQ admitted none since: it cannot connect until handed over. */
   readonly keyRefused?: true | undefined;
   /**
    * Who last signed each login in, by login id, signed out since or not: whether anybody has.
-   * Read from its Mate's parts (`mateParts`); `undefined` while they are unread.
+   * Read from its Mate's parts (`mateParts`); absent while they are unread.
    */
-  readonly everSignedIn: MatePartsValue["everSignedIn"] | undefined;
+  readonly everSignedIn?: MatePartsValue["everSignedIn"];
 }
 
-/** Who ever signed a Mate's logins in, as its parts say (`mateParts`); `undefined` while unread. */
-function everSignedInOf(
-  read: ProjectionReads,
-  projectId: string,
-): MatePartsValue["everSignedIn"] | undefined {
-  const parts = read.fact("mateParts", projectId);
-  if (parts.kind !== "known") return undefined;
-  return parts.value.everSignedIn;
-}
-
-/** A placement's person facts as the reader may read them (`HqProjectPeople`). */
+/** A placement's person facts and its Mate's own, as the reader may read them (`HqProjectPeople`). */
 function peopleOf(
   read: ProjectionReads,
   orgId: string,
@@ -70,8 +59,7 @@ function peopleOf(
   placement: PlacementValue,
 ): HqProjectPeople {
   const { person } = placement;
-  const everSignedIn = everSignedInOf(read, projectId);
-  return {
+  const placed: HqProjectPeople = {
     ...(person?.chiefProjectId === undefined
       ? {}
       : {
@@ -82,10 +70,12 @@ function peopleOf(
     mine: person?.mine,
     ...(person?.entry === undefined ? {} : { entry: person.entry }),
     ...(person?.role === undefined ? {} : { role: person.role }),
-    waitsOnViewer: mateOwnFacts(read, projectId, placement).waitsOnViewer,
     keyRefused: placement.mate?.keyRefused,
-    everSignedIn,
   };
+  const parts = read.fact("mateParts", projectId);
+  if (parts.kind !== "known") return placed;
+  const { waitsOnViewer, everSignedIn } = parts.value;
+  return { ...placed, waitsOnViewer, everSignedIn };
 }
 
 function ownerOf(

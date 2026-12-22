@@ -19,7 +19,7 @@ it("PJ12: A Mate a person owns names that person as its owner, with their name a
       apps: [],
       ungrouped: [{ projectId: "jan-mate", name: "jan-mate", mate: { face: "" } }],
     },
-    person: { mine: false, ownerUserId: "u-jan", waitsOnViewer: false, unseen: null },
+    person: { mine: false, ownerUserId: "u-jan" },
   });
   seedMembers(store, "org", {
     "u-jan": { name: "Jan Novák", avatarUrl: "https://avatars.example/jan.png" },
@@ -40,7 +40,7 @@ it("PJ42: A Mate is the reader's own only where HQ names them its person", () =>
   const revision = { kind: "hq", incarnation: "i", revision: 1 } as const;
   const placement = (
     projectId: string,
-    fields: { ownerUserId: string | null; waitsOnViewer: boolean; mine?: boolean },
+    fields: { ownerUserId: string | null; mine?: boolean },
   ): Row => ({
     family: "placement",
     id: projectId,
@@ -51,7 +51,7 @@ it("PJ42: A Mate is the reader's own only where HQ names them its person", () =>
       name: projectId,
       kind: "mate",
       mate: null,
-      person: { mine: false, unseen: null, ...fields },
+      person: { mine: false, ...fields },
       everSignedIn: {},
     } as never,
   });
@@ -68,10 +68,10 @@ it("PJ42: A Mate is the reader's own only where HQ names them its person", () =>
     inputs.reduce((next, input) => reduceAccount(next, input).state, state);
   const generations = SCOPES.map((scope) => ({ scope, generation: 1 }));
   const rows: ReadonlyArray<Row> = [
-    placement("ada", { ownerUserId: "u-jan", waitsOnViewer: true }),
-    placement("bob", { ownerUserId: "u-eva", waitsOnViewer: false }),
-    placement("nobody", { ownerUserId: null, waitsOnViewer: false }),
-    placement("ghost", { ownerUserId: "u-ghost", waitsOnViewer: false }),
+    placement("ada", { ownerUserId: "u-jan" }),
+    placement("bob", { ownerUserId: "u-eva" }),
+    placement("nobody", { ownerUserId: null }),
+    placement("ghost", { ownerUserId: "u-ghost" }),
   ];
   const read = apply(emptyAccount, [
     stream(linkKeys.hq(ORG), { kind: "demand", demanded: true }),
@@ -95,7 +95,7 @@ it("PJ42: A Mate is the reader's own only where HQ names them its person", () =>
       reset: false,
       rows: [
         {
-          ...placement("ada", { ownerUserId: "u-jan", waitsOnViewer: false, mine: true }),
+          ...placement("ada", { ownerUserId: "u-jan", mine: true }),
           revision: { ...revision, revision: 2 },
         },
       ],

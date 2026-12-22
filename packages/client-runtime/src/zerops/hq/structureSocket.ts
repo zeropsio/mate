@@ -24,9 +24,11 @@
  * the release offer's titles from the application's `app-detail` (`releaseSummary`); generation 11
  * reads a Mate's conversation rows in navigation slim (`NavigationConversationRow`: no revision, run
  * status, leases, mode or taken tasks, its agent only by its driver); generation 12 holds a Mate's stage or
- * lets it follow main by the Mate's own After merge (`PUT /api/mates/{projectId}/follow`).
+ * lets it follow main by the Mate's own After merge (`PUT /api/mates/{projectId}/follow`);
+ * generation 13 reads a Mate's `state`, `waitsOnViewer` and `unseen` from navigation's
+ * `mate:<projectId>` alone.
  */
-const HQ_WIRE_GENERATION = 12;
+const HQ_WIRE_GENERATION = 13;
 
 /** The structure socket's address for a ticket HQ minted at `origin`. */
 export const hqStructureSocketUrl = (origin: string, ticket: string): string =>

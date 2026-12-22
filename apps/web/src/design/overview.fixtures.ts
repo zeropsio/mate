@@ -317,7 +317,6 @@ function askingOverview(
     mine: true,
     entry: "operates",
     ownerUserId: "studio-viewer",
-    waitsOnViewer: true,
   });
   const placement =
     wrenIs.draft === true
@@ -428,7 +427,7 @@ function askingOverview(
             family: "mateParts",
             id: "wren",
             revision: { kind: "hq", incarnation: "fixture", revision: 1 },
-            value: { everSignedIn: {} },
+            value: { everSignedIn: {}, waitsOnViewer: true },
           },
         ]),
         ...overviewMateActivity(

@@ -19,8 +19,6 @@ const ORG = "orchard";
 const person = {
   mine: true,
   ownerUserId: "person",
-  waitsOnViewer: false,
-  unseen: null,
 } as const;
 
 /** An organization with an ordinary Mate and the viewer's own Chief, as HQ's navigation holds them. */

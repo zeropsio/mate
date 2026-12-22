@@ -100,8 +100,6 @@ function fixture(
                 person: {
                   mine: !options.watcher,
                   ownerUserId: person,
-                  waitsOnViewer: false,
-                  unseen: null,
                   entry: options.watcher ? "watches" : "operates",
                 },
               },
@@ -112,7 +110,7 @@ function fixture(
               family: "mateParts",
               id: projectId,
               revision: hqRevision,
-              value: { everSignedIn: signers },
+              value: { everSignedIn: signers, waitsOnViewer: false, unseen: null },
             },
           ]),
           baseline(`hq:${orgId}:hq-mates`, [

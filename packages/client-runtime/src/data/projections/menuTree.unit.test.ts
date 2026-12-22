@@ -44,7 +44,7 @@ const NAV: ReadonlyArray<ScopeKey> = [
   hqBirthsScope(ORG),
 ];
 const revision = { kind: "hq", incarnation: "i", revision: 1 } as const;
-const unentered = { mine: true, ownerUserId: null, waitsOnViewer: false, unseen: null };
+const unentered = { mine: true, ownerUserId: null };
 const person = { ...unentered, entry: "operates" } as const;
 
 const stream = (key: ScopeKey | ReturnType<typeof linkKeys.hq>, event: StreamEvent) =>

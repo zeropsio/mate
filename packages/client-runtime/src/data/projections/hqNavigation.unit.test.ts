@@ -66,8 +66,6 @@ const CHANGE = {
 const person = {
   mine: true,
   ownerUserId: null,
-  waitsOnViewer: false,
-  unseen: null,
 };
 const mate = {
   face: "",

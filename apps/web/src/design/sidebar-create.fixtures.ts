@@ -50,6 +50,17 @@ const nothing: ReadonlyArray<Commit> = [
   ].map((scope) => baseline(`hq:${orgId}:${scope}`, [])),
 ];
 
+/** HQ's own value of a Mate that asks nothing of the reader. */
+const quietMate = (projectId: string): Commit =>
+  baseline(`hq:${orgId}:hq-mate-parts`, [
+    {
+      family: "mateParts",
+      id: projectId,
+      revision: hqRevision,
+      value: { waitsOnViewer: false, unseen: null },
+    },
+  ]);
+
 /**
  * A Platform project and no Mate in any project: the person's own Chief is the one placement HQ
  * lists, so it is no first run.
@@ -76,14 +87,13 @@ const noMate: ReadonlyArray<Commit> = [
         person: {
           mine: true,
           ownerUserId: user.id,
-          waitsOnViewer: false,
-          unseen: null,
           entry: "operates",
           chief: "mine",
         },
       },
     },
   ]),
+  quietMate(chief.id),
   baseline(`hq:${orgId}:hq-births`, []),
 ];
 
@@ -150,13 +160,12 @@ const projectDoors: ReadonlyArray<Commit> = [
         person: {
           mine: false,
           ownerUserId: colleagueId,
-          waitsOnViewer: false,
-          unseen: null,
           entry: "watches",
         },
       },
     },
   ]),
+  quietMate(colleagueMate.id),
   baseline(`hq:${orgId}:hq-births`, []),
 ];
 

@@ -546,7 +546,6 @@ export function overviewDay(
       const placed = matePlacement(project.id, mate.id, `${project.name} - ${mate.name}`, {
         mine: mate.colleague !== true,
         entry: mate.colleague === true ? "watches" : "operates",
-        ...(mate.colleague === true ? {} : { waitsOnViewer: true }),
       });
       const faced = { ...placed, mate: { ...placed.mate, face: mate.face } };
       return project.replied?.mate === mate.id
@@ -603,6 +602,17 @@ export function overviewDay(
     commits: [
       members,
       ...matesRow(projects.flatMap((project) => project.mates)),
+      projectFixtureBaseline(
+        `hq:${projectFixtureOrg}:hq-mate-parts`,
+        projects
+          .flatMap((project) => project.mates)
+          .map((mate) => ({
+            family: "mateParts" as const,
+            id: mate.id,
+            revision: { kind: "hq" as const, incarnation: "fixture", revision: 1 },
+            value: { waitsOnViewer: mate.colleague !== true },
+          })),
+      ),
       // Each project's Board as HQ answered it: the tasks a card's line counts.
       ...projects.map((project) => boardTasks(project.id, project.tasks ?? [])),
     ],

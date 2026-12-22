@@ -65,7 +65,7 @@ function setup(
           name: "dev",
           kind: "mate",
           mate: null,
-          person: { mine: false, ownerUserId: null, waitsOnViewer: false, unseen: null },
+          person: { mine: false, ownerUserId: null },
           everSignedIn: {},
         },
       } as never,
