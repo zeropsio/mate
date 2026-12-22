@@ -1,30 +1,18 @@
 import type { CSSProperties } from "react";
 
-import type { MateTintId } from "@t3tools/shared/brand";
-
 import { Dot, type DotTone } from "~/components/ui/dot";
 import { cn } from "~/lib/utils";
 
-import { mateTintStyle } from "./mateTint";
-
 /**
  * One meaning per colour, in `Dot`'s tones: amber (`warning`) needs you, red (`danger`) broken.
- * Two take the ink of what they mark (`current`, the ink set in `INK`): at work the Mate's own hue
- * (`--color-mate-dot`, mixed from `--mate-tint`), and an unseen result the blue of what clicks
- * (`info-foreground`). `Dot`'s `info` is the busy blue of work under way, and on the menu's light
+ * An unseen result takes the blue of what clicks (`info-foreground`). `Dot`'s `info` is the busy blue of work under way, and on the menu's light
  * ground it is 2.4:1, too faint for a 6 px dot; the link blue is 6.1:1.
  */
 const TONE = {
   attention: "warning",
   unread: "current",
   failed: "danger",
-  working: "current",
 } as const satisfies Record<string, DotTone>;
-
-const INK = {
-  unread: "text-info-foreground",
-  working: "text-mate-dot",
-} as const;
 
 type MateDotTone = keyof typeof TONE;
 
@@ -41,8 +29,8 @@ const GROUND = {
 
 /**
  * A Mate's state as one dot, the same wherever a Mate is drawn: amber waits on you, blue an
- * unseen result, red stopped on an error, its own tint at work. It is a `Dot`: this only says
- * which tone each state is and where the dot hangs.
+ * unseen result, red stopped on an error. It is a `Dot`: this only says which tone each state is
+ * and where the dot hangs.
  *
  * - `before` stands in the line just before the text it marks, 5 px apart: a menu row's time,
  *   whose measured width holds it, so the places' tag before the time never covers it. 6 px.
@@ -53,15 +41,12 @@ const GROUND = {
 export function MateDot({
   tone,
   place,
-  tint,
   ground = "menu",
   surface,
   className,
 }: {
   readonly tone: MateDotTone;
   readonly place: "before" | "corner" | "inline";
-  /** The working tone's hue. */
-  readonly tint?: MateTintId | undefined;
   /** A corner dot's cut: the menu's ground, or the row's it sits in. */
   readonly ground?: keyof typeof GROUND;
   readonly surface?: string | undefined;
@@ -88,15 +73,7 @@ export function MateDot({
         tone={TONE[tone]}
       />
     );
-  if (tone !== "unread" && tone !== "working") return dot;
-  // Its ink, and at work the Mate's hue it is mixed from; the wrapper draws no box, so a placed dot
-  // still hangs from its own positioned parent.
-  return (
-    <span
-      className={cn("contents", INK[tone])}
-      style={tone === "working" && tint !== undefined ? mateTintStyle(tint) : undefined}
-    >
-      {dot}
-    </span>
-  );
+  // The wrapper gives an unseen result its ink and draws no box, so a placed dot still hangs from
+  // its own positioned parent.
+  return tone === "unread" ? <span className="contents text-info-foreground">{dot}</span> : dot;
 }

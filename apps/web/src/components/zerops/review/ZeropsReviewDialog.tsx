@@ -160,7 +160,6 @@ export function ZeropsReviewDialog({
   onOpenChange,
   onClosed,
   from,
-  onFinalFocus,
   labelledBy,
   place: placed = "beside",
   children,
@@ -175,11 +174,6 @@ export function ZeropsReviewDialog({
   readonly onClosed: () => void;
   /** What was pressed to open it: it grows from there, and focus goes back to it. */
   readonly from: HTMLElement | null;
-  /**
-   * Where a press in it sent the reader on (the composer): once it has closed, this puts focus
-   * there in place of `from`.
-   */
-  readonly onFinalFocus?: (() => void) | undefined;
   readonly labelledBy: string;
   readonly children: ReactNode;
 }) {
@@ -319,11 +313,7 @@ export function ZeropsReviewDialog({
             data-review-sheet=""
             data-holding={holding ? "" : undefined}
             data-zerops-surface="review"
-            finalFocus={() => {
-              if (onFinalFocus === undefined) return from?.isConnected === true ? from : true;
-              onFinalFocus();
-              return false;
-            }}
+            finalFocus={() => (from?.isConnected === true ? from : true)}
             initialFocus={() => popup.current}
             onKeyDown={onKeyDown}
             ref={place}

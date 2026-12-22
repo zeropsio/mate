@@ -18,7 +18,6 @@ import { randomUUID } from "~/lib/utils";
 import { stoppedWords } from "~/zerops/stoppedWords";
 import { useGitEnvironmentOffers, useGitTargetOperations } from "~/zerops/useGitTargetOperations";
 import { gitDeliveryOf, type GitDelivery } from "@t3tools/client-runtime/zerops";
-import type { HqOffers } from "@t3tools/shared/hqOffers";
 import { hqOffer } from "@t3tools/shared/hqOffers";
 import { useRef, useState } from "react";
 import { Button } from "~/components/ui/button";
@@ -36,25 +35,20 @@ import { Failure } from "~/components/ui/failure";
 import { Text } from "~/components/ui/text";
 import { failureWords } from "@t3tools/shared/failureWords";
 
-/** The same confirmation wherever a person removes a Git environment. */
-function GitEnvironmentRemoval({
+/** What a Production delivered to a Git branch leaves behind, and the press that removes it. */
+function GitRemovalAsk({
   environment,
   delivery,
   repos,
-  can,
   onRemove,
-  label = "Remove environment",
 }: {
   readonly environment: {
     readonly name: string;
-    readonly tier: "production" | "stage";
     readonly target: { readonly branch: string };
   };
-  readonly delivery?: GitDelivery | undefined;
-  readonly repos?: ReturnType<typeof useHqAppDetail>["repos"];
-  readonly can?: HqOffers | undefined;
-  readonly onRemove?: ((loseUnresolvedHistory?: true) => Promise<void>) | undefined;
-  readonly label?: string;
+  readonly delivery: GitDelivery | undefined;
+  readonly repos: ReturnType<typeof useHqAppDetail>["repos"];
+  readonly onRemove: (loseUnresolvedHistory?: true) => Promise<void>;
 }) {
   const [historyLoss, setHistoryLoss] = useState(false);
   const [notice, setNotice] = useState<string>();
@@ -65,39 +59,51 @@ function GitEnvironmentRemoval({
       ? []
       : [{ name: repo.name, url: repo.remote.url, viaApp: repo.remote.via === "app" }],
   );
-  const targetKnown =
-    environment.tier !== "production" || (targets !== undefined && targets.length > 0);
-  const remove =
-    onRemove !== undefined && hqOffer(can, "remove_git_environment").kind === "allowed";
+  const targetKnown = targets !== undefined && targets.length > 0;
   return (
     <>
-      {remove ? (
-        <Button size="sm" variant="secondary" disabled={busy} onClick={() => setRemoving(true)}>
-          {label}
-        </Button>
-      ) : null}
+      <List>
+        <Row
+          control={
+            <Button
+              disabled={busy || removing}
+              onClick={() => setRemoving(true)}
+              size="sm"
+              variant="destructive-ghost"
+            >
+              Remove Production…
+            </Button>
+          }
+          controlStays
+          line={`Mate stops pushing to ${environment.target.branch}; the branch stays as it is.`}
+          lineWraps
+          size="sm"
+          title={PRODUCTION_REMOVAL_WORDS.row}
+        />
+      </List>
       {notice === undefined ? null : (
         <Failure cause={notice} className="mt-1.5" role="alert" size="line" />
       )}
       {removing ? (
-        <div role="group" aria-label={`Remove ${environment.name}`} aria-busy={busy}>
-          {environment.tier !== "production" ? null : (
-            <>
-              {targets?.map((target) => (
-                <Text className="mt-1.5" render={<p />} variant="description" key={target.name}>
-                  {`Removes production. ${gitRemoteLabel(target.url)} ${environment.target.branch} stays as it is; Mate stops pushing to it.`}
-                </Text>
-              ))}
-              {targetKnown ? null : (
-                <Text className="mt-1.5" render={<p />} variant="description">
-                  Read the repository addresses before confirming removal.
-                </Text>
-              )}
-              <Text className="mt-1.5" render={<p />} variant="description">
-                The remote stays connected. Manage it under Repositories on this project's page.
-              </Text>
-            </>
+        <div
+          aria-busy={busy}
+          aria-label={`Remove ${environment.name}`}
+          className="px-2 pb-2"
+          role="group"
+        >
+          {targets?.map((target) => (
+            <Text className="mt-1.5" render={<p />} variant="description" key={target.name}>
+              {`Removes production. ${gitRemoteLabel(target.url)} ${environment.target.branch} stays as it is; Mate stops pushing to it.`}
+            </Text>
+          ))}
+          {targetKnown ? null : (
+            <Text className="mt-1.5" render={<p />} variant="description">
+              Read the repository addresses before confirming removal.
+            </Text>
           )}
+          <Text className="mt-1.5" render={<p />} variant="description">
+            The remote stays connected. Manage it under Repositories on this project's page.
+          </Text>
           <Text className="mt-1.5" render={<p />} variant="description">
             Its push history goes with it. Removing this environment never deletes an external
             branch or undoes a push.
@@ -132,31 +138,40 @@ function GitEnvironmentRemoval({
               </Text>
             </div>
           ) : null}
-          <Button
-            size="sm"
-            disabled={busy || !targetKnown || (delivery?.standing === "unresolved" && !historyLoss)}
-            onClick={async () => {
-              setBusy(true);
-              try {
-                await onRemove?.(historyLoss ? true : undefined);
-                setRemoving(false);
-              } catch (cause) {
-                setNotice(
-                  stoppedWords(
-                    cause,
-                    "HQ couldn't confirm removal. Check its outcome before trying again.",
-                  ),
-                );
-              } finally {
-                setBusy(false);
+          <span className="mt-3 flex gap-2">
+            <Button
+              size="sm"
+              disabled={
+                busy || !targetKnown || (delivery?.standing === "unresolved" && !historyLoss)
               }
-            }}
-          >
-            {busy ? "Removing…" : "Confirm removal"}
-          </Button>
-          <Button size="sm" variant="secondary" disabled={busy} onClick={() => setRemoving(false)}>
-            Cancel
-          </Button>
+              onClick={async () => {
+                setBusy(true);
+                try {
+                  await onRemove(historyLoss ? true : undefined);
+                  setRemoving(false);
+                } catch (cause) {
+                  setNotice(
+                    stoppedWords(
+                      cause,
+                      "HQ couldn't confirm removal. Check its outcome before trying again.",
+                    ),
+                  );
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            >
+              {busy ? "Removing…" : "Confirm removal"}
+            </Button>
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={busy}
+              onClick={() => setRemoving(false)}
+            >
+              Cancel
+            </Button>
+          </span>
         </div>
       ) : null}
     </>
@@ -174,25 +189,9 @@ function useEnvironmentsRead(orgId: string | null, appId: string) {
   return useProjection(appEnvironments, orgId === null ? null : { orgId, appId }, UNTOLD);
 }
 
-/** Menu and Settings read the same authoritative environment and its removal verdict. */
-export function ProductionRemoval({
-  appId,
-  environmentId,
-}: {
-  readonly appId: string;
-  readonly environmentId: string;
-}) {
-  const orgId = useAccountOrgId();
-  const read = useEnvironmentsRead(orgId, appId);
-  const environment = read.environments?.find((row) => row.id === environmentId);
-  if (environment === undefined || environment.tier !== "production") return null;
-  // A Zerops Production is removed on its own page, which its heading links to.
-  return environment.target.kind === "git" ? (
-    <GitProductionRemoval appId={appId} environment={environment} />
-  ) : null;
-}
-
 type ProductionEnvironment = NonNullable<AppEnvironmentsRead["environments"]>[number];
+
+/** A Production delivered to a Git branch is let go of: its project is nobody's to delete here. */
 function GitProductionRemoval({
   appId,
   environment,
@@ -201,23 +200,23 @@ function GitProductionRemoval({
   readonly environment: ProductionEnvironment;
 }) {
   const detail = useHqAppDetail(appId);
-  const operations = useGitTargetOperations(appId);
+  const { actions } = useGitTargetOperations(appId);
   const can = useGitEnvironmentOffers(appId, environment.id);
-  if (environment.target.kind !== "git") return null;
+  const remove = hqOffer(can, "remove_git_environment").kind === "allowed";
+  if (environment.target.kind !== "git" || actions === undefined || !remove) return null;
   return (
-    <GitEnvironmentRemoval
-      environment={{ ...environment, target: environment.target }}
-      delivery={gitDeliveryOf(environment, { repos: detail.repos, releases: detail.releases })}
-      repos={detail.repos}
-      can={can}
-      label="Remove production"
-      onRemove={
-        operations.actions === undefined
-          ? undefined
-          : (loseUnresolvedHistory) =>
-              operations.actions!.removeEnvironment(environment.id, loseUnresolvedHistory)
-      }
-    />
+    <Section data-production-removal="" title={PRODUCTION_REMOVAL_WORDS.section}>
+      <Card size="rows">
+        <GitRemovalAsk
+          delivery={gitDeliveryOf(environment, { repos: detail.repos, releases: detail.releases })}
+          environment={{ ...environment, target: environment.target }}
+          onRemove={(loseUnresolvedHistory) =>
+            actions.removeEnvironment(environment.id, loseUnresolvedHistory)
+          }
+          repos={detail.repos}
+        />
+      </Card>
+    </Section>
   );
 }
 
@@ -250,21 +249,25 @@ function RemovalWaitingWords({
  */
 export function ProductionPageRemoval({
   appId,
-  projectId,
+  place,
 }: {
   readonly appId: string;
-  readonly projectId: string;
+  /** The page's key: its Zerops project, or HQ's environment where a Git branch is its target. */
+  readonly place: string;
 }) {
   const orgId = useAccountOrgId();
   const read = useEnvironmentsRead(orgId, appId);
   const environment = read.environments?.find(
     (row) =>
       row.tier === "production" &&
-      row.target.kind === "zerops" &&
-      row.target.projectId === projectId,
+      (row.target.kind === "zerops" ? row.target.projectId === place : row.id === place),
   );
   if (environment === undefined) return null;
-  return <ZeropsProductionRemoval appId={appId} environment={environment} />;
+  return environment.target.kind === "git" ? (
+    <GitProductionRemoval appId={appId} environment={environment} />
+  ) : (
+    <ZeropsProductionRemoval appId={appId} environment={environment} />
+  );
 }
 
 function ZeropsProductionRemoval({

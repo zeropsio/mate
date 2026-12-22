@@ -108,12 +108,20 @@ export function PlacePage({
   const projectId = row !== undefined && row.git === undefined ? place : undefined;
   const read = row !== undefined ? "known" : rows.read;
   return projectId === undefined ? (
-    <PlaceFacts groupId={groupId} projectId={undefined} read={read} row={row} when={when} />
+    <PlaceFacts
+      groupId={groupId}
+      place={place}
+      projectId={undefined}
+      read={read}
+      row={row}
+      when={when}
+    />
   ) : (
     <PlaceWork groupId={groupId} key={projectId} projectId={projectId}>
       {(work) => (
         <PlaceFacts
           groupId={groupId}
+          place={place}
           projectId={projectId}
           read={read}
           row={row}
@@ -128,6 +136,7 @@ export function PlacePage({
 /** The place's facts, each read where the reader's role reads its project. */
 function PlaceFacts({
   groupId,
+  place,
   projectId,
   read,
   row,
@@ -135,6 +144,8 @@ function PlaceFacts({
   work,
 }: {
   readonly groupId: string;
+  /** The page's key (`PlacePage`). */
+  readonly place: string;
   readonly projectId: string | undefined;
   readonly read: "reading" | "known";
   readonly row: PlaceRowRead | undefined;
@@ -166,8 +177,8 @@ function PlaceFacts({
       removal={
         row?.kind === "stage" && projectId !== undefined ? (
           <StageRemoval appId={groupId} name={row.name} projectId={projectId} />
-        ) : row?.kind === "production" && projectId !== undefined ? (
-          <ProductionPageRemoval appId={groupId} projectId={projectId} />
+        ) : row?.kind === "production" ? (
+          <ProductionPageRemoval appId={groupId} place={place} />
         ) : undefined
       }
       onReadAddressesAgain={projectId === undefined ? undefined : addresses.again}

@@ -733,7 +733,8 @@ export function WaitsElsewhere({
   readonly openMate: OpenMateIn;
 }) {
   return (
-    <div className="-mt-4 max-w-95">
+    // Its box brings a card section's own room above it, which here is the page's.
+    <div className="-mt-4 grid max-w-95">
       <CardWaits
         project={NEEDS_YOU_WORD}
         waits={waits.map((wait) => ({

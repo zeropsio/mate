@@ -5,26 +5,23 @@ import { defineKitSection } from "../kitSection";
 import { Specimen, SpecimenBlock, SpecimenGrid, Specimens } from "../Specimen";
 import { specimenLabel } from "../specimenLabel";
 
-const TONES = ["attention", "unread", "failed", "working"] as const;
+const TONES = ["attention", "unread", "failed"] as const;
 
 export default defineKitSection({
   id: "mate-dot",
   title: "MateDot",
   purpose:
-    "A Mate's state as one dot, the same wherever a Mate is drawn: amber waits on you, blue an unseen result, red failed, its own tint at work.",
+    "A Mate's state as one dot, the same wherever a Mate is drawn: amber waits on you, blue an unseen result, red failed.",
   group: "Chosen",
   kind: "Identity",
   source: "apps/web/src/components/zerops/MateDot.tsx",
   render: () => (
     <Specimens>
-      <SpecimenBlock
-        note="Amber waits on you, blue an unseen result, red failed, its own tint at work."
-        title="Tones"
-      >
+      <SpecimenBlock note="Amber waits on you, blue an unseen result, red failed." title="Tones">
         <SpecimenGrid>
           {TONES.map((tone) => (
-            <Specimen key={tone} label={specimenLabel({ tone, place: "inline", tint: "sky" })}>
-              <MateDot place="inline" tint="sky" tone={tone} />
+            <Specimen key={tone} label={specimenLabel({ tone, place: "inline" })}>
+              <MateDot place="inline" tone={tone} />
             </Specimen>
           ))}
         </SpecimenGrid>
