@@ -18,11 +18,12 @@ import {
   type TurnDraft,
 } from "../../../zerops/work/turnSubject.ts";
 import { knownAppChanges } from "../../families/hqNavigation.ts";
+import { engineFactId, engineRowsKey } from "../../families/mateEngine.ts";
 import { mateFeedId } from "../../families/mateFeeds.ts";
 import type { ProjectionReads } from "../../store.ts";
 import { hqMateOverview } from "../hqMates.ts";
 import { hqAppMateWork } from "../hqNavigation.ts";
-import { engineConversationsAtWork } from "../mateEngine.ts";
+import { conversationsAtWork, engineConversationsAtWork } from "../mateEngine.ts";
 
 /**
  * The crew of each of a Mate's Drafts a crew's last run worked in, by its number (`crewsInDrafts`):
@@ -100,7 +101,10 @@ function draftsHeld(
  * What each of a Mate's conversations whose runs go on, wait on the person or are paused does to
  * its Drafts (`ConversationWork`): what its row says its runs are about, and, while its runs go on,
  * the Drafts whose copy HQ's report says it holds, as it says now, so a copy moved to another Draft
- * mid-turn takes its hold along; one waiting on the person or paused edits nothing meanwhile. Each Draft a crew's run
+ * mid-turn takes its hold along; one waiting on the person or paused edits nothing meanwhile. Each
+ * conversation's row is the one its Mate's own link holds, else HQ's relay of it, so a page that
+ * holds none of the Mate's conversations (the Board, the project's page, another Mate's
+ * conversation) reads its turns as its conversation's page does. Each Draft a crew's run
  * works in (`mateCrewsAtWork`, from its feed or HQ's digest) is known: its next landing pushes to
  * it. Never a Draft HQ's navigation no longer lists open (merged or dropped). What `draftAtWork`
  * reads.
@@ -109,9 +113,14 @@ export function mateTurnsAtWork(
   read: ProjectionReads,
   { orgId, appId, mateProjectId }: { orgId: string; appId: string; mateProjectId: string },
 ): ReadonlyArray<ConversationWork> {
-  const environmentId = read.derived(hqMateOverview, { orgId, projectId: mateProjectId })?.identity
-    ?.environmentId;
+  const overview = read.derived(hqMateOverview, { orgId, projectId: mateProjectId });
+  const environmentId = overview?.identity?.environmentId;
   if (environmentId === undefined) return [];
+  // The rows its own link holds outrank HQ's relay, which may lag them.
+  const own = read.index("engineRowsOf", engineRowsKey(environmentId));
+  const relayed = (overview?.conversations ?? []).filter(
+    (row) => !own.has(engineFactId(environmentId, row.conversationId)),
+  );
   // HQ's navigation lists the application's open changes: one merged or dropped leaves it, and a
   // Draft of another application (a run from before its Mate moved) is never one of them.
   const listedChanges = knownAppChanges(read, appId)?.changes;
@@ -127,16 +136,17 @@ export function mateTurnsAtWork(
     held: [],
   }));
   return [
-    ...read
-      .derived(engineConversationsAtWork, environmentId)
-      .map(({ conversationId, about, runsOn, resumesAt }) =>
-        resumesAt !== undefined
-          ? { known: listed(about), held: [], resumesAt }
-          : {
-              known: listed(about),
-              held: runsOn ? listed(draftsHeld(lines, conversationId, appId)) : [],
-            },
-      ),
+    ...[
+      ...read.derived(engineConversationsAtWork, environmentId),
+      ...conversationsAtWork(relayed),
+    ].map(({ conversationId, about, runsOn, resumesAt }) =>
+      resumesAt !== undefined
+        ? { known: listed(about), held: [], resumesAt }
+        : {
+            known: listed(about),
+            held: runsOn ? listed(draftsHeld(lines, conversationId, appId)) : [],
+          },
+    ),
     ...crews,
   ];
 }

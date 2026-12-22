@@ -601,30 +601,33 @@ it("PJ233: Needs you lists a waiting change that is not its Mate's current Work 
 function wrenAsks() {
   const { store, read } = account();
   const environmentId = EnvironmentId.make("wren-environment");
-  seedHqNavigation(store, orgId, {
-    structure: {
-      apps: [
-        {
-          id: appId,
-          name: "Shop",
-          projects: [{ projectId, name: "Wren", kind: "mate", mate: { face: "wren" } }],
-        },
-      ],
-      ungrouped: [],
-    },
-    mates: {
-      [projectId]: {
-        presence,
-        identity: {
-          environmentId,
-          serverVersion: "0.16.400",
-          signIn: "not-needed",
-          runsWithoutSignIn: false,
+  const seed = (conversations?: MateLiveView["conversations"]) =>
+    seedHqNavigation(store, orgId, {
+      structure: {
+        apps: [
+          {
+            id: appId,
+            name: "Shop",
+            projects: [{ projectId, name: "Wren", kind: "mate", mate: { face: "wren" } }],
+          },
+        ],
+        ungrouped: [],
+      },
+      mates: {
+        [projectId]: {
+          presence,
+          identity: {
+            environmentId,
+            serverVersion: "0.16.400",
+            signIn: "not-needed",
+            runsWithoutSignIn: false,
+          },
+          ...(conversations === undefined ? {} : { conversations }),
         },
       },
-    },
-    person,
-  });
+      person,
+    });
+  seed();
   const ask = { kind: "accept", since: at } as const;
   const draft = (number: number) => ({
     ...navigationStandingLiteral(number, `Draft ${String(number)}`, standingLiterals.ready),
@@ -675,6 +678,27 @@ function wrenAsks() {
         },
       ],
     });
+  /** HQ's relay of Wren's main conversation's row, as navigation carries it off its own link. */
+  const relay = (state: ConversationRow["state"]) => {
+    const { conversationId, activeRunId, latestRun, subject, snippet, at, askedAt } = engineRow(
+      environmentId,
+      main,
+      { state },
+    );
+    seed([
+      {
+        conversationId,
+        agent: null,
+        state,
+        activeRunId,
+        latestRun,
+        subject,
+        snippet,
+        at,
+        askedAt,
+      },
+    ]);
+  };
   /** HQ's report of Wren's copies: the main conversation's copy bound to each Draft named. */
   const copies = (numbers: ReadonlyArray<number>, revision: number) => {
     const scope = scopeOf(mateInventoryFamily, orgId);
@@ -734,7 +758,7 @@ function wrenAsks() {
     [3, 4].filter((number) =>
       readsOfState(store.state()).derived(changeWaitsOnYou, { orgId, appId, number }),
     );
-  return { turn, copies, waiting, atWork, marks, cardWaits };
+  return { turn, relay, copies, waiting, atWork, marks, cardWaits };
 }
 
 // witness: packages/client-runtime/src/data/projections/work/index.ts |             const atWork = draftAtWork({ appId, number: change.number }, turns); →             const atWork = null;
@@ -776,6 +800,22 @@ it("PJ-ATWORKROW: A Draft's Mate is at work on it while the run at work is about
   expect(waiting(), "about none").toEqual(["c:3", "c:4"]);
   turn({ ...working(), about: [{ appId: "another-app", number: 3 }] }, 4);
   expect(waiting(), "about another application's #3").toEqual(["c:3", "c:4"]);
+});
+
+// witness: packages/client-runtime/src/data/projections/work/atWork.ts |     (row) => !own.has(engineFactId(environmentId, row.conversationId)), →     (row) => own.has(engineFactId(environmentId, row.conversationId)),
+it("PJ-ATWORKRELAY: Where no surface holds its Mate's conversations (the Board, the project's page, another Mate's conversation), HQ's relay of their rows tells the Mate's turns as its own rows do: while it relays a turn about a Draft, or a turn going on in the conversation that holds the Draft's copy, Needs you and the app bar's rows leave the Draft out and its mark says its Mate works on it; once the Mate's own row is held it outranks the relay; breaks: the work sheet off the Mate's conversation offers Accept and merge on a Draft its card in the conversation holds while its Mate pushes to it", () => {
+  const { turn, relay, copies, waiting, marks } = wrenAsks();
+  const working = { kind: "working", since: 0, waitsOnHelpers: false } as const;
+  relay({ ...working, about: [d(3)] });
+  expect([waiting(), marks()[0]?.now], "relayed, about #3").toEqual([["c:4"], "worked-on"]);
+  copies([4], 1);
+  relay(working);
+  expect([waiting(), marks()[1]?.now], "relayed, its copy bound to #4").toEqual([
+    ["c:3"],
+    "worked-on",
+  ]);
+  turn({ kind: "idle" }, 1);
+  expect(waiting(), "its own row says it is idle").toEqual(["c:3", "c:4"]);
 });
 
 // witness: packages/client-runtime/src/zerops/work/turnSubject.ts |   return state?.kind === "queued" || conversationAtWork(state); →   return conversationAtWork(state);
@@ -848,7 +888,7 @@ it("PJ-PAUSEBUILD: A Draft whose rework's build still runs while a usage limit p
   expect(marks()[0]?.word).toBe("Wren is working");
 });
 
-// witness: packages/client-runtime/src/data/projections/mateEngine.ts |       if (pause !== undefined) →       if (pause !== undefined && state.kind === "paused")
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts |     if (pause !== undefined) →     if (pause !== undefined && state.kind === "paused")
 it("PJ-PAUSEUNDERASK: A Draft whose rework a usage limit paused keeps waiting until its Mate resumes, at the reset's time, while a card's ask outranks the pause on the row; breaks: a paused rework that asked the person for a value offers its Draft's Accept, or loses the time it resumes", () => {
   const { turn, waiting, marks } = wrenAsks();
   const resetsAt = Date.parse("2026-12-06T19:00:00Z");

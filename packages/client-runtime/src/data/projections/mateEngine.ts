@@ -2742,9 +2742,32 @@ export interface EngineConversationAtWork {
 }
 
 /**
- * What each of a Mate's conversations does to its Drafts as its row says, whether or not the
- * account holds their records: its runs going on, waiting on the person or paused, and the runs
- * waiting out a pause, each its own entry. What each Draft's card asks of its Mate's work.
+ * What each of a Mate's conversations does to its Drafts as its row says, the Mate's own (its
+ * link's) or HQ's relay of it: its runs going on, waiting on the person or paused, and the runs
+ * waiting out a pause, each its own entry.
+ */
+export function conversationsAtWork(
+  rows: Iterable<Pick<ConversationRow, "conversationId" | "state" | "pause">>,
+): ReadonlyArray<EngineConversationAtWork> {
+  const atWork: Array<EngineConversationAtWork> = [];
+  for (const { conversationId, state, pause } of rows) {
+    if (conversationRunsOn(state) || state.kind === "waiting" || state.kind === "paused")
+      atWork.push({ conversationId, about: workingOn(state), runsOn: conversationRunsOn(state) });
+    if (pause !== undefined)
+      atWork.push({
+        conversationId,
+        about: pausedOn(pause),
+        runsOn: false,
+        resumesAt: pause.resetsAt,
+      });
+  }
+  return atWork;
+}
+
+/**
+ * What each of a Mate's conversations does to its Drafts as the rows its own link holds say
+ * (`conversationsAtWork`), whether or not the account holds their records. What each Draft's card
+ * asks of its Mate's work, with HQ's relay for the rows its link does not hold (`mateTurnsAtWork`).
  */
 export const engineConversationsAtWork: Projection<
   string,
@@ -2754,22 +2777,13 @@ export const engineConversationsAtWork: Projection<
   keyOf: (environmentId) => environmentId,
   equals: sameValue,
   derive: (read, environmentId) => {
-    const atWork: Array<EngineConversationAtWork> = [];
+    const rows: Array<ConversationRow> = [];
     for (const id of read.index("engineRowsOf", engineRowsKey(environmentId))) {
       const row = read.fact("mateEngineRow", id);
       if (row.kind !== "known") continue;
-      const { conversationId, state, pause } = row.value;
-      if (conversationRunsOn(state) || state.kind === "waiting" || state.kind === "paused")
-        atWork.push({ conversationId, about: workingOn(state), runsOn: conversationRunsOn(state) });
-      if (pause !== undefined)
-        atWork.push({
-          conversationId,
-          about: pausedOn(pause),
-          runsOn: false,
-          resumesAt: pause.resetsAt,
-        });
+      rows.push(row.value);
     }
-    return atWork;
+    return conversationsAtWork(rows);
   },
 };
 
