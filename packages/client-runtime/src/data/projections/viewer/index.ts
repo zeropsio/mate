@@ -13,18 +13,10 @@ import {
   type NeedsYouItem,
   type NeedsYouRead,
   type NeedsYouPerson,
-  type NeedsYouStand,
   type ReaderChangeKey,
 } from "./needsYou.ts";
 
-export type {
-  NeedsYouApp,
-  NeedsYouItem,
-  NeedsYouRead,
-  NeedsYouPerson,
-  NeedsYouStand,
-  ReaderChangeKey,
-};
+export type { NeedsYouApp, NeedsYouItem, NeedsYouRead, NeedsYouPerson, ReaderChangeKey };
 
 /** What waits on the reader: every item, its count, and each Mate's (`viewer.asks`). */
 export const needsYou: Projection<string, NeedsYouRead> = needsOfViewer;

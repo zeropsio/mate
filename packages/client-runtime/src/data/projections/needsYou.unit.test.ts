@@ -213,7 +213,6 @@ it("PJ204: Needs you follows navigation Work asks even when another Work has rev
       projectId,
       sourceKey: "c:1",
       ask,
-      stand: { state: "making", number: 1 },
       title: pulled.title,
     },
   ];
@@ -466,7 +465,7 @@ it("PJ216: Needs you lists what waits newest first, by when each began to ask; b
   expect(read().items.map(({ sourceKey }) => sourceKey)).toEqual(["c:2", "t:label", "c:1"]);
 });
 // witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | const fact = read.demanded(hqAppWorkScope(orgId, appId)) → const fact = true
-it("PJ231: Needs you takes a waiting Work's phase from its Mate's current Work in navigation while no open surface holds the application's Work, and from the Work row only while one does; breaks: the menu holds every application's Work to mark what waits, or marks it from a left application's stale row", () => {
+it("PJ231: Needs you takes a waiting Work's name from its Mate's current Work in navigation while no open surface holds the application's Work, and from the Work row only while one does; breaks: the menu holds every application's Work to name what waits, or names it from a left application's stale row", () => {
   const { store, read } = account();
   const ask = { kind: "accept", since: at } as const;
   const current = {
@@ -494,7 +493,6 @@ it("PJ231: Needs you takes a waiting Work's phase from its Mate's current Work i
     sourceKey: current.key,
     ask,
     title: current.title,
-    stand: { state: "checked", number: 3 },
   };
   expect(read().items).toEqual([fromNavigation]);
 
@@ -510,7 +508,7 @@ it("PJ231: Needs you takes a waiting Work's phase from its Mate's current Work i
         value: {
           task: null,
           change: 3,
-          title: current.title,
+          title: "Its newer title",
           state: "merged",
           standing: null,
           ask,
@@ -525,12 +523,7 @@ it("PJ231: Needs you takes a waiting Work's phase from its Mate's current Work i
       },
     },
   ]);
-  expect(read().items).toEqual([
-    {
-      ...fromNavigation,
-      stand: { state: "merged", number: 3 },
-    },
-  ]);
+  expect(read().items).toEqual([{ ...fromNavigation, title: "Its newer title" }]);
 
   // Left again: the kept row is no longer read, navigation says where the work stands.
   store.dispatch({
@@ -542,8 +535,8 @@ it("PJ231: Needs you takes a waiting Work's phase from its Mate's current Work i
   expect(read().items).toEqual([fromNavigation]);
 });
 
-// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | mate === undefined ? (current?.projectId ?? told?.mateProjectId ?? null) : mate; → mate === undefined ? (current?.projectId ?? null) : mate;
-it("PJ233: Needs you lists a waiting change that is not its Mate's current Work with that Mate from navigation's change, which carries no Work phase; breaks: the change waits in the count but on no Mate's row, card or conversation unless every application's Work is held", () => {
+// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | row?.mate === undefined ? (current?.projectId ?? told?.mateProjectId ?? null) : row.mate; → row?.mate === undefined ? (current?.projectId ?? null) : row.mate;
+it("PJ233: Needs you lists a waiting change that is not its Mate's current Work with that Mate from navigation's change; breaks: the change waits in the count but on no Mate's row, card or conversation unless every application's Work is held", () => {
   const { store, read } = account();
   const ask = { kind: "accept", since: at } as const;
   app(store, {
@@ -1150,9 +1143,9 @@ it("PJ-ONEASK: A Draft whose check failed waits on the reader on every screen ex
   expect([screens(false), screens(true)]).toEqual([all(false), all(true)]);
 });
 
-// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts |         : mark.tone === "failed"; →         : work != null && workStep(work, STEP_READER).tone === "failed";
-it("PJ308: A change brought over before the Preview existed, which HQ's Work lists as failed on the Preview, is failed on no surface: Needs you, the menu's mark of its Mate, the pill's and the Board's marks and its card's mark all stand it as its card does; breaks: Needs you or the pill count it failed while its card, its sheet and its token stand it In review", () => {
-  const { store, read, registry } = account();
+// witness: packages/client-runtime/src/zerops/mateLine.ts |     failed: mark === undefined ? step.tone === "failed" : mark.failed, →     failed: work.failed.length > 0,
+it("PJ308: A change brought over before the Preview existed, which HQ's Work lists as failed on the Preview, is failed on no surface: the menu's mark of its Mate, the pill's and the Board's marks and its card's mark all stand it as its card does; breaks: the menu or the pill count it failed while its card, its sheet and its token stand it In review", () => {
+  const { store, registry } = account();
   const ask = { kind: "accept", since: at } as const;
   const literal = navigationStandingLiteral(
     44,
@@ -1204,9 +1197,8 @@ it("PJ308: A change brought over before the Preview existed, which HQ's Work lis
   ]);
   const project = <Key, Value>(projection: Projection<Key, Value>, key: Key) =>
     registry.get(store.data.project(projection, key));
-  // Needs you and the menu hold no detail; its card, the pill and the Board hold it.
-  const needs = read().items.flatMap((item) => (item.kind === "work" ? [item.stand?.failed] : []));
-  // The menu's row of its Mate: its selected Work, failed where its card's mark says, once read.
+  // The menu holds no detail, which its card, the pill and the Board hold: its Mate's selected Work is
+  // failed where its card's mark says, once read.
   const menu = () =>
     currentWorkLine(
       { work: placed },
@@ -1227,15 +1219,10 @@ it("PJ308: A change brought over before the Preview existed, which HQ's Work lis
   ]);
   const card = project(draftMark, { orgId, appId, repo: "shop", number: 44 });
   expect({
-    needsYou: [
-      ...needs,
-      ...read().items.flatMap((item) => (item.kind === "work" ? [item.stand?.failed] : [])),
-    ],
     card: card?.tone,
     board: project(draftMarks, { orgId, appId })["c:44"]?.tone,
     menu: [unheld, menu()],
   }).toEqual({
-    needsYou: [undefined, undefined],
     card: "attention",
     board: "attention",
     menu: [false, false],

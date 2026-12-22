@@ -1,12 +1,7 @@
 import type { MateAttentionQuestion, ZeropsUserId } from "@t3tools/contracts";
 import type { MateLiveView } from "@t3tools/shared/hqMates";
 import type { HqNavigationAsk, HqNavigationChange } from "@t3tools/shared/hqStream";
-import {
-  changeWorkKey,
-  workReference,
-  type HqWorkAsk,
-  type HqWorkState,
-} from "@t3tools/shared/hqWork";
+import { changeWorkKey, workReference, type HqWorkAsk } from "@t3tools/shared/hqWork";
 import { crewTaskReviewable } from "../../../zerops/crew/crewAccess.ts";
 import { crewRunStanding } from "../../../zerops/crew/crewRunStanding.ts";
 import {
@@ -14,14 +9,8 @@ import {
   mateSignInWaitsOnViewer,
   type MateSignInStanding,
 } from "../../../zerops/mateSignIn.ts";
-import { knownWorkState, type WorkStop } from "../../../zerops/phaseWords.ts";
 import { inMatesHands } from "../../../zerops/work/changeNow.ts";
-import {
-  changeHoldRepo,
-  MATE_WAKING_ASKS,
-  workStep,
-  type WorkStepRow,
-} from "../../../zerops/work/workStep.ts";
+import { changeHoldRepo, MATE_WAKING_ASKS } from "../../../zerops/work/workStep.ts";
 import { workTitleOf } from "../../../zerops/work/workTitle.ts";
 import { appWorkRecordId, hqAppWorkScope } from "../../families/hqAppWork.ts";
 import { hqMatesScope } from "../../families/hqMate.ts";
@@ -42,7 +31,7 @@ import { matesAttention } from "../mateAttention.ts";
 import { mateSignIn } from "../mate/mateSignIn.ts";
 import { matesStopped } from "../mate/index.ts";
 import { zeropsPeople, zeropsViewerId, type ZeropsPerson } from "../zeropsPeople.ts";
-import { draftMark, type DraftMark } from "../work/index.ts";
+import { draftMark } from "../work/index.ts";
 
 type CrewWait = {
   readonly kind: "crew";
@@ -65,19 +54,6 @@ type CrewWait = {
   | { readonly need: "ready" }
 );
 
-/**
- * The waiting work's phase and change number, as its Work row says them: the application's
- * `app-work` row where an open surface holds it, else its Mate's current Work in navigation.
- */
-export interface NeedsYouStand {
-  readonly state: HqWorkState;
-  readonly number?: number | undefined;
-  /** Its card's stop (`draftMark`); none before its card is read, when it stands at its state's. */
-  readonly stop?: WorkStop | undefined;
-  /** It failed where its card stands failed (`draftMark`): never HQ's list of failures read alone. */
-  readonly failed?: boolean | undefined;
-}
-
 /** Who asks the reader, as every surface calls and draws them. */
 export type NeedsYouPerson = Pick<ZeropsPerson, "called" | "avatarUrl">;
 
@@ -97,7 +73,6 @@ export type NeedsYouItem = { readonly sourceKey: string } & (
        * (`mateSignInWaitsOnViewer`): the reader's press is Sign in.
        */
       readonly signIn?: true;
-      readonly stand?: NeedsYouStand;
       /** The work's title, as HQ's ask names it (`HqNavigationAsk`), else its Work row. */
       readonly title?: string;
       /**
@@ -281,7 +256,6 @@ function personOf(
 }
 
 /** A step's ink names nobody: whether it failed reads no name. */
-const STEP_READER = { mateName: "", userId: undefined, person: () => undefined };
 
 /** The current viewer's waits in one organization, indexed by the keys the owners publish. */
 export const needsOfViewer: Projection<string, NeedsYouRead> = {
@@ -346,68 +320,25 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
         items.push({ kind: "sign-in", projectId, sourceKey: projectId, need: signIn.need });
     }
 
-    // Whether the waiting work failed: where its card stands (`draftMark`) once its Work verdict is
-    // read, the one verdict its card, token and pill read; before then, or for a task, its step
-    // over the Work HQ says of it with navigation's own record of the change, as the card's step
-    // reads it.
-    const failedOf = (
-      mark: DraftMark | undefined,
-      work: WorkStepRow | null | undefined,
-      told: HqNavigationChange | undefined,
-    ) =>
-      mark === undefined
-        ? work != null && workStep({ ...work, changeEvidence: told }, STEP_READER).tone === "failed"
-        : mark.tone === "failed";
-    // Which Mate the waiting work is with and where it stands: from its Work row while the open
-    // application's surfaces hold its `app-work` (with its card; a released scope's kept rows go
-    // stale), else from navigation, which says it for every application: the Mate whose current
-    // Work it is and where it stands, else for a change only the change's own Mate (navigation's
-    // change carries no Work verdict).
+    // Which Mate the waiting work is with and what it is called: from its Work row while the open
+    // application's surfaces hold its `app-work` (a released scope's kept rows go stale), else from
+    // navigation, which says it for every application: the Mate whose current Work it is, else for a
+    // change only the change's own Mate.
     const workOf = (
       appId: string,
       key: string,
-      mark: DraftMark | undefined,
       told: HqNavigationChange | undefined,
-    ): {
-      readonly projectId: string | null;
-      readonly stand?: NeedsYouStand;
-      readonly title?: string;
-    } => {
+    ): { readonly projectId: string | null; readonly title?: string } => {
       const rowId = appWorkRecordId(appId, `work:${key}`);
       const fact = read.demanded(hqAppWorkScope(orgId, appId))
         ? read.fact("hqAppWork", rowId)
         : undefined;
       const row = fact?.kind === "known" && fact.value.kind === "row" ? fact.value.value : null;
       const current = currentWork.get(rowId);
-      const mate = row?.mate;
       const projectId =
-        mate === undefined ? (current?.projectId ?? told?.mateProjectId ?? null) : mate;
-      if (row != null)
-        return {
-          projectId,
-          stand: {
-            state: row.state,
-            number: row.change ?? undefined,
-            ...(mark === undefined ? {} : { stop: mark.stop }),
-            ...(failedOf(mark, row, told) ? { failed: true } : {}),
-          },
-          title: row.title,
-        };
-      const state = knownWorkState(current?.work.state);
-      const title = current?.work.title ?? told?.title;
-      const named = title === undefined ? {} : { title };
-      if (state === undefined || current === undefined) return { projectId, ...named };
-      const work = { ...current.work, state, liveTag: current.work.liveTag ?? undefined };
-      return {
-        projectId,
-        ...named,
-        stand: {
-          state,
-          number: workReference(key).change ?? undefined,
-          ...(mark === undefined ? {} : { stop: mark.stop }),
-          ...(failedOf(mark, work, told) ? { failed: true } : {}),
-        },
-      };
+        row?.mate === undefined ? (current?.projectId ?? told?.mateProjectId ?? null) : row.mate;
+      const title = row?.title ?? current?.work.title ?? told?.title;
+      return { projectId, ...(title === undefined ? {} : { title }) };
     };
     // An application's asks are read from its changes:<appId>, its release offer from its
     // releases:<appId>.
@@ -435,7 +366,7 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
         if (mark !== undefined && inMatesHands(mark.now)) continue;
         const told =
           change === null ? undefined : listed?.changes?.find((each) => each.number === change);
-        const { title: rowTitle, ...found } = workOf(appId, sourceKey, mark, told);
+        const { title: rowTitle, ...found } = workOf(appId, sourceKey, told);
         // A task put for the reader's Mate is with that Mate before anybody took it: HQ's ask names it.
         const work = ask.mate === undefined ? found : { ...found, projectId: ask.mate };
         // An ask whose press asks its Mate to act (`MATE_WAKING_ASKS`) asks nobody while that Mate
