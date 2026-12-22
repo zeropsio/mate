@@ -2435,6 +2435,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       blurMobileComposerAfterSend,
       composerFiles,
       composerImages,
+      dictating,
+      dismissDictation,
       environmentId,
       hasSendableContent,
       isSendDisabled,
@@ -3372,6 +3374,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
             onExpand={expandMobileComposer}
             tasksBadge={inlineTasksBadge}
             stashBadge={inlineStashBadge}
+            dictation={dictating ? dictation.presses(true) : null}
             actions={phonePendingAnswerActions}
           />
         ) : null}

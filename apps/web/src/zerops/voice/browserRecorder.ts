@@ -12,8 +12,6 @@ export interface VoiceRecording {
 
 /** Speech is clear at this rate, and five minutes stay near a megabyte. */
 const BITS_PER_SECOND = 32_000;
-/** A microphone that is off or muted gives less than this; a quiet room gives more. */
-const DEAD_PEAK = 0.002;
 
 const FORMATS: ReadonlyArray<{
   readonly mime: string;
@@ -54,7 +52,6 @@ export function createBrowserRecorder(onSound: () => void): BrowserRecorder {
   /** A start under way: a later one, or a discard, makes it let its microphone go. */
   let attempt = 0;
   let level = () => 0;
-  let peak = 0;
 
   const letGo = (held: Listening) => {
     held.end();
@@ -72,10 +69,7 @@ export function createBrowserRecorder(onSound: () => void): BrowserRecorder {
     level = () => {
       analyser.getFloatTimeDomainData(samples);
       let sum = 0;
-      for (const sample of samples) {
-        sum += sample * sample;
-        peak = Math.max(peak, Math.abs(sample));
-      }
+      for (const sample of samples) sum += sample * sample;
       return loudnessOf(Math.sqrt(sum / samples.length));
     };
   };
@@ -108,10 +102,18 @@ export function createBrowserRecorder(onSound: () => void): BrowserRecorder {
           cause,
         });
       }
-      const recorder = new MediaRecorder(stream, {
-        mimeType: format.mime,
-        audioBitsPerSecond: BITS_PER_SECOND,
-      });
+      let recorder: MediaRecorder;
+      try {
+        recorder = new MediaRecorder(stream, {
+          mimeType: format.mime,
+          audioBitsPerSecond: BITS_PER_SECOND,
+        });
+        recorder.start(1000);
+      } catch (cause) {
+        for (const track of stream.getTracks()) track.stop();
+        void context?.close().catch(() => undefined);
+        throw new VoiceInputFailure("microphone-failed", { cause });
+      }
       const parts: Blob[] = [];
       recorder.addEventListener("dataavailable", ({ data }) => {
         if (data.size > 0) parts.push(data);
@@ -139,15 +141,12 @@ export function createBrowserRecorder(onSound: () => void): BrowserRecorder {
       }
       // Another program took the microphone, or it was unplugged.
       for (const track of stream.getTracks()) track.addEventListener("ended", onEnded);
-      peak = 0;
       if (context !== null) hear(context, stream);
       listening = held;
-      recorder.start(1000);
     },
     stop: async () => {
       const held = listening;
       if (held === null) return null;
-      const measured = held.context?.state === "running";
       if (held.recorder.state !== "inactive") {
         await new Promise<void>((resolve) => {
           held.recorder.addEventListener("stop", () => resolve(), { once: true });
@@ -155,7 +154,6 @@ export function createBrowserRecorder(onSound: () => void): BrowserRecorder {
         });
       }
       letGo(held);
-      if (measured && peak < DEAD_PEAK) return null;
       const sound = new Blob(held.parts, { type: held.type });
       return sound.size === 0 ? null : { sound, type: held.type };
     },

@@ -131,6 +131,9 @@ export const refusalOf = (status: number, body: string): VoiceError => {
       refusal: "no-credit",
       detail: "OpenAI says this key's account has no credit left or reached its limit.",
     });
+  // A press let go at once.
+  if (says("audio_too_short"))
+    return new VoiceError({ refusal: "nothing-heard", detail: "No speech was heard." });
   if (status === 429 || status === 503)
     return new VoiceError({ refusal: "too-busy", detail: "OpenAI is too busy right now." });
   return new VoiceError({
@@ -171,7 +174,7 @@ export const make = (baseUrl: string) =>
     const client = yield* HttpClient.HttpClient;
     const url = `${baseUrl.replace(/\/+$/, "")}/v1/audio/transcriptions`;
     /** Sends one recording; a status outside 2xx is the person's refusal. */
-    const send = (key: string, recording: VoiceRecording, timeout: Duration.Duration) => {
+    const send = (key: string, recording: VoiceRecording) => {
       const form = new FormData();
       for (const [name, value] of transcriptionFields(recording.language, recording.names))
         form.append(name, value);
@@ -188,7 +191,6 @@ export const make = (baseUrl: string) =>
           ),
         )
         .pipe(
-          Effect.timeout(timeout),
           Effect.mapError(unreachable),
           Effect.flatMap((response) =>
             response.status >= 200 && response.status < 300
@@ -200,17 +202,24 @@ export const make = (baseUrl: string) =>
           ),
         );
     };
+    /** The whole answer, its body too, within `limit`. */
+    const within =
+      (limit: Duration.Duration) =>
+      <A, E>(answer: Effect.Effect<A, E>) =>
+        answer.pipe(
+          Effect.timeout(limit),
+          Effect.mapError((error) => (isVoiceError(error) ? error : unreachable())),
+        );
     return OpenAiVoice.of({
       check: (key) =>
-        send(
-          key,
-          { audio: silentWav(), type: "audio/wav", language: "en", names: [] },
-          Duration.seconds(20),
-        ).pipe(Effect.asVoid),
+        send(key, { audio: silentWav(), type: "audio/wav", language: "en", names: [] }).pipe(
+          Effect.asVoid,
+          within(Duration.seconds(20)),
+        ),
       transcribe: (key, recording) =>
-        send(key, recording, Duration.seconds(90)).pipe(
+        send(key, recording).pipe(
           Effect.flatMap(HttpClientResponse.schemaBodyJson(TranscriptionBody)),
-          Effect.mapError((error) => (isVoiceError(error) ? error : unreachable())),
+          within(Duration.seconds(90)),
           Effect.flatMap(heardText),
         ),
     });

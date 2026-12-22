@@ -134,6 +134,8 @@ export const make = Effect.gen(function* () {
         yield* notAnothers(subject);
         const trimmed = input.key.trim();
         yield* openai.check(trimmed);
+        // OpenAI took its time: another person's key may have been kept meanwhile.
+        yield* notAnothers(subject);
         yield* keys.set(subject, trimmed, input.language);
       }),
     setLanguage: (subject, language) => Effect.andThen(usableKey(subject), keys.speaks(language)),
