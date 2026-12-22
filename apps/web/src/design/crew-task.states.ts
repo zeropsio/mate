@@ -148,9 +148,19 @@ export default {
     },
     { id: "near", group: "At work", label: "A limit at 80%: it comes up, alone" },
     {
-      id: "limit",
+      id: "held",
       group: "At work",
-      label: "At its usage stop: Keep going its one press, Stop behind ···",
+      label: "One plan at the crew's stop: the others work, its row moves them or keeps going",
+    },
+    {
+      id: "held-all",
+      group: "At work",
+      label: "Every plan at the crew's stop: at its limit, one row per plan",
+    },
+    {
+      id: "past-usage",
+      group: "At work",
+      label: "A run paused at its usage stop before stops were each plan's: why, Resume",
     },
     {
       id: "ended-time",

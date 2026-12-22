@@ -359,7 +359,7 @@ export const CREWS = [
 
 const proposed = CREW_RUN_CARD_STATES.proposed.input;
 
-const paused = run("limit");
+const paused = run("pastUsage");
 const building = run("working");
 const added = run("added");
 const reviewing = run("review");

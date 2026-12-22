@@ -111,6 +111,13 @@ const row = (
   at: at(time),
 });
 
+/** A login at the run's 80% usage stop, `percent` full, holding `handles`; it renews in six days. */
+const atStop = (login: string, handles: ReadonlyArray<string>, percent: number): CrewAttention => ({
+  ...row("usage-limit", handles[0] ?? null, null, "09:42"),
+  id: `usage-limit:${login}`,
+  limit: { login, resetsAt: "2026-10-03T08:00:00.000Z", percent, stop: 80, handles: [...handles] },
+});
+
 const RUN: CrewRun = {
   ...FIXTURE.run!,
   id: "run-4",
@@ -547,8 +554,33 @@ export const CREW_RUN_CARD_STATES = {
       board: tasks(pieces(1, 6, "landed"), pieces(7, 17, "queued")),
     }),
   ),
-  limit: state(
-    "Paused at a limit: Keep going, Stop behind ···",
+  held: state(
+    "Edda's Codex plan at the crew's stop: the others work on, its row moves or keeps it going",
+    crew({
+      board: tasks(pieces(1, 4, "landed"), pieces(5, 6, "working"), pieces(7, 17, "queued")),
+      attention: [atStop("codex", ["erik"], 84)],
+    }),
+    {
+      working: new Set(["frontend"]),
+      openLogins: [
+        { id: "claudeAgent", label: "Claude Code", agent: "claude-code", tools: true },
+        { id: "codex", label: "Codex", agent: "codex", tools: true },
+      ],
+    },
+  ),
+  heldAll: state(
+    "Every plan at the crew's stop: nobody works, the crew at its limit, a row per plan",
+    crew({
+      run: { ...RUN, usagePercent: 82 },
+      board: tasks(pieces(1, 4, "landed"), pieces(5, 6, "working"), pieces(7, 17, "queued")),
+      attention: [
+        atStop("claudeAgent", ["lead", "backend", "frontend", "vale"], 82),
+        atStop("codex", ["erik"], 84),
+      ],
+    }),
+  ),
+  pastUsage: state(
+    "A run paused at its usage stop before stops were each plan's: why, Resume",
     crew({
       run: { ...RUN, state: "paused", reason: "usage", usagePercent: 80, pausedAt: at("09:42") },
       board: tasks(pieces(1, 8, "landed"), pieces(9, 17, "queued")),

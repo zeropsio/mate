@@ -11,7 +11,8 @@
  * Fen's crew on Mossgate draws the crew's chats beside the tab: `crewmate` (a builder open in place
  * of the crews; `&places=2` with two dev services), `crewmate-new` (a ghost seat's New crewmate…),
  * `idle` (the default) and the run's own states (`plan`, `working`, `needs`, `stuck`, `broken`,
- * `paused`, `run-stopped`, `finished`); `off` is a tab kept open after crew mode went
+ * `held` (one login at the usage stop), `at-limit` (every login at it), `paused`, `run-stopped`,
+ * `finished`); `off` is a tab kept open after crew mode went
  * off. `gone` is a stopped run's report after its crew was removed: the ended run's row.
  *
  * The crew is on a plan (`&meter=` `metered`, `mixed` or `unknown` for the
@@ -678,6 +679,27 @@ interface CrewState {
   >;
 }
 
+/**
+ * A login at the crew's 80% usage stop, `percent` full, holding `handles` since `ago` minutes; its
+ * plan renews in six days.
+ */
+const atStop = (
+  login: string,
+  handles: ReadonlyArray<string>,
+  percent: number,
+  ago: number,
+): CrewAttention => ({
+  ...need("usage-limit", handles[0]!, null, { at: minutesAgo(ago) }),
+  id: `usage-limit:${login}`,
+  limit: {
+    login,
+    resetsAt: minutesAgo(-6 * 24 * 60),
+    percent,
+    stop: 80,
+    handles: [...handles],
+  },
+});
+
 const AT_REST = (ago: number): Readonly<Record<string, ThreadState>> =>
   Object.fromEntries(SEATS.map((seat) => [seat.handle, { ago }]));
 
@@ -868,14 +890,13 @@ const STATES: Readonly<Record<string, CrewState>> = {
     ],
     run: run({
       state: "paused",
-      reason: "usage",
-      usagePercent: 80,
+      reason: "person",
       elapsedMs: 5 * 3_600_000,
       pausedAt: minutesAgo(8),
     }),
     attention: [
       need("stalled", SERVER.handle, CLOCK, {
-        text: "when it neared 80% of your Claude plan's limit",
+        text: "when you stopped it",
         at: minutesAgo(8),
       }),
       need("sent-back", SYSTEMS.handle, WEATHER, { text: "rain falls upward on slopes" }),
@@ -927,6 +948,78 @@ const STATES: Readonly<Record<string, CrewState>> = {
     },
     notShipped: 1,
     lanes: { [SERVER.handle]: { state: "missing" } },
+  },
+  // One login at the crew's usage stop: Game systems, on Codex, waits for its plan to renew while
+  // the two on Claude work on; the login's one row says whose plan, how full, until when.
+  held: {
+    tasks: [
+      ...LANDED,
+      task({
+        id: CLOCK,
+        number: 7,
+        title: "Season clock on the server",
+        owner: SERVER.handle,
+        state: "working",
+      }),
+      task({
+        id: WEATHER,
+        number: 8,
+        title: "Seasons change weather and growth",
+        owner: SYSTEMS.handle,
+        state: "working",
+      }),
+      task({
+        id: SKY,
+        number: 9,
+        title: "Seasons in the sky and in the editor",
+        owner: CLIENTS.handle,
+        state: "working",
+      }),
+    ],
+    run: run({}),
+    attention: [atStop("codex", [SYSTEMS.handle], 84, 9)],
+    threads: {
+      [LEAD.handle]: { ago: 30 },
+      [SERVER.handle]: { ago: 2, step: command("npm test") },
+      [SYSTEMS.handle]: { ago: 9 },
+      [CLIENTS.handle]: { ago: 4, step: edit("/var/www/client/sky/seasonTint.ts") },
+    },
+    notShipped: 1,
+  },
+  // Every login at the crew's usage stop: nobody works, so the crew reads as at its limit, one row
+  // per login, each going on by itself when its plan renews.
+  "at-limit": {
+    tasks: [
+      ...LANDED,
+      task({
+        id: CLOCK,
+        number: 7,
+        title: "Season clock on the server",
+        owner: SERVER.handle,
+        state: "working",
+      }),
+      task({
+        id: WEATHER,
+        number: 8,
+        title: "Seasons change weather and growth",
+        owner: SYSTEMS.handle,
+        state: "working",
+      }),
+      task({
+        id: SKY,
+        number: 9,
+        title: "Seasons in the sky and in the editor",
+        owner: CLIENTS.handle,
+        state: "queued",
+      }),
+    ],
+    run: run({ usagePercent: 82 }),
+    attention: [
+      atStop("claudeAgent", [LEAD.handle, SERVER.handle, CLIENTS.handle], 82, 14),
+      atStop("codex", [SYSTEMS.handle], 84, 9),
+    ],
+    threads: AT_REST(14),
+    notShipped: 1,
   },
   paused: {
     tasks: [
