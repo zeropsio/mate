@@ -5,17 +5,9 @@
  * reviewed together. The sheet itself is `WorkCardSheet`'s.
  */
 import type { ChangeDiffFile } from "@t3tools/client-runtime/zerops";
-import { changeFileParts } from "@t3tools/client-runtime/zerops";
 import type { MateMarkState, MateShapeId, MateTintId } from "@t3tools/shared/brand";
-import {
-  ChevronLeftIcon,
-  ChevronRightIcon,
-  FileIcon,
-  FileImageIcon,
-  FolderIcon,
-} from "lucide-react";
+import { ChevronLeftIcon, ChevronRightIcon, FolderIcon, RefreshCwIcon } from "lucide-react";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { RefreshCwIcon } from "lucide-react";
 import { Textarea } from "~/components/ui/textarea";
 import { Skeleton } from "~/components/ui/skeleton";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "~/components/ui/collapsible";
@@ -23,6 +15,7 @@ import { Failure } from "~/components/ui/failure";
 import { Button, InlineButton } from "~/components/ui/button";
 import { GitBrowserLink, type GitLink } from "../gitBrowser/GitBrowserLink";
 import { ZeropsDeployAnswer, type DeployWhereRow } from "../ZeropsDeployAnswer";
+import { ChangeFileRow } from "./ChangeFileRow";
 import type { AheadFiles, LineNote } from "~/zerops/useChangeCopyAhead";
 
 export type { AheadFiles, LineNote } from "~/zerops/useChangeCopyAhead";
@@ -36,7 +29,6 @@ import {
 } from "./changeFiles.logic";
 import { Card } from "~/components/ui/card";
 import { Text } from "~/components/ui/text";
-import { TooltipWhole } from "~/components/ui/tooltip";
 import { Loading } from "~/components/ui/loading";
 import { DiffStat } from "~/components/ui/diff-stat";
 import { SectionHeader } from "~/components/ui/section";
@@ -418,7 +410,7 @@ export function ReviewFiles({
   );
 }
 
-/** A row of the files' list, open or shut: its mark, its words, its end, and a chevron that turns. */
+/** A folder's row of the files' list, open or shut, in the file rows' shape (`ChangeFileRow`). */
 const FILE_ROW =
   "grid h-10 w-full min-w-0 grid-cols-[16px_minmax(0,1fr)_auto_16px] items-center gap-x-2.5 rounded-control px-2.5 text-start text-body outline-none transition-colors duration-150 hover:bg-item-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring";
 const CHEVRON =
@@ -476,26 +468,15 @@ function FileRow({
   readonly onToggle: () => void;
   readonly onRetry: (() => void) | undefined;
 }) {
-  const { dir, name } = changeFileParts(file.path);
-  const Mark = changeFileKind(file.path) === "pictures" ? FileImageIcon : FileIcon;
   return (
     // A file's row opens its diff under it: the kit's disclosure, its row the review's own.
     <Collapsible onOpenChange={onToggle} open={expanded}>
-      <CollapsibleTrigger className={FILE_ROW} data-review-file={file.path}>
-        <Mark aria-hidden="true" className="size-4 text-muted-foreground" />
-        {/* A long path gives way from its folder first: the file's own name stays in sight. */}
-        <TooltipWhole render={<span className="flex min-w-0" />} whole={file.path}>
-          <span className="min-w-0 shrink-[100] truncate text-muted-foreground">{dir}</span>
-          <span className="min-w-0 truncate">{name}</span>
-        </TooltipWhole>
-        {/* Its own cell, even where it draws nothing (a picture): the chevron keeps its column. */}
-        <span className="flex justify-end">
-          <DiffStat additions={file.additions} deletions={file.deletions} />
-        </span>
-        <span className={CHEVRON}>
-          <ChevronRightIcon aria-hidden="true" className="size-3.5" />
-        </span>
-      </CollapsibleTrigger>
+      <CollapsibleTrigger
+        data-review-file={file.path}
+        render={
+          <ChangeFileRow additions={file.additions} deletions={file.deletions} path={file.path} />
+        }
+      />
       <CollapsiblePanel>
         <div className="mx-1 mt-0.5 mb-2 overflow-hidden rounded-control">
           {picture !== undefined && changeFileLetter(file.status) !== "D" ? (
