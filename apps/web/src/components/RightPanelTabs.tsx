@@ -34,6 +34,7 @@ import {
 
 import { isElectron } from "~/env";
 import { ExpressMark } from "./express/ExpressMark";
+import { ZeropsMark } from "./ZeropsMark";
 import {
   launcherActions,
   type RightPanelAvailability,
@@ -57,6 +58,7 @@ import {
 import { Kbd } from "~/components/ui/kbd";
 import {
   Menu,
+  MenuEndLink,
   MenuItem,
   MenuPopup,
   MenuSeparator,
@@ -198,6 +200,8 @@ function SurfaceMenuItem(props: {
   description: string;
   /** How the page stands, where its owner says it. */
   state?: ReactNode;
+  /** A press stands over its end (`MenuEndLink`): its own marks keep clear of it. */
+  endPress?: boolean;
 }) {
   const said = props.available ? props.description : props.disabledReason;
   return (
@@ -216,13 +220,16 @@ function SurfaceMenuItem(props: {
       >
         {props.icon}
         {props.label}
-        {props.open || props.shortcut !== null || given(props.state) ? (
+        {props.open || props.shortcut !== null || given(props.state) || props.endPress === true ? (
           <span className="ms-auto flex min-w-0 items-center gap-3">
             {props.state}
             {props.open ? <CheckIcon aria-label="Open" className="size-4 text-foreground" /> : null}
             {props.shortcut === null ? null : (
               <MenuShortcut className="pointer-coarse:hidden">{props.shortcut}</MenuShortcut>
             )}
+            {props.endPress === true ? (
+              <span aria-hidden="true" className="size-6 shrink-0" />
+            ) : null}
           </span>
         ) : null}
       </TooltipTrigger>
@@ -346,6 +353,8 @@ export function SurfaceMenuItems(props: {
   readonly letters?: boolean;
   /** How a page stands, at its row's end (a crew at work, the month's cost). */
   readonly states?: SurfacePageStates | undefined;
+  /** The Mate's project on Platform: the Services row opens it from its end, in a new tab. */
+  readonly platform?: string | undefined;
 }) {
   return (
     <TooltipProvider delay={PAGE_SAID_MS} timeout={0}>
@@ -355,28 +364,59 @@ export function SurfaceMenuItems(props: {
           const above = props.actions[index - 1];
           const startsGroup =
             above !== undefined && surfaceMenuGroup(above.kind) !== surfaceMenuGroup(action.kind);
+          const platform =
+            action.kind === "services" && action.available ? props.platform : undefined;
+          const item = (
+            <SurfaceMenuItem
+              available={action.available}
+              disabledReason={
+                action.waiting ? action.unavailableHint : SURFACE_DISABLED_REASONS[action.kind]
+              }
+              open={props.open?.has(action.kind) === true}
+              shortcut={props.letters === true ? action.shortcut : null}
+              onClick={action.onClick}
+              // A product's mark is a picture: it takes the glyphs' own inset, so the names line up.
+              icon={<Icon className="-mx-0.5" />}
+              label={action.label}
+              description={action.description}
+              state={action.available ? props.states?.[action.kind] : undefined}
+              endPress={platform !== undefined}
+            />
+          );
           return (
             <Fragment key={action.label}>
               {startsGroup ? <MenuSeparator className="my-0.5" /> : null}
-              <SurfaceMenuItem
-                available={action.available}
-                disabledReason={
-                  action.waiting ? action.unavailableHint : SURFACE_DISABLED_REASONS[action.kind]
-                }
-                open={props.open?.has(action.kind) === true}
-                shortcut={props.letters === true ? action.shortcut : null}
-                onClick={action.onClick}
-                // A product's mark is a picture: it takes the glyphs' own inset, so the names line up.
-                icon={<Icon className="-mx-0.5" />}
-                label={action.label}
-                description={action.description}
-                state={action.available ? props.states?.[action.kind] : undefined}
-              />
+              {platform === undefined ? (
+                item
+              ) : (
+                <div className="relative">
+                  {item}
+                  <PlatformEndLink href={platform} />
+                </div>
+              )}
             </Fragment>
           );
         })}
       </div>
     </TooltipProvider>
+  );
+}
+
+/** The Services row's end: the Mate's project on Platform, its mark, said by the pointer. */
+function PlatformEndLink({ href }: { readonly href: string }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <MenuEndLink aria-label="Open in Platform" href={href} rel="noreferrer" target="_blank" />
+        }
+      >
+        <ZeropsMark tone="current" />
+      </TooltipTrigger>
+      <TooltipPopup side="right" sideOffset={12}>
+        Open in Platform
+      </TooltipPopup>
+    </Tooltip>
   );
 }
 
@@ -389,12 +429,16 @@ export function SurfaceSheetRows(props: {
   readonly open?: ReadonlySet<string> | undefined;
   readonly onPicked: () => void;
   readonly states?: SurfacePageStates | undefined;
+  /** The Mate's project on Platform: the Services row opens it from its end, in a new tab. */
+  readonly platform?: string | undefined;
 }) {
   return (
     <div className="grid min-h-0 auto-rows-max overflow-y-auto px-2 pt-1 pb-3">
       {props.actions.map((action) => {
         const Icon = action.icon;
-        return (
+        const platform =
+          action.kind === "services" && action.available ? props.platform : undefined;
+        const row = (
           <Row
             aria-disabled={!action.available || undefined}
             key={action.label}
@@ -423,6 +467,25 @@ export function SurfaceSheetRows(props: {
             size="touch"
             title={action.label}
           />
+        );
+        return platform === undefined ? (
+          row
+        ) : (
+          <div
+            className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-1"
+            key={action.label}
+          >
+            {row}
+            <Button
+              aria-label="Open in Platform"
+              onClick={props.onPicked}
+              render={<a href={platform} rel="noreferrer" target="_blank" />}
+              size="icon-md"
+              variant="ghost-muted"
+            >
+              <ZeropsMark tone="current" />
+            </Button>
+          </div>
         );
       })}
     </div>

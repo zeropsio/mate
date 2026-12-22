@@ -49,6 +49,9 @@ import { MateMainPreview } from "~/components/zerops/place/MateMainPreview";
 import type { EvidenceFixture } from "./mount";
 import { minutesAgo } from "./time.fixtures";
 
+/** The Mate's project on Platform, which the Services row opens from its end. */
+const PLATFORM = "https://app.zerops.io/project/harness";
+
 /** How two pages stand, as their owners say it while the menu is open. */
 const PAGE_STATES = { crew: "7 of 18", services: "$0.72 in 30 days" };
 
@@ -663,7 +666,7 @@ const stage = (
   project: SHOP,
   tasks: tasksOf(),
   crewPopover: crewPopoverOf(bar, (rest.mate ?? LARK).name),
-  panelMenu: <SurfaceMenuItems actions={PAGES} states={PAGE_STATES} />,
+  panelMenu: <SurfaceMenuItems actions={PAGES} platform={PLATFORM} states={PAGE_STATES} />,
   onSettings: nothing,
   onBoard: nothing,
   onProject: nothing,
@@ -728,7 +731,7 @@ export function harnessAppBar({
     tasks: tasksOf(),
     releaseCard: () => null,
     crewPopover: null,
-    panelMenu: <SurfaceMenuItems actions={PAGES} states={PAGE_STATES} />,
+    panelMenu: <SurfaceMenuItems actions={PAGES} platform={PLATFORM} states={PAGE_STATES} />,
     onSettings: nothing,
     onBoard: nothing,
     onMate,
@@ -1207,6 +1210,7 @@ const WIDE_FIXTURES = {
       <SurfaceMenuItems
         actions={PAGES_WITH_HELPERS}
         open={new Set(["browser", "crew"])}
+        platform={PLATFORM}
         states={PAGE_STATES}
       />
     ),
@@ -1250,7 +1254,12 @@ const WIDE_FIXTURES = {
   "p84-panel-sheet": stage(onPhone(390), BAR, {
     open: "mate",
     panelSheet: (close) => (
-      <SurfaceSheetRows actions={PAGES_WITH_HELPERS} onPicked={close} states={PAGE_STATES} />
+      <SurfaceSheetRows
+        actions={PAGES_WITH_HELPERS}
+        onPicked={close}
+        platform={PLATFORM}
+        states={PAGE_STATES}
+      />
     ),
   }),
   "app-on-main": appOnMain(WIDE),
