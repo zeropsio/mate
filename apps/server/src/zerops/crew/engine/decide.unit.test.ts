@@ -699,7 +699,7 @@ it("CD133: A landing into the Mate's own checkout waits while a chat of the Mate
   ]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.advance.ts | landing === "check" || (landing === "lead" → landing !== "lead" || (landing === "lead"
+// witness: apps/server/src/zerops/crew/engine/state.ts | (run.options.landing === "check" || → (run.options.landing !== "lead" ||
 it("CD12: With I land everything, a run leaves a ready task for your Land", () => {
   const w = new CrewWorld();
   working(w);

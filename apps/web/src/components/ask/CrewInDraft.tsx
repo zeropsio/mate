@@ -1,9 +1,9 @@
 /**
  * The crew whose run works in a Draft (`ProcessCrew.run`), as the Draft's card and its sheet draw
  * it: read off the crew's own feed as the run's own sheet reads it (`useCrewRunSheet`), so the
- * Draft says what the crew's card says. On the card, its line under the path with who works and its
- * pieces done of planned, the pieces behind the meter; in the sheet, the same line with the pieces
- * open and, where something of the crew waits on the reader, their part between them.
+ * Draft says what the crew's card says: its line under the path with who works and its pieces done
+ * of planned, the pieces open under it while the run is on, and in the sheet, where something of
+ * the crew waits on the reader, their part between them.
  */
 import { CREW_TASK_WORDS, crewPiecesCount } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type { ProcessCrew } from "@t3tools/client-runtime/zerops/work/processSteps";
@@ -44,8 +44,8 @@ export function CrewInDraftCard({
 }
 
 /**
- * The Draft's sheet with its crew at work: the crew's one line under the path, its pieces folded
- * under its meter, so the change's own files never start under a list of pieces.
+ * The Draft's sheet with its crew at work: the crew's one line under the path and its pieces open
+ * under it, as on its card (`unfolds`): they are what the crew does.
  */
 export function CrewInDraftNote({
   run,
@@ -56,9 +56,10 @@ export function CrewInDraftNote({
   readonly onClose: () => void;
 }) {
   const { read, dialog } = useCrewInDraft(run, onClose);
-  const [open, setOpen] = useState(false);
+  const [own, setOwn] = useState<boolean | null>(null);
   if (read === null) return dialog;
   const { crew, actions } = read;
+  const open = own ?? crew.unfolds;
   return (
     <>
       <div className="pt-2">
@@ -67,7 +68,7 @@ export function CrewInDraftNote({
           crew={crew}
           // The sheet's own row under it says who works by name.
           named={false}
-          onFold={() => setOpen(!open)}
+          onFold={() => setOwn(!open)}
           open={open}
           yours={crew.waits ? <CrewTurn actions={actions} crew={crew} /> : null}
         />

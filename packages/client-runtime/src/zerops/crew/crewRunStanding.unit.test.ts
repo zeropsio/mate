@@ -812,8 +812,8 @@ it("CA-HELDCREW: A run whose login at its usage stop holds some crewmates reads 
   ]).toEqual(["Working on its own", "working", "asks", "At its limit", "held"]);
 });
 
-// witness: packages/client-runtime/src/zerops/crew/phrases.ts | return limit.stop === undefined ? `${held} until ${when}` : `${held} and renews ${when}`; → return held;
-it("CA-LIMITWORDS: A login's usage-limit row names the plan of the agent its crewmates run on, how full it is, the crew's stop and when the plan renews, and a plan used up at its own limit says so with its renewal; breaks: the card said At its limit, of your Claude plan, for a crewmate on Codex, and never when it renews", () => {
+// witness: packages/client-runtime/src/zerops/crew/phrases.ts | : `${held}. It renews ${when}`; → : held;
+it("CA-LIMITWORDS: A login's usage-limit row names the plan of the agent its crewmates run on, how much of it is left, the crew's stop and when the plan renews, and a plan used up at its own limit says so with its renewal; breaks: the card said At its limit, of your Claude plan, for a crewmate on Codex, and never when it renews", () => {
   const crewOf = { board: fixture.board, hosts: fixture.hosts, crewmates: [lead, onCodex] };
   const usedUp = { ...atStop, limit: { login: "codex", resetsAt: renews } };
   const until = clockWords(renews, "dayTime", "24-hour");
@@ -821,7 +821,7 @@ it("CA-LIMITWORDS: A login's usage-limit row names the plan of the agent its cre
     crewNeedSentence(atStop, crewOf, "Fen", "24-hour"),
     crewNeedSentence(usedUp, crewOf, "Fen", "24-hour"),
   ]).toEqual([
-    `Codex's plan is at 85% (the crew stops at 80%) and renews ${until}.`,
+    `15% of Codex's plan is left; the crew stops at 20%. It renews ${until}.`,
     `Codex's plan is used up until ${until}.`,
   ]);
 });

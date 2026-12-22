@@ -84,7 +84,7 @@ it("CA-ONELINE: A Mate with several crews has one line: the crew that needs its 
     ["main", "works", "Theo is working"],
     ["side", "asks", "Bo asks you something"],
     ["main", "works", "Theo is working"],
-    ["third", "waits", "Paused"],
+    ["third", "waits", "The crew is paused"],
     ["side", "waits", "Up next, after main crew"],
     null,
   ]);

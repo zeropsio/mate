@@ -362,7 +362,7 @@ export interface CrewOnCard {
   readonly pieces: ReadonlyArray<CrewRunPiece>;
   /** Each crewmate's face, for a piece's builder. */
   readonly roster: ReadonlyArray<CrewRunFace>;
-  /** The pieces stand open unasked: the plan its Accept is for. */
+  /** The pieces stand open unasked: its run is on, or something of it waits on the reader. */
   readonly unfolds: boolean;
   /** How a run only its report tells ended, in place of its pieces. */
   readonly report: CrewReportEnd | null;

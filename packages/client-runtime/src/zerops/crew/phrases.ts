@@ -142,6 +142,10 @@ export interface CrewRunLimitPart {
   readonly reached: boolean;
 }
 
+/** How much of a plan is left, as its agent's own page says it: "17%" for 83% used. */
+export const crewPlanLeft = (usedPercent: number): string =>
+  `${String(Math.max(0, 100 - Math.round(usedPercent)))}%`;
+
 /**
  * A plan as a limit's label names it: "your Claude plan" is "Claude plan", "your AI subscription"
  * "AI subscription" — never "Plan" alone, which reads as the crew's plan of pieces beside it.
@@ -153,9 +157,9 @@ export const crewPlanLabel = (plan: string = NEUTRAL_PLAN): string => {
 
 /**
  * The limit a run under way nears, said once it has used most of it (`CREW_LIMIT_NEAR` of where
- * its use stops) and not yet reached it: its stop, "Claude plan is nearly at its stop: 66%, stops
- * at 80%"; with its stop off, the plan's own end, "Claude plan nearly used up: 85%". `null` while
- * it is far, or reached (its login's usage-limit row says that).
+ * its use stops) and not yet reached it: its stop, "Claude plan is nearly at its stop: 34% left,
+ * stops at 20%"; with its stop off, the plan's own end, "Claude plan nearly used up: 15% left".
+ * `null` while it is far, or reached (its login's usage-limit row says that).
  */
 export function crewLimitNearWords(parts: ReadonlyArray<CrewRunLimitPart>): string | null {
   const near = parts.find(
@@ -184,10 +188,10 @@ export function crewRunLimitParts(
   return [
     {
       kind: "plan",
-      words: `${Math.round(run.usagePercent)}% of ${plan}`,
+      words: `${crewPlanLeft(run.usagePercent)} of ${plan} left`,
       label: crewPlanLabel(plan),
-      figure: `${Math.round(run.usagePercent)}%`,
-      stops: stopAtUsagePercent === null ? null : `stops at ${stopAtUsagePercent}%`,
+      figure: `${crewPlanLeft(run.usagePercent)} left`,
+      stops: stopAtUsagePercent === null ? null : `stops at ${crewPlanLeft(stopAtUsagePercent)}`,
       used: run.usagePercent / 100,
       stop: stopAtUsagePercent === null ? null : stopAtUsagePercent / 100,
       reached: stopAtUsagePercent !== null && run.usagePercent >= stopAtUsagePercent,
@@ -196,8 +200,8 @@ export function crewRunLimitParts(
 }
 
 /**
- * Where the crew's next run stops, said at rest where a run's use stands while it works — "Stops
- * at 80% of your Claude plan": the plan's stop only where a plan limits the crew (`crewMetered`).
+ * Where the crew's next run stops, said at rest where a run's use stands while it works: "Stops
+ * with 20% of your Claude plan left", the plan's stop only where a plan limits the crew (`crewMetered`).
  */
 export function crewRunKeepsWords(
   options: Pick<CrewRunOptions, "stopAtUsagePercent">,
@@ -205,7 +209,7 @@ export function crewRunKeepsWords(
   plan: string = NEUTRAL_PLAN,
 ): string {
   return crewShowsPlan(meter) && options.stopAtUsagePercent !== null
-    ? `Stops at ${options.stopAtUsagePercent}% of ${plan}`
+    ? `Stops with ${crewPlanLeft(options.stopAtUsagePercent)} of ${plan} left`
     : "Stops only when you stop it";
 }
 
@@ -704,9 +708,10 @@ export function crewLimitAgent(
 }
 
 /**
- * Whose plan holds a usage-limit row's crewmates, how full, and until when: used up at its own
- * limit, "Claude Code's plan is used up until Dec 16, 3:00 AM"; at the run's usage stop, "Codex's
- * plan is at 85% (the crew stops at 80%) and renews Dec 16, 3:00 AM". The row's faces name the
+ * Whose plan holds a usage-limit row's crewmates, how much of it is left, and until when: used up
+ * at its own limit, "Claude Code's plan is used up until Dec 16, 3:00 AM"; at the run's usage stop,
+ * "15% of Codex's plan is left; the crew stops at 20%. It renews Dec 16, 3:00 AM". What is left, as
+ * the agents' own pages and the model picker say it, never what is used. The row's faces name the
  * crewmates.
  */
 export function crewLimitWords(
@@ -721,10 +726,10 @@ export function crewLimitWords(
   const held =
     limit.stop === undefined
       ? `${agent}'s plan is used up`
-      : `${agent}'s plan is at ${Math.round(limit.percent ?? limit.stop)}% (the crew stops at ${limit.stop}%)`;
+      : `${crewPlanLeft(limit.percent ?? limit.stop)} of ${agent}'s plan is left; the crew stops at ${crewPlanLeft(limit.stop)}`;
   if (limit.resetsAt === null) return held;
   const when = clockWords(limit.resetsAt, "dayTime", clock);
-  return limit.stop === undefined ? `${held} until ${when}` : `${held} and renews ${when}`;
+  return limit.stop === undefined ? `${held} until ${when}` : `${held}. It renews ${when}`;
 }
 
 /** Who a held login's plan holds: "Edda waits on Codex's plan", "4 wait on Codex's plan". */
@@ -1082,7 +1087,7 @@ export function crewPlanStartLine(
 ): string {
   if (options === null) return "Accept asks how the crew works before it starts.";
   return crewShowsPlan(meter) && options.stopAtUsagePercent !== null
-    ? `Accepting lets the crew work on its own until ${plan} is at ${options.stopAtUsagePercent}%.`
+    ? `Accepting lets the crew work on its own until ${crewPlanLeft(options.stopAtUsagePercent)} of ${plan} is left.`
     : "Accepting lets the crew work on its own.";
 }
 
@@ -2055,7 +2060,8 @@ export const CREW_PULSE_WORDS = {
   update: (mateName: string) => CREW_PROCESS_WORDS.pieceHeld(mateName),
   mate: (mateName: string) => CREW_PROCESS_WORDS.pieceWaits(mateName),
   limit: "At its limit",
-  paused: "Paused",
+  /** The crew's own pause: its Mate, whose conversation the line stands in, may be at work. */
+  paused: "The crew is paused",
   upNext: (behind: string | undefined) =>
     behind === undefined ? "Up next" : `Up next, after ${behind}`,
   /** It waits on a person: the reader, or by name whose crew it is. */

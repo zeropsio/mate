@@ -59,7 +59,7 @@ import {
   crewPossessive,
   crewReviewAct,
   crewReadyWords,
-  crewPlanLabel,
+  crewPlanLeft,
   crewRunKeepsWords,
   crewRunLimitParts,
   crewStoppedWords,
@@ -179,13 +179,14 @@ type WaitAbout =
   | { readonly kind: "dev"; readonly who: string }
   /**
    * A login holds its crewmates' work (its `usage-limit` row): its plan used up, or at the run's
-   * usage stop (`atStop`). `held`: the crewmates it holds, by name.
+   * usage stop with some of it `left`. `held`: the crewmates it holds, by name.
    */
   | {
       readonly kind: "held";
       readonly held: ReadonlyArray<string>;
       readonly agent: string;
-      readonly atStop: boolean;
+      /** What is left of the plan at the run's usage stop ("17%"); `null` where it is used up. */
+      readonly left: string | null;
     };
 
 type WaitTarget = {
@@ -525,13 +526,13 @@ function waitWords(wait: WaitAbout): string {
     case "copy":
       return "A copy failed";
     case "paused":
-      return PHASE_WORDS.paused;
+      return CREW_PULSE_WORDS.paused;
     case "late":
       return "A copy is late";
     case "held":
-      return wait.atStop
-        ? `${wait.agent}'s plan is at the crew's stop`
-        : `${wait.agent}'s plan is used up`;
+      return wait.left === null
+        ? `${wait.agent}'s plan is used up`
+        : `${crewHeldPhrase(wait.held, wait.agent)}: ${wait.left} left`;
   }
 }
 
@@ -986,7 +987,7 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
         need,
         handles: need.limit?.handles ?? [need.handle],
         agent,
-        atStop: limit.stop !== undefined,
+        left: limit.stop === undefined ? null : crewPlanLeft(limit.percent ?? limit.stop),
         words: crewLimitWords(limit, agent, clock),
       },
     ];
@@ -1045,7 +1046,7 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
           kind: "held",
           held: held.handles.map(nameOf),
           agent: held.agent,
-          atStop: held.atStop,
+          left: held.left,
         },
         {
           face: held.need.handle,
@@ -1124,7 +1125,8 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
   if (running) {
     if (held !== undefined) {
       // At the stop it goes on by itself once the plan renews; used up, only by the reader's move.
-      const verb = held.atStop ? oneOrMany(held.handles.length, "waits", "wait") : "can't go on";
+      const verb =
+        held.left !== null ? oneOrMany(held.handles.length, "waits", "wait") : "can't go on";
       say = `${listWords(held.handles.map(nameOf))} ${verb}: ${held.words}.`;
     } else if (question?.face != null && question.need?.text != null) {
       say = `${nameOf(question.face)} asks: ${question.need.text.trim()}`;
@@ -1166,7 +1168,7 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
       ? [
           {
             kind: "plan" as const,
-            words: `${options.stopAtUsagePercent}% of ${crewPlanLabel(plan)}`,
+            words: `Stops with ${crewPlanLeft(options.stopAtUsagePercent)} of ${plan} left`,
           },
         ]
       : [];

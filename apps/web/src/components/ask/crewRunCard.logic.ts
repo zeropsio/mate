@@ -285,7 +285,7 @@ export interface CrewRunCard {
    * or where the pieces of a run only its report tells are now; `null`: no fold.
    */
   readonly fold: "crew" | "pieces" | "report" | null;
-  /** The fold stands open unasked: the plan its Accept is for waits on this reader. */
+  /** The fold stands open unasked: the run is on, or something of it waits on this reader. */
   readonly unfolds: boolean;
   /** The limits a proposal keeps; `null` once it is no proposal. */
   readonly terms: CrewRunTerms | null;
@@ -822,7 +822,7 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
       reply: replyOf(),
       menu,
       fold: placed.length === 0 ? "crew" : "pieces",
-      unfolds: waits?.kind === "plan" && thePress !== null,
+      unfolds: !finished || waits !== null,
       pieces: pieceRows(phase === "stopped"),
       fixes: Object.fromEntries(fixes),
       usage: standing.limits.parts,
@@ -856,8 +856,8 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
         "secondary",
         false,
       );
-    // A login holds crewmates: its row's second way on (Keep going past the stop, or its own
-    // agent again) beside the first, a move to another agent.
+    // A login holds crewmates: its row's second way on (a move to another agent, or its own agent
+    // again) beside the first.
     if (waits?.kind !== "dev" && waits?.kind !== "held") return null;
     const [, second] = rowActs();
     return second === undefined

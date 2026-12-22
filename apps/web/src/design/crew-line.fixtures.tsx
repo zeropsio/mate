@@ -70,7 +70,7 @@ export const crewLineScenes = {
     }),
     press: "Answer",
   },
-  paused: { line: line(95, { state: "waits", words: "Paused" }) },
+  paused: { line: line(95, { state: "waits", words: "The crew is paused" }) },
   "up-next": {
     line: line(60, { state: "waits", upNext: true, words: "Up next, after Guestbook crew" }),
   },

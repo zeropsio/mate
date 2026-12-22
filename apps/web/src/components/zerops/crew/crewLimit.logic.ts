@@ -102,8 +102,9 @@ export function crewLimitWays(
 }
 
 /**
- * A usage-limit row's presses, in order: its crewmates moved to other agents, all in one press;
- * then its own agent, past the run's usage stop (Keep going) or again where its plan has room.
+ * A usage-limit row's presses, in order: past the run's usage stop on its own agent, whose plan
+ * still has room (Keep going); its crewmates moved to other agents, all in one press; its own agent
+ * again where its plan has room again.
  */
 export function crewLimitPresses(
   row: Pick<CrewAttention, "kind" | "handle" | "limit">,
@@ -125,6 +126,15 @@ export function crewLimitPresses(
   const agent = crewLimitAgent({ login }, mates[0]?.login);
   const targets = new Set(moves.map((move) => move.to.id));
   return [
+    ...(ways.pastStop && crew.run !== null
+      ? [
+          {
+            label: CREW_LIMIT_PRESS.keepGoing,
+            line: CREW_LIMIT_PRESS.keepGoingLine(agent),
+            command: { _tag: "passStop", runId: crew.run.id, login },
+          } as const,
+        ]
+      : []),
     ...(first === undefined
       ? []
       : [
@@ -149,15 +159,6 @@ export function crewLimitPresses(
             },
           } as const,
         ]),
-    ...(ways.pastStop && crew.run !== null
-      ? [
-          {
-            label: CREW_LIMIT_PRESS.keepGoing,
-            line: CREW_LIMIT_PRESS.keepGoingLine(agent),
-            command: { _tag: "passStop", runId: crew.run.id, login },
-          } as const,
-        ]
-      : []),
     ...(ways.again && mates[0] !== undefined
       ? [
           {

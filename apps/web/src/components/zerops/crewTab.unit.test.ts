@@ -89,7 +89,7 @@ it("MN488: Give it a task offers a crew only the Board's tasks nobody has starte
 });
 
 // witness: apps/web/src/components/zerops/crew/crewLimit.logic.ts | login.id !== limit.login && !held.has(login.id) && (mate.kind !== "lead" || login.tools), → !held.has(login.id) && (mate.kind !== "lead" || login.tools),
-it("MN-USEDUP: A crewmate's usage-limit row continues its work first on another login it may run, a lead's only on one that hosts the crew tools, then on its own agent only once that plan has room again; breaks: Continue on Claude Code is offered for the lead whose Claude plan is used up for days, and pressing it meets the limit again", () => {
+it("MN-USEDUP: A crewmate's usage-limit row continues its work first on another login it may run, a lead's only on one that hosts the crew tools, then on its own agent only once that plan has room again; at the run's own usage stop, where the plan still has room, going on past it comes first; breaks: Continue on Claude Code is offered for the lead whose Claude plan is used up for days, and pressing it meets the limit again", () => {
   const snapshot = crewSnapshotFixture();
   const lead = snapshot.crewmates.find((crewmate) => crewmate.kind === "lead")!;
   const row = {
@@ -110,11 +110,22 @@ it("MN-USEDUP: A crewmate's usage-limit row continues its work first on another 
     crewNeedActions(row, snapshot, "Fen", open).map((act) =>
       act.kind === "command" && act.command._tag === "continueOn" ? act.command.login : act.kind,
     );
+  // At the run's own stop its plan still has room: going on with it comes first.
+  const stopped = { ...row, limit: { ...row.limit, stop: 80, percent: 83 } };
+  const atStop = crewNeedActions(stopped, snapshot, "Fen", [claude, codex]);
   expect([
     logins([claude, codex]),
     logins([codex]),
     logins([noTools]),
     logins([claude]),
     logins([]),
-  ]).toEqual([["codex", "claudeAgent"], ["codex"], [], ["claudeAgent"], []]);
+    atStop.map((act) => (act.kind === "command" ? act.command._tag : act.kind)),
+  ]).toEqual([
+    ["codex", "claudeAgent"],
+    ["codex"],
+    [],
+    ["claudeAgent"],
+    [],
+    ["passStop", "continueOn"],
+  ]);
 });

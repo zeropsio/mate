@@ -980,7 +980,7 @@ function OpenCard({
 }) {
   // The press hovered or focused: the arrow and the band say where it takes the card.
   const [hovered, setHovered] = useState<CardPress | undefined>(undefined);
-  // The crew's pieces: a hand's choice stands; until one, open where the plan's Accept is for them.
+  // The crew's pieces: a hand's choice stands; until one, open while its run is on (`unfolds`).
   const [pieces, setPieces] = useState<boolean | null>(piecesOpen ? true : null);
   const shown = pressing ? undefined : hovered;
   // While its crew leads, the crew's words, progress and presses stand where the change's would.
