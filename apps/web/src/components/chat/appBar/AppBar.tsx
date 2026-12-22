@@ -805,19 +805,27 @@ export function AppBarView({
                 <span className="hidden @2xl/app-bar:inline">{MATE_BAR_WORDS.work(mate.name)}</span>
                 {ready === null ? null : (
                   // At every width: the bar has no Release button of its own beside it.
-                  <BarCount>
-                    <span className="flex">
-                      <Badge tone="info">
-                        <RocketIcon aria-hidden="true" className="text-status-busy-text" />
-                        {ready.count === null ? null : (
-                          <span className="tabular-nums">{String(ready.count)}</span>
-                        )}
-                      </Badge>
-                    </span>
-                  </BarCount>
+                  // Last in the button, it stands as far from its end as from its top and bottom.
+                  <span className={cn("flex", bar.unread === undefined && "-me-1.5")}>
+                    <BarCount>
+                      <span className="flex">
+                        <Badge solid tone="info">
+                          <RocketIcon aria-hidden="true" className="text-fill-ink" />
+                          {ready.count === null ? null : (
+                            <span className="tabular-nums">{String(ready.count)}</span>
+                          )}
+                        </Badge>
+                      </span>
+                    </BarCount>
+                  </span>
                 )}
                 {openTasks === 0 || ready !== null ? null : (
-                  <span className="hidden @2xl/app-bar:inline-flex">
+                  <span
+                    className={cn(
+                      "hidden @2xl/app-bar:inline-flex",
+                      goes === null && bar.unread === undefined && "-me-1",
+                    )}
+                  >
                     <BarCount>
                       <Badge count tone="neutral">
                         {String(openTasks)}

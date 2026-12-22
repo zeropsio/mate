@@ -148,6 +148,8 @@ type BadgeProps = Omit<useRender.ComponentProps<"span">, "children"> & {
         readonly dot?: false;
         readonly pulse?: never;
         readonly count?: false;
+        /** `info` on its full fill with white words: the one label on a press that asks for it. */
+        readonly solid?: boolean;
         readonly children: ReactNode;
       }
     | {
@@ -210,6 +212,7 @@ function Badge({
   const corner = (counts && "corner" in props ? props.corner : undefined) ?? "none";
   const cornered = corner !== "none";
   const form = dot === true ? "dot" : counts ? "count" : "pill";
+  const solid = form === "pill" && tone === "info" && "solid" in props && props.solid === true;
   const breathes = dot === true && !hollow && (pulse ?? tone === "info");
   const labelled = dot === true && props.children === undefined;
   const mark = hollow ? <Dot hollow tone={tone} /> : <Dot pulse={breathes} tone={tone} />;
@@ -221,6 +224,7 @@ function Badge({
         hollow &&
         !cornered &&
         "bg-transparent text-muted-foreground inset-ring-1 inset-ring-foreground/22",
+      solid && "bg-status-busy text-fill-ink",
       round && "h-5.5 min-w-5.5 px-1",
       door && DOOR,
       className,
@@ -254,12 +258,14 @@ function Badge({
     count: _count,
     corner: _corner,
     round: _round,
+    solid: _solid,
     ...rest
   } = given as typeof given & {
     readonly wrap?: boolean;
     readonly hollow?: boolean;
     readonly count?: boolean;
     readonly round?: boolean;
+    readonly solid?: boolean;
     readonly corner?: "out" | "in";
   };
 
