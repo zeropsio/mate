@@ -5,6 +5,7 @@ import { variantsOf } from "../specimenLabel";
 
 const VARIANTS = variantsOf<TextVariant>({
   title: true,
+  lead: true,
   headline: true,
   heading: true,
   label: true,

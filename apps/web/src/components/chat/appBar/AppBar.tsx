@@ -21,7 +21,6 @@ import {
   type BarHere,
   type MateBar,
   type MateBarRelease,
-  type ReleaseWaitMark,
   type ReleaseOpens,
 } from "@t3tools/client-runtime/zerops/mateBar";
 import {
@@ -46,6 +45,7 @@ import {
 } from "react";
 
 import { Badge } from "~/components/ui/badge";
+import { Dot } from "~/components/ui/dot";
 import { Button } from "~/components/ui/button";
 import {
   Menu,
@@ -330,29 +330,6 @@ const RELEASE_MARK: Readonly<Record<MateBarRelease["look"], ReactNode>> = {
 };
 
 /**
- * What waits for a release: the count of changes, in the Needs-you tone (the kit's warning, as
- * Overview's Needs you counts it) where the release waits for the reader to make it, in the neutral
- * count where it waits for someone else's. No count where none would be true; a run or a failure
- * says itself in the mark and the word, red only for the failure.
- */
-function ReleaseCount({ waits }: { readonly waits: ReleaseWaitMark | null }) {
-  if (waits === null || waits.count === null) return null;
-  return (
-    <span
-      aria-hidden="true"
-      className="contents"
-      data-zerops-release-waits={waits.can ? "can" : "waits"}
-    >
-      <BarCount>
-        <Badge count tone={waits.can ? "warning" : "neutral"}>
-          {String(waits.count)}
-        </Badge>
-      </BarCount>
-    </span>
-  );
-}
-
-/**
  * Release's place while HQ has said nothing of the application's releases: its own box at rest,
  * unseen, so the work button beside it stands where it will (it jumped 124 px left as Release came).
  */
@@ -417,13 +394,9 @@ function ReleasePart({
   };
   const { opens } = release;
   const mark = RELEASE_MARK[release.look];
-  // A release that waits for the reader inks the rocket as its count: something waits for you.
-  const glyph = mark ?? (
-    <RocketIcon
-      aria-hidden="true"
-      className={release.waits?.can === true ? "text-status-attention-text" : undefined}
-    />
-  );
+  // What waits for a release stays off the button: it reads the same whether or not work waits,
+  // and its card says what the next release takes. A run or a failure still says itself.
+  const glyph = mark ?? <RocketIcon aria-hidden="true" />;
   const words = (
     <>
       {glyph}
@@ -438,10 +411,6 @@ function ReleasePart({
           {release.version}
         </Text>
       )}
-      {/* On a phone that word takes the count's room: how many wait stands in the card and its name. */}
-      <span className={release.look === "failed" ? "hidden @md/app-bar:contents" : "contents"}>
-        <ReleaseCount waits={release.waits} />
-      </span>
     </>
   );
   const press = (
@@ -620,13 +589,7 @@ export function AppBarView({
     );
 
   const boardPress = (
-    <Button
-      aria-current={here === "board" ? "page" : undefined}
-      aria-label={MATE_BAR_WORDS.taskBoard}
-      data-pressed={here === "board" ? "" : undefined}
-      onClick={onBoard}
-      variant="secondary"
-    >
+    <Button aria-label={MATE_BAR_WORDS.taskBoard} onClick={onBoard} variant="secondary">
       <SquareKanbanIcon aria-hidden="true" />
       <span className="hidden @2xl/app-bar:inline">{MATE_BAR_WORDS.taskBoard}</span>
     </Button>
@@ -742,7 +705,8 @@ export function AppBarView({
             ref={registerThreadSyncSlot}
           />
           {mate === null || onProjectPlace ? (
-            project === null ? null : (
+            // On the Board itself its press would only lead back to where the reader stands.
+            project === null || here === "board" ? null : (
               boardPress
             )
           ) : (
@@ -760,7 +724,16 @@ export function AppBarView({
                 variant="secondary"
               >
                 {/* Its count alone: that something waits on the reader is the Needs you count's to say. */}
-                <SquareKanbanIcon aria-hidden="true" />
+                {openTasks === 0 ? (
+                  <SquareKanbanIcon aria-hidden="true" />
+                ) : (
+                  // A red dot on its glyph while the Mate has Drafts or pull requests open, seen from
+                  // across the screen; the button's label says how many.
+                  <span className="relative inline-flex shrink-0">
+                    <SquareKanbanIcon aria-hidden="true" />
+                    <Dot corner="top-end" tone="danger" />
+                  </span>
+                )}
                 <span className="hidden @2xl/app-bar:inline">{MATE_BAR_WORDS.work(mate.name)}</span>
                 {openTasks === 0 ? null : (
                   <span className="hidden @2xl/app-bar:inline-flex">
@@ -786,7 +759,6 @@ export function AppBarView({
                 face={(size) => <BarMateFace face={mate} size={size} />}
                 from={tasksFrom}
                 mateName={mate.name}
-                projectName={project?.name ?? null}
                 onOpenChange={setTasksOpen}
                 open={tasksOpen}
                 opensOn={opensTask}

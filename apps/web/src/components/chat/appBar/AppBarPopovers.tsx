@@ -33,6 +33,7 @@ import { Chip } from "~/components/ui/chip";
 import { PopoverClose } from "~/components/ui/popover";
 import { Row } from "~/components/ui/row";
 import { Separator } from "~/components/ui/separator";
+import { Badge } from "~/components/ui/badge";
 import { Spinner } from "~/components/ui/spinner";
 import { WaitsOnYou } from "~/components/ui/stops";
 import { Text } from "~/components/ui/text";
@@ -59,6 +60,19 @@ export function WorkRowWords({ words }: { readonly words: string | null }) {
     <Text className="min-w-0" render={<span />} truncate variant="meta">
       {words}
     </Text>
+  );
+}
+
+/**
+ * A row's word while work runs at its stop (its Mate at it, its Preview building): it stands out as
+ * work under way, the Badge's info pill with a spinner in its ink leading it.
+ */
+export function WorkRowBusy({ words }: { readonly words: string }) {
+  return (
+    <Badge className="min-w-0" tone="info">
+      <Spinner aria-hidden="true" size="xs" />
+      <span className="min-w-0 truncate">{words}</span>
+    </Badge>
   );
 }
 

@@ -1141,7 +1141,7 @@ function atWorkDrafts() {
   // Each card's mark while Wren, or the crew, works on it (`draftMarks`): the crew's run stands the
   // accepted change a Draft.
   const marks = {
-    [keys[0]!]: { title: changes[0]!.title, stop: 1, word: "Wren is changing it", ...atWork },
+    [keys[0]!]: { title: changes[0]!.title, stop: 1, word: "Wren is working", ...atWork },
     [keys[2]!]: { title: accepted.title, stop: 1, word: "Night shift is working on it", ...atWork },
   } as const;
   const sections = overviewSections({
@@ -1166,7 +1166,7 @@ function atWorkDrafts() {
 // witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | if (mark !== undefined && inMatesHands(mark.now)) { → if (step.state === "making" && mark !== undefined && inMatesHands(mark.now)) {
 it("MN554: A change its Mate or a crew's run is at work on, where its card stands it a Draft (a crew's run in an accepted change too), asks nobody: its Board row stands in progress saying who is changing it, with no press, while the Draft beside it still asks; breaks: the Board asks the reader to accept or merge a change still being changed", () => {
   const { board, inReview } = atWorkDrafts();
-  expect(board[0]).toEqual({ word: "Wren is changing it", asks: false, tone: "busy" });
+  expect(board[0]).toEqual({ word: "Wren is working", asks: false, tone: "busy" });
   expect(board[1]?.asks).toBe(true);
   expect([board[2], inReview]).toEqual([
     { word: "Night shift is working on it", asks: false, tone: "busy" },

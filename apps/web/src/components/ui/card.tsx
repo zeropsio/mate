@@ -44,6 +44,10 @@ const cardVariants = cva("", {
       default:
         "relative flex flex-col rounded-card border bg-card [--mark-ground:var(--color-card)] bg-clip-ground text-card-foreground shadow-xs/5 before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-card)-1px)] before:shadow-edge",
       flat: "relative flex flex-col rounded-card border border-[var(--zerops-flat-card-border)] bg-card [--mark-ground:var(--color-card)] text-card-foreground",
+      /** A flat card in a list of them, set in a well, that lifts under the pointer: the control
+       * radius, as the well's padding takes the rest of its card radius. */
+      lifting:
+        "relative flex flex-col rounded-control border border-[var(--zerops-flat-card-border)] bg-card [--mark-ground:var(--color-card)] text-card-foreground transition-shadow duration-150 ease-out-strong motion-reduce:transition-none pointer-fine:hover:shadow-md/8",
       /** A full-width illustration in a container. A meter at its top takes the top border's place. */
       flush:
         "relative flex flex-col overflow-hidden border-y border-[var(--zerops-flat-card-border)] bg-card [--mark-ground:var(--color-card)] text-card-foreground has-[>[data-slot=meter]]:border-t-0 @min-[720px]:rounded-sheet @min-[720px]:border-x",

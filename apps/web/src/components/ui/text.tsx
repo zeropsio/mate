@@ -11,6 +11,8 @@ import { cn } from "~/lib/utils";
  * A variant fixes the step, the ink and the weight (regular unless it says otherwise); sentences
  * wrap without a lone last word, headings balance their lines.
  *
+ * - `lead` — a section's title in a side panel, a step over the `SectionHeader` lanes under it:
+ *   the Mate's work and the Task Board in its work panel. 18/24, semibold, the page's ink.
  * - `headline` — the one headline a card or a view leads with: an ask's title, a commit's subject,
  *   a task's name. 15/24, semibold, the page's ink.
  * - `heading` — a block's own heading inside a page, a card or a dialog: a setting group's name, a
@@ -49,6 +51,7 @@ const textVariants = cva("", {
   variants: {
     variant: {
       title: "text-title font-semibold text-foreground [text-wrap-style:balance]",
+      lead: "text-lead font-semibold text-foreground [text-wrap-style:balance]",
       headline: "text-emphasis font-semibold text-foreground [text-wrap-style:balance]",
       heading: "text-body font-medium text-foreground [text-wrap-style:balance]",
       label: "text-caption font-medium text-muted-foreground",

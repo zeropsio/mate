@@ -22,6 +22,7 @@ import { TaskPress, type TasksPanelContent } from "~/components/chat/appBar/Task
 import {
   CrewPopover,
   CrewRunSaid,
+  WorkRowBusy,
   WorkRowWords,
   type CrewPopoverCrewmate,
   type CrewPopoverHeld,
@@ -332,7 +333,7 @@ const GITHUB_HOLD_BAR: MateBar = {
 };
 const DRAFTS_LATER_WORDS = {
   [HOURS_ROW.key]: "Running its tests · 2 of 3",
-  [DATE_ROW.key]: "Lark is changing it",
+  [DATE_ROW.key]: <WorkRowBusy words="Lark is working" />,
 };
 
 /**
@@ -526,9 +527,22 @@ const tasksOf = (
   press: (row) =>
     row.act === undefined ? null : (
       <TaskPress
+        turn={row.act.press === "accept" || row.act.press === "merge" ? "affirming" : undefined}
         busyLabel="Working"
         held={undefined}
         label={row.act.word}
+        onPress={nothing}
+        pending={false}
+        said={undefined}
+      />
+    ),
+  assign: (row) =>
+    row.open.kind !== "task" || row.word !== undefined ? null : (
+      <TaskPress
+        busyLabel="Assigning"
+        held={undefined}
+        label="Assign to Lark"
+        turn="inverting"
         onPress={nothing}
         pending={false}
         said={undefined}
@@ -540,7 +554,6 @@ const tasksOf = (
   onPlace: nothing,
   onBoard: nothing,
   newTask: NEW_TASK,
-  ask: nothing,
   mateOf: (projectId) => OTHER_MATES[projectId] ?? { name: projectId, tint: "slate" },
 });
 
@@ -936,7 +949,7 @@ const theoStage = (open: boolean) =>
     ...(open ? { open: "crew" } : {}),
   });
 
-const draftsStage = (bar: MateBar, words: Readonly<Record<string, string>>, open: boolean) =>
+const draftsStage = (bar: MateBar, words: Readonly<Record<string, ReactNode>>, open: boolean) =>
   stage(WIDE, bar, {
     tasks: tasksOf(words, bar.hold),
     ...(open ? { open: "tasks" } : {}),
@@ -947,7 +960,7 @@ const draftsStage = (bar: MateBar, words: Readonly<Record<string, string>>, open
  * marks no ask until it stops, as its card holds its Accept; #14 still asks.
  */
 const AT_WORK_BAR: MateBar = { ...QUIET_BAR, inProgress: [HOURS_ROW, quiet(DATE_ROW)] };
-const AT_WORK_WORDS = { [DATE_ROW.key]: "Lark is changing it" };
+const AT_WORK_WORDS = { [DATE_ROW.key]: <WorkRowBusy words="Lark is working" /> };
 
 /**
  * The gates each of Plant shop's release states stands for: a harness state that pairs a release

@@ -178,10 +178,10 @@ const ROWS: {
       trouble,
       at,
       by === undefined
-        ? atWork(
-            at.mate,
-            does === "fixing" ? "is fixing it" : does === "busy" ? "is working" : "is changing it",
-          )
+        ? does === "fixing" || does === "busy"
+          ? atWork(at.mate, does === "fixing" ? "is fixing it" : "is working")
+          : // Its folded row says the Mate works, as its badge stands out; the card says on what.
+            { ...atWork(at.mate, "is changing it"), short: { says: `${at.mate.name} is working` } }
         : { who: { face: by.lead ?? at.mate, at: "work" }, says: `${by.name} is working on it` },
     ),
   }),

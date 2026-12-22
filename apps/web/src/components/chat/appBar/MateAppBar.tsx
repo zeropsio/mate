@@ -95,12 +95,13 @@ import { AppBarView, type BarFace } from "./AppBar";
 import { AppReleaseCard } from "./AppReleaseCard";
 import { crewsCardHandle } from "./crewsCard";
 import { TaskPress, type TasksPanelContent } from "./TasksPanel";
-import { useComposerHandleContext } from "~/composerHandleContext";
 import { NewBoardTask } from "~/components/zerops/projectAutomation/NewBoardTask";
+import { useTaskTake } from "~/components/zerops/projectAutomation/useTaskTake";
 import { NOTHING_TO_RELEASE, useProjectTaskReads } from "./projectTaskReads";
 import {
   CrewPopover,
   CrewRunSaid,
+  WorkRowBusy,
   WorkRowWords,
   type CrewPopoverCrewmate,
   type MatePopoverRow,
@@ -109,8 +110,6 @@ import { useMergedGate, useProjectName } from "~/zerops/projectDoor";
 import { ZeropsChangeReview } from "~/components/zerops/review/ZeropsChangeReview";
 import { MateMainPreviewPop } from "~/components/zerops/place/SitesPopovers";
 import { noticeDoor } from "~/lib/notices";
-import { Spinner } from "~/components/ui/spinner";
-import { Text } from "~/components/ui/text";
 
 /** Where a project's bar stands in its header: across it, from its start to its end. */
 export function AppBarSeat({ children }: { readonly children: ReactNode }) {
@@ -187,14 +186,7 @@ function DraftWords({ appId, number }: { readonly appId: string; readonly number
   const orgId = useAccountOrgId();
   const mark = useProjection(draftMark, orgId === null ? null : { orgId, appId, number }, NO_MARK);
   const words = mark?.word ?? null;
-  // While work runs at its stop (its Mate at it, its Preview building), a spinner leads the word.
-  if (mark?.rung === "busy" && words !== null && words !== "")
-    return (
-      <Text className="flex min-w-0 items-center gap-1.5" render={<span />} variant="meta">
-        <Spinner aria-hidden="true" size="xs" tone="busy" />
-        <span className="min-w-0 truncate">{words}</span>
-      </Text>
-    );
+  if (mark?.rung === "busy" && words !== null && words !== "") return <WorkRowBusy words={words} />;
   return <WorkRowWords words={words} />;
 }
 
@@ -371,6 +363,7 @@ function useProjectParts(groupId: string | null) {
 const NO_PANEL: TasksPanelContent = {
   rowOf: (row: MateBarRow): MatePopoverRow => ({ ...row, said: null, onOpen: () => {} }),
   press: () => null,
+  assign: () => null,
   detail: () => null,
   places: () => null,
   onPlace: () => {},
@@ -415,6 +408,7 @@ function DraftRowPress({
   const { press, pending, held, said } = useChangeAskPress(link, act.press);
   return (
     <TaskPress
+      turn={act.press === "accept" || act.press === "merge" ? "affirming" : undefined}
       busyLabel={BUSY_WORDS[act.press] ?? act.word}
       held={held}
       label={act.word}
@@ -556,7 +550,6 @@ export function MateAppBar({
   const mainThread = useMateMainConversation(environmentId);
   const openMate = useOpenMate();
   const openWork = useOpenCrewWork(environmentId, groupId);
-  const composer = useComposerHandleContext();
 
   const card = run.card;
   const crewAtWork = card !== null && AT_WORK.has(card.phase);
@@ -637,6 +630,15 @@ export function MateAppBar({
     live: projectParts.live,
     release: projectParts.release,
   });
+  // The Backlog's tasks nobody took yet, each offered to this Mate by its row's Assign.
+  const backlogTaskIds = useMemo(
+    () =>
+      bar.backlog.flatMap((row) =>
+        row.open.kind === "task" && row.word === undefined ? [row.open.taskId] : [],
+      ),
+    [bar.backlog],
+  );
+  const take = useTaskTake(groupId, { taskIds: backlogTaskIds });
 
   const opened = useMateHeaderCues({ environmentId, currentThreadId: threadId });
   const mateBarFace: BarFace = {
@@ -770,6 +772,35 @@ export function MateAppBar({
             groupId === null || row.act === undefined || row.number === undefined ? null : (
               <DraftRowPress act={row.act} appId={groupId} key={row.key} number={row.number} />
             ),
+          assign: (row) => {
+            const mateId = mate.projectId;
+            if (row.open.kind !== "task" || row.word !== undefined || mateId === undefined)
+              return null;
+            const { taskId } = row.open;
+            const menu = take.takeMenuOf(taskId);
+            const offered =
+              menu.kind === "press"
+                ? menu.mate.projectId === mateId
+                : menu.mates.some((each) => each.projectId === mateId);
+            if (!offered) return null;
+            const write = take.writeOf(taskId);
+            return (
+              <TaskPress
+                turn="inverting"
+                busyLabel={MATE_BAR_WORDS.assigning}
+                held={undefined}
+                key={row.key}
+                label={MATE_BAR_WORDS.assign(mate.name)}
+                onPress={() => {
+                  take.onTake(taskId, mateId);
+                }}
+                pending={write?.kind === "working"}
+                said={
+                  write?.kind === "failed" || write?.kind === "unresolved" ? write.words : undefined
+                }
+              />
+            );
+          },
           detail: ({ number, titleId, onBack, onClose }) =>
             groupId === null ? null : (
               <ZeropsChangeReview
@@ -785,15 +816,6 @@ export function MateAppBar({
           onBoard: projectParts.onBoard,
           newTask: (at) =>
             groupId === null ? null : <NewBoardTask appId={groupId} at={at} key={groupId} />,
-          // Its own conversation's composer where the bar stands over it, else that conversation;
-          // none for a watcher, who reads it and never writes.
-          ask: watching
-            ? undefined
-            : () => {
-                const own = here === "mate" && crewmateFace === null ? composer?.current : null;
-                if (own != null) own.focusAtEnd();
-                else toMate();
-              },
           mateOf: projectParts.mateOf,
           hold:
             bar.hold === undefined || groupId === null

@@ -1852,8 +1852,9 @@ export const NO_TASKS_WORDS = {
     line: "Add a task to keep it for later, or ask a Mate to start on something now.",
   },
   backlog: {
-    title: "No tasks waiting",
-    line: "Keep work here for later. A Mate takes it from here into a Draft.",
+    /** Named after the Mate whose panel it stands in; on the Board, any Mate. */
+    line: (mate?: string) =>
+      `Keep ideas and to-dos here. You can assign them to ${mate === undefined ? "a mate" : `${mate} or another mate`} later.`,
   },
 } as const;
 

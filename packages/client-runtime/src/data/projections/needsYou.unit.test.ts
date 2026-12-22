@@ -806,7 +806,7 @@ it("PJ-ATWORKCOPY: While a conversation's runs go on, each Draft whose copy HQ's
   expect(atWork()).toEqual([{ known: [], held: [4] }]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeCard.ts | does === "busy" ? "is working" : "is changing it", → "is changing it",
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts | atWork(at.mate, does === "fixing" ? "is fixing it" : "is working") → atWork(at.mate, does === "fixing" ? "is fixing it" : "is changing it")
 it("PJ-COPYWAITS: A Draft held only by its copy's conversation going on says its Mate is working, never that its Mate is changing it, which only a run known to be about it says; breaks: feedback typed after a hand-over reads as the Mate changing a Draft nothing says it changes", () => {
   const { turn, copies, marks } = wrenAsks();
   const free = { kind: "working", since: 0, waitsOnHelpers: false } as const;
@@ -818,7 +818,7 @@ it("PJ-COPYWAITS: A Draft held only by its copy's conversation going on says its
     now: "worked-on",
   });
   turn({ ...free, about: [d(3)] }, 2);
-  expect(marks()[0]?.word, "known to be about it").toBe("Wren is changing it");
+  expect(marks()[0]?.word, "known to be about it").toBe("Wren is working");
 });
 
 // witness: packages/client-runtime/src/zerops/work/turnSubject.ts |   if (paused !== undefined) return { resumesAt: paused.resumesAt ?? null }; →   if (false) return { resumesAt: paused.resumesAt ?? null };
@@ -841,7 +841,7 @@ it("PJ-ATWORKWAITING: A Draft whose rework waits on the person's approval asks t
   const { turn, waiting, marks } = wrenAsks();
   turn({ kind: "waiting", on: "approval", words: "pnpm build", about: [d(3)] }, 1);
   expect(waiting(), "waiting, about #3").toEqual(["c:4"]);
-  expect(marks()[0]?.word).toBe("Wren is changing it");
+  expect(marks()[0]?.word).toBe("Wren is working");
 });
 
 // witness: packages/client-runtime/src/zerops/work/turnSubject.ts |     state?.kind === "waiting" || state?.kind === "paused" →     state?.kind === "waiting"
@@ -849,7 +849,7 @@ it("PJ-PAUSEBUILD: A Draft whose rework's build still runs while a usage limit p
   const { turn, waiting, marks } = wrenAsks();
   turn({ kind: "paused", about: [d(3)] }, 1, { about: [], resetsAt: null });
   expect(waiting(), "paused, its build on").toEqual(["c:4"]);
-  expect(marks()[0]?.word).toBe("Wren is changing it");
+  expect(marks()[0]?.word).toBe("Wren is working");
 });
 
 // witness: packages/client-runtime/src/data/projections/mateEngine.ts |       if (pause !== undefined) →       if (pause !== undefined && state.kind === "paused")

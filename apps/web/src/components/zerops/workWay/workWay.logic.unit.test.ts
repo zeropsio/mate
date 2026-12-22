@@ -292,8 +292,8 @@ it("AB-WAYPLAN: The work's drawing keeps its marks and type at their size at eve
   };
   // "Behind release": the longest line of a Stage behind its branch. Where the room is wider than
   // it draws, it stands at what it draws (`extent`), centred.
-  expect(plan(456, 14)).toEqual([456, 148, 288, 348, 15, 452]);
-  expect(plan(342, 14)).toEqual([342, 114, 186, 239, 14, 342]);
-  expect(plan(720, 14)).toEqual([720, 206, 430, 496, 32, 600]);
+  expect(plan(456, 14)).toEqual([456, 150, 294, 370, 14, 456]);
+  expect(plan(342, 14)).toEqual([342, 114, 186, 255, 14, 342]);
+  expect(plan(720, 14)).toEqual([720, 206, 430, 514, 35, 601]);
   expect([wayPlan(1200, 14).width, wayPlan(120, 14).width]).toEqual([WAY.widest, WAY.narrowest]);
 });

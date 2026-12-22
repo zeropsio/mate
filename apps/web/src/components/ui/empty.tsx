@@ -136,7 +136,7 @@ function EmptyContent({ className, ...props }: React.ComponentProps<"div">) {
  * up a crew*). The action may be a short column: a line about it over its press. `list` is the
  * same titled state where one list among others under their own heads holds nothing (an empty
  * Backlog over the Board's other lanes): smaller, claiming no room beyond its own, 16 px between
- * its parts; it always has a title.
+ * its parts; its title may be left out where the list's own head already names the place.
  */
 function EmptyState({
   mark,
@@ -159,11 +159,8 @@ function EmptyState({
   readonly action?: React.ReactNode;
   readonly size?: "line" | "row" | "list" | "section" | "page";
 }) {
-  if (
-    title !== undefined &&
-    title !== null &&
-    (size === "section" || size === "page" || size === "list")
-  ) {
+  const titled = title !== undefined && title !== null;
+  if (size === "list" || (titled && (size === "section" || size === "page"))) {
     const Heading = level === 2 ? "h2" : "h3";
     return (
       <div
@@ -182,15 +179,17 @@ function EmptyState({
       >
         {mark}
         <div className="flex max-w-100 flex-col items-center gap-1.5" data-slot="empty-header">
-          <Heading
-            className={cn(
-              "m-0 font-semibold text-foreground",
-              size === "page" ? "text-title" : "text-emphasis",
-            )}
-            data-slot="empty-title"
-          >
-            {title}
-          </Heading>
+          {titled ? (
+            <Heading
+              className={cn(
+                "m-0 font-semibold text-foreground",
+                size === "page" ? "text-title" : "text-emphasis",
+              )}
+              data-slot="empty-title"
+            >
+              {title}
+            </Heading>
+          ) : null}
           <p
             className="m-0 text-body text-muted-foreground leading-5.5"
             data-slot="empty-description"

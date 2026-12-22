@@ -940,13 +940,29 @@ export const MATE_BAR_WORDS = {
   work: (mateName: string) => `${mateName}'s work`,
   workSaid: (mateName: string, count: number, waits: boolean) =>
     `${mateName}'s work, ${countWords(count, "open", "open")}${waits ? ", waiting for you" : ""}`,
+  /** The Mate's work folded to one line while a Task Board lane is open: its Drafts and PRs. */
+  workFolded: (drafts: number, review: number) =>
+    `${countWords(drafts, "draft", "drafts")} · ${countWords(review, "PR", "PRs")}`,
+  /** The Task Board's landed lanes by their folds' names: merged into main, then released. */
+  mergedTo: "Merged to",
+  released: "Released",
+  /** A lane that holds nothing, its words under its name. */
+  emptyLane: (mate: string) => ({
+    progress: `${mate} is not working on any drafts`,
+    review: `${mate} has no open pull requests`,
+    merged: "Nothing merged yet",
+    live: "Nothing released yet",
+  }),
+  /** A Backlog task's quick press in the work panel: the Mate takes it, as the Board's Take does. */
+  assign: (mate: string) => `Assign to ${mate}`,
+  assigning: "Assigning",
   /** The way back from a work to the panel's list. */
   workBack: "Work",
   /** The panel's part below the Mate's own work: the project's Board, and its press. */
   taskBoard: "Task Board",
-  openBoard: "Open",
-  /** The Task Board's heading: the project's name, then the Board's. */
-  projectBoard: (projectName: string) => `${projectName} Task Board`,
+  openBoard: "Open Task board",
+  /** The Task Board's heading in the Mate's work panel. */
+  projectOverview: "Project overview",
   /** The Task Board's one fold of the other Mates' work under way, closed until opened. */
   otherMates: "Other Mates' work",
   /**
@@ -960,7 +976,6 @@ export const MATE_BAR_WORDS = {
     backlog: "Ask it for something new, or have it take a task from the Backlog below.",
     elsewhere: "Ask it for something new.",
   },
-  noWorkPress: (mateName: string) => `Ask ${mateName}`,
   /** The way a task goes, step by step, each with what it means. */
   way: {
     works: (mateName: string) => `${mateName} works on your request and turns it into a Draft.`,
