@@ -416,7 +416,7 @@ it("MN110: An Admin who cannot press Delete again sees a failed project deletion
   }
 });
 
-// witness: apps/web/src/components/zerops/deletion.logic.ts | JSON.stringify(left.keepRepos ?? []) === JSON.stringify(right.keepRepos ?? []) → true
+// witness: apps/web/src/components/zerops/deletion.logic.ts | JSON.stringify(left.deleteRepos ?? []) === JSON.stringify(right.deleteRepos ?? []) → true
 it("MN84: The page's Delete sends one start: the project's deletion naming its Mate and exactly the Zerops projects, Stages and Productions set to go, with the code kept where nothing of it stays in Zerops, or the Mate's own deletion keeping the project when nothing but the Mate goes; breaks: a part set to stay is deleted, one set to go is left, or the Mate and the project are deleted by two starts.", () => {
   const project = bakery({
     placements: [
@@ -453,7 +453,7 @@ it("MN84: The page's Delete sends one start: the project's deletion naming its M
         stages: ["Z_STAGE"],
         plains: ["p"],
         productions: ["made", "attached"],
-        keepRepos: ["web"],
+        deleteRepos: ["docs"],
       },
     },
   ] as const;
@@ -467,9 +467,10 @@ it("MN84: The page's Delete sends one start: the project's deletion naming its M
     });
     expect(start?.kind).toBe(row.kind);
     expect(start).toMatchObject(row.expected);
-    // A part that stays holds the code with it, and HQ is told so by name: it may be gone by then.
+    // Something stays in each: the start never says that nothing does, and names no code a part that stays holds.
+    expect(start).not.toHaveProperty("nothingStays");
     if (row.kind === "start-app-deletion" && row.selected.fates.p !== "goes")
-      expect(start).toMatchObject({ keepRepos: ["docs", "web"] });
+      expect(start).not.toHaveProperty("deleteRepos");
   }
   const base = deletionStart({
     orgId: "org",
@@ -480,7 +481,8 @@ it("MN84: The page's Delete sends one start: the project's deletion naming its M
   if (base.kind !== "start-app-deletion") throw new Error("expected application start");
   expect(sameDeletionStart(base, { ...base, id: "two" })).toBe(true);
   expect(sameDeletionStart(base, { ...base, plains: ["other"] })).toBe(false);
-  expect(sameDeletionStart(base, { ...base, keepRepos: ["docs"] })).toBe(false);
+  expect(sameDeletionStart(base, { ...base, deleteRepos: ["docs", "web"] })).toBe(false);
+  expect(sameDeletionStart(base, { ...base, nothingStays: true })).toBe(false);
   expect(sameDeletionStart(base, { ...base, stages: [] })).toBe(false);
   expect(sameDeletionStart(base, { ...base, productions: [] })).toBe(false);
 
@@ -491,7 +493,9 @@ it("MN84: The page's Delete sends one start: the project's deletion naming its M
   const selected = review(sameId, undefined, keptCode);
   expect(selected.rows.find((row) => row.kind === "stage")?.fate).toBe("goes");
   expect(selected.rows.find((row) => row.kind === "code" && row.id === "docs")?.fate).toBe("stays");
-  expect(selected.start).toMatchObject({ stages: ["docs"], keepRepos: ["docs"] });
+  expect(selected.start).toMatchObject({ stages: ["docs"], deleteRepos: ["web"] });
+  expect(selected.start).not.toHaveProperty("nothingStays");
+  expect(initial.start).toMatchObject({ nothingStays: true, deleteRepos: ["docs", "web"] });
 });
 
 // witness: apps/web/src/components/zerops/deletion.logic.ts | trimmed.length <= 100 → trimmed.length > 0
@@ -611,14 +615,16 @@ it("MN86: A project's deletion lists a part as deleting only while it runs: wait
       steps: [
         { part: "plain", name: "plain-name", state: "deleting" },
         { part: "plain", state: "pending" },
-        { part: "code", state: "pending", keeps: ["docs", "web"] },
+        { part: "code", state: "pending", deleteRepos: ["docs", "web"] },
+        { part: "code", state: "pending", deleteRepos: ["docs", "web"], nothingStays: true },
       ],
     }),
   );
   expect(plain.map((part) => [part.label, part.state])).toEqual([
     ["Zerops project plain-name", "here"],
     ["A Zerops project", "here"],
-    ["Its code, keeping docs and web", "here"],
+    ["Its code in docs and web", "here"],
+    ["Its code", "here"],
   ]);
 });
 
@@ -1180,7 +1186,6 @@ it("MN98: Delete again over a project's deletion that ended failed makes its for
     id: "op",
     appId: project.appId,
     stages: ["Z_STAGE"],
-    keepRepos: ["docs", "web"],
   } as const;
   const pageCases = [
     { project, past: undefined, state: "standing", offer: undefined, start: undefined },
@@ -1476,7 +1481,7 @@ it("MN100: A project's deletion page lists every part it holds, going or staying
   const specialChoice = chooseDeletionFate(choice(), constructor, "stays");
   const specialReview = review(emptyProject, undefined, specialChoice, specialNames);
   expect(specialReview.rows.find((row) => row.id === "constructor")?.fate).toBe("stays");
-  expect(specialReview.start).toMatchObject({ keepRepos: ["constructor"] });
+  expect(specialReview.start).toMatchObject({ deleteRepos: ["toString"] });
 });
 
 // witness: apps/web/src/components/zerops/deletion.logic.ts | takes it offline at once and can't be undone. → takes it offline at once. Its services have backups.
@@ -1731,13 +1736,13 @@ it("MN101: What the person set says what the project becomes, and the summary ag
 });
 
 // witness: apps/web/src/components/zerops/deletion.logic.ts | const steps: NonNullable<DeletionProject["steps"]> = project.steps ?? []; → const steps: NonNullable<DeletionProject["steps"]> = [];
-it("MN102: Delete again starts from what the stopped deletion named: each part its steps name goes, every other part stays, and the code its code part kept is kept; breaks: a Stage the person kept goes on the second press, or kept code is deleted.", () => {
+it("MN102: Delete again starts from what the stopped deletion named: each part its steps name goes, every other part stays, and only the repositories its code part names go, the setup files only where it said nothing stays; breaks: a Stage the person kept goes on the second press, or kept code is deleted.", () => {
   const project = bakery({
     placements: [],
     environments: [stage("one"), stage("two")],
     steps: [
       { part: "stage", projectId: "one", state: "pending" },
-      { part: "code", state: "pending", keeps: ["docs"] },
+      { part: "code", state: "pending", deleteRepos: ["web"] },
     ],
   });
   const selected = deletionChoiceAgain(project, holdings);
@@ -1751,7 +1756,11 @@ it("MN102: Delete again starts from what the stopped deletion named: each part i
   expect(noCode.fates).toMatchObject({ one: "goes", two: "stays" });
   expect(noCode.repoFates).toMatchObject({ docs: "stays", web: "stays" });
   const late = deletionChoiceAgain(
-    { ...project, environments: [], steps: [{ part: "code", state: "pending", keeps: ["docs"] }] },
+    {
+      ...project,
+      environments: [],
+      steps: [{ part: "code", state: "pending", deleteRepos: ["web"] }],
+    },
     undefined,
   );
   const rows = review({ ...project, environments: [] }, undefined, late, holdings).rows;
@@ -1763,7 +1772,7 @@ it("MN102: Delete again starts from what the stopped deletion named: each part i
       environments: [stage("docs")],
       steps: [
         { part: "stage", projectId: "docs", state: "pending" },
-        { part: "code", state: "pending", keeps: ["docs"] },
+        { part: "code", state: "pending", deleteRepos: ["web"] },
       ],
     },
     holdings,
@@ -1778,7 +1787,7 @@ it("MN102: Delete again starts from what the stopped deletion named: each part i
     openChanges: 0,
   };
   const special = deletionChoiceAgain(
-    { ...project, steps: [{ part: "code", state: "pending", keeps: ["constructor"] }] },
+    { ...project, steps: [{ part: "code", state: "pending", deleteRepos: ["toString"] }] },
     specialNames,
   );
   expect(special.repoFates.constructor).toBe("stays");
@@ -1914,14 +1923,14 @@ it("MN103: The setup files of a project whose only code they are, with nothing o
       label: "delete again after a code step that went",
       project,
       held: setupOnly,
-      selected: { ...choice(), codeAgain: { hasStep: true, keeps: [] } },
+      selected: { ...choice(), codeAgain: { nothingStays: true, deleteRepos: [] } },
       expected: ["goes", true],
     },
     {
       label: "delete again after a code step that kept setup",
       project,
       held: setupOnly,
-      selected: { ...choice(), codeAgain: { hasStep: true, keeps: ["group"] } },
+      selected: { ...choice(), codeAgain: { nothingStays: false, deleteRepos: ["docs"] } },
       expected: ["stays", true],
     },
     {
@@ -1944,6 +1953,7 @@ it("MN103: The setup files of a project whose only code they are, with nothing o
     appId: "app-bakery",
     stages: [],
     mates: ["Z_RYE"],
+    nothingStays: true,
     names: { Z_RYE: "Rye" },
   });
   const setup = initial.rows.find((row) => row.kind === "setup");
@@ -1971,6 +1981,7 @@ it("MN103: The setup files of a project whose only code they are, with nothing o
     appId: "app-bakery",
     stages: ["s"],
     mates: ["Z_RYE"],
+    nothingStays: true,
     names: { Z_RYE: "Rye", s: "s" },
   });
 
@@ -1986,6 +1997,7 @@ it("MN103: The setup files of a project whose only code they are, with nothing o
     kind: "start-app-deletion",
     appId: "app-bakery",
     stages: [],
+    nothingStays: true,
   });
 });
 
@@ -2369,7 +2381,7 @@ it("MN-BIRTH-ONEPRESS: A project's deletion takes its Mates being born in its on
 });
 
 // witness: apps/web/src/components/zerops/deletion.logic.ts | each.adoption !== undefined && joinedOf(each) === "stays" → each.adoption !== undefined
-it("MN-ADOPTION-PLAIN: An adoption HQ never placed as a Mate leaves its Zerops project what its own row says: chosen to go, it goes with the code and the kept repositories are sent; in no application yet, it holds nothing of this one; breaks: the page promises the project and its code stay while HQ deletes both", () => {
+it("MN-ADOPTION-PLAIN: An adoption HQ never placed as a Mate leaves its Zerops project what its own row says: chosen to go, it goes with the code and only the repositories that go are named; in no application yet, it holds nothing of this one; breaks: the page promises the project and its code stay while HQ deletes both", () => {
   const adopting = { ...birth("Z_SHOP"), adoption: "goes" as const };
   const plain = { projectId: "Z_SHOP", kind: "plain", name: "shop", deletable: true };
   const placements = [...bakery().placements, plain];
@@ -2378,7 +2390,7 @@ it("MN-ADOPTION-PLAIN: An adoption HQ never placed as a Mate leaves its Zerops p
     MATE,
     choice({ Z_SHOP: "goes" }, { Z_SHOP: true }, "bakery", { docs: "stays" }),
   );
-  expect(gone.start).toMatchObject({ plains: ["Z_SHOP"], keepRepos: ["docs"] });
+  expect(gone.start).toMatchObject({ plains: ["Z_SHOP"], deleteRepos: ["web"] });
   expect(gone.becomes.place).toBe("git");
   expect(gone.goes).toContain("Bran, with what its setup made");
   const stays = review(bakery({ placements, births: [adopting] }), MATE);

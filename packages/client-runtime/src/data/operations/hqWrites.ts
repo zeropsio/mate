@@ -141,7 +141,8 @@ declare module "../model.ts" {
       readonly mates?: ReadonlyArray<string>;
       readonly plains?: ReadonlyArray<string>;
       readonly productions?: ReadonlyArray<string>;
-      readonly keepRepos?: ReadonlyArray<string>;
+      readonly nothingStays?: true;
+      readonly deleteRepos?: ReadonlyArray<string>;
       readonly names?: Readonly<Record<string, string>>;
     };
     /**

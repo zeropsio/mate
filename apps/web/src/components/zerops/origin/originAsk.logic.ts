@@ -260,21 +260,19 @@ export function originNotBrought(
 }
 
 /**
- * What an engine that waits on a client's answer is still to hear of an open ask from HQ's record:
+ * What the engine is still to hear of an open ask from HQ's record:
  * connected, once HQ mounts the origin — from the card's sheet, or anywhere else — and its outcome
  * is one the Mate acts on: `main` brought in, so it wakes to code it can build on, never to a
  * repository still being copied; or paused, so it wakes and is told the realignment only it can
- * make; declined, once HQ brought the code in for every repository asked. A Mate HQ tells itself
- * (`capabilities.originTold`) hears nothing from here.
+ * make; declined, once HQ brought the code in for every repository asked.
  */
 export function originAskAnswer(
   state: OriginAskActivityPayload["state"],
   said: OriginAskSaid | null,
   outcome: OriginOutcome,
   bringing: OriginBringing,
-  toldByHq: boolean,
 ): OriginAskSaid | null {
-  if (state !== "open" || said !== null || toldByHq) return null;
+  if (state !== "open" || said !== null) return null;
   if (outcome.kind === "copied" || outcome.kind === "paused") return "connected";
   return bringing.kind === "kept" ? "declined" : null;
 }
@@ -934,7 +932,8 @@ export function originAskGroup(asks: ReadonlyArray<OriginAskOfRequest>): {
   /**
    * The one HQ repository that keeps its code on the asked address: a GitHub repository keeps one
    * repository's code, so of several asks naming one address the one HQ wired to it already, else
-   * the first (item 10: a second connect to it is `remote_taken`).
+   * the first (item 10: a second connect to it is `remote_taken`). Wired to a repository no ask
+   * names, from the project's Code, that one: the engine settles the ask by the address too.
    */
   readonly holder: (repos: Parameters<typeof originOutcome>[1]) => string;
   /** HQ's outcome for the holder (`originOutcome`). */
@@ -950,7 +949,11 @@ export function originAskGroup(asks: ReadonlyArray<OriginAskOfRequest>): {
       ? repos
       : [...new Set(asks.filter((ask) => ask.state === "connected").map((ask) => ask.repo))];
   const holderOf = (listed: Parameters<typeof originOutcome>[1]) =>
-    kept.find((repo) => originConnected({ url, repo }, listed)) ?? kept[0] ?? first?.repo ?? "";
+    kept.find((repo) => originConnected({ url, repo }, listed)) ??
+    listed?.find(({ name }) => originConnected({ url, repo: name }, listed))?.name ??
+    kept[0] ??
+    first?.repo ??
+    "";
   return {
     ask: {
       url,

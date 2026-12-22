@@ -183,12 +183,21 @@ it("OASK-PART-FAILED: Where one of several asked repositories was not brought in
   expect(originLeft(record, repos, asked, { url: URL_ })).toEqual(["web", "api"]);
 });
 
-// witness: apps/web/src/components/zerops/origin/originAsk.logic.ts |   if (state !== "open" || said !== null || toldByHq) return null; →   if (state !== "open" || said !== null) return null;
-it("OASK-WHO-TELLS: Code kept in Mate reaches a Mate that waits on a client from any open card, whoever pressed; a Mate HQ tells itself hears nothing from a tab; breaks: the older Mate sleeps when the pressing tab is closed, or the newer one is woken before HQ's own word", () => {
-  const kept = { kind: "kept" } as const;
+// witness: apps/web/src/components/zerops/origin/originAsk.logic.ts |   return bringing.kind === "kept" ? "declined" : null; →   return null;
+it("OASK-LEFT-OPEN: An ask still open once HQ brought the code into Mate, or holds it on GitHub, is answered from any open card, whoever pressed, and not while the code is on its way; breaks: the card says kept while the Mate waits for an answer nobody gives", () => {
   const mounting = { kind: "mounting" } as const;
-  expect(originAskAnswer("open", null, mounting, kept, false)).toBe("declined");
-  expect(originAskAnswer("open", null, mounting, kept, true)).toBe(null);
-  expect(originAskAnswer("open", null, { kind: "copied" }, { kind: "none" }, true)).toBe(null);
-  expect(originAskAnswer("open", null, mounting, { kind: "running", since: AT }, false)).toBe(null);
+  expect(originAskAnswer("open", null, mounting, { kind: "kept" })).toBe("declined");
+  expect(originAskAnswer("open", null, { kind: "copied" }, { kind: "none" })).toBe("connected");
+  expect(originAskAnswer("open", null, mounting, { kind: "running", since: AT })).toBe(null);
+  expect(originAskAnswer("declined", null, mounting, { kind: "kept" })).toBe(null);
+});
+
+// witness: apps/web/src/components/zerops/origin/originAsk.logic.ts |     listed?.find(({ name }) => originConnected({ url, repo: name }, listed))?.name ?? →     undefined ??
+it("OASK-HELD-ELSEWHERE: An address connected to a repository the ask does not name is that repository's, open and answered alike; breaks: the card says Not on GitHub and asks to connect again what the project's Code already connected", () => {
+  const listed = [{ name: "webdev" } as never, wired("apidev")];
+  for (const state of ["open", "connected"] as const) {
+    const group = originAskGroup([{ ...ask("r-1", "webdev"), state }] as never);
+    expect(group.holder(listed)).toBe("apidev");
+    expect(group.outcome(listed)).toEqual({ kind: "copied" });
+  }
 });

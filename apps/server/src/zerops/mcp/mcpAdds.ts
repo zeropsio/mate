@@ -2,7 +2,7 @@
  * What became of each proposal card's Add (`McpServerAddInput.proposal`): the Mate carries it to
  * its end once it has it, whatever becomes of the tab that pressed, and keeps how it ended in its
  * state directory (`mcp-adds.json`) — so every screen reads the end from the Mate's own list, also
- * after its restart. A key the person typed is never kept: an add the restart cut before its
+ * after its restart. Every end is kept: one forgotten would offer its card's Add again. A key the person typed is never kept: an add the restart cut before its
  * server was written ended failed, for the person to press again.
  *
  * @module mcpAdds
@@ -18,9 +18,6 @@ import * as Schema from "effect/Schema";
 
 import { writeFileStringAtomically } from "../../atomicWrite.ts";
 import { readKeptLedger } from "../keptFile.ts";
-
-/** How many cards are kept: the oldest go first. */
-const KEPT_ADDS = 200;
 
 const KeptAdd = Schema.Struct({
   /** The server it adds. */
@@ -53,12 +50,7 @@ export const makeMcpAdds = Effect.fnUntraced(function* (file: McpAddsFile) {
 
   const keep = (proposal: string, add: KeptAdd) =>
     Effect.suspend(() => {
-      kept.delete(proposal);
       kept.set(proposal, add);
-      for (const oldest of kept.keys()) {
-        if (kept.size <= KEPT_ADDS) break;
-        kept.delete(oldest);
-      }
       return file.write(Object.fromEntries(kept));
     });
 

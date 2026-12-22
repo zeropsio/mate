@@ -151,3 +151,20 @@ it.effect(
       });
     }),
 );
+
+// witness: apps/server/src/zerops/mcp/mcpAdds.ts | kept.set(proposal, add); → { kept.set(proposal, add); if (kept.size > 200) kept.delete([...kept.keys()][0]!); }
+it.effect(
+  "RH-MCPADDALLKEPT: A Mate says how every card's add ended, the oldest of many included; breaks: an early card offers its Add again and the tool is added twice",
+  () =>
+    Effect.gen(function* () {
+      const file = fileOf();
+      const adds = yield* makeMcpAdds(file);
+      yield* adds.run(CARD, "linear", listed, listed);
+      for (let each = 0; each < 200; each += 1)
+        yield* adds.run(`card-${each}`, "linear", listed, listed);
+      expect((yield* makeMcpAdds(file)).shown(LINEAR)[0]).toEqual({
+        proposal: CARD,
+        state: "added",
+      });
+    }),
+);

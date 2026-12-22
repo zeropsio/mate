@@ -122,3 +122,24 @@ it("CDS-DECISIONHEARD: A decision heard has every undecided card of the conversa
     asked: [["mcp-flora", "mcp-other"], ["mcp-other"]],
   });
 });
+
+// witness: apps/web/src/zerops/proposalRecord.ts | const first = !heardAt.has(id); → const first = true;
+it("CDS-DECISIONAWAY: A card that waits reads HQ again when the Mate's decisions moved while it was off the screen, and one that is decided, or heard nothing new, does not; breaks: a colleague's decision made while another conversation was open leaves the card offering Approve", async () => {
+  const held: HqProposalDecision[] = [];
+  const hq = hqThatMisses(0, held);
+  const record = makeProposalRecord(tab().listen);
+  await record.read(hq.at, ["mcp-flora"]);
+  await record.heard(hq.at, "mcp-flora", "t-1");
+  held.push(DONE);
+  // Drawn again: nothing heard yet, then the decision that came meanwhile.
+  await record.heard(hq.at, "mcp-flora", "t-1");
+  const before = entryOf(record, "mcp-flora").state;
+  await record.heard(hq.at, "mcp-flora", "t-2");
+  const after = entryOf(record, "mcp-flora").state;
+  await record.heard(hq.at, "mcp-flora", "t-3");
+  expect({ before, after, asked: hq.asked.length }).toEqual({
+    before: undefined,
+    after: "done",
+    asked: 2,
+  });
+});

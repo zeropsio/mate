@@ -892,9 +892,10 @@ export function makeHqExecutor(ports: {
                 ...(intent.productions === undefined || intent.productions.length === 0
                   ? {}
                   : { productions: intent.productions }),
-                ...(intent.keepRepos === undefined || intent.keepRepos.length === 0
+                ...(intent.nothingStays === true ? { nothingStays: true as const } : {}),
+                ...(intent.deleteRepos === undefined || intent.deleteRepos.length === 0
                   ? {}
-                  : { keepRepos: intent.keepRepos }),
+                  : { deleteRepos: intent.deleteRepos }),
                 ...(intent.names === undefined || Object.keys(intent.names).length === 0
                   ? {}
                   : { names: intent.names }),

@@ -512,7 +512,10 @@ export interface DeletionChoice {
   readonly slid: Readonly<Record<string, boolean>>;
   readonly projectName: string;
   /** A stopped operation's code selection, including repositories read after the form opens. */
-  readonly codeAgain?: { readonly hasStep: boolean; readonly keeps: ReadonlyArray<string> };
+  readonly codeAgain?: {
+    readonly nothingStays: boolean;
+    readonly deleteRepos: ReadonlyArray<string>;
+  };
 }
 
 export interface DeletionRow {
@@ -542,7 +545,10 @@ type DeletionStartBody =
       readonly mates?: ReadonlyArray<string>;
       readonly plains?: ReadonlyArray<string>;
       readonly productions?: ReadonlyArray<string>;
-      readonly keepRepos?: ReadonlyArray<string>;
+      /** Everything goes, as this review said; without it HQ keeps whatever the start does not name. */
+      readonly nothingStays?: true;
+      /** The code repositories that go. */
+      readonly deleteRepos?: ReadonlyArray<string>;
       readonly names?: Readonly<Record<string, string>>;
     };
 
@@ -587,14 +593,16 @@ export function deletionChoiceAgain(
     steps.flatMap((step) => (step.projectId === undefined ? [] : [step.projectId])),
   );
   const code = steps.find((step) => step.part === "code");
-  const keeps = new Set(code?.keeps ?? []);
+  const deleteRepos = code?.deleteRepos ?? [];
   const choice = everythingStays(project);
   const fates: Record<string, "goes" | "stays"> = { ...choice.fates };
   for (const id of Object.keys(fates)) fates[id] = named.has(id) ? "goes" : "stays";
   const repoFates = Object.fromEntries(
     (holdings?.repos ?? []).map((repo) => [
       repo.name,
-      code !== undefined && !keeps.has(repo.name) ? ("goes" as const) : ("stays" as const),
+      (repo.role === "setup" ? code?.nothingStays === true : deleteRepos.includes(repo.name))
+        ? ("goes" as const)
+        : ("stays" as const),
     ]),
   );
   return {
@@ -602,7 +610,7 @@ export function deletionChoiceAgain(
     repoFates,
     slid: {},
     projectName: "",
-    codeAgain: { hasStep: code !== undefined, keeps: code?.keeps ?? [] },
+    codeAgain: { nothingStays: code?.nothingStays === true, deleteRepos },
   };
 }
 
@@ -779,9 +787,7 @@ export function deletionReview(input: {
     const switchable = !partStays && repo.canKeep;
     const recorded = choice.codeAgain;
     const defaultFate =
-      recorded !== undefined && (!recorded.hasStep || recorded.keeps.includes(repo.name))
-        ? "stays"
-        : "goes";
+      recorded !== undefined && !recorded.deleteRepos.includes(repo.name) ? "stays" : "goes";
     const chosenFate = Object.hasOwn(choice.repoFates, repo.name)
       ? choice.repoFates[repo.name]
       : undefined;
@@ -806,10 +812,7 @@ export function deletionReview(input: {
     const repoStays = rows.some((row) => row.kind === "code" && row.fate === "stays");
     const switchable = oneMate && parts.length === 0 && repos.length === 0;
     const recorded = choice.codeAgain;
-    const defaultFate =
-      recorded !== undefined && (!recorded.hasStep || recorded.keeps.includes(RECIPE_REPO))
-        ? "stays"
-        : "goes";
+    const defaultFate = recorded !== undefined && !recorded.nothingStays ? "stays" : "goes";
     const chosenFate = Object.hasOwn(choice.repoFates, RECIPE_REPO)
       ? choice.repoFates[RECIPE_REPO]
       : undefined;
@@ -951,12 +954,8 @@ export function deletionReview(input: {
   const plains = selected("plain"),
     stages = selected("stage"),
     productions = selected("production");
-  // Named beside a part that stays too: HQ reads that part again, and one deleted meanwhile takes no
-  // repository this review said stays.
-  const keepRepos = rows
-    .filter((row) => row.kind === "code" && row.fate === "stays")
-    .map((row) => row.id)
-    .sort();
+  // Only what goes is said: HQ keeps what a start does not name, whatever is deleted meanwhile.
+  const deleteRepos = selected("code").sort();
   const start: DeletionStartBody | undefined =
     missing !== null
       ? undefined
@@ -969,7 +968,8 @@ export function deletionReview(input: {
             ...(named.length === 0 ? {} : { mates: named.map((each) => each.id) }),
             ...(plains.length === 0 ? {} : { plains }),
             ...(productions.length === 0 ? {} : { productions }),
-            ...(keepRepos.length === 0 ? {} : { keepRepos }),
+            ...(place === "gone" ? { nothingStays: true as const } : {}),
+            ...(deleteRepos.length === 0 ? {} : { deleteRepos }),
             ...(Object.keys(names).length === 0 ? {} : { names }),
           };
   return {
@@ -1026,7 +1026,8 @@ export function sameDeletionStart(
       JSON.stringify(left.stages) === JSON.stringify(right.stages) &&
       JSON.stringify(left.plains ?? []) === JSON.stringify(right.plains ?? []) &&
       JSON.stringify(left.productions ?? []) === JSON.stringify(right.productions ?? []) &&
-      JSON.stringify(left.keepRepos ?? []) === JSON.stringify(right.keepRepos ?? [])
+      left.nothingStays === right.nothingStays &&
+      JSON.stringify(left.deleteRepos ?? []) === JSON.stringify(right.deleteRepos ?? [])
     );
   return false;
 }
@@ -1088,7 +1089,10 @@ export function deletionParts(project: DeletionProject): ReadonlyArray<DeletionP
         return [
           {
             part: "code",
-            label: step.keeps?.length ? `Its code, keeping ${listWords(step.keeps)}` : "Its code",
+            label:
+              step.nothingStays !== true && step.deleteRepos?.length
+                ? `Its code in ${listWords(step.deleteRepos)}`
+                : "Its code",
             state,
           },
         ];

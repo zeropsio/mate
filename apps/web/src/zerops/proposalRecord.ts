@@ -30,7 +30,7 @@ import type {
   HqProposalDecision,
   HqProposalDecisionWrite,
 } from "@t3tools/client-runtime/zerops/hq";
-import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 
 import { onAccountLifetimeClose } from "./accountLifetime";
 import { browserPlatformSignals } from "./browserSignals";
@@ -221,6 +221,8 @@ export function makeProposalRecord(wakes: PlatformSignals["listen"]) {
   let pending: { at: ProposalDecisionsAt; ids: Set<string> } | null = null;
   /** Asked for again in this task: read together, in one call, once it ends. */
   let again: { at: ProposalDecisionsAt; ids: Set<string>; done: Promise<void> } | null = null;
+  /** The Mate's `decidedAt` each card last heard, kept while the card is not on the screen. */
+  const heardAt = new Map<string, string | undefined>();
   const runningHere = new Set<string>();
   const sending = new Set<string>();
   const listeners = new Set<() => void>();
@@ -417,6 +419,19 @@ export function makeProposalRecord(wakes: PlatformSignals["listen"]) {
       }
     },
     /**
+     * A decision of the Mate's proposals, heard: a card still undecided or running reads HQ again
+     * once `decided` is past what it last heard, also when it moved while the card was off the
+     * screen.
+     */
+    async heard(at: ProposalDecisionsAt, id: string, decided: string | undefined): Promise<void> {
+      const first = !heardAt.has(id);
+      if (!first && heardAt.get(id) === decided) return;
+      heardAt.set(id, decided);
+      const state = decisions[id]?.state;
+      if (first || (state === undefined ? decided === undefined : state !== "running")) return;
+      await this.reread(at, id);
+    },
+    /**
      * Reads what HQ holds of `id` again: the operation carrying out its approval moved, or a
      * decision was heard. Every card asking in one task is read in one call.
      */
@@ -464,6 +479,7 @@ export function makeProposalRecord(wakes: PlatformSignals["listen"]) {
       answered.clear();
       asking.clear();
       unread.clear();
+      heardAt.clear();
       hearWakes();
       runningHere.clear();
       sending.clear();
@@ -578,16 +594,10 @@ export function useProposalDecision(
   useEffect(() => {
     if (at !== null && running && moved !== undefined) void record.reread(at, id);
   }, [at, id, running, moved]);
-  // Another person's decision, heard: an undecided or running card reads HQ again once when the
-  // Mate's `decidedAt` moves past what it first saw.
-  const settled = drawn.entry(id).decision;
-  const waits = settled === undefined || settled.state === "running";
-  const firstHeard = useRef(decided);
+  // Another person's decision, heard.
   useEffect(() => {
-    if (at === null || decided === firstHeard.current) return;
-    firstHeard.current = decided;
-    if (waits && (decided !== undefined || running)) void record.reread(at, id);
-  }, [at, id, waits, running, decided]);
+    if (at !== null) void record.heard(at, id, decided);
+  }, [at, id, decided]);
   const approve = useCallback(
     async (
       operationId: string,

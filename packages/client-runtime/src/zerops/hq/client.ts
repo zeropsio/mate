@@ -476,8 +476,8 @@ export const HqOperation = Schema.Struct({
   ),
   /**
    * An application's deletion's parts in the order it runs them, each by its project where it has
-   * one, and how it stands: `pending`, `deleting` or `gone`. A `code` part names in `keeps`
-   * the repositories it keeps. Read as strings, as `kind` and `phase` are.
+   * one, and how it stands: `pending`, `deleting` or `gone`. A `code` part names in `deleteRepos`
+   * the repositories that go, and says `nothingStays` when the project goes with everything. Read as strings, as `kind` and `phase` are.
    */
   steps: Schema.optionalKey(
     Schema.Array(
@@ -485,7 +485,8 @@ export const HqOperation = Schema.Struct({
         part: Schema.String,
         projectId: Schema.optionalKey(Schema.String),
         name: Schema.optionalKey(Schema.String),
-        keeps: Schema.optionalKey(Schema.Array(Schema.String)),
+        deleteRepos: Schema.optionalKey(Schema.Array(Schema.String)),
+        nothingStays: Schema.optionalKey(Schema.Boolean),
         state: Schema.String,
       }),
     ),
@@ -1023,7 +1024,8 @@ export interface HqApi {
   /**
    * Starts an application's deletion with the person's access token (`POST
    * /api/apps/{appId}/deletion`): HQ acts on the named Mate and project parts and leaves the others
-   * standing. It keeps the named repositories when no project part remains. `id` as
+   * standing. Once no project part remains it deletes the repositories `deleteRepos` names, and
+   * the application only where `nothingStays`: what the start does not say goes stays. `id` as
    * `startMateDeletion`'s.
    */
   readonly startAppDeletion: (
@@ -1035,7 +1037,8 @@ export interface HqApi {
       readonly mates?: ReadonlyArray<string>;
       readonly plains?: ReadonlyArray<string>;
       readonly productions?: ReadonlyArray<string>;
-      readonly keepRepos?: ReadonlyArray<string>;
+      readonly nothingStays?: true;
+      readonly deleteRepos?: ReadonlyArray<string>;
       readonly names?: Readonly<Record<string, string>>;
     },
   ) => Promise<Partial<HqWriteCommit> | void>;

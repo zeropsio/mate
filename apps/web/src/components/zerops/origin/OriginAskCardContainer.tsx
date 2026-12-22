@@ -4,8 +4,8 @@
  * repository asks once for each —, the application HQ places the Mate in (whose repositories the
  * GitHub app mounts) and the pick — on GitHub once HQ mounts every asked repository, from the
  * card's sheet or anywhere else, or in Mate on its press, which HQ carries out as its own operation
- * for each repository asked, with or without this tab. HQ tells the Mate either itself; an older
- * Mate hears it from any open card. The card's state is the engine's records, HQ's mount and HQ's
+ * for each repository asked, with or without this tab. HQ tells the Mate either itself, and any
+ * open card too: an older Mate hears it only there. The card's state is the engine's records, HQ's mount and HQ's
  * record of the follow; this tab holds only a pick still on its way to them.
  */
 import {
@@ -19,7 +19,6 @@ import { use, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ConversationWatchContext } from "~/components/chat/conversationWatch";
 
 import { useThreadDetail } from "~/state/entities";
-import { useOriginToldByHq } from "~/zerops/useOriginToldByHq";
 import { threadEnvironment } from "~/state/threads";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { useMateOfEnvironment } from "~/zerops/accountEnvironments";
@@ -114,7 +113,6 @@ function AskCard({
     () => originBringing(detail.follows, repos, asked, ask),
     [ask, asked, detail.follows, repos],
   );
-  const toldByHq = useOriginToldByHq(environmentId);
   const failure = useHqAppFailure(appId ?? "");
   const target = useGitTargetOperations(appId ?? "");
   const offer = hqOffer(target.can, HQ_REMOTE_WRITE_VERB);
@@ -215,9 +213,9 @@ function AskCard({
     first,
     repos?.find((entry) => entry.name === first),
   );
-  // For a Mate HQ does not tell itself: HQ mounting the asked repository, from the sheet or anywhere
-  // else, or bringing its code into Mate, answers once here, from any open card.
-  const due = originAskAnswer(ask.state, pending, outcome, bringing, toldByHq);
+  // HQ mounting the asked repository, from the sheet or anywhere else, or bringing its code into
+  // Mate, answers once here, from any open card: a Mate HQ told already takes it as settled.
+  const due = originAskAnswer(ask.state, pending, outcome, bringing);
   const answered = useRef(false);
   // The Mate did not take the answer HQ's record gave: the card says so, with a press to tell it
   // again (item 3), never a fold to "Kept on GitHub" the Mate never heard.
