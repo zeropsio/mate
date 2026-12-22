@@ -182,7 +182,7 @@ it("MN-CARDWAITS: Needs you holds whatever a person or a Mate wants of the reade
       kind: "release-asked",
       key: "other",
       since: "2026-12-20T11:00:00.000Z",
-      asked: { groupId: "coffee", name: "Coffee", by: [kim], count: 1, title: "Beans" },
+      asked: { groupId: "coffee", name: "Coffee", by: [kim], count: 3 },
     },
     { kind: "release", key: "failed", release: { groupId: "tea", name: "Tea", tag: "v4" } },
   ];
@@ -190,7 +190,7 @@ it("MN-CARDWAITS: Needs you holds whatever a person or a Mate wants of the reade
   expect(work.map((entry) => (entry.kind === "one" ? entry.row.title : entry.title))).toEqual([
     "Release v4 failed",
     "Which tea?",
-    "Kim asks you to release: Beans",
+    "Kim asks you to release 3 changes",
     "Kim asks you to release: Gift cards",
     "Kim asks you to merge: Faster search",
     "Seasonal list",

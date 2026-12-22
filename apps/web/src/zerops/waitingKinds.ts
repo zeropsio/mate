@@ -70,7 +70,7 @@ function releaseAskWords({ by, count, title }: WaitingReleaseAsk): string {
   const who = by.length === 0 ? "Somebody" : listWords(by.map(({ called }) => called));
   const asks = `${who} ${oneOrMany(Math.max(by.length, 1), "asks", "ask")} you to release`;
   if (title !== undefined) return `${asks}: ${title}`;
-  return count === 0 ? asks : `${asks} of ${countWords(count, "change")}`;
+  return count === 0 ? asks : `${asks} ${countWords(count, "change")}`;
 }
 
 /** The change an item waits on: a change without a Mate, or a Mate's. */
