@@ -377,7 +377,7 @@ import { rememberTimelineInset, rememberedTimelineInset } from "./chat/timelineI
 import { resolveTimelineIsAtEnd, type MateAway } from "./chat/MessagesTimeline.logic";
 import { ChatHeader, headerLead } from "./chat/ChatHeader";
 import { useAlsoWorkingHint } from "./chat/alsoWorking";
-import { answerOnce } from "./chat/answerOnce";
+import { answerOnce, releaseAnswered } from "./chat/answerOnce";
 import { PanelLayoutControls } from "./chat/PanelLayoutControls";
 import type { ExpandedImagePreview } from "./chat/ExpandedImagePreview";
 import { useOptimisticMessages } from "./chat/useOptimisticMessages";
@@ -1588,6 +1588,13 @@ function ConversationView(props: ChatViewProps) {
     () => derivePendingRequests(threadActivities),
     [threadActivities],
   );
+  useEffect(() => {
+    releaseAnswered(
+      heldRequestIdsRef.current,
+      new Set([...pendingApprovals, ...pendingUserInputs].map(({ requestId }) => requestId)),
+      setRespondingRequestIds,
+    );
+  }, [pendingApprovals, pendingUserInputs]);
   // Native subagent fold: memoized by activity-list identity, shared by the
   // Agents surface, live strip, and workflow cards. v2Projection is null
   // until orchestration-v2 lands (source precedence lives in the derive).

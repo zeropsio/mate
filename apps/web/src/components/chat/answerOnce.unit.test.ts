@@ -1,10 +1,10 @@
 import { AsyncResult } from "effect/reactivity";
 import { expect, it } from "vite-plus/test";
 
-import { answerOnce } from "./answerOnce";
+import { answerOnce, releaseAnswered } from "./answerOnce";
 
 // witness: apps/web/src/components/chat/answerOnce.ts | if (result._tag === "Failure") { → if (true) {
-it("CS-ANSWERONCE: What the agent asks takes one answer, held from the press on past the Mate's yes until the ask leaves, and only an answer that failed can be given again; breaks: Allow is taken and, before the approval closes, Deny is pressed on it too", async () => {
+it("CS-ANSWERONCE: What the agent asks takes one answer, held from the press on past the Mate's yes until the ask leaves, and only an answer that failed, or an ask that left and was opened again, can be answered again; breaks: Allow is taken and, before the approval closes, Deny is pressed on it too", async () => {
   const held = new Set<string>();
   const drawn: ReadonlyArray<string>[] = [];
   const sent: string[] = [];
@@ -22,11 +22,17 @@ it("CS-ANSWERONCE: What the agent asks takes one answer, held from the press on 
   expect(await answer("approval", "deny")).toBeUndefined();
   await answer("question", "yes", true);
   await answer("question", "yes again");
-  expect(sent).toEqual(["allow", "yes", "yes again"]);
+  const draw = (ids: ReadonlyArray<string>) => drawn.push(ids);
+  releaseAnswered(held, new Set(["approval", "question"]), draw);
+  releaseAnswered(held, new Set(["question"]), draw);
+  await answer("approval", "deny, asked again");
+  expect(sent).toEqual(["allow", "yes", "yes again", "deny, asked again"]);
   expect(drawn).toEqual([
     ["approval"],
     ["approval", "question"],
     ["approval"],
     ["approval", "question"],
+    ["question"],
+    ["question", "approval"],
   ]);
 });

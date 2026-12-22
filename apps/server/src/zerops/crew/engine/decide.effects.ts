@@ -690,6 +690,14 @@ const failedForGood = (b: Builder, effectId: EffectId, pending: PendingEffect): 
     return goalOnceBegun(b, copyReleased(b, member, { _tag: "lease-kept", reason: "failed" }));
   }
   if (draftEffectFailed(b, pending)) return;
+  if (pending.kind === "crew.app.run" && member !== undefined) {
+    // The app says it too, where the press that asked for it reads why (Try it).
+    b.emit({
+      _tag: "CrewmateUpdated",
+      handle: member.handle,
+      set: { appFailure: "every try to start it failed" },
+    });
+  }
   const task = pending.taskId === null ? undefined : b.state.tasks[pending.taskId];
   if (pending.kind === "crew.deliver") b.emit({ _tag: "DeliveryClosed", effectId });
   if (task?.starting != null) {

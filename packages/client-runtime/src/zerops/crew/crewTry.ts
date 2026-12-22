@@ -13,7 +13,7 @@
  *
  * Pure: no clock, no I/O.
  */
-import type { CrewAttention, CrewHost, Crewmate } from "@t3tools/contracts";
+import type { CrewHost, Crewmate } from "@t3tools/contracts";
 import type { AppAddress } from "../placeAddresses.ts";
 import { crewAppFailedWords, crewShowFailedWords, crewTryEndedWords } from "./phrases.ts";
 
@@ -142,19 +142,10 @@ export function crewTryWait(
   tries: CrewTry,
   crewmate: Pick<Crewmate, "handle" | "displayName" | "app" | "showFailure">,
   host: Pick<CrewHost, "host" | "claim"> | undefined,
-  attention: ReadonlyArray<Pick<CrewAttention, "kind" | "handle" | "taskId" | "text">>,
 ): CrewTryWait {
   const claim = tries.where === "dev" ? host?.claim : undefined;
   const asked = claim?.handle === crewmate.handle ? claim : undefined;
   const runs = tries.state.kind === "running" || tries.state.kind === "shown";
-  // An app's start the Mate gave up on says so as a row of its own, not as the app's failure.
-  const gaveUp =
-    tries.where === "own" && !runs
-      ? attention.find(
-          (row) =>
-            row.kind === "interrupted" && row.handle === crewmate.handle && row.taskId === null,
-        )
-      : undefined;
   return {
     underWay:
       runs ||
@@ -163,7 +154,7 @@ export function crewTryWait(
     failure:
       crewTryFailedWords(tries, crewmate) ??
       (asked?.refusal === undefined
-        ? (gaveUp?.text ?? null)
+        ? null
         : crewTryEndedWords(asked.refusal, crewmate.displayName, host?.host)),
   };
 }

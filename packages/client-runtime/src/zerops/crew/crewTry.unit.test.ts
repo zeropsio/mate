@@ -44,7 +44,7 @@ it("CA-TRYFAILED: Try it's wait settles with why its start did not serve the wor
 });
 
 // witness: packages/client-runtime/src/zerops/crew/crewTry.ts | (asked?.refusal === undefined → (true
-it("CA-TRYWAIT: Try it's wait follows the Mate's own record: on its way while its Show on dev is asked for and not refused, or while its work runs unanswered; over with why once dev refused it or its app's start was given up; breaks: a start dev refused leaves the wait standing, and a clock drops it with no word", () => {
+it("CA-TRYWAIT: Try it's wait follows the Mate's own record: on its way while its Show on dev is asked for and not refused, or while its work runs unanswered; over with why once dev refused it or its app did not start; breaks: a start dev refused leaves the wait standing, and a clock drops it with no word", () => {
   const crewmate = {
     handle: "backend",
     displayName: "Backend",
@@ -54,25 +54,20 @@ it("CA-TRYWAIT: Try it's wait follows the Mate's own record: on its way while it
     host: "appdev",
     claim: { state: "requested", grantWaiting: false, ...claim } as const,
   });
-  const gaveUp = {
-    kind: "interrupted",
-    handle: "backend",
-    taskId: null,
-    text: "Its app couldn't be started.",
-  } as const;
+  const failed = { ...crewmate, app: { ...crewmate.app, failure: "exit 1" } };
   const dev: CrewTry = { where: "dev", state: { kind: "show" } };
   const own = (kind: "stopped" | "running"): CrewTry => ({ where: "own", state: { kind } });
   expect([
-    crewTryWait(dev, crewmate, host({ handle: "backend" }), []),
-    crewTryWait(dev, crewmate, host({ handle: "backend", refusal: "unreadable" }), []),
-    crewTryWait(dev, crewmate, host({ handle: "frontend" }), []),
-    crewTryWait(own("running"), crewmate, undefined, []),
-    crewTryWait(own("stopped"), crewmate, undefined, [gaveUp]),
+    crewTryWait(dev, crewmate, host({ handle: "backend" })),
+    crewTryWait(dev, crewmate, host({ handle: "backend", refusal: "unreadable" })),
+    crewTryWait(dev, crewmate, host({ handle: "frontend" })),
+    crewTryWait(own("running"), crewmate, undefined),
+    crewTryWait(own("stopped"), failed, undefined),
   ]).toEqual([
     { underWay: true, failure: null },
     { underWay: false, failure: crewTryEndedWords("unreadable", "Backend", "appdev") },
     { underWay: false, failure: null },
     { underWay: true, failure: null },
-    { underWay: false, failure: "Its app couldn't be started." },
+    { underWay: false, failure: crewAppFailedWords("Backend", "exit 1") },
   ]);
 });

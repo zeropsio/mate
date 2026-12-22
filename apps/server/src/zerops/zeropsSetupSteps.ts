@@ -12,14 +12,19 @@
  *
  * @module zeropsSetupSteps
  */
-import type {
-  ConversationAgent,
-  StandUpHeadline,
-  StandUpVerdict,
-  ZeropsAgentAuth,
-  ZeropsAgentId,
-  ZeropsUserId,
+import {
+  wakeId as wakeIdOf,
+  type ConversationAgent,
+  type ConversationId,
+  type StandUpHeadline,
+  type StandUpVerdict,
+  type WakeId,
+  type ZeropsAgentAuth,
+  type ZeropsAgentId,
+  type ZeropsUserId,
 } from "@t3tools/contracts";
+import * as Effect from "effect/Effect";
+import * as Hash from "effect/Hash";
 
 import type { HqRun } from "@t3tools/shared/hqChanges";
 import { turnRefusal } from "@t3tools/shared/zeropsAgentAuth";
@@ -109,6 +114,51 @@ export const heldRuns = (
   held: ReadonlyArray<HqRun> | undefined,
   status: ZcpStatus | null,
 ): ReadonlyArray<HqRun> | undefined => status?.runs ?? held;
+
+/**
+ * The wake key of a verdict's hand-over: the same for the same verdict of the same stand-up (its
+ * section's start and its rows), so pressing again arms no second turn; a new stand-up's or a
+ * changed verdict's is new, and so is each `attempt` after one that never reached the agent.
+ */
+const verdictWakeKey = (startedAt: string, verdict: StandUpVerdict, attempt: number): string =>
+  `mate-standup-verdict-${startedAt}-${(Hash.string(JSON.stringify(verdict)) >>> 0).toString(16)}${attempt === 1 ? "" : `~${attempt}`}`;
+
+/** What the engine says of the run a wake started (`MateEngine.runOf`). */
+type RunOf = (asked: { readonly wakeId: WakeId }) => Effect.Effect<
+  | {
+      readonly end: { readonly kind: string; readonly reason?: unknown } | null;
+      readonly reachedAgent: boolean | "unknown";
+    }
+  | undefined
+>;
+
+/** Why a hand-over's turn that ended before it reached the agent handed nothing over. */
+export const neverStartedWords = (end: { readonly kind: string; readonly reason?: unknown }) =>
+  `The agent's turn ended before it started: ${typeof end.reason === "string" ? end.reason : end.kind}`;
+
+/**
+ * Where a verdict's hand-over stands in its conversation, by the runs its wakes started: the one
+ * answer a press goes by and every screen shows. `went` once a run waits, works or reached the
+ * agent; else `next` is the wake a press arms, and `words` why the last one handed nothing over.
+ */
+export const verdictHandOver = (
+  runOf: RunOf,
+  conversationId: ConversationId,
+  startedAt: string,
+  verdict: StandUpVerdict,
+) =>
+  Effect.gen(function* () {
+    let words: string | null = null;
+    for (let attempt = 1; ; attempt += 1) {
+      const key = verdictWakeKey(startedAt, verdict, attempt);
+      const wakeId = wakeIdOf(conversationId, "standup", key);
+      const run = yield* runOf({ wakeId });
+      if (run === undefined) return { kind: "open" as const, next: { key, wakeId }, words };
+      if (run.end === null || run.reachedAgent !== false)
+        return { kind: "went" as const, settled: run.reachedAgent !== false };
+      words = neverStartedWords(run.end);
+    }
+  });
 
 /**
  * zcp's failed verdict as the ask an agent turn carries: every row as zcp wrote it — a failed

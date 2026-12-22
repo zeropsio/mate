@@ -693,7 +693,13 @@ export const makeCrewEngineEffectHandlers = Effect.gen(function* () {
                 env: asked.env,
               },
         ),
-      verdict: (value) => Effect.succeed(appState(value)),
+      // Asked to run, a copy that is gone is why nothing started; asked to stop, it is an app stopped.
+      verdict: (value) =>
+        Effect.succeed(
+          value.state === "lane-missing"
+            ? { state: "stopped", failure: "its copy of the code is missing" }
+            : appState(value),
+        ),
     },
   );
 

@@ -1,9 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
   mateActionsForEnvironmentAtom,
-  standUpVerdictHandOver,
   standUpVerdictOf,
-  type StandUpHandedOver,
   type MateFeedReading,
 } from "@t3tools/client-runtime/data";
 import type { AtomCommandResult } from "@t3tools/client-runtime/state/runtime";
@@ -27,7 +25,6 @@ import { Atom, AsyncResult } from "effect/reactivity";
 import { useCallback, useMemo, useState } from "react";
 import { useAtomCommand } from "../state/use-atom-command";
 import { zeropsCommands } from "../state/zeropsCommands";
-import { useProjection } from "./accountData";
 import { useMateOfEnvironment } from "./accountEnvironments";
 import { useMateSetup, refreshMateSetup } from "./useMateSetup";
 import { zeropsFeeds } from "./feeds";
@@ -74,8 +71,6 @@ const NO_VERDICT = Atom.make<MateFeedReading<StandUpVerdictReading>>({
   state: "unread",
   waitingFor: null,
 });
-
-const NO_HAND_OVER = Atom.make<StandUpHandedOver | null>(null);
 
 const isDispatchError = Schema.is(OrchestrationDispatchCommandError);
 
@@ -155,9 +150,10 @@ export function useMateStandUp(input: {
     threadRef === null || !mateConversations.some((thread) => thread.id === threadRef.threadId);
   // zcp's own stand-up, where it wrote a verdict: nothing waits on an ask; a failed one is offered
   // to an agent here instead (`setupFailure`).
-  const verdict = standUpVerdictOf(
+  const standUp = standUpVerdictOf(
     useAtomValue(environmentId === null ? NO_VERDICT : zeropsFeeds.standUpVerdict(environmentId)),
   );
+  const verdict = standUp?.verdict ?? null;
   const awaitedHere = mateStandUpAwaitedIn({
     byZcp: verdict !== null,
     conversation: draft ? "draft" : main ? "main" : "other",
@@ -187,20 +183,13 @@ export function useMateStandUp(input: {
     return answer.value ? "went" : "refused";
   }, [environmentId, orgId, origin, retrying, sendAgain]);
   const failure = main && !draft ? mateSetupFailure(verdict) : null;
-  const failureKey = failure === null ? "" : JSON.stringify(verdict);
+  const failureKey = failure === null ? "" : JSON.stringify([standUp?.startedAt, verdict]);
   const [handedOver, setHandedOver] = useState<{
     readonly for: string;
     readonly is: MateSetupHandOver | { readonly kind: "went" };
   }>();
-  const handOverRecord = useProjection(
-    standUpVerdictHandOver,
-    failure === null || verdict === null || environmentId === null || threadRef === null
-      ? null
-      : { environmentId, conversationId: threadRef.threadId, verdict },
-    NO_HAND_OVER,
-  );
   const handOverAnswerNow = mateSetupHandOver(
-    handOverRecord,
+    standUp?.handedOver ?? null,
     handedOver?.for === failureKey ? handedOver.is : undefined,
   );
   const sendVerdict = useAtomCommand(zeropsCommands.standUpHandOver, "stand-up verdict to agent");

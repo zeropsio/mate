@@ -157,9 +157,13 @@ export function crewmatesOfMate(
   return mateCrewmates(files.value.files);
 }
 
-/** zcp's stand-up verdict where the feed knows one; a reading, refused or failed feed, or none, is `null`. */
+/**
+ * zcp's stand-up verdict, with where its hand-over stands, where the feed knows one; a reading,
+ * refused or failed feed, or none, is `null`.
+ */
 export function standUpVerdictOf(
   reading: Known<MateFeedValues["mateStandUpVerdict"]>,
-): StandUpVerdict | null {
-  return reading.state === "known" && reading.value.verdict !== null ? reading.value.verdict : null;
+): (MateFeedValues["mateStandUpVerdict"] & { readonly verdict: StandUpVerdict }) | null {
+  if (reading.state !== "known" || reading.value.verdict === null) return null;
+  return { ...reading.value, verdict: reading.value.verdict };
 }

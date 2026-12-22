@@ -67,11 +67,7 @@ const routes = [
   { service: "webdev", port: 3001, url: "https://web-crew.sprig.example" },
   { service: "webdev", port: 3000, url: "https://webdev.sprig.example" },
 ];
-const crew = {
-  snapshot: { attention: [], hosts: [dev], crewmates: [writer] },
-  current: true,
-  routes,
-};
+const crew = { snapshot: { hosts: [dev], crewmates: [writer] }, current: true, routes };
 const joined = {
   ...worktree,
   branch: "crew/rin",
@@ -256,7 +252,6 @@ it("ZV441: A crewmate can open the shared dev route once its own copy is confirm
   const reading = (handle: string): AddressCrew => ({
     ...crew,
     snapshot: {
-      attention: [],
       hosts: [
         {
           ...dev,

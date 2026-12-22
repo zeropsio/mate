@@ -4933,6 +4933,26 @@ it("CD-TRYFAIL: Try it on a built piece whose app can't start says why on its bu
   ]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.effects.ts | set: { appFailure: "every try to start it failed" }, → set: { appFailure: null },
+it("CD-TRYGIVENUP: Try it whose start the Mate gave up on says so on the crewmate's app, each time anew: a new press drops it and the next give-up says it again; breaks: a start that failed for good leaves Try it off until the page is loaded again", () => {
+  const w = new CrewWorld();
+  w.apply(home(writer("backend", { run: "npm run dev" })));
+  const failure = () => w.state.members["backend"]?.appFailure ?? null;
+  const said: Array<string | null> = [];
+  for (let press = 0; press < 2; press += 1) {
+    w.press({ _tag: "appRun", handle: "backend" });
+    said.push(failure());
+    w.fail("crew.app.run", "backend", "ssh: connection refused");
+    said.push(failure());
+  }
+  expect(said).toEqual([
+    null,
+    "every try to start it failed",
+    null,
+    "every try to start it failed",
+  ]);
+});
+
 // witness: apps/server/src/zerops/crew/crewMachines.ts | return from === "working" || from === "blocked" || BUILT_STATES.has(from) → return from === "working" || from === "blocked"
 it("CD-BUILTSTAYS: A person's message to a builder whose piece waits for Accept reaches it as a turn and leaves the piece waiting, its Accept held while that turn runs; only the builder's report done again merges and checks it anew; breaks: a note reopens a built piece to building with no turn running and no Accept", () => {
   const w = new CrewWorld();

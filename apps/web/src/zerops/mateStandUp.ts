@@ -18,10 +18,10 @@ import {
   standUpVerdictHandsOver,
   type RunRecord,
   type StandUpRow,
+  type StandUpHandedOver,
   type StandUpRowKind,
   type StandUpVerdict,
 } from "@t3tools/contracts";
-import type { StandUpHandedOver } from "@t3tools/client-runtime/data";
 import { listWords } from "@t3tools/shared/listWords";
 
 import type { ZeropsMateIdentity } from "./mateIdentities";
@@ -207,7 +207,7 @@ export function mateSetupFailure(verdict: StandUpVerdict | null): MateSetupFailu
 }
 
 /**
- * Where the hand-over stands on every screen: its run on the Mate says it, in any tab and after a
+ * Where the hand-over stands on every screen: the Mate says it (`record`), in any tab and after a
  * reload. A press of this tab adds only what no run says: on its way, refused, or never answered.
  */
 export function mateSetupHandOver(
