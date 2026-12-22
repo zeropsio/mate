@@ -820,12 +820,18 @@ export const makeCrewEngineEffectHandlers = Effect.gen(function* () {
                 (attachment): attachment is ChatImageAttachment | ChatFileAttachment =>
                   attachment.type === "image" || attachment.type === "file",
               );
+              // The run's Draft it is about, named in the Mate's application as HQ holds it now.
+              const about =
+                crewCommand.about === undefined
+                  ? undefined
+                  : yield* context.draftOf(crewCommand.about);
               const send = told(
                 {
                   _tag: "Send",
                   text: crewCommand.text,
                   ...(pictures.length === 0 ? {} : { attachments: pictures }),
                   ...(crewCommand.card === null ? {} : { card: crewCommand.card }),
+                  ...(about === undefined ? {} : { about }),
                 },
                 crewCommand.principal,
               );

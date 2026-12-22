@@ -14,6 +14,7 @@
  *
  * @module ZeropsMateState
  */
+import type { RunDraft } from "@t3tools/contracts";
 import { type HqMateState, MateStateAnswer } from "@t3tools/shared/mateLink";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
@@ -83,6 +84,20 @@ export const make = Effect.gen(function* () {
     zerops === undefined ? Effect.succeed(null) : askState(http, mateKey, zerops.hqOrigin);
   return ZeropsMateState.of({ current });
 });
+
+/**
+ * The Mate's open Draft of that number, named with the application HQ holds the Mate in, as its
+ * state says; none while HQ is silent, for a Mate in no application, or where HQ lists no open
+ * change of the Mate's by that number (merged, closed, or another application's).
+ */
+export const openDraftOf = (
+  state: Pick<HqMateState, "appId" | "changes"> | null,
+  number: number,
+): RunDraft | undefined =>
+  state?.appId == null ||
+  !state.changes.some((change) => change.number === number && change.state === "open")
+    ? undefined
+    : { appId: state.appId, number };
 
 /** The Mate's one way to its own state at HQ. */
 export const layer = Layer.effect(ZeropsMateState, make);

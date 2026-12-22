@@ -1,5 +1,6 @@
 import { expect, it } from "vite-plus/test";
-import type { TurnHandle } from "@t3tools/contracts";
+import * as Schema from "effect/Schema";
+import { CrewCard, type TurnHandle } from "@t3tools/contracts";
 import type { Command } from "./command.ts";
 import { runAbout } from "./state.ts";
 import {
@@ -255,6 +256,30 @@ it("ED-OWNFILED: A free message that goes into the agent's own turn, filed under
   ]);
   expect(scene.state.runs[r(2)]).toMatchObject({ state: "running", turn: own });
   expect(about(scene, 2)).toEqual([]);
+});
+
+// witness: apps/server/src/engine/domain/decide.send.ts |     ...(command.about === undefined ? {} : { about: command.about }), →     ...{},
+it("ED-CARDABOUT: A crew's card that names the Draft its run worked in opens a run that works on that Draft, in the application it names; a card that names none opens a run about none; breaks: the Mate's turn that pushes a finished crew run's last pieces to its Draft is about nothing, and the Draft offers Accept and merge while the push is on its way", () => {
+  const card = Schema.decodeUnknownSync(CrewCard)({
+    kind: "task",
+    taskId: null,
+    number: null,
+    title: "Finished",
+    why: "",
+    doneWhen: null,
+    links: [],
+  });
+  const report = (draft?: number) =>
+    about(
+      play([
+        send("[Crew run report]", {
+          card,
+          ...(draft === undefined ? {} : { about: { appId: APP, number: draft } }),
+        }),
+      ]),
+      1,
+    );
+  expect([report(42), report()]).toEqual([[42], []]);
 });
 
 // witness: apps/server/src/engine/domain/state.ts |       !about.some((held) => sameRunDraft(held, draft)) && →       !about.some((held) => held.number === draft.number) &&

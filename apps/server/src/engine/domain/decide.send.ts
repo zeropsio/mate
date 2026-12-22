@@ -71,6 +71,7 @@ export const send = (b: StepBuilder, command: Extract<Command, { _tag: "Send" }>
     text: told,
     ...(command.interactionMode === undefined ? {} : { interactionMode: command.interactionMode }),
     ...(command.locale === undefined ? {} : { locale: command.locale }),
+    ...(command.about === undefined ? {} : { about: command.about }),
   });
   if (taskId !== undefined) {
     b.emit({ _tag: "TaskTakeHeld", taskId, runId: run, fromHq: command.takenFromHq === true });

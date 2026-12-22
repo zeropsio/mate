@@ -299,6 +299,11 @@ export type Command =
        * never a person's message; the agent gets `text`.
        */
       readonly card?: CrewCard;
+      /**
+       * With `card`: the Draft the crew tells the Mate about, the one its run worked in. The run the
+       * card opens works on it (`RunQueued.about`), as a wake's does.
+       */
+      readonly about?: RunDraft;
       /** `plan`: the agent plans the turn and changes nothing. Absent: default. */
       readonly interactionMode?: ProviderInteractionMode;
       /** What the agent hears with `text` that the person did not type (`toldWith`). */

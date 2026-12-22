@@ -3177,6 +3177,32 @@ it.effect(
     }),
 );
 
+/** The Draft each of the crew's turns in the Mate's conversation names, by its card's kind. */
+const toMateAbout = (w: CrewWorld) =>
+  w.effects.flatMap((effect) =>
+    effect.payload.kind === "crew.deliver" &&
+    effect.payload.conversationId === "mate-thread" &&
+    effect.payload.command._tag === "Send"
+      ? [[effect.payload.command.card?.kind ?? "message", effect.payload.command.about ?? null]]
+      : [],
+  );
+
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts |   tellMate(b, to, sent, principal, run.draft?.number); →   tellMate(b, to, sent, principal);
+it("CD-REPORTDRAFT: What the crew tells its Mate about the Draft its run works in names that Draft: the run's report and its copy left behind the Draft; a builder's question of the platform names none; breaks: the Mate's turn that pushes a finished run's last pieces to its Draft is about nothing, so the Draft offers Accept and merge, and the push voids the Accept", () => {
+  const { w } = finishedInDraft();
+  w.settle("crew.tree.handBack", "backend", { kind: "pushed" });
+  const behind = landingHandedBack({ from: { conversationId: "mate-thread" } });
+  behind.settle("crew.tree.handBack", "backend", { kind: "pushed" });
+  behind.settle("crew.draft.copy", undefined, MATE_COPIES);
+  const asks = new CrewWorld();
+  asksMateFor(asks, "mate");
+  expect([toMateAbout(w), toMateAbout(behind), toMateAbout(asks)]).toEqual([
+    [["run-end", 3]],
+    [["question", 3]],
+    [["question", null]],
+  ]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.run.ts |       ? { ...verified, draft: { ...verified.draft, head } } →       ? verified
 it("CD127: A finish whose Draft moved while its head was on the way follows it once, then finishes and reports the Draft at the head its tree took the move in at; breaks: a crew whose Draft moved stops at its finish, or reports a head the Draft does not stand at", () => {
   const { w, reports, pushes } = finishedInDraft();

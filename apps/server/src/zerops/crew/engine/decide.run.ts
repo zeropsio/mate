@@ -1702,7 +1702,7 @@ const raiseCopyRow = (b: Builder, asked: CopyAsked, key: string, words: string):
   });
   if (run !== undefined && to !== undefined) {
     const behind = { branch: asked.branch, head: asked.head, words };
-    tellMate(b, to, crewMateCopyBehind(behind), crewAs(run.startedBy));
+    tellMate(b, to, crewMateCopyBehind(behind), crewAs(run.startedBy), run.draft?.number);
   }
 };
 
@@ -2381,19 +2381,23 @@ const reportsTo = (state: CrewState, run: RunRecord): ConversationId | undefined
     : to;
 };
 
-/** The crew's own message to its Mate: a turn in that conversation, drawn as the crew's card. */
+/**
+ * The crew's own message to its Mate: a turn in that conversation, drawn as the crew's card. One
+ * about the run's Draft names it (`about`, its number): the Mate's turn on it works on that Draft.
+ */
 const tellMate = (
   b: Builder,
   to: ConversationId,
   { text, card }: { readonly text: string; readonly card: CrewCard },
   principal: Principal,
+  about?: number,
 ): void => {
   b.effect(
     {
       kind: "crew.deliver",
       conversationId: to,
       handle: null,
-      command: { _tag: "Send", text, card, principal },
+      command: { _tag: "Send", text, card, principal, ...(about === undefined ? {} : { about }) },
       principal,
     },
     to,
@@ -2507,7 +2511,8 @@ const reportRun = (
     places,
   });
   const principal = crewAs(run.startedBy);
-  tellMate(b, to, sent, principal);
+  // The Mate hands over what a run in a Draft landed there: its turn works on that Draft.
+  tellMate(b, to, sent, principal, run.draft?.number);
 };
 
 /**

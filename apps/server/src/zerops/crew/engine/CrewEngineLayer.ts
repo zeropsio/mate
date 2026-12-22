@@ -83,7 +83,7 @@ import { ThreadToolPolicyRegistry } from "../../../spi/threadToolPolicy.ts";
 import { leaseBranch, unseatedLeases, type CrewSeat } from "../crewLanes.ts";
 import { ZeropsCli } from "../../ZeropsCli.ts";
 import { engineShellOf } from "../../engineOverview.ts";
-import { ZeropsMateState } from "../../ZeropsMateState.ts";
+import { openDraftOf, ZeropsMateState } from "../../ZeropsMateState.ts";
 import { ZeropsAgentAuth } from "../../ZeropsAgentAuth.ts";
 import { withLogins, ZeropsLogins } from "../../ZeropsLogins.ts";
 import {
@@ -301,6 +301,7 @@ export const crewEngineHooksLayer = Layer.effectContext(
         >
       >();
     const front = Deferred.await(link).pipe(Effect.timeoutOption(FRONT_WAIT));
+    const hqState = yield* ZeropsMateState;
     const frontNow = Effect.flatMap(Deferred.isDone(link), (done) =>
       done
         ? Effect.map(Deferred.await(link), Option.some)
@@ -330,6 +331,7 @@ export const crewEngineHooksLayer = Layer.effectContext(
         Effect.flatMap(front, (found) =>
           Option.isSome(found) ? found.value.mateCopies(branch) : Effect.succeed([]),
         ),
+      draftOf: (number) => Effect.map(hqState.current, (state) => openDraftOf(state, number)),
       seamWords: seamWordsOf,
     };
     const extensions = makeCrewEngineEffectHandlers.pipe(

@@ -300,6 +300,11 @@ export type DeliverCommand =
        * that no longer takes it refuses it, and the crew sends it again (`steerRefused`).
        */
       readonly steer?: RunId;
+      /**
+       * The number of the run's Draft a crew's card tells the Mate about: the turn that takes it
+       * works on that Draft, which the delivery names in the Mate's application.
+       */
+      readonly about?: number;
     }
   | { readonly _tag: "Stop"; readonly runId: RunId | null }
   | (RotateSession & {

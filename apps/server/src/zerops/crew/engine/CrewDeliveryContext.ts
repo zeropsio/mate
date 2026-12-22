@@ -1,15 +1,15 @@
 /**
  * What a crew delivery needs from outside the crew's own state to become an engine command: a
  * rotation's seed (the crewmate's state packet, from its memory and its copy), the agent a login
- * runs (its driver, model and options), a pool writer's copy, the Mate's own copies of a branch, and
- * a seam's words. The wiring provides it; the `crew.deliver`, `crew.copy.acquire` and
+ * runs (its driver, model and options), a pool writer's copy, the Mate's own copies of a branch, a
+ * Draft by its number in the Mate's application, and a seam's words. The wiring provides it; the `crew.deliver`, `crew.copy.acquire` and
  * `crew.draft.copy` handlers read it.
  *
  * @module crew/engine/CrewDeliveryContext
  */
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
-import type { ConversationAgent, RecordedCrewSeam } from "@t3tools/contracts";
+import type { ConversationAgent, RecordedCrewSeam, RunDraft } from "@t3tools/contracts";
 import type { CrewEffectValues } from "./command.ts";
 
 interface CrewAgentAsk {
@@ -46,6 +46,12 @@ export interface CrewDeliveryContextShape {
    * it, a Draft's address among them; none when the Mate holds none.
    */
   readonly mateCopies: (branch: string) => Effect.Effect<ReadonlyArray<string>>;
+  /**
+   * The Mate's open Draft of that number, named with the application HQ holds the Mate in, as HQ's
+   * state answers now (`openDraftOf`); none while HQ is silent, or where it lists no such open
+   * change of the Mate's.
+   */
+  readonly draftOf: (number: number) => Effect.Effect<RunDraft | undefined>;
   /** The words a seam's line reads in the crewmate's chat; `null` leaves them to the reader. */
   readonly seamWords: (seam: RecordedCrewSeam) => string | null;
 }
