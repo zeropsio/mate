@@ -738,8 +738,33 @@ it("CD15: A crewmate's question goes to the lead first; the lead's reply is its 
   ]).toEqual([["question"], ["task", "answer"], "working", null]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/state.ts |   (askedWords(task.report.question ?? "") === askedWords(question) || →   (true ||
+it("CD-NEXTQUESTION: A crewmate's next question on its piece, another than its lead answered, is the lead's again, and the person's once the lead took five of that piece; breaks: whatever a builder asks after its first question goes past its lead to the person", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), reader("reviewer")));
+  newTask(w, "reviewer", "Prices");
+  w.press({ _tag: "start", ...LEAD_LANDS }, OTHER);
+  // Asked on until a question is the person's: which one that is.
+  let persons = 0;
+  for (const nth of [1, 2, 3, 4, 5, 6, 7]) {
+    w.run("reviewer");
+    asks(w, "reviewer", `Question ${String(nth)}?`);
+    w.end("reviewer");
+    w.advance(LEAD_WAKE_SPACING_MS + 1);
+    w.tell({ _tag: "Gauge", login: "claudeAgent", usagePercent: 10 });
+    if (crewNeedsYou(w.state, w.now).some((row) => row.kind === "question")) {
+      persons = nth;
+      break;
+    }
+    w.run("lead");
+    w.says("lead", "Go on.");
+    w.end("lead");
+  }
+  expect([persons, w.turns("lead").length]).toEqual([6, 5]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/state.ts | state.lead.woken[questionKey(task)] !== undefined && → state.lead.woken[questionKey(task)] === undefined &&
-it("CD134: A crewmate that reports blocked again after the lead answered its question waits on the person: its question is on Needs you at once, the lead is not woken for it again, and the crewmate gets no turn until the person answers; breaks: a builder told to wait asks the lead again every two minutes", () => {
+it("CD134: A crewmate that asks the same again after the lead answered it waits on the person: its question is on Needs you at once, the lead is not woken for it again, and the crewmate gets no turn until the person answers; breaks: a builder told to wait asks the lead again every two minutes", () => {
   const w = new CrewWorld();
   w.apply(home(lead(), reader("reviewer")));
   newTask(w, "reviewer", "Prices");

@@ -20,7 +20,7 @@ import {
   appAddressOf,
   copyWriting,
   earlierRunsOpenPiece,
-  leadAnswered,
+  leadHadItsSay,
   leadAnswers,
   leadReviews,
   membersInOrder,
@@ -346,8 +346,9 @@ const report = (b: Builder, member: MemberRecord, input: CrewReportInput): void 
         }
       }
       // Asked again after the lead's answer, it is the person's: the lead is not woken for it,
-      // and its crewmate gets no turn until an answer comes or someone moves the piece.
-      const answered = leadAnswered(b.state, open);
+      // and its crewmate gets no turn until an answer comes or someone moves the piece. Another
+      // question is the lead's again.
+      const answered = leadHadItsSay(b.state, open, input.question ?? input.summary);
       const blocked = step(
         b,
         open,
