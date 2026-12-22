@@ -12,6 +12,7 @@ import {
   loginHold,
   membersInOrder,
   openTaskOf,
+  runLands,
   runningRun,
   tasksOf,
   type CrewState,
@@ -111,10 +112,7 @@ const carryOn = (b: Builder, member: MemberRecord, task: TaskRecord): void => {
       if (!task.checkpointing) mergeIn(b, task);
       return;
     case "ready": {
-      const landing = run.options.landing;
-      if (landing === "check" || (landing === "lead" && task.review?.verdict === "accept")) {
-        land(b, task, as, "run");
-      }
+      if (runLands(run, task)) land(b, task, as, "run");
       return;
     }
     case "working": {

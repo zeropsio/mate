@@ -984,6 +984,15 @@ export const landWaitsOnMate = (state: CrewState, task: TaskRecord): boolean => 
   return member?.kind === "writer" && member.pool === null && state.mate.runId !== null;
 };
 
+/**
+ * A built piece its run lands by itself: its check let it in, or its lead accepted it. Nobody is
+ * asked to accept it, however long something holds the landing (`landHold`).
+ */
+export const runLands = (run: RunRecord, task: TaskRecord): boolean =>
+  task.state === "ready" &&
+  (run.options.landing === "check" ||
+    (run.options.landing === "lead" && task.review?.verdict === "accept"));
+
 /** A piece merging the code landed meanwhile because its builder asked, not to be checked. */
 export const takingLanded = (task: TaskRecord): boolean =>
   task.state === "merging" && task.takeLanded === task.counters.attempt;

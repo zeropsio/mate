@@ -80,6 +80,7 @@ import {
   membersInOrder,
   openTaskOf,
   questionKey,
+  runLands,
   runOn,
   reviewKey,
   reviewUnderWay,
@@ -1873,11 +1874,7 @@ const pieceOf = (state: CrewState, run: RunRecord, task: TaskRecord): PieceTask 
       ? member.displayName
       : null;
   const waitsToLand =
-    task.landAs !== null ||
-    state.heldLandings[task.id] !== undefined ||
-    (task.state === "ready" &&
-      (run.options.landing === "check" ||
-        (run.options.landing === "lead" && task.review?.verdict === "accept")));
+    task.landAs !== null || state.heldLandings[task.id] !== undefined || runLands(run, task);
   switch (task.state) {
     case "working":
     case "blocked":

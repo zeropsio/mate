@@ -637,6 +637,19 @@ const mateRun = (w: CrewWorld, seq: number, tag: "RunAdmitted" | "RunEnded") =>
     },
   ] as never);
 
+// witness: apps/server/src/zerops/crew/engine/project.ts | runLands(run, task) && → !runLands(run, task) &&
+it("CD-LANDSITSELF: A built piece its run lands by itself, held only until the Mate's own turn ends, asks nobody to accept it, and lands when that turn ends; breaks: the card says Accept the builder's work, the press is refused because the Mate works, and the piece goes in by itself a minute later", () => {
+  const w = new CrewWorld();
+  working(w);
+  run(w, "check");
+  mateRun(w, 1, "RunAdmitted");
+  finish(w, "backend");
+  const held = [w.task(1).state, crewNeedsYou(w.state, w.now).map((row) => row.kind)];
+  mateRun(w, 2, "RunEnded");
+  w.settle("crew.land", "backend", LANDED);
+  expect([held, w.task(1).state]).toEqual([["ready", []], "landed"]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/evolve.ts | return `task:${event.taskId}`; → return `task:${event.to}`;
 it("CD131: A noted error about a piece stands while the piece is held and clears once the piece lands; breaks: the Crew tab says a piece waits to land hours after it landed", () => {
   const w = new CrewWorld();

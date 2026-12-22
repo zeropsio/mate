@@ -49,7 +49,7 @@ import {
   stopWithLead,
   type LandsRead,
 } from "./decide.run.ts";
-import { attemptsOf } from "./decide.step.ts";
+import { attemptsOf, INDEX_LOCK } from "./decide.step.ts";
 import { crewProgressOf, crewPulseOf, crewSaidOf } from "./pulse.ts";
 import { landingsToRead } from "./shipReads.ts";
 import {
@@ -63,6 +63,7 @@ import {
   loginHold,
   membersInOrder,
   questionKey,
+  runLands,
   runningRun,
   reviewUnderWay,
   reviewsUnderWay,
@@ -295,8 +296,13 @@ const taskAttention = (
             ...row("question", { text: task.report?.question ?? null }),
             ...choicesOf(task.report?.choices),
           };
-    case "ready":
-      return row("ready-to-land");
+    case "ready": {
+      // Its run lands it by itself once nothing holds it, unless only another press moves it on.
+      const run = runningRun(state);
+      return run !== undefined && runLands(run, task) && state.heldLandings[task.id] !== INDEX_LOCK
+        ? undefined
+        : row("ready-to-land");
+    }
     case "waiting-on-you":
       return row("landing-wait", { paths: wait?.paths ?? [] });
     case "parked": {
