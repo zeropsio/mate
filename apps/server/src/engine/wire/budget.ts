@@ -316,11 +316,20 @@ const factsOfValue = (value: unknown): unknown => {
   return value;
 };
 
+/** A card's document as its facts: what it proposes stays whole, as its press sends those very words. */
+const factsOfDocument = (document: Record<string, unknown>): Record<string, unknown> =>
+  Object.fromEntries(
+    Object.entries(document).map(([key, each]) => [
+      key,
+      key === "proposal" ? each : factsOfValue(each),
+    ]),
+  );
+
 /**
  * Which reading of facts a run's kept cards were made by (`records.keepCards`): any change to
  * `factsItem` or the budgets it reads moves it, and cards kept by another are read again.
  */
-export const FACTS_VERSION = 2;
+export const FACTS_VERSION = 3;
 
 /**
  * An item as a closed card draws it (`RunSummary.cards`): a call's result as its facts, its
@@ -341,14 +350,14 @@ export const factsItem = (item: Item): Item => {
     document === undefined || typeof document !== "object" || document === null
       ? cutUtf8(whole, ENGINE_WIRE_BUDGETS.factsWordsBytes)
       : JSON.stringify(
-          factsOfValue(
-            Array.isArray(document)
-              ? document
-              : closedCardDocument(
+          Array.isArray(document)
+            ? factsOfValue(document)
+            : factsOfDocument(
+                closedCardDocument(
                   item.result.toolName.split("__").at(-1) ?? item.result.toolName,
                   document as Record<string, unknown>,
                 ),
-          ),
+              ),
         );
   if (facts === whole || (document !== undefined && facts === JSON.stringify(document)))
     return fitItem(item);

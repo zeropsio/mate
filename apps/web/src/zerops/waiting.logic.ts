@@ -478,7 +478,6 @@ const SETTLED_WORDS: Readonly<Record<string, string>> = {
   [NEED_WORDS.accept]: "Accepted",
   [NEED_WORDS.merge]: "Merged",
   [NEED_WORDS.answer]: "Answered",
-  [NEED_WORDS.send]: "Sent",
   [NEED_WORDS.signIn]: "Signed in",
   [NEED_WORDS.add]: "Added",
   [workNeedWord("mark-done")]: "Done",

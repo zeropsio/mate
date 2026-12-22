@@ -317,6 +317,24 @@ it("ED-FACTS: A closed card's call carries its result's facts: each long text cu
   expect(factsItem(short)).toEqual(short);
 });
 
+// witness: apps/server/src/engine/wire/budget.ts | key === "proposal" ? each : factsOfValue(each) → factsOfValue(each)
+it("ED-FACTS-PROPOSAL: A closed card keeps what it proposes whole, however long, beside its shortened facts; breaks: a person's Send on a finished run's card delivers a shortened question", () => {
+  const long = "q".repeat(ENGINE_WIRE_BUDGETS.factsWordsBytes * 2);
+  const proposal = { id: "p1", kind: "mate.message", params: { message: long } };
+  const facts = factsItem(
+    itemCall(1, {
+      result: {
+        toolName: "zerops_message_mate",
+        resultText: JSON.stringify({ proposal, note: long }),
+      },
+    }),
+  );
+  if (facts.kind !== "call") throw new Error(facts.kind);
+  const document = JSON.parse(facts.result?.resultText ?? "null");
+  expect(document.proposal).toEqual(proposal);
+  expect(document.note.length).toBeLessThan(long.length);
+});
+
 // witness: apps/server/src/engine/wire/budget.ts | Array.isArray(document) → document !== null
 it("ED-FACTS-TOOL: A closed card's facts leave out zcp's envelope its card never reads, whichever name the tool came by; breaks: each closed card carries the project's state again", () => {
   const envelope = {

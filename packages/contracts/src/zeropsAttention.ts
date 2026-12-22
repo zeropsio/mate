@@ -115,6 +115,7 @@ export type MateAttentionQuestion = typeof MateAttentionQuestion.Type;
 /**
  * A question to another Mate that stands on a card in a chat, for a person to send: HQ knows
  * whether somebody decided it and who may send it, so the Mate lists the card whatever became of it.
+ * An undecided card older than the Mate's `MATE_ATTENTION_IDS_MAX` newest stands only in its chat.
  */
 export const MateAttentionSend = Schema.Struct({
   /** The card's proposal, which HQ keeps the decision under. */

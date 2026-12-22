@@ -1749,6 +1749,29 @@ it("PJ-CHANGESNAMED: An open change the reader can open is named by its Work tit
   ]);
 });
 
+// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | stopped[projectId] === true ? [] : Object.entries(asks) → Object.entries(asks)
+it("PJ-SENDSTOPPED: A stopped Mate's question to another Mate asks nobody until the Mate starts; breaks: its row opens to a card that never comes", () => {
+  const listed = (status: "ACTIVE" | "STOPPED") => {
+    const { store, read } = account();
+    for (const input of membershipInputs("OWNER")) store.dispatch(input);
+    wrenOnZerops(status).forEach(store.dispatch);
+    const ask = {
+      kind: "send",
+      since: at,
+      title: "Dispo",
+      mate: "dispo",
+      conversation: "main",
+    } as const;
+    seedHqNavigation(store, orgId, {
+      person,
+      mates: { [projectId]: { presence, asks: { "send:p-1": ask } } },
+    });
+    return read().items.map(({ kind }) => kind);
+  };
+  expect(listed("ACTIVE")).toEqual(["send"]);
+  expect(listed("STOPPED")).toEqual([]);
+});
+
 // witness: packages/shared/src/hqStream.ts | asks: Schema.UndefinedOr(HqMateAsks), → asks: HqMateAsks,
 it("PJ-SENDASK: Needs you lists a Mate's question that waits for a Send the reader may press, on a colleague's Mate too, by its card's proposal, and drops it once HQ says it no longer; an ask this build cannot read leaves the others; breaks: a decided question stays in Needs you, or one HQ added later takes the rest with it", () => {
   const { store, read } = account();

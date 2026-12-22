@@ -780,7 +780,8 @@ function MateAnswer({
 
 /**
  * A Mate's question to another Mate: the card its conversation shows, with that card's Send
- * (`ProposalCardContainer`), or the way to its conversation where the card stands above what is read.
+ * (`ProposalCardContainer`), and the way to its conversation while the card is read or where it
+ * stands above what is read: a Mate that does not answer never leaves the row without a way on.
  */
 function SendBody({
   askMate,
@@ -791,13 +792,16 @@ function SendBody({
 }) {
   const { mate } = item;
   const card = useSendCard(mate.environmentId, mate.threadId, mate.send?.proposalId);
-  if (card === undefined)
-    return (
-      <Skeleton aria-label={`Reading ${mate.name}'s question`} className="h-24" role="status" />
-    );
-  if (card !== null) return <ProposalCardContainer {...card} />;
+  if (card != null) return <ProposalCardContainer {...card} />;
   return (
-    <div className="flex flex-wrap gap-1.5">
+    <div className="flex flex-col items-start gap-1.5">
+      {card === undefined && (
+        <Skeleton
+          aria-label={`Reading ${mate.name}'s question`}
+          className="h-24 w-full"
+          role="status"
+        />
+      )}
       <Button
         onClick={() => askMate(mate.projectId, "", { send: false, threadId: mate.threadId })}
         size="sm"

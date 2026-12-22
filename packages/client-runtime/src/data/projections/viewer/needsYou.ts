@@ -326,9 +326,10 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
         );
       }
 
-      // HQ names these for whoever may send them, the Mate's own person or not.
+      // HQ names these for whoever may send them, the Mate's own person or not. A stopped Mate's
+      // card cannot be read, and the answer reaches it only once it starts: it asks nobody till then.
       const { asks = {} } = read.derived(hqMateOverview, { orgId, projectId }) ?? {};
-      for (const [key, ask] of Object.entries(asks))
+      for (const [key, ask] of stopped[projectId] === true ? [] : Object.entries(asks))
         items.push({
           kind: "send",
           projectId,
