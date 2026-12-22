@@ -6,6 +6,7 @@ import {
   openAccountLifetime,
 } from "./accountLifetime.ts";
 import {
+  conversationHas,
   dropHeldWords,
   heldWordsAfterReload,
   heldWordsGoing,
@@ -28,6 +29,8 @@ const read = {
   nowMs: 2_000,
   placed: true,
   read: true,
+  live: true,
+  has: false,
   act: quiet,
   readOnly: false,
   started: true,
@@ -68,6 +71,7 @@ it("CDS-HELDWORDS-STEP: held words go once their Mate's conversation is read, an
     allowText: true,
   } as const;
   const going = { ...held, sending: "yes" } as const;
+  const lost = { ...held, sending: "lost" } as const;
   const cases = [
     [{ read: false }, "wait"],
     [{ read: false, placed: false }, "wait"],
@@ -85,10 +89,21 @@ it("CDS-HELDWORDS-STEP: held words go once their Mate's conversation is read, an
     [{ held: going, act: { ...quiet, pressed: true, failure: "Not sent." } }, "failed"],
     [{ held: going, act: { ...quiet, pressed: true, line: "May have it." } }, "unsure"],
     [{ held: going }, "unsure"],
+    [{ held: lost, live: false }, "wait"],
+    [{ held: lost, live: false, nowMs: 61_001 }, "unsure"],
+    [{ held: lost, nowMs: 61_001, has: true }, "sent"],
   ] as const;
   for (const [change, does] of cases) {
     expect({ change, does: heldWordsStep({ ...read, ...change }) }).toEqual({ change, does });
   }
+});
+
+// witness: apps/web/src/zerops/heldWords.ts | && Date.parse(createdAt) >= held.at →
+it("CDS-HELDWORDS-HAS: a conversation has a closed tab's words once it says them since their press; breaks: a message the Mate took stands in its composer too and goes twice", () => {
+  const said = { role: "user", text: held.text, createdAt: new Date(held.at + 5).toISOString() };
+  expect(conversationHas(held, [said])).toBe(true);
+  expect(conversationHas(held, [{ ...said, createdAt: new Date(0).toISOString() }])).toBe(false);
+  expect(conversationHas(held, [{ ...said, role: "assistant" }])).toBe(false);
 });
 
 // witness: apps/web/src/zerops/heldWords.ts | if (locks === undefined) take(); → if (locks !== undefined) take();

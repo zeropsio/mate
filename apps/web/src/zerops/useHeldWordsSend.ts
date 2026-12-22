@@ -12,6 +12,7 @@ import { useComposerDraftStore } from "~/composerDraftStore";
 import { noticeDoor } from "~/lib/notices";
 import {
   boxWritingTo,
+  conversationHas,
   dropHeldWords,
   heldWordsGoing,
   heldWordsStep,
@@ -103,6 +104,8 @@ export function useHeldWordsSend(held: HeldWords): void {
     nowMs,
     placed: environmentId !== null,
     read: detail !== undefined && shell !== undefined,
+    live: write.live,
+    has: detail !== undefined && conversationHas(held, detail.messages),
     act: { ...write.act.view, pressed: write.act.which !== null },
     readOnly,
     started: shell?.latestUserMessageAt !== null,
@@ -124,6 +127,9 @@ export function useHeldWordsSend(held: HeldWords): void {
           write.answer(decision.requestId, decision.questionId, held.text, sent)
         )
           heldWordsGoing(held);
+        return;
+      case "sent":
+        sent();
         return;
       case "failed":
       case "unsure":

@@ -273,9 +273,10 @@ where a test sentence names that row, and updates the row in the same commit.
   never went. _Held by:_ CP-PRESS-WAITS, CS-PROJECT-READING
 - Words sent from the jump box outlive their tab: closed before the Mate took them, the next open of
   Mate, or a tab open beside it, sends them within a minute of their press and later leaves them in
-  that Mate's composer with a notice; words already on their way are never sent again, only kept.
-  _Why:_ They lived in the tab, and a tab closed at "Sending to" lost them.
-  _Held by:_ CDS-HELDWORDS-TAB
+  that Mate's composer with a notice. Words already on their way are never sent again: the
+  conversation is read, and they are kept only where it does not have them. _Why:_ They lived in
+  the tab, and a tab closed at "Sending to" lost them; kept beside a message the Mate had taken,
+  they stood ready to go twice. _Held by:_ CDS-HELDWORDS-TAB, CDS-HELDWORDS-HAS
 - A send asked for from elsewhere (the jump box, a page's Ask) never writes over words typed in that
   composer, nor sends them: it joins them and waits for the person's Send, and a notice says so.
   _Why:_ The jump box's first message replaced a draft. _Held by:_ RP-WORDS-KEPT

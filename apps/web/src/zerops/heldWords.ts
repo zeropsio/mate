@@ -107,7 +107,8 @@ const HELD_WORDS_WAIT_MS = 60_000;
  * - `send`, `answer` — they go, as its next message or as the answer to the one question it asks;
  * - `first` — nobody wrote to it yet: a first message is its conversation's to send;
  * - `choice`, `read-only`, `late` — they do not go, and why;
- * - `failed`, `unsure` — they were sent, and were refused or lost their answer.
+ * - `failed`, `unsure` — they were sent, and were refused or lost their answer;
+ * - `sent` — their answer was lost with their page, and the conversation has them.
  */
 export type HeldWordsStep =
   | "wait"
@@ -118,7 +119,22 @@ export type HeldWordsStep =
   | "read-only"
   | "late"
   | "failed"
-  | "unsure";
+  | "unsure"
+  | "sent";
+
+/** Whether a conversation has these words, said since their press. */
+export const conversationHas = (
+  held: HeldWords,
+  messages: ReadonlyArray<{
+    readonly role: string;
+    readonly text: string;
+    readonly createdAt: string;
+  }>,
+): boolean =>
+  messages.some(
+    ({ role, text, createdAt }) =>
+      role === "user" && text === held.text && Date.parse(createdAt) >= held.at,
+  );
 
 export function heldWordsStep(input: {
   readonly held: HeldWords;
@@ -127,6 +143,10 @@ export function heldWordsStep(input: {
   readonly placed: boolean;
   /** Its conversation is read. */
   readonly read: boolean;
+  /** What is read is the Mate's own word now, not a copy kept from before. */
+  readonly live: boolean;
+  /** The conversation has the words already (`conversationHas`). */
+  readonly has: boolean;
   /** The write to its conversation, as its act says it (`ActView`), and whether one is held. */
   readonly act: {
     readonly pressed: boolean;
@@ -140,7 +160,10 @@ export function heldWordsStep(input: {
 }): HeldWordsStep {
   const { held, act, decision } = input;
   const late = input.nowMs - held.at > HELD_WORDS_WAIT_MS;
-  if (held.sending === "lost") return input.placed || late ? "unsure" : "wait";
+  if (held.sending === "lost") {
+    if (input.has) return "sent";
+    return (input.placed && input.live) || late ? "unsure" : "wait";
+  }
   if (held.sending === "yes") {
     // Taken, its act says nothing more and its end drops the words; a lost answer says its line.
     if (act.busy) return "wait";

@@ -197,6 +197,8 @@ export function useMateWrite(
   return {
     shell,
     detail,
+    /** The conversation is as the Mate has it now, not a copy kept from before. */
+    live: thread.status === "live",
     requests,
     act: { view: act.view, which: act.which },
     send,
