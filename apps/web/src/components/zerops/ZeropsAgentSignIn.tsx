@@ -168,7 +168,7 @@ interface AgentSignInViewProps {
 /** OpenCode's card: it runs on its free models or a model provider's API key, never an account. */
 const OPENCODE_CARD = {
   name: "OpenCode",
-  account: "Free models or a model key",
+  account: "Use Mate with free AI models",
   connect: "Connect OpenCode",
 } as const;
 
