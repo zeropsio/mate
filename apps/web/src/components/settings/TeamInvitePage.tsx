@@ -9,9 +9,9 @@
  * page goes back to the team, where a toast says it is on its way and their row grows in — the name
  * typed kept for that row until they join.
  */
-import { useRouter, useSearch } from "@tanstack/react-router";
+import { useNavigate, useRouter, useSearch } from "@tanstack/react-router";
 import { presetMembership, type OrgMembership } from "@t3tools/client-runtime/zerops/teamRoles";
-import { useEffect, useId, useState, type ComponentProps } from "react";
+import { useEffect, useId, useState, type ComponentProps, type ReactNode } from "react";
 
 import { rememberInvitedName } from "~/zerops/invitationMemory";
 import { Button } from "../ui/button";
@@ -45,6 +45,8 @@ import { useTeam } from "./useTeam";
 import { SectionHeader } from "../ui/section";
 import { failureWords } from "@t3tools/shared/failureWords";
 import { noticeDoor } from "~/lib/notices";
+import { cn } from "~/lib/utils";
+import { Crumbs, type Crumb } from "../zerops/system/Crumbs";
 
 /** What the invitation asks Zerops and HQ; each rejects with what to tell the person. */
 interface TeamInviteActions {
@@ -75,6 +77,7 @@ function TeamInviteView({
   actions,
   onSent,
   embedded,
+  trail,
   initialEmail = "",
   initialMembership,
 }: {
@@ -87,6 +90,8 @@ function TeamInviteView({
   /** Called with the address once HQ took the invitation and a toast said so: where to go next. */
   readonly onSent: (address: string) => void;
   readonly embedded?: boolean | undefined;
+  /** The way back up, ending at this page: none where the form is drawn inside another. */
+  readonly trail?: ReadonlyArray<Crumb> | undefined;
   /** The form's initial address and membership. */
   readonly initialEmail?: string;
   readonly initialMembership?: OrgMembership;
@@ -154,7 +159,7 @@ function TeamInviteView({
 
   return (
     <form
-      className="grid w-full max-w-140 gap-11 px-3"
+      className={cn("grid w-full", embedded ? "gap-11" : "gap-12")}
       data-zerops-surface="team-invite"
       noValidate
       onSubmit={(event) => {
@@ -162,13 +167,15 @@ function TeamInviteView({
         void submit();
       }}
     >
-      {embedded ? null : (
+      {trail === undefined ? null : (
         <PageHeader
           line="People you invite sign in with their own Zerops account."
           title={`Invite someone to ${organizationName}`}
+          // A page under Team: its way back is the trail's first step.
+          trail={<Crumbs trail={trail} />}
         />
       )}
-      <section aria-label="Who" className="grid gap-3.5">
+      <Who embedded={embedded === true}>
         <div className="grid gap-1.5">
           <Label htmlFor={`${id}-email`}>E-mail</Label>
           <Input
@@ -215,7 +222,7 @@ function TeamInviteView({
             />
           </div>
         </div>
-      </section>
+      </Who>
       <section aria-label="Role" className="grid gap-3.5">
         <TeamRoleEditor
           editable={!sending}
@@ -312,6 +319,22 @@ type TeamInvitePageState =
   | { readonly kind: "refused" }
   | { readonly kind: "form"; readonly form: ComponentProps<typeof TeamInviteView> };
 
+/**
+ * Who is invited: on the page their address and names stand on a card as every page's settings do;
+ * inside another surface (a dialog) they stand on its own ground.
+ */
+function Who({ embedded, children }: { readonly embedded: boolean; readonly children: ReactNode }) {
+  return embedded ? (
+    <section aria-label="Who" className="grid gap-3.5">
+      {children}
+    </section>
+  ) : (
+    <Card aria-label="Who" className="grid gap-3.5" render={<section />} size="md">
+      {children}
+    </Card>
+  );
+}
+
 export function TeamInvitePageView({
   state,
   embedded,
@@ -319,13 +342,25 @@ export function TeamInvitePageView({
   readonly state: TeamInvitePageState;
   readonly embedded?: boolean;
 }) {
+  const navigate = useNavigate();
+  // On its own page the invitation stands under Team, whose step is the way back.
+  const team: Crumb = { label: "Team", onClick: () => void navigate({ to: "/settings/team" }) };
   const content =
     state.kind === "refused" ? (
-      <EmptyState>Only an organization owner or admin can invite.</EmptyState>
+      <div className="grid gap-12">
+        {embedded ? null : <Crumbs trail={[team]} />}
+        <Card>
+          <EmptyState>Only an organization owner or admin can invite.</EmptyState>
+        </Card>
+      </div>
     ) : (
-      <TeamInviteView {...state.form} embedded={embedded} />
+      <TeamInviteView
+        {...state.form}
+        embedded={embedded}
+        trail={embedded ? undefined : [team, { label: "Invite" }]}
+      />
     );
-  return embedded ? content : <SettingsPageContainer width="wide">{content}</SettingsPageContainer>;
+  return embedded ? content : <SettingsPageContainer>{content}</SettingsPageContainer>;
 }
 
 /** Settings → Team → Invite; `?project=<group id>` picks the project it was opened from. */

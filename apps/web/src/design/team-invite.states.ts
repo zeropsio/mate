@@ -12,5 +12,6 @@ export default {
     { id: "invite-no-projects", label: "Invite with no projects to pick", shows: "form" },
     { id: "invite-only-project", label: "Invite with the only project preselected", shows: "form" },
     { id: "invite-org-wide", label: "Invite with an organization-wide role", shows: "form" },
+    { id: "invite-embedded", label: "Invite inside a project's dialog", shows: "form" },
   ],
 } as const;

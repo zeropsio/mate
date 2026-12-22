@@ -12,7 +12,7 @@
  * (`AccessOperationRow`). A person Zerops names no account of can't be changed from here.
  */
 import { ConfirmDialog } from "~/components/ConfirmDialog";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
 import type { AccessOperationRow as AccessOperation } from "@t3tools/client-runtime/data";
 import type { OrgMembership } from "@t3tools/client-runtime/zerops/teamRoles";
 import { mayChangeAccess } from "@t3tools/client-runtime/zerops/projectAccess";
@@ -25,7 +25,7 @@ import { PersonAvatar } from "../zerops/primitives";
 import { selfLowerWords } from "@t3tools/client-runtime/zerops/projectPeople";
 import { AccessOperationRow } from "./AccessOperationRow";
 import { MemberProjectAccess } from "./MemberProjectAccess";
-import { SettingsPageContainer } from "./settingsLayout";
+import { SettingsGroup, SettingsPageContainer, SettingsRow } from "./settingsLayout";
 import { TeamRoleEditor } from "./TeamRoleEditor";
 import {
   draftChanges,
@@ -51,8 +51,8 @@ import { useTeam } from "./useTeam";
 import { MemberTakeOverView } from "./MemberTakeOver";
 import { useMemberTakeOver } from "../../zerops/useMemberTakeOver";
 import { EmptyState } from "../ui/empty";
-import { SectionHeader } from "../ui/section";
-import { Separator } from "../ui/separator";
+import { Card } from "../ui/card";
+import { Crumbs, type Crumb } from "../zerops/system/Crumbs";
 import { failureWords } from "@t3tools/shared/failureWords";
 
 /** What the page asks HQ to start; each rejects with what to tell the person. */
@@ -98,6 +98,7 @@ function TeamMemberView({
   initialPickerOpen,
   operations = NO_OPERATIONS,
   projectAccess,
+  trail,
 }: {
   readonly person: TeamPerson;
   readonly viewerRole: string | undefined;
@@ -119,6 +120,8 @@ function TeamMemberView({
   readonly operations?: ReadonlyArray<AccessOperation>;
   /** Another layout for the person's read-only project access. */
   readonly projectAccess?: ((person: TeamPerson) => ReactNode) | undefined;
+  /** The way back up, ending at the person: none where the page is drawn inside another. */
+  readonly trail?: ((name: string) => ReadonlyArray<Crumb>) | undefined;
 }) {
   // HQ changes a person by their Zerops account: one Zerops doesn't name can't be changed.
   const unnamed = person.userId === undefined;
@@ -178,9 +181,11 @@ function TeamMemberView({
   const selfWords = selfLowerWords(viewerRole);
 
   return (
-    <div className="grid w-full max-w-140 gap-11 px-3" data-zerops-surface="team-member">
+    <div className="grid w-full gap-12" data-zerops-surface="team-member">
       <PageHeader
         lead={<PersonAvatar name={person.name} picture={person.avatarUrl} size={64} />}
+        // A page under Team: its way back is the trail's first step.
+        trail={trail === undefined ? undefined : <Crumbs trail={trail(person.name)} />}
         line={
           [
             ...(person.email === null || person.email === person.name ? [] : [person.email]),
@@ -228,8 +233,6 @@ function TeamMemberView({
           </div>
         ) : null}
       </section>
-
-      <Separator />
 
       <section aria-label="Project access" className="grid gap-3.5">
         {projectAccess !== undefined && (person.reach !== null || grants !== null) ? (
@@ -284,16 +287,10 @@ function TeamMemberView({
 
       {roleEditable ? (
         <>
-          {end === "remove" && takeOver !== undefined ? (
-            <>
-              <Separator />
-              <MemberTakeOverView {...takeOver} />
-            </>
-          ) : null}
-          <Separator />
-          <section aria-label="Danger zone" className="grid gap-3.5">
-            <SectionHeader
-              action={
+          {end === "remove" && takeOver !== undefined ? <MemberTakeOverView {...takeOver} /> : null}
+          <SettingsGroup title="Danger zone">
+            <SettingsRow
+              control={
                 <Button
                   aria-busy={removal.pending || undefined}
                   disabled={unnamed || removal.pending}
@@ -302,20 +299,23 @@ function TeamMemberView({
                   variant="destructive"
                 >
                   <Trash2Icon aria-hidden="true" />
-                  {end === "withdraw" ? "Withdraw invite" : `Remove from ${organizationName}`}
+                  {end === "withdraw" ? "Withdraw" : "Remove"}
                 </Button>
               }
-              line={
-                end === "withdraw"
-                  ? "The invitation stops working at once; you can invite them again later."
-                  : `They lose access to every project in ${organizationName} at once. Their Mates stay in the organization.`
+              description={
+                removal.trouble === null ? (
+                  end === "withdraw" ? (
+                    "The invitation stops working at once; you can invite them again later."
+                  ) : (
+                    `They lose access to every project in ${organizationName} at once. Their Mates stay in the organization.`
+                  )
+                ) : (
+                  <Failure cause={removal.trouble} role="alert" size="line" />
+                )
               }
-              title="Danger zone"
+              title={end === "withdraw" ? "Withdraw invite" : `Remove from ${organizationName}`}
             />
-            {removal.trouble === null ? null : (
-              <Failure cause={removal.trouble} role="alert" size="line" />
-            )}
-          </section>
+          </SettingsGroup>
         </>
       ) : null}
 
@@ -362,31 +362,35 @@ export function TeamMemberPageView({
   readonly state: TeamMemberPageState;
   readonly embedded?: boolean;
 }) {
+  const navigate = useNavigate();
+  // On its own page the person stands under Team, whose step is the way back.
+  const team: Crumb = { label: "Team", onClick: () => void navigate({ to: "/settings/team" }) };
+  const trail = embedded ? undefined : (name: string) => [team, { label: name }];
   const content =
-    state.kind === "reading" ? (
-      <Loading label="Who is on the team" shape="page" />
-    ) : state.kind === "unreadable" ? (
-      <Failure cause={state.line} />
-    ) : state.kind === "missing" ? (
-      <EmptyState
-        action={
-          embedded ? undefined : (
-            <Button render={<Link to="/settings/team" />} size="sm" variant="link">
-              Back to the team
-            </Button>
-          )
-        }
-      >
-        They're no longer on the team.
-      </EmptyState>
-    ) : (
+    state.kind === "member" ? (
       <TeamMemberView
         // A person read again starts the page's drafts over.
         key={`${state.detail.person.key}:${JSON.stringify(state.detail.person.membership)}`}
         {...state.detail}
+        trail={trail}
       />
+    ) : (
+      <div className="grid gap-12">
+        {embedded ? null : <Crumbs trail={[team]} />}
+        {state.kind === "reading" ? (
+          <Loading label="Who is on the team" shape="page" />
+        ) : state.kind === "unreadable" ? (
+          <Card>
+            <Failure cause={state.line} />
+          </Card>
+        ) : (
+          <Card>
+            <EmptyState>They're no longer on the team.</EmptyState>
+          </Card>
+        )}
+      </div>
     );
-  return embedded ? content : <SettingsPageContainer width="wide">{content}</SettingsPageContainer>;
+  return embedded ? content : <SettingsPageContainer>{content}</SettingsPageContainer>;
 }
 
 /** Settings → Team → one person. */

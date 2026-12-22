@@ -15,8 +15,8 @@ import { Failure } from "../ui/failure";
 import { Loading } from "../ui/loading";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { EmptyState } from "../ui/empty";
-import { Row } from "../ui/row";
-import { SectionHeader } from "../ui/section";
+import { Card } from "../ui/card";
+import { SettingsGroup, SettingsLines, SettingsRow } from "./settingsLayout";
 
 interface TakeOverPerson {
   readonly userId: string;
@@ -74,7 +74,7 @@ function TakeOverRow({
             ? `Replaced by one you mint; the Mate stays with ${owner.name}.`
             : "Its owner is leaving: pick who gets the Mate.";
   return (
-    <Row
+    <SettingsRow
       control={
         <>
           {picks ? (
@@ -109,10 +109,7 @@ function TakeOverRow({
         </>
       }
       data-token={item.tokenId}
-      line={line}
-      lineWraps
-      render={<li />}
-      size="sm"
+      description={line}
       title={`${kindWords[item.kind]} · ${item.label}`}
     />
   );
@@ -139,17 +136,19 @@ export function MemberTakeOverView({
   if (list.state === "withheld") return null;
   const working = action.kind === "working";
   return (
-    <section aria-label="Before removing" className="grid gap-3.5">
-      <SectionHeader
-        line={`Zerops refuses to remove ${memberName} while a token they made exists. Replace each one here: HQ makes its successor with your sign-in and deletes theirs.`}
-        title="Before removing"
-      />
+    <SettingsGroup
+      bare
+      line={`Zerops refuses to remove ${memberName} while a token they made exists. Replace each one here: HQ makes its successor with your sign-in and deletes theirs.`}
+      title="Before removing"
+    >
       {list.state === "known" ? (
         <>
           {list.list.items.length === 0 ? (
-            <EmptyState size="row">Nothing of theirs is in use by HQ.</EmptyState>
+            <SettingsLines>
+              <EmptyState size="row">Nothing of theirs is in use by HQ.</EmptyState>
+            </SettingsLines>
           ) : (
-            <ul className="grid gap-3.5">
+            <SettingsLines>
               {list.list.items.map((item) => (
                 <TakeOverRow
                   busy={working}
@@ -163,7 +162,7 @@ export function MemberTakeOverView({
                   }
                 />
               ))}
-            </ul>
+            </SettingsLines>
           )}
           {list.list.otherTokens > 0 ? (
             <Failure
@@ -178,20 +177,22 @@ export function MemberTakeOverView({
           ) : null}
         </>
       ) : list.state === "failed" ? (
-        <Failure
-          action={
-            <Button onClick={onAgain} size="sm" variant="secondary">
-              Try again
-            </Button>
-          }
-          cause={list.words}
-        />
+        <Card>
+          <Failure
+            action={
+              <Button onClick={onAgain} size="sm" variant="secondary">
+                Try again
+              </Button>
+            }
+            cause={list.words}
+          />
+        </Card>
       ) : (
         <Loading count={2} label="Their tokens" shape="rows" />
       )}
       {action.kind === "failed" || action.kind === "unresolved" ? (
         <Failure cause={action.words} role="alert" size="line" />
       ) : null}
-    </section>
+    </SettingsGroup>
   );
 }

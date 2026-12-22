@@ -48,6 +48,7 @@ export const teamInviteFixtures = {
   },
   "invite-no-projects": { state: { kind: "form", form: { ...form, projects: [] } } },
   "invite-only-project": { state: { kind: "form", form: { ...form, projects: [snap] } } },
+  "invite-embedded": { state: { kind: "form", form: preselected }, embedded: true },
   "invite-org-wide": {
     state: { kind: "form", form: { ...form, initialMembership: adminMembership } },
   },
