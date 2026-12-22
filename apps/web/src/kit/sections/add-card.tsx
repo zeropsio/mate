@@ -19,7 +19,7 @@ export default defineKitSection({
         <SpecimenGrid size="lg">
           <Specimen label="<AddCard>" note="after the last card">
             <ul className="grid">
-              <AddCard line="Its own workspace and Previews" onSelect={noop} title="Add a Mate" />
+              <AddCard line="Its own workspace and preview" onSelect={noop} title="Add a Mate" />
             </ul>
           </Specimen>
           <Specimen label="wide" note="the list's only card">

@@ -630,7 +630,7 @@ export const HQ_NOT_OPEN = "This organization's HQ is not open here.";
  */
 export const RELEASE_GATE_WORDS: { readonly [R in HqGateReason]: string } = {
   // A way forward, not a dead end: Production comes with the first release (Put it live).
-  "first-setup": "No Production yet: Put it live makes it with the first release.",
+  "first-setup": "No Production yet: the first release makes it.",
   "outside-production":
     "This project's production runs outside Mate, so Mate releases nothing to it.",
   pending: "Reading what a release would carry…",

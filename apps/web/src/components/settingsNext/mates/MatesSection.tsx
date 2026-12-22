@@ -126,7 +126,7 @@ function AddMateCard({ groupId, wide }: { readonly groupId: string; readonly wid
   if (!mateTabOffers(door.kind).addMate) return null;
   return (
     <AddCard
-      line="Its own workspace and Previews"
+      line="Its own workspace and preview"
       onSelect={() => addMate(groupId)}
       title="Add a Mate"
       wide={wide}

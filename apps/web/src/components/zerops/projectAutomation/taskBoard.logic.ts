@@ -1854,7 +1854,7 @@ export const NO_TASKS_WORDS = {
   backlog: {
     /** Named after the Mate whose panel it stands in; on the Board, any Mate. */
     line: (mate?: string) =>
-      `Keep ideas and to-dos here. You can assign them to ${mate === undefined ? "a mate" : `${mate} or another mate`} later.`,
+      `Keep ideas and to-dos here. You can assign them to ${mate === undefined ? "a Mate" : `${mate} or another Mate`} later.`,
   },
 } as const;
 

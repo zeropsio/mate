@@ -854,7 +854,7 @@ it("PJ-FIRST-RELEASE-WAITS: Before a first production, a release waits exactly w
           summary: { subjects: [], changeCount, total: changeCount, more: 0, atLeast: false },
           gate: {
             allow: false,
-            reason: "No Production yet: Put it live makes it with the first release.",
+            reason: "No Production yet: the first release makes it.",
             code: "first-setup",
           },
           inFlight: null,

@@ -14,7 +14,7 @@ export default definePlayground({
   render: ({ title, wide }) => (
     <ul className="grid grid-cols-2 gap-2.5">
       <AddCard
-        line="Its own workspace and Previews"
+        line="Its own workspace and preview"
         onSelect={() => undefined}
         title={title}
         wide={wide}
@@ -24,7 +24,7 @@ export default definePlayground({
   jsx: ({ title, wide }) =>
     jsxElement("AddCard", {
       title,
-      line: "Its own workspace and Previews",
+      line: "Its own workspace and preview",
       wide,
       onSelect: "() => …",
     }),
