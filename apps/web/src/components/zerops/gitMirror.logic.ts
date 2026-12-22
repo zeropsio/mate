@@ -18,6 +18,7 @@ export const waitingWords = (account: string) =>
  * `rules`: HQ's read of the repository's rules. Nothing while it is on its way; a read that failed, or
  * one GitHub did not answer, says main's protection is not known now.
  * `app`: the app the remote goes through; `null` where it is not known.
+ * The branch is GitHub's default one, whatever its name there: HQ's remote does not carry the name.
  */
 export function mirrorGateLine(
   remote: RepoListEntry["remote"],
@@ -34,20 +35,20 @@ export function mirrorGateLine(
   if (rules === undefined || rules.kind === "reading") return undefined;
   const governance = rules.kind === "read" ? rules.governance : null;
   if (governance === null)
-    return "Mate can't tell now whether main is protected: GitHub's rules for it didn't answer. Open the repository's rules on GitHub to see them.";
+    return "Mate can't tell now whether the default branch on GitHub is protected: GitHub's rules for it didn't answer. Open the repository's rules on GitHub to see them.";
   switch (governance) {
     case "governed":
-      return "Main is protected: nothing reaches main on GitHub without Mate's approval.";
+      return "The default branch on GitHub is protected: nothing reaches it without Mate's approval.";
     // An app made before it asked for statuses has none to approve until its owner adds them.
     case "permission_not_approved":
-      return `Main is not protected. ${id === undefined ? name : `${name} (${id})`} can't set mate/gate yet. On GitHub, its owner adds Commit statuses: write and Workflows: write to its permissions where they're missing, then an organization owner approves them.`;
+      return `The default branch on GitHub is not protected. ${id === undefined ? name : `${name} (${id})`} can't set mate/gate yet. On GitHub, its owner adds Commit statuses: write and Workflows: write to its permissions where they're missing, then an organization owner approves them.`;
     // Also a ruleset that requires mate/gate but lets anyone push to main.
     case "no_ruleset":
-      return `Main is not protected. Nothing on GitHub stops a push or merge into main without Mate's approval. Add a ruleset on main that turns on "Require a pull request before merging" with 0 approvals and requires the check mate/gate from ${source}.`;
+      return `The default branch on GitHub is not protected. Nothing on GitHub stops a push or merge into it without Mate's approval. Add a ruleset on it that turns on "Require a pull request before merging" with 0 approvals and requires the check mate/gate from ${source}.`;
     case "gate_not_required":
-      return `Main is not protected. Its ruleset doesn't require Mate's approval. Require the check mate/gate from ${source}.`;
+      return `The default branch on GitHub is not protected. Its ruleset doesn't require Mate's approval. Require the check mate/gate from ${source}.`;
     case "gate_not_pinned":
-      return `Main is not protected. The mate/gate check its ruleset requires isn't tied to Mate's app, so anyone can set it. Require it from ${source} so only Mate can.`;
+      return `The default branch on GitHub is not protected. The mate/gate check its ruleset requires isn't tied to Mate's app, so anyone can set it. Require it from ${source} so only Mate can.`;
   }
 }
 

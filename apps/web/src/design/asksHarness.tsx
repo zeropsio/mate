@@ -926,7 +926,7 @@ function Choose() {
         }
         protection={
           state === "connected" || state === "untold"
-            ? "Main is protected: nothing reaches main on GitHub without Mate's approval."
+            ? "The default branch on GitHub is protected: nothing reaches it without Mate's approval."
             : undefined
         }
         visibility={CHOOSE_PRIVATE.has(state) || state === "keep-refused" ? "hidden" : "public"}
