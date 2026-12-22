@@ -331,13 +331,14 @@ function NoWork({
       <Text className="max-w-64" render={<p />} variant="description">
         {words.line}
       </Text>
-      {/* Cut by the rule it stands behind, a third of it under the edge, and by nothing else: it
-          hops above its own height. */}
+      {/* Cut by the rule it stands behind, a third of it under the edge, with room over it to hop.
+          Clipped as overflow, not as paint: a face rising from under the rule never makes the list
+          taller, whose scrollbar would squeeze the drawing for a moment. */}
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute end-6 bottom-0 h-17.5 [clip-path:inset(-100vmax_-100vmax_0)]"
+        className="pointer-events-none absolute -inset-x-5 -top-40 bottom-0 overflow-clip"
       >
-        {face}
+        <span className="absolute end-11 bottom-0 h-21">{face}</span>
       </span>
     </section>
   );
@@ -404,9 +405,14 @@ function ReleaseTray({
           </span>
         )}
         <div className="grid min-w-0 flex-1 gap-0.5">
-          <Text className="font-medium" id={titleId} render={<h2 />} variant="heading">
-            {said}
-          </Text>
+          <div className="flex min-w-0 items-center gap-2">
+            <Text className="font-medium" id={titleId} render={<h2 />} variant="heading">
+              {said}
+            </Text>
+            {release.production === undefined ? null : (
+              <Badge tone="success">{MATE_BAR_WORDS.live}</Badge>
+            )}
+          </div>
           {detail === undefined ? null : (
             <Text render={<p />} variant="description">
               {detail}
@@ -479,8 +485,8 @@ export function TasksList({
   readonly mateName: string;
   /** The Mate has a turn running: with no Draft yet, it is still not free. */
   readonly working: boolean;
-  /** The Mate's face: 20 px in the drawing, 104 px where it holds no work. */
-  readonly face: (size: 20 | 104) => ReactNode;
+  /** The Mate's face: 20 px in the drawing, 124 px where it holds no work. */
+  readonly face: (size: 20 | 124) => ReactNode;
   readonly content: TasksPanelContent;
   /** The project's release; `null` with no application, or until its Merged gate is read. */
   readonly release: PanelRelease | null;
@@ -578,7 +584,7 @@ export function TasksList({
           />
         ))}
         {!read ? null : active.length === 0 ? (
-          <NoWork face={face(104)} mateName={mateName} titleId={titleId} working={working} />
+          <NoWork face={face(124)} mateName={mateName} titleId={titleId} working={working} />
         ) : (
           <div className="grid min-w-0 gap-3 pt-4 pb-3.5">
             {hold === undefined ? null : (
@@ -635,11 +641,14 @@ export function TasksList({
                   {mateTaskGroupName("queued")}
                 </Text>
                 {backlog.rows.length === 0 ? (
-                  <Badge tone="neutral">
-                    <Text className="font-normal" render={<span />} variant="meta">
-                      {MATE_BAR_WORDS.noTasks}
-                    </Text>
-                  </Badge>
+                  // Open, its own words under it say so.
+                  <span className="flex transition-opacity duration-150 group-aria-expanded/fold:opacity-0 motion-reduce:transition-none">
+                    <Badge tone="neutral">
+                      <Text className="font-normal" render={<span />} variant="meta">
+                        {MATE_BAR_WORDS.noTasks}
+                      </Text>
+                    </Badge>
+                  </span>
                 ) : (
                   <Badge count tone="neutral">
                     {String(backlog.rows.length)}

@@ -3,8 +3,8 @@ import { SOURCE_KINDS, type SourceKind } from "./projectAutomation.logic";
 /**
  * The Board's address: `?work=<Work key>`, the work whose sheet stands open (HQ's key: `t:<task>`
  * or `c:<n>`); or `?sub=sources`, its Task sources page in the column, with
- * `&source=<kind>` for one source's form below it (rule A). `&mate=<project>` shows one Mate's
- * work alone, beside either.
+ * `&source=<kind>` for one source's form below it (rule A). `&mate=<project>,<project>` shows
+ * those Mates' work alone, beside either.
  */
 export interface BoardSearch {
   readonly work?: string;
@@ -23,6 +23,11 @@ export function boardSearch(raw: Record<string, unknown>): BoardSearch {
     ? { work: raw.work, ...mate }
     : { ...mate };
 }
+
+/** The Mates an address names, once each; none: everyone's work. */
+export const searchMates = (mate: string | undefined): ReadonlyArray<string> => [
+  ...new Set((mate ?? "").split(",").filter((each) => each !== "")),
+];
 
 /** Where the Board stands: its Task sources page, one kind's form open on it or the list; `null`: its lanes. */
 export type SourcesAt = { readonly kind: SourceKind | null } | null;

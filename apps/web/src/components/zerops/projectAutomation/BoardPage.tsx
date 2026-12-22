@@ -1,9 +1,8 @@
 /**
  * An application's Board on its own page, `/group/$groupId/board`: the project's pill standing on
- * the Board over it (`ProjectPagePill`), then the Board's head, which, like the project page's,
- * repeats neither the way up nor the name the pill already gives (`BoardWay`): whose work it shows
- * over one well holding the way that work goes and the pool where an automated Mate works it
- * (`PoolLine`). Task sources is a quiet door at the head's end
+ * the Board over it (`ProjectPagePill`), then the Board's head (`BoardWay`): its title, whose work
+ * it shows, all of it or some Mates', over one well holding the way that work goes and the pool where an automated Mate works it
+ * (`PoolLine`). Task sources is a press at the title's end
  * (`SourcesPress`) to its page (`?sub=sources`), where the same place, Board, or Esc gives the lanes
  * back (`sourcesToggle`). Then the whole Board (`ProjectAutomation`), New task at its
  * Backlog. The work picked in `?work=<Work key>` (HQ's: `t:<task>`, or
@@ -58,7 +57,7 @@ import { useAppChanges } from "./useAppChanges";
 import { useProjectName } from "~/zerops/projectDoor";
 import { placePageLocation } from "../../settingsNext/settingsNext.logic";
 import { useWayPlaces } from "../workWay/useWayPlaces";
-import { boardMates, boardOfMate } from "./boardMate.logic";
+import { boardMates, boardOfMates } from "./boardMate.logic";
 import { BoardWay, SourcesPress } from "./BoardWay";
 
 /** The Board's history before its pages are read: nothing beyond the detail. */
@@ -79,14 +78,14 @@ export function BoardPage({
   onWork,
   sources,
   onSources,
-  mate,
-  onMate,
+  mates: picks,
+  onMates,
 }: {
   readonly groupId: string;
-  /** The Mate whose work alone it shows, from the address; `null`: everyone's. */
-  readonly mate: string | null;
-  /** Shows one Mate's work alone, or everyone's (`null`), in the address. */
-  readonly onMate: (mate: string | null) => void;
+  /** The Mates whose work alone it shows, from the address; none: everyone's. */
+  readonly mates: ReadonlyArray<string>;
+  /** Shows some Mates' work alone, or everyone's (none), in the address. */
+  readonly onMates: (mates: ReadonlyArray<string>) => void;
   /** The work picked, by HQ's Work key, from the address; `null`: none. */
   readonly work: string | null;
   /** Picks a work, by its Work key, or none, in the address. */
@@ -229,14 +228,17 @@ export function BoardPage({
     onOpenChange: ({ number }) => pickChange(number),
     onReconnectGithub: (hold) => void navigate(githubHoldLocation(groupId, hold)),
   };
-  // Whose work it shows: the Mates with work on it to pick from, and the Board for the one picked.
-  const mates = boardMates(view.read, changes.read.sections).flatMap((projectId) => {
-    const face = view.faceOf?.(projectId) ?? mateOf(projectId);
-    return face === undefined
-      ? []
-      : [{ projectId, name: face.name, tint: face.tint ?? "slate", shape: face.shape }];
-  });
-  const shown = boardOfMate(view, changes, mate);
+  // Whose work it shows: the Mates with work on it to pick from, and the Board for those picked;
+  // a Mate picked keeps its place while none of its work is left.
+  const mates = [...new Set([...boardMates(view.read, changes.read.sections), ...picks])].flatMap(
+    (projectId) => {
+      const face = view.faceOf?.(projectId) ?? mateOf(projectId);
+      return face === undefined
+        ? []
+        : [{ projectId, name: face.name, tint: face.tint ?? "slate", shape: face.shape }];
+    },
+  );
+  const shown = boardOfMates(view, changes, picks);
   const places = useWayPlaces(groupId);
   const pill = <ProjectPagePill groupId={groupId} page="board" projectName={name} />;
   // HQ refuses this project to the reader: the page says so, and draws no Board under it.
@@ -262,12 +264,12 @@ export function BoardPage({
               <BoardWay
                 mates={mates}
                 merged={release.carries ?? null}
-                onPick={onMate}
+                onPick={onMates}
                 onPlace={(place) => {
                   if (place.page !== undefined)
                     void navigate(placePageLocation(groupId, place.page));
                 }}
-                picked={mate}
+                picked={picks}
                 places={places}
                 pool={
                   // Its room is held until the pool and the lanes are read: which Mates are free

@@ -1,7 +1,7 @@
 /**
- * The Board showing one Mate's work alone: the Mates with work on it to pick from, and the Board
- * as it stands for the one picked. The Backlog stays whole, as any Mate may take its tasks; every
- * other lane holds the work that Mate holds — a task it took, a change it made or was handed.
+ * The Board showing some Mates' work alone: the Mates with work on it to pick from, and the Board
+ * as it stands for the ones picked. The Backlog stays whole, as any Mate may take its tasks; every
+ * other lane holds the work those Mates hold — a task one took, a change one made or was handed.
  */
 import type { BoardChangesView, BoardView } from "./boardView";
 import type { Lane } from "./taskBoard.logic";
@@ -38,13 +38,14 @@ export function boardMates(
   return [...counts].sort((left, right) => right[1] - left[1]).map(([mate]) => mate);
 }
 
-/** The Board as it stands for one Mate's work alone (`null`: everyone's, as it is). */
-export function boardOfMate(
+/** The Board as it stands for the picked Mates' work alone (none picked: everyone's, as it is). */
+export function boardOfMates(
   board: BoardView,
   changes: BoardChangesView,
-  mate: string | null,
+  picked: ReadonlyArray<string>,
 ): { readonly board: BoardView; readonly changes: BoardChangesView } {
-  if (mate === null) return { board, changes };
+  if (picked.length === 0) return { board, changes };
+  const holds = (mate: string | null) => mate !== null && picked.includes(mate);
   const { read } = board;
   const lanes =
     read.state !== "known"
@@ -52,13 +53,13 @@ export function boardOfMate(
       : (Object.fromEntries(
           Object.entries(read.board.lanes).map(([lane, rows]) => [
             lane,
-            lane === "queued" ? rows : rows.filter((row) => taskMate(row) === mate),
+            lane === "queued" ? rows : rows.filter((row) => holds(taskMate(row))),
           ]),
         ) as typeof read.board.lanes);
   const sections = changes.read.sections;
   const its = <Row extends { readonly pull: { readonly mateProjectId: string } }>(
     rows: ReadonlyArray<Row>,
-  ) => rows.filter((row) => changeMate(row) === mate);
+  ) => rows.filter((row) => holds(changeMate(row)));
   return {
     board:
       lanes === undefined || read.state !== "known"

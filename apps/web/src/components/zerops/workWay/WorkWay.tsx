@@ -227,7 +227,7 @@ function BranchTag({
         className="fill-popover stroke-(--way-line)"
         height="22"
         rx="6"
-        strokeWidth="1.5"
+        strokeWidth="1"
         width={width}
         x={start}
         y={y - 11}
@@ -594,7 +594,7 @@ function WayDrawing({
           className="fill-none stroke-(--way-line)"
           strokeLinecap="round"
           strokeLinejoin="round"
-          strokeWidth="1.5"
+          strokeWidth="1"
         >
           {/* main, from the lead to its count. */}
           <path

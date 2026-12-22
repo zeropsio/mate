@@ -953,6 +953,8 @@ export const MATE_BAR_WORDS = {
   /** The panel's part below the Mate's own work: the project's Board, and its press. */
   taskBoard: "Task Board",
   openBoard: "Open Task board",
+  /** Beside Production at the panel's foot: a version runs there. */
+  live: "Live",
   /** The panel's Backlog holds none, beside its name. */
   noTasks: "No Tasks",
   /** The Board's close, back to the page it was opened from. */
@@ -971,6 +973,9 @@ export const MATE_BAR_WORDS = {
   /** The way a task goes, step by step, each with what it means. */
   way: {
     works: (mateName: string) => `${mateName} works on your request and turns it into a Draft.`,
+    /** The Board's drawing while it shows some Mates' work together. */
+    workTogether: (mateNames: string) =>
+      `${mateNames} work on your requests and turn them into Drafts.`,
     /** The first step: the tasks nobody started yet, which a Mate takes into a Draft. */
     backlog: "Tasks nobody started yet. A Mate takes them from here into a Draft.",
     /** The Board's drawing while it shows every Mate's work. */

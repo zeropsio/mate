@@ -25,14 +25,14 @@ afterAll(() => {
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/boardSearch.ts |   return at === null ? { pressed: false, next: { kind: null } } : { pressed: true, next: null }; →   return at === null ? { pressed: false, next: { kind: null } } : { pressed: true, next: { kind: null } };
-it("MN572: The Board's head under its pill draws no trail and no title, and offers Task sources and New task, Task sources in its place turning into the way back to the Board over the sources page, whether its list or one source's form shows, whose press gives the Board's lanes back: the pill already names the project and the Board, and its project part is the way up; breaks: the Board says its way up and its name again under the pill, its head loses the way to its task sources or to a new task, or Task sources once pressed leaves only the browser's Back to the lanes", async () => {
+it("MN572: The Board's head under its pill draws no trail and its own title, and offers Task sources and New task, Task sources in its place turning into the way back to the Board over the sources page, whether its list or one source's form shows, whose press gives the Board's lanes back: the pill already names the project and the Board, and its project part is the way up; breaks: the Board says its way up and its name again under the pill, its head loses the way to its task sources or to a new task, or Task sources once pressed leaves only the browser's Back to the lanes", async () => {
   const container = document.body.appendChild(document.createElement("div"));
   const root = createRoot(container);
   try {
     await act(() => root.render(stateElement(projectBoard, "O-empty")));
     const board = container.querySelector<HTMLElement>('[data-zerops-surface="board-page"]');
     expect({
-      title: board?.querySelectorAll("h1").length,
+      title: board?.querySelector("h1")?.textContent,
       trail: document.body.querySelectorAll('[aria-label="Breadcrumb"]').length,
       presses: [...(board?.querySelectorAll("button") ?? [])]
         .map((press) => press.textContent.trim())
@@ -40,7 +40,7 @@ it("MN572: The Board's head under its pill draws no trail and no title, and offe
         .filter((words) => words === SOURCES_WORDS.name || words === "Add task to backlog"),
       sources: sourcesPress(board),
     }).toEqual({
-      title: 0,
+      title: "Tasks Board",
       trail: 0,
       presses: [SOURCES_WORDS.name, "Add task to backlog"],
       sources: SOURCES_WORDS.name,

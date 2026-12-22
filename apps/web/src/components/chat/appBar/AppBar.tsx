@@ -174,7 +174,7 @@ function BarMateFace({
   still = false,
 }: {
   readonly face: BarFace;
-  readonly size: 20 | 24 | 104;
+  readonly size: 20 | 24 | 124;
   /** It wears its state and plays nothing: a mark on the work's drawing, not the Mate at work. */
   readonly still?: boolean | undefined;
 }) {
@@ -190,7 +190,7 @@ function BarMateFace({
       state={face.state}
       tint={face.tint}
       // Looking over the rule in the Mate's empty panel, it is large and alone: its eyes follow.
-      tracks={size === 104}
+      tracks={size === 124}
     />
   );
 }

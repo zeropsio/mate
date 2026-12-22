@@ -1,19 +1,21 @@
 /**
- * What stands over the Board's lanes (`BoardTop`): whose work it shows — everyone's, or one Mate's
- * alone, picked on a segmented track of the Mates with work on it (`boardMates`), centred over the
- * drawing it changes — with the door to Task sources at the line's end; then, in one well across the
+ * What stands over the Board's lanes (`BoardTop`): its title with the press to Task sources at the
+ * line's end; whose work it shows — all of it, or some Mates' alone, picked on pills of the Mates
+ * with work on it (`boardMates`); then, in one well across the
  * page's column, the way that work goes (`WayFrame`), centred at the width it draws, its counts the
  * lanes' own, main's the release's, then the places main and other branches build; then the Board's
  * pool. A step opens its lane; a place, its page.
  */
+import { listWords } from "@t3tools/shared/listWords";
 import type { ReactNode } from "react";
-import { cn } from "~/lib/utils";
 import { MATE_BAR_WORDS } from "@t3tools/client-runtime/zerops/mateBar";
 import { ArrowLeftIcon, Settings2Icon, UsersIcon } from "lucide-react";
 
 import { Button } from "../../ui/button";
 import { Card } from "../../ui/card";
+import { PageHeader } from "../../ui/page-header";
 import { Toggle, ToggleGroup } from "../../ui/toggle-group";
+import { FACE_GREY, FACE_PAINT_EASE } from "../menuFace";
 import { MateFace } from "../primitives";
 import { WayFrame, type WayLead } from "../workWay/WorkWay";
 import type { WayPlace } from "../workWay/workWay.logic";
@@ -21,12 +23,12 @@ import type { BoardWayFacts } from "./BoardList";
 import { SOURCES_WORDS } from "./projectAutomation.logic";
 
 /**
- * The track's value for everyone's work: a word no project id is, never the empty string, which the
+ * The filter's value for everyone's work: a word no project id is, never the empty string, which the
  * kit's toggle takes for no value and so never shows pressed.
  */
 const EVERYONE = "everyone";
 
-/** A Mate on the track: its face and its name, as the Board names it. */
+/** A Mate of the filter: its face and its name, as the Board names it. */
 export interface BoardWayMate {
   readonly projectId: string;
   readonly name: string;
@@ -35,15 +37,10 @@ export interface BoardWayMate {
 }
 
 /** Everyone's work, in a face's room. */
-function EveryoneFace({ size }: { readonly size: 16 | 20 }) {
+function EveryoneFace() {
   return (
-    <span
-      className={cn(
-        "grid place-items-center rounded-full bg-foreground/12 text-foreground",
-        size === 16 ? "size-4" : "size-5",
-      )}
-    >
-      <UsersIcon aria-hidden="true" className={size === 16 ? "size-3" : "size-3.5"} />
+    <span className="grid size-5 place-items-center rounded-full bg-foreground/12 text-foreground">
+      <UsersIcon aria-hidden="true" className="size-3.5" />
     </span>
   );
 }
@@ -63,9 +60,9 @@ export function BoardWay({
   readonly way: BoardWayFacts | undefined;
   /** The Mates with work on the Board, the one with the most first. */
   readonly mates: ReadonlyArray<BoardWayMate>;
-  /** The Mate whose work alone it shows; `null`: everyone's. */
-  readonly picked: string | null;
-  readonly onPick: (mate: string | null) => void;
+  /** The Mates whose work alone it shows; none: everyone's. */
+  readonly picked: ReadonlyArray<string>;
+  readonly onPick: (mates: ReadonlyArray<string>) => void;
   /** Merged changes the next release carries, as HQ counts them; `null`: none said. */
   readonly merged: number | null;
   readonly places: ReadonlyArray<WayPlace>;
@@ -76,15 +73,19 @@ export function BoardWay({
   readonly pool?: ReactNode;
 }) {
   const words = MATE_BAR_WORDS.way;
-  const mate = mates.find((each) => each.projectId === picked);
+  const shown = mates.filter((each) => picked.includes(each.projectId));
+  const [mate] = shown;
+  const names = listWords(shown.map((each) => each.name));
   const lead: WayLead =
     mate === undefined
-      ? { face: <EveryoneFace size={20} />, name: words.everyone, said: words.everyoneWorks }
-      : {
-          face: <MateFace shape={mate.shape} size={20} state="idle" tint={mate.tint} />,
-          name: mate.name,
-          said: words.works(mate.name),
-        };
+      ? { face: <EveryoneFace />, name: words.everyone, said: words.everyoneWorks }
+      : shown.length > 1
+        ? { face: <EveryoneFace />, name: names, said: words.workTogether(names) }
+        : {
+            face: <MateFace shape={mate.shape} size={20} state="idle" tint={mate.tint} />,
+            name: mate.name,
+            said: words.works(mate.name),
+          };
   return (
     <BoardTop
       drawing={
@@ -104,61 +105,82 @@ export function BoardWay({
       }
       pool={pool}
       sources={sources}
-      track={
-        mates.length === 0 ? undefined : (
-          <ToggleGroup
-            aria-label={BOARD_WAY_WORDS.whose}
-            onValueChange={(value) => {
-              const next = value[0];
-              // Pressing the one shown again keeps it: the track always holds one.
-              if (next === undefined) return;
-              onPick(next === EVERYONE ? null : next);
-            }}
-            value={[picked ?? EVERYONE]}
-          >
-            <Toggle value={EVERYONE}>
-              <EveryoneFace size={16} />
-              {words.everyone}
-            </Toggle>
-            {mates.map((each) => (
-              <Toggle key={each.projectId} value={each.projectId}>
-                <MateFace shape={each.shape} size={16} state="idle" tint={each.tint} />
-                {each.name}
-              </Toggle>
-            ))}
-          </ToggleGroup>
+      filter={
+        // The sources page lists no one's work.
+        way === undefined || mates.length === 0 ? undefined : (
+          <MateFilter mates={mates} onPick={onPick} picked={picked} />
         )
       }
     />
   );
 }
 
+/** Whose work the Board shows: All, or the Mates picked, any of them together. */
+export function MateFilter({
+  mates,
+  picked,
+  onPick,
+}: {
+  readonly mates: ReadonlyArray<BoardWayMate>;
+  /** The Mates whose work alone it shows; none: all of it. */
+  readonly picked: ReadonlyArray<string>;
+  readonly onPick: (mates: ReadonlyArray<string>) => void;
+}) {
+  return (
+    <ToggleGroup
+      aria-label={BOARD_WAY_WORDS.whose}
+      multiple
+      onValueChange={(value) => {
+        // All lets go of every Mate; a Mate let go of last gives All back.
+        const all = picked.length > 0 && value.includes(EVERYONE);
+        onPick(all ? [] : value.filter((each) => each !== EVERYONE));
+      }}
+      value={picked.length === 0 ? [EVERYONE] : [...picked]}
+      variant="pill"
+    >
+      <Toggle value={EVERYONE}>{BOARD_WAY_WORDS.all}</Toggle>
+      {mates.map((each) => (
+        <Toggle className="group/row" key={each.projectId} value={each.projectId}>
+          <MateFace
+            className={picked.includes(each.projectId) ? FACE_PAINT_EASE : FACE_GREY}
+            shape={each.shape}
+            size={20}
+            state="idle"
+            tint={each.tint}
+          />
+          {BOARD_WAY_WORDS.work(each.name)}
+        </Toggle>
+      ))}
+    </ToggleGroup>
+  );
+}
+
 /**
- * The Board's head. Its line, on the page's ground, holds the controls of the page under it: the
- * Mate track in the middle, over the drawing it changes and the lanes it filters, and the door to
- * Task sources at its end, a quiet press that opens a page, never a segment beside the track. Under
- * it the drawing alone in its well across the column, centred at the width it draws (`WayPlan.extent`),
- * and the pool under the drawing. On a phone the track takes the line's room and scrolls, the door
- * its icon alone. With no drawing it is that line alone.
+ * The Board's head: its title, with the press to Task sources at the line's end; under it whose
+ * work it shows, over the drawing and the lanes it filters; then the drawing alone in its well
+ * across the column, centred at the width it draws (`WayPlan.extent`), and the pool under the
+ * drawing. On a phone the filter scrolls sideways, the press its icon alone. With no drawing it is
+ * its title and what it shows alone.
  */
 export function BoardTop({
-  track,
+  filter,
   sources,
   drawing,
   pool,
 }: {
-  readonly track?: ReactNode;
+  /** Whose work it shows (`MateFilter`). */
+  readonly filter?: ReactNode;
   readonly sources: ReactNode;
   readonly drawing?: ReactNode;
   readonly pool?: ReactNode;
 }) {
   return (
-    <div className="flex min-w-0 flex-col gap-3" data-board-way="">
-      <div className="grid min-h-8 min-w-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 max-sm:flex">
-        <span aria-hidden="true" className="max-sm:hidden" />
-        <div className="-my-1 min-w-0 overflow-x-auto py-1 max-sm:flex-1">{track}</div>
-        <div className="flex shrink-0 justify-self-end">{sources}</div>
-      </div>
+    <div className="flex min-w-0 flex-col gap-6" data-board-way="">
+      <PageHeader actions={sources} size="display" title={BOARD_WAY_WORDS.title} />
+      {filter === undefined ? null : (
+        // Its focus ring stands inside the scroll, which cuts what stands past it.
+        <div className="-m-1 min-w-0 overflow-x-auto p-1">{filter}</div>
+      )}
       {drawing === undefined ? null : (
         <Card variant="well">
           <div className="flex min-w-0 flex-col gap-3 px-4 py-5 max-sm:px-3 max-sm:py-4">
@@ -174,8 +196,8 @@ export function BoardTop({
 }
 
 /**
- * The head's door to the Task sources page, and on that page the way back to the lanes: a quiet
- * press with its icon, never a segment, so it never reads as one of the Mates it stands beside.
+ * The head's press to the Task sources page at the title's end, and on that page the way back to
+ * the lanes, in its place.
  */
 export function SourcesPress({
   open,
@@ -187,7 +209,7 @@ export function SourcesPress({
 }) {
   const words = open ? MATE_BAR_WORDS.board : SOURCES_WORDS.name;
   return (
-    <Button aria-label={words} onClick={onPress} size="sm" variant={open ? "ghost" : "ghost-muted"}>
+    <Button aria-label={words} onClick={onPress} variant={open ? "ghost" : "secondary"}>
       {open ? <ArrowLeftIcon aria-hidden="true" /> : <Settings2Icon aria-hidden="true" />}
       <span className="max-sm:sr-only">{words}</span>
     </Button>
@@ -195,5 +217,8 @@ export function SourcesPress({
 }
 
 const BOARD_WAY_WORDS = {
+  title: "Tasks Board",
   whose: "Whose work the Board shows",
+  all: "All",
+  work: (mateName: string) => `${mateName}\u2019s work`,
 } as const;

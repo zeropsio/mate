@@ -87,7 +87,7 @@ function board(
     intake,
     roleCode = "BASIC_USER",
     sources = null,
-    mate,
+    picked = [],
   }: {
     readonly automated?: boolean;
     readonly commits?: ReadonlyArray<Commit>;
@@ -97,7 +97,7 @@ function board(
     /** The Board's Task sources page, where the state opens it. */
     readonly sources?: ProjectBoardProps["sources"];
     /** The Mate whose work alone the Board shows, by its project. */
-    readonly mate?: string;
+    readonly picked?: ReadonlyArray<string>;
   } = {},
 ): EvidenceFixture<ProjectBoardProps> {
   const members = automated ? [...mates, automation] : mates;
@@ -117,8 +117,8 @@ function board(
       onWork: () => {},
       sources,
       onSources: () => {},
-      mate: mate ?? null,
-      onMate: () => {},
+      mates: picked,
+      onMates: () => {},
     },
     route: { path: "/group/$groupId/board", entry: "/group/postcards/board" },
     evidence: projectEvidence({
@@ -503,7 +503,8 @@ export const projectBoardFixtures = {
   "O-empty": board("lee", empty),
   "O-none": board("dana", []),
   "O-legend": board("dana", legend),
-  "O-legend-wren": board("dana", legend, { mate: "wren" }),
+  "O-legend-wren": board("dana", legend, { picked: ["wren"] }),
+  "O-legend-two": board("dana", legend, { picked: ["wren", "lark"] }),
   "O-backlog": board("dana", legend, { commits: [appTasksRead(backlogTasks)] }),
   "O-stage": board("dana", stageChanges, {
     commits: stageCommits,

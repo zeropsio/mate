@@ -11,7 +11,8 @@ import { cn } from "~/lib/utils";
  * the way the one tab open does: a toggle has no mark of its own, so its ground is how it says
  * it is on. `outline` is a field-like press on the field's grounds; `segmented` a choice on a
  * track, the chosen segment raised; `inked` a lone segment on its track that stands in the ink
- * while on, where a raised or picked ground would not read as on (a head's sub-page toggle).
+ * while on, where a raised or picked ground would not read as on (a head's sub-page toggle);
+ * `pill` a filter among several that can be on together, outlined in the ink while on.
  */
 const toggleVariants = cva(
   "[&_svg]:-mx-0.5 relative inline-flex shrink-0 cursor-pointer select-none items-center justify-center gap-2 whitespace-nowrap rounded-control border font-medium text-body text-foreground outline-none before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-control)-1px)] pointer-coarse:after:absolute pointer-coarse:after:size-full pointer-coarse:after:min-h-11 pointer-coarse:after:min-w-11 transition-[background-color,color,box-shadow] duration-150 ease-out-strong hover:bg-item-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-64 aria-disabled:opacity-64 data-pressed:bg-item-picked sm:text-body [&_svg:not([class*='opacity-'])]:opacity-80 [&_svg:not([class*='size-'])]:size-4.5 sm:[&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0",
@@ -26,6 +27,8 @@ const toggleVariants = cva(
           "h-7 min-w-7 rounded-control px-[calc(--spacing(1)-1px)] text-caption [&_svg:not([class*='size-'])]:size-3.5",
         default: "h-9 min-w-9 px-[calc(--spacing(2)-1px)] sm:h-8 sm:min-w-8",
         lg: "h-10 min-w-10 px-[calc(--spacing(2.5)-1px)] sm:h-9 sm:min-w-9",
+        /** A filter's pill: a face, then its words. */
+        pill: "h-7.5 min-w-0 gap-1.5 px-2.5 text-line has-data-[zerops-primitive=mate-face]:ps-1.5 sm:text-line",
         /** A choice on a track: caption words at every width, as its track is drawn for them. */
         segmented: "h-6 min-w-0 rounded-control px-2.5 text-caption sm:text-caption",
         /** A lone segment beside a head's small presses: their words and, on its track, their height. */
@@ -39,6 +42,7 @@ const toggleVariants = cva(
         default: "border-transparent",
         ghost:
           "border-transparent text-foreground shadow-none [:disabled,:active,[data-pressed]]:shadow-none before:shadow-none disabled:opacity-100 disabled:text-muted-foreground disabled:[&_svg]:opacity-100",
+        pill: "rounded-full border-foreground/12 text-muted-foreground shadow-none before:shadow-none hover:text-foreground data-pressed:border-foreground data-pressed:bg-popover data-pressed:text-foreground data-pressed:inset-ring-[0.5px] data-pressed:inset-ring-foreground",
         outline:
           "border-input bg-field bg-clip-ground shadow-xs/5 hover:bg-field-hover data-pressed:bg-field-pressed not-disabled:not-active:not-data-pressed:before:shadow-edge [:disabled,:active,[data-pressed]]:shadow-none",
         /**

@@ -38,9 +38,10 @@ interface PageHeaderProps extends Omit<useRender.ComponentProps<"header">, "titl
   readonly stackActionsOnPhone?: boolean;
   /**
    * `page` heads a whole page; `panel` heads a side-panel page: a smaller title, its line kept
-   * to one line, its own inset from the panel's edges.
+   * to one line, its own inset from the panel's edges; `display` heads a page whose title is all
+   * that names it, as the Board's, in the largest words.
    */
-  readonly size?: "page" | "panel";
+  readonly size?: "page" | "panel" | "display";
 }
 
 const given = (node: ReactNode): boolean => node !== undefined && node !== null;
@@ -94,10 +95,16 @@ function PageHeader({
           <Title
             className={cn(
               "m-0 min-w-0 truncate",
-              panel ? "text-emphasis" : "text-title leading-7",
+              panel
+                ? "text-emphasis"
+                : size === "display"
+                  ? "text-display"
+                  : "text-title leading-7",
               placeholder
                 ? "font-normal text-muted-foreground italic"
-                : "font-semibold text-foreground",
+                : size === "display"
+                  ? "font-medium text-foreground"
+                  : "font-semibold text-foreground",
             )}
           >
             {title ?? <span aria-hidden="true">{"\u00a0"}</span>}
