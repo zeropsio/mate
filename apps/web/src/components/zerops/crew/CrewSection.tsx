@@ -62,7 +62,7 @@ import { Switch } from "../../ui/switch";
 import { Text } from "../../ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger, TooltipWhole } from "../../ui/tooltip";
 import { TAKEN_TASK_PRESSES } from "../projectAutomation/taskBoard.logic";
-import { CrewLineUp, MateFace, PersonAvatar } from "../primitives";
+import { CrewLineUp, MateFace, PersonAvatar, WorkRing } from "../primitives";
 import type { CrewPopoverPiece } from "~/components/chat/appBar/AppBarPopovers";
 import { PiecesMeter } from "~/components/ask/EndedRunRow";
 import type { CrewRunMeter } from "~/components/ask/crewRunCard.logic";
@@ -172,8 +172,8 @@ function TurnClock({ since }: { readonly since: string }) {
 }
 
 /**
- * The crew at work, one row a crewmate, in the order its work flows: the face as the mark, the
- * name, what they are on or, with nothing in hand, their seat, and at the end how long their turn
+ * The crew at work, one row a crewmate, in the order its work flows: the face as the mark, in the
+ * ring everyone at work wears (`WorkRing`), the name, what they are on or, with nothing in hand, their seat, and at the end how long their turn
  * runs or why it waits. A row opens its crewmate (`onFace`), and says so. Who reviews while no
  * crewmate does stands last, as words.
  */
@@ -198,12 +198,15 @@ function CrewAtWork({
           const row = {
             "data-crew-piece": piece?.taskId,
             lead: (
-              <MateFace
-                shape={face.shape}
-                size={32}
-                state={piece?.moves === true ? "working" : face.mood}
-                tint={face.tint}
-              />
+              <span className="relative flex shrink-0">
+                <MateFace
+                  shape={face.shape}
+                  size={32}
+                  state={piece?.moves === true ? "working" : face.mood}
+                  tint={face.tint}
+                />
+                <WorkRing on={piece?.moves === true} />
+              </span>
             ),
             line: piece?.title ?? caption,
             meta:
