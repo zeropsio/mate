@@ -247,7 +247,9 @@ const ROWS: {
     return {
       status: wrong(trouble, at, note === undefined ? {} : noteOf(note, at)),
       ...(offers.length === 0 ? {} : { press: { offers } }),
-      reply: hold === undefined && (at.work.at === "draft" ? offers.length > 0 : clashes(trouble)),
+      // Whoever has the next press may ask for a change instead: before Accept, before Merge (the
+      // owner, 2026-12-22); and whoever a clash leaves with no Merge.
+      reply: hold === undefined && (offers.length > 0 || clashes(trouble)),
     };
   },
   "waits-for": ({ who, trouble }, at) => ({
