@@ -154,8 +154,10 @@ export interface WaitingReleaseAsk {
   /** Its project's name. */
   readonly name: string;
   readonly by: ReadonlyArray<NeedsYouPerson>;
-  /** The work they want live, by title. */
-  readonly titles: ReadonlyArray<string>;
+  /** How many merged changes they want live. */
+  readonly count: number;
+  /** The change's title, where they ask for one alone. */
+  readonly title?: string | undefined;
 }
 
 /** Who on a Mate's crew needs the viewer, as its face shows it. */
@@ -389,13 +391,11 @@ export function givenWords(name: string, given: WaitingGiven | undefined): strin
 }
 
 /** Who asks for a release, and of what: "Kim asks you to release: Gift cards at checkout". */
-export function releaseAskWords({ by, titles }: WaitingReleaseAsk): string {
+export function releaseAskWords({ by, count, title }: WaitingReleaseAsk): string {
   const who = by.length === 0 ? "Somebody" : listWords(by.map(({ called }) => called));
   const asks = `${who} ${oneOrMany(Math.max(by.length, 1), "asks", "ask")} you to release`;
-  const [only, ...others] = titles;
-  return only !== undefined && others.length === 0
-    ? `${asks}: ${only}`
-    : `${asks} ${countWords(titles.length, "change")}`;
+  if (title !== undefined) return `${asks}: ${title}`;
+  return count === 0 ? asks : `${asks} ${countWords(count, "change")}`;
 }
 
 /** The change an item waits on: a change without a Mate, or a Mate's. */

@@ -166,7 +166,7 @@ it("MN-CARDWAITS: Needs you holds whatever a person or a Mate wants of the reade
       kind: "release-asked",
       key: "release",
       since: "2026-12-20T09:00:00.000Z",
-      asked: { groupId: "tea", name: "Tea", by: [kim], titles: ["Gift cards"] },
+      asked: { groupId: "tea", name: "Tea", by: [kim], count: 1, title: "Gift cards" },
     },
     {
       kind: "question",
@@ -178,7 +178,7 @@ it("MN-CARDWAITS: Needs you holds whatever a person or a Mate wants of the reade
       kind: "release-asked",
       key: "other",
       since: "2026-12-20T11:00:00.000Z",
-      asked: { groupId: "coffee", name: "Coffee", by: [kim], titles: ["Beans"] },
+      asked: { groupId: "coffee", name: "Coffee", by: [kim], count: 1, title: "Beans" },
     },
     { kind: "release", key: "failed", release: { groupId: "tea", name: "Tea", tag: "v4" } },
   ];

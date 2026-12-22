@@ -21,9 +21,13 @@ type BoardRecord = Extract<Row, { family: "hqAppBoard" }>["value"];
 export type NavigationApp = AppRecord &
   StructureRecord &
   ChangesRecord &
-  ReleasesRecord &
+  Omit<ReleasesRecord, "asks"> &
   DeploysRecord &
-  BoardRecord & { readonly id: string };
+  BoardRecord & {
+    readonly id: string;
+    /** The `releases:` record's own asks, beside the `changes:` record's `asks`. */
+    readonly releaseAsks?: ReleasesRecord["asks"];
+  };
 
 // Every field of the `structure:` record, checked against it: a field it gains or loses fails here.
 const structureRecordFields: Record<keyof StructureRecord, true> = {
@@ -51,7 +55,7 @@ const changesRecordFields: Record<keyof ChangesRecord, true> = {
 };
 const changesFields: ReadonlySet<string> = new Set(Object.keys(changesRecordFields));
 // Every field of the `releases:` record, checked against it the same way.
-const releasesRecordFields: Record<keyof ReleasesRecord, true> = {
+const releasesRecordFields: Record<Exclude<keyof ReleasesRecord, "asks">, true> = {
   id: true,
   releaseOffer: true,
   putLive: true,
@@ -90,6 +94,10 @@ export function navigationAppRows(
   const board: Record<string, unknown> = { id: app.id };
   for (const [field, value] of Object.entries(app)) {
     if (field === "id") continue;
+    if (field === "releaseAsks") {
+      releases.asks = value;
+      continue;
+    }
     const record = structureFields.has(field)
       ? structure
       : changesFields.has(field)
