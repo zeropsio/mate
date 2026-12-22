@@ -5,7 +5,7 @@
  * what became of its press from the crew, never from the press (`crewRunCard`). Once that run
  * ends, the crew's report arrives in the card's conversation (`crewReportOf`).
  */
-import type { CrewCommand, CrewRunFrom } from "@t3tools/contracts";
+import type { CrewCommand, CrewRunFrom, CrewSnapshot } from "@t3tools/contracts";
 import {
   type CrewFenceBase,
   crewFenceBaseOf,
@@ -20,7 +20,7 @@ const LONGEST_TITLE = 240;
 const LONGEST_TEXT = 4000;
 
 export interface CrewRunAsk {
-  /** The ask's name in its conversation: the same fence is the same ask. */
+  /** Its fence's text (`askKeyOf`) as parsed; on its card, the card's own key (`crewCardKeyOf`). */
   readonly key: string;
   /** A verb and its subject: "Run the crew on the entry count". */
   readonly title: string;
@@ -72,10 +72,62 @@ export function parseCrewRunAsk(source: string): CrewRunAsk | null {
  */
 export const crewCardCrew = (name: string | undefined): string => (name ?? "").trim().toLowerCase();
 
+/**
+ * A task's card, told apart from every other: the text of its fence (`askKeyOf`) and the
+ * conversation's item it stands in. The Mate may propose the same crew for the same goal again, in
+ * the same words: that is a card of its own, which no run of the first one holds. A card outside a
+ * conversation's timeline (`item` `null`) has its text alone.
+ */
+export const crewCardKeyAt = (text: string, item: string | null): string =>
+  item === null ? text : `${text}.${item}`;
+
+/** A crew as the key of a card reads it: what of it names the card pressed, and where it stood. */
+type CrewKeyChoice = {
+  readonly snapshot: Pick<
+    CrewSnapshot,
+    "crew" | "run" | "starting" | "upNext" | "missedTurn"
+  > | null;
+};
+
+/**
+ * The key a card is known by. A card pressed before cards had their place in their key left its
+ * text alone on its crew: the one card that crew's press names by its item keeps that key, and so
+ * does a card of that text where nothing says which one was pressed and no report ended it on
+ * another (`reported`). Every other card of the same text has its own.
+ */
+export function crewCardKeyOf(
+  card: { readonly text: string; readonly item: string | null },
+  crews: ReadonlyArray<CrewKeyChoice>,
+  /** An end report in the conversation names the text alone (`crewRunEndsOf`). */
+  reported: boolean,
+): string {
+  const { text, item } = card;
+  const own = crewCardKeyAt(text, item);
+  const pressedHere = crews.some(({ snapshot }) => {
+    if (snapshot === null) return false;
+    const presses = [snapshot.run, snapshot.upNext, snapshot.missedTurn].filter(
+      (press) => press?.ask === text,
+    );
+    const items = presses.flatMap((press) => press?.from?.item ?? []);
+    if (items.length > 0) return item !== null && items.includes(item);
+    return (
+      !reported &&
+      (presses.length > 0 || snapshot.starting?.ask === text || snapshot.crew?.ask === text)
+    );
+  });
+  return pressedHere ? text : own;
+}
+
 /** A crew fence in the Mate's words: `ChatMarkdown` draws each whole one as a task's card. */
 const CREW_FENCES = /^[ \t]*```[ \t]*crew-(ask|run)\b[^\n]*\n([\s\S]*?)^[ \t]*```/gmu;
 
 const NO_CREWS: ReadonlyArray<string> = [];
+
+/** The texts (`askKeyOf`) of the task's cards one of the Mate's answers holds, in its order. */
+export function crewCardTexts(text: string): ReadonlyArray<string> {
+  if (!text.includes("crew-")) return NO_CREWS;
+  return [...text.matchAll(CREW_FENCES)].map(([, , source = ""]) => askKeyOf(source.trim()));
+}
 
 /**
  * The crews (`crewCardCrew`) of the task's cards one of the Mate's answers holds, in its order.

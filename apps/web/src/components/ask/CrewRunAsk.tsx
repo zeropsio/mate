@@ -25,10 +25,13 @@ import { useCrewLandingRead } from "~/zerops/crew/useCrewLandingRead";
 import { useCrewCardTask } from "~/zerops/crew/crewCardTask";
 import { useMateOpenDrafts } from "~/zerops/useMateOpenDrafts";
 import { useZeropsMate } from "~/zerops/useZeropsMates";
-import { CrewRunChangeCard, useCrewRunCard, useCrewTaskCardHold } from "./CrewRunCard";
-import { SightedCard } from "./SightedCard";
+import {
+  CrewRunChangeCard,
+  PlacedCrewCard,
+  useCrewRunCard,
+  useCrewTaskCardHold,
+} from "./CrewRunCard";
 import { TaskHeadWays, type TaskWaysRead } from "../zerops/TaskHeadWays";
-import { crewTaskCardId } from "../chat/conversationCards.logic";
 import {
   editStandingCrew,
   saveCrewGoal,
@@ -68,10 +71,11 @@ export function CrewRunAskFence({
   return (
     // The card sits in an answer's words; it keeps its own rhythm, not the answer's paragraphs.
     <div className="chat-markdown-island my-4">
-      {/* Found by its key where a crew's task is shown (`crewTaskCardOf`). */}
-      <SightedCard cardId={crewTaskCardId(ask.key)}>
-        <CrewRunAskCard ask={ask} chapter={chapter} item={item} threadRef={threadRef} />
-      </SightedCard>
+      <PlacedCrewCard ask={ask} environmentId={threadRef.environmentId}>
+        {(placed) => (
+          <CrewRunAskCard ask={placed} chapter={chapter} item={item} threadRef={threadRef} />
+        )}
+      </PlacedCrewCard>
     </div>
   );
 }

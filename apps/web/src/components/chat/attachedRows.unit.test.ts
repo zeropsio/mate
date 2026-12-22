@@ -6,6 +6,8 @@ import { expect, it } from "vite-plus/test";
 import type { TimelineEntry } from "../../session-logic";
 import { deriveMessagesTimelineRows } from "./MessagesTimeline.logic";
 import { turnRunCards } from "./__fixtures__/runCards";
+import { askKeyOf } from "../ask/ask.logic";
+import { crewCardKeyAt } from "../ask/crewRunAsk.logic";
 import { crewRunEndKey, crewRunEndsOf } from "./useCrewRunEnds";
 
 // Lark works the plant shop's code with a crew; its builder Fen has a conversation of its own.
@@ -446,4 +448,41 @@ it("CS-RUNEND-UNDRAWN: A crew run's end report stands for its run's own card whe
     rows.flatMap((row) => (row.kind === "crew-run" || row.kind === "crew-card" ? [row.kind] : [])),
     crewRunEndsOf(entries, new Map()).get(crewRunEndKey("run-1"))?.at ?? null,
   ]).toEqual([["crew-run"], at("10:30:00")]);
+});
+
+// witness: apps/web/src/components/chat/useCrewRunEnds.ts |       if (item !== undefined) ends.set(crewCardKeyAt(receipt.ask, item), ended); →       for (const item of ["answer-crew", "answer-again"]) ends.set(crewCardKeyAt(receipt.ask, item), ended);
+it("CS-RUNEND-SAMEASK: A report that names its card by its words alone ends the last card of those words said before it, and one said later stays an offer; breaks: after a crew stopped, the same ask made again shows the stopped crew's card with no Create crew", () => {
+  const fence = '{"title":"Set up a crew","goal":"Build the catalogue."}';
+  const asks = (id: string, time: string): TimelineEntry => ({
+    id,
+    kind: "message",
+    createdAt: at(time),
+    message: {
+      id: MessageId.make(id),
+      role: "assistant",
+      text: `Here is the crew.\n\n\`\`\`crew-ask\n${fence}\n\`\`\``,
+      turnId: null,
+      streaming: false,
+      createdAt: at(time),
+      updatedAt: at(time),
+    },
+  });
+  const text = askKeyOf(fence);
+  const ended = report("report-1", "10:30:00");
+  if (ended.kind !== "message" || ended.message.crewCard?.runEnd === undefined) throw new Error();
+  const { crewCard } = ended.message;
+  const named: TimelineEntry = {
+    ...ended,
+    message: {
+      ...ended.message,
+      crewCard: { ...crewCard, runEnd: { ...crewCard.runEnd!, ask: text } },
+    },
+  };
+  const ends = crewRunEndsOf(
+    [asks("answer-crew", "10:00:00"), named, asks("answer-again", "10:40:00")],
+    new Map(),
+  );
+  expect(
+    ["answer-crew", "answer-again"].map((item) => ends.has(crewCardKeyAt(text, item))),
+  ).toEqual([true, false]);
 });

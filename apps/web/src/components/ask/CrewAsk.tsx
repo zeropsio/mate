@@ -80,10 +80,13 @@ import { TimelineChangesLeftCtx } from "../chat/timelineContext";
 import { crewRunBase } from "@t3tools/client-runtime/zerops/crew/crewRunBase";
 import { useAgentLimitClock } from "../chat/agentUsageLimit";
 import { crewAskLimited, crewAskLimitedWords } from "../zerops/crew/crewLimit.logic";
-import { CrewRunChangeCard, useCrewRunCard, useCrewTaskCardHold } from "./CrewRunCard";
-import { SightedCard } from "./SightedCard";
+import {
+  CrewRunChangeCard,
+  PlacedCrewCard,
+  useCrewRunCard,
+  useCrewTaskCardHold,
+} from "./CrewRunCard";
 import { TaskHeadWays, type TaskWaysRead } from "../zerops/TaskHeadWays";
-import { crewTaskCardId } from "../chat/conversationCards.logic";
 import { useCrewLandingRead } from "~/zerops/crew/useCrewLandingRead";
 import type { CrewProposal } from "./crewOnCard.logic";
 import {
@@ -117,10 +120,9 @@ export function CrewAskFence({
   return (
     // The card sits in an answer's words; it keeps its own rhythm, not the answer's paragraphs.
     <div className="chat-markdown-island my-4">
-      {/* Found by its key where a crew's task is shown (`crewTaskCardOf`). */}
-      <SightedCard cardId={crewTaskCardId(ask.key)}>
-        <CrewAskCard ask={ask} threadRef={threadRef} />
-      </SightedCard>
+      <PlacedCrewCard ask={ask} environmentId={threadRef.environmentId}>
+        {(placed) => <CrewAskCard ask={placed} threadRef={threadRef} />}
+      </PlacedCrewCard>
     </div>
   );
 }

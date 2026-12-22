@@ -14,6 +14,7 @@ import { noteText, thinkingLine } from "./runCard.logic";
 import { useEngineLiveMessage, useEngineLiveMessages } from "./useEngineLiveMessage";
 import { TimelineRowCtx } from "./timelineContext";
 import { InSlotContext } from "./runCardContext";
+import { WordsItemContext } from "./chapterTask";
 
 // ---------------------------------------------------------------------------
 // The Mate's words and thoughts
@@ -89,7 +90,10 @@ export function NoteBubble({ message: recorded }: { readonly message: ChatMessag
   const inSlot = use(InSlotContext);
   const words = (
     <OpensWhole follows={Boolean(message.streaming)} stood={message.id} what="message" words>
-      <NoteWords message={message} />
+      {/* A crew's card in a note is the card it stays when the note's words are the answer. */}
+      <WordsItemContext value={message.id}>
+        <NoteWords message={message} />
+      </WordsItemContext>
     </OpensWhole>
   );
   // Its answer to another Mate's message went to that Mate: framed as said to it, not the person.

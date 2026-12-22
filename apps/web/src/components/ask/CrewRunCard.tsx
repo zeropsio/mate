@@ -29,7 +29,7 @@ import { buildThreadRouteParams } from "~/threadRoutes";
 import { openCrewView } from "~/zerops/crew/crewTab";
 import { useMateMainConversation } from "~/zerops/useBoardTasks";
 
-import { useCrew, useCrewTaskHold } from "~/zerops/crew/useCrew";
+import { useCrew, useCrewFramesOfMate, useCrewTaskHold } from "~/zerops/crew/useCrew";
 import { useCrewAccess } from "~/zerops/crew/useCrewAccess";
 import { useCrewCommand } from "~/zerops/crew/useCrewCommand";
 import { useCrewMeter } from "~/zerops/crew/useCrewMeter";
@@ -46,10 +46,18 @@ import { crewModePressLock } from "../zerops/crew/CrewHead.logic";
 import { crewCommandKey, useCrewAct, type CrewPressing } from "~/zerops/crew/crewAct";
 import { TimelineCrewCardsCtx, TimelineCrewEndsCtx } from "../chat/timelineContext";
 import { crewRunEndKey } from "../chat/useCrewRunEnds";
-import { crewCardCrews, crewCardProposedAgain, crewCardsNewest } from "./crewRunAsk.logic";
+import { WordsItemContext } from "../chat/chapterTask";
+import {
+  crewCardCrews,
+  crewCardKeyOf,
+  crewCardProposedAgain,
+  crewCardsNewest,
+} from "./crewRunAsk.logic";
 import type { MessagesTimelineRow } from "../chat/MessagesTimeline.logic";
 import { CrewRunDialog, type CrewRunDialogAsk } from "../zerops/crew/CrewRunDialog";
 import { CrewChangeCard, crewCardActions } from "./CrewChangeCard";
+import { crewTaskCardId } from "../chat/conversationCards.logic";
+import { SightedCard } from "./SightedCard";
 import { pressDraft } from "../chat/pressDraft";
 import {
   type CrewCardAct,
@@ -635,6 +643,36 @@ export function CrewStoppedPiece({
             onPress: (from) => onAct(fix, from),
           },
   });
+}
+
+/**
+ * A fence's card under the key it has where it stands (`crewCardKeyOf`), by which it is found where
+ * a crew's task is shown (`crewTaskCardOf`): the card is drawn from its ask with that key.
+ */
+export function PlacedCrewCard<Ask extends { readonly key: string }>({
+  ask,
+  environmentId,
+  children,
+}: {
+  readonly ask: Ask;
+  readonly environmentId: EnvironmentId;
+  readonly children: (placed: Ask) => ReactNode;
+}) {
+  const text = ask.key;
+  const item = use(WordsItemContext);
+  const frames = useCrewFramesOfMate(environmentId);
+  const reported = use(TimelineCrewEndsCtx).has(text);
+  const key = useMemo(
+    () =>
+      crewCardKeyOf(
+        { text, item },
+        frames.map(({ crew }) => ({ snapshot: crew.snapshot })),
+        reported,
+      ),
+    [frames, item, reported, text],
+  );
+  const placed = useMemo(() => ({ ...ask, key }), [ask, key]);
+  return <SightedCard cardId={crewTaskCardId(key)}>{children(placed)}</SightedCard>;
 }
 
 /**

@@ -1,4 +1,6 @@
-import { ThreadId } from "@t3tools/contracts";
+import { crewTaskCardHold } from "@t3tools/client-runtime/zerops/crew/crews";
+import { crewSnapshotFixture } from "@t3tools/client-runtime/zerops/crew/testing/fixtures";
+import { type CrewSnapshot, ThreadId } from "@t3tools/contracts";
 import { CREW_REPORT_OPENER } from "@t3tools/shared/userAsk";
 import { expect, it } from "vite-plus/test";
 
@@ -8,6 +10,8 @@ import { crewDraftLine, parseCrewAsk } from "./crewAsk.logic";
 import {
   crewCardCrew,
   crewCardCrews,
+  crewCardKeyAt,
+  crewCardKeyOf,
   crewCardProposedAgain,
   crewCardsNewest,
   crewReportOf,
@@ -171,4 +175,49 @@ it("AK-PROPOSEDAGAIN: A crew's card is proposed again where a later answer in it
     again("Docs crew", "a2"),
     again("Catalogue crew", null),
   ]).toEqual([true, false, false, false]);
+});
+
+/** A crew whose run a card started, its press naming `ask` and, where given, the card's item. */
+const startedBy = (ask: string, item?: string): CrewSnapshot => {
+  const base = crewSnapshotFixture();
+  const { from: _from, ...run } = base.run!;
+  return {
+    ...base,
+    crew: { ...base.crew!, ask },
+    run: {
+      ...run,
+      ask,
+      ...(item === undefined ? {} : { from: { conversationId: "main", item } }),
+    },
+  };
+};
+
+// witness: apps/web/src/components/ask/crewRunAsk.logic.ts |   item === null ? text : `${text}.${item}`; →   item === null ? text : text;
+it("AK-SAMEASK: A crew ask in the very words of an earlier one is a card of its own: the crew the first card's press started holds the first card alone, and the second offers its crew; breaks: a person who wants a new crew for the same goal gets the stopped crew's card again and no way to create one", () => {
+  const holds = (crews: ReadonlyArray<CrewSnapshot>, item: string) => {
+    const choices = crews.map((snapshot) => ({ crewId: snapshot.crewId, snapshot }));
+    const key = crewCardKeyOf({ text: "same", item }, choices, false);
+    return crewTaskCardHold(choices, key, null, false).kind;
+  };
+  const first = startedBy(crewCardKeyAt("same", "answer-1"), "answer-1");
+  expect([holds([first], "answer-1"), holds([first], "answer-2"), holds([], "answer-2")]).toEqual([
+    "taken",
+    "offer",
+    "offer",
+  ]);
+});
+
+// witness: apps/web/src/components/ask/crewRunAsk.logic.ts |     if (items.length > 0) return item !== null && items.includes(item); →     if (items.length > 0) return item !== null;
+it("AK-OLDPRESS: A card pressed before cards had their place in their key keeps its crew: the one its press stood in, or any of its text while nothing says which and no report ended it elsewhere; breaks: a crew at work loses its card, which offers Create crew again, or holds a later card of the same words", () => {
+  const keyOf = (crew: CrewSnapshot, item: string | null, reported = false) =>
+    crewCardKeyOf({ text: "same", item }, [{ snapshot: crew }], reported);
+  const placed = startedBy("same", "answer-1");
+  const unplaced = startedBy("same");
+  expect([
+    keyOf(placed, "answer-1"),
+    keyOf(placed, "answer-2"),
+    keyOf(unplaced, "answer-1"),
+    keyOf(unplaced, "answer-2", true),
+    keyOf(unplaced, null),
+  ]).toEqual(["same", "same.answer-2", "same", "same.answer-2", "same"]);
 });

@@ -71,7 +71,7 @@ export interface CrewAskCrewmate {
 }
 
 export interface CrewAsk {
-  /** The ask's name in its conversation: the same fence is the same ask. */
+  /** Its fence's text (`askKeyOf`) as parsed; on its card, the card's own key (`crewCardKeyOf`). */
   readonly key: string;
   /** A verb and its subject: "Set up a crew for the checkout". */
   readonly title: string;
