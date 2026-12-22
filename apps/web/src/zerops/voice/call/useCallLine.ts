@@ -44,7 +44,9 @@ export interface CallWho {
 }
 
 const factsOf = (here: Here): Pick<VoiceCallOpenInput, "work" | "lastResult" | "waits"> => {
-  const waits = here.question?.text ?? here.needs_press;
+  const { question } = here;
+  const waits =
+    question === null ? here.needs_press : [question.text, ...question.choices].join(" / ");
   const doing = [here.work, here.doing, here.last_remark].filter((part) => part !== null);
   return {
     ...(here.work === "resting" ? {} : { work: toldText(doing.join("; ")) }),
@@ -81,7 +83,7 @@ export function useCallLine(
               ...(personName === undefined ? {} : { personName }),
               ...(projectName === undefined ? {} : { projectName }),
               names: spokenNames({ first: known, messages: said.map(({ text }) => text) }),
-              ...(work === undefined ? {} : factsOf(hereOf(work, "", Date.now()))),
+              ...(work === undefined ? {} : factsOf(hereOf(work, Date.now()))),
               messages: said
                 .slice(-MESSAGES_TOLD)
                 .map(({ by, text }) => ({ by, text: toldText(text) })),

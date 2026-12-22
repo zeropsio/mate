@@ -77,7 +77,7 @@ const gathered = (peer: RTCPeerConnection) =>
 
 export const liveCall =
   (line: LiveLine): ConnectCall =>
-  (report, hands): CallEngine => {
+  (report, hands, czech): CallEngine => {
     let over = false;
     const on = (event: CallEvent) => {
       if (over) return;
@@ -99,6 +99,7 @@ export const liveCall =
         on(event);
       },
       hands,
+      czech,
       post: (event) => {
         const raw = JSON.stringify(event);
         if (wire.readyState === "open") wire.send(raw);

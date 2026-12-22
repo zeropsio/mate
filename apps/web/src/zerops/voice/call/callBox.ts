@@ -7,9 +7,10 @@ import { newCommandId } from "~/lib/utils";
 
 import type { CallBox } from "./callHands";
 
-export function callBoxOf(target: ComposerThreadTarget): CallBox {
+export function callBoxOf(target: ComposerThreadTarget, stop: () => Promise<boolean>): CallBox {
   const drafts = () => useComposerDraftStore.getState();
   return {
+    stop,
     read: () => drafts().getComposerDraft(target)?.prompt ?? "",
     write: (text) => drafts().setPrompt(target, text),
     send: (text, id) => {

@@ -9,8 +9,11 @@ import type { CallPose } from "./callFigure";
 
 /** The message agreed on the call. */
 export interface CallMessage {
-  /** `written` in the box; `going`: it leaves; `sent`: the Mate has it; `waits`: it could not go, and `why`. */
-  readonly phase: "written" | "going" | "sent" | "waits";
+  /**
+   * `written` in the box; `going`: it leaves; `sent`: the Mate has it; `waits`: it could not go, and
+   * `why`; `left`: written there for its person to send.
+   */
+  readonly phase: "written" | "going" | "sent" | "waits" | "left";
   readonly text: string;
   readonly why?: string;
 }

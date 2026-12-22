@@ -2453,8 +2453,9 @@ function ConversationView(props: ChatViewProps) {
   const stopConversation = useStopConversation();
   const onInterrupt = useCallback(async () => {
     const { activeThread, phase, setThreadError, afterTurn } = interruptContextRef.current;
-    if (!activeThread) return;
-    if (!afterTurn && buildRunningThreadTurnInterruptInput(activeThread, phase) === null) return;
+    if (!activeThread) return false;
+    if (!afterTurn && buildRunningThreadTurnInterruptInput(activeThread, phase) === null)
+      return false;
     // Stop also cancels the queue: the messages return to the composer instead
     // of starting a new turn the moment the interrupted one settles.
     restoreQueuedMessagesRef.current(
@@ -2476,6 +2477,7 @@ function ConversationView(props: ChatViewProps) {
       turnOver: afterTurn,
     });
     if (answer.kind === "refused") setThreadError(activeThread.id, answer.reason);
+    return answer.kind === "taken";
   }, [stopConversation]);
   /**
    * Take it back: the message no agent has yet ends unsent and its words come back to the composer

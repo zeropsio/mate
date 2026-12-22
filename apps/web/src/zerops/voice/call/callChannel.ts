@@ -3,18 +3,19 @@
  * happens on the call, the head's functions run by the page's hands, and what happened in the work
  * told when nobody speaks.
  *
- * What the person says is read here for three things only: that they speak, whether an order is held
- * because they still do, and the held order's second look. It is never shown, logged or sent as heard.
+ * What the person says is read here for two things only: that they speak, and what they said after the
+ * head was asked, which goes back to the head with an order made without it. It is never shown or
+ * logged.
  */
 import { BROWSER_CLOCK, type CallClock, pauseOn } from "./callClock";
 import type { CallEnding, CallEvent, CallHands, CallNews } from "./callEngine";
 
-/** Words heard this lately: they still speak, and an order waits. */
-const STILL_SPEAKS_MS = 800;
 /** Quiet this long, they have finished. */
 const FINISHED_MS = 1200;
-/** An order is held this long at most: a radio cannot hold it for ever. */
-const HELD_MAX_MS = 10_000;
+/** An order turned back this often goes the next time: a radio cannot hold it for ever. */
+const TURNED_BACK_MOST = 2;
+/** An order turned back, and nothing more came of it: quiet this long, the head is asked once more. */
+const LET_LIE_MS = 3000;
 /** The Mate's words come ahead of its voice: said once neither came for this long. */
 const MATE_DONE_MS = 700;
 /** News in passing waits for the end that may follow it, and is told only while it is fresh. */
@@ -29,11 +30,35 @@ const GOODBYE_MS = 2000;
 /** The head's answer is given up for lost: what waits to be told goes on without it. */
 const HEAD_LOST_MS = 30_000;
 
+const LOOK_AGAIN = {
+  cs: '[Domluvil a mlčí. Nic zatím neodešlo a dál už se nečeká: pošli, co chce a je jasné, nebo se jednou větou zeptej na to, co chybí. Když si to rozmyslel, vrať "(nic)".]',
+  en: '[They have finished and are silent. Nothing has left yet and there is no more waiting: send what they want and what is clear, or ask in one sentence for what is missing. If they changed their mind, return "(nothing)".]',
+};
+const NOT_HANDED_OVER = {
+  cs: "Předání se nepovedlo, nic neodešlo. Řekni mu to jednou větou, ať to zopakuje.",
+  en: "Handing it over failed, nothing left. Tell them in one sentence and ask them to say it once more.",
+};
+
+/** One time the voice asked the head. Times are the call's own, in ms from its start. */
+interface HandOver {
+  /** What they said from here on, the head has not heard. */
+  heardTo: number;
+  /** Something was done on it: no failure after that may say that nothing left. */
+  done: boolean;
+  /** Given up for lost, and they were told. */
+  lost: boolean;
+}
+
+/** What they said is kept this far back: more than a hand-over ever misses. */
+const PIECES_KEPT = 400;
+
 type Json = Readonly<Record<string, unknown>>;
 
 const jsonOf = (value: unknown): Json =>
   typeof value === "object" && value !== null ? (value as Json) : {};
 const textOf = (value: unknown): string => (typeof value === "string" ? value : "");
+const numberOf = (value: unknown): number | null =>
+  typeof value === "number" && Number.isFinite(value) ? value : null;
 
 const parsed = (raw: string): Json => {
   try {
@@ -73,11 +98,13 @@ export function callChannel({
   on,
   hands,
   post,
+  czech,
   clock = BROWSER_CLOCK,
 }: {
   readonly on: (event: CallEvent) => void;
   readonly hands: CallHands;
   readonly post: (event: Json) => void;
+  readonly czech: boolean;
   readonly clock?: CallClock;
 }): CallChannel {
   const pause = pauseOn(clock);
@@ -98,8 +125,11 @@ export function callChannel({
   let heardAt = -Infinity;
   let speaking = false;
   let quietTimer: (() => void) | undefined;
-  /** An order held because they still spoke: since when, and what they said after. */
-  let held: { readonly since: number; words: string; asked: boolean } | null = null;
+  let pieces: ReadonlyArray<{
+    readonly start: number;
+    readonly end: number;
+    readonly text: string;
+  }> = [];
 
   // The Mate.
   let line: { readonly id: string; text: string } | null = null;
@@ -114,6 +144,13 @@ export function callChannel({
   /** Its functions under way. */
   let running = 0;
   const seen = new Set<string>();
+  const handOvers = new Map<string, HandOver>();
+  let latest: HandOver | null = null;
+  /** How often the order in talk was turned back, because they went on speaking. */
+  let turnedBack = 0;
+  /** `armed`: an order was turned back, and nothing came of it yet; `asked`: the head looks again. */
+  let net: "armed" | "asked" | null = null;
+  let netTimer: (() => void) | undefined;
   let functionsDone: () => void = () => undefined;
   let lostTimer: (() => void) | undefined;
   /** Told to hang up: it ends once its goodbye was said. */
@@ -128,7 +165,8 @@ export function callChannel({
   const thinks = () => answers > 0 || running > 0;
 
   const stopTimers = () => {
-    for (const cancel of [quietTimer, doneTimer, tellTimer, lostTimer, leaves]) cancel?.();
+    for (const cancel of [quietTimer, doneTimer, tellTimer, lostTimer, netTimer, leaves])
+      cancel?.();
   };
 
   const end = (why: CallEnding) => {
@@ -166,7 +204,22 @@ export function callChannel({
     news = news.slice(1);
     toldAt = now;
     send({ type: "session.commentary.append", delegation_id: null, content: next.text });
+    if (next.asks !== undefined) hands.told(next.asks);
     if (news.length > 0) again(TELLS_WITHIN_MS);
+  };
+
+  /** The order went, was taken back or was let be: the next one begins anew. */
+  const orderOver = () => {
+    turnedBack = 0;
+    net = null;
+    netTimer?.();
+  };
+
+  /** The head's answer broke, or never came: they learn it, unless something was done on it. */
+  const notHandedOver = (handOver: HandOver | null) => {
+    orderOver();
+    if (handOver?.done === true || over || closing) return;
+    news.push({ kind: "say", text: NOT_HANDED_OVER[czech ? "cs" : "en"], at: clock.now() });
   };
 
   const headMoved = (was: boolean) => {
@@ -175,13 +228,15 @@ export function callChannel({
       lostTimer = clock.after(HEAD_LOST_MS, () => {
         const before = thinks();
         answers = 0;
+        if (latest !== null) latest.lost = true;
+        if (running === 0) notHandedOver(latest);
         headMoved(before);
       });
     if (was === thinks()) return;
     on({ kind: "thinks", on: !was });
     if (thinks()) return;
-    // It looked again at what was held, and let it be.
-    if (held?.asked === true) held = null;
+    // It looked again, and let it be.
+    if (net === "asked") orderOver();
     flush();
   };
 
@@ -193,29 +248,44 @@ export function callChannel({
     headMoved(was);
   };
 
-  /** They finished, and the voice did not call the head again by itself: it decides on the whole. */
-  const secondLook = () => {
-    if (held === null || held.asked || over || closing) return;
-    held.asked = true;
-    const { words } = held;
-    held.words = "";
+  /** An order was turned back and nothing more came of it: once they are silent the head decides. */
+  const lookAgain = () => {
+    netTimer?.();
+    if (net !== "armed" || over || closing || leaving) return;
+    const quiet = clock.now() - heardAt;
+    if (thinks() || line !== null || audible || quiet < LET_LIE_MS) {
+      netTimer = clock.after(Math.max(250, LET_LIE_MS - quiet), lookAgain);
+      return;
+    }
+    net = "asked";
+    if (latest !== null) {
+      latest.done = false;
+      latest.heardTo = Math.max(latest.heardTo, pieces.at(-1)?.end ?? 0);
+    }
     send({
       type: "response.item.create",
       item: {
         type: "message",
         role: "user",
-        content: [
-          {
-            type: "input_text",
-            text:
-              words.trim() === ""
-                ? "[They have finished speaking. Decide again on the whole talk.]"
-                : `[They went on: "${words.trim()}" They have finished now. Decide again on the whole talk.]`,
-          },
-        ],
+        content: [{ type: "input_text", text: LOOK_AGAIN[czech ? "cs" : "en"] }],
       },
     });
     goOn();
+  };
+
+  /** What they said that the head could not hear; `null`: nothing, or the order has waited enough. */
+  const wentOn = (handOver: HandOver | null): string | null => {
+    if (handOver === null || turnedBack >= TURNED_BACK_MOST) return null;
+    const since = pieces.filter(({ start }) => start >= handOver.heardTo);
+    const words = since
+      .map(({ text }) => text)
+      .join("")
+      .trim();
+    if (words === "") return null;
+    turnedBack += 1;
+    for (const { start, end } of since)
+      handOver.heardTo = Math.max(handOver.heardTo, end, start + 1);
+    return words;
   };
 
   const mateDone = () => {
@@ -233,25 +303,49 @@ export function callChannel({
     if (line !== null && !audible) doneTimer = clock.after(MATE_DONE_MS, mateDone);
   };
 
-  const run = async (name: string, args: Json, callId: string): Promise<unknown> => {
+  const run = async (
+    name: string,
+    args: Json,
+    callId: string,
+    handOver: HandOver | null,
+  ): Promise<unknown> => {
+    if (handOver?.lost === true)
+      return { error: "it came too late, they were asked to say it again" };
+    const did = <T>(answer: T, done: boolean): T => {
+      if (done && handOver !== null) handOver.done = true;
+      return answer;
+    };
     switch (name) {
       case "send": {
-        const now = clock.now();
-        if (now - heardAt < STILL_SPEAKS_MS && (held === null || now - held.since < HELD_MAX_MS)) {
-          held = { since: held?.since ?? now, words: held?.words ?? "", asked: false };
-          return { sent: false, why: "he is still speaking" };
+        const answer = await hands.send(textOf(args.text), callId, () => wentOn(handOver));
+        if ("he_said_since" in answer) {
+          // Once for an order: the head was asked again already, and said it so once more.
+          if (net !== "asked") net = "armed";
+          lookAgain();
+          return answer;
         }
-        held = null;
-        return hands.send(textOf(args.text), callId);
+        orderOver();
+        return did(answer, answer.sent !== false);
       }
-      case "stop":
-        held = null;
-        return hands.stop(args.what === "work" ? "work" : "last");
-      case "answer":
-        return hands.answer(textOf(args.text));
+      case "stop": {
+        orderOver();
+        const answer = await hands.stop(args.what === "work" ? "work" : "last");
+        return did(answer, answer.stopped);
+      }
+      case "answer": {
+        const text = typeof args.text === "string" ? args.text : null;
+        const answer = await hands.answer(numberOf(args.choice), text);
+        return did(answer, answer.answered);
+      }
+      case "leave": {
+        orderOver();
+        const answer = await hands.leave(textOf(args.text));
+        return did(answer, answer.in_box);
+      }
       case "here":
         return hands.here();
       case "hang_up":
+        if (handOver !== null) handOver.done = true;
         leaving = true;
         leaves = clock.after(GOODBYE_MS, () => {
           if (line === null) end("said");
@@ -262,14 +356,14 @@ export function callChannel({
     }
   };
 
-  const call = (item: Json) => {
+  const call = (item: Json, handOver: HandOver | null) => {
     const callId = textOf(item.call_id);
     if (item.type !== "function_call" || callId === "" || seen.has(callId)) return;
     seen.add(callId);
     const was = thinks();
     running += 1;
     headMoved(was);
-    void run(textOf(item.name), parsed(textOf(item.arguments)), callId)
+    void run(textOf(item.name), parsed(textOf(item.arguments)), callId, handOver)
       .catch(() => ({ error: "it broke, and nothing says whether it was done" }))
       .then((output) => {
         send({
@@ -286,13 +380,17 @@ export function callChannel({
       });
   };
 
-  const personSays = (delta: string) => {
-    if (delta.trim() === "") return;
+  const personSays = (event: Json) => {
+    const text = textOf(event.delta);
+    const start = numberOf(event.start_ms);
+    // Said at no known time, nothing tells whether the head heard it.
+    if (start !== null)
+      pieces = [
+        ...pieces.slice(-PIECES_KEPT),
+        { start, end: numberOf(event.end_ms) ?? start, text },
+      ];
+    if (text.trim() === "") return;
     heardAt = clock.now();
-    if (held !== null) {
-      held.words += delta;
-      held.asked = false;
-    }
     if (line !== null) talkedOver = true;
     if (!speaking) {
       speaking = true;
@@ -302,7 +400,6 @@ export function callChannel({
     quietTimer = clock.after(FINISHED_MS, () => {
       speaking = false;
       on({ kind: "you-spoke" });
-      secondLook();
       flush();
     });
   };
@@ -328,17 +425,21 @@ export function callChannel({
       case "session.output_transcript.delta":
         return mateSays(textOf(event.delta));
       case "session.input_transcript.delta":
-        return personSays(textOf(event.delta));
+        return personSays(event);
       case "session.delegation.created": {
-        // Called again by itself: the held order needs no second look of ours.
-        if (held !== null) held.asked = true;
+        // The head is asked anew by itself: an order turned back needs no look of ours.
+        netTimer?.();
+        net = null;
+        latest = { heardTo: numberOf(event.offset_ms) ?? Infinity, done: false, lost: false };
+        handOvers.set(textOf(jsonOf(event.delegation).id), latest);
         const was = thinks();
         answers += 1;
         return headMoved(was);
       }
       case "response.event": {
         const inner = jsonOf(event.event);
-        if (inner.type === "response.output_item.done") return call(jsonOf(inner.item));
+        const handOver = handOvers.get(textOf(event.delegation_id)) ?? latest;
+        if (inner.type === "response.output_item.done") return call(jsonOf(inner.item), handOver);
         if (
           inner.type === "response.completed" ||
           inner.type === "response.failed" ||
@@ -346,6 +447,9 @@ export function callChannel({
         ) {
           const was = thinks();
           answers = Math.max(0, answers - 1);
+          // What it had asked for by then is still done, and it goes on after it.
+          if (inner.type !== "response.completed" && running === 0 && handOver?.lost !== true)
+            notHandedOver(handOver);
           headMoved(was);
         }
         return;

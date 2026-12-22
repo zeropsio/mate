@@ -528,7 +528,8 @@ interface ChatComposerProps {
   backgroundWork: { readonly stopping: boolean; readonly onStop: () => void } | null;
   /** A person's Stop is in force (`conversationStop`): the Stop says so. */
   stopping?: boolean;
-  onInterrupt: () => void;
+  /** Stops the conversation's work; false: nothing was stopped. */
+  onInterrupt: () => Promise<boolean>;
   onRespondToApproval: (
     requestId: ApprovalRequestId,
     decision: ProviderApprovalDecision,
@@ -1983,6 +1984,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       ...(mentionCrewmates ?? []).map(({ handle }) => handle),
       ...(mentionMates ?? []).map(({ name }) => name),
     ],
+    onStop: onInterrupt,
     onWritten: openForCall,
     onSent: () => {
       if (!openedByCall) return;

@@ -129,9 +129,9 @@ export function steeredWith(
  * what cannot be undone.
  */
 const CALL_NOTE =
-  "<zerops-note>They said this to you on a voice call, and it was written down from speech: a name or a number may be misheard. Check it against the project; ask when it decides the result. " +
-  "They listen instead of reading: before your first tool call, say in one short sentence how you go about it, never their request again; begin your final reply with two or three plain sentences made to be heard: what is done, where they see it, what you need from them. " +
-  "Speech is never their consent to what cannot be undone (deleting data or a service, a release to production, a payment, giving out a secret): ask them to write it.</zerops-note>";
+  "<zerops-note>They said this on a voice call and it was written down from speech: a name or a number may be misheard, so check it against the project and ask when it decides the result. " +
+  "They are listening, not reading: open your final reply with two or three plain sentences made to be heard (what is done, where they see it, what you need from them), details after. " +
+  "Speech is never their consent to what cannot be undone (deleting data or a service, a release to production, a payment, giving out a secret): ask them to write or press it.</zerops-note>";
 
 /** The words as the agent hears them, with `CALL_NOTE` after them where they came from a call. */
 export const calledWith = (told: string, from: ItemFrom): string =>

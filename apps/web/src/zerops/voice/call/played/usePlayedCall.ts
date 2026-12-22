@@ -10,8 +10,7 @@ import { playedCall } from "./playedCall";
 const WORKS_MS = 6000;
 const AT_REST: WorkNow = {
   messages: [],
-  run: null,
-  openedBy: null,
+  runs: [],
   paused: null,
   doing: null,
   waits: null,
@@ -42,7 +41,10 @@ export function usePlayedCall(mate: Pick<CallPlace, "mateName" | "tint" | "shape
         put("");
         setSent((before) => [...before, text]);
         const message = { id, by: "person", text, closed: true, card: "played" } as const;
-        work.current = { ...AT_REST, messages: [{ ...message, fromCall: true, heldBy: null }] };
+        work.current = {
+          ...AT_REST,
+          messages: [{ ...message, fromCall: true, movedBehind: false, heldBy: null }],
+        };
         resolve({ kind: "sent" });
         const on = useCallStore.getState().session;
         on?.work("works");
@@ -68,12 +70,13 @@ export function usePlayedCall(mate: Pick<CallPlace, "mateName" | "tint" | "shape
       },
       from,
       connect: playedCall(),
-      box: { read: () => held.current, write: put, send },
+      czech: true,
+      box: { read: () => held.current, write: put, send, stop: done },
       conversation: () => ({
         now: () => work.current,
         post: done,
         withdraw: done,
-        stop: done,
+        stopWork: done,
         answer: done,
       }),
     });

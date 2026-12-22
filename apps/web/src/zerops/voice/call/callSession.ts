@@ -43,6 +43,8 @@ export interface CallPlace {
 export interface CallStart {
   readonly place: CallPlace;
   readonly connect: ConnectCall;
+  /** Held in Czech: what it is told of the work is told so. */
+  readonly czech: boolean;
   readonly box: CallBox;
   /** Its conversation, once the page has read it. */
   readonly conversation: () => CallConversation | null;
@@ -177,8 +179,10 @@ export function startCall(start: CallStart): void {
     box: start.box,
     conversation: start.conversation,
     shows: (message) => apply({ kind: "message", message }),
+    tell: (news) => engine?.tell(news),
+    czech: start.czech,
   });
-  engine = start.connect(hear, hands);
+  engine = start.connect(hear, hands, start.czech);
 }
 
 const isAt = (session: CallSession, ref: ScopedThreadRef) =>

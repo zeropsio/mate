@@ -46,7 +46,8 @@ export type CallEvent =
 /** What became of a message; the words are for the head behind the voice. */
 export type SendAnswer =
   | { readonly sent: true; readonly goes: string }
-  | { readonly sent: false; readonly why: string }
+  /** `he_said_since`: he went on speaking after the head was asked, and nothing left. */
+  | { readonly sent: false; readonly why: string; readonly he_said_since?: string }
   | { readonly sent: "unknown" };
 
 export type StopAnswer =
@@ -57,26 +58,39 @@ export type GivenAnswer =
   | { readonly answered: true }
   | { readonly answered: false; readonly why: string };
 
+export type LeftAnswer =
+  | { readonly in_box: true; readonly note: string }
+  | { readonly in_box: false; readonly why: string };
+
 /** How the work stands now. */
 export interface Here {
   readonly work: string;
   readonly doing: string | null;
   readonly last_remark: string | null;
   readonly last_result: string | null;
+  /** What it asks; a choice carries the number it is answered by. */
   readonly question: { readonly text: string; readonly choices: ReadonlyArray<string> } | null;
   readonly needs_press: string | null;
   /** How many messages wait for their turn. */
   readonly waiting: number;
-  readonly in_box: string | null;
 }
 
 /** What the call may do in the conversation it belongs to. */
 export interface CallHands {
-  /** Writes the words into the box, sends them, and answers when the Mate has them. */
-  readonly send: (text: string, callId: string) => Promise<SendAnswer>;
+  /**
+   * Writes the words into the box, sends them, and answers when the Mate has them. `wentOn` is
+   * asked as it begins and once more before the words leave: what the person said meanwhile, or
+   * `null` where the message may go.
+   */
+  readonly send: (text: string, callId: string, wentOn: () => string | null) => Promise<SendAnswer>;
   readonly stop: (what: "last" | "work") => Promise<StopAnswer>;
-  readonly answer: (text: string) => Promise<GivenAnswer>;
+  /** By the number of a choice, or in words. */
+  readonly answer: (choice: number | null, text: string | null) => Promise<GivenAnswer>;
+  /** Writes into the box and leaves it there. */
+  readonly leave: (text: string) => Promise<LeftAnswer>;
   readonly here: () => Here;
+  /** The person was told this question: an answer that comes is to it. */
+  readonly told: (questionId: string) => void;
 }
 
 /** What happened in the work: `say` is to be told, `know` only known. */
@@ -85,6 +99,8 @@ export interface CallNews {
   readonly text: string;
   /** Something said along the way: fresh or never told, and nothing beside the end of the work. */
   readonly passing?: true;
+  /** The question it tells. */
+  readonly asks?: string;
 }
 
 export interface CallEngine {
@@ -97,5 +113,12 @@ export interface CallEngine {
   readonly end: () => void;
 }
 
-/** Begins a call, in the press itself; everything that happens on it comes through `on`. */
-export type ConnectCall = (on: (event: CallEvent) => void, hands: CallHands) => CallEngine;
+/**
+ * Begins a call, in the press itself; everything that happens on it comes through `on`. A call in
+ * Czech is told what happens in Czech, every other in English.
+ */
+export type ConnectCall = (
+  on: (event: CallEvent) => void,
+  hands: CallHands,
+  czech: boolean,
+) => CallEngine;

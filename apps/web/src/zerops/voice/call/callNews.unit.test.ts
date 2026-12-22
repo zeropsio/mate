@@ -6,6 +6,8 @@ import type { WorkMessage, WorkNow, WorkRun } from "./callWork";
 const RUN: WorkRun = {
   id: "run-1",
   card: "card-1",
+  ordinal: 1,
+  openedBy: "order",
   on: true,
   since: null,
   end: null,
@@ -18,13 +20,13 @@ const said = (id: string, text: string, more: Partial<WorkMessage> = {}): WorkMe
   closed: true,
   card: "card-1",
   fromCall: false,
+  movedBehind: false,
   heldBy: null,
   ...more,
 });
 const work = (messages: ReadonlyArray<WorkMessage>, more: Partial<WorkNow> = {}): WorkNow => ({
   messages,
-  run: RUN,
-  openedBy: null,
+  runs: [RUN],
   paused: null,
   doing: null,
   waits: null,
@@ -61,25 +63,47 @@ describe("what a call tells of the work", () => {
     expect(later).toEqual([expect.stringMatching(/^say: .*Ještě to zkouším/u)]);
   });
 
-  // witness: apps/web/src/zerops/voice/call/callNews.ts | !(over && remark.id === now.run?.answerId) → true
+  // witness: apps/web/src/zerops/voice/call/callNews.ts | && !results.has(id) →
   it("VCH-RESULT: The result is told once, as the end of the work", () => {
     const result = said("result", "Nadpis je menší.");
     const [, ended, after] = told([
       [1, work([ORDER, FIRST])],
-      [30, work([ORDER, FIRST, result], { run: ENDED })],
-      [31, work([ORDER, FIRST, result], { run: ENDED })],
+      [30, work([ORDER, FIRST, result], { runs: [ENDED] })],
+      [31, work([ORDER, FIRST, result], { runs: [ENDED] })],
     ]);
     expect(ended).toEqual([expect.stringMatching(/^say: The work ended\..*Nadpis je menší/u)]);
     expect(after).toEqual([]);
   });
 
-  // witness: apps/web/src/zerops/voice/call/callNews.ts | result.id === told.remarkId → false
-  it("VCH-NOTTWICE: A result already told as a remark is not read out again", () => {
+  // witness: apps/web/src/zerops/voice/call/callNews.ts | (ran.get(id) ?? ordinal > latest) → (ran.get(id) ?? false)
+  it("VCH-BOTHENDS: Two works that ended between two looks are both told, oldest first", () => {
+    const result = said("result", "Nadpis je menší.");
+    const second = said("second-result", "Tlačítko je pryč.");
     const [, ended] = told([
       [1, work([ORDER, FIRST])],
-      [5, work([ORDER, FIRST], { run: { ...ENDED, answerId: "first" } })],
+      [
+        30,
+        work([ORDER, FIRST, result, second], {
+          runs: [ENDED, { ...ENDED, id: "run-2", card: "card-2", ordinal: 2, answerId: second.id }],
+        }),
+      ],
     ]);
-    expect(ended).toEqual([expect.not.stringContaining("Podívám se")]);
+    expect(ended).toEqual([
+      expect.stringMatching(/^say: .*Nadpis je menší/u),
+      expect.stringMatching(/^say: .*Tlačítko je pryč/u),
+    ]);
+  });
+
+  // witness: apps/web/src/zerops/voice/call/callNews.ts | before.runs.length === 0 && → false &&
+  it("VCH-OLDWORK: Work that ended before the call is not news once it is read", () => {
+    const history = [ORDER, said("result", "Nadpis je menší.")];
+    const { news } = newsOf(
+      work(history, { runs: [] }),
+      work(history, { runs: [ENDED] }),
+      NOTHING_TOLD,
+      { czech: false, at: 0 },
+    );
+    expect(news).toEqual([]);
   });
 
   // witness: apps/web/src/zerops/voice/call/callNews.ts | case "stopped": → case "none" as never:
@@ -88,11 +112,13 @@ describe("what a call tells of the work", () => {
       [
         1,
         work([ORDER], {
-          run: {
-            ...ENDED,
-            end: { kind: "stopped", by: { kind: "person", subject: "" } },
-            answerId: null,
-          },
+          runs: [
+            {
+              ...ENDED,
+              end: { kind: "stopped", by: { kind: "person", subject: "" } },
+              answerId: null,
+            },
+          ],
         }),
       ],
     ]);
@@ -116,7 +142,7 @@ describe("what a call tells of the work", () => {
       [1, work([ORDER], { waits })],
       [2, work([ORDER], { waits })],
     ]);
-    expect(asked).toEqual([expect.stringMatching(/^say: .*Kam\?.*Nahoru \/ Dolů/u)]);
+    expect(asked).toEqual([expect.stringMatching(/^say: .*Kam\?.*1 Nahoru \/ 2 Dolů/u)]);
     expect(still).toEqual([]);
   });
 });

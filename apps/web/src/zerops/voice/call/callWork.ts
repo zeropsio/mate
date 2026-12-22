@@ -14,6 +14,9 @@ import type { Here } from "./callEngine";
 
 /** What the call may be told of one text. */
 const TOLD_CHARS = 1400;
+/** What its person has to do stands at an answer's end, and is told even where the text is cut. */
+const ASKED_CHARS = 600;
+const ASKED = /^> ?\[!(?:IMPORTANT|WARNING|CAUTION)\]/gmu;
 
 /** What the work waits on from its person. */
 export type WorkWait =
@@ -37,6 +40,8 @@ export interface WorkMessage {
   readonly closed: boolean;
   readonly card: string | null;
   readonly fromCall: boolean;
+  /** Its agent moved it behind the running work: its words wait there as another message. */
+  readonly movedBehind: boolean;
   /** It waits for its turn, and may be taken back from this run. */
   readonly heldBy: string | null;
 }
@@ -44,6 +49,10 @@ export interface WorkMessage {
 export interface WorkRun {
   readonly id: string;
   readonly card: string;
+  /** Its place among the conversation's runs. */
+  readonly ordinal: number;
+  /** The person's message that began the work of its card. */
+  readonly openedBy: string | null;
   /** The work goes on: the run, its helpers, or the run a restart hands it to. */
   readonly on: boolean;
   readonly since: number | null;
@@ -54,18 +63,38 @@ export interface WorkRun {
 
 export interface WorkNow {
   readonly messages: ReadonlyArray<WorkMessage>;
-  readonly run: WorkRun | null;
-  /** The person's message that began the work of the last card. */
-  readonly openedBy: string | null;
+  /** Oldest first. */
+  readonly runs: ReadonlyArray<WorkRun>;
   /** A usage limit holds the work; until when, where it is known. */
   readonly paused: { readonly until: number | null } | null;
   readonly doing: string | null;
   readonly waits: WorkWait | null;
 }
 
+/** The work now, or the last one there was. */
+export const lastRun = (work: WorkNow): WorkRun | null => work.runs.at(-1) ?? null;
+
 /** Fit for the voice: no credential, and no longer than it may be told. */
 export const toldText = (text: string): string =>
   maskSecrets(text).trim().slice(0, TOLD_CHARS).trim();
+
+/** A result, and what its person has to do where that stands past the cut. */
+export function toldResult(text: string): string {
+  const whole = maskSecrets(text).trim();
+  const asks = [...whole.matchAll(ASKED)].at(-1)?.index;
+  if (whole.length <= TOLD_CHARS || asks === undefined) return whole.slice(0, TOLD_CHARS).trim();
+  const start = whole.slice(0, Math.min(TOLD_CHARS, asks)).trim();
+  return `${start}\n\n${whole.slice(asks, asks + ASKED_CHARS).trim()}`;
+}
+
+export const choicesOf = ({ choices }: Extract<WorkWait, { kind: "question" }>) =>
+  choices.map(({ label }, index) => `${index + 1} ${label}`);
+
+/** A question with its choices, each by the number it may be answered by. */
+export const numbered = (question: Extract<WorkWait, { kind: "question" }>): string =>
+  question.choices.length === 0
+    ? question.text
+    : `${question.text} (${choicesOf(question).join(" / ")})`;
 
 /** What the latest run waits on: its open request first, then what its row says. */
 function waitOf(
@@ -80,7 +109,8 @@ function waitOf(
     return {
       kind: "press",
       id: approval.requestId,
-      words: toldText([approval.title, approval.detail ?? ""].join(": ")),
+      // Its detail is the command itself: that is read on the screen.
+      words: toldText(approval.title),
     };
   const asked = mateDecision({ ...read, kind: "input" });
   if (asked?.kind === "question")
@@ -114,22 +144,6 @@ export function workNow({
   readonly userInputs: ReadonlyArray<PendingUserInput>;
   readonly doing: string | null;
 }): WorkNow {
-  const last = Object.entries(cards)
-    .flatMap(([card, held]) => held.runs.map((run) => ({ card, held, run })))
-    .reduce<{ card: string; held: EngineRunCard; run: EngineRunCard["runs"][number] } | null>(
-      (latest, entry) =>
-        latest === null || entry.run.ordinal > latest.run.ordinal ? entry : latest,
-      null,
-    );
-  const state = last?.held.state;
-  const end = last?.run.end ?? null;
-  const on =
-    last !== null &&
-    (last.run.state !== "ended" ||
-      last.held.atWork === true ||
-      last.held.waitsOn !== undefined ||
-      end?.kind === "folded" ||
-      (end?.kind === "cut-by-restart" && end.continuedBy !== null));
   const said = messages.flatMap((message): ReadonlyArray<WorkMessage> => {
     if (message.role === "system" || message.text.trim() === "") return [];
     return [
@@ -140,35 +154,52 @@ export function workNow({
         closed: !message.streaming,
         card: message.turnId ?? null,
         fromCall: message.fromCall === true,
+        movedBehind: message.movedBehind === true,
         heldBy: message.heldRunId ?? null,
       },
     ];
   });
+  const runs = Object.entries(cards)
+    .flatMap(([card, held]) => {
+      const openedBy =
+        held.openerMessageId ??
+        said.find((message) => message.by === "person" && message.card === card)?.id ??
+        null;
+      return held.runs.map((run, index): WorkRun => {
+        const { end } = run;
+        const goesOn =
+          index === held.runs.length - 1 && (held.atWork === true || held.waitsOn !== undefined);
+        const on =
+          run.state !== "ended" ||
+          goesOn ||
+          end?.kind === "folded" ||
+          (end?.kind === "cut-by-restart" && end.continuedBy !== null);
+        return {
+          id: run.id,
+          card,
+          ordinal: run.ordinal,
+          openedBy,
+          on,
+          since: goesOn && held.state?.kind === "working" ? held.state.since : null,
+          end: on ? null : (end ?? null),
+          // While it runs this names its newest remark, not its result.
+          answerId: on ? null : run.summary.answerItemId,
+        };
+      });
+    })
+    .toSorted((a, b) => a.ordinal - b.ordinal);
+  const last = runs.at(-1);
+  const held = last === undefined ? undefined : cards[last.card];
+  const end = held?.runs.at(-1)?.end;
+  const state = held?.state;
   return {
     messages: said,
-    run:
-      last === null
-        ? null
-        : {
-            id: last.run.id,
-            card: last.card,
-            on,
-            since: state?.kind === "working" ? state.since : null,
-            end: on ? null : end,
-            // While it runs this names its newest remark, not its result.
-            answerId: on ? null : last.run.summary.answerItemId,
-          },
-    openedBy:
-      last === null
-        ? null
-        : (last.held.openerMessageId ??
-          said.find(({ by, card }) => by === "person" && card === last.card)?.id ??
-          null),
+    runs,
     paused:
       state?.kind === "paused"
         ? { until: end?.kind === "usage-limit" ? end.resetsAt : null }
         : null,
-    doing: on ? doing : null,
+    doing: last?.on === true ? doing : null,
     waits: waitOf(mateName, approvals, userInputs, state),
   };
 }
@@ -188,8 +219,9 @@ const remarkIn = (work: WorkNow, card: string | null) =>
   );
 
 /** How the work stands, for the head. */
-export function hereOf(work: WorkNow, inBox: string, now: number): Here {
-  const { run, paused, waits } = work;
+export function hereOf(work: WorkNow, now: number): Here {
+  const { paused, waits } = work;
+  const run = lastRun(work);
   const result =
     run === null || run.on ? undefined : work.messages.find((m) => m.id === run.answerId);
   const remark = run?.on === true ? remarkIn(work, run.card) : undefined;
@@ -215,11 +247,8 @@ export function hereOf(work: WorkNow, inBox: string, now: number): Here {
               : "resting",
     doing: work.doing,
     last_remark: remark === undefined ? null : toldText(remark.text),
-    last_result: result === undefined ? null : toldText(result.text),
-    question:
-      waits?.kind === "question"
-        ? { text: waits.text, choices: waits.choices.map(({ label }) => label) }
-        : null,
+    last_result: result === undefined ? null : toldResult(result.text),
+    question: waits?.kind === "question" ? { text: waits.text, choices: choicesOf(waits) } : null,
     needs_press:
       waits?.kind === "questions"
         ? `${waits.count} questions, on the screen`
@@ -227,6 +256,5 @@ export function hereOf(work: WorkNow, inBox: string, now: number): Here {
           ? waits.words
           : null,
     waiting: work.messages.filter(({ heldBy }) => heldBy !== null).length,
-    in_box: inBox.trim() === "" ? null : toldText(inBox),
   };
 }

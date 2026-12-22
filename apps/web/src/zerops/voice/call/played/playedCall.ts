@@ -121,7 +121,7 @@ export const playedCall =
       if (step === undefined) return;
       later(step.after ?? 0, () => {
         if ("say" in step) return say(step.say, () => play(index + 1));
-        if ("send" in step) void hands.send(step.send, "played");
+        if ("send" in step) void hands.send(step.send, "played", () => null);
         else on(step.tell);
         play(index + 1);
       });

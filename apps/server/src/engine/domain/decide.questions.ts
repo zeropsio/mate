@@ -48,7 +48,10 @@ export const answer = (b: StepBuilder, command: Extract<Command, { _tag: "Answer
     requestId: request.id,
     key: request.key,
     sessionId,
-    answer: command.call === true ? calledAnswer(command.answer) : command.answer,
+    answer:
+      command.call === true
+        ? calledAnswer(command.answer, request, b.state.session?.driver)
+        : command.answer,
   });
   b.emit({
     _tag: "RequestAnswered",
@@ -160,12 +163,38 @@ export const dismiss = (b: StepBuilder, id: RequestId): void => {
   resumeIfAnswered(b, request.runId);
 };
 
-/** The answer as the agent hears it from a call: the note after the last one's words. */
-const calledAnswer = (answer: unknown): unknown => {
+/** Agents that read an answer as text; every other matches it against the options it offered. */
+const READ_ANSWERS: ReadonlySet<string | undefined> = new Set(["claudeAgent", "codex"]);
+
+/** Whether the question offered these very words, or nothing says what it offered. */
+const offered = (request: OpenRequest, said: string): boolean =>
+  request.asked === undefined ||
+  request.asked.some((entry) => {
+    const { options } = (entry ?? {}) as { readonly options?: ReadonlyArray<unknown> };
+    return (options ?? []).some((option) => {
+      const { label, value } = (option ?? {}) as {
+        readonly label?: string;
+        readonly value?: string;
+      };
+      return label === said || value === said;
+    });
+  });
+
+/**
+ * The answer as the agent hears it from a call: the note after the last one's words, but an option
+ * goes alone to an agent that matches it.
+ */
+const calledAnswer = (
+  answer: unknown,
+  request: OpenRequest,
+  driver: string | undefined,
+): unknown => {
   const whole = (answer ?? {}) as { readonly answers?: Readonly<Record<string, unknown>> };
   const last = Object.entries(whole.answers ?? {}).at(-1);
   const said = last === undefined ? null : saidOf(last[1]);
-  return last === undefined || said === null
+  return last === undefined ||
+    said === null ||
+    (!READ_ANSWERS.has(driver) && offered(request, said))
     ? answer
     : { ...whole, answers: { ...whole.answers, [last[0]]: saidOnCall(said) } };
 };

@@ -853,7 +853,7 @@ function Composer({ mode }: { readonly mode: ComposerMode | null }) {
         isRunning={false}
         followUp="steer"
         isSendBusy={false}
-        onInterrupt={nothing}
+        onInterrupt={async () => false}
         onPreviousPendingQuestion={nothing}
         pendingAction={null}
         sendDisabledReason={null}

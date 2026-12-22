@@ -53,6 +53,8 @@ export function useComposerCall(box: {
   /** The call wrote its message: the phone's folded box shows it whole, and folds as it went. */
   readonly onWritten: () => void;
   readonly onSent: () => void;
+  /** The box's own Stop; false: nothing was stopped. */
+  readonly onStop: () => Promise<boolean>;
 }): ComposerCall {
   const { environmentId, threadRef, lane } = box;
   const voice = useVoiceState(environmentId);
@@ -91,7 +93,7 @@ export function useComposerCall(box: {
   }, [environmentId, threadId]);
 
   const tintRef = useRef<HTMLDivElement>(null);
-  const written = message?.phase === "written" ? message.text : null;
+  const written = message?.phase === "written" || message?.phase === "left" ? message.text : null;
   const sent = message?.phase === "sent";
   useEffect(() => {
     if (written === null) return;
@@ -160,7 +162,8 @@ export function useComposerCall(box: {
                 projectName: mate.project ?? null,
               },
               connect,
-              box: callBoxOf(box.target),
+              czech: key.language === "cs",
+              box: callBoxOf(box.target, () => boxRef.current.onStop()),
               conversation: () => conversation.current,
               from,
             });
@@ -172,9 +175,7 @@ export function useComposerCall(box: {
         ? null
         : createPortal(
             <>
-              {running ? (
-                <CallAtWork session={here} czech={key?.language === "cs"} serves={conversation} />
-              ) : null}
+              {running ? <CallAtWork session={here} serves={conversation} /> : null}
               <CallLane
                 key={here.place.mateName}
                 call={here.call}

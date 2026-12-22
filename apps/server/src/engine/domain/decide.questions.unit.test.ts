@@ -362,8 +362,8 @@ it("ED73: A failed answer leaves the run waiting on its request, and an answer t
   expect(state.requests).toEqual({});
 });
 
-// witness: apps/server/src/engine/domain/decide.questions.ts | command.call === true ? calledAnswer(command.answer) : command.answer → command.answer
-it("ED-CALLEDANSWER: An answer said on a call reaches the agent with what speech means after its last words, into its waiting call as in a message, and the person's record keeps the plain words", () => {
+// witness: apps/server/src/engine/domain/decide.questions.ts | (!READ_ANSWERS.has(driver) && offered(request, said)) → false
+it("ED-CALLEDANSWER: An answer said on a call reaches the agent with what speech means after its last words, into its waiting call as in a message, the person's record keeps the plain words, and an option goes alone to an agent that matches it", () => {
   const said = { answers: { "0": "pnpm", "1": ["api", "web"] } };
   const given = (scene: ReturnType<typeof play>) =>
     scene.effects.find(({ kind }) => kind === "provider.respond")?.payload as
@@ -379,7 +379,9 @@ it("ED-CALLEDANSWER: An answer said on a call reaches the agent with what speech
   const waited = play([...running, waitedAsk, answer]);
   const heard = given(waited)?.answer.answers;
   expect(heard?.["0"]).toBe("pnpm");
-  expect(heard?.["1"]).toMatch(/^api\nweb\n\n<zerops-note>They said this to you on a voice call/);
+  expect(heard?.["1"]).toMatch(/^api\nweb\n\n<zerops-note>They said this on a voice call/);
+  const chose = play([...running, waitedAsk, { ...answer, answer: { answers: { "0": "pnpm" } } }]);
+  expect(given(chose)?.answer.answers).toEqual({ "0": "pnpm" });
   expect(waited.events.find((e) => e._tag === "RequestAnswered")).toMatchObject(said);
   const byWord = play([...afterTurn, answer]);
   const text = "Which package manager?\npnpm\n\nWhat should it be named?\napi\nweb";

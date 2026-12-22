@@ -250,9 +250,11 @@ it("VC-FACTS: What the page tells a call stands in it on one line and without cr
     "send",
     "stop",
     "answer",
+    "leave",
     "here",
     "hang_up",
   ]);
+  expect(words).not.toMatch(/\{\p{Ll}+\}/u);
   expect(body.client.data_channel.allowed_client_events).not.toContain("session.update");
 });
 
