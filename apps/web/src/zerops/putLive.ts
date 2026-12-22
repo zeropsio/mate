@@ -13,6 +13,7 @@ import {
 } from "@t3tools/client-runtime/data";
 import { Atom } from "effect/reactivity";
 
+import { releaseAskOf } from "@t3tools/client-runtime/zerops/work/mergedGate";
 import { hqOffer } from "@t3tools/shared/hqOffers";
 
 import { useAccountOrgId, useProjection } from "./accountData";
@@ -105,6 +106,7 @@ export function useProductionSlot(
     slot: productionSlotOf({
       standing,
       offer,
+      ask: releaseAskOf(release, readerId),
       outside: flowProduction.kind === "outside",
       steps: production?.release?.steps,
       production: productionReleaseOf({

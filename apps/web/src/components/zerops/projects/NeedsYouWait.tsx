@@ -3,6 +3,7 @@
  * it, with the press its entry owes (`needsYouAct`): a Mate's plan, question, reply or question to
  * another Mate opens under the row to be answered there, and every other press goes where its ask
  * is met (`useGoTo`), a change's to its sheet, where it is read before it is accepted or merged.
+ * Somebody's ask for a release is answered on its row too: Not now beside the press that reads it.
  */
 import { useNavigate } from "@tanstack/react-router";
 import { useState, type ReactNode } from "react";
@@ -17,12 +18,14 @@ import { rowAppId } from "~/zerops/mateRowFallback";
 import { useTakeGiven } from "~/zerops/useTaskSourceSettings";
 import { openCrewWait } from "~/zerops/waitingOpens";
 import { useOpenReview } from "~/zerops/review";
+import { useReleaseNotNow } from "~/zerops/useReleaseAsk";
 import {
   isMateWait,
   needsYouAct,
   projectWaitLabel,
   type NeedsYouEntry,
   type WaitingMateItem,
+  type WaitingReleaseAsk,
 } from "~/zerops/waiting.logic";
 import { fixRequest, type NeedsYouAct } from "~/zerops/waitingKinds";
 
@@ -33,6 +36,7 @@ import { Spinner } from "../../ui/spinner";
 import { Text } from "../../ui/text";
 import { githubHoldLocation } from "../gitMirror.logic";
 import { ProposalCardContainer } from "../proposal/ProposalCardContainer";
+import { ActButton, ActSaid } from "../review/ReleaseAsk";
 import { CardMateWrite } from "./overviewSlots";
 import { CardWaitFace } from "./CardWaitFace";
 
@@ -51,7 +55,8 @@ type AskMateIn = (
 
 /**
  * One wait, a row on the card's own ground inside the callout: who wants it, a sentence, its one
- * verb; a narrow card puts the verb under the sentence. What it opens to stands under them, its
+ * verb; a narrow card puts the verb under the sentence, and `stacked` always does, for two presses
+ * would leave the sentence no room beside them. What it opens to stands under them, its
  * sentence then whole.
  */
 export function WaitRow({
@@ -59,17 +64,26 @@ export function WaitRow({
   face,
   text,
   verb,
+  stacked = false,
   children,
 }: {
   readonly waitKey: string;
   readonly face: ReactNode;
   readonly text: string;
   readonly verb: ReactNode;
+  readonly stacked?: boolean;
   readonly children?: ReactNode;
 }) {
   return (
     <Card data-zerops-wait={waitKey} size="rows" variant="flat">
-      <div className="grid grid-cols-[24px_minmax(0,1fr)_auto] items-center gap-x-2 @max-[17rem]/waits:grid-cols-[24px_minmax(0,1fr)] @max-[17rem]/waits:items-start @max-[17rem]/waits:gap-y-1.5">
+      <div
+        className={cn(
+          "grid gap-x-2",
+          stacked
+            ? "grid-cols-[24px_minmax(0,1fr)] items-start gap-y-1.5"
+            : "grid-cols-[24px_minmax(0,1fr)_auto] items-center @max-[17rem]/waits:grid-cols-[24px_minmax(0,1fr)] @max-[17rem]/waits:items-start @max-[17rem]/waits:gap-y-1.5",
+        )}
+      >
         <span
           aria-hidden="true"
           className="grid size-6 place-items-center rounded-control text-primary"
@@ -79,7 +93,9 @@ export function WaitRow({
         <span className={cn("text-body leading-4.75", children == null && "line-clamp-3")}>
           {text}
         </span>
-        <span className="flex @max-[17rem]/waits:col-start-2">{verb}</span>
+        <span className={cn("flex", stacked ? "col-start-2" : "@max-[17rem]/waits:col-start-2")}>
+          {verb}
+        </span>
         {children}
       </div>
     </Card>
@@ -98,6 +114,8 @@ export function NeedsYouWait({
   const go = useGoTo(openMate);
   const askMate = useAskMate();
   const [open, setOpen] = useState(false);
+  if (entry.kind === "one" && entry.item.kind === "release-asked")
+    return <ReleaseAskedWait asked={entry.item.asked} entry={entry} go={go} />;
   return (
     <WaitRow
       face={<CardWaitFace wait={entry} />}
@@ -123,6 +141,58 @@ export function NeedsYouWait({
           <WaitBody act={act} askMate={askMate} item={entry.item} />
         </div>
       ) : null}
+    </WaitRow>
+  );
+}
+
+/**
+ * Somebody asks the viewer for a release: Review opens it, and Not now answers everybody the row
+ * stands for at once. HQ's refusal is said under both.
+ */
+function ReleaseAskedWait({
+  entry,
+  asked,
+  go,
+}: {
+  readonly entry: Extract<NeedsYouEntry, { readonly kind: "one" }>;
+  readonly asked: WaitingReleaseAsk;
+  readonly go: ReturnType<typeof useGoTo>;
+}) {
+  const notNow = useReleaseNotNow(asked.groupId, asked.requests);
+  const said = notNow !== undefined && (notNow.view.failure !== null || notNow.view.line !== null);
+  return (
+    <WaitRow
+      face={<CardWaitFace wait={entry} />}
+      stacked
+      text={entry.row.title}
+      verb={
+        <span className="flex flex-wrap gap-1.5">
+          <Button
+            aria-label={projectWaitLabel(entry)}
+            onClick={(event) => go(entry, event.currentTarget)}
+            size="sm"
+            variant="secondary"
+          >
+            {entry.row.word}
+          </Button>
+          {notNow === undefined ? null : (
+            <ActButton
+              aria-label={`${notNow.view.word}: ${entry.row.title}`}
+              onClick={notNow.onPress}
+              size="sm"
+              variant="ghost"
+              view={notNow.view}
+            />
+          )}
+        </span>
+      }
+      waitKey={entry.key}
+    >
+      {notNow === undefined || !said ? null : (
+        <div className="col-start-2 grid gap-1.5">
+          <ActSaid view={notNow.view} />
+        </div>
+      )}
     </WaitRow>
   );
 }

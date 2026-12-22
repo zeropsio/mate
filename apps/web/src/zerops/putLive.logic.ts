@@ -148,7 +148,8 @@ function putLiveMeter(
  * What production's row holds in its one slot, on the overview card and the project page alike:
  *
  * - `offer` — *Put it live*, which opens the sheet;
- * - `who-can` — who may put it live, where HQ refuses the reader, in its verdict's words (`reason`);
+ * - `who-can` — who may put it live, where HQ refuses the reader, in its verdict's words (`reason`),
+ *   and where they stand with asking for it (`ask`, `releaseAskOf`);
  * - `nothing-yet` — nothing is merged to put live yet, in HQ's verdict's words (`reason`);
  * - `run` — the run's step, its meter and its clock; the row opens the sheet;
  * - `review` — its release waits for its maker's review: one press to it for the maker, whose it
@@ -162,7 +163,11 @@ function putLiveMeter(
  */
 export type ProductionSlot =
   | { readonly kind: "offer" }
-  | { readonly kind: "who-can"; readonly reason: string }
+  | {
+      readonly kind: "who-can";
+      readonly reason: string;
+      readonly ask?: "asked" | "may" | undefined;
+    }
   | { readonly kind: "nothing-yet"; readonly reason: string }
   | {
       readonly kind: "run";
@@ -206,6 +211,10 @@ export const PRODUCTION_SLOT_WORDS = {
   putLive: "Put live",
   /** The row's press, which opens the confirm (`PutLiveConfirm`). */
   putLiveOpen: "Put live…",
+  /** Whoever can't put it live asks for it: both open the release's card, where the ask stands. */
+  askOpen: "Ask for a release…",
+  asked: "You asked for a release",
+  takeBackOpen: "Take back…",
   /**
    * The one thing to do where nothing is merged yet, beside "Not live yet": what putting it live
    * creates is said beside its press, once there is something to put live (Karel 12-21 17:41).
@@ -294,6 +303,8 @@ export function productionRowsOf(
 export function productionSlotOf(input: {
   readonly standing: PutLiveStanding;
   readonly offer: ProductionOffer;
+  /** Where the reader stands with asking for the first release (`releaseAskOf`). */
+  readonly ask?: "asked" | "may" | undefined;
   /** Production's release steps in production, while the run releases to it. */
   readonly steps?: ReadonlyArray<RolloutStep> | undefined;
   /** Production's release as its flow says it (`productionReleaseOf`). */
@@ -366,7 +377,11 @@ export function productionSlotOf(input: {
         case "offered":
           return { kind: "offer" };
         case "refused":
-          return { kind: "who-can", reason: input.offer.reason };
+          return {
+            kind: "who-can",
+            reason: input.offer.reason,
+            ...(input.ask === undefined ? {} : { ask: input.ask }),
+          };
         case "nothing-yet":
           return { kind: "nothing-yet", reason: input.offer.reason };
         case "none":

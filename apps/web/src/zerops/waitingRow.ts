@@ -189,7 +189,14 @@ function rowOf(
     return {
       key,
       kind: "release-asked",
-      asked: { groupId: item.appId, name: appName, by: item.by, titles: item.titles },
+      asked: {
+        groupId: item.appId,
+        name: appName,
+        by: item.by,
+        requests: item.requests,
+        count: item.count,
+        title: item.title,
+      },
     };
   const ref = workReference(item.sourceKey);
   // A task's own ask stands under its change's key once it has one: its press opens the task.

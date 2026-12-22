@@ -1,6 +1,6 @@
 import type { MateAttentionQuestion, ZeropsUserId } from "@t3tools/contracts";
 import type { MateLiveView } from "@t3tools/shared/hqMates";
-import type { HqNavigationAsk, HqNavigationChange } from "@t3tools/shared/hqStream";
+import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import { changeWorkKey, workReference, type HqWorkAsk } from "@t3tools/shared/hqWork";
 import { crewTaskReviewable } from "../../../zerops/crew/crewAccess.ts";
 import { crewRunStanding } from "../../../zerops/crew/crewRunStanding.ts";
@@ -11,7 +11,6 @@ import {
 } from "../../../zerops/mateSignIn.ts";
 import { inMatesHands } from "../../../zerops/work/changeNow.ts";
 import { changeHoldRepo, MATE_WAKING_ASKS } from "../../../zerops/work/workStep.ts";
-import { workTitleOf } from "../../../zerops/work/workTitle.ts";
 import { appWorkRecordId, hqAppWorkScope } from "../../families/hqAppWork.ts";
 import { hqMatesScope } from "../../families/hqMate.ts";
 import {
@@ -19,6 +18,7 @@ import {
   hqAppReleasesScope,
   hqAppsScope,
   knownAppChanges,
+  knownAppReleases,
   placementsScope,
   type PlacementValue,
 } from "../../families/hqNavigation.ts";
@@ -102,12 +102,16 @@ export type NeedsYouItem = { readonly sourceKey: string } & (
       /** Merged work people asked the reader to put live: one release carries it all, so it asks once. */
       readonly kind: "release-asked";
       readonly appId: string;
-      /** When the last of them asked. */
+      /** When the first of them asked. */
       readonly since: string;
       /** Who asked, each once, where the member list holds them. */
       readonly by: ReadonlyArray<NeedsYouPerson>;
-      /** The work they want live, by title. */
-      readonly titles: ReadonlyArray<string>;
+      /** Each request the row stands for, by when it asked the reader: what one Not now answers. */
+      readonly requests: ReadonlyArray<{ readonly by: string; readonly at: string }>;
+      /** How many merged changes they want live. */
+      readonly count: number;
+      /** The change's title, where they ask for one alone. */
+      readonly title?: string;
     }
   | {
       readonly kind: "mate";
@@ -350,16 +354,11 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
     for (const appId of appIds) {
       const listed = knownAppChanges(read, appId);
       const people = zeropsPeople(read, orgId);
-      const releaseAsks: Array<{ readonly ask: HqNavigationAsk; readonly title: string }> = [];
+      const app = read.fact("hqApp", appId);
       for (const [sourceKey, ask] of Object.entries(listed?.asks ?? {})) {
         const change = workReference(sourceKey).change;
-        if (ask.kind === "release") {
-          const told = listed?.changes?.find((each) => each.number === change);
-          const title =
-            ask.title ?? told?.title ?? (change === null ? undefined : workTitleOf(change));
-          if (title !== undefined) releaseAsks.push({ ask, title });
-          continue;
-        }
+        // Merged work somebody wants live is asked under the release, never per change.
+        if (ask.kind === "release") continue;
         const mark =
           change === null ? undefined : read.derived(draftMark, { orgId, appId, number: change });
         // A change in its Mate's hands asks nobody yet: its card offers no press until that stops.
@@ -407,28 +406,41 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
         });
       }
 
-      if (releaseAsks.length > 0)
-        items.push({
-          kind: "release-asked",
-          appId,
-          sourceKey: "release",
-          since: releaseAsks.reduce((last, { ask }) => (ask.since > last ? ask.since : last), ""),
-          by: [...new Set(releaseAsks.map(({ ask }) => ask.by))].flatMap(
-            (userId) => personOf(people, userId) ?? [],
-          ),
-          titles: releaseAsks.map(({ title }) => title),
-        });
-
       // A failed release is read once its app:<appId> is, and asks whoever pressed it.
-      if (viewer === undefined || read.fact("hqApp", appId).kind !== "known") continue;
-      const release = read.derived(productionRollout, appId);
-      if (release !== undefined && rolloutFailed(release) && release.requestedBy === viewer)
+      const release =
+        viewer === undefined || app.kind !== "known"
+          ? undefined
+          : read.derived(productionRollout, appId);
+      if (release !== undefined && rolloutFailed(release) && release.requestedBy === viewer) {
+        // It stands for what people asked too: releasing again answers both.
         items.push({
           kind: "release-failed",
           appId,
           sourceKey: `release:${release.tag}`,
           tag: release.tag,
         });
+        continue;
+      }
+      const releases = knownAppReleases(read, appId);
+      const asked = releases?.asks?.release;
+      if (asked === undefined) continue;
+      // HQ says that the reader is asked; who asks them, and for how much, stand in the requests.
+      const requests = (releases?.releaseOffer?.requests ?? []).flatMap((request) => {
+        const own = request.asked.find(({ id }) => id === viewer);
+        return own === undefined || own.declinedAt !== undefined
+          ? []
+          : [{ by: request.by, at: own.at, changes: request.changes }];
+      });
+      items.push({
+        kind: "release-asked",
+        appId,
+        sourceKey: "release",
+        since: asked.since,
+        by: requests.flatMap(({ by }) => personOf(people, by) ?? []),
+        requests: requests.map(({ by, at }) => ({ by, at })),
+        count: new Set(requests.flatMap(({ changes }) => changes)).size,
+        ...(asked.title === undefined ? {} : { title: asked.title }),
+      });
     }
     // A Mate's sign-in is asked once: where a work's row already ends in its Sign in, or in the Start
     // that comes before it, the Mate's own row is not asked again.

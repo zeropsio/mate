@@ -31,6 +31,7 @@ import { endOperationIntent } from "./ZeropsOperationEnd.logic.ts";
 import type { ProductionOffer } from "@t3tools/client-runtime/zerops";
 import { environmentOffersOf } from "@t3tools/client-runtime/zerops/addEnvironment";
 import { productionOffer } from "@t3tools/client-runtime/zerops/groupEnvironments";
+import { releaseAskOf } from "@t3tools/client-runtime/zerops/work/mergedGate";
 
 // witness: apps/web/src/zerops/putLive.logic.ts | : { unplacedProjectId: standing.unplacedProjectId }), → : {}),
 it("MN130: A failed Put it live keeps the project HQ says it could not place, and names none when HQ omits it; breaks: its production row cannot identify the project involved.", () => {
@@ -138,6 +139,29 @@ it("MN-PRODUCTION-WHO-CAN: Where HQ's Put it live verdict refuses the reader, th
     reason,
   });
   expect(slot(refusedBy())).toEqual({ kind: "place" });
+});
+
+// witness: packages/client-runtime/src/zerops/work/mergedGate.ts |   if (own?.asked.some(owesAnswer) === true) return "asked"; →   if (own !== undefined) return "asked";
+it("MN-PRODUCTION-SLOT-ASK: Before the first release, whoever can't put it live is offered to ask for it where HQ takes their ask, reads that they asked while it stands, and may ask again after a not now; breaks: the one who can't release reads only a held Put live, or a declined ask reads as standing", () => {
+  const at = "2026-12-22T01:00:00Z";
+  const ask = (release: Parameters<typeof releaseAskOf>[0]) => {
+    const slot = productionSlotOf({
+      standing: { kind: "none" },
+      offer: { kind: "refused", reason: "Who can" },
+      ask: releaseAskOf(release, "dana"),
+      readerId: "dana",
+      nameOf: () => undefined,
+    });
+    return slot.kind === "who-can" ? slot.ask : slot.kind;
+  };
+  const mine = { by: "dana", at, changes: [15], asked: [{ id: "ana", at }] };
+  expect([
+    ask({}),
+    ask({ mayRequest: true }),
+    ask({ mayRequest: true, requests: [mine] }),
+    ask({ mayRequest: true, requests: [{ ...mine, asked: [{ id: "ana", at, declinedAt: at }] }] }),
+    ask({ mayRequest: true, requests: [{ ...mine, by: "kim" }] }),
+  ]).toEqual([undefined, "may", "asked", "may", "may"]);
 });
 
 // witness: apps/web/src/zerops/putLive.logic.ts | (input.shapes > 0 && input.shape === undefined), → (input.shapes > 0 && input.shape !== undefined),

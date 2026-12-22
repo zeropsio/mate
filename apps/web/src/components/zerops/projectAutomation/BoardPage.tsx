@@ -201,7 +201,12 @@ export function BoardPage({
       if (made === undefined) pickWork(taskWorkKey(id));
       else pickChange(made.number);
     },
-    ...(release.offered || release.releasing || release.reason !== undefined ? { release } : {}),
+    ...(release.offered ||
+    release.releasing ||
+    release.ask !== undefined ||
+    release.reason !== undefined
+      ? { release }
+      : {}),
     mainHistory: mainHistoryLinks(groupId, repositories),
     ...(!navigationRead || versions === undefined || versions.length === 0 ? {} : { versions }),
     history: {

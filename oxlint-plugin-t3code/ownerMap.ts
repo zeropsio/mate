@@ -740,9 +740,18 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   },
   {
     concept: "release sheet",
-    owner: [`${WEB}/zerops/useReleaseSheet.ts`, `${WEB}/zerops/releaseSheet.logic.ts`],
+    owner: [
+      `${WEB}/zerops/useReleaseSheet.ts`,
+      `${WEB}/zerops/releaseSheet.logic.ts`,
+      `${WEB}/zerops/useReleaseAsk.ts`,
+    ],
     answer: [
       "RELEASE_SHEET_WORDS",
+      "RELEASE_ASK_WORDS",
+      "ReleaseAskAct",
+      "ReleaseAskFor",
+      "ReleaseAskPick",
+      "ReleaseAskPress",
       "ReleaseProgress",
       "ReleaseSeatView",
       "ReleaseSheetFix",
@@ -777,6 +786,9 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "releaseSupportDetails",
       "servicePlanUnanswered",
       "useOfferReviewRows",
+      "useReleaseAsk",
+      "useReleaseNotNow",
+      "useReleaseStandingAsk",
       "useReleaseDeployAnswer",
       "useReleaseSeat",
       "useReleaseSheetData",
@@ -2338,6 +2350,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "NeedsYouListRow",
       "WaitingItem",
       "WaitingMateItem",
+      "WaitingReleaseAsk",
       "isMateWait",
       // The card a Mate's question to another Mate stands on, as its row opens to it.
       "useSendCard",

@@ -112,7 +112,7 @@ V: the work ladder table (**Backlog**, **Drafts**, **Pull requests**, **main**, 
 - **Pill**: Mate · Board · Project with its version, then Release only where it does something.
   The project's own page has no Release in the pill: the page itself offers it.
   The Board has no pill: its line holds a close alone, which goes back to the page the Board was
-  opened from. Its Merged lane offers the release.
+  opened from. Its Merged lane offers the release; whoever can't release asks for one there.
   In a Mate's conversation the release stands at the foot of the panel of its work instead: folded to
   how it stands, opening whole there from a press anywhere on its head. The panel is as tall as what
   it holds, up to the window. The panel's button wears a mark while a release runs or failed, and while

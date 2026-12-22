@@ -18,6 +18,7 @@ import { ScrollArea } from "~/components/ui/scroll-area";
 import { Separator } from "~/components/ui/separator";
 import { SlideGo } from "~/components/ui/slide-go";
 import { Text } from "~/components/ui/text";
+import type { ReleaseAskPress } from "~/zerops/useReleaseAsk";
 
 /** How a release is drawn: its sheet, or the card its button opens, with where its foot leads. */
 export type ReleaseLook =
@@ -27,6 +28,8 @@ export type ReleaseLook =
       readonly onAll: (() => void) | undefined;
       /** Under its title: whether the reader can release, or the version and what Production took. */
       readonly line?: ReleaseCardLine | null | undefined;
+      /** The reader's presses about asking for this release, where there are any. */
+      readonly ask?: ReleaseAskPress | undefined;
     };
 
 export const ReleaseLookContext = createContext<ReleaseLook>({ kind: "sheet" });
@@ -188,10 +191,11 @@ export function ReleaseCardLineText({ line }: { readonly line: ReleaseCardLine }
     <>
       <Text render={<p />} variant="description">
         <span className="font-medium text-foreground">{line.who}</span>
-        {line.then === null ? null : ` · ${line.then}`}
+        {/* A no-break space before each dot: a wrapped line never starts with one. */}
+        {line.then === null ? null : `\u00a0· ${line.then}`}
         {everyone === undefined ? null : (
           <>
-            {" · "}
+            {"\u00a0· "}
             <InlineButton
               aria-expanded={all}
               data-release-everyone=""
@@ -254,7 +258,8 @@ export function ReleaseCardRows({
   readonly children: ReactNode;
 }) {
   return (
-    <section className="flex min-h-0 min-w-0 flex-col gap-1.5">
+    // Squeezed, its line stays whole and only the rows give way (`min-h-6`).
+    <section className="flex min-h-6 min-w-0 flex-col gap-1.5">
       {words === undefined ? null : (
         <div className="flex min-h-6 shrink-0 items-center justify-between gap-3">
           <Text className="min-w-0" render={<h4 />} variant="heading">

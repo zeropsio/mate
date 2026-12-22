@@ -36,6 +36,7 @@ import {
   RollbackData,
 } from "~/components/zerops/review/ZeropsReleaseReview";
 import type { ReviewReleaseRow } from "~/components/zerops/review/ZeropsReviewSurface";
+import { ReleaseAsk } from "~/components/zerops/review/ReleaseAsk";
 import { ReleaseSeatRead } from "~/components/zerops/review/ReleaseSeat";
 import { Button } from "~/components/ui/button";
 import { Loading } from "~/components/ui/loading";
@@ -47,6 +48,7 @@ import { useMergedGate } from "~/zerops/projectDoor";
 import { useOpenReview, type ReviewTarget } from "~/zerops/review";
 import { RELEASE_SHEET_WORDS } from "~/zerops/releaseSheet.logic";
 import { useNowMs } from "~/zerops/useNowMs";
+import { useReleaseAsk, type ReleaseAskPress } from "~/zerops/useReleaseAsk";
 import {
   useOfferReviewRows,
   useReleaseSheetProject,
@@ -89,6 +91,7 @@ export function ReleaseSaidCard({
   titleId,
   line,
   first,
+  ask,
   onAll,
   sites,
 }: {
@@ -96,6 +99,8 @@ export function ReleaseSaidCard({
   readonly titleId?: string | undefined;
   readonly line: ReactNode;
   readonly first?: FirstReleaseOffer | undefined;
+  /** The reader's presses about asking for it (`useReleaseAsk`). */
+  readonly ask?: ReleaseAskPress | undefined;
   /** Every release Production had; none where it had none. */
   readonly onAll?: (() => void) | undefined;
   readonly sites?: ReactNode;
@@ -113,6 +118,7 @@ export function ReleaseSaidCard({
       {rows.length === 0 &&
       pressed === undefined &&
       first?.onAccess === undefined &&
+      ask === undefined &&
       (sites === undefined || sites === null) ? null : (
         <div className="flex min-h-0 flex-col gap-4 overflow-y-auto px-5 pt-4 pb-5">
           {sites}
@@ -127,7 +133,6 @@ export function ReleaseSaidCard({
               <ReleaseChangeRows onOpen={first?.onOpenChange} rows={rows} />
             </ReleaseCardRows>
           )}
-          {first?.onAccess === undefined ? null : <ReleasersWhere onAccess={first.onAccess} />}
           {pressed === undefined ? null : (
             // The one press, with what it does beside it: the first release also creates Production.
             <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
@@ -139,6 +144,8 @@ export function ReleaseSaidCard({
               </Button>
             </div>
           )}
+          {ask === undefined ? null : <ReleaseAsk ask={ask} />}
+          {first?.onAccess === undefined ? null : <ReleasersWhere onAccess={first.onAccess} />}
         </div>
       )}
     </ReleaseCardFrame>
@@ -158,9 +165,12 @@ export function ReleaseCardFor({
   first,
   seat,
   release,
+  ask,
   titleId,
 }: {
   readonly gate: MergedGateState;
+  /** The reader's presses about asking for this release (`useReleaseAsk`). */
+  readonly ask?: ReleaseAskPress | undefined;
   /** Its title's id, where a dialog is labelled by it. */
   readonly titleId?: string | undefined;
   readonly nowMs: number;
@@ -180,10 +190,15 @@ export function ReleaseCardFor({
 }) {
   const view = mergedGateView(gate, nowMs, clock);
   const line: ReleaseCardLine | null = useMemo(
-    () => releaseCardLineFor(gate, tag, clock),
-    [gate, tag, clock],
+    () => releaseCardLineFor(gate, tag, { clock, nowMs }),
+    [gate, tag, clock, nowMs],
   );
-  const look = useMemo(() => ({ kind: "card" as const, line, onAll }), [line, onAll]);
+  // A past release's own card says no line of the gate's release, and asks nothing about it.
+  const asks = line === null ? undefined : ask;
+  const look = useMemo(
+    () => ({ kind: "card" as const, line, onAll, ask: asks }),
+    [asks, line, onAll],
+  );
   // What Production runs, where the card says nothing waits or is read yet.
   const runs =
     gate.g === "nothing" || gate.g === "reading"
@@ -210,6 +225,7 @@ export function ReleaseCardFor({
                       : undefined,
                 }
           }
+          ask={gate.g === "noProduction" ? ask : undefined}
           head={view.head}
           titleId={titleId}
           line={
@@ -359,8 +375,19 @@ export function AppReleaseCard({
   const project = useReleaseSheetProject(groupId, onClose);
   const offerRows = useOfferReviewRows(groupId);
   const { onAll, onOpenChange } = useReleaseCardWays(groupId, onClose, onChange);
+  const changes = useMemo(
+    () => offerRows?.flatMap(({ change }) => (change === undefined ? [] : [change.number])),
+    [offerRows],
+  );
+  const ask = useReleaseAsk(
+    groupId,
+    "request" in gate ? gate.request : undefined,
+    changes,
+    gate.g === "noProduction" ? "putLive" : "release",
+  );
   return (
     <ReleaseCardFor
+      ask={ask}
       clock={clock}
       first={{
         rows: offerRows ?? [],

@@ -84,6 +84,7 @@ import {
   ReleaseVersionMenu,
   useReleaseLook,
 } from "./ReleaseCard";
+import { ReleaseAsk } from "./ReleaseAsk";
 import { ReleaseSeat } from "./ReleaseSeat";
 import { ReleaseValueRows, type ReleasePlanValues, type ReleaseStepLog } from "./ZeropsReleasePlan";
 import {
@@ -209,17 +210,16 @@ function OutsideCommitsList({
   }
   return (
     <>
-      <Text className="mt-1.5" render={<p />} variant="description">
-        {outsideCommitsWords(outside.count, outside.atLeast)}
+      <div className="mt-1.5 flex flex-wrap items-center gap-x-3">
+        <Text render={<p />} variant="description">
+          {outsideCommitsWords(outside.count, outside.atLeast)}
+        </Text>
         {list.state === "closed" ? (
-          <>
-            {" · "}
-            <Button onClick={list.onShow} size="sm" variant="link">
-              Show commits
-            </Button>
-          </>
+          <Button className="-ms-2" onClick={list.onShow} size="sm" variant="link">
+            Show commits
+          </Button>
         ) : null}
-      </Text>
+      </div>
       {list.state === "reading" ? (
         <Loading className="mt-1.5" label="Comparing" shape="words" />
       ) : null}
@@ -744,19 +744,25 @@ function ReleaseTagLines({
  */
 function ReleaseOthersFoot({
   others,
-  nobody = NOBODY_RELEASES,
+  nobody,
   onAccess,
 }: {
   readonly others: ReleaseOthers | undefined;
-  /** That nobody can now, in the act's words: a release's unless given. */
+  /**
+   * Who still can where nobody named may, in the act's words: a release's unless given, and then
+   * only where no line of the card says it.
+   */
   readonly nobody?: string;
   /** Only for a reader who sets who releases (an Owner or Admin). */
   readonly onAccess: (() => void) | undefined;
 }) {
+  const look = useReleaseLook();
   if (others === undefined || others.kind === "none") return null;
+  const lineSaid = look.kind === "card" && look.line != null;
+  const words = nobody ?? (lineSaid ? null : NOBODY_RELEASES);
   return (
     <>
-      {others.kind === "nobody" ? <SheetLine words={nobody} /> : null}
+      {others.kind === "nobody" && words !== null ? <SheetLine words={words} /> : null}
       {onAccess === undefined ? null : <ReleasersWhere onAccess={onAccess} />}
     </>
   );
@@ -897,7 +903,9 @@ const askPress = (fixer: string | undefined): ProcessPress => ({
   look: "primary",
 });
 
-const NO_CARD = { kind: "card", onAll: undefined, line: null } as const;
+const NO_PRESSES: ReadonlyArray<ProcessPress> = [];
+
+const NO_CARD = { kind: "card", onAll: undefined, line: null, ask: undefined } as const;
 
 function ReleaseSheet(props: {
   readonly project: ReleaseSheetProject;
@@ -976,8 +984,7 @@ function ReleaseSheet(props: {
     mayRelease: props.releaser === undefined && props.alone === undefined,
     releaser: props.releaser,
     rollback: props.rollback,
-    // Its failed step is the reader's where they have a way out of it: its presses stand there.
-    failedYours: stopped !== undefined && presses.length > 0,
+    failedPresses: stopped === undefined ? NO_PRESSES : presses,
     why: props.why,
     finding: props.finding,
     added: props.added,
@@ -1099,6 +1106,7 @@ function ReleaseSheet(props: {
             tag={props.tag}
           />
         ) : null}
+        {card.ask === undefined || props.alone !== undefined ? null : <ReleaseAsk ask={card.ask} />}
         {/* Under the slide: what it says (the version's field once asked for) is set below it. */}
         {props.alone !== undefined ? null : foot}
       </div>

@@ -6,6 +6,7 @@ import type { ProductionStandingInput } from "@t3tools/client-runtime/zerops/wor
 import { useFlowVerbs } from "~/zerops/flowVerbs";
 import { usePutLiveStanding } from "~/zerops/putLive";
 import { REVIEW_RELEASE_LABEL, useOpenReview } from "~/zerops/review";
+import { useReleaseStandingAsk } from "~/zerops/useReleaseAsk";
 import { Button } from "../ui/button";
 import { offerWhileInFlight, releaseInFlightOf } from "./releaseOffer.logic";
 
@@ -18,6 +19,7 @@ export function useReleaseOffer(groupId: string, standing?: ProductionStandingIn
   const { pending } = useFlowVerbs();
   const openReview = useOpenReview();
   const release = useProjectRelease(groupId);
+  const ask = useReleaseStandingAsk(release);
   const workRelease = useAppWork(groupId || null).answer?.release;
   const carriedKeys = workRelease?.carries;
   // A roll back on its way opens its own sheet, as the app bar's Release does.
@@ -54,6 +56,7 @@ export function useReleaseOffer(groupId: string, standing?: ProductionStandingIn
     carried,
     inFlight,
     standing,
+    ask,
     onReview,
   };
 }
@@ -114,6 +117,8 @@ export interface ReleaseOffer {
   readonly reason: string | undefined;
   /** What HQ's open gate says beside the release (`projectRelease.says`); `undefined` where none. */
   readonly note?: string | undefined;
+  /** Where a reader who can't release stands with asking for it (`releaseAskOf`): its card asks. */
+  readonly ask?: "asked" | "may" | undefined;
   /**
    * Opens the release's review from what was pressed: nothing is tagged from a page (R1). With no
    * `tag`, the review of what goes out now; with one, that release's own sheet.

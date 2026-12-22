@@ -5,7 +5,13 @@ import type {
   MateBarRow,
   MateBarSeat,
 } from "@t3tools/client-runtime/zerops/mateBar";
-import type { MergedGateState } from "@t3tools/client-runtime/zerops/work/mergedGate";
+import type {
+  AskedPerson,
+  GatePerson,
+  GateRequest,
+  MergedGateState,
+  ReleaseAskChoice,
+} from "@t3tools/client-runtime/zerops/work/mergedGate";
 import {
   FIXTURE_NOW,
   teamGate,
@@ -32,7 +38,7 @@ import {
 import { ReleaseCardFor } from "~/components/chat/appBar/AppReleaseCard";
 import { NewTaskPress, type NewTaskAt } from "~/components/zerops/projectAutomation/NewBoardTask";
 import { WAY_OUTSIDE, WAY_PLACES } from "./work-way.fixtures";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 
 import { SurfaceMenuItems, SurfaceSheetRows, surfaceActions } from "~/components/RightPanelTabs";
 
@@ -65,13 +71,17 @@ const gateCard =
     gate: MergedGateState,
     state: PlantRelease = "offered",
     onAll: (() => void) | undefined = nothing,
+    /** HQ's words refusing the last press about asking. */
+    refused: string | null = null,
   ) =>
   ({ close }: { readonly close: () => void }) => {
     const opens = gateRelease(gate).opens;
+    const request = "request" in gate ? gate.request : undefined;
     const offer =
       gate.g === "noProduction" ? [...PLANT_ROWS, ...MANY_ROWS].slice(0, gate.count) : [];
     return (
       <ReleaseCardFor
+        ask={request === undefined ? undefined : askPresses(request, gate, refused)}
         clock="24-hour"
         first={{ rows: offer, onOpenChange: nothing, onRelease: nothing, onAccess: nothing }}
         gate={gate}
@@ -83,6 +93,38 @@ const gateCard =
       />
     );
   };
+/** The presses about asking, at rest (`useReleaseAsk`); `refused`: HQ's words refusing the ask. */
+const askPresses = (
+  request: GateRequest,
+  gate: MergedGateState,
+  refused: string | null,
+): NonNullable<ComponentProps<typeof ReleaseCardFor>["ask"]> => {
+  const rest = (word: string, failure: string | null = null) => ({
+    word,
+    busy: false,
+    cue: false,
+    line: null,
+    failure,
+  });
+  const { kind } = request;
+  const more = kind === "asked" && request.asked.some(({ answer }) => answer === "waits");
+  return {
+    kind,
+    ...(request.choices.length === 0
+      ? {}
+      : {
+          pick: {
+            choices: request.choices,
+            asks: gate.g === "noProduction" ? "putLive" : "release",
+            more,
+            held: false,
+            view: (_people, label) => rest(label, refused),
+            onAsk: nothing,
+          },
+        }),
+    ...(more ? { act: { view: rest("Take back"), onPress: nothing } } : {}),
+  };
+};
 /** What the card says where there is no release to show, in the gate's own words and press. */
 const saidCard = (gate: MergedGateState, onAll?: () => void) => gateCard(gate, "offered", onAll);
 
@@ -108,6 +150,73 @@ const FIRST_FOR_ANA = NO_PRODUCTION_GATE(2, {
   kind: "theirs",
   releasers: [{ id: "ana", name: "Ana", you: false }],
 });
+/** People the gate names; the reader is "Dana", where they are one of them. */
+const named = (...names: ReadonlyArray<string>): ReadonlyArray<GatePerson> =>
+  names.map((name) => ({ id: name.toLowerCase(), name, you: false }));
+/** Three changes wait for Ana's release: where the reader's ask for it stands. */
+const askGate = (
+  request: GateRequest,
+  releasers: ReadonlyArray<GatePerson> | null = named("Ana"),
+  says: string | null = null,
+): MergedGateState => ({
+  g: "noRelease",
+  count: 3,
+  runs: "v0.4.1",
+  says,
+  releasers,
+  request,
+});
+/** Whom the reader may ask, whoever released here last first. */
+const choicesOf = (...names: ReadonlyArray<string>): ReadonlyArray<ReleaseAskChoice> =>
+  named(...names).map((person) => ({
+    ...person,
+    picture: null,
+    last: person.name === "Ana",
+    declined: false,
+  }));
+const askedAt = new Date(FIXTURE_NOW - 25 * 60_000).toISOString();
+/** `names` as people the reader asked, each with the same answer. */
+const askedPeople = (
+  answer: AskedPerson["answer"],
+  ...names: ReadonlyArray<string>
+): ReadonlyArray<AskedPerson> =>
+  named(...names).map((person) => ({ ...person, answer, at: askedAt }));
+const FIVE_NAMES = ["Ana", "Bo", "Cyril", "Dana", "Emil"] as const;
+/** A whole company of releasers: more than the list shows at once. */
+const TWENTY_NAMES = [
+  ...FIVE_NAMES,
+  ...["Filip", "Greta", "Hana", "Ivan", "Jitka", "Karel", "Lena", "Marek", "Nina", "Oto"],
+  ...["Pavla", "Radek", "Sofie", "Tomas", "Vera"],
+];
+const mayAsk = (...names: ReadonlyArray<string>): MergedGateState =>
+  askGate({ kind: "mayAsk", choices: choicesOf(...names) }, named(...names));
+const asked = (
+  people: ReadonlyArray<AskedPerson>,
+  choices: ReadonlyArray<ReleaseAskChoice> = [],
+): MergedGateState => askGate({ kind: "asked", asked: people, choices }, named(...FIVE_NAMES));
+const MAY_ASK = mayAsk("Ana");
+const said = (choice: ReleaseAskChoice): ReleaseAskChoice => ({ ...choice, declined: true });
+/** Two changes merged before Production, Ana's to put live: the reader may ask her. */
+const FIRST_MAY_ASK: MergedGateState =
+  FIRST_FOR_ANA.g !== "noProduction"
+    ? FIRST_FOR_ANA
+    : { ...FIRST_FOR_ANA, request: { kind: "mayAsk", choices: choicesOf("Ana") } };
+const ASK_FAILED: MergedGateState = {
+  g: "failed",
+  version: "v0.4.2",
+  runs: "v0.4.1",
+  next: null,
+  count: 3,
+  request: { kind: "asked", asked: askedPeople("waits", "Ana"), choices: [] },
+};
+const askStage = (state: PlantRelease, gate: MergedGateState, refused?: string) =>
+  signedIn(
+    stage(
+      WIDE,
+      { ...BAR, release: gateRelease(gate) },
+      { open: "release", releaseCard: card(state, gate, refused) },
+    ),
+  );
 /** Code is on main, the project's setup is not: the first release waits for Lark's setup (`setup_not_merged`). */
 const FIRST_SETUP = NO_PRODUCTION_GATE(0, {
   kind: "waits",
@@ -138,6 +247,17 @@ const MANY_TEAM: MergedGateState = {
 };
 /** Two changes merged before Production; the first release is any of five people's. */
 const FIRST_FOR_FIVE = NO_PRODUCTION_GATE(2, { kind: "theirs", releasers: FIVE_RELEASERS });
+/** Nobody released here yet: the list opens with the first by name. */
+const FIRST_ASK_FIVE: MergedGateState =
+  FIRST_FOR_FIVE.g !== "noProduction"
+    ? FIRST_FOR_FIVE
+    : {
+        ...FIRST_FOR_FIVE,
+        request: {
+          kind: "mayAsk",
+          choices: choicesOf(...FIVE_NAMES).map((choice) => ({ ...choice, last: false })),
+        },
+      };
 
 /** Lark, the Mate of a made-up plant shop, and its Feature crew building gift wrapping. */
 const nothing = () => undefined;
@@ -1061,6 +1181,7 @@ const PLANT_GATES: Readonly<Record<PlantRelease, ReadonlyArray<MergedGateState["
   notYours: ["noRelease", "noReleaser"],
   manyTeam: ["noRelease", "noReleaser"],
   releasing: ["releasing"],
+  releasingByBo: ["releasing"],
   failed: ["failed"],
   released: ["released"],
 };
@@ -1069,10 +1190,14 @@ const PLANT_GATES: Readonly<Record<PlantRelease, ReadonlyArray<MergedGateState["
  * The release's card over the plant shop's v0.4.2, in one of its states, under the gate it stands
  * for (by default, three changes the reader may release).
  */
-const card = (state: PlantRelease, gate: MergedGateState = readyGate(3, "v0.4.2")) => {
+const card = (
+  state: PlantRelease,
+  gate: MergedGateState = readyGate(3, "v0.4.2"),
+  refused?: string,
+) => {
   if (!PLANT_GATES[state].includes(gate.g))
     throw new Error(`Plant shop's ${state} release never shows under a ${gate.g} gate`);
-  return gateCard(gate, state);
+  return gateCard(gate, state, nothing, refused);
 };
 /** A state whose Release card draws tiles: a tile opens for a signed-in viewer. */
 const signedIn = (props: AppBarStageProps): EvidenceFixture<AppBarStageProps> => ({
@@ -1385,6 +1510,55 @@ const WIDE_FIXTURES = {
     { ...BAR, version: null, release: gateRelease(FIRST_FOR_ANA) },
     { open: "release", releaseCard: saidCard(FIRST_FOR_ANA) },
   ),
+  "release-ask": askStage("notYours", MAY_ASK),
+  "release-ask-two": askStage("notYours", mayAsk("Ana", "Bo")),
+  "release-ask-five": askStage("notYours", mayAsk(...FIVE_NAMES)),
+  "release-ask-twenty": askStage("notYours", mayAsk(...TWENTY_NAMES)),
+  "release-asked": askStage("notYours", asked(askedPeople("waits", "Ana"))),
+  "release-asked-more": askStage(
+    "notYours",
+    asked(askedPeople("waits", "Ana"), choicesOf("Bo", "Cyril", "Dana", "Emil")),
+  ),
+  "release-asked-two": askStage("notYours", asked(askedPeople("waits", "Ana", "Bo"))),
+  "release-asked-one-declined": askStage(
+    "notYours",
+    asked(
+      [...askedPeople("declined", "Ana"), ...askedPeople("waits", "Bo")],
+      choicesOf("Ana").map(said),
+    ),
+  ),
+  "release-ask-declined": askStage(
+    "notYours",
+    asked(askedPeople("declined", "Ana"), choicesOf("Ana").map(said)),
+  ),
+  "release-ask-declined-five": askStage(
+    "notYours",
+    asked(askedPeople("declined", "Ana"), [
+      ...choicesOf("Bo", "Cyril", "Dana", "Emil"),
+      ...choicesOf("Ana").map(said),
+    ]),
+  ),
+  "release-asked-lost": askStage(
+    "notYours",
+    asked(askedPeople("lost", "Ana"), choicesOf("Bo", "Cyril")),
+  ),
+  "release-taken": askStage("releasingByBo", releasingGate("v0.4.2")),
+  "release-ask-failed": askStage("failed", ASK_FAILED),
+  "release-ask-refused": askStage(
+    "notYours",
+    MAY_ASK,
+    "These changes went live a moment ago. Nothing is left to ask for.",
+  ),
+  "release-first-ask": stage(
+    WIDE,
+    { ...BAR, version: null, release: gateRelease(FIRST_MAY_ASK) },
+    { open: "release", releaseCard: saidCard(FIRST_MAY_ASK) },
+  ),
+  "release-first-ask-five": stage(
+    WIDE,
+    { ...BAR, version: null, release: gateRelease(FIRST_ASK_FIVE) },
+    { open: "release", releaseCard: saidCard(FIRST_ASK_FIVE) },
+  ),
   "release-first-many": stage(
     WIDE,
     { ...BAR, version: null, release: gateRelease(FIRST_FOR_FIVE) },
@@ -1444,6 +1618,12 @@ export const appBarFixtures = {
   "release-no-production-390": at390(WIDE_FIXTURES["release-no-production"]),
   "release-first-team-390": at390(WIDE_FIXTURES["release-first-team"]),
   "release-team-390": at390(WIDE_FIXTURES["release-team"]),
+  "release-ask-390": at390(WIDE_FIXTURES["release-ask"]),
+  "release-asked-390": at390(WIDE_FIXTURES["release-asked"]),
+  "release-ask-declined-390": at390(WIDE_FIXTURES["release-ask-declined"]),
+  "release-ask-five-390": at390(WIDE_FIXTURES["release-ask-five"]),
+  "release-ask-twenty-390": at390(WIDE_FIXTURES["release-ask-twenty"]),
+  "release-asked-more-390": at390(WIDE_FIXTURES["release-asked-more"]),
   "release-first-live-390": at390(WIDE_FIXTURES["release-first-live"]),
   "release-fresh-390": at390(WIDE_FIXTURES["release-fresh"]),
   "release-nothing-390": at390(WIDE_FIXTURES["release-nothing"]),

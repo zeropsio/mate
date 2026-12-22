@@ -29,6 +29,7 @@ import {
   type ReactNode,
 } from "react";
 
+import { PRODUCTION_SLOT_WORDS } from "~/zerops/putLive.logic";
 import type { BoardFace } from "~/zerops/useBoardTasks";
 import { useAskMateToFix, type FixProblem } from "~/zerops/fixRequest";
 import { useMateConversationOffers } from "~/zerops/useMateReadOnly";
@@ -904,10 +905,23 @@ function AskChangeMate({
  * The next release as the Merged lane's heading offers it: a small quiet press with its tag
  * ("Release v0.4.2"), saying on hover what it puts live, or that it is on its way; either opens the
  * release's review. An offer, never a wait: it asks nothing of the reader. HQ's gate words stand
- * one line beside an open press (`note`) or in place of a closed one (`reason`), as HQ wrote them.
+ * one line beside an open press (`note`) or in place of a closed one (`reason`), as HQ wrote them. A reader who can't release asks for it
+ * from here instead: the review it opens says who can.
  */
 function ReleaseOfferPress({ offer }: { readonly offer: ReleaseOffer }) {
   if (!offer.offered && !offer.releasing) {
+    if (offer.ask !== undefined)
+      return (
+        <Button
+          onClick={(event) => {
+            offer.onReview(event.currentTarget);
+          }}
+          size="xs"
+          variant="ghost-muted"
+        >
+          {offer.ask === "may" ? PRODUCTION_SLOT_WORDS.askOpen : PRODUCTION_SLOT_WORDS.asked}
+        </Button>
+      );
     return offer.reason === undefined ? null : <ReleaseGateWords words={offer.reason} />;
   }
   // A roll back on its way says its own act, as the app bar's Release does.

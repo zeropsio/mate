@@ -339,10 +339,18 @@ it("ZV-ACT-REPOUNAVAILABLE: A change press HQ refuses with repo_unavailable is s
   expect(said("repo_unavailable", undefined)).toBe("HQ could not reach the repository. Try again.");
 });
 
-// witness: packages/client-runtime/src/zerops/hq/refusals.ts | ask_not_needed: "You can merge it yourself, so there is nobody to ask.", → ask_not_needed_unsaid: "You can merge it yourself, so there is nobody to ask.",
+// witness: packages/client-runtime/src/zerops/hq/refusals.ts | changes_not_waiting: → changes_not_waiting_unsaid:
+it("ZV-ACT-RELEASEASK: A release ask HQ refuses because its changes went live, or because nothing is offered, is said in words; breaks: the card says HQ refused the request with HQ's bare code changes_not_waiting", () => {
+  expect(said("conflict", "changes_not_waiting")).toBe(
+    "These changes no longer wait for a release: they are live or were dropped.",
+  );
+  expect(said("conflict", "release_not_offered")).toBe("There is nothing to release right now.");
+});
+
+// witness: packages/client-runtime/src/zerops/hq/refusals.ts | ask_not_needed: "You can do this yourself, so there is nobody to ask.", → ask_not_needed_unsaid: "You can do this yourself, so there is nobody to ask.",
 it("ZV-ACT-ASKNOTNEEDED: A change press HQ refuses with conflict (ask_not_needed) is said in its words; breaks: the card says HQ refused the request with HQ's bare code ask_not_needed", () => {
   expect(said("conflict", "ask_not_needed")).toBe(
-    "You can merge it yourself, so there is nobody to ask.",
+    "You can do this yourself, so there is nobody to ask.",
   );
 });
 

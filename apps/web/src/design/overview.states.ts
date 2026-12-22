@@ -38,7 +38,7 @@ export default {
       label: "Colleagues and your Mate want several things of you in one project",
       shows: "known",
     },
-    { id: "asks-release", label: "A colleague asks you to release", shows: "known" },
+    { id: "asks-release", label: "A colleague asks for a release", shows: "known" },
     { id: "asks-board", label: "Tasks on the Board that wait for you", shows: "known" },
     { id: "asks-stopped", label: "A task put for your stopped Mate", shows: "known" },
     {

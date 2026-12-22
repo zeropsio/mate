@@ -849,6 +849,30 @@ export const HqNavigationAsks = AskEntries.pipe(
     }),
   ),
 );
+/**
+ * A person's request that somebody who may release puts an application's merged work live. It ends
+ * once Production runs those changes, whoever released them; everyone who reads the offer reads it.
+ */
+export const HqReleaseRequest = Schema.Struct({
+  /** Who asked, by Zerops user id. */
+  by: Schema.String,
+  at: Schema.String,
+  /** The changes it asks for, by number. */
+  changes: Schema.Array(Schema.Int),
+  /**
+   * Whom it went to, and when each was (last) asked. `declinedAt`: they said not now, for themselves
+   * alone; asking them again clears it. `lost`: they may no longer release.
+   */
+  asked: Schema.Array(
+    Schema.Struct({
+      id: Schema.String,
+      at: Schema.String,
+      declinedAt: Schema.optionalKey(Schema.String),
+      lost: Schema.optionalKey(Schema.Boolean),
+    }),
+  ),
+});
+export type HqReleaseRequest = typeof HqReleaseRequest.Type;
 /** Compact navigation offer; review contents and service entries remain in detail. */
 export const HqNavigationReleaseOffer = Schema.Struct({
   problems: Schema.optionalKey(Schema.Array(HqProblem)),
@@ -872,10 +896,21 @@ export const HqNavigationReleaseOffer = Schema.Struct({
    */
   releaser: HqDecision,
   /**
-   * Who of the application's merge limit may release now, by Zerops user id, sorted; present only
-   * where the application limits who merges and releases, `[]` while nobody named may.
+   * Who may release now, by Zerops user id, sorted, for a reader who may not; `[]` while nobody
+   * may, absent where HQ could not read it.
    */
   releasers: Schema.optionalKey(Schema.Array(Schema.String)),
+  /** When each of `releasers` last released to Production; left out for who never did. */
+  releasedBy: Schema.optionalKey(
+    Schema.Array(Schema.Struct({ id: Schema.String, at: Schema.String })),
+  ),
+  /** Who asked for this release (`HqReleaseRequest`); absent for none. */
+  requests: Schema.optionalKey(Schema.Array(HqReleaseRequest)),
+  /**
+   * This reader may ask for the release: they can't make it, and something merged waits. With a
+   * request of their own standing they add people to it. Absent from an HQ that takes no requests.
+   */
+  mayRequest: Schema.optionalKey(Schema.Boolean),
   releaseTarget: Schema.optionalKey(HqReleaseTarget),
   inFlight: Schema.NullOr(Schema.String),
   /**
@@ -1098,6 +1133,8 @@ export const HqNavigationAppReleases = Schema.Struct({
   putLive: Schema.optionalKey(HqDecision),
   /** The application's problems; empty when none. */
   problems: Schema.Array(HqProblem),
+  /** What of its releases asks this reader, by key: `release`, merged work somebody asked live. */
+  asks: Schema.optionalKey(HqNavigationAsks),
 });
 export type HqNavigationAppReleases = typeof HqNavigationAppReleases.Type;
 export const HqNavigationProject = Schema.Struct({

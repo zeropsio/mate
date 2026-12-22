@@ -213,10 +213,10 @@ const creationUnresolvedWords = (
 };
 
 /** What a release says where the application's merge limit names nobody who may release now. */
-export const NOBODY_RELEASES = "Nobody can release this now.";
+export const NOBODY_RELEASES = "An Owner or Admin can release this.";
 
 /** What a roll back says where the application's merge limit names nobody who may roll back now. */
-export const NOBODY_ROLLS_BACK = "Nobody can roll this back now.";
+export const NOBODY_ROLLS_BACK = "An Owner or Admin can roll this back.";
 
 /**
  * Why the release permission keeps a person from rolling production back (`not_releaser`), as the
@@ -467,6 +467,10 @@ const STRUCTURE_WORDS: Readonly<Record<string, string>> = {
   service_not_declared: "The recipe declares no such service here.",
   // A release rolled back to (`mate-hq spec/protocol.md` § Releases).
   release_not_found: "HQ has no such release.",
+  // Asking for a release (`mate-hq spec/protocol.md` § Releases).
+  release_not_offered: "There is nothing to release right now.",
+  changes_not_waiting: "These changes no longer wait for a release: they are live or were dropped.",
+  recipient_cannot_release: "Somebody you picked can no longer release. Pick again.",
 };
 
 /**
@@ -509,7 +513,7 @@ const CHANGE_ACT_WORDS: Readonly<Record<string, string>> = {
   automatic_merge_not_waiting: "It is no longer waiting to merge automatically.",
   not_your_mate: "Only the person who owns its Mate can do this.",
   rule_not_stopped: "Its automatic merge has not stopped, so there is nothing to try again.",
-  ask_not_needed: "You can merge it yourself, so there is nobody to ask.",
+  ask_not_needed: "You can do this yourself, so there is nobody to ask.",
   recipient_cannot_merge: "The person you asked cannot merge it.",
   conflict_not_current: "It no longer conflicts with the merged code.",
   mate_unavailable: "Its Mate is not available right now. Try again later.",

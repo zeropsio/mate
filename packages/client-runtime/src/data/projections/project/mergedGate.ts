@@ -31,6 +31,7 @@ export const gateOfMerged: Projection<
       {
         id: zeropsViewerId(read, key.orgId),
         nameOf: (userId) => people.get(userId)?.called,
+        pictureOf: (userId) => people.get(userId)?.avatarUrl,
       },
     );
   },
