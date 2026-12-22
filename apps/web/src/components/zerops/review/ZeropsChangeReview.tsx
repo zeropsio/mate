@@ -1237,19 +1237,18 @@ export function ChangeReviewView({
           )}
         </ReviewSection>
       )}
-      {frame !== "page" ? null : (
-        // The change's own page, which no sheet stands for, keeps its commits and its discussion.
-        <ReviewCommits
-          choice={repoChoice}
-          at={repoAt}
-          commits={props.commits ?? NO_COMMITS}
-          fold={props.commitsFold ?? commits}
-          now={now}
-          onRetry={props.onRetryCommits}
-          cut={detail.review.commitsTruncated}
-        />
-      )}
-      {frame !== "page" || props.comments === undefined ? null : (
+      {/* Its commits and its discussion, shut, after every other fold: on its sheet, which a
+      change link opens, as on its page. */}
+      <ReviewCommits
+        choice={repoChoice}
+        at={repoAt}
+        commits={props.commits ?? NO_COMMITS}
+        fold={props.commitsFold ?? commits}
+        now={now}
+        onRetry={props.onRetryCommits}
+        cut={detail.review.commitsTruncated}
+      />
+      {props.comments === undefined ? null : (
         <ReviewConversation
           comments={props.comments}
           fold={props.conversationFold ?? conversation}
