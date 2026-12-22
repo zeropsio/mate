@@ -18,7 +18,7 @@ import {
 } from "@t3tools/client-runtime/data/projections/project";
 import { Atom } from "effect/reactivity";
 import { birthFaceOf } from "@t3tools/client-runtime/zerops/hq";
-import { heldCandidates, listingSettled } from "@t3tools/client-runtime/zerops/projections";
+import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
 import { zeropsErrorMessage } from "@t3tools/client-runtime/zerops/errors";
 import { randomUUID } from "~/lib/utils";
 import { applicationOperationAtom } from "~/zerops/useEnvironmentOperation";
@@ -30,7 +30,7 @@ import { useHqStructure } from "~/zerops/useHqOffers";
 import { useAppBirths } from "~/zerops/sharedBirths";
 import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
 import { useCandidateHolding, useZeropsCandidates } from "~/zerops/useZeropsCandidates";
-import { useListingPatience } from "~/zerops/useListingPatience";
+import { useMatesListingSettled } from "~/zerops/fixMates";
 import { writeTrouble } from "~/zerops/zeropsWrite";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 import { ZeropsHostedFrame } from "./landing/ZeropsHostedFrame";
@@ -495,8 +495,8 @@ export function ZeropsDeletionPageContainer({
       NOT_HELD,
     ) ?? undefined;
   const identities = useAtomValue(shownHqMateIdentitiesAtom);
-  const { listing, isLoading } = useZeropsCandidates();
-  const patient = useListingPatience(listing);
+  const { listing } = useZeropsCandidates();
+  const listed = useMatesListingSettled();
   const candidates = heldCandidates(listing).rows;
   const births = useAppBirths(appId);
   const project = deletionProjectOf(structure, appId, deletion, environmentRead, births);
@@ -520,7 +520,7 @@ export function ZeropsDeletionPageContainer({
   const [againChoice, setAgainChoice] = useState<DeletionChoice>();
   const state = deletionPageState({
     structureRead: structure !== null,
-    rosterReading: !listingSettled(listing, { loading: isLoading, patient }),
+    rosterReading: !listed,
     project,
     mate: requestedMate,
     formMate: mateFacts,

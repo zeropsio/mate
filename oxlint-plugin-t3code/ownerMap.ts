@@ -99,6 +99,7 @@ export const FREE_NAMES: ReadonlyArray<FreeName> = [
   { kind: "verb", module: `${WEB}/threadRoutes.ts`, names: ["useOpenMate"] },
   { kind: "verb", module: `${WEB}/zerops/useOpenMate.ts`, names: ["useOpenMate"] },
   { kind: "verb", module: `${WEB}/zerops/useMateClaim.ts`, names: ["useMateClaim"] },
+  { kind: "verb", module: `${WEB}/zerops/accessChangePress.ts`, names: ["accessChangePress"] },
 ];
 
 /**
@@ -322,6 +323,8 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       `${WEB}/components/mcp/useMcpServers.ts`,
       `${WEB}/components/mcp/mcpSignIns.ts`,
       `${WEB}/components/mcp/mcpPluginRows.ts`,
+      `${WEB}/components/mcp/McpServers.logic.ts`,
+      `${WEB}/components/zerops/proposal/mcpProposal.logic.ts`,
     ],
     answer: [
       "useMcpServers",
@@ -334,6 +337,8 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "mcpServerSignIns",
       "mcpSignInWaits",
       "McpLogins",
+      "mcpProposalStands",
+      "mcpAddedInPart",
     ],
     derive: [],
   },
@@ -1814,6 +1819,13 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "`useMateMakesCrews` from `zerops/crew/useMateMakesCrews.ts`: the Crew tab offers New crew, or the Mate's update in its place",
   },
   {
+    concept: "whether the listing of the person's projects has told what it will",
+    owner: [`${WEB}/zerops/fixMates.ts`],
+    answer: ["useMatesListingSettled"],
+    derive: [],
+    read: "`useMatesListingSettled` from `zerops/fixMates.ts`: a name the listing lacks says nothing before it",
+  },
+  {
     concept: "a vault save's restarts at HQ",
     owner: [`${WEB}/zerops/vaultRestartsAtHq.ts`],
     answer: [
@@ -1825,6 +1837,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "VaultSave",
       "VaultRestartsEnded",
       "VaultRestartsRun",
+      "writesOf",
     ],
     derive: [],
     read: "`restartAskAtHq` and `restartReadersAtHq` from `zerops/vaultRestartsAtHq.ts`: the vault ask card and the Vault panel hand a save's restarts to HQ, started before the write and marked written or unwritten",
@@ -2077,11 +2090,14 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "`useCheckGithub` from `zerops/useCheckGithub.ts`",
   },
   {
-    concept: "a follow HQ answered after the web stopped waiting",
-    owner: [`${WEB}/components/zerops/origin/originAsk.logic.ts`],
-    answer: ["originFollowed", "FOLLOW_UNANSWERED", "FOLLOW_MAY_LAND_MS", "FOLLOW_NOT_CONFIRMED"],
+    concept: "how far HQ is with keeping an asked origin in Mate",
+    owner: [
+      `${WEB}/components/zerops/origin/originAsk.logic.ts`,
+      `${WEB}/zerops/useOriginToldByHq.ts`,
+    ],
+    answer: ["originBringing", "originLeft", "originNotBrought", "useOriginToldByHq"],
     derive: [],
-    read: "`originFollowed` and the `FOLLOW_*` words from `components/zerops/origin/originAsk.logic.ts`",
+    read: "`originBringing`, `originLeft` and `originNotBrought` from `components/zerops/origin/originAsk.logic.ts`; who tells the Mate from `useOriginToldByHq`",
   },
   {
     concept: "change token",

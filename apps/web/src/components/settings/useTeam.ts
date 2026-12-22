@@ -222,15 +222,20 @@ export function useTeam(grantsOf?: ReadonlyArray<string>) {
   );
 
   const operations = useAccountOperationsOptional();
-  /** Sends one change; resolves once Zerops answered, rejects with what to tell the person. */
-  const write = useCallback(
-    async (intent: Intent): Promise<void> => {
+  type Operations = NonNullable<typeof operations>;
+  /** Sends one change; resolves once it was answered, rejects with what to tell the person. */
+  const answered = useCallback(
+    async (send: (to: Operations) => ReturnType<Operations["press"]>) => {
       if (operations === null) throw new Error("Zerops isn't reachable from here.");
-      const { progress, evidence } = await operations.submit(intent);
+      const { progress, evidence } = await send(operations);
       const trouble = writeTrouble(progress, evidence);
       if (trouble !== null) throw new Error(trouble);
     },
     [operations],
+  );
+  const write = useCallback(
+    (intent: Intent): Promise<void> => answered((to) => to.submit(intent)),
+    [answered],
   );
 
   /**
@@ -240,13 +245,10 @@ export function useTeam(grantsOf?: ReadonlyArray<string>) {
    */
   const startAccessChange = useCallback(
     async (change: HqAccessChange): Promise<void> => {
-      if (clientId === null || operations === null)
-        throw new Error("Zerops isn't reachable from here.");
-      const { progress, evidence } = await operations.press(accessChangePress(clientId, [change]));
-      const trouble = writeTrouble(progress, evidence);
-      if (trouble !== null) throw new Error(trouble);
+      if (clientId === null) throw new Error("Zerops isn't reachable from here.");
+      await answered((to) => to.press(accessChangePress(clientId, [change])));
     },
-    [clientId, operations],
+    [answered, clientId],
   );
   /** Continue on a change waiting for the viewer's fresh sign-in; Delete on one that stopped. */
   const continueAccessChange = useCallback(

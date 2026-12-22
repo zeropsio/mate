@@ -141,8 +141,14 @@ export function useFixMates(
  * theirs is read, so none offered means they have none and the first offered stays the first.
  */
 export function useFixMatesSettled(): boolean {
+  const settled = useMatesListingSettled();
+  const mine = useMineMates();
+  return settled && mine !== undefined;
+}
+
+/** Whether the listing of the person's projects has told what it will for now (`listingSettled`). */
+export function useMatesListingSettled(): boolean {
   const { listing, isLoading } = useZeropsCandidates();
   const patient = useListingPatience(listing);
-  const mine = useMineMates();
-  return listingSettled(listing, { loading: isLoading, patient }) && mine !== undefined;
+  return listingSettled(listing, { loading: isLoading, patient });
 }

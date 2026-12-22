@@ -20,7 +20,7 @@
  * it was sent, since its task may exist.
  */
 import { BACKLOG_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
-import { BOARD_BRIEF_MAX, type HqPutTaskRequest } from "@t3tools/shared/hqIntake";
+import { BOARD_BRIEF_MAX } from "@t3tools/shared/hqIntake";
 import type { TaskWriteAction } from "@t3tools/client-runtime/data";
 import { PlusIcon } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
@@ -32,7 +32,7 @@ import { randomUUID } from "~/lib/utils";
 import { BRIEF_PICTURE_CHARACTERS, briefOfDraft, briefOverBy } from "~/zerops/boardBrief";
 import { ANY_MATE_NORMAL, manualTaskPut, type ComposerTaskChoice } from "~/zerops/composerTask";
 import { useBoardOffers } from "~/zerops/useBoardTasks";
-import { useManualTaskPut } from "~/zerops/useComposerTask";
+import { type ManualTaskDraft, useManualTaskPut } from "~/zerops/useComposerTask";
 
 import { Button, type ButtonSize, type ButtonVariant } from "../../ui/button";
 import { Dialog, DialogFooter, DialogPanel, DialogPopup } from "../../ui/dialog";
@@ -137,7 +137,7 @@ export interface NewTaskFor {
    * The crew's take of it, HQ's in the put's own write, read at the press; absent for a Mate that
    * does not start a Take's crew itself: whoever opened the dialog gives the task once put.
    */
-  readonly take?: (() => NonNullable<HqPutTaskRequest["take"]>) | undefined;
+  readonly take?: (() => NonNullable<ManualTaskDraft["take"]>) | undefined;
 }
 
 /**

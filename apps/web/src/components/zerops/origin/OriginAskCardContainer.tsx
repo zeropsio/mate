@@ -19,7 +19,7 @@ import { use, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ConversationWatchContext } from "~/components/chat/conversationWatch";
 
 import { useThreadDetail } from "~/state/entities";
-import { useEnvironment } from "~/state/environments";
+import { useOriginToldByHq } from "~/zerops/useOriginToldByHq";
 import { threadEnvironment } from "~/state/threads";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { useMateOfEnvironment } from "~/zerops/accountEnvironments";
@@ -114,9 +114,7 @@ function AskCard({
     () => originBringing(detail.follows, repos, asked, ask),
     [ask, asked, detail.follows, repos],
   );
-  // HQ tells the Mate itself what it keeps; an older Mate waits on a client's answer.
-  const toldByHq =
-    useEnvironment(environmentId)?.serverConfig?.environment?.capabilities?.originTold === true;
+  const toldByHq = useOriginToldByHq(environmentId);
   const failure = useHqAppFailure(appId ?? "");
   const target = useGitTargetOperations(appId ?? "");
   const offer = hqOffer(target.can, HQ_REMOTE_WRITE_VERB);
