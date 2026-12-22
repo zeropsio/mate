@@ -929,7 +929,7 @@ function TilesLead({
 }
 
 /**
- * What the card draws of where its change runs: a part that opens or starts, and one its own copy
+ * What the card and its sheet draw of where its change runs: a part that opens or starts, and one its own copy
  * still builds or wakes. A part with nothing to open and nothing under way is no tile: the card's
  * status names one that did not build.
  */
@@ -1746,6 +1746,7 @@ export function ChangeCardExpanded({
   readonly steps: (run: ChangeCardRun | undefined, presses: ReactNode | null) => ReactNode;
 }) {
   const model = useChangeCard(process, reader, facts);
+  const tiles = cardTiles(model.links);
   // The press hovered or focused: the arrow and the band say where it takes the card.
   const [hovered, setHovered] = useState<CardPress | undefined>(undefined);
   const mate = (process.part?.builder ?? process.mate).name;
@@ -1774,10 +1775,10 @@ export function ChangeCardExpanded({
         // press their step offers (`ProcessLine`), never again on its path or at the path's end.
         waits={false}
       />
-      {model.links !== undefined && model.links !== "reading" && model.links.parts.length > 0 ? (
+      {tiles !== undefined ? (
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-          <TilesLead links={model.links} />
-          <ChangeTiles links={model.links} />
+          <TilesLead links={tiles} />
+          <ChangeTiles links={tiles} />
         </div>
       ) : model.links === "reading" ? (
         // While its tiles are read, their row's room: they fill it, nothing moves.

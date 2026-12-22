@@ -29,6 +29,7 @@ import {
   type CopyFollow,
   type ChangeSites,
   type ReleaseEffectParts,
+  runsAtDoors,
   type AwaitsAddress,
   type StageHold,
   type TurnService,
@@ -102,6 +103,7 @@ import { platformCapabilities, platformMembership } from "../platformCapabilitie
 // these two read their own modules, so the doors form no cycle.
 import { productionPlaceOf as productionPlace } from "../place/productionPlace.ts";
 import { addressesOfPlace as placePage, placeDoors } from "../place/applicationPlaces.ts";
+import type { PublicAddress } from "../../../zerops/placeAddresses.ts";
 import { spendTotalsOfPlaces as placeSpendTotals } from "../place/placeSpend.ts";
 import { projectServices } from "../services.ts";
 import { releasesLanded } from "../releasesEnded.ts";
@@ -298,64 +300,100 @@ export interface ChangeSitesKey {
   readonly number: number;
 }
 
-/** A part runs with nothing to open: whether its public address is on its way is worth reading. */
-const runsUnopened = (parts: ReadonlyArray<ChangePart>): boolean =>
-  parts.some((part) => part.mark === "running" && part.address === undefined);
+/** What a Mate's project says of its services' public addresses, by hostname. */
+interface MateDoors {
+  /** A door there that serves nothing yet: its address is on its way. */
+  readonly awaits: AwaitsAddress;
+  /** Where a service answers now, its live door's address; none where it has none. */
+  readonly doorOf: (host: string) => string | undefined;
+}
+
+const NO_DOORS: MateDoors = { awaits: () => false, doorOf: () => undefined };
 
 /**
- * Which services of a Mate's project have a public address on its way: a door there that serves
- * nothing yet (`placeDoors` of `placePage`, the one address rule). A live door is not one: zcp
- * reports only a part's zerops.app subdomain, so a part routed to an own domain, or live before
- * zcp reports it, has its address already. Read only when a part asks; none while it is unread.
+ * The doors of a Mate's project, one per service (`placeDoors` of `placePage`, the one address
+ * rule): zcp reports only what it serves itself, so a server started by hand and an own domain are
+ * told only here. Read only when a part asks; none while the project is unread.
  */
-function mateAwaitsAddress(read: ProjectionReads, orgId: string, projectId: string): AwaitsAddress {
-  let pending: ReadonlySet<string> | undefined;
-  return (host) => {
-    pending ??= new Set(
-      placeDoors(read.derived(placePage, { orgId, projectId }).addresses)
-        .filter(({ state }) => state === "pending")
-        .map(({ service }) => service),
-    );
-    return pending.has(host);
+function mateDoors(read: ProjectionReads, orgId: string, projectId: string): MateDoors {
+  let doors: ReadonlyMap<string, PublicAddress> | undefined;
+  const doorAt = (host: string) =>
+    (doors ??= new Map(
+      placeDoors(read.derived(placePage, { orgId, projectId }).addresses).map((door) => [
+        door.service,
+        door,
+      ]),
+    )).get(host);
+  return {
+    awaits: (host) => doorAt(host)?.state === "pending",
+    doorOf: (host) => {
+      const door = doorAt(host);
+      return door?.open === true ? door.url : undefined;
+    },
   };
+}
+
+/** What a change's card shows of where it runs (`changeCardLinksOf`), its Mate's doors as given. */
+function cardLinksAt(
+  read: ProjectionReads,
+  { orgId, appId, mateProjectId, number }: ChangeSitesKey,
+  doors: MateDoors,
+): ChangeCardLinks | undefined {
+  const detail = read.derived(hqAppDetail, { orgId, appId });
+  const change = detail.changes?.find((candidate) => candidate.number === number);
+  const runs = mateRunsRead(read, mateProjectId, { orgId, appId });
+  if (change === undefined || !runs.known) return undefined;
+  const order = {
+    frontDoor: knownStructure(read, appId)?.frontDoor,
+    called: appCalledParts(read, orgId, appId),
+  };
+  if (isMergedChange(change)) {
+    const main = mergedMainRead(read, { orgId, appId, mateProjectId, number });
+    // A stopped Mate's main builds nothing and opens nothing.
+    return main === undefined || mateStopped(read, orgId, mateProjectId)
+      ? { kind: "none" }
+      : mergedCardLinks(change, runs.runs?.runs, main, doors.awaits, order);
+  }
+  const links = changeCardLinks(
+    change,
+    runsAtDoors(runs.runs?.runs, doors.doorOf),
+    doors.awaits,
+    order,
+  );
+  return links.kind === "none" || !mateStopped(read, orgId, mateProjectId)
+    ? links
+    : { ...links, parts: stoppedMateParts(links.parts) };
+}
+
+/**
+ * A part runs, or may, and its Mate's report gives it no address: its project's doors are worth
+ * reading, also once they gave it one.
+ */
+function unaddressed(read: ProjectionReads, key: ChangeSitesKey): boolean {
+  const links = cardLinksAt(read, key, NO_DOORS);
+  return (
+    links?.kind === "copy" &&
+    links.parts.some(
+      ({ mark, address }) => (mark === "running" || mark === "unknown") && address === undefined,
+    )
+  );
 }
 
 /**
  * What a change's card shows of where it runs (`changeCardLinks`): its record in the application's
  * detail says what it offers to open and how its build stands, its Mate's runs report which runs
- * those are; one that runs with no address says it has none yet only while its public address is
- * on its way (`mateAwaitsAddress`); its tiles in the order the application's front door and its
+ * those are; one the report gives no address opens at its service's own public address, and says it
+ * has none yet only while that is on its way (`mateDoors`); its tiles in the order the application's front door and its
  * Preview builds' calls give (`PartOrder`). Merged, its Mate's main once that runs it, its own copies
  * until then (`mergedCardLinks`). None until both are read. Holds the application's detail; while
- * one of its parts runs with nothing to open, or main is on its way to it, what its Mate's project's
- * addresses are read from (`placePage`).
+ * the report gives one of its parts no address, or main is on its way to it, what its Mate's
+ * project's addresses are read from (`placePage`).
  */
 export const changeCardLinksOf: Projection<ChangeSitesKey, ChangeCardLinks | undefined> = {
   name: "changeCardLinksOf",
   keyOf: ({ orgId, appId, mateProjectId, number }) =>
     JSON.stringify([orgId, appId, mateProjectId, number]),
-  derive: (read, { orgId, appId, mateProjectId, number }) => {
-    const detail = read.derived(hqAppDetail, { orgId, appId });
-    const change = detail.changes?.find((candidate) => candidate.number === number);
-    const runs = mateRunsRead(read, mateProjectId, { orgId, appId });
-    if (change === undefined || !runs.known) return undefined;
-    const order = {
-      frontDoor: knownStructure(read, appId)?.frontDoor,
-      called: appCalledParts(read, orgId, appId),
-    };
-    const awaitsAddress = mateAwaitsAddress(read, orgId, mateProjectId);
-    if (isMergedChange(change)) {
-      const main = mergedMainRead(read, { orgId, appId, mateProjectId, number });
-      // A stopped Mate's main builds nothing and opens nothing.
-      return main === undefined || mateStopped(read, orgId, mateProjectId)
-        ? { kind: "none" }
-        : mergedCardLinks(change, runs.runs?.runs, main, awaitsAddress, order);
-    }
-    const links = changeCardLinks(change, runs.runs?.runs, awaitsAddress, order);
-    return links.kind === "none" || !mateStopped(read, orgId, mateProjectId)
-      ? links
-      : { ...links, parts: stoppedMateParts(links.parts) };
-  },
+  derive: (read, key) => cardLinksAt(read, key, mateDoors(read, key.orgId, key.mateProjectId)),
   equals: sameValue,
   demand: (read, key) => {
     const links = read.derived(changeCardLinksOf, key);
@@ -364,7 +402,7 @@ export const changeCardLinksOf: Projection<ChangeSitesKey, ChangeCardLinks | und
       mateDetailDemand(mateDetailOwner(key.mateProjectId, key.appId)),
       ...(links?.kind === "copy" &&
       links.place !== "main" &&
-      (links.main === "building" || runsUnopened(links.parts))
+      (links.main === "building" || unaddressed(read, key))
         ? (placePage.demand?.(read, { orgId: key.orgId, projectId: key.mateProjectId }) ?? [])
         : []),
     ];
@@ -456,7 +494,7 @@ export const copyFollowOf: Projection<CopyFollowKey, CopyFollow | undefined> = {
     const main = mateMainRead(read, key.orgId, key.appId, sites.mateProjectId);
     return copyFollow({
       change,
-      runs: runs.runs?.runs,
+      runs: runsAtDoors(runs.runs?.runs, mateDoors(read, key.orgId, sites.mateProjectId).doorOf),
       links,
       part: key.part,
       mergedMain:
