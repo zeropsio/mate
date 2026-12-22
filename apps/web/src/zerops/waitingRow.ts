@@ -11,6 +11,7 @@ import {
   type crewRunStanding,
 } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import { needsSignIn } from "@t3tools/client-runtime/zerops/signInWords";
+import { askedMateNames } from "@t3tools/client-runtime/zerops/model";
 import { workTitleOf } from "@t3tools/client-runtime/zerops/work/workTitle";
 import { MATE_SHAPE_OF_TINT } from "@t3tools/shared/brand";
 import {
@@ -130,7 +131,8 @@ function rowOf(
       mate: {
         ...mate("send"),
         threadId: item.threadId,
-        send: { proposalId: item.sourceKey, to: item.to },
+        // Named as its card's press names it: "Vera", not "Billing - Vera".
+        send: { proposalId: item.sourceKey, to: askedMateNames({ mateName: item.to }).mate },
       },
     };
   if (item.kind === "sign-in") {

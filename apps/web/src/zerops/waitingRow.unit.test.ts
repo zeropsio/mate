@@ -73,7 +73,7 @@ it("CDS-SENDASK: A Mate's question that waits for a Send says who wants to ask w
     projectId: "juno",
     sourceKey: "p-1",
     threadId: "main",
-    to: "Dispo",
+    to: "Shop - Dispo",
     since,
   } as const;
   const place = { projectId: "juno", name: "Juno", tint: "olive", shape: "hexagon" } as const;
