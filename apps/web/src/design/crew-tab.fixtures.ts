@@ -16,7 +16,7 @@ import {
   type CrewTask,
   type Crewmate,
 } from "@t3tools/contracts";
-import { MATE_SHAPE_OF_TINT, type MateTintId } from "@t3tools/shared/brand";
+import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import type { CrewNowCrew } from "~/components/zerops/crew/CrewNow";
 
 import { face, line } from "./crew-line.fixtures";
@@ -313,18 +313,18 @@ export interface CrewTabState {
 
 const THREE = [GUESTBOOK, DOCS, CHECK];
 
-const seat = (handle: string, name: string, tint: MateTintId) => ({
+const seat = (handle: string, name: string, tint: MateTintId, shape: MateShapeId) => ({
   handle,
   name,
   tint,
-  shape: MATE_SHAPE_OF_TINT[tint],
+  shape,
 });
 const SEATS = [
-  seat("ines", "Ines", "violet"),
-  seat("theo", "Theo", "sky"),
-  seat("juno", "Juno", "coral"),
-  seat("pax", "Pax", "sand"),
-  seat("edda", "Edda", "rose"),
+  seat("ines", "Ines", "violet", "gem"),
+  seat("theo", "Theo", "sky", "pick"),
+  seat("juno", "Juno", "coral", "pentagon"),
+  seat("pax", "Pax", "sand", "seal"),
+  seat("edda", "Edda", "rose", "flower"),
 ];
 const pieceNow = (
   taskId: string,
