@@ -1085,7 +1085,7 @@ it("OP-REASON-CODE-NEW: A code beside HQ's sentence that this build has no words
 
 // witness: packages/client-runtime/src/data/operations/executors/hq.ts | { ref: intent.ref } → {}
 it.effect(
-  "OP-FOLLOW-REF: Keeping a GitHub repository in Mate sends HQ the branch or tag the ask named with its address, and the address alone when the ask named none; breaks: HQ makes GitHub's default branch the repository's main instead of the branch the person was asked about",
+  "OP-FOLLOW-REF: Keeping a GitHub repository in Mate starts one operation at HQ, under the press's own id, that names every repository asked and the branch or tag the ask named with its address, and the address alone when the ask named none; breaks: HQ makes GitHub's default branch the repository's main instead of the branch the person was asked about",
   () =>
     Effect.gen(function* () {
       const bodies: unknown[] = [];
@@ -1093,13 +1093,14 @@ it.effect(
         kind: "follow-github-repository",
         orgId: ORG,
         appId: "app-1",
-        repo: "web",
+        id: "f0b1f7ae-2a5e-4a0b-9d5e-6a1f3f0f7c11",
+        repos: ["web", "api"],
         url: "https://github.com/o/web",
       } as const;
       for (const intent of [{ ...follow, ref: "release/2.1" }, follow]) {
         const operations = operationsOf(account(), {
-          followRepoUpstream: async (appId, repo, request) => {
-            bodies.push({ appId, repo, request });
+          startFollows: async (appId, request) => {
+            bodies.push({ appId, request });
           },
         });
         yield* operations.submit(intent);
@@ -1107,10 +1108,9 @@ it.effect(
       expect(bodies).toEqual([
         {
           appId: "app-1",
-          repo: "web",
-          request: { url: "https://github.com/o/web", ref: "release/2.1" },
+          request: { id: follow.id, url: follow.url, repos: ["web", "api"], ref: "release/2.1" },
         },
-        { appId: "app-1", repo: "web", request: { url: "https://github.com/o/web" } },
+        { appId: "app-1", request: { id: follow.id, url: follow.url, repos: ["web", "api"] } },
       ]);
     }),
 );

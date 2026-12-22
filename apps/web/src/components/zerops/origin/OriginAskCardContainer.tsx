@@ -3,10 +3,10 @@
  * for — one per address and branch at a time (`originAskPlaces`): a Mate with several dev services from one
  * repository asks once for each —, the application HQ places the Mate in (whose repositories the
  * GitHub app mounts) and the pick — on GitHub once HQ mounts every asked repository, from the
- * card's sheet or anywhere else, or in Mate on its press, once HQ follows each GitHub repository
- * or leaves its follow to an owner or admin — only the pick reaches the engine, for every ask
- * still open. The card's state is the engine's records and HQ's mount; this tab holds only a pick
- * still on its way, which the record outranks once it says so.
+ * card's sheet or anywhere else, or in Mate on its press, which HQ carries out as its own operation
+ * for each repository asked, with or without this tab. HQ tells the Mate either itself; an older
+ * Mate hears it from any open card. The card's state is the engine's records, HQ's mount and HQ's
+ * record of the follow; this tab holds only a pick still on its way to them.
  */
 import {
   isAtomCommandInterrupted,
@@ -19,6 +19,7 @@ import { use, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ConversationWatchContext } from "~/components/chat/conversationWatch";
 
 import { useThreadDetail } from "~/state/entities";
+import { useEnvironment } from "~/state/environments";
 import { threadEnvironment } from "~/state/threads";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { useMateOfEnvironment } from "~/zerops/accountEnvironments";
@@ -48,10 +49,9 @@ import {
   originAsksFromKey,
   originAsksKey,
   keepInMate,
-  FOLLOW_MAY_LAND_MS,
-  FOLLOW_NOT_CONFIRMED,
-  FOLLOW_UNANSWERED,
-  originFollowed,
+  originBringing,
+  originLeft,
+  originNotBrought,
   originAskOf,
   originConnected,
   originSheetMark,
@@ -110,6 +110,13 @@ function AskCard({
   const rules = useRepoGovernance(appId);
   const detail = useHqAppDetail(appId);
   const repos = detail.live ? detail.repos : undefined;
+  const bringing = useMemo(
+    () => originBringing(detail.follows, repos, asked, ask),
+    [ask, asked, detail.follows, repos],
+  );
+  // HQ tells the Mate itself what it keeps; an older Mate waits on a client's answer.
+  const toldByHq =
+    useEnvironment(environmentId)?.serverConfig?.environment?.capabilities?.originTold === true;
   const failure = useHqAppFailure(appId ?? "");
   const target = useGitTargetOperations(appId ?? "");
   const offer = hqOffer(target.can, HQ_REMOTE_WRITE_VERB);
@@ -138,16 +145,6 @@ function AskCard({
   const navigate = useNavigate();
   // A pick on its way: the engine's record outranks it once it says so.
   const [pending, setPending] = useState<OriginAskSaid | null>(null);
-  // When the pick was pressed: Keep in Mate waits on HQ bringing the code in, which the line counts.
-  const [since, setSince] = useState<string | null>(null);
-  // A follow HQ did not answer in time, waited on in HQ's record until it may have landed.
-  const [followWait, setFollowWait] = useState<{
-    readonly url: string;
-    readonly outcome: OriginAskSaid;
-    readonly until: number;
-  } | null>(null);
-  // It never showed in HQ's record: the card says so, and its answers stay to choose again.
-  const [unconfirmed, setUnconfirmed] = useState<OriginAskSaid | null>(null);
   const pendingRef = useRef<OriginAskSaid | null>(null);
   const nameOf = usePersonNames(location?.orgId ?? undefined, "you");
   const answeredAt = useAnsweredAt();
@@ -172,7 +169,6 @@ function AskCard({
         if (originAnswerSettled(error)) continue;
         pendingRef.current = null;
         setPending(null);
-        setSince(null);
         return failureWords(error, "The Mate did not take the answer.");
       }
       return null;
@@ -182,10 +178,9 @@ function AskCard({
   const onAnswer = useCallback(
     async (outcome: OriginAskSaid): Promise<string | null> => {
       if (outcome === "connected") return tell(outcome);
-      // The press answers at once: the card says HQ brings the code in, until HQ refuses or the
-      // engine records the pick.
+      // The press answers at once: the card says HQ brings the code in, from HQ's record once it
+      // shows the start.
       setPending(outcome);
-      setSince(new Date().toISOString());
       const refused = await keepInMate(
         ask.url,
         // HQ follows on the same verdict it connects on.
@@ -195,29 +190,20 @@ function AskCard({
             ? undefined
             : async (url) => {
                 try {
-                  // Each repository the asks name follows the one address.
-                  // The branch the ask named comes in as main: the code the person asked for.
-                  for (const repo of asked) await follow(repo, url, ask.ref);
+                  // Each repository the asks name, but one brought in already, follows the one
+                  // address. The branch the ask named comes in as main: the code asked for.
+                  await follow(originLeft(detail.follows, repos, asked, ask), url, ask.ref);
                   return null;
                 } catch (cause) {
-                  // HQ refused: its words. Its answer did not come in time: HQ may still be
-                  // copying the code in, so the card waits on its record, never calls it failed.
-                  return cause instanceof OperationStopped ? cause.message : FOLLOW_UNANSWERED;
+                  return cause instanceof OperationStopped ? cause.message : FOLLOW_UNSURE;
                 }
               },
         () => tell(outcome),
       );
-      if (refused === FOLLOW_UNANSWERED) {
-        setFollowWait({ url: ask.url, outcome, until: Date.now() + FOLLOW_MAY_LAND_MS });
-        return null;
-      }
-      if (refused !== null && pendingRef.current === null) {
-        setPending(null);
-        setSince(null);
-      }
+      if (pendingRef.current === null) setPending(null);
       return refused;
     },
-    [ask.url, ask.ref, asked, follow, offer.kind, tell],
+    [ask, asked, detail.follows, follow, offer.kind, repos, tell],
   );
   const outcome = group.outcome(repos);
   // The one repository that keeps its code on the address (item 10), while HQ does not mount it.
@@ -231,49 +217,30 @@ function AskCard({
     first,
     repos?.find((entry) => entry.name === first),
   );
-  // HQ mounting the asked repository, from the sheet or anywhere else, answers once here, once
-  // HQ holds its main or paused on mains that differ: the Mate wakes to code it can build on, or
-  // to the realignment only it can make.
-  const due = originAskAnswer(ask.state, pending, outcome);
+  // For a Mate HQ does not tell itself: HQ mounting the asked repository, from the sheet or anywhere
+  // else, or bringing its code into Mate, answers once here, from any open card.
+  const due = originAskAnswer(ask.state, pending, outcome, bringing, toldByHq);
   const answered = useRef(false);
-  // The Mate did not take the answer HQ's mount gave: the card says so, with a press to tell it again
-  // (item 3), never a fold to "Kept on GitHub" the Mate never heard.
-  const [untold, setUntold] = useState<string | null>(null);
+  // The Mate did not take the answer HQ's record gave: the card says so, with a press to tell it
+  // again (item 3), never a fold to "Kept on GitHub" the Mate never heard.
+  const [untold, setUntold] = useState<{
+    readonly words: string;
+    readonly outcome: OriginAskSaid;
+  } | null>(null);
+  const tellDue = useCallback(
+    (said: OriginAskSaid) => {
+      setUntold(null);
+      void tell(said).then((words) => {
+        if (words !== null) setUntold({ words, outcome: said });
+      });
+    },
+    [tell],
+  );
   useEffect(() => {
     if (watching || due === null || answered.current) return;
     answered.current = true;
-    void onAnswer(due).then(setUntold);
-  }, [due, onAnswer, watching]);
-  // What the Mate did not take: HQ's mount (connected), or a Keep in Mate HQ followed late.
-  const retell = useRef<OriginAskSaid>("connected");
-  const tellAgain = useCallback(() => {
-    setUntold(null);
-    void (retell.current === "connected" ? onAnswer("connected") : tell(retell.current)).then(
-      setUntold,
-    );
-  }, [onAnswer, tell]);
-  // The follow HQ did not answer in time lands in its record: the Mate hears the pick then. Past
-  // the time it may land, the card stops saying it brings the code in.
-  const followed = followWait !== null && originFollowed(repos, asked, followWait.url);
-  useEffect(() => {
-    if (followWait === null) return;
-    if (followed) {
-      setFollowWait(null);
-      retell.current = followWait.outcome;
-      void tell(followWait.outcome).then(setUntold);
-      return;
-    }
-    const timer = window.setTimeout(
-      () => {
-        setFollowWait(null);
-        setPending(null);
-        setSince(null);
-        setUnconfirmed(followWait.outcome);
-      },
-      Math.max(0, followWait.until - Date.now()),
-    );
-    return () => window.clearTimeout(timer);
-  }, [followWait, followed, tell]);
+    tellDue(due);
+  }, [due, tellDue, watching]);
   const holderEntry = repos?.find((entry) => entry.name === holding);
   return (
     <OriginAskCard
@@ -355,19 +322,18 @@ function AskCard({
             }
       }
       mateName={mate?.name ?? "Your Mate"}
-      onAnswer={(said) => {
-        // Choosing again answers the follow that was never confirmed.
-        setUnconfirmed(null);
-        return onAnswer(said);
-      }}
+      onAnswer={onAnswer}
+      notBrought={
+        bringing.kind === "failed" && pending === null
+          ? originNotBrought(bringing.parts, asked.length)
+          : undefined
+      }
       visibility={visibility}
       reach={reached}
       untold={
-        unconfirmed !== null
-          ? { words: FOLLOW_NOT_CONFIRMED }
-          : untold === null
-            ? undefined
-            : { words: untold, onAgain: tellAgain }
+        untold === null
+          ? undefined
+          : { words: untold.words, onAgain: () => tellDue(untold.outcome) }
       }
       protection={mirrorGateLine(holderEntry?.remote, rules.of[holding], null)}
       onSheet={setSheetOpen}
@@ -375,7 +341,7 @@ function AskCard({
       state={originAskState({
         state: ask.state,
         pending,
-        since,
+        bringing,
         outcome,
         url: ask.url,
         mateName: mate?.name ?? "Your Mate",
@@ -385,6 +351,10 @@ function AskCard({
     />
   );
 }
+
+/** HQ's answer to the start never came: its record says so if it took it, and a press asks the same. */
+const FOLLOW_UNSURE =
+  "HQ didn't answer in time. If it took this, the card shows the code coming in; if not, choose again.";
 
 /** HQ's verdict on mounting, drawn per state: a yes only once its operations can be sent, a no only
  * when HQ refused, and not known yet while it is unread or unreadable. */

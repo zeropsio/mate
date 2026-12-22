@@ -1,15 +1,18 @@
 import { afterEach, beforeEach, expect, it } from "vite-plus/test";
 
-import type { RepoListEntry } from "@t3tools/shared/hqChanges";
+import type { HqFollowing, RepoListEntry } from "@t3tools/shared/hqChanges";
 
 import { closeAccountLifetime, openAccountLifetime } from "~/zerops/accountLifetime";
 import { markOriginTrip, originTripBack, takeOriginTrip } from "../github/githubTripPress";
 import {
-  FOLLOW_UNANSWERED,
   originAskGroup,
   originAsksFromKey,
   originAsksKey,
-  originFollowed,
+  originAskAnswer,
+  originAskState,
+  originBringing,
+  originLeft,
+  originNotBrought,
   keepInMate,
 } from "./originAsk.logic";
 
@@ -94,34 +97,98 @@ it("OASK-MEMBER-KEEP-OPEN: A member's Keep the code in Mate tells the Mate nothi
   expect(said).toContain("Owner or Admin");
 });
 
-// witness: apps/web/src/components/zerops/origin/originAsk.logic.ts |     if (refused !== null) return refused; →     if (typeof refused === "string") return refused;
-it("OASK-FOLLOW-UNANSWERED: A Keep in Mate whose follow HQ did not answer in time tells the Mate nothing and hands the card the wait, never a failure; breaks: the card calls the follow failed and the Mate is told while HQ still copies the code in (b73)", async () => {
-  let told = 0;
-  const said = await keepInMate(
-    "https://github.com/krls2020/gite2e-shop",
-    async () => FOLLOW_UNANSWERED,
-    async () => {
-      told += 1;
-      return null;
-    },
-  );
-  expect(told).toBe(0);
-  expect(said).toBe(FOLLOW_UNANSWERED);
+const AT = "2026-12-22T03:10:00.000Z";
+const following = (
+  repo: string,
+  state: HqFollowing["state"],
+  said: Partial<HqFollowing> = {},
+): HqFollowing => ({
+  id: "f0b1f7ae-2a5e-4a0b-9d5e-6a1f3f0f7c11",
+  repo,
+  url: `${URL_}.git`,
+  ref: null,
+  state,
+  code: null,
+  by: "u-ada",
+  at: AT,
+  ...said,
+});
+const follows = (name: string, url = URL_) => ({ name, follows: url });
+
+// witness: apps/web/src/components/zerops/origin/originAsk.logic.ts |   if (running !== undefined) return { kind: "running", since: running.at }; →   void running;
+it("OASK-BRINGING: The card reads HQ's record of a started follow: running since its start while any asked repository is still on its way, kept once each was brought in and follows the address, and nothing from a start for another address or branch or from a list not read; breaks: a tab opened after the press offers the choice again while HQ copies the code in, or calls it kept while one repository has none", () => {
+  const ask = { url: URL_ };
+  expect([
+    originBringing(undefined, undefined, ["app"], ask),
+    originBringing(
+      [following("app", "done"), following("web", "running")],
+      [follows("app")],
+      ["app", "web"],
+      ask,
+    ),
+    originBringing([following("app", "done")], undefined, ["app"], ask),
+    originBringing(
+      [following("app", "done")],
+      [follows("app"), { name: "web" }],
+      ["app", "web"],
+      ask,
+    ),
+    originBringing([following("app", "running", { ref: "next" })], [], ["app"], ask),
+    originBringing(
+      [following("app", "running", { url: "https://github.com/o/other" })],
+      [],
+      ["app"],
+      ask,
+    ),
+    originBringing([following("app", "done")], [follows("app", `${URL_}.git`)], ["app"], ask),
+  ]).toEqual([
+    { kind: "none" },
+    { kind: "running", since: AT },
+    { kind: "none" },
+    { kind: "none" },
+    { kind: "none" },
+    { kind: "none" },
+    { kind: "kept" },
+  ]);
 });
 
-// witness: apps/web/src/components/zerops/origin/originAsk.logic.ts |   return asked.every((name) => { →   return asked.some((name) => {
-it("OASK-FOLLOWED-LATE: The card reads a follow HQ answered late as landed only once HQ's record follows the asked address for every asked repository; breaks: the Mate hears the code is in Mate while one repository still has none", () => {
-  const url = "https://github.com/krls2020/gite2e-shop";
-  const entry = (name: string, follows?: string) =>
-    ({ name, ...(follows === undefined ? {} : { follows }) }) as const;
-  expect([
-    originFollowed(undefined, ["app"], url),
-    originFollowed([entry("app", `${url}.git`), entry("web")], ["app", "web"], url),
-    originFollowed(
-      [entry("app", url), entry("web", "https://github.com/krls2020/other")],
-      ["app", "web"],
-      url,
-    ),
-    originFollowed([entry("app", `${url}.git`), entry("web", url)], ["app", "web"], url),
-  ]).toEqual([false, false, false, true]);
+// witness: apps/web/src/components/zerops/origin/originAsk.logic.ts |   if (failed.length > 0) return { kind: "failed", parts: failed }; →   void failed;
+it("OASK-PART-FAILED: Where one of several asked repositories was not brought in, the card names that one and why, stays open, and choosing again starts it alone; breaks: a failed part passes for kept or for nothing, or the repeat copies the finished ones again", () => {
+  const record = [
+    following("app", "done"),
+    following("web", "failed", { code: "origin_unreadable" }),
+    following("api", "failed", { code: "a_code_of_tomorrow" }),
+  ];
+  const repos = [follows("app"), { name: "web" }, { name: "api" }];
+  const asked = ["app", "web", "api"];
+  const bringing = originBringing(record, repos, asked, { url: URL_ });
+  if (bringing.kind !== "failed") throw new Error(bringing.kind);
+  const said = originNotBrought(bringing.parts, asked.length);
+  expect(said).toMatch(/^web: .+ api: The code wasn't brought in from GitHub\. Choose again\.$/u);
+  expect(originNotBrought([{ repo: "web", code: "not_finished" }], 1)).toBe(
+    "Bringing the code in from GitHub didn't finish. Choose again.",
+  );
+  expect(
+    originAskState({
+      state: "open",
+      pending: null,
+      bringing,
+      outcome: { kind: "mounting" },
+      url: URL_,
+      mateName: "Amos",
+      by: null,
+      at: null,
+    }),
+  ).toEqual({ kind: "waiting" });
+  expect(originLeft(record, repos, asked, { url: URL_ })).toEqual(["web", "api"]);
+});
+
+// witness: apps/web/src/components/zerops/origin/originAsk.logic.ts |   if (state !== "open" || said !== null || toldByHq) return null; →   if (state !== "open" || said !== null) return null;
+it("OASK-WHO-TELLS: Code kept in Mate reaches a Mate that waits on a client from any open card, whoever pressed; a Mate HQ tells itself hears nothing from a tab; breaks: the older Mate sleeps when the pressing tab is closed, or the newer one is woken before HQ's own word", () => {
+  const kept = { kind: "kept" } as const;
+  const mounting = { kind: "mounting" } as const;
+  expect(originAskAnswer("open", null, mounting, kept, false)).toBe("declined");
+  expect(originAskAnswer("open", null, mounting, kept, true)).toBe(null);
+  expect(originAskAnswer("open", null, { kind: "copied" }, { kind: "none" }, true)).toBe(null);
+  expect(originAskAnswer("open", null, mounting, { kind: "running", since: AT }, false)).toBe(null);
 });

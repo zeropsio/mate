@@ -2,20 +2,22 @@
  * An origin the Mate asked the person about (`zerops_origin action=request`): where the code of the
  * repository it started from is kept — on GitHub, mounted in HQ through the organization's GitHub
  * app, or in Mate, GitHub only followed. The person mounts or follows it in HQ themselves; the
- * engine hears only the pick (`connected`, on GitHub; `declined`, in Mate), never a token.
+ * engine hears only the pick (`connected`, on GitHub; `declined`, in Mate), never a token, and
+ * from HQ itself once HQ keeps it.
  */
 import {
   ORIGIN_ASK_ACTIVITY_KIND,
   type OriginAskActivityPayload,
 } from "@t3tools/client-runtime/data";
 import type { OrchestrationThreadActivity, TurnId } from "@t3tools/contracts";
-import type { RepoListEntry } from "@t3tools/shared/hqChanges";
+import type { HqFollowing, RepoListEntry } from "@t3tools/shared/hqChanges";
+import { type HqRemoteRefusal, remoteRefusalWords } from "@t3tools/shared/hqGitTargets";
 
 import { type AskState, answeredWords } from "../../ask/ask.logic";
 import type { GitMirrorAppEntry, GitMirrorApps } from "~/zerops/useGitMirrorApps";
 
 import { githubName } from "@t3tools/client-runtime/zerops/repoState";
-import { countWords } from "@t3tools/shared/listWords";
+import { countWords, listWords } from "@t3tools/shared/listWords";
 import { type GithubAnswer, ORIGIN_PARAM } from "../github/githubReturn";
 import {
   type GithubTrip,
@@ -79,15 +81,15 @@ export function originOutcome(
 /**
  * The card's state: the engine's record of the pick (kept on GitHub or in Mate, who and when, or
  * closed some other way), on GitHub paused while HQ's outcome is; while it is open, HQ's outcome
- * once it mounts the origin — however the person mounted it —, the person's pick still on its
- * way, or waiting on them.
+ * once it mounts the origin — however the person mounted it —, how far HQ is with bringing the code
+ * into Mate, whoever pressed it, the person's pick still on its way, or waiting on them.
  */
 export function originAskState(input: {
   readonly state: OriginAskActivityPayload["state"];
   /** The pick pressed here that the engine has not recorded yet. */
   readonly pending: OriginAskSaid | null;
-  /** When the pick was pressed here, so its line counts up while HQ brings the code in. */
-  readonly since?: string | null;
+  /** How far HQ is with keeping it in Mate (`originBringing`). */
+  readonly bringing: OriginBringing;
   /** HQ's outcome for the asked origin (`originOutcome`). */
   readonly outcome: OriginOutcome;
   /** The asked address, which a refusal names. */
@@ -142,100 +144,161 @@ export function originAskState(input: {
         case "mounting":
           break;
       }
-      if (input.pending === null) return { kind: "waiting" };
+      // Before HQ's end of it reaches the engine's record, and for everybody who reads the card.
+      if (input.bringing.kind === "kept") return kept("in Mate", false);
+      const running = input.bringing.kind === "running" ? input.bringing.since : null;
+      if (running === null && input.pending === null) return { kind: "waiting" };
       const repository = githubName(input.url);
       return {
         kind: "working",
         words:
-          input.pending === "connected"
+          running === null && input.pending === "connected"
             ? "Keeping the code on GitHub…"
             : repository === null
               ? "Keeping the code in Mate…"
               : // HQ copies the repository in before it follows it: that is the wait.
                 `Bringing the code of ${repository} into Mate from GitHub…`,
         pressed: null,
-        ...(input.since == null ? {} : { since: input.since }),
+        ...(running === null ? {} : { since: running }),
       };
   }
 }
 
 /**
- * What the engine is still to hear of an open ask the person picked nothing on here: connected,
- * once HQ mounts the origin — from the card's sheet, or anywhere else — and its outcome is one
- * the Mate acts on: `main` brought in, so it wakes to code it can build on, never to a repository
- * still being copied; or paused, so it wakes and is told the realignment only it can make.
+ * How far HQ is with keeping the asked code in Mate, as its record of the started follows says to
+ * everybody who reads the application (`HqFollowing`): `none` started that covers every repository
+ * asked; `running` since; `kept`, each repository brought in and following the address now; or
+ * `failed`, by each repository not brought in and why.
+ */
+export type OriginBringing =
+  | { readonly kind: "none" }
+  | { readonly kind: "running"; readonly since: string }
+  | { readonly kind: "kept" }
+  | {
+      readonly kind: "failed";
+      readonly parts: ReadonlyArray<{ readonly repo: string; readonly code: string | null }>;
+    };
+
+export function originBringing(
+  follows: ReadonlyArray<HqFollowing> | undefined,
+  repos: ReadonlyArray<Pick<RepoListEntry, "name" | "follows">> | undefined,
+  asked: ReadonlyArray<string>,
+  ask: Pick<OriginAsk, "url" | "ref">,
+): OriginBringing {
+  const of = (repo: string) =>
+    follows?.find(
+      (each) =>
+        each.repo === repo &&
+        sameAddress(each.url, ask.url) &&
+        (each.ref ?? undefined) === (ask.ref ?? undefined),
+    );
+  const parts = asked.map((repo) => ({ repo, part: of(repo) }));
+  const running = parts.find(({ part }) => part?.state === "running")?.part;
+  if (running !== undefined) return { kind: "running", since: running.at };
+  const failed = parts.flatMap(({ repo, part }) =>
+    part?.state === "failed" ? [{ repo, code: part.code }] : [],
+  );
+  if (failed.length > 0) return { kind: "failed", parts: failed };
+  return asked.length > 0 && originLeft(follows, repos, asked, ask).length === 0
+    ? { kind: "kept" }
+    : { kind: "none" };
+}
+
+/**
+ * The repositories a press of Keep in Mate still starts: all asked but those HQ brought in at the
+ * asked address and branch and that follow it today, so choosing again repeats the failed ones alone.
+ */
+export function originLeft(
+  follows: ReadonlyArray<HqFollowing> | undefined,
+  repos: ReadonlyArray<Pick<RepoListEntry, "name" | "follows">> | undefined,
+  asked: ReadonlyArray<string>,
+  ask: Pick<OriginAsk, "url" | "ref">,
+): ReadonlyArray<string> {
+  return asked.filter((repo) => {
+    const now = repos?.find((entry) => entry.name === repo)?.follows;
+    return !(
+      now !== undefined &&
+      sameAddress(now, ask.url) &&
+      follows?.some(
+        (each) =>
+          each.repo === repo &&
+          each.state === "done" &&
+          sameAddress(each.url, ask.url) &&
+          (each.ref ?? undefined) === (ask.ref ?? undefined),
+      ) === true
+    );
+  });
+}
+
+/** Why HQ did not bring the code in, by repository where the asks name several. */
+export function originNotBrought(
+  parts: Extract<OriginBringing, { readonly kind: "failed" }>["parts"],
+  asked: number,
+): string {
+  const why = (code: string | null) => {
+    switch (code) {
+      case "github_unavailable":
+        return "GitHub didn't answer, so the code wasn't brought in. Try again in a moment.";
+      case "not_finished":
+        return "Bringing the code in from GitHub didn't finish. Choose again.";
+      case "app_not_found":
+        return "The project is no longer in Mate, so the code wasn't brought in.";
+      default:
+        return (
+          remoteRefusalWords({ reason: code as HqRemoteRefusal["reason"] }) ??
+          "The code wasn't brought in from GitHub. Choose again."
+        );
+    }
+  };
+  if (asked === 1) return why(parts[0]?.code ?? null);
+  return [...new Set(parts.map(({ code }) => code))]
+    .map(
+      (code) =>
+        `${listWords(parts.filter((part) => part.code === code).map(({ repo }) => repo))}: ${why(code)}`,
+    )
+    .join(" ");
+}
+
+/**
+ * What an engine that waits on a client's answer is still to hear of an open ask from HQ's record:
+ * connected, once HQ mounts the origin — from the card's sheet, or anywhere else — and its outcome
+ * is one the Mate acts on: `main` brought in, so it wakes to code it can build on, never to a
+ * repository still being copied; or paused, so it wakes and is told the realignment only it can
+ * make; declined, once HQ brought the code in for every repository asked. A Mate HQ tells itself
+ * (`capabilities.originTold`) hears nothing from here.
  */
 export function originAskAnswer(
   state: OriginAskActivityPayload["state"],
   said: OriginAskSaid | null,
   outcome: OriginOutcome,
+  bringing: OriginBringing,
+  toldByHq: boolean,
 ): OriginAskSaid | null {
-  return state === "open" &&
-    said === null &&
-    (outcome.kind === "copied" || outcome.kind === "paused")
-    ? "connected"
-    : null;
+  if (state !== "open" || said !== null || toldByHq) return null;
+  if (outcome.kind === "copied" || outcome.kind === "paused") return "connected";
+  return bringing.kind === "kept" ? "declined" : null;
 }
 
 /**
- * Keeping the asked origin's code in Mate: HQ follows a GitHub repository first, for every Mate of
- * the application, and the engine hears the pick once HQ did; a refusal is the person's to read,
- * and the ask stays open. A follow HQ leaves to an Owner or Admin (`owner-or-admin`) leaves the
- * ask open too: the engine hears nothing, and the person reads who answers it. A repository outside
- * GitHub is only the engine's to hear. `follow` is `undefined` while HQ cannot be asked; each says
- * `null` once done, else why not.
+ * Keeping the asked origin's code in Mate: HQ brings a GitHub repository in as its own operation
+ * and tells the Mate itself, so the press ends once HQ's record shows it started; a refusal is the
+ * person's to read, and the ask stays open. A follow HQ leaves to an Owner or Admin
+ * (`owner-or-admin`) leaves the ask open too: the engine hears nothing, and the person reads who
+ * answers it. A repository outside GitHub is only the engine's to hear (`answer`). `follow` is
+ * `undefined` while HQ cannot be asked; each says `null` once done, else why not.
  */
 export async function keepInMate(
   url: string,
-  follow:
-    | ((url: string) => Promise<string | null | typeof FOLLOW_UNANSWERED>)
-    | "owner-or-admin"
-    | undefined,
+  follow: ((url: string) => Promise<string | null>) | "owner-or-admin" | undefined,
   answer: () => Promise<string | null>,
-): Promise<string | null | typeof FOLLOW_UNANSWERED> {
-  if (githubName(url) !== null) {
-    if (follow === undefined) return "Mate can't record this yet. Try again in a moment.";
-    // HQ records the follow only for an Owner or Admin: the Mate is told nothing it would take as
-    // kept, and the ask stays open for one of them (audit item 2).
-    if (follow === "owner-or-admin")
-      return "Only an Owner or Admin of your organization keeps a GitHub repository's code in Mate. The question stays open for one of them.";
-    // Not answered in time: whether HQ follows is its record's to say, so nothing is told yet.
-    const refused = await follow(url);
-    if (refused !== null) return refused;
-  }
-  return answer();
-}
-
-/**
- * HQ's answer to a follow did not come in time (`WRITE_TIMEOUT_MS`), while HQ may still be copying the
- * repository in: the engine hears nothing yet, and the card waits on HQ's record (`originFollowed`).
- */
-export const FOLLOW_UNANSWERED = Symbol("follow-unanswered");
-
-/**
- * How long a follow HQ did not answer may still land: HQ copies a repository in for up to three
- * rounds of its two-minute Git limit after the caller stopped waiting, so the card waits that long,
- * with half a minute over, before it says HQ never confirmed it.
- */
-export const FOLLOW_MAY_LAND_MS = 3 * 120_000 + 30_000;
-
-export const FOLLOW_NOT_CONFIRMED =
-  "Bringing the code in from GitHub wasn't confirmed, so your Mate was told nothing. Choose again.";
-
-/**
- * HQ follows `url` for every repository the asks name, as its record says: the follow whose answer
- * did not come landed after all.
- */
-export function originFollowed(
-  repos: ReadonlyArray<Pick<RepoListEntry, "name" | "follows">> | undefined,
-  asked: ReadonlyArray<string>,
-  url: string,
-): boolean {
-  if (repos === undefined || asked.length === 0) return false;
-  return asked.every((name) => {
-    const follows = repos.find((entry) => entry.name === name)?.follows;
-    return follows !== undefined && sameAddress(follows, url);
-  });
+): Promise<string | null> {
+  if (githubName(url) === null) return answer();
+  if (follow === undefined) return "Mate can't record this yet. Try again in a moment.";
+  // HQ records the follow only for an Owner or Admin: the Mate is told nothing it would take as
+  // kept, and the ask stays open for one of them (audit item 2).
+  if (follow === "owner-or-admin")
+    return "Only an Owner or Admin of your organization keeps a GitHub repository's code in Mate. The question stays open for one of them.";
+  return follow(url);
 }
 
 /**

@@ -8,6 +8,7 @@ import {
   originOutcome,
 } from "./origin/originAsk.logic";
 
+const NOT_BROUGHT = { kind: "none" } as const;
 const ASK = { url: "https://github.com/acme/docs", repo: "docs" };
 
 function listed(
@@ -38,6 +39,7 @@ const stateOf = (state: "open" | "connected", repos: ReadonlyArray<RepoListEntry
   originAskState({
     state,
     pending: null,
+    bringing: NOT_BROUGHT,
     outcome: originOutcome(ASK, repos),
     url: ASK.url,
     mateName: "Ezra",
@@ -48,9 +50,9 @@ const stateOf = (state: "open" | "connected", repos: ReadonlyArray<RepoListEntry
 // witness: apps/web/src/components/zerops/origin/originAsk.logic.ts | return entry.mirror?.syncedAt != null ? { kind: "copied" } : { kind: "copying" }; → return { kind: "copied" };
 it("MN296: Kept on GitHub reaches the Mate only once HQ holds the repository's main from GitHub, never the moment it is mounted; the card says the code is being brought in meanwhile; breaks: the Mate wakes to an empty repository and tells the person a person made it empty", () => {
   const copying = originOutcome(ASK, listed(null));
-  expect(originAskAnswer("open", null, copying)).toBe(null);
+  expect(originAskAnswer("open", null, copying, NOT_BROUGHT, false)).toBe(null);
   const copied = originOutcome(ASK, listed("2026-12-01T00:33:38Z"));
-  expect(originAskAnswer("open", null, copied)).toBe("connected");
+  expect(originAskAnswer("open", null, copied, NOT_BROUGHT, false)).toBe("connected");
   expect(stateOf("open", listed(null))).toEqual({
     kind: "working",
     words: "Bringing the code in from GitHub…",
@@ -63,7 +65,7 @@ it("MN-ORIGIN-OUTCOME: An origin HQ mounted on GitHub ends copied, paused on mai
   const split = { divergedSince: "2026-12-12T14:47:58Z" };
   const paused = originOutcome(ASK, listed(null, split));
   expect(paused).toEqual({ kind: "paused" });
-  expect(originAskAnswer("open", null, paused)).toBe("connected");
+  expect(originAskAnswer("open", null, paused, NOT_BROUGHT, false)).toBe("connected");
   const words =
     "Paused: GitHub's main and Mate's differ. Ask Ezra to bring them in step: one change that holds both, merged in Mate.";
   expect(stateOf("open", listed(null, split))).toEqual({ kind: "done", words, told: null });
@@ -75,7 +77,7 @@ it("MN-ORIGIN-OUTCOME: An origin HQ mounted on GitHub ends copied, paused on mai
   expect(stateOf("connected", listed("2026-12-12T16:10:00Z"))).not.toMatchObject({ words });
   const refused = originOutcome(ASK, listed(null, { invalidSince: "2026-12-12T15:00:00Z" }));
   expect(refused.kind).toBe("refused");
-  expect(originAskAnswer("open", null, refused)).toBe(null);
+  expect(originAskAnswer("open", null, refused, NOT_BROUGHT, false)).toBe(null);
   expect(stateOf("open", listed(null, { invalidSince: "2026-12-12T15:00:00Z" }))).toEqual({
     kind: "failed",
     words:
@@ -106,6 +108,7 @@ it("MN-ORIGIN-NOT-MOUNTED: A pick on GitHub HQ holds no mount of (never made, or
     originAskState({
       state: "connected",
       pending: null,
+      bringing: NOT_BROUGHT,
       outcome: originOutcome(ASK, undefined),
       url: ASK.url,
       mateName: "Ezra",

@@ -34,10 +34,11 @@
  * **A person's side**, `Authorization: Bearer <session>`, wherever they may read the application:
  *
  * - `GET /api/apps/:appId/repos` → `{repos, next?}`, each a {@link RepoListEntry} with the app remote’s optional `remote.governance`;
- * - `PUT /api/apps/:appId/repos/:repo/upstream` {@link FollowRepoUpstreamRequest} → `204`, by a
- *   structure writer: HQ keeps the repository's code, made if new, and follows the GitHub
+ * - `POST /api/apps/:appId/follows` {@link StartFollowsRequest} → `202`, by a structure writer: HQ's
+ *   operation `id` keeps each named repository's code, made if new, and follows the GitHub
  *   repository at `url` — fetched by the application's Mates (the link state's `repos`, `follow`), never
- *   pushed to, no token kept; `DELETE` there, by a structure writer → `204`: no longer followed;
+ *   pushed to, no token kept; the application's detail (`follows`) says how far each is; `DELETE
+ *   /api/apps/:appId/repos/:repo/upstream`, by a structure writer → `204`: no longer followed;
  * - HQ socket `compare` (`appId`, `repo`, {@link CompareQuery}) → {@link CompareResponse}: the
  *   commits between two of a repository's commits, each with the change that landed it;
  * - `GET /api/apps/:appId/changes/:n/metadata` → {@link ChangeMetadataResponse}; `GET …/commits`
@@ -1377,12 +1378,34 @@ export const tokenExpiryLabel = (expiresAt: string | null, now?: number) =>
     ? "Expiry not reported"
     : `Token ${now !== undefined && Date.parse(expiresAt) <= now ? "expired" : "expires"} ${expiresAt.slice(0, 10)}`;
 
-/** `ref`: the branch or tag the person asked for; HQ makes `main` its commit, else the default branch's. */
-export const FollowRepoUpstreamRequest = Schema.Struct({
+/**
+ * The GitHub repository at `url` brought into each of `repos`, one after another, as HQ's operation
+ * `id` (a UUID; the same start again answers as the first). `ref`: the branch or tag the person asked
+ * for; HQ makes `main` its commit, else the default branch's.
+ */
+export const StartFollowsRequest = Schema.Struct({
+  id: Schema.String,
   url: HqRemoteUrl,
   ref: Schema.optionalKey(Schema.String),
+  repos: Schema.Array(RepoName),
 });
-export type FollowRepoUpstreamRequest = typeof FollowRepoUpstreamRequest.Type;
+export type StartFollowsRequest = typeof StartFollowsRequest.Type;
+
+/**
+ * Where a started follow (`StartFollowsRequest`) stands for one repository, its newest start alone:
+ * `failed` carries why in `code`, a remote refusal's reason or a code of the follow's own.
+ */
+export const HqFollowing = Schema.Struct({
+  id: Schema.String,
+  repo: Schema.String,
+  url: Schema.String,
+  ref: Schema.NullOr(Schema.String),
+  state: Schema.Literals(["running", "done", "failed"]),
+  code: Schema.NullOr(Schema.String),
+  by: Schema.String,
+  at: Schema.String,
+});
+export type HqFollowing = typeof HqFollowing.Type;
 
 /**
  * What a GitHub token may read of the repository's CI, as one read each proved: `granted` (GitHub
