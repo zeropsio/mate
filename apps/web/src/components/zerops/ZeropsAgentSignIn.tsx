@@ -10,7 +10,7 @@ import { useProjection } from "~/zerops/accountData";
  * dialog (`ZeropsAgentSignInDialog`), opened on the agent that was asked for.
  *
  * A card per agent, with its own logo, says whose account it needs, the project's usual one
- * first, three shown and the rest under *Show more*. The chosen card opens into its numbered steps
+ * first, all of them shown. The chosen card opens into its numbered steps
  * where it stands, the others sitting back; one is open at a time, and its login starts that moment so the provider's page is ready by the time it is
  * asked for. *Open
  * Claude* opens it in a new tab at once — a tab opened before the page's address is printed is
@@ -30,14 +30,7 @@ import type {
   ZeropsAgentLoginState,
   ZeropsUserId,
 } from "@t3tools/contracts";
-import {
-  ArrowRightIcon,
-  ArrowUpRightIcon,
-  ChevronDownIcon,
-  ChevronUpIcon,
-  RotateCcwIcon,
-  XIcon,
-} from "lucide-react";
+import { ArrowRightIcon, ArrowUpRightIcon, RotateCcwIcon, XIcon } from "lucide-react";
 import {
   Fragment,
   lazy,
@@ -181,9 +174,6 @@ const OPENCODE_CARD = {
 
 const OPENCODE = "opencode" as const;
 
-/** How many agents the list shows before *Show more*. */
-const CARDS_SHOWN = 3;
-
 /** The cards, one under another, and the one that stands open among them. */
 export function AgentSignInView(props: AgentSignInViewProps) {
   const { agents, fixed = false } = props;
@@ -197,7 +187,6 @@ export function AgentSignInView(props: AgentSignInViewProps) {
     fixed ? signInOpenedAt(openAgent?.login, Date.now()) : null,
   );
   const [keysOpen, setKeysOpen] = useState(false);
-  const [more, setMore] = useState(false);
 
   // Folds the open card: a login it started stops, so another can start.
   const fold = () => {
@@ -243,9 +232,6 @@ export function AgentSignInView(props: AgentSignInViewProps) {
     ...(props.openCode === undefined ? [] : [OPENCODE]),
   ];
   const opened = keysOpen && props.openCode !== undefined ? OPENCODE : open;
-  const shown = more
-    ? options
-    : options.filter((option, at) => at < CARDS_SHOWN || option === opened);
   // Its close, where it stands among the others; a dialog opened on one agent has its own.
   const onClose = fixed ? undefined : fold;
   // The chosen option's steps, in its card's place.
@@ -342,33 +328,19 @@ export function AgentSignInView(props: AgentSignInViewProps) {
       {fixed ? (
         <div className="flex w-full flex-col">{opened === null ? null : renderOpen(opened)}</div>
       ) : (
-        <div className="flex w-full max-w-96 flex-col items-center gap-3">
-          <div className="flex w-full flex-col gap-2">
-            {shown.map((option) =>
-              option === opened ? (
-                <Fragment key={option}>{renderOpen(option)}</Fragment>
-              ) : (
-                <div
-                  className="transition-opacity duration-150 ease-out-strong data-back:opacity-50 hover:opacity-100 focus-within:opacity-100"
-                  data-back={opened === null ? undefined : ""}
-                  key={option}
-                >
-                  {renderCard(option)}
-                </div>
-              ),
-            )}
-          </div>
-          {options.length <= CARDS_SHOWN ? null : (
-            <Button
-              aria-expanded={more}
-              onClick={() => setMore(!more)}
-              size="md"
-              type="button"
-              variant="ghost-muted"
-            >
-              {more ? "Show less" : "Show more"}
-              {more ? <ChevronUpIcon aria-hidden="true" /> : <ChevronDownIcon aria-hidden="true" />}
-            </Button>
+        <div className="flex w-full max-w-96 flex-col gap-2">
+          {options.map((option) =>
+            option === opened ? (
+              <Fragment key={option}>{renderOpen(option)}</Fragment>
+            ) : (
+              <div
+                className="transition-opacity duration-150 ease-out-strong data-back:opacity-50 hover:opacity-100 focus-within:opacity-100"
+                data-back={opened === null ? undefined : ""}
+                key={option}
+              >
+                {renderCard(option)}
+              </div>
+            ),
           )}
         </div>
       )}

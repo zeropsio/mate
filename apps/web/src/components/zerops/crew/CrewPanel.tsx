@@ -17,7 +17,7 @@
  *
  * A Mate nobody has signed in has no crew to set up yet: the tab shows the one
  * "no agent yet" screen its conversation shows, word for word — its face,
- * "Connect your AI provider" and the sign-in itself (`ZeropsMateEmptyState`).
+ * "Workspace is ready!" and the sign-in itself (`ZeropsMateEmptyState`).
  */
 import type { CrewLineUpReader } from "@t3tools/client-runtime/zerops/crew/crewLineUp";
 import { mateSignInNeeded } from "@t3tools/client-runtime/zerops/mateSignIn";
