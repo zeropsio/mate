@@ -1,4 +1,5 @@
 import { type CrewAttention, CrewRun, type CrewTask } from "@t3tools/contracts";
+import { clockWords } from "@t3tools/shared/dateWords";
 import type { CrewDigest } from "@t3tools/shared/mateLink";
 import * as Exit from "effect/Exit";
 import * as Schema from "effect/Schema";
@@ -17,7 +18,7 @@ import {
   type CrewRunDetail,
   crewPieceOrdinal,
 } from "./crewRunStanding.ts";
-import { crewInCodeWord, formatCrewDuration } from "./phrases.ts";
+import { crewInCodeWord, crewNeedSentence, formatCrewDuration } from "./phrases.ts";
 import { crewSnapshotFixture } from "./testing/fixtures.ts";
 
 const fixture = crewSnapshotFixture();
@@ -168,7 +169,7 @@ it("CA19: A run with pieces is under way and counts the time since its last work
   expect(standing.limits.parts.map((part) => part.kind)).toEqual(["plan"]);
 });
 
-// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | return run.reason === "usage" ? run.reason : null; → return run.reason === "usage" || run.reason === "person" ? run.reason : null;
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |       return "paused"; →       return "running";
 it("CA20: A person's pause keeps the run paused at its recorded time", () => {
   const standing = crewRunStanding(
     detail(crew()),
@@ -182,8 +183,8 @@ const encodeRun = Schema.encodeUnknownExit(CrewRun);
 const decodeRun = Schema.decodeUnknownExit(CrewRun);
 
 // witness: packages/contracts/src/zeropsCrew.ts | Schema.Literals(["person", "budget", "time", "usage", "refused"]) → Schema.Literals(["person", "usage", "refused"])
-it("CA-PASTLIMIT: A past run paused at the spend or time limit it was started with still crosses the wire and reads as paused, saying why, with Resume its way on; breaks: a Mate whose last run stopped at a limit no run has any more shows no crew until a new run starts", () => {
-  const read = (["budget", "time"] as const).map((reason) => {
+it("CA-PASTLIMIT: A past run paused at the spend or time limit or the usage stop it was started with still crosses the wire and reads as paused, saying why, with Resume its way on; breaks: a Mate whose last run stopped at a limit no run has any more shows no crew until a new run starts, or offers a Keep going that goes nowhere", () => {
+  const read = (["budget", "time", "usage"] as const).map((reason) => {
     const sent = encodeRun(run("paused", { reason }));
     const back = Exit.isSuccess(sent) ? decodeRun(sent.value) : sent;
     if (!Exit.isSuccess(back)) return { reason, reads: false };
@@ -194,11 +195,34 @@ it("CA-PASTLIMIT: A past run paused at the spend or time limit it was started wi
       phase: standing.phase,
       waits: standing.waits?.kind,
       saysWhy: standing.waits?.detail != null,
+      press: standing.mode.press?.kind,
     };
   });
   expect(read).toEqual([
-    { reason: "budget", reads: true, phase: "paused", waits: "paused", saysWhy: true },
-    { reason: "time", reads: true, phase: "paused", waits: "paused", saysWhy: true },
+    {
+      reason: "budget",
+      reads: true,
+      phase: "paused",
+      waits: "paused",
+      saysWhy: true,
+      press: "resume",
+    },
+    {
+      reason: "time",
+      reads: true,
+      phase: "paused",
+      waits: "paused",
+      saysWhy: true,
+      press: "resume",
+    },
+    {
+      reason: "usage",
+      reads: true,
+      phase: "paused",
+      waits: "paused",
+      saysWhy: true,
+      press: "resume",
+    },
   ]);
 });
 
@@ -424,17 +448,8 @@ it("CA31: Only the person who can run a paused crew is asked to carry it on", ()
   expect(crewRunStanding(detail(snapshot, { acts: false }), paused).waits).toBeNull();
 });
 
-// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | if (phase === "limit") return wait({ kind: "limit" }); → if (phase === "limit") return review === undefined ? wait({ kind: "limit" }) : null;
-it("CA32: A run at its usage limit asks for a limit decision even while its pieces wait for review", () => {
-  const standing = crewRunStanding(
-    detail(crew([task(12, "ready")])),
-    run("paused", { reason: "usage" }),
-  );
-  expect(standing.waits).toMatchObject({ kind: "limit", count: 2, face: lead.handle });
-});
-
 // witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | row: failure.need === undefined ? null : crewNeedKind(failure.need), → row: failure.need === undefined ? null : failure.need.kind,
-it("CA-WAITLINE: A crew's card on the Crew tab says what its run waits on the reader for in the words the run's card asks it — its lead's plan to accept, a builder's model to change, a run stopped at its usage stop, before its lead's plan, which waits on the run going on, the finish left to the reader — with how many more wait beside it, a review's pieces counted in its words once; breaks: the Crew tab shows a crew paused at its stop, or waiting for its finish, as only at work, or asks for a plan the paused run cannot build while its card asks to keep going, or says a piece is stuck where the reader must change a builder's model", () => {
+it("CA-WAITLINE: A crew's card on the Crew tab says what its run waits on the reader for in the words the run's card asks it — its lead's plan to accept, a builder's model to change, the crewmates a login holds, before its lead's plan, the finish left to the reader — with how many more wait beside it, a review's pieces counted in its words once; breaks: the Crew tab shows a crew held at its stop, or waiting for its finish, as only at work, or asks for a plan the held lead cannot build while its card asks to move it, or says a piece is stuck where the reader must change a builder's model", () => {
   const line = (standing: CrewDetailedStanding) =>
     standing.waits === null ? null : crewWaitLine(standing.waits);
   const refusedPiece = task(12, "parked");
@@ -445,8 +460,25 @@ it("CA-WAITLINE: A crew's card on the Crew tab says what its run waits on the re
     line(crewRunStanding(detail(crew([refusedPiece], [refused])), run())),
     line(
       crewRunStanding(
-        detail(crew([], [need("plan", { handle: null })])),
-        run("paused", { reason: "usage" }),
+        detail(
+          crew(
+            [],
+            [
+              need("plan", { handle: null }),
+              need("usage-limit", {
+                handle: lead.handle,
+                limit: {
+                  login: lead.login.id,
+                  resetsAt: null,
+                  percent: 85,
+                  stop: 80,
+                  handles: [lead.handle, builder.handle],
+                },
+              }),
+            ],
+          ),
+        ),
+        run(),
       ),
     ),
     line(crewRunStanding(detail(crew(landed)), run())),
@@ -454,7 +486,7 @@ it("CA-WAITLINE: A crew's card on the Crew tab says what its run waits on the re
   ]).toEqual([
     { words: "Accept Lead's plan", more: 0 },
     { words: "Change Backend's model", more: 0 },
-    { words: "At its limit", more: 1 },
+    { words: "Continue Lead and Backend's work", more: 1 },
     { words: "Finish Lead's run", more: 0 },
     { words: "Accept Backend's work and 1 more", more: 0 },
   ]);
@@ -655,7 +687,7 @@ it("CA-SAMEMATE: Another crew's row naming a crewmate this crew also seats, whom
   expect([named?.name, named?.tint]).toEqual([builder.displayName, builder.tint]);
 });
 
-// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | if (held !== undefined && (running || phase === "paused" || phase === "limit")) → if (held !== undefined && (phase === "paused" || phase === "limit"))
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | if (held !== undefined && (running || phase === "paused")) → if (held !== undefined && phase === "paused")
 it("CA-USEDUP: A crewmate whose agent's plan is used up is what a running run waits on, before the lead's plan, on its own face; breaks: the run's card says Planning while its lead sits at a limit for days, with an amber dot that says nothing", () => {
   const usedUp = need("usage-limit", {
     id: "usage-limit:lead",
@@ -702,7 +734,7 @@ it("CA-CREATEHELD: A crew still to be made whose create and start the crew refus
   ]).toEqual([{ kind: "offMain", refusal: "appdev isn't on main" }, null, null, null]);
 });
 
-// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |     if (working.has(handle) && !upNext && phase !== "paused" && phase !== "limit") →     if (working.has(handle) && phase !== "paused" && phase !== "limit")
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |     if (working.has(handle) && !upNext && phase !== "paused") →     if (working.has(handle) && phase !== "paused")
 it("CA-UPNEXTFACE: A crewmate whose turn still runs while its piece waits its turn is drawn at rest, as its row says Up next; one at a piece works; breaks: a reviewer's face spins on the card's line-up while its review's row says Up next", () => {
   const reviewer = {
     ...builder,
@@ -739,4 +771,47 @@ it("CA-UPNEXTFACE: A crewmate whose turn still runs while its piece waits its tu
     faceOf(standing),
     faceOf(atReview),
   ]).toEqual(["next", "idle", "working"]);
+});
+
+/** A builder on Codex, held with its login at the run's usage stop until the plan renews. */
+const onCodex = { ...builder, login: { id: "codex", label: "Codex", agent: "codex" as const } };
+const renews = "2026-01-14T09:00:00.000Z";
+const atStop = need("usage-limit", {
+  id: "usage-limit:codex",
+  handle: onCodex.handle,
+  limit: { login: "codex", resetsAt: renews, percent: 85, stop: 80, handles: [onCodex.handle] },
+});
+
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |       if (!workingNow && held !== undefined) return line(CREW_PULSE_WORDS.limit, "stop"); →       if (workingNow && held !== undefined) return line(CREW_PULSE_WORDS.limit, "stop");
+it("CA-HELDCREW: A run whose login at its usage stop holds some crewmates reads as working while the others work, and as at its limit once nobody works, every crewmate it holds asking on its face; breaks: a crew working with five of six crewmates read as stopped, or one held whole read as waiting on you", () => {
+  const snapshot = crewSnapshotFixture({
+    crewmates: [lead, onCodex],
+    board: { ...fixture.board, tasks: [task(12, "working")] },
+    attention: [atStop],
+  });
+  const partly = crewRunStanding(detail(snapshot, { working: new Set([lead.handle]) }), run());
+  const wholly = crewRunStanding(detail(snapshot), run());
+  const face = (standing: CrewDetailedStanding, handle: string) =>
+    standing.roster.find((each) => each.handle === handle)?.state;
+  expect([
+    partly.mode.words,
+    face(partly, lead.handle),
+    face(partly, onCodex.handle),
+    wholly.mode.words,
+    wholly.waits?.kind,
+  ]).toEqual(["Working on its own", "working", "asks", "At its limit", "held"]);
+});
+
+// witness: packages/client-runtime/src/zerops/crew/phrases.ts |     : `${held} until ${clockWords(limit.resetsAt, "dayTime", clock)}`; →     : held;
+it("CA-LIMITWORDS: A login's usage-limit row names the plan of the agent its crewmates run on, how full it is, the crew's stop and when the plan renews, and a plan used up at its own limit says so with its renewal; breaks: the card said At its limit, of your Claude plan, for a crewmate on Codex, and never when it renews", () => {
+  const crewOf = { board: fixture.board, hosts: fixture.hosts, crewmates: [lead, onCodex] };
+  const usedUp = { ...atStop, limit: { login: "codex", resetsAt: renews } };
+  const until = clockWords(renews, "dayTime", "24-hour");
+  expect([
+    crewNeedSentence(atStop, crewOf, "Fen", "24-hour"),
+    crewNeedSentence(usedUp, crewOf, "Fen", "24-hour"),
+  ]).toEqual([
+    `Codex's plan is at 85% (the crew stops at 80%) until ${until}.`,
+    `Codex's plan is used up until ${until}.`,
+  ]);
 });

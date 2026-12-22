@@ -1,4 +1,4 @@
-import { oneOrMany } from "@t3tools/shared/listWords";
+import { listWords, oneOrMany } from "@t3tools/shared/listWords";
 import type { HourClock } from "@t3tools/shared/dateWords";
 import {
   CREW_NO_CODE_TASK_STATES,
@@ -80,7 +80,6 @@ export type CrewRunPhase =
   | "planning"
   | "running"
   | "paused"
-  | "limit"
   | "finishing"
   | "stopped"
   | "ended";
@@ -151,7 +150,7 @@ type PlacedPiece = CrewPiece & {
 };
 
 type WaitAbout =
-  | { readonly kind: "plan" | "copy" | "paused" | "limit" | "late" }
+  | { readonly kind: "plan" | "copy" | "paused" | "late" }
   /**
    * A piece that broke, its checks failing or otherwise: on whom it stands, and its row's kind
    * (`crewNeedKind`) where a row says what broke it; `null` for none.
@@ -177,8 +176,16 @@ type WaitAbout =
     }
   /** A crewmate asks to show its work on the shared dev site; no piece needs to stand for it. */
   | { readonly kind: "dev"; readonly who: string }
-  /** A crewmate's agent at its plan's usage limit holds its work (its `usage-limit` row). */
-  | { readonly kind: "held"; readonly who: string; readonly agent: string };
+  /**
+   * A login holds its crewmates' work (its `usage-limit` row): its plan used up, or at the run's
+   * usage stop (`atStop`). `who`: the crewmates it holds, by name.
+   */
+  | {
+      readonly kind: "held";
+      readonly who: string;
+      readonly agent: string;
+      readonly atStop: boolean;
+    };
 
 type WaitTarget = {
   readonly face?: string | null | undefined;
@@ -291,7 +298,6 @@ const PHASE_WORDS = {
   planning: "Planning",
   running: null,
   paused: "Paused",
-  limit: "At its limit",
   finishing: CREW_WRAPPING_UP,
   stopped: "Stopped",
   ended: "Finished",
@@ -401,14 +407,10 @@ export function crewRunPhase(run: CrewRun, hasPieces = true) {
     case "finishing":
       return "finishing";
     case "paused":
-      return limitReason(run) === null ? "paused" : "limit";
+      return "paused";
     case "running":
       return hasPieces ? "running" : "planning";
   }
-}
-
-function limitReason(run: Pick<CrewRun, "reason">) {
-  return run.reason === "usage" ? run.reason : null;
 }
 
 export function crewRunActive(
@@ -523,12 +525,12 @@ function waitWords(wait: WaitAbout): string {
       return "A copy failed";
     case "paused":
       return PHASE_WORDS.paused;
-    case "limit":
-      return PHASE_WORDS.limit;
     case "late":
       return "A copy is late";
     case "held":
-      return `${wait.agent}'s plan is used up`;
+      return wait.atStop
+        ? `${wait.agent}'s plan is at the crew's stop`
+        : `${wait.agent}'s plan is used up`;
   }
 }
 
@@ -568,7 +570,7 @@ function waitMove(about: WaitAbout, who: string | null): string | null {
 }
 
 /** The waits on the run itself, which no row of the crew's stands for: counted on their own. */
-const OF_THE_RUN: ReadonlySet<WaitAbout["kind"]> = new Set(["paused", "limit", "finish"]);
+const OF_THE_RUN: ReadonlySet<WaitAbout["kind"]> = new Set(["paused", "finish"]);
 
 /**
  * The waits in which the crewmate a wait is about itself asks the reader something (its plan's
@@ -955,13 +957,18 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
     const open = snapshot?.crewmates.find((crewmate) => crewmate.handle === handle)?.openTaskId;
     return tasks.find((task) => task.id === open)?.title ?? null;
   };
-  // A crewmate whose agent's plan is used up: nothing of its work goes on until the reader says.
+  // A login that holds its crewmates (one row per login): their work waits until it lifts, by
+  // itself at its renewal or by the reader's move. An older server's row holds its crewmate alone.
   const held = attention.find((need) => need.kind === "usage-limit" && need.handle !== null);
   const heldLimit = held?.limit ?? { login: "", resetsAt: null };
+  const heldHandles: ReadonlyArray<string> =
+    held === undefined ? [] : (held.limit?.handles ?? [held.handle ?? ""]);
+  const heldNames = listWords(heldHandles.map(nameOf));
   const heldAgent = crewLimitAgent(
     heldLimit,
     crew.find((mate) => mate.handle === held?.handle)?.login,
   );
+  const heldAtStop = heldLimit.stop !== undefined;
   // Asked about a dev service, never about a piece: its task may be none.
   const devAsk = attention.find(
     (need) => need.kind === "show-on-dev" && need.host !== null && need.handle !== null,
@@ -1009,13 +1016,12 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
     if (phase === "late")
       return wait({ kind: "late" }, { face: late?.handle, need: late }, late?.at, 1);
     // Its limit outranks the run's own state: the reader's switch is what moves it on.
-    if (held !== undefined && (running || phase === "paused" || phase === "limit"))
+    if (held !== undefined && (running || phase === "paused"))
       return wait(
-        { kind: "held", who: nameOf(held.handle ?? ""), agent: heldAgent },
+        { kind: "held", who: heldNames, agent: heldAgent, atStop: heldAtStop },
         { face: held.handle, task: tasks.find((task) => task.id === held.taskId), need: held },
       );
     if (phase === "paused") return wait({ kind: "paused" });
-    if (phase === "limit") return wait({ kind: "limit" });
     if (running && planRow !== undefined) return wait({ kind: "plan" }, { need: planRow });
     // A question waits on the reader before a piece to review: its asker is held until answered.
     if (running && question !== undefined && question.face !== null)
@@ -1073,14 +1079,10 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
 
   const phaseWords = phase === null ? null : PHASE_WORDS[phase];
   const progressWords = phaseWords ?? (building === 0 ? null : `${building} building`);
-  const stoppedWords =
-    ownRun?.state === "paused" ? crewStoppedWords(ownRun, nowMs, clock, plan) : null;
-  // Paused at its usage stop, by a refused turn, or at a limit a past run was started with: the
-  // card says why; a person's own pause needs no saying.
-  if (
-    phase === "limit" ||
-    (phase === "paused" && ownRun?.reason != null && ownRun.reason !== "person")
-  )
+  const stoppedWords = ownRun?.state === "paused" ? crewStoppedWords(ownRun, nowMs, clock) : null;
+  // Paused by a refused turn, or at a limit or usage stop a past run was started with: the card
+  // says why; a person's own pause needs no saying.
+  if (phase === "paused" && ownRun?.reason != null && ownRun.reason !== "person")
     say = stoppedWords;
   if (
     phase === "finishing" ||
@@ -1089,7 +1091,9 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
     say = phaseWords;
   if (running) {
     if (held !== undefined) {
-      say = `${nameOf(held.handle ?? "")} can't go on: ${crewLimitWords(heldLimit, heldAgent, clock)}.`;
+      // At the stop it goes on by itself once the plan renews; used up, only by the reader's move.
+      const verb = heldAtStop ? oneOrMany(heldHandles.length, "waits", "wait") : "can't go on";
+      say = `${heldNames} ${verb}: ${crewLimitWords(heldLimit, heldAgent, clock)}.`;
     } else if (question?.face != null && question.need?.text != null) {
       say = `${nameOf(question.face)} asks: ${question.need.text.trim()}`;
     } else if (leftIdle?.handle != null && leftIdle.text != null) {
@@ -1165,16 +1169,19 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
       if (atWork) return line(CREW_WORKING_WITH_YOU, "letItWork");
       return line(attention.length > 0 ? CREW_WAITING_ON_YOU : CREW_WORKS_WHEN_ASKED);
     }
-    if (ownRun.state === "running")
+    if (ownRun.state === "running") {
+      // Nobody works while a login holds crewmates: the crew is at its limit, not waiting on you.
+      if (!workingNow && held !== undefined) return line(CREW_PULSE_WORDS.limit, "stop");
       return line(
         crewOnItsOwnWord(
           workingNow ? "working" : attention.length > 0 ? "waiting-on-you" : "between",
         ),
         "stop",
       );
+    }
     if (ownRun.state === "finishing") return line(PHASE_WORDS.finishing);
-    const words = stoppedWords ?? crewStoppedWords(ownRun, nowMs, clock, plan);
-    return line(words, ownRun.reason === "refused" ? "tryAgain" : "keepGoing");
+    const words = stoppedWords ?? crewStoppedWords(ownRun, nowMs, clock);
+    return line(words, ownRun.reason === "refused" ? "tryAgain" : "resume");
   }
 
   const selectedWait = firstWait();
@@ -1241,7 +1248,7 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
       words: `${mate.displayName} · ${words}`,
     });
     if (row.copy.broken !== null) return at("broke", row.copy.broken);
-    if (held?.handle === handle)
+    if (heldHandles.includes(handle))
       return at(acts ? "asks" : "idle", crewLimitWords(heldLimit, heldAgent, clock));
     if (stuck !== undefined) return at("broke", `${crewTaskName(stuck.task.title)} is stuck`);
     if (referred === handle)
@@ -1258,7 +1265,7 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
     // Its turn runs, yet its piece waits its turn and it is at none: its row says Up next, so its
     // face does not work (a turn still ending holds the next piece back, `lane-busy`).
     const upNext = building === undefined && ownPiece("next") !== undefined;
-    if (working.has(handle) && !upNext && phase !== "paused" && phase !== "limit")
+    if (working.has(handle) && !upNext && phase !== "paused")
       return at(
         "working",
         mate.kind === "writer" && building !== undefined

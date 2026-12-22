@@ -9,7 +9,7 @@ type CrewModePressKind = CrewModePress["kind"];
 /**
  * What the mode line's press meets for this viewer, by what it sends: *Stop*
  * is every member's — a runaway crew on somebody's account never waits for
- * them — while *Keep going…* and *Try again* resume the run and *Let it work
+ * them — while *Resume* and *Try again* resume the run and *Let it work
  * on its own…* starts one, each reaching the whole crew.
  */
 export function crewModePressLock(
@@ -20,7 +20,7 @@ export function crewModePressLock(
   switch (kind) {
     case "stop":
       return run === null ? access.crew : access.command({ _tag: "stop", runId: run.id });
-    case "keepGoing":
+    case "resume":
     case "tryAgain":
       return run === null ? access.crew : access.command({ _tag: "resume", runId: run.id });
     case "letItWork":

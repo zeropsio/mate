@@ -726,7 +726,7 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
           );
         // Let it, its row's first act; Not now stands beside it (`besidePress`).
         case "dev": {
-          const [allow] = devActs();
+          const [allow] = rowActs();
           return allow === undefined
             ? null
             : press(allow.label, allow.line, { kind: "command", command: allow.command });
@@ -753,12 +753,6 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
             kind: "command",
             command: { _tag: "resume", runId: on.id },
           });
-        case "limit":
-          // Past its usage stop with none of its own: its agent's own limit is the next stop.
-          return press(CREW_RUN_PRESS.goOn, CREW_RUN_PRESS.goOnLine, {
-            kind: "command",
-            command: { _tag: "resume", runId: on.id, stopAtUsagePercent: null },
-          });
         case "late":
           return null;
         // Its agent's plan is used up: the row's own press, its work on another agent.
@@ -773,11 +767,10 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
     };
     const allIn = phase === "running" && standing.allIn;
     const thePress = waitPress();
-    // A run that waits can be stopped as one that runs can: paused by a person, at a limit, or
-    // because a login it needs is not signed in, Resume must never be its only way on. Stop and
-    // Finish stand behind ··· in every state, never as a press beside another.
-    const stoppable =
-      phase === "running" || phase === "planning" || phase === "paused" || phase === "limit";
+    // A run that waits can be stopped as one that runs can: paused by a person, or because a
+    // login it needs is not signed in, Resume must never be its only way on. Stop and Finish stand
+    // behind ··· in every state, never as a press beside another.
+    const stoppable = phase === "running" || phase === "planning" || phase === "paused";
     const menu: ReadonlyArray<CrewRunMenuItem> = stoppable
       ? [
           // A run with every piece in, or whose lead planned nothing or left it standing, can be
@@ -803,16 +796,14 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
               standing.say ?? (phase === "running" ? sentBack() : null),
               phase === "finishing"
                 ? "busy"
-                : phase === "limit"
-                  ? "held"
-                  : phase === "paused"
-                    ? "failed"
-                    : standing.sayFace === null
-                      ? "quiet"
-                      : standing.roster.find((face) => face.handle === standing.sayFace)?.state ===
-                          "broke"
-                        ? "failed"
-                        : "held",
+                : phase === "paused"
+                  ? "failed"
+                  : standing.sayFace === null
+                    ? "quiet"
+                    : standing.roster.find((face) => face.handle === standing.sayFace)?.state ===
+                        "broke"
+                      ? "failed"
+                      : "held",
             );
     const fixes = placed.flatMap((piece) => {
       const fix = pieceFix(piece);
@@ -865,11 +856,13 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
         "secondary",
         false,
       );
-    if (waits?.kind !== "dev") return null;
-    const [, notNow] = devActs();
-    return notNow === undefined
+    // A login holds crewmates: its row's second way on (Keep going past the stop, or its own
+    // agent again) beside the first, a move to another agent.
+    if (waits?.kind !== "dev" && waits?.kind !== "held") return null;
+    const [, second] = rowActs();
+    return second === undefined
       ? null
-      : press(notNow.label, notNow.line, { kind: "command", command: notNow.command }, "secondary");
+      : press(second.label, second.line, { kind: "command", command: second.command }, "secondary");
   }
 
   /**
@@ -909,8 +902,11 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
     );
   }
 
-  /** The presses a dev service's ask offers: Let it first, Not now after it. */
-  function devActs() {
+  /**
+   * The presses the row the run waits on offers, in its order: a dev service's ask, Let it first,
+   * Not now after it; a held login's, its move first, its own agent after it.
+   */
+  function rowActs() {
     const need = crew?.attention.find((row) => row.id === waits?.needId);
     return need === undefined ? [] : needCommands(need);
   }

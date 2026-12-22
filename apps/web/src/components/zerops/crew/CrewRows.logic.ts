@@ -83,7 +83,7 @@ const labelled = (verb: keyof typeof CREW_ROW_VERBS, mateName: string): Labelled
  */
 export function crewNeedActions(
   row: CrewAttention,
-  crew: Pick<CrewSnapshot, "crewmates" | "hosts" | "board" | "revision" | "run">,
+  crew: Pick<CrewSnapshot, "crewmates" | "hosts" | "board" | "revision" | "run" | "attention">,
   mateName: string,
   /** The logins held work can go on with now (`crewOpenLogins`). */
   openLogins: ReadonlyArray<CrewOpenLogin>,
@@ -106,13 +106,8 @@ export function crewNeedActions(
     // Never the same agent while its plan is used up (`crewLimitPresses`). With no way on, the
     // row's words say until when.
     case "usage-limit":
-      return crewLimitPresses(row, crew.crewmates, openLogins).map(
-        ({ handle: on, login, label, line }): CrewRowAction => ({
-          kind: "command",
-          label,
-          line,
-          command: { _tag: "continueOn", handle: on, login },
-        }),
+      return crewLimitPresses(row, crew, openLogins).map(
+        ({ label, line, command }): CrewRowAction => ({ kind: "command", label, line, command }),
       );
     case "copy-missing":
       return handle === null

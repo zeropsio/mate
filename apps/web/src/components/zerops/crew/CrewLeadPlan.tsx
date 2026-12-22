@@ -114,7 +114,7 @@ function crewPlanPresses(input: {
           },
     // How a run works is chosen as it starts: a run on, paused or not, is not started again.
     change:
-      running || phase === "paused" || phase === "limit" || accept === null || locks.change !== null
+      running || phase === "paused" || accept === null || locks.change !== null
         ? null
         : () => openRunDialog({ after: null, press: (begun) => press(accept, [begun]) }),
     drop:

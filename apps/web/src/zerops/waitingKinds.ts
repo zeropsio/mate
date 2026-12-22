@@ -205,9 +205,9 @@ export function crewAskWords(
       return on(`Nobody works for ${name}`, "on");
     case "finish-left":
       return on(`${name} couldn't finish`, "on");
-    // The digest names no agent or time: the Crew tab's row says them, with its switch.
+    // The digest names no agent, figure or time: the Crew tab's row says them, with its presses.
     case "usage-limit":
-      return on(`${name} can't go on: its agent's plan is used up`, "on");
+      return on(`${name} waits on its agent's plan`, "on");
     default:
       return on(`${name} needs help`, "with");
   }

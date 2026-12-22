@@ -5111,12 +5111,24 @@ function ConversationView(props: ChatViewProps) {
     activeCrewOrigin === null
       ? undefined
       : crew.snapshot?.attention.find(
-          (row) => row.kind === "usage-limit" && row.handle === activeCrewOrigin.crewmate,
+          (row) =>
+            row.kind === "usage-limit" &&
+            (row.limit?.handles ?? [row.handle]).includes(activeCrewOrigin.crewmate),
         );
-  const crewLimit =
+  const crewLimitOf =
     crewLimitRow === undefined || crew.snapshot == null
       ? null
-      : crewLimitWays(crewLimitRow, crew.snapshot.crewmates, limitOpenLogins);
+      : crewLimitWays(crewLimitRow, crew.snapshot, limitOpenLogins);
+  // This crewmate's own ways on: its login again, or the login it would move to.
+  const crewLimit =
+    crewLimitOf === null || activeCrewOrigin === null
+      ? null
+      : {
+          again: crewLimitOf.again ? crewLimitOf.login : null,
+          other:
+            crewLimitOf.moves.find((move) => move.mate.handle === activeCrewOrigin.crewmate)?.to ??
+            null,
+        };
   const crewContinueOn = (login: string) => {
     if (activeCrewOrigin === null) return;
     continueCrewmateOn(activeCrewOrigin.crew, activeCrewOrigin.crewmate, login);

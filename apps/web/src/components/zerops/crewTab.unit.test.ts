@@ -88,8 +88,8 @@ it("MN488: Give it a task offers a crew only the Board's tasks nobody has starte
   expect(taskNotStarted({ state: "queued", work: { state: "live" } })).toBe(false);
 });
 
-// witness: apps/web/src/components/zerops/crew/crewLimit.logic.ts | open.find((login) => login.id !== limit.login && (mate.kind !== "lead" || login.tools)) ?? → open.find((login) => mate.kind !== "lead" || login.tools) ??
-it("MN-USEDUP: A crewmate's usage-limit row continues its work on another login it may run, a lead's only on one that hosts the crew tools, and on its own agent only once that plan has room again; breaks: Continue on Claude Code is offered for the lead whose Claude plan is used up for days, and pressing it meets the limit again", () => {
+// witness: apps/web/src/components/zerops/crew/crewLimit.logic.ts | login.id !== limit.login && !held.has(login.id) && (mate.kind !== "lead" || login.tools), → !held.has(login.id) && (mate.kind !== "lead" || login.tools),
+it("MN-USEDUP: A crewmate's usage-limit row continues its work first on another login it may run, a lead's only on one that hosts the crew tools, then on its own agent only once that plan has room again; breaks: Continue on Claude Code is offered for the lead whose Claude plan is used up for days, and pressing it meets the limit again", () => {
   const snapshot = crewSnapshotFixture();
   const lead = snapshot.crewmates.find((crewmate) => crewmate.kind === "lead")!;
   const row = {
@@ -116,5 +116,5 @@ it("MN-USEDUP: A crewmate's usage-limit row continues its work on another login 
     logins([noTools]),
     logins([claude]),
     logins([]),
-  ]).toEqual([["claudeAgent", "codex"], ["codex"], [], ["claudeAgent"], []]);
+  ]).toEqual([["codex", "claudeAgent"], ["codex"], [], ["claudeAgent"], []]);
 });

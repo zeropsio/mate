@@ -5,8 +5,8 @@
  *
  * Accept lets the crew work on its own: a running run takes the plan into its
  * work; with no run on, a run starts first as the last run did — the first
- * time, the dialog asks how it works; a paused run goes on first, one its
- * usage stop paused past that stop. A plan accepted into a paused run would
+ * time, the dialog asks how it works; a paused run goes on first. A plan
+ * accepted into a paused run would
  * wait unseen (`planAccept` only queues, and the lead's tasks start only in a
  * running run), so Accept never leaves it there.
  *
@@ -97,12 +97,6 @@ export function crewPlanStart(
     case "ended":
     case "stopped":
       return { kind: "send", commands: [{ _tag: "start", ...run.options }, accept] };
-    // Past its usage stop with none of its own, as the run card's Keep going goes on.
-    case "limit":
-      return {
-        kind: "send",
-        commands: [{ _tag: "resume", runId: run.id, stopAtUsagePercent: null }, accept],
-      };
     case "paused":
       return { kind: "send", commands: [{ _tag: "resume", runId: run.id }, accept] };
   }

@@ -154,8 +154,8 @@ export const crewPlanLabel = (plan: string = NEUTRAL_PLAN): string => {
 /**
  * The limit a run under way nears, said once it has used most of it (`CREW_LIMIT_NEAR` of where
  * its use stops) and not yet reached it: its stop, "Claude plan is nearly at its stop: 66%, stops
- * at 80%"; with its stop off (Keep going past it), the plan's own end, "Claude plan nearly used
- * up: 85%". `null` while it is far, or reached (the run's pause says that).
+ * at 80%"; with its stop off, the plan's own end, "Claude plan nearly used up: 85%". `null` while
+ * it is far, or reached (its login's usage-limit row says that).
  */
 export function crewLimitNearWords(parts: ReadonlyArray<CrewRunLimitPart>): string | null {
   const near = parts.find(
@@ -218,14 +218,12 @@ function stoppedAt(at: string | undefined, nowMs: number, clock: HourClock): str
 
 /**
  * Why a run stopped working on its own, as the crew card and its mode line say it: the state with
- * its time ("Stopped 1:47 PM"), then why. A plan is named as its meter names it ("Claude plan"),
- * never "your plan".
+ * its time ("Stopped 1:47 PM"), then why.
  */
 export function crewStoppedWords(
-  run: Pick<CrewRun, "reason" | "reasonDetail" | "usagePercent" | "options" | "pausedAt">,
+  run: Pick<CrewRun, "reason" | "reasonDetail" | "pausedAt">,
   nowMs: number,
   clock: HourClock,
-  plan: string = NEUTRAL_PLAN,
 ): string {
   const when = stoppedAt(run.pausedAt, nowMs, clock);
   const stopped = when === null ? "Stopped" : `Stopped ${when}`;
@@ -235,10 +233,9 @@ export function crewStoppedWords(
       return `${stopped}: its money ran out`;
     case "time":
       return `${stopped}: its time ran out`;
-    case "usage": {
-      const percent = Math.round(run.usagePercent ?? run.options.stopAtUsagePercent ?? 0);
-      return `${stopped}: ${crewPlanLabel(plan)} at ${percent}%`;
-    }
+    // A past run paused at its usage stop, which no run pauses at now: Resume goes on.
+    case "usage":
+      return `${stopped}: a plan reached its usage stop`;
     case "refused":
       return run.reasonDetail === null || run.reasonDetail.trim() === ""
         ? stopped
@@ -249,14 +246,11 @@ export function crewStoppedWords(
   }
 }
 
-/** Keep going on a run its usage stop paused: no stop of its own after; its plan's own limit is next. */
-const KEEP_GOING_LINE = "It carries on past its stop, up to the plan's own limit.";
-
 /** The mode line's one press, and the line saying what each does. */
 export const CREW_MODE_PRESS = {
   letItWork: "Let it work on its own…",
   stop: "Stop",
-  keepGoing: "Keep going",
+  resume: "Resume",
   tryAgain: "Try again",
 } as const;
 
@@ -265,7 +259,7 @@ export const CREW_MODE_PRESS_LINES = {
   stop: "Everyone stops where they are. Their work is kept.",
   /** Stop on a run for a Board task: HQ ends the task at the stop. */
   stopTask: "Everyone stops where they are. Their work is kept; its Board task moves to Stopped.",
-  keepGoing: KEEP_GOING_LINE,
+  resume: "The crew goes on where it was.",
   tryAgain: "It carries on where it stopped.",
 } as const;
 
@@ -303,9 +297,6 @@ export const CREW_RUN_PRESS = {
   copyAgainLine: "Sets its copy of the code up again where it stands.",
   resume: "Resume",
   resumeLine: "The crew goes on where it was.",
-  /** A run its usage stop paused: it goes on past the stop, with no stop of its own. */
-  goOn: "Keep going",
-  goOnLine: KEEP_GOING_LINE,
   changes: "See the changes",
   changesLine: "Opens the change the run made.",
   retry: (who: string) => `Ask ${who} to try again`,
@@ -713,31 +704,52 @@ export function crewLimitAgent(
 }
 
 /**
- * Whose plan a usage-limit row says is used up, and until when: "Claude Code's plan is used up
- * until Dec 16, 3:00 AM". The row's face names the crewmate.
+ * Whose plan holds a usage-limit row's crewmates, how full, and until when: used up at its own
+ * limit, "Claude Code's plan is used up until Dec 16, 3:00 AM"; at the run's usage stop, "Codex's
+ * plan is at 85% (the crew stops at 80%) until Dec 16, 3:00 AM". The row's faces name the
+ * crewmates.
  */
 export function crewLimitWords(
-  limit: { readonly resetsAt: string | null },
+  limit: {
+    readonly resetsAt: string | null;
+    readonly percent?: number | undefined;
+    readonly stop?: number | undefined;
+  },
   agent: string,
   clock: HourClock,
 ): string {
-  const used = `${agent}'s plan is used up`;
+  const held =
+    limit.stop === undefined
+      ? `${agent}'s plan is used up`
+      : `${agent}'s plan is at ${Math.round(limit.percent ?? limit.stop)}% (the crew stops at ${limit.stop}%)`;
   return limit.resetsAt === null
-    ? used
-    : `${used} until ${clockWords(limit.resetsAt, "dayTime", clock)}`;
+    ? held
+    : `${held} until ${clockWords(limit.resetsAt, "dayTime", clock)}`;
 }
 
 /**
- * The presses of a crewmate's usage-limit row: its work on another agent, which it runs on from
- * then on; or, once its own plan has room again, on the same agent.
+ * The presses of a usage-limit row: its crewmates' work on another agent, which each runs on from
+ * then on; on the same agent once its plan has room again; or, at the run's usage stop, on past it.
  */
 export const CREW_LIMIT_PRESS = {
   on: (agent: string) => `Continue on ${agent}`,
-  onLine: (name: string, agent: string) =>
-    `${name} runs on ${agent} from now on and goes on with its work, in a new conversation.`,
+  /** Its crewmates move to more than one agent (a lead's must host the crew tools). */
+  onOthers: "Continue on other agents",
+  onLine: (moves: ReadonlyArray<{ readonly name: string; readonly agent: string }>) => {
+    const agents = new Set(moves.map((move) => move.agent));
+    const [first] = moves;
+    if (first !== undefined && agents.size === 1) {
+      const names = listWords(moves.map((move) => move.name));
+      return `${names} ${oneOrMany(moves.length, "runs", "run")} on ${first.agent} from now on and ${oneOrMany(moves.length, "goes", "go")} on with ${oneOrMany(moves.length, "its", "their")} work, in a new conversation.`;
+    }
+    return `${listWords(moves.map((move) => `${move.name} on ${move.agent}`))} from now on, each going on with its work in a new conversation.`;
+  },
   again: "Continue",
-  againLine: (name: string, agent: string) =>
-    `${agent} has room again: ${name} goes on with its work.`,
+  againLine: (names: ReadonlyArray<string>, agent: string) =>
+    `${agent} has room again: ${listWords(names)} ${oneOrMany(names.length, "goes", "go")} on with ${oneOrMany(names.length, "its", "their")} work.`,
+  keepGoing: "Keep going",
+  keepGoingLine: (agent: string) =>
+    `Everyone on ${agent} goes on past the crew's stop, up to the plan's own limit.`,
 } as const;
 
 /**
@@ -776,7 +788,7 @@ export function crewNeedAct(
     // Everything landed and the lead could not finish: the person finishes it, or tells the lead.
     case "finish-left":
       return { phrase: `Finish ${crewPossessive(name)} run`, word: "Reply" };
-    // Its agent's plan is used up: where it is answered, its work goes on with another agent.
+    // A login holds it: where it is answered, its work goes on with another agent or past the stop.
     case "usage-limit":
       return { phrase: `Continue ${crewPossessive(name)} work`, word: "Continue" };
     // A stopped piece: in the words of the press that queues it again.

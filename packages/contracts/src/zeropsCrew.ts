@@ -1082,13 +1082,11 @@ const crewCommandVariants = {
   },
   pause: runRef,
   /**
-   * Resumes a paused run. A usage stop given replaces the run's (above the plan's usage now, or
-   * off), and a landing mode given replaces how its finished pieces land; an absent one keeps the
-   * run's current value.
+   * Resumes a paused run. A landing mode given replaces how its finished pieces land; absent, the
+   * run's current one stays.
    */
   resume: {
     ...runRef,
-    stopAtUsagePercent: Schema.optional(CrewUsageStop),
     landing: Schema.optional(CrewLandingMode),
   },
   stop: runRef,

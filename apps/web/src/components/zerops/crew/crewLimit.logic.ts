@@ -1,6 +1,6 @@
 /**
- * A crewmate held by its plan's usage limit, the one place its answers come from: which logins
- * work can go on with now, how a held crewmate's work goes on (its usage-limit row's presses), and
+ * Crewmates a login holds, the one place its answers come from: which logins work can go on with
+ * now, how held work goes on (its login's usage-limit row's presses), and
  * which crewmate a proposal or a run's Start would send into a plan already used up, in the words
  * said before the press. The limit is the account's, as its provider reports its windows
  * (`usageLimitedUntil`), the same fact the model picker reads.
@@ -11,7 +11,13 @@ import {
   crewLimitAgent,
   crewLimitWords,
 } from "@t3tools/client-runtime/zerops/crew/phrases";
-import type { CrewAttention, Crewmate, ServerProvider } from "@t3tools/contracts";
+import type {
+  CrewAttention,
+  CrewCommand,
+  Crewmate,
+  CrewRun,
+  ServerProvider,
+} from "@t3tools/contracts";
 import { listWords, oneOrMany } from "@t3tools/shared/listWords";
 import { usageLimitedUntil } from "@t3tools/shared/usageLimits";
 
@@ -48,70 +54,129 @@ export function crewOpenLogins(
 type Seat = Pick<Crewmate, "handle" | "displayName" | "kind" | "login">;
 
 /**
- * How a crewmate's work held by its agent's usage limit can go on, from the logins open now: on
- * its own login once its plan has room again (`again`), and on the first other login it may run on
- * (`other`: a lead's must host the crew tools). Never the same agent while its plan is used up.
- * `null` for a row that is no crewmate's usage limit.
+ * How the work a usage-limit row holds can go on, from the logins open now. The row is its
+ * login's, and holds every crewmate on it (`limit.handles`; an older server's row, its `handle`
+ * alone). Each crewmate moves to the first other login it may run on (`moves`: a lead's must host
+ * the crew tools, and a login this crew holds too is no way on); its own login goes on once its
+ * plan has room again (`again`, where its plan refused a turn), or past the run's usage stop
+ * (`pastStop`, where it reached that stop). Never the same agent while its plan is used up. `null`
+ * for a row that is no usage limit.
  */
 export function crewLimitWays(
   row: Pick<CrewAttention, "kind" | "handle" | "limit">,
-  crewmates: ReadonlyArray<Seat>,
+  crew: {
+    readonly crewmates: ReadonlyArray<Seat>;
+    readonly attention: ReadonlyArray<CrewAttention>;
+  },
   open: ReadonlyArray<CrewOpenLogin>,
 ): {
-  readonly mate: Seat;
-  readonly again: string | null;
-  readonly other: CrewOpenLogin | null;
+  readonly login: string;
+  readonly mates: ReadonlyArray<Seat>;
+  readonly moves: ReadonlyArray<{ readonly mate: Seat; readonly to: CrewOpenLogin }>;
+  readonly again: boolean;
+  readonly pastStop: boolean;
 } | null {
   const limit = row.limit;
-  const mate = crewmates.find((each) => each.handle === row.handle);
-  if (row.kind !== "usage-limit" || limit === undefined || mate === undefined) return null;
+  if (row.kind !== "usage-limit" || limit === undefined) return null;
+  const handles = limit.handles ?? (row.handle === null ? [] : [row.handle]);
+  const mates = crew.crewmates.filter((mate) => handles.includes(mate.handle));
+  if (mates.length === 0) return null;
+  const held = new Set(
+    crew.attention.flatMap((each) =>
+      each.kind === "usage-limit" && each.limit !== undefined ? [each.limit.login] : [],
+    ),
+  );
   return {
-    mate,
-    again: open.some((login) => login.id === limit.login) ? limit.login : null,
-    other:
-      open.find((login) => login.id !== limit.login && (mate.kind !== "lead" || login.tools)) ??
-      null,
+    login: limit.login,
+    mates,
+    moves: mates.flatMap((mate) => {
+      const to = open.find(
+        (login) =>
+          login.id !== limit.login && !held.has(login.id) && (mate.kind !== "lead" || login.tools),
+      );
+      return to === undefined ? [] : [{ mate, to }];
+    }),
+    again: limit.stop === undefined && open.some((login) => login.id === limit.login),
+    pastStop: limit.stop !== undefined,
   };
 }
 
-/** A usage-limit row's presses, in order: its own agent again where it has room, then another. */
+/**
+ * A usage-limit row's presses, in order: its crewmates moved to other agents, all in one press;
+ * then its own agent, past the run's usage stop (Keep going) or again where its plan has room.
+ */
 export function crewLimitPresses(
   row: Pick<CrewAttention, "kind" | "handle" | "limit">,
-  crewmates: ReadonlyArray<Seat>,
+  crew: {
+    readonly crewmates: ReadonlyArray<Seat>;
+    readonly attention: ReadonlyArray<CrewAttention>;
+    readonly run: Pick<CrewRun, "id"> | null;
+  },
   open: ReadonlyArray<CrewOpenLogin>,
 ): ReadonlyArray<{
-  readonly handle: string;
-  readonly login: string;
   readonly label: string;
   readonly line: string;
+  readonly command: CrewCommand;
 }> {
-  const ways = crewLimitWays(row, crewmates, open);
+  const ways = crewLimitWays(row, crew, open);
   if (ways === null) return [];
-  const { mate, again, other } = ways;
+  const { login, mates, moves } = ways;
+  const [first, ...alongside] = moves;
+  const agent = crewLimitAgent({ login }, mates[0]?.login);
+  const targets = new Set(moves.map((move) => move.to.id));
   return [
-    ...(again === null
+    ...(first === undefined
       ? []
       : [
           {
-            handle: mate.handle,
-            login: again,
+            label:
+              targets.size === 1 ? CREW_LIMIT_PRESS.on(first.to.label) : CREW_LIMIT_PRESS.onOthers,
+            line: CREW_LIMIT_PRESS.onLine(
+              moves.map((move) => ({ name: move.mate.displayName, agent: move.to.label })),
+            ),
+            command: {
+              _tag: "continueOn",
+              handle: first.mate.handle,
+              login: first.to.id,
+              ...(alongside.length === 0
+                ? {}
+                : {
+                    alongside: alongside.map((move) => ({
+                      handle: move.mate.handle,
+                      login: move.to.id,
+                    })),
+                  }),
+            },
+          } as const,
+        ]),
+    ...(ways.pastStop && crew.run !== null
+      ? [
+          {
+            label: CREW_LIMIT_PRESS.keepGoing,
+            line: CREW_LIMIT_PRESS.keepGoingLine(agent),
+            command: { _tag: "passStop", runId: crew.run.id, login },
+          } as const,
+        ]
+      : []),
+    ...(ways.again && mates[0] !== undefined
+      ? [
+          {
             label: CREW_LIMIT_PRESS.again,
             line: CREW_LIMIT_PRESS.againLine(
-              mate.displayName,
-              crewLimitAgent({ login: again }, mate.login),
+              mates.map((mate) => mate.displayName),
+              agent,
             ),
-          },
-        ]),
-    ...(other === null
-      ? []
-      : [
-          {
-            handle: mate.handle,
-            login: other.id,
-            label: CREW_LIMIT_PRESS.on(other.label),
-            line: CREW_LIMIT_PRESS.onLine(mate.displayName, other.label),
-          },
-        ]),
+            command: {
+              _tag: "continueOn",
+              handle: mates[0].handle,
+              login,
+              ...(mates.length === 1
+                ? {}
+                : { alongside: mates.slice(1).map((mate) => ({ handle: mate.handle, login })) }),
+            },
+          } as const,
+        ]
+      : []),
   ];
 }
 
