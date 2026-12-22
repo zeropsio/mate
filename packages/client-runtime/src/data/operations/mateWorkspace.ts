@@ -16,7 +16,6 @@ export const WORKSPACE_MUTATIONS = {
   "mate-mcp-await-sign-in": WS_METHODS.mcpServersAwaitSignIn,
   "mate-mcp-sign-out": WS_METHODS.mcpServersSignOut,
   "mate-mcp-update": WS_METHODS.mcpServersUpdate,
-  "mate-vcs-pull": WS_METHODS.vcsPull,
   "mate-vcs-refresh-status": WS_METHODS.vcsRefreshStatus,
 } as const;
 export type WorkspaceMutation = keyof typeof WORKSPACE_MUTATIONS;
