@@ -2,8 +2,8 @@ import { create } from "zustand";
 
 /**
  * The address a person pressed to open, until the browser has it: a sleeping copy opened by its
- * own press wakes on that press, while one merely shown (a place switched to, a version headed)
- * stays asleep until Wake it (`usePreviewWake`).
+ * own press wakes on that press, while one merely shown (the browser's first address, its tab
+ * switched back to) stays asleep until Wake it (`usePreviewWake`).
  */
 const usePressed = create<{ readonly host: string | null }>()(() => ({ host: null }));
 

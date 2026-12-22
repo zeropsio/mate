@@ -265,8 +265,8 @@ export function MateServiceList({ services }: { readonly services: MateServicesV
 }
 
 /**
- * The Services tab beside a Mate's conversation, read while it is open: its project on Zerops at
- * the head's edge, then its services under their cost over the last 30 days.
+ * The Services tab beside a Mate's conversation, read while it is open: its services under their
+ * cost over the last 30 days, its project on Zerops at the group's end.
  */
 export function MateServicesPanel({ environmentId }: { readonly environmentId: EnvironmentId }) {
   const project = useZeropsEnvironmentProject(environmentId);

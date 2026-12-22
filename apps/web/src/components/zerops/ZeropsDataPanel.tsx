@@ -316,7 +316,8 @@ export function ZeropsDataPanel({
           };
         });
 
-  // A Mate with one database shows its tables straight away, once: back on the list, it stays.
+  // A Mate with one database shows its tables straight away, once: the picker hands its tab to the
+  // database's (`openData`).
   const openedOnly = useRef(false);
   const only = service === undefined && listed?.length === 1 ? listed[0] : undefined;
   const onlyHostname = only?.canBrowse === true ? only.hostname : undefined;

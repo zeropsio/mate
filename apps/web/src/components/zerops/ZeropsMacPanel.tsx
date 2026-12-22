@@ -240,7 +240,7 @@ const WAIT_MARK: Record<MacWaitKind, typeof LaptopIcon> = {
 };
 
 /**
- * The way out of a pairing, opened from the head's edge: the Mac's setup removed (which also has
+ * The way out of a pairing, opened from the first group's end: the Mac's setup removed (which also has
  * the Mate forget the Mac) and the VPN, or, for a Mac that is gone or does not answer, the Mate
  * forgetting it right here.
  */
@@ -294,7 +294,7 @@ export function ZeropsMacPanel({ threadRef }: { readonly threadRef: ScopedThread
   const forgetCommand = useAtomCommand(zeropsCommands.macForget, "zerops mac forget");
   const typedRef = useRef("");
   const typingTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  // Remove this Mac, pressed at the head's edge: its steps stand at the top of the page.
+  // Remove this Mac, pressed at the first group's end: its steps stand at the top of the page.
   const [removing, setRemoving] = useState(false);
 
   const send = (input: ZeropsMacInput) => {

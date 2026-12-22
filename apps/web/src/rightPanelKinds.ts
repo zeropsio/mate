@@ -1,5 +1,5 @@
 /**
- * Exhaustive right-panel availability, launcher copy, and page headers.
+ * Exhaustive right-panel availability and launcher copy.
  *
  * Availability controls whether a kind can be launched; it never reconciles
  * persisted surfaces. In particular, Code tabs remain visible when a Git or
