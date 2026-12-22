@@ -18,7 +18,7 @@ import {
   type MateTaskGroup,
   type ReleaseOpens,
 } from "@t3tools/client-runtime/zerops/mateBar";
-import { ChevronDownIcon, ChevronRightIcon, RocketIcon, XIcon } from "lucide-react";
+import { ChevronDownIcon, ChevronRightIcon, XIcon } from "lucide-react";
 import {
   createContext,
   use,
@@ -31,6 +31,7 @@ import {
 } from "react";
 
 import { cn } from "~/lib/utils";
+import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Chip } from "~/components/ui/chip";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "~/components/ui/collapsible";
@@ -309,15 +310,18 @@ function LaneRows({
 function NoWork({
   mateName,
   working,
+  waiting,
   face,
   titleId,
 }: {
   readonly mateName: string;
   readonly working: boolean;
+  /** The Backlog holds a task to assign. */
+  readonly waiting: boolean;
   readonly face: ReactNode;
   readonly titleId: string | undefined;
 }) {
-  const words = MATE_BAR_WORDS.noWork(mateName)[working ? "working" : "free"];
+  const words = MATE_BAR_WORDS.noWork(mateName, waiting)[working ? "working" : "free"];
   return (
     <section
       aria-labelledby={titleId}
@@ -327,7 +331,7 @@ function NoWork({
       <Text className="font-medium" id={titleId} render={<h2 />} variant="lead">
         {words.title}
       </Text>
-      <Text className="max-w-64" render={<p />} variant="description">
+      <Text className="max-w-69" render={<p />} variant="description">
         {words.line}
       </Text>
       {/* Cut by the rule it stands behind, a third of it under the edge, and by nothing else: it
@@ -377,9 +381,10 @@ function ReleaseTray({
   // Nothing merged yet, or Production not the reader's to see: its words are all there is.
   const holds = waits !== null || look !== "rest";
   const open = asked && holds && opens.kind === "card";
+  const marked = look === "releasing" || look === "rollingBack" || look === "failed";
   return (
     <Collapsible
-      className="flex min-h-0 flex-[0_1_auto] flex-col border-t border-border"
+      className="flex min-h-0 flex-[0_1_auto] flex-col border-t border-rule"
       data-release-tray=""
       onOpenChange={setAsked}
       open={open}
@@ -391,10 +396,10 @@ function ReleaseTray({
           open ? "pb-0" : "pb-5",
         )}
       >
-        {/* What is live says so in words alone. */}
-        {look === "released" || look === "rolledBack" ? null : (
+        {/* A release that runs or failed wears its mark; any other says how it stands in words. */}
+        {!marked ? null : (
           <span aria-hidden="true" className="flex h-5.5 shrink-0 items-center self-start">
-            {RELEASE_MARK[look] ?? <RocketIcon className="size-4" />}
+            {RELEASE_MARK[look]}
           </span>
         )}
         <div className="grid min-w-0 flex-1 gap-0.5">
@@ -436,8 +441,8 @@ function ReleaseTray({
             <ChevronDownIcon
               aria-hidden="true"
               className={cn(
-                "transition-transform duration-200 ease-out-strong motion-reduce:transition-none",
-                !open && "rotate-180",
+                "size-4 transition-transform duration-200 ease-out-strong motion-reduce:transition-none",
+                open && "rotate-180",
               )}
             />
           </CollapsibleTrigger>
@@ -561,7 +566,13 @@ export function TasksList({
           />
         ))}
         {!read ? null : active.length === 0 ? (
-          <NoWork face={face(86)} mateName={mateName} titleId={titleId} working={working} />
+          <NoWork
+            face={face(86)}
+            mateName={mateName}
+            titleId={titleId}
+            waiting={backlog.rows.length > 0}
+            working={working}
+          />
         ) : (
           <div className="grid min-w-0 gap-3 pt-4 pb-3.5">
             {hold === undefined ? null : (
@@ -613,19 +624,20 @@ export function TasksList({
                 <Text className="font-medium" render={<span />} variant="headline">
                   {mateTaskGroupName("queued")}
                 </Text>
-                {/* Its count and which way it folds, in one pill; none has no count, and open the rows
-                    say how many. */}
-                <span className="flex h-5.5 items-center rounded-full bg-foreground/6 px-2 text-muted-foreground transition-colors duration-150 pointer-fine:group-hover/fold:bg-foreground/10 pointer-fine:group-hover/fold:text-foreground">
-                  {backlog.rows.length === 0 ? null : (
-                    <span className="me-1 max-w-10 overflow-hidden text-caption font-medium tabular-nums transition-[max-width,margin,opacity] duration-200 ease-out-strong group-aria-expanded/fold:me-0 group-aria-expanded/fold:max-w-0 group-aria-expanded/fold:opacity-0 motion-reduce:transition-none">
-                      {backlog.rows.length}
-                    </span>
-                  )}
-                  <ChevronDownIcon
-                    aria-hidden="true"
-                    className="size-3.5 shrink-0 transition-transform duration-200 ease-out-strong group-aria-expanded/fold:rotate-180 motion-reduce:transition-none"
-                  />
-                </span>
+                {backlog.rows.length === 0 ? (
+                  <Badge className="font-normal text-muted-foreground" tone="neutral">
+                    {MATE_BAR_WORDS.noTasks}
+                  </Badge>
+                ) : (
+                  <Badge count tone="neutral">
+                    {String(backlog.rows.length)}
+                  </Badge>
+                )}
+                {/* Under the panel's close and over the release's own, on one line down the edge. */}
+                <ChevronDownIcon
+                  aria-hidden="true"
+                  className="ms-auto size-4 shrink-0 text-muted-foreground transition-[rotate,color] duration-200 ease-out-strong group-aria-expanded/fold:rotate-180 motion-reduce:transition-none pointer-fine:group-hover/fold:text-foreground"
+                />
               </CollapsibleTrigger>
             </h2>
             <CollapsiblePanel>
