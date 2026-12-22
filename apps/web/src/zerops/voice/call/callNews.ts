@@ -84,8 +84,8 @@ function endWords(
           ? "Práce skončila, k výsledku nic nenapsala. Řekni to jednou větou."
           : "The work ended and wrote nothing of its result. Say so in one sentence."
         : czech
-          ? `Práce skončila. Výsledek: "${toldResult(result.text)}" Řekni nejvýš třemi větami, co je hotové, kde to uvidí a co má udělat on. Co už od tebe slyšel, neopakuj; celý text má na obrazovce.`
-          : `The work ended. Its result: "${toldResult(result.text)}" Say in three sentences at most what is done, where they see it and what they should do. Do not repeat what they heard from you already; the whole text is on their screen.`;
+          ? `Práce skončila. Výsledek: "${toldResult(result.text)}" Řekni nejvýš dvěma krátkými větami, co je hotové a kde to uvidí nebo co má udělat on. Co už od tebe slyšel, neopakuj; celý text má na obrazovce.`
+          : `The work ended. Its result: "${toldResult(result.text)}" Say in two short sentences at most what is done and where they see it or what they should do. Do not repeat what they heard from you already; the whole text is on their screen.`;
   }
 }
 

@@ -50,6 +50,11 @@ const LOOK_AGAIN = {
 };
 /** Tells the voice that it has taken the order up already: it does not say so again. */
 const BEING_HANDED_OVER = { cs: "Předává se to.", en: "It is being handed over." };
+/** Told in its opening alone, the voice waits for them to speak first. */
+const GREET = {
+  cs: "Hovor začal. Hned ho krátce pozdrav, nejvýš šest slov; když na něj něco čeká, řekni to jednou větou. Pak poslouchej.",
+  en: "The call has begun. Greet them now in the language of the call, six words at most; when something waits for them, say it in one sentence. Then listen.",
+};
 const NOT_HANDED_OVER = {
   cs: "Předání se nepovedlo, nic neodešlo. Řekni mu to jednou větou, ať to zopakuje.",
   en: "Handing it over failed, nothing left. Tell them in one sentence and ask them to say it once more.",
@@ -591,7 +596,13 @@ export function callChannel({
   const hear = (event: Json) => {
     switch (event.type) {
       case "session.started":
-        connectedMs ??= clock.now() - born;
+        if (connectedMs === null) {
+          connectedMs = clock.now() - born;
+          // Two things at once are told as one: what waits comes after the greeting.
+          toldAt = clock.now();
+          const content = GREET[czech ? "cs" : "en"];
+          send({ type: "session.commentary.append", delegation_id: null, content });
+        }
         return on({ kind: "connected" });
       case "session.output_transcript.delta":
         return mateSays(textOf(event.delta));

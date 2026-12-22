@@ -84,6 +84,15 @@ function onTheLine(hands: Partial<CallHands> = {}) {
 }
 
 describe("a call's line", () => {
+  // witness: apps/web/src/zerops/voice/call/callChannel.ts | if (connectedMs === null) { → if (false) {
+  it("VCH-GREETS: As the call begins the Mate is told to greet, once", async () => {
+    const line = onTheLine();
+    line.says({ type: "session.started" });
+    line.says({ type: "session.started" });
+    await line.pass(100);
+    expect(line.told()).toHaveLength(1);
+  });
+
   // witness: apps/web/src/zerops/voice/call/callChannel.ts | if (times >= TURNED_BACK_MOST || wordsAfter(handOver.heardTo).length === 0) return null; → return null;
   it("VCH-WENTON: An order made without the person's last words comes back with them, and the whole goes once", async () => {
     const line = onTheLine();
