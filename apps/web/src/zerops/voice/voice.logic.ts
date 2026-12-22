@@ -170,7 +170,7 @@ export function voiceFailureLine(
       return {
         words: {
           text: kept
-            ? "The text didn’t come back. Your recording is kept."
+            ? "The text didn’t come back. Your recording is kept while you stay here."
             : "The text didn’t come back.",
         },
         press: "again",

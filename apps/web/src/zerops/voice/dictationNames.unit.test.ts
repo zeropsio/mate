@@ -16,6 +16,19 @@ describe("the names a dictation may say", () => {
     ).toEqual(["Nova", "plant-shop", "api", "src/feeds.ts", "useMateVoice"]);
   });
 
+  // witness: apps/web/src/zerops/voice/dictationNames.ts | maskSecrets(text) → text
+  it("VW-SECRETS: A dictation sends no credential a message holds, only the names around it", () => {
+    const token = `ghp_${"a1B2".repeat(9)}`;
+    expect(
+      dictationNames({
+        first: [],
+        messages: [
+          `SHOP_API_PASSWORD=plant-Shop_9x in src/feeds.ts, and ${token} for useMateVoice`,
+        ],
+      }),
+    ).toEqual(["SHOP_API_PASSWORD", "src/feeds.ts", "useMateVoice"]);
+  });
+
   // witness: apps/web/src/zerops/voice/dictationNames.ts | REFUSED.test(name) → false
   it("VW-REFUSED: A dictation says no name OpenAI refuses, and no more names than it takes", () => {
     const many = Array.from({ length: 90 }, (_, index) => `service-${index}`);

@@ -1,9 +1,10 @@
 /**
  * The names a dictation may say, sent with it so that they are written as they are spelled here:
  * the Mate and its project first, then its services and crew, then what the conversation's last
- * messages name.
+ * messages name. A credential in a message is spelled like a name and is none: it is masked first.
  */
 import { VOICE_NAME_MAX_CHARS, VOICE_NAMES_MAX } from "@t3tools/contracts";
+import { maskSecrets } from "@t3tools/shared/messagePreview";
 
 /** `src/feeds.ts`, `useMateVoice`, `TODO_LIST`, `plant-shop`, `v2.1`: what no dictionary spells. */
 const CODE_WORD =
@@ -31,7 +32,7 @@ export function dictationNames({
   };
   for (const name of first) add(name);
   for (const text of messages.slice(-MESSAGES_READ).toReversed()) {
-    for (const [word] of text.matchAll(CODE_WORD)) add(word);
+    for (const [word] of maskSecrets(text).matchAll(CODE_WORD)) add(word);
   }
   return [...names.values()];
 }
