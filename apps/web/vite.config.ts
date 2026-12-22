@@ -262,6 +262,26 @@ function bundledDevRefreshGlobalsPlugin(): Plugin {
   };
 }
 
+/** The dependencies the app loads by a dynamic import when it draws what needs them. */
+const ON_DEMAND_PACKAGES =
+  /[/\\]node_modules[/\\](?:@shikijs[/\\](?:langs|themes)|heic-to|mermaid|@mermaid-js|cytoscape[^/\\]*|katex)[/\\]/u;
+
+/**
+ * Serves the bundled dependencies without their source maps, which Vite inlines: two thirds of the
+ * bytes of the one chunk every page waits for, 12 to over 25 s through a Draft's zerops.app address.
+ */
+function bundledDepsWithoutMapsPlugin(): Plugin {
+  return {
+    name: "mate:bundled-deps-without-maps",
+    apply: "serve",
+    transform: {
+      filter: { id: /[/\\]\.vite[/\\]deps[/\\]/u },
+      // Vite keeps the file's own map while its code is unchanged.
+      handler: (code) => ({ code: `${code}\n`, map: { mappings: "" } }),
+    },
+  };
+}
+
 /** The imports from the workspace packages the app's sources make, as they make them. */
 const WORKSPACE_IMPORT = /(?:from|import\(?)\s*["'](@t3tools\/[^"']+)["']/gu;
 const sourceFile = (name: string) => /\.tsx?$/u.test(name) && !/\.test\.tsx?$/u.test(name);
@@ -556,16 +576,17 @@ function appShellFilesPlugin(): Plugin {
  * worker's: an entry of the app's build joins the startup chunk it is meant to run ahead of. A dev
  * server inlines the same build, so the entry that recovers a failed module graph is never itself a
  * module that can fail to arrive (a Draft's pool drops requests of a 2500-module page); it builds
- * again when one of its files changes. Never on the design harness's page, which opens no HQ.
+ * again when one of its files changes. The design harness's page, which opens no HQ, has an entry
+ * of its own (`src/bootDesign.ts`) that only recovers its files.
  */
 function bootEntryPlugin(): Plugin {
   /** The app's build values (`define`): the boot entry names the client as the app does. */
   let define: Record<string, unknown> | undefined;
   let mode: string | undefined;
   let serving = false;
-  /** A dev server's last build and the files it read, until one of them changes. */
-  let served: { readonly code: string; readonly files: ReadonlySet<string> } | undefined;
-  const buildBootEntry = async () => {
+  /** A dev server's last build of each entry and the files it read, until one of them changes. */
+  const served = new Map<string, { readonly code: string; readonly files: ReadonlySet<string> }>();
+  const buildBootEntry = async (entry: string) => {
     const built = await viteBuild({
       configFile: false,
       logLevel: "warn",
@@ -579,7 +600,7 @@ function bootEntryPlugin(): Plugin {
         minify: true,
         sourcemap: false,
         lib: {
-          entry: "src/boot.ts",
+          entry,
           formats: ["iife"],
           name: "mateBoot",
           fileName: () => "boot.js",
@@ -603,17 +624,14 @@ function bootEntryPlugin(): Plugin {
     },
     configureServer(server) {
       server.watcher.on("change", (changed) => {
-        if (served?.files.has(changed)) served = undefined;
+        for (const [entry, { files }] of served) if (files.has(changed)) served.delete(entry);
       });
     },
     async transformIndexHtml(html, { path, server }) {
-      if (path === `/${DESIGN_HARNESS_PAGE}`) return html;
-      let code: string;
-      if (server === undefined) ({ code } = await buildBootEntry());
-      else {
-        served ??= await buildBootEntry();
-        ({ code } = served);
-      }
+      const entry = path === `/${DESIGN_HARNESS_PAGE}` ? "src/bootDesign.ts" : "src/boot.ts";
+      const built = served.get(entry) ?? (await buildBootEntry(entry));
+      if (server !== undefined) served.set(entry, built);
+      const { code } = built;
       // An inline script waits for every stylesheet linked before it. Ahead of the first, it runs
       // as the head is read, also on a load whose stylesheet is not cached yet (the first after a
       // release); and after the head's `<meta charset>`, which must stay in the page's first
@@ -916,6 +934,7 @@ export default defineConfig(({ command, mode }) => {
       devCompressionPlugin(),
       realConfigChangesPlugin(workspace?.sources ?? []),
       ...(workspace ? [workspacePackagesPlugin(workspace, packages)] : []),
+      ...(withoutCompiler ? [bundledDepsWithoutMapsPlugin()] : []),
       ...(process.env.T3CODE_WEB_ANALYZE === "1" ? [bundleCompositionPlugin()] : []),
       ...(designHarness === undefined
         ? []
@@ -963,7 +982,14 @@ export default defineConfig(({ command, mode }) => {
           // One chunk beside the entries, where the optimizer would split hundreds. Each module in it
           // runs when something imports it, as from a chunk of its own: the diff worker's listener
           // stays out of the window and the window's code out of the worker.
-          codeSplitting: { groups: [{ name: "shared", test: /./u }] },
+          // What the app imports only when it draws it (highlighter grammars, diagrams, HEIC photos) is a
+          // chunk of its own, which a page load does not wait for.
+          codeSplitting: {
+            groups: [
+              { name: "on-demand", test: ON_DEMAND_PACKAGES, priority: 1 },
+              { name: "shared", test: /./u },
+            ],
+          },
           strictExecutionOrder: true,
           // Vite keeps the bundle while this config is the same: a package edit made while no server
           // ran must change it.
