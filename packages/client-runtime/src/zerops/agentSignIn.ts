@@ -79,32 +79,28 @@ export const ZEROPS_AGENT_NAMES = {
  */
 export type AgentSignInFlow = "paste" | "type" | "approve";
 
-/** Each agent as the sign-in introduces it: its name, whose account it needs, its provider's page. */
+/** Each agent as the sign-in introduces it: its name, its provider's page. */
 export const AGENT_SIGN_IN_CARDS = {
   "claude-code": {
     name: "Claude Code",
-    account: "Connect with your Claude account",
     site: "Claude",
     brand: "Claude",
     flow: "paste",
   },
   codex: {
     name: "Codex",
-    account: "Connect with your ChatGPT account",
     site: "OpenAI",
     brand: "ChatGPT",
     flow: "type",
   },
   antigravity: {
     name: "Antigravity",
-    account: "Connect with your Google account",
     site: "Google",
     brand: "Google",
     flow: "paste",
   },
   grok: {
     name: "Grok Build",
-    account: "Connect with your Cursor account",
     site: "Cursor",
     brand: "Cursor",
     flow: "approve",
@@ -113,7 +109,6 @@ export const AGENT_SIGN_IN_CARDS = {
   ZeropsAgentId,
   {
     readonly name: string;
-    readonly account: string;
     readonly site: string;
     /** The subscription it signs in with, as its person knows it. */
     readonly brand: string;

@@ -9,7 +9,7 @@ import { useProjection } from "~/zerops/accountData";
  * picker, the band, the Crew tab's lock, the project panel's coding agents — it sits in a small
  * dialog (`ZeropsAgentSignInDialog`), opened on the agent that was asked for.
  *
- * A card per agent, with its own logo, says whose account it needs, the project's usual one
+ * A card per agent, with its own logo, says Connect and its name, the project's usual one
  * first, all of them shown. The chosen card opens into its numbered steps
  * where it stands, the others sitting back; one is open at a time, and its login starts that moment so the provider's page is ready by the time it is
  * asked for. *Open
@@ -167,11 +167,7 @@ interface AgentSignInViewProps {
 }
 
 /** OpenCode's card: it runs on its free models or a model provider's API key, never an account. */
-const OPENCODE_CARD = {
-  name: "OpenCode",
-  account: "Use Mate with free AI models",
-  connect: "Connect OpenCode",
-} as const;
+const OPENCODE_CONNECT = "Connect OpenCode";
 
 const OPENCODE = "opencode" as const;
 
@@ -247,7 +243,7 @@ export function AgentSignInView(props: AgentSignInViewProps) {
         <div className={OPEN_CLASS} data-agent-id={OPENCODE}>
           <div className={OPEN_HEAD_CLASS}>
             <OpenCodeLogoTile />
-            <span className={OPEN_TITLE_CLASS}>{OPENCODE_CARD.connect}</span>
+            <span className={OPEN_TITLE_CLASS}>{OPENCODE_CONNECT}</span>
             <CloseCard onClose={onClose} />
           </div>
           <Separator />
@@ -305,7 +301,6 @@ export function AgentSignInView(props: AgentSignInViewProps) {
         <Row
           aria-disabled={props.available === false || undefined}
           lead={<OpenCodeLogoTile />}
-          line={OPENCODE_CARD.account}
           meta={<ArrowRightIcon aria-hidden="true" className="size-4" />}
           onClick={() => {
             fold();
@@ -313,8 +308,8 @@ export function AgentSignInView(props: AgentSignInViewProps) {
           }}
           pressable
           render={<button disabled={props.available === false} type="button" />}
-          size="lg"
-          title={OPENCODE_CARD.name}
+          size="lg-line"
+          title={OPENCODE_CONNECT}
         />
       </div>
     );
@@ -425,13 +420,13 @@ function AgentCard({
       <Row
         aria-disabled={disabled || undefined}
         lead={<AgentLogoTile agentId={agentId} />}
-        line={replaces ? "Replaces current sign-in" : card.account}
+        line={replaces ? "Replaces current sign-in" : undefined}
         meta={<ArrowRightIcon aria-hidden="true" className="size-4" />}
         onClick={onChoose}
         pressable
         render={<button disabled={disabled} type="button" />}
-        size="lg"
-        title={card.name}
+        size={replaces ? "lg" : "lg-line"}
+        title={`Connect ${card.name}`}
       />
     </div>
   );
