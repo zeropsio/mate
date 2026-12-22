@@ -175,6 +175,10 @@ const HQ_STOPPED = new Map<string, string>([
   ],
   ["project_not_gone", "Zerops still lists the project after its deletion ended."],
   ["project_gone", "The project no longer exists in Platform."],
+  [
+    "project_in_other_organisation",
+    "Zerops has this project in another organization, so HQ did not delete it.",
+  ],
   ["app_not_found", "HQ could no longer find the application."],
   [
     "app_has_mate",

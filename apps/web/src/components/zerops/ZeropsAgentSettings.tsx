@@ -23,6 +23,7 @@ import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
 import { mateActivityAtom } from "~/zerops/mateActivityAtoms";
 import { useAgentLoginCancel } from "~/zerops/useAgentLoginCancel";
 import { useAgentSignOut } from "~/zerops/useAgentSignOut";
+import { useMateClaim } from "~/zerops/useMateClaim";
 import { useMateLogins } from "~/zerops/useMateLogins";
 import { useZeropsAgentAuth } from "~/zerops/useZeropsFeeds";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
@@ -33,6 +34,7 @@ import { AgentSettingsRow } from "./AgentSettingsRow";
 import { OpenCodeAgentKeys } from "./OpenCodeAgentKeys";
 import { ZeropsAgentAuthCard, type AgentSettingsActions } from "./ZeropsAgentAuthCard";
 import { recordedAgentRows } from "./ZeropsAgentAuthCard.logic";
+import { claimThenSignIn } from "./ZeropsAgentSignIn.logic";
 
 /**
  * Rows a Mate's Agents card holds while it is read. A reader who may sign it in gets the usual agent,
@@ -117,6 +119,9 @@ export function ZeropsAgentSettings({
       environment?.serverConfig?.providers.find(({ instanceId }) => instanceId === mainInstance)
         ?.driver,
     ) ?? agentIdForProviderInstance(mainInstance);
+  const claim = useMateClaim(
+    orgId === undefined || projectId === undefined ? null : { orgId, projectId },
+  );
   const limitClock = useAgentLimitClock();
   const activity = projectId === undefined ? EMPTY : mateActivityAtom(projectId);
   const limitedProvider = useAtomValue(activity, (answer) => answer?.limitProvider);
@@ -152,7 +157,13 @@ export function ZeropsAgentSettings({
           addLogin:
             capabilities?.mateLogins === true
               ? async (input) => {
-                  const id = await logins.add(input);
+                  // An API key's add is its sign-in: it claims a Mate that names no owner, as an account's does.
+                  const id = await new Promise<string | undefined>((resolve) => {
+                    void claimThenSignIn({
+                      claim: input.kind === "apiKey" ? claim : null,
+                      start: () => resolve(logins.add(input)),
+                    });
+                  });
                   if (id === undefined) return false;
                   if (input.kind === "subscription") openAgentSignIn(input.agent, id);
                   return true;

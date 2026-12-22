@@ -9,9 +9,10 @@
  * Steps, in order:
  *  a. refuse what has no sign-in of a person to end: an agent authorized by a
  *     project token (it belongs to the project, as `ZeropsProjectSigners`'
- *     D6 reasoning has it), an API-key login (it is removed instead), a login
- *     this project does not have, and as a login an agent's own (it is signed
- *     out as the agent, never removed);
+ *     D6 reasoning has it), an API-key login (a person removes it; offboarding
+ *     stops its sessions and forgets it with its key), a login this project does
+ *     not have, and as a login an agent's own (it is signed out as the agent,
+ *     never removed);
  *  b. cancel the login's running server-driven login session
  *     (`ZeropsAgentLogin.cancel`); offboarding leaves one started by a person it does not end
  *     (`Offboarder`): the new owner's own sign-in runs in its scratch home, untouched by the rest;
@@ -331,6 +332,10 @@ export const make = (options: ZeropsSignOutOptions) => {
           : Effect.gen(function* () {
               const login = yield* known(target.loginId);
               if (login.kind === "apiKey") {
+                if (isOffboarder(asker)) {
+                  yield* endLogin(login, asker);
+                  return yield* zeropsLogins.forget(login.id);
+                }
                 return yield* new ZeropsAgentLoginError({
                   reason: "invalid-login",
                   detail: "An API key has no sign-in to end: remove the login instead.",

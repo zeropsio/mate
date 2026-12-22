@@ -109,7 +109,7 @@ it.effect(
 
 // witness: apps/server/src/zerops/ZeropsOffboarding.ts | const lost = owner === null ? previous : undefined; → const lost = undefined;
 it.effect(
-  "RH-OWNER-LOST: An owner HQ takes from the Mate, naming nobody, has their personal logins and those without a recorded signer signed out before another owner is named, also when the Mate was stopped meanwhile; a colleague's login, project tokens and API keys remain, and an owner HQ has not said signs nobody out",
+  "RH-OWNER-LOST: An owner HQ takes from the Mate, naming nobody, has their personal logins and those without a recorded signer signed out before another owner is named, also when the Mate was stopped meanwhile; the API key they added goes with them; a colleague's login or API key, one nobody is recorded for and project tokens remain, and an owner HQ has not said signs nobody out",
   () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
@@ -130,7 +130,9 @@ it.effect(
             login("jans", "authorized"),
             login("terminal", "authorized"),
             login("project-token", "authorized", { default: true, agent: "grok", token: true }),
-            login("project-key", "authorized", { kind: "apiKey", signedInBy: EVA }),
+            login("evas-key", "authorized", { kind: "apiKey" }),
+            login("jans-key", "authorized", { kind: "apiKey" }),
+            login("project-key", "authorized", { kind: "apiKey" }),
           ]),
           signOut: (target) => Ref.update(signedOut, (current) => [...current, target]),
         });
@@ -140,15 +142,43 @@ it.effect(
       const before = yield* boot;
       yield* before.signIns.save("evas", { by: EVA });
       yield* before.signIns.save("jans", { by: JAN });
+      yield* before.signIns.save("evas-key", { by: EVA });
+      yield* before.signIns.save("jans-key", { by: JAN });
       expect(yield* before.service.checkNow).toBe(0);
       yield* Ref.set(owner, undefined);
       expect(yield* before.service.checkNow).toBe(0);
 
       yield* Ref.set(owner, null);
       const after = yield* boot;
-      expect(yield* after.service.checkNow).toBe(2);
-      expect(yield* Ref.get(signedOut)).toEqual([{ loginId: "evas" }, { loginId: "terminal" }]);
+      expect(yield* after.service.checkNow).toBe(3);
+      expect(yield* Ref.get(signedOut)).toEqual([
+        { loginId: "evas" },
+        { loginId: "evas-key" },
+        { loginId: "terminal" },
+      ]);
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+// witness: apps/server/src/zerops/ZeropsOffboarding.ts | Effect.catchCause((cause) => → Effect.catch((cause) =>
+it.effect(
+  "RH-SIGN-OUT-DIES: A login whose sign-out dies, as when settings cannot be written, is not counted, and the person's other logins are signed out all the same",
+  () =>
+    Effect.gen(function* () {
+      const signedOut = yield* Ref.make<ReadonlyArray<SignOutTarget>>([]);
+      const service = yield* make({
+        signers: Effect.succeed({ "evas-key": EVA, evas: EVA }),
+        owner: Effect.succeed(JAN),
+        signIns: yield* memorySignInStore(),
+        logins: Effect.succeed([]),
+        signOut: (target) =>
+          "loginId" in target && target.loginId === "evas-key"
+            ? Effect.die(new Error("settings.json: no space left on device"))
+            : Ref.update(signedOut, (current) => [...current, target]),
+        takeHeard: Effect.succeed({ [EVA]: "left" as const }),
+      });
+      expect(yield* service.checkNow).toBe(1);
+      expect(yield* Ref.get(signedOut)).toEqual([{ loginId: "evas" }]);
+    }),
 );
 
 // witness: apps/server/src/zerops/ZeropsOffboarding.ts | (owner !== undefined && !ownsMate(owner, voiceHolder)) || → false ||

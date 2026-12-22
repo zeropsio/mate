@@ -565,7 +565,7 @@ it.effect(
 
 // witness: apps/server/src/zerops/ZeropsSignOut.ts |       if (DEFAULT_LOGIN_IDS.has(loginId)) { →       if (DEFAULT_LOGIN_IDS.has(loginId.toLowerCase())) {
 it.effect(
-  "ZS8: An API-key login is removed without a CLI but never signed out, an agent's own login cannot be removed, and an unknown login is refused",
+  "ZS8: An API-key login is removed without a CLI and never signed out for a person, offboarding forgets it once its sessions stopped, an agent's own login cannot be removed, and an unknown login is refused",
   () =>
     Effect.gen(function* () {
       const WORK: MateLogin = {
@@ -615,6 +615,10 @@ it.effect(
       assert.deepStrictEqual(yield* Ref.get(order), []);
 
       yield* service.remove(KEY.id, SessionSubject.make("test-person"));
+      assert.deepStrictEqual(yield* Ref.get(order), ["stop", `forget:${KEY.id}`]);
+
+      yield* Ref.set(order, []);
+      yield* service.signOut({ loginId: KEY.id }, { ends: () => true });
       assert.deepStrictEqual(yield* Ref.get(order), ["stop", `forget:${KEY.id}`]);
 
       const unknown = yield* Effect.result(service.signOut({ loginId: "codex-gone" }, BY_SERVER));

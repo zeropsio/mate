@@ -10,7 +10,8 @@
  * `no_access` for, by the one sign-out a person can ask for (`ZeropsSignOut`):
  * its login session cancelled (never one a person who stays started, as a new owner signing in
  * while the hand-over reaches the Mate), its live provider sessions stopped, its CLI
- * logged out, its credential gone, an agent's flag cleared. Any other answer
+ * logged out, its credential gone, an agent's flag cleared. A login they made with an API key is
+ * forgotten with its key. Any other answer
  * signs nobody out: HQ silent — unreachable, refusing, or `unknown` for a
  * person — never logs a room out. A sign-out that stumbles is logged, the rest go on.
  *
@@ -21,14 +22,14 @@
  * whatever access its signer keeps through their organization role. That includes an OAuth
  * credential made in a terminal and authorized in the dashboard: it has no Mate signer, so the
  * hand-over ends it and the new owner signs in through Mate. Project tokens and API-key logins
- * belong to the project and stay. The baseline is kept with the server's sign-in records so a
+ * stay through a hand-over. The baseline is kept with the server's sign-in records so a
  * hand-over is seen across a restart.
  *
  * HQ naming nobody after an owner is that owner's loss: HQ clears a Mate's owner only when Zerops
  * confirmed they left the organization or cannot open the project, and sends no `owner` value on a
  * read it could not make. From then on anyone the project opens for may act here, so the pass that
- * hears it signs out the owner's personal logins and those with no Mate signer, and leaves every
- * other person's. The baseline stays at the owner who left: a Mate stopped or unlinked meanwhile
+ * hears it signs out the owner's logins, API keys included, and the personal ones with no Mate
+ * signer, and leaves every other person's. The baseline stays at the owner who left: a Mate stopped or unlinked meanwhile
  * does it at its next start or link, and the next owner named is still a hand-over.
  *
  * Voice's OpenAI key is there only for the Mate's owner (`VoiceKeys`): any pass that finds one kept
@@ -89,9 +90,13 @@ const loginKey = (login: ZeropsLogin): string => (login.default ? login.agent : 
 const loginTarget = (login: ZeropsLogin): SignOutTarget =>
   login.default ? { agentId: login.agent } : { loginId: login.id };
 
-/** Every personal login whose signer `ends` (`undefined`: no Mate signer), present or marked. */
+/**
+ * Every personal login whose signer `ends` (`undefined`: no Mate signer), present or marked, and
+ * every API-key login whose signer is `lost`.
+ */
 function personalSignOutTargets(
   ends: (signer: ZeropsUserId | undefined) => boolean,
+  lost: ZeropsUserId | undefined,
   signers: ProjectSigners,
   logins: ReadonlyArray<ZeropsLogin>,
 ): ReadonlyArray<SignOutTarget> {
@@ -103,11 +108,12 @@ function personalSignOutTargets(
   }
   for (const login of logins) {
     const target = loginTarget(login);
-    if (login.token || login.kind === "apiKey") {
+    const signer = signers[loginKey(login)] ?? login.signedInBy;
+    const keyStays = login.kind === "apiKey" && (lost === undefined || signer !== lost);
+    if (login.token || keyStays) {
       targets.delete(targetKey(target));
       continue;
     }
-    const signer = signers[loginKey(login)] ?? login.signedInBy;
     if (login.state === "not-authorized" || !ends(signer)) continue;
     targets.set(targetKey(target), target);
   }
@@ -150,7 +156,7 @@ export const make = (options: {
           ends: (person) => gone(person) || ((handOver || lost !== undefined) && ends(person)),
         };
         if (handOver || lost !== undefined) {
-          for (const target of personalSignOutTargets(ends, signers, yield* options.logins))
+          for (const target of personalSignOutTargets(ends, lost, signers, yield* options.logins))
             targets.set(targetKey(target), target);
         }
         for (const [key, signer] of Object.entries(signers)) {
@@ -195,12 +201,14 @@ export const make = (options: {
         for (const target of targets.values()) {
           const done = yield* options.signOut(target, offboarder).pipe(
             Effect.as(true),
-            Effect.catch((error) =>
+            // A defect too: settings that cannot be written must not keep the other logins in.
+            Effect.catchCause((cause) =>
               Effect.as(
-                Effect.logWarning("zerops offboarding: a login was not signed out", {
-                  ...target,
-                  error,
-                }),
+                Effect.logWarning(
+                  "zerops offboarding: a login was not signed out",
+                  { ...target },
+                  cause,
+                ),
                 false,
               ),
             ),
