@@ -47,8 +47,9 @@ export const DRIVER_CAPABILITIES: Readonly<Record<BridgeDriver, DriverCapabiliti
   },
   codex: {
     sendReturns: "on-accept",
-    // A mid-turn turn/start is queued by Codex as a new turn; turn/steer is unwired.
-    steer: "driver-queue",
+    // A turn/start while a turn runs joins it, answered with that turn's id (codex 0.179, live).
+    steer: "native",
+    // Its item comes as Codex takes the words, never as its model reads them.
     steerTaken: false,
     interrupt: { confirmedByAgent: true, closesSession: false },
     // An app-server exit gives session.exited and no turn end.

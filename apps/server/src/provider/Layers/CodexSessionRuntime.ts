@@ -2854,9 +2854,8 @@ export const makeCodexSessionRuntime = (
           const turnId = TurnId.make(response.turn.id);
           yield* updateSession(sessionRef, (session) => ({
             status: "running",
-            // Codex accepts follow-ups while the current turn is still
-            // running. The response contains the queued turn id, but
-            // turn/interrupt only accepts the id that is active now.
+            // A follow-up joins the running turn and answers with its id; an older Codex may answer
+            // with a later turn's, while turn/interrupt takes only the one active now.
             activeTurnId: session.activeTurnId ?? turnId,
             ...(normalizedModel ? { model: normalizedModel } : {}),
           }));

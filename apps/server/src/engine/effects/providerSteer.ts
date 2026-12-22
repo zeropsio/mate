@@ -1,8 +1,8 @@
 /**
  * `provider.steer` (process-bound, lane `turn`): a person's message into the running turn, only
- * on a driver that really takes one (Claude, OpenCode), or an answer into the turn that waits on
- * it (Codex takes a mid-turn turn start into its running turn); admitted for the person steering
- * first, it settles on the bridge's evidence, as a send does.
+ * on a driver that really takes one (Claude, Codex, OpenCode), or an answer into the turn that
+ * waits on it; admitted for the person steering first, it settles on the bridge's evidence, as a
+ * send does.
  *
  * @module engine/effects/providerSteer
  */
