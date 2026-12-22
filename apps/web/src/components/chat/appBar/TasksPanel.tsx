@@ -33,14 +33,13 @@ import {
 import { cn } from "~/lib/utils";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
-import { Chip } from "~/components/ui/chip";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "~/components/ui/collapsible";
 import { Separator } from "~/components/ui/separator";
 import { Spinner } from "~/components/ui/spinner";
 import { WaitsOnYou } from "~/components/ui/stops";
 import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
-import { BacklogEmpty } from "~/components/zerops/projectAutomation/BoardList";
+import { BacklogEmpty, NoNumberMark } from "~/components/zerops/projectAutomation/BoardList";
 import type { NewTaskAt } from "~/components/zerops/projectAutomation/NewBoardTask";
 import { LeaveDialogContext } from "~/components/zerops/gitBrowser/GitBrowserLink";
 import { ReleaseTrayContext } from "~/components/zerops/review/ReleaseCard";
@@ -218,9 +217,7 @@ function TaskRow({
       >
         <span className="flex min-h-10 min-w-0 flex-1 items-center gap-2 ps-2">
           {waiting ? (
-            <Chip aria-hidden="true" className="min-w-5" form="mark" muted>
-              <span className="text-caption font-medium">#</span>
-            </Chip>
+            <NoNumberMark />
           ) : row.act === undefined && row.waits ? (
             <WaitsOnYou>
               <WorkLead row={row} />
@@ -406,7 +403,7 @@ function ReleaseTray({
         )}
         <div className="grid min-w-0 flex-1 gap-0.5">
           <div className="flex min-w-0 items-center gap-2">
-            <Text className="font-medium" id={titleId} render={<h2 />} variant="heading">
+            <Text className="font-medium" id={titleId} render={<h2 />} variant="headline">
               {said}
             </Text>
             {release.production === undefined ? null : (
@@ -640,16 +637,7 @@ export function TasksList({
                 <Text className="font-medium" render={<span />} variant="headline">
                   {mateTaskGroupName("queued")}
                 </Text>
-                {backlog.rows.length === 0 ? (
-                  // Open, its own words under it say so.
-                  <span className="flex transition-opacity duration-150 group-aria-expanded/fold:opacity-0 motion-reduce:transition-none">
-                    <Badge tone="neutral">
-                      <Text className="font-normal" render={<span />} variant="meta">
-                        {MATE_BAR_WORDS.noTasks}
-                      </Text>
-                    </Badge>
-                  </span>
-                ) : (
+                {backlog.rows.length === 0 ? null : (
                   <Badge count tone="neutral">
                     {String(backlog.rows.length)}
                   </Badge>

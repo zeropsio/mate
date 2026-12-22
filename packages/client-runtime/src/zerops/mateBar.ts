@@ -957,8 +957,6 @@ export const MATE_BAR_WORDS = {
   openBoard: "Open Task board",
   /** Beside Production at the panel's foot: a version runs there. */
   live: "Live",
-  /** The panel's Backlog holds none, beside its name. */
-  noTasks: "No Tasks",
   /** The Board's close, back to the page it was opened from. */
   closeBoard: "Close Task board",
   /** The Mate's own part with no work under way: free, or at work on what has no Draft yet. */

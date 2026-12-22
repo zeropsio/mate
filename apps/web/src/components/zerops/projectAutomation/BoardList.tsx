@@ -514,7 +514,13 @@ function BoardItemRow({
             >
               <span className={LEAD}>{mark}</span>
               {after === null ? (
-                <Text className={TITLE} ref={titleRef} render={<span />} truncate variant="heading">
+                <Text
+                  className={cn(TITLE, "font-normal")}
+                  ref={titleRef}
+                  render={<span />}
+                  truncate
+                  variant="heading"
+                >
                   {title}
                   {part === undefined ? null : (
                     <Text className="ms-2" render={<span />} variant="meta">
@@ -525,7 +531,7 @@ function BoardItemRow({
               ) : (
                 <span className={cn(TITLE, "flex items-center gap-3")}>
                   <Text
-                    className="min-w-0"
+                    className="min-w-0 font-normal"
                     ref={titleRef}
                     render={<span />}
                     truncate
@@ -552,10 +558,19 @@ function BoardItemRow({
   );
 }
 
+/** What a task with no Draft is known by, on the Board and in a Mate's work panel: a bare `#`. */
+export function NoNumberMark() {
+  return (
+    <Chip aria-hidden="true" className="min-w-5" form="mark" muted>
+      <span className="text-caption font-medium">#</span>
+    </Chip>
+  );
+}
+
 /**
  * What leads a row, as the pill's list leads it: a Draft's `#N` in its stop's ink (muted for one
- * that ended unmerged), else the Board's mark for work with no Draft; the reader's mark on it where
- * its next step is theirs.
+ * that ended unmerged), else a bare `#` for work with no Draft (`NoNumberMark`); the reader's mark
+ * on it where its next step is theirs.
  */
 function WorkMark({
   number,
@@ -572,7 +587,7 @@ function WorkMark({
 }) {
   const mark =
     number === null ? (
-      <SquareKanbanIcon aria-hidden="true" className="size-4 text-muted-foreground" />
+      <NoNumberMark />
     ) : phase === null ? (
       <Chip form="change" muted>
         {number}
@@ -663,7 +678,7 @@ export function TaskRowLead({
 
 /**
  * One task of the Board, in its lane, in the grammar of every row: its `#N` once it has a Draft,
- * else the Board's mark, its title, its card's words, and Take or Let its Mate try again where the
+ * else a bare `#`, its title, its card's words, and Take or Let its Mate try again where the
  * Board offers it.
  */
 function TaskItem({
@@ -1630,12 +1645,11 @@ const ROW =
 const PRESS = "col-span-full row-start-1 grid grid-cols-subgrid items-center";
 
 /**
- * The `#N` or the Board's mark, centred in one column as wide as a two-figure `#N` with its gap and
- * the row's own padding (a subgrid's first track holds it), so every title starts on one edge down
- * the page and a lone mark stands no further from its title than a `#N` does; a longer `#N` widens
- * its own lane.
+ * The `#N` or the bare `#`, on its lane's head's edge, in one column as wide as a two-figure `#N` with
+ * its gap and the row's own padding (a subgrid's first track holds it), so every title starts on
+ * one edge down the page; a longer `#N` widens its own lane.
  */
-const LEAD = "col-start-1 row-start-1 me-2.5 flex h-5 items-center justify-center";
+const LEAD = "col-start-1 row-start-1 me-2.5 flex h-5 items-center";
 const TITLE = "col-start-2 row-start-1 min-w-0";
 /**
  * The card's words at the row's end, right-aligned; a press after them keeps its own column. On a

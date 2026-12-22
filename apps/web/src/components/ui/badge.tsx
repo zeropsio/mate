@@ -20,7 +20,7 @@ import { Dot } from "./dot";
  * which keeps its one look. The dot form is a `Dot` before its words.
  */
 const badgeVariants = cva(
-  "relative inline-flex min-w-0 shrink-0 items-center gap-1 whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background [&_svg:not([class*='size-'])]:size-3 [&_svg]:pointer-events-none [&_svg]:shrink-0",
+  "relative inline-flex min-w-0 shrink-0 items-center gap-1 whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background [&_svg:not([class*='size-'])]:size-3! [&_svg]:pointer-events-none [&_svg]:shrink-0",
   {
     defaultVariants: { tone: "neutral", form: "pill", corner: "none" },
     variants: {

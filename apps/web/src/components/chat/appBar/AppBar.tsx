@@ -565,6 +565,11 @@ export function AppBarView({
       bar.release.look === "failed")
       ? bar.release.look
       : null;
+  // Merged changes the reader can release now: the work button says them in place of its tasks.
+  const ready =
+    releaseCard !== null && bar.release?.look === "offered" && bar.release.waits?.can === true
+      ? bar.release.waits
+      : null;
   const drawnRef = useRef(false);
   useEffect(() => {
     drawnRef.current = true;
@@ -761,7 +766,7 @@ export function AppBarView({
               <Button
                 aria-expanded={tasksOpen}
                 aria-haspopup="dialog"
-                aria-label={`${MATE_BAR_WORDS.workSaid(mate.name, openTasks, waits)}${goes === null ? "" : `, ${MATE_BAR_WORDS.release[goes]}`}`}
+                aria-label={`${MATE_BAR_WORDS.workSaid(mate.name, openTasks, waits)}${goes === null ? "" : `, ${MATE_BAR_WORDS.release[goes]}`}${ready === null ? "" : `, ${MATE_BAR_WORDS.releaseWaits(ready)}`}`}
                 className="[--mark-ground:var(--color-popover)]"
                 data-pressed={tasksOpen ? "" : undefined}
                 onClick={(event) => {
@@ -771,7 +776,7 @@ export function AppBarView({
                 variant="secondary"
               >
                 {/* Its count alone: that something waits on the reader is the Needs you count's to say. */}
-                {openTasks === 0 ? (
+                {openTasks === 0 || ready !== null ? (
                   <SquareKanbanIcon aria-hidden="true" />
                 ) : (
                   // A red dot on its glyph while the Mate has Drafts or pull requests open, seen from
@@ -782,7 +787,20 @@ export function AppBarView({
                   </span>
                 )}
                 <span className="hidden @2xl/app-bar:inline">{MATE_BAR_WORDS.work(mate.name)}</span>
-                {openTasks === 0 ? null : (
+                {ready === null ? null : (
+                  // At every width: the bar has no Release button of its own beside it.
+                  <BarCount>
+                    <span className="flex">
+                      <Badge tone="info">
+                        <RocketIcon aria-hidden="true" className="text-status-busy-text" />
+                        {ready.count === null ? null : (
+                          <span className="tabular-nums">{String(ready.count)}</span>
+                        )}
+                      </Badge>
+                    </span>
+                  </BarCount>
+                )}
+                {openTasks === 0 || ready !== null ? null : (
                   <span className="hidden @2xl/app-bar:inline-flex">
                     <BarCount>
                       <Badge count tone="neutral">

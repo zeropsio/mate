@@ -42,7 +42,7 @@ const toggleVariants = cva(
         default: "border-transparent",
         ghost:
           "border-transparent text-foreground shadow-none [:disabled,:active,[data-pressed]]:shadow-none before:shadow-none disabled:opacity-100 disabled:text-muted-foreground disabled:[&_svg]:opacity-100",
-        pill: "rounded-full border-foreground/12 text-muted-foreground shadow-none before:shadow-none hover:text-foreground data-pressed:border-foreground data-pressed:bg-popover data-pressed:text-foreground data-pressed:inset-ring-[0.5px] data-pressed:inset-ring-foreground",
+        pill: "rounded-full border-foreground/12 text-muted-foreground shadow-none before:shadow-none hover:text-foreground data-pressed:border-foreground data-pressed:bg-popover data-pressed:text-foreground",
         outline:
           "border-input bg-field bg-clip-ground shadow-xs/5 hover:bg-field-hover data-pressed:bg-field-pressed not-disabled:not-active:not-data-pressed:before:shadow-edge [:disabled,:active,[data-pressed]]:shadow-none",
         /**

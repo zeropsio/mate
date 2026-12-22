@@ -114,7 +114,8 @@ V: the work ladder table (**Backlog**, **Drafts**, **Pull requests**, **main**, 
   opened from. Its Merged lane offers the release.
   In a Mate's conversation the release stands at the foot of the panel of its work instead: folded to
   how it stands, opening whole there from a press anywhere on its head. The panel is as tall as what
-  it holds, up to the window. The panel's button wears a mark while a release runs or failed.
+  it holds, up to the window. The panel's button wears a mark while a release runs or failed, and while
+  the reader can release merged changes, a rocket with their count in place of its own tasks' count.
   The top bar belongs to the Mate you are in; the side
   panel's button sits beside it. No Mate list or home icon in it.
 - **Menu**: Orientation and notifications. A group has a project link on its row; a button goes
