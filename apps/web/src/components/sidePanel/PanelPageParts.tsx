@@ -21,7 +21,10 @@ const PAGE_INSET = "p-5";
 
 /**
  * A page's tools across its top, under the frame's head: where it is (an address, a path, a
- * table), its few presses at the end. The rule under it parts it from what it heads.
+ * table), its few presses at the end. The rule under it parts it from what it heads. It owns one
+ * inset for every page: its first word or glyph stands on the head's text edge (22 px), a field
+ * that leads it with its box 10 px before that so its glyph does, a press that leads it with its
+ * ground before that so its words do; its last icon stands on Close's centre line.
  */
 export function PanelPageBar({
   children,
@@ -33,8 +36,10 @@ export function PanelPageBar({
   readonly end?: ReactNode;
 }) {
   return (
-    <PanelBar data-panel-page-bar="" edge="frame" size="lg">
-      <div className="flex min-w-0 flex-1 items-center gap-2">{children}</div>
+    <PanelBar className="ps-5.5" data-panel-page-bar="" edge="frame" size="lg">
+      <div className="flex min-w-0 flex-1 items-center gap-2 [&>button:first-child]:-ms-2.5 [&>[data-slot=input-group]:first-child]:-ms-2.5">
+        {children}
+      </div>
       {end === undefined || end === null ? null : (
         <div className="flex shrink-0 items-center">{end}</div>
       )}
