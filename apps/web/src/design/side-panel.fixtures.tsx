@@ -557,7 +557,12 @@ const MERGED_READ = {
     tag: "v0.1.18",
     at: "2026-12-10T09:00:00Z",
     changes: [
-      { number: 4, title: "Track an order from its email", at: "2026-12-10T09:00:00Z" },
+      {
+        number: 4,
+        title:
+          "Track an order from its email on a phone that never signed in before, at the shop or at home",
+        at: "2026-12-10T09:00:00Z",
+      },
       { number: 3, title: "Pay in two parts", at: "2026-12-08T09:00:00Z" },
     ],
   },

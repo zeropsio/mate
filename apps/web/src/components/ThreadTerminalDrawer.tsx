@@ -1779,7 +1779,7 @@ export default function ThreadTerminalDrawer({
             </>
           }
         >
-          <TabRow aria-label="Shells" className="min-w-0 overflow-x-auto">
+          <TabRow aria-label="Shells" className="-ms-2 min-w-0 overflow-x-auto">
             {normalizedTerminalIds.map((terminalId) => (
               <Tab
                 active={terminalId === resolvedActiveTerminalId}

@@ -179,10 +179,10 @@ export function MergedChangesView({
   );
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-5 pt-5 pb-8 max-sm:px-4">
-      <div className="grid min-w-0 gap-7">
+      <div className="grid grid-cols-1 gap-7">
         {aheadGroup}
         {merged.length === 0 ? null : (
-          <section className="grid min-w-0 gap-2">
+          <section className="grid grid-cols-1 gap-2">
             <Text render={<h3 />} variant="label">
               {MERGED_CHANGES_WORDS.merged}
             </Text>
@@ -190,7 +190,7 @@ export function MergedChangesView({
           </section>
         )}
         {live === undefined || live.changes.length === 0 ? null : (
-          <section className="grid min-w-0 gap-2">
+          <section className="grid grid-cols-1 gap-2">
             <Text render={<h3 />} variant="label">
               {MERGED_CHANGES_WORDS.live(live.tag)}
             </Text>
