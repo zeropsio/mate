@@ -1563,6 +1563,7 @@ function Column() {
       onAskMate={async () => null}
       onSignIn={noop}
       {...(TAB?.opened === undefined ? {} : { opened: TAB.opened })}
+      {...(TAB?.now === undefined ? {} : { now: TAB.now })}
       providers={CREW_AGENTS}
       reader={{ name: "Dana Novak", picture: null }}
     />

@@ -38,7 +38,15 @@ import type {
   ServerProvider,
   ZeropsAgentId,
 } from "@t3tools/contracts";
-import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
+import {
+  MATE_SHAPE_OF_TINT,
+  MATE_TINT_IDS,
+  type MateShapeId,
+  type MateTintId,
+} from "@t3tools/shared/brand";
+import { snapshotCrewPulse } from "@t3tools/client-runtime/zerops/crew/crewPulse";
+import { useZeropsSessionOptional } from "~/zerops/sessionContext";
+import { useHqProjectPerson, zeropsMateOwnerOf } from "~/zerops/useZeropsMateOwners";
 import type { CrewDefinition } from "@t3tools/shared/crewHome";
 import type { ReactNode } from "react";
 import { useNavigate } from "@tanstack/react-router";
@@ -73,7 +81,9 @@ import type { ArrivalOffer } from "~/zerops/mateArrival";
 
 import { ZeropsMateEmptyState } from "../ZeropsMateEmptyState";
 import { crewDevHosts } from "./CrewEditors.logic";
+import { CrewNow, type CrewNowCrew } from "./CrewNow";
 import { CrewSectionHost } from "./CrewSectionHost";
+import { useCrewCardRuns } from "./crewPulseReads";
 import { useCrewReviewer } from "./useCrewReader";
 import { Text } from "~/components/ui/text";
 
@@ -122,6 +132,7 @@ export function CrewPanel({
   const signIn = useMateSignIn(
     whoLivesHere.kind === "mate" ? whoLivesHere.mate.projectId : undefined,
   );
+  const now = useCrewNow(environmentId, whoLivesHere.kind === "mate" ? whoLivesHere.mate : null);
   if (whoLivesHere.kind === "mate" && mateSignInNeeded(signIn)) {
     return (
       <div className="h-full" data-crew-panel="no-agent">
@@ -178,10 +189,51 @@ export function CrewPanel({
       // when it is a person chat, else the main one.
       onAskMate={askMate}
       onSignIn={(lock) => onSignIn(lock.agentId)}
+      now={now}
       providers={providers}
       reader={reader}
     />
   );
+}
+
+/**
+ * What each crew with a pulse does now, from the same answers as the crews card: its line
+ * (`snapshotCrewPulse`, a wait on a colleague's Mate naming its person) and its pieces under way
+ * (`useCrewCardRuns`).
+ */
+function useCrewNow(
+  environmentId: EnvironmentId,
+  mate: { readonly name: string; readonly projectId?: string | undefined } | null,
+): ReadonlyArray<CrewNowCrew> {
+  const crews = useCrewsOfMate(environmentId);
+  const mateName = mate?.name ?? MATE_WORD;
+  const runs = useCrewCardRuns(environmentId, mateName);
+  const people = useHqProjectPerson(mate?.projectId ?? "");
+  const viewer = useZeropsSessionOptional()?.user?.id;
+  const ownerOf = zeropsMateOwnerOf(people?.owner, viewer);
+  const owner = ownerOf === undefined || ownerOf.isViewer ? null : ownerOf.name;
+  return crews.flatMap(({ crewId, crew }) => {
+    const snapshot = crew.snapshot;
+    if (snapshot === null) return [];
+    const line = snapshotCrewPulse({ snapshot, asks: null, mateName, owner });
+    if (line === null) return [];
+    return [
+      {
+        crewId,
+        line,
+        run: runs[crewId],
+        seats: snapshot.crewmates.map((crewmate) => {
+          const tint = MATE_TINT_IDS.find((id) => id === crewmate.tint) ?? MATE_TINT_IDS[0];
+          return {
+            handle: crewmate.handle,
+            name: crewmate.displayName,
+            tint,
+            shape: MATE_SHAPE_OF_TINT[tint],
+          };
+        }),
+      },
+    ];
+  });
 }
 
 /** The page's key for a new crew before the Mate names it: never a crew id, so never sent as one. */
@@ -211,6 +263,8 @@ interface CrewPanelBodyProps {
   readonly makesCrews: boolean;
   /** Opens where the Mate is updated; `null` where that place is not known yet. */
   readonly onUpdateMate: (() => void) | null;
+  /** What each crew with a pulse does now, standing over the crews' cards (`CrewNow`). */
+  readonly now?: ReadonlyArray<CrewNowCrew> | undefined;
   /** The page as it opens: a crew edited or asked to be removed, a new crew held (a harness's states). */
   readonly opened?: {
     readonly editing?: string;
@@ -250,6 +304,7 @@ export function CrewPanelBody({
   makesCrews,
   onUpdateMate,
   opened,
+  now = [],
 }: CrewPanelBodyProps) {
   const [asked, setView] = useCrewView(environmentId);
   // The one card being edited or asked to be removed: a crew's id and what is asked of it.
@@ -358,7 +413,8 @@ export function CrewPanelBody({
   const offersNew = draft === null && !firstFree && accessOf(null).crew === null;
   return (
     <CrewPanelFrame status={first.crew.status}>
-      <div className="flex flex-col gap-4 px-5 pt-4 pb-6">
+      <div className="flex flex-col gap-4 px-5 pt-5 pb-6">
+        <CrewNow crews={now} />
         {crews.map((row) => host(row.crewId, row.crew))}
         {drafted === null ? null : host(drafted.id, null)}
         {/* A Mate that cannot name a new crew offers its update in New crew's place. */}

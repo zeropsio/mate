@@ -16,7 +16,10 @@ import {
   type CrewTask,
   type Crewmate,
 } from "@t3tools/contracts";
-import type { MateTintId } from "@t3tools/shared/brand";
+import { MATE_SHAPE_OF_TINT, type MateTintId } from "@t3tools/shared/brand";
+import type { CrewNowCrew } from "~/components/zerops/crew/CrewNow";
+
+import { face, line } from "./crew-line.fixtures";
 import type { CrewDefinition, CrewMemberSpec } from "@t3tools/shared/crewHome";
 
 /** The Mate the crews are of. */
@@ -304,15 +307,89 @@ export interface CrewTabState {
     readonly draft?: { readonly id: string; readonly definition: CrewDefinition | null };
   };
   readonly press?: string;
+  /** What each crew with a pulse does now, over the cards (`CrewNow`). */
+  readonly now?: ReadonlyArray<CrewNowCrew>;
 }
 
 const THREE = [GUESTBOOK, DOCS, CHECK];
+
+const seat = (handle: string, name: string, tint: MateTintId) => ({
+  handle,
+  name,
+  tint,
+  shape: MATE_SHAPE_OF_TINT[tint],
+});
+const SEATS = [
+  seat("ines", "Ines", "violet"),
+  seat("theo", "Theo", "sky"),
+  seat("juno", "Juno", "coral"),
+  seat("pax", "Pax", "sand"),
+  seat("edda", "Edda", "rose"),
+];
+const pieceNow = (
+  taskId: string,
+  handle: string,
+  title: string,
+  moves: boolean,
+  words: string | null,
+) => ({
+  taskId,
+  title,
+  handle,
+  moves,
+  words,
+  since: moves ? at(4) : null,
+});
+/**
+ * Two crews on one Mate: Guestbook crew at work on 13 pieces with five crewmates, three under way,
+ * one waiting on the person; Docs crew up next behind it.
+ */
+const NOW: ReadonlyArray<CrewNowCrew> = [
+  {
+    crewId: "guestbook",
+    seats: SEATS,
+    line: line(12, {
+      since: at(12),
+      crewId: "guestbook",
+      name: "Guestbook crew",
+      state: "works",
+      faces: [face("theo", "sky", "working"), face("juno", "coral", "working")],
+      words: "Theo and Juno work",
+      progress: { done: 7, total: 13 },
+    }),
+    run: {
+      pieces: [
+        pieceNow("t8", "theo", "Seed packets on the product page", true, null),
+        pieceNow("t9", "juno", "Delivery estimates by postcode", true, null),
+        pieceNow("t10", "pax", "A photo for every repotting step", false, "Waits for you"),
+      ],
+      upNext: 3,
+      after: null,
+    },
+  },
+  {
+    crewId: "docs",
+    seats: SEATS,
+    line: line(30, {
+      since: at(30),
+      crewId: "docs",
+      name: "Docs crew",
+      state: "waits",
+      upNext: true,
+      faces: [face("ines", "violet", "idle")],
+      words: "Up next, after Guestbook crew",
+      progress: null,
+    }),
+    run: { pieces: [], upNext: 0, after: "Up next, after Guestbook crew" },
+  },
+];
 
 export const CREW_TAB_STATES: Readonly<Record<string, CrewTabState>> = {
   three: { crews: THREE },
   six: { crews: [SIX] },
   "edit-six": { crews: [SIX], opened: { editing: "main" } },
   work: { crews: [WORKING, DOCS_UP_NEXT, CHECK] },
+  now: { crews: [WORKING, DOCS_UP_NEXT], now: NOW },
   waits: { crews: [WORKING, DOCS_UP_NEXT_WAITS, CHECK_PLAN_WAITS] },
   edit: { crews: THREE, opened: { editing: "guestbook" } },
   "edit-asks-on": {
