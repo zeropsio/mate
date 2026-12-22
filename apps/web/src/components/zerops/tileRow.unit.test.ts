@@ -39,3 +39,17 @@ it("MN-TILEFOLD: A row of tiles shows the front door first and at most three til
     [["app", "api", "billing"], ["search"], ["admin", "docs"]],
   ]);
 });
+
+// witness: apps/web/src/components/zerops/addresses/tileRow.logic.ts | if (seats > 1 && failed >= seats) → if (failed > seats)
+it("MN-TILEFAILED: A part that did not build takes the last seat before +N where it would fold behind it, and keeps its own seat where the row has one; the front door still leads; breaks: a change's check fails and the part that failed hides behind +2", () => {
+  const row = (...failed: ReadonlyArray<string>) =>
+    ["app", "api", "admin", "docs", "auth"].map((key) => ({
+      key,
+      ...(failed.includes(key) ? { mark: "failed" as const } : {}),
+    }));
+  expect([folded(row("docs")), folded(row("auth")), folded(row("api"))]).toEqual([
+    [["app", "api", "docs"], ["admin", "auth"], []],
+    [["app", "api", "auth"], ["admin", "docs"], []],
+    [["app", "api", "admin"], ["docs", "auth"], []],
+  ]);
+});

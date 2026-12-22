@@ -514,6 +514,7 @@ export function ChangeSiteTiles({
   place,
   parts,
   lead,
+  after,
   said,
   open,
   narrow = false,
@@ -522,6 +523,8 @@ export function ChangeSiteTiles({
   readonly parts: ReadonlyArray<TilePart>;
   /** Before the tiles: whose they are, where the surface does not say it. */
   readonly lead?: ReactNode;
+  /** In the room the tiles leave in their row: how long their addresses last. */
+  readonly after?: ReactNode;
   /** The surface itself says what its parts wait for: its check's row, or the line that it failed. */
   readonly said?: boolean | undefined;
   /**
@@ -571,6 +574,7 @@ export function ChangeSiteTiles({
           said={said}
         />
       )}
+      {after}
     </div>
   );
 }

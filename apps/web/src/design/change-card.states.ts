@@ -129,6 +129,10 @@ export default {
       id: "try-failed",
       label: "Its preview's build failed: the part that didn't build, its Mate told",
     },
+    {
+      id: "try-failed-many",
+      label: "Its preview's build failed: the fifth of six parts stands in the row",
+    },
     { id: "try-fixing", label: "Its preview's build failed: its Mate fixing it" },
     {
       id: "behind-main",
@@ -164,6 +168,15 @@ export default {
     },
     { id: "merged-unread", label: "Merged, the release's version unread: Not live yet" },
     { id: "merged-first-release", label: "Merged, no Production yet: Put live… sets one up" },
+    {
+      id: "merged-main-building",
+      label: "Merged, main not running it yet: its own copy opens, Main is building",
+    },
+    {
+      id: "merged-main-address",
+      label: "Merged, main runs it: main's tiles, at the addresses that stay",
+    },
+    { id: "merged-main-failed", label: "Merged, main didn't build it: its own copy still opens" },
     {
       id: "merged-outside",
       label: "Merged, Production deployed outside Mate: it goes live from there",

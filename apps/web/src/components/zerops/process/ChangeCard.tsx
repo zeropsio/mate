@@ -8,8 +8,8 @@
  * cross, its Mate's face leading what it does, its check running at the line's size, or the Draft
  * it includes or waits on, which opens it.
  * Its height never moves from the first request to the merge: the seat always holds a press and
- * the tiles keep their row, in every state; at the merge the tiles fold away, its one change of
- * height. What a press does is its tooltip; hovering, focusing or, on a phone, long-pressing Accept
+ * the tiles keep their row, in every state, through the merge until it is live: its own copy until
+ * main runs it, then main's address, and after the tiles how long that address lasts (`HowLong`). What a press does is its tooltip; hovering, focusing or, on a phone, long-pressing Accept
  * or Merge draws an arrow from where the card stands to where the press takes it, the stops it moves through in one
  * tinted band: a hover only paints. No picture: one rarely stands for the work.
  * Minimised, it is one row. What a press does is the caller's.
@@ -718,7 +718,7 @@ function MinimisedCard({
               disabled={pressing || standing === "waits"}
               onClick={() => onPress(press)}
               size="xs"
-              variant={press.look === "quiet" ? "ghost" : press.look}
+              variant={press.look === "quiet" ? "outline" : press.look}
             >
               {press.label}
             </Button>
@@ -993,7 +993,36 @@ const drawnLinks = ({ links }: ChangeCardModel): DrawnLinks | undefined =>
  * the parts it changed, what it runs beside folded behind +N.
  */
 function ChangeTiles({ links }: { readonly links: DrawnLinks }) {
-  return <ChangeSiteTiles parts={links.parts} place={links.place} said={links.kind !== "copy"} />;
+  return (
+    <ChangeSiteTiles
+      after={<HowLong links={links} />}
+      parts={links.parts}
+      place={links.place}
+      said={links.kind !== "copy"}
+    />
+  );
+}
+
+/**
+ * How long the addresses last, quiet in the room the tiles leave in their row: the longest of its
+ * words that fits, so it never takes a row of its own. Nothing where no tile opens anything.
+ */
+function HowLong({ links }: { readonly links: DrawnLinks }) {
+  if (!links.parts.some(({ address }) => address !== undefined)) return null;
+  const { open, merged, main } = CHANGE_CARD_WORDS.lasts;
+  const [word, short, whole] =
+    links.place === "main" ? main : links.main === undefined ? open : merged;
+  return (
+    <Text className="@container -ms-2 min-w-0 flex-1 basis-0" render={<span />} variant="meta">
+      <span className="hidden ps-3 whitespace-nowrap @min-[4.75rem]:block @min-[10.5rem]:hidden">
+        {word}
+      </span>
+      <span className="hidden ps-3 whitespace-nowrap @min-[10.5rem]:block @min-[22rem]:hidden">
+        {short}
+      </span>
+      <span className="hidden ps-3 whitespace-nowrap @min-[22rem]:block">{whole}</span>
+    </Text>
+  );
 }
 
 function OpenCard({
@@ -1148,7 +1177,7 @@ function OpenCard({
         {crew === undefined || crew.lineUp === null ? null : <CrewProposed crew={crew} />}
         {/* With no line of the crew's to stand under, the reader's part follows who would do it. */}
         {turn && !lined ? yours : null}
-        {/* Where it runs, a group of its own. At its merge it folds away, the card's one change of
+        {/* Where it runs, a group of its own. Once it is live it folds away, the card's one change of
             height, and its gap folds with it. The panel clips what leaves its box, and a changed
             tile's dot stands over its corner: the panel starts 6 px higher and its tiles 6 px lower,
             so the dot is inside and the tiles stay where they were. */}
@@ -1542,7 +1571,7 @@ function PathPress({
         }}
         onPointerUp={release}
         size="md"
-        variant={press.look === "quiet" ? "ghost" : press.look}
+        variant={press.look === "quiet" ? "outline" : press.look}
       >
         {press.label}
       </Button>

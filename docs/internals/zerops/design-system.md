@@ -60,8 +60,9 @@ A UI change that departs from a line of this guide edits that line in the same c
     under the pointer and says more than a name (a chart's figures, a state sign's words) opens under a tap too: the
     kit's `Popover` with `openOnHover`, one for both.
 - A change's card keeps one height from the first request to its merge: its press never leaves its seat (dimmed
-  while it is nobody's to press, turning once pressed), and its tiles keep their row in every state. The merge folds
-  the tiles away, its one change of height.
+  while it is nobody's to press, turning once pressed), and its tiles keep their row in every state, through the
+  merge. Live folds the tiles away, its one change of height. After the tiles one quiet sentence says how long their
+  address lasts, only in the room the row leaves: it shortens, then goes, and never takes a row of its own.
 - Drawn means literal and compact: a count is one meter, never a mark per item, and no area is
   spent on structure one line can say.
 - An optional next step is offered in one quiet line, visible and never taking half a screen: the
@@ -130,8 +131,9 @@ One word for each thing:
   same in every standing ("Your app's merged code, running in Lark's workspace"): how it stands is its
   badge's alone, **Up to date**, or **Out of date** (**N changes behind**) with **Update**. Then its tiles, and one
   press to its Mate's tasks. A part whose newest deploy failed **didn't build** on its tile there. A change's card
-  carries only that change's own facts: its tiles are its own copy's, and its merge ends them. The merged app
-  is its Mate's, behind its own door, never on the card.
+  carries only that change's own facts. From its merge until main runs it, its own copy keeps opening beside **Main is
+  building** (or **Main didn't build**); then main's tiles take its place at the address that stays, whatever main does
+  next. Live, it has none.
   Every surface reads one verdict, `mainPreviewStanding` and `mainPreviewFailure`, and one set of words,
   `MAIN_PREVIEW_WORDS`, in client-runtime's `zerops/mainPreview.ts`.
 - **Stage**, **Production** — the project's shared environments; "environment" is only their collective word.

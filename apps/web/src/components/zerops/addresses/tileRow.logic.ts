@@ -8,6 +8,7 @@
 /** A tile's part as the fold reads it: a change's says whether the change changed it. */
 export interface FoldedPart {
   readonly changed?: boolean | undefined;
+  readonly mark?: string | undefined;
 }
 
 export interface TileFold<Part> {
@@ -35,8 +36,12 @@ export function foldTiles<Part extends FoldedPart>(
   const [front, ...rest] = parts;
   if (front === undefined) return { shown: [], also: [], beside: [] };
   const lead = [front, ...rest.filter(({ changed }) => changed !== false)];
+  // One that did not build never waits behind `+N`: it takes the last seat before it.
+  const seats = Math.max(cap, 1);
+  const failed = lead.findIndex(({ mark }) => mark === "failed");
+  if (seats > 1 && failed >= seats) lead.splice(seats - 1, 0, ...lead.splice(failed, 1));
   const beside = rest.filter(({ changed }) => changed === false);
-  const shown = lead.slice(0, Math.max(cap, 1));
+  const shown = lead.slice(0, seats);
   const also = lead.slice(shown.length);
   if (also.length + beside.length === 1)
     return { shown: [...shown, ...also, ...beside], also: [], beside: [] };

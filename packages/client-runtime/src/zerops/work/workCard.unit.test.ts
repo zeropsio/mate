@@ -182,7 +182,7 @@ it("WSA-NONAME: Work no Draft holds yet is called by its Board task's title wher
   });
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeCard.ts | : { links: facts.links ?? "reading" }), → : facts.links === undefined ? {} : { links: facts.links }),
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts | ? { links: "reading" as const } → ? {}
 it("WSA-TILESROOM: An open change's card keeps its tiles' room while its Mate's runs are read, and keeps none once they are read or once it is merged; breaks: a Draft's card opens without its tiles and grows them under the reader, or a merged one holds an empty row", () => {
   const facts = {};
   const merged: WorkProcess = {
@@ -1834,7 +1834,7 @@ it("WSA-NEWERFINISH: An accepted change whose Mate pushed a newer version it nev
 });
 
 // witness: packages/client-runtime/src/zerops/work/changeCard.ts | some(({ kind }) => kind === "person") → some(({ kind }) => kind !== "person")
-it("WSA-ONEWAYBACK: Where HQ offers its reader Send back, a change's sheet stands one way back: on a ready Draft, Ask its Mate to change it on the reader's step and no Send back under it; on an accepted change that clashes with main and somebody else merges, which draws no step of the reader's, Send back under it; a reader who cannot ask its Mate keeps Send back alone; breaks: the sheet offers that ask and Send back side by side, or leaves its reader with no way back", () => {
+it("WSA-ONEWAYBACK: Where HQ offers its reader Send back, a change's sheet stands one way back: on a ready Draft, Ask its Mate to change it on the reader's step and no Send back under it; on an accepted change that clashes with main and somebody else merges, which draws no step of the reader's, Send back under it; a reader who cannot ask its Mate keeps Send back alone; while its Mate repairs the clash neither stands; breaks: the sheet offers that ask and Send back side by side, leaves its reader with no way back, or takes the Accept back under the Mate's repair", () => {
   const standingReader = { mateName: "Lark", userId: "dana", person: () => "Dana" };
   const seen = (answer: Parameters<typeof navigationStandingLiteral>[2], asks: boolean) => {
     const change = {
@@ -1880,11 +1880,13 @@ it("WSA-ONEWAYBACK: Where HQ offers its reader Send back, a change's sheet stand
     seen(ready, false),
     seen(standingLiterals.conflictAuthor, true),
     seen(standingLiterals.conflictAuthor, false),
+    seen({ ...standingLiterals.conflictAuthor, next: { who: "mate", move: "merge-main" } }, true),
   ]).toEqual([
     [true, false],
     [false, true],
     [true, true],
     [false, true],
+    [false, false],
   ]);
 });
 
@@ -1933,7 +1935,7 @@ it("WSA-MERGINGNOBACK: A checked change HQ offers Send back has the ask to chang
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeCard.ts | ...(!open || facts.links?.kind === "none" → ...(!open || now.is === "worked-on" || now.is === "unfinished" || facts.links?.kind === "none"
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts | ...(work.at === "live" || facts.links?.kind === "none" → ...(work.at === "live" || now.is === "worked-on" || now.is === "unfinished" || facts.links?.kind === "none"
 it("WSA-WORKINGOPEN: A Draft its Mate still works on, not handed over, keeps its running copy's Open on its card for its author and a colleague alike and offers no Accept; once handed over it offers its author HQ's Accept beside Open; breaks: a working Draft can be accepted before its Mate hands it over, or the person cannot open what the Mate already shows", () => {
   const links = {
     kind: "copy" as const,
@@ -2581,7 +2583,7 @@ const clashCard = (...args: Parameters<typeof cardFrom>) => {
 };
 
 // witness: packages/client-runtime/src/zerops/work/workStep.ts | if (who === "mate" && change.next?.move === "merge-main") { → if (who === "mate" || change.next?.move === "review") {
-it("WSA-CLASHNEXT: A change that clashes with main says its Mate is fixing it, its face working and nobody asked, only while HQ's next move is the Mate's merge-main; where HQ hands it to a person it says the clash beside that person's press and mark, and a ready Draft that clashes keeps its author's Accept and mark beside the clash; breaks: a person HQ asks to review a clash reads that the Mate is fixing it and is never asked, or a clash goes unsaid", () => {
+it("WSA-CLASHNEXT: A change that clashes with main says its Mate is fixing it, its face working and nobody asked, only while HQ's next move is the Mate's merge-main; where HQ hands it to a person it says the clash beside that person's press and mark, and a ready Draft that clashes keeps its author's Accept and mark beside the clash; breaks: a person HQ asks to review a clash reads that the Mate is fixing it and is never asked, a clash goes unsaid, or a message sent to a Mate at its repair takes the Accept back under it", () => {
   const conflict = standingLiterals.conflictAuthor;
   expect(clashCard({ ...conflict, next: { who: "mate", move: "merge-main" } }, "dana")).toEqual({
     wrong: CLASHES,
@@ -2589,7 +2591,7 @@ it("WSA-CLASHNEXT: A change that clashes with main says its Mate is fixing it, i
     presses: [],
     working: true,
     face: "lark",
-    reply: true,
+    reply: false,
     waits: false,
   });
   // The Mate gone or its notice released: HQ hands the clash to its author's review.
@@ -2813,7 +2815,7 @@ it("WSA-CLASHAWAY: A clash HQ hands its Mate whose notice still waits for the Ma
   expect(clashCard(unnamed, "sam")).toMatchObject({ working: false, waits: false });
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeCard.ts | return (work.at === "checking" || work.at === "checked") && !asks; → return work.at === "checking" && !asks;
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts | return (work.at === "checking" || work.at === "checked") && !asks && !repairsClash(now); → return work.at === "checking" && !asks && !repairsClash(now);
 it("WSA-CLASHPEOPLE: An accepted version that clashes with main, which HQ hands to people because its Mate takes no notice, offers no Merge, asking its Mate the one way on, and says the clash quietly on its line and its folded row, beside the colleague HQ names; breaks: its merger meets a lit Merge that cannot land it and no word of the clash", () => {
   const clashing: WorkProcess = {
     process: "work",

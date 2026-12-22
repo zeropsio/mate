@@ -184,6 +184,35 @@ const buildingParts = (...names: ReadonlyArray<string>): ChangeCardLinks => ({
   place: "preview",
   parts: names.map((name) => ({ ...part(name, undefined, BUILDING), changed: true })),
 });
+/** Its Mate's main running the merged change, the same two parts. */
+const MAIN_SITES: ChangeCardLinks = {
+  kind: "copy",
+  place: "main",
+  parts: [
+    { ...part("app", "appstage-a001-3000.prg1.zerops.app"), changed: false },
+    { ...part("api", "apistage-a001-8080.prg1.zerops.app"), changed: true },
+  ],
+};
+/** Merged, main not running it: its preview's two parts keep opening. */
+const untilMain = (main: "building" | "failed"): ChangeCardLinks => ({
+  kind: "copy",
+  place: "preview",
+  main,
+  parts: [
+    { ...part("app", APP_PREVIEW), changed: false },
+    { ...part("api", API_PREVIEW), changed: true },
+  ],
+});
+/** Six parts it changed, the fifth of which did not build. */
+const FAILED_FIFTH: ChangeCardLinks = {
+  kind: "failed",
+  place: "preview",
+  parts: ["app", "api", "admin", "auth", "billing", "search"].map((name) => ({
+    ...part(name, undefined, name === "billing" ? FAILED : OFF),
+    changed: true,
+  })),
+};
+
 /** An address opens beside the conversation through the viewer's session: the state hands one in. */
 const signedIn = (state: CardState) => ({
   kind: "evidence" as const,
@@ -792,6 +821,11 @@ export default defineFlow(states, {
         links: ofBuild("failed", part("app", undefined, OFF), part("api", undefined, FAILED)),
       }),
     }),
+    // The one of six that did not build stands in the row, not behind +N.
+    "try-failed-many": signedIn({
+      process: buildFailed(true),
+      facts: facts({ links: FAILED_FIFTH }),
+    }),
     // The same card while Lark fixes it.
     "try-fixing": signedIn({
       process: buildFailed(true),
@@ -868,6 +902,21 @@ export default defineFlow(states, {
       process: noProduction,
       facts: facts({ releaseGate: noProductionGate(1) }),
     },
+    // Merged, its Mate's main not running it yet: its own copy keeps opening.
+    "merged-main-building": signedIn({
+      process: { ...mergedWith, release: { tag: "v0.2.1", state: "ready" } },
+      facts: facts({ links: untilMain("building") }),
+    }),
+    // Its Mate's main runs it: main's tiles, the addresses that stay.
+    "merged-main-address": signedIn({
+      process: { ...mergedWith, release: { tag: "v0.2.1", state: "ready" } },
+      facts: facts({ links: MAIN_SITES }),
+    }),
+    // Main did not build it: its own copy still opens.
+    "merged-main-failed": signedIn({
+      process: { ...mergedWith, release: { tag: "v0.2.1", state: "ready" } },
+      facts: facts({ links: untilMain("failed") }),
+    }),
     "merged-outside": {
       process: { ...mergedWith, outsideProduction: true },
     },
