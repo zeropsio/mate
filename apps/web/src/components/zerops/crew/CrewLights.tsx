@@ -66,16 +66,18 @@ export function CrewLight({
   );
 }
 
+const crewAsks = (crew: MateBarCrew): boolean => crew.seats.some((seat) => seat.asks);
+
 /**
  * A crew as its one small mark: its first three people in their own colours, whoever of them works, in
- * the turning ring while anyone of the crew does, the amber dot while one asks.
+ * the turning ring while anyone of the crew does, the amber dot while one `asks`.
  */
-export function CrewMark({
+function CrewMark({
   crew,
-  ground,
+  asks = crewAsks(crew),
 }: {
   readonly crew: MateBarCrew;
-  readonly ground: "muted" | "popover";
+  readonly asks?: boolean;
 }) {
   const { faces } = crewLights(
     crew.seats.map((seat) => ({ ...seat, state: barSeatState(seat) })),
@@ -83,9 +85,9 @@ export function CrewMark({
   );
   return (
     <FaceCluster
-      asks={crew.seats.some((seat) => seat.asks)}
+      asks={asks}
       faces={faces.map((face) => ({ ...face, quiet: false }))}
-      ground={ground}
+      ground="muted"
       size={20}
       works={barCrewWorks(crew)}
     />
@@ -136,13 +138,28 @@ function CrewmateLook({ seat }: { readonly seat: MateBarCrew["seats"][number] })
   );
 }
 
-/** Crews drawn as their marks alone, where the bar has no room for more: the first below a phone. */
-function NarrowMarks({ crews }: { readonly crews: ReadonlyArray<MateBarCrew> }) {
+/**
+ * Crews drawn as their marks alone, where the bar has no room for more: the first below a phone, one
+ * that asks before the others. What a crew the bar has no room for (`beyond`) asks is the first
+ * mark's dot.
+ */
+function NarrowMarks({
+  crews,
+  beyond,
+}: {
+  readonly crews: ReadonlyArray<MateBarCrew>;
+  readonly beyond: ReadonlyArray<MateBarCrew>;
+}) {
+  const asking = crews.toSorted((a, b) => Number(crewAsks(b)) - Number(crewAsks(a)));
   return (
-    <span className="flex items-center gap-3 @xl/app-bar:hidden">
-      {crews.map((crew, index) => (
-        <span className={index === 0 ? "flex" : "hidden @md/app-bar:flex"} key={crew.id}>
-          <CrewMark crew={crew} ground="muted" />
+    <span className="flex items-center gap-3 @2xl/app-bar:hidden">
+      {asking.map((crew, index) => (
+        <span
+          className={cn("items-center gap-2", index === 0 ? "flex" : "hidden @md/app-bar:flex")}
+          key={crew.id}
+        >
+          <CrewMark asks={crewAsks(crew) || (index === 0 && beyond.some(crewAsks))} crew={crew} />
+          <CrewFar className="hidden @md/app-bar:flex" crew={crew} />
         </span>
       ))}
     </span>
@@ -161,7 +178,7 @@ function OtherCrews({
   readonly lined: boolean;
 }) {
   if (marks.length + counted.length === 0) return null;
-  const asks = [...marks, ...counted].some((crew) => crew.seats.some((seat) => seat.asks));
+  const asks = [...marks, ...counted].some(crewAsks);
   const line = <Separator className="h-4" orientation="vertical" />;
   return (
     // Beside an open crew they give way first, so the Mate's own name keeps its room; never while
@@ -179,7 +196,7 @@ function OtherCrews({
       {lined ? line : null}
       {marks.map((crew) => (
         <span className="flex items-center gap-2 px-0.5" key={crew.id}>
-          <CrewMark crew={crew} ground="muted" />
+          <CrewMark crew={crew} />
           <CrewFar crew={crew} />
         </span>
       ))}
@@ -188,9 +205,7 @@ function OtherCrews({
           {lined ? null : line}
           <Text className="relative" render={<span />} variant="meta">
             {MATE_BAR_WORDS.moreCrews(counted.length)}
-            {counted.some((crew) => crew.seats.some((seat) => seat.asks)) ? (
-              <Dot corner="top-end" tone="warning" />
-            ) : null}
+            {counted.some(crewAsks) ? <Dot corner="top-end" tone="warning" /> : null}
           </Text>
         </>
       )}
@@ -229,18 +244,13 @@ export function CrewLights({
     0,
     opened === undefined ? MARKS : MARKS - 1,
   );
-  const after = (
-    <OtherCrews
-      counted={others.filter((crew) => !marks.includes(crew))}
-      lined={opened !== undefined}
-      marks={marks}
-    />
-  );
+  const counted = others.filter((crew) => !marks.includes(crew));
+  const after = <OtherCrews counted={counted} lined={opened !== undefined} marks={marks} />;
   if (opened === undefined)
     return card(
       <>
-        <NarrowMarks crews={marks} />
-        <span className="hidden @xl/app-bar:flex">{after}</span>
+        <NarrowMarks beyond={counted} crews={marks} />
+        <span className="hidden @2xl/app-bar:flex">{after}</span>
       </>,
       "all",
     );
@@ -263,8 +273,8 @@ export function CrewLights({
   if (here === undefined)
     return card(
       <>
-        <NarrowMarks crews={[opened]} />
-        <span className="hidden items-center gap-3 @xl/app-bar:flex">
+        <NarrowMarks beyond={others} crews={[opened]} />
+        <span className="hidden items-center gap-3 @2xl/app-bar:flex">
           <span className="flex items-center gap-2.5 px-1" data-crew-lights="">
             {lights(faces)}
             {tail}
@@ -282,8 +292,8 @@ export function CrewLights({
     <>
       {card(
         <>
-          <NarrowMarks crews={[opened]} />
-          <span className="hidden items-center gap-2.5 ps-1 @xl/app-bar:flex">
+          <NarrowMarks beyond={others} crews={[opened]} />
+          <span className="hidden items-center gap-2.5 ps-1 @2xl/app-bar:flex">
             {lights(before)}
           </span>
         </>,

@@ -178,7 +178,9 @@ const CARD_OPENS_MS = 120;
 const CARD_CLOSES_MS = 160;
 
 const PLACE_PRESS = "group/place flex min-w-0";
-/** A place drawn as its mark alone keeps its width; the raised Mate's name gives way. */
+/** The Mate the reader is with keeps its name whole where names have room: the project's gives way. */
+const MATE_PRESS = "group/place flex min-w-0 @md/app-bar:shrink-0";
+/** A place drawn as its mark alone keeps its width. */
 const MARK_PRESS = "group/place flex shrink-0";
 
 function BarMateFace({ face, size }: { readonly face: BarFace; readonly size: 20 | 24 | 56 }) {
@@ -234,7 +236,7 @@ function PlaceMenu({
     <Button
       aria-current="page"
       aria-label={label}
-      className={shrinks ? PLACE_PRESS : MARK_PRESS}
+      className={shrinks ? MATE_PRESS : MARK_PRESS}
       variant="bare"
     />
   );
@@ -596,8 +598,8 @@ export function AppBarView({
         <Button
           className={cn(
             "group/place shrink-0",
-            place === "after" ? "hidden @xl/app-bar:flex" : "flex",
-            place === "narrow-before" && "@xl/app-bar:hidden",
+            place === "after" ? "hidden @2xl/app-bar:flex" : "flex",
+            place === "narrow-before" && "@2xl/app-bar:hidden",
           )}
           variant="bare"
         />
@@ -785,9 +787,22 @@ export function AppBarView({
                     <Dot corner="top-end" tone="danger" />
                   </span>
                 )}
-                <span className="hidden @2xl/app-bar:inline">{MATE_BAR_WORDS.work(mate.name)}</span>
+                {/* Beside a crew's people its words come later: a name in the bar is never cut for them. */}
+                <span
+                  className={cn(
+                    "hidden",
+                    crews === null ? "@2xl/app-bar:inline" : "@3xl/app-bar:inline",
+                  )}
+                >
+                  {MATE_BAR_WORDS.work(mate.name)}
+                </span>
                 {openTasks === 0 ? null : (
-                  <span className="hidden @2xl/app-bar:inline-flex">
+                  <span
+                    className={cn(
+                      "hidden",
+                      crews === null ? "@2xl/app-bar:inline-flex" : "@3xl/app-bar:inline-flex",
+                    )}
+                  >
                     <BarCount>
                       <Badge count tone="neutral">
                         {String(openTasks)}

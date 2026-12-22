@@ -69,6 +69,10 @@ const SITE = crew("site", "Website crew", [
   seat("Rui", "amber"),
   seat("Pax", "coral"),
 ]);
+const SITE_ASKS = {
+  ...SITE,
+  seats: SITE.seats.map((each) => ({ ...each, asks: each.handle === "rui" })),
+};
 const DOCS = crew("docs", "Docs crew", [
   seat("Lark", "olive", { kind: "lead" }),
   seat("Opal", "rose"),
@@ -334,7 +338,7 @@ export function CrewsInPlaceScene() {
           <MenuMate key={row.mate} row={row} />
         ))}
       </aside>
-      <main className="grid flex-1 content-start gap-7 p-6">
+      <main className="grid min-w-180 flex-1 content-start gap-7 p-6">
         <Scene title="One crew at work">
           <Bar crews={[SHOP_CREW(["Nell", "Kit", "Edda", "Vale"])]} />
         </Scene>
@@ -356,9 +360,9 @@ export function CrewsInPlaceScene() {
         <Scene title="At rest">
           <Bar crews={[SITE, DOCS]} state="idle" />
         </Scene>
-        <Scene title="No room">
+        <Scene title="No room, and another crew asks you">
           <div className="w-110">
-            <Bar crews={[SHOP_CREW(["Nell", "Kit", "Edda", "Vale"]), SITE]} />
+            <Bar crews={[SHOP_CREW(["Nell", "Kit", "Edda", "Vale"]), SITE_ASKS]} />
           </div>
         </Scene>
       </main>

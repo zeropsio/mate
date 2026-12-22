@@ -552,14 +552,17 @@ function CrewHands({
   onFace,
 }: Omit<CrewPartProps, "row" | "onOpen"> & { readonly of?: string | null }) {
   const { atWork, pieceOf } = handsOf(crew, run, wait);
-  // A pause is what the crew stands for; anything else that waits on the reader is said with them,
-  // and a piece that says why it stands says it for its crew.
+  // A pause is what the crew stands for, whoever in it asks: it stands first, with its Resume.
+  // Anything else that waits on the reader is said with them, and a piece that says why it stands
+  // says it for its crew.
   const still = wait?.paused === true ? { words: wait.words, moves: false } : (run?.still ?? null);
   const said =
-    (wait !== null && !wait.paused) ||
-    atWork.some(
-      (seat) => seat.working || seat.asks || (still !== null && pieceOf(seat)?.why === still.words),
-    );
+    wait === null
+      ? atWork.some(
+          (seat) =>
+            seat.working || seat.asks || (still !== null && pieceOf(seat)?.why === still.words),
+        )
+      : !wait.paused;
   return (
     <>
       {wait === null || wait.paused ? null : (
