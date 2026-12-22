@@ -558,10 +558,13 @@ function BoardItemRow({
   );
 }
 
-/** What a task with no Draft is known by, on the Board and in a Mate's work panel: a bare `#`. */
-export function NoNumberMark() {
+/**
+ * What a task with no Draft is known by, on the Board and in a Mate's work panel: a bare `#`.
+ * `wide`, on the Board: as wide as the `#N` it stands among.
+ */
+export function NoNumberMark({ wide = false }: { readonly wide?: boolean }) {
   return (
-    <Chip aria-hidden="true" className="min-w-5" form="mark" muted>
+    <Chip aria-hidden="true" className={wide ? undefined : "min-w-5"} form="mark" muted>
       <span className="text-caption font-medium">#</span>
     </Chip>
   );
@@ -587,7 +590,7 @@ function WorkMark({
 }) {
   const mark =
     number === null ? (
-      <NoNumberMark />
+      <NoNumberMark wide />
     ) : phase === null ? (
       <Chip form="change" muted>
         {number}
