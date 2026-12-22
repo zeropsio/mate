@@ -62,7 +62,7 @@ function ValuesReadOnly({ values }: { readonly values: Extract<ValuesPanel, { ki
       )}
       {scopes.map((scope) => (
         <Section key={scope.id} level={3} size="panel" title={vaultName(scope, mateName)}>
-          <Card variant="flat">
+          <Card size="rows" variant="flat">
             <List>
               {scope.values.map((value) => (
                 <VaultManagedRow

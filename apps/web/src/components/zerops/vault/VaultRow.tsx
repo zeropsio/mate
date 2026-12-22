@@ -1,7 +1,7 @@
 /**
- * The vault's rows: one value as a one-line row that opens in place, and a service Zerops runs as
- * read-only rows. Drawn from props only; the panel (`VaultPanel.tsx`) holds which row is open and
- * what is in flight.
+ * The vault's rows: one value as the page's row that unfolds in place, and a value shown read only
+ * (a service Zerops runs, a value the viewer may not change). Drawn from props only; the panel
+ * (`VaultPanel.tsx`) holds which row is open and what is in flight.
  */
 import { Failure } from "~/components/ui/failure";
 import type {
@@ -16,12 +16,12 @@ import type {
 import { vaultRemoval } from "@t3tools/client-runtime/data";
 import { oneOrMany } from "@t3tools/shared/listWords";
 import {
-  ChevronDownIcon,
   CheckIcon,
   CopyIcon,
   DicesIcon,
   EyeIcon,
   EyeOffIcon,
+  KeyRoundIcon,
   LockIcon,
   RotateCwIcon,
   TriangleAlertIcon,
@@ -31,13 +31,16 @@ import { SLOW_AFTER_MS, STILL_WAITING } from "@t3tools/client-runtime/data";
 
 import { askConfirm } from "~/confirmDialog";
 import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
+import { cn } from "~/lib/utils";
 import { useHeldFor } from "~/zerops/useHeldFor";
 
+import { PanelRowEnd } from "../../sidePanel/PanelPageParts";
 import { Button } from "../../ui/button";
 import { Card } from "../../ui/card";
-import { Collapsible, CollapsibleTrigger } from "../../ui/collapsible";
 import { Input } from "../../ui/input";
+import { LogoTile } from "../../ui/logo-tile";
 import { MiddleTruncate } from "../../ui/middle-truncate";
+import { Row } from "../../ui/row";
 import { Spinner } from "../../ui/spinner";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../../ui/tooltip";
 import { generateVaultValue, referenceFor, removeAsk } from "./vault.logic";
@@ -47,6 +50,7 @@ import {
   SUDO_REFUSAL,
   showOf,
   usedByWords,
+  valueLabel,
   type VaultShow,
 } from "./vaultGroups.logic";
 import { VaultStepUp } from "./VaultStepUp";
@@ -99,7 +103,7 @@ interface VaultRowProps {
   readonly scope: VaultScope;
   readonly value: VaultValue;
   readonly summary?: ReactNode;
-  /** The value's name in words; its key stands beside it. */
+  /** The value's name in words; its key stands under it. */
   readonly label: string;
   readonly open: boolean;
   readonly flash: boolean;
@@ -117,99 +121,157 @@ interface VaultRowProps {
 }
 
 /**
- * A row of the vault's lists (in the kit's Card, parted by hairlines): the card's ground, lit
- * under the pointer and while open, flashed when it is found.
+ * What an opened row unfolds stands on the name's text edge: an `md` row's 10 px padding, its
+ * 32 px mark and the 12 px between them.
  */
-export const VAULT_ROW_CLASS =
-  "relative transition-colors duration-150 ease-out-strong hover:bg-item-hover data-open:bg-item-hover data-flash:motion-safe:animate-vault-flash motion-reduce:transition-none";
+export const VAULT_UNDER_NAME = "ps-13.5 pe-2.5";
+
+/** A value's lead: a lock where Zerops holds it secret, a key otherwise. */
+function ValueMark({ sensitive }: { readonly sensitive: boolean }) {
+  return <LogoTile>{sensitive ? <LockIcon /> : <KeyRoundIcon />}</LogoTile>;
+}
 
 /**
- * A row's body opens by its grid row, so what is under it travels with it; its words fade in
- * after. Both carry the row's `data-open`, so a row open never opens the rows inside it.
+ * A value's name and the line under it: its name in words over its key in mono, or, where the
+ * name says no more than the key (`PORT`, "Port"), the key alone as its name.
  */
-export const VAULT_ROW_BODY_CLASS =
+function valueWords(
+  label: string,
+  key: string,
+): { readonly title: ReactNode; readonly named: boolean } {
+  const named = label.toLowerCase() !== key.toLowerCase();
+  return { title: named ? label : <Text variant="code">{key}</Text>, named };
+}
+
+/**
+ * A value at a row's right edge, bounded so its name keeps the room it needs; whatever it holds
+ * (a long address, a refusal) truncates inside it.
+ */
+function ValueEnd({
+  hidden = false,
+  children,
+}: {
+  readonly hidden?: boolean;
+  readonly children: ReactNode;
+}) {
+  return (
+    <span
+      className={cn(
+        "flex min-w-0 max-w-[40cqi] items-center justify-end gap-1.5",
+        // Open, the value is said in the row's body: its place on the line stays.
+        hidden && "invisible",
+      )}
+    >
+      {children}
+    </span>
+  );
+}
+
+/**
+ * A row that unfolds in place: its head stays where it stands and what it opens comes under it,
+ * by its grid row, so what is under it travels with it. A row found (`flash`) rings once.
+ */
+export function VaultFold({
+  open,
+  flash = false,
+  head,
+  children,
+  ...data
+}: {
+  readonly open: boolean;
+  readonly flash?: boolean;
+  readonly head: ReactNode;
+  readonly children: ReactNode;
+} & { readonly [name: `data-${string}`]: string | undefined }) {
+  return (
+    <div
+      className="rounded-card data-flash:motion-safe:animate-vault-flash"
+      data-flash={flash ? "" : undefined}
+      data-open={open ? "" : undefined}
+      {...data}
+    >
+      {head}
+      <div className={VAULT_ROW_BODY_CLASS} data-open={open ? "" : undefined} inert={!open}>
+        <div className={VAULT_ROW_WORDS_CLASS} data-open={open ? "" : undefined}>
+          {open ? children : null}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * A row's body opens by its grid row; its words fade in after. Both carry the row's `data-open`,
+ * so a row open never opens the rows inside it.
+ */
+const VAULT_ROW_BODY_CLASS =
   "grid grid-rows-[0fr] transition-[grid-template-rows] duration-260 ease-out-strong data-open:grid-rows-[1fr] motion-reduce:transition-none";
-export const VAULT_ROW_WORDS_CLASS =
+const VAULT_ROW_WORDS_CLASS =
   "min-h-0 overflow-hidden opacity-0 transition-opacity duration-150 ease-out-strong data-open:opacity-100 data-open:delay-60 data-open:duration-200 motion-reduce:transition-none";
 
-/** The chevron a row and a folded service wear: it turns as its trigger (`group/trigger`) opens. */
-export const VAULT_CHEVRON_CLASS =
-  "size-4 shrink-0 text-muted-foreground transition-transform duration-200 ease-out-strong group-data-panel-open/trigger:rotate-180 motion-reduce:transition-none";
-
 /**
- * One value on one line: its name in words and its key at the left, the value at the right, a
- * mark when an app still runs the old one; open, its verbs.
+ * One value as the page's row: its mark, its name over its key, the value at the right and the
+ * mark that it unfolds; a mark when an app still runs the old one. Just saved, the line under the
+ * name says what the save did; refused, why. Open, its verbs unfold under it.
  */
 export function VaultRow(props: VaultRowProps) {
   const { value, open, activity } = props;
   const stale = value.readers.some((reader) => reader.state === "restart");
+  const { title, named } = valueWords(props.label, value.key);
+  const line =
+    activity.kind === "refused" ? (
+      <span className="flex min-w-0 items-center gap-1.25 text-status-failed-text" role="alert">
+        <TriangleAlertIcon aria-hidden="true" className="size-3 shrink-0" />
+        <span className="truncate">{activity.reason}</span>
+      </span>
+    ) : activity.kind === "settled" && activity.line !== null && !open ? (
+      <span data-vault-impact="">{activity.line}</span>
+    ) : named ? (
+      <Text variant="code">{value.key}</Text>
+    ) : null;
   return (
-    <Collapsible
-      render={<div className={VAULT_ROW_CLASS} />}
-      data-flash={props.flash ? "" : undefined}
-      data-open={open ? "" : undefined}
+    <VaultFold
       data-vault-row={value.key}
-      onOpenChange={props.onToggle}
+      flash={props.flash}
+      head={
+        <Row
+          control={<PanelRowEnd does="unfolds" open={open} />}
+          holdLine
+          lead={<ValueMark sensitive={value.sensitive} />}
+          line={line}
+          meta={
+            <ValueEnd hidden={open}>
+              {activity.kind === "busy" ? <Spinner size="sm" tone="muted" /> : null}
+              {stale && activity.kind !== "busy" ? (
+                <RotateCwIcon
+                  aria-label="An app still runs the old value"
+                  className="size-3 shrink-0 text-warning-foreground"
+                  data-vault-stale=""
+                  role="img"
+                />
+              ) : null}
+              {activity.kind === "settled" && activity.check ? (
+                <span
+                  aria-label="Saved"
+                  className="grid size-[18px] motion-safe:animate-vault-settled shrink-0 place-items-center rounded-full bg-status-ok-surface text-status-ok-text"
+                  role="img"
+                >
+                  <CheckIcon aria-hidden="true" className="size-3" />
+                </span>
+              ) : null}
+              {props.summary ?? <VaultShown show={showOf(value)} />}
+            </ValueEnd>
+          }
+          onClick={props.onToggle}
+          pressable
+          render={<button aria-expanded={open} type="button" />}
+          title={title}
+        />
+      }
       open={open}
     >
-      <CollapsibleTrigger
-        // On a phone a value's name stands over its key: side by side, both were cut mid-word.
-        className="group/trigger flex h-11 w-full cursor-pointer items-center gap-3 px-3.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset max-sm:h-auto max-sm:min-h-11 max-sm:py-2"
-      >
-        <span className="flex min-w-0 shrink items-center gap-2 max-sm:flex-col max-sm:items-start max-sm:gap-0.5">
-          <span className="truncate text-line text-foreground max-sm:max-w-full">
-            {props.label}
-          </span>
-          <code className="min-w-0 truncate font-mono text-2xs text-muted-foreground max-sm:max-w-full max-sm:text-caption">
-            {value.key}
-          </code>
-        </span>
-        {/* Open, the value is said in its body instead: its place on the line stays. */}
-        <span className="ml-auto flex min-w-0 max-w-[62%] items-center justify-end gap-1.5 text-line text-muted-foreground group-data-panel-open/trigger:invisible">
-          {activity.kind === "busy" ? <Spinner size="sm" tone="muted" /> : null}
-          {stale && activity.kind !== "busy" ? (
-            <RotateCwIcon
-              aria-label="An app still runs the old value"
-              className="size-3 shrink-0 text-warning-foreground"
-              data-vault-stale=""
-              role="img"
-            />
-          ) : null}
-          {activity.kind === "settled" && activity.check ? (
-            <span
-              aria-label="Saved"
-              className="grid size-[18px] motion-safe:animate-vault-settled shrink-0 place-items-center rounded-full bg-status-ok-surface text-status-ok-text"
-              role="img"
-            >
-              <CheckIcon aria-hidden="true" className="size-3" />
-            </span>
-          ) : null}
-          {activity.kind === "refused" ? (
-            <span
-              className="flex min-w-0 items-center gap-1.25 text-status-failed-text"
-              role="alert"
-            >
-              <TriangleAlertIcon aria-hidden="true" className="size-3 shrink-0" />
-              <span className="truncate">{activity.reason}</span>
-            </span>
-          ) : (
-            (props.summary ?? <VaultShown show={showOf(value)} />)
-          )}
-        </span>
-        {/* Every value opens in place: the same mark the folded services wear says so. */}
-        <ChevronDownIcon aria-hidden="true" className={VAULT_CHEVRON_CLASS} />
-      </CollapsibleTrigger>
-      {activity.kind === "settled" && activity.line !== null && !open ? (
-        <Text className="px-3.5 pb-2.5 -mt-1" render={<p />} variant="note" data-vault-impact>
-          {activity.line}
-        </Text>
-      ) : null}
-      <div className={VAULT_ROW_BODY_CLASS} data-open={open ? "" : undefined} inert={!open}>
-        <div className={VAULT_ROW_WORDS_CLASS} data-open={open ? "" : undefined}>
-          {open ? <RowBody {...props} /> : null}
-        </div>
-      </div>
-    </Collapsible>
+      <RowBody {...props} />
+    </VaultFold>
   );
 }
 
@@ -242,12 +304,6 @@ function VaultShown({ show }: { readonly show: VaultShow }) {
     case "unset":
       return <span className="text-muted-foreground/70">Not set</span>;
     case "secret":
-      return (
-        <span className="flex items-center gap-1.5">
-          <VaultDots />
-          <LockIcon aria-hidden="true" className="size-3 shrink-0 opacity-70" />
-        </span>
-      );
     case "masked":
       return <VaultDots />;
     case "text":
@@ -349,7 +405,7 @@ function RowBody(props: VaultRowProps) {
   };
 
   return (
-    <div className="grid gap-2.5 px-3.5 pt-0.5 pb-3" data-vault-body={value.key}>
+    <div className={cn("grid gap-2.5 pt-1 pb-3", VAULT_UNDER_NAME)} data-vault-body={value.key}>
       <div className="flex items-center gap-1.5">
         <Input
           aria-label={props.label}
@@ -412,10 +468,10 @@ function RowBody(props: VaultRowProps) {
         </Button>
       </div>
 
-      <div className="grid gap-1 text-caption leading-4.5 text-muted-foreground" data-vault-readers>
+      <Text className="grid gap-1" data-vault-readers render={<div />} variant="remark">
         {value.sensitive ? (
           <p className="flex items-center gap-1.5">
-            <LockIcon aria-hidden="true" className="size-3 shrink-0" />
+            <LockIcon aria-hidden="true" className="size-3.5 shrink-0" />
             {mates
               ? `Hidden from everyone. ${props.mateName ?? "Your Mate"} still gets it.`
               : `Hidden from everyone, ${props.mateName ?? "your Mate"} included. Your apps still get it.`}
@@ -432,7 +488,7 @@ function RowBody(props: VaultRowProps) {
               {restarts.map((reader) => reader.hostname).join(", ")}{" "}
               {oneOrMany(restarts.length, "still runs", "still run")} the old value
               {props.actor === "mate" && props.mateName !== null
-                ? ` — ${props.mateName} applies it with your next message.`
+                ? `. ${props.mateName} applies it with your next message.`
                 : "."}
             </span>
           ) : null}
@@ -453,7 +509,7 @@ function RowBody(props: VaultRowProps) {
             ))}
           </div>
         ) : null}
-      </div>
+      </Text>
 
       <Separator />
       <div className="flex flex-wrap items-center gap-0.5">
@@ -533,7 +589,10 @@ export function VaultManagedRows({
   );
 }
 
-/** A value shown read only: its key, its value or summary, and Show where it can be decrypted. */
+/**
+ * A value shown read only, as the page's row: its mark, its name over its key, its value or
+ * summary, and Show where it can be decrypted and Copy of its reference at the end.
+ */
 export function VaultManagedRow({
   scope,
   value,
@@ -564,48 +623,60 @@ export function VaultManagedRow({
       setRefusal(null);
     } else setRefusal(revealRefusalWords(answer.code));
   };
+  const { title, named } = valueWords(valueLabel(value.key), value.key);
   return (
-    <div
-      className="relative flex min-h-11 flex-wrap items-center gap-x-3 px-3.5 py-1"
-      data-vault-row={value.key}
-    >
-      <span className="min-w-0 shrink truncate text-line text-foreground">{value.key}</span>
-      <Text
-        className="ml-auto flex min-w-0 max-w-[62%] items-center justify-end gap-1"
-        variant="remark"
-      >
-        <span className="min-w-0 truncate" data-vault-shown={shown === null ? undefined : ""}>
-          {shown ?? summary ?? (hidden ? <VaultDots /> : value.value)}
-        </span>
-        {(value.sensitive ? onReveal !== undefined : summary === undefined && hidden) ? (
-          <Tip tip={shown === null ? "Show it to you" : "Hide"}>
-            <Button
-              aria-label={shown === null ? "Show" : "Hide"}
-              disabled={revealing}
-              onClick={() => (shown === null ? void show() : setShown(null))}
-              size="icon-sm"
-              variant="ghost"
-            >
-              {revealing ? <Spinner size="xs" /> : shown === null ? <EyeIcon /> : <EyeOffIcon />}
-            </Button>
-          </Tip>
-        ) : null}
-        <CopyReference text={reference} />
-      </Text>
-      {slow ? (
-        <Text className="w-full pb-1.5" render={<p />} variant="remark" role="status">
-          {STILL_WAITING}
-        </Text>
-      ) : null}
-      {refusal === null ? null : (
-        <Text className="w-full pb-1.5" render={<p />} variant="error" role="alert">
-          {refusal}
-        </Text>
-      )}
-      {stepUp ? (
-        <Text className="w-full pb-1.5" render={<div />} variant="note">
-          <VaultStepUp onConfirmed={() => void show()} />
-        </Text>
+    <div data-vault-row={value.key}>
+      <Row
+        control={
+          <span className="flex items-center gap-0.5">
+            {(value.sensitive ? onReveal !== undefined : summary === undefined && hidden) ? (
+              <Tip tip={shown === null ? "Show it to you" : "Hide"}>
+                <Button
+                  aria-label={shown === null ? "Show" : "Hide"}
+                  disabled={revealing}
+                  onClick={() => (shown === null ? void show() : setShown(null))}
+                  size="icon-sm"
+                  variant="ghost"
+                >
+                  {revealing ? (
+                    <Spinner size="xs" />
+                  ) : shown === null ? (
+                    <EyeIcon />
+                  ) : (
+                    <EyeOffIcon />
+                  )}
+                </Button>
+              </Tip>
+            ) : null}
+            <CopyReference text={reference} />
+          </span>
+        }
+        holdLine
+        lead={<ValueMark sensitive={value.sensitive} />}
+        line={named ? <Text variant="code">{value.key}</Text> : null}
+        meta={
+          <ValueEnd>
+            <span className="min-w-0 truncate" data-vault-shown={shown === null ? undefined : ""}>
+              {shown ?? summary ?? (hidden ? <VaultDots /> : value.value)}
+            </span>
+          </ValueEnd>
+        }
+        title={title}
+      />
+      {slow || refusal !== null || stepUp ? (
+        <div className={cn("grid gap-1 pb-2.5", VAULT_UNDER_NAME)}>
+          {slow ? (
+            <Text render={<p />} variant="remark" role="status">
+              {STILL_WAITING}
+            </Text>
+          ) : null}
+          {refusal === null ? null : <Failure cause={refusal} role="alert" size="line" />}
+          {stepUp ? (
+            <Text render={<div />} variant="remark">
+              <VaultStepUp onConfirmed={() => void show()} />
+            </Text>
+          ) : null}
+        </div>
       ) : null}
     </div>
   );

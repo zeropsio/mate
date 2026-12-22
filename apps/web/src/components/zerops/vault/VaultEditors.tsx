@@ -1,8 +1,9 @@
 /**
- * The vault's two editors: the add card on top of the list (where the value goes, a key, a value,
- * the Hidden switch that turns itself on for a secret-sounding name, inline validation; a pasted
- * `.env` jumps to the text), and one part as `.env` text with its review — one line per change
- * and what it means, a removal that services read held until the person says remove anyway.
+ * The vault's two editors, each a card at the rows' own inset: the add card on top of the list
+ * (where the value goes, a key, a value, the Hidden switch that turns itself on for a
+ * secret-sounding name, inline validation; a pasted `.env` jumps to the text), and one part as
+ * `.env` text with its review: one line per change and what it means, a removal that services
+ * read held until the person says remove anyway. Their headings are their page's.
  */
 import { oneOrMany } from "@t3tools/shared/listWords";
 import type { VaultImpact, VaultScope, VaultWrite } from "@t3tools/client-runtime/data";
@@ -12,6 +13,7 @@ import { useState } from "react";
 import { Button } from "../../ui/button";
 import { Card } from "../../ui/card";
 import { Input } from "../../ui/input";
+import { List } from "../../ui/list";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../../ui/menu";
 import { Spinner } from "../../ui/spinner";
 import { Switch } from "../../ui/switch";
@@ -90,7 +92,7 @@ export function VaultAddCard(props: VaultAddCardProps) {
 
   const body = (
     <>
-      <div className="flex items-center gap-1 px-3 pt-2 font-medium text-caption text-foreground">
+      <Text className="flex items-center gap-1 px-4 pt-2.5" render={<div />} variant="heading">
         {props.forMessage === true ? `Give ${mate} a key or secret, kept in` : "New value in"}
         <Menu>
           <MenuTrigger
@@ -109,8 +111,8 @@ export function VaultAddCard(props: VaultAddCardProps) {
             ))}
           </MenuPopup>
         </Menu>
-      </div>
-      <div className="grid gap-2 px-3 pt-2.5 pb-3">
+      </Text>
+      <div className="grid gap-2 px-4 pt-2.5 pb-3">
         <div className="grid grid-cols-[156px_minmax(0,1fr)_auto] items-center gap-2">
           <Input
             aria-invalid={problem !== null}
@@ -213,11 +215,13 @@ export function VaultAddCard(props: VaultAddCardProps) {
       </div>
     </>
   );
-  // A card raised over the list it adds to, unless its place draws one.
+  // The rows' own card, unless its place draws one.
   return props.framed === false ? (
     <div data-vault-add>{body}</div>
   ) : (
-    <Card data-vault-add>{body}</Card>
+    <Card data-vault-add variant="flat">
+      {body}
+    </Card>
   );
 }
 
@@ -239,7 +243,6 @@ function lineStarts(lines: ReadonlyArray<string>) {
 
 interface VaultTextEditorProps {
   readonly scope: VaultScope;
-  readonly mateName: string | null;
   readonly text: VaultText;
   readonly onChange: (text: VaultText) => void;
   readonly onCancel: () => void;
@@ -254,10 +257,10 @@ export function VaultTextEditor(props: VaultTextEditorProps) {
     const lines = props.text[which] === "" ? [""] : props.text[which].split("\n");
     return (
       <div className="grid gap-1.5">
-        <div className="flex items-center gap-1.5 font-medium text-2xs text-muted-foreground">
+        <Text className="flex items-center gap-1.5" variant="label">
           {which === "sensitive" ? <LockIcon aria-hidden="true" className="size-3" /> : null}
           {label}
-        </div>
+        </Text>
         <Textarea
           aria-label={`${label} values as text`}
           // One mark per line, at the line's height.
@@ -280,49 +283,47 @@ export function VaultTextEditor(props: VaultTextEditorProps) {
     );
   };
   return (
-    <section className="grid gap-3 px-1 pt-1 pb-2" data-vault-text>
-      <div className="flex items-center gap-2">
-        <span className="font-medium text-line">{vaultName(props.scope, props.mateName)}</span>
-        <Text variant="note">as text</Text>
-        <span className="grow" />
-        <Button onClick={props.onCancel} size="sm" variant="ghost">
-          Cancel
-        </Button>
-        <Button
-          disabled={changes === 0 || diff.problems.length > 0}
-          onClick={props.onReview}
-          size="sm"
-        >
-          {changes === 0 ? "Review" : `Review ${changes} change${oneOrMany(changes, "", "s")}`}
-        </Button>
+    <Card data-vault-text variant="flat">
+      <div className="grid gap-3 px-4 pt-3 pb-3">
+        {section("plain", "Readable")}
+        {section("sensitive", "Hidden")}
+        {diff.problems.length === 0 ? null : (
+          <ul className="grid gap-1" data-vault-text-problems>
+            {diff.problems.map((problem) => (
+              <Text
+                className="flex items-center gap-1.5"
+                render={<li />}
+                variant="error"
+                key={`${problem.section}:${problem.line}`}
+              >
+                <CircleAlertIcon aria-hidden="true" className="size-3.5 shrink-0" />
+                {problem.message}
+              </Text>
+            ))}
+          </ul>
+        )}
+        <Text render={<p />} variant="note">
+          {VAULT_MASK} keeps the stored value. Type over it to replace it; delete the line to remove
+          it.
+        </Text>
+        <div className="flex items-center justify-end gap-2">
+          <Button onClick={props.onCancel} size="sm" variant="ghost">
+            Cancel
+          </Button>
+          <Button
+            disabled={changes === 0 || diff.problems.length > 0}
+            onClick={props.onReview}
+            size="sm"
+          >
+            {changes === 0 ? "Review" : `Review ${changes} change${oneOrMany(changes, "", "s")}`}
+          </Button>
+        </div>
       </div>
-      {section("plain", "Readable")}
-      {section("sensitive", "Hidden")}
-      {diff.problems.length === 0 ? null : (
-        <ul className="grid gap-1" data-vault-text-problems>
-          {diff.problems.map((problem) => (
-            <Text
-              className="flex items-center gap-1.5"
-              render={<li />}
-              variant="error"
-              key={`${problem.section}:${problem.line}`}
-            >
-              <CircleAlertIcon aria-hidden="true" className="size-3.5 shrink-0" />
-              {problem.message}
-            </Text>
-          ))}
-        </ul>
-      )}
-      <Text render={<p />} variant="note">
-        {VAULT_MASK} keeps the stored value. Type over it to replace it; delete the line to remove
-        it.
-      </Text>
-    </section>
+    </Card>
   );
 }
 
 interface VaultReviewProps {
-  readonly scope: VaultScope;
   readonly writes: ReadonlyArray<VaultWrite>;
   readonly impactOf: (write: VaultWrite) => VaultImpact;
   readonly mateName: string | null;
@@ -346,78 +347,80 @@ export function VaultReview(props: VaultReviewProps) {
   }));
   const applied = lines.filter(({ write, line }) => !line.guarded || forced.has(write.key));
   return (
-    <section className="grid px-1 pt-1 pb-2" data-vault-review>
-      <div className="flex items-center gap-2 pb-2">
-        <span className="font-medium text-line">Review changes</span>
-        <Text variant="note">{vaultName(props.scope, props.mateName)}</Text>
-      </div>
-      {lines.map(({ write, line }) => (
-        <div
-          // A line held back until it is forced stands on the warning's ground, out to the
-          // section's edge; the others are parted by a rule.
-          className="grid grid-cols-[20px_minmax(0,1fr)] gap-x-1.5 border-t border-border/60 pt-2.25 pb-2.5 data-held:-mx-2 data-held:rounded-control data-held:border-transparent data-held:bg-warning-surface data-held:px-2"
-          data-held={line.guarded && !forced.has(write.key) ? "" : undefined}
-          data-vault-review-line={write.key}
-          key={`${write.kind}:${write.key}`}
-        >
-          <span
-            className={`text-center font-mono font-medium text-line leading-5 ${REVIEW_MARK_CLASS[line.mark]}`}
-          >
-            {line.mark}
-          </span>
-          <div className="min-w-0">
-            <div className="flex min-w-0 items-baseline gap-2">
-              <span className="shrink-0 font-mono font-medium text-caption leading-5 text-foreground">
-                {line.key}
+    <Card data-vault-review variant="flat">
+      <div className="grid px-4 pt-1 pb-3">
+        <List>
+          {lines.map(({ write, line }) => (
+            <div
+              // A line held back until it is forced stands on the warning's ground, out to the
+              // card's text edge; the others are parted by the list's rule.
+              className="grid grid-cols-[20px_minmax(0,1fr)] gap-x-1.5 pt-2.25 pb-2.5 data-held:-mx-2 data-held:rounded-control data-held:bg-warning-surface data-held:px-2"
+              data-held={line.guarded && !forced.has(write.key) ? "" : undefined}
+              data-vault-review-line={write.key}
+              key={`${write.kind}:${write.key}`}
+            >
+              <span
+                className={`text-center font-mono font-medium text-line leading-5 ${REVIEW_MARK_CLASS[line.mark]}`}
+              >
+                {line.mark}
               </span>
-              <span className="min-w-0 truncate font-mono text-caption leading-5 text-muted-foreground">
-                {write.kind === "remove"
-                  ? ""
-                  : write.sensitive
-                    ? write.kind === "add"
-                      ? "hidden"
-                      : "new value"
-                    : write.value}
-              </span>
-            </div>
-            <div className="text-caption leading-4.5 text-muted-foreground">
-              {forced.has(write.key) ? `${line.consequence} · removing anyway` : line.consequence}
-            </div>
-            {line.guarded && !forced.has(write.key) ? (
-              <div className="mt-2 flex gap-1.5">
-                <Button
-                  onClick={() => setForced((current) => new Set(current).add(write.key))}
-                  size="sm"
-                  variant="destructive"
-                >
-                  Remove anyway
-                </Button>
+              <div className="min-w-0">
+                <div className="flex min-w-0 items-baseline gap-2">
+                  <span className="shrink-0 font-mono font-medium text-line leading-5 text-foreground">
+                    {line.key}
+                  </span>
+                  <span className="min-w-0 truncate font-mono text-caption leading-5 text-muted-foreground">
+                    {write.kind === "remove"
+                      ? ""
+                      : write.sensitive
+                        ? write.kind === "add"
+                          ? "hidden"
+                          : "new value"
+                        : write.value}
+                  </span>
+                </div>
+                <Text render={<div />} variant="remark">
+                  {forced.has(write.key)
+                    ? `${line.consequence} · removing anyway`
+                    : line.consequence}
+                </Text>
+                {line.guarded && !forced.has(write.key) ? (
+                  <div className="mt-2 flex gap-1.5">
+                    <Button
+                      onClick={() => setForced((current) => new Set(current).add(write.key))}
+                      size="sm"
+                      variant="destructive"
+                    >
+                      Remove anyway
+                    </Button>
+                  </div>
+                ) : null}
               </div>
-            ) : null}
-          </div>
+            </div>
+          ))}
+        </List>
+        <Separator />
+        <div className="flex items-center gap-2 pt-3 pb-1">
+          <Button
+            disabled={applied.length === 0 || props.applying}
+            onClick={() => props.onApply(applied.map(({ write }) => write))}
+            size="sm"
+          >
+            {props.applying ? <Spinner size="xs" /> : null}
+            {props.applying
+              ? "Applying"
+              : `Apply ${applied.length} change${oneOrMany(applied.length, "", "s")}`}
+          </Button>
+          <Button onClick={props.onBack} size="sm" variant="ghost">
+            Back to text
+          </Button>
+          <Text className="ml-auto" truncate variant="note">
+            {props.mateName === null
+              ? "Each one shows what it needs once applied"
+              : `${props.mateName} hears about them with your next message`}
+          </Text>
         </div>
-      ))}
-      <Separator />
-      <div className="flex items-center gap-2 pt-3 pb-1">
-        <Button
-          disabled={applied.length === 0 || props.applying}
-          onClick={() => props.onApply(applied.map(({ write }) => write))}
-          size="sm"
-        >
-          {props.applying ? <Spinner size="xs" /> : null}
-          {props.applying
-            ? "Applying"
-            : `Apply ${applied.length} change${oneOrMany(applied.length, "", "s")}`}
-        </Button>
-        <Button onClick={props.onBack} size="sm" variant="ghost">
-          Back to text
-        </Button>
-        <Text className="ml-auto" truncate variant="note">
-          {props.mateName === null
-            ? "Each one shows what it needs once applied"
-            : `${props.mateName} hears about them with your next message`}
-        </Text>
       </div>
-    </section>
+    </Card>
   );
 }

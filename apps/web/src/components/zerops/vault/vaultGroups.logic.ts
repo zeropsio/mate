@@ -73,6 +73,11 @@ function labelOf(words: ReadonlyArray<string>): string {
     .join(" ");
 }
 
+/** A value's name in words, from its key: `STRIPE_SECRET_KEY` → "Stripe secret key". */
+export function valueLabel(key: string): string {
+  return labelOf(keyWords(key));
+}
+
 const PROVIDERS: Readonly<Record<string, string>> = {
   ADYEN: "Adyen",
   ALGOLIA: "Algolia",
@@ -432,7 +437,7 @@ export function vaultSections(
         scope.kind === "shared" ? { kind: "all" } : { kind: "app", id: scope.id };
       const entries = vaultGroups(view, filter, "")
         .flatMap((group) => group.entries)
-        .map((entry) => ({ ...entry, label: labelOf(keyWords(entry.value.key)) }))
+        .map((entry) => ({ ...entry, label: valueLabel(entry.value.key) }))
         .filter((entry) => entryMatches(entry, query));
       return {
         scope,

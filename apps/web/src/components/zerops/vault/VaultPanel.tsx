@@ -1,18 +1,16 @@
 /**
- * The Vault tab: one environment's values beside a Mate's conversation, in one scroll. On top, one
- * line per thing that needs the person (values its apps don't run yet, values not set, secrets
- * anyone can read), each saying what to do. Then what every app gets, each app's own values, the
- * services Zerops runs, folded, and last the Mate's own (which only the Mate reads). Each value is
- * one line: its name in words and its key.
+ * The Vault page: one environment's values beside a Mate's conversation, in one scroll, built from
+ * the side panel's parts (`PanelPageParts`). Add and the "⋯" stand at the page's head; the search
+ * under it. On top, a row per thing that needs the person (values its apps don't run yet, values
+ * not set, secrets anyone can read). Then a group per vault: what every app gets, each app's own,
+ * the services Zerops runs, folded, and last the Mate's own (which only the Mate reads). Each value
+ * is a row: its name over its key, its value at the right, unfolding in place.
  * Edit as text sits behind the "⋯", one part at a time, and goes through a review.
  *
  * `VaultPanelBody` draws a view it is given and reports writes and restarts; the container
  * (`VaultPanelContainer.tsx`) feeds it from the account's `vault` projection and operations; the
  * harness (`/design-vault.html`) draws it over the fixture.
  */
-import { useNowMs } from "~/zerops/useNowMs";
-import { EmptyState } from "../../ui/empty";
-import { Section } from "../../ui/section";
 import type {
   VaultImpact,
   VaultRestarts,
@@ -24,34 +22,62 @@ import type {
   VaultWrite,
 } from "@t3tools/client-runtime/data";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
+import { failureWords } from "@t3tools/shared/failureWords";
 import { listWords, oneOrMany } from "@t3tools/shared/listWords";
-import { ChevronDownIcon, EllipsisIcon, PlusIcon, SearchIcon, TextIcon, XIcon } from "lucide-react";
+import {
+  ArrowLeftRightIcon,
+  BoxIcon,
+  DatabaseIcon,
+  EllipsisIcon,
+  HardDriveIcon,
+  KeyRoundIcon,
+  PlusIcon,
+  SearchIcon,
+  TextIcon,
+  XIcon,
+  ZapIcon,
+} from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
-import { Button } from "../../ui/button";
-import { Card } from "../../ui/card";
-import { Collapsible, CollapsibleTrigger } from "../../ui/collapsible";
-import { InputGroup, InputGroupAddon, InputGroupInput } from "../../ui/input-group";
-import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../../ui/menu";
-import { Skeleton } from "../../ui/skeleton";
-import { Spinner } from "../../ui/spinner";
-import {
-  impactLine,
-  notLiveLine,
-  notLiveTarget,
-  OWN_VAULTS_LABEL,
-  refusalWords,
-  vaultName,
-  vaultRowKey,
-} from "./vault.logic";
+import { useNowMs } from "~/zerops/useNowMs";
 import type { VaultSave } from "~/zerops/vaultRestartsAtHq";
-import { VaultAddCard, VaultReview, VaultTextEditor } from "./VaultEditors";
+
+import { RightPanelPageEdge } from "../../RightPanelPage";
+import {
+  PanelEmpty,
+  PanelFailure,
+  PanelGroup,
+  PanelPageBody,
+  PanelReading,
+  PanelRowEnd,
+  PanelRows,
+  PanelTools,
+} from "../../sidePanel/PanelPageParts";
+import { Button } from "../../ui/button";
+import { EmptyState } from "../../ui/empty";
+import { Failure } from "../../ui/failure";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "../../ui/input-group";
+import { List } from "../../ui/list";
+import { LogoTile } from "../../ui/logo-tile";
+import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../../ui/menu";
+import { Row } from "../../ui/row";
+import { Spinner } from "../../ui/spinner";
+import { Text } from "../../ui/text";
 import {
   notRestartedWords,
   restartedWords,
   restartingWords,
   type RestartsEnded,
 } from "./readerRestarts";
+import {
+  impactLine,
+  notLiveLine,
+  notLiveTarget,
+  refusalWords,
+  vaultName,
+  vaultRowKey,
+} from "./vault.logic";
+import { VaultAddCard, VaultReview, VaultTextEditor } from "./VaultEditors";
 import {
   serviceWords,
   vaultGroups,
@@ -63,20 +89,13 @@ import {
 import { VaultLines } from "./VaultLines";
 import { VaultPartName } from "./VaultPartName";
 import {
-  VAULT_CHEVRON_CLASS,
-  VAULT_ROW_BODY_CLASS,
-  VAULT_ROW_CLASS,
-  VAULT_ROW_WORDS_CLASS,
+  VaultFold,
   VaultManagedRow,
   VaultManagedRows,
   VaultRow,
   type VaultRowActivity,
 } from "./VaultRow";
 import { diffVaultText, pasteIntoText, vaultToText, type VaultText } from "./vaultText.logic";
-import { Text } from "~/components/ui/text";
-import { List } from "~/components/ui/list";
-import { Separator } from "~/components/ui/separator";
-import { failureWords } from "@t3tools/shared/failureWords";
 
 export type VaultWriteOutcome =
   | { readonly ok: true }
@@ -140,6 +159,38 @@ export interface VaultPanelBodyProps {
   readonly nowMs?: number;
   /** Reads the vault again after a read that failed: *Try again*; none without it. */
   readonly onRetry?: () => void;
+  /**
+   * Where the page starts, for the design harness that shows each of its states; the list, every
+   * row closed, where absent.
+   */
+  readonly start?: VaultPanelStart;
+}
+
+/** A state the page can start in: a search, a row or a service open, an editor. */
+export type VaultPanelStart =
+  | { readonly kind: "search"; readonly query: string }
+  | { readonly kind: "open"; readonly scopeId: string; readonly valueId: string }
+  | { readonly kind: "made"; readonly scopeId: string }
+  | { readonly kind: "add" }
+  | { readonly kind: "text" | "review"; readonly scopeId: string; readonly text: VaultText };
+
+function startMode(
+  scopes: VaultPanelBodyProps["view"]["scopes"],
+  start: VaultPanelStart | undefined,
+): Mode {
+  if (start === undefined) return { kind: "list" };
+  if (start.kind === "add") return { kind: "add" };
+  if (start.kind === "text") return { kind: "text", scopeId: start.scopeId, text: start.text };
+  if (start.kind === "review") {
+    const scope = scopes.find((candidate) => candidate.id === start.scopeId);
+    return scope === undefined ? { kind: "list" } : reviewMode(scope, start.text);
+  }
+  return { kind: "list" };
+}
+
+/** A part's text in review: the writes it makes. */
+function reviewMode(scope: VaultScope, text: VaultText): Mode {
+  return { kind: "review", scopeId: scope.id, text, writes: diffVaultText(scope, text).writes };
 }
 
 const SETTLE_MS = 1400;
@@ -178,11 +229,16 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
   const openedMs = useNowMs(false);
   const [clock, setClock] = useState(openedMs);
   const nowMs = props.nowMs ?? clock;
-  const [query, setQuery] = useState("");
-  const [openRow, setOpenRow] = useState<string | null>(null);
-  const [openMade, setOpenMade] = useState<ReadonlySet<string>>(() => new Set());
+  const { start } = props;
+  const [query, setQuery] = useState(start?.kind === "search" ? start.query : "");
+  const [openRow, setOpenRow] = useState<string | null>(
+    start?.kind === "open" ? vaultRowKey(start.scopeId, start.valueId) : null,
+  );
+  const [openMade, setOpenMade] = useState<ReadonlySet<string>>(
+    () => new Set(start?.kind === "made" ? [start.scopeId] : []),
+  );
   const [flash, setFlash] = useState<string | null>(null);
-  const [mode, setMode] = useState<Mode>({ kind: "list" });
+  const [mode, setMode] = useState<Mode>(() => startMode(view.scopes, start));
   const [applying, setApplying] = useState(false);
   const [local, setLocal] = useState<Local>(EMPTY_LOCAL);
   const [restarting, setRestarting] = useState<ReadonlySet<string>>(() => new Set());
@@ -190,8 +246,7 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
   const [notice, setNotice] = useState<{ readonly line: string; readonly held: boolean } | null>(
     null,
   );
-  const scroller = useRef<HTMLDivElement>(null);
-  const [scrolled, setScrolled] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
 
   const mateName = props.who.kind === "mate" ? props.who.name : null;
   const q = query.trim();
@@ -399,7 +454,7 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
     if (scope.editable) setOpenRow(rowKey);
     setFlash(rowKey);
     requestAnimationFrame(() =>
-      scroller.current
+      root.current
         ?.querySelector(
           `[data-vault-part="${CSS.escape(scope.id)}"] [data-vault-row="${CSS.escape(key)}"]`,
         )
@@ -409,16 +464,64 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
 
   const editing = mode.kind === "text" || mode.kind === "review";
   const shared = view.scopes.find((scope) => scope.kind === "shared");
-
+  const failed = view.status === "failed";
+  const noValues = view.scopes.every((scope) => scope.values.length === 0);
   // Until the vault has been read whole, an empty list proves nothing: hold the list's place
   // rather than say there are no values. A read that failed with nothing to show says so instead.
-  const nothingShown =
-    shared === undefined ||
-    (!view.complete && view.scopes.every((scope) => scope.values.length === 0));
+  const nothingShown = shared === undefined || (!view.complete && noValues);
+  const reading = !failed && (view.status === "unread" || nothingShown);
+  const failedBare = failed && (nothingShown || noValues);
   // Nothing to search or write in until there are values to show.
-  const held = view.status === "unread" || nothingShown;
-  const header = (
-    <div className="flex h-12 flex-none items-center gap-1.5 pr-2.5 pl-3" data-vault-header>
+  const held = reading || failedBare;
+  // Read whole and holding nothing: the page says what a value is for, and Add stands there.
+  const empty = !held && noValues && mode.kind === "list";
+
+  const add = () => {
+    setOpenRow(null);
+    setQuery("");
+    setMode({ kind: "add" });
+  };
+  const addPress = (
+    <Button
+      disabled={held || editing || writable.length === 0}
+      onClick={add}
+      size="sm"
+      variant="secondary"
+    >
+      <PlusIcon />
+      Add
+    </Button>
+  );
+  // Each part the viewer can write, as text.
+  const moreMenu = (
+    <Menu>
+      <MenuTrigger
+        render={<Button aria-label="More" disabled={held} size="icon-sm" variant="ghost" />}
+      >
+        <EllipsisIcon />
+      </MenuTrigger>
+      <MenuPopup align="end" width="fit">
+        {writable.map((scope) => (
+          <MenuItem
+            disabled={editing}
+            key={scope.id}
+            onClick={() => {
+              setOpenRow(null);
+              setQuery("");
+              setMode({ kind: "text", scopeId: scope.id, text: vaultToText(scope) });
+            }}
+          >
+            <TextIcon />
+            {vaultName(scope, mateName)} as text
+          </MenuItem>
+        ))}
+      </MenuPopup>
+    </Menu>
+  );
+  // The page's head holds Add and the text editors; a surface with no head draws them in place,
+  // after the search.
+  const tools = (
+    <PanelTools>
       <InputGroup className="min-w-0 flex-1">
         <InputGroupAddon>
           <SearchIcon aria-hidden />
@@ -449,75 +552,66 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
           </InputGroupAddon>
         )}
       </InputGroup>
-      <Button
-        disabled={held || editing || writable.length === 0}
-        onClick={() => {
-          setOpenRow(null);
-          setQuery("");
-          setMode({ kind: "add" });
-        }}
-        size="sm"
-        variant="secondary"
-      >
-        <PlusIcon />
-        Add
-      </Button>
-      <Menu>
-        <MenuTrigger
-          render={<Button aria-label="More" disabled={held} size="icon-sm" variant="ghost" />}
-        >
-          <EllipsisIcon />
-        </MenuTrigger>
-        <MenuPopup align="end" width="fit">
-          {writable.map((scope) => (
-            <MenuItem
-              disabled={editing}
-              key={scope.id}
-              onClick={() => {
-                setOpenRow(null);
-                setQuery("");
-                setMode({ kind: "text", scopeId: scope.id, text: vaultToText(scope) });
-              }}
-            >
-              <TextIcon />
-              {vaultName(scope, mateName)} as text
-            </MenuItem>
-          ))}
-        </MenuPopup>
-      </Menu>
-    </div>
+      <RightPanelPageEdge>
+        <span className="flex items-center gap-1.5">
+          {addPress}
+          {moreMenu}
+        </span>
+      </RightPanelPageEdge>
+    </PanelTools>
   );
 
-  const failure =
-    view.status === "failed" ? (
-      <div className="flex min-h-7 items-center gap-3 px-1" data-vault-failed role="alert">
-        <Text render={<p />} variant="remark">
-          Couldn't read the vault
-        </Text>
-        {props.onRetry === undefined ? null : (
-          <Button onClick={props.onRetry} size="sm" variant="secondary">
-            Try again
-          </Button>
-        )}
-      </div>
-    ) : null;
-  if (held) {
-    const failed = view.status === "failed";
+  const noticeLine =
+    notice === null ? null : (
+      <Text
+        className="flex items-center gap-1.5"
+        render={<p />}
+        variant="remark"
+        data-vault-notice
+        role="status"
+      >
+        {notice.held ? <Spinner size="xs" /> : null}
+        {notice.line}
+      </Text>
+    );
+
+  if (held || empty) {
     return (
       <div
-        className="@container flex h-full min-h-0 flex-col bg-background"
-        data-vault-panel={failed ? "failed" : "unread"}
+        className="@container flex h-full min-h-0 flex-col"
+        data-vault-panel={empty ? "empty" : failed ? "failed" : "unread"}
       >
-        {header}
-        <div className="min-h-0 flex-1 border-t border-transparent">
-          {failed ? (
-            <div className="grid gap-6 px-3 pt-1 pb-12" data-vault-list>
-              {failure}
-            </div>
-          ) : (
-            <VaultHeld />
-          )}
-        </div>
+        {empty ? (
+          <PanelEmpty
+            action={
+              writable.length === 0 ? undefined : (
+                // The text editors stay at the head's edge; a surface with no head draws them here.
+                <span className="flex items-center gap-1.5">
+                  {addPress}
+                  <RightPanelPageEdge>{moreMenu}</RightPanelPageEdge>
+                </span>
+              )
+            }
+            mark={<KeyRoundIcon />}
+            title="No values yet"
+          >
+            {`Keys, passwords and settings ${mateName === null ? "your apps" : `your apps and ${mateName}`} read, kept out of the code.`}
+            {notice === null ? null : (
+              <span className="block" data-vault-notice role="status">
+                {notice.line}
+              </span>
+            )}
+          </PanelEmpty>
+        ) : (
+          <>
+            {tools}
+            {failed ? (
+              <PanelFailure cause="Couldn't read the vault." onRetry={props.onRetry} />
+            ) : (
+              <PanelReading label="The vault" />
+            )}
+          </>
+        )}
       </div>
     );
   }
@@ -566,76 +660,68 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
     );
   };
 
-  const list = (): ReactNode => {
+  const content = (): ReactNode => {
     const editScope =
       mode.kind === "text" || mode.kind === "review"
         ? view.scopes.find((scope) => scope.id === mode.scopeId)
         : undefined;
     if (mode.kind === "text" && editScope !== undefined) {
       return (
-        <VaultTextEditor
-          onCancel={() => setMode({ kind: "list" })}
-          onChange={(text) => setMode({ ...mode, text })}
-          mateName={mateName}
-          onReview={() =>
-            setMode({
-              kind: "review",
-              scopeId: mode.scopeId,
-              text: mode.text,
-              writes: diffVaultText(editScope, mode.text).writes,
-            })
-          }
-          scope={editScope}
-          text={mode.text}
-        />
+        <PanelGroup title={`${vaultName(editScope, mateName)} as text`}>
+          <VaultTextEditor
+            onCancel={() => setMode({ kind: "list" })}
+            onChange={(text) => setMode({ ...mode, text })}
+            onReview={() => setMode(reviewMode(editScope, mode.text))}
+            scope={editScope}
+            text={mode.text}
+          />
+        </PanelGroup>
       );
     }
     if (mode.kind === "review" && editScope !== undefined) {
       return (
-        <VaultReview
-          applying={applying}
-          impactOf={(change) => props.impactOf(editScope.ref, change)}
-          mateName={mateName}
-          onApply={(writes) => {
-            setApplying(true);
-            // One restart per service for the whole edit, read before any of it is written.
-            const plan = props.restartsOf?.(editScope.ref, writes);
-            const writeAll = async () => {
-              const saved: string[] = [];
-              const removed: string[] = [];
-              for (const change of writes)
-                if (await writeOne(editScope, change, false))
-                  if (change.kind === "remove") removed.push(change.key);
-                  else saved.push(vaultRowKey(editScope.id, change.key));
-              setApplying(false);
-              setMode({ kind: "list" });
-              if (saved.length === 0 && removed.length === 0) return null;
-              return {
-                rowKeys: saved,
-                removed: saved.length === 0 ? listWords(removed) : null,
+        <PanelGroup count={vaultName(editScope, mateName)} title="Review changes">
+          <VaultReview
+            applying={applying}
+            impactOf={(change) => props.impactOf(editScope.ref, change)}
+            mateName={mateName}
+            onApply={(writes) => {
+              setApplying(true);
+              // One restart per service for the whole edit, read before any of it is written.
+              const plan = props.restartsOf?.(editScope.ref, writes);
+              const writeAll = async () => {
+                const saved: string[] = [];
+                const removed: string[] = [];
+                for (const change of writes)
+                  if (await writeOne(editScope, change, false))
+                    if (change.kind === "remove") removed.push(change.key);
+                    else saved.push(vaultRowKey(editScope.id, change.key));
+                setApplying(false);
+                setMode({ kind: "list" });
+                if (saved.length === 0 && removed.length === 0) return null;
+                return {
+                  rowKeys: saved,
+                  removed: saved.length === 0 ? listWords(removed) : null,
+                };
               };
-            };
-            void (plan === undefined
-              ? writeAll()
-              : restartAround(
-                  plan,
-                  { scope: editScope.ref, keys: writes.map((change) => change.key) },
-                  writeAll,
-                ));
-          }}
-          onBack={() => setMode({ kind: "text", scopeId: mode.scopeId, text: mode.text })}
-          scope={editScope}
-          writes={mode.writes}
-        />
+              void (plan === undefined
+                ? writeAll()
+                : restartAround(
+                    plan,
+                    { scope: editScope.ref, keys: writes.map((change) => change.key) },
+                    writeAll,
+                  ));
+            }}
+            onBack={() => setMode({ kind: "text", scopeId: mode.scopeId, text: mode.text })}
+            writes={mode.writes}
+          />
+        </PanelGroup>
       );
     }
 
     const { sections, made } = vaultSections(view, q, mateName);
-    const forAll = sections.filter((section) => section.scope.kind === "shared");
-    const own = sections.filter((section) => section.scope.kind === "runtime");
-    const mates = sections.filter((section) => section.scope.kind === "mate");
     const sectionOf = (section: VaultSection) => (
-      <Section
+      <PanelGroup
         action={
           // An app's deploy config names what it reads; the Mate's own vault has none.
           section.scope.kind !== "runtime" || section.scope.hostname === null
@@ -645,19 +731,32 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
         count={section.words}
         data-vault-part={section.scope.id}
         key={section.scope.id}
-        level={3}
         title={<VaultPartName mateName={mateName} scope={section.scope} />}
       >
-        <Card className="overflow-hidden">
-          <List>{section.entries.map(rowOf)}</List>
-        </Card>
-      </Section>
+        <PanelRows>{section.entries.map(rowOf)}</PanelRows>
+      </PanelGroup>
     );
     const needs = vaultNeeds(vaultGroups(view, { kind: "everything" }, ""));
     const notLive = notLiveLine(view.notLive, props.actor === "mate" ? mateName : null);
     const firstNotLive = view.notLive.find((item) => item.kind === "restart");
     return (
       <>
+        {failed ? (
+          <Failure
+            action={
+              props.onRetry === undefined ? undefined : (
+                <Button onClick={props.onRetry} size="sm" variant="secondary">
+                  Try again
+                </Button>
+              )
+            }
+            cause="Couldn't read the vault."
+            data-vault-failed=""
+            role="alert"
+          >
+            Below is what it held last.
+          </Failure>
+        ) : null}
         {mode.kind === "add" ? (
           <VaultAddCard
             busy={[...local.sending].length > 0}
@@ -679,18 +778,7 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
             scopes={writable}
           />
         ) : null}
-        {notice === null ? null : (
-          <Text
-            className="flex items-center gap-1.5 px-1"
-            render={<p />}
-            variant="note"
-            data-vault-notice
-            role="status"
-          >
-            {notice.held ? <Spinner size="xs" /> : null}
-            {notice.line}
-          </Text>
-        )}
+        {noticeLine}
         {q === "" && mode.kind === "list" ? (
           <VaultLines
             actor={props.actor}
@@ -711,102 +799,67 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
             restarting={restarting}
           />
         ) : null}
-        {forAll.map(sectionOf)}
-        {forAll.length === 0 || own.length === 0 ? (
-          own.map(sectionOf)
-        ) : (
-          // Each app's own stand apart from what every app gets: over twice the room two of them
-          // keep, a hairline between, and the group's label hugging its first heading.
-          <>
-            <Separator className="mt-2" />
-            <div className="grid gap-1" data-vault-own>
-              <Text className="m-0" render={<p />} variant="label">
-                {OWN_VAULTS_LABEL}
-              </Text>
-              <div className="grid gap-6">{own.map(sectionOf)}</div>
-            </div>
-          </>
-        )}
+        {sections.filter((section) => section.scope.kind !== "mate").map(sectionOf)}
         {made.length > 0 ? (
-          <Card className="overflow-hidden" data-vault-made>
-            <List>
+          <PanelGroup count={made.length} data-vault-made="" title="Services Zerops runs">
+            <PanelRows>
               {made.map((scope) => {
                 const open = openMade.has(scope.id);
-                const { words } = serviceWords(scope);
+                const { kind, words } = serviceWords(scope);
+                const Mark = SERVICE_MARK[kind];
                 return (
-                  <Collapsible
-                    render={<div className={VAULT_ROW_CLASS} />}
-                    data-open={open ? "" : undefined}
-                    data-vault-app={scope.hostname}
-                    key={scope.id}
-                    onOpenChange={() =>
-                      setOpenMade((current) => {
-                        const next = new Set(current);
-                        if (!next.delete(scope.id)) next.add(scope.id);
-                        return next;
-                      })
+                  <VaultFold
+                    data-vault-app={scope.hostname ?? undefined}
+                    head={
+                      <Row
+                        control={<PanelRowEnd does="unfolds" open={open} />}
+                        holdLine
+                        lead={
+                          <LogoTile>
+                            <Mark />
+                          </LogoTile>
+                        }
+                        line={words}
+                        meta={oneOrMany(
+                          scope.values.length,
+                          "1 value",
+                          `${scope.values.length} values`,
+                        )}
+                        onClick={() =>
+                          setOpenMade((current) => {
+                            const next = new Set(current);
+                            if (!next.delete(scope.id)) next.add(scope.id);
+                            return next;
+                          })
+                        }
+                        pressable
+                        render={<button aria-expanded={open} type="button" />}
+                        title={<Text variant="code">{scope.hostname}</Text>}
+                      />
                     }
+                    key={scope.id}
                     open={open}
                   >
-                    <CollapsibleTrigger className="group/trigger flex h-11 w-full cursor-pointer items-center gap-2 px-3.5 text-left text-line outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset">
-                      <span className="font-mono text-caption text-foreground">
-                        {scope.hostname}
-                      </span>
-                      {words === null ? null : (
-                        <span className="truncate text-muted-foreground">{words}</span>
-                      )}
-                      <span className="grow" />
-                      <Text className="shrink-0" variant="meta">
-                        {oneOrMany(
-                          scope.values.length,
-                          "1 value set by Zerops",
-                          `${scope.values.length} values set by Zerops`,
-                        )}
-                      </Text>
-                      <ChevronDownIcon aria-hidden="true" className={VAULT_CHEVRON_CLASS} />
-                    </CollapsibleTrigger>
-                    <div
-                      className={VAULT_ROW_BODY_CLASS}
-                      data-open={open ? "" : undefined}
-                      inert={!open}
-                    >
-                      <div className={VAULT_ROW_WORDS_CLASS} data-open={open ? "" : undefined}>
-                        {open ? (
-                          // A service Zerops runs, unfolded: its values under its line.
-                          <>
-                            <Separator />
-                            <List>
-                              <VaultManagedRows
-                                revealOf={revealOf}
-                                renderValueSummary={props.renderValueSummary}
-                                scope={scope}
-                              />
-                            </List>
-                          </>
-                        ) : null}
-                      </div>
+                    {/* Its values, read only, their marks on its name's edge. */}
+                    <div className="ps-11">
+                      <List>
+                        <VaultManagedRows
+                          revealOf={revealOf}
+                          renderValueSummary={props.renderValueSummary}
+                          scope={scope}
+                        />
+                      </List>
                     </div>
-                  </Collapsible>
+                  </VaultFold>
                 );
               })}
-            </List>
-          </Card>
+            </PanelRows>
+          </PanelGroup>
         ) : null}
-        {mates.length === 0 || forAll.length + own.length + made.length === 0 ? (
-          mates.map(sectionOf)
-        ) : (
-          // The Mate's own comes last, apart from everything the apps read (their vaults and the
-          // services Zerops runs for them): the room and hairline the apps' own group has, and
-          // its own name for a heading.
-          <>
-            <Separator className="mt-2" />
-            <div data-vault-mate>{mates.map(sectionOf)}</div>
-          </>
-        )}
+        {/* The Mate's own comes last, after everything the apps read. */}
+        {sections.filter((section) => section.scope.kind === "mate").map(sectionOf)}
         {sections.length === 0 && made.length === 0 && q !== "" ? (
-          <EmptyState size="row">Nothing matches “{q}”.</EmptyState>
-        ) : sections.length === 0 && made.length === 0 && q === "" && mode.kind === "list" ? (
-          <EmptyState size="row">No values yet.</EmptyState>
+          <EmptyState size="line">Nothing matches “{q}”.</EmptyState>
         ) : null}
       </>
     );
@@ -814,73 +867,22 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
 
   return (
     <div
-      className="@container flex h-full min-h-0 flex-col bg-background"
+      className="@container flex h-full min-h-0 flex-col"
       data-vault-panel={view.status}
+      ref={root}
     >
-      {header}
-      <div
-        className={
-          scrolled
-            ? "min-h-0 flex-1 overflow-y-auto border-t border-border/70 [scrollbar-width:thin]"
-            : "min-h-0 flex-1 overflow-y-auto border-t border-transparent [scrollbar-width:thin]"
-        }
-        onScroll={(event) => setScrolled(event.currentTarget.scrollTop > 0)}
-        ref={scroller}
-      >
-        <div className="grid gap-6 px-3 pt-1 pb-12" data-vault-list>
-          {failure}
-          {list()}
-        </div>
-      </div>
+      {tools}
+      <PanelPageBody>{content()}</PanelPageBody>
     </div>
   );
 }
 
-/**
- * The list's place while the vault reads: two sections of three rows in the real rows' shape and
- * height (name and key at the left, the value at the right), so the values take their place
- * without a move.
- */
-function VaultHeld() {
-  return (
-    <div aria-busy="true" className="grid gap-6 px-3 pt-1 pb-12" data-vault-skeleton>
-      <HeldSection label={<Skeleton className="h-3.5 w-20" />}>
-        <HeldRow name={<Skeleton className="h-3 w-24" surface="card" />} />
-        <HeldRow name={<Skeleton className="h-3 w-16" surface="card" />} />
-        <HeldRow name={<Skeleton className="h-3 w-28" surface="card" />} />
-      </HeldSection>
-      <HeldSection label={<Skeleton className="h-3.5 w-14" />}>
-        <HeldRow name={<Skeleton className="h-3 w-20" surface="card" />} />
-        <HeldRow name={<Skeleton className="h-3 w-28" surface="card" />} />
-        <HeldRow name={<Skeleton className="h-3 w-16" surface="card" />} />
-      </HeldSection>
-    </div>
-  );
-}
-
-function HeldSection({
-  label,
-  children,
-}: {
-  readonly label: ReactNode;
-  readonly children: ReactNode;
-}) {
-  return (
-    <div className="flex flex-col gap-2">
-      <div className="flex min-h-7 items-center">{label}</div>
-      <Card className="overflow-hidden">
-        <List>{children}</List>
-      </Card>
-    </div>
-  );
-}
-
-function HeldRow({ name }: { readonly name: ReactNode }) {
-  return (
-    <div className="flex h-11 items-center gap-3 px-3.5">
-      {name}
-      <Skeleton className="h-2.5 w-24" surface="card" />
-      <Skeleton className="ml-auto h-3 w-16" surface="card" />
-    </div>
-  );
-}
+/** A service Zerops runs, by what it is. */
+const SERVICE_MARK = {
+  app: BoxIcon,
+  database: DatabaseIcon,
+  cache: ZapIcon,
+  search: SearchIcon,
+  storage: HardDriveIcon,
+  messaging: ArrowLeftRightIcon,
+} as const;

@@ -49,9 +49,6 @@ export function vaultName(scope: VaultPart, mateName: string | null): string {
   return scope.hostname === null ? SHARED_NAME : `${scope.hostname} vault`;
 }
 
-/** What the apps' own vaults are called together, over them, where the shared one stands first. */
-export const OWN_VAULTS_LABEL = "Each app's own";
-
 /** Whom a part's values reach, where a vault is picked: "every app", "only bot", "only Fen". */
 export function vaultReach(scope: VaultPart, mateName: string | null): string {
   if (scope.kind === "mate") return `only ${mateName ?? "this Mate"}`;
@@ -223,7 +220,10 @@ export function notLiveLine(
   items: ReadonlyArray<VaultNotLive>,
   mateName: string | null,
 ): {
-  readonly text: string;
+  /** What is not live: "2 values aren't live yet". */
+  readonly fact: string;
+  /** What makes them live: the Mate's next message, or a restart. */
+  readonly fix: string;
   readonly restarts: ReadonlyArray<{ readonly serviceId: string; readonly hostname: string }>;
 } | null {
   const restarts = items.filter(
@@ -234,9 +234,10 @@ export function notLiveLine(
   const hosts = listWords(restarts.map((item) => item.hostname));
   const fact = oneOrMany(count, "1 value isn't live yet", `${count} values aren't live yet`);
   const fix =
-    mateName === null ? `restart ${hosts}` : `${mateName} restarts ${hosts} with your next message`;
+    mateName === null ? `Restart ${hosts}` : `${mateName} restarts ${hosts} with your next message`;
   return {
-    text: `${fact} — ${fix}`,
+    fact,
+    fix,
     restarts: restarts.map(({ serviceId, hostname }) => ({ serviceId, hostname })),
   };
 }

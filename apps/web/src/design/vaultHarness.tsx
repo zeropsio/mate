@@ -3,10 +3,17 @@
  * left menu at 435 (`?menu=` for another), the panel at its default 540 beside the conversation.
  *
  * The real `VaultPanelBody` in the real `RightPanelTabs`, over the fixture view
- * (`vaultFixture.ts`). `?state=` — `ready` (the default), `unread` (reading), `failed` (what it
- * kept, under the failure), `failed-empty` (a read that failed before any answer), `live` (nothing
- * waits), `apps` (two apps with values of their own), `mate` (the Mate's own vault holds values),
- * `composer` (the message box's key card over a message: *Add to message* puts the key in it).
+ * (`vaultFixture.ts`). `?state=`:
+ * - `ready` (the default): what needs you, then the vaults' groups of rows;
+ * - `unread` (reading), `failed` (what it kept, under the failure), `failed-empty` (a read that
+ *   failed before any answer), `empty` (read whole, no values);
+ * - `live` (nothing waits), `apps` (two apps with values of their own), `mate` (the Mate's own
+ *   vault holds values), `read-only` (every row offered to read only, as Settings shows a viewer);
+ * - `open` (a row open), `open-secret` (a hidden value's row open), `made` (a service Zerops runs,
+ *   unfolded), `search` (a search that finds), `no-match` (one that finds nothing);
+ * - `add` (the add card), `text` (Shared as text), `review` (its review, with a change of each
+ *   kind);
+ * - `composer` (the message box's key card over a message: *Add to message* puts the key in it).
  * `?actor=environment` draws it without a Mate (restart buttons). Writes answer after
  * 600 ms; `?fail=1` refuses each with `projectEnvDuplicateKey`. `?reveal=slow` lets a hidden value's
  * Show wait 30 s for its answer, so the row says it is slow. `?theme=dark` for dark.
@@ -31,7 +38,7 @@ import type { RightPanelSurface } from "~/rightPanelStore";
 import { Button } from "~/components/ui/button";
 import { Popover, PopoverPopup, PopoverTrigger } from "~/components/ui/popover";
 import { VaultAddCard } from "~/components/zerops/vault/VaultEditors";
-import { VaultPanelBody } from "~/components/zerops/vault/VaultPanel";
+import { VaultPanelBody, type VaultPanelStart } from "~/components/zerops/vault/VaultPanel";
 import { vaultName } from "~/components/zerops/vault/vault.logic";
 import {
   VAULT_FIXTURE,
@@ -40,6 +47,7 @@ import {
   vaultFixtureImpact,
 } from "~/components/zerops/vault/vaultFixture";
 import { VAULT_STORE_FIXTURE } from "~/components/zerops/vault/vaultStoreFixture";
+import { vaultToText } from "~/components/zerops/vault/vaultText.logic";
 import { resolveRightPanelAvailability } from "~/rightPanelKinds";
 import "../index.css";
 
@@ -59,8 +67,39 @@ const VIEWS: Record<string, VaultView> = {
   live: { ...VAULT_FIXTURE, notLive: [] },
   apps: VAULT_TWO_APPS_FIXTURE,
   mate: VAULT_MATE_FIXTURE,
+  empty: {
+    ...VAULT_FIXTURE,
+    scopes: VAULT_FIXTURE.scopes.map((scope) => ({ ...scope, values: [] })),
+    notLive: [],
+  },
 };
 const VIEW = params.get("data") === "store" ? VAULT_STORE_FIXTURE : (VIEWS[STATE] ?? VAULT_FIXTURE);
+
+const SHARED_TEXT = (() => {
+  const shared = VAULT_FIXTURE.scopes.find((scope) => scope.kind === "shared");
+  return shared === undefined ? { plain: "", sensitive: "" } : vaultToText(shared);
+})();
+
+/** Where the page starts for the states that open something. */
+const STARTS: Record<string, VaultPanelStart> = {
+  open: { kind: "open", scopeId: "shared", valueId: "v-log" },
+  "open-secret": { kind: "open", scopeId: "shared", valueId: "v-legacy" },
+  made: { kind: "made", scopeId: "svc-db" },
+  search: { kind: "search", query: "url" },
+  "no-match": { kind: "search", query: "nothing-like-this" },
+  add: { kind: "add" },
+  text: { kind: "text", scopeId: "shared", text: SHARED_TEXT },
+  review: {
+    kind: "review",
+    scopeId: "shared",
+    text: {
+      // One value added, one changed, one removed.
+      plain: `${SHARED_TEXT.plain.replace("LOG_LEVEL=debug", "LOG_LEVEL=info").replace(/^API_URL=.*$/mu, "")}\nNEW_FLAG=on`,
+      sensitive: SHARED_TEXT.sensitive,
+    },
+  },
+};
+const START = STARTS[STATE];
 
 /** `?tabs=many`: the ten tabs a stress run opened, more than the panel's strip holds. */
 const MANY_TABS = params.get("tabs") === "many";
@@ -208,6 +247,8 @@ function Harness() {
                 }
               : {})}
             onRetry={noop}
+            {...(START === undefined ? {} : { start: START })}
+            {...(STATE === "read-only" ? { offerOf: () => ({ edit: false, reveal: true }) } : {})}
             onWrite={async () => {
               await new Promise((resolve) => setTimeout(resolve, 600));
               return FAIL

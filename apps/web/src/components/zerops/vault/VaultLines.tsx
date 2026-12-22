@@ -1,19 +1,26 @@
 /**
- * The Vault's lines on top: one per thing that needs the person, each a sentence that says what
- * to do, and at most one action. Values its apps don't run yet (beside a Mate, the Mate restarts
- * them with the next message; without one, a restart per app, confirmed first); values not set,
- * opened where they take a paste; secrets anyone with access can read, hidden in one press.
- * No box: a line sits on the panel like the rows' headings do.
+ * What needs the person, first on the Vault page: one row per thing, its fact as its name and
+ * what to do as its line, with at most one press. Values its apps don't run yet (beside a Mate,
+ * the Mate restarts them with the next message; without one, a restart per app, confirmed first);
+ * values not set, opened where they take a paste; secrets anyone with access can read, hidden in
+ * one press.
  */
 import { oneOrMany } from "@t3tools/shared/listWords";
 import type { VaultWrite } from "@t3tools/client-runtime/data";
 import { EyeOffIcon, KeyRoundIcon, RotateCwIcon } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 
-import { Button, InlineButton } from "../../ui/button";
+import { cn } from "~/lib/utils";
+
+import { PanelGroup, PanelRowEnd, PanelRows } from "../../sidePanel/PanelPageParts";
+import { Button } from "../../ui/button";
+import { LogoTile } from "../../ui/logo-tile";
+import { Row } from "../../ui/row";
 import { Spinner } from "../../ui/spinner";
+import { Text } from "../../ui/text";
 import { RESTART_CONFIRM, type notLiveLine } from "./vault.logic";
 import { unsetTitle, type VaultEntry, type vaultNeeds } from "./vaultGroups.logic";
+import { VAULT_UNDER_NAME } from "./VaultRow";
 
 interface VaultLinesProps {
   readonly actor: "mate" | "environment";
@@ -48,90 +55,90 @@ export function VaultLines(props: VaultLinesProps) {
   };
 
   return (
-    <div className="grid gap-1" data-vault-lines>
-      {notLive === null ? null : (
-        <div className="grid gap-1" data-vault-notlive>
-          <Line
-            icon={<RotateCwIcon aria-hidden="true" className="size-3.5 text-warning-foreground" />}
-          >
-            <InlineButton
+    <PanelGroup data-vault-lines="" title="Needs you">
+      <PanelRows>
+        {notLive === null ? null : (
+          <div data-vault-notlive="">
+            <Row
+              control={<PanelRowEnd does="none" />}
               data-vault-notlive-item={`restart:${notLive.restarts[0]?.serviceId ?? ""}`}
+              lead={
+                <LogoTile>
+                  <RotateCwIcon className="text-warning-foreground" />
+                </LogoTile>
+              }
+              line={notLive.fix}
               onClick={props.onOpenNotLive}
-              tone="plain"
-            >
-              <span className="whitespace-normal text-start font-normal">{notLive.text}</span>
-            </InlineButton>
-          </Line>
-          {props.actor === "environment"
-            ? notLive.restarts.map((item) => (
-                <RestartLine
-                  hostname={item.hostname}
-                  key={item.serviceId}
-                  onRestart={() => props.onRestart(item.serviceId)}
-                  restarting={props.restarting.has(item.serviceId)}
-                />
-              ))
-            : null}
-        </div>
-      )}
-      {unset.length === 0 ? null : (
-        <Line
-          icon={<KeyRoundIcon aria-hidden="true" className="size-3.5 text-warning-foreground" />}
-        >
-          <InlineButton
+              pressable
+              render={<button type="button" />}
+              title={notLive.fact}
+            />
+            {props.actor === "environment" ? (
+              <div className={cn("flex flex-col items-start gap-2 pb-3", VAULT_UNDER_NAME)}>
+                {notLive.restarts.map((item) => (
+                  <RestartLine
+                    hostname={item.hostname}
+                    key={item.serviceId}
+                    onRestart={() => props.onRestart(item.serviceId)}
+                    restarting={props.restarting.has(item.serviceId)}
+                  />
+                ))}
+              </div>
+            ) : null}
+          </div>
+        )}
+        {unset.length === 0 ? null : (
+          <Row
+            control={<PanelRowEnd does="none" />}
             data-vault-needs="unset"
+            lead={
+              <LogoTile>
+                <KeyRoundIcon className="text-warning-foreground" />
+              </LogoTile>
+            }
+            line={`Paste ${oneOrMany(unset.length, "it in its row", "them in their rows")}`}
             onClick={() => {
               const first = unset[0];
               if (first !== undefined) props.onOpenUnset(first);
             }}
-            tone="plain"
-          >
-            <span className="whitespace-normal text-start font-normal">
-              {unsetTitle(unset)} — paste {oneOrMany(unset.length, "it", "them")} in{" "}
-              {oneOrMany(unset.length, "its row", "their rows")}
-            </span>
-          </InlineButton>
-        </Line>
-      )}
-      {readable.length === 0 ? null : (
-        <Line
-          action={
-            <Button
-              disabled={hiding || readable.some(props.busy)}
-              onClick={() => void hideAll()}
-              size="sm"
-              variant="secondary"
-            >
-              {hiding ? <Spinner size="xs" /> : null}
-              {oneOrMany(readable.length, "Hide it", "Hide them")}
-            </Button>
-          }
-          icon={<EyeOffIcon aria-hidden="true" className="size-3.5 text-muted-foreground" />}
-        >
-          <span data-vault-needs="readable">
-            {oneOrMany(
+            pressable
+            render={<button type="button" />}
+            title={unsetTitle(unset)}
+          />
+        )}
+        {readable.length === 0 ? null : (
+          <Row
+            control={
+              <Button
+                disabled={hiding || readable.some(props.busy)}
+                onClick={() => void hideAll()}
+                size="sm"
+                variant="secondary"
+              >
+                {hiding ? <Spinner size="xs" /> : null}
+                {oneOrMany(readable.length, "Hide it", "Hide them")}
+              </Button>
+            }
+            data-vault-needs="readable"
+            lead={
+              <LogoTile>
+                <EyeOffIcon />
+              </LogoTile>
+            }
+            line={oneOrMany(
+              readable.length,
+              "Once hidden, your apps still get it",
+              "Once hidden, your apps still get them",
+            )}
+            title={oneOrMany(
               readable.length,
               "1 secret can be read by anyone with access",
               `${readable.length} secrets can be read by anyone with access`,
             )}
-          </span>
-        </Line>
-      )}
-    </div>
-  );
-}
-
-function Line(props: {
-  readonly icon: ReactNode;
-  readonly action?: ReactNode;
-  readonly children: ReactNode;
-}) {
-  return (
-    <div className="flex min-h-8 items-center gap-2.5 px-1 text-line text-foreground">
-      <span className="grid size-4 shrink-0 place-items-center">{props.icon}</span>
-      <span className="min-w-0 grow">{props.children}</span>
-      {props.action}
-    </div>
+          />
+        )}
+      </PanelRows>
+    </PanelGroup>
   );
 }
 
@@ -143,7 +150,7 @@ function RestartLine(props: {
 }) {
   const [asking, setAsking] = useState(false);
   return (
-    <div className="grid gap-1.5 pl-7.5" data-vault-restart={props.hostname}>
+    <div className="grid w-full gap-1.5" data-vault-restart={props.hostname}>
       <div>
         <Button
           disabled={props.restarting || asking}
@@ -158,10 +165,12 @@ function RestartLine(props: {
       {asking ? (
         <div
           aria-label={`Restart ${props.hostname}`}
-          className="flex flex-wrap items-center gap-2 text-caption text-foreground"
+          className="flex flex-wrap items-center gap-2"
           role="alertdialog"
         >
-          <span className="grow">{RESTART_CONFIRM(props.hostname)}</span>
+          <Text className="grow" variant="remark">
+            {RESTART_CONFIRM(props.hostname)}
+          </Text>
           <Button
             onClick={() => {
               setAsking(false);
