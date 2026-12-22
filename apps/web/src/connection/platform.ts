@@ -26,6 +26,7 @@ import { browserPlatformSignals } from "../zerops/browserSignals";
 import {
   mateTicketIssuer,
   webFailureReporter,
+  type BrowserError,
   type WebFailureKind,
 } from "@t3tools/client-runtime/data";
 import type { HqApi } from "@t3tools/client-runtime/zerops/hq";
@@ -97,11 +98,9 @@ let mateTicketHq: (orgId: string) => Pick<HqApi, "mateTicket" | "webFailure"> | 
 const mateTickets = mateTicketIssuer((orgId) => mateTicketHq(orgId));
 const webFailures = webFailureReporter((orgId) => mateTicketHq(orgId));
 
-export function reportRenderFailure(
-  orgId: string | null,
-  failure: Parameters<typeof webFailures.renderFailed>[1],
-): void {
-  if (orgId !== null) webFailures.renderFailed(orgId, failure);
+/** Only `zerops/browserErrors.ts` calls it: that module says what may be told. */
+export function reportBrowserError(orgId: string, error: BrowserError): void {
+  webFailures.browserError(orgId, error);
 }
 
 export function reportMateNotOpened(

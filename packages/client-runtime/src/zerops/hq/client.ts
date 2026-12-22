@@ -836,15 +836,19 @@ export interface RepoGovernanceEntry {
 
 export type WebFailureKind = "descriptor-unreachable" | "identity-failed" | "opening-deadline";
 
-export interface WebRenderFailure {
-  readonly projectId?: string | undefined;
-  readonly surface: "route" | "right-panel";
-  readonly error: string;
+/** An error the page met, with nothing a person wrote: HQ logs it (spec/sign-in.md, browser error). */
+export interface BrowserError {
+  readonly source: "uncaught" | "rejection" | "render";
+  readonly name: string;
+  /** Up to four `file:line:column` of the build's own files, nearest first, space-separated. */
+  readonly place: string;
+  /** The route's pattern (`/_chat/mate/$projectId`), never the address. */
+  readonly route: string;
 }
 
 type WebFailureReport =
   | { readonly kind: WebFailureKind; readonly projectId: string }
-  | (WebRenderFailure & { readonly kind: "render-failed" });
+  | (BrowserError & { readonly kind: "browser-error" });
 
 export interface HqApi {
   readonly gitTargetWrite: (
@@ -2735,12 +2739,16 @@ export function makeHqApi(input: {
         {
           method: "POST",
           body: JSON.stringify({
-            projectId: report.projectId,
             kind: report.kind,
             ...(build === undefined ? {} : { build }),
-            ...(report.kind === "render-failed"
-              ? { surface: report.surface, error: report.error }
-              : {}),
+            ...(report.kind === "browser-error"
+              ? {
+                  source: report.source,
+                  name: report.name,
+                  place: report.place,
+                  route: report.route,
+                }
+              : { projectId: report.projectId }),
           }),
         },
         true,

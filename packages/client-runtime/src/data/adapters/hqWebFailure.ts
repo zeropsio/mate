@@ -1,8 +1,7 @@
-import { failureWords } from "@t3tools/shared/failureWords";
 import type { ExchangeFailure } from "../../zerops/environments/environmentMachine.ts";
-import type { HqApi, WebFailureKind, WebRenderFailure } from "../../zerops/hq/client.ts";
+import type { BrowserError, HqApi, WebFailureKind } from "../../zerops/hq/client.ts";
 
-export type { WebFailureKind } from "../../zerops/hq/client.ts";
+export type { BrowserError, WebFailureKind } from "../../zerops/hq/client.ts";
 
 /** Only failures that leave the Mate unopened are reported; refusals have their own words. */
 export function webFailureKindOf(failure: ExchangeFailure): WebFailureKind | null {
@@ -11,10 +10,9 @@ export function webFailureKindOf(failure: ExchangeFailure): WebFailureKind | nul
   return kind === "descriptor-unreachable" || kind === "identity-failed" ? kind : null;
 }
 
-/** Mate opening reports reset when the Mate opens. Render reports last for the page. */
+/** Mate opening reports reset when the Mate opens; the page bounds what it tells of its errors. */
 export function webFailureReporter(hqOf: (orgId: string) => Pick<HqApi, "webFailure"> | null) {
   const reported = new Map<string, Set<WebFailureKind>>();
-  const reportedRenders = new Set<string>();
   const keyOf = (mate: { readonly orgId: string; readonly projectId: string }) =>
     JSON.stringify([mate.orgId, mate.projectId]);
 
@@ -46,19 +44,8 @@ export function webFailureReporter(hqOf: (orgId: string) => Pick<HqApi, "webFail
     opened(mate: { readonly orgId: string; readonly projectId: string }): void {
       reported.delete(keyOf(mate));
     },
-    renderFailed(
-      orgId: string,
-      { surface, error, projectId }: Omit<WebRenderFailure, "error"> & { readonly error: unknown },
-    ): void {
-      send(orgId, () => {
-        const message = failureWords(error, "");
-        const firstLine = message.match(/^[^\r\n]{1,200}/u)?.[0].replaceAll("\0", "\uFFFD");
-        const line = firstLine ?? "Unknown render error";
-        const key = JSON.stringify([surface, line]);
-        if (reportedRenders.has(key)) return null;
-        reportedRenders.add(key);
-        return { kind: "render-failed", projectId, surface, error: line };
-      });
+    browserError(orgId: string, error: BrowserError): void {
+      send(orgId, () => ({ kind: "browser-error", ...error }));
     },
   };
 }

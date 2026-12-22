@@ -2,11 +2,8 @@ import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import type { ReactNode } from "react";
 
-import { reportRenderFailure } from "../connection/platform";
 import { staleChunkRecovery } from "../lib/staleChunk";
 import { useRightPanelStore } from "../rightPanelStore";
-import { useOpenMate } from "../threadRoutes";
-import { useAccountOrgId } from "../zerops/accountData";
 import { RenderErrorBoundary } from "./RenderErrorBoundary";
 import { PanelGlideContext, usePanelGlideAnswer } from "./rightPanelGlide";
 import { Button } from "./ui/button";
@@ -51,8 +48,6 @@ export function RightPanelBoundary({
   readonly render: RenderPanel;
   readonly threadRef: ScopedThreadRef | null;
 }) {
-  const orgId = useAccountOrgId();
-  const { projectId } = useOpenMate();
   // The panel glides in and out only as the person opens and closes it in this conversation.
   const glides = usePanelGlideAnswer(
     threadRef === null ? null : scopedThreadKey(threadRef),
@@ -68,13 +63,7 @@ export function RightPanelBoundary({
       <RenderErrorBoundary
         fallback={<RightPanelFailure onClose={close} />}
         onError={(error) => {
-          if (!staleChunkRecovery.recover(error)) {
-            reportRenderFailure(orgId, {
-              surface: "right-panel",
-              projectId: projectId ?? undefined,
-              error,
-            });
-          }
+          staleChunkRecovery.recover(error);
         }}
         // Moving to another place or visit clears a failure.
         resetKey={JSON.stringify([scopedThreadKey(threadRef), page])}

@@ -381,6 +381,14 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
   },
   {
+    // What broke in the page, told to HQ's log with nothing a person wrote: one module says what
+    // may be told and how often; the page's entry and the account only plug it in.
+    concept: "browser error",
+    owner: [`${WEB}/zerops/browserErrors.ts`],
+    answer: ["hearBrowserErrors", "hearCaughtRender", "bindAccountBrowserErrors"],
+    derive: [],
+  },
+  {
     // Whether a look the Mate's browser took was at a page it published, by the file zcp keeps the
     // page in: the page stands whole above the answer, so a run's report draws no picture of it.
     concept: "look at a published page",

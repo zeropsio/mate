@@ -847,6 +847,7 @@ export { supportEntry, supportEntryOf, type SupportEntry } from "./adapters/hqSu
 export {
   webFailureKindOf,
   webFailureReporter,
+  type BrowserError,
   type WebFailureKind,
 } from "./adapters/hqWebFailure.ts";
 

@@ -15,6 +15,7 @@ import { bindAccountEnvironments } from "./accountEnvironments";
 import { bindAccountFlow } from "./accountForge";
 import { bindAccountInvalidations } from "./accountInvalidations";
 import { bindAccountLiveBuild } from "./accountLiveBuild";
+import { bindAccountBrowserErrors } from "./browserErrors";
 import { holdRegistryUntil } from "../rpc/atomRegistry";
 import { currentAccountEpoch, onAccountLifetimeClose } from "./accountLifetime";
 import { browserPlatformSignals } from "./browserSignals";
@@ -108,6 +109,7 @@ export function ZeropsAccountEnvironmentProvider({
           bindAccountFlow(account),
           bindAccountInvalidations(account.invalidations),
           bindAccountLiveBuild(browserPlatformSignals, registry),
+          bindAccountBrowserErrors(registry),
         ];
         unbind = () => {
           for (const release of releases) release();

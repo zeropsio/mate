@@ -20,6 +20,7 @@ import { appBasePath } from "./basePath";
 import { keepChatLinkCode } from "./zerops/chatLinkCode";
 import { githubReturn } from "./components/zerops/github/githubReturn";
 import { markOpens } from "./zerops/openMarks";
+import { hearBrowserErrors, hearCaughtRender } from "./zerops/browserErrors";
 import { preloadChatView } from "./components/ChatViewBoundary";
 import { preloadMateStage } from "./components/zerops/MateLinkStageLazy";
 import { appShellWorkerMode, startAppShellWorker } from "./appShell/appShellClient";
@@ -38,6 +39,8 @@ if (window.location.pathname.replace(/\/+$/u, "") === `${appBasePath()}/chat-lin
 githubReturn();
 
 const router = getRouter(createBrowserHistory());
+// What breaks from here on is told to HQ's log, with nothing of what a person wrote.
+hearBrowserErrors(() => router.state.matches.at(-1)?.routeId);
 // Each conversation open, timed from here to its painted messages, for HQ's open line.
 markOpens(router);
 
@@ -101,7 +104,7 @@ const root = document.getElementById("root") as HTMLElement;
 keepBootFrame(root);
 rememberBootPageOnLeave();
 
-ReactDOM.createRoot(root).render(
+ReactDOM.createRoot(root, { onCaughtError: hearCaughtRender }).render(
   <React.StrictMode>
     <AppRoot router={router} />
   </React.StrictMode>,

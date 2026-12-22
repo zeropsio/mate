@@ -87,6 +87,8 @@ const ALLOWED_MODULES: ReadonlySet<string> = new Set([
   "apps/web/src/lib/backgroundActivityReporter.ts",
   "apps/web/src/lib/newVersion.ts",
   "apps/web/src/lib/staleChunk.ts",
+  // Which of its own errors this tab told HQ's log of (name and place in our code, no words).
+  "apps/web/src/zerops/browserErrors.ts",
   // What each conversation's agent was told its production and stage answer on, as digests: what
   // this browser said, never the addresses a source answered.
   "apps/web/src/zerops/addressTurnMemory.ts",

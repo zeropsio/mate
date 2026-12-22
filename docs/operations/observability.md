@@ -34,3 +34,11 @@ open p50 and p90 by kind.
 ```sh
 grep -h '"name":"engine.open"' <logs dir>/server.trace.ndjson* | grep -F '<conversation id>'
 ```
+
+## An error in the browser
+
+What breaks in the hosted web goes to HQ as one `browser error` line
+(`zeropsio/mate-hq:docs/operations/logging.md` has its query): the error's name, up to four places in
+the build's own files, the route's pattern and the web's build, never its message, the address or
+what a person wrote (`apps/web/src/zerops/browserErrors.ts`). The hosted build ships no source maps:
+build the named commit with `T3CODE_WEB_SOURCEMAP=hidden` to read a place back to its source.
