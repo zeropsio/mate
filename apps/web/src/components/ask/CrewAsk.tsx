@@ -45,7 +45,7 @@ import { useMateOfEnvironment } from "~/zerops/accountEnvironments";
 import { useCrewCardTask } from "~/zerops/crew/crewCardTask";
 import { withBrief } from "~/zerops/crew/crewHome";
 import { openCrewTab } from "~/zerops/crew/crewTab";
-import { useCrew, useCrewOfAsk, useMateCrew } from "~/zerops/crew/useCrew";
+import { useCrew, useCrewAheadOf, useCrewOfAsk, useMateCrew } from "~/zerops/crew/useCrew";
 import { useCrewAccess } from "~/zerops/crew/useCrewAccess";
 import { crewPressFailedWords, useCrewCommand } from "~/zerops/crew/useCrewCommand";
 import { useCrewHome } from "~/zerops/crew/useCrewHome";
@@ -303,6 +303,7 @@ function CrewAskCard({
       (step.kind === "propose" || step.kind === "use" || step.kind === "edited"));
   // A crew that stands is what the card offers: its Start with, and Edit opens it as it stands.
   const offersStanding = made || step.kind === "use";
+  const behind = useCrewAheadOf(environmentId, offersStanding ? crewId : null);
   // The standing crew where it is this card's or the one offered; else the crew it proposes.
   const standingShown = step.kind === "use" || ours;
   const seats = crewProposalSeats({
@@ -431,6 +432,7 @@ function CrewAskCard({
         name: standingShown ? (snapshot?.crew?.name ?? definition.name) : definition.name,
         kind: offersStanding ? "use" : "create",
         atWork: offersStanding && crewRunActive(snapshot?.run ?? null),
+        behind,
         seats,
         you: reviewer,
         jobs: step.kind === "propose" ? crewCardJobs(definition.members, providers) : null,
@@ -542,7 +544,11 @@ function CrewAskCard({
       held={startHeld}
       // A task whose report names a crew that is gone: its card outlives the crew.
       removed={taken.removed}
-      upNext={hold.kind === "upNext" ? { behind: hold.behind } : null}
+      upNext={
+        hold.kind === "upNext"
+          ? { crew: snapshot?.crew?.name ?? definition.name, behind: hold.behind }
+          : null
+      }
       missed={hold.kind === "missed"}
       putOff={
         hold.kind === "proposedAgain"

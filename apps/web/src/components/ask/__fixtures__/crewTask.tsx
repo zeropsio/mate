@@ -84,7 +84,7 @@ export interface CrewTaskCardState {
   /** Why its start waits on the Mate, in the crew's words (`crewStartHeld`). */
   readonly held?: CrewStartHeld;
   /** Its start waits up next, behind the crew whose turn it is. */
-  readonly upNext?: { readonly behind: string | null };
+  readonly upNext?: { readonly crew: string | null; readonly behind: string | null };
   /** Its start waited up next and could not begin when its turn came. */
   readonly missed?: boolean;
   /** The Mate's crews to pick among, where the card cannot tell which the task is for. */

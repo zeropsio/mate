@@ -352,12 +352,18 @@ export const builderDraftAsk = (piece: {
   };
 };
 
+/** The crew as the Mate's tools take it, in the words that name a tool: a Mate may have several. */
+const crewArg = (of: { readonly crewName?: string }): string =>
+  of.crewName === undefined ? "" : ` crew=${JSON.stringify(of.crewName)}`;
+
 /**
  * The turn that asks the Mate for what only its platform tools give a crewmate's copy (a variable,
  * a service, a lease, a deploy): its copy's environment is the Mate's duty, never the person's. The
  * Mate gives it, then answers the crewmate with `crew_answer`, which lets its piece go on.
  */
 export const crewMateAsk = (piece: {
+  /** The crew's name, which the Mate's tools take; absent, it has none. */
+  readonly crewName?: string;
   readonly taskId: string;
   readonly number: number;
   readonly title: string;
@@ -373,7 +379,7 @@ export const crewMateAsk = (piece: {
     text:
       `${CREW_REPORT_OPENER}\n${piece.builder} waits on you for ${on}, building “${piece.title}” (piece ${piece.number}): ${why}\n` +
       `Give it what it asks with your platform tools: a variable, a service, a lease, a deploy or a dev server's setup. ` +
-      `Then tell ${piece.builder} what you did with crew_answer piece=${piece.number}; if you cannot give it, say why there. ` +
+      `Then tell ${piece.builder} what you did with crew_answer${crewArg(piece)} piece=${piece.number}; if you cannot give it, say why there. ` +
       `Never ask the person for it: it is your duty, and ${piece.builder} waits for your answer.`,
     card: {
       kind: "question",
@@ -392,6 +398,7 @@ export const crewMateAsk = (piece: {
  * the lead has no tools for. The Mate answers with `crew_tell_lead`; the crew works on meanwhile.
  */
 export const crewLeadMateAsk = (ask: {
+  readonly crewName?: string;
   readonly handle: string;
   readonly lead: string;
   readonly question: string;
@@ -399,8 +406,8 @@ export const crewLeadMateAsk = (ask: {
   const why = ask.question.trim();
   return {
     text:
-      `${CREW_REPORT_OPENER}\n${ask.lead}, the crew's lead, asks you: ${why}\n` +
-      `Do or find out what it asks with your platform tools, then answer ${ask.lead} with crew_tell_lead and own; if you cannot, say why there. ` +
+      `${CREW_REPORT_OPENER}\n${ask.lead}, the lead of ${ask.crewName ?? "the crew"}, asks you: ${why}\n` +
+      `Do or find out what it asks with your platform tools, then answer ${ask.lead} with crew_tell_lead${crewArg(ask)} and own; if you cannot, say why there. ` +
       `Never pass it to the person. If it would interrupt the crew or lose any of its work, leave it as it is and tell ${ask.lead} that.`,
     card: {
       kind: "question",
@@ -420,6 +427,7 @@ export const crewLeadMateAsk = (ask: {
  * with its own tools, then sends the start on with `crew_start_again`.
  */
 export const crewStartHeldAsk = (held: {
+  readonly crewName?: string;
   /** What the run is for: its goal, else the crew's name. */
   readonly goal: string;
   /** Where the run works: its Draft's title, or main. */
@@ -440,7 +448,7 @@ export const crewStartHeldAsk = (held: {
     text:
       `${CREW_REPORT_OPENER}\nThe crew's run for “${held.goal}” waits on you before it starts: ${where} holds work that is in no Draft yet (${held.work}). ` +
       `Look at it with your own tools there and decide: land it into ${held.code} if it belongs there, or discard it. ` +
-      `Then call crew_start_again, and the crew's start goes on. Never ask the person: they can do neither.`,
+      `Then call crew_start_again${crewArg(held)}, and the crew's start goes on. Never ask the person: they can do neither.`,
     card: {
       kind: "question",
       taskId: null,

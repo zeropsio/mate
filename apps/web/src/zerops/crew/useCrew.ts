@@ -51,6 +51,8 @@ import {
   type CrewRunHere,
   type CrewTaskCardHold,
 } from "@t3tools/client-runtime/zerops/crew/crews";
+import { crewRunActive } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
+import { crewDefaultName } from "@t3tools/client-runtime/zerops/crew/phrases";
 import { zeropsFeeds } from "../../state/zerops";
 import { useAccountEnvironments, useMateHeld } from "../accountEnvironments";
 
@@ -394,6 +396,20 @@ export function useCrewOfAsk(
     feed: crew.kind === "new" ? (crew.home ?? reads[0]?.crewId ?? "") : crew.crewId,
     fresh,
   };
+}
+
+/**
+ * The name of another of the Mate's crews that works now, whose turn a task given to `crewId`
+ * (`null`: a crew still to be made) would wait out; `null` while the others are at rest.
+ */
+export function useCrewAheadOf(environmentId: EnvironmentId, crewId: string | null): string | null {
+  const ahead = useAtomValue(crewsOfMateAtom(environmentId)).find(
+    ({ crewId: id, crew: { snapshot } }) =>
+      id !== crewId &&
+      snapshot !== null &&
+      (crewRunActive(snapshot.run) || snapshot.starting !== undefined),
+  )?.crew.snapshot;
+  return ahead == null ? null : (ahead.crew?.name ?? crewDefaultName(1));
 }
 
 /** Whether the environment has a crew surface: a crew applied, or none yet to set up. */

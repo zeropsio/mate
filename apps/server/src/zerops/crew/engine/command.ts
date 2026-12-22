@@ -141,7 +141,7 @@ export type CrewInput =
        * could not be read is left out.
        */
       readonly trees?: Readonly<Record<string, LandTree>>;
-      /** For `start`: another of the Mate's crews works now, so the start waits for it. */
+      /** For a start, a new crew's first run too: another of the Mate's crews works, so it waits. */
       readonly otherAtWork?: true;
       /** For `message`: the Mate's main conversation as read now, which opens a builder's Draft. */
       readonly mate?: ConversationId;

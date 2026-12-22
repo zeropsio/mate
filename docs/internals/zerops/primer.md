@@ -82,7 +82,8 @@
   Mate keeps one **written persona**, its own hand-written text, apart from the persona in use, so
   switching to another persona never loses it.
 - A **crew** is a standing group of a Mate's coding agents; a Mate may have several, and they work one
-  at a time: a task given to one while another works waits as its **Up next**. A **crewmate** is one
+  at a time: a task given to one while another works, a new crew's first task too, waits as its
+  **Up next**. A **crewmate** is one
   of the Mate's coding agents, with a **seat** in each crew it sits in.
 - A **writer** builds in its own **copy** of the code; a **reader** reviews without writing;
   a **lead** plans and reviews the crew's work without writing.

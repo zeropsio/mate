@@ -4,7 +4,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 
 import { sqliteWithEngineTables } from "../../../engine/testing/fixtures.ts";
 import { nextCrewId } from "../CrewHome.ts";
-import { crewWriteRefusal, shownCrewOf, takenCrewIds } from "./crewIds.ts";
+import { crewOfVerb, crewWriteRefusal, shownCrewOf, takenCrewIds } from "./crewIds.ts";
 
 // witness: apps/server/src/zerops/crew/engine/crewIds.ts | SELECT conversation_id FROM engine_conversation WHERE conversation_id LIKE ${"crew/%"} → SELECT conversation_id FROM engine_event WHERE seq = 1 AND conversation_id LIKE ${"crew/%"}
 it.effect(
@@ -54,4 +54,41 @@ it("CD-SHOWNCREW: The crew a Mate's view follows is its crew at work, else its f
     shownCrewOf([ghost]),
     shownCrewOf([]),
   ]).toEqual(["crew5", "crew6", "crew4", "main"]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/crewIds.ts |       ? crew.asks.includes(verb.piece) →       ? false
+it("CD-VERBCREW: A Mate's verb reaches the crew it names, whatever the others do; unnamed, an answer reaches the crew whose piece waits for it and a start sent on the crew whose start is held, else the crew at work, else the only crew; where several could be meant, or none has the name, it is told their names; breaks: the Mate's answer lands on the crew listed first and the crew that asked waits until the other's run ends", () => {
+  const crew = (id: string, name: string, more: object = {}) => ({
+    id,
+    name,
+    atWork: false,
+    asks: [],
+    startHeld: false,
+    ...more,
+  });
+  const load = crew("main", "Load crew", { atWork: true });
+  const build = crew("crew2", "Build crew", { atWork: true, asks: [2] });
+  const idle = crew("crew3", "Docs crew", { startHeld: true });
+  const tell = { verb: "tell", words: "Go on." } as const;
+  const answer = { verb: "answer", piece: 2, words: "Done." } as const;
+  const meant = (
+    crews: Parameters<typeof crewOfVerb>[0],
+    verb: Parameters<typeof crewOfVerb>[1],
+  ) => {
+    const of = crewOfVerb(crews, verb);
+    return of.kind === "crew" ? of.id : of.kind;
+  };
+  expect([
+    meant([load, build], { ...tell, crew: "build crew" }),
+    meant([load, build], answer),
+    meant([load, idle], { verb: "startAgain" }),
+    meant([load, idle], { verb: "read" }),
+    meant([idle], tell),
+    meant([load, build], tell),
+    meant([load, build], { ...tell, crew: "Other crew" }),
+    meant([], tell),
+  ]).toEqual(["crew2", "crew2", "crew3", "main", "crew3", "refused", "refused", "none"]);
+  expect(crewOfVerb([load, build], tell)).toMatchObject({
+    text: expect.stringContaining('"Load crew", "Build crew"'),
+  });
 });

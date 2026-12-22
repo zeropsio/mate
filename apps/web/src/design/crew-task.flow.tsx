@@ -84,6 +84,7 @@ export default defineFlow(states, {
       { proposal: PROPOSALS.busy, title: "Let shoppers save a cart for later" },
       { said: SAID.standing },
     ),
+    "propose-behind": scene({ proposal: PROPOSALS.behind }),
     "propose-run": scene(
       { proposal: PROPOSALS.inDraft, title: "Add search to the catalogue" },
       { said: "Catalogue crew can go on in the Draft it opened." },
@@ -98,7 +99,11 @@ export default defineFlow(states, {
     made: scene({ proposal: PROPOSALS.standing }, { said: SAID.made }),
     pressed: scene({ proposal: PROPOSALS.fresh, pressed: true }),
     "up-next": scene(
-      { proposal: PROPOSALS.standing, pressed: true, upNext: { behind: "Release notes crew" } },
+      {
+        proposal: PROPOSALS.standing,
+        pressed: true,
+        upNext: { crew: "Catalogue crew", behind: "Release notes crew" },
+      },
       { said: SAID.standing },
     ),
     setup: scene(CARD.setup),

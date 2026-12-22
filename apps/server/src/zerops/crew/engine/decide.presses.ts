@@ -83,7 +83,12 @@ type StartPress = Extract<CrewCommand, { readonly _tag: "start" }>;
  * A run started for a press, as `as`: a press with a goal tells the crew's lead to plan and run it
  * as the run begins (a run that waits for its Draft's code tells it once it begins).
  */
-const startPressed = (b: Builder, press: StartPress, as: Principal): void => {
+const startPressed = (
+  b: Builder,
+  press: StartPress,
+  as: Principal,
+  whileSettingUp?: true,
+): void => {
   const input = b.envelope.input;
   const hosts = input._tag === "Press" || input._tag === "YourTurn" ? input.hosts : undefined;
   if (hosts !== undefined) portsAtStart(b, hosts);
@@ -107,6 +112,7 @@ const startPressed = (b: Builder, press: StartPress, as: Principal): void => {
       from: press.from,
       draft: press.draft,
       as,
+      ...(whileSettingUp === undefined ? {} : { whileSettingUp }),
       ...(goal === undefined ? {} : { goal }),
     },
   );
@@ -143,7 +149,8 @@ const waitUpNext = (b: Builder, press: StartPress): void => {
 
 /**
  * None of the Mate's other crews works any more: the start up next goes as the person who gave
- * it. One that can no longer start is dropped, the crew notes why, and keeps that its turn came
+ * it, also while its builders' copies are still being made: nobody is there to press it again, and
+ * a piece waits for its copy. One that can no longer start is dropped, the crew notes why, and keeps that its turn came
  * (`missedTurn`), so the card it came from says so in place rather than offering it afresh.
  */
 export const upNextGoes = (b: Builder): void => {
@@ -151,7 +158,7 @@ export const upNextGoes = (b: Builder): void => {
   if (upNext === null) return;
   b.emit({ _tag: "UpNextUpdated", upNext: null });
   try {
-    startPressed(b, upNext.press, upNext.as);
+    startPressed(b, upNext.press, upNext.as, true);
   } catch (error) {
     if (!(error instanceof Rejected)) throw error;
     b.emit({
@@ -230,6 +237,19 @@ export const pressed = (
       }
       // Its lead reads the brief in its prompt; the card names the task it plans.
       const goal = { handle: lead.handle, text: home.brief.title };
+      // The Mate's crews take turns: a crew made while another works is made now, and its first run
+      // is its task up next. The conversation is not held for it: the crew at work reports there.
+      if (otherAtWork !== undefined) {
+        applyHome(b, home, "nextTurn", hosts);
+        return waitUpNext(b, {
+          _tag: "start",
+          ...start.options,
+          ...(start.ask === undefined ? {} : { ask: start.ask }),
+          ...(start.from === undefined ? {} : { from: start.from }),
+          ...(start.draft === undefined ? {} : { draft: start.draft }),
+          goal: goal.text,
+        });
+      }
       const startFirstRun = () =>
         startRun(b, start.options, {
           ask: start.ask,

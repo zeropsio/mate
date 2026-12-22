@@ -125,13 +125,17 @@ export function CrewLine({
     ) : null;
   const reviews = crew.seats.some((seat) => seat.kind === "reader");
   return (
-    <div className="flex min-h-6 min-w-0 items-center gap-2" data-crew-line="">
+    <div className="@container flex min-h-6 w-full min-w-0 items-center gap-2" data-crew-line="">
       {/* One line at any width: the crew's name gives way whole, never cut to a letter (it wraps
-          past the line's one row, out of sight, beside an empty first item), then its seats are
-          cut at the line's end, never drawn over its meter. */}
+          past the line's one row, out of sight, beside an empty first item); on a phone the seats'
+          captions do too and the name follows the faces, so the row starts at the card's edge and
+          every face stays: the lead, the builders, who reviews. */}
       <span className="-m-1.5 flex min-w-0 items-center gap-x-4 overflow-hidden p-1.5">
         {named ? (
-          <span className="flex h-5 min-w-0 flex-wrap overflow-hidden" data-crew-name="">
+          <span
+            className="flex h-5 min-w-0 flex-wrap overflow-hidden @max-sm:order-last"
+            data-crew-name=""
+          >
             <span aria-hidden="true" className="h-5 w-0" />
             <Text className="whitespace-nowrap" variant="label">
               {crew.name}
@@ -140,7 +144,9 @@ export function CrewLine({
         ) : null}
         {crew.seats.map((seat) => (
           <span className="flex shrink-0 items-center gap-2" key={seat.kind}>
-            <Text variant="note">{seat.caption}</Text>
+            <Text className="@max-sm:hidden" variant="note">
+              {seat.caption}
+            </Text>
             {seat.faces.map((face) => (
               <SeatFace face={face} key={face.handle} press={faceOpens?.(face.handle) ?? null} />
             ))}
@@ -154,7 +160,11 @@ export function CrewLine({
                 <span className={cn("flex shrink-0 items-center gap-2", reviews && "-ms-2")} />
               }
             >
-              {reviews ? null : <Text variant="note">{CREW_WORDS.seats.reader}</Text>}
+              {reviews ? null : (
+                <Text className="@max-sm:hidden" variant="note">
+                  {CREW_WORDS.seats.reader}
+                </Text>
+              )}
               <ReaderSeat you={crew.you} />
             </TooltipTrigger>
             <TooltipPopup className="max-w-xs">{CREW_WORDS.youTip}</TooltipPopup>

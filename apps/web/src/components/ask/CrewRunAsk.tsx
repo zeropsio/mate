@@ -188,7 +188,7 @@ function CrewRunAskCard({
       pick={pick}
       pressed={offer.pressed}
       proposal={offers || upNext !== null || missed ? offer.proposal : null}
-      upNext={upNext}
+      upNext={upNext === null ? null : { crew: shown?.crew?.name ?? null, ...upNext }}
       missed={missed}
       putOff={
         proposedAgain

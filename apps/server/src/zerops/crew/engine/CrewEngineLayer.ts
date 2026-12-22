@@ -105,11 +105,13 @@ import { CrewHome, nextCrewId, refusalOf } from "../CrewHome.ts";
 import { crewActivation } from "./crewActivation.ts";
 import { copyHeldOnlyAcquired } from "./copyHeld.ts";
 import {
+  crewOfVerb,
   crewWriteRefusal,
   recordedCrewIds,
   shownCrewOf,
   takenCrewIds,
   type ShownCrewChoice,
+  type VerbCrew,
 } from "./crewIds.ts";
 import { makeCrewTakenGive } from "./crewTakenGive.ts";
 import { writeThenPress } from "./crewWriteApply.ts";
@@ -169,6 +171,10 @@ import {
   type CrewState,
   type MemberRecord,
 } from "./state.ts";
+
+/** The press starts a run now, or waits for its turn: a start, and a new crew's first run. */
+const startsRun = (press: CrewCommand): boolean =>
+  press._tag === "start" || (press._tag === "apply" && press.start !== undefined);
 
 /* ------------------------------------------------------------ the link */
 
@@ -1586,7 +1592,7 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
                   ? { hosts: yield* hostReads(definition) }
                   : {}),
                 ...(yield* startReads(current, press, definition)),
-                ...(press._tag === "start" && (yield* turnHolder(crewId)) !== undefined
+                ...(startsRun(press) && (yield* turnHolder(crewId)) !== undefined
                   ? { otherAtWork: true as const }
                   : {}),
                 ...(press._tag === "message" ? yield* mainConversation : {}),
@@ -1648,7 +1654,7 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
             press._tag === "continueOn" ||
             press._tag === "briefSave";
           // A start is judged against the other crews' work one at a time.
-          const started = press._tag === "start" ? Semaphore.withPermits(startGate, 1)(act) : act;
+          const started = startsRun(press) ? Semaphore.withPermits(startGate, 1)(act) : act;
           return homeShared ? Semaphore.withPermits(homeWrites, 1)(started) : started;
         };
 
@@ -2072,10 +2078,28 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
         frontOfMember(member)?.toolHost.postCompact(member, summary) ?? Effect.void,
     };
 
-    /** The Mate's verbs reach the crew its view follows. */
+    /** The Mate's verbs reach the crew they mean (`crewOfVerb`), whichever its view follows. */
     const mateHost: CrewMateHost["Service"] = {
       steer: (threadId, verb) =>
-        Effect.flatMap(Effect.flatMap(shownCrew, frontOf), (front) => front.steer(threadId, verb)),
+        Effect.gen(function* () {
+          const crews: Array<VerbCrew> = [];
+          for (const id of yield* SubscriptionRef.get(crewList)) {
+            const front = fronts.get(id);
+            const current = front === undefined ? undefined : yield* front.state;
+            if (current?.applied == null) continue;
+            crews.push({
+              id,
+              name: current.applied.definition.name.trim(),
+              atWork: isAtWork(current),
+              asks: mateAsksOf(current).map((ask) => ask.number),
+              startHeld: (current.starting?.held ?? []).length > 0,
+            });
+          }
+          const meant = crewOfVerb(crews, verb);
+          if (meant.kind === "refused") return { text: meant.text, isError: true };
+          const front = yield* frontOf(meant.kind === "crew" ? meant.id : yield* shownCrew);
+          return yield* front.steer(threadId, verb);
+        }),
     };
 
     const activation = crewActivation(

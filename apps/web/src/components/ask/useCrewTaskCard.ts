@@ -34,7 +34,7 @@ import { useClientSettings } from "~/hooks/useSettings";
 import { useServerConfigs } from "~/state/entities";
 import { withBrief } from "~/zerops/crew/crewHome";
 import { openCrewView } from "~/zerops/crew/crewTab";
-import { useCrew } from "~/zerops/crew/useCrew";
+import { useCrew, useCrewAheadOf } from "~/zerops/crew/useCrew";
 import { useCrewAccess } from "~/zerops/crew/useCrewAccess";
 import {
   crewPressFailedWords,
@@ -163,6 +163,7 @@ export function useCrewRunOffer({
   const whoLivesHere = useZeropsMate(environmentId);
   const mate = whoLivesHere.kind === "mate" ? whoLivesHere.mate : undefined;
   const { snapshot, view } = useCrew(environmentId, crewId);
+  const behind = useCrewAheadOf(environmentId, snapshot?.crewId ?? crewId);
   const commands = useCrewCommand(environmentId, mate?.tint, snapshot?.crewId ?? "");
   const access = useCrewAccess(environmentId, snapshot);
   const reviewer = useCrewReviewer(mate?.projectId);
@@ -198,6 +199,7 @@ export function useCrewRunOffer({
           name: snapshot.crew?.name ?? "",
           kind: "use",
           atWork: crewRunActive(snapshot.run ?? null),
+          behind,
           seats: crewProposalSeats({
             standing: {
               crewmates: snapshot.crewmates,

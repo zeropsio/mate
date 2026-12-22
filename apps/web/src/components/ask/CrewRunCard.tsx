@@ -159,7 +159,10 @@ export function CrewRunChangeCard({
   /** The crew was removed, while the task was its or since. */
   readonly removed?: boolean | undefined;
   /** Its start waits up next for another crew's turn, behind that crew where the Mate names it. */
-  readonly upNext?: { readonly behind: string | null } | null | undefined;
+  readonly upNext?:
+    | { readonly crew: string | null; readonly behind: string | null }
+    | null
+    | undefined;
   /** Its start waited up next and could not begin when its turn came. */
   readonly missed?: boolean | undefined;
   /** Why its start waits on the Mate, in the crew's words (`crewStartHeld`). */

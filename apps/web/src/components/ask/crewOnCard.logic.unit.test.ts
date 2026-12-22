@@ -313,6 +313,7 @@ it("AK-ONEPRESS: A card that offers a crew has one filled press, Create crew and
     name: "Catalogue crew",
     kind,
     atWork: false,
+    behind: null,
     seats: [
       { handle: "nell", name: "Nell", tint: "violet", kind: "lead", state: "idle" },
       { handle: "theo", name: "Theo", tint: "sky", kind: "writer", state: "idle" },
@@ -367,6 +368,7 @@ it("AK-PLACESUNREAD: A crew ask's presses wait while the Mate's places are unrea
     name: "Catalogue crew",
     kind: "create",
     atWork: false,
+    behind: null,
     seats: [
       { handle: "nell", name: "Nell", tint: "violet", kind: "lead", state: "idle" },
       { handle: "theo", name: "Theo", tint: "sky", kind: "writer", state: "idle" },
@@ -440,6 +442,7 @@ it("AK-UNSHIPPED: A start on main the crew's last work held back says the crew's
     name: "Catalogue crew",
     kind: "use",
     atWork: false,
+    behind: null,
     seats: [
       { handle: "nell", name: "Nell", tint: "violet", kind: "lead", state: "idle" },
       { handle: "theo", name: "Theo", tint: "sky", kind: "writer", state: "idle" },
@@ -488,6 +491,7 @@ it("AK-OFFMAIN: A standing crew whose builder's dev service is off main is offer
     name: "Catalogue crew",
     kind: "use",
     atWork: false,
+    behind: null,
     seats: [
       { handle: "nell", name: "Nell", tint: "violet", kind: "lead", state: "idle" },
       { handle: "theo", name: "Theo", tint: "sky", kind: "writer", state: "idle" },
@@ -629,12 +633,51 @@ it("AK-CREWANSWER: An answer under way says its working word where the reader ga
   ]);
 });
 
+// witness: apps/web/src/components/ask/crewOnCard.logic.ts |           : [CREW_TASK_WORDS.takesTurnAfter(name, behind)]), →           : []),
+it("AK-TAKESTURNS: A crew offered while another of the Mate's crews works says before the press that it starts once that one is done, a crew still to be made and a standing one alike; with the others at rest it says nothing; breaks: the person presses Create crew and start and only then learns the task waits", () => {
+  const notes = (kind: CrewProposal["kind"], behind: string | null) =>
+    crewOnCard({
+      proposal: {
+        name: "Build crew",
+        kind,
+        atWork: false,
+        behind,
+        seats: [
+          { handle: "nell", name: "Nell", tint: "violet", kind: "lead", state: "idle" },
+          { handle: "theo", name: "Theo", tint: "sky", kind: "writer", state: "idle" },
+        ],
+        you: null,
+        jobs: null,
+        held: null,
+        where: null,
+        missing: [],
+        signIns: [],
+        mateName: "Fen",
+        acts: true,
+      },
+      pressed: false,
+      copies: null,
+      run: null,
+      short: null,
+      removed: false,
+      endedWhen: null,
+      mateName: "Fen",
+    })?.notes;
+  const waits = ["One crew works at a time: Build crew starts once Load crew is done."];
+  expect([notes("create", "Load crew"), notes("use", "Load crew"), notes("create", null)]).toEqual([
+    waits,
+    waits,
+    [],
+  ]);
+});
+
 // witness: apps/web/src/components/ask/crewOnCard.logic.ts |   if (input.upNext != null) { →   if (input.upNext === undefined) {
-it("AK-UPNEXT: A task's card whose start waits up next says it waits its turn behind the crew whose turn it is, by name, with nothing running and no stop of its path lit, though its press was taken; breaks: the card says In progress and Starting with a spinner while its crew only waits behind another", () => {
+it("AK-UPNEXT: A task's card whose start waits up next says its crew, by name, waits its turn behind the crew whose turn it is, by name, with nothing running and no stop of its path lit, though its press was taken; breaks: the card says In progress and Starting with a spinner while its crew only waits behind another", () => {
   const offer: CrewProposal = {
     name: "Search crew",
     kind: "use",
     atWork: false,
+    behind: null,
     seats: [
       { handle: "nell", name: "Nell", tint: "violet", kind: "lead", state: "idle" },
       { handle: "theo", name: "Theo", tint: "sky", kind: "writer", state: "idle" },
@@ -655,12 +698,12 @@ it("AK-UPNEXT: A task's card whose start waits up next says it waits its turn be
     run: null,
     short: null,
     removed: false,
-    upNext: { behind: "Catalogue crew" },
+    upNext: { crew: "Search crew", behind: "Catalogue crew" },
     endedWhen: null,
     mateName: "Fen",
   });
   expect([card?.notice?.words, card?.progress, card?.pulse, card?.offered]).toEqual([
-    "Waits its turn behind Catalogue crew.",
+    "Search crew waits its turn behind Catalogue crew.",
     null,
     false,
     true,
@@ -672,6 +715,7 @@ const DOCS_CREW: CrewProposal = {
   name: "Search crew",
   kind: "use",
   atWork: false,
+  behind: null,
   seats: [
     { handle: "nell", name: "Nell", tint: "violet", kind: "lead", state: "idle" },
     { handle: "theo", name: "Theo", tint: "sky", kind: "writer", state: "idle" },

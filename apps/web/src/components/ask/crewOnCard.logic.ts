@@ -66,6 +66,11 @@ export interface CrewProposal {
   readonly kind: "create" | "use";
   /** The crew offered already works on a task: this one waits its turn. */
   readonly atWork: boolean;
+  /**
+   * Another of the Mate's crews that works now, by its name: the crews take turns, so this one
+   * starts the task after it. `null` while the others are at rest.
+   */
+  readonly behind: string | null;
   /** Who it seats, as the line-up draws them; a crewmate new to the Mate says so under its name. */
   readonly seats: ReadonlyArray<CrewLineUpSeat>;
   /** Who reviews while no crewmate does. */
@@ -134,7 +139,10 @@ export interface CrewOnCardInput {
    * The task's start waits up next for another crew's turn (`behind`, that crew's name where the
    * Mate says it); `null` while it does not.
    */
-  readonly upNext?: { readonly behind: string | null } | null | undefined;
+  readonly upNext?:
+    | { readonly crew: string | null; readonly behind: string | null }
+    | null
+    | undefined;
   /**
    * Its start waited up next and could not begin when its turn came, so the crew dropped it: what
    * holds it now is said as its turn having come.
@@ -481,7 +489,7 @@ function copiesProgress(copies: NonNullable<CrewOnCardInput["copies"]>): ChangeC
 
 /** The proposal: the crew at its line-up, what the task may use, and the press that starts it. */
 function proposed(proposal: CrewProposal, pressed: boolean): CrewOnCard {
-  const { name } = proposal;
+  const { name, behind } = proposal;
   // A crew takes a task only with someone to plan it and someone to build it: short of either,
   // the card says which and its one press is Edit crew.
   const noBuilder = !proposal.seats.some((seat) => seat.kind === "writer");
@@ -495,7 +503,10 @@ function proposed(proposal: CrewProposal, pressed: boolean): CrewOnCard {
       ? {
           act: { kind: "create" },
           label: CREW_TASK_WORDS.createAndStart,
-          does: CREW_TASK_WORDS.createAndStartTip,
+          does:
+            behind === null
+              ? CREW_TASK_WORDS.createAndStartTip
+              : CREW_TASK_WORDS.createAndStartNextTip(behind),
           look: "primary",
           disabled: held !== null || unread,
         }
@@ -504,7 +515,9 @@ function proposed(proposal: CrewProposal, pressed: boolean): CrewOnCard {
           label: CREW_TASK_WORDS.startWith(name),
           does: proposal.atWork
             ? CREW_TASK_WORDS.startWithNextTip(name)
-            : CREW_TASK_WORDS.startWithTip(name),
+            : behind === null
+              ? CREW_TASK_WORDS.startWithTip(name)
+              : CREW_TASK_WORDS.startWithBehindTip(name, behind),
           look: "primary",
           disabled: held !== null,
         };
@@ -527,7 +540,11 @@ function proposed(proposal: CrewProposal, pressed: boolean): CrewOnCard {
     },
     seats: seatsOfProposal(proposal.seats),
     notes: [
-      ...(proposal.kind === "use" && proposal.atWork ? [CREW_TASK_WORDS.waitsTurn(name)] : []),
+      ...(proposal.kind === "use" && proposal.atWork
+        ? [CREW_TASK_WORDS.waitsTurn(name)]
+        : behind === null
+          ? []
+          : [CREW_TASK_WORDS.takesTurnAfter(name, behind)]),
       ...(proposal.where === null ? [] : [proposal.where]),
       ...proposal.missing,
     ],
@@ -683,13 +700,13 @@ function crewStands(input: CrewOnCardInput): CrewOnCard | null {
   if (input.upNext != null) {
     const seats = proposal?.seats ?? [];
     return {
-      ...base(proposal?.name ?? run?.crewName ?? ""),
+      ...base(input.upNext.crew ?? ""),
       offered: true,
       lineUp: proposal === null ? null : { seats, you: proposal.you, jobs: null },
       seats: proposal === null ? (run?.seats ?? []) : seatsOfProposal(seats),
       notice: {
         tone: "quiet",
-        words: CREW_TASK_WORDS.waitsBehind(input.upNext.behind),
+        words: CREW_TASK_WORDS.waitsBehind(input.upNext.crew, input.upNext.behind),
         face: null,
       },
       word: WORK_CARD_WORDS.upNext,

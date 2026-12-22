@@ -1,7 +1,13 @@
 import { expect, it } from "vite-plus/test";
 import type { CrewRunEnd } from "@t3tools/contracts";
 import { CREW_CARD_OPENER } from "@t3tools/shared/userAsk";
-import { builderDraftAsk, crewRunReport } from "./crewCards.ts";
+import {
+  builderDraftAsk,
+  crewLeadMateAsk,
+  crewMateAsk,
+  crewRunReport,
+  crewStartHeldAsk,
+} from "./crewCards.ts";
 import { carriedCard, taskCard } from "./engine/cards.ts";
 import type { TaskRecord } from "./engine/state.ts";
 import { landingMessage } from "./crewTrailers.ts";
@@ -260,4 +266,35 @@ it("CM-REVIEWAPP: A reviewer's card names the address its writer's running app a
     unknown.includes("no browser"),
     unknown.includes("could not look at"),
   ]).toEqual([true, true, true, true]);
+});
+
+// witness: apps/server/src/zerops/crew/crewCards.ts |   of.crewName === undefined ? "" : → of.crewName !== undefined ? "" :
+it("CD-ASKNAMESCREW: What a crew asks of its Mate, a builder's question, its lead's and a start held on a copy alike, gives the call that answers it with the crew's name, and a crew with no name none; breaks: a Mate with two crews answers the other one", () => {
+  const ask = {
+    taskId: "task-2",
+    number: 2,
+    title: "Catalogue grid",
+    handle: "pax",
+    builder: "Pax",
+    host: "appdev",
+    question: "Set the key.",
+  };
+  const crewName = "Build crew";
+  const held = {
+    goal: "Build the shop",
+    code: "main",
+    handle: "pax",
+    builder: "Pax",
+    host: "appdev",
+    copy: undefined,
+    work: "one file",
+  };
+  expect(crewMateAsk({ ...ask, crewName }).text).toContain('crew_answer crew="Build crew" piece=2');
+  expect(crewMateAsk(ask).text).toContain("crew_answer piece=2");
+  expect(
+    crewLeadMateAsk({ handle: "nell", lead: "Nell", question: "Which key?", crewName }).text,
+  ).toContain('crew_tell_lead crew="Build crew"');
+  expect(crewStartHeldAsk({ ...held, crewName }).text).toContain(
+    'crew_start_again crew="Build crew"',
+  );
 });

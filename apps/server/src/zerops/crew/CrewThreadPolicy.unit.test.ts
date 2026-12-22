@@ -365,7 +365,7 @@ it.effect("CM56: crew_report hands the report to the crew as the crewmate that c
 
 // witness: apps/server/src/zerops/crew/CrewThreadPolicy.ts | Option.isNone(member) ? crewMateTools(mateHost, thread.threadId) : [], → Option.isSome(member) ? crewMateTools(mateHost, thread.threadId) : [],
 it.effect(
-  "CM67: A person's thread in a Mate with a crew gets the Mate's verbs on its crew (tell the lead, stop the run, finish it, read its plan, answer a crewmate that asked it, send on a start that waited on it) and a crewmate's thread none of them; each verb reaches the crew with the thread that called it",
+  "CM67: A person's thread in a Mate with a crew gets the Mate's verbs on its crew (tell the lead, stop the run, finish it, read its plan, answer a crewmate that asked it, send on a start that waited on it) and a crewmate's thread none of them; each verb reaches the crew with the thread that called it and the crew it names",
   () =>
     withPolicy(new Map([[CREW_THREAD, backend]]), ({ calls }) =>
       Effect.gen(function* () {
@@ -387,13 +387,13 @@ it.effect(
         const [tell, stop, finish] = personTools;
         yield* tell!.run({ words: "Keep going with the original plan." });
         yield* stop!.run({});
-        yield* finish!.run({});
+        yield* finish!.run({ crew: "Build crew" });
         yield* tell!.run({ words: "The models are in.", own: true });
         expect((yield* tell!.run({ words: "  " })).isError).toBe(true);
         expect(yield* Ref.get(calls)).toEqual([
           ["steer", PERSON_THREAD, { verb: "tell", words: "Keep going with the original plan." }],
           ["steer", PERSON_THREAD, { verb: "stop" }],
-          ["steer", PERSON_THREAD, { verb: "finish" }],
+          ["steer", PERSON_THREAD, { verb: "finish", crew: "Build crew" }],
           ["steer", PERSON_THREAD, { verb: "tell", words: "The models are in.", own: true }],
         ]);
       }),

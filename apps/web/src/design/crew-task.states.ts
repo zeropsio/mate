@@ -39,6 +39,11 @@ export default {
       group: "Proposed",
       label: "The standing crew at work: the task waits its turn",
     },
+    {
+      id: "propose-behind",
+      group: "Proposed",
+      label: "A new crew while another of the Mate's works: it starts once that one is done",
+    },
     { id: "propose-run", group: "Proposed", label: "A crew run in an open Draft: where it builds" },
     { id: "propose-board", group: "Proposed", label: "A Board task given to a crew" },
     {

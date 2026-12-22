@@ -62,7 +62,10 @@ export function useCrewRunSheet(
       short: null,
       you: frame.you,
       removed: false,
-      upNext: upNext === null ? null : { behind: upNext.behind ?? null },
+      upNext:
+        upNext === null
+          ? null
+          : { crew: snapshot?.crew?.name ?? null, behind: upNext.behind ?? null },
       endedWhen: endedWhen(endedAt, nowMs, clock),
       mateName: frame.mate.name,
     });

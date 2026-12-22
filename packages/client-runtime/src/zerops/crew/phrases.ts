@@ -1174,11 +1174,19 @@ export const CREW_TASK_WORDS = {
   /** A crew the Mate proposes for the task: one press makes it and starts the task on it. */
   createAndStart: "Create crew and start",
   createAndStartTip: "Makes the crew, a working copy for each builder, and starts this task on it",
+  /** The same press while another of the Mate's crews works: its crews take turns. */
+  createAndStartNextTip: (other: string) =>
+    `Makes the crew and a working copy for each builder; this task starts once ${other} is done`,
   /** A crew that stands, offered for the task. */
   startWith: (crew: string) => `Start with ${crew}`,
   startWithTip: (crew: string) => `${crew} takes this task now`,
   /** The same press on a crew that works: the task waits its turn. */
   startWithNextTip: (crew: string) => `${crew} takes this task after the one it works on`,
+  startWithBehindTip: (crew: string, other: string) =>
+    `${crew} takes this task once ${other} is done`,
+  /** Under a task offered while another of the Mate's crews works, before any press. */
+  takesTurnAfter: (crew: string, other: string) =>
+    `One crew works at a time: ${crew} starts once ${other} is done.`,
   /** Under the limits of a task offered to a crew at work. */
   waitsTurn: (crew: string) => `${crew} starts it once the task it works on is done.`,
   /** A start on main the crew's last work held back, in a word on its folded row. */
@@ -1189,8 +1197,8 @@ export const CREW_TASK_WORDS = {
   creating: (crew: string) => `Creating ${crew}`,
   starting: (crew: string) => `Starting ${crew}`,
   /** Its start waits up next for another crew's turn, which the Mate names where it can. */
-  waitsBehind: (crew: string | null) =>
-    crew === null ? "Waits its turn behind the crew at work." : `Waits its turn behind ${crew}.`,
+  waitsBehind: (crew: string | null, other: string | null) =>
+    `${crew ?? "The crew"} waits its turn behind ${other ?? "the crew at work"}.`,
   /** Its start waited up next and could not begin when its turn came, for what still holds it. */
   turnCame: (why: string) =>
     `Its turn came, but it couldn't start: ${why.charAt(0).toLowerCase()}${why.slice(1)}`,

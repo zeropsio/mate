@@ -5606,6 +5606,66 @@ it("CD163: A start given while another of the Mate's crews works waits as the cr
   ]).toEqual(["Accept", null, "Remember the last address at checkout", OTHER, "Reject"]);
 });
 
+const createWhileOtherWorks = (w: CrewWorld) => {
+  const definition = { ...home(lead(), writer("backend")), ask: "card-b" } as const;
+  w.tell(
+    {
+      _tag: "Press",
+      press: {
+        _tag: "apply",
+        start: { ask: "card-b", from: { conversationId: "mate-thread" }, options: OPTIONS },
+      },
+      door: { refusal: null },
+      home: definition,
+      otherAtWork: true,
+    },
+    OTHER,
+  );
+  return definition;
+};
+
+// witness: apps/server/src/zerops/crew/engine/decide.presses.ts |       if (otherAtWork !== undefined) { →       if (otherAtWork === null) {
+it("CD-FIRSTWAITS: A new crew created and started from its card while another of the Mate's crews works is made, and its first run waits as its task up next, holding nothing back from the conversation; breaks: two crews of one Mate run at once, and the Mate answers only one of them", () => {
+  const w = new CrewWorld();
+  const definition = createWhileOtherWorks(w);
+  expect([
+    w.state.applied?.definition.ask,
+    w.state.run,
+    w.state.starting,
+    w.state.upNext?.press,
+    w.state.upNext?.as,
+    w.state.holding,
+    w.turns("lead"),
+  ]).toEqual([
+    "card-b",
+    null,
+    null,
+    {
+      _tag: "start",
+      ...OPTIONS,
+      ask: "card-b",
+      from: { conversationId: "mate-thread" },
+      goal: definition.brief.title,
+    },
+    OTHER,
+    null,
+    [],
+  ]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.presses.ts |     startPressed(b, upNext.press, upNext.as, true); →     startPressed(b, upNext.press, upNext.as);
+it("CD-TURNWHILEMADE: A new crew's turn that comes while its builders' copies are still being made starts its task then, its lead planning meanwhile; breaks: the turn is missed and the person has to press the card again", () => {
+  const w = new CrewWorld();
+  createWhileOtherWorks(w);
+  w.tell({ _tag: "YourTurn" }, { kind: "engine" });
+  expect([w.state.upNext, w.state.missedTurn, w.state.run?.state, w.turns("lead")]).toEqual([
+    null,
+    null,
+    "running",
+    ["goal"],
+  ]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/project.ts |             ...(state.upNext.press.ask === undefined ? {} : { ask: state.upNext.press.ask }), →             ...{},
 it("CD-UPNEXTCARD: A start up next names, on the crew's frame, the card pressed and the crew whose turn it waits out; breaks: the card that gave it spins as starting, and after a reload offers its crew again, while its crew only waits its turn", () => {
   const w = new CrewWorld();

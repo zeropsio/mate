@@ -1134,6 +1134,7 @@ const holdForMate = (
     },
   });
   const sent = crewStartHeldAsk({
+    ...crewNameOf(b.state),
     goal: goalOf(b.state).goal ?? crewNameOf(b.state).crewName ?? "the crew's task",
     code: asked.title,
     handle,
@@ -2333,6 +2334,7 @@ export const askMate = (
   if (to === undefined) return;
   const principal = dispatchPrincipal(b.state, task);
   const sent = crewMateAsk({
+    ...crewNameOf(b.state),
     taskId: task.id,
     number: task.number,
     title: task.title,
@@ -2353,6 +2355,7 @@ export const leadAsksMate = (b: Builder, lead: MemberRecord, question: string): 
   const to = run === undefined ? undefined : reportsTo(b.state, run);
   if (run === undefined || to === undefined) return false;
   const sent = crewLeadMateAsk({
+    ...crewNameOf(b.state),
     handle: lead.handle,
     lead: lead.displayName,
     question,

@@ -104,6 +104,7 @@ const proposal = (fields: Partial<CrewProposal> = {}): CrewProposal => ({
   name: CREW_NAME,
   kind: "create",
   atWork: false,
+  behind: null,
   seats: SEATS,
   you: FRAME.you,
   jobs: JOBS,
@@ -147,11 +148,14 @@ export const PROPOSALS = {
   busy: proposal({
     kind: "use",
     atWork: true,
+    behind: null,
     seats: SEATS.map((each) =>
       each.kind === "writer" ? { ...each, state: "working" as const } : each,
     ),
     jobs: null,
   }),
+  /** Another of the Mate's crews works: this new one waits its turn, said before the press. */
+  behind: proposal({ behind: "Checkout crew" }),
   /** The work lives on an open Draft: the card says where it builds. */
   inDraft: proposal({
     kind: "use",

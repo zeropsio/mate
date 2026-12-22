@@ -581,7 +581,19 @@ interface CrewMateToolDefinition<A> {
 const ONLY_WHEN_ASKED =
   "Only when the person asks you to in this conversation, never on your own initiative: it acts as their press, for them.";
 
+/** Which of the Mate's crews a verb is for. */
+const CREW_NAMED = {
+  crew: Schema.optional(TrimmedNonEmptyString).annotate({
+    description:
+      "The crew's name, as its card and its messages say it. Needed only when you have several crews; without it, the crew at work.",
+  }),
+};
+const CrewNamedInput = Schema.Struct(CREW_NAMED);
+const crewNamed = (input: { readonly crew?: string | undefined }): { readonly crew?: string } =>
+  input.crew === undefined ? {} : { crew: input.crew };
+
 const TellLeadInput = Schema.Struct({
+  ...CREW_NAMED,
   words: TrimmedNonEmptyString.annotate({
     description:
       "What the person wants the lead told, in their words, with nothing of your own added; or, with own, the fact itself: what changed, where it is, which piece it is for.",
@@ -600,32 +612,34 @@ const tellLead: CrewMateToolDefinition<typeof TellLeadInput.Type> = {
     verb: "tell",
     words: input.words,
     ...(input.own === true ? { own: true } : {}),
+    ...crewNamed(input),
   }),
 };
 
-const stopRun: CrewMateToolDefinition<object> = {
+const stopRun: CrewMateToolDefinition<typeof CrewNamedInput.Type> = {
   name: "crew_stop_run",
   description: `Stop your crew's run, as the person's Stop on the crew's card does. ${ONLY_WHEN_ASKED} The crew's report comes to the conversation that started the run.`,
-  input: Schema.Struct({}),
-  verb: () => ({ verb: "stop" }),
+  input: CrewNamedInput,
+  verb: (input) => ({ verb: "stop", ...crewNamed(input) }),
 };
 
-const finishRun: CrewMateToolDefinition<object> = {
+const finishRun: CrewMateToolDefinition<typeof CrewNamedInput.Type> = {
   name: "crew_finish_run",
   description: `Finish your crew's run, as the person's Finish on the crew's card does: its landed work is handed over and the crew's report comes to the conversation that started the run. It is refused while the crew still has work to finish. ${ONLY_WHEN_ASKED}`,
-  input: Schema.Struct({}),
-  verb: () => ({ verb: "finish" }),
+  input: CrewNamedInput,
+  verb: (input) => ({ verb: "finish", ...crewNamed(input) }),
 };
 
-const readPlan: CrewMateToolDefinition<object> = {
+const readPlan: CrewMateToolDefinition<typeof CrewNamedInput.Type> = {
   name: "crew_read_plan",
   description:
     "Read your crew's plan as it stands: the run, each piece with its state, its crewmate and what it waits for, and what waits on the person. It changes nothing.",
-  input: Schema.Struct({}),
-  verb: () => ({ verb: "read" }),
+  input: CrewNamedInput,
+  verb: (input) => ({ verb: "read", ...crewNamed(input) }),
 };
 
 const AnswerInput = Schema.Struct({
+  ...CREW_NAMED,
   piece: Schema.Int.annotate({
     description: "The number of the piece that asked you, as its question names it: 3 for piece 3.",
   }),
@@ -639,15 +653,20 @@ const answer: CrewMateToolDefinition<typeof AnswerInput.Type> = {
   description:
     "Answer a crewmate that asked you for what only your platform tools give its copy (a variable, a service, a lease, a deploy). Give it first, then say what you did; if you cannot, say why. Its piece waits for this answer, and nobody else is asked. Never commit, merge, reset, check out or rebase in its copy: a crewmate takes code the run landed after its piece started into its copy itself, with crew_take_landed, so tell it that.",
   input: AnswerInput,
-  verb: (input) => ({ verb: "answer", piece: input.piece, words: input.words }),
+  verb: (input) => ({
+    verb: "answer",
+    piece: input.piece,
+    words: input.words,
+    ...crewNamed(input),
+  }),
 };
 
-const startAgain: CrewMateToolDefinition<object> = {
+const startAgain: CrewMateToolDefinition<typeof CrewNamedInput.Type> = {
   name: "crew_start_again",
   description:
     "Send on your crew's start once you cleared the builder's copy it waited on: you landed the copy's work into the Draft or discarded it. Its copies go to the run's code again, and the run begins once none holds work that is in no Draft. Only when the crew asked you to clear a copy.",
-  input: Schema.Struct({}),
-  verb: () => ({ verb: "startAgain" }),
+  input: CrewNamedInput,
+  verb: (input) => ({ verb: "startAgain", ...crewNamed(input) }),
 };
 
 /** A Mate's tool bound to its host and the thread that calls it. */
