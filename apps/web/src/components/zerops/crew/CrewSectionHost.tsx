@@ -21,7 +21,7 @@
  */
 import { firstLineWords } from "@t3tools/shared/messagePreview";
 import { MATE_SHAPE_OF_TINT, MATE_TINT_IDS } from "@t3tools/shared/brand";
-import type { CrewPopoverRun } from "~/components/chat/appBar/AppBarPopovers";
+import type { CrewCardRun } from "~/components/chat/appBar/CrewsCard";
 import { useCrewRunMeter } from "./crewPulseReads";
 import { useHourClock } from "../../../hooks/useHourClock";
 import {
@@ -204,7 +204,7 @@ interface CrewSectionHostProps {
   /** A Needs you row of this crew's asked for its task's card (`CrewTabAsk` `task`). */
   readonly showsTask: boolean;
   /** Its run as the crews card lists it: its pieces under way (`useCrewCardRuns`). */
-  readonly run?: CrewPopoverRun | undefined;
+  readonly run?: CrewCardRun | undefined;
 }
 
 export function CrewSectionHost({
@@ -786,6 +786,7 @@ export function CrewSectionHost({
           return [
             {
               piece,
+              since: piece.moves ? (runNow?.now[piece.handle]?.since ?? null) : null,
               face: { tint, shape: MATE_SHAPE_OF_TINT[tint], name: crewmate.displayName },
             },
           ];

@@ -76,7 +76,7 @@ import type { ArrivalOffer } from "~/zerops/mateArrival";
 
 import { ZeropsMateEmptyState } from "../ZeropsMateEmptyState";
 import { crewDevHosts } from "./CrewEditors.logic";
-import type { CrewPopoverRun } from "~/components/chat/appBar/AppBarPopovers";
+import type { CrewCardRun } from "~/components/chat/appBar/CrewsCard";
 import { CrewSectionHost } from "./CrewSectionHost";
 import { useCrewCardRuns } from "./crewPulseReads";
 import { useCrewReviewer } from "./useCrewReader";
@@ -222,7 +222,7 @@ interface CrewPanelBodyProps {
   /** Opens where the Mate is updated; `null` where that place is not known yet. */
   readonly onUpdateMate: (() => void) | null;
   /** Each crew's run as the crews card lists it, by crew: its pieces under way on its card. */
-  readonly runs?: Readonly<Record<string, CrewPopoverRun>> | undefined;
+  readonly runs?: Readonly<Record<string, CrewCardRun>> | undefined;
   /** The page as it opens: a crew edited or asked to be removed, a new crew held (a harness's states). */
   readonly opened?: {
     readonly editing?: string;

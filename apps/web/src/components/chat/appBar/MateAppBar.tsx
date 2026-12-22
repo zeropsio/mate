@@ -15,7 +15,7 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import { crewMenuFailureWord } from "@t3tools/client-runtime/zerops/crew/phrases";
 import { builderPieces } from "@t3tools/client-runtime/zerops/crew/builderWork";
-import { crewPulsePaused, crewPulseWho } from "@t3tools/client-runtime/zerops/crew/crewPulse";
+import { crewPulsePaused, crewAtWorkNow } from "@t3tools/client-runtime/zerops/crew/crewPulse";
 import { crewAsking, crewPiecesCounted } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import {
   MATE_BAR_WORDS,
@@ -62,7 +62,11 @@ import { buildThreadRouteParams } from "~/threadRoutes";
 import { crewCommands } from "~/zerops/crew/crewCommands";
 import { crewOfThread, openCrewTab, openCrewView } from "~/zerops/crew/crewTab";
 import { useCrew, useCrewsOfMate } from "~/zerops/crew/useCrew";
-import { useCrewCardRuns, useCrewWait } from "~/components/zerops/crew/crewPulseReads";
+import {
+  useCrewCardRuns,
+  useCrewsWaitFor,
+  useCrewWait,
+} from "~/components/zerops/crew/crewPulseReads";
 import { useCrewAccess } from "~/zerops/crew/useCrewAccess";
 import { crewFailureSentence } from "~/zerops/crew/useCrewCommand";
 import { useCrewRunTask } from "~/zerops/crew/useCrewRunTask";
@@ -98,12 +102,12 @@ import { NOTHING_TO_RELEASE, useProjectTaskReads } from "./projectTaskReads";
 import {
   CrewmateMenuItems,
   CrewmateSheetRows,
-  CrewPopover,
   CrewRunSaid,
   WorkRowBusy,
   WorkRowWords,
   type MatePopoverRow,
 } from "./AppBarPopovers";
+import { CrewsCard } from "./CrewsCard";
 import { useMergedGate, useProjectName } from "~/zerops/projectDoor";
 import { ZeropsChangeReview } from "~/components/zerops/review/ZeropsChangeReview";
 import { MateMainPreviewPop } from "~/components/zerops/place/SitesPopovers";
@@ -271,13 +275,21 @@ function MateCrewmateRows({ close, ...here }: CrewmateHere & { readonly close: (
   return <CrewmateSheetRows {...useCrewmatePresses(here)} close={close} name={here.name} />;
 }
 
-/** The crews' popover, whose crews' runs are read only while it stands. */
-function MateCrewPopover({
+/** The crews' card, whose crews' runs are read only while it stands. */
+function MateCrewsCard({
   environmentId,
-  ...popover
-}: Omit<ComponentProps<typeof CrewPopover>, "runs"> & { readonly environmentId: EnvironmentId }) {
-  const runs = useCrewCardRuns(environmentId, popover.mateName);
-  return <CrewPopover {...popover} runs={runs} />;
+  projectId,
+  watching,
+  ...card
+}: Omit<ComponentProps<typeof CrewsCard>, "runs"> & {
+  readonly environmentId: EnvironmentId;
+  readonly projectId: string | undefined;
+  /** The reader only reads along: what waits on a person waits for whose Mate it is. */
+  readonly watching: boolean;
+}) {
+  const owner = useCrewsWaitFor(projectId, watching);
+  const runs = useCrewCardRuns(environmentId, card.mateName, owner);
+  return <CrewsCard {...card} runs={runs} />;
 }
 
 /**
@@ -560,15 +572,14 @@ export function MateAppBar({
       if (held?.crew == null) return [];
       const working = crewAtWork && held.crewId === snapshot?.crewId;
       // The crew at work wears its run card's moods (their working its pulse's); every other crew
-      // its own pulse's, so a crew working while another is read stands working too.
-      const who = crewPulseWho(held);
+      // whoever works in it, a builder a person asked for a piece themselves among them.
       const counted =
         held.progress === undefined
           ? null
           : crewPiecesCounted(held.progress.done, held.progress.total);
       const roster = working
         ? (card?.roster ?? [])
-        : [...(who ?? [])].map((handle) => ({ handle, state: "working" }));
+        : [...crewAtWorkNow(held)].map((handle) => ({ handle, state: "working" }));
       return [
         {
           id: crewId,
@@ -590,9 +601,9 @@ export function MateAppBar({
                   taskId: held.upNext.from?.task ?? null,
                   title: held.upNext.task ?? held.crew.briefTitle,
                 }
-              : crewCopies(held.crewmates).kind === "stand"
-                ? { kind: "free" }
-                : { kind: "setting-up" },
+              : crewCopies(held.crewmates).kind === "making"
+                ? { kind: "setting-up" }
+                : { kind: "free" },
           seats: mateBarSeats(
             held.crewmates,
             roster,
@@ -748,18 +759,18 @@ export function MateAppBar({
         tasksAsked={tasksAsk.asked}
         crewPopover={
           bar.crew === null ? null : (
-            <MateCrewPopover
+            <MateCrewsCard
               crewmate={crewmateHere}
               crews={bar.crew.crews}
               environmentId={environmentId}
               onCrew={openInTab === null ? null : (crew) => openInTab(crew)}
               mateName={mate.name}
-              onCrewTab={
-                opensCrewTab && threadRef !== null ? () => openCrewTab(threadRef) : undefined
-              }
+              onCrewTab={opensCrewTab && threadRef !== null ? () => openCrewTab(threadRef) : null}
               onFace={openFace}
+              projectId={mate.projectId}
               rowOf={listRow}
               wait={crewWait}
+              watching={watching}
             />
           )
         }

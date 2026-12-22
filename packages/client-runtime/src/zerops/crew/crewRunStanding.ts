@@ -179,11 +179,12 @@ type WaitAbout =
   | { readonly kind: "dev"; readonly who: string }
   /**
    * A login holds its crewmates' work (its `usage-limit` row): its plan used up, or at the run's
-   * usage stop with some of it `left`. `held`: the crewmates it holds, by name.
+   * usage stop with some of it `left`. `held`: the crewmates it holds, by name; `handles`: the same.
    */
   | {
       readonly kind: "held";
       readonly held: ReadonlyArray<string>;
+      readonly handles: ReadonlyArray<string>;
       readonly agent: string;
       /** What is left of the plan at the run's usage stop ("17%"); `null` where it is used up. */
       readonly left: string | null;
@@ -1045,6 +1046,7 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
         {
           kind: "held",
           held: held.handles.map(nameOf),
+          handles: held.handles,
           agent: held.agent,
           left: held.left,
         },

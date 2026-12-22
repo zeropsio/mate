@@ -7,7 +7,7 @@ import type { MateTintId } from "@t3tools/shared/brand";
 import type { ReactNode } from "react";
 
 import { AppBarView } from "~/components/chat/appBar/AppBar";
-import { CrewPopover, type CrewPopoverRun } from "~/components/chat/appBar/AppBarPopovers";
+import { CrewsCard, type CrewCardRun } from "~/components/chat/appBar/CrewsCard";
 import { Popover } from "~/components/ui/popover";
 import { Row as KitRow } from "~/components/ui/row";
 import { Text } from "~/components/ui/text";
@@ -75,31 +75,28 @@ const DOCS = crew("docs", "Docs crew", [
 ]);
 const QA = crew("qa", "Test crew", [seat("Bo", "violet", { kind: "lead" }), seat("Cy", "sky")]);
 
-const RUN: CrewPopoverRun = {
+const RUN: CrewCardRun = {
   pieces: [
     {
       taskId: "65",
       title: "Seed packets on the product page",
       handle: "kit",
       moves: true,
-      words: "Editing src/pages/Product.tsx",
-      since: minutesAgo(6),
+      why: null,
     },
     {
       taskId: "67",
       title: "Delivery estimates by postcode",
       handle: "edda",
       moves: true,
-      words: "Running the tests",
-      since: minutesAgo(11),
+      why: null,
     },
     {
       taskId: "63",
       title: "Review: A photo for every plant",
       handle: "vale",
       moves: true,
-      words: "Reading the changes",
-      since: minutesAgo(1),
+      why: null,
     },
   ],
   next: [
@@ -116,7 +113,8 @@ const RUN: CrewPopoverRun = {
     edda: { words: "Running the tests", since: minutesAgo(11) },
     vale: { words: "Reading the changes", since: minutesAgo(1) },
   },
-  why: null,
+  still: null,
+  upNext: null,
 };
 
 const FEN = { name: "Fen", tint: "sky", state: "working" } as const;
@@ -368,7 +366,7 @@ export function CrewsInPlaceScene() {
         <Scene title="The card it opens">
           <Popover>
             <div className="w-fit overflow-hidden rounded-card bg-popover shadow-popup ring-1 ring-border">
-              <CrewPopover
+              <CrewsCard
                 crews={crewsOf([SHOP_CREW(["Nell", "Kit", "Edda", "Vale"]), SITE, DOCS, QA])!.crews}
                 mateName="Fen"
                 onCrew={() => {}}
@@ -377,7 +375,13 @@ export function CrewsInPlaceScene() {
                 rowOf={(row) => row as never}
                 runs={{
                   shop: RUN,
-                  site: { pieces: [], now: {}, next: [], why: "Up next, after Shop crew" },
+                  site: {
+                    pieces: [],
+                    now: {},
+                    next: [],
+                    still: null,
+                    upNext: "Up next, after Shop crew",
+                  },
                 }}
               />
             </div>

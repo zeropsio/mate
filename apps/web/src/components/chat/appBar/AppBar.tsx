@@ -646,6 +646,8 @@ export function AppBarView({
           anchor={crewsRef}
           collisionPadding={8}
           initialFocus={keyboardOpens}
+          // Its list of what is planned may outgrow the window: it stays under the bar and scrolls.
+          collisionAvoidance={{ side: "none", align: "shift", fallbackAxisSide: "none" }}
           padding="none"
           sideOffset={10}
         >

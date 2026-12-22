@@ -17,7 +17,7 @@ import {
   type Crewmate,
 } from "@t3tools/contracts";
 import type { MateTintId } from "@t3tools/shared/brand";
-import type { CrewPopoverRun } from "~/components/chat/appBar/AppBarPopovers";
+import type { CrewCardRun } from "~/components/chat/appBar/CrewsCard";
 
 import type { CrewDefinition, CrewMemberSpec } from "@t3tools/shared/crewHome";
 
@@ -309,7 +309,7 @@ export interface CrewTabState {
   };
   readonly press?: string;
   /** Each crew's run as the crews card lists it: its pieces under way on its card. */
-  readonly runs?: Readonly<Record<string, CrewPopoverRun>>;
+  readonly runs?: Readonly<Record<string, CrewCardRun>>;
 }
 
 const THREE = [GUESTBOOK, DOCS, CHECK];
@@ -319,22 +319,26 @@ const pieceNow = (
   handle: string,
   title: string,
   moves: boolean,
-  words: string | null,
-) => ({ taskId, title, handle, moves, words, since: moves ? at(4) : null });
+  why: string | null,
+) => ({ taskId, title, handle, moves, why });
 /**
  * Guestbook crew at work: two pieces moving, one waiting on the person, three more up next; its
  * card draws them between its line and its people.
  */
-const RUNS: Readonly<Record<string, CrewPopoverRun>> = {
+const RUNS: Readonly<Record<string, CrewCardRun>> = {
   guestbook: {
     pieces: [
       pieceNow("t8", "theo", "Seed packets on the product page", true, null),
       pieceNow("t9", "mira", "Delivery estimates by postcode", true, null),
       pieceNow("t10", "ines", "A photo for every repotting step", false, "Waits for you"),
     ],
-    now: {},
+    now: {
+      theo: { words: null, since: at(4) },
+      mira: { words: null, since: at(4) },
+    },
     next: [],
-    why: null,
+    still: null,
+    upNext: null,
   },
 };
 
