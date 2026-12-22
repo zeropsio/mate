@@ -44,7 +44,7 @@ it("VW-FAILURE: every refusal has words and a press, and only a kept recording i
   }
   expect(voiceFailureLine("openai-failed", at).words.text).toBe("The text didn’t come back.");
   expect(voiceFailureLine("openai-failed", { ...at, kept: true }).words.text).toBe(
-    "The text didn’t come back. Your recording is kept.",
+    "The text didn’t come back. Your recording is kept while you stay here.",
   );
   expect(voiceFailureLine("microphone-blocked", { ...at, appSettings: true }).words.text).toBe(
     "Allow the microphone for Mate in Settings.",

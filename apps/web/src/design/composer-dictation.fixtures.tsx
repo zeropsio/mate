@@ -92,7 +92,7 @@ export function ComposerDictationScene({
 }
 
 const LOST = {
-  words: { text: "The text didn’t come back. Your recording is kept." },
+  words: { text: "The text didn’t come back. Your recording is kept while you stay here." },
   press: "again",
 } as const;
 
