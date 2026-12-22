@@ -451,6 +451,8 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "NotRestarted",
       "RestartsEnded",
       "useVaultRun",
+      "useSignedInVaultRun",
+      "readWhetherItStands",
     ],
     derive: [],
   },

@@ -1,7 +1,7 @@
 import { expect, it } from "vite-plus/test";
 
-import { readWhetherItStands } from "~/components/zerops/vault/vaultLostAnswer";
 import { restartAskAtHq, restartReadersAtHq, type VaultSaved } from "./vaultRestartsAtHq";
+import { readWhetherItStands } from "./vaultRun";
 
 const web = { serviceId: "s1", hostname: "web", name: "Web" };
 const shared = { kind: "shared" } as const;
@@ -71,7 +71,7 @@ it("CDS-VAULTLOSTASK: A Mate's ask whose value got no answer leaves HQ to look f
   expect(await askSave(false)).toEqual(["No answer.", "mark-restarts-unwritten"]);
 });
 
-// witness: apps/web/src/components/zerops/vault/vaultLostAnswer.ts | outcome = vaultOutcome(operations.readProgress(requestId)) ?? outcome; → vaultOutcome(operations.readProgress(requestId));
+// witness: apps/web/src/zerops/vaultRun.ts | outcome = vaultOutcome(operations.readProgress(requestId)) ?? outcome; → vaultOutcome(operations.readProgress(requestId));
 it("CDS-VAULTSTANDS: A lost answer is looked for in the vault until it shows the value, for half a minute; breaks: the page says not saved over a value that stands", async () => {
   const lost = { ok: false, code: null, message: "No answer.", unsure: true } as const;
   const looked = async (standsAt: number) => {

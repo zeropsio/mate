@@ -666,7 +666,7 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
               const writeAll = async () => {
                 const saved: string[] = [];
                 const removed: string[] = [];
-                const unsure: VaultWrite[] = [];
+                const unsure: Array<(typeof writes)[number]> = [];
                 for (const change of writes) {
                   const one = await writeOne(editScope, change, false);
                   if (one === "unsure") unsure.push(change);

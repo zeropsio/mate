@@ -1,29 +1,73 @@
 /**
- * One account operation run to its end, said as a Vault write's outcome: what a press that must
- * see its work end (a result row's Restart) awaits, `null` where no account is signed in.
+ * One account operation run to its end, said as a Vault write's outcome: what the Vault's own
+ * presses await, and a press that must see its work end (a result row's Restart). A vault write
+ * whose answer was lost is looked for in the vault before it is said not known.
  */
 import { useMemo } from "react";
 
-import { useAccountOperationsOptional, type AccountOperations } from "./accountOperations";
+import {
+  useAccountOperations,
+  useAccountOperationsOptional,
+  type AccountOperations,
+} from "./accountOperations";
 import { vaultOutcome } from "./useReleaseSheet";
+import { useAccountDataOptional } from "./ZeropsAccountData";
 
 type Outcome = NonNullable<ReturnType<typeof vaultOutcome>>;
+type Intent = Parameters<AccountOperations["submit"]>[0] & { readonly orgId: string };
 
-export function useVaultRun() {
-  const operations = useAccountOperationsOptional();
-  return useMemo(
-    () =>
-      operations === null
-        ? null
-        : async (
-            intent: Parameters<AccountOperations["submit"]>[0] & { readonly orgId: string },
-          ): Promise<Outcome> => {
-            const { requestId, progress } = await operations.submit(intent);
-            return (
-              vaultOutcome(progress) ??
-              vaultOutcome(await operations.untilEnd(requestId, intent.orgId)) ?? { ok: true }
-            );
-          },
-    [operations],
-  );
+/** How often, and how many times, the vault is read after a lost answer: half a minute. */
+const LOOK_MS = 5_000;
+const LOOKS = 6;
+
+/**
+ * A write whose answer was lost, read off the vault itself: read again (`lookAgain`) and the write
+ * asked about by what it shows, never sent again, until the vault shows it or half a minute went
+ * by; then it is still not known.
+ */
+export async function readWhetherItStands(
+  operations: Pick<AccountOperations, "askAgain" | "readProgress">,
+  requestId: string,
+  lost: Outcome,
+  lookAgain: () => void,
+  wait: () => Promise<void> = () => new Promise((resolve) => setTimeout(resolve, LOOK_MS)),
+): Promise<Outcome> {
+  let outcome = lost;
+  for (let look = 0; look < LOOKS && !outcome.ok && outcome.unsure === true; look++) {
+    lookAgain();
+    await wait();
+    await operations.askAgain(requestId);
+    outcome = vaultOutcome(operations.readProgress(requestId)) ?? outcome;
+  }
+  return outcome;
 }
+
+function useRunOn<Held extends AccountOperations | null>(operations: Held) {
+  const retryDetail = useAccountDataOptional()?.retryDetail;
+  return useMemo(() => {
+    const run =
+      (held: AccountOperations) =>
+      async (intent: Intent): Promise<Outcome> => {
+        const { requestId, progress } = await held.submit(intent);
+        const outcome = vaultOutcome(progress) ??
+          vaultOutcome(await held.untilEnd(requestId, intent.orgId)) ?? { ok: true };
+        if (intent.kind !== "vault-write") return outcome;
+        const { projectId, scope } = intent;
+        return readWhetherItStands(held, requestId, outcome, () =>
+          retryDetail?.({
+            family: scope.kind === "shared" ? "projectVariables" : "serviceVariable",
+            ownerId: projectId,
+          }),
+        );
+      };
+    return (operations === null ? null : run(operations)) as Held extends null
+      ? null
+      : ReturnType<typeof run>;
+  }, [operations, retryDetail]);
+}
+
+/** Runs an operation to its end; `null` where no account is signed in. */
+export const useVaultRun = () => useRunOn(useAccountOperationsOptional());
+
+/** `useVaultRun` under a signed-in account. */
+export const useSignedInVaultRun = () => useRunOn(useAccountOperations());
