@@ -278,6 +278,9 @@ export function makeMateFeedWire(
                     case "mateStandUpVerdict":
                       values = client[WS_METHODS.subscribeZeropsStandUpVerdict]({});
                       break;
+                    case "mateVoice":
+                      values = client[WS_METHODS.subscribeVoice]({});
+                      break;
                     case "mateCrew":
                       values = client[WS_METHODS.subscribeZeropsCrew](crewInput(key.input)).pipe(
                         Stream.mapEffect((frame) =>

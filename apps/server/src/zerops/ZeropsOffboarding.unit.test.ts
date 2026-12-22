@@ -106,3 +106,41 @@ it.effect(
       expect(yield* after.service.checkNow).toBe(0);
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
+
+// witness: apps/server/src/zerops/ZeropsOffboarding.ts | ((handOver && voiceHolder !== owner) || → ((false) ||
+it.effect(
+  "RH-VOICE: The voice key leaves with its person: a hand-over to someone else removes it, a hand-over to the person who added it keeps it, and HQ saying the person left removes it",
+  () =>
+    Effect.gen(function* () {
+      const owner = yield* Ref.make(EVA);
+      const holder = yield* Ref.make<typeof EVA | undefined>(EVA);
+      const removed = yield* Ref.make(0);
+      const heard = yield* Ref.make<Record<string, "left" | "no_access">>({});
+      const service = yield* make({
+        signers: Effect.succeed({}),
+        owner: Ref.get(owner),
+        signIns: yield* memorySignInStore(),
+        logins: Effect.succeed([]),
+        signOut: () => Effect.succeed(true),
+        takeHeard: Ref.getAndSet(heard, {}),
+        voiceKey: { holder: Ref.get(holder), remove: Ref.update(removed, (n) => n + 1) },
+      });
+      yield* service.checkNow;
+      expect(yield* Ref.get(removed)).toBe(0);
+      yield* Ref.set(holder, JAN);
+      yield* Ref.set(owner, JAN);
+      yield* service.checkNow;
+      expect(yield* Ref.get(removed)).toBe(0);
+      yield* Ref.set(holder, EVA);
+      yield* Ref.set(owner, EVA);
+      yield* service.checkNow;
+      expect(yield* Ref.get(removed)).toBe(0);
+      yield* Ref.set(owner, JAN);
+      yield* service.checkNow;
+      expect(yield* Ref.get(removed)).toBe(1);
+      const left: Record<string, "left" | "no_access"> = { [EVA]: "left" };
+      yield* Ref.set(heard, left);
+      yield* service.checkNow;
+      expect(yield* Ref.get(removed)).toBe(2);
+    }),
+);
