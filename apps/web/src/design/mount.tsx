@@ -582,7 +582,12 @@ export function legacyStateElement(
 }
 
 type FlowFrame =
-  | { readonly frame: "menu" | "page" | "conversation" | "popover" | "toast" }
+  | { readonly frame: "menu" | "page" | "popover" | "toast" }
+  | {
+      readonly frame: "conversation";
+      /** A card reaches the column's edges, as in the chat; words keep the text edge. */
+      readonly edge?: "text" | "column";
+    }
   | {
       readonly frame: "panel";
       readonly panel: Omit<ComponentProps<typeof RightPanelPage>, "children">;
@@ -660,7 +665,11 @@ export function stateElement(flow: DesignFlow, id: string): ReactElement {
           <Sidebar collapsible="none">{content}</Sidebar>
         </SidebarProvider>
       ) : flow.frame === "conversation" ? (
-        <div className={cn("mx-auto w-full min-w-0 max-w-3xl", TEXT_EDGE)}>{content}</div>
+        <div
+          className={cn("mx-auto w-full min-w-0 max-w-3xl", flow.edge !== "column" && TEXT_EDGE)}
+        >
+          {content}
+        </div>
       ) : flow.frame === "toast" ? (
         <ToastFrame>{content}</ToastFrame>
       ) : (

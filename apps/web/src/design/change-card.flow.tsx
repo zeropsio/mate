@@ -144,6 +144,15 @@ const TWELVE_PARTS: ChangeCardLinks = {
     changed,
   })),
 };
+/** A change of the app alone, the parts it uses on its Mate's main. */
+const besideMain = (...main: ReadonlyArray<ChangePart>): ChangeCardLinks => ({
+  kind: "copy",
+  place: "draft",
+  parts: [
+    { ...part("app", APP_DEV), changed: true },
+    ...main.map((one) => ({ ...one, changed: false, main: true as const })),
+  ],
+});
 const LONG_TITLE =
   "Star Wars theme for the landing page: yellow and lightsaber blue on a starfield, condensed headings, squarer cards";
 /** Parts a change changed in one place, with none running as on main beside them. */
@@ -412,6 +421,7 @@ const behindMain = (merger: boolean): WorkProcess => ({
 export default defineFlow(states, {
   view: ChangeCardView,
   frame: "conversation",
+  edge: "column",
   states: {
     ready: { process: ready },
     "ready-no-merge": {
@@ -950,6 +960,30 @@ export default defineFlow(states, {
       },
       facts: facts({ production: true }),
     },
+    "try-main-beside": signedIn({
+      process: ready,
+      facts: facts({ links: besideMain(part("api", "apistage-a001-8080.prg1.zerops.app")) }),
+    }),
+    "try-main-many": signedIn({
+      process: ready,
+      facts: facts({
+        links: besideMain(
+          part("api", "apistage-a001-8080.prg1.zerops.app"),
+          part("admin", "adminstage-a001-3000.prg1.zerops.app"),
+          part("docs", "docsstage-a001-3000.prg1.zerops.app"),
+        ),
+      }),
+    }),
+    // Its Mate pushes the repair of its clash, the Accept kept: HQ keeps it at Pull request.
+    "clash-repair": signedIn({
+      process: {
+        ...checked,
+        step: { ...checked.step, waits: false },
+        mayMerge: undefined,
+        changing: true,
+      },
+      facts: facts({ links: placedSites("draft", [part("api", API_DEV)], [part("app", APP_DEV)]) }),
+    }),
     "stops-progress-one": signedIn({
       process: ready,
       facts: facts({ links: inDraft(part("app", "appdev-a001-3000.prg1.zerops.app")) }),

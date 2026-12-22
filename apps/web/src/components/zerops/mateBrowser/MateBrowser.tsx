@@ -266,13 +266,13 @@ export function MateBrowser({
             </Button>
             <CopyLink url={shownUrl} />
             <Button
-              aria-label="Open in new tab"
               render={<a href={shownUrl} rel="noreferrer" target="_blank" />}
-              size="icon-sm"
+              size="sm"
               title="Open in new tab: browsers block most cookies here, so sign-ins and carts need one."
               variant="ghost"
             >
               <ExternalLinkIcon />
+              New tab
             </Button>
           </div>
         )}

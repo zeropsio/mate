@@ -195,6 +195,12 @@ export default {
       label:
         "Live again after a roll back: Live in v0.2.1, Rolled back in v0.2.2, Live again in v0.2.3",
     },
+    { id: "try-main-beside", label: "Ready, the app alone changed: main's api after Main" },
+    { id: "try-main-many", label: "Ready, the app alone changed: main's three parts behind Main" },
+    {
+      id: "clash-repair",
+      label: "Accepted, its Mate repairing its clash: still Pull request, no press",
+    },
     { id: "stops-progress-one", label: "Its tiles at In progress: one service" },
     { id: "stops-progress-three", label: "Its tiles at In progress: three services" },
     { id: "stops-review-one", label: "Its tiles at In review: one service" },

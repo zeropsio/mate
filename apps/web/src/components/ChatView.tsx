@@ -3027,13 +3027,16 @@ function ConversationView(props: ChatViewProps) {
   const zeropsSendBlockReason = admission.sendBlockReason;
   const zeropsArrivalHoldsComposer = admission.holdsComposer || mateSignIn;
   const activeProjectDisplayName = zeropsChrome.projectName ?? activeProject?.title;
+  const composerAimed = useComposerDraftStore(
+    (store) => store.getComposerAim(composerDraftTarget) !== undefined,
+  );
+  const mateHereName = admissionMate.kind === "mate" ? admissionMate.mate.name : null;
   const composerPlaceholders = resolveComposerPlaceholders({
     whoLivesHere: whoLivesHereKind,
     zeropsAvailable: zeropsChrome.projectAvailability === "available",
     chief: chiefConversation,
-    ...(activeThreadTask === null
-      ? {}
-      : { task: { mate: admissionMate.kind === "mate" ? admissionMate.mate.name : null } }),
+    ...(composerAimed ? { aimed: { mate: mateHereName } } : {}),
+    ...(activeThreadTask === null ? {} : { task: { mate: mateHereName } }),
   });
   const openFileSurface = useCallback(
     (relativePath: string, line?: number) => {

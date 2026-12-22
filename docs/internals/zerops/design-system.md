@@ -40,6 +40,10 @@ A UI change that departs from a line of this guide edits that line in the same c
 - Help stays available where it is useful: on a press, in its tooltip, or built into the design. Do
   not hide normal controls or help because a person has visited before: one person uses several
   devices, and help that disappeared once seen confused people.
+- Pointing and focus light a thing; on a change's card, its page and its tiles they say, show, name and open
+  nothing. What a person needs to decide is written where they decide: a word on the thing or its row in the
+  `···` or `▾` menu, one line beside the press only while it is true, or the view the press opens. New surfaces
+  follow this; a tooltip that still stands elsewhere is light, and keeps these two rules until it goes.
 - A tooltip says where its press leads or what it does, or its key; never the press's label again
   (`t3code/no-tooltip-repeat`). A press whose label says it all has none. Words cut or folded away
   where they stand are said whole by `TooltipWhole`, only while they are.
@@ -118,13 +122,15 @@ One word for each thing:
   `MAIN_PREVIEW_WORDS`, in client-runtime's `zerops/mainPreview.ts`.
 - **Stage**, **Production** — the project's shared environments; "environment" is only their collective word.
 - **Release ‹version›**, **Live** — what a link to the running app opens, named by what it holds. Every set of a
-  running copy's parts is one row of tiles, the same component everywhere (`ChangeSiteTiles`): a tile is its part's
-  mark, name and ↗, the name and ↗ in link ink with no frame, so an address reads as a link and only a press as a button, with words only where it does not simply run (Building with its meter and clock, Asleep,
-  Stopped, Didn't build). The front door leads, then at most three tiles (two at a phone's width or in a pop), then
+  running copy's parts is one row of tiles, the same component everywhere (`ChangeSiteTiles`): a tile is its
+  part's mark and name in the address ink on its quiet ground (`--color-address`), so an address reads as a link
+  and only a press as a button, with words only where opening it does nothing yet (Building with its meter and clock,
+  Stopped with Start, Didn't build). A copy asleep opens and wakes, so its tile says nothing. ↗ stands only on a tile
+  that can open in a new tab alone. The front door leads, then at most three tiles (two at a phone's width or in a pop), then
   **+N** counting parts, never **+1** (`foldTiles`). A part with several addresses has a caret: its name and "N
   addresses", at most five, then "N more in **Domains and addresses**", the place's page that owns them. A change's
-  row holds the parts it changed; those it brings along unchanged wait behind +N under **Unchanged, runs beside
-  it**. A tile has no tooltip: its mark and words say how its part stands, and the browser it opens shows and copies its address; only a name cut short is whole in one. Draft, Preview,
+  row holds the parts it changed, then the rest of its own; the parts it uses on its Mate's main follow under **Main**,
+  one as its tile, several behind one door. A tile has no tooltip: its mark and words say how its part stands, and the browser it opens shows and copies its address; only a name cut short is whole in one. Draft, Preview,
   merged app and Stage are never a tile's word. No place's line or header spreads tiles, wherever it stands (the
   overview card, the project page, the Places page, a place's own page): Production's and Stage's **Sites** and a
   Mate's **Open app** are one door each, the same quiet button beside **Vault**, whose pop holds the row of
@@ -333,8 +339,7 @@ Nested rounded edges run parallel: the outer radius is the inner radius plus the
   beside them alike; no surface keeps a colour of its own for a phase. Only the failed ink stands over it; work
   that waits on the reader keeps its phase ink and shape, and one mark says that it waits: `WaitsOnYou`, a small
   amber dot on the glyph's top-end edge (`StopGlyph`'s `waits`), drawn from HQ's ask of the reader alone, never a
-  loose dot beside the row or an amber count. On a work's card the mark's words stand once as a label, Needs you
-  (a `warning` `Badge`), at the end of its path and on its folded row. On a crew's task the mark stands on the
+  loose dot beside the row or an amber count. On a work's card the mark stands on its path's stop alone: its press says the rest. On a crew's task the mark stands on the
   task's stop and on the reader's own seat on the crew's line, never on a crewmate's face, and what waits is the
   reader's own part of the card, one block in the attention wash right under the crew's line and before its
   pieces: their move in the attention ink, in the words every list of what waits says it in (`crewNeedAct` in

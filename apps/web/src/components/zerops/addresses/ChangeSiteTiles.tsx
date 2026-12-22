@@ -1,3 +1,4 @@
+import { CHANGE_CARD_WORDS } from "@t3tools/client-runtime/zerops/work/changeCard";
 import {
   CHANGE_SITES_WORDS,
   type ChangePart,
@@ -5,40 +6,30 @@ import {
   type PartAddresses,
 } from "@t3tools/client-runtime/zerops/changeSites";
 
-import { ChevronDownIcon, ChevronRightIcon, PlayIcon } from "lucide-react";
+import { ChevronDownIcon, ChevronRightIcon, GlobeIcon, PlayIcon } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import { useRef, useState, type ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
-import { Dot } from "~/components/ui/dot";
 import { Meter } from "~/components/ui/meter";
 import { Popover, PopoverPopup, PopoverTrigger } from "~/components/ui/popover";
 import { formatElapsed, progressFraction } from "~/components/ui/progress.logic";
 import { Row } from "~/components/ui/row";
 import { Separator } from "~/components/ui/separator";
+import { Spinner } from "~/components/ui/spinner";
 import { Text } from "~/components/ui/text";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
+import { TooltipWhole } from "~/components/ui/tooltip";
 import { useForwardOnly } from "~/components/ui/useForwardOnly";
 import { placeLocation } from "~/components/settingsNext/settingsNext.logic";
 import { useIsMobile } from "~/hooks/useMediaQuery";
+import { cn } from "~/lib/utils";
 import { useSecondsNowMs } from "~/zerops/useNowMs";
 
-import { useRunsPast } from "../../chat/useRunsPast";
 import { ADDRESS_LINK_WORDS, AddressLine, AddressTile } from "./AddressLink";
 import { PartMark } from "./PartMark";
-import { type CopyStartView, partTileWords } from "./partMark.logic";
+import { partTileWords } from "./partMark.logic";
 import { ADDRESS_CAP, foldTiles, TILE_CAP } from "./tileRow.logic";
 import { useCopyStart } from "../mateBrowser/usePreviewWake";
-
-/** How a part stands, its tooltip's head: its mark, then its words (a turn's report says its deploy). */
-function PartWords({ part }: { readonly part: ChangePart }) {
-  return part.words === undefined ? null : (
-    <span className="flex items-center gap-1.5">
-      <PartMark inTip mark={part.mark} />
-      {part.words}
-    </span>
-  );
-}
 
 /** What a tile says on itself: its state in words, and while it builds its build's meter and clock. */
 interface Saying {
@@ -68,9 +59,6 @@ function TileWords({ saying }: { readonly saying: Saying }) {
     </Text>
   );
 }
-
-const sameSaying = (left: Saying | undefined, right: Saying): boolean =>
-  left?.words === right.words && left.progress === right.progress && left.clock === right.clock;
 
 /**
  * What a part says of itself, with the meter and clock of its build while the platform builds it
@@ -108,16 +96,28 @@ function useSaying(part: ChangePart, words: string | undefined): Saying | undefi
 }
 
 /**
- * One part as a tile, the same button in every state: its mark, its name and its ↗. It opens the
- * part beside the chat (waking it where it sleeps), its ↗ in a new tab (`AddressTile`). While it
- * runs its mark says so and it says nothing more; otherwise it says how it stands after its name
- * (`partTileWords`): Asleep before its ↗ while it opens; while it has nothing to open, its build in
- * words with its meter and clock, that it did not build, or that it has no public address yet.
- * Where the surface says what it waits for already (`said`), the disabled button keeps its mark
- * and its tooltip. Its tooltip says how the part stands and its host, never what a press does.
- * When its address arrives the waiting words leave, its ↗ takes their room and the room folds
- * away in one short ease. A part with several addresses has its caret past the ↗ in a row of
- * tiles (`caret`), never in a pop: a pop opens no second one.
+ * The seat before a tile's name. A tile that opens wears the web's mark in link ink, turning while
+ * the platform builds its part again, so an address reads as one; a part with nothing to open wears
+ * how it stands (`PartMark`).
+ */
+function TileMark({ mark, opens }: { readonly mark: ChangePart["mark"]; readonly opens: boolean }) {
+  if (!opens) return <PartMark mark={mark} />;
+  return mark === "busy" ? (
+    <Spinner className="size-3.5 shrink-0 text-address" />
+  ) : (
+    <GlobeIcon aria-hidden="true" className="size-3.5 shrink-0 text-address" />
+  );
+}
+
+/**
+ * One part as a tile: its mark and its name. While it opens, the whole tile is the link, on the
+ * link's own quiet ground, and opens the part beside the chat, waking it where it sleeps
+ * (`AddressTile`): that it sleeps is not said, since a press on it does the same. Only a tile of the
+ * merged code says more, that what it opens is out of date or being updated. With nothing to open it
+ * is no press: its mark, its name and what it waits for (`partTileWords`), its build with its meter and
+ * clock, unless the surface says so already (`said`). Nothing on it waits in a tooltip, save a name cut
+ * short, whole in one. A part with several addresses has its caret after the tile in a row of tiles
+ * (`caret`), never in a pop: a pop opens no second one.
  */
 function SiteTile({
   part,
@@ -137,24 +137,13 @@ function SiteTile({
 }) {
   const address = part.address === undefined ? undefined : { ...part.address, place };
   const saying = useSaying(part, partTileWords(part, said));
-  // A name past its room (a long caption a Mate gave a page) is cut, and whole in its tooltip.
-  const [cut, watchName] = useRunsPast(false, true);
-  // What it last said while it had nothing to open, whose room its words and ↗ take, folding.
-  const waiting = address === undefined ? saying : undefined;
-  const [room, setRoom] = useState(waiting);
-  if (waiting !== undefined && !sameSaying(room, waiting)) setRoom(waiting);
-  const opens =
-    address === undefined
-      ? (part.words ?? part.name)
-      : part.mark === "asleep"
-        ? CHANGE_SITES_WORDS.wakeAndOpen
-        : ADDRESS_LINK_WORDS.beside;
-  const tile = (
+  const opens = address !== undefined;
+  const says = !opens || (place === "main" && part.mark !== "asleep");
+  return (
     <AddressTile
       address={address}
       data-change-site={part.name}
       data-mark={part.mark}
-      held={address === undefined || room === undefined ? undefined : <TileWords saying={room} />}
       more={
         address === undefined || !caret || !hasSeveral(part) ? undefined : (
           <AddressesCaret
@@ -167,38 +156,23 @@ function SiteTile({
         )
       }
       name={part.name}
-      opens={opens}
-      // No tooltip on a tile: its mark and words say how it stands, the browser it
-      // opens shows and copies its address; a name past its room is whole in one.
-      tip={
-        address === undefined || !cut ? undefined : <span className="font-medium">{part.name}</span>
-      }
-      words={
-        address === undefined || saying === undefined ? undefined : <TileWords saying={saying} />
-      }
+      opens={part.mark === "asleep" ? CHANGE_SITES_WORDS.wakeAndOpen : ADDRESS_LINK_WORDS.beside}
     >
-      <PartMark mark={part.mark} />
-      <span
-        ref={watchName}
-        className={`max-w-56 truncate font-medium text-body ${address === undefined ? "" : "text-primary underline-offset-2 group-hover/tile:underline"}`}
+      <TileMark mark={part.mark} opens={opens} />
+      <TooltipWhole
+        render={
+          <span
+            className={cn(
+              "max-w-56 truncate font-medium",
+              opens ? "text-address" : "text-foreground",
+            )}
+          />
+        }
       >
         {part.name}
-      </span>
-      {waiting === undefined ? null : <TileWords saying={waiting} />}
+      </TooltipWhole>
+      {saying === undefined || !says ? null : <TileWords saying={saying} />}
     </AddressTile>
-  );
-  // Nothing to open: the disabled button takes no pointer, so its tooltip hangs on the tile.
-  if (address !== undefined || part.words === undefined)
-    return <Changed part={part}>{tile}</Changed>;
-  return (
-    <Tooltip>
-      <TooltipTrigger render={<span className="flex min-w-0" />}>
-        <Changed part={part}>{tile}</Changed>
-      </TooltipTrigger>
-      <TooltipPopup>
-        <PartWords part={part} />
-      </TooltipPopup>
-    </Tooltip>
   );
 }
 
@@ -302,85 +276,34 @@ function AddressesCaret({
   );
 }
 
-/** A part as its tile draws it: a change's says whether the change changed it. */
-type TilePart = ChangePart & { readonly changed?: boolean };
-
-/** What a changed part's dot says, for a reader who cannot see it. */
-export const CHANGED_HERE = "Changed here";
+/** A part as its tile draws it: a change's says whether the change changed it, or that it is main's. */
+type TilePart = ChangePart & { readonly changed?: boolean; readonly main?: true };
 
 /**
- * A tile of a part the change changed, with a small dot on its corner: the front door leads a
- * change's row whether the change changed it or not, so the dot is what says which tiles it did.
- */
-function Changed({ part, children }: { readonly part: TilePart; readonly children: ReactNode }) {
-  if (part.changed !== true) return children;
-  return (
-    <span className="relative flex min-w-0" data-changed="">
-      {children}
-      <span className="pointer-events-none">
-        <Dot aria-label={CHANGED_HERE} corner="box-top-end" size="sm" tone="info" />
-      </span>
-    </span>
-  );
-}
-
-/** A stopped part's press, after its words: Start, in the press's ink, with its play mark. */
-function StartAction({ view }: { readonly view: CopyStartView }) {
-  return view.action === undefined ? null : (
-    <Text
-      className="flex shrink-0 items-center gap-1 font-medium text-foreground"
-      render={<span />}
-      variant="meta"
-    >
-      <PlayIcon aria-hidden="true" className="size-3 fill-current" strokeWidth={0} />
-      {view.action}
-    </Text>
-  );
-}
-
-/** A refusal's reason on a stopped part's tile or row, else the press as it is. */
-function WithReason({
-  view,
-  children,
-}: {
-  readonly view: CopyStartView;
-  readonly children: ReactNode;
-}) {
-  if (view.reason === undefined) return children;
-  return (
-    <Tooltip>
-      <TooltipTrigger render={<span className="flex min-w-0" />}>{children}</TooltipTrigger>
-      <TooltipPopup>{view.reason}</TooltipPopup>
-    </Tooltip>
-  );
-}
-
-/**
- * A stopped part (`ChangePart.start`) as a tile: nothing to open wakes it, so the tile is its
- * start, saying Stopped with Start; Starting while the start has its time; that it did not start,
- * with Start again, once refused (HQ's reason in its tooltip) or still stopped past the wait.
+ * A stopped part (`ChangePart.start`) as a tile: nothing to open wakes it, so it says its
+ * name, Stopped and a Start press; Starting while the start has its time; that it did not start, with
+ * Start again, once still stopped past the wait, or, refused, HQ's reason in its place.
  */
 function StartTile({ part }: { readonly part: TilePart & Required<Pick<ChangePart, "start">> }) {
   const { view, press } = useCopyStart(part.start);
   return (
-    <WithReason view={view}>
-      <Changed part={part}>
-        <AddressTile
-          address={undefined}
-          data-change-site={part.name}
-          data-mark={view.mark}
-          name={part.name}
-          onPress={press}
-          opens={view.action ?? view.words}
-          tip={undefined}
-        >
-          <PartMark mark={view.mark} />
-          <span className="truncate font-medium text-body">{part.name}</span>
-          <TileWords saying={{ words: view.words, progress: undefined, clock: undefined }} />
-          <StartAction view={view} />
-        </AddressTile>
-      </Changed>
-    </WithReason>
+    <span
+      className="flex min-h-7 min-w-0 items-center gap-1.5 text-body"
+      data-change-site={part.name}
+      data-mark={view.mark}
+    >
+      <PartMark mark={view.mark} />
+      <span className="truncate font-medium">{part.name}</span>
+      <Text className="min-w-0" render={<span />} variant="meta">
+        {view.reason ?? view.words}
+      </Text>
+      {view.action === undefined ? null : (
+        <Button className="ms-1" onClick={press} size="xs" variant="secondary">
+          <PlayIcon aria-hidden="true" className="fill-current" strokeWidth={0} />
+          {view.action}
+        </Button>
+      )}
+    </span>
   );
 }
 
@@ -410,61 +333,38 @@ function AnyTile({
 }
 
 /**
- * The parts a row of tiles had no room for, behind its `+N`: the count of them, with the mark of
- * one that did not build or builds, so the row hides no trouble. Its pop holds the same tiles, with
- * no caret (a pop opens no second one): on a change's row, those it also changed, then those it
- * brings along unchanged under their heading; then, at a Stage or Production, its Addresses page.
+ * The parts a row of tiles had no room for, behind one quiet door: their count (`+N`), with the mark of
+ * one that did not build, so the row hides no trouble, or main's own word (`named`). Its pop holds the same
+ * tiles, with no caret (a pop opens no second one), then, at a Stage or Production, its Addresses page.
  */
 function MoreTiles({
-  also,
-  beside,
-  change,
+  named,
+  parts,
   place,
   said,
-  open,
+  open = false,
 }: {
-  readonly also: ReadonlyArray<TilePart>;
-  readonly beside: ReadonlyArray<TilePart>;
-  /** The row is a change's: each group of its pop says which it is. */
-  readonly change: boolean;
+  /** What the door says in place of a count: whose parts these are. */
+  readonly named?: string;
+  readonly parts: ReadonlyArray<TilePart>;
   readonly place: ChangePlace;
   readonly said: boolean | undefined;
-  readonly open: boolean;
+  readonly open?: boolean;
 }) {
-  const behind = [...also, ...beside];
-  const marked =
-    behind.find(({ mark }) => mark === "failed") ?? behind.find(({ mark }) => mark === "busy");
-  const home = behind.find((part) => part.addresses !== undefined);
-  const label = `${String(behind.length)} more parts`;
-  // It opens with focus on itself, not on its first tile, whose tooltip would cover its heading;
-  // Tab moves into the tiles, each saying its tooltip as it takes focus.
+  const failed = parts.find(({ mark }) => mark === "failed");
+  const home = parts.find((part) => part.addresses !== undefined);
+  const label =
+    named === undefined
+      ? `${String(parts.length)} more parts`
+      : `${named}: ${String(parts.length)} parts`;
+  // It opens with focus on itself, not on its first tile, so its first link is not lit;
+  // Tab moves into the tiles.
   const popup = useRef<HTMLDivElement>(null);
-  const group = (parts: ReadonlyArray<TilePart>, heading: string | undefined) =>
-    parts.length === 0 ? null : (
-      <div className="grid gap-2">
-        {heading === undefined ? null : (
-          <Text render={<span />} variant="label">
-            {heading}
-          </Text>
-        )}
-        <div className="flex min-w-0 flex-wrap gap-2">
-          {parts.map((part) => (
-            <AnyTile
-              key={part.key}
-              // Under its heading, the heading says which it changed: no dot says it again.
-              part={heading === undefined ? part : { ...part, changed: false }}
-              place={place}
-              said={said}
-            />
-          ))}
-        </div>
-      </div>
-    );
   return (
     <Popover defaultOpen={open}>
-      <PopoverTrigger render={<Button aria-label={label} size="sm" variant="secondary" />}>
-        {marked === undefined ? null : <PartMark mark={marked.mark} />}
-        <span className="tabular-nums">+{behind.length}</span>
+      <PopoverTrigger render={<Button aria-label={label} size="sm" variant="ghost-muted" />}>
+        {failed === undefined ? null : <PartMark mark={failed.mark} />}
+        {named ?? <span className="tabular-nums">+{parts.length}</span>}
         <ChevronDownIcon aria-hidden="true" />
       </PopoverTrigger>
       <PopoverPopup
@@ -478,8 +378,11 @@ function MoreTiles({
         width="lg"
       >
         <div className="grid gap-3 py-1">
-          {group(also, change ? CHANGE_SITES_WORDS.alsoChanged : undefined)}
-          {group(beside, CHANGE_SITES_WORDS.beside)}
+          <div className="flex min-w-0 flex-wrap gap-2">
+            {parts.map((part) => (
+              <AnyTile key={part.key} part={part} place={place} said={said} />
+            ))}
+          </div>
           {home?.addresses === undefined || home.address === undefined ? null : (
             <div className="grid gap-1.5">
               <Separator />
@@ -501,11 +404,12 @@ function MoreTiles({
 /**
  * A running copy's parts as one row of tiles, the one look of every set of them: a change's card
  * and sheet, a place's row and page, a Mate's main preview, a release. Each tile is the part's
- * mark, name and ↗ (`SiteTile`). The front door leads, then at most three tiles in all (two at a
- * phone's width or in a pop), then `+N` for every other part (`foldTiles`, `MoreTiles`); on a change's row
- * the tiles are the parts it changed, and what it brings along unchanged waits behind `+N`. A
- * part's other addresses are behind its own caret, which carries no count. The surface names the
- * place where it does not say it (`lead`). The long generated hosts stay in the tooltips.
+ * mark and name (`SiteTile`). The front door leads, then at most three tiles in all (two at a phone's
+ * width or in a pop), then `+N` for every other part (`foldTiles`, `MoreTiles`). Beside a Draft the
+ * Mate's main stands after the change's own tiles under its word, **Main**: one part as its tile,
+ * several behind one door of that word. A part's other addresses are behind its own caret, which
+ * carries no count. The surface names the place where it does not say it (`lead`). The long generated
+ * hosts are never drawn.
  */
 export function ChangeSiteTiles({
   place,
@@ -535,32 +439,41 @@ export function ChangeSiteTiles({
     phone || narrow ? TILE_CAP.narrow : TILE_CAP.wide,
   );
   const opened = open === "addresses" ? shown.find(hasSeveral)?.key : undefined;
+  const own = shown.filter(({ main }) => main !== true);
+  const main = shown.filter((part) => part.main === true);
+  const tile = (part: TilePart) => (
+    <AnyTile
+      caret
+      key={part.key}
+      open={part.key === opened}
+      part={part}
+      place={place}
+      said={said}
+    />
+  );
   return (
     <div
-      className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1"
+      className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5"
       data-change-sites={parts.length}
     >
       {lead}
-      {shown.map((part) => (
-        <AnyTile
-          caret
-          key={part.key}
-          open={part.key === opened}
-          part={part}
-          place={place}
-          said={said}
-        />
-      ))}
-      {also.length + beside.length === 0 ? null : (
-        <MoreTiles
-          also={also}
-          beside={beside}
-          change={parts.some(({ changed }) => changed !== undefined)}
-          open={open === "more"}
-          place={place}
-          said={said}
-        />
-      )}
+      <span className="flex min-w-0 flex-wrap items-center gap-2">
+        {own.map(tile)}
+        {main.length === 0 ? null : (
+          <span className="ms-1.5 flex min-w-0 items-center gap-2">
+            <Text render={<span />} variant="meta">
+              {CHANGE_CARD_WORDS.onMain}
+            </Text>
+            {main.map(tile)}
+          </span>
+        )}
+        {beside.length === 0 ? null : (
+          <MoreTiles named={CHANGE_CARD_WORDS.onMain} parts={beside} place={place} said={said} />
+        )}
+        {also.length === 0 ? null : (
+          <MoreTiles open={open === "more"} parts={also} place={place} said={said} />
+        )}
+      </span>
     </div>
   );
 }

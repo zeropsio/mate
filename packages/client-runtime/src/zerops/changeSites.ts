@@ -160,10 +160,6 @@ export const CHANGE_SITES_WORDS = {
   stopped: "Stopped",
   /** A part stopped that wakes on use: opening it, or a Draft taking its pool. */
   asleep: "Asleep",
-  /** Over the parts a change changed that its row of tiles had no room for, behind its `+N`. */
-  alsoChanged: "Also changed",
-  /** Over the parts a change brings along unchanged, behind its row's `+N`. */
-  beside: "Unchanged, runs beside it",
   /** A place's page that lists every address it answers at, where a pop of tiles leads. */
   addressesHome: "Domains and addresses",
 } as const;
@@ -409,6 +405,8 @@ export function stoppedMateParts<Part extends ChangePart>(
 /** A part on a change's card: whether the change changed it, or it runs as on main (a caller). */
 export interface CardPart extends ChangePart {
   readonly changed: boolean;
+  /** The Mate's main beside a Draft: an address that stays, and without this change. */
+  readonly main?: true;
 }
 
 /**
@@ -656,7 +654,7 @@ function offerSeats(
   return offers.flatMap((offer: LinkOffer): ReadonlyArray<Seat> => {
     const service = byKey.get(offer.service);
     if (service === undefined) return [];
-    const { run, changed } = service;
+    const { run, changed, beside } = service;
     const { address, ...bare } = runPart(run, standingOf(run), place, awaitsAddress);
     return [
       {
@@ -670,6 +668,7 @@ function offerSeats(
           // A main's preview beside a Draft is the Mate's: it never starts with the change's copy.
           ...(run.slot !== "main" && bare.mark === "stopped" ? { start: { appId, number } } : {}),
           changed,
+          ...(beside ? { main: true as const } : {}),
         },
         part: run.part,
       },
