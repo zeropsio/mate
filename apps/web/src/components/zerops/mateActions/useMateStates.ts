@@ -14,7 +14,6 @@ import {
 } from "@t3tools/client-runtime/data";
 import { resolveMateProjectRole } from "@t3tools/client-runtime/zerops/mateAccess";
 import type { MateContainerLevel } from "@t3tools/client-runtime/zerops/environments";
-import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
 import { handsOverMates } from "@t3tools/shared/zeropsRoles";
 import { Atom } from "effect/reactivity";
 import { useCallback, useMemo } from "react";
@@ -25,7 +24,7 @@ import { hqPlacementKnownAtom } from "~/zerops/platformProjects";
 import { useMateOffers } from "~/zerops/useHqOffers";
 import { useMateComingOf } from "~/zerops/useMenuMateReadings";
 import {
-  useZeropsDetailCandidates,
+  useHeldZeropsDetailCandidates,
   type ZeropsCandidatePresentation,
 } from "~/zerops/useZeropsCandidates";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
@@ -35,10 +34,11 @@ const NO_REACHES = Atom.make<ReturnType<typeof readerReaches.derive>>({});
 /** Each Mate's state, from its container levels by target key (`useZeropsContainers().levels`). */
 export function useMateStates(
   levels: ReadonlyMap<string, MateContainerLevel>,
+  /** The Mate a page is about, which the listing may not have read yet. */
+  pageProjectId?: string,
 ): (candidate: ZeropsCandidatePresentation) => MateState {
   const { activeOrganization, user } = useZeropsSession();
-  const { listing } = useZeropsDetailCandidates();
-  const candidates = useMemo(() => heldCandidates(listing).rows, [listing]);
+  const candidates = useHeldZeropsDetailCandidates(pageProjectId);
   const comingOf = useMateComingOf(candidates);
   const placementKnown = useAtomValue(hqPlacementKnownAtom);
   const offersOf = useMateOffers();

@@ -15,10 +15,12 @@ import {
   applicationOffers,
   environmentOffers,
   gitEnvironmentOffers,
+  mateProjectOffers,
   placeableOffers,
   placementOffers,
   type ApplicationFacts,
 } from "@t3tools/shared/zeropsOffers";
+import { isMateKind } from "@t3tools/shared/zeropsRoles";
 
 import type { HqMate, HqStructure } from "../../zerops/hq/client.ts";
 import {
@@ -53,6 +55,7 @@ import {
   decided,
   livePermissionFacts,
   organizationOfferStates,
+  projectPermissionFacts,
 } from "./permissionFacts.ts";
 import { scopeFreshness, scopeSlow } from "./freshness.ts";
 import type { ScopeFreshness } from "../../zerops/scopeFreshness.ts";
@@ -307,10 +310,15 @@ function structureOf(read: ProjectionReads, orgId: string): HqStructure | null {
   );
   // What the person may do with each, from their own live read of Zerops (`zeropsOffers`).
   const facts = livePermissionFacts(read, orgId);
+  // A Mate's own verbs wait for its project alone, never for the rest of the organization.
+  const ownFacts = projectPermissionFacts(read, orgId);
   const placementCan = (projectId: string, kind: string, app: ApplicationFacts) =>
     decided(facts, [projectId, ...app.projectIds], (live) =>
       placementOffers(live, { projectId, kind }, app),
-    );
+    ) ??
+    (isMateKind(kind)
+      ? decided(ownFacts, [projectId], (live) => mateProjectOffers(live, projectId, kind))
+      : undefined);
   const ungroupedApp: ApplicationFacts = { projectIds: [], placements: [], production: null };
   // The organization's verbs from the person's Zerops membership alone (`organizationOfferStates`).
   const organization = read.derived(organizationOfferStates, orgId);

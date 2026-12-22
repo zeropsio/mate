@@ -40,7 +40,6 @@ import { newProjectView } from "~/zerops/newProjectBirth";
 import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 import { useOpenMate } from "~/zerops/useOpenMate";
 import { useProjectCapabilities } from "~/zerops/usePlatformCapabilities";
-import { useHeldZeropsDetailCandidates } from "~/zerops/useZeropsCandidates";
 import { recordVaultWrite } from "~/zerops/vaultTurnNotes";
 import { HAND_OVER_AGAIN } from "~/zerops/mateHandOver.logic";
 
@@ -70,6 +69,7 @@ import {
   matePageMenu,
   matePageOffers,
   matePageReach,
+  matePageReadingEntries,
 } from "./mates.logic";
 import { ObserveNotice } from "./ObserveCredentialControl";
 import { useComingMateReading, useMateConfigurationReading } from "./useMateConfigurationReading";
@@ -239,7 +239,9 @@ function ExistingMatePage({
   readonly sub: MateSubPage | undefined;
   readonly addresses: Pick<SettingsSearch, "domain" | "intent">;
 }) {
-  const candidate = useHeldZeropsDetailCandidates().find((row) => row.project.id === projectId);
+  const actions = useMateActions({ page: projectId });
+  // Its menu stands from HQ's word before Zerops has said anything of its project.
+  const { candidate, menu: verbs, unread, recordUnread } = actions.page;
   const { linkTarget } = useEnvironmentLinks();
   const environmentId = linkTarget({
     key: candidate?.key ?? projectId,
@@ -270,9 +272,12 @@ function ExistingMatePage({
   );
   const navigate = useNavigate();
   const { signIn: standing, connection, operationLine } = reading;
-  const actions = useMateActions();
   const offers = matePageOffers(
-    candidate === undefined ? [] : actions.actionsFor(candidate).entries,
+    matePageReadingEntries(verbs, {
+      stop: unread && writable && reading.stop === undefined && !reading.noContainer,
+      rename: unread && writable && reach.update,
+      record: recordUnread,
+    }),
   );
   const openMate = useOpenMate();
   const card = useProjection(

@@ -32,8 +32,11 @@ import { Atom } from "effect/reactivity";
 import {
   mateRowsAtom,
   candidateListingWholeAtom,
+  hqPlacementsAtom,
+  projectMateRowAtom,
   takenBotNamesAtom,
   zeropsEnvironmentsAtom,
+  type ZeropsEnvironmentEntry,
 } from "../state/zerops";
 import { sameValue } from "@t3tools/client-runtime/data/projections/equal";
 import { invalidateZerops } from "./accountInvalidations";
@@ -203,6 +206,25 @@ function zeropsConnectionsByOrigin(
   return byOrigin;
 }
 
+/** Each row joined with the environment it is connected to, and that connection. */
+function withConnectionsOf(
+  environments: ReadonlyArray<ZeropsEnvironmentEntry>,
+): (row: CandidateRow) => ZeropsCandidatePresentation {
+  const connectedOrigins = authenticatedZeropsOrigins(environments);
+  const connectionsByOrigin = zeropsConnectionsByOrigin(environments);
+  return (row) => {
+    const candidate = withZeropsConnection(row, connectedOrigins);
+    const origin = candidate.containerOrigin ? normalizeOrigin(candidate.containerOrigin) : null;
+    // The environment it is connected to speaks for its connection; else the one at its origin.
+    const connection =
+      (candidate.environmentId === undefined
+        ? undefined
+        : environments.find((entry) => entry.environmentId === candidate.environmentId)
+            ?.connection) ?? (origin === null ? undefined : connectionsByOrigin.get(origin));
+    return connection === undefined ? candidate : { ...candidate, connection };
+  };
+}
+
 /**
  * The active organization's candidates as knowledge (DESIGN §3): the rows
  * (`mateRowsAtom`), each ready one joined with the environment connected
@@ -212,22 +234,7 @@ function zeropsConnectionsByOrigin(
  */
 export const allCandidateListingAtom = Atom.make(
   (get): Shown<ReadonlyArray<ZeropsCandidatePresentation>> => {
-    const rows = get(mateRowsAtom);
-    const environments = get(zeropsEnvironmentsAtom);
-    const connectedOrigins = authenticatedZeropsOrigins(environments);
-    const connectionsByOrigin = zeropsConnectionsByOrigin(environments);
-    const presented = presentCandidates(rows, (row): ZeropsCandidatePresentation => {
-      const candidate = withZeropsConnection(row, connectedOrigins);
-      const origin = candidate.containerOrigin ? normalizeOrigin(candidate.containerOrigin) : null;
-      // The environment it is connected to speaks for its connection; else the one at its origin.
-      const connection =
-        (candidate.environmentId === undefined
-          ? undefined
-          : environments.find((entry) => entry.environmentId === candidate.environmentId)
-              ?.connection) ?? (origin === null ? undefined : connectionsByOrigin.get(origin));
-      return connection === undefined ? candidate : { ...candidate, connection };
-    });
-    return presented;
+    return presentCandidates(get(mateRowsAtom), withConnectionsOf(get(zeropsEnvironmentsAtom)));
   },
 ).pipe(Atom.withLabel("zerops:candidate-listing"));
 
@@ -274,9 +281,69 @@ const heldDetailCandidateRowsAtom = Atom.make(
 ).pipe(Atom.withEquality(sameValue));
 
 /** A detail route keeps its own Chief available without adding it to any picker. */
-export function useHeldZeropsDetailCandidates() {
-  return useAtomValue(heldDetailCandidateRowsAtom);
+export function useHeldZeropsDetailCandidates(
+  /** The Mate a page is about, which the listing may not have read yet. */
+  pageProjectId?: string,
+) {
+  return useAtomValue(
+    pageProjectId === undefined
+      ? heldDetailCandidateRowsAtom
+      : pageCandidateRowsAtom(pageProjectId),
+  );
 }
+
+/**
+ * One Mate's row for a page that names its project: the listing's once it has read the project,
+ * else the project's own reads' (`projectMateRowAtom`), so the page never waits for every project
+ * of the organization.
+ */
+const detailCandidateAtom = Atom.family((projectId: string) =>
+  Atom.make((get): ZeropsCandidatePresentation | undefined => {
+    const listed = get(heldDetailCandidateRowsAtom).find((row) => row.project.id === projectId);
+    if (listed?.presence === "known") return listed;
+    const row = get(projectMateRowAtom(projectId));
+    return row === undefined ? listed : withConnectionsOf(get(zeropsEnvironmentsAtom))(row);
+  }).pipe(Atom.withEquality(sameValue)),
+);
+
+/**
+ * A Mate as HQ alone holds it, while no Zerops read of its project has answered: the shape the
+ * listing gives a project whose services are unread, its status unknown too. What HQ decides of the
+ * Mate can be offered on it; what its container or its project decides cannot (`presence`).
+ */
+const hqMateRowAtom = Atom.family((projectId: string) =>
+  Atom.make((get): ZeropsCandidatePresentation | undefined => {
+    const hq = get(hqPlacementsAtom)?.get(projectId);
+    if (hq?.mate == null) return undefined;
+    return {
+      key: projectId,
+      project: { id: projectId, name: hq.mateName ?? "", status: { unknown: "unread" }, hq },
+      group: "unavailable",
+      presence: "unknown",
+    };
+  }).pipe(Atom.withEquality(sameValue)),
+);
+
+const NO_CANDIDATE = Atom.make<ZeropsCandidatePresentation | undefined>(undefined);
+
+/** The Mate a page is about: its row once a read answered, and until then what HQ alone holds. */
+export function usePageMate(projectId: string | undefined) {
+  const candidate = useAtomValue(
+    projectId === undefined ? NO_CANDIDATE : detailCandidateAtom(projectId),
+  );
+  const held = useAtomValue(projectId === undefined ? NO_CANDIDATE : hqMateRowAtom(projectId));
+  return { candidate, mate: candidate ?? held };
+}
+
+/** The listing's held detail rows, with a page's own Mate among them before the listing has it. */
+const pageCandidateRowsAtom = Atom.family((projectId: string) =>
+  Atom.make((get): ReadonlyArray<ZeropsCandidatePresentation> => {
+    const rows = get(heldDetailCandidateRowsAtom);
+    if (rows.some((row) => row.project.id === projectId)) return rows;
+    const own = get(detailCandidateAtom(projectId)) ?? get(hqMateRowAtom(projectId));
+    return own === undefined ? rows : [...rows, own];
+  }),
+);
 
 export function useZeropsCandidates() {
   return useCandidateRead(candidateListingAtom);

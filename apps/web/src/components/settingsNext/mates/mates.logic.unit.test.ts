@@ -41,6 +41,7 @@ import {
   matePageFix,
   matePageMenu,
   matePageOffers,
+  matePageReadingEntries,
   matePageReach,
   mateSettingsOf,
   mateSettingsTarget,
@@ -766,6 +767,41 @@ it("SNM-LIMITED: A Mate at its usage limit reads limited with when it resumes on
   expect(
     status === null ? undefined : mateStatusWords(status, runningMate.name, clock).cause,
   ).toContain(clock.upcoming(resetsAt));
+});
+
+// witness: apps/web/src/components/settingsNext/mates/mates.logic.ts |   return [...reading, ...entries.filter(({ id }) => reading.every((one) => one.id !== id))]; →   return reading;
+it("SNM-MENU-READING: A Mate page's ⋯ stands while Zerops has not answered for its project: what HQ decides can be pressed, and only a verb whose read is still out is held, saying so: Stop and Rename, and Change face and Delete until the person's right to its record is known; breaks: a person cannot hand over or delete a Mate until every project of the organization is read, or a held Stop gives no reason", () => {
+  const press = () => undefined;
+  const verbs = {
+    setupOnly: false,
+    entries: [
+      { id: "rename-agent", label: "Rename Mate", onSelect: press },
+      { id: "face", label: "Change face", onSelect: press },
+      { id: "assign", label: "Hand over", onSelect: press },
+      { id: "delete", label: "Delete", onSelect: press },
+    ],
+  };
+  const drawn = (waits: Parameters<typeof matePageReadingEntries>[1]) =>
+    matePageMenu(matePageOffers(matePageReadingEntries(verbs, waits))).map((group) =>
+      group.map(({ action, pressable, why }) => [action.id, pressable, why]),
+    );
+  expect(drawn({ stop: true, rename: true, record: false })).toEqual([
+    [["stop", false, "Reading…"]],
+    [
+      ["rename-agent", false, "Reading…"],
+      ["face", true, undefined],
+      ["assign", true, undefined],
+    ],
+    [["delete", true, undefined]],
+  ]);
+  expect(
+    drawn({ stop: false, rename: false, record: true })
+      .flat()
+      .filter(([, pressable]) => pressable === false),
+  ).toEqual([
+    ["face", false, "Reading…"],
+    ["delete", false, "Reading…"],
+  ]);
 });
 
 // witness: apps/web/src/components/settingsNext/mates/mates.logic.ts |     bell: action("bell"), →     bell: undefined,

@@ -22,13 +22,7 @@ export type DoorDecision = {
       };
     }
   | {
-      readonly surface: "zerops-onboarding";
-      readonly manualLink: {
-        readonly methods: ReadonlyArray<ServerAuthBootstrapMethod>;
-      } | null;
-    }
-  | {
-      readonly surface: "hosted-pairing" | "draft-landing" | "app";
+      readonly surface: "zerops-onboarding" | "hosted-pairing" | "draft-landing" | "app";
       readonly manualLink: null;
     }
 );
@@ -38,7 +32,6 @@ type GateProfile = {
   readonly hasAppGate: boolean;
   readonly hostedPairing: boolean;
   readonly hostedStatic: boolean;
-  readonly zeropsDoor: boolean;
 };
 
 function unreachable(status: never): never {
@@ -54,7 +47,6 @@ function profileForGate(gate: AuthGateState): GateProfile {
         hasAppGate: false,
         hostedPairing: true,
         hostedStatic: false,
-        zeropsDoor: false,
       };
     case "hosted-static":
       return {
@@ -62,7 +54,6 @@ function profileForGate(gate: AuthGateState): GateProfile {
         hasAppGate: true,
         hostedPairing: false,
         hostedStatic: true,
-        zeropsDoor: false,
       };
     case "authenticated":
       return {
@@ -70,18 +61,14 @@ function profileForGate(gate: AuthGateState): GateProfile {
         hasAppGate: true,
         hostedPairing: false,
         hostedStatic: false,
-        zeropsDoor: false,
       };
-    case "requires-auth": {
-      const zeropsDoor = gate.auth.bootstrapMethods.includes("zerops-throwaway");
+    case "requires-auth":
       return {
         session: "none",
-        hasAppGate: zeropsDoor,
+        hasAppGate: false,
         hostedPairing: false,
         hostedStatic: false,
-        zeropsDoor,
       };
-    }
   }
   return unreachable(status);
 }
@@ -180,15 +167,7 @@ export function resolveDoor(
   // in progress is a handshake, not a place to be, so it never counts.
   const entered = profile.hasAppGate || (input.environmentCount > 0 && !profile.hostedPairing);
   const shell = isPairPath || !entered ? "bare" : "app";
-  const redirect = isPairPath
-    ? profile.zeropsDoor
-      ? null
-      : profile.hasAppGate
-        ? "/"
-        : null
-    : !entered
-      ? "/pair"
-      : null;
+  const redirect = isPairPath ? (profile.hasAppGate ? "/" : null) : !entered ? "/pair" : null;
 
   if (isPairPath && profile.hostedPairing) {
     return {
@@ -197,16 +176,6 @@ export function resolveDoor(
       redirect,
       surface: "hosted-pairing",
       manualLink: null,
-    };
-  }
-
-  if (profile.zeropsDoor && (isPairPath || (pathname === "/" && input.environmentCount === 0))) {
-    return {
-      session: profile.session,
-      shell,
-      redirect,
-      surface: "zerops-onboarding",
-      manualLink: { methods: bootstrapMethods },
     };
   }
 

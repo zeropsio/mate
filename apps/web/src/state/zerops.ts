@@ -7,7 +7,12 @@ import {
   ZeropsProjectId,
   type ProjectRef,
 } from "@t3tools/client-runtime/zerops/data";
-import { placeListing, type HqMates, type HqPlacement } from "@t3tools/client-runtime/zerops/hq";
+import {
+  placeListing,
+  placeProjects,
+  type HqMates,
+  type HqPlacement,
+} from "@t3tools/client-runtime/zerops/hq";
 import type { Known, Shown } from "@t3tools/client-runtime/zerops/knowledge";
 import {
   admittedOnly,
@@ -29,6 +34,7 @@ import {
   inventoryPlacements,
   inventoryPlacementStatus,
   mateListingsAtom,
+  routePreviewAtom,
   shownHqMatesAtom,
   shownHqNavigationAtom,
   shownHqStatusAtom,
@@ -261,6 +267,20 @@ export const mateRowsAtom = Atom.make((get): Shown<ReadonlyArray<CandidateRow>> 
   const { listing, admits } = get(shownListingAtom);
   return listing.state === "known" ? admittedOnly(listing, admits) : listing;
 }).pipe(Atom.withLabel("zerops:mate-rows"));
+
+/**
+ * One project's Mate row from the reads made of it alone (`routePreviewAtom`), placed and admitted as
+ * the listing's rows are and with their keys: a page that names its project needs no other project
+ * read first. Undefined until those reads answer.
+ */
+export const projectMateRowAtom = Atom.family((projectId: string) =>
+  Atom.make((get): CandidateRow | undefined => {
+    const row = get(routePreviewAtom(projectId))?.rows[0];
+    if (row === undefined || !get(shownListingAtom).admits(row)) return undefined;
+    const [project] = placeProjects([row.project], get(hqPlacementsAtom) ?? NO_PLACEMENTS);
+    return project === undefined ? undefined : { ...row, project };
+  }).pipe(Atom.withEquality(sameValue), Atom.withLabel(`zerops:project-mate-row:${projectId}`)),
+);
 
 /**
  * Whether the rows lack anything still on its way for this person: the roster is whole, and every

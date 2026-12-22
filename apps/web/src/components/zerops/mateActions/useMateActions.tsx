@@ -59,7 +59,6 @@ import {
   renamedProjectName,
   type ZeropsMateFace,
 } from "@t3tools/client-runtime/zerops";
-import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
 import { zeropsErrorMessage } from "@t3tools/client-runtime/zerops/errors";
 import { heldOf } from "@t3tools/client-runtime/zerops/hq";
 import { mateStartOwner } from "@t3tools/client-runtime/data/mateState";
@@ -136,6 +135,8 @@ import { useProjectOrderOptions } from "~/zerops/projectOrderPreference";
 import {
   useCandidateHolding,
   useTakenBotNames,
+  useHeldZeropsDetailCandidates,
+  usePageMate,
   useZeropsDetailCandidates,
   type ZeropsCandidatePresentation,
 } from "~/zerops/useZeropsCandidates";
@@ -304,6 +305,8 @@ interface MateMenuActions {
   readonly entries: ReadonlyArray<ZeropsMenuEntry>;
 }
 
+const NO_MENU: MateMenuActions = { setupOnly: false, entries: [] };
+
 /** One message for a project retained by a Mate deletion. */
 export function tellKept(
   project: DeletionProject,
@@ -321,7 +324,19 @@ export function tellKept(
   });
 }
 
+/** The Mate a page is about (`MateActionsInput.page`), from HQ's word until its own reads answer. */
+interface PageMate {
+  /** Its row, once a read of its project answered. */
+  readonly candidate: ZeropsCandidatePresentation | undefined;
+  readonly menu: MateMenuActions;
+  /** Its project or its container is still being read. */
+  readonly unread: boolean;
+  /** Whether this person may edit its record is still being read. */
+  readonly recordUnread: boolean;
+}
+
 export interface MateActions {
+  readonly page: PageMate;
   /** The menu entries for one Mate: the verbs its state offers (`mateState`), and its version. */
   readonly actionsFor: (candidate: ZeropsCandidatePresentation) => MateMenuActions;
   readonly birthActionsFor: (birthId: string) => ReadonlyArray<ZeropsMenuEntry>;
@@ -351,7 +366,9 @@ export interface MateActions {
  */
 interface MateActionsInput {
   /** `candidate.key →` its container machine's level, from `useZeropsContainers`. */
-  readonly levels: ReadonlyMap<string, MateContainerLevel>;
+  readonly levels?: ReadonlyMap<string, MateContainerLevel>;
+  /** The project of the Mate a page is about, which the listing may not have read yet. */
+  readonly page?: string;
 }
 
 export function useMateActions(input?: MateActionsInput): MateActions {
@@ -364,9 +381,10 @@ export function useMateActions(input?: MateActionsInput): MateActions {
   const atomRegistry = useContext(RegistryContext);
   const births = useSharedBirths();
   const birthActions = useBirthActions();
-  const { listing, refresh } = useZeropsDetailCandidates();
-  const candidates = useMemo(() => heldCandidates(listing).rows, [listing]);
-  const stateOf = useMateStates(levels);
+  const { refresh } = useZeropsDetailCandidates();
+  const page = usePageMate(input?.page);
+  const candidates = useHeldZeropsDetailCandidates(input?.page);
+  const stateOf = useMateStates(levels, input?.page);
   const mateRows = useProjection(orgMateRows, activeOrganization?.id ?? null, NO_MATE_ROWS);
   const router = useRouter();
   const openMate = useOpenMate();
@@ -1504,7 +1522,18 @@ export function useMateActions(input?: MateActionsInput): MateActions {
     </Suspense>
   );
 
+  const pageOffers = input?.page === undefined ? undefined : mateOffersOf(input.page);
   return {
+    page: {
+      candidate: page.candidate,
+      menu: page.mate === undefined ? NO_MENU : actionsFor(page.mate),
+      unread: page.mate?.presence === "unknown",
+      recordUnread:
+        page.mate !== undefined &&
+        pageOffers?.held === true &&
+        pageOffers.edit.kind === "unknown" &&
+        !mateGoing(mateDeletionOfProject(page.mate.project)),
+    },
     actionsFor,
     birthActionsFor,
     start,

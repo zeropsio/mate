@@ -5,7 +5,7 @@ import type { MateChip, MateListLine } from "@t3tools/client-runtime/data/mateSt
 import type { McpServerEntry } from "@t3tools/contracts";
 
 import { mateOperationPresses } from "~/components/zerops/mateActions/mateMenu.logic";
-import type { ZeropsMenuSeparator } from "~/components/zerops/ZeropsProjectMenu";
+import type { ZeropsMenuEntry, ZeropsMenuSeparator } from "~/components/zerops/ZeropsProjectMenu";
 import type { AddMateDoor } from "~/zerops/addMateDoor";
 
 import type { MateSubPage } from "../settingsNext.logic";
@@ -89,6 +89,38 @@ interface OfferedAction {
   readonly disabled?: boolean;
   /** Its menu's words, which the page says as they are where it has none of its own (the stage's). */
   readonly label?: string;
+  readonly why?: string | undefined;
+}
+
+/** What a verb says while the read that decides it is still out. */
+const VERB_READING = "Reading…";
+
+/**
+ * The page's entries while a read that decides some of them is still out: the ones known as they
+ * are, and each other held and saying so — Stop and Rename, which its project and container decide,
+ * to who may have them (`waits`), and Change face and Delete, which the person's right to its record decides.
+ */
+export function matePageReadingEntries(
+  {
+    setupOnly,
+    entries,
+  }: { readonly setupOnly: boolean; readonly entries: ReadonlyArray<ZeropsMenuEntry> },
+  waits: { readonly stop: boolean; readonly rename: boolean; readonly record: boolean },
+): ReadonlyArray<ZeropsMenuEntry> {
+  if (setupOnly) return entries;
+  const held = (id: string, label: string): ZeropsMenuEntry => ({
+    id,
+    label,
+    disabled: true,
+    why: VERB_READING,
+    onSelect: () => undefined,
+  });
+  const reading = [
+    ...(waits.stop ? [held("stop", "Stop")] : []),
+    ...(waits.rename ? [held("rename-agent", "Rename Mate")] : []),
+    ...(waits.record ? [held("face", "Change face"), held("delete", "Delete")] : []),
+  ];
+  return [...reading, ...entries.filter(({ id }) => reading.every((one) => one.id !== id))];
 }
 
 /** The verbs the Mate's menu holds (`mateMenuOffers`), picked for their one spot on its page. */
@@ -187,12 +219,14 @@ export type MatePageMenuGroup<Action> = ReadonlyArray<{
   readonly label: string;
   readonly pressable: boolean;
   readonly destructive: boolean;
+  /** Why it is held, where it says so. */
+  readonly why?: string | undefined;
 }>;
 
 /**
  * The Mate page's ⋯ (`MateState.verbs` through `mateMenuOffers`): Stop, which its menu offers only
  * while it runs; then Rename, Change face and Hand over; then whether it notifies the reader; then its
- * main's preview's presses; then Delete. A verb held now is drawn and not pressable; a group with none is left out, and no group draws no ⋯.
+ * main's preview's presses; then Delete. A verb held now is drawn and not pressable, saying why where it knows; a group with none is left out, and no group draws no ⋯.
  */
 export function matePageMenu<Action extends OfferedAction>(
   offers: Pick<
@@ -204,16 +238,18 @@ export function matePageMenu<Action extends OfferedAction>(
     action === undefined
       ? []
       : [{ action, label, pressable: action.disabled !== true, destructive }];
+  const readable = (action: Action | undefined, label: string, destructive = false) =>
+    entry(action, label, destructive).map((one) => ({ ...one, why: action?.why }));
   return [
-    entry(offers.stop, "Stop…"),
+    readable(offers.stop, "Stop…"),
     [
-      ...entry(offers.rename, "Rename…"),
-      ...entry(offers.face, "Change face…"),
+      ...readable(offers.rename, "Rename…"),
+      ...readable(offers.face, "Change face…"),
       ...entry(offers.handOver, "Hand over…"),
     ],
     entry(offers.bell, offers.bell?.label ?? "Notifications"),
     (offers.stage ?? []).flatMap((action) => entry(action, action.label ?? action.id)),
-    entry(offers.delete, "Delete…", true),
+    readable(offers.delete, "Delete…", true),
   ].filter((group) => group.length > 0);
 }
 

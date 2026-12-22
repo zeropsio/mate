@@ -47,6 +47,7 @@ export {
   placedMenuRows,
   placedNames,
   placeListing,
+  placeProjects,
   placementsOf,
   type HqMateOfferStates,
   type HqPlacement,

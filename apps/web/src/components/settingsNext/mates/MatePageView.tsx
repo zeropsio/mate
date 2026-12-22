@@ -10,7 +10,8 @@ import { Dot } from "~/components/ui/dot";
 import { Failure } from "~/components/ui/failure";
 import { List } from "~/components/ui/list";
 import { Loading } from "~/components/ui/loading";
-import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "~/components/ui/menu";
+import { Menu, MenuPopup, MenuSeparator, MenuTrigger } from "~/components/ui/menu";
+import { MenuItemWithWhy } from "~/components/zerops/MenuItemWithWhy";
 import { MoneyRow } from "~/components/ui/money";
 import { PageBody } from "~/components/ui/page";
 import { PageHeader } from "~/components/ui/page-header";
@@ -402,15 +403,15 @@ function MatePageMenu({
         {menu.map((group, index) => (
           <Fragment key={group[0]?.action.id ?? index}>
             {index > 0 ? <MenuSeparator /> : null}
-            {group.map(({ action, label, pressable, destructive }) => (
-              <MenuItem
+            {group.map(({ action, label, pressable, destructive, why }) => (
+              <MenuItemWithWhy
                 disabled={!pressable}
                 key={action.id}
+                label={label}
                 onClick={action.onSelect}
                 variant={destructive ? "destructive" : "default"}
-              >
-                {label}
-              </MenuItem>
+                why={why}
+              />
             ))}
           </Fragment>
         ))}

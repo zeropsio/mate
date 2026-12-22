@@ -148,6 +148,17 @@ export function gitEnvironmentOffers(facts: PermissionFacts): HqOffers {
   };
 }
 
+/** What a Mate's own project decides alone, whatever else its application holds. */
+export const mateProjectOffers = (
+  facts: PermissionFacts,
+  projectId: string,
+  kind: string,
+): HqOffers => ({
+  observe_mate: operateMatePermission(facts, projectId),
+  edit_mate_record: mateRecordPermission(facts, projectId, { create: false, held: kind }),
+  detach: detachPermission(facts, projectId, kind),
+});
+
 /**
  * A placed project's verbs, by its kind there: a Mate's operating, record and detaching; an
  * environment's finishing (`finish`, its attach where it is held); a plain project's deletion.
@@ -162,9 +173,7 @@ export function placementOffers(
   if (kind === "plain") return { delete_project: deleteProjectPermission(facts, projectId) };
   const mate: HqOffers = isMateKind(kind)
     ? {
-        observe_mate: operateMatePermission(facts, projectId),
-        edit_mate_record: mateRecordPermission(facts, projectId, { create: false, held: kind }),
-        detach: detachPermission(facts, projectId, kind),
+        ...mateProjectOffers(facts, projectId, kind),
         set_up: setUpMatePermission(facts, projectId, app.projectIds, kind),
       }
     : {};

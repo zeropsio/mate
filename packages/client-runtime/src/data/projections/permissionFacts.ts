@@ -17,7 +17,8 @@ import type {
   HqStructureValue,
 } from "../families/hqNavigation.ts";
 import { detailScopeOf } from "../demand.ts";
-import { projectsScope } from "../families/project.ts";
+import { projectsScope, type ProjectValue } from "../families/project.ts";
+import type { PublicRead } from "../model.ts";
 import type { Projection, ProjectionReads } from "../store.ts";
 import { sameValue } from "./equal.ts";
 import { platformMembership } from "./platformCapabilities.ts";
@@ -32,15 +33,43 @@ export function livePermissionFacts(
   read: ProjectionReads,
   orgId: string,
 ): LivePermissionFacts | undefined {
+  const roster = read.members(projectsScope(orgId));
+  if (roster.coverage !== "complete") return undefined;
+  const listed = new Set(roster.ids);
+  return factsOver(read, orgId, (projectId) =>
+    listed.has(projectId) ? read.fact("project", projectId) : undefined,
+  );
+}
+
+/**
+ * The same for a verb one project alone decides, from that project's own read: before Zerops has
+ * listed every project of the organization, a project read in it stands, and one not read stays
+ * unknown.
+ */
+export function projectPermissionFacts(
+  read: ProjectionReads,
+  orgId: string,
+): LivePermissionFacts | undefined {
+  return (
+    livePermissionFacts(read, orgId) ??
+    factsOver(read, orgId, (projectId) => {
+      const project = read.fact("project", projectId);
+      return project.kind === "known" && project.value.clientId === orgId
+        ? project
+        : { kind: "unknown" };
+    })
+  );
+}
+
+function factsOver(
+  read: ProjectionReads,
+  orgId: string,
+  fact: (projectId: string) => PublicRead<ProjectValue> | undefined,
+): LivePermissionFacts | undefined {
   const viewer = read.derived(platformMembership, orgId).viewer;
   // Who they are in Zerops, from the same read their membership comes from (`organizationUser`).
   const user = read.fact("organizationUser", orgId);
-  const roster = read.members(projectsScope(orgId));
-  if (viewer === undefined || user.kind !== "known" || roster.coverage !== "complete")
-    return undefined;
-  const listed = new Set(roster.ids);
-  const fact = (projectId: string) =>
-    listed.has(projectId) ? read.fact("project", projectId) : undefined;
+  if (viewer === undefined || user.kind !== "known") return undefined;
   return {
     member: {
       userId: user.value.id,

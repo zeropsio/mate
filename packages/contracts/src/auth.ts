@@ -38,11 +38,7 @@ export type ServerAuthPolicy = typeof ServerAuthPolicy.Type;
  * admits one WebSocket, and that live connection is the session. The other
  * values describe the non-Zerops credential protocol.
  */
-export const ServerAuthBootstrapMethod = Schema.Literals([
-  "one-time-token",
-  "zerops-throwaway",
-  "ticket",
-]);
+export const ServerAuthBootstrapMethod = Schema.Literals(["one-time-token", "ticket"]);
 export type ServerAuthBootstrapMethod = typeof ServerAuthBootstrapMethod.Type;
 
 /**

@@ -18,12 +18,14 @@ import {
   placementFamily,
   placementsScope,
 } from "../families/hqNavigation.ts";
+import { detailScopeOf } from "../demand.ts";
+import { ROUTE_PROJECT } from "../families/project.ts";
 import { scopeOf } from "../families/spec.ts";
 import { emptyAccount, linkKeys, type AccountState, type ScopeKey } from "../model.ts";
 import { reduceAccount, type AccountInput, type Row } from "../reducer.ts";
 import { readsOfState } from "../store.ts";
 import type { StreamEvent } from "../streamMachine.ts";
-import { liveProjects, pastGrace } from "../__fixtures__/account.ts";
+import { liveProjects, pastGrace, projectValue } from "../__fixtures__/account.ts";
 import { membershipInputs } from "../__fixtures__/membership.ts";
 import { needsYou } from "./viewer/index.ts";
 import { projectRelease, releaseWaits } from "./project/index.ts";
@@ -531,6 +533,37 @@ it("PJ39: A read-only person is offered no Mate record on a placeable project", 
     ).structure?.placeable;
   expect(placeable("ADMIN")?.free?.create_mate_record?.allow).toBe(true);
   expect(placeable("READ_ONLY")?.free?.create_mate_record?.allow).toBe(false);
+});
+
+// witness: packages/client-runtime/src/data/projections/hqNavigation.ts | const ownFacts = projectPermissionFacts(read, orgId); → const ownFacts = facts;
+it("PJ-MATE-OWN-PROJECT: What a person may do with a Mate's record is known once its own project is read, before Zerops has listed every project of the organization, and stays unknown for a Mate whose project is not read; breaks: a Mate's Delete and Change face wait for the whole organization's project search", () => {
+  const scope = detailScopeOf(ORG, { family: "project", listing: ROUTE_PROJECT, ownerId: "ada" });
+  const { structure } = navigation(
+    apply(read, [
+      ...membershipInputs("ADMIN"),
+      { kind: "stream", key: scope, now: 0, event: { kind: "demand", demanded: true } },
+      { kind: "baseline-begin", scope, generation: 0 },
+      {
+        kind: "baseline-commit",
+        scope,
+        generation: 0,
+        via: "zerops-read",
+        members: ["ada"],
+        rows: [
+          {
+            family: "project",
+            id: "ada",
+            value: projectValue({ id: "ada" }),
+            revision: { kind: "zerops", version: null },
+          },
+        ],
+      },
+    ]),
+  );
+  const ada = structure?.apps[0]?.projects.find(({ projectId }) => projectId === "ada");
+  expect(ada?.can?.edit_mate_record?.allow).toBe(true);
+  expect(ada?.can?.set_up).toBeUndefined();
+  expect(structure?.ungrouped.map(({ can }) => can)).toEqual([undefined]);
 });
 
 // witness: packages/client-runtime/src/data/projections/hqNavigation.ts | navigation.read === "read" || → navigation.read !== "unread" ||
