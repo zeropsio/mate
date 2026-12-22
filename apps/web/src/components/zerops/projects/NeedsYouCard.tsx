@@ -28,7 +28,7 @@ import {
   WORK_PRESS_WORDS,
 } from "@t3tools/client-runtime/zerops/phaseWords";
 import { useChangeAskPress, useChangeOpening } from "~/zerops/useChangeSheet";
-import { useTaskMarkDone } from "~/zerops/useTaskSession";
+import { useTaskMarkDone, useTaskReply } from "~/zerops/useTaskSession";
 import { useAskMate } from "~/zerops/useAskMate";
 import { useAskMateToFix } from "~/zerops/fixRequest";
 import { useOpenTaskConversation } from "~/zerops/useBoardTasks";
@@ -232,11 +232,11 @@ export function NeedsYouCard({
   readonly whole: boolean;
   readonly openMate: (projectId: string) => void;
 }) {
-  const entries = [
-    ...list.work,
-    ...list.signIns.shown.map(oneOf),
-    ...list.signIns.folded.map(oneOf),
-  ];
+  // One array a list: the leaving rows are worked out where it changes.
+  const entries = useMemo(
+    () => [...list.work, ...list.signIns.shown.map(oneOf), ...list.signIns.folded.map(oneOf)],
+    [list],
+  );
   const shown = useLeaving(entries);
   const [open, setOpen] = useState<string | null>(null);
   const [settled, setSettled] = useState<ReadonlySet<string>>(() => new Set());
@@ -334,22 +334,26 @@ function AskStandIn({ width }: { readonly width: string }) {
 function useLeaving(
   entries: ReadonlyArray<NeedsYouEntry>,
 ): ReadonlyArray<{ readonly entry: NeedsYouEntry; readonly leaving: boolean }> {
+  // Worked out in the render that drops it, so the row never unmounts before it leaves: its
+  // focus is still there to hand on (`AskRow`).
+  const [last, setLast] = useState(entries);
   const [gone, setGone] = useState<ReadonlyArray<{ entry: NeedsYouEntry; at: number }>>([]);
-  const last = useRef(entries);
-  useLayoutEffect(() => {
+  if (last !== entries) {
     const now = new Set(entries.map((entry) => entry.key));
-    const left = last.current.flatMap((entry, at) => (now.has(entry.key) ? [] : [{ entry, at }]));
-    last.current = entries;
-    if (left.length === 0) return;
-    if (prefersReducedMotion()) return;
-    setGone((current) => [...current.filter((row) => !now.has(row.entry.key)), ...left]);
-    const timer = setTimeout(() => {
-      setGone((current) =>
-        current.filter((row) => !left.some((leaving) => leaving.entry === row.entry)),
-      );
-    }, ROW_MS);
+    const left = prefersReducedMotion()
+      ? []
+      : last.flatMap((entry, at) => (now.has(entry.key) ? [] : [{ entry, at }]));
+    setLast(entries);
+    setGone((current) => [
+      ...current.filter((row) => !now.has(row.entry.key)),
+      ...left.filter((row) => !current.some((held) => held.entry.key === row.entry.key)),
+    ]);
+  }
+  useEffect(() => {
+    if (gone.length === 0) return;
+    const timer = setTimeout(() => setGone([]), ROW_MS);
     return () => clearTimeout(timer);
-  }, [entries]);
+  }, [gone]);
   const rows = entries.map((entry) => ({ entry, leaving: false }));
   for (const { entry, at } of gone) {
     if (rows.some((row) => row.entry.key === entry.key)) continue;
@@ -392,9 +396,20 @@ function AskRow({
   useLayoutEffect(() => {
     const row = rowRef.current;
     if (!leaving || row === null || !row.contains(document.activeElement)) return;
-    const next =
-      row.parentElement?.querySelector<HTMLElement>(`li:not([data-leaving]) [data-ask-press]`) ??
-      null;
+    // The next row's press, else the one before it.
+    const after = (sibling: Element | null): HTMLElement | null => {
+      for (let at = sibling; at !== null; at = at.nextElementSibling)
+        if (!at.hasAttribute("data-leaving"))
+          return at.querySelector<HTMLElement>("[data-ask-press]");
+      return null;
+    };
+    const before = (sibling: Element | null): HTMLElement | null => {
+      for (let at = sibling; at !== null; at = at.previousElementSibling)
+        if (!at.hasAttribute("data-leaving"))
+          return at.querySelector<HTMLElement>("[data-ask-press]");
+      return null;
+    };
+    const next = after(row.nextElementSibling) ?? before(row.previousElementSibling);
     next?.focus({ preventScroll: true });
   }, [leaving]);
   const age = look.since === undefined ? undefined : agoWords(look.since, nowMs, { style: "bare" });
@@ -444,7 +459,7 @@ function AskRow({
           <span className="pointer-events-none min-w-0">
             <span
               className={cn(
-                "line-clamp-2 text-body font-medium [text-wrap-style:pretty]",
+                "line-clamp-2 text-body font-medium [overflow-wrap:anywhere] [text-wrap-style:pretty]",
                 leaving && settled && "font-normal opacity-78",
               )}
             >
@@ -645,12 +660,7 @@ function AskBody({
         {entry.items.map(({ item, row }) => {
           const number = row.mark?.number ?? changeNumber(item);
           return (
-            <Text className="flex gap-2" key={item.key} render={<li />} variant="description">
-              {row.mark === null ? null : (
-                <span className="mt-0.75">
-                  <StopGlyph label={WORK_PHASE_WORDS[row.mark.phase]} stop={row.mark.phase} />
-                </span>
-              )}
+            <Text key={item.key} render={<li />} variant="description">
               <span>
                 {row.title}
                 {number === undefined ? null : (
@@ -716,11 +726,17 @@ function ReplyBody({
   const { mate } = item;
   // Its Board is read while the reply is open: the offer of Mark done is the Board's.
   const markDone = useTaskMarkDone(mate.boardTask?.appId ?? null, mate.boardTask?.taskId);
+  const reply = useTaskReply(mate.environmentId, mate.threadId);
   const [marking, setMarking] = useState(false);
   return (
     <>
-      <Text render={<p />} variant="description">
-        {mate.reply ?? `${mate.name} replied in its conversation.`}
+      {/* The reply whole, scrolling inside the row past about twelve lines. */}
+      <Text
+        className="max-h-60 overflow-y-auto overscroll-y-contain whitespace-pre-line [scrollbar-width:thin]"
+        render={<p />}
+        variant="description"
+      >
+        {reply ?? mate.reply ?? `${mate.name} replied in its conversation.`}
       </Text>
       <div className="flex flex-wrap gap-1.5">
         <Button

@@ -110,6 +110,14 @@ export const DOOR_ONLY: ReadonlyArray<string> = [`${WEB}/components/zerops/revie
 
 export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   {
+    // A Mate's run that stopped, named where nothing beside it names the Mate (a Needs you row):
+    // who stopped and why, in the words its status owner gives every surface.
+    concept: "a Mate's stopped run, named",
+    owner: [`${PROJECTIONS}/mate/mateStatus.ts`],
+    answer: ["mateStoppedNamed"],
+    derive: [],
+  },
+  {
     // A conversation of a Mate, by its id: where a task was put from, and where a crewmate's own
     // chat asks the person (Needs you's row of it goes there, the one place it is answered).
     concept: "a Mate's conversation opened by its id",
@@ -119,10 +127,10 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   },
   {
     // A task its Mate answered without a change waits for its taker's Mark done: its conversation's
-    // card and Needs you's row press the one the Board offers.
-    concept: "a task's Mark done",
+    // card and Needs you's row press the one the Board offers, under the reply read whole.
+    concept: "a task its Mate answered: its reply and Mark done",
     owner: [`${WEB}/zerops/useTaskSession.ts`],
-    answer: ["useTaskMarkDone"],
+    answer: ["useTaskMarkDone", "useTaskReply"],
     derive: [],
   },
   {

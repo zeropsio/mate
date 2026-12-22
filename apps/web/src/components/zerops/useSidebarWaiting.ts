@@ -5,8 +5,8 @@ import {
   type NeedsYouItem,
 } from "@t3tools/client-runtime/data";
 import { rowFace, rowName } from "~/zerops/mateRowFallback";
-import { hasMate, recordedMateFace } from "@t3tools/client-runtime/zerops";
-import { mateStoppedLine } from "@t3tools/client-runtime/data/mateStatus";
+import { hasMate } from "@t3tools/client-runtime/zerops";
+import { mateStoppedNamed } from "@t3tools/client-runtime/data/mateStatus";
 import {
   crewDigestSeat,
   crewRunStanding,
@@ -126,8 +126,9 @@ export function useViewerWaits(options?: { readonly text?: boolean }): {
       const mate = (kind: WaitingMate["kind"]): WaitingMate => ({
         ...(view?.place ?? {
           projectId: projectId ?? "",
-          name: "Mate",
-          ...recordedMateFace(undefined),
+          // Named as its menu row names it, never "Mate", where this list holds no row of it.
+          name: projectId === null ? "Mate" : rowName(mateRows, projectId),
+          ...rowFace(mateRows, projectId ?? ""),
         }),
         kind,
         face: "needs",
@@ -145,7 +146,8 @@ export function useViewerWaits(options?: { readonly text?: boolean }): {
             threadId: item.sourceKey,
             ...(kind === "failed"
               ? {
-                  text: activity === undefined ? undefined : mateStoppedLine(activity, asking.name),
+                  text:
+                    activity === undefined ? undefined : mateStoppedNamed(activity, asking.name),
                   error: activity?.errorLine,
                 }
               : {
@@ -159,7 +161,7 @@ export function useViewerWaits(options?: { readonly text?: boolean }): {
       if (item.kind === "sign-in") {
         const signIn = mate("sign-in");
         const name = signIn.name;
-        const text = `${needsSignIn(name)}.`;
+        const text = needsSignIn(name);
         return {
           key,
           kind: "sign-in",
@@ -273,6 +275,7 @@ export function useViewerWaits(options?: { readonly text?: boolean }): {
             at,
             appName: view?.appName ?? appName,
             reply: view?.activity?.snippet,
+            threadId: view?.activity?.threadId,
             boardTask: { appId: item.appId, taskId },
           },
         };
@@ -309,7 +312,7 @@ export function useViewerWaits(options?: { readonly text?: boolean }): {
           ...(since === undefined ? {} : { since }),
         };
       });
-  }, [apps, boardDetails, crewViews, needs.items, order, viewMates]);
+  }, [apps, boardDetails, crewViews, mateRows, needs.items, order, viewMates]);
   const count = useMemo(() => needsYouList(items).count, [items]);
   return { items, count: needs.whole ? count : 0 };
 }

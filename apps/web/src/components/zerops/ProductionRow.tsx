@@ -268,13 +268,14 @@ function rowParts(
       return {
         mark: hollow,
         words: WORDS.notLive,
-        end: (
+        // Nothing merged: on the project's page the one thing to do, in the menu's words (HQ's
+        // verdict says the same); on a card nothing, as there is nothing to put live yet.
+        end: named ? (
           <>
-            {/* Nothing merged: the one thing to do, in the menu's words (HQ's verdict says the same). */}
             {presses.quiet(WORDS.mergeFirst)}
             {presses.putLiveHeld()}
           </>
-        ),
+        ) : null,
       };
     case "place":
       return { mark: hollow, words: WORDS.notLive, end: null };

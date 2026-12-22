@@ -9,11 +9,14 @@
  * record the Board's Stop has (`appTaskWrites`). Its Put back is HQ's release, on whose word a crew
  * of the Mate that has the task up next lets go of it.
  */
-import type { EnvironmentId, MateTaskSource } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId, type MateTaskSource } from "@t3tools/contracts";
+import * as Option from "effect/Option";
 import { useAtomValue } from "@effect/atom-react";
 import { createContext, use, useEffect, useRef } from "react";
 
 import { hqPlacementsAtom } from "../state/zerops";
+import { useEnvironmentThread } from "../state/threads";
+import { useMateHeld } from "./accountEnvironments";
 import { sessionTaskId, taskSession, type TaskSession } from "./taskSession.logic";
 import { useBoardOffers } from "./useBoardTasks";
 import {
@@ -132,4 +135,23 @@ export function useTaskMarkDone(appId: string | null, taskId: string | undefined
   return taskId !== undefined && writes !== null && offers?.tasks?.[taskId]?.done === true
     ? () => writes.done(taskId)
     : null;
+}
+
+/**
+ * A Mate's reply to a task, whole, where a list opens it (a Needs you row): its conversation's last
+ * finished words, read while drawn with the Mate held connected; `undefined` until read.
+ */
+export function useTaskReply(
+  environmentId: string | undefined,
+  threadId: string | undefined,
+): string | undefined {
+  const environment = environmentId === undefined ? null : EnvironmentId.make(environmentId);
+  useMateHeld(environment);
+  const thread = useEnvironmentThread(
+    environment,
+    threadId === undefined ? null : ThreadId.make(threadId),
+  );
+  const detail = Option.getOrUndefined(thread.data);
+  return detail?.messages.findLast((message) => message.role === "assistant" && !message.streaming)
+    ?.text;
 }

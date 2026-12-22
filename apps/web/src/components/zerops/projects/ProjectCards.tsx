@@ -635,7 +635,8 @@ function LiveStep({
     );
   // Live and its version while it runs; else what production is, in its own line's words.
   const running = line.dot === "running" && !outside;
-  const words = running ? version : (view.pill?.word ?? line.words[0]);
+  // Outside Mate is the whole statement: nothing after it says it again.
+  const words = running ? version : outside ? undefined : (view.pill?.word ?? line.words[0]);
   return (
     <>
       <LineStep data-zerops-step="live" end={sites} glyph={glyph}>

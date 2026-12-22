@@ -52,11 +52,7 @@ import { Spinner } from "../ui/spinner";
 import { menuMateVisibilities, shownHqProjectPeopleAtom } from "@t3tools/client-runtime/data";
 import { menuTreeAtom } from "~/zerops/menuRows";
 import { useViewerWaits } from "~/components/zerops/useSidebarWaiting";
-import {
-  needsYouList,
-  waitingGroupId,
-  waitingProjectId,
-} from "~/zerops/waiting.logic";
+import { needsYouList } from "~/zerops/waiting.logic";
 import { useApplicationEnvironmentFacts } from "~/zerops/useAddEnvironment";
 import { hqPlacementsAtom, hqPlacementStatusAtom } from "~/state/zerops";
 import { useProjectOrderOptions } from "~/zerops/projectOrderPreference";
@@ -1429,17 +1425,8 @@ export function ZeropsProjectsContent({
           : [];
       }),
     );
-    const waits = new Set(
-      waiting.items.flatMap((item) => {
-        const projectId = waitingProjectId(item);
-        const groupId =
-          waitingGroupId(item) ??
-          (projectId === undefined ? undefined : rowAppId(mateFacts, projectId));
-        return groupId === undefined ? [] : [groupId];
-      }),
-    );
-    return { waits, mine };
-  }, [candidates, mateFacts, mineView, waiting.items]);
+    return { mine };
+  }, [candidates, mateFacts, mineView]);
   // What runs in each project (`projectWorks`): its Mates' own conversations and their crews'
   // pulses, as their rows read them.
   const workingGroups = useMemo(
@@ -2072,7 +2059,6 @@ export function ZeropsProjectsContent({
             works:
               workingGroups.has(entry.group.groupId) ||
               entry.flow.mates.some((mate) => mateFacts[mate.projectId]?.crewActive === true),
-            waits: filterFacts.waits.has(entry.group.groupId),
             openChanges: entry.flow.pullRequests.length,
             ready:
               releaseOffers.get(entry.group.groupId) ??

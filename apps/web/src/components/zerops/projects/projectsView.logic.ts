@@ -99,16 +99,15 @@ export function projectWorks(
 
 /**
  * Whether a project has work under way, and so a card of its own on the overview rather than a
- * line in the quiet projects' card: something of it runs now or waits on the viewer, an open
- * change, merged work not live yet, trouble in production, or a Mate at a task. Read from what
- * every project has (navigation, its Mates' summaries, Needs you), never its Board, so a project
- * does not move between the two as its Board is read.
+ * line in the quiet projects' card: work in its line (an open change, merged work not live yet,
+ * trouble in production, a Mate at a task) or a Mate or crew of it at work. An ask alone is not
+ * work under way: it stands in Needs you. Read from what every project has (navigation, its
+ * Mates' summaries), never its Board, so a project does not move between the two as its Board
+ * is read.
  */
 export function projectUnderWay(input: {
   /** A Mate of it works now (`projectWorks`), or one of its crews stands in its run (`crewActive`). */
   readonly works: boolean;
-  /** Something of it waits on the viewer (Needs you). */
-  readonly waits: boolean;
   readonly openChanges: number;
   /** Changes merged and not live (`releaseOffers`' count). */
   readonly ready: number;
@@ -119,7 +118,6 @@ export function projectUnderWay(input: {
 }): boolean {
   return (
     input.works ||
-    input.waits ||
     input.openChanges > 0 ||
     input.ready > 0 ||
     input.productionTrouble ||

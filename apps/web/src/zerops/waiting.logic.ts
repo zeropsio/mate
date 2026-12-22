@@ -17,6 +17,7 @@ import type { ThreadStatusKind } from "@t3tools/shared/threadStatus";
 import {
   NEED_WORDS,
   NEEDS_YOU_WORD,
+  WORK_PRESS_WORDS,
   showsWorkNumber,
   WORK_PHASE,
   type WorkStop,
@@ -31,6 +32,7 @@ import {
 } from "@t3tools/client-runtime/zerops/work/workStep";
 import type { HqWorkAsk } from "@t3tools/shared/hqWork";
 import { organizationKeyRefused } from "@t3tools/shared/openCodeKeyProviders";
+import { needsSignIn } from "@t3tools/client-runtime/zerops/signInWords";
 
 /**
  * What waits in a Mate's own conversation: its plan, its question, its stop, its change, its sign-in,
@@ -492,6 +494,61 @@ export interface NeedsYouList {
 export const isSignInAgain = (item: WaitingItem): item is WaitingMateItem =>
   item.kind === "sign-in" && item.mate.signInNeed === "sign-in-again";
 
+/** A hold's press beside its cause, which already says GitHub: the act alone. */
+const HOLD_PRESSES: Partial<Record<HqWorkAsk["kind"], string>> = {
+  reconnect: "Reconnect",
+  disconnect: "Disconnect",
+};
+
+/** The asks a lost connection makes: one press frees what it holds. */
+const CONNECTION_ASKS: ReadonlySet<HqWorkAsk["kind"]> = new Set([
+  "reconnect",
+  "disconnect",
+  "unarchive",
+]);
+
+/**
+ * Where an ask stands in the list, what holds work up first: a lost connection; a question, a
+ * plan or a value asked; a change to merge or accept, a release; a reply to read; then the
+ * Mates that stopped or need a sign-in, together, with every Mate to sign in again after them.
+ */
+function entryRank(entry: NeedsYouEntry): number {
+  if (entry.kind === "hold") return 0;
+  const { item } = entry;
+  const need = changeOf(item)?.need;
+  if (need !== undefined && CONNECTION_ASKS.has(need)) return 0;
+  switch (item.kind) {
+    case "plan":
+    case "question":
+    case "crew":
+    case "task":
+    case "asked":
+    case "held":
+      return 1;
+    case "change":
+    case "work":
+    case "release":
+    case "release-asked":
+    case "given":
+      return 2;
+    case "replied":
+      return 3;
+    case "failed":
+    case "sign-in":
+      return 4;
+  }
+}
+
+/** When an entry began asking, newest the greatest; one that asks now (no time told) newest of all. */
+function askedAt(entry: NeedsYouEntry): number {
+  const since =
+    entry.kind === "hold"
+      ? entry.items.map(({ item }) => item.since).find((at) => at !== undefined)
+      : entry.item.since;
+  const at = since === undefined ? Number.NaN : Date.parse(since);
+  return Number.isNaN(at) ? Number.POSITIVE_INFINITY : at;
+}
+
 /** `NeedsYouList`, from what waits in its order. */
 export function needsYouList(items: ReadonlyArray<WaitingItem>): NeedsYouList {
   // The changes of one project held alike (`sameHold`): one press frees them all, whatever stop
@@ -522,8 +579,7 @@ export function needsYouList(items: ReadonlyArray<WaitingItem>): NeedsYouList {
   const signIns: Array<NeedsYouListRow> = [];
   for (const item of items) {
     if (isSignInAgain(item)) {
-      const row = { ...needsYouRow(item), title: item.mate.name, place: item.mate.appName };
-      signIns.push({ item, row });
+      signIns.push({ item, row: needsYouRow(item) });
       continue;
     }
     const group = groupOf.get(item);
@@ -542,13 +598,18 @@ export function needsYouList(items: ReadonlyArray<WaitingItem>): NeedsYouList {
       groupId: change.groupId,
       appName: change.appName,
       title: `${counted} wait · ${change.appName}`,
-      word: workNeedWord(hold.need),
+      word: HOLD_PRESSES[hold.need] ?? workNeedWord(hold.need),
       phrase: workNeedPhrase(hold.need, `${counted} of ${change.appName}`),
       items: group.items.map((held) => ({ item: held, row: { ...needsYouRow(held), word: null } })),
     });
   }
+  // What holds work up first (`entryRank`), newest first inside each, the list's order kept on a tie.
+  const ordered = work
+    .map((entry, at) => ({ entry, at, rank: entryRank(entry), since: askedAt(entry) }))
+    .toSorted((a, b) => a.rank - b.rank || b.since - a.since || a.at - b.at)
+    .map(({ entry }) => entry);
   return {
-    work,
+    work: ordered,
     signIns:
       signIns.length > SIGN_INS_SHOWN
         ? { shown: [], folded: signIns }
@@ -789,17 +850,19 @@ export function needsYouRow(
         opens: item.mate.given?.signIn === true ? "conversation" : "board",
       };
     case "failed":
+      // Its title names who stopped; its press says what it does: ask that Mate to fix it.
       return {
         title: item.mate.text ?? `${item.mate.name} stopped`,
-        place: placeOf(item.mate.appName, item.mate.name),
+        place: item.mate.appName,
         mark: mark === null ? null : { ...mark, tone: "failed" },
-        word: stoppedByKey(item.mate) ? NEED_WORDS.seeWhy : NEED_WORDS.fix,
+        word: stoppedByKey(item.mate) ? NEED_WORDS.seeWhy : WORK_PRESS_WORDS.fix(item.mate.name),
         opens: "conversation",
       };
     case "sign-in":
+      // "<Mate> needs a sign-in" names the Mate: under it, its project alone.
       return {
-        title: item.mate.text ?? item.mate.name,
-        place: placeOf(item.mate.appName, item.mate.name),
+        title: item.mate.text ?? needsSignIn(item.mate.name),
+        place: item.mate.appName,
         mark: null,
         word: NEED_WORDS.signIn,
         opens: "conversation",
