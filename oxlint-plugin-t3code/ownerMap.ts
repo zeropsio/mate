@@ -2353,6 +2353,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "WaitingRowFacts",
       // Needs you's rows as a project's card draws and presses them: each row's press and what it opens to.
       "needsYouAct",
+      "needsYouWords",
       "NeedsYouAct",
       "NeedsYouEntry",
       "NeedsYouList",

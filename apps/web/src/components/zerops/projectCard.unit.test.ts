@@ -6,6 +6,7 @@ import { expect, it } from "vite-plus/test";
 
 import {
   needsYouList,
+  needsYouWords,
   projectWaitLabel,
   type NeedsYouEntry,
   type WaitingItem,
@@ -204,4 +205,27 @@ it("MN-CARDWAITS: Needs you holds whatever a person or a Mate wants of the reade
   ]);
   // One Mate's changes stand side by side, of several projects: each press names its own.
   expect(projectWaitLabel(work[5]!)).toBe("Accept Raya's draft in Tea: Seasonal list");
+});
+
+// witness: apps/web/src/zerops/waiting.logic.ts |   return (unasked ? said : undefined) ?? row.title; →   return row.title;
+it("MN-CARDSAID: An answered question's row keeps the question until it goes, and a new question takes its place; breaks: the words change to Raya asks you under the press that answered them", () => {
+  const asked = (text: string | undefined) =>
+    entryOf({
+      kind: "question",
+      key: "m:raya",
+      mate: {
+        projectId: "raya",
+        name: "Raya",
+        tint: "olive",
+        shape: "hexagon",
+        face: "needs",
+        kind: "question",
+        text,
+      },
+    });
+  const said = needsYouWords(asked("Which tea?"), undefined);
+  expect(said).toBe("Raya asks: Which tea?");
+  expect(needsYouWords(asked(undefined), said)).toBe(said);
+  expect(needsYouWords(asked("Which cup?"), said)).toBe("Raya asks: Which cup?");
+  expect(needsYouWords(asked(undefined), undefined)).toBe("Raya asks you");
 });

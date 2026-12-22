@@ -22,6 +22,7 @@ import { useReleaseNotNow } from "~/zerops/useReleaseAsk";
 import {
   isMateWait,
   needsYouAct,
+  needsYouWords,
   projectWaitLabel,
   type NeedsYouEntry,
   type WaitingMateItem,
@@ -113,6 +114,9 @@ export function NeedsYouWait({
   const act = needsYouAct(entry);
   const go = useGoTo(openMate);
   const askMate = useAskMate();
+  const [said, setSaid] = useState<string>();
+  const words = needsYouWords(entry, said);
+  if (words !== said) setSaid(words);
   // Back from the trip to GitHub its question's card left for, the row stands open again.
   const [open, setOpen] = useState(
     () =>
@@ -126,7 +130,7 @@ export function NeedsYouWait({
   return (
     <WaitRow
       face={<CardWaitFace wait={entry} />}
-      text={entry.kind === "hold" ? entry.title : entry.row.title}
+      text={words}
       verb={
         <Button
           aria-expanded={act.press === "open" ? open : undefined}
