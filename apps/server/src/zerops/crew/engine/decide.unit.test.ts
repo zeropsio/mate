@@ -2015,6 +2015,21 @@ it('CD85: A reader\'s task the lead plans names what it reviews: one that names 
   expect([...refused, w.reply()?.isError, planned?.reviews]).toEqual([true, 1, false, undefined]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.step.ts | runId: runOn(b.state)?.id ?? null, → runId: runningRun(b.state)?.id ?? null,
+it("CD-PAUSEDPLAN: A piece planned while the run is paused is the run's as one planned while it works; breaks: a lead replans in the pause, and the resumed run reads as all landed and asks the person to finish it with every new piece open", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), writer("backend")));
+  w.press({ _tag: "start", ...LEAD_LANDS }, OTHER);
+  w.quiet();
+  const run = w.state.run!.id;
+  w.press({ _tag: "pause", runId: run });
+  w.tool("lead", {
+    tool: "propose",
+    plan: [{ owner: "backend", title: "HUD", brief: "Draw the HUD." }],
+  });
+  expect(Object.values(w.state.tasks).map((task) => task.runId)).toEqual([run]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.tools.ts | readers.length > 0 && → readers.length > 1 &&
 it("CD-READERREVIEWS: A crew with a reader has every writer's piece its lead plans reviewed: a plan whose writer's piece no reader's piece reviews, even beside a reader's piece that reviews \"none\", is refused and nothing is planned, and the piece planned with its review is taken; breaks: the person fills the Reviews seat and a piece goes into the Mate's code that its reader never saw", () => {
   const w = new CrewWorld();

@@ -30,6 +30,7 @@ import { evolveCrew } from "./evolve.ts";
 import {
   copyBusy,
   runningRun,
+  runOn,
   type CrewState,
   type MemberRecord,
   type PendingEffect,
@@ -311,7 +312,7 @@ export const createTask = (
     nudgedAttempt: null,
     landRetriedAttempt: null,
     checkpointing: false,
-    runId: runningRun(b.state)?.id ?? null,
+    runId: runOn(b.state)?.id ?? null,
     ...(input.handTo === undefined ? {} : { handTo: input.handTo }),
   };
   b.emit({ _tag: "TaskCreated", task });
