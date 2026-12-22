@@ -348,6 +348,8 @@ export type ZeropsReadResult =
 export interface ZeropsStoodStage {
   readonly hostname: string;
   readonly serves: "main" | "placeholder";
+  /** When zcp's answer said it: a setup begun in one turn may stand its stage up in a later one. */
+  readonly at: string;
 }
 
 /** A stand-up zcp stopped before it touched anything: its error answer's code. */

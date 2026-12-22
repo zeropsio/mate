@@ -50,7 +50,7 @@ import {
   checksPublishedPage,
   publishedPageFile,
 } from "@t3tools/client-runtime/zerops/publishedPage";
-import { splitBootstrapStood, stagesServing } from "@t3tools/client-runtime/zerops/bootstrapStood";
+import { stagesStoodIn, stoodDeploy } from "@t3tools/client-runtime/zerops/bootstrapStood";
 import { placeWork } from "@t3tools/client-runtime/zerops/work/workPlacement";
 import { turnSubject, type TurnDraft } from "@t3tools/client-runtime/zerops/work/turnSubject";
 import {
@@ -1946,7 +1946,7 @@ export interface OutcomeService {
   readonly at: string;
   /** Still broken as the run left it: why, when, and what its log said last. */
   readonly failure: OutcomeFailure | null;
-  /** The run's setup stood it up running main (`splitBootstrapStood`): it follows main from then on. */
+  /** The run's setup stood it up running main (`stagesStoodIn`): it follows main from then on. */
   readonly main?: true;
 }
 
@@ -2581,6 +2581,8 @@ export function deriveOutcome(input: {
   readonly activity?: ReadonlyArray<OutcomeActivity>;
   /** The conversation's turns after it (`turnsAfter`): what they took over since. */
   readonly later?: ReadonlyArray<ConversationTurn>;
+  /** The conversation's turns whose setup stood a stage up, in it or in a later turn. */
+  readonly stoodBy: ReadonlyArray<ConversationTurn>;
   /** The changes whose work cards stand at it (`conversationWorkPlacement`). */
   readonly cards?: ReadonlyArray<ZeropsOperationPullRequest> | undefined;
   /**
@@ -2593,17 +2595,24 @@ export function deriveOutcome(input: {
   // A run the limit refused before it did anything has no outcome; one whose work is not held
   // (a reload holds only its words, here the refusal) did work all the same.
   if (turn.live || (turn.limitOnly && input.unheld !== true)) return null;
-  const operations = turn.stretches
+  // What a setup stood up belongs to the turn zcp's answer came in, and any check of it is later.
+  const window = { fromMs: parseMs(turn.ranFrom) ?? turn.startMs ?? -Infinity, toMs: turn.endMs };
+  const stood = input.stoodBy
+    .flatMap((each) => each.stretches)
     .flatMap(stretchOperations)
-    .flatMap(splitBatchDeploy)
-    .flatMap(splitStandup)
-    .flatMap(splitBootstrapStood);
+    .flatMap((setup) => stagesStoodIn(setup, window).map((stage) => ({ setup, stage })));
+  const standing = (serves: "main" | "placeholder") =>
+    stood.flatMap(({ stage }) => (stage.serves === serves ? [stage.hostname] : []));
+  const operations = [
+    ...stood.flatMap(({ setup, stage }) =>
+      stage.serves === "main" ? [stoodDeploy(setup, stage)] : [],
+    ),
+    ...turn.stretches.flatMap(stretchOperations).flatMap(splitBatchDeploy).flatMap(splitStandup),
+  ];
   const settled = operations.filter((operation) => operation.phase !== "running");
   // A stage that shows zcp's own "not built yet" page runs nothing of the person's: a check that
   // the page answers makes it no result.
-  const placeholders = new Set(
-    settled.flatMap((operation) => stagesServing(operation, "placeholder")),
-  );
+  const placeholders = new Set(standing("placeholder"));
 
   const services = new Map<string, OutcomeService>();
   // Services whose latest dev-server call found the dev server running: a
@@ -2722,7 +2731,7 @@ export function deriveOutcome(input: {
     });
   }
 
-  for (const host of settled.flatMap((operation) => stagesServing(operation, "main"))) {
+  for (const host of standing("main")) {
     const service = services.get(host);
     if (service !== undefined) services.set(host, { ...service, main: true });
   }

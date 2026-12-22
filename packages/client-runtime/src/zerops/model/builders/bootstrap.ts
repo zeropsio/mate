@@ -61,16 +61,17 @@ export function bootstrapLatestPlanCard(
 export function bootstrapStoodStages(
   members: ReadonlyArray<BootstrapMember>,
 ): ReadonlyArray<ZeropsStoodStage> | undefined {
-  const parts = members
-    .map(({ decoded }) => decoded.document?.parts)
-    .findLast((answer): answer is ReadonlyArray<unknown> => Array.isArray(answer));
-  const stages = (parts ?? []).flatMap((part): ReadonlyArray<ZeropsStoodStage> => {
+  const answer = members.findLast(({ decoded }) => Array.isArray(decoded.document?.parts));
+  if (answer === undefined) return undefined;
+  const at = answer.call.settledAt ?? answer.call.startedAt;
+  const parts = answer.decoded.document?.parts as ReadonlyArray<unknown>;
+  const stages = parts.flatMap((part): ReadonlyArray<ZeropsStoodStage> => {
     const record = readRecord(part);
     const hostname = readString(record?.hostname);
     const serves = readString(record?.serves);
     return hostname === undefined || (serves !== "main" && serves !== "placeholder")
       ? []
-      : [{ hostname, serves }];
+      : [{ hostname, serves, at }];
   });
   return stages.length === 0 ? undefined : stages;
 }

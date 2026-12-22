@@ -116,7 +116,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     // it from this one answer.
     concept: "what a setup stood up",
     owner: [`${RUNTIME}/bootstrapStood.ts`],
-    answer: ["splitBootstrapStood", "stagesServing"],
+    answer: ["stagesStoodIn", "stoodDeploy"],
     derive: [],
   },
   {

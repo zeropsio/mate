@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import { splitBootstrapStood, stagesServing } from "./bootstrapStood.ts";
+import { stagesStoodIn, stoodDeploy } from "./bootstrapStood.ts";
 import { reduceZeropsOperations } from "./model/operations.ts";
 import type { ZeropsCall } from "./model/types.ts";
 
@@ -41,33 +41,41 @@ const discover = (stage: object) =>
 const PROVISION =
   '{"kind":"session-active","sessionId":"6e584c527ccf9fe2","progress":{"total":3,"completed":3,"steps":[{"name":"discover","status":"complete"},{"name":"provision","status":"complete"},{"name":"close","status":"skipped"}]},"message":"Bootstrap complete."}';
 
-// witness: packages/client-runtime/src/zerops/bootstrapStood.ts |         .filter((stage) => stage.serves === serves) →         .filter(() => true)
-it("ZV-STOOD: A setup that stood a repository's main up inside its own call leaves the turn a deploy of each stage zcp says serves main, however many answers follow; a stage zcp says shows its own placeholder, or says nothing of, leaves none; breaks: a repository brought in and running ends in words alone with no tile, or zcp's not built yet page is offered as the person's app", () => {
-  const left = (stage: object) => {
-    const setup = reduceZeropsOperations(
+// witness: packages/client-runtime/src/zerops/bootstrapStood.ts |     return ms >= fromMs && ms <= toMs; →     return ms <= toMs || ms >= fromMs;
+it("ZV-STOOD: A setup that stood a repository's main up inside its own call leaves a deploy of each stage zcp says serves main to the turn that answer came in, however many answers follow, and nothing to the turn that only began the setup; a stage zcp says nothing of leaves none; breaks: a repository brought in and running ends in words alone with no tile, or the question where to keep the code stands on the app's tile before anything runs", () => {
+  const window = (from: string, to: string) => ({
+    fromMs: Date.parse(`2026-12-21T${from}.000Z`),
+    toMs: Date.parse(`2026-12-21T${to}.000Z`),
+  });
+  const left = (stage: object, turn: ReturnType<typeof window>) =>
+    reduceZeropsOperations(
       [
+        call("start", "discover", "{}", "2026-12-21T13:10:00.000Z"),
         call("a", "discover", discover(stage), "2026-12-21T13:17:00.000Z"),
         call("b", "provision", PROVISION, "2026-12-21T13:19:00.000Z"),
       ],
       { projectId: undefined, builds: () => "unobservable" },
-    ).operations.filter((operation) => operation.kind === "bootstrap");
-    return [
-      setup
-        .flatMap(splitBootstrapStood)
-        .filter(({ kind }) => kind === "deploy")
-        .map(({ target, phase }) => [target?.hostname, phase]),
-      setup.flatMap((operation) => stagesServing(operation, "placeholder")),
-    ];
-  };
+    )
+      .operations.filter((operation) => operation.kind === "bootstrap")
+      .flatMap((operation) =>
+        stagesStoodIn(operation, turn).map((stood) => {
+          const { kind, target, phase } = stoodDeploy(operation, stood);
+          return [stood.serves, kind, target?.hostname, phase];
+        }),
+      );
+  const asked = window("13:09:00", "13:12:00");
+  const answered = window("13:15:00", "13:20:00");
   expect([
-    left({ state: "done", serves: "main" }),
-    left({ state: "done", serves: "placeholder" }),
-    left({ state: "done" }),
-    left({ state: "failed" }),
+    left({ state: "done", serves: "main" }, answered),
+    left({ state: "done", serves: "main" }, asked),
+    left({ state: "done", serves: "placeholder" }, answered),
+    left({ state: "done" }, answered),
+    left({ state: "failed" }, answered),
   ]).toEqual([
-    [[["appstage", "done"]], []],
-    [[], ["appstage"]],
-    [[], []],
-    [[], []],
+    [["main", "deploy", "appstage", "done"]],
+    [],
+    [["placeholder", "deploy", "appstage", "done"]],
+    [],
+    [],
   ]);
 });

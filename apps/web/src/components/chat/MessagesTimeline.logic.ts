@@ -3592,6 +3592,11 @@ export function deriveMessagesTimelineRows(input: {
     settleWithinCard(turn);
   }
 
+  const stoodBy = structure.turns.filter((turn) =>
+    turn.stretches.some(({ entries }) =>
+      entries.some((entry) => entry.kind === "operation" && entry.operation.stood !== undefined),
+    ),
+  );
   const landedByTurnKey = new Map<
     string,
     Array<Extract<TimelineEntry, { kind: "change-notice" }>>
@@ -4184,6 +4189,7 @@ export function deriveMessagesTimelineRows(input: {
           // Its records' count; a turn no record names yet has done nothing.
           activity: engineCard === undefined ? NO_EFFORT : engineCardEffort(engineCard.runs),
           later: turnsAfter(structure, turn.key),
+          stoodBy,
           cards: placement.cards.get(turn.key),
           ...(unheld ? { unheld } : {}),
         });

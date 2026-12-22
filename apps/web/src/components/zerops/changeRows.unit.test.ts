@@ -153,7 +153,13 @@ it("MN532: A turn draws the work cards placed at it, never every change it left:
     "project",
   );
   const drawn = (at: typeof turn, after: ReadonlyArray<typeof turn>) => {
-    const outcome = deriveOutcome({ turn: at, landed: [], later: after, cards: cards.get(at.key) });
+    const outcome = deriveOutcome({
+      turn: at,
+      landed: [],
+      later: after,
+      cards: cards.get(at.key),
+      stoodBy: [],
+    });
     return outcome === null
       ? []
       : resultRows(outcome, twoDraftReport.facts).map((row) => row.change?.link.number);
@@ -435,7 +441,9 @@ it("MN-DEVLOGS: A dev server's log read in a turn says nothing about whether it 
       span: { opener: null },
       stretches: [{ entries }],
     } as unknown as Parameters<typeof deriveOutcome>[0]["turn"];
-    return deriveOutcome({ turn, landed: [] })?.live.map((service) => service.word) ?? [];
+    return (
+      deriveOutcome({ turn, landed: [], stoodBy: [] })?.live.map((service) => service.word) ?? []
+    );
   };
   expect(report([call("start", "start", true), call("logs", "logs")])).toEqual([
     "Dev server running",
@@ -517,7 +525,9 @@ it("MN-ANSWERED4XX: A health check whose addresses the running server answered w
       span: { opener: null },
       stretches: [{ entries: [verify(answer)] }],
     } as unknown as Parameters<typeof deriveOutcome>[0]["turn"];
-    return deriveOutcome({ turn, landed: [] })?.live.map((service) => service.word) ?? [];
+    return (
+      deriveOutcome({ turn, landed: [], stoodBy: [] })?.live.map((service) => service.word) ?? []
+    );
   };
   expect({
     noHomePage: report(
@@ -535,7 +545,7 @@ it("MN-ANSWERED4XX: A health check whose addresses the running server answered w
 });
 
 // witness: apps/web/src/components/chat/conversation.logic.ts |     if (placeholders.has(host)) continue; →     if (placeholders.size < 0) continue;
-it("MN-ONMAIN: A setup that stood a repository's main up leaves the turn's result one part of main, a check of it after included; a stage that shows zcp's own placeholder leaves none, though a check finds its page answering; breaks: code brought in and running has no tile under its answer or two, or the not built yet page stands there as the person's app", () => {
+it("MN-ONMAIN: A setup that stood a repository's main up leaves the turn its answer came in one part of main, a check of it after or none, and the turn that only began it nothing; a stage that shows zcp's own placeholder leaves none, though a check finds its page answering; breaks: code brought in and running has no tile under its answer or two, or the not built yet page stands there as the person's app", () => {
   const at = "2026-12-21T13:16:00Z";
   const operation = (kind: string, patch: object) =>
     ({
@@ -553,25 +563,37 @@ it("MN-ONMAIN: A setup that stood a repository's main up leaves the turn's resul
         ...patch,
       },
     }) as const;
-  const left = (serves: "main" | "placeholder") => {
-    const turn = {
-      key: "t1",
+  const turnOf = (key: string, from: string, to: string, entries: ReadonlyArray<object>) =>
+    ({
+      key,
       live: false,
       limitOnly: false,
+      ranFrom: null,
+      startMs: Date.parse(from),
+      endMs: Date.parse(to),
       span: { opener: null },
-      stretches: [
-        {
-          entries: [
-            operation("bootstrap", { stood: [{ hostname: "appstage", serves }] }),
-            operation("verify", { target: { hostname: "appstage" } }),
-          ],
-        },
-      ],
-    } as unknown as Parameters<typeof deriveOutcome>[0]["turn"];
-    return (deriveOutcome({ turn, landed: [] })?.live ?? []).map((service) => [
-      service.hostname,
-      service.main,
-    ]);
+      stretches: [{ entries }],
+    }) as unknown as Parameters<typeof deriveOutcome>[0]["turn"];
+  // The setup begins in the turn that asks where the code lives, and stands its stage up in the next.
+  const left = (serves: "main" | "placeholder") => {
+    const turns = [
+      turnOf("asked", "2026-12-21T13:10:00Z", "2026-12-21T13:12:00Z", [
+        operation("bootstrap", { stood: [{ hostname: "appstage", serves, at }] }),
+      ]),
+      turnOf("answered", "2026-12-21T13:14:00Z", "2026-12-21T13:20:00Z", [
+        operation("verify", { target: { hostname: "appstage" } }),
+      ]),
+      turnOf("unchecked", "2026-12-21T13:14:00Z", "2026-12-21T13:20:00Z", []),
+    ];
+    return turns.map((turn) =>
+      (deriveOutcome({ turn, landed: [], stoodBy: turns })?.live ?? []).map((service) => [
+        service.hostname,
+        service.main,
+      ]),
+    );
   };
-  expect([left("main"), left("placeholder")]).toEqual([[["appstage", true]], []]);
+  expect([left("main"), left("placeholder")]).toEqual([
+    [[], [["appstage", true]], [["appstage", true]]],
+    [[], [], []],
+  ]);
 });
