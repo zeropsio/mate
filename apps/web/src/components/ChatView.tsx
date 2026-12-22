@@ -842,6 +842,7 @@ function ConversationView(props: ChatViewProps) {
   const composerTerminalContextsRef = useRef<TerminalContextDraft[]>([]);
   const localComposerRef = useRef<ChatComposerHandle | null>(null);
   const composerRef = useComposerHandleContext() ?? localComposerRef;
+  const [dictationLane, setDictationLane] = useState<HTMLDivElement | null>(null);
   const [showScrollToBottom, setShowScrollToBottom] = useState(false);
   const [conversationOverlays, setConversationOverlays] = useState(() =>
     closedConversationOverlays(routeThreadKey, draftId),
@@ -6070,6 +6071,7 @@ function ConversationView(props: ChatViewProps) {
                         : undefined
                     }
                   >
+                    <div ref={setDictationLane} />
                     <div
                       data-room-held={zeropsFooter === "held" ? "" : undefined}
                       data-slot="composer-shell"
@@ -6193,6 +6195,7 @@ function ConversationView(props: ChatViewProps) {
                               onMcpCommand={openConversationTools}
                               boardTask={boardTask}
                               externalDrawerAttached={externalComposerDrawerAttached}
+                              dictationLane={dictationLane}
                               environmentUnavailable={activeEnvironmentUnavailable}
                               activePendingApproval={activePendingApproval}
                               pendingApprovals={pendingApprovals}

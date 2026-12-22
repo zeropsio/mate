@@ -74,6 +74,7 @@ function withContext(meter: ReactElement) {
               onExpand={ignore}
               tasksBadge={null}
               stashBadge={null}
+              dictation={null}
               contextMeter={meter}
               sendDisabled
               onSend={ignore}
