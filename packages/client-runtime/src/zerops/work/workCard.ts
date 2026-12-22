@@ -55,6 +55,7 @@ import type {
   ProcessAccept,
   ProcessCheckPart,
   ProcessPullRequest,
+  ProcessWayIn,
   ProcessStage,
   ProcessCrew,
   ProcessMate,
@@ -747,6 +748,15 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
   // A check runs where HQ says one does (the Accept's answer, an open build) or one of its parts is
   // under way; with no build at all its one part only waits, and nothing runs.
   const checking = checkRuns || change.check.some((part) => part.state === "running");
+  // Once merged, the steps before main stay on its sheet. A check counts as passed only when all
+  // its parts passed, so a change merged unchecked never shows one.
+  const checkPassed =
+    change.check.length > 0 && change.check.every(({ state }) => state === "done");
+  const way: ProcessWayIn = {
+    ...(accepted === undefined ? {} : { accepted }),
+    ...(change.pullRequest === undefined ? {} : { pullRequest: change.pullRequest }),
+    ...(checkPassed ? { checkParts: change.check.length } : {}),
+  };
   switch (state) {
     // A work HQ has not stood anywhere draws no stop and no step.
     case undefined:
@@ -863,6 +873,7 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
         ...work,
         step,
         at: "merged",
+        way,
         ...(change.mergedAt == null ? {} : { inMainAt: change.mergedAt }),
         ...(change.mergedOnGithub === true ? { onGithub: true } : {}),
         ...(change.mergedBy === undefined ? {} : { mergedBy: change.mergedBy }),
@@ -885,6 +896,7 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
         ...work,
         step,
         at: "live",
+        way,
         ...(change.mergedAt == null ? {} : { inMainAt: change.mergedAt }),
         ...(change.mergedOnGithub === true ? { onGithub: true } : {}),
         ...(change.mergedBy === undefined ? {} : { mergedBy: change.mergedBy }),
