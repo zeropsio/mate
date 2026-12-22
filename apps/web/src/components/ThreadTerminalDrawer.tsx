@@ -1,4 +1,5 @@
 import { EmptyState } from "~/components/ui/empty";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { RegistryContext, useAtomMount, useAtomValue } from "@effect/atom-react";
 import {
   isAtomCommandInterrupted,
@@ -18,6 +19,7 @@ import {
   SquareSplitVertical,
   TerminalSquare,
   Trash2,
+  X,
 } from "lucide-react";
 import type {
   ContextMenuItem,
@@ -44,7 +46,6 @@ import {
 } from "react";
 import { Popover, PopoverPopup, PopoverTrigger } from "~/components/ui/popover";
 import { Button } from "~/components/ui/button";
-import { PanelTabCloseButton } from "~/components/ui/panel-tab-close-button";
 import { Row } from "~/components/ui/row";
 import { Tab, TabPress } from "~/components/ui/tab-strip";
 import { readTextFromClipboard, writeTextToClipboard } from "~/hooks/useCopyToClipboard";
@@ -91,7 +92,6 @@ import {
 import { Separator } from "~/components/ui/separator";
 import { Card } from "~/components/ui/card";
 import { Toolbar } from "~/components/ui/toolbar";
-import { RightPanelPageEdge } from "./RightPanelPage";
 import { failureWords } from "@t3tools/shared/failureWords";
 
 interface TerminalInputTarget {
@@ -1255,8 +1255,6 @@ interface TerminalActionButtonProps {
   /** At its limit (no more splits): it says so, and the press stays quiet. */
   unavailable?: boolean;
   onClick: () => void;
-  /** It stands at a side-panel page's head, sized as the presses there are. */
-  onHead?: boolean;
   children: ReactNode;
 }
 
@@ -1302,7 +1300,6 @@ function TerminalActionButton({
   label,
   unavailable = false,
   onClick,
-  onHead = false,
   children,
 }: TerminalActionButtonProps) {
   return (
@@ -1314,8 +1311,8 @@ function TerminalActionButton({
             aria-disabled={unavailable || undefined}
             aria-label={label}
             onClick={onClick}
-            size={onHead ? "icon-sm" : "icon-2xs"}
-            variant={onHead ? "ghost-muted" : "ghost"}
+            size="icon-2xs"
+            variant="ghost"
           />
         }
       >
@@ -1890,19 +1887,30 @@ export default function ThreadTerminalDrawer({
                       }`;
                       return (
                         <Tab key={terminalId} active={isActive} stacked tabId={terminalId}>
-                          <PanelTabCloseButton
-                            label={closeTerminalLabel}
-                            onClick={() => confirmCloseTerminal(terminalId)}
-                            tooltip={closeTerminalLabel}
-                          >
-                            <TerminalSquare className="size-3 shrink-0" />
-                          </PanelTabCloseButton>
                           <TabPress
                             className="flex-1"
                             onClick={() => onActiveTerminalChange(terminalId)}
                           >
+                            <TerminalSquare />
                             <span className="truncate">{terminalLabel}</span>
                           </TabPress>
+                          {isActive ? (
+                            <Tooltip>
+                              <TooltipTrigger
+                                render={
+                                  <Button
+                                    aria-label={closeTerminalLabel}
+                                    onClick={() => confirmCloseTerminal(terminalId)}
+                                    size="icon-2xs"
+                                    variant="ghost-muted"
+                                  />
+                                }
+                              >
+                                <X />
+                              </TooltipTrigger>
+                              <TooltipPopup>{closeTerminalLabel}</TooltipPopup>
+                            </Tooltip>
+                          ) : null}
                         </Tab>
                       );
                     })}
@@ -1929,49 +1937,18 @@ export default function ThreadTerminalDrawer({
     >
       {resizeHandle}
 
-      {isPanel ? (
-        // The side panel's page has its presses at its head's edge, as every page there does.
-        <RightPanelPageEdge>
-          <div aria-label="Terminal" className="flex items-center gap-0.5" role="toolbar">
-            {/* Half a phone's width is no terminal: the splits stay off it. */}
-            <span className="contents max-sm:hidden">
-              <TerminalActionButton
-                onHead
-                unavailable={hasReachedSplitLimit}
-                onClick={onSplitTerminalAction}
-                label={splitTerminalActionLabel}
-              >
-                <SquareSplitHorizontal />
-              </TerminalActionButton>
-              <TerminalActionButton
-                onHead
-                unavailable={hasReachedSplitLimit}
-                onClick={onSplitTerminalVerticalAction}
-                label={splitTerminalVerticalActionLabel}
-              >
-                <SquareSplitVertical />
-              </TerminalActionButton>
-            </span>
-            <TerminalActionButton
-              onHead
-              onClick={onNewTerminalAction}
-              label={newTerminalActionLabel}
-            >
-              <Plus />
-            </TerminalActionButton>
-            <TerminalActionButton
-              onHead
-              onClick={() => confirmCloseTerminal(resolvedActiveTerminalId)}
-              label={closeTerminalActionLabel}
-            >
-              <Trash2 />
-            </TerminalActionButton>
-          </div>
-        </RightPanelPageEdge>
-      ) : hasTerminalSidebar ? null : (
+      {hasTerminalSidebar ? null : (
         // On a phone it takes its own row: the drawer is one screen wide, and floated it covered the
         // prompt's end.
-        <div className="pointer-events-none absolute right-2 top-2 z-20 max-sm:static max-sm:flex max-sm:justify-end max-sm:bg-(--terminal-background) max-sm:px-2 max-sm:pt-2 max-sm:pb-1">
+        <div
+          className={cn(
+            "pointer-events-none absolute z-20 max-sm:static max-sm:flex max-sm:justify-end max-sm:pt-2 max-sm:pb-1",
+            // In the side panel it floats inside the shell's card.
+            isPanel
+              ? "top-3 right-7 max-sm:px-5"
+              : "top-2 right-2 max-sm:bg-(--terminal-background) max-sm:px-2",
+          )}
+        >
           <Toolbar aria-label="Terminal" className="pointer-events-auto">
             {/* Half a phone's width is no terminal: the splits stay off it. */}
             <span className="contents max-sm:hidden">
@@ -2008,7 +1985,7 @@ export default function ThreadTerminalDrawer({
 
       {/* In the side panel the shell is the page's one card, on its 20 px margin; as a drawer it runs
           edge to edge. */}
-      <div className={cn("min-h-0 w-full flex-1", isPanel && "px-5 pt-4 pb-5")}>
+      <div className={cn("min-h-0 w-full flex-1", isPanel && "px-5 pt-1 pb-5")}>
         {isPanel ? (
           <Card className="h-full overflow-hidden" variant="flat">
             {shell}

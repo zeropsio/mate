@@ -15,6 +15,7 @@ import {
   PanelFailure,
   PanelPageBody,
   PanelReading,
+  PanelGroup,
   PanelRefresh,
   PanelRowEnd,
   PanelRows,
@@ -111,7 +112,6 @@ export function DataPicker({
 }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-zerops-data-panel="picker">
-      <PanelRefresh onRefresh={onRefresh} />
       {state.kind === "failed" ? (
         <PanelFailure cause="The database didn't answer." onRetry={onRefresh} why={state.reason} />
       ) : state.kind === "reading" ? (
@@ -137,7 +137,13 @@ export function DataPicker({
         </PanelEmpty>
       ) : (
         <PanelPageBody>
-          <ServiceRows onOpenService={onOpenService} rows={state.rows} />
+          <PanelGroup
+            action={<PanelRefresh onRefresh={onRefresh} />}
+            count={state.rows.length}
+            title="Databases and storage"
+          >
+            <ServiceRows onOpenService={onOpenService} rows={state.rows} />
+          </PanelGroup>
           {notice}
         </PanelPageBody>
       )}

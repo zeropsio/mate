@@ -12,6 +12,7 @@ import type { ZeropsCandidate } from "@t3tools/client-runtime/zerops/candidates"
 import { Atom } from "effect/reactivity";
 import {
   accountReadsAtom,
+  mateAwaySince,
   mateLink as mateLinkProjection,
   hqMatePresenceAtom,
   hqProjectPersonAtom,
@@ -176,12 +177,13 @@ export function useComingClock(candidates: ReadonlyArray<ZeropsCandidate>): numb
   );
 }
 
-/** The socket-loss timestamp is read through the target's keyed account state. */
-const mateSocketLostAtAtom = Atom.family((key: string) =>
+/** Since when this tab is without the Mate, through the target's keyed account state. */
+const mateAwaySinceAtom = Atom.family((key: string) =>
   Atom.make((get): number | undefined => {
     const account = get(accountReadsAtom);
     if (account === null) return undefined;
-    return get(account.data.project(mateLinkProjection, key))?.environment.linkLostAt?.wall;
+    const link = get(account.data.project(mateLinkProjection, key));
+    return link === null ? undefined : mateAwaySince(link)?.wall;
   }),
 );
 
@@ -191,8 +193,8 @@ export function useMateOfflineSince(
   key?: string,
 ): string | undefined {
   const presence = useMateHqOfflineSince(projectId);
-  const lostAt = useAtomValue(mateSocketLostAtAtom(key ?? projectId ?? ""));
-  return lostAt === undefined ? presence : new Date(lostAt).toISOString();
+  const awaySince = useAtomValue(mateAwaySinceAtom(key ?? projectId ?? ""));
+  return awaySince === undefined ? presence : new Date(awaySince).toISOString();
 }
 
 /** Since when HQ's presence says a Mate is away, without this tab's own socket. */

@@ -25,7 +25,7 @@ import {
 } from "lucide-react";
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
-import { RightPanelPage, RightPanelPageEdge } from "~/components/RightPanelPage";
+import { SettingsPanelPage } from "~/components/RightPanelPage";
 import {
   PanelFailure,
   PanelGroup,
@@ -82,6 +82,8 @@ import {
 } from "./useWriteMatePersona";
 
 const PERSONA_PAGE_WORDS = {
+  title: "Persona",
+  line: (mate: MateName) => `How ${mate ?? "this Mate"} works with you, and what it focuses on.`,
   reading: "The persona",
   none: "No persona",
   noneLine: (mate: MateName) => `${mateLeads(mate)} works its own way.`,
@@ -319,23 +321,19 @@ export function PersonaPanelBody(
       <FailureLine message={failure.message} onRetry={failure.retry} />
     ) : null;
 
-  /**
-   * The page's frame: its body, and its one press at the head's edge. In Settings, under the
-   * sub-page's trail (`MateSettingsPage`), it stands in the side panel's own frame.
-   */
-  const frame = (body: ReactNode, mark: string, edge: ReactNode = null) => {
+  /** The page's frame; in Settings, under the sub-page's trail (`MateSettingsPage`), with its title. */
+  const frame = (body: ReactNode, mark: string) => {
     const page = (
       <div className="contents" data-persona-panel={mark}>
-        {edge === null ? null : <RightPanelPageEdge>{edge}</RightPanelPageEdge>}
         {body}
       </div>
     );
     return props.presentation === "panel" ? (
       page
     ) : (
-      <RightPanelPage kind="persona" mate={mate ?? undefined}>
+      <SettingsPanelPage line={PERSONA_PAGE_WORDS.line(mate)} title={PERSONA_PAGE_WORDS.title}>
         {page}
-      </RightPanelPage>
+      </SettingsPanelPage>
     );
   };
 
@@ -431,7 +429,7 @@ export function PersonaPanelBody(
   return frame(
     <PanelPageBody>
       <div className={cn("flex flex-col gap-7", motion)} key="list" ref={rootRef}>
-        <PanelGroup data-persona-group="current" title={PERSONA_PAGE_WORDS.inUse}>
+        <PanelGroup action={writeOwn} data-persona-group="current" title={PERSONA_PAGE_WORDS.inUse}>
           {model.persona === null || persona === null ? (
             <NoPersona mate={mate} />
           ) : (
@@ -497,7 +495,6 @@ export function PersonaPanelBody(
       </div>
     </PanelPageBody>,
     "",
-    writeOwn,
   );
 }
 

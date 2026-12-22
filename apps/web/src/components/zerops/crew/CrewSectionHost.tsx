@@ -195,6 +195,8 @@ interface CrewSectionHostProps {
   readonly firstPress: ReactNode;
   /** The only thing on the page: the crew draws the page's body itself, or its empty state. */
   readonly alone: boolean;
+  /** What stands under the page's one crew: New crew. */
+  readonly foot?: ReactNode;
   /** The crew went: removed, or a new one cancelled. */
   readonly onGone: () => void;
   /** The app bar asked for this crew: its card is brought into view. */
@@ -230,6 +232,7 @@ export function CrewSectionHost({
   crewmatesFrom,
   firstPress,
   alone,
+  foot = null,
   onGone,
   inView,
   showsTask,
@@ -796,7 +799,8 @@ export function CrewSectionHost({
               })
             : null
         }
-        name={definition.name}
+        // Until its files are read a standing crew is called what the Mate calls it.
+        name={fresh || home.definition ? definition.name : (snapshot?.crew?.name ?? "")}
         onFace={
           locked ? undefined : (handle) => setView({ kind: "crewmate", handle, crew: crewId })
         }
@@ -886,5 +890,12 @@ export function CrewSectionHost({
       )}
     </div>
   );
-  return alone ? <PanelPageBody>{section}</PanelPageBody> : section;
+  return alone ? (
+    <PanelPageBody>
+      {section}
+      {foot}
+    </PanelPageBody>
+  ) : (
+    section
+  );
 }

@@ -24,7 +24,6 @@ import { askConfirm } from "../../confirmDialog";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { zeropsCommands } from "../../state/zeropsCommands";
 import { useMateMacView } from "../../zerops/macViewLinks";
-import { RightPanelPageEdge } from "../RightPanelPage";
 import {
   PanelEmpty,
   PanelGroup,
@@ -410,6 +409,18 @@ export function ZeropsMacPanel({ threadRef }: { readonly threadRef: ScopedThread
       <MacRemoval onForget={forget} removeCommands={live.removeCommands} />
     );
   const Mark = wait === null ? null : WAIT_MARK[wait.kind];
+  const removePress =
+    live?.removeCommands === undefined ? null : (
+      <Button
+        aria-expanded={removing}
+        data-pressed={removing || undefined}
+        onClick={() => setRemoving((open) => !open)}
+        size="sm"
+        variant="ghost"
+      >
+        Remove this Mac
+      </Button>
+    );
 
   return (
     <section
@@ -417,19 +428,6 @@ export function ZeropsMacPanel({ threadRef }: { readonly threadRef: ScopedThread
       className="flex min-h-0 flex-1 flex-col"
       data-zerops-mac-panel
     >
-      {live?.removeCommands === undefined ? null : (
-        <RightPanelPageEdge>
-          <Button
-            aria-expanded={removing}
-            data-pressed={removing || undefined}
-            onClick={() => setRemoving((open) => !open)}
-            size="sm"
-            variant="ghost"
-          >
-            Remove this Mac
-          </Button>
-        </RightPanelPageEdge>
-      )}
       {view === undefined ? (
         <PanelReading label="Reading the Mac" shape="room" />
       ) : wait !== null && Mark !== null && steps === null && removal === null ? (
@@ -438,7 +436,9 @@ export function ZeropsMacPanel({ threadRef }: { readonly threadRef: ScopedThread
             action={
               view === "unavailable" ? (
                 <MateSettingsLink environmentId={environmentId} />
-              ) : undefined
+              ) : (
+                removePress
+              )
             }
             mark={<Mark />}
             title={wait.title}
@@ -450,7 +450,7 @@ export function ZeropsMacPanel({ threadRef }: { readonly threadRef: ScopedThread
         <PanelPageBody>
           {removal}
           {wait !== null ? (
-            <PanelGroup data-zerops-mac-wait={wait.kind} title="On your Mac">
+            <PanelGroup action={removePress} data-zerops-mac-wait={wait.kind} title="On your Mac">
               {/* What it waits in, said once, over what the person does about it. */}
               <Text render={<p />} variant="description" data-zerops-mac-line>
                 <Text variant="heading">{wait.title}.</Text> {wait.line}
@@ -460,12 +460,15 @@ export function ZeropsMacPanel({ threadRef }: { readonly threadRef: ScopedThread
           ) : (
             <PanelGroup
               action={
-                frame === undefined &&
-                (live?.status === "connecting" || live?.status === "live") ? (
-                  <Badge dot pulse tone="info">
-                    Connecting
-                  </Badge>
-                ) : undefined
+                <span className="flex items-center gap-2">
+                  {frame === undefined &&
+                  (live?.status === "connecting" || live?.status === "live") ? (
+                    <Badge dot pulse tone="info">
+                      Connecting
+                    </Badge>
+                  ) : null}
+                  {removePress}
+                </span>
               }
               title={live?.macName ?? "Mac"}
             >

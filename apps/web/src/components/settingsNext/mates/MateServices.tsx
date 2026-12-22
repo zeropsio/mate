@@ -16,7 +16,6 @@ import { Row } from "~/components/ui/row";
 import { Skeleton } from "~/components/ui/skeleton";
 import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
-import { RightPanelPageEdge } from "~/components/RightPanelPage";
 import {
   PanelEmpty,
   PanelGroup,
@@ -272,22 +271,22 @@ export function MateServiceList({ services }: { readonly services: MateServicesV
 export function MateServicesPanel({ environmentId }: { readonly environmentId: EnvironmentId }) {
   const project = useZeropsEnvironmentProject(environmentId);
   const services = useMateServices(project?.projectId);
+  const platform =
+    project === undefined ? undefined : (
+      <PlatformLink href={zeropsProjectUrl(project.projectId)} marked />
+    );
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-mate-services-panel="">
-      {project === undefined ? null : (
-        <RightPanelPageEdge>
-          <PlatformLink href={zeropsProjectUrl(project.projectId)} marked />
-        </RightPanelPageEdge>
-      )}
       {services === undefined ? (
         <PanelReading label="Reading services" />
       ) : services.rows.length === 0 ? (
-        <PanelEmpty mark={<ServerIcon />} title="No services yet">
+        <PanelEmpty action={platform} mark={<ServerIcon />} title="No services yet">
           {`What ${services.mate} runs shows here, with what it costs.`}
         </PanelEmpty>
       ) : (
         <PanelPageBody>
           <PanelGroup
+            action={platform}
             count={services.cents === undefined ? undefined : formatCents(services.cents)}
             data-mate-services=""
             title="Last 30 days"

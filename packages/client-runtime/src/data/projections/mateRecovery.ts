@@ -6,7 +6,7 @@ import type { ServiceStatus } from "../../zerops/platformStatus.ts";
 import type { ActivityProcess } from "../../zerops/activity/dto.ts";
 import type { Projection } from "../store.ts";
 import { readRestartRecovery, type RestartRecovery } from "../../zerops/restart.ts";
-import { hqMatePresence } from "./hqMates.ts";
+import { hqMateLink, hqMatePresence } from "./hqMates.ts";
 import { placedMateDetailDemand } from "../families/hqMateDetail.ts";
 import { mateHealth } from "./mateHealth.ts";
 import { projectRestarts } from "./restartEvidence.ts";
@@ -58,10 +58,14 @@ export const mateRecovery: Projection<
           ? service.value.status
           : undefined;
     const linked = read.derived(hqMatePresence, key)?.online === true;
-    const stop = mateStopStanding({
-      project: standing.kind === "listed" ? standing.project : undefined,
-      service: service?.kind === "known" ? service.value : undefined,
-    });
+    // Zerops says a status late: never of a Mate HQ holds linked now.
+    const stop =
+      read.derived(hqMateLink, key) === "live"
+        ? undefined
+        : mateStopStanding({
+            project: standing.kind === "listed" ? standing.project : undefined,
+            service: service?.kind === "known" ? service.value : undefined,
+          });
     return {
       standing,
       status,

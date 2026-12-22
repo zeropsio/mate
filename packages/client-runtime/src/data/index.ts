@@ -170,7 +170,7 @@ export {
 } from "./buildLogs.ts";
 export { makeMateAdapter, mateContainerReads, type MateAdapter } from "./adapters/mate.ts";
 export type { MateLinkValue } from "./families/mateLink.ts";
-export { mateLink, mateLinks } from "./projections/mateLinks.ts";
+export { mateAwaySince, mateLink, mateLinks } from "./projections/mateLinks.ts";
 export { historyScope, runningScope } from "./families/process.ts";
 export { projectsScope, type ProjectValue } from "./families/project.ts";
 export { servicesScope } from "./families/service.ts";

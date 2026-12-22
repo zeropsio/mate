@@ -1265,7 +1265,6 @@ export function ZeropsDataPanel({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <PanelRefresh onRefresh={refreshDetail} />
       <PanelPageBody fill>
         <Card
           className="min-h-0 flex-1 overflow-hidden"
@@ -1286,7 +1285,10 @@ export function ZeropsDataPanel({
                   ? "Size unknown"
                   : `${database.summary.size} B`}
               </span>
-              <span>Read only</span>
+              <span className="flex shrink-0 items-center gap-1">
+                Read only
+                <PanelRefresh onRefresh={refreshDetail} />
+              </span>
             </div>
             <div className="flex items-center justify-between gap-2">
               {database.summary === undefined && database.readStates.summary?.pending ? (

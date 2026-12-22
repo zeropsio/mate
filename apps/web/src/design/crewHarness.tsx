@@ -1803,7 +1803,7 @@ function Harness() {
               : {})}
         />
       )}
-      <HarnessPage mate="Fen" page="crew" width={PANEL}>
+      <HarnessPage page="crew" width={PANEL}>
         <RegistryContext value={TAB_REGISTRY}>
           <Column />
         </RegistryContext>
@@ -1984,7 +1984,7 @@ function TabPage() {
     <div className="flex h-screen bg-background text-foreground">
       <div className="shrink-0 border-e border-border bg-sidebar" style={{ width: MENU }} />
       <div className="min-w-0 flex-1" />
-      <HarnessPage mate={OPAL.name} page="crew" width={PANEL}>
+      <HarnessPage page="crew" width={PANEL}>
         <RegistryContext value={TAB_REGISTRY}>
           {TAB === undefined ? (
             <CrewPanelFrame status="applied">

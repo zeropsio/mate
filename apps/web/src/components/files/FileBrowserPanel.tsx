@@ -332,7 +332,13 @@ export default function FileBrowserPanel({
         colorScheme: resolvedTheme,
         ["--trees-fg-override" as string]: "var(--contrast-foreground)",
         // On the page the tree stands on its card's ground: one ground, no darker box inside it.
-        ...(page ? { ["--files-tree-ground" as string]: "var(--card)" } : {}),
+        // On the page its first level starts on the edge every page's rows do.
+        ...(page
+          ? {
+              ["--files-tree-ground" as string]: "var(--card)",
+              ["--trees-padding-inline-override" as string]: "2px",
+            }
+          : {}),
       }}
     />
   );
@@ -356,8 +362,10 @@ export default function FileBrowserPanel({
     >
       {page ? (
         <>
-          <PanelRefresh onRefresh={handleRefresh} pending={entriesQuery.isPending} />
-          <PanelTools>{searchField}</PanelTools>
+          <PanelTools>
+            {searchField}
+            <PanelRefresh onRefresh={handleRefresh} pending={entriesQuery.isPending} />
+          </PanelTools>
           {held ??
             (entries.length === 0 ? (
               <PanelEmpty mark={<FilesIcon />} title="No files yet">

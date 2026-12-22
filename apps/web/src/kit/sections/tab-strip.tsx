@@ -1,5 +1,6 @@
 import {
   Code2Icon,
+  KeyRoundIcon,
   LayoutGridIcon,
   PlusIcon,
   ServerIcon,
@@ -80,7 +81,6 @@ function FoldedWithMark() {
             active={id === active}
             key={id}
             mark={id === "Places" ? { tone: "danger", label: "Something here failed" } : undefined}
-            size="md"
             tabId={id}
           >
             <TabPress onClick={() => setActive(id)}>
@@ -111,7 +111,6 @@ function PageViews() {
           key={view.id}
           onClick={() => setActive(view.id)}
           render={<button type="button" />}
-          size="md"
           tabId={view.id}
         >
           {view.id}
@@ -124,7 +123,23 @@ function PageViews() {
 
 const TERMINALS = ["Terminal 1", "Terminal 2", "Build log"] as const;
 
-/** Tabs one under another: the open one stands on a row's picked ground, with no line. */
+/** The only tab: its name alone, on the page's edge. */
+function OneTab() {
+  return (
+    <div className="flex h-10 w-full max-w-[22rem] items-center">
+      <TabStrip activeId="Vault" items={[{ id: "Vault", label: "Vault" }]}>
+        <Tab active tabId="Vault">
+          <TabPress>
+            <KeyRoundIcon />
+            <TabLabel>Vault</TabLabel>
+          </TabPress>
+        </Tab>
+      </TabStrip>
+    </div>
+  );
+}
+
+/** Tabs one under another: the open one stands on a row's picked ground. */
 function StackedTabs() {
   const [active, setActive] = useState<string>("Terminal 1");
   return (
@@ -144,7 +159,7 @@ export default defineKitSection({
   id: "tab-strip",
   title: "TabStrip",
   purpose:
-    "Tabs: the open one in full ink over a line that slides to it; past the strip's room the others fold to their icons, a tab's dot kept, and the cut-off ones go to an N more menu, the action never scrolling away.",
+    "Tabs on the bar's own ground, the open one raised on it; a lone tab is its name alone. Past the strip's room the others fold to their icons, a tab's dot kept, and the cut-off ones go to an N more menu, the action never scrolling away.",
   group: "Chosen",
   kind: "Navigation",
   source: "apps/web/src/components/ui/tab-strip.tsx",
@@ -152,26 +167,26 @@ export default defineKitSection({
     <Specimens>
       <SpecimenBlock
         note="Past the strip's room the cut-off tabs fold into an N more menu; the + stays in reach."
-        title="Sizes and overflow"
+        title="Fold and overflow"
       >
         <SpecimenGrid size="xl">
-          <Specimen
-            label='<TabStrip action items> · <Tab size="sm">'
-            note="A panel's eight pages in 30 rem"
-          >
+          <Specimen label="<TabStrip action items>" note="A panel's eight pages in 30 rem">
             <ManyTabs />
           </Specimen>
           <Specimen
-            label='<TabRow> · <Tab size="md"> · <TabCount waiting>'
+            label="<TabRow> · <TabCount waiting>"
             note="A page's views beside its title, what waits on the person in amber"
           >
             <PageViews />
           </Specimen>
           <Specimen
-            label='<TabStrip> · <Tab size="md" mark>'
+            label="<TabStrip> · <Tab mark>"
             note="A project's tabs in 22 rem: the others fold to their icons, Places keeps its dot"
           >
             <FoldedWithMark />
+          </Specimen>
+          <Specimen label="<TabStrip> with one item" note="A panel with one page open">
+            <OneTab />
           </Specimen>
           <Specimen label="<Tab stacked>" note="A column of tabs, as the terminal lists its own">
             <StackedTabs />

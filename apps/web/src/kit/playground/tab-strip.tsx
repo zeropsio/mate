@@ -9,15 +9,13 @@ import {
   ServerIcon,
   TerminalIcon,
 } from "lucide-react";
-import { useState, type ComponentProps, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
 import { Tab, TabCount, TabLabel, TabPress, TabStrip } from "~/components/ui/tab-strip";
 
 import { definePlayground, jsxCode, jsxElement } from "../kitPlayground";
-import { variantsOf } from "../specimenLabel";
 
-const SIZES = variantsOf<NonNullable<ComponentProps<typeof Tab>["size"]>>({ sm: true, md: true });
 /** A panel's pages, in the order the panel opens them. */
 const PAGES: ReadonlyArray<{ readonly id: string; readonly icon: ReactNode }> = [
   { id: "Zerops", icon: <ServerIcon /> },
@@ -29,7 +27,7 @@ const PAGES: ReadonlyArray<{ readonly id: string; readonly icon: ReactNode }> = 
   { id: "Browser", icon: <GlobeIcon /> },
   { id: "Agents", icon: <BotIcon /> },
 ];
-const COUNTS = ["3", "5", "8"] as const;
+const COUNTS = ["1", "3", "5", "8"] as const;
 const MARK = { tone: "danger", label: "Something here failed" } as const;
 /** The strip's room, in rem: past what its names fit, the other tabs fold to their icons. */
 const WIDTHS = {
@@ -40,14 +38,12 @@ const WIDTHS = {
 const WIDTH_IDS = Object.keys(WIDTHS) as (keyof typeof WIDTHS)[];
 
 function Strip({
-  size,
   count,
   width,
   action,
   counted,
   mark,
 }: {
-  readonly size: (typeof SIZES)[number];
   readonly count: (typeof COUNTS)[number];
   readonly width: keyof typeof WIDTHS;
   readonly action: boolean;
@@ -55,7 +51,7 @@ function Strip({
   readonly mark: boolean;
 }) {
   const pages = PAGES.slice(0, Number(count));
-  const [active, setActive] = useState<string>("Vault");
+  const [active, setActive] = useState<string>(pages[Math.min(2, pages.length - 1)]?.id ?? "");
   return (
     <div className={WIDTHS[width]}>
       <TabStrip
@@ -75,7 +71,6 @@ function Strip({
             active={id === active}
             key={id}
             mark={mark && id === "Code" ? MARK : undefined}
-            size={size}
             tabId={id}
           >
             <TabPress onClick={() => setActive(id)}>
@@ -96,26 +91,17 @@ export default definePlayground({
   imports:
     'import { Tab, TabCount, TabLabel, TabPress, TabStrip } from "~/components/ui/tab-strip";',
   controls: {
-    size: { kind: "enum", options: SIZES, note: "sm: a panel's pages; md: a page's own views" },
     count: { kind: "enum", options: COUNTS, note: "how many tabs are open" },
     width: { kind: "enum", options: WIDTH_IDS, note: "the strip's room, in rem" },
     action: { kind: "boolean", note: "a press after the tabs that never scrolls away" },
     counted: { kind: "boolean", note: "how many wait on the person in Data, after its name" },
     mark: { kind: "boolean", note: "a dot on Code: something inside failed; kept when it folds" },
   },
-  initial: { size: "sm", count: "8", width: "30", action: true, counted: false, mark: false },
-  render: ({ size, count, width, action, counted, mark }) => (
-    <Strip
-      action={action}
-      count={count}
-      key={count}
-      mark={mark}
-      size={size}
-      counted={counted}
-      width={width}
-    />
+  initial: { count: "8", width: "30", action: true, counted: false, mark: false },
+  render: ({ count, width, action, counted, mark }) => (
+    <Strip action={action} count={count} key={count} mark={mark} counted={counted} width={width} />
   ),
-  jsx: ({ size, action, counted, mark }) =>
+  jsx: ({ action, counted, mark }) =>
     jsxElement(
       "TabStrip",
       {
@@ -131,18 +117,15 @@ export default definePlayground({
         {
           active: jsxCode("page.id === active"),
           tabId: jsxCode("page.id"),
-          size,
           mark: mark ? jsxCode('{ tone: "danger", label: "Something here failed" }') : undefined,
         },
         counted
           ? "<TabPress>\n  {page.icon}\n  <TabLabel>{page.label}</TabLabel>\n  <TabCount waiting>{page.count}</TabCount>\n</TabPress>"
           : "<TabPress>\n  {page.icon}\n  <TabLabel>{page.label}</TabLabel>\n</TabPress>",
-        { size: "sm" },
       ),
     ),
   usage: {
     do: [
-      "Use sm for a panel's pages and md for a page's own views.",
       "Give every tab an icon and its name in TabLabel: past the strip's room the others fold to their icons by themselves.",
       "Put the add press in action: it stays in reach however many tabs are open.",
       "Give a tab a mark when something inside it needs a person: its dot stays when the tab folds to its icon.",

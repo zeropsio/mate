@@ -30,11 +30,13 @@ import { hqMatesScope } from "../../families/hqMate.ts";
 import { placementsScope, type MatePartsValue } from "../../families/hqNavigation.ts";
 import { MATE_PROJECT_LINKS } from "../../families/mateLink.ts";
 import { projectsScope } from "../../families/project.ts";
-import type { Projection } from "../../store.ts";
+import type { Projection, ProjectionReads } from "../../store.ts";
+import type { Instant } from "../../../zerops/environments/exchange.ts";
 import { sameValue } from "../equal.ts";
-import { hqMateOverview, hqMatePresence } from "../hqMates.ts";
+import { hqMateLink, hqMateOverview, hqMatePresence } from "../hqMates.ts";
 import type { MateProjectKey } from "../mateAttention.ts";
 import { mateLink } from "../mateLinks.ts";
+import { mateBackBeforeHq } from "../mateRestart.ts";
 import { mateSignersOf } from "./mateSignIn.ts";
 import { hqMateIdentities } from "../hqMateIdentity.ts";
 import { hqProjectPerson } from "../hqProjectPeople.ts";
@@ -111,6 +113,11 @@ export interface MateRowFacts {
    * its maker, or Zerops says its project goes (`mateGoing`).
    */
   readonly deleting: boolean;
+  /**
+   * `mate.operation`'s restart or start is over for its people: this tab heard it come back while
+   * HQ still runs it (`mateBackBeforeHq`). Absent on an unplaced row.
+   */
+  readonly backBeforeHq?: boolean;
   /**
    * `mate.mine`: HQ names the reader its owner; `false` for another's or nobody's; `undefined` while
    * HQ's person facts are unread, where no surface guesses either way.
@@ -225,6 +232,12 @@ export const mateServicesRead: Projection<MateProjectKey, boolean> = {
   ],
 };
 
+/** When HQ's word on the Mate's link last turned live as this tab heard it, while it is live. */
+const backAtOf = (read: ProjectionReads, projectId: string): Instant | null =>
+  [...read.index(MATE_PROJECT_LINKS, projectId)]
+    .map((target) => read.derived(mateLink, target)?.container.hqBackAt ?? null)
+    .find((at) => at !== null) ?? null;
+
 export const mateRow: Projection<MateProjectKey, MateRowFacts> = {
   name: "mateRow",
   keyOf: ({ orgId, projectId }) => `${orgId}/${projectId}`,
@@ -232,8 +245,10 @@ export const mateRow: Projection<MateProjectKey, MateRowFacts> = {
     const container = zeropsContainerOf(read, key.projectId);
     const project = read.fact("project", key.projectId);
     const zeropsName = project.kind === "known" ? (project.value.name?.trim() ?? "") : "";
-    // Where its computer stands in a stop and a start, as Zerops lists its project and container.
-    const stop = mateStopStanding(container ?? {});
+    // Where its computer stands in a stop and a start, as Zerops lists its project and container —
+    // said late, so never of a Mate HQ holds linked now.
+    const stop =
+      read.derived(hqMateLink, key) === "live" ? undefined : mateStopStanding(container ?? {});
     // On its way off Zerops: HQ's deletion of it where HQ places it, or Zerops' word on its project.
     const deleting = (operation?: Parameters<typeof mateDeletionOf>[0]["operation"]) =>
       mateGoing(mateDeletionOf({ operation, status: container?.project.status }));
@@ -261,6 +276,9 @@ export const mateRow: Projection<MateProjectKey, MateRowFacts> = {
       application: appId == null ? undefined : { id: appId, name: named?.app },
       stop,
       deleting: deleting(placement.value.operation ?? undefined),
+      backBeforeHq: mateBackBeforeHq(placement.value.operation ?? undefined, () =>
+        backAtOf(read, key.projectId),
+      ),
       mine: placement.value.person?.mine,
       actsForViewer: placement.value.person?.waitsOnViewer === true,
       crewWorks: crew !== null && digestCrewWorks(crew),

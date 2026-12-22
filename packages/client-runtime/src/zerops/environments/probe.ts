@@ -9,7 +9,8 @@
  *   while it comes up or the person waits on it: from 2 s backing off to 60 s
  *   (`POLL_INTERVALS_MS`), from 10 s once that is overdue (`OVERDUE_POLL_INTERVALS_MS`). One coming
  *   up whose Mate HQ speaks for is not polled: HQ newly saying it is online reads it once. A push of
- *   its status, a connect failure or a wake reads it once more. Never at a fixed interval. Each
+ *   its status, a connect failure or a wake reads it once more. At a fixed interval only in the
+ *   seconds the address of a Mate just back takes to open (`addressReopening`). Each
  *   probe ends by `PROBE_DEADLINE_MS` as `unreachable`.
  * - A tab hidden for `HIDDEN_PROBE_PAUSE_MS` probes nothing until it is shown again.
  */
@@ -43,10 +44,10 @@ export type ProbeReading =
 /**
  * How often a container's level asks for its origin to be read. An `overdue` poll backs off
  * (`OVERDUE_POLL_INTERVALS_MS`): the level ran past its cap, or nothing but failed probes says the
- * container is coming up.
+ * container is coming up. A `steady` one stays on the first interval: it lasts seconds.
  */
 export type ProbeCadence =
-  | { readonly kind: "poll"; readonly overdue: boolean }
+  | { readonly kind: "poll"; readonly overdue: boolean; readonly steady?: true }
   | { readonly kind: "on-demand" }
   | { readonly kind: "none" };
 

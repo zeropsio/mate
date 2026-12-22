@@ -67,7 +67,6 @@ function Conversation({ failure }: { readonly failure: Failure | undefined }) {
           null,
           createElement(RightPanelPage, {
             kind: active.kind,
-            mate: undefined,
             children:
               failure === "page" && active.kind === "agents"
                 ? createElement(BrokenPage)

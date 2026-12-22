@@ -874,7 +874,7 @@ export function makeMateAdapter<C>(ports: MateAdapterPorts<C>): MateAdapter {
     const ladder = origin.cadence.overdue ? OVERDUE_POLL_INTERVALS_MS : POLL_INTERVALS_MS;
     const last = ladder.length - 1;
     const interval = ladder[Math.min(origin.rung, last)] ?? 0;
-    origin.rung = Math.min(origin.rung + 1, last);
+    if (origin.cadence.steady !== true) origin.rung = Math.min(origin.rung + 1, last);
     return after(from, interval);
   };
 
@@ -1295,8 +1295,14 @@ export function makeMateAdapter<C>(ports: MateAdapterPorts<C>): MateAdapter {
           entry ??= entryFor(target.key, target.record);
           entry.orgId = target.orgId ?? entry.orgId;
           entry.shown = true;
-          const moved = entry.origin !== target.origin;
-          entry.origin = target.origin;
+          const before = entry.origin;
+          // The listing names no address for a container it reads as restarting, stopped or
+          // starting. The address stays its own, and HQ may say its Mate is back before Zerops does.
+          const away = target.presence?.kind;
+          entry.origin =
+            target.origin ??
+            (away === "transitioning" || away === "inactive" ? entry.origin : null);
+          const moved = entry.origin !== before;
           entry.listed = true;
           const listedStatus = target.platform;
           const pushed = !fresh && listedStatus !== null && statusMoved(entry.known, listedStatus);
@@ -1424,11 +1430,14 @@ export function makeMateAdapter<C>(ports: MateAdapterPorts<C>): MateAdapter {
       enqueue(() => {
         const entry = entries.get(key);
         if (entry === undefined) return;
-        const linked = presence === "live" && entry.container.hq !== "live";
+        const was = entry.container.hq;
         transition(entry, { type: "HQ", presence });
+        if (presence !== "live" || was === "live") return;
         // HQ's word that the Mate's link is live again releases a link waiting out a backoff,
-        // whatever its container reads: the ticket it asks for is one HQ can now give.
-        if (linked && entry.environment.link.phase === "backoff")
+        // whatever its container reads: the ticket it asks for is one HQ can now give. An attempt
+        // begun while the Mate was away starts over too: its ticket was the old process's.
+        const { phase } = entry.environment.link;
+        if (phase === "backoff" || (phase === "connecting" && (hqAway(was) || was === "offline")))
           step(entry, { type: "USER_RETRY" });
       }),
     intend: (key, intent) => {

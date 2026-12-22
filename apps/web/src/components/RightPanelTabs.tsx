@@ -20,7 +20,6 @@ import {
   Server,
   X,
 } from "lucide-react";
-import { useMediaQuery } from "~/hooks/useMediaQuery";
 import {
   type ComponentType,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -64,12 +63,11 @@ import {
   MenuShortcut,
   MenuTrigger,
 } from "~/components/ui/menu";
-import { PanelTabCloseButton } from "~/components/ui/panel-tab-close-button";
 import { useTheme } from "~/hooks/useTheme";
 import { COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS } from "~/workspaceTitlebar";
 
 import { PreviewPanelShell, type PreviewPanelMode } from "./RightPanelShell";
-import { Tab, TabPress, TabStrip, useTabFolded } from "./ui/tab-strip";
+import { Tab, TabPress, TabStrip, useTabAlone, useTabFolded } from "./ui/tab-strip";
 import { PierreEntryIcon } from "./chat/PierreEntryIcon";
 import { ChangeNumberInk, ChangeStopGlyph, changeTokenWords } from "./zerops/ChangeToken";
 import { tabCopy, type BrowserCopy } from "./zerops/mateBrowser/mateBrowser.logic";
@@ -685,42 +683,42 @@ function browserDraft(
 function SurfaceIcon({ surface, theme }: { surface: RightPanelSurface; theme: "light" | "dark" }) {
   switch (surface.kind) {
     case "files":
-      return <Files className="size-3 shrink-0" />;
+      return <Files className="size-4 shrink-0" />;
     case "file":
       return (
         <PierreEntryIcon
           pathValue={surface.relativePath}
           kind="file"
           theme={theme}
-          className="size-3"
+          className="size-4"
         />
       );
     case "terminal":
-      return <TerminalSquare className="size-3 shrink-0" />;
+      return <TerminalSquare className="size-4 shrink-0" />;
     case "agents":
-      return <Bot className="size-3 shrink-0" />;
+      return <Bot className="size-4 shrink-0" />;
     case "browser":
-      return <Globe className="size-3 shrink-0" />;
+      return <Globe className="size-4 shrink-0" />;
     case "mac":
-      return <Laptop className="size-3 shrink-0" />;
+      return <Laptop className="size-4 shrink-0" />;
     case "data":
-      return <Database className="size-3 shrink-0" />;
+      return <Database className="size-4 shrink-0" />;
     case "git":
-      return <GitBranch className="size-3 shrink-0" />;
+      return <GitBranch className="size-4 shrink-0" />;
     case "crew":
-      return <Users className="size-3 shrink-0" />;
+      return <Users className="size-4 shrink-0" />;
     case "mcp":
-      return <Plug className="size-3 shrink-0" />;
+      return <Plug className="size-4 shrink-0" />;
     case "persona":
-      return <PersonaIcon className="size-3 shrink-0" />;
+      return <PersonaIcon className="size-4 shrink-0" />;
     case "express":
-      return <ExpressMark className="size-3.5 shrink-0 rounded-mark" />;
+      return <ExpressMark className="size-4 shrink-0 rounded-mark" />;
     case "vault":
-      return <KeyRound className="size-3 shrink-0" />;
+      return <KeyRound className="size-4 shrink-0" />;
     case "services":
-      return <Server className="size-3 shrink-0" />;
+      return <Server className="size-4 shrink-0" />;
     case "overview":
-      return <LayersIcon className="size-3 shrink-0" />;
+      return <LayersIcon className="size-4 shrink-0" />;
   }
 }
 
@@ -753,11 +751,10 @@ function ChangeTabFace(props: {
 }
 
 /**
- * A page's tab: its icon, which turns into its close button under the pointer, and its name. Folded
- * (`useTabFolded`), a tab other than the open one is its icon alone, which opens it, its name
- * in a tooltip; it closes from its menu or a middle click. Where nothing hovers (a finger), the icon
- * stays an icon and never closes blind: a press anywhere on a tab opens it, and the open tab shows
- * its close after its name.
+ * A page's tab: its icon and its name, one press that opens it, never one that closes it. The open
+ * one shows its close after its name; any other closes from its menu or a middle click. Folded
+ * (`useTabFolded`), a tab other than the open one is its icon alone, its name in a tooltip. The only
+ * tab (`useTabAlone`) is the panel's title: it closes with the panel.
  */
 function SurfaceTabFace(props: {
   readonly icon: ReactNode;
@@ -769,51 +766,20 @@ function SurfaceTabFace(props: {
   readonly onActivate: () => void;
   readonly onClose: () => void;
 }) {
-  const compact = useTabFolded();
+  const folded = useTabFolded();
+  const alone = useTabAlone();
   // Unsaved changes: a dot in the tab's own ink on its icon's corner, as an editor marks a file.
-  const pendingDot = props.pending ? <Dot corner="bottom-end" size="sm" tone="current" /> : null;
-  const touch = useMediaQuery("(hover: none)");
-  if (touch && !compact) {
-    return (
-      <>
-        <TabPress onClick={props.onActivate}>
-          <span className="relative flex size-4 shrink-0 items-center justify-center">
-            {props.icon}
-            {pendingDot}
-          </span>
-          {props.name === undefined ? (
-            <span className="truncate">{props.title}</span>
-          ) : (
-            <span className="flex min-w-0 items-center gap-1">{props.name}</span>
-          )}
-        </TabPress>
-        {props.active ? (
-          <Button
-            aria-label={`Close ${props.title}`}
-            onClick={props.onClose}
-            size="icon-2xs"
-            variant="ghost"
-          >
-            <X />
-          </Button>
-        ) : null}
-      </>
-    );
-  }
-  if (compact) {
+  const icon = (
+    <span className="relative flex size-4 shrink-0 items-center justify-center">
+      {props.icon}
+      {props.pending ? <Dot corner="bottom-end" size="sm" tone="current" /> : null}
+    </span>
+  );
+  if (folded) {
     return (
       <Tooltip>
-        <TooltipTrigger
-          render={
-            <TabPress
-              aria-label={props.title}
-              className="relative size-4 justify-center"
-              onClick={props.onActivate}
-            />
-          }
-        >
-          {props.icon}
-          {pendingDot}
+        <TooltipTrigger render={<TabPress aria-label={props.title} onClick={props.onActivate} />}>
+          {icon}
         </TooltipTrigger>
         <TooltipPopup>{props.title}</TooltipPopup>
       </Tooltip>
@@ -821,17 +787,25 @@ function SurfaceTabFace(props: {
   }
   return (
     <>
-      <PanelTabCloseButton label={`Close ${props.title}`} onClick={props.onClose}>
-        {props.icon}
-        {pendingDot}
-      </PanelTabCloseButton>
       <TooltipWhole render={<TabPress onClick={props.onActivate} />} whole={props.title}>
+        {icon}
         {props.name === undefined ? (
           <span className="truncate">{props.title}</span>
         ) : (
           <span className="flex min-w-0 items-center gap-1">{props.name}</span>
         )}
       </TooltipWhole>
+      {props.active && !alone ? (
+        <Button
+          aria-label={`Close ${props.title}`}
+          className="-me-1"
+          onClick={props.onClose}
+          size="icon-2xs"
+          variant="ghost-muted"
+        >
+          <X />
+        </Button>
+      ) : null}
     </>
   );
 }
@@ -935,7 +909,8 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
     >
       <div
         className={cn(
-          "flex h-[var(--workspace-topbar-height)] min-h-[var(--workspace-topbar-height)] shrink-0 items-center gap-1 pl-2",
+          // Its first tab starts on the edge every page's content does.
+          "flex h-[var(--workspace-topbar-height)] min-h-[var(--workspace-topbar-height)] shrink-0 items-center gap-1 pl-5",
           // The sheet overlays from the viewport top, so its tab bar keeps
           // the titlebar's height: a compact row re-centers the layout
           // controls a few pixels higher and the cluster jumps on open.
@@ -963,7 +938,7 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
                     />
                   }
                 >
-                  <Plus className="size-3.5" />
+                  <Plus />
                 </MenuTrigger>
                 <MenuPopup
                   align="start"

@@ -386,7 +386,7 @@ import type { ExpandedImagePreview } from "./chat/ExpandedImagePreview";
 import { useOptimisticMessages } from "./chat/useOptimisticMessages";
 import { NoActiveThreadState } from "./NoActiveThreadState";
 import { WorkspacePageHeader } from "./WorkspacePageHeader";
-import { RightPanelPage, RightPanelPageEdgeScope } from "./RightPanelPage";
+import { RightPanelPage } from "./RightPanelPage";
 import {
   dismissThreadError,
   threadErrorDismissalKey,
@@ -5441,20 +5441,18 @@ function ConversationView(props: ChatViewProps) {
                         hidden={surface.id !== activeRightPanelSurface.id}
                         key={`${zeropsChrome.threadRef?.environmentId}:${service ?? ""}`}
                       >
-                        <RightPanelPageEdgeScope hidden={surface.id !== activeRightPanelSurface.id}>
-                          <ZeropsDataPanel
-                            maximized={rightPanelMaximized}
-                            mateName={pageMateName}
-                            onAddContext={addTerminalContextToDraft}
-                            onAskForDatabase={conversationOffers.write ? askForDatabase : undefined}
-                            onOpenService={openDataSurface}
-                            onToggleMaximized={
-                              canMaximizeRightPanel ? toggleRightPanelMaximized : undefined
-                            }
-                            service={service}
-                            threadRef={zeropsChrome.threadRef}
-                          />
-                        </RightPanelPageEdgeScope>
+                        <ZeropsDataPanel
+                          maximized={rightPanelMaximized}
+                          mateName={pageMateName}
+                          onAddContext={addTerminalContextToDraft}
+                          onAskForDatabase={conversationOffers.write ? askForDatabase : undefined}
+                          onOpenService={openDataSurface}
+                          onToggleMaximized={
+                            canMaximizeRightPanel ? toggleRightPanelMaximized : undefined
+                          }
+                          service={service}
+                          threadRef={zeropsChrome.threadRef}
+                        />
                       </div>
                     );
                   });
@@ -5576,12 +5574,9 @@ function ConversationView(props: ChatViewProps) {
           })()}
         </Suspense>
       ) : null;
-    // Every page opens the same way, its head painted before the page itself has read anything.
     const rightPanelContent =
       rightPanelPageBody === null || activeRightPanelSurface === null ? null : (
-        <RightPanelPage kind={activeRightPanelSurface.kind} mate={pageMateName}>
-          {rightPanelPageBody}
-        </RightPanelPage>
+        <RightPanelPage kind={activeRightPanelSurface.kind}>{rightPanelPageBody}</RightPanelPage>
       );
 
     const tabs = (

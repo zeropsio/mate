@@ -16,9 +16,11 @@
  *   an update — a descriptor on another version.
  * - A live socket outranks every guess but `inactive`: a connect ends booting at once, and a
  *   connect since the platform began restarting ends that restart while its status still says
- *   RESTARTING. A FAILED service whose socket is connected or whose Mate HQ says is live is not
- *   `inactive`, nor down: the link outranks the status Zerops left it in (`failedButLinked`). A ready container no socket holds stays ready through `READY_SILENCE_MS` of
- *   unanswered probes, long enough for the platform to say why. If HQ says the Mate is online,
+ *   RESTARTING. While HQ says the Mate is live, no status but a deletion says it is restarting,
+ *   stopped or down: Zerops says one late, and HQ's word is the link itself (`linkedDespite`).
+ *   HQ's word turning live ends a restart, whoever announced it, and its address then has
+ *   `READY_SILENCE_MS` to open before it is called unreachable (`addressReopening`). A ready
+ *   container no socket holds stays ready through `READY_SILENCE_MS` of unanswered probes, long enough for the platform to say why. If HQ says the Mate is online,
  *   an unanswered probe means its address doesn't answer the browser. Without that evidence it
  *   is a boot that only failed probes suggest — `guessed`, read on the backing-off ladder and capped.
  * - A container coming up whose Mate HQ speaks for (`hq`) is read off HQ's presence, never on a
@@ -147,6 +149,11 @@ export interface ContainerMachine {
   /** HQ's presence for its Mate while HQ's relay of it is current; null otherwise. */
   readonly hq: HqPresence | null;
   /**
+   * When HQ's word turned to `live` from another one: the Mate came back then. Null while it is not
+   * live, and while live is the first word HQ gave here.
+   */
+  readonly hqBackAt: Instant | null;
+  /**
    * The browser says it is offline: a probe it leaves unanswered meanwhile never reached the
    * container, so it says nothing of it.
    */
@@ -252,6 +259,7 @@ export const initialContainer = (): ContainerMachine => ({
   reading: null,
   connectedSince: null,
   hq: null,
+  hqBackAt: null,
   offline: false,
   upAt: null,
   mateFlag: null,
@@ -297,10 +305,14 @@ export const containerVerdict = (machine: ContainerMachine): ContainerVerdict =>
  * (`hqSaysOnlineComingUp`). A boot nothing vouches for — only
  * failed probes say it, as of a dead Mate or a zcp serving none — is polled only while someone
  * waits on it (`watched`: the route's, the screen's, a lease's), on the backing-off ladder. An
- * online Mate whose address doesn't answer uses the same ladder.
+ * online Mate whose address doesn't answer uses the same ladder, once the seconds its address may
+ * take to open after the Mate's return are over (`addressReopening`): in those it is read as one
+ * coming up.
  */
 export const probeCadence = (machine: ContainerMachine, watched = false): ProbeCadence => {
   if (machine.hq === "coming" || platformSaysDown(machine)) return { kind: "none" };
+  if (machine.connectedSince === null && addressReopening(machine))
+    return { kind: "poll", overdue: false, steady: true };
   if (hqReadsWayUp(machine)) return ON_DEMAND;
   switch (machine.state.level) {
     case "address-unreachable":
@@ -350,22 +362,58 @@ export const hqReadsWayUp = (machine: ContainerMachine): boolean =>
  * it. A status not read yet says nothing.
  */
 export const platformSaysDown = (machine: ContainerMachine): boolean => {
-  const platform = machine.platform;
-  if (platform === null) return false;
+  const platform = platformHeard(machine);
+  return platform !== null && !platformUp(platform);
+};
+
+const platformUp = ({ project, service }: PlatformStatus): boolean =>
+  project === "ACTIVE" && (service === null || service === "ACTIVE");
+
+const LINKED: PlatformStatus = { project: "ACTIVE", service: "ACTIVE" };
+
+/** What Zerops' status says of the container, unless its Mate's link says it is up. */
+const platformHeard = (machine: ContainerMachine): PlatformStatus | null => {
+  const { platform } = machine;
+  return platform !== null && !platformUp(platform) && linkedDespite(platform, machine)
+    ? LINKED
+    : platform;
+};
+
+const DELETING: ReadonlySet<BareServiceWord> = new Set(["DELETING", "DELETED"]);
+
+/**
+ * Its Mate is linked, whatever status Zerops shows. HQ's word `live` is the Mate's own link, held
+ * now, while Zerops pushes a status up to two minutes late: a RESTARTING or STOPPED may arrive once
+ * the Mate runs again. A Mate that really goes loses its link, HQ stops saying live, and the status
+ * speaks again. A deletion is never late news. This tab's own socket outranks only a FAILED one,
+ * which a failed restart leaves on a container that runs: a socket can outlive its server.
+ */
+const linkedDespite = (platform: PlatformStatus, machine: ContainerMachine): boolean => {
+  const { project, service } = platform;
+  if (project === "DELETING" || (service !== null && serviceStatusIn(service, DELETING)))
+    return false;
+  if (machine.hq === "live" && !restartUnended(machine.state)) return true;
   return (
-    platform.project !== "ACTIVE" ||
-    (platform.service !== null && platform.service !== "ACTIVE" && !failedButLinked(machine))
+    machine.connectedSince !== null &&
+    project === "ACTIVE" &&
+    service !== null &&
+    platformTone(service) === "failed"
   );
 };
 
+/** A restart nobody has said is over: a `live` held from before it began says nothing of it. */
+const restartUnended = (state: ContainerLevel): boolean =>
+  state.level === "restarting" && state.platformEnded === null;
+
 /**
- * Zerops marks the zcp service FAILED, yet its Mate is linked: this tab's socket is connected or
- * HQ says it is live. A failed restart can leave that status on a container that runs.
+ * HQ says the Mate is back and its address does not answer yet: the balancer opens it a few seconds
+ * after the Mate links, so it is read again, and called unreachable only past `READY_SILENCE_MS`.
  */
-const failedButLinked = (machine: ContainerMachine): boolean =>
-  machine.platform?.service != null &&
-  platformTone(machine.platform.service) === "failed" &&
-  (machine.connectedSince !== null || machine.hq === "live");
+const addressReopening = (machine: ContainerMachine): boolean =>
+  machine.hqBackAt !== null &&
+  machine.reading !== null &&
+  noMateAnswers(machine.reading.reading) &&
+  !notBefore(machine.reading.sentAt, after(machine.hqBackAt, READY_SILENCE_MS));
 
 /**
  * HQ says its Mate's link is live, and the word speaks for the level: a restart the Mate announced
@@ -516,6 +564,7 @@ const fromReading = (machine: ContainerMachine, reading: ProbeReading | null): C
     if (reading.kind !== "predates-mate" && current.level === "ready" && !silent(machine)) {
       return current;
     }
+    if (reading.kind !== "predates-mate" && addressReopening(machine)) return current;
     if (reading.kind !== "predates-mate" && machine.hq === "live") {
       return { level: "address-unreachable" };
     }
@@ -640,7 +689,7 @@ const settleLevel = (machine: ContainerMachine, now: Instant): ContainerMachine 
 };
 
 const settleFacts = (machine: ContainerMachine, now: Instant): ContainerMachine => {
-  const platform = machine.platform;
+  const platform = platformHeard(machine);
   const state = machine.state;
   if (platform !== null) {
     if (PROJECT_CREATING.has(platform.project)) {
@@ -688,7 +737,7 @@ const settleFacts = (machine: ContainerMachine, now: Instant): ContainerMachine 
         platformEnded: null,
       });
     }
-    if (service !== null && service !== "ACTIVE" && !failedButLinked(machine)) {
+    if (service !== null && service !== "ACTIVE") {
       return moveTo(machine, { level: "inactive", status: service });
     }
     if (service === null && (state.level === "creating" || state.level === "provisioning")) {
@@ -711,7 +760,7 @@ const settleReads = (machine: ContainerMachine): ContainerMachine => {
   switch (state.level) {
     case "restarting": {
       const over = restartOver(machine, state);
-      if (over === null) return machine;
+      if (over === null || (over !== "connected" && addressReopening(machine))) return machine;
       const settled: ContainerMachine = {
         ...machine,
         restartTried: machine.intent !== null || machine.restartTried,
@@ -778,8 +827,15 @@ const announce = (
 /** HQ's word on its Mate, and what it says of a restart the Mate announced. */
 const hear = (machine: ContainerMachine, presence: HqPresence | null, now: Instant) => {
   if (presence === machine.hq) return machine;
-  const next: ContainerMachine = { ...machine, hq: presence };
+  const next: ContainerMachine = {
+    ...machine,
+    hq: presence,
+    hqBackAt: presence === "live" && machine.hq !== null ? now : null,
+  };
   const state = machine.state;
+  // The Mate's link is live again: whoever announced the restart, it is over.
+  if (presence === "live" && state.level === "restarting" && state.platformEnded === null)
+    return settleLevel(moveTo(next, { ...state, platformEnded: now }), now);
   if (!announced(state)) {
     const by = presence === "updating" ? "update" : "announced";
     const away = hqAway(presence) ? announce(next, now, by) : next;
@@ -791,9 +847,7 @@ const hear = (machine: ContainerMachine, presence: HqPresence | null, now: Insta
       // Its grace ended without it: the readings say what it is, as if none was announced.
       return settleLevel(moveTo(next, { level: "unknown" }), now);
     case "live":
-      return state.platformEnded === null
-        ? settleLevel(moveTo(next, { ...state, platformEnded: now }), now)
-        : next;
+      return next;
     case "restarting":
     case "updating": {
       // HQ naming the update says what a bare `1012` could not; a bare restart never unsays it.

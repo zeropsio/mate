@@ -31,7 +31,6 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useNowMs } from "~/zerops/useNowMs";
 import type { VaultSave, VaultSaved } from "~/zerops/vaultRestartsAtHq";
 
-import { RightPanelPageEdge } from "../../RightPanelPage";
 import {
   PanelEmpty,
   PanelFailure,
@@ -515,8 +514,6 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
       </MenuPopup>
     </Menu>
   );
-  // The page's head holds Add and the text editors; a surface with no head draws them in place,
-  // after the search.
   const tools = (
     <PanelTools>
       <PanelSearch
@@ -526,12 +523,8 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
         placeholder="Search values"
         value={query}
       />
-      <RightPanelPageEdge>
-        <span className="flex items-center gap-1.5">
-          {addPress}
-          {moreMenu}
-        </span>
-      </RightPanelPageEdge>
+      {addPress}
+      {moreMenu}
     </PanelTools>
   );
 
@@ -559,10 +552,9 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
           <PanelEmpty
             action={
               writable.length === 0 ? undefined : (
-                // The text editors stay at the head's edge; a surface with no head draws them here.
                 <span className="flex items-center gap-1.5">
                   {addPress}
-                  <RightPanelPageEdge>{moreMenu}</RightPanelPageEdge>
+                  {moreMenu}
                 </span>
               )
             }
@@ -582,7 +574,7 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
             {failed ? (
               <PanelFailure cause="Couldn't read the vault." onRetry={props.onRetry} />
             ) : (
-              <PanelReading label="The vault" />
+              <PanelReading label="The vault" underTools />
             )}
           </>
         )}

@@ -776,7 +776,6 @@ export function ProviderInstanceCard({
               aria-pressed={visibleTab === "models"}
               onClick={() => setActiveTab("models")}
               render={<button type="button" />}
-              size="md"
               tabId="models"
             >
               Models
@@ -787,7 +786,6 @@ export function ProviderInstanceCard({
             aria-pressed={visibleTab === "configuration"}
             onClick={() => setActiveTab("configuration")}
             render={<button type="button" />}
-            size="md"
             tabId="configuration"
           >
             Configuration

@@ -8,6 +8,8 @@ import { initialContainer, initialEnvironment } from "../../zerops/environments/
 import { liveZerops, ORG } from "../__fixtures__/account.ts";
 import { seedHqNavigation } from "../__fixtures__/hqNavigation.ts";
 import { mateLinkScope } from "../families/mateLink.ts";
+import { mateAwaySince } from "./mateLinks.ts";
+import { mateBackBeforeHq } from "./mateRestart.ts";
 import { makeAccountStore } from "../store.ts";
 import {
   matePage,
@@ -440,7 +442,7 @@ it("PJ-CREWMOMENT: A Mate's lists order it by the latest of its own moment, its 
   registry.dispose();
 });
 
-// witness: packages/client-runtime/src/data/projections/mate/index.ts | const stop = mateStopStanding(container ?? {}); → const stop = mateStopStanding({ project: container?.project });
+// witness: packages/client-runtime/src/data/projections/mate/index.ts | mateStopStanding(container ?? {}); → mateStopStanding({ project: container?.project });
 it("PJ278: A Mate's row says its computer starts again only where its container ran before, and stopped where Zerops stopped its project, so its card, menu row and Add a Mate say it alike; breaks: a Mate starting again after a stop reads Coming up on its card beside a menu row that says Starting…", () => {
   const stop = (
     project: ProjectStatus,
@@ -537,4 +539,44 @@ it("PJ-CREWWORKS: A Mate's row says one of its crews works only while that crew'
     Object.fromEntries(["works", "asleep", "rests"].map((id) => [id, rows[id]?.crewWorks])),
   ).toEqual({ works: true, asleep: false, rests: false });
   registry.dispose();
+});
+
+// witness: packages/client-runtime/src/data/projections/mateLinks.ts | return back !== null && back.mono > lost.mono ? back : lost; → return lost;
+it("PJ-AWAYSINCE: A tab counts a Mate's absence from HQ's word that it is back once that came after its socket was lost; breaks: a Mate started again after a long stop reads Not answering on its page in the seconds its address opens", () => {
+  const at = (ms: number) => ({ wall: ms, mono: ms });
+  const since = (lostAt: number | null, backAt: number | null) =>
+    mateAwaySince({
+      environment: {
+        ...initialEnvironment({ record: null }),
+        linkLostAt: lostAt === null ? null : at(lostAt),
+      },
+      container: { ...initialContainer(), hqBackAt: backAt === null ? null : at(backAt) },
+    } as Parameters<typeof mateAwaySince>[0])?.wall;
+  expect(since(100, null)).toBe(100);
+  expect(since(100, 60_100)).toBe(60_100);
+  expect(since(100, 50)).toBe(100);
+  expect(since(null, 60_100)).toBeUndefined();
+});
+
+// witness: packages/client-runtime/src/data/projections/mateRestart.ts | return (backAt()?.wall ?? 0) > Date.parse(operation.acceptedAt); → return false;
+it("PJ-RESTARTSAID: A restart or a start HQ still runs is not said of a Mate whose link came back since HQ took it, and a stop is; breaks: a Mate everybody already works in reads Restarting until HQ next looks at Zerops", () => {
+  const taken = "2026-01-15T08:00:00.000Z";
+  const back = (kind: string, backAfterMs: number | null, failed = false) =>
+    mateBackBeforeHq(
+      {
+        id: "op",
+        kind,
+        phase: "waiting",
+        at: taken,
+        acceptedAt: taken,
+        ...(failed ? { failure: { code: "process_failed" } } : {}),
+      } as Parameters<typeof mateBackBeforeHq>[0],
+      () => (backAfterMs === null ? null : { wall: Date.parse(taken) + backAfterMs, mono: 0 }),
+    );
+  expect(back("mate_restart", null)).toBe(false);
+  expect(back("mate_restart", -60_000)).toBe(false);
+  expect(back("mate_restart", 30_000)).toBe(true);
+  expect(back("mate_start", 30_000)).toBe(true);
+  expect(back("mate_restart", 30_000, true)).toBe(false);
+  expect(back("mate_stop", 30_000)).toBe(false);
 });

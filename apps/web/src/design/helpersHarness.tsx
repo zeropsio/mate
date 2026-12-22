@@ -346,7 +346,7 @@ function Harness() {
           className="absolute inset-y-0 end-0 z-10 h-full max-w-full border-l border-border bg-background sm:relative"
           style={{ width }}
         >
-          <RightPanelPage kind="agents" mate="Amos">
+          <RightPanelPage kind="agents">
             <AgentsPanel
               activities={activities}
               environmentId={ENVIRONMENT}

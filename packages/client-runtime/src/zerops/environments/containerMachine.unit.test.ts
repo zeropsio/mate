@@ -6,6 +6,7 @@ import {
   READY_SILENCE_MS,
   containerVerdict,
   initialContainer,
+  platformSaysDown,
   probeCadence,
   transitionContainer,
   type ContainerEffect,
@@ -271,7 +272,7 @@ it("EN-HQ-UPDATING: HQ saying a Mate is updating turns a restart its Mate's bare
   });
 });
 
-// witness: packages/client-runtime/src/zerops/environments/containerMachine.ts | ? settleLevel(moveTo(next, { ...state, platformEnded: now }), now) → ? next
+// witness: packages/client-runtime/src/zerops/environments/containerMachine.ts | if (presence === "live" && state.level === "restarting" && state.platformEnded === null) → if (false)
 it("EN7: An announced restart ends on a connect, or on a reading sent after HQ goes from restarting to live, and that change asks for the reading once; HQ's word alone never says the Mate is ready, and a live word HQ held before the restart began ends nothing", () => {
   const restarting = announcedUnanswered();
 
@@ -321,7 +322,8 @@ it("EN9: HQ saying restarting changes nothing while this tab's socket to the Mat
   expect(containerVerdict(linked.machine)).toEqual({ level: "ready" });
 
   const ready = feed([platform("ACTIVE"), answered(START_MS + 500), hq(true)], true);
-  const platformRestart = feed([platform("RESTARTING"), hqSays("restarting")], true, ready);
+  const unheard = feed([hqSays(null)], true, ready);
+  const platformRestart = feed([platform("RESTARTING"), hqSays("restarting")], true, unheard);
   expect(containerVerdict(platformRestart.machine)).toEqual({
     level: "restarting",
     by: "platform",
@@ -356,7 +358,7 @@ it("EN10: A live socket outranks a boot still guessing, and a socket dropping un
   const lost = feed([dropped()], true, connected(true));
   const unanswered = at(lost, silent(lost.nowMs + 1_000), lost.nowMs + 2_000, true);
   expect(containerVerdict(unanswered.machine)).toEqual({ level: "ready" });
-  const why = feed([platform("RESTARTING")], true, unanswered);
+  const why = feed([hqSays(null), platform("RESTARTING")], true, unanswered);
   expect(containerVerdict(why.machine)).toEqual({
     level: "restarting",
     by: "platform",
@@ -385,7 +387,7 @@ it("EN11: A container's level never changes on a timer; its time cap only marks 
   expect(kinds(later.effects)).toEqual([]);
 });
 
-// witness: packages/client-runtime/src/zerops/environments/containerMachine.ts | (machine.connectedSince !== null || machine.hq === "live") → false
+// witness: packages/client-runtime/src/zerops/environments/containerMachine.ts | platformTone(service) === "failed" → false
 it("EN20: A container whose service Zerops marks FAILED is ready while this tab's socket to its Mate is connected, and not stopped while HQ says the Mate is live; breaks: a working Mate reads stopped and its conversation stays shut", () => {
   const failed: ContainerEvent = {
     type: "PLATFORM",
@@ -403,6 +405,51 @@ it("EN20: A container whose service Zerops marks FAILED is ready while this tab'
   expect(probeCadence(live.machine, true).kind).not.toBe("none");
   const offline = feed([hq(false)], true, live);
   expect(containerVerdict(offline.machine)).toEqual({ level: "inactive", status: "FAILED" });
+});
+
+// witness: packages/client-runtime/src/zerops/environments/containerMachine.ts | if (machine.hq === "live" && !restartUnended(machine.state)) return true; → if (false) return true;
+it("EN-LATEPUSH: Once HQ says a restarted Mate's link is live, a status Zerops still shows or pushes late neither says it is restarting nor shuts its door, and one that really stops reads as stopped; breaks: a window stays shut out of a running Mate for a minute after its restart", () => {
+  const stopped: ContainerEvent = platform("STOPPED");
+  const away = feed(
+    [dropped(), hqSays("restarting"), platform("RESTARTING")],
+    true,
+    connected(true),
+  );
+  expect(containerVerdict(away.machine).level).toBe("restarting");
+  expect(platformSaysDown(away.machine)).toBe(true);
+
+  const back = feed([hq(true)], true, away);
+  expect(platformSaysDown(back.machine)).toBe(false);
+  const read = feed([answered(back.nowMs + 1)], true, back);
+  expect(containerVerdict(read.machine)).toEqual({ level: "ready" });
+
+  for (const late of [platform("RESTARTING"), stopped, platform("STARTING")]) {
+    const pushed = feed([late], true, read);
+    expect(containerVerdict(pushed.machine)).toEqual({ level: "ready" });
+    expect(platformSaysDown(pushed.machine)).toBe(false);
+  }
+
+  const gone = feed([stopped, hq(false)], true, read);
+  expect(containerVerdict(gone.machine)).toEqual({ level: "inactive", status: "STOPPED" });
+  expect(platformSaysDown(gone.machine)).toBe(true);
+  expect(probeCadence(gone.machine, true)).toEqual({ kind: "none" });
+});
+
+// witness: packages/client-runtime/src/zerops/environments/containerMachine.ts | if (reading.kind !== "predates-mate" && addressReopening(machine)) return current; → if (false) return current;
+it("EN-REOPENING: A restarted Mate whose address does not answer yet is read every two seconds and never said to have an unreachable address in the seconds after HQ says it is live, and is once they are over; breaks: a Mate just back reads as one this browser can't reach", () => {
+  const back = feed([platform("ACTIVE"), silent(START_MS + 500), hq(false), hq(true)], true);
+  expect(containerVerdict(back.machine).level).not.toBe("address-unreachable");
+  const early = feed([unreachable(back.nowMs + 1)], true, back);
+  expect(containerVerdict(early.machine).level).not.toBe("address-unreachable");
+  expect(probeCadence(early.machine, true)).toEqual({
+    kind: "poll",
+    overdue: false,
+    steady: true,
+  });
+
+  const over = early.nowMs + READY_SILENCE_MS + 1_000;
+  const still = at(early, unreachable(over), over + 50, true);
+  expect(containerVerdict(still.machine)).toEqual({ level: "address-unreachable" });
 });
 
 // witness: packages/client-runtime/src/zerops/environments/containerMachine.ts | if (reading.kind !== "predates-mate" && machine.hq === "live") { → if (reading.kind !== "predates-mate" && machine.hq === "live" && current.level !== "unknown") {
