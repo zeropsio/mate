@@ -23,6 +23,7 @@ import {
 import type { WaitingMateItem } from "~/zerops/waiting.logic";
 
 import { StartAsk } from "../../ask/StartAsk";
+import { ApprovalCautions, CautionMark } from "../../chat/ApprovalCautions";
 import { ApprovalDetail } from "../../chat/ApprovalDetail";
 import { AskUnderRowContext, ConversationWatchContext } from "../../chat/conversationWatch";
 import { ProposedPlanCard } from "../../chat/ProposedPlanCard";
@@ -248,9 +249,14 @@ function ApprovalAnswer({
           />
         </div>
       ) : null}
+      <ApprovalCautions
+        className="grid gap-1"
+        options={decision.choices.map((choice) => ({ ...choice, decision: choice.value }))}
+      />
       <div className="flex flex-wrap gap-1.5">
-        {decision.choices.map(({ label, primary, value }) => (
+        {decision.choices.map(({ label, primary, value, warning }) => (
           <Button
+            aria-description={warning}
             disabled={closed || write.act.view.busy}
             key={value}
             onClick={() =>
@@ -258,6 +264,7 @@ function ApprovalAnswer({
             }
             variant={primary ? "primary" : "secondary"}
           >
+            {warning === undefined ? null : <CautionMark />}
             <PressWords which={value} write={write}>
               {label}
             </PressWords>

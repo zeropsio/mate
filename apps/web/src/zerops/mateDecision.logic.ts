@@ -20,6 +20,8 @@ interface MateChoice {
   /** The answer's value (a question's), or the decision (an approval's). */
   readonly value: string;
   readonly primary: boolean;
+  /** What an approval's decision reaches beyond this ask, in the agent's words (`ApprovalCautions`). */
+  readonly warning?: string | undefined;
 }
 
 export type MateDecision =
@@ -68,6 +70,7 @@ function approvalChoices(approval: PendingApproval): ReadonlyArray<MateChoice> {
     label: option.label,
     value: option.decision satisfies ProviderApprovalDecision,
     primary: index === 0 && option.decision !== "decline" && option.decision !== "cancel",
+    ...(option.warning === undefined ? {} : { warning: option.warning }),
   }));
 }
 
