@@ -52,8 +52,7 @@ import { ChevronRightIcon } from "lucide-react";
 import { MateImagesContext } from "~/assets/MateImages";
 import { imagePresentationsOf } from "~/assets/imagePresentation";
 import { useExpressOpen } from "~/components/express/expressOpen";
-import type { PanelVisit } from "~/components/sidePanel/sidePanel.logic";
-import { HarnessVisit } from "./panel-frame.fixtures";
+import { HarnessPage, type HarnessPageKind } from "./panel-frame.fixtures";
 import { Button } from "~/components/ui/button";
 import { TEXT_EDGE } from "~/components/chat/runTray";
 import { Sidebar, SidebarProvider } from "~/components/ui/sidebar";
@@ -668,8 +667,8 @@ type FlowFrame =
     }
   | {
       readonly frame: "panel";
-      /** The set-up page it is, visited over a Mate's panel. */
-      readonly panel: { readonly visit: PanelVisit; readonly mate: string };
+      /** The side-panel page it is, and whose panel it stands in. */
+      readonly panel: { readonly page: HarnessPageKind; readonly mate: string };
     };
 
 export type DesignFlow = FlowFrame & {
@@ -736,9 +735,9 @@ export function stateElement(flow: DesignFlow, id: string): ReactElement {
   const frame = (
     <div className={FRAMES[flow.frame]} data-kit-state={id}>
       {flow.frame === "panel" ? (
-        <HarnessVisit mate={flow.panel.mate} visit={flow.panel.visit}>
+        <HarnessPage mate={flow.panel.mate} page={flow.panel.page}>
           {content}
-        </HarnessVisit>
+        </HarnessPage>
       ) : flow.frame === "menu" ? (
         <SidebarProvider className="h-full" style={{ "--sidebar-width": "435px" } as CSSProperties}>
           <Sidebar collapsible="none">{content}</Sidebar>

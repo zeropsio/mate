@@ -29,7 +29,7 @@ export function HelpersBubble({ entry }: { readonly entry: WorkLogEntry }) {
   const ctx = use(TimelineRowCtx);
   const dock = use(TimelineWorkingCtx);
   const reading = use(TimelineHelpersCtx);
-  const opens = usePanelDraws({ kind: "subagents" });
+  const opens = usePanelDraws({ kind: "agents" });
   const group =
     reading?.groups?.get(entry.id) ?? helperGroupsOf(ctx.agentPanelModel, [entry]).get(entry.id);
   if (group === undefined) return null;

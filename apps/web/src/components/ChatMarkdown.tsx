@@ -1935,7 +1935,7 @@ const MarkdownFileLink = memo(function MarkdownFileLink({
   className,
 }: MarkdownFileLinkProps) {
   const openElsewhere = use(MarkdownFileContext);
-  const opensFile = usePanelDraws({ kind: "files" });
+  const opensFile = usePanelDraws({ kind: "file" });
   const handleOpenInEditor = useCallback(() => {
     if (!onOpen) {
       return;

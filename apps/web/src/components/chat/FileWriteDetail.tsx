@@ -149,7 +149,7 @@ export function FileWriteDetail({
 }) {
   const { threadRef, workspaceRoot, markdownCwd } = use(TimelineRowCtx);
   const asked = useFileWrites(threadRef, callIds);
-  const opensInFiles = usePanelDraws({ kind: "files" });
+  const opensInFiles = usePanelDraws({ kind: "file" });
   if (asked.state === "reading") return null;
   if (asked.state === "failed") {
     return <p className={cn(META, "text-muted-foreground")}>What it wrote could not be read.</p>;

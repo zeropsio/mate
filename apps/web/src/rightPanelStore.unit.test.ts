@@ -1,11 +1,14 @@
 import type { AppAddress } from "@t3tools/client-runtime/data/projections/place";
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, expect, it } from "vite-plus/test";
 
+import { RightPanelPage } from "./components/RightPanelPage";
 import { browserView, tabCopy } from "./components/zerops/mateBrowser/mateBrowser.logic";
 import { createMemoryStorage } from "./lib/storage";
-import { useRightPanelStore } from "./rightPanelStore";
+import { useRightPanelStore, type RightPanelSurface } from "./rightPanelStore";
 import { openSiteInPanel } from "./zerops/openInMatePanel";
 import {
   accountStorageKeyOf,
@@ -17,6 +20,9 @@ const owner = "right-panel";
 const ref = scopeThreadRef(EnvironmentId.make("mate-a"), ThreadId.make("conversation"));
 const threadKey = scopedThreadKey(ref);
 const storageKey = accountStorageKeyOf(owner, "t3code:right-panel-state:v3");
+const git = { id: "git", kind: "git" } as const;
+const work = { id: "work:g", kind: "work", groupId: "g" };
+const zerops = { id: "zerops", kind: "zerops" };
 const originalWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
 let storage: ReturnType<typeof createMemoryStorage>;
 
@@ -40,34 +46,30 @@ function openWithPanel(panel: unknown) {
   return useRightPanelStore.getState().byThreadKey[threadKey];
 }
 
-const panel = () => useRightPanelStore.getState().byThreadKey[threadKey];
-
-// witness: apps/web/src/zerops/openInMatePanel.tsx | useRightPanelStore.getState().openSite(conversation, url); → useRightPanelStore.getState().openPlace(conversation, "app");
-it("RP11: Opening a site shows it in the panel's App at that address, the version it serves heading the panel, and opening another site shows that one in its place.", () => {
+// witness: apps/web/src/zerops/openInMatePanel.tsx | useRightPanelStore.getState().openSite(conversation, url); → useRightPanelStore.getState().open(conversation, "browser");
+it("RP11: Opening a site focuses the conversation's one browser tab at that address, and opening another site shows it in the same tab.", () => {
   const draft = "https://draft-copy.example/";
   const stage = "https://stage.example/";
-  openWithPanel({ isOpen: false });
+  openWithPanel({ isOpen: true, activeSurfaceId: git.id, surfaces: [git] });
 
   openSiteInPanel(ref, draft);
-  expect(panel()).toEqual({
+  expect(useRightPanelStore.getState().byThreadKey[threadKey]).toEqual({
     isOpen: true,
-    place: "app",
-    subject: { kind: "site" },
-    site: { url: draft },
+    activeSurfaceId: "browser",
+    surfaces: [git, { id: "browser", kind: "browser", url: draft }],
   });
 
-  useRightPanelStore.getState().openPlace(ref, "changes");
+  useRightPanelStore.getState().open(ref, "git");
   openSiteInPanel(ref, stage);
-  expect(panel()).toEqual({
+  expect(useRightPanelStore.getState().byThreadKey[threadKey]).toEqual({
     isOpen: true,
-    place: "app",
-    subject: { kind: "site" },
-    site: { url: stage },
+    activeSurfaceId: "browser",
+    surfaces: [git, { id: "browser", kind: "browser", url: stage }],
   });
 });
 
-// witness: apps/web/src/rightPanelStore.ts | keeps(panel) ? { ...panel, site: { url, copy } } : panel, → panel,
-it("RP-OPENERCOPY: The App an opener opened on a Draft's Preview without naming its copy, a tile pressed on the Draft's sheet outside the conversation, keeps the copy its address served, so once the change merged and its Preview ended the App follows the Draft to its Mate's main preview; breaks: the App reads Nothing runs at the Preview's host once the Draft merged", () => {
+// witness: apps/web/src/rightPanelStore.ts | keeps(entry) ? { ...entry, copy } : entry, → entry,
+it("RP-OPENERCOPY: A browser tab an opener opened on a Draft's Preview without naming its copy, a tile pressed on the Draft's sheet outside the conversation, keeps the copy its address served, so once the change merged and its Preview ended the tab follows the Draft to its Mate's main preview; breaks: the tab reads Nothing runs at the Preview's host once the Draft merged", () => {
   const main: AppAddress = {
     key: "appstage.sprig.example",
     host: "appstage.sprig.example",
@@ -94,10 +96,13 @@ it("RP-OPENERCOPY: The App an opener opened on a Draft's Preview without naming 
     line: ["In review", "#8"],
   };
   const url = `${preview.url}/referrals`;
-  openWithPanel({ isOpen: false });
+  openWithPanel({ isOpen: false, activeSurfaceId: null, surfaces: [] });
   openSiteInPanel(ref, url);
-  // What the App's browser does with the page it shows (`PanelBrowser`).
-  const shown = () => panel()?.site ?? {};
+  // What the panel's browser does with the tab it shows (`PanelBrowser`).
+  const shown = () => {
+    const tab = useRightPanelStore.getState().byThreadKey[threadKey]?.surfaces[0];
+    return tab?.kind === "browser" ? tab : {};
+  };
   const copy = tabCopy(shown(), [preview, main]);
   if (copy !== undefined) useRightPanelStore.getState().keepCopy(url, copy);
   const merged = { kind: "runs", url: main.url } as const;
@@ -107,28 +112,124 @@ it("RP-OPENERCOPY: The App an opener opened on a Draft's Preview without naming 
   ).toEqual({ kind: "target", target: main, followed: true });
 });
 
-// witness: apps/web/src/rightPanelStore.ts | const ThreadPanels = ForwardCompatibleRecord(ThreadPanel); → const ThreadPanels = ForwardCompatibleRecord(ThreadPanel.check(Schema.makeFilter((panel) => panel.place !== undefined)));
-it("RP1: A panel a browser saved while the panel had tabs opens as it was left, open or shut, on the panel's first place; breaks: everyone's panel shuts, or opens on nothing, after the update", () => {
-  expect(
-    openWithPanel({
-      isOpen: true,
-      activeSurfaceId: "git",
-      surfaces: [{ id: "git", kind: "git" }],
-    }),
-  ).toEqual({ isOpen: true });
+// witness: apps/web/src/rightPanelStore.ts | const isOpen = panel.isOpen && surfaces.length > 0; → const isOpen = panel.isOpen;
+it("RP1: A retired saved tab is discarded and its empty conversation panel stays closed", () => {
+  expect(openWithPanel({ surfaces: [zerops], activeSurfaceId: zerops.id, isOpen: true })).toEqual({
+    surfaces: [],
+    activeSurfaceId: null,
+    isOpen: false,
+  });
 });
 
-// witness: apps/web/src/rightPanelStore.ts | file.revealRequestId !== revealRequestId → file.revealRequestId === -1
-it("RP-REVEALSETTLED: Showing a file rendered drops the line it was opened at in place, never a newer reveal of the same file; breaks: a Markdown file opened at a line shows its source again after a thread switch", () => {
+// witness: apps/web/src/rightPanelStore.ts | const fallbackId = isOpen ? surfaces[0]?.id : undefined; → const fallbackId = isOpen ? surfaces[1]?.id : undefined;
+it("RP-LOSTTAB: An open saved panel selects the first surviving tab when its active tab is unreadable", () => {
+  const legacyKey = accountStorageKeyOf(owner, "t3code:right-panel-state:v2");
+  const legacyBytes = `{
+  "state": { "byThreadKey": { "${threadKey}": { "surfaces": [{"id":"git","kind":"git"}], "activeSurfaceId": "git", "isOpen": true } } },
+  "version": 28
+}
+`;
+  storage.setItem(legacyKey, legacyBytes);
+
+  expect(openWithPanel({ surfaces: [work, git], activeSurfaceId: work.id, isOpen: true })).toEqual({
+    surfaces: [git],
+    activeSurfaceId: "git",
+    isOpen: true,
+  });
+
+  useRightPanelStore.getState().open(ref, "files");
+  expect(JSON.parse(storage.getItem(storageKey) ?? "null")).toEqual({
+    state: {
+      byThreadKey: {
+        [threadKey]: {
+          surfaces: [git, { id: "files", kind: "files" }],
+          activeSurfaceId: "files",
+          isOpen: true,
+        },
+      },
+    },
+  });
+  expect(storage.getItem(legacyKey)).toBe(legacyBytes);
+});
+
+// witness: apps/web/src/rightPanelStore.ts | id === `data:${service}` → id.startsWith("data:")
+it("RP-READABLE: Unknown and malformed saved tabs are discarded while every readable tab can render its page; a saved change tab of before is dropped, a change being its sheet's", () => {
+  const surfaces = [
+    { id: "files", kind: "files" },
+    { id: "agents", kind: "agents" },
+    {
+      id: "browser",
+      kind: "browser",
+      url: "https://app.example/admin?view=orders#today",
+      copy: { number: 2, acquiredAt: "2026-12-17T10:00:00Z" },
+    },
+    { id: "mac", kind: "mac" },
+    { id: "data", kind: "data" },
+    { id: "data:db", kind: "data", service: "db" },
+    git,
+    { id: "crew", kind: "crew" },
+    { id: "mcp", kind: "mcp" },
+    { id: "persona", kind: "persona" },
+    { id: "express", kind: "express" },
+    { id: "vault", kind: "vault" },
+    { id: "overview", kind: "overview" },
+    {
+      id: "terminal:shell",
+      kind: "terminal",
+      resourceId: "shell",
+      terminalIds: ["shell", "logs"],
+      activeTerminalId: "logs",
+      splitDirection: "vertical",
+    },
+    {
+      id: "file:README.md",
+      kind: "file",
+      relativePath: "README.md",
+      revealLine: 3,
+      revealRequestId: 1,
+    },
+  ] satisfies RightPanelSurface[];
+  const panel = openWithPanel({
+    surfaces: [
+      { id: "future", kind: "future" },
+      zerops,
+      { id: "service:app", kind: "browser", service: "app", url: "https://app.example" },
+      { id: "data:other", kind: "data", service: "db" },
+      { id: "change:g:4", kind: "change", groupId: "g", number: 4 },
+      { id: "draft:g:2", kind: "draft", groupId: "g", number: 2 },
+      ...surfaces,
+    ],
+    activeSurfaceId: "git",
+    isOpen: true,
+  });
+
+  expect(panel).toEqual({ surfaces, activeSurfaceId: "git", isOpen: true });
+  for (const { id, kind } of panel!.surfaces) {
+    const markup = renderToStaticMarkup(
+      createElement(RightPanelPage, {
+        kind,
+        mate: undefined,
+        children: createElement("output", null, id),
+      }),
+    );
+    expect(markup).toContain(`<output>${id}</output>`);
+  }
+});
+
+// witness: apps/web/src/rightPanelStore.ts | existing.revealRequestId !== revealRequestId → existing.revealRequestId === -1
+it("RP-REVEALSETTLED: Showing a file tab rendered drops the line it was opened at in place, never a newer reveal of the same file; breaks: a Markdown tab opened at a line shows its source again after a thread switch", () => {
   useRightPanelStore.getState().openFile(ref, "notes.md", 4);
-  const fileTab = () => panel()?.file;
+  const fileTab = () =>
+    useRightPanelStore
+      .getState()
+      .byThreadKey[threadKey]?.surfaces.find((surface) => surface.id === "file:notes.md");
   const opened = fileTab();
-  if (opened === undefined) throw new Error("The file did not open.");
+  if (opened?.kind !== "file") throw new Error("The file tab did not open.");
   useRightPanelStore.getState().openFile(ref, "notes.md", 9);
   useRightPanelStore.getState().settleFileReveal(ref, "notes.md", opened.revealRequestId);
   expect(fileTab()).toMatchObject({ revealLine: 9 });
   const newer = fileTab();
-  if (newer === undefined) throw new Error("The file closed.");
+  if (newer?.kind !== "file") throw new Error("The file tab closed.");
   useRightPanelStore.getState().settleFileReveal(ref, "notes.md", newer.revealRequestId);
   expect(fileTab()).toMatchObject({ revealLine: null, revealRequestId: newer.revealRequestId });
 });

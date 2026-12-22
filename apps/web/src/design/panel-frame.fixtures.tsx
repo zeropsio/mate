@@ -1,69 +1,90 @@
 /**
- * A side-panel page in the real frame, for the design harnesses: a visit's head (its way back, its
- * title and its edge for the page's one action) or a Mate's places under a version, around fixture
- * content. Fixtures only.
+ * A side-panel page in the real tab strip and under its real head, for the design harnesses:
+ * fixture content where the conversation would hand the page its own. Fixtures only.
  */
 import type { ReactNode } from "react";
 
-import { SidePanelFrame } from "~/components/sidePanel/SidePanelFrame";
-import type { PanelPlace, PanelVisit } from "~/components/sidePanel/sidePanel.logic";
+import { RightPanelPage } from "~/components/RightPanelPage";
+import { RightPanelTabs } from "~/components/RightPanelTabs";
+import { RightPanelMaximizeControl } from "~/components/chat/PanelLayoutControls";
+import type { RightPanelSurface } from "~/rightPanelStore";
 
 const nothing = () => undefined;
 
-/** A set-up page as a visit over the panel, back to the merged app. */
-export function HarnessVisit({
-  visit,
-  mate,
-  backTo = "Merged app",
-  width,
-  children,
-}: {
-  readonly visit: PanelVisit;
-  readonly mate: string;
-  readonly backTo?: string;
-  readonly width?: number;
-  readonly children: ReactNode;
-}) {
-  return (
-    <SidePanelFrame
-      controls={{ maximized: false, onToggleMaximized: nothing, onClose: nothing }}
-      {...(width === undefined ? {} : { defaultWidth: width })}
-      head={{ kind: "visit", visit, backTo, onBack: nothing }}
-      mate={mate}
-      mode="inline"
-      pageKey={visit}
-      widthStorageKey={`mate:design:panel-width:${String(width ?? "default")}`}
-    >
-      {children}
-    </SidePanelFrame>
-  );
-}
+/** Every page a Mate's conversation offers. */
+const AVAILABILITY = {
+  overview: "hidden",
+  browser: "available",
+  mac: "available",
+  git: "available",
+  files: "available",
+  file: "available",
+  data: "available",
+  vault: "available",
+  services: "available",
+  terminal: "available",
+  mcp: "available",
+  persona: "available",
+  agents: "available",
+  crew: "available",
+  express: "available",
+} as const;
 
-/** A place of a Mate's panel under the version heading it. */
-export function HarnessPlace({
-  place,
+/** The pages a harness draws: a tab of its own kind, with nothing of its own to name. */
+export type HarnessPageKind = Exclude<RightPanelSurface["kind"], "file" | "terminal" | "browser">;
+
+/** A page as the panel's one open tab, or the last of several (`beside`). */
+export function HarnessPage({
+  page,
+  surface,
+  beside = [],
   mate,
-  subject,
   width,
   children,
 }: {
-  readonly place: PanelPlace;
+  readonly page?: HarnessPageKind;
+  /** The tab itself, where its kind alone does not make one (a shell, a site). */
+  readonly surface?: RightPanelSurface;
+  readonly beside?: ReadonlyArray<HarnessPageKind>;
   readonly mate: string;
-  readonly subject: ReactNode;
   readonly width?: number;
   readonly children: ReactNode;
 }) {
+  const shown = surface ?? { id: page ?? "files", kind: page ?? "files" };
   return (
-    <SidePanelFrame
-      controls={{ maximized: false, onToggleMaximized: nothing, onClose: nothing }}
+    <RightPanelTabs
+      activeSurfaceId={shown.id}
+      availability={AVAILABILITY}
       {...(width === undefined ? {} : { defaultWidth: width })}
-      head={{ kind: "places", subject, place, onPlace: nothing }}
-      mate={mate}
+      layoutControls={<RightPanelMaximizeControl maximized={false} onToggle={nothing} />}
+      liveAgentCount={0}
       mode="inline"
-      pageKey={place}
+      onActivate={nothing}
+      onAdd={nothing}
+      onAddTerminal={nothing}
+      onCloseAllSurfaces={nothing}
+      onCloseOtherSurfaces={nothing}
+      onClosePanel={nothing}
+      onCloseSurface={nothing}
+      onCloseSurfacesToRight={nothing}
+      onCopyFilePath={nothing}
+      pendingSurfaceIds={new Set()}
+      surfaces={[
+        ...beside
+          .filter((kind) => kind !== shown.kind)
+          .map((kind): RightPanelSurface => ({ id: kind, kind }) as RightPanelSurface),
+        shown as RightPanelSurface,
+      ]}
+      terminalLabelsById={new Map()}
       widthStorageKey={`mate:design:panel-width:${String(width ?? "default")}`}
     >
-      {children}
-    </SidePanelFrame>
+      {shown.kind === "browser" ? (
+        children
+      ) : (
+        <RightPanelPage kind={shown.kind} mate={mate}>
+          {children}
+        </RightPanelPage>
+      )}
+    </RightPanelTabs>
   );
 }

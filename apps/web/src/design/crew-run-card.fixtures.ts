@@ -361,6 +361,18 @@ export const CREW_RUN_CARD_STATES = {
     }),
     { working: BUILDERS },
   ),
+  long: state(
+    "A plan of 54: three being built, one waits on you, 21 planned, 29 in the code",
+    crew({
+      board: tasks(
+        pieces(1, 29, "landed"),
+        pieces(30, 32, "working"),
+        piece(33, "ready"),
+        pieces(34, 54, "queued"),
+      ),
+    }),
+    { working: BUILDERS },
+  ),
   eleven: state(
     "Eleven pieces, ten in the code",
     crew({ board: tasks(pieces(1, 10, "landed"), piece(11, "working")) }),

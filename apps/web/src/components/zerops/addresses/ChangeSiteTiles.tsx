@@ -112,8 +112,8 @@ function TileMark({ mark, opens }: { readonly mark: ChangePart["mark"]; readonly
 /**
  * One part as a tile: its mark and its name. While it opens, the whole tile is the link, on the
  * link's own quiet ground, and opens the part beside the chat, waking it where it sleeps
- * (`AddressTile`): that it sleeps is not said, since a press on it does the same. Only a tile of the
- * merged code says more, that what it opens is out of date or being updated. With nothing to open it
+ * (`AddressTile`): that it sleeps is not said, since a press on it does the same. While it turns it
+ * says what it waits for (Waking), and a tile of the merged code that what it opens is out of date. With nothing to open it
  * is no press: its mark, its name and what it waits for (`partTileWords`), its build with its meter and
  * clock, unless the surface says so already (`said`). Nothing on it waits in a tooltip, save a name cut
  * short, whole in one. A part with several addresses has its caret after the tile in a row of tiles
@@ -138,7 +138,7 @@ function SiteTile({
   const address = part.address === undefined ? undefined : { ...part.address, place };
   const saying = useSaying(part, partTileWords(part, said));
   const opens = address !== undefined;
-  const says = !opens || (place === "main" && part.mark !== "asleep");
+  const says = !opens || part.mark === "busy" || (place === "main" && part.mark !== "asleep");
   return (
     <AddressTile
       address={address}

@@ -262,6 +262,22 @@ export type AwaitsAddress = (host: string) => boolean;
 const AWAITS_NONE: AwaitsAddress = () => false;
 
 /**
+ * A Mate's runs, each its report gives no address of (it runs, or zcp cannot tell: a server started
+ * by hand is none of zcp's) at its service's own public address, where its project serves one
+ * (`doorOf`, the one address rule). A run asleep keeps none: nothing answers there until it starts.
+ */
+export const runsAtDoors = (
+  runs: ReadonlyArray<HqRun> | undefined,
+  doorOf: (host: string) => string | undefined,
+): ReadonlyArray<HqRun> | undefined =>
+  runs?.map((run) => {
+    if (run.address !== undefined || (run.state !== "running" && run.state !== "unknown"))
+      return run;
+    const address = doorOf(run.host);
+    return address === undefined ? run : { ...run, address };
+  });
+
+/**
  * A Mate's main's previews: its main runs whose stage the Mate tier on `main` declares
  * (`declared`, by hostname), every main run while that tier is unread. zcp reports a main run for
  * every stage service with code in the Mate's project; one main no longer declares (a part a merged
@@ -311,8 +327,7 @@ export function mainPreviewBuilds(runs: ReadonlyArray<HqRun> | undefined): boole
  * One that runs with no address of its own keeps its tile: a change's part never leaves its card
  * for having nothing to open. It says it has no public address yet only while its service's
  * public address is on its way (`awaitsAddress`); a worker or an internal API serves none by
- * design, and one whose door is live already (an own domain, the subdomain zcp has yet to report)
- * opens nothing from here: each says it runs. One zcp cannot tell of (`unknown`) keeps its tile,
+ * design, and says it runs. One zcp cannot tell of (`unknown`) keeps its tile,
  * quiet, and opens only where it has an address: zcp reports every run so while one of its own
  * reads fails, and a row whose tiles all left for that gap would empty and fill again with each
  * report.

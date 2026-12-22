@@ -8,7 +8,8 @@
  * who signed each login in (`ZeropsProjectSigners`, an agent's own login and
  * any beyond the defaults) and signs out every login whose signer HQ said `left` or
  * `no_access` for, by the one sign-out a person can ask for (`ZeropsSignOut`):
- * its login session cancelled, its live provider sessions stopped, its CLI
+ * its login session cancelled (never one a person who stays started, as a new owner signing in
+ * while the hand-over reaches the Mate), its live provider sessions stopped, its CLI
  * logged out, its credential gone, an agent's flag cleared. Any other answer
  * signs nobody out: HQ silent — unreachable, refusing, or `unknown` for a
  * person — never logs a room out. A sign-out that stumbles is logged, the rest go on.
@@ -43,7 +44,7 @@ import * as Stream from "effect/Stream";
 import * as ServerConfig from "../config.ts";
 import { KNOWN_AGENT_IDS, ZeropsAgentAuth } from "./ZeropsAgentAuth.ts";
 import { withLogins, ZeropsLogins } from "./ZeropsLogins.ts";
-import { BY_SERVER } from "./loginActs.ts";
+import type { Offboarder } from "./loginActs.ts";
 import { type MateOwner, ZeropsMateOwner } from "./ZeropsMateOwner.ts";
 import { type ProjectSigners, ZeropsProjectSigners } from "./ZeropsProjectSigners.ts";
 import { type SignerStandings, ZeropsSignerStanding } from "./ZeropsSignerStanding.ts";
@@ -124,22 +125,25 @@ export const make = (options: {
         const lost = owner === null ? previous : undefined;
         const signers = yield* options.signers;
         const targets = new Map<string, SignOutTarget>();
+        const gone = (person: ZeropsUserId) =>
+          heard[person] === "left" || heard[person] === "no_access";
+        const ends = (signer: ZeropsUserId | undefined) =>
+          handOver ? signer !== owner : signer === undefined || signer === lost;
+        const offboarder: Offboarder = {
+          ends: (person) => gone(person) || ((handOver || lost !== undefined) && ends(person)),
+        };
         if (handOver || lost !== undefined) {
-          const ends = (signer: ZeropsUserId | undefined) =>
-            handOver ? signer !== owner : signer === undefined || signer === lost;
           for (const target of personalSignOutTargets(ends, signers, yield* options.logins))
             targets.set(targetKey(target), target);
         }
         for (const [key, signer] of Object.entries(signers)) {
-          if (signer.length === 0) continue;
-          const standing = heard[signer];
-          if (standing !== "left" && standing !== "no_access") continue;
+          if (signer.length === 0 || !gone(signer)) continue;
           const target = targetOf(key);
           targets.set(targetKey(target), target);
         }
         let signedOut = 0;
         for (const target of targets.values()) {
-          const done = yield* options.signOut(target, BY_SERVER).pipe(
+          const done = yield* options.signOut(target, offboarder).pipe(
             Effect.as(true),
             Effect.catch((error) =>
               Effect.as(

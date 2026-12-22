@@ -31,7 +31,6 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "../../ui/button";
 import { Card } from "../../ui/card";
 import { Collapsible, CollapsibleTrigger } from "../../ui/collapsible";
-import { PanelPageBar } from "../../sidePanel/PanelPageParts";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "../../ui/input-group";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../../ui/menu";
 import { Skeleton } from "../../ui/skeleton";
@@ -192,6 +191,7 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
     null,
   );
   const scroller = useRef<HTMLDivElement>(null);
+  const [scrolled, setScrolled] = useState(false);
 
   const mateName = props.who.kind === "mate" ? props.who.name : null;
   const q = query.trim();
@@ -418,48 +418,7 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
   // Nothing to search or write in until there are values to show.
   const held = view.status === "unread" || nothingShown;
   const header = (
-    <PanelPageBar
-      end={
-        <span className="flex items-center gap-1.5">
-          <Button
-            disabled={held || editing || writable.length === 0}
-            onClick={() => {
-              setOpenRow(null);
-              setQuery("");
-              setMode({ kind: "add" });
-            }}
-            size="sm"
-            variant="secondary"
-          >
-            <PlusIcon />
-            Add
-          </Button>
-          <Menu>
-            <MenuTrigger
-              render={<Button aria-label="More" disabled={held} size="icon-sm" variant="ghost" />}
-            >
-              <EllipsisIcon />
-            </MenuTrigger>
-            <MenuPopup align="end" width="fit">
-              {writable.map((scope) => (
-                <MenuItem
-                  disabled={editing}
-                  key={scope.id}
-                  onClick={() => {
-                    setOpenRow(null);
-                    setQuery("");
-                    setMode({ kind: "text", scopeId: scope.id, text: vaultToText(scope) });
-                  }}
-                >
-                  <TextIcon />
-                  {vaultName(scope, mateName)} as text
-                </MenuItem>
-              ))}
-            </MenuPopup>
-          </Menu>
-        </span>
-      }
-    >
+    <div className="flex h-12 flex-none items-center gap-1.5 pr-2.5 pl-3" data-vault-header>
       <InputGroup className="min-w-0 flex-1">
         <InputGroupAddon>
           <SearchIcon aria-hidden />
@@ -490,7 +449,43 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
           </InputGroupAddon>
         )}
       </InputGroup>
-    </PanelPageBar>
+      <Button
+        disabled={held || editing || writable.length === 0}
+        onClick={() => {
+          setOpenRow(null);
+          setQuery("");
+          setMode({ kind: "add" });
+        }}
+        size="sm"
+        variant="secondary"
+      >
+        <PlusIcon />
+        Add
+      </Button>
+      <Menu>
+        <MenuTrigger
+          render={<Button aria-label="More" disabled={held} size="icon-sm" variant="ghost" />}
+        >
+          <EllipsisIcon />
+        </MenuTrigger>
+        <MenuPopup align="end" width="fit">
+          {writable.map((scope) => (
+            <MenuItem
+              disabled={editing}
+              key={scope.id}
+              onClick={() => {
+                setOpenRow(null);
+                setQuery("");
+                setMode({ kind: "text", scopeId: scope.id, text: vaultToText(scope) });
+              }}
+            >
+              <TextIcon />
+              {vaultName(scope, mateName)} as text
+            </MenuItem>
+          ))}
+        </MenuPopup>
+      </Menu>
+    </div>
   );
 
   const failure =
@@ -514,9 +509,9 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
         data-vault-panel={failed ? "failed" : "unread"}
       >
         {header}
-        <div className="min-h-0 flex-1">
+        <div className="min-h-0 flex-1 border-t border-transparent">
           {failed ? (
-            <div className="grid gap-6 p-5 pb-12" data-vault-list>
+            <div className="grid gap-6 px-3 pt-1 pb-12" data-vault-list>
               {failure}
             </div>
           ) : (
@@ -823,8 +818,16 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
       data-vault-panel={view.status}
     >
       {header}
-      <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-width:thin]" ref={scroller}>
-        <div className="grid gap-6 p-5 pb-12" data-vault-list>
+      <div
+        className={
+          scrolled
+            ? "min-h-0 flex-1 overflow-y-auto border-t border-border/70 [scrollbar-width:thin]"
+            : "min-h-0 flex-1 overflow-y-auto border-t border-transparent [scrollbar-width:thin]"
+        }
+        onScroll={(event) => setScrolled(event.currentTarget.scrollTop > 0)}
+        ref={scroller}
+      >
+        <div className="grid gap-6 px-3 pt-1 pb-12" data-vault-list>
           {failure}
           {list()}
         </div>
@@ -840,7 +843,7 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
  */
 function VaultHeld() {
   return (
-    <div aria-busy="true" className="grid gap-6 p-5 pb-12" data-vault-skeleton>
+    <div aria-busy="true" className="grid gap-6 px-3 pt-1 pb-12" data-vault-skeleton>
       <HeldSection label={<Skeleton className="h-3.5 w-20" />}>
         <HeldRow name={<Skeleton className="h-3 w-24" surface="card" />} />
         <HeldRow name={<Skeleton className="h-3 w-16" surface="card" />} />

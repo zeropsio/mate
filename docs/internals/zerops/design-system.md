@@ -115,8 +115,8 @@ One word for each thing:
   same in every standing ("Your app's merged code, running in Lark's workspace"): how it stands is its
   badge's alone, **Up to date**, or **Out of date** (**N changes behind**) with **Update**. Then its tiles, and one
   press to its Mate's tasks. A part whose newest deploy failed **didn't build** on its tile there. A change's card
-  carries only that change's own facts. Its tiles are led by how long they last: **Temporary preview** before its
-  own copy's, **Main** before main's. From its merge until main runs it, its own copy keeps opening beside **Main is
+  carries only that change's own facts. Its own copy's tiles stand with no word before them, main's after
+  **Main**. From its merge until main runs it, its own copy keeps opening beside **Main is
   building** (or **Main didn't build**); then main's tiles take its place, whatever main does next. Live, it has none.
   Every surface reads one verdict, `mainPreviewStanding` and `mainPreviewFailure`, and one set of words,
   `MAIN_PREVIEW_WORDS`, in client-runtime's `zerops/mainPreview.ts`.

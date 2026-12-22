@@ -75,10 +75,6 @@ function acceptedNotReady(agent: ZeropsAgentAuth): boolean {
 export const startsAtOnce = (agent: Partial<Pick<ZeropsAgentAuth, "credPresent">>): boolean =>
   agent.credPresent !== true;
 
-export function signInOpenedAt(login: ZeropsAgentLoginState | undefined, now: number): number {
-  return login !== undefined && loginRunning(login) ? DateTime.toEpochMillis(login.startedAt) : now;
-}
-
 /** The press that starts a login over a sign-in the agent holds. */
 export const REPLACE_SIGN_IN_PRESS = "Sign in with your account";
 
@@ -115,18 +111,22 @@ export function openAgentOf(
 }
 
 /**
- * The attempt a card shows: a login still running, however old; a finished one only if it began
- * after the card opened (`since`, wall ms). A failure left from an earlier attempt is not this
- * one's outcome, and the card starts afresh.
+ * The attempt a card shows: a login still running, however old; a finished one, a stopped one too,
+ * unless it is from before the card opened (`before`: the login as it stood then). An outcome left
+ * from an earlier attempt is not this one's, and the card starts afresh. Both starts are by the
+ * Mate's clock, never compared with this browser's.
  */
 export function currentAttempt(
   login: ZeropsAgentLoginState | undefined,
-  since: number | null,
+  opening: { readonly before: ZeropsAgentLoginState | undefined } | null,
 ): ZeropsAgentLoginState | undefined {
-  if (login === undefined || login.phase === "cancelled") return undefined;
-  if (loginRunning(login)) return login;
-  if (since === null) return undefined;
-  return DateTime.toEpochMillis(login.startedAt) >= since ? login : undefined;
+  if (login === undefined || loginRunning(login)) return login;
+  if (opening === null) return undefined;
+  const { before } = opening;
+  if (before === undefined || DateTime.isGreaterThan(login.startedAt, before.startedAt))
+    return login;
+  const ended = loginRunning(before) && DateTime.Equivalence(before.startedAt, login.startedAt);
+  return ended ? login : undefined;
 }
 
 /**
@@ -176,6 +176,7 @@ export type AgentSignInSteps =
 
 /** What a sign-in says where its login stopped without a reason. */
 const SIGN_IN_FAILED_LINE = "The sign-in didn't finish.";
+const SIGN_IN_STOPPED_LINE = "This sign-in was stopped.";
 
 /**
  * The open card's steps for where its login stands: the page is ready once the login printed its
@@ -187,6 +188,11 @@ export function agentSignInSteps(input: {
   readonly agentId: ZeropsAgentId;
   /** The attempt the card shows (`currentAttempt`). */
   readonly login: ZeropsAgentLoginState | undefined;
+  /**
+   * The card's press has no attempt to show and none is coming: the Mate refused the start, with
+   * its reason, or holds the attempt no longer (it restarted), without one.
+   */
+  readonly over?: { readonly why: string | undefined } | undefined;
   /** The person pressed *Open* on this attempt. */
   readonly opened: boolean;
   /** The Mate takes a pasted code in a field (`agentLoginCode`). */
@@ -206,6 +212,11 @@ export function agentSignInSteps(input: {
       ? input.sent.code
       : undefined;
   if (login?.phase === "succeeded") return { kind: "signed-in" };
+  if (login?.phase === "cancelled") return { kind: "failed", why: SIGN_IN_STOPPED_LINE };
+  if (login === undefined && input.over !== undefined) {
+    const why = input.over.why?.trim() ?? "";
+    return { kind: "failed", why: why.length > 0 ? sentence(why) : SIGN_IN_FAILED_LINE };
+  }
   if (login?.phase === "failed") {
     const why = login.message?.trim() ?? "";
     const said = why.length > 0 ? sentence(why) : SIGN_IN_FAILED_LINE;

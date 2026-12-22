@@ -203,6 +203,29 @@ export interface CrewRunPiece {
   readonly dropped: boolean;
 }
 
+/** A plan's pieces as its list stands them, each piece on one shelf. */
+export interface CrewPieceShelves {
+  /** Under way or waiting on someone: what waits on the reader first, then what broke. */
+  readonly now: ReadonlyArray<CrewRunPiece>;
+  /** Planned, in the plan's order. */
+  readonly next: ReadonlyArray<CrewRunPiece>;
+  /** Finished or taken off the plan. */
+  readonly over: ReadonlyArray<CrewRunPiece>;
+}
+
+/** Where each piece of a plan stands in its list: a finished one never pushes a live one down. */
+export function crewPieceShelves(pieces: ReadonlyArray<CrewRunPiece>): CrewPieceShelves {
+  const rank = ({ tone, busy }: CrewRunPiece): number =>
+    tone === "attention" ? 0 : tone === "failed" ? 1 : busy || tone === "busy" ? 2 : 3;
+  const open = pieces.filter((piece) => !piece.done && !piece.dropped);
+  const live = (piece: CrewRunPiece) => piece.built || rank(piece) < 3;
+  return {
+    now: open.filter(live).toSorted((a, b) => rank(a) - rank(b)),
+    next: open.filter((piece) => !live(piece)),
+    over: pieces.filter((piece) => piece.done || piece.dropped),
+  };
+}
+
 /** A crewmate's face on the card's line-up, its corner state only. */
 export interface CrewRunSeatFace {
   readonly handle: string;

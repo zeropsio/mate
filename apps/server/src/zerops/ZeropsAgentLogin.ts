@@ -105,7 +105,7 @@ import { subscribeBeforeSnapshot } from "../utils/subscribeBeforeSnapshot.ts";
 import { ZeropsAgentAuth } from "./ZeropsAgentAuth.ts";
 import { resolveLoginTarget, verifyAgentIn, withLogins, ZeropsLogins } from "./ZeropsLogins.ts";
 import { isZeropsEnvironment } from "./ZeropsEnvironment.ts";
-import { loginActRefusal, type LoginAsker } from "./loginActs.ts";
+import { isOffboarder, loginActRefusal, type LoginAsker } from "./loginActs.ts";
 import {
   type SessionSubject,
   ZEROPS_AGENT_LOGIN_COMMANDS,
@@ -150,6 +150,12 @@ const AWAITING_CODE_PHASES: ReadonlySet<ZeropsAgentLoginState["phase"]> = new Se
   "awaiting-browser",
   "awaiting-code",
 ]);
+
+/**
+ * How long a login's CLI may run without showing its link or prompt before the sign-in fails and
+ * says so. Its page came within 10 s in every measured run, also of a machine held for 3 s.
+ */
+const PAGE_WITHIN = Duration.minutes(1);
 
 /** Phases after the CLI showed its link or prompt: an exit from one may have signed in. */
 const SHOWN_PHASES: ReadonlySet<ZeropsAgentLoginState["phase"]> = new Set([
@@ -309,7 +315,7 @@ export class ZeropsAgentLogin extends Context.Service<
     ) => Effect.Effect<ZeropsAgentLoginStartResult, TerminalError | ZeropsAgentLoginError>;
     /**
      * Ends the sign-in running on the login. A person may end only one they started
-     * (`loginActs.ts`); the server ends any.
+     * (`loginActs.ts`); the server ends any, and offboarding only one its people started.
      */
     readonly cancel: (
       agentId: ZeropsAgentId,
@@ -677,6 +683,21 @@ export const make = (options: ZeropsAgentLoginOptions) =>
         yield* settle(key, token, session, before, stepped);
       });
 
+    /** The sign-in is over and failed: its session and scratch home go, and it says why. */
+    const failSession = (key: string, session: ActiveSession, message: string) =>
+      Effect.gen(function* () {
+        disposeSession(key, session.token);
+        yield* homes.discard(key);
+        const before = (yield* Ref.get(state)).logins[key];
+        yield* setLoginState(key, {
+          phase: "failed",
+          message,
+          terminal: session.terminal,
+          startedAt: before?.startedAt ?? (yield* DateTime.now),
+          startedBy: session.startedBy,
+        });
+      });
+
     /**
      * The login's process ended while the walker still waited on it — it
      * crashed, was killed, quit on a screen the walker did not recognize, or
@@ -718,16 +739,25 @@ export const make = (options: ZeropsAgentLoginOptions) =>
             });
           }
         }
-        disposeSession(key, token);
-        yield* homes.discard(key);
-        const before = (yield* Ref.get(state)).logins[key];
-        yield* setLoginState(key, {
-          phase: "failed",
-          message: `The sign-in ended before it finished (${detail}). Start it again.`,
-          terminal: session.terminal,
-          startedAt: before?.startedAt ?? (yield* DateTime.now),
-          startedBy: session.startedBy,
-        });
+        yield* failSession(
+          key,
+          session,
+          `The sign-in ended before it finished (${detail}). Start it again.`,
+        );
+      });
+
+    /** Ends a sign-in whose CLI ran {@link PAGE_WITHIN} without showing its link or prompt. */
+    const endWithoutPage = (key: string, token: symbol): Effect.Effect<void> =>
+      Effect.gen(function* () {
+        const session = liveSession(key, token);
+        const phase = (yield* Ref.get(state)).logins[key]?.phase;
+        if (session === undefined || phase !== "menu") return;
+        yield* failSession(
+          key,
+          session,
+          "The sign-in brought no page within a minute. Start it again.",
+        );
+        yield* terminalManager.close(session.terminal).pipe(Effect.ignore);
       });
 
     const attachTerminalListener = (key: string, token: symbol, terminal: TerminalSessionInput) =>
@@ -816,6 +846,10 @@ export const make = (options: ZeropsAgentLoginOptions) =>
           );
 
           yield* setLoginState(key, { phase: "menu", terminal, startedAt, startedBy });
+          yield* Effect.sleep(PAGE_WITHIN).pipe(
+            Effect.andThen(Effect.uninterruptible(endWithoutPage(key, token))),
+            Effect.forkIn(connection.scope),
+          );
           // Arms the FIRST countdown too — mirrors the GUI walker sending
           // the command and immediately being subject to the stall timer —
           // for a login that opens on menus: another CLI can take longer than
@@ -878,8 +912,10 @@ export const make = (options: ZeropsAgentLoginOptions) =>
     ): Effect.Effect<void, TerminalError | ZeropsAgentLoginError> =>
       Effect.gen(function* () {
         const key = loginId ?? agentId;
-        const refusal = loginActRefusal("cancel", { starter: yield* runningStarter(key) }, asker);
+        const starter = yield* runningStarter(key);
+        const refusal = loginActRefusal("cancel", { starter }, asker);
         if (refusal !== undefined) return yield* refusal;
+        if (isOffboarder(asker) && starter !== undefined && !asker.ends(starter)) return;
         const session = sessions.get(key);
         // A start still opening its terminal is its own to finish or undo.
         if (session?.status !== "live") {

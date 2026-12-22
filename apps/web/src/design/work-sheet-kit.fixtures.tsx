@@ -225,10 +225,7 @@ export const REVIEWS_WORK: SheetWork = {
 };
 
 /** What a host hands a change's sheet: its Mate's face, its crew, the work it draws, its task. */
-export type KitSheetHost = Pick<
-  ChangeReviewViewProps,
-  "queue" | "builtMs" | "frame" | "ahead" | "onLineNote"
-> & {
+export type KitSheetHost = Pick<ChangeReviewViewProps, "queue" | "builtMs"> & {
   /** Its Mate's face, and its crew's beside it in the head. */
   readonly face?: ReviewFaceProps | undefined;
   readonly crew?: ProcessCrew | undefined;
@@ -251,11 +248,8 @@ export function kitSheet(state: ChangeSheetKitState, host: KitSheetHost): ReactE
         pullRequest: host.pullRequest,
         work: work === undefined ? undefined : { ...work, files: work.files.files },
       })}
-      ahead={host.ahead}
-      onLineNote={host.onLineNote}
       builtMs={host.builtMs}
       diffs={work?.files.diffs}
-      frame={host.frame}
       onClose={host.onClose ?? noop}
       queue={host.queue}
     />

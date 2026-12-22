@@ -35,7 +35,6 @@ import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collaps
 import { StepNumber } from "../ui/step-number";
 import { Badge } from "~/components/ui/badge";
 import { cn } from "~/lib/utils";
-import { Loading } from "../ui/loading";
 import { Text } from "~/components/ui/text";
 
 /** One numbered step of what the person does on the Mac: its words, then its command or more. */
@@ -273,7 +272,10 @@ type MacWaitKind =
 function removal(removeCommands: ReadonlyArray<string>, forget: () => void) {
   const [remove, vpn] = removeCommands;
   return (
-    <Collapsible data-zerops-mac-remove render={<div className="mx-auto mt-8 w-full max-w-lg" />}>
+    <Collapsible
+      data-zerops-mac-remove
+      render={<div className="mx-auto mt-8 w-full max-w-lg px-4" />}
+    >
       <CollapsibleTrigger className="mx-auto flex rounded-mark text-body text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
         Remove this Mac
       </CollapsibleTrigger>
@@ -332,8 +334,6 @@ export function ZeropsMacPanel({ threadRef }: { readonly threadRef: ScopedThread
     if (text !== "") send({ kind: "text", text });
   };
   if (environmentId === null) return null;
-  // Until the Mate says how its Mac stands, nothing about it is known: the page reads.
-  if (view === undefined) return <Loading label="The Mac" shape="lines" />;
 
   const live = view !== undefined && view !== "unavailable" ? view : undefined;
   const macName = live?.macName ?? "the Mac";
@@ -427,7 +427,7 @@ export function ZeropsMacPanel({ threadRef }: { readonly threadRef: ScopedThread
         </div>
       ) : (
         <div
-          className="mx-auto mt-14 flex w-full max-w-lg flex-col items-center text-center"
+          className="mx-auto mt-14 flex w-full max-w-lg flex-col items-center px-4 text-center"
           data-zerops-mac-wait={wait.kind}
         >
           {macGlyph(wait.kind)}

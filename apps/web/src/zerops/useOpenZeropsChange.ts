@@ -1,5 +1,5 @@
 /**
- * A change's address at HQ, opened on the change's own page here.
+ * A change's address at HQ, opened here: its sheet beside a conversation, its own page elsewhere.
  *
  * A Mate writes its change's address into its conversation — the address HQ redirects into this
  * app — so a link to the organization's *official* HQ is read back as the change it names and
@@ -19,16 +19,17 @@ import { useOpenReview } from "./review";
 
 /**
  * `threadRef` is what decides where the change is drawn. Inside a conversation
- * it opens as its sheet, over the side panel where that stands open, so the
- * reader keeps the message that named it; with no conversation to sit beside —
- * the projects page, a link followed cold — it takes the page instead.
+ * its sheet opens over it, so the reader keeps the message that named it;
+ * with no conversation to sit beside — the projects page, a link followed cold
+ * — it takes the page instead.
  */
 export function useOpenZeropsChange(
   threadRef?: ScopedThreadRef | null,
 ): (href: string) => (() => void) | null {
   const navigate = useNavigate();
-  const openReview = useOpenReview();
   const hqAddress = useHqAddress();
+  const openReview = useOpenReview();
+  const inConversation = threadRef != null;
   return useCallback(
     (href) => {
       if (hqAddress === undefined) return null;
@@ -36,11 +37,7 @@ export function useOpenZeropsChange(
       const link = parseChangeUrl(href, hqAddress);
       if (link === null) return null;
       const change = { groupId: link.appId, number: link.number };
-      if (threadRef) {
-        return () => {
-          openReview({ kind: "change", ...change });
-        };
-      }
+      if (inConversation) return () => openReview({ kind: "change", ...change });
       return () => {
         void navigate({
           to: "/change/$groupId/$number",
@@ -48,6 +45,6 @@ export function useOpenZeropsChange(
         });
       };
     },
-    [hqAddress, navigate, openReview, threadRef],
+    [hqAddress, inConversation, navigate, openReview],
   );
 }

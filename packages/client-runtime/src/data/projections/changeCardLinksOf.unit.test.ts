@@ -42,16 +42,17 @@ function baseline(
 }
 
 /** Its preview of `name`, built and running, with no address zcp reports. */
-const running = (name: string): HqRun => ({
+const running = (name: string, state: HqRun["state"] = "running"): HqRun => ({
   slot: "preview",
   repo: repo?.repo ?? "",
   part: `${name}stage`,
   host: `${name}stage`,
   change: record.number,
   commit: null,
-  state: "running",
+  state,
 });
-const previewRuns = ["app", "web", "worker"].map(running);
+/** Its site's server was started by hand, which zcp cannot tell of. */
+const previewRuns = [running("app"), running("site", "unknown"), running("web"), running("worker")];
 /** The change accepted, HQ offering its preview, whose runs have no address zcp reports. */
 const accepted = {
   ...record,
@@ -71,14 +72,14 @@ const accepted = {
   },
 } as const;
 
-/** The shop's own domain, routed live to the web's stage half, its certificate active. */
-const ownDomain: PublicRoutingValue = {
+/** An own domain of the shop, routed live to `service`, its certificate active. */
+const ownDomain = (domainName: string, service: string): PublicRoutingValue => ({
   projectId: WREN,
   isEditable: true,
   sslEnabled: true,
-  domains: [{ domainName: "shop.example.com", dnsCheckStatus: "OK", sslStatus: "ACTIVE" }],
-  locations: [{ path: "/", port: 3000, serviceStackId: "webstage" }],
-};
+  domains: [{ domainName, dnsCheckStatus: "OK", sslStatus: "ACTIVE" }],
+  locations: [{ path: "/", port: 3000, serviceStackId: service }],
+});
 
 /** The card's links of `change` in the shop, whose Wren reports `runs`. */
 function linksOf(
@@ -148,33 +149,50 @@ it("PJ-MERGEDLINKS: A merged change's card reads its Mate's main from the runs r
   ]);
 });
 
-// witness: packages/client-runtime/src/data/projections/work/index.ts | .filter(({ state }) => state === "pending") → .filter(({ state }) => state !== "off")
-it("PJ-PARTDOOR: A change's part that runs with no address zcp reports says it has no public address yet only while its project's door for it serves nothing yet; one an own domain already serves, its zerops.app switch off, says it runs, and so does one with no door; breaks: a part on the person's own domain reads as having no public address for good", () => {
+// witness: packages/client-runtime/src/data/projections/work/index.ts | return door?.open === true ? door.url : undefined; → return undefined;
+it("PJ-PARTDOOR: A change's part zcp reports no address of opens at its service's own public address where its project serves one, whether zcp says it runs or cannot tell; it says it has no public address yet only while that address serves nothing yet, and one with no door says it runs; breaks: a site that is up, its server started by hand or on the person's own domain, reads as a dead name nobody can open", () => {
   const registry = AtomRegistry.make();
   const store = makeAccountStore(registry);
   const web = { ports: [{ port: 3000, scheme: "http" }] };
+  const holds = (source: string) => ({
+    status: "ACTIVE" as const,
+    activeAppVersion: { id: "v1", source },
+  });
   for (const input of liveZerops({
     running: [],
     projects: [{ id: WREN, publicZone: "a001.prg1-zerops.zone", zeropsSubdomainHost: "a001" }],
     services: [
       { id: "appstage", projectId: WREN, subdomainAccess: true, ...web },
-      { id: "webstage", projectId: WREN, subdomainAccess: false, ...web },
+      { id: "sitestage", projectId: WREN, subdomainAccess: false, ...web, ...holds("NONE") },
+      { id: "webstage", projectId: WREN, subdomainAccess: false, ...web, ...holds("GIT") },
       { id: "workerstage", projectId: WREN },
     ],
   }))
     store.dispatch(input);
   baseline(store, routingsScope(ORG), "zerops-realtime", [
-    { family: "publicRouting", id: "r1", value: ownDomain, revision: zeropsVersion(1) },
+    {
+      family: "publicRouting",
+      id: "r1",
+      value: ownDomain("shop.example.com", "webstage"),
+      revision: zeropsVersion(1),
+    },
+    {
+      family: "publicRouting",
+      id: "r2",
+      value: ownDomain("site.example.com", "sitestage"),
+      revision: zeropsVersion(1),
+    },
   ]);
   const links = linksOf(store, registry, accepted, previewRuns);
   expect(
     (links === undefined || links.kind === "none" ? [] : links.parts).map((part) => [
       part.key,
-      part.words,
+      part.address?.host ?? part.words,
     ]),
   ).toEqual([
     ["appstage", "No public address yet"],
-    ["webstage", "Running"],
+    ["sitestage", "site.example.com"],
+    ["webstage", "shop.example.com"],
     ["workerstage", "Running"],
   ]);
   registry.dispose();

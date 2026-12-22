@@ -349,6 +349,13 @@ const OAUTH_SNAPSHOT: ZeropsAgentAuthSnapshot = {
   ],
 };
 
+const claudeSignedInBy = (subject: ZeropsUserId): ZeropsAgentAuthSnapshot => ({
+  ...OAUTH_SNAPSHOT,
+  agents: OAUTH_SNAPSHOT.agents.map((row) =>
+    row.agentId === "claude-code" ? { ...row, authorizedBy: { subject } } : row,
+  ),
+});
+
 /** An agent's sign-out over fakes that log each step as `[label, whose]`, in call order. */
 const agentSignOutHarness = (input: {
   readonly snapshot?: ZeropsAgentAuthSnapshot;
@@ -357,15 +364,18 @@ const agentSignOutHarness = (input: {
   readonly logoutSucceeds?: boolean;
   readonly credentialStillExists?: boolean | "unreadable";
   readonly clearSignedInFails?: boolean;
+  /** Who has signed Claude in by the time its sessions stopped. */
+  readonly signedInMeanwhile?: ZeropsUserId;
 }) =>
   Effect.gen(function* () {
     const log = yield* Ref.make<ReadonlyArray<readonly [string, string]>>([]);
     const record = (label: string, whose: string) =>
       Ref.update(log, (all) => [...all, [label, whose] as const]);
+    const snapshot = yield* Ref.make(input.snapshot ?? OAUTH_SNAPSHOT);
     const options: ZeropsSignOutOptions = {
       isZeropsEnvironment: true,
       zeropsAgentAuth: {
-        latest: Effect.succeed(input.snapshot ?? OAUTH_SNAPSHOT),
+        latest: Ref.get(snapshot),
         recheckNow: (agentId) => record("recheckNow", agentId),
         invalidatePendingMark: (agentId) => record("invalidatePendingMark", agentId),
       },
@@ -399,6 +409,11 @@ const agentSignOutHarness = (input: {
         record("stopSessions", "agentId" in target ? target.agentId : target.loginId).pipe(
           Effect.andThen(
             input.stopSessionsFails ? Effect.die(new Error("stop dispatch failed")) : Effect.void,
+          ),
+          Effect.andThen(
+            input.signedInMeanwhile === undefined
+              ? Effect.void
+              : Ref.set(snapshot, claudeSignedInBy(input.signedInMeanwhile)),
           ),
         ),
       runLogout: (login) =>
@@ -442,18 +457,31 @@ it.effect(
     }),
 );
 
+// witness: apps/server/src/zerops/ZeropsSignOut.ts | signer !== undefined && !asker.ends(signer)) → signer === undefined && !asker.ends(signer!))
+it.effect(
+  "ZS-SIGNED-IN-ANEW: A login its new owner signed in while a hand-over stopped the former owner's sessions keeps its credential and its flag; breaks: the new owner's first sign-in is logged out right after it succeeds",
+  () =>
+    Effect.gen(function* () {
+      const former = ZeropsUserId.make("u-former");
+      const harness = yield* agentSignOutHarness({
+        snapshot: claudeSignedInBy(former),
+        signedInMeanwhile: ZeropsUserId.make("u-next"),
+      });
+      yield* harness.service.signOut(
+        { agentId: "claude-code" },
+        { ends: (person) => person === former },
+      );
+      assert.deepStrictEqual(yield* harness.steps, ["cancel", "stopSessions"]);
+    }),
+);
+
 // witness: apps/server/src/zerops/ZeropsSignOut.ts | refusedTo("sign-out", target, asker).pipe( → refusedTo("sign-out", target, BY_SERVER).pipe(
 it.effect(
   "ZS-SIGN-OUT-ASKER: an agent's login signed in by one member is signed out for that member or the server, while another member's sign-out is refused before it cancels, stops, logs out or clears anything; breaks: any member signs out the login another member signed in",
   () =>
     Effect.gen(function* () {
       const ada = ZeropsUserId.make("u-ada");
-      const signedByAda: ZeropsAgentAuthSnapshot = {
-        ...OAUTH_SNAPSHOT,
-        agents: OAUTH_SNAPSHOT.agents.map((row) =>
-          row.agentId === "claude-code" ? { ...row, authorizedBy: { subject: ada } } : row,
-        ),
-      };
+      const signedByAda = claudeSignedInBy(ada);
       const other = yield* agentSignOutHarness({ snapshot: signedByAda });
       const refused = yield* Effect.result(
         other.service.signOut(

@@ -25,7 +25,7 @@ export function RightPanelFailure({ onClose }: { readonly onClose: () => void })
 
 type RenderPanel = (threadRef: ScopedThreadRef) => ReactNode;
 
-// Compute the panel's head and page inside the boundary, where their render can fail safely.
+// Compute the panel's launcher and page inside the boundary, where their render can fail safely.
 function RightPanelContents({
   render,
   threadRef,
@@ -37,13 +37,12 @@ function RightPanelContents({
 }
 
 export function RightPanelBoundary({
-  page,
+  activeSurfaceId,
   open,
   render,
   threadRef,
 }: {
-  /** The place or visit shown: moving to another clears a failure. */
-  readonly page: string;
+  readonly activeSurfaceId: string | null;
   readonly open: boolean;
   readonly render: RenderPanel;
   readonly threadRef: ScopedThreadRef | null;
@@ -55,8 +54,11 @@ export function RightPanelBoundary({
   );
   if (!open || threadRef === null) return null;
 
-  // A page that cannot draw leaves the panel closed on its first place, so it opens again whole.
-  const close = () => useRightPanelStore.getState().reset(threadRef);
+  const close = () => {
+    const panel = useRightPanelStore.getState();
+    if (activeSurfaceId === null) panel.close(threadRef);
+    else panel.closeSurface(threadRef, activeSurfaceId);
+  };
 
   return (
     <PanelGlideContext value={glides}>
@@ -65,8 +67,8 @@ export function RightPanelBoundary({
         onError={(error) => {
           staleChunkRecovery.recover(error);
         }}
-        // Moving to another place or visit clears a failure.
-        resetKey={JSON.stringify([scopedThreadKey(threadRef), page])}
+        // Changing tabs clears a failure while keeping healthy tabs and their contents mounted.
+        resetKey={JSON.stringify([scopedThreadKey(threadRef), activeSurfaceId])}
       >
         <RightPanelContents render={render} threadRef={threadRef} />
       </RenderErrorBoundary>

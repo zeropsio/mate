@@ -12,6 +12,6 @@ export default defineFlow<
 >(states, {
   view: PersonaPanelBody,
   frame: "panel",
-  panel: { visit: "persona", mate: personaFixtures.default.mate },
+  panel: { page: "persona", mate: personaFixtures.default.mate },
   states: personaFixtures,
 });

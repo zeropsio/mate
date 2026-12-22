@@ -127,9 +127,8 @@ export interface ChangeCardProps {
   /** HQ asks the reader for its next step: the stop it stands at wears their mark. */
   readonly waits?: boolean | undefined;
   /**
-   * Its sheet or the side panel's Changes shows it, or a message is aimed at it: it stands on the
-   * picked ground, its presses quiet, and folded it carries no press (the panel holds them), so one
-   * primary press stands on the screen.
+   * Its side panel is open, or a message is aimed at it: it stands on the picked ground, and folded
+   * it carries no press (the panel holds them).
    */
   readonly picked?: boolean | undefined;
   /** The caller's clock, for a still picture of a run. */
@@ -910,8 +909,8 @@ function ChangeTiles({
 }
 
 /**
- * How long a change's own addresses last, before its tiles: Temporary preview before its own copy's,
- * Main once main runs it; nothing where none of them opens. Main's beside a Draft say so themselves.
+ * Main before main's tiles, once main runs the change; its own copy's need no word before them.
+ * Main's beside a Draft say so themselves.
  */
 function TilesLead({
   links,
@@ -920,19 +919,17 @@ function TilesLead({
   readonly links: Exclude<ChangeCardLinks, { readonly kind: "none" }>;
   readonly className?: string | undefined;
 }) {
-  const addresses = links.parts.filter(
-    ({ address, main }) => address !== undefined && main !== true,
-  ).length;
-  if (addresses === 0) return null;
+  const opens = links.parts.some(({ address, main }) => address !== undefined && main !== true);
+  if (links.place !== "main" || !opens) return null;
   return (
     <Text className={className} render={<span />} variant="meta">
-      {links.place === "main" ? CHANGE_CARD_WORDS.onMain : CHANGE_CARD_WORDS.temporary(addresses)}
+      {CHANGE_CARD_WORDS.onMain}
     </Text>
   );
 }
 
 /**
- * What the card draws of where its change runs: a part that opens or starts, and one its own copy
+ * What the card and its sheet draw of where its change runs: a part that opens or starts, and one its own copy
  * still builds or wakes. A part with nothing to open and nothing under way is no tile: the card's
  * status names one that did not build.
  */
@@ -973,7 +970,6 @@ function OpenCard({
   crew,
   crewActions = NO_CREW_ACTIONS,
   piecesOpen = false,
-  picked = false,
 }: DrawnProps & {
   /** Its Mate's name, which Reply asks. */
   readonly mate: string;
@@ -1029,8 +1025,6 @@ function OpenCard({
           onHover={setHovered}
           onPress={onPress}
           presses={presses}
-          // Its sheet or the side panel shows it: their press is the one that stands out.
-          quiet={picked}
         />
       )}
     </div>
@@ -1147,10 +1141,7 @@ function OpenCard({
             {tiles === undefined ? (
               reading ? (
                 // While its tiles are read, their row's room: they fill it, nothing moves.
-                <div className="flex h-7 items-center gap-2" aria-hidden="true">
-                  <Text render={<span />} variant="meta">
-                    {CHANGE_CARD_WORDS.temporary(1)}
-                  </Text>
+                <div className="flex h-7 items-center" aria-hidden="true">
                   <Skeleton className="h-7 w-17" still surface="card" />
                 </div>
               ) : null
@@ -1304,7 +1295,6 @@ function CardPresses({
   number,
   disabled,
   standingOf,
-  quiet = false,
   onHover,
   onPress,
 }: {
@@ -1313,8 +1303,6 @@ function CardPresses({
   readonly number: number | undefined;
   readonly disabled: boolean;
   readonly standingOf?: ((act: ProcessAct) => PressStanding) | undefined;
-  /** Another surface shows the work with its own press: no press of these stands out. */
-  readonly quiet?: boolean | undefined;
   readonly onHover: (press: CardPress | undefined) => void;
   readonly onPress: (press: CardPress) => void;
 }) {
@@ -1333,7 +1321,7 @@ function CardPresses({
       standsHeld={heldPress(press)}
       onHover={onHover}
       onPress={onPress}
-      press={quiet && press.look === "primary" ? { ...press, look: "secondary" } : press}
+      press={press}
     />
   );
   if (lead === undefined || destinations.length < 2 || number === undefined)
@@ -1362,7 +1350,7 @@ function CardPresses({
                 aria-label={howFar}
                 disabled={destinations.every(waitsPress)}
                 size="icon-md"
-                variant={quiet ? "secondary" : "primary"}
+                variant="primary"
               />
             }
           >
@@ -1638,7 +1626,7 @@ function Connector({
   );
 }
 
-/** The card's own size, or its sheet's: names at 13 px, glyphs at 16 px. */
+/** The card's own size, or its sheet's: names at 13 px, glyphs at 16 px, wrapped rows 6 px apart. */
 type PathSize = "card" | "sheet";
 
 /**
@@ -1680,8 +1668,11 @@ function Path({
             : "mid";
   return (
     <div
-      // The stops keep one line at every width, a phone's included: their connectors give way.
-      className="-ms-1.5 flex min-w-0 flex-nowrap items-center @max-[22rem]:-ms-1 @max-[20rem]:-ms-0.5"
+      className={cn(
+        "-ms-1.5 flex min-w-0 items-center @max-[22rem]:-ms-1 @max-[20rem]:-ms-0.5",
+        // The card's stops keep one line, a phone's included: their connectors give way.
+        size === "sheet" ? "flex-wrap gap-y-1.5" : "flex-nowrap",
+      )}
       data-slot="path"
     >
       {STOPS.map((stop) => (
@@ -1738,7 +1729,6 @@ export function ChangeCardExpanded({
   pressing = false,
   standingOf,
   note,
-  sites = true,
   onPress,
   steps,
 }: {
@@ -1752,12 +1742,11 @@ export function ChangeCardExpanded({
   /** How each press stands, as on the card (`ChangeCardProps.standingOf`). */
   readonly standingOf?: ((act: ProcessAct) => PressStanding) | undefined;
   readonly note?: ReactNode;
-  /** Its tiles under its path; none where its app stands beside it (the side panel's App). */
-  readonly sites?: boolean | undefined;
   readonly onPress: (press: CardPress) => void;
   readonly steps: (run: ChangeCardRun | undefined, presses: ReactNode | null) => ReactNode;
 }) {
   const model = useChangeCard(process, reader, facts);
+  const tiles = cardTiles(model.links);
   // The press hovered or focused: the arrow and the band say where it takes the card.
   const [hovered, setHovered] = useState<CardPress | undefined>(undefined);
   const mate = (process.part?.builder ?? process.mate).name;
@@ -1786,12 +1775,10 @@ export function ChangeCardExpanded({
         // press their step offers (`ProcessLine`), never again on its path or at the path's end.
         waits={false}
       />
-      {!sites ? null : model.links !== undefined &&
-        model.links !== "reading" &&
-        model.links.parts.length > 0 ? (
+      {tiles !== undefined ? (
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-          <TilesLead links={model.links} />
-          <ChangeTiles links={model.links} />
+          <TilesLead links={tiles} />
+          <ChangeTiles links={tiles} />
         </div>
       ) : model.links === "reading" ? (
         // While its tiles are read, their row's room: they fill it, nothing moves.

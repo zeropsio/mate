@@ -95,7 +95,6 @@ import {
   REPLACE_SIGN_IN_PRESS,
   replacedSignInLine,
   SHOW_WHATS_HAPPENING,
-  signInOpenedAt,
   signInAgents,
   startsAtOnce,
   signInFoot,
@@ -138,6 +137,8 @@ interface AgentSignInViewProps {
   readonly codeField: boolean;
   /** Retained login instructions are inert while their Mate is disconnected. */
   readonly available?: boolean;
+  /** The Mate refused the last start pressed here, with its reason where it gave one. */
+  readonly refused?: { readonly why: string | undefined } | undefined;
   readonly onStart: (agentId: ZeropsAgentId) => void;
   /** Leave the replacement confirmation without starting a login. */
   readonly onDismiss?: (() => void) | undefined;
@@ -174,17 +175,22 @@ const OPENCODE_CARD = {
 
 const OPENCODE = "opencode" as const;
 
+/** A card's opening, or its press again: its login as it stood there, an earlier attempt's. */
+interface SignInOpening {
+  readonly before: AgentSignInViewProps["agents"][number]["login"];
+}
+
 /** The cards, one under another, and the one that stands open among them. */
 export function AgentSignInView(props: AgentSignInViewProps) {
   const { agents, fixed = false } = props;
   const [chosen, setChosen] = useState<ZeropsAgentId | null>(() =>
     fixed ? (agents[0]?.agentId ?? null) : null,
   );
-  // When the open card's attempt began: a failure left from an earlier one is not its outcome.
+  // The open card's opening: an outcome left from an attempt before it is not its own.
   const open = openAgentOf(agents, chosen);
   const openAgent = agents.find((agent) => agent.agentId === open);
-  const [since, setSince] = useState<number | null>(() =>
-    fixed ? signInOpenedAt(openAgent?.login, Date.now()) : null,
+  const [opening, setOpening] = useState<SignInOpening | null>(() =>
+    fixed ? { before: openAgent?.login } : null,
   );
   const [keysOpen, setKeysOpen] = useState(false);
 
@@ -193,7 +199,7 @@ export function AgentSignInView(props: AgentSignInViewProps) {
     props.onFold?.();
     if (openAgent !== undefined && loginRunning(openAgent.login)) props.onCancel(openAgent.agentId);
     setChosen(null);
-    setSince(null);
+    setOpening(null);
     setKeysOpen(false);
   };
   // Choosing a card normally starts its login. A card with a credential asks before replacing it.
@@ -213,7 +219,7 @@ export function AgentSignInView(props: AgentSignInViewProps) {
     const replaces = agent !== undefined && !startsAtOnce(agent) && !loginRunning(agent.login);
     setKeysOpen(false);
     setChosen(agentId);
-    setSince(Date.now());
+    setOpening({ before: agent?.login });
     setWaitsForPress(replaces);
     if (!replaces && !loginRunning(agent?.login) && props.available !== false)
       props.onStart(agentId);
@@ -256,7 +262,7 @@ export function AgentSignInView(props: AgentSignInViewProps) {
         {...props}
         agent={openAgent}
         onClose={onClose}
-        since={since}
+        opening={opening}
         replace={
           !waiting
             ? null
@@ -274,7 +280,7 @@ export function AgentSignInView(props: AgentSignInViewProps) {
         onReplace={() => {
           setWaitsForPress(false);
           started.current = true;
-          setSince(Date.now());
+          setOpening({ before: openAgent.login });
           props.onStart(openAgent.agentId);
         }}
         onRetry={() => choose(openAgent.agentId)}
@@ -437,7 +443,8 @@ function OpenCard({
   title,
   codeField,
   available = true,
-  since,
+  refused,
+  opening,
   replace,
   replacing,
   onAddLogin,
@@ -452,7 +459,7 @@ function OpenCard({
   readonly agent: SignInAgent;
   /** Folds the card back among the others; absent where it is the only one. */
   readonly onClose: (() => void) | undefined;
-  readonly since: number | null;
+  readonly opening: SignInOpening | null;
   /** What signing in replaces, while the login waits for the person's press; null once it does not. */
   readonly replace: string | null;
   readonly replacing: boolean;
@@ -460,16 +467,27 @@ function OpenCard({
   readonly onRetry: () => void;
 }) {
   const agentId = agent.agentId;
-  const attempt = currentAttempt(agent.login, since);
-  const [openedAt, setOpenedAt] = useState<number | null>(null);
+  const attempt = currentAttempt(agent.login, opening);
+  // The opening whose attempt was seen: once the Mate holds it no longer, that sign-in is over.
+  const [seen, setSeen] = useState<SignInOpening | null>(null);
+  if (attempt !== undefined && opening !== null && seen !== opening) setSeen(opening);
+  const over = refused ?? (opening !== null && seen === opening ? { why: undefined } : undefined);
+  const [openedFor, setOpenedFor] = useState<SignInOpening | null | undefined>(undefined);
   const [sentTo, setSentTo] = useState<
     { readonly code: string; readonly attempt: number } | undefined
   >(undefined);
   const [sendFailed, setSendFailed] = useState(false);
   const [watching, setWatching] = useState(watchingFirst);
   // The attempt this card opened its page for: a new attempt opens it afresh.
-  const opened = openedAt !== null && (since === null || openedAt >= since);
-  const steps = agentSignInSteps({ agentId, login: attempt, opened, codeField, sent: sentTo });
+  const opened = openedFor === opening;
+  const steps = agentSignInSteps({
+    agentId,
+    login: attempt,
+    over,
+    opened,
+    codeField,
+    sent: sentTo,
+  });
   // The code this card sent, while the attempt it went to is the one shown.
   const sent =
     steps.kind === "steps" && steps.second.kind === "checking" ? steps.second.code : undefined;
@@ -501,8 +519,8 @@ function OpenCard({
     if (tab === null) return;
     tab.opener = null;
     tab.location.href = readyUrl;
-    setOpenedAt(Date.now());
-  }, [readyUrl, available]);
+    setOpenedFor(opening);
+  }, [readyUrl, available, opening]);
 
   const retry = () => {
     setSentTo(undefined);
@@ -514,7 +532,7 @@ function OpenCard({
       event.preventDefault();
       return;
     }
-    setOpenedAt(Date.now());
+    setOpenedFor(opening);
   };
 
   const submit = (code: string) => {
@@ -1038,6 +1056,7 @@ export function ZeropsAgentSignIn({
   const claim = useMateClaim(project);
   // The press waiting on the claim; a fold, a cancel or a closed card clears it.
   const pressed = useRef<object | null>(null);
+  const [refused, setRefused] = useState<{ readonly why: string | undefined } | undefined>();
   useEffect(
     () => () => {
       pressed.current = null;
@@ -1049,20 +1068,27 @@ export function ZeropsAgentSignIn({
       if (!available) return;
       const press = {};
       pressed.current = press;
+      setRefused(undefined);
       void claimThenSignIn({
         claim,
         wanted: () => pressed.current === press,
-        start: () => start(id, loginId),
+        start: () => {
+          void start(id, loginId).then((outcome) => {
+            if (outcome !== null && pressed.current === press) setRefused(outcome);
+          });
+        },
       });
     },
     [available, claim, loginId, start],
   );
   const onFold = useCallback(() => {
     pressed.current = null;
+    setRefused(undefined);
   }, []);
   const onCancel = useCallback(
     (id: ZeropsAgentId) => {
       pressed.current = null;
+      setRefused(undefined);
       cancel(id, loginId);
     },
     [cancel, loginId],
@@ -1095,6 +1121,7 @@ export function ZeropsAgentSignIn({
   return (
     <AgentSignInView
       available={available}
+      refused={refused}
       arrives={waited.current}
       agents={agents}
       codeField={codeField}
@@ -1191,8 +1218,11 @@ export function ZeropsAgentSignInDialog({
     login !== null
       ? login.login
       : snapshot?.agents.find((agent) => agent.agentId === agentId)?.login;
-  const [openedAt] = useState(() => signInOpenedAt(attempt, Date.now()));
-  const signedIn = currentAttempt(attempt, openedAt)?.phase === "succeeded";
+  // Known once the Mate's logins are: an earlier success heard late is not this dialog's.
+  const known = login !== null || snapshot !== null;
+  const [opening, setOpening] = useState<SignInOpening | null>(null);
+  if (known && opening === null) setOpening({ before: attempt });
+  const signedIn = currentAttempt(attempt, opening)?.phase === "succeeded";
   useEffect(() => {
     if (!signedIn) return;
     const timer = window.setTimeout(onClose, SIGNED_IN_CLOSE_MS);

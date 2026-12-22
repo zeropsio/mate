@@ -1,7 +1,7 @@
 /**
  * A change's one face in its conversation (`changeTokenFace`): the glyph of its stop, `#N` in that
  * stop's ink, and where it is no reply's word its title. A reply's `#N` and a link to its Draft's address, its card's head and the
- * side panel's head all draw it from the one read of HQ's Work (`useChangeTokenFace`), so
+ * side panel's tab and header all draw it from the one read of HQ's Work (`useChangeTokenFace`), so
  * they recolour together as the work moves. The Draft's host never names it: the card carries that.
  */
 import type { ChangeTokenFace } from "@t3tools/client-runtime/zerops/work/changeToken";

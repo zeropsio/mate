@@ -6,7 +6,7 @@
  * the document names.
  */
 import { createContext, use, type ComponentProps, type MouseEvent } from "react";
-import { GitPicture } from "./GitPicture";
+import { useGitRaw } from "~/zerops/useGitRaw";
 import ReactMarkdown from "react-markdown";
 import rehypeRaw from "rehype-raw";
 import rehypeSanitize from "rehype-sanitize";
@@ -180,31 +180,25 @@ function RepoImage({ node: _node, ...props }: ComponentProps<"img"> & { readonly
   const src = (props as Record<string, unknown>)["data-repo-image"];
   const link = readmeLink(typeof src === "string" ? src : "", links.path);
   const path = link.kind === "repo" ? link.target.path : "";
+  const raw = useGitRaw(
+    { appId: links.appId, repo: links.repo, sha: links.sha, path },
+    link.kind === "repo",
+  );
   if (link.kind !== "repo") return null;
+  if (raw.url !== null && raw.type?.startsWith("image/"))
+    return <img className="inline max-w-full" src={raw.url} alt={props.alt ?? ""} />;
   // Still reading: nothing yet. Read and not an image, or not read: the link it was.
-  return (
-    <GitPicture
-      alt={props.alt ?? ""}
-      appId={links.appId}
-      away={(why) =>
-        why === "reading" ? null : (
-          <a
-            href={links.hrefOf(link.target)}
-            onClick={(event) => {
-              if (!plainClick(event)) return;
-              event.preventDefault();
-              links.onOpen(link.target);
-            }}
-          >
-            {props.alt || path}
-          </a>
-        )
-      }
-      className="inline max-w-full"
-      path={path}
-      repo={links.repo}
-      sha={links.sha}
-    />
+  return raw.view.state === "unread" || (raw.view.state === "known" && raw.url === null) ? null : (
+    <a
+      href={links.hrefOf(link.target)}
+      onClick={(event) => {
+        if (!plainClick(event)) return;
+        event.preventDefault();
+        links.onOpen(link.target);
+      }}
+    >
+      {props.alt || path}
+    </a>
   );
 }
 /** A heading, marked for the stylesheet's "block after a heading" rule (index.css). */

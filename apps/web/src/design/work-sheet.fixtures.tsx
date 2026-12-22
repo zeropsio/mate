@@ -74,7 +74,7 @@ function making(words: string, more?: string, stopped = false, pictures = 0): Wo
     copy: { repo: "weather", host: "webpool-2", branch: "mate/dashboard" },
     mateProjectId: undefined,
     groupId: undefined,
-    onOpenFiles: noop,
+    onOpenCode: noop,
     onOpenDraft: noop,
   };
   return { sheet: <DraftlessWorkSheet onClose={noop} read={read} />, label: "work with no Draft" };

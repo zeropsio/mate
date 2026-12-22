@@ -1,16 +1,15 @@
-/** The panel's Mac visit: pairing a Mac, or the app an agent opened on it (`ZeropsMacPanel`). */
+/** The panel's Mac view: the app an agent opened on the paired Mac (`ZeropsMacPanel`). */
 import type { ScopedThreadRef } from "@t3tools/contracts";
 
-import { PanelPageBody } from "../sidePanel/PanelPageParts";
 import { ZeropsMacPanel } from "./ZeropsMacPanel";
 
 export function ZeropsMacSurface({ threadRef }: { readonly threadRef: ScopedThreadRef | null }) {
   if (threadRef === null) return null;
   return (
-    <PanelPageBody>
-      <div className="flex flex-col gap-6" data-zerops-mac-surface>
+    <div className="min-h-0 flex-1 overflow-y-auto" data-zerops-mac-surface>
+      <div className="flex flex-col gap-6 p-4">
         <ZeropsMacPanel threadRef={threadRef} />
       </div>
-    </PanelPageBody>
+    </div>
   );
 }

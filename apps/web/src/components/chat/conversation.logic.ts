@@ -2150,6 +2150,9 @@ function saysNothingAgainstDevServer(operation: ZeropsOperation): boolean {
   );
 }
 
+/** The dev-server calls that bring one up. */
+const STARTS_DEV_SERVER: ReadonlySet<string> = new Set(["start", "restart"]);
+
 /**
  * A service a failure left broken, in a few words: where it broke, not the call's status word.
  * "Build" only where the build was the step that failed: a failed call that named no phase marks
@@ -2599,6 +2602,9 @@ export function deriveOutcome(input: {
   // stand-up of 2026-10-02: both dev servers started, the check after timed
   // out on their first pages, both answered 200 a minute later).
   const devServerRuns = new Set<string>();
+  // Services whose dev server the run started, or found running: only there is one that does not
+  // run at the end something the run came to.
+  const devServerWasUp = new Set<string>();
   for (const operation of settled) {
     if (
       operation.kind !== "deploy" &&
@@ -2632,8 +2638,11 @@ export function deriveOutcome(input: {
       }
       continue;
     }
+    const serverAction = operation.kind === "devServer" ? devServerAction(operation) : null;
     // A call that found nothing of the server (a log read) leaves it as the run had it.
     const found = operation.kind === "devServer" ? hostDevServerRunning(operation) : null;
+    if (found === true || (serverAction !== null && STARTS_DEV_SERVER.has(serverAction)))
+      devServerWasUp.add(host);
     if (found === true) devServerRuns.add(host);
     else if (found === false) devServerRuns.delete(host);
     // A deploy replaces what ran: the dev server found before it is not what runs now.
@@ -2667,12 +2676,14 @@ export function deriveOutcome(input: {
     const url = operation.links[0]?.url ?? known?.url ?? null;
     if (operation.kind === "devServer") {
       // Stopped on purpose, it no longer runs because of the run.
-      if (devServerAction(operation) === "stop" && hostDevServerRunning(operation) !== true) {
+      if (serverAction === "stop" && hostDevServerRunning(operation) !== true) {
         if (known?.word.startsWith("Dev server") === true) services.delete(host);
         continue;
       }
       if (
         found === null ||
+        // A look at a dev server the run never had up: another may serve there, started by hand.
+        (!found && !devServerWasUp.has(host)) ||
         (known?.tone === "ok" &&
           operation.statusWord === "Running" &&
           !known.word.startsWith("Dev server"))

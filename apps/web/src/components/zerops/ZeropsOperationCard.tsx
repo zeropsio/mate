@@ -551,7 +551,7 @@ function BrowserThumbnail({
   readonly subject: string;
 }) {
   const intent = useImageIntent(image?.src);
-  const drawsBrowser = usePanelDraws({ kind: "app" });
+  const drawsBrowser = usePanelDraws({ kind: "browser" });
   const label = image !== undefined ? "Open the screenshot" : "Open the Browser panel";
   const room =
     "block w-full shrink-0 overflow-hidden max-h-60 @[22rem]:w-[168px] @[22rem]:max-h-32 @[36rem]:w-[200px] @[36rem]:max-h-40";
@@ -833,7 +833,7 @@ export function ZeropsOperationCard(props: {
 
   const openBrowserPanel = () => {
     if (threadRef !== undefined && threadRef !== null) {
-      useRightPanelStore.getState().openPlace(threadRef, "app");
+      useRightPanelStore.getState().open(threadRef, "browser");
     }
   };
 

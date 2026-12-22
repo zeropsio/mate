@@ -73,7 +73,7 @@ export function useMatePersonaAsk(input: {
     mateName: mate.name,
     saving,
     failure: current?.words == null ? null : { choice: current.choice, words: current.words },
-    onOpenPersonaPage: () => useRightPanelStore.getState().openVisit(threadRef, "persona"),
+    onOpenPersonaPage: () => useRightPanelStore.getState().open(threadRef, "persona"),
     onPick(choice) {
       if (saving !== null) return;
       const template = PREMADE_PERSONA_TEMPLATES.find(

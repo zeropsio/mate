@@ -624,32 +624,6 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "`devWork` from the work door, joined with the application's addresses through `devWorkOf`",
   },
   {
-    // What a Mate's copy holds that HQ does not yet (its commits since the change's head, its edits
-    // not committed), read once from the Mate's computer, and a note on a diff's lines to the
-    // conversation's composer: the side panel's Changes.
-    concept: "a copy's work beyond its change",
-    owner: [`${WEB}/zerops/useCopyWork.ts`, `${WEB}/zerops/useChangeCopyAhead.ts`],
-    answer: [
-      "useCopyWork",
-      "CopyWork",
-      "useChangeCopyAhead",
-      "useCopyAheadOfDrafts",
-      "useLineNote",
-      "ChangeConversation",
-      "AHEAD_TITLES",
-    ],
-    derive: [],
-    read: "`useChangeCopyAhead` (a Draft's copy against its head HQ holds) and `useCopyAheadOfDrafts` (the merged app's) over `useCopyWork`'s `reviewPreview`; a line's note through `useLineNote`",
-  },
-  {
-    // What a Mate's merged app holds beyond Production, as the side panel's Changes lists it.
-    concept: "merged app changes",
-    owner: [`${PROJECTIONS}/work/mergedApp.ts`, `${PROJECTIONS}/work/index.ts`],
-    answer: ["mergedAppChanges", "mergedAppChangesOf", "MergedAppChange", "MergedAppChanges"],
-    derive: [],
-    read: "`mergedAppChanges` from the work door: HQ's Work `release.carries`, `phases.live` and `live`",
-  },
-  {
     concept: "change sheet",
     owner: [
       `${PROJECTIONS}/work/changeSheet.ts`,
@@ -799,7 +773,6 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "tasksPanelView",
       "useProjectTaskReads",
       "useMateOpenTaskCount",
-      "useMateDraftRows",
       "NOTHING_TO_RELEASE",
       "useOpenMateTasks",
       "useMateTasksAsked",
@@ -808,40 +781,61 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "the head's tasks button and panel read `tasksPanelView` of `mateBar`'s answer over `useProjectTaskReads`; off the conversation the count is `useMateOpenTaskCount` and the press `useOpenMateTasks`, which the head takes through `useMateTasksAsked`; a listed Draft's one act (`MateBarAct`, from `workAskPress`) is pressed through `useChangeAskPress`",
   },
   {
-    // The side panel beside a conversation: where the person left it (one store, per
-    // conversation), which version of the Mate's app heads it (one derivation over the Mate's work
-    // list and its addresses), and which page each place and visit is (one table).
+    // The side panel beside a conversation: the tabs a person opened (one store, per conversation)
+    //, which pages there are and which the person may open, and the strip that draws them.
     concept: "a conversation's side panel",
     owner: [
       `${WEB}/rightPanelStore.ts`,
-      `${WEB}/components/sidePanel/sidePanel.logic.ts`,
-      `${WEB}/components/sidePanel/panelPages.tsx`,
-      `${WEB}/components/sidePanel/SidePanel.tsx`,
+      `${WEB}/rightPanelKinds.ts`,
+      `${WEB}/components/RightPanelTabs.tsx`,
+      `${WEB}/components/RightPanelPage.tsx`,
+      `${WEB}/components/useRightPanelSurfaceClosers.ts`,
+      `${WEB}/components/useRightPanelSurfaceOpeners.ts`,
+      `${WEB}/components/chat/conversationPanelStandIn.logic.ts`,
+      `${WEB}/components/chat/conversationWatch.ts`,
+      `${WEB}/components/zerops/panelDoors.logic.ts`,
       `${WEB}/zerops/openInMatePanel.tsx`,
     ],
     answer: [
       "useRightPanelStore",
       "selectThreadRightPanelState",
-      "shownPlace",
       "ThreadRightPanelState",
-      "PanelTerminals",
-      "PanelTerminalGroup",
-      "panelVersions",
-      "panelSubject",
-      "usePanelSubject",
-      "subjectSite",
-      "PanelSubject",
-      "PanelVersions",
-      "PANEL_PAGES",
-      "PanelPageInput",
-      "PanelConversation",
-      "PanelMate",
-      "usePanelConversation",
+      "RightPanelSurface",
+      "RightPanelKind",
+      "RightPanelLauncherKind",
+      "RIGHT_PANEL_KINDS",
+      "resolveRightPanelAvailability",
+      "panelAvailability",
+      "conversationPanel",
+      "panelDraws",
+      "usePanelDraws",
+      "surfaceActions",
+      "SurfaceAction",
+      "SurfacePageStates",
+      "useRightPanelSurfaceClosers",
+      "useRightPanelSurfaceOpeners",
       "openSiteInPanel",
-      "chooseChangeInPanel",
     ],
     derive: [],
-    read: "the panel reads where it stands from `useRightPanelStore` and its subject from `panelSubject` over `panelVersions` (`usePanelSubject`, which the conversation reads too); a page is `PANEL_PAGES[place or visit]` handed a `PanelPageInput`; a press elsewhere opens it through the store's own presses, `openSiteInPanel` or `chooseChangeInPanel`",
+    read: "the panel draws `conversationPanel` of the stored tabs and the person's reach; a page is offered by `resolveRightPanelAvailability` under `panelAvailability`, listed by `surfaceActions`; a press elsewhere opens one through the store's own presses or `openSiteInPanel`",
+  },
+  {
+    // What changed in a conversation's code that is not merged yet, live from git on the Mate's
+    // computer: the side panel's Code. A change's own files are its sheet's (`change sheet`).
+    concept: "what changed in a conversation's code",
+    owner: [
+      `${WEB}/components/CodeChanges.tsx`,
+      `${WEB}/components/diffs/AnnotatableCodeView.tsx`,
+      `${WEB}/components/DiffPanel.logic.ts`,
+      `${WEB}/components/useDiffRepositories.ts`,
+      `${WEB}/diffPanelStore.ts`,
+      `${WEB}/diffFileActions.ts`,
+      `${WEB}/lib/baseRefChoices.ts`,
+      `${WEB}/lib/diffFileContents.ts`,
+    ],
+    answer: ["CodeChanges", "useDiffPanelStore", "DiffChoice", "DiffRenderMode"],
+    derive: [],
+    read: "`CodeChanges` over the conversation's repositories; what it shows and how is kept in `useDiffPanelStore`",
   },
   {
     // The empty link opens the overview on Mine or All: from the organization's remembered landing
@@ -1604,7 +1598,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "CrewLinePress",
     ],
     derive: [],
-    read: "`useConversationCrewLine` for the line over a conversation's composer and its press, `useCrewCardRuns` for the crews card's rows, `useCrewRunMeter` for a crew's card in the Crew visit, `useCrewLineReading` while the line is not known yet",
+    read: "`useConversationCrewLine` for the line over a conversation's composer and its press, `useCrewCardRuns` for the crews card's rows, `useCrewRunMeter` for a crew's card on the Crew page, `useCrewLineReading` while the line is not known yet",
   },
   {
     concept: "a Mate's crews as one mark",
@@ -2049,7 +2043,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "draftOfCopy",
       "draftlessSheetTarget",
       "DraftlessPanelRead",
-      "openMateFiles",
+      "openCodeChanges",
       "useDraftOfPanel",
       "useDraftlessPanel",
       "useDraftlessPanelFeed",

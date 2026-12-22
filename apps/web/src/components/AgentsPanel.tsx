@@ -1,5 +1,4 @@
 /** The conversation's helper calls, and the card of the helper the person opened. */
-import { PanelEmpty, PanelPageBody } from "./sidePanel/PanelPageParts";
 import { oneOrMany } from "@t3tools/shared/listWords";
 import { useAtomValue } from "@effect/atom-react";
 import type {
@@ -48,10 +47,12 @@ import { beyondTitle, helperRowLine } from "~/components/chat/helpers.logic";
 import { useKnownMate } from "~/zerops/useZeropsMates";
 import { orchestrationEnvironment } from "~/state/orchestration";
 import { Badge, type BadgeTone } from "~/components/ui/badge";
+import { ScrollArea } from "~/components/ui/scroll-area";
 import { Button } from "~/components/ui/button";
 import { Collapsible, CollapsibleTrigger } from "~/components/ui/collapsible";
 import { Row } from "~/components/ui/row";
 import { CodeBlock } from "~/components/ui/code-block";
+import { EmptyState } from "~/components/ui/empty";
 import { Card } from "~/components/ui/card";
 import { Text } from "~/components/ui/text";
 
@@ -622,73 +623,78 @@ export function AgentsPanel({
 
   if (!model.hasAgents) {
     return (
-      <PanelEmpty mark={<Bot />} title="No subagents yet">
-        {`When ${mate?.name ?? "this Mate"} starts subagents, each shows here with what it does now.`}
-      </PanelEmpty>
+      <div className="flex h-full flex-col">
+        <EmptyState mark={<Bot aria-hidden className="size-6 text-muted-foreground" />}>
+          No subagents yet. When {mate?.name ?? "this Mate"} starts subagents, each shows here with
+          what it does now.
+        </EmptyState>
+      </div>
     );
   }
 
   return (
-    <PanelPageBody>
-      <div ref={bodyRef} className="grid gap-3">
-        {helper !== undefined && groupOfCard !== undefined && threadRef !== null ? (
-          <>
-            <Button
-              className="justify-self-start"
-              size="xs"
-              variant="ghost-muted"
-              onClick={() => select({ kind: "group", id: groupOfCard.id })}
-            >
-              <ChevronLeft aria-hidden />
-              Subagents
-            </Button>
-            <HelperCard
-              key={helper.id}
-              activities={activities}
-              helper={helper}
-              startedBy={
-                helper.spawnedBy === null
-                  ? (mate?.name ?? "the Mate")
-                  : (parent?.title ?? "another subagent")
-              }
-              threadRef={threadRef}
-              waitingOn={waitingOn}
-              onAnswer={onAnswer}
-            />
-          </>
-        ) : (
-          <MapCtx value={map}>
-            <MateRoot environmentId={environmentId} model={model} />
-            {[...groups.values()].map((group) =>
-              group.helpers.length === 0 ? null : (
-                <section
-                  key={group.id}
-                  tabIndex={-1}
-                  aria-label={oneOrMany(group.count, "1 subagent", `${group.count} subagents`)}
-                  className="min-w-0 rounded-card focus-visible:outline-ring"
-                  data-helper-group={group.id}
-                >
-                  {group.workflow === undefined ? (
-                    <Card size="rows" render={<ul />}>
-                      {group.rows.map((row) => (
-                        <HelperRow key={row.helper.id} agent={row.helper} depth={row.depth} />
-                      ))}
-                    </Card>
-                  ) : (
-                    <WorkflowSection
-                      group={group.workflow}
-                      environmentId={environmentId}
-                      threadId={threadId}
-                      showsScript={showsScript}
-                      focusAt={groupId === group.id ? at : null}
-                    />
-                  )}
-                </section>
-              ),
-            )}
-          </MapCtx>
-        )}
-      </div>
-    </PanelPageBody>
+    <div className="flex h-full min-h-0 flex-col">
+      <ScrollArea className="min-h-0 flex-1">
+        <div ref={bodyRef} className="grid gap-3 px-4 pt-3.5 pb-6">
+          {helper !== undefined && groupOfCard !== undefined && threadRef !== null ? (
+            <>
+              <Button
+                className="justify-self-start"
+                size="xs"
+                variant="ghost-muted"
+                onClick={() => select({ kind: "group", id: groupOfCard.id })}
+              >
+                <ChevronLeft aria-hidden />
+                Subagents
+              </Button>
+              <HelperCard
+                key={helper.id}
+                activities={activities}
+                helper={helper}
+                startedBy={
+                  helper.spawnedBy === null
+                    ? (mate?.name ?? "the Mate")
+                    : (parent?.title ?? "another subagent")
+                }
+                threadRef={threadRef}
+                waitingOn={waitingOn}
+                onAnswer={onAnswer}
+              />
+            </>
+          ) : (
+            <MapCtx value={map}>
+              <MateRoot environmentId={environmentId} model={model} />
+              {[...groups.values()].map((group) =>
+                group.helpers.length === 0 ? null : (
+                  <section
+                    key={group.id}
+                    tabIndex={-1}
+                    aria-label={oneOrMany(group.count, "1 subagent", `${group.count} subagents`)}
+                    className="min-w-0 rounded-card focus-visible:outline-ring"
+                    data-helper-group={group.id}
+                  >
+                    {group.workflow === undefined ? (
+                      <Card size="rows" render={<ul />}>
+                        {group.rows.map((row) => (
+                          <HelperRow key={row.helper.id} agent={row.helper} depth={row.depth} />
+                        ))}
+                      </Card>
+                    ) : (
+                      <WorkflowSection
+                        group={group.workflow}
+                        environmentId={environmentId}
+                        threadId={threadId}
+                        showsScript={showsScript}
+                        focusAt={groupId === group.id ? at : null}
+                      />
+                    )}
+                  </section>
+                ),
+              )}
+            </MapCtx>
+          )}
+        </div>
+      </ScrollArea>
+    </div>
   );
 }

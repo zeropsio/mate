@@ -126,18 +126,10 @@ export const mcpFixtures = {
   default: settings,
   conversation,
   "read-only": { ...settings, writable: false },
-  loading: { ...conversation, state: { ...idle, busy: true } },
-  error: { ...conversation, state: { ...idle, error: refusal } },
-  offline: { ...conversation, state: idle, offline: true },
-  // Mate's own built-in tool is all the Mate lists: nothing the person added.
-  empty: {
-    ...conversation,
-    state: { ...idle, list: { agents: servers.agents, servers: [zerops] } },
-  },
-  "settings-empty": {
-    ...settings,
-    state: { ...idle, list: { agents: servers.agents, servers: [zerops] } },
-  },
+  loading: { ...settings, state: { ...idle, busy: true } },
+  error: { ...settings, state: { ...idle, error: refusal } },
+  offline: { ...settings, offline: true },
+  empty: { ...settings, state: { ...idle, list: { agents: servers.agents, servers: [zerops] } } },
   // Claude Code's plugins bring servers of their own: two ask for a sign-in, one refuses Mate's.
   plugins: {
     ...conversation,
