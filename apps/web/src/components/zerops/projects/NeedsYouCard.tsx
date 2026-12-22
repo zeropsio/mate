@@ -6,7 +6,6 @@
  * press settles it there (`needsYouAct`), with the same press its chat card and its sheet make, and
  * the row leaves once its ask is answered.
  */
-import { EnvironmentId } from "@t3tools/contracts";
 import { agoWords } from "@t3tools/shared/timeWords";
 import { useNavigate } from "@tanstack/react-router";
 import {
@@ -791,15 +790,12 @@ function SendBody({
   readonly item: WaitingMateItem;
 }) {
   const { mate } = item;
-  const environmentId =
-    mate.environmentId === undefined ? null : EnvironmentId.make(mate.environmentId);
-  const card = useSendCard(environmentId, mate.threadId, mate.send?.proposalId);
+  const card = useSendCard(mate.environmentId, mate.threadId, mate.send?.proposalId);
   if (card === undefined)
     return (
       <Skeleton aria-label={`Reading ${mate.name}'s question`} className="h-24" role="status" />
     );
-  if (card !== null)
-    return <ProposalCardContainer environmentId={environmentId} operation={card} />;
+  if (card !== null) return <ProposalCardContainer {...card} />;
   return (
     <div className="flex flex-wrap gap-1.5">
       <Button

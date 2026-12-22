@@ -16,10 +16,15 @@ import { useMateHeld } from "./accountEnvironments";
 
 /** `undefined` until its conversation is read; `null` where the part read holds no such card. */
 export function useSendCard(
-  environmentId: EnvironmentId | null,
+  mateEnvironmentId: string | undefined,
   threadId: string | undefined,
   proposalId: string | undefined,
-): ZeropsOperation | null | undefined {
+):
+  | { readonly environmentId: EnvironmentId | null; readonly operation: ZeropsOperation }
+  | null
+  | undefined {
+  const environmentId =
+    mateEnvironmentId === undefined ? null : EnvironmentId.make(mateEnvironmentId);
   useMateHeld(environmentId);
   const thread = useEnvironmentThread(
     environmentId,
@@ -32,9 +37,9 @@ export function useSendCard(
         ? undefined
         : (deriveZeropsThreadModel({ activities }).entries.flatMap((entry) =>
             entry.kind === "operation" && entry.operation.proposal?.id === proposalId
-              ? [entry.operation]
+              ? [{ environmentId, operation: entry.operation }]
               : [],
           )[0] ?? null),
-    [activities, proposalId],
+    [activities, environmentId, proposalId],
   );
 }
