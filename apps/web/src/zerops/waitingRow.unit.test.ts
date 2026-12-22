@@ -94,3 +94,19 @@ it("CDS-SENDASK: A Mate's question that waits for a Send says who wants to ask w
   expect(waitingAct(held)).toEqual({ press: "open", body: "send" });
   expect(waitingAct(waitingRowOf(item, facts))).toEqual({ press: "go", body: "none" });
 });
+
+// witness: apps/web/src/zerops/waitingRow.ts | (projectId === null ? undefined : crews.get(projectId)?.environmentId) → undefined
+it("CDS-ASKFIRSTVISIT: What a Mate asks opens in place in a browser that has never connected to that Mate, by the environment HQ names; breaks: a question's press leaves the overview until its Mate was opened once", () => {
+  const read = {
+    ...facts,
+    crews: new Map([["juno", { environmentId: "env", standing: undefined }]]),
+  };
+  const asks = [
+    { kind: "send", projectId: "juno", sourceKey: "p-1", threadId: "main", to: "Dispo", since },
+    { kind: "mate", projectId: "juno", sourceKey: "main", question: "input", turnId: null },
+  ] as const;
+  expect(asks.map((item) => waitingAct(waitingRowOf(item, read)))).toEqual([
+    { press: "open", body: "send" },
+    { press: "open", body: "answer" },
+  ]);
+});

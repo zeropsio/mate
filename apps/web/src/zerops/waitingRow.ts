@@ -36,7 +36,7 @@ export interface WaitingRowFacts {
   >;
   /** A Mate's name and face as its menu row holds them, also where `mates` has no row of it. */
   readonly faceOf: (projectId: string) => Pick<WaitingMate, "name" | "tint" | "shape">;
-  /** The Mates' crews, by project. */
+  /** The Mates' environments as HQ names them, and their crews, by project. */
   readonly crews: ReadonlyMap<
     string,
     {
@@ -89,6 +89,11 @@ function rowOf(
           item.kind === "crew" ? item.need : null,
           item.sourceKey,
         ]);
+  // HQ names a Mate's environment also where this browser has never connected to it: what it asks
+  // then opens in place too.
+  const environmentId =
+    view?.place.environmentId ??
+    (projectId === null ? undefined : crews.get(projectId)?.environmentId);
   const mate = (kind: WaitingMate["kind"]): WaitingMate => ({
     ...(view?.place ?? {
       projectId: projectId ?? "",
@@ -97,6 +102,7 @@ function rowOf(
         ? { name: "Mate", ...recordedMateFace(undefined) }
         : faceOf(projectId)),
     }),
+    environmentId,
     kind,
     face: "needs",
     ...(view?.appName === undefined ? {} : { appName: view.appName }),
@@ -159,7 +165,7 @@ function rowOf(
       crew: {
         projectId: item.projectId,
         mateName: view?.place.name ?? "Mate",
-        environmentId: view?.place.environmentId ?? crew?.environmentId,
+        environmentId,
         crewmate: {
           handle: item.handle,
           name: seat?.name ?? item.handle,
