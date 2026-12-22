@@ -85,6 +85,8 @@ export function useMateAct(
     send: (commandId: string) => Promise<AtomCommandResult<unknown, unknown>> | undefined,
     onDone?: () => void,
     onFailed?: (words: string) => void,
+    /** The id its command goes under, where the caller has one for it. */
+    under?: string,
   ) => boolean;
 } {
   const press = useMatePresses((state) =>
@@ -105,9 +107,14 @@ export function useMateAct(
   return {
     view,
     which: press?.which ?? null,
-    press: (which, intent, send, onDone, onFailed) => {
+    press: (which, intent, send, onDone, onFailed, under) => {
       if (subject === null || view.busy) return false;
-      const id = mateCommandIdFor(press, state?.stage === "unconfirmed", intent, newMessageId);
+      const id = mateCommandIdFor(
+        press,
+        state?.stage === "unconfirmed",
+        intent,
+        () => under ?? newMessageId(),
+      );
       const sent = send(id);
       if (sent === undefined) return false;
       const pressed: MatePress = {

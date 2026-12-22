@@ -132,7 +132,7 @@ export function useMateWrite(
           input: {
             threadId,
             message: {
-              messageId: MessageId.make(call?.messageId ?? commandId),
+              messageId: MessageId.make(commandId),
               role: "user",
               text,
               attachments: [],
@@ -153,6 +153,7 @@ export function useMateWrite(
         }),
       onDone,
       onFailed,
+      call?.messageId,
     );
   };
 

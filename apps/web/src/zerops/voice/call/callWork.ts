@@ -71,6 +71,15 @@ export interface WorkNow {
   readonly waits: WorkWait | null;
 }
 
+/** A conversation nobody has written in yet. */
+export const NOT_BEGUN: WorkNow = {
+  messages: [],
+  runs: [],
+  paused: null,
+  doing: null,
+  waits: null,
+};
+
 /** The work now, or the last one there was. */
 export const lastRun = (work: WorkNow): WorkRun | null => work.runs.at(-1) ?? null;
 
@@ -145,7 +154,9 @@ export function workNow({
   readonly doing: string | null;
 }): WorkNow {
   const said = messages.flatMap((message): ReadonlyArray<WorkMessage> => {
-    if (message.role === "system" || message.text.trim() === "") return [];
+    // An agent's thinking is not what it says to its person.
+    if (message.role !== "user" && message.role !== "assistant") return [];
+    if (message.text.trim() === "") return [];
     return [
       {
         id: message.id,

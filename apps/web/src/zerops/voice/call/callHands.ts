@@ -262,18 +262,9 @@ export function callHands({
     why: "it could not be stopped; Stop is in the message box",
   };
 
-  const takeBack = async (
-    page: CallConversation,
-    message: WorkMessage,
-    run: string,
-  ): Promise<StopAnswer> => {
-    const held = box.read();
+  /** Its words do not come back into the box: only what the page itself takes back does. */
+  const takeBack = async (page: CallConversation, run: string): Promise<StopAnswer> => {
     if (!(await page.withdraw(run))) return { stopped: false, why: "the work has it already" };
-    // The conversation gives the words of a message taken back to the box: these were the call's.
-    const text = message.text.trim();
-    if (await until(SHOWS_WITHIN_MS, () => box.read() !== held && box.read().includes(text)))
-      box.write(box.read().replace(text, () => ""));
-    if (box.read().trim() === "") box.write("");
     last = null;
     return { stopped: true, was: "nothing had begun" };
   };
@@ -295,7 +286,7 @@ export function callHands({
       return { stopped: true, was: "nothing had left" };
     }
     if (last === null) return { stopped: false, why: "nothing has left on this call" };
-    const { id, text } = last;
+    const { id } = last;
     const now = page.now();
     const first = now.messages.find((message) => message.id === id);
     // Moved behind the running work by its agent, its words wait there as another message.
@@ -307,7 +298,7 @@ export function callHands({
           )
         : first;
     if (message === undefined) return { stopped: false, why: "it is not in the conversation" };
-    if (message.heldBy !== null) return takeBack(page, { ...message, text }, message.heldBy);
+    if (message.heldBy !== null) return takeBack(page, message.heldBy);
     const { card } = message;
     if (card === null) return { stopped: false, why: "it is on its way, try again in a moment" };
     const runOf = () => page.now().runs.findLast((run) => run.card === card);

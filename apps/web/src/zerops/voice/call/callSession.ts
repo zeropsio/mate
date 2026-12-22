@@ -17,8 +17,11 @@ import {
 } from "./call.logic";
 import type { CallEngine, CallEvent, CallNews, ConnectCall } from "./callEngine";
 import { type CallLevels, SILENCE } from "./callFigure";
-import { type CallBox, type CallConversation, callHands } from "./callHands";
+import { callHands } from "./callHands";
+import { newsOf, NOTHING_TOLD } from "./callNews";
 import { playCallSound } from "./callSounds";
+import { asItStands, type CallStand } from "./callStand";
+import { lastRun, type WorkNow } from "./callWork";
 
 const SLOW_CONNECT_MS = 1000;
 const SLOW_GREETING_MS = 2500;
@@ -30,6 +33,8 @@ const QUIET_WORK_END_MS = 1_800_000;
 const MOMENT_MS = { cut: 350, done: 1000 } as const;
 /** The string runs home and the face sinks before the lane closes. */
 const LEAVES_MS = 350;
+/** Another view of the same conversation takes the call over within this. */
+const MOVES_MS = 600;
 
 /** Whose call it is and where it belongs. */
 export interface CallPlace {
@@ -40,14 +45,11 @@ export interface CallPlace {
   readonly projectName: string | null;
 }
 
-export interface CallStart {
+export interface CallStart extends CallStand {
   readonly place: CallPlace;
   readonly connect: ConnectCall;
   /** Held in Czech: what it is told of the work is told so. */
   readonly czech: boolean;
-  readonly box: CallBox;
-  /** Its conversation, once the page has read it. */
-  readonly conversation: () => CallConversation | null;
   /** Where on the page the press stood: the face runs from there. */
   readonly from: number | null;
 }
@@ -61,6 +63,10 @@ export interface CallSession extends CallStart {
   readonly end: () => void;
   readonly letSpeak: () => void;
   readonly work: (work: CallWork) => void;
+  /** The conversation as the page has it now: what is new in it is told. */
+  readonly sees: (work: WorkNow) => void;
+  /** Another view draws its conversation now. */
+  readonly movesTo: (stand: CallStand) => void;
   /** What happened in the work: said or known once nobody speaks. */
   readonly tell: (news: CallNews) => void;
 }
@@ -79,6 +85,9 @@ export function startCall(start: CallStart): void {
   const timers = new Map<Timer, ReturnType<typeof setTimeout>>();
   const listeners = new Set<() => void>();
   let engine: CallEngine | null = null;
+  let stand: CallStand = start;
+  let seen: WorkNow | null = null;
+  let told = NOTHING_TOLD;
 
   const clear = (name: Timer) => {
     clearTimeout(timers.get(name));
@@ -171,13 +180,28 @@ export function startCall(start: CallStart): void {
       apply({ kind: "work", work });
       stir();
     },
+    sees: (work) => {
+      const before = seen;
+      seen = work;
+      session.work(work.waits !== null ? "asks" : lastRun(work)?.on === true ? "works" : "none");
+      // The first picture is what the call was told as it began.
+      if (before === null) return;
+      const after = newsOf(before, work, told, { czech: start.czech, at: Date.now() });
+      told = after.told;
+      for (const news of after.news) engine?.tell(news);
+    },
+    movesTo: (to) => {
+      stand = to;
+      session = { ...session, box: to.box, conversation: to.conversation };
+      if (useCallStore.getState().session?.place === start.place)
+        useCallStore.setState({ session });
+    },
     tell: (news) => engine?.tell(news),
   };
   useCallStore.setState({ session });
   later("slow", SLOW_CONNECT_MS, () => apply({ kind: "slow" }));
   const hands = callHands({
-    box: start.box,
-    conversation: start.conversation,
+    ...asItStands(() => stand),
     shows: (message) => apply({ kind: "message", message }),
     tell: (news) => engine?.tell(news),
     czech: start.czech,
@@ -194,10 +218,32 @@ export const useCallAt = (ref: ScopedThreadRef | null): CallSession | null =>
     session !== null && ref !== null && isAt(session, ref) ? session : null,
   );
 
-/** The conversation is left: its call ends with it. */
-export function leaveCallAt(ref: ScopedThreadRef): void {
-  const { session } = useCallStore.getState();
-  if (session !== null && isAt(session, ref)) session.end();
+const leaving = new Map<string, ReturnType<typeof setTimeout>>();
+
+/**
+ * A view of this conversation serves its call. Once the view is left the call ends, unless another
+ * view of the same conversation serves it by then.
+ */
+export function standAtCall(ref: ScopedThreadRef, stand: CallStand): () => void {
+  const key = scopedThreadKey(ref);
+  const sessionHere = () => {
+    const { session } = useCallStore.getState();
+    return session !== null && isAt(session, ref) ? session : null;
+  };
+  clearTimeout(leaving.get(key));
+  leaving.delete(key);
+  const here = sessionHere();
+  if (here !== null && here.box !== stand.box) here.movesTo(stand);
+  return () => {
+    if (sessionHere()?.box !== stand.box) return;
+    leaving.set(
+      key,
+      setTimeout(() => {
+        leaving.delete(key);
+        sessionHere()?.end();
+      }, MOVES_MS),
+    );
+  };
 }
 
 /** Calls the same Mate again from the same conversation. */

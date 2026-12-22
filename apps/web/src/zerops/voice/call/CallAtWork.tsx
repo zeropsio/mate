@@ -19,9 +19,8 @@ import type { ChatMessage } from "~/types";
 import { threadActivityAtom } from "~/zerops/mateActivityAtoms";
 import { useMateWrite } from "~/zerops/useMateWrite";
 import type { CallConversation } from "~/zerops/voice/call/callHands";
-import { newsOf, NOTHING_TOLD } from "~/zerops/voice/call/callNews";
 import type { CallSession } from "~/zerops/voice/call/callSession";
-import { lastRun, type WorkNow, workNow } from "~/zerops/voice/call/callWork";
+import { NOT_BEGUN, type WorkNow, workNow } from "~/zerops/voice/call/callWork";
 
 const NO_RUNS = Atom.make<Readonly<Record<string, EngineRunCard>>>({});
 const QUIET = { reportFailure: false } as const;
@@ -40,9 +39,12 @@ const settled = (press: (done: () => void, failed: () => void) => boolean) =>
 
 export function CallAtWork({
   session,
+  begun,
   serves,
 }: {
   readonly session: CallSession;
+  /** The conversation has had its first message: the Mate has it, or is about to. */
+  readonly begun: boolean;
   readonly serves: RefObject<CallConversation | null>;
 }) {
   const { threadRef, mateName } = session.place;
@@ -62,17 +64,19 @@ export function CallAtWork({
   const { detail, live, requests } = write;
   const work = useMemo(
     () =>
-      detail === undefined || !live
-        ? null
-        : workNow({
-            mateName,
-            messages: detail.messages as ReadonlyArray<ChatMessage>,
-            cards,
-            approvals: requests.approvals,
-            userInputs: requests.userInputs,
-            doing: doing ?? null,
-          }),
-    [cards, detail, doing, live, mateName, requests],
+      detail === undefined && !begun
+        ? NOT_BEGUN
+        : detail === undefined || !live
+          ? null
+          : workNow({
+              mateName,
+              messages: detail.messages as ReadonlyArray<ChatMessage>,
+              cards,
+              approvals: requests.approvals,
+              userInputs: requests.userInputs,
+              doing: doing ?? null,
+            }),
+    [begun, cards, detail, doing, live, mateName, requests],
   );
 
   const at = { work, write };
@@ -118,19 +122,9 @@ export function CallAtWork({
     };
   });
 
-  const before = useRef<WorkNow | null>(null);
-  const told = useRef(NOTHING_TOLD);
-  const { czech, tell, work: works } = session;
+  const { sees } = session;
   useEffect(() => {
-    if (work === null) return;
-    const was = before.current;
-    before.current = work;
-    works(work.waits !== null ? "asks" : lastRun(work)?.on === true ? "works" : "none");
-    // The first picture is what the call was told as it began.
-    if (was === null) return;
-    const after = newsOf(was, work, told.current, { czech, at: Date.now() });
-    told.current = after.told;
-    for (const news of after.news) tell(news);
-  }, [czech, tell, work, works]);
+    if (work !== null) sees(work);
+  }, [sees, work]);
   return null;
 }

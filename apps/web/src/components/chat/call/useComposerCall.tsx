@@ -5,7 +5,7 @@
  */
 import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
-import { type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { createPortal } from "react-dom";
 
 import type { ComposerThreadTarget } from "~/composerDraftStore";
@@ -22,7 +22,7 @@ import type { CallConversation } from "~/zerops/voice/call/callHands";
 import {
   callAgain,
   dismissCall,
-  leaveCallAt,
+  standAtCall,
   startCall,
   useCallAt,
 } from "~/zerops/voice/call/callSession";
@@ -88,9 +88,17 @@ export function useComposerCall(box: {
 
   // The Mate stands on this box: with its conversation left, there is nowhere to see it.
   const threadId = threadRef?.threadId;
+  const { target } = box;
+  const stand = useMemo(
+    () => ({
+      box: callBoxOf(target, () => boxRef.current.onStop()),
+      conversation: () => conversation.current,
+    }),
+    [target],
+  );
   useEffect(() => {
-    if (threadId !== undefined) return () => leaveCallAt({ environmentId, threadId });
-  }, [environmentId, threadId]);
+    if (threadId !== undefined) return standAtCall({ environmentId, threadId }, stand);
+  }, [environmentId, stand, threadId]);
 
   const tintRef = useRef<HTMLDivElement>(null);
   const written = message?.phase === "written" || message?.phase === "left" ? message.text : null;
@@ -163,8 +171,7 @@ export function useComposerCall(box: {
               },
               connect,
               czech: key.language === "cs",
-              box: callBoxOf(box.target, () => boxRef.current.onStop()),
-              conversation: () => conversation.current,
+              ...stand,
               from,
             });
           }}
@@ -175,7 +182,13 @@ export function useComposerCall(box: {
         ? null
         : createPortal(
             <>
-              {running ? <CallAtWork session={here} serves={conversation} /> : null}
+              {running ? (
+                <CallAtWork
+                  session={here}
+                  begun={typeof target !== "string"}
+                  serves={conversation}
+                />
+              ) : null}
               <CallLane
                 key={here.place.mateName}
                 call={here.call}
