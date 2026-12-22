@@ -65,13 +65,11 @@ function givenWords(name: string, given: WaitingGiven | undefined): string {
 }
 
 /** Who asks for a release, and of what: "Kim asks you to release: Gift cards at checkout". */
-function releaseAskWords({ by, titles }: WaitingReleaseAsk): string {
+function releaseAskWords({ by, count, title }: WaitingReleaseAsk): string {
   const who = by.length === 0 ? "Somebody" : listWords(by.map(({ called }) => called));
   const asks = `${who} ${oneOrMany(Math.max(by.length, 1), "asks", "ask")} you to release`;
-  const [only, ...others] = titles;
-  return only !== undefined && others.length === 0
-    ? `${asks}: ${only}`
-    : `${asks} ${countWords(titles.length, "change")}`;
+  if (title !== undefined) return `${asks}: ${title}`;
+  return count === 0 ? asks : `${asks} ${countWords(count, "change")}`;
 }
 
 /** The change an item waits on: a change without a Mate, or a Mate's. */

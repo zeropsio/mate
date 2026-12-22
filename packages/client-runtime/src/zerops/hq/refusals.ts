@@ -213,10 +213,10 @@ const creationUnresolvedWords = (
 };
 
 /** What a release says where the application's merge limit names nobody who may release now. */
-export const NOBODY_RELEASES = "Nobody can release this now.";
+export const NOBODY_RELEASES = "An Owner or Admin can release this.";
 
 /** What a roll back says where the application's merge limit names nobody who may roll back now. */
-export const NOBODY_ROLLS_BACK = "Nobody can roll this back now.";
+export const NOBODY_ROLLS_BACK = "An Owner or Admin can roll this back.";
 
 /**
  * Why the release permission keeps a person from rolling production back (`not_releaser`), as the
