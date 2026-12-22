@@ -844,6 +844,7 @@ function TemplateRow(props: {
         <PersonaTile icon={personaIcon({ source: row.source, id: row.template.id, revision: 0 })} />
       }
       line={row.template.description === "" ? null : row.template.description}
+      lineWraps
       onClick={props.onOpen}
       pressable
       render={<button disabled={props.disabled} type="button" />}

@@ -255,9 +255,9 @@ function MatePlaceMenu({
               )}
               {main === null ? null : (
                 // A phone has no second level: it stands whole under the settings, its heading
-                // saying how it stands, as wide as the sheet.
+                // saying how it stands, as wide as the sheet; its own row on the sheet's rows' edge.
                 <LeaveDialogContext value={() => setSheetOpen(false)}>
-                  <div className="grid grid-cols-1 px-2 pt-2 pb-3">{main}</div>
+                  <div className="grid grid-cols-1 px-3 pt-2 pb-3">{main}</div>
                 </LeaveDialogContext>
               )}
             </div>
