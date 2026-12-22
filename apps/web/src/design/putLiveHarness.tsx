@@ -279,6 +279,14 @@ const DOORS: ReadonlyArray<{ readonly name: string; readonly slot: ProductionSlo
     },
   },
   {
+    name: "Not live, you may ask",
+    slot: { kind: "who-can", reason: "Ana can put it live.", ask: "may" },
+  },
+  {
+    name: "Not live, you asked",
+    slot: { kind: "who-can", reason: "Ana can put it live.", ask: "asked" },
+  },
+  {
     name: "Nothing merged yet",
     slot: { kind: "nothing-yet", reason: "Nothing is merged to put live yet." },
   },
@@ -496,7 +504,8 @@ function Doors() {
               density="page"
               onContinue={noop}
               continuing={WAITING}
-              elsewhere="allowed"
+              // Whoever may ask has no other way: the ask stands in the seat.
+              elsewhere={slot.kind === "who-can" && slot.ask !== undefined ? "refused" : "allowed"}
               onOpen={noop}
               onReview={noop}
               slot={slot}
@@ -821,7 +830,14 @@ function sheetState(name: string): {
 }
 
 const REPOS = Schema.decodeUnknownSync(Schema.Array(RepoListEntry))([
-  { name: "web", role: "project", remote: null, mainHead: null, updatedAt: at(60) },
+  {
+    name: "web",
+    role: "project",
+    remote: null,
+    mainHead: null,
+    updatedAt: at(60),
+    main: { branch: "main", head: null, movedAt: null, movedBy: null },
+  },
   {
     name: "teashop",
     role: "project",
@@ -837,6 +853,7 @@ const REPOS = Schema.decodeUnknownSync(Schema.Array(RepoListEntry))([
     },
     mainHead: null,
     updatedAt: at(60),
+    main: { branch: "main", head: null, movedAt: null, movedBy: null },
   },
 ]);
 

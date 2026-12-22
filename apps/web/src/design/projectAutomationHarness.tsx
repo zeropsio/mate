@@ -915,6 +915,9 @@ const offer = (patch: Partial<ReleaseOffer>): ReleaseOffer => ({
   ...patch,
 });
 const RELEASE_READY = offer({ carries: 3 });
+/** A reader who can't release asks for it, then reads that they did (`releaseAskOf`). */
+const RELEASE_MAY_ASK = offer({ offered: false, ask: "may" });
+const RELEASE_ASKED = offer({ offered: false, ask: "asked" });
 const RELEASE_GOING = offer({ offered: false, releasing: true, inFlight: "v0.4.2" });
 /** A roll back on its way: HQ's v0.4.3 puts v0.4.1 back. */
 const ROLLBACK_GOING = offer({
@@ -1035,6 +1038,7 @@ const releaseBoard = (released: boolean, release?: ReleaseOffer): BoardView => (
     ...(release === undefined ? {} : { release }),
   }),
   versions: releaseVersions(released),
+  mainHistory: [{ appId: "g-1", repo: "shop" }],
 });
 
 /**
@@ -2952,6 +2956,16 @@ const PAGE_STATES: ReadonlyArray<{
     title:
       "The Board's page, three changes merged since v0.4.1: Release v0.4.2 after Merged's count, Live holds every live change",
     view: <BoardPageAt open={null} view={releaseBoard(false, RELEASE_READY)} />,
+  },
+  {
+    id: "page-release-ask",
+    title: "The Board's page of a reader who can't release: main's heading asks for a release",
+    view: <BoardPageAt open={null} view={releaseBoard(false, RELEASE_MAY_ASK)} />,
+  },
+  {
+    id: "page-release-asked",
+    title: "The Board's page once that reader asked: main's heading says so and takes it back",
+    view: <BoardPageAt open={null} view={releaseBoard(false, RELEASE_ASKED)} />,
   },
   {
     id: "page-released",

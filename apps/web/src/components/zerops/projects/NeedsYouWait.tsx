@@ -180,7 +180,7 @@ function ReleaseAskedWait({
               aria-label={`${notNow.view.word}: ${entry.row.title}`}
               onClick={notNow.onPress}
               size="sm"
-              variant="ghost"
+              variant="outline"
               view={notNow.view}
             />
           )}

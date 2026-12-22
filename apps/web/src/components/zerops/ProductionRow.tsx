@@ -105,13 +105,15 @@ export function ProductionRowView({
     onPress: (from: HTMLElement) => void,
     held = false,
     busy = false,
+    /** Taking an ask back is never the page's next step. */
+    quieter = false,
   ) => (
     <Button
       aria-busy={busy || undefined}
       disabled={held}
       onClick={(event) => onPress(event.currentTarget)}
       size="sm"
-      variant={page ? "primary" : "secondary"}
+      variant={page && !quieter ? "primary" : "secondary"}
     >
       {label}
     </Button>
@@ -144,7 +146,7 @@ export function ProductionRowView({
           : () => (
               <>
                 {quiet(WORDS.asked)}
-                {press(WORDS.takeBackOpen, onReview)}
+                {press(WORDS.takeBackOpen, onReview, false, false, true)}
               </>
             ),
     proceed:
@@ -198,7 +200,8 @@ export function ProductionRowView({
         className={cn(
           "relative -my-1 flex min-w-0 items-center gap-2",
           // Wrapped, it stands under the words, past the mark's column.
-          reasoned && "grow justify-between pl-3",
+          // The press ends the row whether or not words stand before it.
+          reasoned && "grow pl-3 [&>button]:ml-auto",
         )}
       >
         {view.end}

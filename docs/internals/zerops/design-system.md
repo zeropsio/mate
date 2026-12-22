@@ -323,8 +323,11 @@ Nested rounded edges run parallel: the outer radius is the inner radius plus the
   inside `rounded-card` inside `rounded-sheet`; `rounded-full` only for a pill or a circle), three
   durations (`--duration-quick`, `--duration-base`, `--duration-slow`) with `ease-out-strong` for
   what arrives and `ease-in-out-strong` for a paired enter and leave.
+- An action always looks like a button and an address like a link: words that act stand on an edge or a
+  ground of their own at rest, however small (`secondary` `xs` beside a heading, `outline` for the quieter
+  of two answers), because plain grey words read as a note and nobody learns they can be pressed.
 - An action is a `Button`: `primary` for the one next step, `secondary` beside it, `ghost` for
-  quiet tools, `sidebar` for the menu's own presses on its ground, `destructive` only for what deletes, stops or acts on Production, `link` inside
+  quiet tools drawn by an icon, `sidebar` for the menu's own presses on its ground, `destructive` only for what deletes, stops or acts on Production, `link` inside
   text. Buttons are rectangles, except `shape="round"`: the round icon press (the composer's send)
   and the pill press (a quiet choice under a name, like Shuffle; the app bar's, `size="bar"`, as tall
   as the place switch). A word that acts inside a sentence

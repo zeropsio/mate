@@ -92,7 +92,7 @@ export function ReleaseAsk({ ask }: { readonly ask: ReleaseAskPress }) {
                 ? setOrder(pick.choices.map(({ id }) => id))
                 : pick.onAsk([alone.id])
             }
-            variant={ask.kind === "mayAsk" ? "primary" : "outline"}
+            variant={ask.kind === "mayAsk" ? "primary" : "secondary"}
             view={asking}
           />
         )}
@@ -100,7 +100,7 @@ export function ReleaseAsk({ ask }: { readonly ask: ReleaseAskPress }) {
           <ActButton
             className={pick !== undefined ? undefined : "flex-1"}
             onClick={act.onPress}
-            variant={pick !== undefined ? "ghost-muted" : "outline"}
+            variant="outline"
             view={act.view}
           />
         )}
@@ -196,7 +196,7 @@ function PickReleasers({
       )}
       <ActSaid view={view} />
       <div className="flex justify-end gap-2">
-        <Button disabled={view.busy} onClick={onClose} variant="ghost-muted">
+        <Button disabled={view.busy} onClick={onClose} variant="outline">
           {WORDS.cancel}
         </Button>
         <ActButton
