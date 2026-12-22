@@ -36,8 +36,8 @@ export function PanelPageBar({
   readonly end?: ReactNode;
 }) {
   return (
-    <PanelBar className="ps-5.5" data-panel-page-bar="" edge="frame" size="lg">
-      <div className="flex min-w-0 flex-1 items-center gap-2 [&>button:first-child]:-ms-2.5 [&>[data-slot=input-group]:first-child]:-ms-2.5">
+    <PanelBar data-panel-page-bar="" edge="frame" size="lg">
+      <div className="flex min-w-0 flex-1 items-center gap-2 ps-2.5 [&>button:first-child]:-ms-2.5 [&>[data-slot=input-group]:first-child]:-ms-2.5">
         {children}
       </div>
       {end === undefined || end === null ? null : (
