@@ -449,6 +449,7 @@ it("WSA-CREWMERGE: A change a crew's run works in after its Accept, its check ru
       waits: cardStanding(process).waits,
       merges: acts.has("merge"),
       tells: acts.has("tell-crew"),
+      asks: card.reply,
     };
   };
   const crewWorks = {
@@ -456,13 +457,14 @@ it("WSA-CREWMERGE: A change a crew's run works in after its Accept, its check ru
     waits: false,
     merges: false,
     tells: true,
+    asks: false,
   };
   expect([seen(false, atWork), seen(true, atWork)]).toEqual([
     { at: "checked", ...crewWorks },
     { at: "checking", ...crewWorks },
   ]);
   expect([seen(false, crew), seen(true, crew).at]).toEqual([
-    { at: "checked", word: undefined, waits: true, merges: true, tells: false },
+    { at: "checked", word: undefined, waits: true, merges: true, tells: false, asks: true },
     "checking",
   ]);
   expect(workMoment({ mate: lark, owner: dana, crew: atWork }, checked(true, "C2"))?.at).toBe(
@@ -470,7 +472,7 @@ it("WSA-CREWMERGE: A change a crew's run works in after its Accept, its check ru
   );
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeCard.ts | if (work.maySendBack !== true || reader.asks === false) return false; → if (work.maySendBack !== true) return false;
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts | work.maySendBack !== true || reader.asks === false || → work.maySendBack !== true ||
 it("WSA207: A reader who cannot ask the work's Mate is drawn no Ask press, on its card or on its steps; breaks: a merger reviewing an automated Mate's Draft reads Ask Lark to change it, and pressing it does nothing", () => {
   const process = workMoment(
     { mate: lark, owner: dana },

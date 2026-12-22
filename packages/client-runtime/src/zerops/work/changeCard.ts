@@ -356,7 +356,8 @@ export function changeCard(
 
 /**
  * Whether the card asks its Mate to change it, beside the press in the seat: only where HQ offers its
- * Send back and the reader can write to the Mate. On a Draft, beside an Accept that is theirs or where a clash
+ * Send back, the reader can write to the Mate and no crew's run works in it (its owner tells the
+ * crew). On a Draft, beside an Accept that is theirs or where a clash
  * leaves them none; once accepted, all the way to its merge. Never beside the press that asks the
  * Mate to fix it.
  */
@@ -366,7 +367,8 @@ function asksToChange(
   reader: ProcessReader,
   press: Row["press"],
 ): boolean {
-  if (work.maySendBack !== true || reader.asks === false) return false;
+  if (work.maySendBack !== true || reader.asks === false || work.crew?.run !== undefined)
+    return false;
   if (work.at === "draft")
     return (
       now.is === "yours" &&
