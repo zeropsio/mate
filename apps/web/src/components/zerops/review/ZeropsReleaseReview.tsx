@@ -75,6 +75,7 @@ import { ReleaseChangeChip } from "../place/NextReleaseLinks";
 
 import {
   RELEASE_CARD_WORDS,
+  ReleaseAsk,
   ReleaseCardAll,
   ReleaseCardFrame,
   ReleaseCardLineText,
@@ -744,19 +745,25 @@ function ReleaseTagLines({
  */
 function ReleaseOthersFoot({
   others,
-  nobody = NOBODY_RELEASES,
+  nobody,
   onAccess,
 }: {
   readonly others: ReleaseOthers | undefined;
-  /** That nobody can now, in the act's words: a release's unless given. */
+  /**
+   * Who still can where nobody named may, in the act's words: a release's unless given, and then
+   * only where no line of the card says it.
+   */
   readonly nobody?: string;
   /** Only for a reader who sets who releases (an Owner or Admin). */
   readonly onAccess: (() => void) | undefined;
 }) {
+  const look = useReleaseLook();
   if (others === undefined || others.kind === "none") return null;
+  const lineSaid = look.kind === "card" && look.line != null;
+  const words = nobody ?? (lineSaid ? null : NOBODY_RELEASES);
   return (
     <>
-      {others.kind === "nobody" ? <SheetLine words={nobody} /> : null}
+      {others.kind === "nobody" && words !== null ? <SheetLine words={words} /> : null}
       {onAccess === undefined ? null : <ReleasersWhere onAccess={onAccess} />}
     </>
   );
@@ -897,7 +904,7 @@ const askPress = (fixer: string | undefined): ProcessPress => ({
   look: "primary",
 });
 
-const NO_CARD = { kind: "card", onAll: undefined, line: null } as const;
+const NO_CARD = { kind: "card", onAll: undefined, line: null, ask: undefined } as const;
 
 function ReleaseSheet(props: {
   readonly project: ReleaseSheetProject;
@@ -1099,6 +1106,7 @@ function ReleaseSheet(props: {
             tag={props.tag}
           />
         ) : null}
+        {card.ask === undefined || props.alone !== undefined ? null : <ReleaseAsk ask={card.ask} />}
         {/* Under the slide: what it says (the version's field once asked for) is set below it. */}
         {props.alone !== undefined ? null : foot}
       </div>

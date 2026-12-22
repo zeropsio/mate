@@ -149,8 +149,10 @@ export interface WaitingReleaseAsk {
   /** Its project's name. */
   readonly name: string;
   readonly by: ReadonlyArray<NeedsYouPerson>;
-  /** The work they want live, by title. */
-  readonly titles: ReadonlyArray<string>;
+  /** How many merged changes they want live. */
+  readonly count: number;
+  /** The change's title, where they ask for one alone. */
+  readonly title?: string | undefined;
 }
 
 /** Who on a Mate's crew needs the viewer, as its face shows it. */

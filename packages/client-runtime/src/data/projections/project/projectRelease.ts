@@ -6,6 +6,8 @@
  *
  * @module data/projections/project/projectRelease
  */
+import type { HqReleaseRequest } from "@t3tools/shared/hqStream";
+
 import {
   hqAppReleasesScope,
   knownAppReleases,
@@ -78,6 +80,10 @@ export interface ProjectReleaseRead {
   readonly fromRoot: boolean;
   /** Zerops does not list Production to the reader (HQ's `hiddenEnvironments`). */
   readonly hidden: boolean;
+  /** Who asked for this release, as HQ shows the reader (`HqReleaseRequest`); absent for none. */
+  readonly requests?: ReadonlyArray<HqReleaseRequest>;
+  /** The reader may not release and may ask for it (HQ's `mayRequest`). */
+  readonly mayRequest?: true;
 }
 
 const UNREAD: ProjectReleaseRead = {
@@ -154,6 +160,10 @@ function releaseOf(read: ProjectionReads, appId: string): ProjectReleaseRead {
     putLiveBy,
     fromRoot: offer.fromRoot === true,
     hidden,
+    ...(offer.requests === undefined || offer.requests.length === 0
+      ? {}
+      : { requests: offer.requests }),
+    ...(offer.mayRequest === true ? { mayRequest: true as const } : {}),
   };
 }
 

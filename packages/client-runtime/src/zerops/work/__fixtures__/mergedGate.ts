@@ -49,7 +49,7 @@ export function gateSaid(
 
 /** The line under the Release card's title for a gate state, as the card draws it. */
 export const gateLine = (gate: MergedGateState): ReleaseCardLine | null =>
-  releaseCardLine(gate, "24-hour");
+  releaseCardLine(gate, { clock: "24-hour", nowMs: FIXTURE_NOW });
 
 /** Nothing merged that Production, running `runs`, lacks. */
 export const nothingGate = (runs: string | null): MergedGateState => ({ g: "nothing", runs });

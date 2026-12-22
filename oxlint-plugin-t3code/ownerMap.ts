@@ -633,9 +633,14 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   },
   {
     concept: "release sheet",
-    owner: [`${WEB}/zerops/useReleaseSheet.ts`, `${WEB}/zerops/releaseSheet.logic.ts`],
+    owner: [
+      `${WEB}/zerops/useReleaseSheet.ts`,
+      `${WEB}/zerops/releaseSheet.logic.ts`,
+      `${WEB}/zerops/useReleaseAsk.ts`,
+    ],
     answer: [
       "RELEASE_SHEET_WORDS",
+      "ReleaseAskPress",
       "ReleaseProgress",
       "ReleaseSeatView",
       "ReleaseSheetFix",
@@ -670,6 +675,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "releaseSupportDetails",
       "servicePlanUnanswered",
       "useOfferReviewRows",
+      "useReleaseAsk",
       "useReleaseDeployAnswer",
       "useReleaseSeat",
       "useReleaseSheetData",

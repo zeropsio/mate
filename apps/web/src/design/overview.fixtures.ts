@@ -44,6 +44,7 @@ import {
   GITHUB_OFF,
   ONE_PROJECT,
   overviewDay,
+  wantedLive,
 } from "./overview-day.fixtures";
 
 export type OverviewProps = ComponentProps<typeof ZeropsProjectsPage>;
@@ -266,20 +267,16 @@ const docsHeader = {
     by: "studio-kim",
   },
 } as const satisfies Asks;
-/** Merged work Kim, then Ada, want live and may not release themselves. */
-const giftCards = {
-  "c:12": {
-    kind: "release",
-    since: minutesAgo(25),
-    title: "Gift cards at checkout",
-    by: "studio-kim",
-  },
-} as const satisfies Asks;
-const wantedLive = {
-  ...giftCards,
-  "c:14": { kind: "release", since: minutesAgo(20), title: "Prices with VAT", by: "studio-ada" },
-  "c:15": { kind: "release", since: minutesAgo(18), title: "Tea of the month", by: "studio-ada" },
-} as const satisfies Asks;
+/** Kim asked for one change's release. */
+const giftCards = wantedLive(
+  [{ by: "studio-kim", at: minutesAgo(25), changes: [12] }],
+  "Gift cards at checkout",
+);
+/** Kim, then Ada, asked for three changes' release. */
+const threeWanted = wantedLive([
+  { by: "studio-kim", at: minutesAgo(25), changes: [12] },
+  { by: "studio-ada", at: minutesAgo(18), changes: [14, 15] },
+]);
 /** Ada's own change, which she asked the owner by name to merge. */
 const search18 = {
   "c:18": {
@@ -308,6 +305,8 @@ function askingOverview(
     readonly question?: string;
     /** Its Draft is ready to accept. */
     readonly draft?: true;
+    /** The next release, and who asks the owner for it. */
+    readonly releases?: ReturnType<typeof wantedLive>;
   } = {},
 ): EvidenceFixture<OverviewProps> {
   const draft = {
@@ -343,6 +342,7 @@ function askingOverview(
   const app = projectApp("tea", "Tea", {
     projectIds: ["wren", teaProduction],
     environments: [projectFixtureEnvironment(teaProduction, "production", "Production")],
+    ...wrenIs.releases,
     asks: {
       ...asks,
       ...(wrenIs.draft === true
@@ -709,10 +709,10 @@ export const overviewFixtures = {
   default: overview(listed),
   board: overview(boards),
   "asks-several": askingOverview(
-    { ...docsHeader, ...wantedLive, ...search18 },
-    { question: "Should sold-out teas stay in the list?", draft: true },
+    { ...docsHeader, ...search18 },
+    { question: "Should sold-out teas stay in the list?", draft: true, releases: threeWanted },
   ),
-  "asks-release": askingOverview(giftCards),
+  "asks-release": askingOverview({}, { releases: giftCards }),
   "asks-board": askingOverview(boardAsks),
   "asks-stopped": askingOverview(docsHeader, { stopped: true }),
   "asks-sign-in": askingOverview(docsHeader, { signIn: true }),
