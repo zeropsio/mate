@@ -706,7 +706,7 @@ export function crewLimitAgent(
 /**
  * Whose plan holds a usage-limit row's crewmates, how full, and until when: used up at its own
  * limit, "Claude Code's plan is used up until Dec 16, 3:00 AM"; at the run's usage stop, "Codex's
- * plan is at 85% (the crew stops at 80%) until Dec 16, 3:00 AM". The row's faces name the
+ * plan is at 85% (the crew stops at 80%) and renews Dec 16, 3:00 AM". The row's faces name the
  * crewmates.
  */
 export function crewLimitWords(
@@ -722,10 +722,14 @@ export function crewLimitWords(
     limit.stop === undefined
       ? `${agent}'s plan is used up`
       : `${agent}'s plan is at ${Math.round(limit.percent ?? limit.stop)}% (the crew stops at ${limit.stop}%)`;
-  return limit.resetsAt === null
-    ? held
-    : `${held} until ${clockWords(limit.resetsAt, "dayTime", clock)}`;
+  if (limit.resetsAt === null) return held;
+  const when = clockWords(limit.resetsAt, "dayTime", clock);
+  return limit.stop === undefined ? `${held} until ${when}` : `${held} and renews ${when}`;
 }
+
+/** Who a held login's plan holds: "Edda waits on Codex's plan", "4 wait on Codex's plan". */
+export const crewHeldPhrase = (names: ReadonlyArray<string>, agent: string): string =>
+  `${oneOrMany(names.length, `${names[0]} waits`, `${names.length} wait`)} on ${agent}'s plan`;
 
 /**
  * The presses of a usage-limit row: its crewmates' work on another agent, which each runs on from
@@ -790,7 +794,7 @@ export function crewNeedAct(
       return { phrase: `Finish ${crewPossessive(name)} run`, word: "Reply" };
     // A login holds it: where it is answered, its work goes on with another agent or past the stop.
     case "usage-limit":
-      return { phrase: `Continue ${crewPossessive(name)} work`, word: "Continue" };
+      return { phrase: crewHeldPhrase([name], "its agent"), word: "Continue" };
     // A stopped piece: in the words of the press that queues it again.
     case "parked":
       return { phrase: CREW_RUN_PRESS.retry(name), word: CREW_ROW_VERBS.tryAgain };

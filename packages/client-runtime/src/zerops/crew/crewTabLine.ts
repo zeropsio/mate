@@ -27,8 +27,8 @@ import {
   type CrewLineUpSeat,
   type CrewSeatOpen,
 } from "./crewLineUp.ts";
-import { crewNeedOwner } from "./crewRunStanding.ts";
-import { crewNeedAct } from "./phrases.ts";
+import { crewNeedOwner, crewNeedsByHandle } from "./crewRunStanding.ts";
+import { crewHeldPhrase, crewLimitAgent, crewNeedAct } from "./phrases.ts";
 
 /**
  * Which crew a card is: `made` (the Mate applied it), `written` (its home is on the Mate and seats
@@ -134,10 +134,10 @@ export interface CrewTabLineInput {
   /** The crew's id: a crewmate's page opens in it. */
   readonly crewId: string;
   /** What of the crew waits on the reader, in its feed's order (its snapshot's attention). */
-  readonly needs: ReadonlyArray<Pick<CrewAttention, "kind" | "handle" | "agentRefused">>;
+  readonly needs: ReadonlyArray<Pick<CrewAttention, "kind" | "handle" | "agentRefused" | "limit">>;
   /** The standing crew: whose a need is, its name, its conversation in this crew. */
   readonly crewmates: ReadonlyArray<
-    Pick<Crewmate, "handle" | "kind" | "displayName" | "currentThreadId">
+    Pick<Crewmate, "handle" | "kind" | "displayName" | "currentThreadId" | "login">
   >;
   /** Who would go from the Mate with the crew (`crewmatesOnlyHere`), by name; asked when removing. */
   readonly leaving?: ReadonlyArray<string> | undefined;
@@ -157,8 +157,8 @@ export interface CrewTabLineInput {
  * (`crewNeedOwner`): "Accept Theo's work", "Answer Ines"; `null` while nothing waits.
  */
 export function crewNeedOf(
-  needs: ReadonlyArray<Pick<CrewAttention, "kind" | "handle" | "agentRefused">>,
-  crewmates: ReadonlyArray<Pick<Crewmate, "handle" | "kind" | "displayName">>,
+  needs: ReadonlyArray<Pick<CrewAttention, "kind" | "handle" | "agentRefused" | "limit">>,
+  crewmates: ReadonlyArray<Pick<Crewmate, "handle" | "kind" | "displayName" | "login">>,
 ): string | null {
   return crewNeedActOf(needs, crewmates)?.phrase ?? null;
 }
@@ -168,15 +168,22 @@ export function crewNeedOf(
  * where it is answered; `null` while nothing waits.
  */
 export function crewNeedActOf(
-  needs: ReadonlyArray<Pick<CrewAttention, "kind" | "handle" | "agentRefused">>,
-  crewmates: ReadonlyArray<Pick<Crewmate, "handle" | "kind" | "displayName">>,
+  needs: ReadonlyArray<Pick<CrewAttention, "kind" | "handle" | "agentRefused" | "limit">>,
+  crewmates: ReadonlyArray<Pick<Crewmate, "handle" | "kind" | "displayName" | "login">>,
 ): ReturnType<typeof crewNeedAct> | null {
   const [first] = needs;
   if (first === undefined) return null;
   const owner = crewNeedOwner(first, crewmates);
   const crewmate = crewmates.find((row) => row.handle === owner);
   if (crewmate === undefined) return null;
-  return crewNeedAct(crewmate.displayName, { kind: "row", row: crewNeedKind(first) });
+  const act = crewNeedAct(crewmate.displayName, { kind: "row", row: crewNeedKind(first) });
+  if (first.kind !== "usage-limit" || first.limit === undefined) return act;
+  // The row names whose plan and everyone it holds.
+  const held = first.limit.handles?.flatMap(
+    (handle) => crewmates.find((row) => row.handle === handle)?.displayName ?? [],
+  );
+  const agent = crewLimitAgent(first.limit, crewmate.login);
+  return { ...act, phrase: crewHeldPhrase(held ?? [crewmate.displayName], agent) };
 }
 
 /** The press for what waits: the first need (`crewNeedOf`), where it is answered, and the rest. */
@@ -211,7 +218,7 @@ function crewTabNeed(
 
 /**
  * What of its crew waits on the reader at one crewmate, as its page says it: the needs that stand
- * on it (`crewNeedOwner`, as its face's corner reads them) in the line's own words; `null` when
+ * on it (`crewNeedsByHandle`, as its face's corner reads them) in the line's own words; `null` when
  * none does.
  */
 export function crewmateNeed(
@@ -220,7 +227,7 @@ export function crewmateNeed(
 ): CrewTabNeed | null {
   return crewTabNeed({
     ...card,
-    needs: card.needs.filter((need) => crewNeedOwner(need, card.crewmates) === handle),
+    needs: crewNeedsByHandle(card.needs, card.crewmates).get(handle) ?? [],
   });
 }
 

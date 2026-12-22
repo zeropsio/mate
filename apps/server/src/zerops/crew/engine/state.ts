@@ -724,7 +724,7 @@ export const limitRowId = (handle: string): string => `usage-limit:${handle}`;
  * a usage-limit row stands on it, `limitHeld`), or its reading reached the usage stop of the run on
  * and the person did not let it past (`stop`, `RunRecord.pastStop`); `null` while it holds nobody.
  * The crew starts no turn on a held login and stops the ones running as it reaches the stop
- * (`holdAtStop`); each goes on once the hold ends, by itself where `resetsAt` says when (`null`:
+ * (`usageRead`); each goes on once the hold ends, by itself where `resetsAt` says when (`null`:
  * unsaid). `percent` and `stop`: how full the plan is, and the run's stop it reached.
  */
 export type LoginHold =

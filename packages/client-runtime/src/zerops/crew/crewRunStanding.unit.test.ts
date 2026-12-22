@@ -6,6 +6,7 @@ import * as Schema from "effect/Schema";
 import { expect, it } from "vite-plus/test";
 
 import {
+  crewAsking,
   crewDigestSeat,
   crewPieceStory,
   crewPiecesCounted,
@@ -486,10 +487,19 @@ it("CA-WAITLINE: A crew's card on the Crew tab says what its run waits on the re
   ]).toEqual([
     { words: "Accept Lead's plan", more: 0 },
     { words: "Change Backend's model", more: 0 },
-    { words: "Continue Lead and Backend's work", more: 1 },
+    { words: "2 wait on Claude Code's plan", more: 1 },
     { words: "Finish Lead's run", more: 0 },
     { words: "Accept Backend's work and 1 more", more: 0 },
   ]);
+});
+
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | (need.limit?.handles ?? [need.handle]).map((handle) => ({ → [need.handle].map((handle) => ({
+it("CA-HELDMARKS: Every crewmate a login's plan holds is marked as waiting, not only the first its row names; breaks: three crewmates stand still and two of them look free", () => {
+  const held = need("usage-limit", {
+    handle: lead.handle,
+    limit: { login: lead.login.id, resetsAt: null, handles: [lead.handle, builder.handle] },
+  });
+  expect([...crewAsking([held], crew([]).crewmates)]).toEqual([lead.handle, builder.handle]);
 });
 
 // witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | { face: late?.handle, need: late }, late?.at, 1 → { need: late }, late?.at, 1
@@ -802,7 +812,7 @@ it("CA-HELDCREW: A run whose login at its usage stop holds some crewmates reads 
   ]).toEqual(["Working on its own", "working", "asks", "At its limit", "held"]);
 });
 
-// witness: packages/client-runtime/src/zerops/crew/phrases.ts |     : `${held} until ${clockWords(limit.resetsAt, "dayTime", clock)}`; →     : held;
+// witness: packages/client-runtime/src/zerops/crew/phrases.ts | return limit.stop === undefined ? `${held} until ${when}` : `${held} and renews ${when}`; → return held;
 it("CA-LIMITWORDS: A login's usage-limit row names the plan of the agent its crewmates run on, how full it is, the crew's stop and when the plan renews, and a plan used up at its own limit says so with its renewal; breaks: the card said At its limit, of your Claude plan, for a crewmate on Codex, and never when it renews", () => {
   const crewOf = { board: fixture.board, hosts: fixture.hosts, crewmates: [lead, onCodex] };
   const usedUp = { ...atStop, limit: { login: "codex", resetsAt: renews } };
@@ -811,7 +821,7 @@ it("CA-LIMITWORDS: A login's usage-limit row names the plan of the agent its cre
     crewNeedSentence(atStop, crewOf, "Fen", "24-hour"),
     crewNeedSentence(usedUp, crewOf, "Fen", "24-hour"),
   ]).toEqual([
-    `Codex's plan is at 85% (the crew stops at 80%) until ${until}.`,
+    `Codex's plan is at 85% (the crew stops at 80%) and renews ${until}.`,
     `Codex's plan is used up until ${until}.`,
   ]);
 });

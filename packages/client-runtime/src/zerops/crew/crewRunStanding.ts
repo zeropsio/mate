@@ -46,6 +46,7 @@ import {
   crewLineNeedsWord,
   crewLineReadyWord,
   crewJobLine,
+  crewHeldPhrase,
   crewLimitAgent,
   crewLimitWords,
   crewTaskName,
@@ -178,11 +179,11 @@ type WaitAbout =
   | { readonly kind: "dev"; readonly who: string }
   /**
    * A login holds its crewmates' work (its `usage-limit` row): its plan used up, or at the run's
-   * usage stop (`atStop`). `who`: the crewmates it holds, by name.
+   * usage stop (`atStop`). `held`: the crewmates it holds, by name.
    */
   | {
       readonly kind: "held";
-      readonly who: string;
+      readonly held: ReadonlyArray<string>;
       readonly agent: string;
       readonly atStop: boolean;
     };
@@ -563,7 +564,7 @@ function waitMove(about: WaitAbout, who: string | null): string | null {
     case "dev":
       return act("show-on-dev");
     case "held":
-      return act("usage-limit");
+      return crewHeldPhrase(about.held, about.agent);
     default:
       return null;
   }
@@ -598,13 +599,30 @@ function groupBy<Value, Key>(values: ReadonlyArray<Value>, keyOf: (value: Value)
   return grouped;
 }
 
+/** Whom a row stands on: its crewmate, or every one a held login's row holds. */
+type CrewNeedOn = {
+  readonly handle: string | null;
+  readonly limit?: { readonly handles?: ReadonlyArray<string> | undefined } | undefined;
+};
+
 /** Attention without an attached seat stands on the lead's row, or the first seat's. */
-function needsByHandle<Row extends { readonly handle: string | null }>(
+function needsByHandle<Row extends CrewNeedOn>(
   needs: ReadonlyArray<Row>,
   handles: ReadonlySet<string>,
   fallback: string | null,
-) {
-  return groupBy(needs, ({ handle }) => needHandle(handle, (id) => handles.has(id), fallback));
+): ReadonlyMap<string | null, ReadonlyArray<Row>> {
+  const on = needs.flatMap((need) =>
+    (need.limit?.handles ?? [need.handle]).map((handle) => ({
+      need,
+      handle: needHandle(handle, (id) => handles.has(id), fallback),
+    })),
+  );
+  return new Map(
+    [...groupBy(on, ({ handle }) => handle)].map(([handle, rows]) => [
+      handle,
+      rows.map(({ need }) => need),
+    ]),
+  );
 }
 
 function needHandle(
@@ -616,7 +634,7 @@ function needHandle(
 }
 
 /** What each crew row is responsible for, regardless of which surface draws it. */
-export function crewNeedsByHandle<Row extends { readonly handle: string | null }>(
+export function crewNeedsByHandle<Row extends CrewNeedOn>(
   needs: ReadonlyArray<Row>,
   crew: ReadonlyArray<Pick<Crewmate, "handle" | "kind">>,
 ) {
@@ -632,7 +650,7 @@ export function crewNeedsByHandle<Row extends { readonly handle: string | null }
  * face's corner says, on every surface that draws the crew.
  */
 export function crewAsking(
-  needs: ReadonlyArray<{ readonly handle: string | null }>,
+  needs: ReadonlyArray<CrewNeedOn>,
   crew: ReadonlyArray<Pick<Crewmate, "handle" | "kind">>,
 ): ReadonlySet<string> {
   return new Set(
@@ -959,16 +977,21 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
   };
   // A login that holds its crewmates (one row per login): their work waits until it lifts, by
   // itself at its renewal or by the reader's move. An older server's row holds its crewmate alone.
-  const held = attention.find((need) => need.kind === "usage-limit" && need.handle !== null);
-  const heldLimit = held?.limit ?? { login: "", resetsAt: null };
-  const heldHandles: ReadonlyArray<string> =
-    held === undefined ? [] : (held.limit?.handles ?? [held.handle ?? ""]);
-  const heldNames = listWords(heldHandles.map(nameOf));
-  const heldAgent = crewLimitAgent(
-    heldLimit,
-    crew.find((mate) => mate.handle === held?.handle)?.login,
-  );
-  const heldAtStop = heldLimit.stop !== undefined;
+  const holds = attention.flatMap((need) => {
+    if (need.kind !== "usage-limit" || need.handle === null) return [];
+    const limit = need.limit ?? { login: "", resetsAt: null };
+    const agent = crewLimitAgent(limit, crew.find((mate) => mate.handle === need.handle)?.login);
+    return [
+      {
+        need,
+        handles: need.limit?.handles ?? [need.handle],
+        agent,
+        atStop: limit.stop !== undefined,
+        words: crewLimitWords(limit, agent, clock),
+      },
+    ];
+  });
+  const [held] = holds;
   // Asked about a dev service, never about a piece: its task may be none.
   const devAsk = attention.find(
     (need) => need.kind === "show-on-dev" && need.host !== null && need.handle !== null,
@@ -1018,8 +1041,17 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
     // Its limit outranks the run's own state: the reader's switch is what moves it on.
     if (held !== undefined && (running || phase === "paused"))
       return wait(
-        { kind: "held", who: heldNames, agent: heldAgent, atStop: heldAtStop },
-        { face: held.handle, task: tasks.find((task) => task.id === held.taskId), need: held },
+        {
+          kind: "held",
+          held: held.handles.map(nameOf),
+          agent: held.agent,
+          atStop: held.atStop,
+        },
+        {
+          face: held.need.handle,
+          task: tasks.find((task) => task.id === held.need.taskId),
+          need: held.need,
+        },
       );
     if (phase === "paused") return wait({ kind: "paused" });
     if (running && planRow !== undefined) return wait({ kind: "plan" }, { need: planRow });
@@ -1092,8 +1124,8 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
   if (running) {
     if (held !== undefined) {
       // At the stop it goes on by itself once the plan renews; used up, only by the reader's move.
-      const verb = heldAtStop ? oneOrMany(heldHandles.length, "waits", "wait") : "can't go on";
-      say = `${heldNames} ${verb}: ${crewLimitWords(heldLimit, heldAgent, clock)}.`;
+      const verb = held.atStop ? oneOrMany(held.handles.length, "waits", "wait") : "can't go on";
+      say = `${listWords(held.handles.map(nameOf))} ${verb}: ${held.words}.`;
     } else if (question?.face != null && question.need?.text != null) {
       say = `${nameOf(question.face)} asks: ${question.need.text.trim()}`;
     } else if (leftIdle?.handle != null && leftIdle.text != null) {
@@ -1206,7 +1238,7 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
       case "unfinished":
         return own(leftUnfinished?.text);
       case "held":
-        return `${crewLimitWords(heldLimit, heldAgent, clock)}.`;
+        return held === undefined ? null : `${held.words}.`;
       default:
         return null;
     }
@@ -1217,7 +1249,7 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
   const sayFace =
     referred ??
     (running
-      ? (held?.handle ??
+      ? (held?.need.handle ??
         question?.face ??
         failure?.task.owner ??
         brokenCopy?.handle ??
@@ -1248,8 +1280,8 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
       words: `${mate.displayName} · ${words}`,
     });
     if (row.copy.broken !== null) return at("broke", row.copy.broken);
-    if (heldHandles.includes(handle))
-      return at(acts ? "asks" : "idle", crewLimitWords(heldLimit, heldAgent, clock));
+    const hold = holds.find(({ handles }) => handles.includes(handle));
+    if (hold !== undefined) return at(acts ? "asks" : "idle", hold.words);
     if (stuck !== undefined) return at("broke", `${crewTaskName(stuck.task.title)} is stuck`);
     if (referred === handle)
       return phase === "late"

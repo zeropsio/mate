@@ -16,6 +16,8 @@ import {
 } from "./crewTabLine.ts";
 import { CREWMATE_WORDS } from "./phrases.ts";
 
+const claudeLogin = { id: "claudeAgent", label: "Claude Code", agent: "claude-code" } as const;
+
 const lead = { kind: "lead" as const };
 const reviewer = { kind: "reader" as const };
 const builder = { kind: "writer" as const };
@@ -228,6 +230,7 @@ it("CA67: A crew's card not at work, with something of it waiting on the reader,
   ].map((row) => ({
     ...row,
     currentThreadId: row.currentThreadId === null ? null : ThreadId.make(row.currentThreadId),
+    login: claudeLogin,
   }));
   const plan = { kind: "plan" as const, handle: null };
   const question = { kind: "question" as const, handle: "theo" };
@@ -291,7 +294,7 @@ it("CA71: A crewmate's page in a new crew with no name yet says the crew where t
   });
 });
 
-// witness: packages/client-runtime/src/zerops/crew/crewTabLine.ts |     needs: card.needs.filter((need) => crewNeedOwner(need, card.crewmates) === handle), →     needs: card.needs.filter((need) => need.handle === handle),
+// witness: packages/client-runtime/src/zerops/crew/crewTabLine.ts | needs: crewNeedsByHandle(card.needs, card.crewmates).get(handle) ?? [], → needs: card.needs,
 it("CA-MATEWAITS: A crewmate's page says what of its crew waits on the reader at it, counting the rest, and opens its conversation: a builder's piece to accept on the builder, the lead's plan on the lead even where the need names nobody, and nothing on a crewmate nothing waits on; breaks: a builder whose work waits for your Accept reads on its page as if nothing waited, or the lead's plan goes unsaid", () => {
   const crewmates = [
     {
@@ -307,7 +310,7 @@ it("CA-MATEWAITS: A crewmate's page says what of its crew waits on the reader at
       currentThreadId: ThreadId.make("crew-docs-theo-1"),
     },
     { handle: "mira", kind: "reader" as const, displayName: "Mira", currentThreadId: null },
-  ];
+  ].map((row) => ({ ...row, login: claudeLogin }));
   const card = {
     crewId: "docs",
     crewmates,
