@@ -254,3 +254,39 @@ it("MN-MCPUNTRACKED: A card for an agent that reports no server state draws Add 
     ).steps,
   ).toEqual([ADDED]);
 });
+
+/** A Mate that keeps its cards' adds and has no server set up: how Linear's card stands there. */
+const kept = (stage: ProposalStage, adds: NonNullable<McpServersList["adds"]>, readSince = false) =>
+  mcpProposalStatus({
+    proposal: LINEAR,
+    stage,
+    failure: undefined,
+    list: { agents: [CLAUDE], servers: [], adds },
+    readSince,
+    driver: CLAUDE,
+  });
+
+// witness: apps/web/src/components/zerops/proposal/mcpProposal.logic.ts | return input.readSince === true → return input.readSince === undefined
+it("MN-MCPADDEND: An approved MCP card on a Mate that keeps its adds is Adding until the Mate's list is read after the approval, then says the Mate's own end, and offers Add again when it failed or never reached the Mate; breaks: a tab closed during Add leaves the card at Adding or 'not seen' for every person, with nothing to press", () => {
+  const failed = { proposal: LINEAR.id, state: "failed" as const, message: "Config is broken." };
+  expect([
+    kept("open", []),
+    kept("running", []),
+    kept("unseen", [], true),
+    kept("unseen", [failed]),
+    kept("unseen", [{ proposal: LINEAR.id, state: "added" }]),
+  ]).toEqual([
+    { kind: "proposed" },
+    { kind: "adding" },
+    { kind: "add-failed", words: "It never reached the Mate.", again: true },
+    { kind: "add-failed", words: "Config is broken.", again: true },
+    { kind: "gone" },
+  ]);
+  const { state, main } = card(LINEAR, "unseen", {
+    agents: [CLAUDE],
+    servers: [],
+    adds: [failed],
+  });
+  expect(state).toEqual({ kind: "failed", words: expect.stringContaining("Config is broken.") });
+  expect(main).toBe("Add Linear");
+});

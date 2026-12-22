@@ -44,7 +44,8 @@ export type McpProposalStatus =
   | { readonly kind: "adding" }
   /** Approved before a reload, and not listed: this tab did not see how it ended. */
   | { readonly kind: "unseen" }
-  | { readonly kind: "add-failed"; readonly words: string }
+  /** `again`: the Mate carries an Add to its end and keeps it, so it is pressed again here. */
+  | { readonly kind: "add-failed"; readonly words: string; readonly again: boolean }
   | { readonly kind: "reading" }
   | { readonly kind: "gone" }
   | { readonly kind: "connecting" }
@@ -207,8 +208,10 @@ function listedStatus(
 }
 
 /**
- * Where a proposal stands: undecided, declined or failed as the person's decision says; once
- * approved, as the Mate's server list shows the server — never what this tab remembers.
+ * Where a proposal stands: undecided or declined as the person's decision says; once approved, as
+ * the Mate's server list shows the server and how its Add ended (`adds`) — never what this tab
+ * remembers. An approval of which the Mate, read since, holds no Add never reached it. An older
+ * Mate keeps no adds: the decision's own end says it there.
  */
 export function mcpProposalStatus(input: {
   readonly proposal: McpProposal;
@@ -217,20 +220,38 @@ export function mcpProposalStatus(input: {
   readonly failure: string | undefined;
   /** The Mate's servers; null until read. */
   readonly list: McpServersList | null;
+  /** Whether `list` was read after the approval HQ holds. */
+  readonly readSince?: boolean;
   /** The conversation's agent: whose state the card carries. */
   readonly driver: ProviderDriverKind | null;
   /** The Mate's logins, which name a login where its agent has more than one. */
   readonly logins?: McpLogins;
 }): McpProposalStatus {
-  const { proposal, stage, list, driver } = input;
+  const { proposal, list, driver } = input;
   const entry = list === null ? undefined : entryOf(proposal, list);
+  const add = list?.adds?.find((each) => each.proposal === proposal.id);
+  // The Mate added it for this card, whatever HQ took of the press.
+  const stage = add?.state === "added" && input.stage !== "declined" ? "done" : input.stage;
+  if (stage !== "declined" && entry === undefined && list?.adds !== undefined) {
+    if (add?.state === "added") return { kind: "gone" };
+    if (add?.state === "failed")
+      return { kind: "add-failed", words: add.message ?? "It wasn't added.", again: true };
+    if (stage === "running" || stage === "unseen")
+      return input.readSince === true
+        ? { kind: "add-failed", words: "It never reached the Mate.", again: true }
+        : { kind: "adding" };
+  }
   switch (stage) {
     case "open":
       return entry === undefined ? { kind: "proposed" } : { kind: "already" };
     case "declined":
       return { kind: "declined" };
     case "failed":
-      return { kind: "add-failed", words: input.failure ?? "It wasn't added." };
+      return {
+        kind: "add-failed",
+        words: input.failure ?? "It wasn't added.",
+        again: list?.adds !== undefined,
+      };
     case "running":
     case "unseen":
     case "done":
@@ -422,6 +443,10 @@ function outcomeOf(
   }
 }
 
+/** Whether the person can add it now: not yet decided, or its Add failed on a Mate that keeps it. */
+export const canAdd = (status: McpProposalStatus): boolean =>
+  status.kind === "proposed" || (status.kind === "add-failed" && status.again);
+
 /** The card: its facts, the steps the person takes now, and how it stands. */
 export function mcpProposalView(input: {
   readonly proposal: McpProposal;
@@ -435,7 +460,7 @@ export function mcpProposalView(input: {
   const { proposal, mateName, status, agents } = input;
   const { server, scope } = proposal.params;
   const steps: McpProposalStep[] = [];
-  const proposed = status.kind === "proposed";
+  const proposed = canAdd(status);
   if (proposed) {
     const fields = fieldsOf(proposal);
     if (fields.length > 0) steps.push({ kind: "provide", fields });
@@ -448,7 +473,7 @@ export function mcpProposalView(input: {
   return {
     title: `Set up ${server.title} for ${mateName}`,
     connects: connects(proposal),
-    signsIn: status.kind === "proposed" ? signsIn(proposal) : null,
+    signsIn: proposed ? signsIn(proposal) : null,
     proposer: mateName,
     reason: proposal.reason === undefined || proposal.reason.trim() === "" ? null : proposal.reason,
     scopeLine:
@@ -553,7 +578,7 @@ export interface McpAskFace {
   /** Not now, while the proposal is undecided. */
   readonly notNow: boolean;
   /** The next press after a failure. */
-  readonly action: "signInAgain" | "changeKey" | "tryAgain" | null;
+  readonly action: "addAgain" | "signInAgain" | "changeKey" | "tryAgain" | null;
   /** A quiet note after the presses ("as Claude"), where no steps say whose access. */
   readonly note: string | null;
 }
@@ -630,7 +655,17 @@ export function mcpAskFace(input: {
         state: { kind: "failed", words },
       };
     case "add-failed":
-      return { ...none, state: { kind: "failed", words } };
+      if (input.busy)
+        return {
+          ...none,
+          main: add,
+          state: { kind: "working", words: `Adding ${title}…`, pressed: "main" },
+        };
+      return {
+        ...none,
+        ...(status.again ? { main: add, action: "addAgain" as const } : {}),
+        state: { kind: "failed", words },
+      };
     case "declined":
       return { ...none, state: { kind: "notNow", words: notNowWords(input.by, input.at) } };
     case "unseen":
@@ -666,7 +701,8 @@ export function mcpProgress(
   if (!signsInAuth(server.auth.kind)) return null;
   // Not now, or a server of its name set up here already, leaves nothing to do: no steps.
   if (status.kind === "declined" || status.kind === "already") return null;
-  const added = status.kind !== "proposed" && status.kind !== "adding";
+  const added =
+    status.kind !== "proposed" && status.kind !== "adding" && status.kind !== "add-failed";
   // Finished as the status says it (`listedStatus` asks mcpServerFinished): never done before.
   const signedIn = status.kind === "connected" || status.kind === "set-up";
   const agent = status.kind === "needs-sign-in" ? status.agent : null;

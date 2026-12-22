@@ -5,7 +5,8 @@
  * none), the conversation's Tools opens the matching server. What the
  * person decided is kept at HQ by proposal id (`proposalRecord.ts`); how the server stands comes
  * from the Mate's server list, so a reload draws it as it stands. Added from here, it names its
- * proposal, so the Mate's server tells the conversation that proposed it once its agent can use it.
+ * proposal: the Mate carries the Add to its end whatever becomes of this tab and keeps how it ended,
+ * and tells the conversation that proposed it once its agent can use it.
  */
 import {
   isProviderDriverKind,
@@ -14,7 +15,7 @@ import {
   type ThreadId,
 } from "@t3tools/contracts";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { useCallback, useState, type ComponentProps } from "react";
+import { useCallback, useEffect, useState, type ComponentProps } from "react";
 
 import { useConversationToolsStore } from "~/conversationToolsStore";
 import { useClientSettings } from "~/hooks/useSettings";
@@ -38,6 +39,7 @@ import { ToolSignInDialog } from "../../mcp/ToolSignInDialog";
 import { useMcpServers } from "../../mcp/useMcpServers";
 import { McpProposalCard } from "./McpProposalCard";
 import {
+  canAdd,
   mcpAddInput,
   mcpAskFace,
   mcpKeyUpdate,
@@ -154,6 +156,9 @@ export function McpProposalCardContainer(props: McpProposalHomeProps) {
   );
 }
 
+/** How long after its approval an Add is surely at the Mate, if it left the tab at all. */
+const ADD_REACHES_MS = 5_000;
+
 function LiveMcpProposal(
   props: McpProposalHomeProps & {
     readonly handle: ReturnType<typeof useProposalDecision>;
@@ -167,11 +172,28 @@ function LiveMcpProposal(
   const mcp = useMcpServers({ environmentId, threadId: props.threadId ?? undefined });
   const { list, error } = mcp.state;
   const driver = isProviderDriverKind(props.driver) ? props.driver : null;
+  // The Mate keeps each Add and how it ended; its list answers once an Add running now has ended.
+  const keepsAdds = list?.adds !== undefined;
+  const { refresh } = mcp;
+  /** The approval HQ holds with no end: the Mate's list, read since, says what became of it. */
+  const approvedAt = handle.decision?.state === "running" ? handle.decision.at : null;
+  const [readFor, setReadFor] = useState<string | null>(null);
+  useEffect(() => {
+    if (!keepsAdds || approvedAt === null || readFor === approvedAt) return;
+    // Another screen may hear of the approval before the Mate has its Add.
+    const wait = Math.max(0, Date.parse(approvedAt) + ADD_REACHES_MS - Date.now());
+    const timer = window.setTimeout(() => {
+      refresh();
+      setReadFor(approvedAt);
+    }, wait);
+    return () => window.clearTimeout(timer);
+  }, [approvedAt, keepsAdds, readFor, refresh]);
   const status = mcpProposalStatus({
     proposal,
     stage,
     failure: handle.decision?.state === "failed" ? handle.decision.message : undefined,
     list,
+    readSince: approvedAt !== null && readFor === approvedAt && !mcp.state.busy,
     driver,
     logins: mcp.logins,
   });
@@ -207,7 +229,7 @@ function LiveMcpProposal(
   );
 
   const add = async (values: Readonly<Record<string, string>>) => {
-    if (busy || stage !== "open" || approveBlocked !== undefined) return;
+    if (busy || !canAdd(status) || approveBlocked !== undefined) return;
     const mapped = mcpAddInput(proposal, values, list?.agents ?? []);
     if ("refused" in mapped) {
       setRefusal(mapped.refused);
@@ -216,7 +238,21 @@ function LiveMcpProposal(
     setRefusal(undefined);
     setBusy(true);
     try {
-      // Nothing is written before HQ kept the approval: no card anywhere offers Add twice.
+      if (keepsAdds) {
+        // Both leave with the press: the Mate carries the Add to its end, HQ shows it approved.
+        if (handle.decision === undefined) {
+          void handle.record(mine({ state: "running", at: new Date().toISOString() }));
+        }
+        const result = await mcp.act({
+          kind: "add",
+          input: { ...mapped.input, proposal: proposal.id },
+        });
+        if (!result.ok) setRefusal(result.message);
+        return;
+      }
+      // An older Mate keeps no Add, so its card's end is written from here (REMOVE once no Mate
+      // answers its list without `adds`). Nothing is written before HQ kept the approval: no card
+      // anywhere offers Add twice.
       if (!(await decide(mine({ state: "running", at: new Date().toISOString() })))) return;
       const result = await mcp.act({
         kind: "add",
@@ -272,7 +308,8 @@ function LiveMcpProposal(
           }
         }}
         proposal={proposal}
-        refusal={refusal}
+        // A failed Add says why in the card's own line.
+        refusal={status.kind === "add-failed" ? undefined : refusal}
         signIns={signIns}
         status={status}
       />

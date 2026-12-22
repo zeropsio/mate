@@ -267,12 +267,26 @@ export const McpPluginServer = Schema.Struct({
 });
 export type McpPluginServer = typeof McpPluginServer.Type;
 
+/**
+ * How the Mate carried out the Add of one proposal card, by proposal id: kept across its restarts
+ * and never holding a key. An add still running is never listed: a list waits for it to end.
+ */
+export const McpServerAdd = Schema.Struct({
+  proposal: Schema.String,
+  state: Schema.Literals(["added", "failed"]),
+  /** Why it failed, in words. */
+  message: Schema.optionalKey(Schema.String),
+});
+export type McpServerAdd = typeof McpServerAdd.Type;
+
 export const McpServersList = Schema.Struct({
   servers: Schema.Array(McpServerEntry),
   /** The agents installed here: the ones an added server is written for. */
   agents: Schema.Array(ProviderDriverKind),
   /** The conversation's Claude Code's plugin servers, where it runs and has any. */
   plugins: Schema.optionalKey(Schema.Array(McpPluginServer)),
+  /** The proposal cards' adds; absent from a Mate that keeps none of them. */
+  adds: Schema.optionalKey(Schema.Array(McpServerAdd)),
 });
 export type McpServersList = typeof McpServersList.Type;
 
