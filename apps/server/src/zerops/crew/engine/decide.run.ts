@@ -9,6 +9,7 @@ import {
   ConversationId,
   crewIdOfOwner,
   type CrewCommand,
+  type CrewCard,
   type CrewLandedPlace,
   type CrewRunDraft,
   type CrewRunDraftKey,
@@ -22,7 +23,7 @@ import {
 } from "@t3tools/contracts";
 import { crewCountsAsPiece, crewOffPlan, crewTaskOfRun } from "@t3tools/shared/crewPieces";
 import type { HqTaskProgressState } from "@t3tools/shared/hqIntake";
-import { crewMateAsk, crewRunReport, crewStartHeldAsk } from "../crewCards.ts";
+import { crewLeadMateAsk, crewMateAsk, crewRunReport, crewStartHeldAsk } from "../crewCards.ts";
 import { laneDirectory } from "../crewLanes.ts";
 import {
   decideDraft,
@@ -1132,7 +1133,7 @@ const holdForMate = (
       held: [...(starting.held ?? []).filter((each) => each.host !== asked.host), held],
     },
   });
-  const { text, card } = crewStartHeldAsk({
+  const sent = crewStartHeldAsk({
     goal: goalOf(b.state).goal ?? crewNameOf(b.state).crewName ?? "the crew's task",
     code: asked.title,
     handle,
@@ -1144,17 +1145,7 @@ const holdForMate = (
         : laneDirectory({ crew: crewIdOfOwner(b.state.ownerId), handle: answer.copy }),
     work,
   });
-  const principal = crewAs(starting.run.startedBy);
-  b.effect(
-    {
-      kind: "crew.deliver",
-      conversationId: to,
-      handle: null,
-      command: { _tag: "Send", text, card, principal },
-      principal,
-    },
-    to,
-  );
+  tellMate(b, to, sent, crewAs(starting.run.startedBy));
   return true;
 };
 
@@ -2291,6 +2282,25 @@ const reportsTo = (state: CrewState, run: RunRecord): ConversationId | undefined
     : to;
 };
 
+/** The crew's own message to its Mate: a turn in that conversation, drawn as the crew's card. */
+const tellMate = (
+  b: Builder,
+  to: ConversationId,
+  { text, card }: { readonly text: string; readonly card: CrewCard },
+  principal: Principal,
+): void => {
+  b.effect(
+    {
+      kind: "crew.deliver",
+      conversationId: to,
+      handle: null,
+      command: { _tag: "Send", text, card, principal },
+      principal,
+    },
+    to,
+  );
+};
+
 /**
  * The Mate's conversation a crewmate's ask of the Mate goes to: the one its run reports to while a
  * run is on, else the one a builder's own piece hands to. None (a run no card's conversation
@@ -2322,7 +2332,7 @@ export const askMate = (
   const to = mateConversationOf(b.state, task);
   if (to === undefined) return;
   const principal = dispatchPrincipal(b.state, task);
-  const { text, card } = crewMateAsk({
+  const sent = crewMateAsk({
     taskId: task.id,
     number: task.number,
     title: task.title,
@@ -2331,16 +2341,24 @@ export const askMate = (
     host: member.host,
     question,
   });
-  b.effect(
-    {
-      kind: "crew.deliver",
-      conversationId: to,
-      handle: null,
-      command: { _tag: "Send", text, card, principal },
-      principal,
-    },
-    to,
-  );
+  tellMate(b, to, sent, principal);
+};
+
+/**
+ * Puts the lead's own question of the platform to the Mate's conversation the run reports to, which
+ * answers it with a message to the lead; false where no such conversation is known.
+ */
+export const leadAsksMate = (b: Builder, lead: MemberRecord, question: string): boolean => {
+  const run = runOn(b.state);
+  const to = run === undefined ? undefined : reportsTo(b.state, run);
+  if (run === undefined || to === undefined) return false;
+  const sent = crewLeadMateAsk({
+    handle: lead.handle,
+    lead: lead.displayName,
+    question,
+  });
+  tellMate(b, to, sent, crewAs(run.startedBy));
+  return true;
 };
 
 /** The pool of each reported host that is a lease of one, by host; a dev service is absent. */
@@ -2370,7 +2388,7 @@ const reportRun = (
   const places = tasks.flatMap((task) =>
     task.kind === "landed" ? [{ task: task.task, place: landedPlace(b.state, run, task) }] : [],
   );
-  const { text, card } = crewRunReport({
+  const sent = crewRunReport({
     run: run.id,
     ...(run.ask === undefined ? {} : { ask: run.ask }),
     ...(run.from?.task === undefined ? {} : { task: { id: run.from.task, ...briefOf(b.state) } }),
@@ -2388,16 +2406,7 @@ const reportRun = (
     places,
   });
   const principal = crewAs(run.startedBy);
-  b.effect(
-    {
-      kind: "crew.deliver",
-      conversationId: to,
-      handle: null,
-      command: { _tag: "Send", text, card, principal },
-      principal,
-    },
-    to,
-  );
+  tellMate(b, to, sent, principal);
 };
 
 /**

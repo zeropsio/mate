@@ -388,6 +388,33 @@ export const crewMateAsk = (piece: {
 };
 
 /**
+ * The turn that puts the lead's own question to the Mate: what the crew needs of the platform, which
+ * the lead has no tools for. The Mate answers with `crew_tell_lead`; the crew works on meanwhile.
+ */
+export const crewLeadMateAsk = (ask: {
+  readonly handle: string;
+  readonly lead: string;
+  readonly question: string;
+}): { readonly text: string; readonly card: CrewCard } => {
+  const why = ask.question.trim();
+  return {
+    text:
+      `${CREW_REPORT_OPENER}\n${ask.lead}, the crew's lead, asks you: ${why}\n` +
+      `Do or find out what it asks with your platform tools, then answer ${ask.lead} with crew_tell_lead and own; if you cannot, say why there. ` +
+      `Never pass it to the person. If it would interrupt the crew or lose any of its work, leave it as it is and tell ${ask.lead} that.`,
+    card: {
+      kind: "question",
+      taskId: null,
+      number: null,
+      title: `${ask.lead} asks`,
+      why,
+      doneWhen: null,
+      links: [{ kind: "crewmate", handle: ask.handle }],
+    },
+  };
+};
+
+/**
  * The turn that asks the Mate to clear a builder's copy the crew's start waits on: it holds work no
  * Draft has, which only the Mate may land or discard (the person can do neither). The Mate does it
  * with its own tools, then sends the start on with `crew_start_again`.

@@ -47,6 +47,7 @@ import {
   askMate,
   finishRun,
   finishUnverifiable,
+  leadAsksMate,
   mateAskable,
 } from "./decide.run.ts";
 import { requestClaim, releaseClaim } from "./decide.claims.ts";
@@ -263,6 +264,16 @@ const report = (b: Builder, member: MemberRecord, input: CrewReportInput): void 
       return replyText(
         b,
         `Your Mate has @${asker.handle}'s question and gives its copy what it needs with its platform tools; its answer goes to @${asker.handle}. Stop here.`,
+      );
+    }
+    if (
+      input.needs === "mate" &&
+      wake?.kind !== "question" &&
+      leadAsksMate(b, member, input.question ?? input.summary)
+    ) {
+      return replyText(
+        b,
+        "Your Mate has the question; its answer arrives as a message. The crew works on meanwhile.",
       );
     }
     if (wake?.kind === "question") {

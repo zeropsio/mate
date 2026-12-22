@@ -963,6 +963,28 @@ it("CD-MATEFORWARD: The lead passes a builder's question about its copy to the M
   ]).toEqual([["question"], [], "blocked", ["task"]]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.tools.ts | wake?.kind !== "question" && → wake?.kind === "question" &&
+it("CD-LEADASKSMATE: The lead's own question of the platform, with needs mate, goes to the Mate's conversation as a turn there and never onto Needs you; breaks: a lead asks its Mate whether a redeploy is safe, and the person is asked instead", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), writer("backend")));
+  w.press({ _tag: "start", ...LEAD_LANDS, from: { conversationId: "mate-thread" } }, OTHER);
+  w.quiet();
+  newTask(w, "backend", "Signups export");
+  w.run("lead");
+  w.tool("lead", {
+    tool: "report",
+    input: {
+      status: "blocked",
+      summary: "A redeploy would stop the builders.",
+      question: "Do the builders' copies survive a redeploy?",
+      needs: "mate",
+    },
+  });
+  w.end("lead");
+  const snapshot = crewSnapshotOf(w.state, { ...VIEW, nowMs: w.now });
+  expect([toMateCards(w), snapshot.attention.map((row) => row.kind)]).toEqual([["question"], []]);
+});
+
 /** The lead plans pieces for its writer, as the live check's crew did; the person accepts them. */
 const planned = (w: CrewWorld, ...titles: ReadonlyArray<string>) => {
   w.tool("lead", {
