@@ -199,8 +199,9 @@ function MateServiceRow({ row }: { readonly row: BandServiceRow }) {
     title: row.name,
     "data-mate-service": row.serviceId,
   } as const;
+  // A row that opens nothing holds the arrow's room, so every amount stands in one column.
   return row.kind === undefined || row.mark === "core" ? (
-    <Row {...shared} />
+    <Row {...shared} control={<span aria-hidden="true" className="size-4" />} />
   ) : (
     <Row {...shared} externalHref={serviceDashboardUrl(row.serviceId)} />
   );
@@ -216,7 +217,7 @@ function MateServicesHead({
 }) {
   return (
     <div
-      className="flex min-h-8 min-w-0 items-center justify-between gap-3 ps-1"
+      className="flex min-h-8 min-w-0 items-center justify-between gap-3"
       data-mate-services-head=""
     >
       {/* The month's figure leads, the room for it held while it is read. */}
