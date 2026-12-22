@@ -306,6 +306,19 @@ it("CA-LEADREVIEWS: In a run its lead lands, a built piece is the lead's to judg
   });
 });
 
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | if (run?.options.landing === "lead" && task.state === "ready" && need === undefined) → if (false)
+it("CA-LANDSITSELF: In a run its lead lands, a piece the lead let in lands by itself and is nobody's to review while it waits its turn; where the Mate owes it a press, it is the reader's; breaks: a builder whose copy could not reach its Draft showed 1 to review with an Accept that landed nothing, in place of what held it", () => {
+  const piece = task(12, "ready");
+  const leads = run("running", { options: { ...baseRun.options, landing: "lead" } });
+  const waits = (needs: ReadonlyArray<CrewAttention>) =>
+    crewRunStanding(detail(crew([piece], needs), { boardAction: () => "review" }), leads).waits;
+  expect(waits([])).toBeNull();
+  expect(waits([need("ready-to-land", { taskId: piece.id })])).toMatchObject({
+    kind: "review",
+    taskId: piece.id,
+  });
+});
+
 // witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | const question = needs.find((need) => need.kind === "question"); → const question = needs.find((need) => need.kind === "landing-wait");
 it("CA27: A builder's question takes the run's person to that builder before a question from the lead", () => {
   const piece = task(12, "blocked");

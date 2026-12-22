@@ -391,6 +391,9 @@ function placePiece(
       return { task, lane: "review", kind: "checking", byLead: true, need };
     if (run?.options.landing === "check" && task.state !== "waiting-on-you")
       return { task, lane: "review", kind: "checking", need };
+    // Its lead let it in, and its run lands it once nothing holds it: a press owed is a row of its own.
+    if (run?.options.landing === "lead" && task.state === "ready" && need === undefined)
+      return { task, lane: "review", kind: "checking" };
     return { task, lane: "review", kind: acts ? "ready" : "theirs", need };
   }
   const question = needs.find((need) => need.kind === "question");

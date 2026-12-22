@@ -34,6 +34,7 @@ import {
   type CrewShellError,
   type CrewShellService,
 } from "../../CrewShell.ts";
+import type { PlaceDraftAnswer, TreeHandBackAnswer } from "../../crewDraft.ts";
 import type { CrewLaneNotRecorded, CrewStoreError } from "../../CrewStore.ts";
 import { OPERATION_TRAILER } from "../../crewTrailers.ts";
 import { attemptRef } from "../../CrewWorkspace.ts";
@@ -96,6 +97,20 @@ const failedFor = (reason: string): HandlerResult => ({
   _tag: "Done",
   outcome: { kind: "failed", reason },
 });
+
+/**
+ * What a tree's fetch or push through zcp came to. One that did not go through is tried again, as a
+ * service that did not answer is: zcp first asks the platform whose the copy is, and that question
+ * timing out reads as any refusal does. Neither writes twice: a fetch brings the same objects, and
+ * a pushed head is its own receipt. Past the worker's attempts the step fails for good, and only
+ * then its row asks the person.
+ */
+export const treeAnswered = (answer: PlaceDraftAnswer | TreeHandBackAnswer): HandlerResult => {
+  const refusal = answer.kind === "draft-moved" ? answer.follow : answer;
+  return refusal?.kind === "fetch-refused" || refusal?.kind === "push-refused"
+    ? { _tag: "Retry", reason: refusal.detail }
+    : done(answer);
+};
 
 export type CrewModuleError = CrewShellError | CrewGitError | CrewStoreError | CrewLaneNotRecorded;
 

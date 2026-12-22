@@ -2820,6 +2820,8 @@ interface DraftRig {
   fetched?: string;
   /** A dev service's checkout, and whether it holds nothing main lacks; absent: on main. */
   checkout?: { branch: string; readonly settled: boolean };
+  /** Why zcp carries out no git command now; absent: it does. */
+  refusal?: string;
 }
 
 const draftRig = (tree: Partial<DraftRig["tree"]> = {}): DraftRig => ({
@@ -2884,8 +2886,8 @@ const runDraftEffect = (
         rig.zcp.push(args);
         return {
           stdout: "",
-          stderr: "",
-          code: ChildProcessSpawner.ExitCode(0),
+          stderr: rig.refusal ?? "",
+          code: ChildProcessSpawner.ExitCode(rig.refusal === undefined ? 0 : 1),
           timedOut: false,
           stdoutTruncated: false,
           stderrTruncated: false,
@@ -3122,6 +3124,30 @@ const finishedInDraft = () => {
   pressFinish();
   return { w, pressFinish, reports, pushes };
 };
+
+// witness: apps/server/src/zerops/crew/engine/effects/shared.ts | return refusal?.kind === "fetch-refused" || refusal?.kind === "push-refused" → return refusal?.kind === "other-branch"
+it.effect(
+  "CD-GITAGAIN: A builder's tree whose fetch or push of its Draft did not go through is tried again by the crew itself, and goes on where the next try gets there; breaks: one platform timeout stopped a builder's next task and every landing until a person found and pressed Try again",
+  () =>
+    Effect.gen(function* () {
+      const refusal = "zcp git: Lease apppool-1 was not reached: API request timed out";
+      const rig: DraftRig = { ...draftRig(), refusal };
+      const starting = firstRunInDraft();
+      const { w: finishing } = finishedInDraft();
+      expect([
+        yield* runDraftEffect(starting, "crew.tree.start", "backend", rig),
+        yield* runDraftEffect(finishing, "crew.tree.handBack", "backend", rig),
+      ]).toEqual([
+        { _tag: "Retry", reason: refusal },
+        { _tag: "Retry", reason: refusal },
+      ]);
+      delete rig.refusal;
+      expect([
+        yield* runDraftEffect(starting, "crew.tree.start", "backend", rig),
+        yield* runDraftEffect(finishing, "crew.tree.handBack", "backend", rig),
+      ]).toEqual([{ kind: "fast-forwarded" }, { kind: "pushed" }]);
+    }),
+);
 
 // witness: apps/server/src/zerops/crew/engine/decide.run.ts | const words = answer.kind === "followed" ? undefined : handBackRefusalWords(answer, asked.title); → const words = undefined as string | undefined;
 it.effect(

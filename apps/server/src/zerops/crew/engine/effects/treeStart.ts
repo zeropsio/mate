@@ -28,7 +28,7 @@ import { CrewIntegration } from "../../CrewIntegration.ts";
 import { CrewWorkspace } from "../../CrewWorkspace.ts";
 import { decideDraft, type PlaceDraftAnswer } from "../../crewDraft.ts";
 import type { CrewEffectPayload } from "../command.ts";
-import { CREW_EFFECT_KINDS, done, payloadOf, settled } from "./shared.ts";
+import { CREW_EFFECT_KINDS, payloadOf, settled, treeAnswered } from "./shared.ts";
 
 type TreeStartPayload = Extract<CrewEffectPayload, { readonly kind: "crew.tree.start" }>;
 
@@ -61,7 +61,7 @@ export const makeTreeStart = Effect.gen(function* () {
             // takes, written whatever branches the checkout's own remote names.
             if (asked !== null) {
               const fetched = yield* cli.gitFetchBranches({ alias: host });
-              if (fetched.outcome === "refused") return done(refused(fetched.detail));
+              if (fetched.outcome === "refused") return treeAnswered(refused(fetched.detail));
             }
             // A checkout on another branch holding nothing main lacks goes to the run's branch first.
             const read = {
@@ -74,7 +74,7 @@ export const makeTreeStart = Effect.gen(function* () {
             const answer = decideDraft("place", { draft, landed, read });
             // In a Draft, or a dev service still off main: nothing more moves.
             if (asked !== null || answer.kind !== "already-there") {
-              return done((yield* followed(answer)) satisfies PlaceDraftAnswer);
+              return treeAnswered((yield* followed(answer)) satisfies PlaceDraftAnswer);
             }
           }
           // A tree on main is judged against every branch of the origin: the last run's work went
@@ -83,17 +83,17 @@ export const makeTreeStart = Effect.gen(function* () {
             asked === null
               ? yield* cli.gitFetchBranches({ alias: host })
               : yield* cli.gitFetch({ alias: host, branch });
-          if (fetched.outcome === "refused") return done(refused(fetched.detail));
+          if (fetched.outcome === "refused") return treeAnswered(refused(fetched.detail));
           // Main's head is the one this fetch brought.
           const head = asked ?? (yield* integration.originHead(host, branch));
-          if (head === null) return done(refused(`${branch} came back with no commit.`));
+          if (head === null) return treeAnswered(refused(`${branch} came back with no commit.`));
           const fetchContents = (objects: ReadonlyArray<string>) =>
             cli.gitFetchContents({ alias: host, objects });
           if (!pool) {
             const answer = yield* integration.mainTree(host, head, fetchContents);
             // A checkout already at main's head moved nothing its copies would follow: each task's
             // dispatch starts its copy there.
-            return done(
+            return treeAnswered(
               (answer.kind === "already-there"
                 ? answer
                 : yield* followed(answer)) satisfies PlaceDraftAnswer,
@@ -101,7 +101,7 @@ export const makeTreeStart = Effect.gen(function* () {
           }
           const draft = { branch, head };
           const answer = yield* integration.placeTree(host, { draft, landed }, fetchContents);
-          return done((yield* followed(answer)) satisfies PlaceDraftAnswer);
+          return treeAnswered((yield* followed(answer)) satisfies PlaceDraftAnswer);
         }),
       ),
   } satisfies EffectHandler;

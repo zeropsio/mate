@@ -20,7 +20,7 @@ import { ZeropsCli } from "../../../ZeropsCli.ts";
 import { CrewIntegration } from "../../CrewIntegration.ts";
 import { decideDraft, type FollowRefusal, type TreeHandBackAnswer } from "../../crewDraft.ts";
 import type { CrewEffectPayload } from "../command.ts";
-import { CREW_EFFECT_KINDS, done, payloadOf, settled } from "./shared.ts";
+import { CREW_EFFECT_KINDS, payloadOf, settled, treeAnswered } from "./shared.ts";
 
 type TreeHandBackPayload = Extract<CrewEffectPayload, { readonly kind: "crew.tree.handBack" }>;
 
@@ -45,10 +45,10 @@ export const makeTreeHandBack = Effect.gen(function* () {
             );
           const handed = yield* push(head);
           if (handed.kind !== "draft-moved" || follow === undefined) {
-            return done(handed satisfies TreeHandBackAnswer);
+            return treeAnswered(handed satisfies TreeHandBackAnswer);
           }
           const unfollowed = (follow: FollowRefusal) =>
-            done({ kind: "draft-moved", follow } satisfies TreeHandBackAnswer);
+            treeAnswered({ kind: "draft-moved", follow } satisfies TreeHandBackAnswer);
           const fetched = yield* cli.gitFetch({ alias: host, branch });
           if (fetched.outcome === "refused") {
             return unfollowed({ kind: "fetch-refused", detail: fetched.detail });
@@ -61,11 +61,14 @@ export const makeTreeHandBack = Effect.gen(function* () {
           if (caught.kind !== "caught-up") return unfollowed(caught);
           const again = yield* push(caught.head);
           if (again.kind === "pushed") {
-            return done({ kind: "followed", head: caught.head } satisfies TreeHandBackAnswer);
+            return treeAnswered({
+              kind: "followed",
+              head: caught.head,
+            } satisfies TreeHandBackAnswer);
           }
           // Its merge reached no Draft: the tree holds only its landings again, for a later try.
           if (caught.from !== caught.head) yield* integration.undoCatchUp(host, caught);
-          return done(again satisfies TreeHandBackAnswer);
+          return treeAnswered(again satisfies TreeHandBackAnswer);
         }),
       ),
   } satisfies EffectHandler;
