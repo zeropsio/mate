@@ -61,6 +61,9 @@ import {
   MatePageUnavailable,
   MatePageView,
 } from "./MatePageView";
+import { MateVoicePage } from "./MateVoicePage";
+import { useVoiceState } from "~/zerops/voice/useMateVoice";
+import { voiceRowLine } from "~/zerops/voice/voice.logic";
 import {
   enabledMateToolNames,
   mateSettingsLocation,
@@ -374,6 +377,16 @@ function ExistingMatePage({
             />
           </Suspense>
         )
+      ) : sub === "voice" ? (
+        controlsEnvironment === undefined ? null : (
+          <MateVoicePage
+            environmentId={controlsEnvironment}
+            key={controlsEnvironment}
+            mateName={name}
+            orgId={orgId}
+            writable={reading.person?.entry === "operates"}
+          />
+        )
       ) : sub === "addresses" ? (
         platformAccess && orgId !== null ? (
           <PlaceAddressesPage
@@ -517,6 +530,7 @@ function LiveMateHowItWorks({
 }) {
   const settings = useAtomValue(serverEnvironment.settingsValueAtom(environmentId));
   const tools = useMcpServers({ environmentId, threadId: undefined }).state;
+  const voice = useVoiceState(environmentId);
   return (
     <MateHowItWorks
       persona={settings === null ? undefined : (settings.persona?.name ?? null)}
@@ -528,6 +542,7 @@ function LiveMateHowItWorks({
             : enabledMateToolNames(tools.list.servers)
       }
       vault={vault}
+      voice={voiceRowLine(voice)}
       connected={connected || arriving}
       open={open}
     />
