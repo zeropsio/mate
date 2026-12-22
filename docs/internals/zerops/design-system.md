@@ -32,24 +32,36 @@ A UI change that departs from a line of this guide edits that line in the same c
   for what cannot be drawn: a name, a title, someone's own words, a cause, a press's label, the one
   word of a state beside its mark.
 - A row does not string facts together with separators. A fact with no mark or seat of its own on
-  the row waits in its tooltip or in the view the row opens.
-- The interface does not explain itself in sentences. A press says by its own name what it does;
-  one line saying what follows stands beside it only where the name cannot carry it,
-  and anything more is its tooltip. An empty place says what goes there and offers the press that
-  fills it.
+  the row waits in the view the row opens; a tooltip may say it early.
+- The interface does not explain itself in sentences. A press says by its own name what it does; one
+  line saying what follows stands beside it only where the name cannot carry it. An empty place says
+  what goes there and offers the press that fills it.
 - Help stays available where it is useful: on a press, in its tooltip, or built into the design. Do
   not hide normal controls or help because a person has visited before: one person uses several
   devices, and help that disappeared once seen confused people.
-- What a person needs to decide is written where they decide: a word on the thing or its row in the
-  `···` or `▾` menu, one line beside the press only while it is true, or the view the press opens. A tooltip
-  only adds to it: what Accept or Merge does, what a path's stop is and which press leads there, a tile's
-  address.
+- A tooltip is a help on top, never the only place. A phone and a tablet have no pointer to hover with, so
+  whatever only a tooltip says is missing there, and patching the phone afterwards made two interfaces out of one.
+  A tooltip is not forbidden for it, nor paid for with a second press or a menu: an act that takes one press
+  keeps it.
+  - **The test:** cover the tooltip and take a finger. A person still understands what they see, chooses right and
+    finishes with the same presses.
+  - **What stands in words where the person looks:** why a press will not go or did not go; what is wrong or waits
+    for them; what a press does that cannot be taken back, costs, runs something or opens something to
+    others; which of two alike things this is. The words stand in the label or the state's word, on the choice's
+    row in the `···` or `▾` menu it already has, in the seat of the press that cannot go or beside it, or in the
+    view the press opens; else in one quiet line, only while it is true. A reason, a failure or a question wraps
+    and is never cut. The answer to a press is said where it was pressed and only after it, so a list never moves
+    under a hand.
+  - **What a tooltip may say:** an icon's name and its key; in one short sentence, where a press leads or what it does
+    (Accept, Merge), or what a path's stop is and which press leads there; a tile's address; a name cut or folded
+    away, whole (`TooltipWhole`, only while it is cut); the exact figure behind a drawing. Never the press's label
+    again (`t3code/no-tooltip-repeat`): a press whose label says it all has none.
+  - **Under a finger:** what shows only under the pointer is drawn from the start (`pointer-coarse:`), and what opens
+    under the pointer and says more than a name (a chart's figures, a state sign's words) opens under a tap too: the
+    kit's `Popover` with `openOnHover`, one for both.
 - A change's card keeps one height from the first request to its merge: its press never leaves its seat (dimmed
   while it is nobody's to press, turning once pressed), and its tiles keep their row in every state. The merge folds
   the tiles away, its one change of height.
-- A tooltip says where its press leads or what it does, or its key; never the press's label again
-  (`t3code/no-tooltip-repeat`). A press whose label says it all has none. Words cut or folded away
-  where they stand are said whole by `TooltipWhole`, only while they are.
 - Drawn means literal and compact: a count is one meter, never a mark per item, and no area is
   spent on structure one line can say.
 - An optional next step is offered in one quiet line, visible and never taking half a screen: the
