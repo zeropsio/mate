@@ -577,7 +577,7 @@ function appShellFilesPlugin(): Plugin {
  * server inlines the same build, so the entry that recovers a failed module graph is never itself a
  * module that can fail to arrive (a Draft's pool drops requests of a 2500-module page); it builds
  * again when one of its files changes. The design harness's page, which opens no HQ, has an entry
- * of its own (`src/bootDesign.ts`) that only recovers its files.
+ * of its own on a dev server (`src/bootDesign.ts`) that only recovers its files.
  */
 function bootEntryPlugin(): Plugin {
   /** The app's build values (`define`): the boot entry names the client as the app does. */
@@ -628,7 +628,9 @@ function bootEntryPlugin(): Plugin {
       });
     },
     async transformIndexHtml(html, { path, server }) {
-      const entry = path === `/${DESIGN_HARNESS_PAGE}` ? "src/bootDesign.ts" : "src/boot.ts";
+      const design = path === `/${DESIGN_HARNESS_PAGE}`;
+      if (design && server === undefined) return html;
+      const entry = design ? "src/bootDesign.ts" : "src/boot.ts";
       const built = served.get(entry) ?? (await buildBootEntry(entry));
       if (server !== undefined) served.set(entry, built);
       const { code } = built;
