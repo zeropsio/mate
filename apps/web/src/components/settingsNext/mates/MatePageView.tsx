@@ -36,6 +36,7 @@ export const MATE_SUB_PAGE_TITLES = {
   tools: "Tools",
   addresses: "Addresses",
   vault: "Vault",
+  voice: "Voice",
 } as const satisfies Record<MateSubPage, string>;
 
 /** A press the page draws: its words, whether it can be pressed now, and what it runs. */
@@ -53,6 +54,8 @@ export interface MateHowItWorksAnswers {
   readonly tools: ReadonlyArray<string> | "failed" | undefined;
   /** Its Vault's count, where the reader's Zerops role reads its project. */
   readonly vault: string | undefined;
+  /** Voice: Off, or whose key it runs on; drawn where the Mate's server answers. */
+  readonly voice?: string | undefined;
   /** Whether this tab reaches the Mate: Persona and Tools are its own server's, drawn where it is. */
   readonly connected: boolean;
   readonly open: (page: MateSubPage) => ReactElement;
@@ -255,7 +258,14 @@ export function MatePageView(props: MatePageViewProps) {
  * place. Persona and Tools are the Mate's own server's: where this tab does not reach it they are
  * not drawn, and its head says why it does not run.
  */
-export function MateHowItWorks({ persona, tools, vault, connected, open }: MateHowItWorksAnswers) {
+export function MateHowItWorks({
+  persona,
+  tools,
+  vault,
+  voice,
+  connected,
+  open,
+}: MateHowItWorksAnswers) {
   const rows: ReadonlyArray<{ readonly id: MateSubPage; readonly line: ReactNode }> = [
     ...(!connected
       ? []
@@ -286,6 +296,7 @@ export function MateHowItWorks({ persona, tools, vault, connected, open }: MateH
           },
         ]),
     ...(vault === undefined ? [] : [{ id: "vault" as const, line: vault }]),
+    ...(!connected || voice === undefined ? [] : [{ id: "voice" as const, line: voice }]),
   ];
   return (
     <Section title="How it works">
