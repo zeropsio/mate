@@ -108,31 +108,26 @@ export function AppAsleep({
   readonly onWake: (() => void) | undefined;
 }) {
   const waking = view.kind === "waking";
-  const action =
-    onWake === undefined || waking ? (
-      waking ? (
-        <Spinner aria-hidden="true" role="presentation" tone="busy" />
-      ) : undefined
-    ) : (
-      <Button
-        data-app-wake=""
-        onClick={onWake}
-        size="sm"
-        variant={view.kind === "asleep" ? "primary" : "secondary"}
-      >
-        {view.kind === "asleep" ? WAKE_WORDS.wake : WAKE_WORDS.again}
-      </Button>
-    );
+  // Waking, its spinner stands in the press's own room: nothing under the picture moves.
+  const action = waking ? (
+    <Button aria-label={WAKE_WORDS.waking} disabled size="sm" variant="primary">
+      <Spinner aria-hidden="true" role="presentation" />
+    </Button>
+  ) : onWake === undefined ? undefined : (
+    <Button
+      data-app-wake=""
+      onClick={onWake}
+      size="sm"
+      variant={view.kind === "asleep" ? "primary" : "secondary"}
+    >
+      {view.kind === "asleep" ? WAKE_WORDS.wake : WAKE_WORDS.again}
+    </Button>
+  );
   const line =
     view.kind === "waking" ? (
-      <>
-        {WAKE_WORDS.opens}
-        {view.elapsed === undefined ? null : (
-          <span className="block tabular-nums" data-mate-wake-elapsed="">
-            {view.elapsed}
-          </span>
-        )}
-      </>
+      <span className="tabular-nums" data-mate-wake-elapsed="">
+        {view.elapsed === undefined ? WAKE_WORDS.opens : `${WAKE_WORDS.opens} · ${view.elapsed}`}
+      </span>
     ) : view.kind === "refused" ? (
       view.reason
     ) : view.kind === "late" ? (
@@ -179,7 +174,9 @@ export function AppStill({
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-mate-browser-state={state} role="status">
       <EmptyState
-        action={action}
+        // The press's room stands whether or not a press does: asleep, waking and stopped keep
+        // the picture and the words where they are.
+        action={<div className="flex h-8 items-center justify-center">{action}</div>}
         level={2}
         mark={<AppPicture picture={picture} />}
         size="section"
