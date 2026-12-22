@@ -437,6 +437,7 @@ const READ_DOOR = {
   [WS_METHODS.engineReceipt]: "the conversation",
   [WS_METHODS.subscribeServerConfig]: "the server's config, secrets masked",
   [WS_METHODS.subscribeServerLifecycle]: "lifecycle",
+  [WS_METHODS.subscribeVoice]: "whether a voice key is added, whose, and its last four characters",
 } as const;
 
 // witness: apps/server/src/auth/RpcAuthorization.ts | [WS_METHODS.reviewGetDiffPreview]: { scope: AuthReviewWriteScope, door: "work" }, → [WS_METHODS.reviewGetDiffPreview]: { scope: AuthReviewWriteScope, door: "read" },

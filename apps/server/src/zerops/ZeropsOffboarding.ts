@@ -31,9 +31,20 @@
  * other person's. The baseline stays at the owner who left: a Mate stopped or unlinked meanwhile
  * does it at its next start or link, and the next owner named is still a hand-over.
  *
+ * Voice's OpenAI key is its adder's (`VoiceKeys`): the same pass removes it once HQ names another
+ * owner or says `left` or `no_access` for them.
+ *
  * @module ZeropsOffboarding
  */
-import type { ZeropsAgentId, ZeropsLogin, ZeropsUserId } from "@t3tools/contracts";
+import {
+  type ZeropsAgentId,
+  type ZeropsLogin,
+  type ZeropsUserId,
+  SessionSubject,
+  type VoiceError,
+  zeropsUserIdOf,
+} from "@t3tools/contracts";
+import * as Option from "effect/Option";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -50,6 +61,7 @@ import { type ProjectSigners, ZeropsProjectSigners } from "./ZeropsProjectSigner
 import { type SignerStandings, ZeropsSignerStanding } from "./ZeropsSignerStanding.ts";
 import { type SignOutTarget, ZeropsSignOut } from "./ZeropsSignOut.ts";
 import { subscribeChanges } from "./zeropsChanges.ts";
+import { VoiceKeys } from "../voice/VoiceKeys.ts";
 import { ZeropsSignIns, type SignInStore } from "./zeropsSignIns.ts";
 
 export class ZeropsOffboarding extends Context.Service<
@@ -112,6 +124,11 @@ export const make = (options: {
   readonly signOut: ZeropsSignOut["Service"]["signOut"];
   /** Take the standings HQ answered since the last pass, the later heard winning per person. */
   readonly takeHeard?: Effect.Effect<SignerStandings>;
+  /** Voice's key: who added it, and its removal. */
+  readonly voiceKey?: {
+    readonly holder: Effect.Effect<ZeropsUserId | undefined>;
+    readonly remove: Effect.Effect<void, VoiceError>;
+  };
 }) =>
   Effect.gen(function* () {
     const pass = yield* Semaphore.make(1);
@@ -140,6 +157,24 @@ export const make = (options: {
           if (signer.length === 0 || !gone(signer)) continue;
           const target = targetOf(key);
           targets.set(targetKey(target), target);
+        }
+        const voiceHolder =
+          options.voiceKey === undefined ? undefined : yield* options.voiceKey.holder;
+        if (
+          options.voiceKey !== undefined &&
+          voiceHolder !== undefined &&
+          ((handOver && voiceHolder !== owner) ||
+            heard[voiceHolder] === "left" ||
+            heard[voiceHolder] === "no_access")
+        ) {
+          yield* options.voiceKey.remove.pipe(
+            Effect.tap(() =>
+              Effect.logInfo("zerops offboarding: the voice key left with its person"),
+            ),
+            Effect.catch((error) =>
+              Effect.logWarning("zerops offboarding: the voice key was not removed", { error }),
+            ),
+          );
         }
         let signedOut = 0;
         for (const target of targets.values()) {
@@ -181,6 +216,7 @@ export const layer = Layer.effect(
     const mateOwner = yield* ZeropsMateOwner;
     const agentAuth = yield* ZeropsAgentAuth;
     const loginStore = yield* ZeropsLogins;
+    const voiceKeys = yield* VoiceKeys;
     // Answers heard between passes, kept until a pass can act on them.
     const pending = yield* Ref.make<SignerStandings>({});
     const service = yield* make({
@@ -193,6 +229,15 @@ export const layer = Layer.effect(
       }),
       signOut: (yield* ZeropsSignOut).signOut,
       takeHeard: Ref.getAndSet(pending, {}),
+      voiceKey: {
+        holder: Effect.map(voiceKeys.current, (now) =>
+          Option.match(now.stored, {
+            onNone: () => undefined,
+            onSome: (stored) => zeropsUserIdOf(SessionSubject.make(stored.addedBy)),
+          }),
+        ),
+        remove: voiceKeys.remove,
+      },
     });
     if (config.zerops !== undefined) {
       const heard = signerStanding.heard.pipe(

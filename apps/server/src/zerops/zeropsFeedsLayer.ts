@@ -61,6 +61,9 @@ import * as ZeropsConnectionsModule from "./ZeropsConnections.ts";
 import * as ZeropsTicketDoorModule from "./ZeropsTicketDoor.ts";
 import * as ZeropsToldToStopModule from "./ZeropsToldToStop.ts";
 import * as ZeropsOffboardingModule from "./ZeropsOffboarding.ts";
+import * as OpenAiVoiceModule from "../voice/OpenAiVoice.ts";
+import * as VoiceKeysModule from "../voice/VoiceKeys.ts";
+import * as VoiceModule from "../voice/Voice.ts";
 import * as ZeropsRestartReadModule from "./ZeropsRestartRead.ts";
 import * as ZeropsProjectSignersModule from "./ZeropsProjectSigners.ts";
 import * as ZeropsSetupModule from "./ZeropsSetup.ts";
@@ -409,6 +412,13 @@ const liveLayer = Layer.mergeAll(
     Layer.provide(ZeropsLoginsLive),
     Layer.provide(ZeropsProjectSignersModule.layer),
     Layer.provide(ZeropsSignerStandingModule.layer),
+    // The key dictation uses (memoized by reference): the pass removes it with its person.
+    Layer.provide(VoiceKeysModule.layer),
+  ),
+  // Voice on its person's OpenAI key: one key per Mate.
+  VoiceModule.layer.pipe(
+    Layer.provide(OpenAiVoiceModule.layer),
+    Layer.provide(VoiceKeysModule.layer),
   ),
   ZeropsTurnAdmissionLive,
   ZeropsCrewLive,

@@ -1,17 +1,2 @@
-export {
-  VoiceInputController,
-  VOICE_RECORDING_LIMIT_SECONDS,
-  voiceInputBlocksSubmission,
-  type VoiceDraftSnapshot,
-  type VoiceInputControllerDependencies,
-  type VoiceInputPhase,
-  type VoiceInputState,
-  type VoiceRecorder,
-} from "./controller.ts";
-export {
-  VoiceTranscriptionError,
-  throwIfVoiceTranscriptionAborted,
-  type PreparedVoiceTranscription,
-  type VoiceTranscriber,
-  type VoiceTranscriptionOptions,
-} from "./transcription.ts";
+export * from "./controller.ts";
+export * from "./spokenText.ts";

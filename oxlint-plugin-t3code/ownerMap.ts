@@ -111,6 +111,31 @@ export const DOOR_ONLY: ReadonlyArray<string> = [`${WEB}/components/zerops/revie
 
 export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   {
+    // A Mate's voice key (Karel 12-21): whether there is one, whose, its language, and dictation on
+    // it. The composer and the Voice page render these answers and never read the stream themselves.
+    concept: "a Mate's voice",
+    owner: [
+      `${WEB}/zerops/voice/useMateVoice.ts`,
+      `${WEB}/components/chat/dictation/useComposerDictation.tsx`,
+      `${WEB}/zerops/voice/voice.logic.ts`,
+    ],
+    answer: [
+      "useVoiceState",
+      "useVoiceKey",
+      "useComposerDictation",
+      "voiceRowLine",
+      "voiceFailureLine",
+      "keyRefusedWords",
+      "keptKeyRefusedWords",
+      "MateVoiceState",
+      "SpokenLanguage",
+      "SPOKEN_LANGUAGES",
+      "spokenLanguageGuess",
+      "DictationPhase",
+    ],
+    derive: [],
+  },
+  {
     // HQ rings a person's devices (Karel 12-21): whether this one rings, which Mates do and what
     // the settings page presses are told here, so no surface asks HQ or the browser again.
     concept: "whether a Mate rings the person, and where",
