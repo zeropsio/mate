@@ -5,12 +5,9 @@
  * waited for it, they land there once.
  */
 import { RegistryContext } from "@effect/atom-react";
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { useContext, useEffect } from "react";
 
-import { RIGHT_PANEL_INLINE_LAYOUT_MEDIA_QUERY } from "../rightPanelLayout";
-import { useRightPanelStore } from "../rightPanelStore";
 import { takeGivenFiles, useSharedFiles } from "../sharedFiles";
 import { readThreadShells } from "../state/entities";
 import { hqMainChatsAtom } from "../state/zerops";
@@ -35,9 +32,7 @@ export function useGivenFiles(
       registry.get(hqMainChatsAtom)[projectId]?.chat,
     );
     if (main !== null && main.threadId !== threadId) return;
-    // A panel over the whole conversation would hide the message they land in.
-    if (window.matchMedia(RIGHT_PANEL_INLINE_LAYOUT_MEDIA_QUERY).matches)
-      useRightPanelStore.getState().close(scopeThreadRef(environmentId, threadId));
+    // A panel over the conversation stays: what is being written in it is kept nowhere else.
     land(takeGivenFiles(projectId));
   });
 }

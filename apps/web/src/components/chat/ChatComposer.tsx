@@ -3035,8 +3035,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     };
   }, []);
 
-  // Files shared to the app for this Mate land as pasted ones do; where a question leaves no place
-  // for them, they wait until it is answered.
+  // Files shared to the app for this Mate land in its message as pasted ones do; while a question
+  // waits, so do they.
   useGivenFiles(environmentId, activeThreadId, attachmentsLand(composerWaits), (files) => {
     expandMobileComposer();
     attachComposerFiles([...files]);
