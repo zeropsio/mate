@@ -1,7 +1,7 @@
 /**
  * The sign-in, as one module everywhere a coding agent is signed in (the approved "Arrival" board,
- * S1): a card per agent with its own logo, each saying whose account it needs — the project's
- * usual agent first — and the chosen card opening in place into two numbered steps: open the
+ * S1): a tile per agent with its own logo, each saying whose account it needs — the project's
+ * usual agent first — and the chosen one's two numbered steps in the tiles' place: open the
  * provider's page, then finish there the way that agent does (`AGENT_SIGN_IN_CARDS[…].flow`).
  * Claude Code and Antigravity: paste the code the page shows, which signs in on paste. Codex and
  * Grok: confirm the short code shown here, which finishes by itself. Cursor: approve on its page,
@@ -262,8 +262,6 @@ export function agentSignInWords(agentId: ZeropsAgentId, mateName: string | null
   // What it signs in with: Claude and ChatGPT are subscriptions, the rest accounts.
   const account = `${brand} ${agentId === "claude-code" || agentId === "codex" ? "subscription" : "account"}`;
   return {
-    /** Its tile's line under its name. */
-    account,
     // The open card's title. Grok Build signs in to itself; Cursor's page is only where it happens.
     connect: agentId === "grok" ? `Sign in to ${name}` : `Connect your ${account}`,
     // The account is named only where the site's name does not already say it (OpenAI, xAI).
