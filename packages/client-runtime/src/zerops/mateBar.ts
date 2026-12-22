@@ -963,7 +963,7 @@ export const MATE_BAR_WORDS = {
   noWork: (mateName: string) => ({
     free: {
       title: `${mateName} is ready for a task`,
-      line: `Tell ${mateName} what to do in chat, or assign a task from the backlog.`,
+      line: `Tell ${mateName} what to do in chat, or assign a\u00a0task from the backlog.`,
     },
     working: {
       title: `${mateName} is working`,
