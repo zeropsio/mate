@@ -31,6 +31,7 @@ const you = { kind: "person", person: dana } as const;
  * HQ's release offer lets Dana release v0.2.1 unless the state says otherwise.
  */
 const facts = (extra: Partial<CardFacts> = {}): CardFacts => ({
+  app: "t1",
   links: { kind: "none" },
   releaseGate: readyGate(3, "v0.2.1"),
   ...extra,

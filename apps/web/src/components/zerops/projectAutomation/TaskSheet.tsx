@@ -30,7 +30,14 @@ import type {
 import { PROCESS_PRESS_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { BOARD_BRIEF_MAX, BOARD_TITLE_MAX, type HqEditTaskRequest } from "@t3tools/shared/hqIntake";
 import { SquareKanbanIcon } from "lucide-react";
-import { useState, type ComponentProps, type KeyboardEvent, type ReactNode, type Ref } from "react";
+import {
+  useMemo,
+  useState,
+  type ComponentProps,
+  type KeyboardEvent,
+  type ReactNode,
+  type Ref,
+} from "react";
 
 import { type CrewOnTaskSheetHeld, useCrewOnTaskSheet } from "~/zerops/crew/useBoardCrewGive";
 import { useOpenReview } from "~/zerops/review";
@@ -301,9 +308,11 @@ export function TaskSheet({
     </div>
   );
   const path = taskSheetPath(life);
+  const facts = useMemo(() => ({ app: work.app }), [work.app]);
   const card =
     process !== undefined ? (
       <ChangeCardExpanded
+        facts={facts}
         note={note}
         number={undefined}
         onPress={work.onPress ?? NO_PRESS}
@@ -325,8 +334,10 @@ export function TaskSheet({
       <>
         {path === null ? null : (
           <WorkPath
+            app={work.app}
             at={path.at}
             failed={life.tone === "danger"}
+            mate={work.mate}
             pulse={life.pulse}
             waits={life.yours}
           />

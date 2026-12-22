@@ -1,7 +1,7 @@
 /**
  * A change's card under its Mate's answer (`changeCard`), three groups. What it is and where it
  * stands: `#N` and its title, one press that opens its detail, minimise and ···, and its path, Draft
- * · Pull request · main · Production. Where it runs: its tiles, its front door first, then the parts
+ * · Pull request · main · Production, each stop's phase in a tooltip. Where it runs: its tiles, its front door first, then the parts
  * it changed, what runs beside it behind +N (`changeCardLinks`, `ChangeTiles`). What happens next, one row: the
  * stop's press in its seat, dimmed while it is nobody's to press and turning once pressed, "Ask ‹Mate›
  * to change it" right beside it, then the card's one status: what went wrong first after one
@@ -9,8 +9,8 @@
  * it includes or waits on, which opens it.
  * Its height never moves from the first request to the merge: the seat always holds a press and
  * the tiles keep their row, in every state; at the merge the tiles fold away, its one change of
- * height. What a press does is its tooltip; hovering or focusing Accept or Merge draws an
- * arrow from where the card stands to where the press takes it, the stops it moves through in one
+ * height. What a press does is its tooltip; hovering, focusing or, on a phone, long-pressing Accept
+ * or Merge draws an arrow from where the card stands to where the press takes it, the stops it moves through in one
  * tinted band: a hover only paints. No picture: one rarely stands for the work.
  * Minimised, it is one row. What a press does is the caller's.
  *
@@ -38,10 +38,13 @@ import {
   type ChangeCardModel,
   type ChangeCardRun,
   type PathStop,
+  type PhaseTip,
+  phaseTips,
 } from "@t3tools/client-runtime/zerops/work/changeCard";
 import type {
   PressedAct,
   ProcessAct,
+  ProcessMate,
   ProcessReader,
   WorkProcess,
 } from "@t3tools/client-runtime/zerops/work/processSteps";
@@ -63,6 +66,7 @@ import {
   use,
   useId,
   useMemo,
+  useRef,
   useState,
   type ReactElement,
   type ReactNode,
@@ -243,6 +247,36 @@ function useChangeCard(
 }
 
 /**
+ * What each stop of its path says (`phaseTips`), against where it stands (`null`: nobody has it,
+ * every stop ahead), naming the press that brings it to a stop ahead; none before its application's
+ * name is known, and its stops say nothing.
+ */
+function usePhaseTips(
+  process: WorkProcess,
+  model: ChangeCardModel,
+  at: PathStop | null,
+  facts: CardFacts | undefined,
+  number: number | undefined,
+): ReadonlyArray<PhaseTip> | undefined {
+  const app = facts?.app;
+  const appProduction = facts?.appProduction;
+  return useMemo(
+    () =>
+      app === undefined
+        ? undefined
+        : phaseTips(
+            process,
+            at ?? -1,
+            { number, app, appProduction },
+            at === null || model.press === undefined || !("offers" in model.press)
+              ? []
+              : model.press.offers,
+          ),
+    [app, appProduction, at, model.press, number, process],
+  );
+}
+
+/**
  * Which of a card's two drawings stands: `acting`, which reads what sends its presses, wherever the
  * card draws a press (open, or folded with the reader's press on its row), else `settled`, which
  * reads nothing more. One model decides both what the card draws and whether it can send it.
@@ -315,6 +349,7 @@ export function ChangeCard({ process, reader, facts, ...props }: ChangeCardProps
   // Nobody has it, proposed or over with its crew: no stop is lit.
   const unheld = props.crew !== undefined && (props.crew.offered || props.crew.over !== null);
   const pathAt = unheld ? null : model.stop;
+  const tips = usePhaseTips(process, model, pathAt, facts, props.number);
   const boxed = use(BoxedContext);
   // Its Draft opened while it was drawn: its number and title arrive once, where they stand.
   const [drawn, setDrawn] = useState(props.number);
@@ -335,7 +370,7 @@ export function ChangeCard({ process, reader, facts, ...props }: ChangeCardProps
         title={props.title}
       />
     );
-  const drawing = { ...props, arrival, model, pathAt, builder: process.part?.builder.name };
+  const drawing = { ...props, arrival, model, pathAt, tips, builder: process.part?.builder.name };
   const form = props.minimised ? (
     <MinimisedCard {...drawing} />
   ) : (
@@ -359,6 +394,8 @@ type DrawnProps = Omit<ChangeCardProps, "process" | "reader" | "facts"> & {
   readonly model: ChangeCardModel;
   /** Where its path stands; `null` while nobody has it: no stop is lit. */
   readonly pathAt: PathStop | null;
+  /** What each stop of its path says, hovered or tapped (`phaseTips`); none, they say nothing. */
+  readonly tips: ReadonlyArray<PhaseTip> | undefined;
   /** The builder whose own piece it carries, named after the title. */
   readonly builder: string | undefined;
   readonly arrival: HeadArrival;
@@ -962,6 +999,7 @@ function ChangeTiles({ links }: { readonly links: DrawnLinks }) {
 function OpenCard({
   model,
   pathAt,
+  tips,
   builder,
   mate,
   number,
@@ -1088,6 +1126,7 @@ function OpenCard({
           </div>
           <Path
             at={pathAt}
+            tips={tips}
             failed={crew?.failed === true}
             pulse={(leads ? crew.pulse : model.moves) || pressing}
             // A move under way draws where it goes; else the press hovered.
@@ -1457,6 +1496,15 @@ function PathPress({
   readonly onHover: (press: CardPress | undefined) => void;
   readonly onPress: (press: CardPress) => void;
 }) {
+  // On a phone, a long press shows where it goes, as a hover does.
+  const held = useRef<{ timer: number | undefined; shown: boolean }>({
+    timer: undefined,
+    shown: false,
+  });
+  const release = () => {
+    window.clearTimeout(held.current.timer);
+    held.current.timer = undefined;
+  };
   return (
     <PressTip does={press.does}>
       <Button
@@ -1467,16 +1515,32 @@ function PathPress({
         disabled={disabled}
         onBlur={() => onHover(undefined)}
         onClick={() => {
+          // A long press showed where it goes: lifting the finger is no press.
+          if (held.current.shown) {
+            held.current.shown = false;
+            return;
+          }
           onHover(undefined);
           onPress(press);
         }}
         onFocus={() => onHover(press)}
+        onPointerCancel={release}
+        onPointerDown={(event) => {
+          if (event.pointerType !== "touch") return;
+          held.current.shown = false;
+          held.current.timer = window.setTimeout(() => {
+            held.current.shown = true;
+            onHover(press);
+          }, LONG_PRESS_MS);
+        }}
         onPointerEnter={(event) => {
           if (event.pointerType === "mouse") onHover(press);
         }}
         onPointerLeave={(event) => {
+          release();
           if (event.pointerType === "mouse") onHover(undefined);
         }}
+        onPointerUp={release}
         size="md"
         variant={press.look === "quiet" ? "ghost" : press.look}
       >
@@ -1485,6 +1549,9 @@ function PathPress({
     </PressTip>
   );
 }
+
+/** How long a finger rests on a press before it shows where the press goes. */
+const LONG_PRESS_MS = 450;
 
 /** How a press's move fades out on the path, in about 120 ms (each piece draws in over its own 200 ms), at once where the reader asks for less motion. */
 const MOVE = "transition duration-120 ease-out motion-reduce:transition-none";
@@ -1499,14 +1566,24 @@ const BAND =
 /** Where a stop stands in the band of a press's move. */
 type BandPart = "start" | "mid" | "end" | "both";
 
+/** A stop's mark: its glyph, its ink and whether it wears the reader's mark. */
+interface StopMark {
+  readonly stop: StopIndex;
+  readonly tone: "failed" | "own" | "muted";
+  readonly waits: boolean;
+}
+
 /**
- * One stop on the path: its glyph and its name, which explain nothing more. A stop it
- * passed is done, its circle full; the one it stands at wears its own glyph. A stop ahead holds its
- * glyph in the muted ink under the hollow one, so a press's preview only cross-fades the two and
- * never looks like a stop the work reached.
+ * One stop on the path: its glyph and its name, its phase in a tooltip on hover or tap (`tip`). A
+ * stop it passed is done, its circle full; the one it stands at wears its own glyph. A stop ahead
+ * holds its glyph in the muted ink under the hollow one, so a press's preview only cross-fades the
+ * two and never looks like a stop the work reached.
  */
 function PathStopMark({
   stop: i,
+  tip,
+  open,
+  onOpenChange,
   at,
   failed,
   pulse,
@@ -1515,6 +1592,10 @@ function PathStopMark({
   size,
 }: {
   readonly stop: PathStop;
+  /** What the stop is; none, it says nothing. */
+  readonly tip: PhaseTip | undefined;
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
   /** Where the work stands; -1 before anyone has it: no stop is lit. */
   readonly at: PathStop | -1;
   readonly failed: boolean;
@@ -1530,11 +1611,11 @@ function PathStopMark({
   const own = (i + 1) as StopIndex;
   // Passed, the full circle, quiet; the one it stands at, its own glyph in the work's ink with the
   // reader's mark where it waits on them; ahead, the open ring.
-  const mark =
+  const mark: StopMark =
     i === at
-      ? ({ stop: own, tone: failed ? "failed" : "own", waits } as const)
-      : ({ stop: ahead ? 0 : PASSED_STOP, tone: "muted", waits: false } as const);
-  return (
+      ? { stop: own, tone: failed ? "failed" : "own", waits }
+      : { stop: ahead ? 0 : PASSED_STOP, tone: "muted", waits: false };
+  const drawn = (
     <span
       className={cn(
         "flex items-center gap-1.5 rounded-full px-1.5 py-0.5 @max-[22rem]:gap-1 @max-[22rem]:px-1 @max-[20rem]:px-0.5",
@@ -1581,6 +1662,46 @@ function PathStopMark({
         {STOP_WORDS[i]}
       </span>
     </span>
+  );
+  if (tip === undefined) return drawn;
+  return (
+    <Tooltip onOpenChange={onOpenChange} open={open}>
+      <TooltipTrigger
+        render={
+          <Button className="cursor-default" onClick={() => onOpenChange(!open)} variant="bare" />
+        }
+      >
+        {drawn}
+      </TooltipTrigger>
+      <TooltipPopup align="center" side="bottom" variant="rich">
+        <PhaseTipBody mark={mark} tip={tip} />
+      </TooltipPopup>
+    </Tooltip>
+  );
+}
+
+/**
+ * A stop's phase: its name and what it is for the work now, one line of what happens there, and for
+ * a stop ahead the press that brings the work there. Its mark is the stop's own on the path: a stop
+ * not reached never wears a done one.
+ */
+function PhaseTipBody({ tip, mark }: { readonly tip: PhaseTip; readonly mark: StopMark }) {
+  return (
+    <div className="grid w-[300px] max-w-full gap-2.5 px-1.5 py-2">
+      <div className="flex items-center gap-2.5">
+        <StopGlyph label={tip.name} size="lg" {...mark} />
+        <div className="grid">
+          <Text variant="heading">{tip.name}</Text>
+          <Text variant="note">{tip.head}</Text>
+        </div>
+      </div>
+      <Text variant="description">{tip.line}</Text>
+      {tip.foot === undefined ? null : (
+        <div className="border-t pt-2">
+          <Text variant="note">{tip.foot}</Text>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -1636,6 +1757,7 @@ type PathSize = "card" | "sheet";
  */
 function Path({
   at: stands,
+  tips,
   failed,
   pulse,
   toward,
@@ -1644,6 +1766,8 @@ function Path({
 }: {
   /** Where the work stands; `null` before anyone has it: no stop is lit. */
   readonly at: PathStop | null;
+  /** What each stop says, hovered or tapped; none, they say nothing. */
+  readonly tips: ReadonlyArray<PhaseTip> | undefined;
   /** The stop it stands at wears the failed ink. */
   readonly failed: boolean;
   readonly pulse: boolean;
@@ -1651,6 +1775,8 @@ function Path({
   readonly waits: boolean;
   readonly size?: PathSize;
 }) {
+  // One stop's tip open at a time: a tap opens it, another stop's closes it.
+  const [openTip, setOpenTip] = useState<PathStop | undefined>(undefined);
   // Before anyone has it, it stands before the first stop.
   const at = stands ?? -1;
   const to = toward !== undefined && toward > at ? toward : undefined;
@@ -1687,6 +1813,9 @@ function Path({
           <PathStopMark
             at={at}
             band={bandPart(stop)}
+            onOpenChange={(open) => setOpenTip(open ? stop : undefined)}
+            open={openTip === stop}
+            tip={tips?.[stop]}
             pulse={pulse}
             size={size}
             stop={stop}
@@ -1702,15 +1831,27 @@ function Path({
 /**
  * The card's path at its sheet's scale where its page holds no card of the work: a Board task with
  * no Draft whose Mate's conversation the page does not hold, or that nobody has taken. It stands
- * at `at` (`null`: nobody has it, no stop lit), in the failed ink where it failed.
+ * at `at` (`null`: nobody has it, no stop lit), in the failed ink where it failed; each stop's tip
+ * says what the card says of work `mate` builds in `app`, with no press.
  */
-export function WorkPath(props: {
+export function WorkPath({
+  mate,
+  app,
+  ...props
+}: {
+  readonly mate: ProcessMate;
+  readonly app: string;
   readonly at: PathStop | null;
   readonly failed: boolean;
   readonly pulse: boolean;
   readonly waits: boolean;
 }) {
-  return <Path size="sheet" {...props} />;
+  const at = props.at ?? -1;
+  const tips = useMemo(
+    () => phaseTips({ mate }, at, { number: undefined, app }, []),
+    [app, at, mate],
+  );
+  return <Path size="sheet" tips={tips} {...props} />;
 }
 
 /**
@@ -1745,6 +1886,7 @@ export function ChangeCardExpanded({
   readonly steps: (run: ChangeCardRun | undefined, presses: ReactNode | null) => ReactNode;
 }) {
   const model = useChangeCard(process, reader, facts);
+  const tips = usePhaseTips(process, model, model.stop, facts, number);
   const links = drawnLinks(model);
   // The press hovered or focused: the arrow and the band say where it takes the card.
   const [hovered, setHovered] = useState<CardPress | undefined>(undefined);
@@ -1765,6 +1907,7 @@ export function ChangeCardExpanded({
     <>
       <Path
         at={model.stop}
+        tips={tips}
         failed={false}
         pulse={model.moves || pressing}
         size="sheet"

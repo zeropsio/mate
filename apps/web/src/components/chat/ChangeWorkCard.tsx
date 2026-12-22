@@ -78,7 +78,7 @@ import {
   type PressStanding,
 } from "../zerops/process/ChangeCard";
 import { useChangeReviewRead } from "~/zerops/useChangeSheet";
-import { useMergedGate } from "../../zerops/projectDoor";
+import { useMergedGate, useProjectName } from "../../zerops/projectDoor";
 import type { ResultRow } from "./runResult.logic";
 import { TimelineRowCtx, type TimelineRowSharedState } from "./timelineContext";
 import {
@@ -501,6 +501,7 @@ interface ChatCardProps {
  */
 function useChangeCardFacts(change: ChangeOfRow, mateProjectId: string | undefined): CardFacts {
   const { link } = change;
+  const app = useProjectName(link.appId) ?? change.repository;
   const orgId = useAccountOrgId();
   const checkUsualMs = useProjection(
     previewCheckUsual,
@@ -532,13 +533,14 @@ function useChangeCardFacts(change: ChangeOfRow, mateProjectId: string | undefin
   const releaseGate = useMergedGate(link.appId);
   return useMemo(
     () => ({
+      app,
       ...(appProduction === undefined ? {} : { appProduction }),
       ...(checkUsualMs === undefined ? {} : { checkUsualMs }),
       ...(mainBuilding ? { mainBuilding: true as const } : {}),
       ...(links === undefined ? {} : { links }),
       ...(releaseGate.g === "unread" ? {} : { releaseGate }),
     }),
-    [releaseGate, appProduction, checkUsualMs, mainBuilding, links],
+    [releaseGate, app, appProduction, checkUsualMs, mainBuilding, links],
   );
 }
 

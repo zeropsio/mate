@@ -619,8 +619,10 @@ export function ChangeReviewView({
         card={
           <>
             <WorkPath
+              app={cardFacts.app}
               at={face.state === "phase" || face.state === "failed" ? pathStopOf(face.stop) : null}
               failed={face.state === "failed"}
+              mate={sources.mate}
               pulse={false}
               waits={false}
             />

@@ -155,6 +155,7 @@ export function CrewTaskStill({
   if (crew === null) return null;
   return (
     <CrewChangeCard
+      app={frame.app}
       change={state.change}
       crew={crew}
       faces={frame.faces}
@@ -435,8 +436,10 @@ function Panel({
           faceOpens: () => () => {},
         }}
         brief={frame.brief}
+        app={frame.app}
         change={card.change}
         crew={crew}
+        mate={frame.mate}
         nowMs={frame.reader.now}
         onClose={() => {}}
         reader={frame.reader}

@@ -42,7 +42,8 @@ A UI change that departs from a line of this guide edits that line in the same c
   devices, and help that disappeared once seen confused people.
 - What a person needs to decide is written where they decide: a word on the thing or its row in the
   `···` or `▾` menu, one line beside the press only while it is true, or the view the press opens. A tooltip
-  only adds to it: what Accept or Merge does, a tile's address.
+  only adds to it: what Accept or Merge does, what a path's stop is and which press leads there, a tile's
+  address.
 - A change's card keeps one height from the first request to its merge: its press never leaves its seat (dimmed
   while it is nobody's to press, turning once pressed), and its tiles keep their row in every state. The merge folds
   the tiles away, its one change of height.

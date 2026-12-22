@@ -209,6 +209,8 @@ export const LINK_WORDS = {
     ].join(" "),
   /** A merged change's card where something else deploys Production: Mate releases nothing. */
   outside: "Goes live with your own deploy",
+  /** Why: where Production runs outside Mate, no release here deploys it. */
+  outsideWhy: "Production runs outside Mate, which has no release for this work.",
   /** The parts that did not build: of the next release on Stage, or of a Mate's main preview. */
   didntBuild: (parts: ReadonlyArray<string>) => `${listWords(parts)} didn't build`,
   /**
@@ -1260,7 +1262,7 @@ export const WORK_CELLS = {
     ),
   M6: () => quiet(inMain, "Working out what the next release carries…"),
   M7: () => quiet(inMain, "Merged. The selected release doesn’t carry it."),
-  M10: () => quiet(inMain, "Production runs outside Mate, which has no release for this work."),
+  M10: () => quiet(inMain, LINK_WORDS.outsideWhy),
   M14b: () => quiet(inMain),
   M15: () => quiet(inMain, "Merged."),
   M16: () => quiet(inMain, "Whether Production has it isn’t known."),

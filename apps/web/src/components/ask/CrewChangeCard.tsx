@@ -43,6 +43,7 @@ export interface CrewChangeCardProps {
   readonly mate: ProcessMate;
   readonly reader: ProcessReader;
   /** The application's name, for the path's tips. */
+  readonly app: string;
   readonly change?: CrewTaskChange | undefined;
   /**
    * The crew's pieces are all in and its run is over, with no Draft yet: its Mate opens one.
@@ -104,6 +105,7 @@ export function CrewChangeCard({
   crew,
   mate,
   reader,
+  app,
   change,
   opening = false,
   onAct,
@@ -158,6 +160,7 @@ export function CrewChangeCard({
       },
     [change?.process, mate, opening, reader.person],
   );
+  const facts = useMemo((): CardFacts => change?.facts ?? { app }, [app, change?.facts]);
   const said: PressSaid | undefined =
     refused === null ? undefined : { line: refused, failed: true };
   return (
@@ -165,7 +168,7 @@ export function CrewChangeCard({
       <ChangeCard
         crew={shown}
         crewActions={actions}
-        facts={change?.facts}
+        facts={facts}
         minimised={minimised}
         nowMs={nowMs}
         number={change?.number ?? crew.draft ?? undefined}

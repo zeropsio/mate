@@ -13,6 +13,7 @@ import {
   LINK_WORDS,
   PLACE_STATE_WORDS,
   setupMergedWhere,
+  STOP_WORDS,
   WORK_PHASE,
   WORK_PRESS_WORDS,
   type AppProduction,
@@ -139,6 +140,8 @@ export interface CardFacts {
   readonly appProduction?: AppProduction | undefined;
   /** One of its Mate's main's previews builds now, by its run's state (`mainPreviewBuilding`). */
   readonly mainBuilding?: true | undefined;
+  /** The application's name, which its stops' tips say (`phaseTips`); none, the stops say nothing. */
+  readonly app?: string | undefined;
 }
 
 /** What a situation draws. */
@@ -437,6 +440,171 @@ export function cardRun({ now, status }: ChangeCardModel): ChangeCardRun | undef
     meter: meter?.usualMs !== undefined || meter?.total !== undefined,
     turns: meter !== undefined && meter.usualMs === undefined,
   };
+}
+
+/** Where a stop stands against the work: passed, the one it stands at, or ahead, not reached. */
+export type PhaseStanding = "passed" | "here" | "ahead";
+
+/** Where `stop` stands against `at`, the stop the work stands at (-1: before anyone has it). */
+const phaseStanding = (stop: PathStop, at: PathStop | -1): PhaseStanding =>
+  stop < at ? "passed" : stop === at ? "here" : "ahead";
+
+/** A stop's tip on the path: what the stop is, hovered or tapped. */
+export interface PhaseTip {
+  readonly stop: PathStop;
+  readonly name: string;
+  /** Where it stands against the work: its mark and its words say the same (`phaseStanding`). */
+  readonly standing: PhaseStanding;
+  /** What the stop is for the work, in the tense its standing gives: done, now, or still to come. */
+  readonly head: string;
+  /** What happens at this stop, and what it means for the people using the app. */
+  readonly line: string;
+  /** For a stop ahead, which press brings the work here; none for one it reached. */
+  readonly foot: string | undefined;
+}
+
+/**
+ * Each stop's tip: its name, what it is for the work in the tense of its standing (a stop the work
+ * passed says what was done, the one it stands at what holds now, one ahead what will happen, never
+ * as if it were done), one line of what happens there, and for a stop ahead the press that brings
+ * the work there, named against where it stands. Where the work stands the path itself says.
+ */
+export function phaseTips(
+  process: Pick<WorkProcess, "mate" | "setup" | "setupVerdict">,
+  at: PathStop | -1,
+  facts: { readonly number: number | undefined; readonly app: string } & Pick<
+    CardFacts,
+    "appProduction"
+  >,
+  presses: ReadonlyArray<CardPress>,
+): ReadonlyArray<PhaseTip> {
+  const { app, appProduction } = facts;
+  const n = facts.number === undefined ? "it" : `#${String(facts.number)}`;
+  const mate = process.mate.name;
+  // Starting a sentence: a task nobody has taken yet is built by "a Mate".
+  const Mate = `${mate.charAt(0).toUpperCase()}${mate.slice(1)}`;
+  const N = `${n.charAt(0).toUpperCase()}${n.slice(1)}`;
+  const bringer = (stop: PathStop): string | undefined => {
+    const press = presses.find((candidate) => candidate.toward === stop);
+    return press === undefined ? undefined : `${press.label} takes ${n} here.`;
+  };
+  const tip = (
+    stop: PathStop,
+    heads: Record<PhaseStanding, string>,
+    line: string,
+    otherwise: string | undefined,
+  ): PhaseTip => {
+    const standing = phaseStanding(stop, at);
+    return {
+      stop,
+      name: STOP_WORDS[stop],
+      standing,
+      head: heads[standing],
+      line,
+      foot: standing === "ahead" ? (bringer(stop) ?? otherwise) : undefined,
+    };
+  };
+  // Production: one a release builds, none yet, or one that runs outside Mate.
+  const goesLive = (setup: boolean): PhaseTip => {
+    if (appProduction === "outside")
+      return tip(
+        3,
+        {
+          passed: "Your users have it.",
+          here: "Your users have it.",
+          ahead: `${LINK_WORDS.outside}.`,
+        },
+        LINK_WORDS.outsideWhy,
+        undefined,
+      );
+    const none = appProduction === "none";
+    return tip(
+      3,
+      {
+        // The last stop: nothing passes it.
+        passed: setup ? "Production has it." : "Your users have it.",
+        here: setup ? "Production has it." : "Your users have it.",
+        ahead: none
+          ? `Goes live once ${app} has a Production.`
+          : "Goes live with the next release.",
+      },
+      none
+        ? `${app} has no Production yet: it is set up the first time you put it live.`
+        : setup
+          ? "Putting a version live builds Production with these setup files."
+          : `Putting a version live builds main on Production, at ${app}'s own address.`,
+      phaseStanding(2, at) === "ahead"
+        ? "Putting a version live takes it here, once it is merged."
+        : "Putting a version live takes it here.",
+    );
+  };
+  if (process.setup === true)
+    // A setup change passes no Draft and no Preview: its Mate changes the setup files on its
+    // branch; HQ merges it by itself unless it changes how Stage or Production is built, which a
+    // person merges; merged, Stage is built again from main; Production gets it with its next
+    // release.
+    return [
+      tip(
+        0,
+        {
+          passed: `${Mate} changed its setup files.`,
+          here: `${Mate} changes its setup files.`,
+          ahead: `${Mate} changes its setup files.`,
+        },
+        `${Mate} writes the setup files that say how Stage and Production are built. Nothing is built from them until they are merged.`,
+        `${N} stands here while ${mate} works on it.`,
+      ),
+      tip(
+        1,
+        {
+          passed: "It was ready to merge.",
+          here: "It is ready to merge.",
+          ahead: "Ready to merge once HQ can merge it.",
+        },
+        "HQ checks that its setup files are valid and merge cleanly, and merges it by itself unless it changes how Stage or Production is built: then someone who may merge it does.",
+        "HQ takes it here once its setup files are valid.",
+      ),
+      tip(
+        2,
+        { passed: "It was merged.", here: "It is merged.", ahead: "Not merged yet." },
+        setupMergedWhere(appProduction, process.setupVerdict) ?? "Merged",
+        "HQ, or someone who may merge it, takes it here.",
+      ),
+      goesLive(true),
+    ];
+  return [
+    tip(
+      0,
+      {
+        passed: `${Mate} built it on its Draft.`,
+        here: `${Mate} builds it on its Draft.`,
+        ahead: `${Mate} builds it on a Draft once it starts.`,
+      },
+      `${Mate} writes the code and runs it on its Draft, its own copy of ${app}, where you try every version and ask for changes in the chat.`,
+      `${N} stands here while ${mate} builds it.`,
+    ),
+    tip(
+      1,
+      {
+        passed: "The version you accepted was checked.",
+        here: "The version you accepted is checked.",
+        ahead: "Checked once you accept a version.",
+      },
+      "Accept takes this exact version and builds it on a Preview of its own, as Production would. Nothing changes for your users; a failed check says why on the card.",
+      "Accept takes it here.",
+    ),
+    tip(
+      2,
+      {
+        passed: "It was merged into main.",
+        here: "It is merged into main.",
+        ahead: "Merged into main once someone merges it.",
+      },
+      `Merge adds ${n} to main, the code every next version of ${app} is built from. Your users get it with the next version you put live.`,
+      "Someone who may merge takes it here.",
+    ),
+    goesLive(false),
+  ];
 }
 
 /** The path's stop for a Work stop: Backlog has none of its own, a change stands at least in progress. */

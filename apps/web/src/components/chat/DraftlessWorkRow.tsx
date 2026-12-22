@@ -188,6 +188,7 @@ export function DraftlessWorkRow({
             pictures={pictures}
             process={card.process}
             reader={reader}
+            repo={line.repo}
             target={target}
             title={title}
           />
@@ -237,6 +238,7 @@ const nothing = () => {};
 function DraftlessCard({
   process,
   reader,
+  repo,
   title,
   knownBy,
   pictures,
@@ -244,6 +246,8 @@ function DraftlessCard({
 }: {
   readonly process: WorkProcess;
   readonly reader: ProcessReader;
+  /** Its repository, which its path's tips name as its application. */
+  readonly repo: string;
   readonly title: string;
   readonly knownBy: DraftlessName["kind"];
   readonly pictures: QuotedRequestPictures | undefined;
@@ -252,8 +256,10 @@ function DraftlessCard({
   const [minimised, setMinimised] = useState(false);
   const openReview = useOpenReview();
   const picked = useReviewShows(target);
+  const facts = useMemo(() => ({ app: repo }), [repo]);
   return (
     <ChangeCard
+      facts={facts}
       knownBy={knownBy}
       minimised={minimised}
       pictures={pictures}

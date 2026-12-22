@@ -23,6 +23,9 @@ const work = { process: "work", mate: lark, owner: dana } as const;
 
 const nothing = () => {};
 
+/** What its path's tips name. */
+const PLANT_SHOP = { app: "plant-shop" } as const;
+
 /**
  * A piece of work's change card, open, as the conversation draws it; with no Draft yet, known by
  * its Board task or only by the request (`knownBy`).
@@ -32,6 +35,7 @@ function card(key: string, input: WorkCardInput, knownBy?: "task" | "request") {
     key,
     element: (
       <ChangeCard
+        facts={PLANT_SHOP}
         knownBy={knownBy}
         minimised={false}
         number={input.draft}
@@ -72,6 +76,7 @@ function folded(key: string, input: WorkCardInput) {
     key,
     element: (
       <ChangeCard
+        facts={PLANT_SHOP}
         minimised
         number={input.draft}
         onMinimised={nothing}
