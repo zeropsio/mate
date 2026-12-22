@@ -303,9 +303,11 @@ export function useViewerWaits(options?: { readonly text?: boolean }): {
         const since =
           item.kind === "work"
             ? item.ask.since
-            : item.kind === "mate"
-              ? viewMates.get(item.projectId)?.activity?.at
-              : undefined;
+            : item.kind === "release-asked"
+              ? item.since
+              : item.kind === "mate"
+                ? viewMates.get(item.projectId)?.activity?.at
+                : undefined;
         return {
           ...row,
           ...("stand" in item && item.stand !== undefined ? { stand: item.stand } : {}),

@@ -8,7 +8,14 @@
  */
 import { agoWords } from "@t3tools/shared/timeWords";
 import { useNavigate } from "@tanstack/react-router";
-import { ArrowUpRightIcon, CheckIcon, ChevronDownIcon } from "lucide-react";
+import {
+  ArrowUpRightIcon,
+  CheckIcon,
+  ChevronDownIcon,
+  GitMergeIcon,
+  PackageIcon,
+  SquareKanbanIcon,
+} from "lucide-react";
 import {
   useEffect,
   useId,
@@ -31,14 +38,19 @@ import { useChangeAskPress, useChangeOpening } from "~/zerops/useChangeSheet";
 import { useTaskMarkDone, useTaskReply } from "~/zerops/useTaskSession";
 import { useAskMate } from "~/zerops/useAskMate";
 import { useAskMateToFix } from "~/zerops/fixRequest";
-import { useOpenTaskConversation } from "~/zerops/useBoardTasks";
+import { useMateRows } from "~/zerops/useMateRows";
+import { rowAppId } from "~/zerops/mateRowFallback";
+import { useTakeGiven } from "~/zerops/useTaskSourceSettings";
+import { openCrewWait } from "~/zerops/waitingOpens";
 import { useOpenReview } from "~/zerops/review";
 import { useNowMs } from "~/zerops/useNowMs";
 import { rememberOverviewAsks } from "~/zerops/overviewCardCount";
-import { organizationKeyRefused } from "@t3tools/shared/openCodeKeyProviders";
 import {
+  fixRequest,
   isMateWait,
   needsYouAct,
+  projectWaitLabel,
+  waitAskers,
   needsYouSettledWord,
   type NeedsYouAct,
   type NeedsYouEntry,
@@ -56,7 +68,7 @@ import { StopGlyph } from "../../ui/stops";
 import { Text } from "../../ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../../ui/tooltip";
 import { GitHubIcon } from "../../Icons";
-import { MateFace } from "../primitives";
+import { MateFace, PersonAvatar } from "../primitives";
 import { githubHoldLocation } from "../gitMirror.logic";
 import { CardMateWrite } from "./overviewSlots";
 import { CardBody, useRowCardFill } from "./ProjectCards";
@@ -67,6 +79,12 @@ const ROW_MS = 220;
 
 /** How long the card waits for every read its count sums before it shows what has answered. */
 const NEEDS_PATIENCE_MS = 3_000;
+
+/** Opens a Mate's conversation by its project; `then` once it is known, as a crew's wait opens. */
+type OpenMateIn = (
+  projectId: string,
+  then?: (thread: Parameters<typeof openCrewWait>[0]) => void,
+) => void;
 
 /** Opens a Mate's conversation, aimed or with words in its composer (`useAskMate`). */
 type AskMateIn = (
@@ -86,21 +104,45 @@ interface AskLook {
   readonly word: string;
 }
 
+/**
+ * Who wants it, leading its row: the person who asked by name, else the Mate or the crewmate that
+ * asks; where nobody is named, the change's stop (`lookOf`), else what it is about.
+ */
 function leadOf(item: WaitingItem): ReactNode {
+  const [person] = waitAskers(item);
+  if (person !== undefined)
+    return <PersonAvatar name={person.called} picture={person.avatarUrl} size={32} />;
   if (isMateWait(item))
     return <MateFace shape={item.mate.shape} size={32} state="needs" tint={item.mate.tint} />;
-  if (item.kind === "crew")
-    return (
-      <MateFace
-        shape={item.crew.crewmate.shape}
-        size={32}
-        state="needs"
-        tint={item.crew.crewmate.tint}
-      />
-    );
-  if (item.kind === "task")
-    return <MateFace shape={item.task.shape} size={32} state="needs" tint={item.task.tint} />;
-  return null;
+  switch (item.kind) {
+    case "crew":
+      return (
+        <MateFace
+          shape={item.crew.crewmate.shape}
+          size={32}
+          state="needs"
+          tint={item.crew.crewmate.tint}
+        />
+      );
+    case "task":
+      return <MateFace shape={item.task.shape} size={32} state="needs" tint={item.task.tint} />;
+    case "work":
+    case "asked":
+    case "held":
+      return null;
+    case "release":
+    case "release-asked":
+      return <PackageIcon aria-hidden="true" className="size-6 text-muted-foreground" />;
+  }
+}
+
+/** What a row is about where nothing leads it with a face or a stop: a change, a Board's task. */
+function aboutOf(item: WaitingItem): ReactNode {
+  return item.kind === "asked" || item.kind === "held" ? (
+    <SquareKanbanIcon aria-hidden="true" className="size-6 text-muted-foreground" />
+  ) : (
+    <GitMergeIcon aria-hidden="true" className="size-6 text-muted-foreground" />
+  );
 }
 
 function lookOf(entry: NeedsYouEntry, row: NeedsYouListRow["row"] | undefined): AskLook {
@@ -118,7 +160,9 @@ function lookOf(entry: NeedsYouEntry, row: NeedsYouListRow["row"] | undefined): 
   const mark = shown.mark;
   const lead =
     leadOf(entry.item) ??
-    (mark === null ? null : (
+    (mark === null ? (
+      aboutOf(entry.item)
+    ) : (
       <StopGlyph
         label={WORK_PHASE_WORDS[mark.phase]}
         size="lg"
@@ -153,14 +197,17 @@ const holdCount = (entry: Extract<NeedsYouEntry, { readonly kind: "hold" }>) =>
   `${String(entry.items.length)} changes wait`;
 
 /**
- * Where an ask is met when its press goes there (`needsYouAct`'s `go`): the change's sheet, the
- * Board's task, the release, the GitHub connection, or the conversation that asks.
+ * Where an ask is met when its press goes there (`needsYouAct`'s `go` and `take`), the one place
+ * every row's press lands: the change's sheet, the release at its version, the Board's task, the
+ * crewmate on its Mate's Crew tab, the GitHub connection, a given task taken in place, a failed
+ * Mate asked to fix it, else the conversation that asks.
  */
-function useGoTo(openMate: (projectId: string) => void) {
+function useGoTo(openMate: OpenMateIn) {
   const openReview = useOpenReview();
   const navigate = useNavigate();
   const askToFix = useAskMateToFix();
-  const openConversation = useOpenTaskConversation();
+  const takeGiven = useTakeGiven();
+  const mateRows = useMateRows();
   return (entry: NeedsYouEntry, from: HTMLElement) => {
     if (entry.kind === "hold") {
       void navigate(githubHoldLocation(entry.groupId, entry.hold));
@@ -169,7 +216,10 @@ function useGoTo(openMate: (projectId: string) => void) {
     const { item } = entry;
     switch (item.kind) {
       case "release":
-        return openReview({ kind: "release", groupId: item.release.groupId }, { from });
+        return openReview(
+          { kind: "release", groupId: item.release.groupId, tag: item.release.tag },
+          { from },
+        );
       case "release-asked":
         return openReview({ kind: "release", groupId: item.asked.groupId }, { from });
       case "work":
@@ -183,31 +233,18 @@ function useGoTo(openMate: (projectId: string) => void) {
           { kind: "task", groupId: item.board.appId, taskId: item.board.taskId },
           { from },
         );
-      case "task":
-        return openMate(item.task.projectId);
-      case "crew": {
-        // A crewmate's chat that asks is answered in that chat; the crew's other asks (a plan, a
-        // piece to land) in its Mate's conversation, on the crew's card.
-        const { crew } = item;
-        if (crew.need.kind === "chat" && crew.crewmate.threadId !== null)
-          return openConversation({
-            mateProjectId: crew.projectId,
-            conversationId: crew.crewmate.threadId,
-          });
-        return openMate(crew.projectId);
+      case "task": {
+        const { projectId, put, taskId } = item.task;
+        const groupId = rowAppId(mateRows, projectId);
+        // The viewer answers a task they put on the Board on its own card there.
+        if (put === true && groupId !== undefined)
+          return openReview({ kind: "task", groupId, taskId }, { from });
+        return openMate(projectId);
       }
-      case "failed":
-        if (!organizationKeyRefused(item.mate.error)) {
-          askToFix(item.mate.projectId, {
-            what: `${item.mate.name} failed`,
-            error: item.mate.error,
-            ask: "Find out why, fix it, and carry on.",
-          });
-          return;
-        }
-        return openMate(item.mate.projectId);
-      default: {
-        const change = item.mate.change;
+      case "crew":
+        return openMate(item.crew.projectId, (thread) => openCrewWait(thread, item.crew));
+      case "change": {
+        const { change } = item.mate;
         if (change !== undefined && change.signIn !== true)
           return openReview(
             { kind: "change", groupId: change.groupId, number: change.number },
@@ -215,6 +252,22 @@ function useGoTo(openMate: (projectId: string) => void) {
           );
         return openMate(item.mate.projectId);
       }
+      case "given": {
+        const { given, projectId } = item.mate;
+        if (given === undefined || given.signIn === true || takeGiven === null)
+          return openMate(projectId);
+        return takeGiven(given.appId, given.taskId, projectId);
+      }
+      case "failed": {
+        const request = fixRequest(item.mate);
+        if (request === undefined) return openMate(item.mate.projectId);
+        return askToFix(item.mate.projectId, request);
+      }
+      case "question":
+      case "plan":
+      case "sign-in":
+      case "replied":
+        return openMate(item.mate.projectId);
     }
   };
 }
@@ -230,7 +283,7 @@ export function NeedsYouCard({
 }: {
   readonly list: NeedsYouList;
   readonly whole: boolean;
-  readonly openMate: (projectId: string) => void;
+  readonly openMate: OpenMateIn;
 }) {
   // One array a list: the leaving rows are worked out where it changes.
   const entries = useMemo(
@@ -385,6 +438,8 @@ function AskRow({
 }) {
   const act = needsYouAct(entry);
   const look = lookOf(entry, undefined);
+  // Its press named with its own change or task and where it is: rows of several projects stand here.
+  const label = projectWaitLabel(entry);
   const nowMs = useNowMs();
   const bodyId = useId();
   const rowRef = useRef<HTMLLIElement>(null);
@@ -422,6 +477,8 @@ function AskRow({
       setArmed(true);
       return;
     }
+    // A task given to the viewer's Mate is taken in place: the row says so as it leaves.
+    if (act.press === "take") onSettled();
     onGo(entry, from);
   };
   return (
@@ -495,7 +552,7 @@ function AskRow({
                 act={act}
                 key={act.act}
                 armed={armed}
-                label={`${look.word}: ${look.title}`}
+                label={label}
                 onPressed={onSettled}
                 onPress={() => setArmed(true)}
                 word={look.word}
@@ -503,7 +560,7 @@ function AskRow({
             ) : (
               <Button
                 aria-expanded={act.press === "open" ? open : undefined}
-                aria-label={`${look.word}: ${look.title}`}
+                aria-label={label}
                 data-ask-press=""
                 onClick={(event) => pressOf(event.currentTarget)}
                 size="sm"

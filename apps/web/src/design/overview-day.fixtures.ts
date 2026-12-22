@@ -103,10 +103,38 @@ export const pulse = (
   ...fields,
 });
 
-/** A digest with nothing waiting on its person. */
-export function crewDigest(fields: Pick<CrewDigest, "crewmates" | "crews" | "others">): CrewDigest {
+/** A digest with nothing waiting on its person, unless `attention` says what a crewmate asks. */
+export function crewDigest(
+  fields: Pick<CrewDigest, "crewmates" | "crews" | "others"> &
+    Partial<Pick<CrewDigest, "attention">>,
+): CrewDigest {
   return { attention: [], readyTasks: [], personLands: true, ...fields };
 }
+
+/** The organization's members as Zerops lists them: who asks the viewer by name. */
+const MEMBERS = [
+  ["studio-viewer", "Robin Vale"],
+  ["studio-kim", "Kim Lane"],
+  ["studio-ada", "Ada Park"],
+] as const;
+
+const members = projectFixtureBaseline(`zerops:${projectFixtureOrg}:members:${projectFixtureOrg}`, [
+  {
+    family: "organizationMembers",
+    id: projectFixtureOrg,
+    revision: { kind: "zerops", version: 1 },
+    value: MEMBERS.map(([userId, fullName]) => ({
+      id: userId === "studio-viewer" ? "studio-membership" : `cu-${userId}`,
+      userId,
+      status: "ACTIVE",
+      roleCode: userId === "studio-viewer" ? "OWNER" : "ADMIN",
+      user: { id: userId, fullName },
+    })),
+  },
+]);
+
+/** A member who asks by name (`MEMBERS`). */
+type Asker = (typeof MEMBERS)[number][0];
 
 /** A Mate of a day: whose it is, and what it asks of the viewer, if anything. */
 interface DayMate {
@@ -126,6 +154,8 @@ interface DayMate {
   readonly signIn?: true;
   /** What its person last asked it: the task its question or plan is about. */
   readonly asked?: string;
+  /** Its computer is stopped. */
+  readonly stopped?: true;
 }
 
 /** An open change of a day's project. */
@@ -137,6 +167,8 @@ interface DayChange {
   readonly accepted?: true;
   /** What HQ asks the viewer of it. */
   readonly ask?: "accept" | "merge" | "reconnect";
+  /** The member who asks it of the viewer by name. */
+  readonly by?: Asker;
   readonly minutes?: number;
 }
 
@@ -153,6 +185,22 @@ interface DayProject {
   readonly tasks?: ReadonlyArray<HqAppTask>;
   /** A task the viewer took that its Mate answered without a change: Mark done waits. */
   readonly replied?: { readonly mate: string; readonly title: string; readonly minutes: number };
+  /** A task a member put on the Board for the viewer's Mate: Take waits. */
+  readonly given?: {
+    readonly mate: string;
+    readonly title: string;
+    readonly by: Asker;
+    readonly minutes: number;
+  };
+  /** Merged work members ask the viewer to release. */
+  readonly releaseAsked?: ReadonlyArray<{
+    readonly number: number;
+    readonly title: string;
+    readonly by: Asker;
+    readonly minutes: number;
+  }>;
+  /** The version the viewer released that failed in Production. */
+  readonly releaseFailed?: string;
 }
 
 const DRAFT: HqChangeStanding = { draft: { kind: "ready" }, change: null };
@@ -336,7 +384,12 @@ export function overviewDay(
           : [
               [
                 `c:${String(entry.number)}`,
-                { kind: entry.ask, since: minutesAgo(entry.minutes ?? 60), title: entry.title },
+                {
+                  kind: entry.ask,
+                  since: minutesAgo(entry.minutes ?? 60),
+                  title: entry.title,
+                  ...(entry.by === undefined ? {} : { by: entry.by }),
+                },
               ] as const,
             ],
       ),
@@ -352,6 +405,32 @@ export function overviewDay(
               },
             ] as const,
           ]),
+      ...(project.given === undefined
+        ? []
+        : [
+            [
+              `t:${project.id}-given`,
+              {
+                kind: "take" as const,
+                since: minutesAgo(project.given.minutes),
+                title: project.given.title,
+                mate: project.given.mate,
+                by: project.given.by,
+              },
+            ] as const,
+          ]),
+      ...(project.releaseAsked ?? []).map(
+        (asked) =>
+          [
+            `c:${String(asked.number)}`,
+            {
+              kind: "release" as const,
+              since: minutesAgo(asked.minutes),
+              title: asked.title,
+              by: asked.by,
+            },
+          ] as const,
+      ),
     ]);
     return projectApp(project.id, project.name, {
       projectIds: [
@@ -388,14 +467,25 @@ export function overviewDay(
                     },
                   ],
                 ),
-                // Where its newest release stands there: live, as HQ says it.
-                release: {
-                  id: `${project.id}-rollout`,
-                  tag: project.live,
-                  state: "live" as const,
-                  endedAt: minutesAgo(3_000),
-                  leftOut: [],
-                },
+                // Where its newest release stands there, as HQ says it: live, or the viewer's
+                // release that failed while the last one still runs.
+                release:
+                  project.releaseFailed === undefined
+                    ? {
+                        id: `${project.id}-rollout`,
+                        tag: project.live,
+                        state: "live" as const,
+                        endedAt: minutesAgo(3_000),
+                        leftOut: [],
+                      }
+                    : {
+                        id: `${project.id}-rollout`,
+                        tag: project.releaseFailed,
+                        requestedBy: "studio-viewer",
+                        state: "failed" as const,
+                        endedAt: minutesAgo(5),
+                        leftOut: [],
+                      },
               },
             ],
       asks,
@@ -452,9 +542,28 @@ export function overviewDay(
     apps,
     placements,
     projects: zerops,
-    services,
+    services: [
+      ...services,
+      // A stopped Mate's computer, as Zerops lists its container.
+      ...projects.flatMap((project) =>
+        project.mates.flatMap((mate) =>
+          mate.stopped === true
+            ? [
+                {
+                  id: `${mate.id}-zcp`,
+                  projectId: mate.id,
+                  name: "zcp",
+                  base: "zcp@1",
+                  status: "STOPPED" as const,
+                },
+              ]
+            : [],
+        ),
+      ),
+    ],
     stopServices: live,
     commits: [
+      members,
       ...matesRow(projects.flatMap((project) => project.mates)),
       // Each project's Board as HQ answered it: the tasks a card's line counts.
       ...projects.map((project) => boardTasks(project.id, project.tasks ?? [])),
@@ -822,3 +931,51 @@ export const BUSY_MERGED: ReadonlyArray<DayProject> = BUSY_DAY.map((project) =>
       }
     : project,
 );
+
+/**
+ * The busy day with everything people and Mates may want of the viewer: Tea's release of theirs
+ * that failed, a crewmate's question, a task Kim put for their stopped Wren, a release Kim asks
+ * for, Ada's merge asked by name, and work to check.
+ */
+export const ASKED_DAY: ReadonlyArray<DayProject> = BUSY_DAY.map((project) => {
+  switch (project.id) {
+    case "tea":
+      return {
+        ...project,
+        releaseFailed: "v0.2.0",
+        mates: project.mates.map((mate) => ({ ...mate, stopped: true as const })),
+        given: { mate: "wren", title: "Fix the docs header", by: "studio-kim", minutes: 12 },
+        releaseAsked: [
+          { number: 9, title: "Gift cards at checkout", by: "studio-kim", minutes: 25 },
+        ],
+      };
+    case "plants":
+      return {
+        ...project,
+        mates: project.mates.map((mate) =>
+          mate.crew === undefined
+            ? mate
+            : {
+                ...mate,
+                crew: {
+                  ...mate.crew,
+                  attention: [
+                    {
+                      id: "reed-question",
+                      kind: "question",
+                      handle: "reed",
+                      title: "Suggest a pot size beside each plant",
+                      crew: "main",
+                    },
+                  ],
+                },
+              },
+        ),
+        changes: (project.changes ?? []).map((entry) =>
+          entry.number === 31 ? { ...entry, by: "studio-ada" as const } : entry,
+        ),
+      };
+    default:
+      return project;
+  }
+});

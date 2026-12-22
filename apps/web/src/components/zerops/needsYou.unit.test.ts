@@ -298,7 +298,7 @@ it("MN-SIGNIN: A change whose Mate needs the reader's sign-in before it can fix 
 });
 
 // witness: apps/web/src/zerops/waiting.logic.ts |   item.kind === "sign-in" && item.mate.signInNeed === "sign-in-again"; →   item.kind === "sign-in";
-it("MN486: Needs you stands every Mate to sign in again after the work rows, in their order, standing open where three or fewer and all folded behind their line where more, each counted as its own press, while a Mate's first sign-in stays among the work rows, at their end with the Mates that stopped; breaks: twelve stale sign-ins bury the work, or a Mate being set up waits folded behind them", () => {
+it("MN486: Needs you stands every Mate to sign in again after the work rows, in their order, standing open where three or fewer and all folded behind their line where more, each counted as its own press, while a Mate's first sign-in stays among the work rows, with whoever else cannot go on; breaks: twelve stale sign-ins bury the work, or a Mate being set up waits folded behind them", () => {
   expect(
     listed([
       waitingSignIn("ada", "sign-in-again"),
@@ -311,7 +311,7 @@ it("MN486: Needs you stands every Mate to sign in again after the work rows, in 
       waitingSignIn("eli", "sign-in-again"),
     ]),
   ).toEqual({
-    work: ["fix", "tips", "nova"],
+    work: ["nova", "fix", "tips"],
     shown: [],
     folded: ["ada", "bram", "cleo", "dax", "eli"],
     count: 8,

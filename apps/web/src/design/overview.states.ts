@@ -16,6 +16,12 @@ export default {
       label: "GitHub's lost connection holds changes in three projects",
       shows: "known",
     },
+    {
+      id: "day-asked",
+      label:
+        "Everything people and Mates want of you: your failed release, a crewmate's question, a task for your stopped Mate, a release and a merge asked by name",
+      shows: "known",
+    },
     { id: "day-hq-silent", label: "A busy day while HQ isn't answering", shows: "known" },
     {
       id: "day-answered",

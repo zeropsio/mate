@@ -118,14 +118,6 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
   },
   {
-    // A conversation of a Mate, by its id: where a task was put from, and where a crewmate's own
-    // chat asks the person (Needs you's row of it goes there, the one place it is answered).
-    concept: "a Mate's conversation opened by its id",
-    owner: [`${WEB}/zerops/useBoardTasks.ts`],
-    answer: ["useOpenTaskConversation"],
-    derive: [],
-  },
-  {
     // A task its Mate answered without a change waits for its taker's Mark done: its conversation's
     // card and Needs you's row press the one the Board offers, under the reply read whole.
     concept: "a task its Mate answered: its reply and Mark done",
@@ -2029,21 +2021,13 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   },
   {
     concept: "waiting for you",
-    owner: [
-      `${WEB}/zerops/waiting.logic.ts`,
-      `${WEB}/zerops/projectWaits.logic.ts`,
-      `${WEB}/zerops/waitingOpens.ts`,
-    ],
+    owner: [`${WEB}/zerops/waiting.logic.ts`, `${WEB}/zerops/waitingOpens.ts`],
     answer: [
       "needsYouList",
       "waitingCountWords",
-      "ProjectWait",
-      "projectWaits",
-      "projectWaitWords",
       "projectWaitLabel",
       "fixRequest",
       "waitAskers",
-      "signInAsked",
       "openCrewWait",
       // Needs you's rows as its card draws and presses them: each row's press and what it opens to.
       "needsYouAct",
