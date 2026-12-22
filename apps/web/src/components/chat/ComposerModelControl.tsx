@@ -188,9 +188,12 @@ function TraitsChoices({
             <SelectPopup alignItemWithTrigger={false}>
               {descriptor.options.map((option) => (
                 <SelectItem hideIndicator key={option.id} value={option.id}>
-                  <span className="flex min-w-32 items-center justify-between gap-4">
-                    {option.label}
-                    {option.isDefault ? <Text variant="meta">Default</Text> : null}
+                  <span className="flex min-w-32 max-w-64 flex-col gap-0.5">
+                    <span className="flex items-center justify-between gap-4">
+                      {option.label}
+                      {option.isDefault ? <Text variant="meta">Default</Text> : null}
+                    </span>
+                    {option.description ? <Text variant="note">{option.description}</Text> : null}
                   </span>
                 </SelectItem>
               ))}

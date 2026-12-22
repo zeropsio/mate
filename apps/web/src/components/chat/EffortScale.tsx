@@ -4,7 +4,7 @@
  * Ultrathink) is a press of its own under it, on or off. A model whose choices are no such scale
  * offers them as segments.
  */
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactElement, type ReactNode, useRef, useState } from "react";
 
 import { Slider } from "../ui/slider";
 import { Text } from "../ui/text";
@@ -47,10 +47,18 @@ export function ModeToggle(props: {
       </span>
     </Toggle>
   );
-  if (props.description === undefined) return toggle;
+  return <Described description={props.description}>{toggle}</Described>;
+}
+
+/** A choice with what it does as its tooltip, where its option says it. */
+function Described(props: {
+  readonly description: string | undefined;
+  readonly children: ReactElement;
+}) {
+  if (props.description === undefined) return props.children;
   return (
     <Tooltip>
-      <TooltipTrigger render={toggle} />
+      <TooltipTrigger render={props.children} />
       <TooltipPopup side="top" variant="rich">
         {props.description}
       </TooltipPopup>
@@ -73,6 +81,8 @@ export function EffortScale(props: {
   const beside = scaled ? props.options.filter((option) => !SCALE.has(option.id)) : [];
   const chosen = props.options.find((option) => option.id === props.value);
   const byDefault = props.options.find((option) => option.isDefault);
+  // What the heading names: the choice, else what runs without one.
+  const shown = chosen ?? byDefault;
   const at = steps.findIndex((option) => option.id === props.value);
   // A press beside the scale sets the effort itself. Turned off, it gives back the step it took;
   // the scale moved meanwhile leaves it for the step picked.
@@ -98,8 +108,14 @@ export function EffortScale(props: {
       <div className="flex items-baseline justify-between gap-2">
         <Text variant="label">{props.label}</Text>
         <span className="flex items-baseline gap-1.5">
-          <Text variant="heading">{chosen?.label ?? byDefault?.label ?? "Model's default"}</Text>
-          {chosen?.isDefault ? <Text variant="meta">default</Text> : null}
+          <Described description={shown?.description}>
+            <Text variant="heading">{shown?.label ?? "Model's default"}</Text>
+          </Described>
+          {byDefault === undefined ? null : (
+            <Text variant="meta">
+              {shown?.isDefault ? "default" : `${byDefault.label} by default`}
+            </Text>
+          )}
         </span>
       </div>
       {scaled ? (
@@ -142,9 +158,9 @@ export function EffortScale(props: {
           value={props.value === null ? [] : [props.value]}
         >
           {props.options.map((option) => (
-            <Toggle key={option.id} value={option.id}>
-              {option.label}
-            </Toggle>
+            <Described description={option.description} key={option.id}>
+              <Toggle value={option.id}>{option.label}</Toggle>
+            </Described>
           ))}
         </ToggleGroup>
       )}
