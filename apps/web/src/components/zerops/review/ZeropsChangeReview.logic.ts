@@ -18,12 +18,11 @@ const WIDE_OPEN_FILES = 2;
 
 /**
  * Which of a change sheet's files start open on their diff: wide, the first two that change lines
- * of their own (a new file is all additions, its diff no change to read); opened from its Description press
- * beside the conversation, its first file; a change of one file, that file; otherwise none.
+ * of their own (a new file is all additions, its diff no change to read); beside the conversation,
+ * a change of one file, that file; otherwise none.
  */
 export function sheetFilesOpen(facts: {
   readonly wide: boolean;
-  readonly fromWhatChanged: boolean;
   readonly files: ReadonlyArray<{ readonly path: string; readonly deletions: number }>;
 }): ReadonlyArray<string> {
   if (facts.wide)
@@ -31,8 +30,6 @@ export function sheetFilesOpen(facts: {
       .filter((file) => file.deletions > 0)
       .slice(0, WIDE_OPEN_FILES)
       .map((file) => file.path);
-  // A change of one file is its diff: it stands open.
-  return facts.fromWhatChanged || facts.files.length === 1
-    ? facts.files.slice(0, 1).map((file) => file.path)
-    : [];
+  // A change of one file is its diff: it stands open; of several, each waits for its press.
+  return facts.files.length === 1 ? facts.files.map((file) => file.path) : [];
 }

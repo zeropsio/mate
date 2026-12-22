@@ -437,7 +437,10 @@ function FileRow({
           <span className="min-w-0 shrink-[100] truncate text-muted-foreground">{dir}</span>
           <span className="min-w-0 truncate">{name}</span>
         </TooltipWhole>
-        <DiffStat additions={file.additions} deletions={file.deletions} />
+        {/* Its own cell, even where it draws nothing (a picture): the chevron keeps its column. */}
+        <span className="flex justify-end">
+          <DiffStat additions={file.additions} deletions={file.deletions} />
+        </span>
         <span className={CHEVRON}>
           <ChevronRightIcon aria-hidden="true" className="size-3.5" />
         </span>

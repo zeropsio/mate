@@ -774,7 +774,7 @@ it("RV7: A renewal HQ ended at its retire step is told as a kept key whose previ
 });
 
 // witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts |       .filter((file) => file.deletions > 0) →       .filter((file) => file.deletions >= 0)
-it("RV43: A wide change sheet opens the first two files that change lines of their own on their diff, and beside the conversation only the first file, only when opened from its Description or when it is the change's one file; breaks: wide, the sheet opens a long new file's all-green diff instead of the edits to existing code", () => {
+it("RV43: A wide change sheet opens the first two files that change lines of their own on their diff, and beside the conversation only a change of one file stands open; breaks: wide, the sheet opens a long new file's all-green diff instead of the edits to existing code, or a change of many files stands with its first file open", () => {
   const files = [
     { path: "web/src/cart/GiftWrap.tsx", deletions: 0 },
     { path: "web/src/cart/Cart.tsx", deletions: 1 },
@@ -782,16 +782,10 @@ it("RV43: A wide change sheet opens the first two files that change lines of the
     { path: "api/src/orders/packingSlip.ts", deletions: 2 },
   ];
   expect([
-    sheetFilesOpen({ wide: true, fromWhatChanged: false, files }),
-    sheetFilesOpen({ wide: false, fromWhatChanged: true, files }),
-    sheetFilesOpen({ wide: false, fromWhatChanged: false, files }),
-    sheetFilesOpen({ wide: false, fromWhatChanged: false, files: files.slice(1, 2) }),
-  ]).toEqual([
-    ["web/src/cart/Cart.tsx", "api/src/orders/total.ts"],
-    ["web/src/cart/GiftWrap.tsx"],
-    [],
-    ["web/src/cart/Cart.tsx"],
-  ]);
+    sheetFilesOpen({ wide: true, files }),
+    sheetFilesOpen({ wide: false, files }),
+    sheetFilesOpen({ wide: false, files: files.slice(1, 2) }),
+  ]).toEqual([["web/src/cart/Cart.tsx", "api/src/orders/total.ts"], [], ["web/src/cart/Cart.tsx"]]);
 });
 
 // witness: packages/client-runtime/src/zerops/work/actPresses.ts |   merge: "merge", →   merge: "rebuild",

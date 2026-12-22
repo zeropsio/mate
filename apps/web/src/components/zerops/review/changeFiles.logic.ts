@@ -55,7 +55,7 @@ const sums = (files: ReadonlyArray<ChangedFile>) => ({
 
 /**
  * The rows of files under a folder (`prefix`, "" for the root): each file while there are at most
- * `FILES_UNFOLDED`, else one row per next folder, a folder of one file standing as that file; a
+ * `FILES_UNFOLDED`, else one row per next folder, folders first, a folder of one file standing as that file; a
  * folder that would be the only row stands open, its own folders the rows, unless it holds only
  * files.
  */
@@ -83,12 +83,17 @@ export function fileEntries<F extends ChangedFile>(
     if (inner.some((entry) => entry.kind === "folder")) return inner;
     return [{ kind: "folder", path: only, files, ...sums(files) }];
   }
-  return order.map((key): FileEntry<F> => {
+  const entries = order.map((key): FileEntry<F> => {
     const held = byFolder.get(key)!;
     return key.endsWith("/") && held.length > 1
       ? { kind: "folder", path: key, files: held, ...sums(held) }
       : { kind: "file", file: held[0]! };
   });
+  // Folders first, then the files beside them, each in the order HQ lists them.
+  return [
+    ...entries.filter((entry) => entry.kind === "folder"),
+    ...entries.filter((entry) => entry.kind === "file"),
+  ];
 }
 
 /** One group of a change's files, with its rows and what its files add and take. */
