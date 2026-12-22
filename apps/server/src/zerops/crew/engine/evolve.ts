@@ -268,11 +268,11 @@ const fold = (state: CrewState, event: CrewEvent): CrewState => {
       };
       return { ...state, hosts: { ...state.hosts, [event.host]: { ...host, ...event.set } } };
     }
-    case "UsageRead": {
+    case "PlanUsageRead": {
       const usage = { ...state.usage };
-      // `null`: the login reports no usage now, so no reading stands for it.
-      if (event.percent === null) delete usage[event.login];
-      else usage[event.login] = event.percent;
+      // None: the login reports no usage now, so no reading stands for it.
+      if (event.windows.length === 0) delete usage[event.login];
+      else usage[event.login] = event.windows;
       return { ...state, usage };
     }
     case "DeliveryRecorded": {

@@ -80,22 +80,26 @@ const rows: ReadonlyArray<Row> = [
   { name: "a window at 85 %", usage: usage([window("five_hour", 85)]), run: "paused" },
 ];
 
-// witness: apps/server/src/zerops/crew/engine/planUsage.ts | Date.parse(window.resetsAt) > nowMs → Date.parse(window.resetsAt) < nowMs
+// witness: apps/server/src/zerops/crew/engine/planUsage.ts | window.resetsAt > nowMs) → window.resetsAt < nowMs)
 it("CD27: A crew run with a usage stop pauses for usage only when the fullest window of the plan still open reaches the stop; a window that has reset, a login that reports no usage and a reading kept from before never pause it", () => {
   for (const { name, earlier, usage: limits, run } of rows) {
     const w = new CrewWorld();
     w.apply(home(reader("reviewer")));
     if (earlier !== undefined) {
-      w.tell({ _tag: "Gauge", login: "claudeAgent", usagePercent: earlier });
+      w.tell({
+        _tag: "Gauge",
+        login: "claudeAgent",
+        windows: [{ percent: earlier, resetsAt: null }],
+      });
     }
     w.tell({
       _tag: "Gauge",
       login: "claudeAgent",
-      usagePercent: movedPlanUsage(
+      windows: movedPlanUsage(
         [{ instanceId: ProviderInstanceId.make("claudeAgent"), usageLimits: limits }],
         NOW,
         new Map(),
-      )[0]!.usagePercent,
+      )[0]!.windows,
     });
     w.press({ _tag: "start", ...OPTIONS, stopAtUsagePercent: 80 }, OTHER);
     w.quiet();

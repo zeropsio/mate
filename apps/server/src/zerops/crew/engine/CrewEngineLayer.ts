@@ -449,7 +449,7 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
     const policies = yield* ThreadToolPolicyRegistry;
     const platform = yield* CrewPlatformProcesses;
     const extensions = yield* ClaudeThreadExtensionRegistry;
-    const toldUsage = new Map<string, number | null>();
+    const toldUsage = new Map<string, string>();
     const scope = yield* Effect.scope;
 
     /* ------------------------------------------------------- the Mate's crews */

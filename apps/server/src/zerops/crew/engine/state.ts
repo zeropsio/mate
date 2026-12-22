@@ -604,6 +604,12 @@ export interface ClaimRecord {
   readonly grantedBy: Principal | null;
 }
 
+/** One of a plan's usage windows while it is open: how full, and when it renews (`null`: unsaid). */
+export interface UsageWindow {
+  readonly percent: number;
+  readonly resetsAt: number | null;
+}
+
 export interface HostRecord {
   readonly frozenSince: number | null;
   readonly crewPorts: ReadonlyArray<{ readonly port: number; readonly routed: boolean | null }>;
@@ -798,8 +804,8 @@ export interface CrewState {
   readonly lead: LeadRecord;
   readonly claims: Readonly<Record<string, ClaimRecord>>;
   readonly hosts: Readonly<Record<string, HostRecord>>;
-  /** Each login's fullest usage window, from the gauges. */
-  readonly usage: Readonly<Record<string, number>>;
+  /** Each login's plan's open usage windows, fullest first, from the gauges. */
+  readonly usage: Readonly<Record<string, ReadonlyArray<UsageWindow>>>;
   /** One cursor per observed conversation. */
   readonly cursors: Readonly<Record<string, number>>;
   /** The Mate's own conversation and the run it runs now: a landing waits for it. */
@@ -1208,11 +1214,15 @@ export const laneShown = (state: CrewState, handle: string): boolean =>
       (claim.state === "starting" || claim.state === "held" || claim.state === "releasing"),
   );
 
+/** How full a login's plan is: its fullest open window; `null` with no reading. */
+export const usageOf = (state: Pick<CrewState, "usage">, login: string): number | null =>
+  state.usage[login]?.[0]?.percent ?? null;
+
 /** The fullest usage window of the crewmates' logins; `null` before any reading. */
 export const usagePercentOf = (state: CrewState): number | null => {
   const readings = membersInOrder(state).flatMap((member) => {
-    const reading = state.usage[member.login];
-    return reading === undefined ? [] : [reading];
+    const reading = usageOf(state, member.login);
+    return reading === null ? [] : [reading];
   });
   return readings.length === 0 ? null : Math.max(...readings);
 };

@@ -55,7 +55,7 @@ import type {
   CrewReviewInput,
 } from "../crewSeams.ts";
 import type { CrewEventDraft } from "./events.ts";
-import type { CrewTiming } from "./state.ts";
+import type { CrewTiming, UsageWindow } from "./state.ts";
 
 /** A writer's service as Apply reads it. */
 export interface HostRead {
@@ -165,8 +165,15 @@ export type CrewInput =
       readonly upTo: number;
       readonly events: ReadonlyArray<KnownEngineEvent>;
     }
-  /** A login's fullest usage window, from its rate-limit report: a gauge, never an outcome. */
-  | { readonly _tag: "Gauge"; readonly login: string; readonly usagePercent: number | null }
+  /**
+   * A login's plan's usage windows still open, fullest first, from its instance's snapshot
+   * (`planUsage.ts`): a gauge, never an outcome. None: the login reports no usage now.
+   */
+  | {
+      readonly _tag: "Gauge";
+      readonly login: string;
+      readonly windows: ReadonlyArray<UsageWindow>;
+    }
   /** These logins' sign-in or signer changed: a start admission refused may go now. */
   | { readonly _tag: "LoginsChanged"; readonly logins: ReadonlyArray<string> }
   | { readonly _tag: "WakeFired"; readonly wakeId: WakeId }

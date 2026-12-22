@@ -13,7 +13,7 @@
  * - **A deploy** the Mate's conversation shows (`zerops_deploy` onto a service, a dev server moved
  *   onto its supervisor) is an event the crew reads: it is folded with the cursor that passes it,
  *   and the crew freezes a host once.
- * - **Gauges**, the two reads off the record: a login's fullest usage window, from its instance's
+ * - **Gauges**, the two reads off the record: a login's open usage windows, from its instance's
  *   snapshot (`Gauge`, `planUsage.ts`), and a sign-in or signer that moved (`LoginsChanged`). A
  *   missed gauge is replaced by the next one.
  * - **A process Zerops pushed** (or its socket's (re)connect) while a host is frozen is told as
@@ -33,7 +33,7 @@ import type { ConversationId, EngineEvent, KnownEngineEvent } from "@t3tools/con
 import type { EventsUnreadable } from "../../../engine/MateEngine.ts";
 import type { CrewInput } from "./command.ts";
 import { crewReads } from "./decide.observed.ts";
-import { frozenHosts, membersInOrder, type CrewState } from "./state.ts";
+import { frozenHosts, membersInOrder, type CrewState, type UsageWindow } from "./state.ts";
 
 /** An input the crew did not take in: its step refused it or never committed. */
 export class CrewInputUnrecorded extends Data.TaggedError("CrewInputUnrecorded")<{
@@ -59,7 +59,7 @@ const OBSERVE_PAGE = 200;
 
 interface CrewGaugeReading {
   readonly login: string;
-  readonly usagePercent: number | null;
+  readonly windows: ReadonlyArray<UsageWindow>;
 }
 
 export interface CrewObserverInputs {
@@ -178,7 +178,7 @@ export const observeCrew = (inputs: CrewObserverInputs): Effect.Effect<void, nev
         Effect.flatMap(Clock.currentTimeMillis, (now) =>
           inputs
             .tell(
-              { _tag: "Gauge", login: reading.login, usagePercent: reading.usagePercent },
+              { _tag: "Gauge", login: reading.login, windows: reading.windows },
               `gauge:${reading.login}:${(gauges += 1)}:${now}`,
             )
             // A missed gauge is replaced by the next one.

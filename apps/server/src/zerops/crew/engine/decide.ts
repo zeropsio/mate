@@ -80,8 +80,8 @@ const handle = (b: Builder, input: CrewInput): void => {
     case "Observed":
       return observed(b, input.conversationId, input.from, input.upTo, input.events);
     case "Gauge":
-      if ((b.state.usage[input.login] ?? null) !== input.usagePercent) {
-        b.emit({ _tag: "UsageRead", login: input.login, percent: input.usagePercent });
+      if (JSON.stringify(b.state.usage[input.login] ?? []) !== JSON.stringify(input.windows)) {
+        b.emit({ _tag: "PlanUsageRead", login: input.login, windows: input.windows });
       }
       return;
     case "LoginsChanged":

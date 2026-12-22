@@ -692,7 +692,7 @@ it("CD12: With I land everything, a run leaves a ready task for your Land", () =
   working(w);
   run(w, "person");
   finish(w, "backend");
-  w.tell({ _tag: "Gauge", login: "claudeAgent", usagePercent: 10 });
+  w.tell({ _tag: "Gauge", login: "claudeAgent", windows: [{ percent: 10, resetsAt: null }] });
   expect([w.task(1).state, w.pending("crew.land", "backend")]).toEqual(["ready", undefined]);
 });
 
@@ -751,7 +751,7 @@ it("CD-NEXTQUESTION: A crewmate's next question on its piece, another than its l
     asks(w, "reviewer", `Question ${String(nth)}?`);
     w.end("reviewer");
     w.advance(LEAD_WAKE_SPACING_MS + 1);
-    w.tell({ _tag: "Gauge", login: "claudeAgent", usagePercent: 10 });
+    w.tell({ _tag: "Gauge", login: "claudeAgent", windows: [{ percent: 10, resetsAt: null }] });
     if (crewNeedsYou(w.state, w.now).some((row) => row.kind === "question")) {
       persons = nth;
       break;
@@ -780,7 +780,7 @@ it("CD134: A crewmate that asks the same again after the lead answered it waits 
   asks(w, "reviewer", "May I use the Draft's prices?");
   w.end("reviewer");
   w.advance(LEAD_WAKE_SPACING_MS + 1);
-  w.tell({ _tag: "Gauge", login: "claudeAgent", usagePercent: 10 });
+  w.tell({ _tag: "Gauge", login: "claudeAgent", windows: [{ percent: 10, resetsAt: null }] });
   const view = {
     crews: [],
     nowMs: w.now,
@@ -897,7 +897,7 @@ it("CD-MATEASK: A builder's question about what its copy lacks of the platform g
   const w = new CrewWorld();
   asksMateFor(w, "mate");
   w.advance(60 * 60_000);
-  w.tell({ _tag: "Gauge", login: "claudeAgent", usagePercent: 10 });
+  w.tell({ _tag: "Gauge", login: "claudeAgent", windows: [{ percent: 10, resetsAt: null }] });
   const snapshot = crewSnapshotOf(w.state, { ...VIEW, nowMs: w.now });
   expect([
     toMateCards(w),
@@ -941,7 +941,7 @@ it("CD-MATEFORWARD: The lead passes a builder's question about its copy to the M
   w.run("lead");
   w.end("lead");
   w.advance(LEAD_WAKE_SPACING_MS + 1);
-  w.tell({ _tag: "Gauge", login: "claudeAgent", usagePercent: 10 });
+  w.tell({ _tag: "Gauge", login: "claudeAgent", windows: [{ percent: 10, resetsAt: null }] });
   w.run("lead");
   w.tool("lead", {
     tool: "report",
@@ -1025,7 +1025,7 @@ const builtAndLanded = (w: CrewWorld, number: number) => {
 /** Some time passes and the crew takes an input: whatever waited on the lead's spacing may go. */
 const later = (w: CrewWorld) => {
   w.advance(LEAD_WAKE_SPACING_MS + 1);
-  w.tell({ _tag: "Gauge", login: "claudeAgent", usagePercent: 10 });
+  w.tell({ _tag: "Gauge", login: "claudeAgent", windows: [{ percent: 10, resetsAt: null }] });
 };
 
 // witness: apps/server/src/zerops/crew/engine/decide.run.ts |   if (pieces.some((piece) => piece.kind !== "landed" && piece.kind !== "read-only")) { →   if (pieces.every((piece) => piece.kind !== "landed" && piece.kind !== "read-only")) {
@@ -1066,7 +1066,7 @@ it("CD-WAKESAFRESH: A lead's wakes are capped only in a row, counted again from 
 // witness: apps/server/src/zerops/crew/engine/decide.run.ts |         used: usagePercentOf(state), →         used: null,
 it("CD-FINISHROOM: The lead's wake once everything planned has landed says how much of its logins' usage the crew has used and where its run stops; breaks: a lead finishes a brief it fell short of with most of the run's room unused", () => {
   const w = personAccepts("HUD");
-  w.tell({ _tag: "Gauge", login: "claudeAgent", usagePercent: 8 });
+  w.tell({ _tag: "Gauge", login: "claudeAgent", windows: [{ percent: 8, resetsAt: null }] });
   builtAndLanded(w, 1);
   expect([
     w.state.lead.serving?.kind,
@@ -1463,7 +1463,11 @@ it("CD17: A queued task admission refuses stays queued with a Can't start row", 
   w.apply(home(reader("reviewer")));
   newTask(w, "reviewer", "Read it");
   w.refuse("reviewer", "not the login's signer");
-  w.advance(60_000).tell({ _tag: "Gauge", login: "other", usagePercent: 3 });
+  w.advance(60_000).tell({
+    _tag: "Gauge",
+    login: "other",
+    windows: [{ percent: 3, resetsAt: null }],
+  });
   const task = w.task(1);
   expect(task.cantStart).not.toBeNull();
   expect([task.state, w.turns("reviewer").length]).toEqual(["queued", 1]);
@@ -3583,7 +3587,7 @@ it("CD-COPYKEPT: A pool builder's copy whose giving back is refused for the work
     ["tinypool-1", "kept", null],
     "@bob keeps its copy of the code: it holds work not landed yet.",
   ]);
-  w.tell({ _tag: "Gauge", login: "claudeAgent", usagePercent: 10 });
+  w.tell({ _tag: "Gauge", login: "claudeAgent", windows: [{ percent: 10, resetsAt: null }] });
   expect(releases()).toBe(0);
   w.press({ _tag: "start", ...OPTIONS });
   const asked = w.effects.flatMap(({ payload }) =>

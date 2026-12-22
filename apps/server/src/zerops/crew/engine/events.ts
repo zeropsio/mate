@@ -40,6 +40,7 @@ import type {
   StartingRun,
   TaskRecord,
   UpNext,
+  UsageWindow,
 } from "./state.ts";
 
 /** What of a task an event may change besides its state. */
@@ -106,7 +107,12 @@ type CrewDomainEventDraft =
   | { readonly _tag: "LeadUpdated"; readonly set: Partial<LeadRecord> }
   | { readonly _tag: "ClaimUpdated"; readonly host: string; readonly claim: ClaimRecord | null }
   | { readonly _tag: "HostUpdated"; readonly host: string; readonly set: Partial<HostRecord> }
-  | { readonly _tag: "UsageRead"; readonly login: string; readonly percent: number | null }
+  /** A login's plan's open usage windows, as its latest gauge or a renewal left them. */
+  | {
+      readonly _tag: "PlanUsageRead";
+      readonly login: string;
+      readonly windows: ReadonlyArray<UsageWindow>;
+    }
   | {
       readonly _tag: "EffectAsked";
       readonly effectId: EffectId;
@@ -184,7 +190,7 @@ const CREW_EVENT_TAGS: ReadonlySet<string> = new Set<CrewEventTag>([
   "LeadUpdated",
   "ClaimUpdated",
   "HostUpdated",
-  "UsageRead",
+  "PlanUsageRead",
   "EffectAsked",
   "DeliveryRecorded",
   "DeliveryLinked",
