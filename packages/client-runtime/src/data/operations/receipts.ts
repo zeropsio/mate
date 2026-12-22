@@ -50,6 +50,8 @@ export type OperationInput =
       readonly sentAt?: number;
     }
   | { readonly kind: "operation-receipt"; readonly receipt: OperationReceipt }
+  /** Its scope showed the write its owner answered as done (`endsReflected`). */
+  | { readonly kind: "operation-shown"; readonly requestId: string }
   /** The person let go of what it stopped on; nothing about the operation itself changes. */
   | { readonly kind: "operation-dismissed"; readonly requestId: string }
   /** The owner says it can no longer observe the operation, and who must act; never a clock. */
@@ -130,6 +132,8 @@ export function reduceOperation(
       return settled(record.receipt)
         ? record
         : { ...withHandles(record, input.handles ?? []), unresolved: input.unobservable };
+    case "operation-shown":
+      return record.shown === true ? record : { ...record, shown: true };
     case "operation-dismissed":
       return record.dismissed === true ? record : { ...record, dismissed: true };
   }

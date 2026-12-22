@@ -31,6 +31,7 @@ export const operationProgressOf = (
       if (
         receipt.outcome.kind === "succeeded" &&
         kind.endsReflected === true &&
+        record.shown !== true &&
         !kind.reflected(read, record.intent, receipt)
       )
         return { stage: "accepted", operationId: receipt.operationId };

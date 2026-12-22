@@ -11,6 +11,7 @@ import { operationProgress } from "../projections/operation.ts";
 import { makeAccountStore, readsOfState } from "../store.ts";
 import { makeOperations } from "./coordinator.ts";
 import { makeHqExecutor } from "./executors/hq.ts";
+import { holdStandingDemands } from "./standing.ts";
 
 const orgId = "org";
 const appId = "shop";
@@ -88,7 +89,23 @@ function asking() {
       shows();
       return [before, stage()];
     });
-  return { offer, pressed, writes };
+  /** Presses `intent` with the account following its operations; its stage after each step. */
+  const followed = (intent: OperationIntent, steps: ReadonlyArray<() => void>) =>
+    Effect.gen(function* () {
+      const stop = holdStandingDemands({
+        store,
+        demandDetail: () => () => {},
+        revalidate: () => {},
+      });
+      const id = yield* operations.submit(intent);
+      const stages = steps.map((step) => {
+        step();
+        return operationProgress.derive(readsOfState(store.state()), id).stage;
+      });
+      stop();
+      return stages;
+    });
+  return { followed, offer, pressed, writes };
 }
 
 // witness: packages/client-runtime/src/data/operations/hqReleaseRequest.ts |     return people.every((person) => →     return people.some((person) =>
@@ -135,5 +152,27 @@ it.effect(
           body: { requests: [{ by: "colleague", at }] },
         },
       ]);
+    }),
+);
+
+// witness: packages/client-runtime/src/data/operations/standing.ts |         shown.push(requestId); →         void requestId;
+it.effect(
+  "OP-RELEASEASKENDS: An ask the release offer showed has ended, and stays ended once whoever was asked says not now or the asker takes it back; breaks: the asker's open card goes back to Asking… and they can't ask again until they reload",
+  () =>
+    Effect.gen(function* () {
+      const { followed, offer } = asking();
+      const ana = { id: "ana", at };
+      const mine = { by: "user", at, changes: [12] };
+      offer([], true);
+      const stages = yield* followed(
+        { kind: "ask-release", orgId, appId, changes: [12], people: ["ana"] },
+        [
+          () => {},
+          () => offer([{ ...mine, asked: [ana] }], true),
+          () => offer([{ ...mine, asked: [{ ...ana, declinedAt: at }] }], true),
+          () => offer([], true),
+        ],
+      );
+      expect(stages).toEqual(["accepted", "done", "done", "done"]);
     }),
 );

@@ -225,6 +225,11 @@ export interface OperationRecord {
   readonly handles: ReadonlyArray<string>;
   /** The owner can no longer observe it: who must act next, never an invented failure. */
   readonly unresolved: Unobservable | null;
+  /**
+   * Its scope showed the write once (a kind that `endsReflected`): it has ended, whatever that
+   * scope shows later (an ask taken back, or answered).
+   */
+  readonly shown?: true;
   /** Why it was not taken, where its owner or the door before it said: its words, shown as is. */
   readonly unsentBecause?: string;
   /** What the send said where its answer was lost: shown beside asking the owner again. */

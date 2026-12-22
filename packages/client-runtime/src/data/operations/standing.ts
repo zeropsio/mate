@@ -65,6 +65,7 @@ export function holdStandingDemands(options: {
     const open = new Map<string, ReadonlyArray<DetailDemand>>();
     const afresh: Array<DetailDemand> = [];
     const succeeded: Array<OperationReceipt> = [];
+    const shown: Array<string> = [];
     for (const [requestId, record] of state.operations) {
       const { receipt } = record;
       if (receipt === null || receipt.acceptance.kind !== "accepted") continue;
@@ -87,6 +88,14 @@ export function holdStandingDemands(options: {
         kind.endsReflected !== true
       )
         succeeded.push(receipt);
+      // The same for a write its scope showed: an ask taken back or answered later stays asked.
+      if (
+        end.stage === "done" &&
+        end.outcome === "succeeded" &&
+        kind.endsReflected === true &&
+        record.shown !== true
+      )
+        shown.push(requestId);
       if (stage === "done" || stage === "refused") continue;
       const observed = kind.observedIn?.(record.intent, receipt) ?? null;
       const reflection = kind.reflectedIn?.(record.intent, receipt) ?? null;
@@ -116,6 +125,7 @@ export function holdStandingDemands(options: {
         held.set(requestId, () => releases.forEach((release) => release()));
       }
     for (const demand of afresh) options.revalidate(demand);
+    for (const requestId of shown) store.dispatch({ kind: "operation-shown", requestId });
     for (const receipt of succeeded)
       store.dispatch({
         kind: "operation-receipt",
