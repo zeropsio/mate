@@ -1,7 +1,7 @@
 /**
  * A crew's people, as every place that shows them draws them (FINAL rules 1 to 3 and 8): the
  * line-up, its crewmates as faces on one line grouped by seat (Leads, Builds, Reviews), and the
- * cluster, one compact mark standing for all of a Mate's crewmates.
+ * lights, the same faces small in the top bar and the menu, whoever works now standing out.
  *
  * Pure: every fact arrives from the crew's seats and the reader.
  */
@@ -208,7 +208,7 @@ export function crewSeatOpens(
     : { kind: "conversation", thread: chat };
 }
 
-/** One of a Mate's crewmates, as its cluster takes it. */
+/** One of a Mate's crewmates, as its mark takes it. */
 export interface CrewClusterCrewmate {
   readonly handle: string;
   readonly tint: MateTintId;
@@ -216,115 +216,75 @@ export interface CrewClusterCrewmate {
   readonly state: CrewFaceState;
 }
 
-/** A face in the cluster, as `FaceCluster` draws it. */
+/** A crewmate's face in a small mark (`FaceCluster`, the crews' lights). */
 export interface CrewClusterFace {
   readonly key: string;
   readonly tint: MateTintId;
   readonly shape: MateShapeId | undefined;
   readonly state: MateMarkState;
-  /** Someone else of the Mate's crews works and this face neither works nor asks: it recedes. */
+  /** The crew is at work and this face neither works nor asks: it recedes. */
   readonly quiet?: boolean | undefined;
 }
 
-/** The cluster's one corner, outside its faces. */
-export type CrewClusterCorner = "working" | "asks";
-
-export interface CrewCluster {
-  /** At most three, the first on top (`crewCluster`'s order). */
+/** A crew's crewmates as lights: who works now shows, and nobody ever changes place. */
+export interface CrewLightsModel {
+  /** In the crew's own order, whatever each is at: as many as the place has room for. */
   readonly faces: ReadonlyArray<CrewClusterFace>;
-  /** How many more crewmates it stands for, drawn beside it as "+N"; 0 draws nothing. */
+  /** How many crewmates are not drawn; 0 draws nothing. */
   readonly more: number;
-  readonly corner: CrewClusterCorner | null;
+  /** One of those not drawn waits on the reader. */
+  readonly moreAsks: boolean;
 }
-
-/** How many faces a cluster holds whole. */
-const CLUSTER_ROOM = 3;
 
 /** Which of a crewmate's states its one face wears when it sits in several crews. */
 const RANK: Record<CrewFaceState, number> = { asks: 4, working: 3, failed: 2, idle: 1, leaving: 0 };
 
-/** While anyone works, where a face stands: who asks the reader, then who works, then the rest. */
-const WHILE_WORKING: Record<CrewFaceState, number> = {
-  asks: 0,
-  working: 1,
-  failed: 2,
-  idle: 2,
-  leaving: 2,
-};
-
 /**
- * A Mate's crewmates as one cluster: each once however many crews it sits in; three faces at most
- * and the count of the rest. While nobody works, in the given order (the first crew's lead first),
- * whatever anyone asks; while anyone works, who asks the reader first, then who works, then the
- * rest in the given order, so the faces drawn are the ones that matter, and the rest recede
- * (`quiet`). Its corner: the needs-you dot while anything waits on the reader, which wins over the
- * spinner while anything works; nothing otherwise. `working` and `asks` add what the crews
- * themselves are at, beyond their crewmates' faces.
+ * A crew's crewmates as lights, the one derivation the top bar and the menu's row draw: each in its
+ * own place in the given order, whatever it is at, so a glance finds the same crewmate at the same
+ * spot. While the crew is at work (its run is `on`, or anyone works), who works or asks the reader
+ * stands out and the rest recede (`quiet`).
  */
-export function crewCluster(
+export function crewLights(
   crewmates: ReadonlyArray<CrewClusterCrewmate>,
-  crews: { readonly working: boolean; readonly asks: boolean } = { working: false, asks: false },
-): CrewCluster {
-  // One face per crewmate, where it first stands, wearing what it is at in any of its crews.
-  const once = new Map<string, CrewClusterCrewmate>();
-  for (const crewmate of crewmates) {
-    const before = once.get(crewmate.handle);
-    if (before === undefined || RANK[crewmate.state] > RANK[before.state])
-      once.set(
-        crewmate.handle,
-        before === undefined ? crewmate : { ...before, state: crewmate.state },
-      );
-  }
-  const any = (state: CrewFaceState) => crewmates.some((crewmate) => crewmate.state === state);
-  const working = any("working");
-  // A stable sort, on a copy; `toSorted` is not in Hermes.
-  const ordered = working
-    ? [...once.values()].sort((a, b) => WHILE_WORKING[a.state] - WHILE_WORKING[b.state])
-    : [...once.values()];
+  { on, room }: { readonly on: boolean; readonly room: number },
+): CrewLightsModel {
+  const lit = on || crewmates.some((crewmate) => crewmate.state === "working");
+  const hidden = crewmates.slice(room);
   return {
-    faces: ordered.slice(0, CLUSTER_ROOM).map((crewmate) => ({
+    faces: crewmates.slice(0, room).map((crewmate) => ({
       key: crewmate.handle,
       tint: crewmate.tint,
       shape: crewmate.shape,
       state: MOOD[crewmate.state],
-      quiet: working && WHILE_WORKING[crewmate.state] === 2,
+      quiet: lit && crewmate.state !== "working" && crewmate.state !== "asks",
     })),
-    more: Math.max(0, once.size - CLUSTER_ROOM),
-    corner: crews.asks || any("asks") ? "asks" : crews.working || any("working") ? "working" : null,
+    more: hidden.length,
+    moreAsks: hidden.some((crewmate) => crewmate.state === "asks"),
   };
 }
 
-/** A crewmate in one of a Mate's crews, as the Mate's one cluster takes it. */
+/** A crewmate in one of a Mate's crews, as the Mate's crews together take it. */
 export interface MateCrewsSeat extends CrewClusterCrewmate {
   readonly name: string;
   readonly kind: CrewMemberKind;
 }
 
-/** One of a Mate's crews, as its cluster takes it: whether its run is on, and its crewmates. */
+/** One of a Mate's crews: whether its run is on, and its crewmates. */
 export interface MateCrewsCrew {
   readonly atWork: boolean;
   readonly seats: ReadonlyArray<MateCrewsSeat>;
 }
 
-/** A Mate's crews as one mark: the cluster, and every crewmate behind it in its order. */
-export interface MateCrews {
-  readonly cluster: CrewCluster;
-  /** Each crewmate once, in the cluster's order, wearing its most pressing state: what it says. */
-  readonly crewmates: ReadonlyArray<MateCrewsSeat>;
-}
-
 const SEAT_ORDER: Record<CrewMemberKind, number> = { lead: 0, writer: 1, reader: 2 };
 
 /**
- * A Mate's crews as one mark, the one derivation the pill, the menu's row and the record row
- * read: the crew at work first, as the Mate's overview sends it (a Mate with several crews sends
- * the crew at work, else its first), then the others in the order they were made, each in seat
- * order (lead, builders, reviewers); every crewmate once, wearing its most pressing state.
+ * Every crewmate of a Mate's crews once, wearing its most pressing state: the crew at work first, as
+ * the Mate's overview sends it (a Mate with several crews sends the crew at work, else its first),
+ * then the others in the order they were made, each in seat order (lead, builders, reviewers). What
+ * the top bar and the menu's row say of its crews, and whom the menu's lights are of.
  */
-export function mateCrews(
-  crews: ReadonlyArray<MateCrewsCrew>,
-  state?: { readonly working: boolean; readonly asks: boolean },
-): MateCrews {
+export function mateCrews(crews: ReadonlyArray<MateCrewsCrew>): ReadonlyArray<MateCrewsSeat> {
   const atWork = crews.findIndex((crew) => crew.atWork);
   const ordered =
     atWork <= 0 ? crews : [crews[atWork]!, ...crews.slice(0, atWork), ...crews.slice(atWork + 1)];
@@ -336,6 +296,5 @@ export function mateCrews(
         once.set(seat.handle, before === undefined ? seat : { ...before, state: seat.state });
     }
   }
-  const crewmates = [...once.values()];
-  return { cluster: crewCluster(crewmates, state), crewmates };
+  return [...once.values()];
 }

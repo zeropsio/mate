@@ -421,8 +421,7 @@ export function CrewChat({
           <AppBarView
             {...harnessAppBar({
               mate: { name: mate.name, tint: mate.tint, state: "idle" },
-              crewmate:
-                seat === null ? null : { name: seat.displayName, tint: seat.tint, state: "idle" },
+              crewmate: seat === null ? null : { name: seat.displayName, tint: seat.tint },
               ...pill,
             })}
           />

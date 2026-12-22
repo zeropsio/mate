@@ -48,10 +48,12 @@ import { useMateRows } from "~/zerops/useMateRows";
 
 import { Tooltip, TooltipPopup, TooltipProvider, TooltipTrigger } from "../ui/tooltip";
 import { MateDot } from "./MateDot";
+import { useCrewRows } from "./crew/SidebarCrewMinis";
+import { mateRunOf } from "./mateFaceLine.logic";
 import { MateOwnerMark } from "./MateOwnerMark";
 import { RailTip } from "./SidebarRailTip";
 import { FACE_CUT, FACE_CUT_KID, FACE_GREY } from "./menuFace";
-import { MateFace } from "./primitives";
+import { MateFace, WorkRing } from "./primitives";
 import {
   mateAutomation,
   comingWaitsOnMaker,
@@ -95,6 +97,8 @@ export interface RailMate extends RailTileMate {
   readonly known: boolean;
   /** A colleague's Mate: their mark on the face's corner, the face paler. */
   readonly badge: BadgeSeat | null;
+  /** It works, itself or its crews, as its row's clock says: the turning ring around its face. */
+  readonly works: boolean;
   /** What its row's line says. */
   readonly line: string;
   /** What it waits on the viewer for, in the Waiting list's words. */
@@ -143,6 +147,18 @@ export function useRailTiles<T extends ZeropsCandidate>(input: {
   const mateFaceOf = useMateFaceViews();
   // What waits on the reader through each Mate (`needsYou.byMate`): it leads its project's faces.
   const needsByMate = useNeedsYouByMate();
+  // Their crews as the open menu's rows read them: a crew at work is its Mate at work here too.
+  const crewRows = useCrewRows(
+    useMemo(
+      () =>
+        candidates.filter(shown).map(({ project }) => ({
+          projectId: project.id,
+          mine: mateRows[project.id]?.actsForViewer === true,
+          name: rowName(mateRows, project.id),
+        })),
+      [candidates, mateRows, shown],
+    ),
+  );
   const mates = useMemo(() => {
     // Each Mate's own wait, the first the list says of it: what its conversation waits for.
     const waits = new Map<string, WaitingMateItem>();
@@ -152,6 +168,7 @@ export function useRailTiles<T extends ZeropsCandidate>(input: {
       if (!shown(candidate)) return [];
       const id = candidate.project.id;
       const activity = activityOf(candidate);
+      const crew = crewRows.get(id);
       const waited = waits.get(id);
       const { tint, shape } = rowFace(mateRows, candidate.project.id);
       const owner = ownerOf(candidate);
@@ -164,6 +181,14 @@ export function useRailTiles<T extends ZeropsCandidate>(input: {
         activity,
         coming,
         reviewWaits: (needsByMate[id]?.changes.length ?? 0) > 0,
+        crew,
+      });
+      const reading = leadReading({
+        projectId: id,
+        activity: mateRunOf(activity, crew),
+        moment: mateRows[id]?.moment,
+        waits: needsByMate[id]?.count ?? 0,
+        freeAutomated: mateAutomation(candidate.project.hq?.mate)?.task === null,
       });
       const held =
         waited?.mate.text ?? (comingWaitsOnMaker(coming) ? WAITS_ON_MAKER_LINE.words : undefined);
@@ -177,19 +202,14 @@ export function useRailTiles<T extends ZeropsCandidate>(input: {
           shape,
           face: view.face,
           known,
-          dot: railMateDot(view, activity?.kind === "working"),
+          dot: railMateDot(view, reading.working),
+          works: reading.working && view.coming === undefined,
           badge:
             owner === undefined || owner.isViewer
               ? null
               : ownerBadge({ kind: "person", mark: ownerMark(owner) }, false),
           owner,
-          ...leadReading({
-            projectId: id,
-            activity,
-            moment: mateRows[id]?.moment,
-            waits: needsByMate[id]?.count ?? 0,
-            freeAutomated: mateAutomation(candidate.project.hq?.mate)?.task === null,
-          }),
+          ...reading,
           waits: held,
           line:
             held ??
@@ -205,6 +225,7 @@ export function useRailTiles<T extends ZeropsCandidate>(input: {
     activityOf,
     candidates,
     comingOf,
+    crewRows,
     needsByMate,
     ownerOf,
     projectName,
@@ -316,26 +337,17 @@ function RailGroupTip({
   );
 }
 
-/** One dot on a face's corner: amber, red, blue, or the Mate's own tint at work. */
+/** One dot on a face's corner: amber, red or blue. That it works is the ring around the face. */
 function RailDotMark({
   dot,
-  tint,
   kid = false,
 }: {
   readonly dot: RailDot | undefined;
-  readonly tint: MateTintId | undefined;
-  /** Under its open group, on a kid's face: still, the face already moves while it works. */
+  /** Under its open group, on a kid's face. */
   readonly kid?: boolean;
 }) {
-  if (dot === undefined) return null;
-  return (
-    <MateDot
-      className={kid ? "top-0.5 end-0.5" : undefined}
-      place="corner"
-      tint={tint}
-      tone={dot}
-    />
-  );
+  if (dot === undefined || dot === "working") return null;
+  return <MateDot className={kid ? "top-0.5 end-0.5" : undefined} place="corner" tone={dot} />;
 }
 
 /** A Mate's face as its menu row wears it: a colleague's in grey, their mark on its corner. */
@@ -359,8 +371,11 @@ function RailFace({ mate, kid = false }: { readonly mate: RailMate; readonly kid
           tint={mate.tint}
         />
       </span>
+      <span className={kid ? "absolute inset-1" : "absolute inset-0"}>
+        <WorkRing on={mate.works} quiet={mate.badge !== null} />
+      </span>
       {mate.badge === null ? null : <MateOwnerMark seat={mate.badge} />}
-      <RailDotMark dot={mate.dot} kid={kid} tint={mate.tint} />
+      <RailDotMark dot={mate.dot} kid={kid} />
     </span>
   );
 }
@@ -433,7 +448,7 @@ function RailComingFace({
         state={mateBirthFace(stopped)}
         tint={tint}
       />
-      <RailDotMark dot={comingDot(stopped)} kid={kid} tint={tint} />
+      <RailDotMark dot={comingDot(stopped)} kid={kid} />
     </span>
   );
 }
@@ -521,7 +536,6 @@ function RailTileView({
     );
   }
   const name = tile.mates[0]?.projectName ?? "";
-  const working = tile.mates.find((mate) => mate.dot === "working");
   return (
     <div
       aria-current={tile.holdsCurrent ? "true" : undefined}
@@ -574,8 +588,9 @@ function RailTileView({
             })}
             more={tile.more}
             othersGrey
+            works={!tile.open && tile.mates.some((mate) => mate.works)}
           />
-          <RailDotMark dot={tile.dot} tint={working?.tint} />
+          <RailDotMark dot={tile.dot} />
         </span>
         <span
           aria-hidden="true"

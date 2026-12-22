@@ -128,13 +128,13 @@ import {
   zeropsMateOwnerOf,
   type ZeropsMateOwner,
 } from "~/zerops/useZeropsMateOwners";
-import { SidebarCrewMinis, useCrewRows } from "./crew/SidebarCrewMinis";
+import { SidebarCrewFar, SidebarCrewMinis, useCrewRows } from "./crew/SidebarCrewMinis";
 import { ProjectSites, type ProjectSitesInput } from "./SidebarProjectSites";
 import { applicationChangeStandings, type ReleaseWaiting } from "./SidebarProjectReview.logic";
 import { SidebarSelectedBand, slideSelectedBandTo } from "./SidebarSelectedBand";
 import { InlineButton } from "../ui/button";
 import { Kbd } from "../ui/kbd";
-import { MateFace } from "./primitives";
+import { MateFace, WorkRing } from "./primitives";
 import { groupNameUnread } from "./ZeropsGroupTree.logic";
 import { STOP_ARM_MS, stopArmStep, type StopArm, type StopArmEvent } from "./SidebarStopArm.logic";
 import {
@@ -1571,6 +1571,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
         }
         mates={mateCount}
         more={cluster.more}
+        works={!open && readings.some((reading) => reading.working)}
         name={projectName}
         pendingNeedsAttention={leadEntry === undefined && coming.some(birthNeedsAttention)}
         onDragStart={dragOf}
@@ -2148,6 +2149,7 @@ function ProjectGroupRow<T extends RosterCandidate>({
   current,
   faces,
   more,
+  works,
   mates,
   pendingNeedsAttention,
   lead,
@@ -2168,6 +2170,8 @@ function ProjectGroupRow<T extends RosterCandidate>({
   readonly current: boolean;
   readonly faces: ReadonlyArray<ClusterFace>;
   readonly more: number;
+  /** One of its Mates works, itself or its crews; open, their own rows under it say it. */
+  readonly works: boolean;
   /** How many Mates it holds, for its name in words. */
   readonly mates: number;
   readonly pendingNeedsAttention: boolean;
@@ -2237,7 +2241,7 @@ function ProjectGroupRow<T extends RosterCandidate>({
             },
             type: "button" as const,
           };
-          const cluster = <ProjectCluster faces={faces} more={more} othersGrey />;
+          const cluster = <ProjectCluster faces={faces} more={more} othersGrey works={works} />;
           return lead === undefined ? (
             <Row
               lineInSubgrid
@@ -2780,6 +2784,10 @@ function MateRowView<T extends RosterCandidate>({
                 tint={tint}
               />
             </span>
+            {/* It works, itself or its crews, as long as its clock runs: the one turning ring. */}
+            <span className={kid ? "absolute inset-1" : "absolute inset-0"}>
+              <WorkRing on={time.slot.kind === "clock"} quiet={notYours} />
+            </span>
             {badge === null ? null : <MateOwnerMark seat={badge} />}
           </span>
         }
@@ -2818,6 +2826,7 @@ function MateRowView<T extends RosterCandidate>({
             {crewFacts === undefined ? null : (
               <SidebarCrewMinis facts={crewFacts} grey={notYours} />
             )}
+            {crewFacts === undefined ? null : <SidebarCrewFar facts={crewFacts} />}
             {actions?.muted === true ? (
               <BellOffIcon
                 aria-label="Notifications muted"

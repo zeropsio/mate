@@ -407,10 +407,7 @@ function LineHeader({ current }: { readonly current: Seat | null }) {
     <AppBarView
       {...harnessAppBar({
         mate: { name: FEN.name, tint: FEN.tint, shape: FEN.shape, state: "idle" },
-        crewmate:
-          current === null
-            ? null
-            : { name: current.displayName, tint: current.tint, state: "idle" },
+        crewmate: current === null ? null : { name: current.displayName, tint: current.tint },
       })}
     />
   );

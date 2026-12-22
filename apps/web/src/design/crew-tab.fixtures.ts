@@ -332,8 +332,9 @@ const RUNS: Readonly<Record<string, CrewPopoverRun>> = {
       pieceNow("t9", "mira", "Delivery estimates by postcode", true, null),
       pieceNow("t10", "ines", "A photo for every repotting step", false, "Waits for you"),
     ],
-    upNext: 3,
-    after: null,
+    now: {},
+    next: [],
+    why: null,
   },
 };
 

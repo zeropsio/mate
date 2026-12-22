@@ -34,6 +34,7 @@ export function ProjectCluster({
   ground = "menu",
   label,
   className,
+  works = false,
   othersGrey = false,
 }: {
   readonly faces: ReadonlyArray<ClusterFace>;
@@ -42,6 +43,8 @@ export function ProjectCluster({
   readonly ground?: FaceClusterGround;
   readonly label?: string | undefined;
   readonly className?: string | undefined;
+  /** One of the group's Mates works, itself or its crews: the turning ring around its faces. */
+  readonly works?: boolean;
   /** In the menu, the faces of Mates not the viewer's wear grey, as a lone Mate's does. */
   readonly othersGrey?: boolean;
 }) {
@@ -79,6 +82,7 @@ export function ProjectCluster({
       label={label}
       size={size}
       surface={size === 36 ? "sidebar-project-faces" : undefined}
+      works={works}
     >
       {more > 0 ? (
         <span className="absolute -right-2.75 -bottom-1.5 z-4 grid h-4 min-w-5.5 place-items-center rounded-full bg-sidebar-row-active px-1 text-3xs leading-4 font-semibold text-sidebar-foreground tabular-nums ring-2 ring-(--menu-ground)">{`+${String(more)}`}</span>

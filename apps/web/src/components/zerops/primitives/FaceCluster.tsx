@@ -2,16 +2,15 @@
  * Several Mates as one mark (FINAL rule 2): up to three faces in a 36 px box: one centred at 24 px,
  * two side by side at 21 px, overlapping, three as a triangle at 21 px; the first on top, each
  * ringed in the ground where they overlap. The left menu's project row and rail tile, the app bar's
- * and a release sheet's project mark, and a Mate's crewmates (the pill at 32, the menu's Mate row
- * and the record row at 20) all draw it; a smaller one is the same drawing scaled, so every size is
- * one arrangement.
+ * and a release sheet's project mark, and one of a Mate's crews (the bar and its card, at 20) all
+ * draw it; a smaller one is the same drawing scaled, so every size is one arrangement.
  *
  * The faces stand in the order given; they are drawn in their keys' order, so when the order
  * changes each travels to its new place rather than being drawn anew. A quiet face wears the
- * menu's grey (`FACE_GREY`), easing into it and out of it. Its one corner, outside the
- * faces (the box's upper end corner), says the state of what it stands for: the kit's spinner, or
- * the needs-you dot. How many more it stands for is the caller's to draw: beside it, or (the menu's)
- * over its corner as `children`.
+ * menu's grey (`FACE_GREY`), easing into it and out of it. While anyone it stands for works, the
+ * one turning ring stands around it (`WorkRing`); while one asks, the needs-you dot in the box's
+ * upper end corner, outside the faces. How many more it stands for is the caller's to draw: beside
+ * it, or (the menu's) over its corner as `children`.
  */
 import type { MateMarkState, MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import { useState, type CSSProperties, type ReactNode } from "react";
@@ -20,8 +19,8 @@ import { cn } from "~/lib/utils";
 
 import { Dot } from "../../ui/dot";
 import { FACE_GREY, FACE_PAINT_EASE } from "../menuFace";
-import { Spinner } from "../../ui/spinner";
 import { MateFace } from "./MateFace";
+import { WorkRing } from "./WorkRing";
 
 /** One face in a cluster. */
 export interface FaceClusterFace {
@@ -39,11 +38,8 @@ export interface FaceClusterFace {
   readonly quiet?: boolean | undefined;
 }
 
-/** 36 the menu's; 32 the pill's; 20 a row's or a sheet's; 16 the pill's project mark. */
+/** 36 the menu's; 32 a card's; 20 a row's, the bar's or a sheet's; 16 a project's mark in a row. */
 export type FaceClusterSize = 36 | 32 | 20 | 16;
-
-/** The cluster's corner: the spinner while what it stands for works, the dot while it asks. */
-export type FaceClusterCorner = "working" | "asks";
 
 /**
  * The ground it is drawn on, which rings its overlapping faces and cuts its corner: the menu's own
@@ -73,7 +69,8 @@ const SCALED: Record<
 export function FaceCluster({
   faces,
   size = 36,
-  corner = null,
+  works = false,
+  asks = false,
   ground = "menu",
   greets = false,
   label,
@@ -84,7 +81,10 @@ export function FaceCluster({
   /** At most three, the first on top; past three, none is drawn. */
   readonly faces: ReadonlyArray<FaceClusterFace>;
   readonly size?: FaceClusterSize;
-  readonly corner?: FaceClusterCorner | null;
+  /** Someone it stands for works now: the turning ring around it. */
+  readonly works?: boolean;
+  /** Someone it stands for asks the reader: the needs-you dot in its corner. */
+  readonly asks?: boolean;
   readonly ground?: FaceClusterGround;
   /** Its faces greet the changes of pose they watch (`MateFace`'s `greets`). */
   readonly greets?: boolean;
@@ -153,7 +153,8 @@ export function FaceCluster({
       ) : (
         <span className={cn("absolute top-0 left-0 origin-top-left", scaled.scale)}>{box}</span>
       )}
-      {corner === null ? null : (
+      <WorkRing on={works} />
+      {asks ? (
         // In the box's upper end corner, the one place no face stands, cut out of the ground.
         <span
           className={cn(
@@ -161,13 +162,9 @@ export function FaceCluster({
             size >= 32 ? "-end-0.5 -top-0.5" : "-end-1.5 -top-1.5",
           )}
         >
-          {corner === "asks" ? (
-            <Dot size={size >= 32 ? "md" : "sm"} tone="warning" />
-          ) : (
-            <Spinner aria-hidden="true" size="xs" tone="busy" />
-          )}
+          <Dot size={size >= 32 ? "md" : "sm"} tone="warning" />
         </span>
-      )}
+      ) : null}
     </span>
   );
 }

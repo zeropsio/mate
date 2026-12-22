@@ -3,8 +3,8 @@
  * (the owner's pick of the Menu Rail Board, 2026-10-12: "we should do tiles and just not do
  * reveal"). A project of one Mate is that Mate's face over the project's name; a group of Mates is
  * its cluster over its name, and opens and folds in place with the menu's own fold. Each tile wears
- * one dot, the most urgent of its Mates': waits on you, stopped on an error, an unseen reply, at
- * work. Resting on the rail never shows the open menu.
+ * one dot, the most urgent of its Mates': waits on you, stopped on an error, an unseen reply; at
+ * work, the turning ring stands around its faces. Resting on the rail never shows the open menu.
  */
 import type { ZeropsGroupPendingMember } from "@t3tools/client-runtime/zerops";
 import {
@@ -17,7 +17,7 @@ import { projectFolded, type ProjectFolds } from "~/zerops/collapsedProjects";
 import { comingStopped, mateDotLabel, type MateRowView } from "./SidebarMateRow.logic";
 import { groupHoldsCurrent, groupRowPress, viewerMates } from "./SidebarProjectRow.logic";
 
-/** The dot on a rail tile: amber waits on you, red failed, blue a reply not yet seen, its tint at work. */
+/** What a rail tile says: amber waits on you, red failed, blue a reply not yet seen; at work, its ring. */
 export type RailDot = "attention" | "failed" | "unread" | "working";
 
 /** Most urgent first. */
@@ -30,7 +30,7 @@ const DOT_RANK: Readonly<Record<RailDot, number>> = {
 
 /**
  * A listed Mate's one dot: its menu row's (`mateRowView`, `mateComingRowView` while it comes up or
- * its setup stopped), and its tint at work, which only the rail draws, where the row's is none —
+ * its setup stopped), and at work, which its ring draws and its card says, where the row's is none —
  * never while it is still coming up: its row says only that.
  */
 export function railMateDot(

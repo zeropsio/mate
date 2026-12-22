@@ -171,8 +171,6 @@ import { PanelBrowser } from "./zerops/mateBrowser/PanelBrowser";
 import { MateTaskWatch } from "./zerops/MateTaskCard";
 import { useConversationAddresses } from "./zerops/useConversationAddresses";
 import { useCrewValue } from "../zerops/crew/useCrew";
-import { ConversationCrewLine } from "./zerops/crew/ConversationCrewLine";
-import { useCrewLineReading } from "./zerops/crew/crewPulseReads";
 import { useCrewAccess } from "../zerops/crew/useCrewAccess";
 import { useOpenZeropsChange } from "../zerops/useOpenZeropsChange";
 import { useEditPictureInExpress, useOpenExpressDesign } from "./express/useOpenExpressDesign";
@@ -3030,11 +3028,6 @@ function ConversationView(props: ChatViewProps) {
     zeropsSignInDialog,
   ]);
   const zeropsFooter = watching ? "read-only" : admission.footer;
-  // A Mate's crew line stands over the composer of each of its conversations, never on a new
-  // one's hero. Whether it stands is read from its crews' feeds: a conversation opening holds its
-  // placing for their first answer, so the line is placed with it and never pushes it after.
-  const crewLineShown = admissionMate.kind === "mate" && !isDraftHeroState;
-  const crewLineReading = useCrewLineReading(crewLineShown ? activeThreadEnvironmentId : null);
   // Who writes here is read after the messages: the conversation's placing waits a moment for it
   // (`footReading`), so the composer comes in with the conversation. No box stands ahead of it:
   // an empty one stood for as long as a slow Mate took to open, and went before the composer came.
@@ -5845,7 +5838,7 @@ function ConversationView(props: ChatViewProps) {
                               inset: composerOverlayHeight,
                             }) + waitingPointerRoom,
                       askInComposer: composerAsks,
-                      footReading: zeropsFooter === "held" || crewLineReading,
+                      footReading: zeropsFooter === "held",
                       liveFollowEnabled: timelineLiveFollowEnabled,
                       onIsAtEndChange,
                       onPersonInput: onTimelinePersonInput,
@@ -6077,18 +6070,6 @@ function ConversationView(props: ChatViewProps) {
                         : undefined
                     }
                   >
-                    {/* The Mate's crew line takes its own room on the composer's top, so the
-                      conversation's end stands above it: it is no part over the conversation. */}
-                    {crewLineShown && activeThreadEnvironmentId !== null ? (
-                      <ConversationCrewLine
-                        key={activeThreadEnvironmentId}
-                        composerAsks={composerAsks}
-                        crewmate={activeCrewmate?.crewmate.handle ?? null}
-                        environmentId={activeThreadEnvironmentId}
-                        held={zeropsFooter === "held"}
-                        threadRef={activeThreadRef}
-                      />
-                    ) : null}
                     <div
                       data-room-held={zeropsFooter === "held" ? "" : undefined}
                       data-slot="composer-shell"

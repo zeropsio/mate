@@ -19,13 +19,13 @@ import {
 } from "@t3tools/client-runtime/zerops/work/__fixtures__/mergedGate";
 import type { AppBarViewProps, BarFace } from "~/components/chat/appBar/AppBar";
 import { TaskPress, type TasksPanelContent } from "~/components/chat/appBar/TasksPanel";
+import type { CrewWait } from "~/components/zerops/crew/crewPulseReads";
 import {
   CrewPopover,
   CrewRunSaid,
   WorkRowBusy,
   WorkRowWords,
   type CrewPopoverCrewmate,
-  type CrewPopoverHeld,
   type CrewPopoverRun,
   type MatePopoverRow,
 } from "~/components/chat/appBar/AppBarPopovers";
@@ -48,6 +48,7 @@ import { organizationEvidence } from "./add-mate.fixtures";
 import { MATE_LINKS, mateLinksFixtures } from "./mate-links.fixtures";
 import { MateMainPreview } from "~/components/zerops/place/MateMainPreview";
 import type { EvidenceFixture } from "./mount";
+import { minutesAgo } from "./time.fixtures";
 
 /** How two pages stand, as their owners say it while the menu is open. */
 const PAGE_STATES = { crew: "7 of 18", services: "$0.72 in 30 days" };
@@ -197,11 +198,10 @@ const DOCS_CREW: MateBarCrewInput = {
 
 /**
  * Crews on the pill as `mateBar` stands them: in the order they were made, each crewmate in seat
- * order, and every crewmate once in one cluster, its corner asking over working; each crew's task
- * the row its bar lists for it, by the crew's id (`crewWork`).
+ * order, and every crewmate once; each crew's task the row its bar lists for it, by the crew's id (`crewWork`).
  */
 const SEAT_ORDER = { lead: 0, writer: 1, reader: 2 } as const;
-const crewsOf = (
+export const crewsOf = (
   crews: ReadonlyArray<MateBarCrewInput>,
   works: Readonly<Record<string, MateBarRow>> = {},
 ): MateBar["crew"] => {
@@ -217,24 +217,6 @@ const crewsOf = (
   const seats = [...once.values()];
   return {
     crews: drawn,
-    cluster: {
-      faces: seats.slice(0, 3).map((each) => ({
-        key: each.handle,
-        tint: each.tint,
-        shape: each.shape,
-        state: everyone.some((one) => one.handle === each.handle && one.asks)
-          ? "needs"
-          : everyone.some((one) => one.handle === each.handle && one.working)
-            ? "working"
-            : "idle",
-      })),
-      more: Math.max(0, seats.length - 3),
-      corner: everyone.some((each) => each.asks)
-        ? "asks"
-        : everyone.some((each) => each.working) || crews.some((c) => c.doing.kind === "at-work")
-          ? "working"
-          : null,
-    },
     crewmates: seats.map((each) => ({
       ...each,
       state: everyone.some((one) => one.handle === each.handle && one.asks)
@@ -283,7 +265,7 @@ const SORT_ROW = draftRow(11, "Sort the plant list by price", 1);
 const TIPS_ROW = draftRow(9, "Show care tips on each plant", 2);
 
 /** P1: nothing at work, nothing to release, no crew. */
-const QUIET_BAR: MateBar = {
+export const QUIET_BAR: MateBar = {
   board: 2,
   inProgress: [],
   inReview: [],
@@ -644,27 +626,24 @@ const colleaguePages = (role: keyof typeof COLLEAGUE_PAGES) =>
     onAddTerminal: nothing,
   });
 
-/** The reader, standing in Reviews where nobody sits there. */
-const DANA = { name: "Dana", picture: null };
-
 const crewPopoverOf = (
   bar: MateBar,
   mateName: string,
   crewmate: CrewPopoverCrewmate | null = null,
-  held: CrewPopoverHeld | null = null,
+  wait: CrewWait | null = null,
   runs: Readonly<Record<string, CrewPopoverRun>> | undefined = undefined,
 ) =>
   bar.crew === null ? null : (
     <CrewPopover
       crewmate={crewmate}
       crews={bar.crew.crews}
-      held={held}
       runs={runs}
       mateName={mateName}
+      onCrew={nothing}
       onCrewTab={nothing}
       onFace={() => nothing}
       rowOf={listRowOf()}
-      you={DANA}
+      wait={wait}
     />
   );
 
@@ -714,23 +693,36 @@ const PHONE = onPhone(360);
 export function harnessAppBar({
   mate,
   crewmate = null,
+  crew,
   bar = QUIET_BAR,
   project = null,
   onMate = nothing,
 }: {
   readonly mate: BarFace;
-  /** The crewmate whose conversation it is; its chip says its name. */
-  readonly crewmate?: BarFace | null;
+  /** The crewmate whose conversation it is, raised by name among its crew's lights. */
+  readonly crewmate?: Pick<MateBarSeat, "name" | "tint" | "shape"> | null;
+  /** Its crew, where the page knows it whole; the crewmate alone otherwise. */
+  readonly crew?: ReadonlyArray<Pick<MateBarSeat, "name" | "tint" | "shape" | "kind">>;
   /** What the pill says; at rest by default. */
   readonly bar?: MateBar;
   readonly project?: AppBarViewProps["project"];
   readonly onMate?: () => void;
 }): AppBarViewProps {
+  const seats = (crew ?? (crewmate === null ? [] : [{ ...crewmate, kind: "writer" as const }])).map(
+    (each) => seat(each.name, each.tint, each),
+  );
   return {
-    bar,
+    bar:
+      seats.length === 0
+        ? bar
+        : {
+            ...bar,
+            crew: crewsOf([{ id: "crew", name: "Crew", doing: { kind: "free" }, seats }]),
+          },
     mate,
     here: crewmate === null ? "mate" : null,
-    crewmate: crewmate === null ? null : { ...crewmate, said: crewmate.name },
+    crewmate:
+      crewmate === null ? null : { crewId: "crew", handle: crewmate.name, said: crewmate.name },
     project,
     tasks: tasksOf(),
     releaseCard: () => null,
@@ -926,7 +918,6 @@ const OPAL_MOVING: MateBar = {
     },
   ),
 };
-const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
 /** Each crew's run as its pulse says it: two pieces moving, one held for the update, a review. */
 const movingRuns = (
   titles: { readonly heart: string; readonly counter: string; readonly form: string } = {
@@ -962,10 +953,17 @@ const movingRuns = (
         since: minutesAgo(1),
       },
     ],
-    upNext: 2,
-    after: null,
+    now: {
+      theo: { words: "Editing src/components/Entry.tsx", since: minutesAgo(4) },
+      mira: { words: "Running the tests", since: minutesAgo(1) },
+    },
+    next: [
+      { taskId: "t4", title: "Say thank you after signing", handle: "ines" },
+      { taskId: "t5", title: "Newest entries first", handle: "theo" },
+    ],
+    why: null,
   },
-  docs: { pieces: [], upNext: 0, after: "Up next, after Guestbook crew" },
+  docs: { pieces: [], now: {}, next: [], why: "Up next, after Guestbook crew" },
 });
 const LONG_TITLES = {
   heart: "Show a heart button beside each guestbook entry, with its count and an undo",
@@ -973,7 +971,7 @@ const LONG_TITLES = {
   form: "Review: Validate the guestbook form and say what is wrong under each field",
 };
 
-/** Lark's one crew of six: three faces in the cluster and "+3" beside it. */
+/** Lark's one crew of six, at rest: six lights. */
 const LARK_SIX: MateBar = {
   ...OPAL_BAR,
   crew: crewsOf([
@@ -994,11 +992,15 @@ const LARK_SIX: MateBar = {
 };
 const opalStage = (bar: MateBar, rest: Partial<AppBarViewProps> = {}) =>
   stage(WIDE, bar, { mate: OPAL, project: GUESTBOOK_APP, ...rest });
-/** Theo's own conversation in Guestbook crew: his chip where the cluster stood. */
-const THEO_CHIP = { ...THEO, state: "idle", said: "Theo, in Guestbook crew" } as const;
+/** Theo's own conversation in Guestbook crew: his light raised by name among his crew's. */
+const THEO_HERE = {
+  crewId: "guestbook",
+  handle: "theo",
+  said: "Theo, in Guestbook crew",
+} as const;
 const theoStage = (open: boolean) =>
   opalStage(OPAL_BAR, {
-    crewmate: THEO_CHIP,
+    crewmate: THEO_HERE,
     crewPopover: crewPopoverOf(OPAL_BAR, OPAL.name, {
       crewId: "guestbook",
       handle: "theo",
@@ -1119,7 +1121,7 @@ const WIDE_FIXTURES = {
     crewPopover: crewPopoverOf(OPAL_AT_WORK, OPAL.name, null, {
       crewId: "guestbook",
       words: "Mira can't go on: Claude Code's plan is used up until Dec 16, 3:00 AM.",
-      press: { label: "Continue on Codex", onPress: nothing },
+      press: { label: "Continue on Codex", disabled: false, onPress: nothing },
     }),
   }),
   "p145-crews-moving": opalStage(OPAL_MOVING, {

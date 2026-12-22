@@ -435,9 +435,7 @@ numbered steps of these. Every ask is the same card, in two densities, both comp
   waits on the reader: the one value's title, or "N vault values wait", with an arrow the way the
   next one's card lies; each press goes to the next. It floats over the conversation and never
   comes, goes or moves with scrolling. The composer's top holds the ask the Mate's turn stopped
-  on (an approval, a question) and, over it, the Mate's crew line, which stands for as long as one
-  of its crews' runs is on, starts or is up next, never by scroll, in its own room under the
-  conversation's end.
+  on (an approval, a question), and nothing of its crews: they stand in the top bar and the menu.
 - **Secrets go card to store**: a value travels from the card to where it is stored, as the
   person. It never enters the agent's context, the conversation, logs, telemetry or a tool
   result; cards show names, masks and facts. The Mate hears outcomes, including Not now, never

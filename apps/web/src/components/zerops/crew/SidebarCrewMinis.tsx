@@ -1,23 +1,25 @@
 /**
- * A Mate's crewmates after its name, on the row's first line: the one cluster (FINAL rule 2) at
- * 20 px, the app bar's own (`mateCrews`), every crewmate of its crews once; the rest as
- * a quiet "+N" beside it, and its corner the needs-you dot while any of them needs the viewer. At
- * 20 px the spinner would stand as tall as the faces: a crewmate at work says so in its own face.
- * A row never grows, and nothing moves when a crew starts or ends.
+ * A Mate's crews after its name, on the row's first line, as the top bar's lights drawn small
+ * (`crewLights`): the crew at work by its crewmates' faces, each always in its own place, whoever
+ * works now in colour and the rest gone grey, one that asks the viewer with the amber dot; then how
+ * far its run is, after two bars while it is paused. The Mate's own face turns its ring for all of
+ * them (`WorkRing`). A row never grows, and nobody moves when a crew starts or ends.
  *
- * The cluster sits inside the row's own button: it opens nothing and takes no focus. The crew's
+ * They sit inside the row's own button: they open nothing and take no focus. The crew's
  * words ride in the row's accessible name.
  *
  * Read from HQ (`useMateCrews`, the source `useMateCrew` reads), one subscription per Mate,
  * or a crew handed in instead (a harness).
  */
+import { PauseIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
 
 import { useMateCrews, type MateCrewRead } from "../../../zerops/crew/useCrew";
-import { FACE_GREY } from "../menuFace";
-import { FaceCluster } from "../primitives";
+import { Dot } from "../../ui/dot";
+import { FACE_GREY, FACE_PAINT_EASE } from "../menuFace";
+import { MateFace } from "../primitives";
 import { crewRowFacts, type CrewRowFacts, type SidebarCrewRead } from "./SidebarCrewMinis.logic";
 
 export type { CrewRowFacts, SidebarCrewRead } from "./SidebarCrewMinis.logic";
@@ -83,8 +85,8 @@ export function useCrewRows(mates: ReadonlyArray<CrewRowMate>): ReadonlyMap<stri
 }
 
 /**
- * The cluster: inline, after the Mate's name, on its first line; nothing for no crew. Under a Mate
- * that is not the viewer's its faces wear its grey (`FACE_GREY`).
+ * The faces, inline after the Mate's name, on its first line; nothing for no crew. Under a Mate
+ * that is not the viewer's they wear its grey (`FACE_GREY`).
  */
 export function SidebarCrewMinis({
   facts,
@@ -93,25 +95,68 @@ export function SidebarCrewMinis({
   readonly facts: CrewRowFacts;
   readonly grey?: boolean;
 }): ReactNode {
-  const { cluster } = facts;
+  const { faces, more, moreAsks } = facts.lights;
   return (
     <span
-      className={cn("ms-0.5 inline-flex h-5.5 flex-none items-center gap-0.75", grey && FACE_GREY)}
+      className={cn(
+        "ms-0.5 inline-flex h-5.5 flex-none items-center gap-0.75 [--mark-ground:var(--menu-ground)]",
+        grey && FACE_GREY,
+      )}
       data-zerops-surface="sidebar-crew-minis"
     >
       <span className="sr-only">{facts.words}</span>
-      <FaceCluster
-        corner={cluster.corner === "asks" ? "asks" : null}
-        faces={cluster.faces.map((face) => ({ ...face, known: facts.known }))}
-        greets
-        size={20}
-      />
-      {cluster.more === 0 ? null : (
+      <span className="flex items-center gap-px">
+        {faces.map((face) => (
+          <span
+            className={cn(
+              "relative flex size-4",
+              FACE_PAINT_EASE,
+              face.quiet === true && FACE_GREY,
+              // Its dot stands over the face after it.
+              face.state === "needs" && "z-1",
+            )}
+            key={face.key}
+          >
+            <MateFace
+              className="size-4"
+              greets
+              known={facts.known}
+              shape={face.shape}
+              size={16}
+              state={face.state}
+              tint={face.tint}
+            />
+            {face.state === "needs" ? <Dot corner="top-end" size="sm" tone="warning" /> : null}
+          </span>
+        ))}
+      </span>
+      {more === 0 ? null : (
         <span
           aria-hidden="true"
-          className="text-caption text-sidebar-muted-foreground tabular-nums"
-        >{`+${String(cluster.more)}`}</span>
+          className="relative text-caption text-sidebar-muted-foreground tabular-nums"
+        >
+          {`+${String(more)}`}
+          {moreAsks ? <Dot corner="top-end" size="sm" tone="warning" /> : null}
+        </span>
       )}
+    </span>
+  );
+}
+
+/** How far its crew's run is, after its faces; the first of the row's marks to give way. */
+export function SidebarCrewFar({ facts }: { readonly facts: CrewRowFacts }): ReactNode {
+  if (facts.progress === undefined && !facts.paused) return null;
+  return (
+    <span
+      className="inline-flex h-5.5 flex-none items-center gap-1 text-caption text-sidebar-muted-foreground tabular-nums"
+      data-zerops-surface="sidebar-crew-far"
+    >
+      {facts.paused ? (
+        <PauseIcon aria-label="Crew paused" className="size-2.5 fill-current" role="img" />
+      ) : null}
+      {facts.progress === undefined
+        ? null
+        : `${String(facts.progress.done)} of ${String(facts.progress.total)}`}
     </span>
   );
 }

@@ -15,8 +15,8 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import { crewMenuFailureWord } from "@t3tools/client-runtime/zerops/crew/phrases";
 import { builderPieces } from "@t3tools/client-runtime/zerops/crew/builderWork";
-import { crewPulseWho } from "@t3tools/client-runtime/zerops/crew/crewPulse";
-import { crewAsking } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
+import { crewPulsePaused, crewPulseWho } from "@t3tools/client-runtime/zerops/crew/crewPulse";
+import { crewAsking, crewPiecesCounted } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import {
   MATE_BAR_WORDS,
   mateBar,
@@ -48,7 +48,6 @@ import { githubHoldLocation } from "~/components/zerops/gitMirror.logic";
 import { placePageLocation } from "~/components/settingsNext/settingsNext.logic";
 import { useWayPlaces } from "~/components/zerops/workWay/useWayPlaces";
 import type { WayPlace } from "~/components/zerops/workWay/workWay.logic";
-import { useCrewReviewer } from "~/components/zerops/crew/useCrewReader";
 import { useCrewTry } from "~/components/zerops/crew/useCrewTry";
 import type { MateFaceProps } from "~/components/zerops/primitives";
 import { panelDraws, panelLaunches } from "~/components/zerops/panelDoors.logic";
@@ -63,7 +62,7 @@ import { buildThreadRouteParams } from "~/threadRoutes";
 import { crewCommands } from "~/zerops/crew/crewCommands";
 import { crewOfThread, openCrewTab, openCrewView } from "~/zerops/crew/crewTab";
 import { useCrew, useCrewsOfMate } from "~/zerops/crew/useCrew";
-import { useCrewCardRuns } from "~/components/zerops/crew/crewPulseReads";
+import { useCrewCardRuns, useCrewWait } from "~/components/zerops/crew/crewPulseReads";
 import { useCrewAccess } from "~/zerops/crew/useCrewAccess";
 import { crewFailureSentence } from "~/zerops/crew/useCrewCommand";
 import { useCrewRunTask } from "~/zerops/crew/useCrewRunTask";
@@ -92,7 +91,6 @@ import { ConversationOpeningAvatar } from "../ConversationOpeningStage";
 import { AppBarView, type BarFace } from "./AppBar";
 import { AppReleaseCard } from "./AppReleaseCard";
 import { panelPageStates } from "./PanelPageStates";
-import { crewsCardHandle } from "./crewsCard";
 import { TaskPress, type TasksPanelContent } from "./TasksPanel";
 import { NewBoardTask } from "~/components/zerops/projectAutomation/NewBoardTask";
 import { useTaskTake } from "~/components/zerops/projectAutomation/useTaskTake";
@@ -526,7 +524,6 @@ export function MateAppBar({
   const projectParts = useProjectParts(groupId);
   const tasks = projectParts.tasks;
   const { snapshot } = useCrew(environmentId);
-  const reviewer = useCrewReviewer(mate.projectId);
   const crews = useCrewsOfMate(environmentId);
   // The Mate's open Drafts and their branches, as the conversation already holds its application;
   // `undefined` until the application is read, when its Drafts and their standing are.
@@ -555,22 +552,7 @@ export function MateAppBar({
 
   const card = run.card;
   const crewAtWork = card !== null && AT_WORK.has(card.phase);
-  // A crewmate of the crew at work whose agent's plan is used up: the card's line and its press.
-  const heldWait = card?.waits?.kind === "held" ? card.waits : null;
-  const crewHeld =
-    heldWait === null || snapshot === null
-      ? null
-      : {
-          crewId: snapshot.crewId,
-          words: heldWait.detail ?? heldWait.words,
-          press:
-            card?.press == null
-              ? null
-              : {
-                  label: card.press.label,
-                  onPress: (from: HTMLElement) => run.onAct(card.press!, from),
-                },
-        };
+  const crewWait = useCrewWait({ environmentId, threadRef, mateName: mate.name, run });
   const runTask = useCrewRunTask(environmentId, snapshot?.run ?? null);
   // The Mate's crews as the Crew tab reads them, once every crew's feed has answered; the crew at
   // work wears its run's moods, the others their crewmates at rest, a builder whose copy is being
@@ -584,6 +566,10 @@ export function MateAppBar({
       // The crew at work wears its run card's moods (their working its pulse's); every other crew
       // its own pulse's, so a crew working while another is read stands working too.
       const who = crewPulseWho(held);
+      const counted =
+        held.progress === undefined
+          ? null
+          : crewPiecesCounted(held.progress.done, held.progress.total);
       const roster = working
         ? (card?.roster ?? [])
         : [...(who ?? [])].map((handle) => ({ handle, state: "working" }));
@@ -591,6 +577,8 @@ export function MateAppBar({
         {
           id: crewId,
           name: held.crew.name,
+          ...(counted === null ? {} : { progress: counted }),
+          ...(crewPulsePaused(held.pulse) ? { paused: true as const } : {}),
           doing: working
             ? {
                 kind: "at-work",
@@ -663,14 +651,12 @@ export function MateAppBar({
             crew.seats.some((seat) => seat.handle === crewmateHandle),
         );
   const crewmateSeat = crewOfConversation?.seats.find((seat) => seat.handle === crewmateHandle);
-  const crewmateFace =
+  const crewmateHere =
     crewOfConversation === undefined || crewmateSeat === undefined
       ? null
       : {
-          name: crewmateSeat.name,
-          tint: crewmateSeat.tint,
-          shape: crewmateSeat.shape,
-          state: crewmateSeat.asks ? ("needs" as const) : ("idle" as const),
+          crewId: crewOfConversation.id,
+          handle: crewmateSeat.handle,
           said: MATE_BAR_WORDS.crewmateSaid(crewmateSeat.name, crewOfConversation.name),
         };
   const openThread = (id: ThreadId | null | undefined) => {
@@ -688,10 +674,14 @@ export function MateAppBar({
   };
   // A face in a crew's block: its conversation in that crew, else its page in the Crew tab.
   const openFace = useOpenCrewSeat(environmentId, opensCrewTab ? threadRef : null);
-  const openPage =
+  // A crew in the Crew tab, or one of its crewmates' pages there.
+  const openInTab =
     opensCrewTab && threadRef !== null
-      ? (handle: string, crew: string) =>
-          openCrewView(threadRef, { kind: "crewmate", handle, crew })
+      ? (crew: string, handle?: string) =>
+          openCrewView(
+            threadRef,
+            handle === undefined ? { kind: "crew", crew } : { kind: "crewmate", handle, crew },
+          )
       : null;
 
   // Each row goes where `mateBar` says it opens.
@@ -751,11 +741,11 @@ export function MateAppBar({
                 crewId: crewOfConversation?.id ?? null,
                 handle: crewmateSeat?.handle ?? null,
                 name: crewmateSeat?.name ?? "",
-                onPage: openPage,
+                onPage: openInTab === null ? null : (handle, crew) => openInTab(crew, handle),
               }}
               crews={bar.crew.crews}
               environmentId={environmentId}
-              held={crewHeld}
+              onCrew={openInTab === null ? null : (crew) => openInTab(crew)}
               watching={watching}
               mateName={mate.name}
               onCrewTab={
@@ -763,13 +753,11 @@ export function MateAppBar({
               }
               onFace={openFace}
               rowOf={listRow}
-              you={reviewer}
+              wait={crewWait}
             />
           )
         }
-        // The crew line over this conversation's composer opens the same card.
-        crewsHandle={threadId === null ? undefined : crewsCardHandle(environmentId)}
-        crewmate={crewmateFace}
+        crewmate={crewmateHere}
         mate={mateBarFace}
         tasks={{
           rowOf: listRow,
@@ -843,7 +831,7 @@ export function MateAppBar({
         }
         // In a crewmate's conversation the person stands on none of the three: the Mate's part
         // goes back to its own conversation.
-        here={crewmateFace === null ? here : null}
+        here={crewmateHere === null ? here : null}
         onMate={toMate}
         onBoard={projectParts.onBoard}
         onProject={projectParts.onProject}

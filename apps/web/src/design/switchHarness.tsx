@@ -1928,7 +1928,8 @@ function LineHeader({
     <AppBarView
       {...harnessAppBar({
         mate: { name: "Fen", tint: "amber", state: "idle" },
-        crewmate: seat === undefined ? null : { name: seat.name, tint: seat.tint, state: "idle" },
+        crew: LINE_CREW,
+        crewmate: seat ?? null,
         onMate: () => onOpen("fen"),
       })}
     />

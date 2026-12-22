@@ -1689,9 +1689,9 @@ function overviewStanding({ overview, mine, current }: CrewRunOverview) {
   );
   const pulsed = (handle: string, state: "idle" | "working" | "asks") =>
     state === "idle" && pulsing.has(handle) ? ("working" as const) : state;
-  // The Mate's one mark (`mateCrews`): this crew, the one the Mate sends (at work, else its
+  // The Mate's crews together (`mateCrews`): this crew, the one the Mate sends (at work, else its
   // first), the lead first and then in the crew's order whatever each is at; then its other crews'.
-  const { cluster, crewmates: said } = mateCrews([
+  const said = mateCrews([
     {
       atWork: false,
       seats: lineUp.map((mate) => ({
@@ -1737,14 +1737,13 @@ function overviewStanding({ overview, mine, current }: CrewRunOverview) {
     seats,
     /** The Mate's other crews' crewmates, as faces: whom another crew's rows name. */
     others,
-    cluster,
     known: current,
     need,
     ready: reviews,
     waits,
     workingCount: seats.filter((seat) => seat.state === "working").length,
     hasActiveSeats: seats.some((seat) => seat.state === "working" || seat.chatNeeds),
-    /** Every crewmate of the Mate's crews once, in the mark's order: what it says (`crewsSaid`). */
+    /** Every crewmate of the Mate's crews once (`mateCrews`): what they say (`crewsSaid`). */
     crewmates: said,
   };
 }

@@ -310,6 +310,11 @@ export function crewPulseWho(snapshot: Pick<CrewSnapshot, "pulse">): ReadonlySet
   return pulse === undefined || pulse.kind === "unknown" ? null : new Set(pulse.who);
 }
 
+/** Whether a crew's run stands paused, by a person or at a plan's limit: nobody goes on by itself. */
+export function crewPulsePaused(pulse: CrewPulse | undefined): boolean {
+  return pulse?.kind === "waits" && (pulse.on === "paused" || pulse.on === "limit");
+}
+
 /** A piece of a crew's run under way, as the crews card lists it under its crew. */
 export interface CrewPulsePiece {
   readonly taskId: string;
@@ -323,10 +328,15 @@ export interface CrewPulsePiece {
   readonly why: string | null;
 }
 
-/** The pieces of a crew's run under way, and how many more wait their turn. */
+/** The pieces of a crew's run under way, and those that wait their turn after them. */
 export interface CrewPulsePieces {
   readonly pieces: ReadonlyArray<CrewPulsePiece>;
-  readonly upNext: number;
+  /** In the plan's order, each with the crewmate it is given to. */
+  readonly next: ReadonlyArray<{
+    readonly taskId: string;
+    readonly title: string;
+    readonly handle: string;
+  }>;
 }
 
 /** A piece someone is on: given out and not yet built. */
@@ -378,6 +388,8 @@ export function crewPulsePieces(input: {
                 : CREW_PROCESS_WORDS.pieceNextTurn,
       };
     });
-  const upNext = tasks.filter((task) => task.state === "queued" && crewCountsAsPiece(task)).length;
-  return { pieces, upNext };
+  const next = tasks
+    .filter((task) => task.state === "queued" && crewCountsAsPiece(task))
+    .map((task) => ({ taskId: task.id, title: titleOf(task), handle: task.owner }));
+  return { pieces, next };
 }

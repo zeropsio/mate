@@ -1575,9 +1575,9 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "`useOpenCrewSeat` opens a crewmate pressed for its crew: its conversation in that crew, else its page in the Crew tab, where `crewSeatOpens` from `@t3tools/client-runtime/zerops/crew/crewLineUp` says",
   },
   {
-    // Whether a crew runs is its Mate's pulse, from the turns that really run: the line over the
-    // composer, the menu's row, the overview's card and the crews card draw this one answer, and
-    // none works it out from the plan.
+    // Whether a crew runs is its Mate's pulse, from the turns that really run: the top bar's lights,
+    // the menu's row, the overview's card and the crews card draw this one answer, and none works
+    // it out from the plan.
     concept: "whether a crew runs",
     owner: [`${RUNTIME}/crew/crewPulse.ts`],
     answer: [
@@ -1589,32 +1589,47 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "digestCrewWorks",
       "snapshotCrewPulse",
       "crewPulseWho",
+      "crewPulsePaused",
       "crewPulsePieces",
     ],
     derive: [],
     read: "`crewPulseLine` from `@t3tools/client-runtime/zerops/crew/crewPulse` (`digestCrewPulses` from HQ's digest, `snapshotCrewPulse` from the Mate's own frame, `mateCrewPulse` for a Mate with several crews), drawn by `CrewPulseRow`",
   },
   {
-    // A Mate's crews in its conversation are read once from their pulses: the line over the
-    // composer and the crews card's rows draw these answers and work nothing out.
+    // A Mate's crews in its conversation are read once from their pulses: the crews card draws
+    // these answers and works nothing out.
     concept: "a Mate's crews in its conversation",
     owner: [`${WEB}/components/zerops/crew/crewPulseReads.ts`],
-    answer: [
-      "useConversationCrewLine",
-      "useCrewCardRuns",
-      "useCrewLineReading",
-      "useCrewRunMeter",
-      "CrewLinePress",
-    ],
+    answer: ["useCrewCardRuns", "useCrewWait", "useCrewRunMeter", "CrewWait"],
     derive: [],
-    read: "`useConversationCrewLine` for the line over a conversation's composer and its press, `useCrewCardRuns` for the crews card's rows, `useCrewRunMeter` for a crew's card on the Crew page, `useCrewLineReading` while the line is not known yet",
+    read: "`useCrewCardRuns` for who does what in the crews card, `useCrewWait` for what of the crew at work waits on the reader and its press, `useCrewRunMeter` for a crew's card on the Crew page",
   },
   {
-    concept: "a Mate's crews as one mark",
-    owner: [`${RUNTIME}/crew/crewLineUp.ts`],
-    answer: ["mateCrews", "MateCrews", "MateCrewsCrew", "MateCrewsSeat"],
+    // Each of a Mate's crews with its crewmates in their seats, as the top bar and the card it
+    // opens draw them: who works, who asks and which crew stands whole are asked, never told apart.
+    concept: "a Mate's crews in its top bar",
+    owner: [`${RUNTIME}/mateBar.ts`],
+    answer: ["MateBarCrew", "MateBarSeat", "barCrewWorks", "barSeatState", "crewInLight"],
     derive: [],
-    read: "`mateCrews` from `@t3tools/client-runtime/zerops/crew/crewLineUp`: the pill, the menu's row and the record row draw its cluster and say its crewmates",
+    read: "`mateBar`'s `crew` from `@t3tools/client-runtime/zerops/mateBar`: `crewInLight` for the crew that stands whole, `barSeatState` for what a crewmate is at, `barCrewWorks` for whether anyone of a crew works",
+  },
+  {
+    // The open and the closed menu read a Mate's crews once, from HQ's digest of them.
+    concept: "a Mate's crews on its menu row",
+    owner: [
+      `${WEB}/components/zerops/crew/SidebarCrewMinis.logic.ts`,
+      `${WEB}/components/zerops/crew/SidebarCrewMinis.tsx`,
+    ],
+    answer: ["crewRowFacts", "CrewRowFacts", "useCrewRows"],
+    derive: [],
+    read: "`useCrewRows` from `~/components/zerops/crew/SidebarCrewMinis`: a Mate's crews' faces, how far their run is, whether one works or asks",
+  },
+  {
+    concept: "a Mate's crews as lights",
+    owner: [`${RUNTIME}/crew/crewLineUp.ts`],
+    answer: ["crewLights", "CrewLightsModel", "mateCrews", "MateCrewsCrew", "MateCrewsSeat"],
+    derive: [],
+    read: "`crewLights` from `@t3tools/client-runtime/zerops/crew/crewLineUp` for a crew's faces in the top bar and the menu's row, `mateCrews` for every crewmate of a Mate's crews once",
   },
   {
     concept: "a Board task's Take",

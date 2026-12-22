@@ -1,6 +1,10 @@
-/** The menu's cluster of a Mate's crewmates, from its crews' standing. */
-import type { CrewCluster } from "@t3tools/client-runtime/zerops/crew/crewLineUp";
-import { crewRunStanding } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
+/** A Mate's crews in the menu, from its crews' standing. */
+import { crewLights, type CrewLightsModel } from "@t3tools/client-runtime/zerops/crew/crewLineUp";
+import { crewPulsePaused } from "@t3tools/client-runtime/zerops/crew/crewPulse";
+import {
+  crewPiecesCounted,
+  crewRunStanding,
+} from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import { crewsSaid } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type { CrewStatus } from "@t3tools/contracts";
 import type { CrewDigest } from "@t3tools/shared/mateLink";
@@ -25,9 +29,19 @@ export interface CrewRowRead {
   readonly mateName: string;
 }
 
+/** How many crewmates stand by face on a row; the rest are counted. */
+const FACES = 6;
+
 export interface CrewRowFacts {
-  /** Its crews as one cluster (`mateCrews`): three faces, "+N" for the rest, its corner what needs the viewer. */
-  readonly cluster: CrewCluster;
+  /**
+   * The crew at work, else its first, as lights (`crewLights`), and after them any crewmate of its
+   * other crews who works or asks: who works now stands out, and nobody changes place.
+   */
+  readonly lights: CrewLightsModel;
+  /** How far that crew's run is, in pieces; absent with no run, or one of a single piece. */
+  readonly progress: { readonly done: number; readonly total: number } | undefined;
+  /** Its run is paused: nobody goes on by itself. */
+  readonly paused: boolean;
   /**
    * Whether the states are read now: otherwise they stand at rest from memory, and a change is
    * no arrival to greet.
@@ -63,11 +77,21 @@ export function crewRowFacts(read: CrewRowRead): CrewRowFacts | undefined {
   if (crew === null) return undefined;
   const standing = crewRunStanding({ overview: crew, current, mine }, null);
   if (standing === undefined) return undefined;
-  const working = current
-    ? crew.crews?.find(({ pulse }) => pulse.kind === "works")?.pulse
-    : undefined;
+  const crews = current ? (crew.crews ?? []) : [];
+  const working = crews.find(({ pulse }) => pulse.kind === "works")?.pulse;
+  // The Mate sends the crew at work first; one up next behind another has not begun.
+  const run = crews.find(({ pulse }) => pulse.kind !== "unknown" && pulse.on !== "crew");
+  const first = new Set(crew.crewmates.map((mate) => mate.handle));
   return {
-    cluster: standing.cluster,
+    lights: crewLights(
+      standing.crewmates.filter((mate) => first.has(mate.handle) || mate.state !== "idle"),
+      { on: run !== undefined, room: FACES },
+    ),
+    progress:
+      run?.progress === undefined
+        ? undefined
+        : (crewPiecesCounted(run.progress.done, run.progress.total) ?? undefined),
+    paused: crewPulsePaused(run?.pulse),
     known: standing.known,
     asks: standing.need?.kind === "ask",
     words: crewsSaid(mateName, standing.crewmates),

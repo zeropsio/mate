@@ -129,7 +129,7 @@ it("CA-PIECEROWS: The crews card lists a crew's pieces under way, a review among
   });
   expect([
     read?.pieces.map(({ taskId, title, moves, why }) => [taskId, title, moves, why]),
-    read?.upNext,
+    read?.next.map(({ taskId, handle }) => [taskId, handle]),
     crewPulsePieces({ snapshot: fixture, mateName: "Lark" }),
   ]).toEqual([
     [
@@ -139,7 +139,10 @@ it("CA-PIECEROWS: The crews card lists a crew's pieces under way, a review among
       ["t4", "Piece t4", false, "Waits for Lark's update"],
       ["t5", "Review: Piece t1", true, null],
     ],
-    2,
+    [
+      ["t8", "erik"],
+      ["t9", "backend"],
+    ],
     null,
   ]);
 });

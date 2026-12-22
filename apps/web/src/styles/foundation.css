@@ -456,7 +456,7 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   --animate-digit-to-above: digit-to-above var(--duration-quick) var(--ease-out-strong) forwards;
   --animate-digit-to-below: digit-to-below var(--duration-quick) var(--ease-out-strong) forwards;
   --animate-tagpop-arrive: tagpop-arrive var(--duration-base) var(--ease-out-strong);
-  /* A working Mate's clock's dot breathes, stepped. */
+  /* A mark that calls for a press breathes, stepped. */
   --animate-clock-breathe: clock-breathe 2.4s steps(8, jump-none) infinite alternate;
   /* A project's spend, one hue per series (validated as a pair in both themes with the dataviz
      palette check): Zerops compute, and model tokens on the organization's key. */
@@ -707,7 +707,7 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
       transform: rotate(45deg);
     }
   }
-  /* A working Mate's clock's dot, breathing slowly. */
+  /* A mark that calls for a press, breathing slowly. */
   @keyframes clock-breathe {
     from {
       opacity: 1;
