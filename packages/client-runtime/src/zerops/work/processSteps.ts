@@ -329,13 +329,6 @@ type WorkMoment =
       readonly merging?: true | undefined;
       readonly hold?: ProcessHold | undefined;
     }
-  /** Merged: GitHub's checks run before it is in main. */
-  | {
-      readonly at: "merging";
-      readonly step: ProcessWorkStep;
-      readonly merge: { readonly by: ProcessPerson; readonly at: string };
-      readonly githubChecks: ReadonlyArray<ProcessCheckPart>;
-    }
   /** In main and built on Stage: it goes out with the next release. */
   | {
       readonly at: "merged";
@@ -716,6 +709,9 @@ export interface ProcessPress {
   readonly disabled?: boolean | undefined;
 }
 
+/** What a press asks for: its act, and what it acts on where the act alone does not say. */
+export type PressedAct = Pick<ProcessPress, "act" | "target" | "url">;
+
 export type ProcessStepMark = "done" | "running" | "waiting" | "yours" | "failed" | "stopped";
 
 export type ProcessStepView =
@@ -889,6 +885,45 @@ function checked(parts: number, tookMs: number | undefined): StepOf<"step"> {
  */
 const mateFixes = (hold: ProcessHold, changing: boolean): boolean =>
   hold.failed && (hold.who.kind === "mate" || changing);
+
+/** Its check, under way, with Stop where HQ offers it to the reader. */
+function checkRunning(work: Extract<WorkProcess, { readonly at: "checking" }>): ProcessStepView {
+  const stop = changePressWords("stop");
+  return step("check", "running", PROCESS_STEP.check, {
+    actor: place(PLACE_WORDS.preview),
+    // The check runs its parts one after another: its meter stands at the part under way.
+    meter: {
+      done: doneCount(work.check) + (work.check.some(({ state }) => state === "running") ? 1 : 0),
+      total: work.check.length,
+    },
+    presses:
+      work.mayStop === true
+        ? [{ act: "stop-check", label: stop.label, tip: stop.sentence, look: "quiet" }]
+        : [],
+  });
+}
+
+/** A crew's run in it: its Work is the crew's until the run ends, and its owner tells the crew. */
+function crewStep(
+  work: Pick<WorkProcess, "owner">,
+  crew: ProcessCrew,
+  builder: ProcessActor,
+  reader: ProcessReader,
+): ProcessStepView {
+  return step("build", "running", PROCESS_STEP.build, {
+    actor: builder,
+    presses:
+      work.owner.id === reader.person.id
+        ? [
+            {
+              act: "tell-crew",
+              ...PROCESS_PRESS.tellCrew(crew.lead?.name),
+              look: "secondary",
+            },
+          ]
+        : [],
+  });
+}
 
 /** Its Mate's repair: at work while its run is known to be, and its conversation for who may open it. */
 function fixStep(
@@ -1169,21 +1204,7 @@ function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<Proc
       // A crew's run in it: its Work is the crew's, and so is the reader's part until the run
       // ends: no Accept stands waiting, and its owner tells the crew, never sends it back.
       if (work.changing === true && work.crew?.run !== undefined)
-        return [
-          step("build", "running", PROCESS_STEP.build, {
-            actor: builder,
-            presses:
-              work.owner.id === reader.person.id
-                ? [
-                    {
-                      act: "tell-crew",
-                      ...PROCESS_PRESS.tellCrew(work.crew.lead?.name),
-                      look: "secondary",
-                    },
-                  ]
-                : [],
-          }),
-        ];
+        return [crewStep(work, work.crew, builder, reader)];
       // Only HQ says its Mate has yet to finish it: its Work waits, nothing shown running.
       if (work.mateWait?.on === "finish")
         return [
@@ -1251,6 +1272,15 @@ function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<Proc
             ]),
       ];
       const merge = changePressWords("merge");
+      // A crew's run in it: what it lands is checked and merged after the run; a check that runs
+      // keeps its Stop.
+      if (work.changing === true && work.crew?.run !== undefined)
+        return [
+          ...head,
+          ...(work.at === "checking" && work.hold === undefined ? [checkRunning(work)] : []),
+          crewStep(work, work.crew, builder, reader),
+          step("merge", "waiting", merge.label),
+        ];
       if (work.hold !== undefined) {
         const { hold } = work;
         // The check it holds did not pass: it stands at it, or HQ says it did not pass.
@@ -1281,27 +1311,12 @@ function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<Proc
           }),
         ];
       }
-      if (work.at === "checking") {
-        const stop = changePressWords("stop");
+      if (work.at === "checking")
         return [
           ...head,
-          step("check", "running", PROCESS_STEP.check, {
-            actor: place(PLACE_WORDS.preview),
-            // The check runs its parts one after another: its meter stands at the part under way.
-            meter: {
-              done:
-                doneCount(work.check) +
-                (work.check.some(({ state }) => state === "running") ? 1 : 0),
-              total: work.check.length,
-            },
-            presses:
-              work.mayStop === true
-                ? [{ act: "stop-check", label: stop.label, tip: stop.sentence, look: "quiet" }]
-                : [],
-          }),
+          checkRunning(work),
           step("merge", "waiting", merge.label, { actor: personActor(work.owner, reader) }),
         ];
-      }
       // Its Mate repairs it under the Accept HQ keeps: the repair is checked before anybody merges.
       if (work.changing === true)
         return [
@@ -1329,19 +1344,6 @@ function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<Proc
     }
     case "setup":
       return setupSteps(work, reader);
-    case "merging":
-      return [
-        step("merge", "done", changePressWords("merge").label, {
-          actor: personActor(work.merge.by, reader),
-          time: reader.clock(work.merge.at),
-          presses: [whatChanged],
-        }),
-        step("github-checks", "running", PROCESS_STEP.githubChecks, {
-          actor: GITHUB,
-          meter: { done: doneCount(work.githubChecks), total: work.githubChecks.length },
-        }),
-        step("into-main", "waiting", PROCESS_STEP.intoMain, { actor: GITHUB }),
-      ];
     case "merged":
     case "live": {
       // Where GitHub merged one of its repositories outside Mate, In main says who merged each,

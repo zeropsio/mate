@@ -22,6 +22,8 @@ import type { DraftMark, WorkReading } from "./index.ts";
  */
 const UNTOLD = (iso: string) => iso;
 
+const numbered = ({ number }: { readonly number: number }) => `#${String(number)}`;
+
 /** One Draft's mark in its Mate's reading; `undefined` where HQ lists it nowhere or it has no steps. */
 export function draftMarkOf(reading: WorkReading, own: number): DraftMark | undefined {
   const change = reading.changes.find(({ number }) => number === own);
@@ -52,15 +54,20 @@ export function draftMarkOf(reading: WorkReading, own: number): DraftMark | unde
   const standing = cardStanding(process);
   const { stop, tone, waits } = standing;
   const open = stop === 1 || stop === 2;
-  // The card's word reads none of what the application offers once it is merged.
-  const words = open
-    ? changeCard(process, cardReader, {
-        number: change.number,
-        app: "",
-        production: change.work?.reach?.production === true,
-      }).word
-    : undefined;
-  const said = [words?.flag, words?.said].filter((part) => part !== undefined).join(" · ");
+  // The card's status short, as its folded row says it; the Drafts it only includes are the card's.
+  const card = open ? changeCard(process, cardReader) : undefined;
+  const status = card?.status;
+  const includes = card?.now.is === "yours" && card.now.note?.is === "includes";
+  const said = [
+    status?.short?.wrong ?? status?.wrong,
+    includes
+      ? undefined
+      : [status?.short?.says ?? status?.says, ...(status?.drafts ?? []).map(numbered)]
+          .filter((part) => part !== undefined)
+          .join(" "),
+  ]
+    .filter((part) => part !== undefined && part !== "")
+    .join(" · ");
   // Where the step is the reader's, an open card says it with its press alone, and the mark says
   // that it waits on them: it carries no word of the act (Ready to accept, Ready to merge).
   const word = said === "" && open && !waits ? workPhaseLine(line.step) : said;
@@ -79,8 +86,7 @@ export function draftMarkOf(reading: WorkReading, own: number): DraftMark | unde
   const motion: DraftMotion | undefined =
     process.at === "checking"
       ? "checking"
-      : process.at === "merging" ||
-          ((process.at === "checked" || process.at === "setup") && process.merging === true)
+      : (process.at === "checked" || process.at === "setup") && process.merging === true
         ? "merging"
         : undefined;
   return {

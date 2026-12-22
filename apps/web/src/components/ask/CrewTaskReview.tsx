@@ -21,10 +21,8 @@ export function CrewTaskReview({
   return (
     <CrewChangeSheet
       actions={read.actions}
-      app={read.frame.app}
       brief={read.brief}
       crew={read.crew}
-      mate={read.frame.mate}
       onClose={onClose}
       reader={read.frame.reader}
       title={read.title}
@@ -46,10 +44,8 @@ export function CrewRunReview({
     <>
       <CrewChangeSheet
         actions={read.actions}
-        app={read.frame.app}
         brief={read.brief}
         crew={read.crew}
-        mate={read.frame.mate}
         onClose={onClose}
         reader={read.frame.reader}
         title={read.title}

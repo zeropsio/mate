@@ -26,7 +26,6 @@ import { crewOnTaskWords } from "../crew/phrases.ts";
 import { firstAcceptOf, offeredPressWords } from "./changeReviewOffers.ts";
 import { chatDraftlessWork, type MateWorkLine } from "../mateWork.ts";
 import type { StandingReader } from "../standingReader.ts";
-import { taskWorkStep, taskWorkWord, type TaskStatus } from "./taskWork.ts";
 import {
   WORK_ASK_PRESSES,
   previewCheckRuns,
@@ -37,14 +36,11 @@ import {
 } from "./workStep.ts";
 
 import {
-  FAILED_WORD,
   PLACE_WORDS,
   PROCESS_STEP_WORDS,
-  STANDING_WORDS,
   WORK_PHASE,
   type MergedSetup,
   WORK_PHASE_WORDS,
-  type WorkState,
   type WorkStop,
   WORK_CARD_WORDS,
   workCellText,
@@ -68,7 +64,6 @@ import type {
   ProcessHold,
   ProcessWho,
   ProcessPress,
-  ProcessReader,
   ProcessMainCheck,
   ProcessRepoMerge,
   ProcessWorkStep,
@@ -206,114 +201,6 @@ export function stepInks(step: WorkStep): {
   return { ink, rung: standingRungTone(card) };
 }
 
-/**
- * Where a task's chapter stands, as its head and the capsule pinning it say it: its stop (none
- * where it ended any other way), its word, its ink, whether work runs there and whether the step
- * is the reader's. A task with no change of its own says it in its record's quiet ink while its
- * brief waits behind another turn.
- */
-export interface ChapterStanding {
-  readonly stop: WorkStop | null;
-  readonly word: string;
-  readonly tone: WorkStanding["tone"] | "quiet";
-  readonly pulse: boolean;
-  readonly waits: boolean;
-  /** Whether its line has a Live stop (`workLiveStop`). */
-  readonly liveStop?: boolean | undefined;
-}
-
-/** A task's own record, where its chapter reads where it stands before a change of it is read. */
-export interface ChapterRecord {
-  /** Where its record says it stands; `null` until that is read. */
-  readonly status: TaskStatus | null;
-  /** HQ's Work state of the change linked to it, on its record. */
-  readonly linkedStanding?: WorkState | undefined;
-  /** Whether HQ says its work can reach Production, on its record; absent: not said. */
-  readonly reach?: HqWorkReach | undefined;
-  /** Its brief waits behind the turn under way on its Mate (`nextOnItsMate`). */
-  readonly briefQueued?: true;
-  /**
-   * Its Mate replied without a change and HQ asks the reader, who took it, to mark it done
-   * (`mark-done` on its Work).
-   */
-  readonly answered?: true | undefined;
-}
-
-/** A change's moment as a work card reads it, and whom for. */
-export interface ChapterChange {
-  readonly process: WorkProcess | null;
-  readonly reader: ProcessReader;
-}
-
-const RESTING = { tone: "quiet", pulse: false } as const;
-const STILL = { tone: "busy", pulse: false } as const;
-
-/** The ink of a task's record at each Work state: at work while making, still in review, then landed. */
-const RECORD_INK: Readonly<Record<WorkState, Pick<ChapterStanding, "tone" | "pulse">>> = {
-  notStarted: RESTING,
-  making: { tone: "busy", pulse: true },
-  checked: STILL,
-  merged: { tone: "ok", pulse: false },
-  live: { tone: "ok", pulse: false },
-  ended: RESTING,
-};
-
-/**
- * Where a task stands by its own record, while no change of it is read: its Work as the one stop
- * engine reads it (`taskWorkStep`), at the stop of its Work state and that stop's word. Its word
- * is its record's own where the record says more: replied without a change (Replied, waiting on
- * the reader, whom HQ asks to mark it done, as the pill and the Board stand it), failed, or its
- * brief waits its turn (Up next). Work that ended has no stop and says
- * how it ended.
- */
-function recordStanding(task: ChapterRecord): ChapterStanding | null {
-  const { status } = task;
-  if (status === null) return null;
-  const step = taskWorkStep(status, task.linkedStanding);
-  const stop: WorkStop | null = WORK_PHASE[step.state];
-  const at = (
-    word: string,
-    ink: Pick<ChapterStanding, "tone" | "pulse">,
-    waits = false,
-  ): ChapterStanding => ({ stop, word, ...ink, waits });
-  if (task.answered === true)
-    return at(WORK_CARD_WORDS.replied, { tone: "attention", pulse: false }, true);
-  if (status === "failed") return at(FAILED_WORD, { tone: "failed", pulse: false });
-  if (stop === null)
-    return at(taskWorkWord(step), status === "done" ? { tone: "ok", pulse: false } : RESTING);
-  // A stop under way rests; work whose change is open for review stands still at its stop.
-  if (status === "stopping") return at(STANDING_WORDS[stop], RESTING);
-  if (status === "review") return at(STANDING_WORDS[stop], STILL);
-  if (step.state === "making" && task.briefQueued === true)
-    return at(WORK_CARD_WORDS.upNext, RESTING);
-  return at(STANDING_WORDS[stop], RECORD_INK[step.state]);
-}
-
-/**
- * Where a task's chapter stands: the moment of the change HQ links to the task, as that change's
- * card says it (`cardStanding`), once the change is read; until then, what the task's own record
- * says (`recordStanding`). So the head and its capsule read Ready to accept over a card that waits
- * for Accept, never the Board lane's Drafts. Its line has a Production stop where HQ says the task's
- * work can reach Production (`workLiveStop`): the change's own answer once it is read, else the
- * `reach` on the task's record, which HQ gives a task with no change too.
- */
-export function chapterStanding(
-  task: ChapterRecord,
-  change?: ChapterChange,
-): ChapterStanding | null {
-  const record = recordStanding(task);
-  const process = change?.process ?? null;
-  if (
-    change !== undefined &&
-    process !== null &&
-    (record === null || (record.stop !== null && record.tone !== "failed"))
-  )
-    return { ...cardStanding(process), liveStop: process.liveStop === true };
-  return record === null
-    ? null
-    : { ...record, liveStop: workLiveStop(record.stop === 4 ? "live" : undefined, task.reach) };
-}
-
 /** How the card runs what HQ asks of the reader; its label is its act's press (`WORK_ASK_PRESSES`). */
 const ASK_ACTS: Partial<Record<HqWorkAsk["kind"], ProcessPress["act"]>> = {
   fix: "ask-to-fix",
@@ -346,6 +233,16 @@ function holdReviewPress(press: WorkStepPress | undefined): ProcessPress | undef
     ? undefined
     : { act: "open-review", label: press.label, look: "secondary", url };
 }
+
+/** Behind main: HQ's Check again and merge first, Check again beside it, as it offers them. */
+const updatePresses = (offers: ReadonlyArray<HqChangePress>): ReadonlyArray<ProcessPress> =>
+  (["rebuild-merge", "rebuild"] as const)
+    .filter((press) => offers.includes(press))
+    .map((press, index) => ({
+      act: press === "rebuild" ? "update-preview" : "update-merge",
+      label: changePressWords(press).label,
+      look: index === 0 ? "primary" : "secondary",
+    }));
 
 function holdPress(
   press: WorkStepPress | undefined,
@@ -385,8 +282,11 @@ export function workHold(
     repo,
     told,
     newer,
+    offers = [],
   }: {
     readonly mateName: string;
+    /** HQ's offers for the reader (`may`), where the step's own presses come from no read. */
+    readonly offers?: ReadonlyArray<HqChangePress> | undefined;
     readonly who: ProcessWho;
     /**
      * Newer work in its Draft that its Mate has not handed over (HQ stands the Draft working): who
@@ -420,8 +320,10 @@ export function workHold(
   // GitHub refused the accepted head's push (C7): its words, and Check again once fixed there.
   const refusedPush = step.cell === "C7" && step.primary?.id === "check-github";
   if (step.cell === "C13" || step.cell === "C10-main-moved" || refusedPush) {
-    const press = holdPress(step.primary, "primary");
-    const also = holdPress(step.secondary, "secondary");
+    const [
+      press = holdPress(step.primary, "primary"),
+      also = holdPress(step.secondary, "secondary"),
+    ] = step.cell === "C10-main-moved" ? updatePresses(offers) : [];
     const remark =
       step.cell === "C10-main-moved" && newer !== undefined
         ? newerWorkRemark(newer, press)
@@ -801,18 +703,16 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
   // its Stop is the way back.
   const mergeFollows = change.step.cell === "C2";
   // A crew's run on in an open change (`ProcessCrew.run`) lands its pieces on its branch and hands
-  // them over when it ends: newer work HQ does not know of yet. Accepted or not, it is a Draft
-  // being changed until the run ends: nobody accepts or merges it, it is nobody's turn, and a
-  // check or Merge of the version accepted before is not its moment. A merge already under way, or
-  // following its check, stands as it is with its Stop, and HQ's own setup change is never a Draft.
+  // them over when it ends: newer work HQ does not know of yet. It stays where HQ stands it, and
+  // until the run ends nobody accepts or merges it and it is nobody's turn. A merge already under
+  // way, or following its check, stands as it is with its Stop, as HQ's own setup change does.
   const crewAtIt =
     frame.crew?.run !== undefined &&
     (change.step.state === "making" || change.step.state === "checked") &&
     change.setup !== true &&
     !merging &&
     !mergeFollows;
-  const draftAhead = newerDraft || crewAtIt;
-  const state = draftAhead ? "making" : change.step.state;
+  const state = newerDraft ? "making" : change.step.state;
   const work = {
     process: "work",
     ...frame,
@@ -869,7 +769,10 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
     case "making":
       // Accepted, it stands at its check: running, or stopped where HQ holds it. A newer Draft
       // beside its accepted version stands as a Draft: those ticks are the older version's.
-      return accepted !== undefined && !draftAhead && (checking || change.hold !== undefined)
+      return accepted !== undefined &&
+        !newerDraft &&
+        !crewAtIt &&
+        (checking || change.hold !== undefined)
         ? {
             ...work,
             step,
@@ -917,6 +820,7 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
           ...runningCheck(record),
           ...(change.mayStop === true ? { mayStop: true } : {}),
           ...(change.pullRequest === undefined ? {} : { pullRequest: change.pullRequest }),
+          ...(crewAtIt ? { changing: true } : {}),
         };
       return {
         ...work,
@@ -936,10 +840,11 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
         merger: change.merger,
         mergeSays: change.mergeSays,
         ...(change.repoMerges === undefined ? {} : { repoMerges: change.repoMerges }),
-        ...(change.mayMerge === true ? { mayMerge: true } : {}),
+        ...(change.mayMerge === true && !crewAtIt ? { mayMerge: true } : {}),
         // A merge under way is what holds it now; a hold returns if the merge does not go through.
         ...(merging ? { merging: true } : change.hold === undefined ? {} : { hold: change.hold }),
-        ...(!merging && (change.hold?.failed === true || repairing) && change.changing === true
+        ...(crewAtIt ||
+        (!merging && (change.hold?.failed === true || repairing) && change.changing === true)
           ? { changing: true }
           : {}),
         ...(repairing && change.mateWait !== undefined ? { mateWait: change.mateWait } : {}),
@@ -1047,11 +952,14 @@ function carryingRelease(
   number: number,
   { release, meter }: WorkNextRelease = {},
 ): Extract<WorkProcess, { at: "merged" }>["release"] {
+  // HQ says the release that carried it failed whether or not a next one stands to carry it.
+  if (workBuildFailed(work, "release")) {
+    const failed = release?.inFlight;
+    return failed == null ? { state: "failed" } : { tag: failed, state: "failed" };
+  }
   if (release == null || (release.tag == null && release.inFlight == null)) return undefined;
   if (!releaseCarries(work, number, release)) return undefined;
   const tag = release.inFlight;
-  if (workBuildFailed(work, "release"))
-    return tag == null ? { state: "failed" } : { tag, state: "failed" };
   if (tag == null)
     return release.tag == null ? { state: "ready" } : { tag: release.tag, state: "ready" };
   return meter == null ? { tag, state: "running" } : { tag, state: "running", ...meter };

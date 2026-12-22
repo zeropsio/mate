@@ -19,7 +19,6 @@ import {
   standingLiterals,
 } from "../standingLiterals.ts";
 import {
-  chapterStanding,
   workMoment,
   draftlessWorkCards,
   openedPullRequest,
@@ -33,13 +32,7 @@ import {
   type WorkChangeRecord,
   previewCheck,
 } from "./workCard.ts";
-import {
-  CHANGE_CARD_WORDS,
-  changeCard,
-  sheetSendsBack,
-  phaseTips,
-  type ChangeCardFacts,
-} from "./changeCard.ts";
+import { changeCard, cardRun, sheetSendsBack, type CardFacts } from "./changeCard.ts";
 import { sheetFootPresses } from "./actPresses.ts";
 import { draftlessName } from "./workTitle.ts";
 import { changeWorkProcess, changeBeingChanged } from "./changeWork.ts";
@@ -50,6 +43,32 @@ import { acceptingPreviewBuild } from "../__fixtures__/acceptingPreviewBuild.ts"
 import { changeCardLinks } from "../changeSites.ts";
 import { noProductionGate, readyGate } from "./__fixtures__/mergedGate.ts";
 import type { MergedGateState } from "./mergedGate.ts";
+
+/** A card as the cases read it: its status's words, its presses or the one running in their seat. */
+const cardSeen = (process: WorkProcess, who: ProcessReader, facts?: CardFacts) => {
+  const card = changeCard(process, who, facts);
+  return {
+    is: card.now.is,
+    stop: card.stop,
+    toward: card.toward,
+    moves: card.moves,
+    wrong: card.status?.wrong,
+    says: card.status?.says,
+    short: card.status?.short,
+    working: card.status?.who?.at === "work",
+    asleep: card.status?.who?.at === "asleep",
+    face: card.status?.who?.face.id,
+    drafts: card.status?.drafts?.map(({ number }) => number),
+    presses: card.press !== undefined && "offers" in card.press ? card.press.offers : [],
+    running: card.press !== undefined && "running" in card.press ? card.press.running : undefined,
+    reply: card.reply,
+    mayStop: card.mayStop,
+    links: card.links,
+    run: cardRun(card),
+  };
+};
+
+const CLASHES = "Clashes with the merged code";
 
 const dana: ProcessPerson = { id: "dana", name: "Dana" };
 const rhea: ProcessPerson = { id: "rhea", name: "Rhea" };
@@ -162,12 +181,12 @@ it("WSA-NONAME: Work no Draft holds yet is called by its Board task's title wher
   });
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeCard.ts |       ? { tilesReading: true as const } →       ? {}
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts | ? { links: "reading" as const } → ? {}
 it("WSA-TILESROOM: An open change's card keeps its tiles' room while its Mate's runs are read, and keeps none once they are read; breaks: a Draft's card opens without its tiles and grows them under the reader", () => {
-  const facts = { number: 11, app: "web", production: true };
-  expect(changeCard(draft, reader(dana), facts).tilesReading).toBe(true);
+  const facts = {};
+  expect(cardSeen(draft, reader(dana), facts).links).toBe("reading");
   expect(
-    changeCard(draft, reader(dana), { ...facts, links: { kind: "none" } }).tilesReading,
+    cardSeen(draft, reader(dana), { ...facts, links: { kind: "none" } }).links,
   ).toBeUndefined();
 });
 
@@ -231,63 +250,17 @@ it("WSA125: An accepted change HQ says no longer builds on main stops at its fai
     );
     if (process === null) throw new Error("no moment");
     // The change card folds to the row that carries the reader's one press.
-    const row = changeCard(process, reader(dana), { number: 9, app: "web", production: true });
+    const row = cardSeen(process, reader(dana));
     const steps = processSteps(process, reader(dana)).steps;
     const checkStep = steps.find((item) => item.key === "check");
     expect({
       word: cardStanding(process).word,
-      press: row.rowPress?.label,
+      press: row.presses[0]?.label,
       check: checkStep?.kind === "step" ? checkStep.mark : undefined,
       stop: steps.some(
         (item) => item.kind === "step" && item.presses.some((step) => step.act === "stop-check"),
       ),
     }).toEqual({ word, press, check, stop: false });
-  }
-});
-
-// witness: packages/client-runtime/src/zerops/work/workCard.ts | (record === null || (record.stop !== null && record.tone !== "failed")) → record === null
-it("WSA126: A task chapter reads its linked change's phase and words while open. A task outcome or failure keeps its own standing", () => {
-  // The task's own record: its Mate at work on it.
-  const task = { status: "working" } as const;
-  const facts = {
-    number: 23,
-    step: hq("making", "ready to accept", { waits: true }),
-    check: [],
-    merger: { kind: "person", person: dana },
-  } as const;
-  const record = { acceptedVersion: { acceptedAt: "2026-12-06T12:38:00Z" } };
-  const cases = [
-    { change: facts, at: [1, "Ready to accept", "attention"] },
-    {
-      change: {
-        ...facts,
-        step: hq("checked", "accepted by Dana", { summary: "ready to merge", waits: true }),
-        record,
-      },
-      at: [2, "Ready to merge", "attention"],
-    },
-    {
-      change: { ...facts, step: hq("merged", "in main"), mergedAt: "2026-12-06T13:00:00Z" },
-      at: [3, "In main", "ok"],
-    },
-    {
-      change: {
-        ...facts,
-        step: hq("live", "live in v1.4.0"),
-        mergedAt: "2026-12-06T13:00:00Z",
-        releases: { before: [], live: { tag: "v1.4.0" } },
-      },
-      at: [4, "Live in v1.4.0", "ok"],
-    },
-    { change: null, at: [1, "Draft", "busy"] },
-  ] as const;
-  for (const { change, at } of cases) {
-    const process = change === null ? null : workMoment({ mate: lark, owner: dana }, change);
-    const standing = chapterStanding(
-      task,
-      process === null ? undefined : { process, reader: reader(dana) },
-    );
-    expect([standing?.stop, standing?.word, standing?.tone]).toEqual(at);
   }
 });
 
@@ -378,7 +351,7 @@ it("WSA208: A Preview build that ended runs none of its parts: a step it left st
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/processSteps.ts |               work.mayStop === true →               work.mayStop !== false
+// witness: packages/client-runtime/src/zerops/work/processSteps.ts | work.mayStop === true → work.mayStop !== false
 it("WSA209: A running check offers Stop only to a reader HQ offers it to; breaks: a teammate who did not start the build reads Stop on the check, and pressing it does nothing", () => {
   const stops = (mayStop: boolean) => {
     const process = workMoment(
@@ -400,12 +373,12 @@ it("WSA209: A running check offers Stop only to a reader HQ offers it to; breaks
       processSteps(process, reader(dana)).steps.some(
         (item) => item.kind === "step" && item.presses.some((press) => press.act === "stop-check"),
       ),
-      changeCard(process, reader(dana), { number: 23, app: "web", production: true }).mayStop,
+      cardSeen(process, reader(dana)).mayStop,
     ];
   };
   expect([stops(true), stops(false)]).toEqual([
     [true, true],
-    [false, undefined],
+    [false, false],
   ]);
 });
 
@@ -432,7 +405,7 @@ it("WSA211: A checked change's merger step offers Merge only to a reader HQ offe
 });
 
 // witness: packages/client-runtime/src/zerops/work/workCard.ts |     frame.crew?.run !== undefined && →     frame.crew?.run === undefined &&
-it("WSA-CREWMERGE: A change a crew's run works in after its Accept, its check running or passed, stands as the Draft the crew is working on: its card says so and waits on nobody, nothing offers Merge, and its owner's step tells the crew; a merge its person already asked for, which follows the check, stands with its Stop; once the run ended, its check and its Merge are the reader's again; breaks: the owner reads Ready to merge and merges the version accepted before, closing the change under the crew still landing into it", () => {
+it("WSA-CREWMERGE: A change a crew's run works in after its Accept, its check running or passed, keeps HQ's stop while the crew works on it: its card says so and waits on nobody, nothing offers Merge, and its owner's step tells the crew; a merge its person already asked for, which follows the check, stands with its Stop; once the run ended, its check and its Merge are the reader's again; breaks: the owner reads Ready to merge and merges the version accepted before, closing the change under the crew still landing into it", () => {
   const crew = {
     name: "Feature crew",
     lead: { id: "nell", name: "Nell", tint: "sky" as const },
@@ -454,7 +427,7 @@ it("WSA-CREWMERGE: A change a crew's run works in after its Accept, its check ru
   const seen = (checkRuns: boolean, frameCrew: typeof crew) => {
     const process = workMoment({ mate: lark, owner: dana, crew: frameCrew }, checked(checkRuns));
     if (process === null) throw new Error("no moment");
-    const card = changeCard(process, reader(dana), { number: 23, app: "web", production: false });
+    const card = cardSeen(process, reader(dana));
     const acts = [
       ...card.presses.map(({ act }) => act),
       ...processSteps(process, reader(dana)).steps.flatMap((item) =>
@@ -463,20 +436,22 @@ it("WSA-CREWMERGE: A change a crew's run works in after its Accept, its check ru
     ];
     return {
       at: process.at,
-      word: card.word?.said,
+      word: card.says,
       waits: cardStanding(process).waits,
       merges: acts.includes("merge"),
       tells: acts.includes("tell-crew"),
     };
   };
   const crewWorks = {
-    at: "draft",
     word: "Feature crew is working on it",
     waits: false,
     merges: false,
     tells: true,
   };
-  expect([seen(false, atWork), seen(true, atWork)]).toEqual([crewWorks, crewWorks]);
+  expect([seen(false, atWork), seen(true, atWork)]).toEqual([
+    { at: "checked", ...crewWorks },
+    { at: "checking", ...crewWorks },
+  ]);
   expect([seen(false, crew), seen(true, crew).at]).toEqual([
     { at: "checked", word: undefined, waits: true, merges: true, tells: false },
     "checking",
@@ -486,7 +461,7 @@ it("WSA-CREWMERGE: A change a crew's run works in after its Accept, its check ru
   );
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeCard.ts |   if (process.maySendBack !== true || reader.asks === false) return false; →   if (process.maySendBack !== true) return false;
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts | work.maySendBack === true && reader.asks !== false, → work.maySendBack === true,
 it("WSA207: A reader who cannot ask the work's Mate is drawn no Ask press, on its card or on its steps; breaks: a merger reviewing an automated Mate's Draft reads Ask Lark to change it, and pressing it does nothing", () => {
   const process = workMoment(
     { mate: lark, owner: dana },
@@ -501,10 +476,10 @@ it("WSA207: A reader who cannot ask the work's Mate is drawn no Ask press, on it
   );
   if (process === null) throw new Error("no moment");
   const asks = (who: ProcessReader) => {
-    const card = changeCard(process, who, { number: 7, app: "web", production: false });
+    const card = cardSeen(process, who);
     const steps = processSteps(process, who).steps;
     return [
-      card.presses.some((press) => press.act === "ask-to-change"),
+      card.reply,
       steps.some(
         (step) =>
           step.kind === "person" &&
@@ -530,36 +505,6 @@ it("WSA206: HQ's ask to try again on a change's hold is a press that asks its Ma
     ["ask-to-fix", "Ask Lark to fix it"],
     ["ask-to-fix", "Ask Lark to fix it"],
   ]);
-});
-
-// witness: packages/client-runtime/src/zerops/work/workCard.ts | : { ...record, liveStop: workLiveStop(record.stop === 4 ? "live" : undefined, task.reach) }; → : { ...record, liveStop: workLiveStop(undefined, undefined) };
-it("WSA161: A task's chapter heading has a Live stop wherever HQ says its work can reach Production, from its change once read and from its own record before, and keeps it at Live; breaks: an In progress task with no Draft yet draws 3 stops where its Board sheet draws 4, or a live task's heading drops the Live stop it stands at", () => {
-  const record = (stop: 1 | 4) => ({ status: stop === 1 ? "working" : "live" }) as const;
-  const reaches = { production: true } as const;
-  const making = workMoment(
-    { mate: lark, owner: dana },
-    {
-      number: 23,
-      step: hq("making"),
-      check: [],
-      merger: { kind: "person", person: dana },
-      reach: reaches,
-    },
-  );
-  const cases = [
-    { change: null, at: record(1), reach: reaches, live: true },
-    { change: null, at: record(1), reach: { production: false }, live: false },
-    { change: null, at: record(1), reach: undefined, live: false },
-    { change: null, at: record(4), reach: undefined, live: true },
-    { change: making, at: record(1), reach: undefined, live: true },
-  ] as const;
-  for (const { change, at, reach, live } of cases)
-    expect(
-      chapterStanding(
-        { ...at, reach },
-        change === null ? undefined : { process: change, reader: reader(dana) },
-      )?.liveStop,
-    ).toBe(live);
 });
 
 // witness: packages/client-runtime/src/zerops/work/workCard.ts |       if (checkRuns && !repairing && change.hold === undefined && !merging) →       if (false)
@@ -603,7 +548,7 @@ it("WSA149: An accepted change whose Preview check still runs stands at its chec
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeCard.ts | meter: facts.checkUsualMs !== undefined, → meter: true,
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts | meter: meter?.usualMs !== undefined || meter?.total !== undefined, → meter: true,
 it("WSA196: A running check's bar is paced by its application's usual check time where one is measured, and is not drawn without one, however many parts it builds: a first build shows its clock alone; breaks: a nine-minute build shows a bar that sits empty the whole time, or one that jumps part by part", () => {
   const runOf = (parts: number, checkUsualMs: number | undefined) => {
     const record: WorkChangeRecord = {
@@ -637,10 +582,7 @@ it("WSA196: A running check's bar is paced by its application's usual check time
       },
     );
     if (process === null) throw new Error("no moment");
-    const run = changeCard(process, reader(dana), {
-      number: 7,
-      app: "shop",
-      production: true,
+    const run = cardSeen(process, reader(dana), {
       ...(checkUsualMs === undefined ? {} : { checkUsualMs }),
     }).run;
     return run === undefined ? undefined : { meter: run.meter, usualMs: run.usualMs };
@@ -685,8 +627,8 @@ it("WSA177: A running Preview check names each part as people read it, its stage
       },
     );
     if (process === null) throw new Error("no moment");
-    return changeCard(process, reader(dana), { number: 7, app: "shop", production: true }).run
-      ?.steps;
+    const run = cardSeen(process, reader(dana)).run;
+    return run?.steps[run.at];
   };
   expect([
     runOf([{ part: "appstage", phase: "build", state: "started" }]),
@@ -694,7 +636,7 @@ it("WSA177: A running Preview check names each part as people read it, its stage
       { part: "apistage", phase: "deploy", state: "passed" },
       { part: "webstage", phase: "build", state: "started" },
     ]),
-  ]).toEqual([["Checking"], ["Checking: api, web · 1 of 2", "Checking: api, web · 2 of 2"]]);
+  ]).toEqual(["Checking", "Checking: api, web · 1 of 2"]);
 });
 
 const buildingParts = (): WorkProcess => ({
@@ -718,7 +660,7 @@ const tile = (name: string) => ({
   changed: true,
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeCard.ts | links.parts.some((part) => part.name === name && part.address !== undefined), → links.parts.some((part) => part.name === name),
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts | part.name === name && part.address !== undefined) === → part.name === name) ===
 it("WSA-NAMEDBUILD: A build of several parts counts them alone where a tile that opens stands for every part it builds, and names them where none does; breaks: the progress repeats Checking: api, web over the api and web tiles, or counts parts nobody can open", () => {
   const opens = (name: string) => ({
     ...tile(name),
@@ -730,10 +672,7 @@ it("WSA-NAMEDBUILD: A build of several parts counts them alone where a tile that
     },
   });
   const stepOf = (links?: ReadonlyArray<ReturnType<typeof tile>>) =>
-    changeCard(buildingParts(), reader(dana), {
-      number: 16,
-      app: "web",
-      production: true,
+    cardSeen(buildingParts(), reader(dana), {
       ...(links === undefined
         ? {}
         : {
@@ -753,13 +692,10 @@ it("WSA-NAMEDBUILD: A build of several parts counts them alone where a tile that
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeCard.ts | turns: facts.checkUsualMs === undefined, → turns: false,
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts | turns: meter !== undefined && meter.usualMs === undefined, → turns: false,
 it("WSA-TURNS: A build with no usual time to fill a meter by turns its mark, one with a usual time fills its meter instead; breaks: a first build's progress stands still with nothing moving while it builds for minutes", () => {
   const runOf = (checkUsualMs?: number) => {
-    const run = changeCard(buildingParts(), reader(dana), {
-      number: 16,
-      app: "web",
-      production: true,
+    const run = cardSeen(buildingParts(), reader(dana), {
       ...(checkUsualMs === undefined ? {} : { checkUsualMs }),
     }).run;
     return [run?.meter, run?.turns];
@@ -871,7 +807,7 @@ it("WSA-CHECKRETRY: A Preview build whose Mate waits to try again, as a preview 
       },
     );
     if (process === null) throw new Error("no moment");
-    const card = changeCard(process, reader(dana), { number: 7, app: "shop", production: true });
+    const card = cardSeen(process, reader(dana));
     return { steps: card.run?.steps, meter: card.run?.meter };
   };
   expect([
@@ -885,7 +821,7 @@ it("WSA-CHECKRETRY: A Preview build whose Mate waits to try again, as a preview 
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeCard.ts | const merges = process.step.cell === "C2"; → const merges = false;
+// witness: packages/client-runtime/src/zerops/work/changeNow.ts | const merges = work.step.cell === "C2"; → const merges = false;
 it("WSA-THENMERGES: A Preview build that an Accept and merge or an Update and merge started says the merge that follows on each step; one with no merge after it says none; breaks: Accept and merge reads Checking and the person cannot tell it merges on its own", () => {
   const runOf = (
     cell: "C1" | "C2",
@@ -919,8 +855,8 @@ it("WSA-THENMERGES: A Preview build that an Accept and merge or an Update and me
       },
     );
     if (process === null) throw new Error("no moment");
-    return changeCard(process, reader(dana), { number: 7, app: "shop", production: true }).run
-      ?.steps;
+    const run = cardSeen(process, reader(dana)).run;
+    return run?.steps[run.at];
   };
   const one = [{ part: "appstage", phase: "build", state: "started" }] as const;
   const two = [
@@ -928,12 +864,9 @@ it("WSA-THENMERGES: A Preview build that an Accept and merge or an Update and me
     { part: "webstage", phase: "build", state: "started" },
   ] as const;
   expect([runOf("C2", one), runOf("C2", two), runOf("C1", one)]).toEqual([
-    ["Checking · merges if it passes"],
-    [
-      "Checking: api, web · 1 of 2 · merges if it passes",
-      "Checking: api, web · 2 of 2 · merges if it passes",
-    ],
-    ["Checking"],
+    "Checking · merges if it passes",
+    "Checking: api, web · 1 of 2 · merges if it passes",
+    "Checking",
   ]);
 });
 
@@ -965,11 +898,7 @@ it("WSA-MERGEFOLLOWS: While the build an Accept and merge started runs, its shee
       },
     );
     if (process === null) throw new Error("no moment");
-    const { presses } = changeCard(process, reader(dana), {
-      number: 7,
-      app: "shop",
-      production: true,
-    });
+    const { presses } = cardSeen(process, reader(dana));
     return [presses.length, sheetSendsBack(process, reader(dana))];
   };
   expect([asks("C2"), asks("C1")]).toEqual([
@@ -1023,11 +952,7 @@ it("WSA-NEWERACCEPTED: A newer Draft beside an accepted version, once accepted a
     { ...standingReader, mate: lark },
   );
   if (process === null) throw new Error("no moment");
-  const card = changeCard(process, reader(people.reader), {
-    number: 20,
-    app: "web",
-    production: false,
-  });
+  const card = cardSeen(process, reader(people.reader));
   expect([
     step.cell,
     process.at,
@@ -1309,7 +1234,7 @@ it("WSA119: A checked change GitHub's lost connection holds draws that hold on i
   }
 });
 
-// witness: packages/client-runtime/src/zerops/work/workCard.ts | const also = holdPress(step.secondary, "secondary"); → const also = undefined;
+// witness: packages/client-runtime/src/zerops/work/workCard.ts | also = holdPress(step.secondary, "secondary"), → also = undefined,
 it("WSA-UNARCHIVE: A checked change an archived GitHub repository holds gives the reader HQ asks Unarchive on GitHub and Disconnect on its hold, a gone one Disconnect alone; breaks: the card offers only Unarchive and no way to keep working in Mate", () => {
   const acts = (literal: Parameters<typeof navigationStandingLiteral>[2]) => {
     const change = navigationStandingLiteral(22, "Show opening hours", { ...literal, asks: true });
@@ -1521,16 +1446,7 @@ it("WSA162: A change's move is held by the reader where HQ waits on them, else b
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeCard.ts |     const lead = reasonLead(why); →     const lead = why;
-it("WSA-FAILWORD: A failed check's word, the one a row shows, says why without the files its reason lists, while its card's line keeps them; breaks: the Mate card's row shows a merge conflict's paths in place of the Draft's title", () => {
-  const failed = CHANGE_CARD_WORDS.failed("merge conflict: apps/web/src/a.tsx, apps/web/src/b.tsx");
-  expect(failed).toEqual({
-    line: "merge conflict: apps/web/src/a.tsx, apps/web/src/b.tsx",
-    word: "merge conflict",
-  });
-});
-
-// witness: packages/client-runtime/src/zerops/work/changeCard.ts |     hold.merge === true →     hold.merge !== true
+// witness: packages/client-runtime/src/zerops/work/changeNow.ts | if (hold.merge === true) return { → if (hold.merge !== true) return {
 it("WSA-NOTMERGED: A change whose check passed and whose Merge did not land says on its card that it didn't merge and why, the repository HQ refused it in first where it touches several, never that its check failed; breaks: a Merge another landing raced to main reads \"The check failed: didn't merge\" on a change whose Preview passed", () => {
   const standingReader = { mateName: "Opal", userId: "dana", person: () => "Dana" };
   const card = (repos: ReadonlyArray<string>) => {
@@ -1551,26 +1467,16 @@ it("WSA-NOTMERGED: A change whose check passed and whose Merge did not land says
       { ...standingReader, mate: lark },
     );
     if (process === null) throw new Error("no moment");
-    const shown = changeCard(process, reader(people.reader), {
-      number: 31,
-      app: "web",
-      production: true,
-    });
-    return { line: shown.line, word: shown.word };
+    const shown = cardSeen(process, reader(people.reader));
+    return [shown.wrong, shown.short?.wrong];
   };
   expect([card(["web"]), card(["api", "web"])]).toEqual([
-    {
-      line: { flag: "Didn’t merge. Other work merged while it was merging." },
-      word: { flag: "Didn’t merge" },
-    },
-    {
-      line: { flag: "web didn’t merge. Other work merged while it was merging." },
-      word: { flag: "Didn’t merge in web" },
-    },
+    ["Didn’t merge. Other work merged while it was merging.", "Didn’t merge"],
+    ["web didn’t merge. Other work merged while it was merging.", "Didn’t merge in web"],
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeCard.ts | if (hold.told === true && press === undefined) { → if (hold.told === true) {
+// witness: packages/client-runtime/src/zerops/work/changeNow.ts | if (hold?.told === true && hold.press === undefined && trouble !== undefined) → if (hold?.told === true && trouble !== undefined)
 it("WSA-TOLDWAITS: A Draft whose check failed and whose Mate took the notice and stopped offers the reader HQ asks the same press Needs you does, and never says its Mate is on it while HQ asks anyone; breaks: the card says the Mate is on it with no press while Needs you lists the fix", () => {
   const presses = (who: ProcessPerson) => {
     const process: WorkProcess = {
@@ -1585,11 +1491,7 @@ it("WSA-TOLDWAITS: A Draft whose check failed and whose Mate took the notice and
         press: { act: "ask-to-fix", label: "Ask Lark to fix it", look: "primary" },
       },
     };
-    return changeCard(process, reader(dana), {
-      number: 11,
-      app: "web",
-      production: true,
-    }).presses.map(({ act }) => act);
+    return cardSeen(process, reader(dana)).presses.map(({ act }) => act);
   };
   expect([presses(dana), presses(rhea)]).toEqual([["ask-to-fix"], []]);
 });
@@ -1708,18 +1610,14 @@ it("WSA-REPAIRENDED: A Draft whose check failed and whose Mate's repair ended wi
     { ...standingReader, mate: lark },
   );
   if (process === null) throw new Error("no moment");
-  const card = changeCard(process, reader(people.reader), {
-    number: 55,
-    app: "web",
-    production: false,
-  });
+  const card = cardSeen(process, reader(people.reader));
   expect([
     processSteps(process, reader(people.reader)).steps.map((item) => [
       item.key,
       item.kind === "step" ? item.mark : item.kind,
       item.kind === "link" ? [] : item.presses.map(({ act }) => act),
     ]),
-    card.line?.said,
+    card.says,
     card.presses.map(({ act }) => act),
   ]).toEqual([
     [
@@ -1757,16 +1655,12 @@ it("WSA175: A ready Draft whose Mate is at work on it reads that its Mate is cha
       { atWork: atWork ? "changing" : null },
     );
     if (process === null) throw new Error("no moment");
-    const card = changeCard(process, reader(people.reader), {
-      number: 15,
-      app: "web",
-      production: false,
-    });
+    const card = cardSeen(process, reader(people.reader));
     const { stop, tone, waits } = cardStanding(process);
     const accepts = (acts: ReadonlyArray<string>) =>
       acts.filter((act) => act === "accept-draft" || act === "accept-merge");
     return {
-      working: card.word?.working === true,
+      working: card.working,
       card: accepts(card.presses.map(({ act }) => act)),
       panel: accepts(
         processSteps(process, reader(people.reader)).steps.flatMap((item) =>
@@ -1812,18 +1706,14 @@ it("WSA-WAITSFINISH: A Draft HQ stands not handed over, with no turn of its Mate
       { atWork },
     );
     if (process === null) throw new Error("no moment");
-    const card = changeCard(process, reader(people.reader), {
-      number: 19,
-      app: "web",
-      production: false,
-    });
+    const card = cardSeen(process, reader(people.reader));
     const { tone, pulse } = cardStanding(process);
     const work = processSteps(process, reader(people.reader)).steps.find(
       (item) => item.kind === "step" && item.key === "build",
     );
     return {
-      line: card.line?.said,
-      working: card.word?.working === true,
+      line: card.says,
+      working: card.working,
       tone,
       pulse,
       work: work?.kind === "step" ? work.mark : undefined,
@@ -1871,12 +1761,8 @@ it("WSA-NEWERFINISH: An accepted change whose Mate pushed a newer version it nev
       { atWork },
     );
     if (process === null) throw new Error("no moment");
-    const card = changeCard(process, reader(people.reader), {
-      number: 38,
-      app: "web",
-      production: false,
-    });
-    return { line: card.line?.said, working: card.word?.working === true };
+    const card = cardSeen(process, reader(people.reader));
+    return { line: card.says, working: card.working };
   };
   expect([step.cell, seen(null), seen("changing")]).toEqual([
     "D10",
@@ -1885,8 +1771,8 @@ it("WSA-NEWERFINISH: An accepted change whose Mate pushed a newer version it nev
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeCard.ts |     !cardAsksToChange(process, reader) →     true
-it("WSA-ONEWAYBACK: Where HQ offers its reader Send back, a change's sheet stands one way back: Ask its Mate to change it on its card, on a ready Draft as on an accepted change that clashes with main, and no Send back under it; a reader who cannot ask its Mate keeps Send back alone; breaks: the sheet offers Ask Lark to change it and Send back side by side, or leaves a reader who cannot ask with no way back", () => {
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts | !changeCard(process, reader).reply → true
+it("WSA-ONEWAYBACK: Where HQ offers its reader Send back, a change's sheet stands one way back: Reply on its card, on a ready Draft as on an accepted change that clashes with main, and no Send back under it; a reader who cannot ask its Mate keeps Send back alone; breaks: the sheet offers Reply and Send back side by side, or leaves a reader who cannot ask with no way back", () => {
   const standingReader = { mateName: "Lark", userId: "dana", person: () => "Dana" };
   const seen = (answer: Parameters<typeof navigationStandingLiteral>[2], asks: boolean) => {
     const change = {
@@ -1912,7 +1798,7 @@ it("WSA-ONEWAYBACK: Where HQ offers its reader Send back, a change's sheet stand
       ...reader(people.reader),
       ...(asks ? {} : { asks: false }),
     };
-    const card = changeCard(process, sheetReader, { number: 38, app: "web", production: false });
+    const card = cardSeen(process, sheetReader);
     const foot = sheetFootPresses(
       answer.may.map((press) => ({ press })),
       {
@@ -1921,10 +1807,7 @@ it("WSA-ONEWAYBACK: Where HQ offers its reader Send back, a change's sheet stand
         sendsBack: sheetSendsBack(process, sheetReader),
       },
     );
-    return [
-      card.presses.some(({ act }) => act === "ask-to-change"),
-      foot.some(({ press }) => press === "send-back"),
-    ];
+    return [card.reply, foot.some(({ press }) => press === "send-back")];
   };
   const ready = {
     ...standingLiterals.readyAcceptFirst,
@@ -1971,7 +1854,7 @@ it("WSA-MERGINGNOBACK: A checked change HQ offers Send back has it in its sheet,
   const seen = (press: string | undefined) => {
     const work = mergePressed(process, press);
     const sheetReader = reader(people.reader);
-    const card = changeCard(work, sheetReader, { number: 38, app: "web", production: false });
+    const card = cardSeen(work, sheetReader);
     const foot = sheetFootPresses(
       answer.may.map((each) => ({ press: each })),
       {
@@ -1980,10 +1863,7 @@ it("WSA-MERGINGNOBACK: A checked change HQ offers Send back has it in its sheet,
         sendsBack: sheetSendsBack(work, sheetReader),
       },
     );
-    return [
-      card.presses.some(({ act }) => act === "ask-to-change"),
-      foot.some(({ press: each }) => each === "send-back"),
-    ];
+    return [card.reply, foot.some(({ press: each }) => each === "send-back")];
   };
   expect([seen(undefined), seen("merge")]).toEqual([
     [false, true],
@@ -1991,7 +1871,7 @@ it("WSA-MERGINGNOBACK: A checked change HQ offers Send back has it in its sheet,
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeCard.ts |     ...(facts.links === undefined || facts.links.kind === "none" || process.at === "live" →     ...(facts.links === undefined || facts.links.kind === "none" || process.changing === true
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts | ...(work.at === "live" || facts.links?.kind === "none" → ...(work.at === "live" || now.is === "worked-on" || now.is === "unfinished" || facts.links?.kind === "none"
 it("WSA-WORKINGOPEN: A Draft its Mate still works on, not handed over, keeps its running copy's Open on its card for its author and a colleague alike and offers no Accept; once handed over it offers its author HQ's Accept beside Open; breaks: a working Draft can be accepted before its Mate hands it over, or the person cannot open what the Mate already shows", () => {
   const links = {
     kind: "copy" as const,
@@ -2032,14 +1912,12 @@ it("WSA-WORKINGOPEN: A Draft its Mate still works on, not handed over, keeps its
       { atWork: null },
     );
     if (process === null) return "no moment";
-    const card = changeCard(process, reader(who), {
-      number: 16,
-      app: "web",
-      production: false,
+    const card = cardSeen(process, reader(who), {
       links,
     });
     const accept = card.presses.some(({ act }) => act === "accept-draft" || act === "accept-merge");
-    return `${card.links?.parts[0]?.address === undefined ? "no open" : "open"}, ${accept ? "accept" : "no accept"}`;
+    const tile = card.links === "reading" ? undefined : card.links?.parts[0];
+    return `${tile?.address === undefined ? "no open" : "open"}, ${accept ? "accept" : "no accept"}`;
   };
   const ready: Parameters<typeof navigationStandingLiteral>[2] = {
     ...standingLiterals.ready,
@@ -2076,7 +1954,7 @@ it("WSA-MATEUPDATE: A ready Draft whose Accept HQ withholds until its Mate is up
       { atWork: null },
     );
     if (process === null) return "no moment";
-    const card = changeCard(process, reader(who), { number: 17, app: "web", production: false });
+    const card = cardSeen(process, reader(who));
     const accept = card.presses.some(({ act }) => act === "accept-draft" || act === "accept-merge");
     const standing = cardStanding(process);
     return `${standing.word}, ${accept ? "accept" : "no accept"}, ${standing.waits ? "waits" : "nobody"}`;
@@ -2145,19 +2023,15 @@ const pausedCard = (resumesAt: number | null) => {
     { atWork: { resumesAt } },
   );
   if (process === null) throw new Error("no moment");
-  const model = changeCard(process, reader(people.reader), {
-    number: 9,
-    app: "web",
-    production: true,
-  });
+  const model = cardSeen(process, reader(people.reader));
   return {
-    line: model.line?.said,
+    line: model.says,
     presses: model.presses.map(({ act }) => act),
-    ...(model.line?.resting === true ? { rests: !model.pulse } : {}),
+    ...(model.asleep ? { rests: !model.moves } : {}),
   };
 };
 
-// witness: packages/client-runtime/src/zerops/work/changeCard.ts | : mateWait?.on === "resume" → : false
+// witness: packages/client-runtime/src/zerops/work/changeNow.ts | if (wait?.on === "resume") return { → if (wait?.on === "never") return {
 it("WSA-WAITSRESUME: A ready Draft whose rework a usage limit paused waits until its Mate resumes, saying when where the limit says, with no Accept; breaks: a rework paused for hours offers its Draft's Accept, or reads as its Mate changing it while nothing runs", () => {
   expect([pausedCard(Date.parse("2026-12-06T19:00:00Z")), pausedCard(null)]).toEqual([
     { line: "Lark resumes at 19:00", presses: [], rests: true },
@@ -2165,12 +2039,12 @@ it("WSA-WAITSRESUME: A ready Draft whose rework a usage limit paused waits until
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeCard.ts |   const rests = crew === undefined && mateWait?.on === "resume"; →   const rests = false;
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts | who: { face: at.mate, at: "asleep" }, → who: { face: at.mate, at: "work" },
 it("WSA-RESTS: A Draft whose rework waits out a usage limit draws its Mate's face asleep and its stop still, while nothing works on it; breaks: a rework paused for hours breathes and shows its Mate at work", () => {
   expect(pausedCard(Date.parse("2026-12-06T19:00:00Z")).rests).toBe(true);
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeCard.ts | mateWait.at === null || mateWait.at <= reader.now → mateWait.at === null
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts | until === null || until <= at.reader.now → until === null
 it("WSA-RESUMEPAST: A paused rework's Draft whose reset time has passed says only that it waits until its Mate resumes, naming no time; breaks: a Mate that has not come back yet reads as resuming at a time already gone", () => {
   expect(pausedCard(Date.parse("2026-12-06T16:00:00Z"))).toEqual({
     line: "Lark resumes soon",
@@ -2203,11 +2077,7 @@ it("WSA-NEWHEAD: A change whose recheck failed, and whose Mate then pushed a new
     { ...standingReader, mate: lark },
   );
   if (process === null) throw new Error("no moment");
-  const acts = changeCard(process, reader(people.reader), {
-    number: 7,
-    app: "web",
-    production: true,
-  }).presses.map(({ act }) => act);
+  const acts = cardSeen(process, reader(people.reader)).presses.map(({ act }) => act);
   // The step Needs you, the strip and the sheet read: the new version's Accept, no failed recheck.
   expect({ cell: step.cell, accepts: acts.includes("accept-draft") }).toEqual({
     cell: "D3",
@@ -2268,8 +2138,8 @@ it("WSA-STOPPED: A Draft whose check a press stopped draws its check stopped by 
     const step = processSteps(process, reader(dana)).steps.find(
       (item) => item.kind === "step" && item.mark === "stopped",
     );
-    const card = changeCard(process, reader(dana), { number: 9, app: "shop", production: true });
-    return [step?.kind === "step" ? step.actor?.kind : undefined, card.word?.said !== undefined];
+    const card = cardSeen(process, reader(dana));
+    return [step?.kind === "step" ? step.actor?.kind : undefined, card.says !== undefined];
   };
   expect([stoppedOf("stopped"), stoppedOf(undefined)]).toEqual([
     ["person", true],
@@ -2307,8 +2177,8 @@ it("WSA-MERGE-ORDER: A checked change that merges into several repositories says
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeCard.ts |   return waitingOn(base, process, reader); →   return base;
-it("WSA-CARDWAITS: A checked change whose Merge is a colleague's leads its card's line and its folded row with that colleague, and names nobody where a role merges; breaks: the card says nothing of who it waits for, and the person cannot tell whom to ask", () => {
+// witness: packages/client-runtime/src/zerops/work/changeNow.ts | if (who.kind === "person") return { is: "waits-for", who: who.person, trouble }; → if (who.kind === "person") return { is: "said", ...saidBy(work) };
+it("WSA-CARDWAITS: A checked change whose Merge is a colleague's says it waits for that colleague beside their face, and names nobody where a role merges; breaks: the card says nothing of who it waits for, and the person cannot tell whom to ask", () => {
   const checked = (merger: Extract<WorkProcess, { at: "checked" }>["merger"]): WorkProcess => ({
     process: "work",
     mate: lark,
@@ -2320,15 +2190,15 @@ it("WSA-CARDWAITS: A checked change whose Merge is a colleague's leads its card'
     merger,
   });
   const leads = (work: WorkProcess) => {
-    const card = changeCard(work, reader(dana), { number: 7, app: "web", production: false });
-    return [card.line?.person?.id ?? null, card.word?.person?.id ?? null];
+    const card = cardSeen(work, reader(dana));
+    return [card.says, card.face];
   };
   expect([
     leads(checked({ kind: "person", person: rhea })),
     leads(checked({ kind: "role", words: "a merger" })),
   ]).toEqual([
-    ["rhea", "rhea"],
-    [null, null],
+    ["Waits for Rhea", "rhea"],
+    [undefined, undefined],
   ]);
 });
 
@@ -2358,8 +2228,7 @@ it("WSA-NEXTRELEASE: A merged change's card says the release it goes live in wit
       },
     );
     if (process === null) throw new Error("no moment");
-    return changeCard(process, reader(dana), { number: 23, app: "web", production: !noProduction })
-      .line?.said;
+    return cardSeen(process, reader(dana)).says;
   };
   const live: WorkProcess = {
     process: "work",
@@ -2375,14 +2244,14 @@ it("WSA-NEXTRELEASE: A merged change's card says the release it goes live in wit
     said(["c:23"]),
     said(null),
     said(undefined),
-    changeCard(live, reader(dana), { number: 7, app: "web", production: true }).line?.version,
+    cardSeen(live, reader(dana)).says,
   ]).toEqual([
     "Goes live in v0.1.5 with 2 others",
     "Goes live in v0.1.5 with 1 other",
     "Goes live in v0.1.5",
     "Goes live in v0.1.5",
     "Not live yet",
-    { tag: "v1.3.0" },
+    "Live in v1.3.0",
   ]);
 });
 
@@ -2413,7 +2282,7 @@ it("WSA-NAMEDBYSLIDE: A merged change's way out names the release that carries i
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeCard.ts | if (process.release?.state === "running" && process.outsideProduction !== true) { → if (process.release?.state === "ready" && process.outsideProduction !== true) {
+// witness: packages/client-runtime/src/zerops/work/changeNow.ts | if (work.release?.state === "running" && → if (work.release?.state === "ready" &&
 it("WSA-RELEASING: A merged change whose release is on its way says Releasing with that release's version in its progress, where before it said the release it goes out in, and its release stays one press away; breaks: the card says it goes out with a release while the app bar and the menu say Releasing", () => {
   const card = (inFlight: string | null) => {
     const process = workMoment(
@@ -2431,13 +2300,10 @@ it("WSA-RELEASING: A merged change whose release is on its way says Releasing wi
       },
     );
     if (process === null) throw new Error("no moment");
-    const shown = changeCard(process, reader(dana), {
-      number: 23,
-      app: "web",
-      production: true,
+    const shown = cardSeen(process, reader(dana), {
       releaseGate: readyGate(2, "v0.1.5"),
     });
-    return [shown.line?.said ?? shown.run?.steps[0], shown.presses.map(({ act }) => act)];
+    return [shown.says ?? shown.run?.steps[0], shown.presses.map(({ act }) => act)];
   };
   expect([card(null), card("v0.1.5")]).toEqual([
     ["Goes live in v0.1.5 with 1 other", ["open-release"]],
@@ -2445,7 +2311,7 @@ it("WSA-RELEASING: A merged change whose release is on its way says Releasing wi
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeCard.ts | return [...holdPresses(reader, hold.press), ...holdPresses(reader, hold.also)].map( → return [hold.press!].map(
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts | const offers = [...holdPresses(reader, hold.press), ...holdPresses(reader, hold.also)].map( → const offers = [hold.press!].map(
 it("WSA-CARDSIGNIN: A failed check's card offers Sign in in place of the ask that would wake its Mate where that Mate needs the reader's sign-in, as its steps do; breaks: the change's sheet asks a signed-out Mate to fix it over its own Sign in", () => {
   const record = brokenOnMain("fix");
   const step = changeWorkStep(record, { mateName: "Opal", userId: "dana", person: () => "Dana" });
@@ -2465,10 +2331,7 @@ it("WSA-CARDSIGNIN: A failed check's card offers Sign in in place of the ask tha
     },
   );
   if (process === null) throw new Error("no moment");
-  const presses = (who: ProcessReader) =>
-    changeCard(process, who, { number: 9, app: "web", production: true }).presses.map(
-      ({ act }) => act,
-    );
+  const presses = (who: ProcessReader) => cardSeen(process, who).presses.map(({ act }) => act);
   expect([presses(reader(dana)), presses({ ...reader(dana), asks: false, signIn: true })]).toEqual([
     ["ask-to-fix"],
     ["sign-in"],
@@ -2518,17 +2381,7 @@ it("WSA-REVIEW-OPEN: A change GitHub's reviewer asked changes of draws Open the 
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeCard.ts |   return stop < at ? "passed" : stop === at ? "here" : "ahead"; →   return stop <= at ? "passed" : stop === at ? "here" : "ahead";
-it("WSA-STEP-TIP: Each stop's tip stands as its stop does, passed, the one the work stands at, or ahead, and says in one line what the stop is, the same wherever the work stands; breaks: a merged card's Production tip says your users have it before any release carried it", () => {
-  const facts = { number: 9, app: "web", production: true };
-  const merged = phaseTips(draft, 2, facts);
-  const live = phaseTips(draft, 3, facts);
-  expect(merged.map(({ standing }) => standing)).toEqual(["passed", "passed", "here", "ahead"]);
-  expect(live.map(({ standing }) => standing)).toEqual(["passed", "passed", "passed", "here"]);
-  expect(merged.map(({ head }) => head)).toEqual(live.map(({ head }) => head));
-});
-
-// witness: packages/client-runtime/src/zerops/work/changeCard.ts | if (process.queued === true) { → if (process.queued === false) {
+// witness: packages/client-runtime/src/zerops/work/changeNow.ts | if (work.queued === true) → if (work.queued === false)
 it("WSA-QUEUEDCHECK: A check whose build waits queued says that it waits its turn, as its one step with its clock and no meter; breaks: a check nothing builds of reads Building the Preview and Taking longer than usual for as long as main's previews build a merge", () => {
   const checking: WorkProcess = {
     process: "work",
@@ -2541,10 +2394,10 @@ it("WSA-QUEUEDCHECK: A check whose build waits queued says that it waits its tur
     checkFrom: "2026-12-06T16:20:00Z",
     queued: true,
   };
-  const facts = { number: 16, app: "web", production: true, checkUsualMs: 300_000 };
-  expect(changeCard(checking, reader(dana), facts).run).toEqual({
-    label: CHANGE_CARD_WORDS.checkingLabel,
-    steps: [CHANGE_CARD_WORDS.checkWaits],
+  const facts = { checkUsualMs: 300_000 };
+  expect(cardSeen(checking, reader(dana), facts).run).toEqual({
+    label: "Checking",
+    steps: ["Waits its turn"],
     at: 0,
     startedAt: "2026-12-06T16:20:00Z",
     meter: false,
@@ -2610,15 +2463,15 @@ it("WSA-LIVE-UNTAGGED: Work HQ calls live whose release HQ does not name stands 
   );
   expect(process?.at).toBe("live");
   if (process === null) throw new Error("no moment");
-  const card = changeCard(process, reader(dana), { number: 23, app: "web", production: true });
-  expect([card.line?.said, card.line?.version]).toEqual(["Live", undefined]);
+  const card = cardSeen(process, reader(dana));
+  expect(card.says).toBe("Live");
 });
 
 /** A change's card for a reader, through HQ's step, people and moment, from HQ's answer. */
 const cardFrom = (
   answer: Parameters<typeof navigationStandingLiteral>[2],
   userId: "dana" | "sam",
-  links?: ChangeCardFacts["links"],
+  links?: CardFacts["links"],
 ) => {
   const change = {
     ...navigationStandingLiteral(15, "Opening hours", answer),
@@ -2645,43 +2498,47 @@ const cardFrom = (
     { ...standingReader, mate: lark },
   );
   if (process === null) throw new Error("no moment");
-  const card = changeCard(process, reader(people.reader), {
-    number: 15,
-    app: "web",
-    production: false,
+  const card = cardSeen(process, reader(people.reader), {
     ...(links === undefined ? {} : { links }),
   });
   return {
-    line: card.line,
+    wrong: card.wrong,
+    says: card.says,
     presses: card.presses.map(({ act }) => act),
-    mateAtIt: card.mateAtIt,
+    working: card.working,
+    face: card.face,
+    reply: card.reply,
     waits: cardStanding(process).waits,
-    seat: card.seat,
-    word: card.word,
-    tone: card.tone,
+    running: card.running,
   };
 };
 
-/** What a card says of a clash: its line, presses, whether its Mate is at it, and its mark. */
+/** What a card says of a clash: its words, presses, whose face it shows and whether they are at it, and its mark. */
 const clashCard = (...args: Parameters<typeof cardFrom>) => {
-  const { line, presses, mateAtIt, waits } = cardFrom(...args);
-  return { line, presses, mateAtIt, waits };
+  const { running: _, ...seen } = cardFrom(...args);
+  return seen;
 };
 
 // witness: packages/client-runtime/src/zerops/work/workStep.ts | if (who === "mate" && change.next?.move === "merge-main") { → if (who === "mate" || change.next?.move === "review") {
 it("WSA-CLASHNEXT: A change that clashes with main says its Mate is fixing it, its face working and nobody asked, only while HQ's next move is the Mate's merge-main; where HQ hands it to a person it says the clash beside that person's press and mark, and a ready Draft that clashes keeps its author's Accept and mark beside the clash; breaks: a person HQ asks to review a clash reads that the Mate is fixing it and is never asked, or a clash goes unsaid", () => {
   const conflict = standingLiterals.conflictAuthor;
   expect(clashCard({ ...conflict, next: { who: "mate", move: "merge-main" } }, "dana")).toEqual({
-    line: { flag: CHANGE_CARD_WORDS.clashes, said: "Lark is fixing it", working: true },
+    wrong: CLASHES,
+    says: "Lark is fixing it",
     presses: [],
-    mateAtIt: true,
+    working: true,
+    face: "lark",
+    reply: false,
     waits: false,
   });
   // The Mate gone or its notice released: HQ hands the clash to its author's review.
   expect(clashCard({ ...conflict, next: { who: ["dana"], move: "review" } }, "dana")).toEqual({
-    line: { flag: CHANGE_CARD_WORDS.clashes },
-    presses: ["ask-to-change"],
-    mateAtIt: false,
+    wrong: CLASHES,
+    says: undefined,
+    presses: [],
+    working: false,
+    face: undefined,
+    reply: true,
     waits: true,
   });
   expect(
@@ -2689,7 +2546,7 @@ it("WSA-CLASHNEXT: A change that clashes with main says its Mate is fixing it, i
       { ...standingLiterals.conflictReader, next: { who: ["dana"], move: "review" } },
       "sam",
     ),
-  ).toMatchObject({ mateAtIt: false, waits: false, line: { flag: CHANGE_CARD_WORDS.clashes } });
+  ).toMatchObject({ working: false, waits: false, wrong: CLASHES });
   const readyClash = {
     ...standingLiterals.ready,
     standing: {
@@ -2699,9 +2556,12 @@ it("WSA-CLASHNEXT: A change that clashes with main says its Mate is fixing it, i
     next: { who: ["dana"], move: "accept" },
   } as const;
   expect(clashCard(readyClash, "dana")).toEqual({
-    line: { flag: CHANGE_CARD_WORDS.clashes },
+    wrong: CLASHES,
+    says: undefined,
     presses: ["accept-draft"],
-    mateAtIt: false,
+    working: false,
+    face: undefined,
+    reply: false,
     waits: true,
   });
 });
@@ -2720,30 +2580,32 @@ it("WSA-CLASHDRAFT: A handed-over Draft that clashes with main, while HQ's next 
       next: { who: "mate", move: "merge-main" },
     }) as const;
   expect(cardFrom(told("taken"), "dana")).toMatchObject({
-    line: { flag: CHANGE_CARD_WORDS.clashes, said: "Lark is fixing it", working: true },
-    word: { flag: CHANGE_CARD_WORDS.clashes, said: "Lark is fixing it", working: true },
+    wrong: CLASHES,
+    says: "Lark is fixing it",
     presses: [],
-    seat: undefined,
-    mateAtIt: true,
+    running: undefined,
+    working: true,
     waits: false,
   });
   expect(cardFrom(told("waiting"), "dana")).toMatchObject({
-    line: { flag: CHANGE_CARD_WORDS.clashes, said: "Lark hasn’t picked it up yet" },
-    mateAtIt: true,
+    wrong: CLASHES,
+    says: "Lark hasn’t picked it up yet",
+    working: false,
+    face: "lark",
     waits: false,
   });
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeCard.ts |   if (process.at === "checked" && process.merging === true) →   if (process.at === "checked" && process.merging !== true)
+// witness: packages/client-runtime/src/zerops/work/changeNow.ts | if ((work.at === "checked" || work.at === "setup") && work.merging === true) → if ((work.at === "checked" || work.at === "setup") && work.merging !== true)
 it("WSA-SEAT: The stop's press stands only where it is the reader's to press: lit where HQ asks them, none beside the words naming whom it waits for or while GitHub holds it, and running in place, its working word Merging…, while it merges; breaks: a dimmed press leads a card on which the reader has nothing to press", () => {
   const seen = (answer: Parameters<typeof cardFrom>[0], userId: "dana" | "sam") => {
-    const { seat, presses, line } = cardFrom(answer, userId);
-    return { seat, presses, said: line?.said };
+    const { running, presses, says } = cardFrom(answer, userId);
+    return { running, presses, says };
   };
   expect(seen(standingLiterals.ready, "dana")).toEqual({
-    seat: undefined,
+    running: undefined,
     presses: ["accept-draft"],
-    said: undefined,
+    says: undefined,
   });
   expect(
     seen(
@@ -2751,23 +2613,23 @@ it("WSA-SEAT: The stop's press stands only where it is the reader's to press: li
       "sam",
     ),
   ).toEqual({
-    seat: undefined,
+    running: undefined,
     presses: [],
-    said: CHANGE_CARD_WORDS.waitsFor("Dana"),
+    says: "Waits for Dana",
   });
   expect(
     seen({ ...standingLiterals.githubWaitChecks, may: ["review", "drop", "send-back"] }, "dana"),
-  ).toMatchObject({ seat: undefined, presses: [] });
+  ).toMatchObject({ running: undefined, presses: [] });
   expect(
     seen({ ...standingLiterals.mergingClaimed, may: ["review", "send-back"] }, "dana"),
   ).toEqual({
-    seat: { label: CHANGE_CARD_WORDS.merging },
+    running: "Merging…",
     presses: [],
-    said: undefined,
+    says: undefined,
   });
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeCard.ts |   if (!cardAsksToChange(process, reader)) return undefined; →   if (cardAsksToChange(process, reader)) return undefined;
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts | act: "merge" as const, → act: "ask-to-change" as const,
 it("WSA-REVIEWASK: At Pull request, where HQ offers the reader Send back, the card keeps to Merge, the way back being the sheet's Send back; breaks: Ask its Mate to change it stands beside Merge and sends the Draft back at a press", () => {
   const asks = (answer: Parameters<typeof cardFrom>[0]) => cardFrom(answer, "dana").presses;
   const sendBack = ["review", "merge", "drop", "send-back"] as const;
@@ -2783,8 +2645,8 @@ it("WSA-REVIEWASK: At Pull request, where HQ offers the reader Send back, the ca
   ]).toEqual([["merge"], [], [], ["merge"]]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeCard.ts |     return { ...model, line: { ...model.line, flag }, word: { ...model.word, flag } }; →     return { ...model, word: { ...model.word, flag } };
-it("WSA-FAILEDPART: A Draft whose Accept did not build names the part that did not build on the card and on its folded row, the path keeping its phase's ink; breaks: a part nobody can open hides which one failed, or the card inks the whole path red", () => {
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts | if (trouble.why === undefined && part !== undefined) return { → if (false) return {
+it("WSA-FAILEDPART: A Draft whose Accept did not build names the part that did not build; breaks: a part nobody can open hides which one failed", () => {
   const build = {
     ...acceptingPreviewBuild,
     state: "failed",
@@ -2809,20 +2671,19 @@ it("WSA-FAILEDPART: A Draft whose Accept did not build names the part that did n
     { called: new Set() },
   );
   const card = cardFrom(standingLiterals.failed, "dana", links);
-  expect([card.word?.flag, card.line?.flag, card.tone === "failed"]).toEqual([
-    CHANGE_CARD_WORDS.didNotBuild("api"),
-    CHANGE_CARD_WORDS.didNotBuild("api"),
-    false,
-  ]);
+  expect(card.wrong).toBe("api didn’t build");
 });
 
 // witness: packages/client-runtime/src/zerops/work/workStep.ts | return notice === "waiting" ? "mate-away" : "mate"; → return "mate";
 it("WSA-CLASHAWAY: A clash HQ hands its Mate whose notice still waits for the Mate to take it says the Mate has yet to pick it up, its face at rest and nobody asked; a clash HQ names nobody for says only that it clashes, asking nobody to review it; breaks: an offline Mate reads as fixing a clash it never received, or the card tells a reader to review what HQ asked of nobody", () => {
   const conflict = standingLiterals.conflictWaiting;
   expect(clashCard(conflict, "dana")).toEqual({
-    line: { flag: CHANGE_CARD_WORDS.clashes, said: CHANGE_CARD_WORDS.clashNotTaken("Lark") },
+    wrong: CLASHES,
+    says: "Lark hasn’t picked it up yet",
     presses: [],
-    mateAtIt: true,
+    working: false,
+    face: "lark",
+    reply: false,
     waits: false,
   });
   const unnamed = { ...standingLiterals.conflictMerger, next: null };
@@ -2832,11 +2693,11 @@ it("WSA-CLASHAWAY: A clash HQ hands its Mate whose notice still waits for the Ma
     authorUserId: "dana",
   };
   expect(changeWorkStep(change, standingReader).explain).toBe("It clashes with the merged code.");
-  expect(clashCard(unnamed, "sam")).toMatchObject({ mateAtIt: false, waits: false });
+  expect(clashCard(unnamed, "sam")).toMatchObject({ working: false, waits: false });
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeCard.ts |       presses: model.presses.filter((press) => press.act === "ask-to-change"), →       presses: model.presses,
-it("WSA-CLASHPEOPLE: An accepted version that clashes with main, which HQ hands to people because its Mate takes no notice, offers no Merge, Ask ‹Mate› to change it the one way on, and says the clash quietly on its line and its folded row, beside the colleague HQ names; breaks: its merger meets a lit Merge that cannot land it and no word of the clash", () => {
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts | reply: hold === undefined && (at.work.at === "draft" ? offers.length > 0 : clashes(trouble)), → reply: false,
+it("WSA-CLASHPEOPLE: An accepted version that clashes with main, which HQ hands to people because its Mate takes no notice, offers no Merge, Reply the one way on, and says the clash quietly on its line and its folded row, beside the colleague HQ names; breaks: its merger meets a lit Merge that cannot land it and no word of the clash", () => {
   const clashing: WorkProcess = {
     process: "work",
     mate: lark,
@@ -2849,33 +2710,27 @@ it("WSA-CLASHPEOPLE: An accepted version that clashes with main, which HQ hands 
     merger: { kind: "person", person: dana },
     clashes: "people",
   };
-  const card = changeCard(clashing, reader(dana), { number: 11, app: "web", production: true });
+  const card = cardSeen(clashing, reader(dana));
   expect({
     presses: card.presses.map(({ act }) => act),
-    seat: card.seat,
-    rowPress: card.rowPress,
-    line: card.line,
-    word: card.word,
+    reply: card.reply,
+    wrong: card.wrong,
+    says: card.says,
   }).toEqual({
-    presses: ["ask-to-change"],
-    seat: undefined,
-    rowPress: undefined,
-    line: { flag: CHANGE_CARD_WORDS.clashes },
-    word: { flag: CHANGE_CARD_WORDS.clashes },
+    presses: [],
+    reply: true,
+    wrong: CLASHES,
+    says: undefined,
   });
-  const colleague = changeCard(clashing, reader(rhea), {
-    number: 11,
-    app: "web",
-    production: true,
-  });
-  expect(colleague.line).toEqual({
-    flag: CHANGE_CARD_WORDS.clashes,
-    said: CHANGE_CARD_WORDS.waitsFor("Dana"),
-    person: dana,
-  });
+  const colleague = cardSeen(clashing, reader(rhea));
+  expect([colleague.wrong, colleague.says, colleague.face]).toEqual([
+    CLASHES,
+    "Waits for Dana",
+    "dana",
+  ]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/workCard.ts |   const state = draftAhead ? "making" : change.step.state; →   const state = change.step.state;
+// witness: packages/client-runtime/src/zerops/work/workCard.ts | const state = newerDraft ? "making" : change.step.state; → const state = change.step.state;
 it("WSA-DRAFTAHEAD: A change HQ calls checked while a newer Draft beside its accepted version stands ready and HQ asks its author to accept it, as after a failed Rebuild, stands at the Draft with HQ's Accept and no Merge seat; breaks: the author reads Ready to accept beside a dimmed Merge with no Accept anywhere", () => {
   const may = ["review", "accept", "accept-merge", "send-back", "rebuild", "drop"] as const;
   const listed = navigationStandingLiteral(8, "Health", {
@@ -2909,14 +2764,10 @@ it("WSA-DRAFTAHEAD: A change HQ calls checked while a newer Draft beside its acc
     { ...standingReader, mate: lark },
   );
   if (process === null) throw new Error("no moment");
-  const card = changeCard(process, reader(people.reader), {
-    number: 8,
-    app: "web",
-    production: false,
-  });
-  expect([process.at, card.presses.map(({ act }) => act), card.seat]).toEqual([
+  const card = cardSeen(process, reader(people.reader));
+  expect([process.at, card.presses.map(({ act }) => act), card.running]).toEqual([
     "draft",
-    ["accept-draft", "accept-merge", "ask-to-change"],
+    ["accept-draft", "accept-merge"],
     undefined,
   ]);
 });
@@ -3018,15 +2869,11 @@ it("WSA-NEWERBUILDING: A change HQ calls checked whose Mate repairs it under its
     { ...standingReader, mate: lark },
   );
   if (process === null) throw new Error("no moment");
-  const card = changeCard(process, reader(people.reader), {
-    number: 8,
-    app: "web",
-    production: false,
-  });
+  const card = cardSeen(process, reader(people.reader));
   const steps = processSteps(process, reader(people.reader)).steps.flatMap((row) =>
     row.kind === "step" ? [[row.key, row.mark]] : [],
   );
-  expect([step.cell, process.at, card.at, steps, card.presses, card.word?.said]).toEqual([
+  expect([step.cell, process.at, card.stop, steps, card.presses, card.says]).toEqual([
     "D10",
     "checked",
     1,
@@ -3037,7 +2884,7 @@ it("WSA-NEWERBUILDING: A change HQ calls checked whose Mate repairs it under its
       ["merge", "waiting"],
     ],
     [],
-    "Waits for Lark",
+    "Waits for Lark to finish it",
   ]);
 });
 
@@ -3092,7 +2939,7 @@ it("WSA-MERGEDWHERE: A merged change whose home repository GitHub merged outside
   ).toEqual(["in-main", "eval2 merged on GitHub · tst123 merged in Mate", undefined]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeCard.ts |   if (process.at !== "merged" || links?.kind !== "copy" || model.run !== undefined) return model; →   if (process.at !== "merged" || links?.kind !== "copy") return model;
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts | if (main !== undefined) return { ...main, ...press }; → if (main !== undefined) return { ...main };
 it("WSA-MERGEDMAIN: A merged change's card says that main builds it, or that main did not, until main runs it, keeping the press to its release; main's own previews say nothing more than the release it goes live in; a release under way says itself, and a live one draws no copy; breaks: a merged card reads Not live yet for the minutes main builds and nobody knows an address is coming, or a live card opens main in place of its users' app", () => {
   const merged: WorkProcess = {
     process: "work",
@@ -3102,15 +2949,16 @@ it("WSA-MERGEDMAIN: A merged change's card says that main builds it, or that mai
     at: "merged",
     release: { tag: "v0.1.5", state: "ready" },
   };
-  const card = (process: WorkProcess, links: ChangeCardFacts["links"]) => {
-    const shown = changeCard(process, reader(dana), {
-      number: 23,
-      app: "web",
-      production: true,
+  const card = (process: WorkProcess, links: CardFacts["links"]) => {
+    const shown = cardSeen(process, reader(dana), {
       releaseGate: readyGate(1, "v0.1.5"),
       links,
     });
-    return [shown.line, shown.presses.length, shown.links?.kind];
+    return [
+      shown.wrong ?? shown.says,
+      shown.presses.length,
+      shown.links === "reading" ? "reading" : shown.links?.kind,
+    ];
   };
   const until = (main: "building" | "failed") =>
     ({ kind: "copy", place: "preview", main, parts: [tile("web")] }) as const;
@@ -3124,10 +2972,10 @@ it("WSA-MERGEDMAIN: A merged change's card says that main builds it, or that mai
       until("building"),
     )[2],
   ]).toEqual([
-    [{ said: "Main is building", building: true }, 1, "copy"],
-    [{ flag: "Main didn’t build" }, 1, "copy"],
-    [{ said: "Goes live in v0.1.5" }, 1, "copy"],
-    [undefined, 1, "copy"],
+    ["Main is building", 1, "copy"],
+    ["Main didn’t build", 1, "copy"],
+    ["Goes live in v0.1.5", 1, "copy"],
+    ["Releasing v0.1.5", 1, "copy"],
     undefined,
   ]);
 });
@@ -3135,15 +2983,11 @@ it("WSA-MERGEDMAIN: A merged change's card says that main builds it, or that mai
 // witness: packages/client-runtime/src/zerops/work/workCard.ts | ? { ...process, accepting: true } → ? process
 it("WSA-ACCEPTING: A Draft one of whose Accepts was just pressed (Accept, Accept and merge, Merge now, unchecked) says Accepting… in its press's seat at once, running in place until HQ's record moves it on, as Merge does; breaks: the card reads Needs you with Accept greyed for seconds after the press", () => {
   const seat = (press: string | undefined) =>
-    changeCard(acceptPressed(draft, press), reader(dana), {
-      number: 11,
-      app: "web",
-      production: false,
-    }).seat;
+    cardSeen(acceptPressed(draft, press), reader(dana)).running;
   expect([seat("accept"), seat("accept-merge"), seat("force-merge"), seat(undefined)]).toEqual([
-    { label: CHANGE_CARD_WORDS.accepting },
-    { label: CHANGE_CARD_WORDS.accepting },
-    { label: CHANGE_CARD_WORDS.accepting },
+    "Accepting…",
+    "Accepting…",
+    "Accepting…",
     undefined,
   ]);
 });
@@ -3164,15 +3008,15 @@ it("WSA-PENDINGCARRIES: A merged change reads the release in flight as its own w
       },
     );
     if (process === null || process.at !== "merged") throw new Error("no merged moment");
-    const drawn = changeCard(process, reader(dana), { number: 23, app: "web", production: true });
+    const drawn = cardSeen(process, reader(dana));
     return [process.release?.state, drawn.presses.map(({ label }) => label)];
   };
-  expect(card(null)).toEqual(["running", [CHANGE_CARD_WORDS.openRelease]]);
-  expect(card(["c:23"])).toEqual(["running", [CHANGE_CARD_WORDS.openRelease]]);
+  expect(card(null)).toEqual(["running", ["Open release"]]);
+  expect(card(["c:23"])).toEqual(["running", ["Open release"]]);
   expect(card(["c:26"])[0]).not.toBe("running");
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeCard.ts |   reviewRelease: "Review release…", →   reviewRelease: "Release",
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts | label: "Review release…" } → label: "Release" }
 it("WSA-RELEASEVERB: A merged change's card names its way out by what the press opens: Review release… where Production stands, Put live… for the first release; breaks: the card's press says Release and only opens the release's sheet, or offers the first release by another verb than the Release card's Put live", () => {
   const presses = (noProduction: boolean) => {
     const process = workMoment(
@@ -3195,17 +3039,14 @@ it("WSA-RELEASEVERB: A merged change's card names its way out by what the press 
       },
     );
     if (process === null) throw new Error("no moment");
-    return changeCard(process, reader(dana), {
-      number: 23,
-      app: "web",
-      production: !noProduction,
+    return cardSeen(process, reader(dana), {
       releaseGate: noProduction ? noProductionGate(1) : readyGate(1, "v0.1.5"),
     }).presses.map(({ label }) => label);
   };
   expect([presses(false), presses(true)]).toEqual([["Review release…"], ["Put live…"]]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeCard.ts |     case "noRelease": →     case "ready":
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts | case "unknown": → case "noRelease":
 it("WSA-RELEASEOFFER: A merged change's card offers Release only to a reader HQ's release offer lets release, and tells anyone else who can as the Release card's line does; unread, it offers none; breaks: the card under the chat offers Release to a reader HQ refuses, beside a Release card that says who can", () => {
   const ada = { id: "ada", name: "Ada K.", you: false };
   const drawn = (releaseGate: MergedGateState | undefined) => {
@@ -3224,28 +3065,25 @@ it("WSA-RELEASEOFFER: A merged change's card offers Release only to a reader HQ'
       },
     );
     if (process === null) throw new Error("no moment");
-    const card = changeCard(process, reader(dana), {
-      number: 23,
-      app: "web",
-      production: true,
+    const card = cardSeen(process, reader(dana), {
       ...(releaseGate === undefined ? {} : { releaseGate }),
     });
-    return [card.presses.map(({ label }) => label), card.line?.next];
+    return [card.presses.map(({ label }) => label), card.says];
   };
-  expect(drawn(readyGate(1, "v0.1.5"))).toEqual([["Review release…"], undefined]);
+  expect(drawn(readyGate(1, "v0.1.5"))).toEqual([["Review release…"], "Not live yet"]);
   expect(drawn({ g: "noRelease", count: 1, says: null, releasers: [ada], runs: "v0.1.4" })).toEqual(
-    [[], "You can't release · Ada K. can"],
+    [[], "Not live yet · You can't release · Ada K. can"],
   );
   expect(drawn(noProductionGate(1, { kind: "theirs", releasers: [ada] }))).toEqual([
     [],
-    "You can't put it live · Ada K. can",
+    "Not live yet · You can't put it live · Ada K. can",
   ]);
-  expect(drawn(undefined)).toEqual([[], undefined]);
+  expect(drawn(undefined)).toEqual([[], "Not live yet"]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeCard.ts |         process.clashes !== undefined && →         true &&
+// witness: packages/client-runtime/src/zerops/work/changeNow.ts | if (work.at === "checking" && hold === undefined) return checkNow(work); → if (work.at === "checking" && hold === undefined) return { is: "pressed", press: "merge" };
 it("WSA-SEATAHEAD: Before any Draft and while the accepted version builds nothing is the reader's to press and no press stands; breaks: a dimmed Accept or Merge invites a press that does nothing", () => {
-  const facts = { number: 11, app: "web", production: false };
+  const facts = {};
   const making: WorkProcess = { process: "work", mate: lark, owner: dana, at: "building" };
   const checking: WorkProcess = {
     process: "work",
@@ -3258,8 +3096,8 @@ it("WSA-SEATAHEAD: Before any Draft and while the accepted version builds nothin
     check: [{ name: "web", state: "running" }],
   };
   const seen = (process: WorkProcess) => {
-    const card = changeCard(process, reader(dana), facts);
-    return [card.seat, card.presses.map(({ act }) => act)];
+    const card = cardSeen(process, reader(dana), facts);
+    return [card.running, card.presses.map(({ act }) => act)];
   };
   expect([seen(making), seen(checking)]).toEqual([
     [undefined, []],
@@ -3267,9 +3105,9 @@ it("WSA-SEATAHEAD: Before any Draft and while the accepted version builds nothin
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeCard.ts |   if (seat !== undefined && at < 3) return (at + 1) as PathStop; →   if (seat !== undefined && at < 3) return at;
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts | toward: 2, press: { running: "Merging…" } → toward: 1, press: { running: "Merging…" }
 it("WSA-MOVING: A pressed Accept draws the card's path on to In review and a pressed Merge on to Merged while each runs in its seat, and a release on its way draws it on to Live; a card nothing moves draws none; breaks: the press only dims and nothing says where it goes for the seconds until HQ's record moves", () => {
-  const facts = { number: 11, app: "web", production: true };
+  const facts = {};
   const checked: WorkProcess = {
     process: "work",
     mate: lark,
@@ -3289,7 +3127,7 @@ it("WSA-MOVING: A pressed Accept draws the card's path on to In review and a pre
     at: "merged",
     release: { tag: "v0.2.1", state },
   });
-  const toward = (process: WorkProcess) => changeCard(process, reader(dana), facts).toward;
+  const toward = (process: WorkProcess) => cardSeen(process, reader(dana), facts).toward;
   expect([
     toward(acceptPressed(draft, "accept")),
     toward(mergePressed(checked, "merge")),
@@ -3299,7 +3137,7 @@ it("WSA-MOVING: A pressed Accept draws the card's path on to In review and a pre
   ]).toEqual([1, 2, 3, undefined, undefined]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeCard.ts |   if (presses.some(({ act }) => act === "ask-to-change" || act === "ask-to-fix")) return undefined; →   if (presses.some(({ act }) => act === "ask-to-change")) return undefined;
+// witness: packages/client-runtime/src/zerops/work/changeNow.ts | if (trouble?.is === "failed") return { is: "worked-on", does: "fixing", trouble }; → if (trouble?.is === "failed") return { is: "worked-on", does: "changing", trouble };
 it("WSA-QUIETFAIL: A failed check says its cause after one cross in the line's own words, never as an alarm on its stop; where its fix is the reader's to ask, Ask Lark to fix it is the one press and Ask Lark to change it steps away; where Lark is fixing it, the cause, then Lark at work; breaks: two Ask presses stand side by side, or the stop and the sentence turn red", () => {
   const failed = (hold: Partial<ProcessHold>, changing = false): WorkProcess => ({
     process: "work",
@@ -3320,8 +3158,8 @@ it("WSA-QUIETFAIL: A failed check says its cause after one cross in the line's o
     ...(changing ? { changing: true } : {}),
   });
   const seen = (process: WorkProcess) => {
-    const card = changeCard(process, reader(dana), { number: 11, app: "web", production: true });
-    return [card.line, card.tone === "failed", card.presses.map(({ label }) => label)];
+    const card = cardSeen(process, reader(dana));
+    return [card.wrong, card.says, card.working, card.presses.map(({ label }) => label)];
   };
   expect([
     seen(failed({ press: { act: "ask-to-fix", label: "Ask Lark to fix it", look: "primary" } })),
@@ -3331,13 +3169,13 @@ it("WSA-QUIETFAIL: A failed check says its cause after one cross in the line's o
     }),
     seen(failed({}, true)),
   ]).toEqual([
-    [{ flag: "2 tests failed" }, false, ["Ask Lark to fix it"]],
-    [{ flag: CHANGE_CARD_WORDS.clashes }, false, ["Ask Lark to fix it"]],
-    [{ flag: "2 tests failed", said: "Lark is fixing it", working: true }, false, []],
+    ["2 tests failed", undefined, false, ["Ask Lark to fix it"]],
+    [CLASHES, undefined, false, ["Ask Lark to fix it"]],
+    ["2 tests failed", "Lark is fixing it", true, []],
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeCard.ts |           .sort((a, b) => a.toward - b.toward) →           .sort((a, b) => b.toward - a.toward)
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts | .sort((a, b) => (a.toward ?? 0) - (b.toward ?? 0)); → .sort(() => 0);
 it("WSA-MAINMOVEDPRESS: A change behind main offers its merger one press: Update Preview leads toward In review, Update and merge under it toward Merged, beside why; breaks: Update and merge leads, so the first press merges a version nobody looked at on today's main", () => {
   const behind: WorkProcess = {
     process: "work",
@@ -3356,9 +3194,9 @@ it("WSA-MAINMOVEDPRESS: A change behind main offers its merger one press: Update
       also: { act: "update-preview", label: "Update Preview", look: "secondary" },
     },
   };
-  const card = changeCard(behind, reader(dana), { number: 103, app: "web", production: true });
-  expect([card.line?.said, card.presses.map(({ act, toward }) => [act, toward])]).toEqual([
-    CHANGE_CARD_WORDS.mainMoved,
+  const card = cardSeen(behind, reader(dana));
+  expect([card.says, card.presses.map(({ act, toward }) => [act, toward])]).toEqual([
+    "Other changes merged since its check",
     [
       ["update-preview", 1],
       ["update-merge", 2],
@@ -3366,10 +3204,10 @@ it("WSA-MAINMOVEDPRESS: A change behind main offers its merger one press: Update
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeCard.ts |       asked || hold.who.kind === "mate" →       true
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts | hold.github === undefined || hold.who.kind === "mate" → true
 it("WSA-GITHUBWHOM: A change GitHub's lost connection holds says its merge needs GitHub beside the reader's Reconnect where HQ asks them, else, in one sentence as its sheet says it, whom it waits for to reconnect GitHub; breaks: a member reads Can't merge with nobody named and nothing to do", () => {
   const blocked = standingLiterals.blockedGitHubDisconnected;
-  const cardOf = (asks: boolean) => {
+  const heldCard = (asks: boolean) => {
     const change = navigationStandingLiteral(22, "Show opening hours", { ...blocked, asks });
     const standingReader = { mateName: "Opal", userId: "dana", person: () => "Dana" };
     const step = changeWorkStep(change, standingReader);
@@ -3390,20 +3228,16 @@ it("WSA-GITHUBWHOM: A change GitHub's lost connection holds says its merge needs
       },
     );
     if (process === null) throw new Error("no moment");
-    const card = changeCard(process, reader(named.reader), {
-      number: 22,
-      app: "web",
-      production: true,
-    });
-    return [card.line?.said, card.line?.next, card.presses.map(({ act }) => act)];
+    const card = cardSeen(process, reader(named.reader));
+    return [card.says, card.presses.map(({ act }) => act)];
   };
-  expect([cardOf(true), cardOf(false)]).toEqual([
-    [CHANGE_CARD_WORDS.githubNeeded, undefined, ["reconnect-github"]],
-    [WAIT_FOR_GITHUB.reconnect, undefined, []],
+  expect([heldCard(true), heldCard(false)]).toEqual([
+    ["Merge needs GitHub", ["reconnect-github"]],
+    [WAIT_FOR_GITHUB.reconnect, []],
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeCard.ts |   if (process.step.cell === "C3" && process.merger.kind === "role") { →   if (false) {
+// witness: packages/client-runtime/src/zerops/work/changeNow.ts | return who.kind === "role" && (work.step.cell === "C3" || work.at === "setup") → return false
 it("WSA-MERGERROLE: A checked change for a reader who may not merge, where HQ names a role and no person, says it waits for that role; breaks: the card says who accepted it, as if nothing waited on anyone", () => {
   const checked: WorkProcess = {
     process: "work",
@@ -3415,11 +3249,8 @@ it("WSA-MERGERROLE: A checked change for a reader who may not merge, where HQ na
     checkParts: 1,
     merger: { kind: "role", words: "a merger" },
   };
-  const card = changeCard(checked, reader(dana), { number: 4, app: "web", production: true });
-  expect([card.line?.said, card.presses.map(({ act }) => act)]).toEqual([
-    CHANGE_CARD_WORDS.waitsFor("a merger"),
-    [],
-  ]);
+  const card = cardSeen(checked, reader(dana));
+  expect([card.says, card.presses.map(({ act }) => act)]).toEqual(["Waits for a merger", []]);
 });
 
 // witness: packages/client-runtime/src/zerops/work/workCard.ts |     (press?.id === "open-review" || press?.id === "open-pr") && "url" in press.action →     press?.id === "open-review" && "url" in press.action
@@ -3438,4 +3269,76 @@ it("WSA-C6B-PR: A change GitHub holds for an approving review (C6b) names the pu
     failed: false,
     also: { act: "open-review", label: "Open the pull request", look: "secondary", url },
   });
+});
+
+// witness: packages/client-runtime/src/zerops/work/changeNow.ts |   if (work.stage === "failed") return { is: "stage-failed" }; →   if (work.stage === "failed" && work.release === undefined) return { is: "stage-failed" };
+it("WSA-MERGEDWAYS: A merged change says first what stopped on its way, Stage before its release, then how it goes out: by its release, with the setup it changes, or outside Production; a release that runs is said over both; breaks: a change Stage never built reads as if it goes live next", () => {
+  const merged = (more: Partial<Extract<WorkProcess, { at: "merged" }>>): WorkProcess => ({
+    process: "work",
+    mate: lark,
+    owner: dana,
+    step: hq("merged", "in main"),
+    at: "merged",
+    ...more,
+  });
+  const told = (more: Partial<Extract<WorkProcess, { at: "merged" }>>) => {
+    const { is, wrong, says, presses } = cardSeen(merged(more), reader(dana), {
+      releaseGate: readyGate(1, "v0.2.1"),
+    });
+    return [is, wrong ?? says, presses.map(({ label }) => label).join()];
+  };
+  const failed = { tag: "v0.2.1", state: "failed" } as const;
+  expect([
+    told({ stage: "failed", release: failed }),
+    told({ release: failed }),
+    told({ stage: "failed", release: { tag: "v0.2.1", state: "running" } })[0],
+    told({ setup: true })[0],
+    told({ outsideProduction: true, release: failed })[0],
+  ]).toEqual([
+    ["stage-failed", "Stage didn’t build", "Review release…"],
+    ["release-failed", "v0.2.1 didn’t go live", "Review release…"],
+    "releasing",
+    "merged-setup",
+    "goes-out-elsewhere",
+  ]);
+});
+
+// witness: packages/client-runtime/src/zerops/work/changeNow.ts |     return work.part === undefined ? { is: "not-started" } : { is: "piece", part: work.part }; →     return { is: "not-started" };
+it("WSA-PIECE: Before its Draft a piece of work says it is not started, or its builder's part and that part's check on its place; breaks: a crew's piece reads as nobody's while its builder works", () => {
+  const planned = { process: "work", mate: lark, owner: dana, step: hq("making"), at: "planning" };
+  const part = (check: "waiting" | "failed") =>
+    ({ ...planned, part: { builder: lark, place: "appdev", check } }) as WorkProcess;
+  const seen = (process: WorkProcess) => {
+    const { is, wrong, says } = cardSeen(process, reader(dana));
+    return [is, wrong ?? says];
+  };
+  expect([seen(planned as WorkProcess), seen(part("waiting")), seen(part("failed"))]).toEqual([
+    ["not-started", "Not started yet"],
+    ["piece", "Lark is building it"],
+    ["piece", "Its check on appdev failed"],
+  ]);
+});
+
+// witness: packages/client-runtime/src/zerops/work/changeNow.ts |   if (work.step.cell === "D7") return { is: "rule-stopped" }; →   if (work.step.cell === "D8") return { is: "rule-stopped" };
+it("WSA-RULESTOP: A Draft its rule stopped trying keeps the reader's Accept with Let it try again beside it, and one held by another Draft waits for that Draft with no press; breaks: the way to start it again is gone, or a held Draft offers an Accept HQ refuses", () => {
+  const stopped = cardSeen(
+    {
+      ...draft,
+      step: hq("making", "ready", { cell: "D7", waits: true }),
+      mayTryAgain: true,
+    } as WorkProcess,
+    reader(dana),
+  );
+  const held = cardSeen({ ...draft, accepts: [], heldBy: 9 } as WorkProcess, reader(dana));
+  expect([
+    stopped.is,
+    stopped.says,
+    stopped.presses.map(({ act }) => act),
+    [held.is, held.drafts, held.presses],
+  ]).toEqual([
+    "yours",
+    "Its rule stopped the automatic Accept",
+    ["accept-draft", "try-again"],
+    ["waits-for", [9], []],
+  ]);
 });

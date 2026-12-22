@@ -6,7 +6,10 @@ export default {
     { id: "ready", label: "Ready: Accept, and Merge for who may merge" },
     { id: "ready-no-merge", label: "Ready for who may not merge: Accept only" },
     { id: "ready-long-name", label: "Ready, a long Mate name: Ask to change on its own line" },
-    { id: "crew-draft", label: "A crew's Draft: its crew named after the title" },
+    {
+      id: "crew-draft",
+      label: "A crew's run in its Draft: Feature crew is working on it, no Accept",
+    },
     { id: "changed-after-accept", label: "Changed after your Accept: Accept again" },
     { id: "includes", label: "Includes another Draft: Includes #1 beside Accept, which opens it" },
     { id: "changing", label: "Its Mate is changing it: no press" },
@@ -50,7 +53,6 @@ export default {
     },
     { id: "making-task", label: "No Draft yet, a Board task taken: the Board's mark, its title" },
     { id: "making-picked", label: "No Draft yet, its side panel open: on the picked ground" },
-    { id: "opening", label: "No Draft yet, its Mate saving its Draft: drawn as making it" },
     {
       id: "draft-opens",
       label: "The moment its Draft opens: its number and title arrive where they stand",
@@ -116,7 +118,8 @@ export default {
     },
     {
       id: "clash-plain",
-      label: "Checked, it clashes with the merged code and its Mate takes no notice: no Merge, Ask",
+      label:
+        "Checked, it clashes with the merged code and its Mate takes no notice: no Merge, Reply",
     },
     { id: "merging", label: "Merge pressed: it turns in its seat, the path drawn on to Merged" },
     { id: "try-preview-building", label: "Checked: one part of its preview building again" },
@@ -129,7 +132,7 @@ export default {
     { id: "try-fixing", label: "Its preview's build failed: its Mate fixing it" },
     {
       id: "behind-main",
-      label: "Other changes merged: Check again leads, Check again and merge under its ▾",
+      label: "Other changes merged: Check again, and Check again and merge under its ▾",
     },
     { id: "behind-main-author", label: "Out of date for its author: Check again alone" },
     { id: "try-ten", label: "Checked: ten changed parts in two rows, one building, one asleep" },
@@ -173,7 +176,7 @@ export default {
     { id: "merged-main-no-copy", label: "Merged, its copy gone, main still building" },
     {
       id: "merged-outside",
-      label: "Merged, Production deployed outside Mate: goes live with your own deploy",
+      label: "Merged, Production deployed outside Mate: it goes live from there",
     },
     { id: "merged-next", label: "Merged: In v0.2.1 with 2 others" },
     {
@@ -183,17 +186,6 @@ export default {
     {
       id: "merged-not-yours",
       label: "Merged, HQ lets Jana release, not Dana: no Release, who can",
-    },
-    {
-      id: "merged-rolled-back",
-      label:
-        "Merged after a roll back took it out: Live in v0.2.1, Rolled back in v0.2.2, In v0.2.3",
-    },
-    { id: "live", label: "Live: the version it runs in" },
-    {
-      id: "live-again",
-      label:
-        "Live again after a roll back: Live in v0.2.1, Rolled back in v0.2.2, Live again in v0.2.3",
     },
     { id: "try-main-beside", label: "Ready, the app alone changed: main's api after Main" },
     {
@@ -208,6 +200,25 @@ export default {
     { id: "stops-progress-three", label: "Its tiles at In progress: three services" },
     { id: "stops-review-one", label: "Its tiles at In review: one service" },
     { id: "stops-review-three", label: "Its tiles at In review: three services, one building" },
+    {
+      id: "clash-away",
+      label: "A clash its offline Mate has not heard of: Lark hasn’t picked it up yet",
+    },
+    {
+      id: "unfinished",
+      label: "Its Mate's turn ended with work not handed over: Waits for Lark to finish it",
+    },
+    {
+      id: "rule-stopped",
+      label: "Its rule stopped the automatic Accept: Accept, and Let it try again beside it",
+    },
+    { id: "check-stopped", label: "Its check was stopped: You stopped its check, Accept again" },
+    { id: "held-by-draft", label: "Ready, another Draft first: Waits for #1, no Accept" },
+    { id: "github-checks", label: "Checked, GitHub's own checks still run: HQ's words, no Merge" },
+    { id: "setup-merge", label: "A setup change: Merge alone, at In review" },
+    { id: "setup-merged", label: "A setup change merged: where Production takes it" },
+    { id: "stage-failed", label: "Merged, Stage didn't build it" },
+    { id: "release-failed", label: "Merged, its release didn't go live: Review release…" },
     { id: "minimised", label: "Minimised to one row: merged, its short words" },
     { id: "minimised-ready", label: "Minimised, ready: Accept on the row, no words" },
     { id: "minimised-held", label: "Minimised, ready while HQ is away: Accept held, no line" },
@@ -229,7 +240,6 @@ export default {
       label: "Minimised, in review and clashing with the merged code",
     },
     { id: "minimised-merging", label: "Minimised, merging: Merge runs on the row" },
-    { id: "minimised-live", label: "Minimised, live: the version it runs in" },
     { id: "minimised-making", label: "Minimised, no Draft yet: the request, who makes it" },
     {
       id: "minimised-making-picture",

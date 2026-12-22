@@ -51,7 +51,7 @@ const move = (card: Element) => {
   };
 };
 
-// witness: apps/web/src/components/zerops/process/ChangeCard.tsx |               walked={tip.stop <= at} →               walked={tip.stop <= (to ?? at)}
+// witness: apps/web/src/components/zerops/process/ChangeCard.tsx | walked={stop <= at} → walked={stop <= (to ?? at)}
 it("MN545: A pointer on a ready Draft's Accept moves nothing on its card: the card keeps every element, class and word it had without the pointer, while an arrow draws from In progress to In review and lights In review; breaks: the hover lays the path out anew, so the presses under it can move from under the pointer and the hover ends and starts again", async () => {
   const container = document.body.appendChild(document.createElement("div"));
   const root = createRoot(container);
@@ -117,7 +117,7 @@ it("MN-HELDWHY: A card whose presses are held says why beside them, its ▾ held
   }
 });
 
-// witness: apps/web/src/components/zerops/process/ChangeCard.tsx |     <ChangeCardBox at={model.at} minimised={props.minimised} picked={props.picked === true}> →     <ChangeCardBox at={model.at} key={String(props.minimised)} minimised={props.minimised} picked={props.picked === true}>
+// witness: apps/web/src/components/zerops/process/ChangeCard.tsx | <ChangeCardBox at={model.stop} minimised={props.minimised} picked={props.picked === true}> → <ChangeCardBox at={model.stop} key={String(props.minimised)} minimised={props.minimised} picked={props.picked === true}>
 it("MN-ONEBOX: A card that folds, as a request sent after it folds it, and opens again stays one box, so its height moves between its two forms; breaks: the fold draws a new box and cuts the card from 212 to 50 px in one frame", async () => {
   const container = document.body.appendChild(document.createElement("div"));
   const root = createRoot(container);

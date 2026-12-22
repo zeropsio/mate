@@ -1,6 +1,4 @@
-import { WORK_CARD_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { hqFiled } from "@t3tools/client-runtime/zerops/__fixtures__/hqTaskFiled";
-import { chapterStanding } from "@t3tools/client-runtime/zerops/work/workCard";
 import type { MateTaskSource } from "@t3tools/contracts";
 import type { HqAppTask } from "@t3tools/shared/hqIntake";
 import { expect, it } from "vite-plus/test";
@@ -56,7 +54,7 @@ const TAKEN: HqAppTask = {
 };
 
 // witness: apps/web/src/zerops/taskSession.logic.ts |   const answered = record?.work?.ask?.kind === "mark-done"; →   const answered = record?.work?.ask != null;
-it("MN382: A task a person took says Replied in its chapter's heading, waiting on the reader with Mark done, exactly while HQ asks its taker to mark it done, whether or not the conversation's run is active, and In progress otherwise; breaks: the chapter keeps its own guess of whether the Mate replied, and says Replied while Needs you, the pill and the Board say nothing, or the reverse", () => {
+it("MN382: A task a person took offers its taker Mark done on its chapter's heading exactly while HQ asks them to mark it done, whether or not the conversation's run is active; breaks: the chapter keeps its own guess of whether the Mate replied, and offers Mark done while Needs you, the pill and the Board say nothing, or the reverse", () => {
   const heading = (ask: NonNullable<HqAppTask["work"]["ask"]> | null, working: boolean) => {
     const session = taskSession({
       source: FIRST,
@@ -67,12 +65,7 @@ it("MN382: A task a person took says Replied in its chapter's heading, waiting o
       released: undefined,
       canStop: false,
     });
-    const said = chapterStanding(session);
-    return {
-      press: taskChapterPress(session, true),
-      replied: said?.word === WORK_CARD_WORDS.replied,
-      waits: said?.waits,
-    };
+    return { press: taskChapterPress(session, true), answered: session.answered === true };
   };
   const asked = { kind: "mark-done", since: "2026-12-03T10:20:00Z" } as const;
   expect({
@@ -81,10 +74,10 @@ it("MN382: A task a person took says Replied in its chapter's heading, waiting o
     notAsked: heading(null, false),
     anotherAsk: heading({ kind: "answer", since: "2026-12-03T10:20:00Z" }, false),
   }).toEqual({
-    asked: { press: { kind: "done" }, replied: true, waits: true },
-    askedWhileItRuns: { press: { kind: "done" }, replied: true, waits: true },
-    notAsked: { press: null, replied: false, waits: false },
-    anotherAsk: { press: null, replied: false, waits: false },
+    asked: { press: { kind: "done" }, answered: true },
+    askedWhileItRuns: { press: { kind: "done" }, answered: true },
+    notAsked: { press: null, answered: false },
+    anotherAsk: { press: null, answered: false },
   });
 });
 

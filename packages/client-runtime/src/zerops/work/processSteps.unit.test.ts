@@ -471,7 +471,7 @@ it("WSA-PUTLIVE-WAITS: A Put it live that stopped at its release's review or for
   expect(said({ ...atReview, mayPress: false })).not.toContain("person:yours");
 });
 
-// witness: packages/client-runtime/src/zerops/work/processSteps.ts |       if (work.changing === true && work.crew?.run !== undefined) →       if (work.changing === true && work.crew?.run === undefined)
+// witness: packages/client-runtime/src/zerops/work/processSteps.ts | return [crewStep(work, work.crew, builder, reader)]; → return [];
 it("WSA-CREWTELL: While a crew's run works in a Draft its steps end in the crew's work, whose one press for its owner is Tell the crew… naming the lead, with no Accept step and no Send back; once the run ended, Accept is the owner's step again; breaks: the person is offered Send back, which sets its Mate reworking the Draft the crew lands into", () => {
   const crew = { name: "Feature crew", lead: nell, builders: [theo, pax] };
   const atWork: WorkProcess = {

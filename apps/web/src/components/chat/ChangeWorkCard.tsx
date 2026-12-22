@@ -23,10 +23,7 @@ import {
 import { changeReviewActions } from "@t3tools/client-runtime/zerops";
 import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import type { ChangeCardLinks } from "@t3tools/client-runtime/zerops/changeSites";
-import {
-  CHANGE_CARD_WORDS,
-  type ChangeCardFacts,
-} from "@t3tools/client-runtime/zerops/work/changeCard";
+import { CHANGE_CARD_WORDS, type CardFacts } from "@t3tools/client-runtime/zerops/work/changeCard";
 import { actPress } from "@t3tools/client-runtime/zerops/work/actPresses";
 import { changePressSaid } from "@t3tools/client-runtime/zerops/work/changePress";
 import type {
@@ -80,7 +77,7 @@ import {
   type PressStanding,
 } from "../zerops/process/ChangeCard";
 import { useChangeReviewRead } from "~/zerops/useChangeSheet";
-import { useMergedGate, useProjectName } from "../../zerops/projectDoor";
+import { useMergedGate } from "../../zerops/projectDoor";
 import type { ResultRow } from "./runResult.logic";
 import { TimelineRowCtx, type TimelineRowSharedState } from "./timelineContext";
 import { matesWaitingForSignIn } from "@t3tools/client-runtime/data/projections/mate";
@@ -464,10 +461,10 @@ export function MergedLiveLine({
         {tag === undefined ? (
           <InlineButton
             onClick={onOpen}
-          >{`${merged} · ${CHANGE_CARD_WORDS.live.untagged.line}`}</InlineButton>
+          >{`${merged} · ${CHANGE_CARD_WORDS.live.untagged}`}</InlineButton>
         ) : (
           <span>
-            {`${merged} · ${(again === true ? CHANGE_CARD_WORDS.live.again : CHANGE_CARD_WORDS.live).line} `}
+            {`${merged} · ${again === true ? CHANGE_CARD_WORDS.live.again : CHANGE_CARD_WORDS.live.line} `}
             <InlineButton onClick={(event) => onRelease(tag, event.currentTarget)}>
               {tag}
             </InlineButton>
@@ -481,7 +478,7 @@ export function MergedLiveLine({
 interface ChatCardProps {
   readonly card: WorkCardInput;
   readonly change: ChangeOfRow;
-  readonly facts: ChangeCardFacts;
+  readonly facts: CardFacts;
   readonly mateProjectId: string | undefined;
   readonly reader: ProcessReader;
   readonly minimised: boolean;
@@ -499,13 +496,8 @@ interface ChatCardProps {
  * long its check usually takes there, for the bar of a running one, and whether its Mate's main
  * preview builds main, which a queued build waits for.
  */
-function useChangeCardFacts(
-  change: ChangeOfRow,
-  mateProjectId: string | undefined,
-): ChangeCardFacts {
+function useChangeCardFacts(change: ChangeOfRow, mateProjectId: string | undefined): CardFacts {
   const { link } = change;
-  const app = useProjectName(link.appId) ?? change.repository;
-  const production = change.work.production;
   const orgId = useAccountOrgId();
   const checkUsualMs = useProjection(
     previewCheckUsual,
@@ -529,15 +521,12 @@ function useChangeCardFacts(
   const releaseGate = useMergedGate(link.appId);
   return useMemo(
     () => ({
-      number: link.number,
-      app,
-      production,
       ...(appProduction === undefined ? {} : { appProduction }),
       ...(checkUsualMs === undefined ? {} : { checkUsualMs }),
       ...(links === undefined ? {} : { links }),
       ...(releaseGate.g === "unread" ? {} : { releaseGate }),
     }),
-    [releaseGate, app, appProduction, checkUsualMs, link.number, links, production],
+    [releaseGate, appProduction, checkUsualMs, links],
   );
 }
 

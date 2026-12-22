@@ -28,7 +28,7 @@ import {
 import { changeReviewLook, type ChangeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import { reviewPreviewOf } from "@t3tools/client-runtime/zerops/partLook";
 import { changePressSaid } from "@t3tools/client-runtime/zerops/work/changePress";
-import type { ProcessPress } from "@t3tools/client-runtime/zerops/work/processSteps";
+import type { PressedAct } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { repoUrl, type HqChangePress } from "@t3tools/shared/hqChanges";
 import { useRouter } from "@tanstack/react-router";
 import { Atom } from "effect/reactivity";
@@ -355,7 +355,7 @@ export function useChangeSheetSide({
             )
         : undefined,
     onAskChange: asks
-      ? (press: ProcessPress, reason: string | undefined, onSent?: () => void) =>
+      ? (press: PressedAct, reason: string | undefined, onSent?: () => void) =>
           askAbout(change.mateProjectId, "", change, {
             branch: change.branch,
             send: false,

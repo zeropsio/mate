@@ -13,8 +13,7 @@
  * once its Mate opens the Draft it goes on as that Draft's sheet, in place.
  */
 import { PROCESS_STEP_WORDS, WORK_CARD_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
-import type { ChangeCardFacts } from "@t3tools/client-runtime/zerops/work/changeCard";
-import { useEffect, useMemo } from "react";
+import { useEffect } from "react";
 
 import { useOpenReview } from "~/zerops/review";
 
@@ -39,28 +38,16 @@ export function DraftlessWorkSheet({
   readonly read: DraftlessPanelRead;
   readonly onClose: () => void;
 }) {
-  const { name, pictures, mate, process, reader, app, held } = read;
+  const { name, pictures, mate, process, reader, held } = read;
   const requestFold = useReviewFold(true);
   const filesFold = useReviewFold(true);
-  const facts = useMemo(
-    (): ChangeCardFacts => ({ number: undefined, app, production: undefined }),
-    [app],
-  );
   return (
     <WorkCardSheet
       card={
         process === null ? (
           // Its Mate stopped with no Draft: where it stands, what happened, and the way on.
           <>
-            <WorkPath
-              app={app}
-              at={0}
-              failed={false}
-              mate={mate}
-              pulse={false}
-              reader={reader}
-              waits={false}
-            />
+            <WorkPath at={0} failed={false} pulse={false} waits={false} />
             <div className="grid min-w-0 justify-items-start gap-3 pt-4">
               <Text render={<p />} variant="description">
                 {WORK_CARD_WORDS.leftStopped(mate.name)}
@@ -72,7 +59,6 @@ export function DraftlessWorkSheet({
           </>
         ) : (
           <ChangeCardExpanded
-            facts={facts}
             number={undefined}
             onPress={NO_PRESS}
             process={process}

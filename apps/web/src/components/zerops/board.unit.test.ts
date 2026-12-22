@@ -5,7 +5,6 @@ import {
   WORK_CARD_WORDS,
   WORK_PHASE_WORDS,
 } from "@t3tools/client-runtime/zerops/phaseWords";
-import { chapterStanding, type ChapterRecord } from "@t3tools/client-runtime/zerops/work/workCard";
 import { MATE_BAR_WORDS } from "@t3tools/client-runtime/zerops/mateBar";
 import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/hostedApp";
 import { hqFiled } from "@t3tools/client-runtime/zerops/__fixtures__/hqTaskFiled";
@@ -37,11 +36,6 @@ import { projectPagePill } from "./projectPagePill.logic.ts";
 
 const NOW = Date.parse("2026-11-27T12:00:00Z");
 
-/** What a task's chapter says of it, in its word and ink (`chapterStanding`); `null`: nothing. */
-const said = (record: ChapterRecord) => {
-  const standing = chapterStanding(record);
-  return standing === null ? null : { word: standing.word, tone: standing.tone };
-};
 const NOW_ISO = "2026-11-27T12:00:00Z";
 
 const task = (patch: Partial<HqAppTask> & Pick<HqAppTask, "id" | "state">): HqAppTask => ({
@@ -636,7 +630,7 @@ it("MN158: Open its conversation for a task a person took opens at the task's ca
 });
 
 // witness: packages/shared/src/hqIntake.ts | task.state === "taken" && task.startedAt === null; → task.state === "taken";
-it("MN160: A task a person took while their Mate was on another says Up next, quietly, until HQ says its brief reached that Mate. It then stands in the Board's Drafts and says Draft on its card. A reviewed or ended task says its own phase or outcome whatever its brief", () => {
+it("MN160: A task a person took while their Mate was on another stands queued behind it in the Board's Drafts until HQ says its brief reached that Mate; breaks: the row says its Mate works on a task whose brief still waits", () => {
   // Ivo took task 1 into his Fern's main conversation; its brief waits behind Fern's turn.
   const started = (startedAt: string | null) => ({ ...taken, startedAt });
   const onBoard = (startedAt: string | null) =>
@@ -644,32 +638,12 @@ it("MN160: A task a person took while their Mate was on another says Up next, qu
       lane: row.lane,
       briefQueued: row.briefQueued,
     }));
-  const onCard = (startedAt: string | null) => {
-    const session = taskSession({
-      source: put,
-      taskId: taken.id,
-      current: null,
-      working: true,
-      record: started(startedAt),
-      released: undefined,
-      canStop: false,
-    });
-    return said(session);
-  };
   expect({
     waiting: onBoard(null),
     reached: onBoard("2026-11-27T10:01:00Z"),
-    cardWaiting: onCard(null),
-    cardReached: onCard("2026-11-27T10:01:00Z"),
-    review: said({ status: "review", linkedStanding: "checked", briefQueued: true }),
-    merged: said({ status: "merged", briefQueued: true }),
   }).toEqual({
     waiting: [{ lane: "progress", briefQueued: true }],
     reached: [{ lane: "progress", briefQueued: false }],
-    cardWaiting: { word: "Up next", tone: "quiet" },
-    cardReached: { word: STOP_WORDS[0], tone: "busy" },
-    review: said({ status: "review", linkedStanding: "checked" }),
-    merged: { word: "Merged", tone: "ok" },
   });
 });
 
@@ -691,13 +665,11 @@ it("MN231: A merged task waiting for production stands in Merged, a failed task 
     progress: ids(lanes.progress),
     stopped: ids(lanes.stopped),
     done: ids(lanes.done),
-    said: said({ status: "unreleased" }),
   }).toEqual({
     merged: ["m"],
     progress: ["f", "w"],
     stopped: ["c"],
     done: [],
-    said: { word: "Merged", tone: "ok" },
   });
 });
 
@@ -713,7 +685,7 @@ const mergedTask = (id: string, number: number, endedAt: string) =>
   });
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | nowMs - Date.parse(endedAt ?? "") < LIVE_SHOWN_MS → Number.isFinite(Date.parse(endedAt ?? ""))
-it("MN234: A task whose change runs in production stands under Live, between Merged and Done, says Live wherever it is drawn, and shows the ones that merged this week until the earlier ones are asked for; breaks: work in production reads as still waiting for a release, or a long run of live tasks buries Done", () => {
+it("MN234: A task whose change runs in production stands under Live, between Merged and Done, and shows the ones that merged this week until the earlier ones are asked for; breaks: work in production reads as still waiting for a release, or a long run of live tasks buries Done", () => {
   const board = boardOf(
     [
       // HQ's Work on each says its change runs in production, but #4's.
@@ -730,13 +702,11 @@ it("MN234: A task whose change runs in production stands under Live, between Mer
     merged: board.lanes.merged.map((row) => row.id),
     live: board.lanes.live.map((row) => row.id),
     shown: board.shown.live,
-    said: said({ status: "live" }),
   }).toEqual({
     after: ["merged", "live", "done", "stopped"],
     merged: ["d"],
     live: ["a", "b", "c"],
     shown: 2,
-    said: { word: "Live", tone: "ok" },
   });
 });
 
@@ -802,10 +772,8 @@ it("MN235: A merged task with unknown production standing stays under Merged. Th
   });
   expect({
     merged: lanes.merged.map((row) => row.id),
-    said: lanes.merged.map((row) => said({ status: row.status }))[0],
   }).toEqual({
     merged: ["m"],
-    said: { word: "Merged", tone: "ok" },
   });
 });
 
@@ -820,17 +788,15 @@ it("MN237: When Mate has no production to release to, merged tasks stand in Merg
     merged: board.lanes.merged.map((row) => row.id),
     elsewhere: [board.lanes.live.length, board.lanes.done.length],
     shown: board.shown.merged,
-    said: said({ status: "final" }),
   }).toEqual({
     merged: ["a", "b"],
     elsewhere: [0, 0],
     shown: 1,
-    said: { word: "Merged", tone: "ok" },
   });
 });
 
 // witness: apps/web/src/zerops/taskSession.logic.ts | const status = recorded === undefined ? undefined : releasedStatus(recorded, input.released); → const status = recorded;
-it("MN236: A merged task says the same word in its conversation's chapter and on Usage as on the Board — Live or Merged — and its chapter says nothing of it until HQ answered where its change stands; breaks: a chapter says a task waits for a release that went live, or says Merged and then changes its mind", () => {
+it("MN236: A merged task stands the same in its conversation's chapter and on Usage as on the Board, Live or Merged, and its chapter says nothing of it until HQ answered where its change stands; breaks: a chapter says a task waits for a release that went live, or says Merged and then changes its mind", () => {
   const merged = mergedTask("m", 9, "2026-11-27T11:00:00Z");
   const chapter = (released: "live" | "waiting" | "merged" | undefined) => {
     const session = taskSession({
@@ -842,7 +808,7 @@ it("MN236: A merged task says the same word in its conversation's chapter and on
       released,
       canStop: false,
     });
-    return said(session)?.word ?? null;
+    return session.status;
   };
   const usage = (released: "live" | "waiting" | "merged") =>
     usageMateTasks({
@@ -856,7 +822,7 @@ it("MN236: A merged task says the same word in its conversation's chapter and on
     chapter: [chapter("live"), chapter("waiting"), chapter("merged"), chapter(undefined)],
     usage: [usage("live"), usage("waiting"), usage("merged")],
   }).toEqual({
-    chapter: ["Live", "Merged", "Merged", null],
+    chapter: ["live", "unreleased", "merged", null],
     usage: ["Live", "Merged", "Merged"],
   });
 });

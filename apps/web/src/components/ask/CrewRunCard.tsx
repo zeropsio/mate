@@ -253,7 +253,6 @@ export function CrewRunChangeCard({
   if (crew === null) return null;
   return (
     <CrewChangeCard
-      app={frame.app}
       crew={crew}
       mate={frame.mate}
       reader={frame.reader}

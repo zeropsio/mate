@@ -11,7 +11,7 @@
  * change of its height is one eased step that keeps pace with the conversation's list
  * (`useRowHeightSteps`).
  */
-import type { ChangeCardFacts } from "@t3tools/client-runtime/zerops/work/changeCard";
+import type { CardFacts } from "@t3tools/client-runtime/zerops/work/changeCard";
 import type {
   ProcessAct,
   ProcessMate,
@@ -29,7 +29,7 @@ import type { CrewRunPiece } from "./crewRunCard.logic";
 export interface CrewTaskChange {
   readonly process: WorkProcess;
   readonly number: number;
-  readonly facts: ChangeCardFacts;
+  readonly facts?: CardFacts | undefined;
   /** HQ asks the reader for its next step. */
   readonly waits: boolean;
   readonly onPress: (act: ProcessAct) => void;
@@ -43,7 +43,6 @@ export interface CrewChangeCardProps {
   readonly mate: ProcessMate;
   readonly reader: ProcessReader;
   /** The application's name, for the path's tips. */
-  readonly app: string;
   readonly change?: CrewTaskChange | undefined;
   /**
    * The crew's pieces are all in and its run is over, with no Draft yet: its Mate opens one.
@@ -105,7 +104,6 @@ export function CrewChangeCard({
   crew,
   mate,
   reader,
-  app,
   change,
   opening = false,
   onAct,
@@ -160,10 +158,6 @@ export function CrewChangeCard({
       },
     [change?.process, mate, opening, reader.person],
   );
-  const facts = useMemo(
-    (): ChangeCardFacts => change?.facts ?? { number: undefined, app, production: undefined },
-    [app, change?.facts],
-  );
   const said: PressSaid | undefined =
     refused === null ? undefined : { line: refused, failed: true };
   return (
@@ -171,7 +165,7 @@ export function CrewChangeCard({
       <ChangeCard
         crew={shown}
         crewActions={actions}
-        facts={facts}
+        facts={change?.facts}
         minimised={minimised}
         nowMs={nowMs}
         number={change?.number ?? crew.draft ?? undefined}

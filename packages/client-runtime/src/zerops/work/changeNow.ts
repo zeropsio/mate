@@ -1,0 +1,340 @@
+/**
+ * What goes on with a change now: one situation, read once from its moment (`WorkProcess`). Where it
+ * stands is HQ's (`work.state`, the path's stop) and what the reader may press is HQ's offers; this
+ * says what happens there, and the order of `openNow` is the one precedence every surface shares.
+ * The card and a row draw a situation; none of them decides it.
+ */
+import {
+  CHECK_NOT_PASSED_WORD,
+  STOP_WORDS,
+  workPhaseLine,
+  type WorkCellId,
+} from "../phaseWords.ts";
+import {
+  draftAcceptor,
+  whoIsReader,
+  type ProcessAct,
+  type ProcessCrew,
+  type ProcessHold,
+  type ProcessNamedDraft,
+  type ProcessPart,
+  type ProcessPerson,
+  type ProcessReader,
+  type ProcessWho,
+  type WorkProcess,
+} from "./processSteps.ts";
+
+/** What is wrong with it, said after one cross. */
+export type ChangeTrouble =
+  /** Git judges its head clashes with the merged code. */
+  | { readonly is: "clash" }
+  /** Its check failed: why, and in which repository of several, where HQ says. */
+  | {
+      readonly is: "failed";
+      readonly why?: string | undefined;
+      readonly repo?: string | undefined;
+    }
+  /** Its check passed and its merge did not land. */
+  | {
+      readonly is: "not-merged";
+      readonly why?: string | undefined;
+      readonly repo?: string | undefined;
+    };
+
+/** A quiet fact beside a press that is the reader's. */
+export type ChangeNote =
+  | { readonly is: "includes"; readonly drafts: ReadonlyArray<ProcessNamedDraft> }
+  | { readonly is: "check-stopped"; readonly by?: ProcessPerson | undefined }
+  | { readonly is: "changed-since"; readonly by?: ProcessPerson | undefined }
+  | { readonly is: "rule-stopped" }
+  | { readonly is: "update-mate" }
+  | { readonly is: "main-moved" }
+  | { readonly is: "waits-for"; readonly draft: ProcessNamedDraft }
+  | { readonly is: "github" };
+
+export type ChangeNow =
+  /** No Draft yet: not begun, its Mate at it, or a builder's piece on its own part. */
+  | { readonly is: "not-started" }
+  | { readonly is: "making" }
+  | { readonly is: "piece"; readonly part: ProcessPart }
+  /** Accept or Merge was pressed, or HQ merges it: nothing else is said until it lands. */
+  | { readonly is: "pressed"; readonly press: "accept" | "merge" }
+  /** Somebody works on it: nobody accepts or merges what is still being changed. */
+  | {
+      readonly is: "worked-on";
+      /** The crew whose run is in it; else its Mate. */
+      readonly by?: Pick<ProcessCrew, "name" | "lead"> | undefined;
+      /** `busy`: its copy's conversation goes on, which says nothing of this change. */
+      readonly does: "changing" | "fixing" | "busy";
+      readonly trouble?: ChangeTrouble | undefined;
+    }
+  /** Its Mate waits out a usage limit and goes on after. */
+  | {
+      readonly is: "paused";
+      readonly until: number | null;
+      readonly trouble?: ChangeTrouble | undefined;
+    }
+  /** HQ waits for its Mate to finish it, and no turn of it is known at work. */
+  | { readonly is: "unfinished"; readonly trouble?: ChangeTrouble | undefined }
+  /** HQ told its Mate what is wrong: taken, or not picked up yet. */
+  | { readonly is: "told"; readonly taken: boolean; readonly trouble: ChangeTrouble }
+  /** Its check: its build waits its turn, waits to be tried again, or runs part by part. */
+  | { readonly is: "queued"; readonly since?: string | undefined; readonly merges: boolean }
+  | { readonly is: "retries"; readonly at?: string | undefined; readonly merges: boolean }
+  | {
+      readonly is: "checking";
+      readonly parts: ReadonlyArray<string>;
+      readonly index: number;
+      readonly since?: string | undefined;
+      readonly again: boolean;
+      readonly merges: boolean;
+    }
+  /** The reader's step: their presses stand, with a trouble or a note beside them. */
+  | {
+      readonly is: "yours";
+      readonly hold?: ProcessHold | undefined;
+      readonly trouble?: ChangeTrouble | undefined;
+      readonly note?: ChangeNote | undefined;
+    }
+  /** Somebody else's step, or another Draft's. */
+  | {
+      readonly is: "waits-for";
+      readonly who: ProcessPerson | ProcessNamedDraft | string;
+      readonly trouble?: ChangeTrouble | undefined;
+    }
+  /** GitHub holds its merge until someone else frees it. */
+  | { readonly is: "github"; readonly hold: ProcessHold }
+  /** One of `SaidCell`: HQ's own words for its step. */
+  | {
+      readonly is: "said";
+      readonly trouble?: ChangeTrouble | undefined;
+      readonly words?: string | undefined;
+      /** Something runs for it now, as HQ's step says: sent to GitHub, a check of theirs. */
+      readonly runs?: true | undefined;
+    }
+  /** Merged: a release carries it out, stopped, or Stage did not build it. */
+  | {
+      readonly is: "releasing";
+      readonly tag?: string | undefined;
+      readonly done?: number | undefined;
+      readonly total?: number | undefined;
+    }
+  | { readonly is: "stage-failed" }
+  | { readonly is: "release-failed"; readonly tag?: string | undefined }
+  | { readonly is: "merged-setup" }
+  | {
+      readonly is: "goes-live";
+      readonly tag?: string | undefined;
+      readonly others?: number | undefined;
+    }
+  | { readonly is: "goes-out-elsewhere" }
+  | { readonly is: "live"; readonly tag?: string | undefined; readonly again: boolean };
+
+/** The steps the card says in HQ's own words. */
+type SaidCell =
+  | `C6${"" | "b" | "c" | "d"}`
+  | "C7"
+  | "C9"
+  | `C10${"" | "-not-yet" | "-unavailable"}`
+  | "D6"
+  | "D8"
+  | "D9"
+  | "D11"
+  | "unknown"
+  | `S${0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8}`;
+/** The steps a situation above answers from the moment's facts. */
+type FactCell =
+  | `D${1 | 3 | 4 | 7 | 10 | 12}`
+  | `C${1 | 2 | 3 | 4 | "4b" | 5 | 8 | "10-main-moved" | 11 | 12 | 13}`
+  | `M${1 | "1g" | 2 | 6 | 7 | 10 | "14b" | 15 | 16 | 19}`
+  | `L${1 | 2 | 3 | 4}`;
+/** A task's steps: no change's. */
+type TaskCell = `T${number}` | "T2b";
+/** A new step of HQ's does not compile until it stands in one of the three. */
+true satisfies [Exclude<WorkCellId, SaidCell | FactCell | TaskCell>] extends [never] ? true : false;
+
+type Open = Extract<WorkProcess, { readonly at: "draft" | "checking" | "checked" | "setup" }>;
+
+/** The situation of a change for this reader. */
+export function changeNow(work: WorkProcess, reader: ProcessReader): ChangeNow {
+  switch (work.at) {
+    case "planning":
+      return work.part === undefined ? { is: "not-started" } : { is: "piece", part: work.part };
+    case "building":
+    case "opening":
+      return work.part === undefined ? { is: "making" } : { is: "piece", part: work.part };
+    case "draft":
+    case "checking":
+    case "checked":
+    case "setup":
+      return openNow(work, reader);
+    case "merged":
+      return mergedNow(work);
+    case "live":
+      return { is: "live", tag: work.live?.tag, again: work.live?.again === true };
+  }
+}
+
+/** An open change. The order is the precedence: the first that holds is what is said, alone. */
+function openNow(work: Open, reader: ProcessReader): ChangeNow {
+  if (work.at === "draft" && work.accepting === true) return { is: "pressed", press: "accept" };
+  if ((work.at === "checked" || work.at === "setup") && work.merging === true)
+    return { is: "pressed", press: "merge" };
+  const hold = work.hold;
+  const trouble = troubleOf(work);
+
+  // Somebody is at it, or owes it.
+  if (work.at !== "setup" && work.changing === true) {
+    const crew = work.crew?.run === undefined ? undefined : work.crew;
+    if (crew !== undefined)
+      return {
+        is: "worked-on",
+        by: { name: crew.name, lead: crew.lead },
+        does: "changing",
+        trouble,
+      };
+    const wait = "mateWait" in work ? work.mateWait : undefined;
+    if (wait?.on === "resume") return { is: "paused", until: wait.at, trouble };
+    if (trouble?.is === "failed") return { is: "worked-on", does: "fixing", trouble };
+    if (wait?.on === "finish") return { is: "unfinished", trouble };
+    // Accepted, what its Mate pushes is the repair its Accept is kept for; a Draft, it changes.
+    const does = wait?.on === "work" ? "busy" : work.at === "draft" ? "changing" : "fixing";
+    return { is: "worked-on", does, trouble };
+  }
+  if (trouble?.is === "clash" && work.clashes === "mate")
+    return { is: "worked-on", does: "fixing", trouble };
+  if (trouble?.is === "clash" && work.clashes === "mate-away")
+    return { is: "told", taken: false, trouble };
+  if (hold?.told === true && hold.press === undefined && trouble !== undefined)
+    return { is: "told", taken: true, trouble };
+
+  // HQ's check runs.
+  if (work.at === "checking" && hold === undefined) return checkNow(work);
+
+  // Something holds it: the reader's to free where HQ gives them its press, else said.
+  const cell = work.step.cell;
+  if (hold !== undefined) {
+    if (hold.press !== undefined && (OFFERED.has(hold.press.act) || whoIsReader(hold.who, reader)))
+      return { is: "yours", hold, trouble, note: holdNote(cell) };
+    if (cell === "C13") return { is: "github", hold };
+    return cell === "C10-main-moved"
+      ? { is: "said", words: MAIN_MOVED }
+      : { is: "said", ...(trouble === undefined ? saidBy(work) : { trouble }) };
+  }
+  if (work.at === "checked" && work.waitsOn !== undefined)
+    return { is: "waits-for", who: work.waitsOn };
+
+  // Nothing holds it: whose step it is.
+  return stepNow(work, reader, trouble);
+}
+
+export const MAIN_MOVED = "Other changes merged since its check";
+
+/** A hold's presses HQ offers the reader whoever's step it is; an ask of its Mate is only theirs. */
+const OFFERED: ReadonlySet<ProcessAct> = new Set([
+  "update-merge",
+  "update-preview",
+  "check-github",
+]);
+
+const holdNote = (cell: WorkCellId | undefined): ChangeNote | undefined =>
+  cell === "C10-main-moved" ? { is: "main-moved" } : cell === "C13" ? { is: "github" } : undefined;
+
+/** Whose step it is where nothing holds it: the reader's, someone else's, or as HQ says it. */
+function stepNow(work: Open, reader: ProcessReader, trouble: ChangeTrouble | undefined): ChangeNow {
+  if (work.at === "draft") {
+    const acceptor = draftAcceptor(work, reader);
+    if (work.step.cell === "D12") return { is: "yours", trouble, note: { is: "update-mate" } };
+    // Let it try again is HQ's offer of its own, whether or not it offers the Accept beside it.
+    if (acceptor.kind === "reader" || work.mayTryAgain === true)
+      return { is: "yours", trouble, note: draftNote(work) };
+    if (acceptor.kind === "person") return { is: "waits-for", who: acceptor.person, trouble };
+    if (acceptor.kind === "held") return { is: "waits-for", who: { number: acceptor.by }, trouble };
+    return { is: "said", ...saidBy(work), trouble };
+  }
+  if (work.at === "setup") {
+    const note: ChangeNote | undefined =
+      work.setupWith === undefined
+        ? undefined
+        : { is: "waits-for", draft: { number: work.setupWith } };
+    if (work.mayMerge === true || setupDrop(work)) return { is: "yours", trouble, note };
+    return work.by === "merger" || work.by === "review"
+      ? waitsFor(work.merger, work, trouble)
+      : { is: "said", ...saidBy(work), trouble };
+  }
+  const merger = work.at === "checked" ? work.merger : ({ kind: "mate" } as const);
+  return whoIsReader(merger, reader) ? { is: "yours", trouble } : waitsFor(merger, work, trouble);
+}
+
+/** While HQ asks a review of a setup change, Drop stands where HQ offers it to the reader. */
+export const setupDrop = (work: Extract<Open, { readonly at: "setup" }>): boolean =>
+  work.mayDrop === true && (work.by === "review" || work.by === "no-merger");
+
+function waitsFor(who: ProcessWho, work: Open, trouble: ChangeTrouble | undefined): ChangeNow {
+  if (who.kind === "person") return { is: "waits-for", who: who.person, trouble };
+  // A role waits only where nothing else does (C3): its check on GitHub, its review, its base say so themselves.
+  return who.kind === "role" && (work.step.cell === "C3" || work.at === "setup")
+    ? { is: "waits-for", who: who.words, trouble }
+    : { is: "said", ...(trouble === undefined ? saidBy(work) : { trouble }) };
+}
+
+/** What is wrong with it: its clash with the merged code, else why its check or merge did not pass. */
+function troubleOf(work: Open): ChangeTrouble | undefined {
+  const { hold } = work;
+  if (work.clashes !== undefined || work.step.cell === "C8") return { is: "clash" };
+  if (hold?.failed !== true) return undefined;
+  if (hold.merge === true) return { is: "not-merged", why: hold.reason, repo: hold.repo };
+  return {
+    is: "failed",
+    why: hold.reason ?? (hold.word === CHECK_NOT_PASSED_WORD ? undefined : hold.word),
+    repo: hold.repo,
+  };
+}
+
+function draftNote(work: Extract<Open, { readonly at: "draft" }>): ChangeNote | undefined {
+  if (work.step.cell === "D7") return { is: "rule-stopped" };
+  if (work.checkStopped !== undefined) return { is: "check-stopped", by: work.checkStopped.by };
+  if (work.changedSinceAccept !== undefined)
+    return { is: "changed-since", by: work.changedSinceAccept.by };
+  return work.includes === undefined ? undefined : { is: "includes", drafts: work.includes };
+}
+
+function checkNow(work: Extract<Open, { readonly at: "checking" }>): ChangeNow {
+  // Its clock runs from the build that runs: a recheck's began long after its Accept.
+  const since = work.checkFrom ?? work.accepted.at;
+  const merges = work.step.cell === "C2";
+  if (work.queued === true) return { is: "queued", since, merges };
+  if (work.retry !== undefined) return { is: "retries", at: work.retry.at, merges };
+  const running = work.check.findIndex(({ state }) => state !== "done");
+  return {
+    is: "checking",
+    parts: work.check.map(({ name }) => name),
+    index: running === -1 ? Math.max(0, work.check.length - 1) : running,
+    since,
+    again: work.rebuilding === true,
+    merges,
+  };
+}
+
+/** Merged: what runs or failed on its way first, Stage's before its release's; else how it goes out. */
+function mergedNow(work: Extract<WorkProcess, { readonly at: "merged" }>): ChangeNow {
+  const elsewhere = work.outsideProduction === true;
+  if (work.release?.state === "running" && work.setup !== true && !elsewhere)
+    return { is: "releasing", ...work.release };
+  if (work.stage === "failed") return { is: "stage-failed" };
+  if (elsewhere) return { is: "goes-out-elsewhere" };
+  if (work.release?.state === "failed") return { is: "release-failed", tag: work.release.tag };
+  return work.setup === true
+    ? { is: "merged-setup" }
+    : { is: "goes-live", tag: work.release?.tag, others: work.others };
+}
+
+/** HQ's words for its step, unless they only name the stop it stands at. */
+function saidBy(
+  work: Open,
+): Pick<Extract<ChangeNow, { readonly is: "said" }>, "words" | "trouble" | "runs"> {
+  const words = workPhaseLine(work.step);
+  if (words === "" || STOP_WORDS.some((stop) => stop === words)) return {};
+  if (work.step.tone === "failed") return { trouble: { is: "failed", why: words } };
+  return work.step.tone === "busy" ? { words, runs: true } : { words };
+}

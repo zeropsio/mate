@@ -186,6 +186,7 @@ export function changeWorkProcess(
       standingFacts({ standing: change.standing, may: change.may, asks: change.asks })?.notice ===
       "taken",
     newer: newerWorkOf(change, reader),
+    offers: presses,
   });
   const being = {
     cell: step.cell,
