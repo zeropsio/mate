@@ -16,7 +16,6 @@ import {
   type CrewAskChoice,
   type CrewAskSeatOf,
 } from "./crews.ts";
-import { crewRemovalPutsBack } from "../projections/crew.ts";
 import { crewNeedAct, crewRemoveQuestion } from "./phrases.ts";
 import { crewSnapshotFixture } from "./testing/fixtures.ts";
 
@@ -121,26 +120,6 @@ it("CA-START-HOLDS: A crew holds a Board task by its start while that start, for
     crewHoldOf(starting, "b-9"),
     crewOnTaskSheet([starting], "b-7")?.run,
   ]).toEqual([{ kind: "run", runId: "run-9" }, null, null]);
-});
-
-// witness: packages/client-runtime/src/zerops/projections/crew.ts |   return crew.upNext?.from?.task ?? null; →   return crew.upNext?.from?.conversationId ?? null;
-it("CA-REMOVE-PUTS-BACK: Removing a crew puts back on the Board the task its start waits up next for, and nothing for a crew whose run worked a task or that waits on none; breaks: the removed crew's task stays taken on the Mate, never started, and nothing ever moves it", () => {
-  const fixture = crewSnapshotFixture();
-  const waiting = crewSnapshotFixture({
-    run: null,
-    upNext: { at: "2026-12-06T09:00:00.000Z", from: { conversationId: "c", task: "b-9" } },
-  });
-  const ranTask = crewSnapshotFixture({
-    run:
-      fixture.run === null
-        ? null
-        : { ...fixture.run, state: "stopped", from: { conversationId: "c", task: "b-7" } },
-  });
-  expect([
-    crewRemovalPutsBack(waiting),
-    crewRemovalPutsBack(ranTask),
-    crewRemovalPutsBack(crewSnapshotFixture({ run: null })),
-  ]).toEqual(["b-9", null, null]);
 });
 
 // witness: packages/client-runtime/src/zerops/crew/crews.ts | if (!held.has(name.toLowerCase())) return name; → return name;

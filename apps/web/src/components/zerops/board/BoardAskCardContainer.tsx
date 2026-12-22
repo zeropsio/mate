@@ -2,7 +2,7 @@ import { useAppNeedsYou } from "~/zerops/useNeedsYou";
 /**
  * A board ask as the conversation draws it (`BoardAskCardView`): the work the Mate proposed for its
  * application's Board, its title and brief editable while it waits, with **Put on board** — the
- * person's own write to HQ (`useBoardTaskWrites`), after which the engine hears the task's id — and
+ * person's own write to HQ (`useBoardTaskWrites`), which tells the engine the task's id itself — and
  * Not now. Once put, the card follows the task the engine recorded it became (its answer's
  * `taskId`, or this tab's put before the engine said so) on the Board as HQ answers it, re-read on
  * the application's Board revision: its life (`taskLife`), the face of the Mate that has it, a
@@ -166,40 +166,30 @@ function BoardAsk({
     reportFailure: false,
   });
 
-  const tell = async (said: { outcome: "put"; taskId: string } | { outcome: "declined" }) => {
+  const decline = async () => {
     setRefusal(null);
     const result = await answerBoardAsk({
       environmentId,
-      input: { threadId: threadRef.threadId, requestId, ...said },
+      input: { threadId: threadRef.threadId, requestId, outcome: "declined" },
     });
     if (result._tag === "Success" || isAtomCommandInterrupted(result)) return;
     const error = squashAtomCommandFailure(result);
     setRefusal(failureWords(error, "The Mate did not take the answer."));
   };
   const putOnBoard = async () => {
-    if (putTaskId !== null) {
-      if (forMate !== null) await tell({ outcome: "put", taskId: putTaskId });
-      return;
-    }
-    if (writes === null) return;
+    if (putTaskId !== null || writes === null || mateProjectId === undefined) return;
     const words = { title: title.trim(), brief: brief.trim() };
-    // For another Mate: the person's own put on its Board, named for it; HQ refuses one from a
-    // conversation of a Mate placed in no or another application (`mate_not_in_app`).
+    // HQ tells the Mate that asked, in the put's own write.
+    const asked = { mateProjectId, conversationId: threadRef.threadId, ask: requestId };
+    // For another Mate: the person's own put on its Board, named for it, that answers this ask; HQ
+    // refuses one `from` a Mate placed in no or another application (`mate_not_in_app`).
     const made =
-      forMate !== null
-        ? boardPut.kind === "ready"
-          ? await writes.put(card, { ...words, forMate: forMate.projectId })
-          : null
-        : mateProjectId === undefined
-          ? null
-          : await writes.put(card, {
-              ...words,
-              from: { mateProjectId, conversationId: threadRef.threadId, ask: requestId },
-            });
-    if (made === null) return;
-    setPutTaskId(made.id);
-    // HQ tells the Mate for a put with `from.ask`. A put for another Mate names no ask.
-    if (forMate !== null) await tell({ outcome: "put", taskId: made.id });
+      forMate === null
+        ? await writes.put(card, { ...words, from: asked })
+        : boardPut.kind === "ready"
+          ? await writes.put(card, { ...words, forMate: forMate.projectId, answers: asked })
+          : null;
+    if (made !== null) setPutTaskId(made.id);
   };
 
   const state = boardAskState({
@@ -217,7 +207,8 @@ function BoardAsk({
   // The editor holds no length cap of its own: a brief past what HQ keeps waits to be cut.
   const ready =
     writes !== null &&
-    (forMate === null ? mateProjectId !== undefined : boardPut.kind === "ready") &&
+    mateProjectId !== undefined &&
+    (forMate === null || boardPut.kind === "ready") &&
     title.trim() !== "" &&
     brief.trim() !== "" &&
     briefOverBy(brief) === 0;
@@ -236,7 +227,7 @@ function BoardAsk({
       menu={presses?.menu}
       onBoard={opens}
       onBrief={setBrief}
-      onNotNow={() => void tell({ outcome: "declined" })}
+      onNotNow={() => void decline()}
       onOpenTask={opens === null ? undefined : openSheet(openReview, opens)}
       onPut={() => void putOnBoard()}
       onTitle={setTitle}

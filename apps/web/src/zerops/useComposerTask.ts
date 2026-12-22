@@ -79,6 +79,7 @@ export interface ManualTaskDraft {
       }
     | undefined;
   readonly choice: ComposerTaskChoice;
+  readonly take?: HqPutTaskRequest["take"];
 }
 
 /**
@@ -102,6 +103,7 @@ export function useManualTaskPut(appId: string | null, card: string) {
           over: briefOverBy(task.draft, task.pictures),
           from: task.from,
           choice: task.choice,
+          take: task.take,
         }),
       send: (request: HqPutTaskRequest, files: ReadonlyArray<Blob>) =>
         writes === null ? Promise.resolve(null) : writes.put(card, request, files),

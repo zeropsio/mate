@@ -107,6 +107,29 @@ it("CS47: A task put as written goes from its conversation, or from none when th
   ).toEqual({ kind: "ready", request: { title: "Fix", brief: "the cart" } });
 });
 
+// witness: apps/web/src/zerops/composerTask.ts |       ...(input.take === undefined ? {} : { take: input.take }), →
+it("CS47-CREW: A New task written for a crew names the crew's take in its own put; breaks: the task goes on the Board and a tab closed before the second write leaves it there with nobody on it", () => {
+  const take = {
+    mateProjectId: "p-wren",
+    crew: {
+      crewId: "crew2",
+      start: { stopAtUsagePercent: 80, landing: "lead", devGrant: true },
+    },
+  } as const;
+  expect(
+    manualTaskPut({
+      title: "Fix",
+      brief: "the cart",
+      over: 0,
+      choice: { forMate: "p-wren", urgent: false },
+      take,
+    }),
+  ).toEqual({
+    kind: "ready",
+    request: { title: "Fix", brief: "the cart", forMate: "p-wren", take },
+  });
+});
+
 // witness: apps/web/src/zerops/composerTask.ts |   if (brief === "") return { kind: "blocked", reason: "Say how it should be done." }; →   if (brief === " ") return { kind: "blocked", reason: "Say how it should be done." };
 it("CS48: A task as written is not put without its title, without its text, or past what a brief holds; breaks: an empty or cut task lands on the Board", () => {
   const put = (title: string, brief: string, over = 0) =>

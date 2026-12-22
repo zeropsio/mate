@@ -117,6 +117,8 @@ export function manualTaskPut(input: {
       }
     | undefined;
   readonly choice: ComposerTaskChoice;
+  /** Taken in the put's own write: a New task written for a crew. */
+  readonly take?: HqPutTaskRequest["take"];
 }):
   | { readonly kind: "ready"; readonly request: HqPutTaskRequest }
   | { readonly kind: "blocked"; readonly reason: string } {
@@ -150,6 +152,7 @@ export function manualTaskPut(input: {
           }),
       ...(input.choice.forMate === null ? {} : { forMate: input.choice.forMate }),
       ...(input.choice.urgent ? { urgent: true } : {}),
+      ...(input.take === undefined ? {} : { take: input.take }),
     },
   };
 }
