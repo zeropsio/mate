@@ -1280,7 +1280,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     // as the conversation's Mate hears them from HQ, each with why an ask of it may wait.
     concept: "the Mates a conversation may name",
     owner: [`${WEB}/zerops/mateMentions.ts`],
-    answer: ["useMentionableMates"],
+    answer: ["useMentionableMates", "useMatePeersReadAgain"],
     derive: [],
   },
   {
