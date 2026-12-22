@@ -359,6 +359,8 @@ export function zeropsNavigationLink(options: {
       );
     };
     return Effect.gen(function* () {
+      // Answered already, the listing is not asked again about one of its own.
+      if (coveredWhole()) return;
       const generation = streamOf(store.state(), scope).generation;
       const path = get(owner);
       const answer = yield* detail.member === true

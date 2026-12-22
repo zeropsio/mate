@@ -1503,6 +1503,30 @@ it.effect(
     }),
 );
 
+// witness: packages/client-runtime/src/data/adapters/zerops.ts | if (coveredWhole()) return; → if (coveredWhole()) yield* Effect.void;
+it.effect(
+  "AD-AHEAD-LISTED: The route's project and its services are not read ahead once the organization's lists have answered for them; breaks: a conversation opened after the menu asks Zerops again for the project the menu just listed",
+  () =>
+    Effect.gen(function* () {
+      const store = makeAccountStore(AtomRegistry.make());
+      const project = { id: "p1", clientId: ORG, name: "Shop", status: "ACTIVE", _version: 1 };
+      const service = { id: "s1", projectId: "p1", name: "api", status: "ACTIVE", _version: 1 };
+      const fixture = fixtureWire(
+        platform((path) => ({
+          items: path === PROJECT_SEARCH ? [project] : path === SERVICE_SEARCH ? [service] : [],
+        })),
+      );
+      const { fiber, link } = yield* running(store, fixture);
+      link.demandDetail({ family: "project", listing: ROUTE_PROJECT, ownerId: "p1" });
+      link.demandDetail({ family: "service", listing: ROUTE_SERVICES, ownerId: "p1" });
+      yield* settle;
+      expect(
+        fixture.requests.flatMap(({ path }) => (path.startsWith("/project/p1") ? [path] : [])),
+      ).toEqual([]);
+      yield* Fiber.interrupt(fiber);
+    }),
+);
+
 // witness: packages/client-runtime/src/data/adapters/zerops.ts | return servicesListingCovers(read, orgId, owner.ownerId); → return read.coverage(servicesScope(orgId)) === "complete";
 it.effect(
   "AD146: A project just made, which the organization's lists read whole before it existed do not name, keeps its own row and services read ahead; breaks: a birth's Mate opens only once the platform's socket lists its project, seconds after its services were read",
