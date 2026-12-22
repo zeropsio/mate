@@ -14,7 +14,16 @@ it("MN-JUMPWORDS: The box finds a setting by the words people use for it, and of
   expect(firstFor("dark")).toEqual(appearance);
   expect(firstFor("dark mode")).toEqual(appearance);
   expect(firstFor("theme")).toEqual(appearance);
-  expect(firstFor("sound")).toEqual(["Notifications", "/settings/general", "Settings · General"]);
+  expect(firstFor("sound")).toEqual([
+    "When another chat needs you or finishes",
+    "/settings/notifications",
+    "Settings · Notifications",
+  ]);
+  expect(firstFor("notifications")).toEqual([
+    "Notifications",
+    "/settings/notifications",
+    "Settings",
+  ]);
   expect(firstFor("sign in")).toEqual(["Coding agents", "/settings/providers", "Settings"]);
   expect(firstFor("invite")).toEqual(["Team", "/settings/team", "Settings"]);
   expect(firstFor("credit")).toEqual(["Billing & spend", "/settings/billing", "Settings"]);
