@@ -19,7 +19,6 @@ import {
 import { cn } from "~/lib/utils";
 
 import { Button } from "./button";
-import { Dot } from "./dot";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "./menu";
 import { PLACE_GROUND, PLACE_RAISED } from "./place-switch";
 import { ScrollArea } from "./scroll-area";
@@ -289,11 +288,6 @@ interface TabProps extends useRender.ComponentProps<"div"> {
   readonly active: boolean;
   /** One under another in a column (the terminal's list): the open one stands on a row's ground. */
   readonly stacked?: boolean;
-  /**
-   * Something inside needs a person: a dot of its tone after the tab's face, named for a screen
-   * reader. A tab folded to its icon keeps it.
-   */
-  readonly mark?: { readonly tone: "danger" | "warning"; readonly label: string } | undefined;
 }
 
 /**
@@ -301,16 +295,7 @@ interface TabProps extends useRender.ComponentProps<"div"> {
  * others are quiet words that light up under the pointer. `stacked` ones stand in a column, where a
  * row's picked ground says the open one.
  */
-function Tab({
-  className,
-  render,
-  tabId,
-  active,
-  stacked = false,
-  mark,
-  children,
-  ...props
-}: TabProps) {
+function Tab({ className, render, tabId, active, stacked = false, children, ...props }: TabProps) {
   const folded = useContext(TabStripCompactContext) && !active;
   const alone = useTabAlone();
   const defaultProps = {
@@ -342,12 +327,7 @@ function Tab({
     "data-tab-compact": folded ? "true" : "false",
     children: (
       <TabActiveContext value={active}>
-        <TabFoldedContext value={folded}>
-          {children}
-          {mark === undefined ? null : (
-            <Dot aria-label={mark.label} role="img" size="sm" tone={mark.tone} />
-          )}
-        </TabFoldedContext>
+        <TabFoldedContext value={folded}>{children}</TabFoldedContext>
       </TabActiveContext>
     ),
   };

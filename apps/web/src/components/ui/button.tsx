@@ -38,8 +38,6 @@ const controlVariants = cva(
       shape: {
         rectangle: "",
         round: "rounded-full",
-        /** The corner of the card it is the press of (`bare`). */
-        card: "rounded-card",
       },
       size: {
         /** A count on a tile's corner (the rail's Waiting count): 20 px, the Badge pill's height. */
@@ -155,7 +153,7 @@ type ButtonShape = NonNullable<VariantProps<typeof controlVariants>["shape"]>;
 /**
  * `bare`: a press around a picture, a tile or a card body that draws its own look — no ground,
  * border, padding or type of its own, nor any size; the picture's corner (round with
- * `shape="round"`, for a face; a card's with `shape="card"`) and the focus ring's ink and weight (an outline, so it never covers
+ * `shape="round"`, for a face) and the focus ring's ink and weight (an outline, so it never covers
  * the picture's own edge). Unpositioned, so a holder's stretched press (a face card's body) still
  * reaches the holder's edge. Its content draws its disabled look.
  */
@@ -168,12 +166,7 @@ function buttonVariants({
   ...props
 }: VariantProps<typeof controlVariants> & { readonly className?: string | undefined }): string {
   return variant === "bare"
-    ? cn(
-        bareButtonClassName,
-        props.shape === "round" && "rounded-full",
-        props.shape === "card" && "rounded-card",
-        className,
-      )
+    ? cn(bareButtonClassName, props.shape === "round" && "rounded-full", className)
     : controlVariants({ className, variant, ...props });
 }
 

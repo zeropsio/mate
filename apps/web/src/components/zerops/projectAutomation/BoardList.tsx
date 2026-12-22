@@ -1175,7 +1175,6 @@ export function LaneHeading({
   name,
   count,
   action,
-  inPanel = false,
 }: {
   readonly id?: string | undefined;
   /** The Board's lane it heads, by which its moves are found (`useRowMotion`) and its glyph drawn. */
@@ -1184,8 +1183,6 @@ export function LaneHeading({
   readonly count?: string | number | undefined;
   /** Its one action, right after its count (the sources' *Add*). */
   readonly action?: ReactNode;
-  /** Over a panel's rows (the Mate's work), whose marks stand in a 32 px column, not the Board's. */
-  readonly inPanel?: boolean | undefined;
 }) {
   const stop = lane === undefined ? null : LANE_STOP[lane];
   const glyph =
@@ -1202,11 +1199,7 @@ export function LaneHeading({
       data-zerops-lane={lane}
       id={id}
       level={3}
-      mark={
-        glyph === null ? undefined : (
-          <span className={cn(HEADING_GLYPH, inPanel ? "w-8" : "w-9")}>{glyph}</span>
-        )
-      }
+      mark={glyph === null ? undefined : <span className={HEADING_GLYPH}>{glyph}</span>}
       size="group"
       title={name}
     />
@@ -1681,11 +1674,11 @@ const LANES_CLASS = "@container relative grid min-w-0 grid-cols-[minmax(0,1fr)] 
  */
 const LANE = "grid min-w-0 gap-2";
 /**
- * A lane head's glyph, centred over its rows' marks in a slot as wide as their column (`LEAD` on
- * the Board, 36 px; 32 px in a panel), so the lane's name, 6 px after it in its heading, starts on
+ * A lane head's glyph, centred over its rows' marks in a slot as wide as their column (`LEAD`,
+ * 36 px), so the lane's name, 6 px after it in its heading, starts on
  * its titles' edge.
  */
-const HEADING_GLYPH = "me-1 flex shrink-0 justify-center";
+const HEADING_GLYPH = "me-1 flex w-9 shrink-0 justify-center";
 
 /** A row's quiet words on the Overview's card and the Board's other lists. */
 const META = "truncate text-line leading-4.5 text-muted-foreground tabular-nums";

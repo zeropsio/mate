@@ -642,13 +642,6 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
     oklch(0.37 0.1 var(--person-hue))
   );
   --color-person-ink: light-dark(oklch(0.2 0.06 var(--person-hue)), oklch(1 0 var(--person-hue)));
-  /* A Mate's dot at work (`MateDot`): its own hue (`--mate-tint`), or the muted ink without one,
-     mixed into the menu's ink. */
-  --color-mate-dot: color-mix(
-    in oklab,
-    var(--mate-tint, var(--contrast-sidebar-muted-foreground)) 80%,
-    var(--sidebar-foreground)
-  );
   @keyframes skeleton {
     /* Transform-only so the highlight sweep stays on the compositor, then a
        long hold with the band parked off-screen instead of a constant shimmer. */

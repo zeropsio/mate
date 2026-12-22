@@ -1639,12 +1639,12 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   },
   {
     // Each of a Mate's crews with its crewmates in their seats, as the top bar and the card it
-    // opens draw them: who works, who asks and which crew stands whole are asked, never told apart.
+    // opens draw them: who works and who asks are asked, never told apart.
     concept: "a Mate's crews in its top bar",
     owner: [`${RUNTIME}/mateBar.ts`],
-    answer: ["MateBarCrew", "MateBarSeat", "barCrewWorks", "barSeatState", "crewInLight"],
+    answer: ["MateBarCrew", "MateBarSeat", "barCrewWorks", "barSeatState"],
     derive: [],
-    read: "`mateBar`'s `crew` from `@t3tools/client-runtime/zerops/mateBar`: `crewInLight` for the crew that stands whole, `barSeatState` for what a crewmate is at, `barCrewWorks` for whether anyone of a crew works",
+    read: "`mateBar`'s `crew` from `@t3tools/client-runtime/zerops/mateBar`: `barSeatState` for what a crewmate is at, `barCrewWorks` for whether anyone of a crew works",
   },
   {
     // The open and the closed menu read a Mate's crews once, from HQ's digest of them.

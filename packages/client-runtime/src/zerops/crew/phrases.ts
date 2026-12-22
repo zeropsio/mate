@@ -2076,6 +2076,4 @@ export const CREW_PULSE_WORDS = {
   still: "Nobody is working",
   /** A review under way, as the crews card lists it beside the pieces it is among. */
   review: (piece: string) => `Review: ${piece}`,
-  /** What a crewmate at rest is given next, on its row in the crews card. */
-  next: (piece: string) => `Next: ${piece}`,
 } as const;

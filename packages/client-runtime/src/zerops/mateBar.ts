@@ -891,20 +891,6 @@ export function mateTaskGroups(
 export const barCrewWorks = (crew: Pick<MateBarCrew, "seats">): boolean =>
   crew.seats.some((seat) => seat.working);
 
-/**
- * The one of a Mate's crews that stands whole, in the bar and in the card it opens: the one whose
- * crewmate's conversation is open (`open`, its id), else the one with someone at work, else the one
- * whose run is on, else the first made. `undefined` for no crew.
- */
-export const crewInLight = (
-  crews: ReadonlyArray<MateBarCrew>,
-  open?: string,
-): MateBarCrew | undefined =>
-  crews.find((crew) => crew.id === open) ??
-  crews.find(barCrewWorks) ??
-  crews.find((crew) => crew.doing.kind === "at-work") ??
-  crews[0];
-
 /** The app bar's own words; the lanes' names in the Mate's work list are `LANE_WORDS`'. */
 export const MATE_BAR_WORDS = {
   board: "Board",

@@ -43,7 +43,7 @@ const SIZES = variantsOf<ButtonSize>({
   "icon-md-key": true,
 });
 
-const SHAPES = variantsOf<ButtonShape>({ rectangle: true, round: true, card: true });
+const SHAPES = variantsOf<ButtonShape>({ rectangle: true, round: true });
 const ICONS = ["none", "leading", "trailing"] as const;
 
 export default definePlayground({

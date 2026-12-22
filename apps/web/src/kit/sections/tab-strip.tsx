@@ -67,8 +67,8 @@ const PROJECT_TABS = [
   { id: "General", Icon: SettingsIcon },
 ] as const;
 
-/** A project's six tabs on a phone: the others fold to their icons, and Places keeps its dot. */
-function FoldedWithMark() {
+/** Six tabs on a phone: all but the open one fold to their icons. */
+function FoldedTabs() {
   const [active, setActive] = useState<string>("Overview");
   return (
     <div className="flex h-10 w-full max-w-[22rem] items-center rounded-control border border-border bg-background px-2">
@@ -77,12 +77,7 @@ function FoldedWithMark() {
         items={PROJECT_TABS.map(({ id, Icon }) => ({ id, label: id, icon: <Icon /> }))}
       >
         {PROJECT_TABS.map(({ id, Icon }) => (
-          <Tab
-            active={id === active}
-            key={id}
-            mark={id === "Places" ? { tone: "danger", label: "Something here failed" } : undefined}
-            tabId={id}
-          >
+          <Tab active={id === active} key={id} tabId={id}>
             <TabPress onClick={() => setActive(id)}>
               <Icon className="size-4" />
               <TabLabel>{id}</TabLabel>
@@ -180,10 +175,10 @@ export default defineKitSection({
             <PageViews />
           </Specimen>
           <Specimen
-            label="<TabStrip> · <Tab mark>"
-            note="A project's tabs in 22 rem: the others fold to their icons, Places keeps its dot"
+            label="<TabStrip> folded"
+            note="Six tabs in 22 rem: all but the open one fold to their icons"
           >
-            <FoldedWithMark />
+            <FoldedTabs />
           </Specimen>
           <Specimen label="<TabStrip> with one item" note="A panel with one page open">
             <OneTab />

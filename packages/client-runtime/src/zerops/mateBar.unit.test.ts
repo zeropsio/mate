@@ -5,7 +5,6 @@ import { changeWorkKey, taskWorkKey } from "@t3tools/shared/hqWork";
 
 import {
   barSeatState,
-  crewInLight,
   MATE_BAR_WORDS,
   mateBar,
   mateBarSeats,
@@ -16,7 +15,6 @@ import {
   upNextOnMate,
   type MateBarRelease,
   type MateBarRow,
-  type MateBarCrew,
   type MateBarCrewInput,
   type MateBarHqWork,
   type MateBarInput,
@@ -522,28 +520,6 @@ describe("mateBar", () => {
       ["mira", "idle"],
     ]);
     expect(mateBar(input({ crews: [] })).crew).toBeNull();
-  });
-
-  // witness: packages/client-runtime/src/zerops/mateBar.ts |   crews.find(barCrewWorks) ?? →
-  it("ZV-WHOLE: The crew that stands whole in the bar and its card is the one whose crewmate's conversation is open, else the one with someone at work, else the one whose run is on, else the first made; breaks: a Mate's bar shows a paused crew whole while another builds, or a crewmate's own conversation shows another crew", () => {
-    const crew = (id: string, kind: "free" | "at-work", working = false): MateBarCrew => ({
-      id,
-      name: id,
-      doing:
-        kind === "free" ? { kind } : { kind, task: { id: null, title: "Its task" }, draft: null },
-      seats: [seat("nell", { working })],
-      work: null,
-    });
-    const paused = crew("paused", "at-work");
-    const builds = crew("builds", "free", true);
-    const rests = crew("rests", "free");
-    expect([
-      crewInLight([rests, paused, builds], "rests")?.id,
-      crewInLight([rests, paused, builds])?.id,
-      crewInLight([rests, paused])?.id,
-      crewInLight([rests, crew("other", "free")])?.id,
-      crewInLight([]),
-    ]).toEqual(["rests", "builds", "paused", "rests", undefined]);
   });
 
   // witness: packages/client-runtime/src/zerops/mateBar.ts |       asks: asking !== null && (mood === "asks" || asking.has(crewmate.handle)), →       asks: asking !== null && mood === "asks",
