@@ -50,6 +50,7 @@ import {
   WORK_SHEET_PLACE,
   type ReviewWide,
 } from "./WorkSheet";
+import { cn } from "~/lib/utils";
 import { pipelineOfSearch } from "~/zerops/pipelineSearch";
 
 import { LeaveDialogContext } from "../gitBrowser/GitBrowserLink";
@@ -72,8 +73,8 @@ const SHEET = {
   // A list that opens its reviews in place: at the window's right edge, over the bar too, as
   // tall as what it says up to the window's height inside one even margin below the safe area, and
   // wider while it shows one.
-  panel: `pointer-events-auto ${SHEET_MOTION} ${WORK_SHEET_CARD} top-[calc(var(--safe-area-top)+12px)] right-3 max-h-[calc(100dvh-24px-var(--safe-area-top))] w-120 max-w-[calc(100%-24px)]`,
-  "panel-detail": `pointer-events-auto ${SHEET_MOTION} ${WORK_SHEET_CARD} top-[calc(var(--safe-area-top)+12px)] right-3 max-h-[calc(100dvh-24px-var(--safe-area-top))] w-140 max-w-[calc(100%-24px)]`,
+  panel: `pointer-events-auto ${SHEET_MOTION} ${WORK_SHEET_CARD} shadow-(--zerops-shadow-panel) top-[calc(var(--safe-area-top)+12px)] right-3 max-h-[calc(100dvh-24px-var(--safe-area-top))] w-120 max-w-[calc(100%-24px)]`,
+  "panel-detail": `pointer-events-auto ${SHEET_MOTION} ${WORK_SHEET_CARD} shadow-(--zerops-shadow-panel) top-[calc(var(--safe-area-top)+12px)] right-3 max-h-[calc(100dvh-24px-var(--safe-area-top))] w-140 max-w-[calc(100%-24px)]`,
   // A release, wherever it is opened: the card the head's Release opens, at its width and under
   // the bar at the right edge, where that card stands.
   card: `pointer-events-auto ${SHEET_MOTION} ${WORK_SHEET_CARD} top-[calc(var(--safe-area-top)+56px)] right-3 max-h-[calc(100dvh-68px-var(--safe-area-top))] w-96 max-w-[calc(100%-24px)] max-sm:top-[max(8px,var(--safe-area-top))] max-sm:right-2 max-sm:max-w-[calc(100%-16px)]`,
@@ -307,7 +308,7 @@ export function ZeropsReviewDialog({
             // unless a modal dialog is open.
             aria-modal="true"
             aria-busy={holding || undefined}
-            className={SHEET[wide.wide ? "wide" : placed]}
+            className={cn(SHEET[wide.wide ? "wide" : placed])}
             style={
               wide.wide
                 ? ({ "--work-sheet-left": `${String(conversationLeft())}px` } as CSSProperties)
