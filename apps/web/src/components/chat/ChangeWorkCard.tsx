@@ -81,7 +81,10 @@ import { useChangeReviewRead } from "~/zerops/useChangeSheet";
 import { useMergedGate } from "../../zerops/projectDoor";
 import type { ResultRow } from "./runResult.logic";
 import { TimelineRowCtx, type TimelineRowSharedState } from "./timelineContext";
-import { matesWaitingForSignIn } from "@t3tools/client-runtime/data/projections/mate";
+import {
+  mainPreviewBuilding,
+  matesWaitingForSignIn,
+} from "@t3tools/client-runtime/data/projections/mate";
 import { useMateSettingsLocation } from "~/components/settingsNext/mates/useMateSettingsLocation";
 
 type ChangeOfRow = NonNullable<ResultRow["change"]>;
@@ -509,6 +512,14 @@ function useChangeCardFacts(change: ChangeOfRow, mateProjectId: string | undefin
     orgId === null ? null : { orgId, appId: link.appId },
     UNTOLD_PRODUCTION,
   );
+  const buildingKey = useMemo(
+    () =>
+      orgId === null || mateProjectId === undefined
+        ? null
+        : { orgId, appId: link.appId, mateProjectId },
+    [link.appId, mateProjectId, orgId],
+  );
+  const mainBuilding = useProjection(mainPreviewBuilding, buildingKey, NOT_WAITING);
   const sitesKey = useMemo(
     () =>
       orgId === null || mateProjectId === undefined
@@ -523,10 +534,11 @@ function useChangeCardFacts(change: ChangeOfRow, mateProjectId: string | undefin
     () => ({
       ...(appProduction === undefined ? {} : { appProduction }),
       ...(checkUsualMs === undefined ? {} : { checkUsualMs }),
+      ...(mainBuilding ? { mainBuilding: true as const } : {}),
       ...(links === undefined ? {} : { links }),
       ...(releaseGate.g === "unread" ? {} : { releaseGate }),
     }),
-    [releaseGate, appProduction, checkUsualMs, links],
+    [releaseGate, appProduction, checkUsualMs, mainBuilding, links],
   );
 }
 

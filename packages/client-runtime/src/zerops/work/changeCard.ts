@@ -137,6 +137,8 @@ export interface CardFacts {
   readonly checkUsualMs?: number | undefined;
   readonly releaseGate?: MergedGateState | undefined;
   readonly appProduction?: AppProduction | undefined;
+  /** One of its Mate's main's previews builds now, by its run's state (`mainPreviewBuilding`). */
+  readonly mainBuilding?: true | undefined;
 }
 
 /** What a situation draws. */
@@ -212,10 +214,11 @@ const ROWS: {
       says: `${at.mate.name} ${taken ? "has been told" : "hasn’t picked it up yet"}`,
     }),
   }),
-  queued: ({ since, merges }) => ({
+  // Behind the last merge's build where one runs (zcp takes a build after a merge only then).
+  queued: ({ since, merges }, { facts }) => ({
     moves: true,
     status: {
-      says: `Waits its turn${merges ? THEN_MERGES : ""}`,
+      says: `Waits its turn${facts.mainBuilding === true ? ": the last merge builds first" : ""}${merges ? THEN_MERGES : ""}`,
       short: { says: "Waits its turn" },
       meter: { since },
     },
