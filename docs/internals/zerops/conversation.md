@@ -268,7 +268,14 @@ where a test sentence names that row, and updates the row in the same commit.
   _Held by:_ RPB-NO-ANSWER, CS-UNANSWERED-IDS
 - A Send pressed while the conversation loads, the link is down or the Mate updates is held: the
   words stay in the composer, Send turns, and it goes once it can; Esc takes it back. _Why:_ The
-  press was swallowed and the message never left. _Held by:_ CP-PRESS-WAITS
+  press was swallowed and the message never left. The Mate's project arrives apart from its messages,
+  and the press waits for it too: pressed between the two it answered "Choose a project first." and
+  never went. _Held by:_ CP-PRESS-WAITS, CS-PROJECT-READING
+- Words sent from the jump box outlive their tab: closed before the Mate took them, the next open of
+  Mate, or a tab open beside it, sends them within a minute of their press and later leaves them in
+  that Mate's composer with a notice; words already on their way are never sent again, only kept.
+  _Why:_ They lived in the tab, and a tab closed at "Sending to" lost them.
+  _Held by:_ CDS-HELDWORDS-TAB
 - A send asked for from elsewhere (the jump box, a page's Ask) never writes over words typed in that
   composer, nor sends them: it joins them and waits for the person's Send, and a notice says so.
   _Why:_ The jump box's first message replaced a draft. _Held by:_ RP-WORDS-KEPT

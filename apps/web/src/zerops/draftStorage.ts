@@ -207,9 +207,21 @@ const HeldWords = Schema.Struct({
 export type HeldWords = typeof HeldWords.Type;
 export type HeldWordsByProject = Readonly<Record<string, HeldWords>>;
 
-/** This tab's only: a reload goes on with them, and no other tab sends them a second time. */
-export const storedHeldWords = storedValue.tab(
-  "mate:held-words",
-  Schema.Record(Schema.String, HeldWords),
-  {},
-);
+const HELD_WORDS_KEY = "mate:held-words:";
+const HeldWordsOfPage = Schema.Record(Schema.String, HeldWords);
+
+/** The words one page holds, under its own key: they outlive its tab, and no page writes another's. */
+export const storedHeldWords = {
+  pages: (): string[] =>
+    accountLocalStorage
+      .keys()
+      .filter((key) => key.startsWith(HELD_WORDS_KEY))
+      .map((key) => key.slice(HELD_WORDS_KEY.length)),
+  read: (page: string): HeldWordsByProject =>
+    storedValue(`${HELD_WORDS_KEY}${page}`, HeldWordsOfPage, {}).read(),
+  write(page: string, byProject: HeldWordsByProject): void {
+    const key = `${HELD_WORDS_KEY}${page}`;
+    if (Object.keys(byProject).length === 0) accountLocalStorage.removeItem(key);
+    else storedValue(key, HeldWordsOfPage, {}).write(byProject);
+  },
+};

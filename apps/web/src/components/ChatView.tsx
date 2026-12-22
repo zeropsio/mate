@@ -14,6 +14,7 @@ import {
 } from "@t3tools/client-runtime/data";
 import { useAgentAdmissionPlacement } from "../zerops/AgentAdmissionComposition";
 import { AgentAdmissionExplanation } from "./chat/AgentAdmissionExplanation";
+import { conversationStillRead } from "./chat/conversationSend.logic";
 import { RUN_END_PRESSES } from "./chat/runCard.logic";
 import {
   resolveZeropsProviderAvailability,
@@ -1300,6 +1301,11 @@ function ConversationView(props: ChatViewProps) {
     activeThread ? environmentShell.stateAtom(activeThread.environmentId) : null,
   );
   const activeEnvironmentBootstrapComplete = activeEnvironmentShell.data?.snapshot._tag === "Some";
+  const conversationReading = conversationStillRead({
+    messagesLoading: threadDetailLoading,
+    projectKnown: activeProject !== null,
+    projectsRead: activeEnvironmentBootstrapComplete,
+  });
   useEffect(() => {
     if (!activeThreadRef || !activeEnvironmentBootstrapComplete) return;
     useRightPanelStore.getState().reconcileFiles(activeThreadRef, activeProject !== null);
@@ -4617,7 +4623,7 @@ function ConversationView(props: ChatViewProps) {
       pageMateName,
       pendingQuestion: activePendingProgress !== null,
       pendingSend: pendingSend !== undefined,
-      threadDetailLoading,
+      conversationReading,
       activeEnvironmentUnavailable,
       linkNoticeSpeaks: mateLinkVoice.surface !== "header" && mateVoiceSpeaks(mateLinkVoice),
       compactDisabled,
@@ -4733,14 +4739,14 @@ function ConversationView(props: ChatViewProps) {
     pendingRequest: queueBlockedByPendingRequest,
   });
   // onSend bails early on transient gates (environment offline, checkpoint
-  // rewinding, messages loading, no provider yet, zerops D6 block) and
+  // rewinding, conversation still read, no provider yet, zerops D6 block) and
   // leaves the message queued. Re-run when any of them clear so a due
   // message does not wait for an unrelated phase change.
   const queueSendGate =
     sendInFlight ||
     queuedSendInFlightAwaitsServer ||
     activeEnvironmentUnavailable ||
-    threadDetailLoading ||
+    conversationReading ||
     activeProviderStatus === null ||
     !admission.canSend;
   useEffect(() => {
@@ -5876,7 +5882,7 @@ function ConversationView(props: ChatViewProps) {
                               }
                               sendWaits={
                                 activeEnvironmentUnavailable ||
-                                threadDetailLoading ||
+                                conversationReading ||
                                 pendingSend !== undefined ||
                                 feedbackUploading ||
                                 isSendBusy ||

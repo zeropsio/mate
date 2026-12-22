@@ -167,26 +167,6 @@ export function storedValue<Value, Encoded>(
   return { read, write, useValue: useStoredValue };
 }
 
-/** A value of this tab only: a reload keeps it and no other tab reads it, so nothing subscribes. */
-storedValue.tab = function <Value, Encoded>(
-  key: string,
-  schema: Schema.Codec<Value, Encoded>,
-  fallback: NoInfer<Value>,
-) {
-  const json = Schema.fromJsonString(schema);
-  const encode = Schema.encodeSync(json);
-  const { read } = valueReader(key, json, fallback, () => {
-    const scoped = accountStorageKey(key);
-    return scoped === null ? null : window.sessionStorage.getItem(scoped);
-  });
-  const write = (value: Value) => {
-    const scoped = accountStorageKey(key);
-    if (scoped === null) return;
-    storageOr(key, () => window.sessionStorage.setItem(scoped, encode(value)), undefined);
-  };
-  return { read, write };
-};
-
 /** Values also read before an account opens keep their browser-wide text format. */
 storedValue.browserText = function <Value, Fallback extends NoInfer<Value> | null>(
   key: string,

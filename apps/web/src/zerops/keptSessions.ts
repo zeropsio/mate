@@ -59,7 +59,7 @@ const accountOpenLock = (accountId: string) => `mate:account-open:${accountId}`;
  * The origin's Web Locks; absent outside a secure context, where a tab's close decides alone. An
  * implementation without them may also report `null` (happy-dom does).
  */
-function webLocks(): LockManager | undefined {
+export function webLocks(): LockManager | undefined {
   return typeof navigator === "undefined" ? undefined : (navigator.locks ?? undefined);
 }
 

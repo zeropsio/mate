@@ -14,7 +14,7 @@ import {
   useQueuedMessageStore,
   type QueuedComposerMessage,
 } from "../../queuedMessageStore";
-import { sendRoute } from "./conversationSend.logic";
+import { conversationStillRead, sendRoute } from "./conversationSend.logic";
 
 type Input = Parameters<typeof sendRoute>[0];
 
@@ -204,4 +204,12 @@ it("CS-UNANSWERED-IDS: A send its Mate never answered goes on Retry with the ids
   expect(queue.release("cut", resent.id)?.sendIds).toEqual(ids);
   queue.holdAtFront("refused", { ...resent, sendIds: ids }, "Refused.");
   expect(queue.release("refused", resent.id)?.sendIds).toBeUndefined();
+});
+
+// witness: apps/web/src/components/chat/conversationSend.logic.ts | input.messagesLoading || (!input.projectKnown && !input.projectsRead) → input.messagesLoading
+it("CS-PROJECT-READING: A press waits while the Mate's project is still read, and is told once the read list lacks it; breaks: a message sent right after the page loaded is refused for a project nobody chooses and stays in the composer", () => {
+  const read = { messagesLoading: false, projectKnown: false, projectsRead: false };
+  expect(conversationStillRead(read)).toBe(true);
+  expect(conversationStillRead({ ...read, projectKnown: true })).toBe(false);
+  expect(conversationStillRead({ ...read, projectsRead: true })).toBe(false);
 });

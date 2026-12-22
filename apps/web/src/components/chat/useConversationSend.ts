@@ -164,7 +164,8 @@ interface ConversationSendInput {
   pageMateName: string | undefined;
   pendingQuestion: boolean;
   pendingSend: boolean;
-  threadDetailLoading: boolean;
+  /** What a send needs of the conversation is still read (`conversationStillRead`). */
+  conversationReading: boolean;
   activeEnvironmentUnavailable: boolean;
   linkNoticeSpeaks: boolean;
   compactDisabled: boolean;
@@ -562,7 +563,7 @@ export function useConversationSend(input: ConversationSendInput) {
       queuedMessage,
       conversationBusy:
         isSendBusy ||
-        input.threadDetailLoading ||
+        input.conversationReading ||
         sendFlights.has(routeThreadKey) ||
         feedbackUploadsInFlightRef.current.has(routeThreadKey),
       pendingSend: input.pendingSend,
@@ -1231,7 +1232,7 @@ export function useConversationSend(input: ConversationSendInput) {
     !input.pendingSend &&
     !input.feedbackUploading &&
     !isSendBusy &&
-    !input.threadDetailLoading &&
+    !input.conversationReading &&
     !input.activeEnvironmentUnavailable &&
     !input.pendingQuestion &&
     !wordsComingBack;

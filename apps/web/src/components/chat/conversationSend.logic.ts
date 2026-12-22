@@ -87,6 +87,19 @@ function refused(why: string, effect?: RefusalEffect): RefusedSend {
   return effect === undefined ? { kind: "refused", why } : { kind: "refused", why, effect };
 }
 
+/**
+ * Whether what a send needs of its conversation is still being read: its messages, or the Mate's
+ * project, which can arrive after them on a fresh load. A press waits for both. A project missing
+ * once the Mate's list was read is gone, and the send says so (`sendRoute`).
+ */
+export function conversationStillRead(input: {
+  readonly messagesLoading: boolean;
+  readonly projectKnown: boolean;
+  readonly projectsRead: boolean;
+}): boolean {
+  return input.messagesLoading || (!input.projectKnown && !input.projectsRead);
+}
+
 /** Choose where a composer send goes from the evidence at the press. */
 export function sendRoute(input: SendRouteInput): SendRoute {
   const { thread, project, composer, queuedMessage } = input;
