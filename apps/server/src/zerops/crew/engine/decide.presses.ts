@@ -977,7 +977,7 @@ const removeCrew = (b: Builder, discardUnlanded: boolean): void => {
     throw wrongState("the crew is working on its own: stop it first");
   }
   // HQ holds the task as this Mate's: gone with the crew, nothing would ever start it.
-  if (b.state.upNext !== null) {
+  if (b.state.upNext?.press.from?.task !== undefined) {
     throw wrongState("the crew has a task up next: put it back on the Board first");
   }
   const members = membersInOrder(b.state);

@@ -5593,11 +5593,15 @@ it("CD162: A piece of the lead's plan says when the person accepted it and when 
   ]).toEqual(["landed", isoAt(acceptedAt), 5 * 60_000, true]);
 });
 
-const startUpNext = (w: CrewWorld, goal: string) =>
+const startUpNext = (
+  w: CrewWorld,
+  goal: string,
+  from?: { readonly conversationId: string; readonly task: string },
+) =>
   w.tell(
     {
       _tag: "Press",
-      press: { _tag: "start", ...OPTIONS, goal },
+      press: { _tag: "start", ...OPTIONS, goal, ...(from === undefined ? {} : { from }) },
       door: { refusal: null },
       otherAtWork: true,
     },
@@ -5683,11 +5687,17 @@ it("CD-TURNWHILEMADE: A new crew's turn that comes while its builders' copies ar
 it("CD-REMOVE-UPNEXT: Remove the crew is refused while a task waits up next for it, and nothing changes; breaks: the removed crew's Board task stays taken on the Mate with nothing left to start it", () => {
   const w = new CrewWorld();
   w.apply(home(lead(), writer("builder")));
-  startUpNext(w, "Remember the last address at checkout");
+  startUpNext(w, "Remember the last address at checkout", { conversationId: "board", task: "t-1" });
   const waiting = w.state;
   w.press({ _tag: "removeCrew" });
   expect(w.rejection()).toBe("wrong-state");
   expect(w.state).toBe(waiting);
+  // A task that came from no Board holds nothing there: it goes with its crew.
+  const own = new CrewWorld();
+  own.apply(home(lead(), writer("builder")));
+  startUpNext(own, "Remember the last address at checkout");
+  own.press({ _tag: "removeCrew" });
+  expect([own.state.applied, own.state.upNext]).toEqual([null, null]);
 });
 
 // witness: apps/server/src/zerops/crew/engine/project.ts |             ...(state.upNext.press.ask === undefined ? {} : { ask: state.upNext.press.ask }), →             ...{},
