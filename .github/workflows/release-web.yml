@@ -24,9 +24,10 @@ permissions:
 jobs:
   release:
     if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success')
-    # A newer run replaces one still pending but never the one running: runs start in the order
-    # CI ends, not the order of their commits, and each tags its own commit, so cancelling a
-    # running release could drop a newer commit's tag. The builds it supersedes are cancelled below.
+    # The next run replaces one still pending, never the one running. Runs start in the order CI
+    # ends, not the order of their commits, so the run that stays may be an older commit's: it
+    # releases the newest main commit whose CI is green by then (newestGreen in scripts/ci-blame.ts),
+    # the replaced run's too. The builds it supersedes are cancelled below.
     concurrency:
       group: release-web
       cancel-in-progress: false

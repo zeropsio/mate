@@ -126,6 +126,41 @@ export function releaseVerdict(
   );
   return refusal === undefined ? { runId: run.id } : { refusal };
 }
+
+/**
+ * What a release started by the CI run `runId` of main commit `source` cuts: the newest of `newer`
+ * (main's commits after `source`, newest first) whose own main CI is green by now, else `source`.
+ * CI runs end out of order, and a waiting release run is replaced by whichever comes next, so the
+ * run that stays must release what the replaced one would have.
+ */
+export function newestGreen(
+  api: GitHubApi,
+  repository: string,
+  source: string,
+  runId: string,
+  newer: ReadonlyArray<string>,
+): { source: string; runId: string } {
+  const triggered = { source, runId };
+  if (newer.length === 0) return triggered;
+  const actions = `repos/${repository}/actions`;
+  const runs: WorkflowRun[] = [];
+  for (let page = 1; page <= ciRunLimit / ciRunPageSize; page++) {
+    const read = api<{ workflow_runs: WorkflowRun[] }>(
+      `${actions}/runs?per_page=${ciRunPageSize}&page=${page}`,
+      `{workflow_runs: [.workflow_runs[] | ${ciRunFields}]}`,
+    ).workflow_runs;
+    runs.push(...read);
+    if (read.length < ciRunPageSize || read.some((run) => String(run.id) === runId)) break;
+  }
+  for (const sha of newer) {
+    const run = runs.find((candidate) => isMainCiRun(candidate, sha));
+    if (run?.status !== "completed") continue;
+    const id = String(run.id);
+    if ("runId" in releaseVerdict(api, repository, sha, id)) return { source: sha, runId: id };
+  }
+  return triggered;
+}
+
 // Test suites run only when someone asks for them: a manual dispatch or a kh-bisect manifest.
 const testJobIds = new Set([
   "test",

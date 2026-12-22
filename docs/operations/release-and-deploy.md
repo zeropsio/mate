@@ -47,8 +47,10 @@ How mate reaches users. Each step names the file that owns its detail.
   never a commit of its own, so a landing pushes only the branch's commits and the gate covers
   that tip; a landing that does not land leaves its branch on its own rebased commit.
 - **Hosted web client.** A `web-v*` tag deploys https://mate.zerops.io through `zerops.yml`'s `prod`
-  setup. A successful CI run on `main` runs the release cutter for its commit automatically.
-  The cutter verifies the triggering run and its jobs by run ID. For a minor release or a chosen
+  setup. A successful CI run on `main` runs the release cutter automatically. It releases the newest
+  `main` commit at or after that run's own whose CI is green by then: CI runs end out of order and
+  GitHub keeps one waiting release run, so an older commit's run may replace a newer one's.
+  The cutter verifies the chosen commit's run and its jobs by run ID. For a minor release or a chosen
   green `main` commit, run **Release hosted web** on `main` in GitHub
   Actions or use `node scripts/release-web.ts` with `--minor` or `--from-sha <sha>` (`--dry-run`
   prints the plan).
