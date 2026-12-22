@@ -8,6 +8,7 @@ const RUN: WorkRun = {
   card: "card-1",
   ordinal: 1,
   openedBy: "order",
+  goesOnAs: null,
   on: true,
   since: null,
   end: null,

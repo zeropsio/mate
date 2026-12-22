@@ -11,6 +11,7 @@ type VoiceRpcTag =
   | typeof WS_METHODS.voiceRemoveKey
   | typeof WS_METHODS.voiceSetSpeech
   | typeof WS_METHODS.voiceCallOpen
+  | typeof WS_METHODS.voiceCallEnded
   | typeof WS_METHODS.subscribeVoiceCall;
 
 type VoiceRpc = Extract<RpcGroup.Rpcs<typeof WsRpcGroup>, { readonly _tag: VoiceRpcTag }>;
@@ -41,5 +42,7 @@ export const registerVoiceRpc = ({
       admit(WS_METHODS.voiceSetSpeech, voice.setSpeech(subject, input)),
     [WS_METHODS.voiceCallOpen]: (input) =>
       admit(WS_METHODS.voiceCallOpen, voice.openCall(subject, input)),
+    [WS_METHODS.voiceCallEnded]: ({ callId, trace }) =>
+      admit(WS_METHODS.voiceCallEnded, voice.callEnded(subject, callId, trace)),
     [WS_METHODS.subscribeVoiceCall]: ({ callId }) => voice.watchCall(subject, callId),
   }) satisfies VoiceRpcHandlers;

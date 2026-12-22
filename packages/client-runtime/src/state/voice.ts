@@ -41,6 +41,11 @@ export function createVoiceEnvironmentAtoms<R, E>(
       label: "environment-data:voice:openCall",
       tag: WS_METHODS.voiceCallOpen,
     }),
+    /** Hangs it up at the server too, with the call in numbers for the Mate's log. */
+    callEnded: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:voice:callEnded",
+      tag: WS_METHODS.voiceCallEnded,
+    }),
     /** Held for as long as the call is on: the server hangs up a call nobody listens to. */
     watchCall: Atom.family((key: string) => {
       const [environmentId, callId] = JSON.parse(key) as [EnvironmentId, string];

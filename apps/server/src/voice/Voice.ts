@@ -12,6 +12,7 @@ import {
   type VoiceCallOpened,
   type VoiceCallOpenInput,
   type VoiceCallState,
+  type VoiceCallTrace,
   type VoiceRefusal,
   type VoiceSetKeyInput,
   type VoiceSetSpeechInput,
@@ -45,6 +46,12 @@ export class Voice extends Context.Service<
       subject: string,
       input: VoiceCallOpenInput,
     ) => Effect.Effect<VoiceCallOpened, VoiceError>;
+    /** The page's call is over: hung up here too, and one line of numbers stays in the log. */
+    readonly callEnded: (
+      subject: string,
+      callId: string,
+      trace: VoiceCallTrace,
+    ) => Effect.Effect<void>;
     /** Holds the person's call while the page listens; says when the server ended it. */
     readonly watchCall: (
       subject: string,
@@ -167,6 +174,7 @@ export const make = Effect.gen(function* () {
         });
         return yield* calls.open(subject, key, heard(key)(openai.openCall(key, session, offer)));
       }),
+    callEnded: calls.told,
     watchCall: (subject, callId) =>
       Stream.unwrap(Effect.map(usableKey(subject), ({ key }) => calls.watch(subject, key, callId))),
   });

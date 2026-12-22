@@ -212,6 +212,8 @@ export function endingLine(
     case "pressed":
     case "said":
       return null;
+    case "not-left":
+      return failed("Your last request didn’t leave.", "call-again");
     case "microphone-blocked":
       return failed(
         app

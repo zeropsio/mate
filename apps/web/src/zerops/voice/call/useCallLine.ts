@@ -61,6 +61,7 @@ export function useCallLine(
   conversation: RefObject<CallConversation | null>,
 ): ConnectCall {
   const openCall = useAtomCommand(voiceEnvironment.openCall, QUIET);
+  const callEnded = useAtomCommand(voiceEnvironment.callEnded, QUIET);
   const whoRef = useRef(who);
   useLayoutEffect(() => {
     whoRef.current = who;
@@ -104,7 +105,8 @@ export function useCallLine(
             },
             { immediate: true },
           ),
+        ended: (callId, trace) => void callEnded({ environmentId, input: { callId, trace } }),
       }),
-    [conversation, environmentId, openCall],
+    [callEnded, conversation, environmentId, openCall],
   );
 }

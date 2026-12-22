@@ -265,8 +265,7 @@ export function MateVoicePageView({
             </Card>
             <div className="grid gap-2">
               <Text render={<p />} variant="note">
-                OpenAI bills your key: about 3 dollars for an hour of a call, and a little for
-                thinking.
+                OpenAI bills your key: 3 to 5 dollars for an hour of a call.
               </Text>
               {leaves}
               {reach}
@@ -366,7 +365,7 @@ export function MateVoicePageView({
                 ) : undefined
               }
               data-mate-voice-key=""
-              line={`Added by you · ends ${key.hint} · about 3 dollars an hour`}
+              line={`Added by you · ends ${key.hint} · 3 to 5 dollars an hour`}
               lineWraps
               size="sm"
               title="OpenAI key"

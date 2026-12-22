@@ -83,6 +83,7 @@ const RPC_AGGREGATES = {
   [WS_METHODS.voiceRemoveKey]: "voice",
   [WS_METHODS.voiceSetSpeech]: "voice",
   [WS_METHODS.voiceCallOpen]: "voice",
+  [WS_METHODS.voiceCallEnded]: "voice",
   [WS_METHODS.subscribeVoiceCall]: "voice",
   [WS_METHODS.zeropsMateUpdate]: "zerops",
   [WS_METHODS.zeropsMateCheckUpdate]: "zerops",

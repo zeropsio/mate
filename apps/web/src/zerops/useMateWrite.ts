@@ -105,7 +105,7 @@ export function useMateWrite(
     which = "send",
     onFailed?: (words: string) => void,
     /** From a voice call: marked so, under the id the call gave it. */
-    call?: { readonly messageId: string },
+    call?: { readonly messageId: string; readonly queued: boolean },
   ) => {
     if (environmentId === null || threadId === null || detail === undefined || shell === undefined)
       return false;
@@ -138,6 +138,7 @@ export function useMateWrite(
               attachments: [],
             },
             ...(call === undefined ? {} : { fromCall: true as const }),
+            ...(call?.queued === true ? { queued: true as const } : {}),
             modelSelection: shell.modelSelection,
             ...(notes.length > 0 ? { agentNotes: notes } : {}),
             runtimeMode: shell.runtimeMode,

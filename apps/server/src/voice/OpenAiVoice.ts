@@ -20,6 +20,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
 import { VoiceCallId, VoiceError, type VoiceCallOpened } from "@t3tools/contracts";
+import { maskSecrets } from "@t3tools/shared/messagePreview";
 
 import { ServerConfig } from "../config.ts";
 import { readServerVersion } from "../environment/serverVersion.ts";
@@ -64,8 +65,8 @@ export class OpenAiVoice extends Context.Service<
       session: Readonly<Record<string, unknown>>,
       offer: string,
     ) => Effect.Effect<VoiceCallOpened, VoiceError>;
-    /** Ends a call at OpenAI; one that is over already is no failure. */
-    readonly hangUp: (key: string, callId: string) => Effect.Effect<void, VoiceError>;
+    /** Ends a call at OpenAI; one that is over already is no failure. The status it answered. */
+    readonly hangUp: (key: string, callId: string) => Effect.Effect<number, VoiceError>;
   }
 >()("t3/voice/OpenAiVoice") {}
 
@@ -74,10 +75,16 @@ const ErrorBody = Schema.Struct({
     Schema.Struct({
       code: Schema.optionalKey(Schema.NullOr(Schema.String)),
       type: Schema.optionalKey(Schema.NullOr(Schema.String)),
+      param: Schema.optionalKey(Schema.NullOr(Schema.String)),
+      message: Schema.optionalKey(Schema.NullOr(Schema.String)),
     }),
   ),
 });
 const decodeErrorBody = Schema.decodeUnknownOption(Schema.fromJsonString(ErrorBody));
+
+/** OpenAI's own words as they may stand in a log: it repeats a part of the key it refuses. */
+export const forLog = (text: string): string =>
+  maskSecrets(text.replace(/\bsk-\S+|\S*\*{2,}\S*/gu, "(key)")).slice(0, 400);
 
 /** What OpenAI's refusal means for the person: their key, their credit, or OpenAI itself. */
 export const refusalOf = (status: number, body: string): VoiceError => {
@@ -128,6 +135,15 @@ export const make = (baseUrl: string) =>
             ? Effect.succeed(response)
             : response.text.pipe(
                 Effect.orElseSucceed(() => ""),
+                Effect.tap((body) => {
+                  const error = Option.getOrUndefined(decodeErrorBody(body))?.error;
+                  return Effect.logWarning("voice: OpenAI refused", {
+                    status: response.status,
+                    code: error?.code ?? error?.type ?? null,
+                    param: error?.param ?? null,
+                    message: forLog(error?.message ?? ""),
+                  });
+                }),
                 Effect.flatMap((body) => Effect.fail(refusalOf(response.status, body))),
               ),
         ),
@@ -178,7 +194,7 @@ export const make = (baseUrl: string) =>
             Effect.mapError(unreachable),
             Effect.flatMap(({ status }) =>
               (status >= 200 && status < 300) || status === 404 || status === 409
-                ? Effect.void
+                ? Effect.succeed(status)
                 : Effect.fail(refusalOf(status, "")),
             ),
             within(Duration.seconds(10)),

@@ -3,12 +3,16 @@
  * line and asks the page's hands for everything it does; it never reaches the page, the message box
  * or the conversation itself.
  */
+import type { VoiceCallTrace } from "@t3tools/contracts";
+
 import type { CallLevels } from "./callFigure";
 
 /** Why a call is over, or never began. */
 export type CallEnding =
   | "pressed"
   | "said"
+  /** Ended by its person before an order the Mate had taken up could leave. */
+  | "not-left"
   | "microphone-blocked"
   | "microphone-missing"
   | "no-language"
@@ -46,8 +50,16 @@ export type CallEvent =
 /** What became of a message; the words are for the head behind the voice. */
 export type SendAnswer =
   | { readonly sent: true; readonly goes: string }
-  /** `he_said_since`: he went on speaking after the head was asked, and nothing left. */
-  | { readonly sent: false; readonly why: string; readonly he_said_since?: string }
+  /**
+   * `he_said_since`: he went on speaking after the head was asked, and nothing left. `it_was`: the
+   * message these words left in already.
+   */
+  | {
+      readonly sent: false;
+      readonly why: string;
+      readonly he_said_since?: string;
+      readonly it_was?: string;
+    }
   | { readonly sent: "unknown" };
 
 export type StopAnswer =
@@ -78,11 +90,15 @@ export interface Here {
 /** What the call may do in the conversation it belongs to. */
 export interface CallHands {
   /**
-   * Writes the words into the box, sends them, and answers when the Mate has them. `wentOn` is
-   * asked as it begins and once more before the words leave: what the person said meanwhile, or
-   * `null` where the message may go.
+   * Writes the words into the box, sends them, and answers when the Mate has them. `heldBack` is
+   * asked as it begins and once more before the words leave: `null` where the message may go, else
+   * what to answer instead, once the words are out of the box.
    */
-  readonly send: (text: string, callId: string, wentOn: () => string | null) => Promise<SendAnswer>;
+  readonly send: (
+    text: string,
+    callId: string,
+    heldBack: () => (() => Promise<SendAnswer>) | null,
+  ) => Promise<SendAnswer>;
   readonly stop: (what: "last" | "work") => Promise<StopAnswer>;
   /** By the number of a choice, or in words. */
   readonly answer: (choice: number | null, text: string | null) => Promise<GivenAnswer>;
@@ -110,7 +126,8 @@ export interface CallEngine {
   /** Called in a press: the browser lets the sound out. */
   readonly letSpeak: () => void;
   readonly tell: (news: CallNews) => void;
-  readonly end: () => void;
+  /** What is under way finishes in silence; resolves to whether an order of theirs was lost. */
+  readonly end: (why: CallEnding) => Promise<boolean>;
 }
 
 /**
@@ -122,3 +139,6 @@ export type ConnectCall = (
   hands: CallHands,
   czech: boolean,
 ) => CallEngine;
+
+/** A call in numbers, as its line counted it. */
+export type CallCounts = Omit<VoiceCallTrace, "why">;

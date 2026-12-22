@@ -148,6 +148,7 @@ const RPC_ACCESS = {
   [WS_METHODS.voiceRemoveKey]: { scope: AuthOrchestrationOperateScope, door: "operate" },
   [WS_METHODS.voiceSetSpeech]: { scope: AuthOrchestrationOperateScope, door: "operate" },
   [WS_METHODS.voiceCallOpen]: { scope: AuthOrchestrationOperateScope, door: "operate" },
+  [WS_METHODS.voiceCallEnded]: { scope: AuthOrchestrationOperateScope, door: "operate" },
   [WS_METHODS.subscribeVoiceCall]: { scope: AuthOrchestrationOperateScope, door: "operate" },
   // Updating the Mate operates its container.
   [WS_METHODS.zeropsMateUpdate]: { scope: AuthExecOperateScope, door: "administer" },

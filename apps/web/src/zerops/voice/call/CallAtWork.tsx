@@ -13,6 +13,7 @@ import { RunId, TurnId } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 import { type RefObject, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 
+import { useClientSettings } from "~/hooks/useSettings";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { threadEnvironment } from "~/state/threads";
 import type { ChatMessage } from "~/types";
@@ -20,7 +21,7 @@ import { threadActivityAtom } from "~/zerops/mateActivityAtoms";
 import { useMateWrite } from "~/zerops/useMateWrite";
 import type { CallConversation } from "~/zerops/voice/call/callHands";
 import type { CallSession } from "~/zerops/voice/call/callSession";
-import { NOT_BEGUN, type WorkNow, workNow } from "~/zerops/voice/call/callWork";
+import { lastRun, NOT_BEGUN, type WorkNow, workNow } from "~/zerops/voice/call/callWork";
 
 const NO_RUNS = Atom.make<Readonly<Record<string, EngineRunCard>>>({});
 const QUIET = { reportFailure: false } as const;
@@ -59,6 +60,8 @@ export function CallAtWork({
         }),
   );
   const doing = useAtomValue(threadActivityAtom(scopedThreadKey(threadRef)))?.liveStep?.words;
+  // As the box's own Send: while the Mate works, a message waits its turn where its person set so.
+  const queues = useClientSettings(({ followUps }) => followUps === "queue");
   const interruptTurn = useAtomCommand(threadEnvironment.interruptTurn, QUIET);
   const withdrawMessage = useAtomCommand(threadEnvironment.withdrawMessage, QUIET);
   const { detail, live, requests } = write;
@@ -79,7 +82,7 @@ export function CallAtWork({
     [begun, cards, detail, doing, live, mateName, requests],
   );
 
-  const at = { work, write };
+  const at = { work, write, queued: queues && work !== null && lastRun(work)?.on === true };
   const latest = useRef(at);
   const last = useRef<WorkNow | null>(null);
   useLayoutEffect(() => {
@@ -90,7 +93,10 @@ export function CallAtWork({
       now: () => last.current ?? work,
       post: (text, messageId) =>
         settled((done, failed) =>
-          latest.current.write.send(text, done, `call:${messageId}`, failed, { messageId }),
+          latest.current.write.send(text, done, `call:${messageId}`, failed, {
+            messageId,
+            queued: latest.current.queued,
+          }),
         ),
       answer: (question, value) =>
         settled((done, failed) =>
@@ -111,12 +117,12 @@ export function CallAtWork({
             input: { threadId: threadRef.threadId, runId: RunId.make(runId) },
           })
         )._tag !== "Failure",
-      // Named by its card, the Stop ends that work alone.
-      stopWork: async (card) =>
+      // Named by its run, the Stop ends that work alone.
+      stopWork: async (run) =>
         (
           await interruptTurn({
             environmentId: threadRef.environmentId,
-            input: { threadId: threadRef.threadId, turnId: TurnId.make(card) },
+            input: { threadId: threadRef.threadId, turnId: TurnId.make(run) },
           })
         )._tag !== "Failure",
     };

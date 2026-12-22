@@ -1,6 +1,7 @@
 import { expect, it } from "@effect/vitest";
-import { VoiceError, ZeropsUserId } from "@t3tools/contracts";
+import { type VoiceCallTrace, VoiceError, ZeropsUserId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
+import * as Logger from "effect/Logger";
 import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
 import * as Fiber from "effect/Fiber";
@@ -10,7 +11,7 @@ import * as TestClock from "effect/testing/TestClock";
 
 import * as ServerSettings from "../serverSettings.ts";
 import { callSessionBody } from "./callPrompts.ts";
-import { OPENAI_URL, OpenAiVoice, openAiUrlFor, refusalOf } from "./OpenAiVoice.ts";
+import { forLog, OPENAI_URL, OpenAiVoice, openAiUrlFor, refusalOf } from "./OpenAiVoice.ts";
 import { make as makeVoice } from "./Voice.ts";
 import { make as makeCalls, VoiceCalls } from "./VoiceCalls.ts";
 import {
@@ -54,7 +55,7 @@ const scriptedOpenAi = Effect.gen(function* () {
         asked.push(session);
         return { callId: `call-${asked.length}`, answer: `answer to ${offer}` };
       }),
-    hangUp: (_key, callId) => act(`hang up ${callId}`),
+    hangUp: (_key, callId) => Effect.as(act(`hang up ${callId}`), 200),
   });
   return { acts, refusing, openai, asked };
 });
@@ -310,6 +311,60 @@ it.effect(
       );
     }),
 );
+
+const TRACE: VoiceCallTrace = {
+  why: "openai-failed",
+  connectedMs: 900,
+  firstSoundMs: null,
+  seconds: 3,
+  orders: [],
+  handOvers: 0,
+  sent: 0,
+  turnedBack: 0,
+  alreadySent: 0,
+  secondLooks: 0,
+  failed: 0,
+  takenUp: 0,
+  said: 0,
+  known: 0,
+  tokensIn: 0,
+  tokensCached: 0,
+  tokensOut: 0,
+  error: { code: "responses_validation_failed", message: `Bad tool for ${KEY}` },
+};
+
+// witness: apps/server/src/voice/VoiceCalls.ts | if (call == null || call.subject !== subject) return Effect.void; → if (call == null) return Effect.void;
+it.effect(
+  "VC-TRACE: A call its page ended is hung up at once and leaves one line in the log, with the error it ended on and never the key; nobody else ends it so",
+  () => {
+    const lines: string[] = [];
+    const log = Logger.make(({ message }) => {
+      lines.push(JSON.stringify(message));
+    });
+    return Effect.gen(function* () {
+      const { voice, acts } = yield* setUp(theosKey);
+      const { callId } = yield* voice.openCall(THEO, calling);
+      yield* voice.callEnded(EVA, callId, TRACE);
+      yield* TestClock.adjust("1 second");
+      expect(lines).toEqual([]);
+      yield* voice.callEnded(THEO, callId, TRACE);
+      yield* voice.callEnded(THEO, callId, TRACE);
+      yield* TestClock.adjust("20 seconds");
+      expect(yield* Ref.get(acts)).toEqual([`open ${KEY}`, `hang up ${callId}`]);
+      expect(lines).toHaveLength(1);
+      expect(lines[0]).toContain("responses_validation_failed");
+      expect(lines[0]).toContain('"hungUp":200');
+      expect(lines[0]).not.toContain(KEY);
+    }).pipe(Effect.provide(Logger.layer([log])));
+  },
+);
+
+// witness: apps/server/src/voice/OpenAiVoice.ts | |\S*\*{2,}\S* →
+it("VC-MASKED: What OpenAI repeats of a key it refuses never stands in the log", () => {
+  expect(forLog("Incorrect key: sk-proj-ab12, or org*******wxyz. Try another.")).toBe(
+    "Incorrect key: (key) or (key) Try another.",
+  );
+});
 
 // witness: apps/server/src/voice/OpenAiVoice.ts | if (status === 401) → if (status === 499)
 it("VC-BLAME: OpenAI's refusal names the person's key, what the key may use, their credit, a busy OpenAI, or OpenAI itself", () => {

@@ -72,9 +72,11 @@ export interface CallSession extends CallStart {
 }
 
 /** The call on, or the one whose ending still stands. */
-export const useCallStore = create<{ readonly session: CallSession | null }>(() => ({
-  session: null,
-}));
+export const useCallStore = create<{
+  readonly session: CallSession | null;
+  /** Ended, with an order of its person still on its way out: its conversation is still read. */
+  readonly finishing: CallSession | null;
+}>(() => ({ session: null, finishing: null }));
 
 type Timer = "slow" | "said" | "rests" | "quiet" | "moment" | "leaves";
 
@@ -122,9 +124,20 @@ export function startCall(start: CallStart): void {
   const over = (why: Extract<CallEvent, { kind: "ended" }>["why"]) => {
     if (now().link === "ended") return;
     for (const name of timers.keys()) clear(name);
-    engine?.end();
+    const mine = ({ place }: CallSession) => place === start.place;
+    const finishing = session;
+    useCallStore.setState({ finishing });
+    const byPerson = why === "pressed" || why === "said";
+    void engine?.end(why).then((lost) => {
+      const { session: shown, finishing: last } = useCallStore.getState();
+      if (last === finishing) useCallStore.setState({ finishing: null });
+      if (!lost || !byPerson || (shown !== null && !mine(shown))) return;
+      clear("leaves");
+      session = { ...session, call: { ...NEW_CALL, link: "ended", ending: "not-left" } };
+      useCallStore.setState({ session });
+    });
     apply({ kind: "ended", why });
-    if (why !== "pressed" && why !== "said") return;
+    if (!byPerson) return;
     playCallSound("off");
     later("leaves", LEAVES_MS, () => dismissCall(start));
   };
@@ -216,6 +229,12 @@ const isAt = (session: CallSession, ref: ScopedThreadRef) =>
 export const useCallAt = (ref: ScopedThreadRef | null): CallSession | null =>
   useCallStore(({ session }) =>
     session !== null && ref !== null && isAt(session, ref) ? session : null,
+  );
+
+/** The call of this conversation that is over, while its last order still leaves. */
+export const useFinishingAt = (ref: ScopedThreadRef | null): CallSession | null =>
+  useCallStore(({ finishing }) =>
+    finishing !== null && ref !== null && isAt(finishing, ref) ? finishing : null,
   );
 
 const leaving = new Map<string, ReturnType<typeof setTimeout>>();

@@ -8,8 +8,15 @@
  *
  * @module voice/VoiceCalls
  */
-import type { VoiceCallEnd, VoiceCallOpened, VoiceCallState, VoiceError } from "@t3tools/contracts";
+import type {
+  VoiceCallEnd,
+  VoiceCallOpened,
+  VoiceCallState,
+  VoiceCallTrace,
+  VoiceError,
+} from "@t3tools/contracts";
 import * as Context from "effect/Context";
+import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -20,13 +27,15 @@ import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 
-import { OpenAiVoice } from "./OpenAiVoice.ts";
+import { forLog, OpenAiVoice } from "./OpenAiVoice.ts";
 import { VoiceKeys } from "./VoiceKeys.ts";
 
 /** How long a call goes on with nobody listening to it: a page's link comes back within it. */
 const UNHEARD = Duration.seconds(20);
 /** The longest a call lasts, whatever the page does. */
 const LONGEST = Duration.hours(2);
+/** How long the page of a call the server ended has to tell how it went. */
+const TELLS_WITHIN = Duration.seconds(15);
 /** Ended calls remembered, so a page coming back late is told how its call ended. */
 const ENDED_KEPT = 32;
 
@@ -35,6 +44,8 @@ interface Call {
   readonly subject: string;
   readonly key: string;
   readonly state: SubscriptionRef.SubscriptionRef<VoiceCallState>;
+  /** How it went, once its page tells it. */
+  readonly trace: Deferred.Deferred<VoiceCallTrace>;
   listeners: number;
   /** Counts down while nobody listens. */
   unheard: Fiber.Fiber<void> | null;
@@ -51,6 +62,8 @@ export class VoiceCalls extends Context.Service<
     ) => Effect.Effect<VoiceCallOpened, VoiceError>;
     /** Listens to a call: `ended: null`, then why it ended. The last to leave starts its end. */
     readonly watch: (subject: string, key: string, callId: string) => Stream.Stream<VoiceCallState>;
+    /** `subject`'s page ended its call, or saw it end, and tells how it went. */
+    readonly told: (subject: string, callId: string, trace: VoiceCallTrace) => Effect.Effect<void>;
   }
 >()("t3/voice/VoiceCalls") {}
 
@@ -63,16 +76,44 @@ export const make = Effect.gen(function* () {
   const oneAtATime = yield* Semaphore.make(1);
   let current: Call | null = null;
   const ended = new Map<string, VoiceCallEnd>();
+  /** Ended, and its line in the log still to come. */
+  const untold = new Set<Call>();
 
   const hangUp = (key: string, callId: string) =>
     openai.hangUp(key, callId).pipe(
       Effect.retry({ schedule: Schedule.exponential("500 millis"), times: 3 }),
       Effect.catch((error) =>
-        Effect.logWarning("voice: a call could not be hung up", { refusal: error.refusal }),
+        Effect.as(
+          Effect.logWarning("voice: a call could not be hung up", { refusal: error.refusal }),
+          null,
+        ),
       ),
-      Effect.forkIn(scope),
-      Effect.asVoid,
     );
+
+  /** Hangs up, and writes the call's one line: numbers and OpenAI's error, never what was said. */
+  const close = (call: Call, server: VoiceCallEnd) =>
+    Effect.gen(function* () {
+      untold.add(call);
+      const hungUp = yield* hangUp(call.key, call.callId);
+      const told = yield* Effect.timeoutOption(Deferred.await(call.trace), TELLS_WITHIN);
+      untold.delete(call);
+      const { error, ...trace } = Option.getOrElse(told, () => ({ why: null, error: undefined }));
+      yield* Effect.logInfo("voice: a call ended", {
+        callId: call.callId,
+        server,
+        hungUp,
+        ...trace,
+        ...(error === undefined
+          ? {}
+          : {
+              error: {
+                code: forLog(error.code),
+                param: forLog(error.param ?? ""),
+                message: forLog(error.message ?? ""),
+              },
+            }),
+      });
+    }).pipe(Effect.forkIn(scope), Effect.asVoid);
 
   const end = (call: Call, why: VoiceCallEnd) =>
     Effect.suspend(() => {
@@ -83,10 +124,7 @@ export const make = Effect.gen(function* () {
         ended.delete(old);
       }
       if (current === call) current = null;
-      return Effect.andThen(
-        SubscriptionRef.set(call.state, { ended: why }),
-        hangUp(call.key, call.callId),
-      );
+      return Effect.andThen(SubscriptionRef.set(call.state, { ended: why }), close(call, why));
     });
 
   const after = (wait: Duration.Duration, call: Call, why: VoiceCallEnd) =>
@@ -105,6 +143,7 @@ export const make = Effect.gen(function* () {
         subject,
         key,
         state: yield* SubscriptionRef.make(ON),
+        trace: yield* Deferred.make<VoiceCallTrace>(),
         listeners: 0,
         unheard: null,
       };
@@ -145,6 +184,12 @@ export const make = Effect.gen(function* () {
           }),
         ),
       ),
+    told: (subject, callId, trace) =>
+      Effect.suspend(() => {
+        const call = [current, ...untold].find((each) => each?.callId === callId);
+        if (call == null || call.subject !== subject) return Effect.void;
+        return Effect.andThen(Deferred.succeed(call.trace, trace), end(call, "left"));
+      }),
     watch: (subject, key, callId) =>
       Stream.unwrap(
         Effect.gen(function* () {
@@ -153,7 +198,7 @@ export const make = Effect.gen(function* () {
           // The Mate's server began anew under a call: its page still holds it, so it is held again.
           if (current !== null && current.callId !== callId) {
             ended.set(callId, "moved");
-            yield* hangUp(key, callId);
+            yield* Effect.forkIn(hangUp(key, callId), scope);
             return Stream.make<[VoiceCallState]>({ ended: "moved" });
           }
           const call = current ?? (yield* hold(subject, key, callId));

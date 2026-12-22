@@ -3,6 +3,8 @@
  * session the Mate's server opened with its person's key. The microphone, the sound and the
  * connection all begin in the press itself: a browser lets no later one speak.
  */
+import type { VoiceCallTrace } from "@t3tools/contracts";
+
 import { loudnessOf } from "../voiceString";
 import type { CallEnding, CallEngine, CallEvent, ConnectCall } from "./callEngine";
 import { callChannel } from "./callChannel";
@@ -26,6 +28,8 @@ export interface LiveLine {
   readonly open: (offer: string) => Promise<{ readonly callId: string; readonly answer: string }>;
   /** Listens to the call at the server and tells why it ended it. */
   readonly watch: (callId: string, ended: (why: CallEnding) => void) => () => void;
+  /** Tells the server that it is over and how it went. */
+  readonly ended: (callId: string, trace: VoiceCallTrace) => void;
 }
 
 export class CallRefused extends Error {
@@ -115,6 +119,14 @@ export const liveCall =
     let starts: ReturnType<typeof setTimeout> | undefined;
     let returns: ReturnType<typeof setTimeout> | undefined;
     let unwatch = () => undefined as void;
+    let callId: string | null = null;
+    let finished: CallEnding | null = null;
+    /** Once both are known: which call it was, and why it is over. */
+    const tellServer = () => {
+      if (callId === null || finished === null) return;
+      line.ended(callId, { why: finished, ...channel.counts() });
+      unwatch();
+    };
 
     const levels = (): CallLevels => {
       if (over) return SILENCE;
@@ -229,9 +241,10 @@ export const liveCall =
         await gathered(peer);
         if (over) return;
         const opened = await line.open(peer.localDescription?.sdp ?? "");
+        callId = opened.callId;
         unwatch = line.watch(opened.callId, endWith);
-        // Ended while it was opened: its session is closed by the server, which hears nobody listen.
-        if (over) return unwatch();
+        // Ended while it was opened: the server closes its session.
+        if (over) return tellServer();
         await peer.setRemoteDescription({ type: "answer", sdp: opened.answer });
         starts = setTimeout(() => endWith("openai-failed"), STARTS_MS);
       } catch (cause) {
@@ -240,7 +253,16 @@ export const liveCall =
     };
     void begin();
 
-    let ended = false;
+    let ending: Promise<boolean> | null = null;
+    const finish = async (why: CallEnding) => {
+      letGo();
+      // An order in its hand may still finish; then the session is closed and the line let go.
+      const lost = wire.readyState === "open" ? await channel.close() : false;
+      finished = why;
+      tellServer();
+      peer.close();
+      return lost;
+    };
     return {
       levels,
       mute: (to) => {
@@ -252,16 +274,6 @@ export const liveCall =
         void voice.play().catch(() => undefined);
       },
       tell: channel.tell,
-      end: () => {
-        if (ended) return;
-        ended = true;
-        letGo();
-        // An order in its hand may still finish; then the session is closed and the line let go.
-        const line = wire.readyState === "open" ? channel.close() : Promise.resolve();
-        void line.finally(() => {
-          unwatch();
-          peer.close();
-        });
-      },
+      end: (why) => (ending ??= finish(why)),
     };
   };

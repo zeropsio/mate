@@ -25,6 +25,7 @@ import {
   standAtCall,
   startCall,
   useCallAt,
+  useFinishingAt,
 } from "~/zerops/voice/call/callSession";
 import { useCallLine } from "~/zerops/voice/call/useCallLine";
 import { useVoiceState } from "~/zerops/voice/useMateVoice";
@@ -80,6 +81,8 @@ export function useComposerCall(box: {
   const link = here?.call.link ?? null;
   const message = here?.call.message ?? null;
   const running = link !== null && link !== "ended";
+  const finishing = useFinishingAt(threadRef);
+  const atWork = running ? here : finishing;
 
   const boxRef = useRef(box);
   useLayoutEffect(() => {
@@ -177,18 +180,14 @@ export function useComposerCall(box: {
           }}
         />
       ) : null,
-    lane:
-      here === null || lane === null
-        ? null
-        : createPortal(
-            <>
-              {running ? (
-                <CallAtWork
-                  session={here}
-                  begun={typeof target !== "string"}
-                  serves={conversation}
-                />
-              ) : null}
+    lane: (
+      <>
+        {atWork === null ? null : (
+          <CallAtWork session={atWork} begun={typeof target !== "string"} serves={conversation} />
+        )}
+        {here === null || lane === null
+          ? null
+          : createPortal(
               <CallLane
                 key={here.place.mateName}
                 call={here.call}
@@ -200,10 +199,11 @@ export function useComposerCall(box: {
                 onMute={here.mute}
                 onEnd={here.end}
                 pressOf={pressOf}
-              />
-            </>,
-            lane,
-          ),
+              />,
+              lane,
+            )}
+      </>
+    ),
     landed:
       here === null ? null : (
         <div

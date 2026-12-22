@@ -55,6 +55,8 @@ export interface WorkRun {
   readonly openedBy: string | null;
   /** The work goes on: the run, its helpers, or the run a restart hands it to. */
   readonly on: boolean;
+  /** The run its work goes on as, after a restart or together with the messages after it. */
+  readonly goesOnAs: string | null;
   readonly since: number | null;
   readonly end: RunEnd | null;
   /** The message its result stands in, once it ended. */
@@ -191,6 +193,12 @@ export function workNow({
           ordinal: run.ordinal,
           openedBy,
           on,
+          goesOnAs:
+            end?.kind === "folded"
+              ? end.into
+              : end?.kind === "cut-by-restart"
+                ? end.continuedBy
+                : null,
           since: goesOn && held.state?.kind === "working" ? held.state.since : null,
           end: on ? null : (end ?? null),
           // While it runs this names its newest remark, not its result.

@@ -150,6 +150,51 @@ export type VoiceCallOpened = typeof VoiceCallOpened.Type;
 
 export const VoiceCallWatchInput = Schema.Struct({ callId: VoiceCallId });
 
+const Count = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 1_000_000_000 }));
+const Took = Schema.NullOr(Count);
+
+/**
+ * What a page tells of its call as it ends, for the Mate's log: numbers, and the error OpenAI ended
+ * it on. Never a word that was said on it.
+ */
+export const VoiceCallTrace = Schema.Struct({
+  why: Schema.String.check(Schema.isPattern(/^[a-z-]{1,40}$/)),
+  /** From the press. */
+  connectedMs: Took,
+  firstSoundMs: Took,
+  /** What OpenAI counted as the length of the call. */
+  seconds: Schema.NullOr(Schema.Finite.check(Schema.isBetween({ minimum: 0, maximum: 1_000_000 }))),
+  /** Each order that left, from the person's last word before it. */
+  orders: Schema.Array(Schema.Struct({ wordMs: Took, callMs: Took, bubbleMs: Took })).check(
+    Schema.isMaxLength(40),
+  ),
+  handOvers: Count,
+  sent: Count,
+  turnedBack: Count,
+  alreadySent: Count,
+  secondLooks: Count,
+  failed: Count,
+  /** OpenAI's own word that it takes an order up, called off. */
+  takenUp: Count,
+  /** News told, and news only known. */
+  said: Count,
+  known: Count,
+  tokensIn: Count,
+  tokensCached: Count,
+  tokensOut: Count,
+  error: Schema.optionalKey(
+    Schema.Struct({
+      code: Schema.String.check(Schema.isMaxLength(100)),
+      param: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(200))),
+      message: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(400))),
+    }),
+  ),
+});
+export type VoiceCallTrace = typeof VoiceCallTrace.Type;
+
+export const VoiceCallEndedInput = Schema.Struct({ callId: VoiceCallId, trace: VoiceCallTrace });
+export type VoiceCallEndedInput = typeof VoiceCallEndedInput.Type;
+
 /** Why the Mate's server ended a call. */
 export const VoiceCallEnd = Schema.Literals([
   /** The same person began a newer one. */

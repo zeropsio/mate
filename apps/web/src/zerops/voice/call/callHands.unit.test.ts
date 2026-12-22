@@ -21,6 +21,7 @@ const RUNS: WorkRun = {
   ordinal: 1,
   openedBy: "earlier",
   on: true,
+  goesOnAs: null,
   since: null,
   end: null,
   answerId: null,
@@ -39,6 +40,7 @@ const QUESTION: Extract<WorkWait, { kind: "question" }> = {
 
 /** They said nothing more. */
 const FINISHED = () => null;
+const WENT_ON = { sent: false, why: "he went on speaking", he_said_since: "a tlačítko" } as const;
 
 /** A conversation and its box; a message sent shows in it as `placed`. */
 function page({
@@ -77,8 +79,8 @@ function page({
       did.push(`withdraw ${run}`);
       return true;
     },
-    stopWork: async (card) => {
-      did.push(`stop ${card}`);
+    stopWork: async (run) => {
+      did.push(`stop ${run}`);
       return true;
     },
     answer: async (_question, value) => {
@@ -139,7 +141,7 @@ describe("what a call does in its conversation", () => {
     expect(held.words).toBe("rozepsané");
   });
 
-  // witness: apps/web/src/zerops/voice/call/callHands.ts | if (!stands(written)) { → if (false) {
+  // witness: apps/web/src/zerops/voice/call/callHands.ts | if (!stands(mine)) { → if (false) {
   it("VCH-CHANGED: Words the person changed before they went are theirs to send", async () => {
     const { hands, held, did, done, pass } = page();
     const answer = hands.send("Zmenši nadpis.", "a", FINISHED);
@@ -190,7 +192,7 @@ describe("what a call does in its conversation", () => {
       stopped: true,
       was: "stopping, it takes a moment",
     });
-    expect(began.did).toContain("stop card-1");
+    expect(began.did).toContain("stop run-1");
 
     const joined = page({ work: { ...AT_REST, runs: [RUNS] } });
     expect(await joined.done(joined.hands.send("Zmenši nadpis.", "a", FINISHED))).toEqual({
@@ -199,6 +201,36 @@ describe("what a call does in its conversation", () => {
     });
     expect(await joined.done(joined.hands.stop("last"))).toMatchObject({ stopped: false });
     expect(joined.did.join()).not.toContain("stop");
+  });
+
+  // witness: apps/web/src/zerops/voice/call/callHands.ts | !known.has(each.id) && → true &&
+  it("VCH-ITSOWN: A message that began a run of its own beside an earlier one stops that run alone, across a restart too, and an ended one stops nothing", async () => {
+    const over: WorkRun = { ...RUNS, id: "run-0", on: false, openedBy: "call-a" };
+    const { hands, held, did, done } = page({ work: { ...AT_REST, runs: [over] } });
+    await done(hands.send("Zmenši nadpis.", "a", FINISHED));
+    held.work = { ...held.work, runs: [over, { ...RUNS, on: false, openedBy: "call-a" }] };
+    expect(await done(hands.stop("last"))).toEqual({ stopped: false, why: "it is already done" });
+    held.work = {
+      ...held.work,
+      runs: [
+        over,
+        { ...RUNS, on: true, goesOnAs: "run-2", openedBy: "call-a" },
+        { ...RUNS, id: "run-2", openedBy: null },
+      ],
+    };
+    expect(await done(hands.stop("last"))).toMatchObject({ stopped: true });
+    expect(did.at(-1)).toBe("stop run-2");
+  });
+
+  // witness: apps/web/src/zerops/voice/call/callHands.ts | if (written !== mine) return → if (false) return
+  it("VCH-OUTOFBOX: Taken back while it still stands in the box, a message never leaves", async () => {
+    const { hands, held, did, done, pass } = page();
+    const answer = hands.send("Zmenši nadpis.", "a", FINISHED);
+    await pass(300);
+    expect(await hands.stop("last")).toEqual({ stopped: true, was: "nothing had left" });
+    expect(await done(answer)).toEqual({ sent: false, why: "he took it back" });
+    expect(did).toEqual([]);
+    expect(held.words).toBe("");
   });
 
   // witness: apps/web/src/zerops/voice/call/callHands.ts | plain(label) === plain(words) → label === words
@@ -228,12 +260,10 @@ describe("what a call does in its conversation", () => {
   // witness: apps/web/src/zerops/voice/call/callHands.ts | if (meanwhile !== null) { → if (false) {
   it("VCH-MEANWHILE: Words said while the order stood in the box take it out again", async () => {
     const { hands, held, did, shown, done } = page({ inBox: INLINE_PICTURE_PLACEHOLDER });
-    const heard = [null, "a tlačítko"];
-    expect(await done(hands.send("Zmenši nadpis.", "a", () => heard.shift() ?? null))).toEqual({
-      sent: false,
-      why: "he went on speaking",
-      he_said_since: "a tlačítko",
-    });
+    const asked = [null, async () => WENT_ON];
+    expect(await done(hands.send("Zmenši nadpis.", "a", () => asked.shift() ?? null))).toEqual(
+      WENT_ON,
+    );
     expect(did).toEqual([]);
     expect(held.words).toBe(INLINE_PICTURE_PLACEHOLDER);
     expect(shown.at(-1)).toBeNull();

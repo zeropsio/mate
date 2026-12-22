@@ -40,6 +40,7 @@ import {
   VoiceSetKeyInput,
   VoiceSetSpeechInput,
   VoiceState,
+  VoiceCallEndedInput,
   VoiceCallOpened,
   VoiceCallOpenInput,
   VoiceCallState,
@@ -304,6 +305,7 @@ export const WS_METHODS = {
   voiceRemoveKey: "voice.key.remove",
   voiceSetSpeech: "voice.speech.set",
   voiceCallOpen: "voice.call.open",
+  voiceCallEnded: "voice.call.ended",
   zeropsMateUpdate: "zerops.mate.update",
   zeropsMateCheckUpdate: "zerops.mate.checkUpdate",
   zeropsExtendGrant: "zerops.grant.extend",
@@ -956,6 +958,12 @@ const WsVoiceCallOpenRpc = Rpc.make(WS_METHODS.voiceCallOpen, {
   error: Schema.Union([VoiceError, EnvironmentAuthorizationError]),
 });
 
+/** The caller's page ended its call: the Mate hangs it up and notes how it went, in numbers. */
+const WsVoiceCallEndedRpc = Rpc.make(WS_METHODS.voiceCallEnded, {
+  payload: VoiceCallEndedInput,
+  error: EnvironmentAuthorizationError,
+});
+
 /** A click or typed text for the app in the Mac's live view: the person's own, so it goes ahead while they use the Mac. */
 const WsZeropsMacInputRpc = Rpc.make(WS_METHODS.zeropsMacInput, {
   payload: ZeropsMacInput,
@@ -1337,6 +1345,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsVoiceRemoveKeyRpc,
   WsVoiceSetSpeechRpc,
   WsVoiceCallOpenRpc,
+  WsVoiceCallEndedRpc,
   WsSubscribeVoiceCallRpc,
   WsZeropsMateUpdateRpc,
   WsZeropsMateCheckUpdateRpc,

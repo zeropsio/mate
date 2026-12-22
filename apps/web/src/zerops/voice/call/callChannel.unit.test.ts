@@ -20,10 +20,9 @@ function onTheLine(hands: Partial<CallHands> = {}) {
     on: (event) => events.push(event),
     post: (event) => posted.push(event),
     hands: {
-      send: async (text, _callId, wentOn) => {
-        const since = wentOn();
-        if (since !== null)
-          return { sent: false, why: "he went on speaking", he_said_since: since };
+      send: async (text, _callId, heldBack) => {
+        const instead = heldBack();
+        if (instead !== null) return instead();
         orders.push(text);
         return { sent: true, goes: "starts now" };
       },
@@ -85,7 +84,7 @@ function onTheLine(hands: Partial<CallHands> = {}) {
 }
 
 describe("a call's line", () => {
-  // witness: apps/web/src/zerops/voice/call/callChannel.ts | start >= handOver.heardTo → false
+  // witness: apps/web/src/zerops/voice/call/callChannel.ts | if (times >= TURNED_BACK_MOST || wordsAfter(handOver.heardTo).length === 0) return null; → return null;
   it("VCH-WENTON: An order made without the person's last words comes back with them, and the whole goes once", async () => {
     const line = onTheLine();
     line.you("smaž ten nadpis");
@@ -93,17 +92,20 @@ describe("a call's line", () => {
     line.you(" a zmenši");
     line.you(" tlačítko");
     line.calls("send", { text: "Smaž nadpis." }, "a");
-    await line.pass();
+    await line.pass(1000);
+    expect(line.results()).toEqual([]);
+    line.you(" dole");
+    await line.pass(1300);
     expect(line.orders).toEqual([]);
     expect(line.results()).toEqual([
-      { sent: false, why: "he went on speaking", he_said_since: "a zmenši tlačítko" },
+      { sent: false, why: "he went on speaking", he_said_since: "a zmenši tlačítko dole" },
     ]);
     line.calls("send", { text: "Smaž nadpis a zmenši tlačítko." }, "b");
     await line.pass();
     expect(line.orders).toEqual(["Smaž nadpis a zmenši tlačítko."]);
   });
 
-  // witness: apps/web/src/zerops/voice/call/callChannel.ts | turnedBack >= TURNED_BACK_MOST → false
+  // witness: apps/web/src/zerops/voice/call/callChannel.ts | times >= TURNED_BACK_MOST || →
   it("VCH-RADIO: Somebody who never stops speaking holds an order twice, not for ever", async () => {
     const line = onTheLine();
     line.you("smaž ten nadpis");
@@ -111,7 +113,7 @@ describe("a call's line", () => {
     for (const id of ["a", "b", "c"]) {
       line.you(" a v rádiu hrají");
       line.calls("send", { text: "Smaž nadpis." }, id);
-      await line.pass();
+      await line.pass(1300);
     }
     expect(line.orders).toEqual(["Smaž nadpis."]);
   });
@@ -123,10 +125,10 @@ describe("a call's line", () => {
     line.thinks();
     line.you(" a ještě");
     line.calls("send", { text: "Smaž nadpis." }, "a");
-    await line.pass();
+    await line.pass(1300);
     line.through();
     line.through();
-    await line.pass(2500);
+    await line.pass(1200);
     expect(line.looks()).toBe(0);
     await line.pass(1000);
     expect(line.looks()).toBe(1);
@@ -135,7 +137,7 @@ describe("a call's line", () => {
     expect(line.looks()).toBe(1);
   });
 
-  // witness: apps/web/src/zerops/voice/call/callChannel.ts | if (handOver?.done === true || over || closing) return; → if (over || closing) return;
+  // witness: apps/web/src/zerops/voice/call/callChannel.ts | if (handOver?.done === true) return; →
   it("VCH-BROKE: A hand-over that breaks is told, but never as nothing sent once something was", async () => {
     const broken = onTheLine();
     broken.thinks();
@@ -153,7 +155,7 @@ describe("a call's line", () => {
     expect(sent.told()).toEqual([]);
   });
 
-  // witness: apps/web/src/zerops/voice/call/callChannel.ts | if (handOver?.lost === true) → if (false)
+  // witness: apps/web/src/zerops/voice/call/callChannel.ts | if (handOver.lost) return → if (false) return
   it("VCH-TOOLATE: What a lost hand-over asks for after they were told to say it again is not done", async () => {
     const line = onTheLine();
     line.thinks();
@@ -235,7 +237,7 @@ describe("a call's line", () => {
     expect(line.events).toContainEqual({ kind: "mate-said", cut: true });
   });
 
-  // witness: apps/web/src/zerops/voice/call/callChannel.ts | functionsDone(); →
+  // witness: apps/web/src/zerops/voice/call/callChannel.ts | if (!thinks()) through(); →
   it("VCH-FINISHES: Ended while an order is on its way, the line closes only after its result is given", async () => {
     let went: () => void = () => undefined;
     const line = onTheLine({
@@ -251,6 +253,145 @@ describe("a call's line", () => {
     went();
     await line.pass();
     expect(line.results()).toEqual([{ sent: true, goes: "starts now" }]);
+    line.through();
+    await line.pass();
     expect(line.posted.at(-1)?.type).toBe("session.close");
+  });
+
+  // witness: apps/web/src/zerops/voice/call/callChannel.ts | !thinks() || → true ||
+  it("VCH-ENDTHINKS: Ended while the head still makes an order, the order leaves first; one not made within five seconds is known as lost", async () => {
+    const line = onTheLine();
+    line.you("smaž ten nadpis");
+    line.thinks();
+    const closed = line.channel.close();
+    await line.pass(3000);
+    expect(line.posted.some(({ type }) => type === "session.close")).toBe(false);
+    line.calls("send", { text: "Smaž nadpis." }, "a");
+    await line.pass();
+    expect(line.orders).toEqual(["Smaž nadpis."]);
+    line.through();
+    line.through();
+    await line.pass(2100);
+    expect(await closed).toBe(false);
+
+    const slow = onTheLine();
+    slow.you("smaž ten nadpis");
+    slow.thinks();
+    const lost = slow.channel.close();
+    await slow.pass(7100);
+    expect(await lost).toBe(true);
+    slow.calls("send", { text: "Smaž nadpis." }, "a");
+    await slow.pass();
+    expect(slow.orders).toEqual([]);
+  });
+
+  // witness: apps/web/src/zerops/voice/call/callChannel.ts | if (net === "armed") lostAtEnd = true; →
+  it("VCH-LYING: Ended with an order turned back and nothing come of it, that order is known as lost; one they took back is not", async () => {
+    const turnedBack = async () => {
+      const line = onTheLine();
+      line.you("smaž ten nadpis");
+      line.thinks();
+      line.you(" a ještě");
+      line.calls("send", { text: "Smaž nadpis." }, "a");
+      await line.pass(1300);
+      return line;
+    };
+    const lying = await turnedBack();
+    lying.through();
+    lying.through();
+    const lost = lying.channel.close();
+    await lying.pass(2100);
+    expect(await lost).toBe(true);
+
+    const off = await turnedBack();
+    off.calls("stop", { what: "last" }, "b");
+    await off.pass();
+    for (let answer = 0; answer < 3; answer += 1) off.through();
+    const done = off.channel.close();
+    await off.pass(2100);
+    expect(await done).toBe(false);
+  });
+
+  // witness: apps/web/src/zerops/voice/call/callChannel.ts | used.handOver !== handOver && → false &&
+  it("VCH-SPENT: Words that left in one message make no second one: another hand-over is told what left, and only what it then still asks for goes", async () => {
+    const line = onTheLine();
+    line.you("smaž ten nadpis");
+    line.thinks("d1");
+    line.thinks("d2");
+    const asks = (delegation_id: string, text: string, call_id: string) =>
+      line.says({
+        type: "response.event",
+        delegation_id,
+        event: {
+          type: "response.output_item.done",
+          item: {
+            type: "function_call",
+            name: "send",
+            call_id,
+            arguments: JSON.stringify({ text }),
+          },
+        },
+      });
+    asks("d1", "Smaž nadpis.", "a");
+    asks("d2", "Smaž ten nadpis.", "b");
+    await line.pass();
+    expect(line.orders).toEqual(["Smaž nadpis."]);
+    expect(line.results()[1]).toEqual({
+      sent: false,
+      why: "already sent",
+      it_was: "Smaž nadpis.",
+    });
+    asks("d2", "Přidej tlačítko.", "c");
+    await line.pass();
+    line.you("a zmenši patičku");
+    line.thinks("d3");
+    asks("d3", "Zmenši patičku.", "d");
+    await line.pass();
+    expect(line.orders).toEqual(["Smaž nadpis.", "Přidej tlačítko.", "Zmenši patičku."]);
+  });
+
+  // witness: apps/web/src/zerops/voice/call/callChannel.ts | if (answeredAt !== null) takesUp(latest); →
+  it("VCH-TAKESUP: Where the Mate says by itself that it takes an order up, OpenAI's own word of it is called off once", async () => {
+    const line = onTheLine();
+    const calledOff = () =>
+      line.posted.filter(({ type }) => type === "session.thinking.append").length;
+    line.you("smaž ten nadpis");
+    line.mate("Beru to.");
+    line.thinks("d1");
+    line.mate(" Jdu na to.");
+    expect(calledOff()).toBe(1);
+    line.you("a zmenši patičku");
+    line.thinks("d2");
+    await line.pass(900);
+    line.mate("Dobře.");
+    expect(calledOff()).toBe(1);
+  });
+
+  // witness: apps/web/src/zerops/voice/call/callChannel.ts | ...(why === null ? {} : { message: textOf(message).slice(0, 400) }), → message: textOf(message),
+  it("VCH-NUMBERS: What the call tells the log is numbers and the error it ended on, never a word that was said", async () => {
+    const line = onTheLine();
+    line.you("smaž ten nadpis");
+    await line.pass(400);
+    line.thinks();
+    line.calls("send", { text: "Smaž nadpis." }, "a");
+    await line.pass();
+    line.says({ type: "session.usage.updated", usage: { seconds: 12 } });
+    line.says({ type: "error", error: { code: "invalid_value", message: "Bad: Smaž nadpis." } });
+    expect(JSON.stringify(line.channel.counts())).not.toContain("nadpis");
+    expect(line.channel.counts()).toMatchObject({
+      handOvers: 1,
+      sent: 1,
+      seconds: 12,
+      orders: [{ wordMs: null, callMs: 400, bubbleMs: 400 }],
+    });
+    line.says({
+      type: "error",
+      error: { code: "responses_validation_failed", param: "tools", message: "Unknown tool." },
+    });
+    expect(line.channel.counts().error).toEqual({
+      code: "responses_validation_failed",
+      param: "tools",
+      message: "Unknown tool.",
+    });
   });
 });

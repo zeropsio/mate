@@ -151,9 +151,10 @@ export const playedCall =
       tell: (news) => {
         if (news.kind === "say") later(1100, () => say("mate_done", () => undefined));
       },
-      end: () => {
+      end: async () => {
         over = true;
         quiet();
+        return false;
       },
     };
   };
