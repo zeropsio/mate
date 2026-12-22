@@ -14,6 +14,7 @@ import type * as Stream from "effect/Stream";
 import type { RecordText } from "./read/recordTexts.ts";
 import type { SendCards } from "./read/sendCards.ts";
 export type { RecordText } from "./read/recordTexts.ts";
+export type { SendCard, SendCards } from "./read/sendCards.ts";
 
 import type {
   CallRecord,

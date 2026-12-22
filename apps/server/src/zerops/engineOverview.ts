@@ -43,11 +43,12 @@ import {
   rowStateOf,
   type ConversationView,
   type MateEngineService,
+  type SendCard,
+  type SendCards,
   turnStateOfEnd,
   type ViewRun,
   waitedOn,
 } from "../engine/MateEngine.ts";
-import type { SendCard, SendCards } from "../engine/read/sendCards.ts";
 import type {
   InventoryBinding,
   InventoryCrewCopy,
