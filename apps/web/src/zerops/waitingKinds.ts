@@ -287,6 +287,8 @@ interface RowRead {
 interface WaitKind<Item> {
   /** The Mate it is about; none for a release or a Board's task. */
   projectId?(item: Item): string;
+  /** The project it is in, where it names one: a release, a change, a Board's task. */
+  groupId?(item: Item): string;
   /** Where it is, by name: its project, else the Mate it is with. */
   place(item: Item): string;
   soon(item: Item): number;
@@ -336,6 +338,7 @@ const answerAct = ({ mate }: WaitingMateItem): NeedsYouAct =>
 /** The one table of what waits: a new kind is one entry here. */
 const KINDS: { readonly [K in Kind]: WaitKind<ItemOf<K>> } = {
   release: {
+    groupId: ({ release }) => release.groupId,
     place: ({ release }) => release.name,
     soon: () => SOON.failed,
     phrase: ({ release }) => `Release ${release.name} again`,
@@ -348,6 +351,7 @@ const KINDS: { readonly [K in Kind]: WaitKind<ItemOf<K>> } = {
     }),
   },
   "release-asked": {
+    groupId: ({ asked }) => asked.groupId,
     place: ({ asked }) => asked.name,
     soon: () => SOON.asked,
     phrase: ({ asked }) => workNeedPhrase("release", asked.name),
@@ -360,6 +364,7 @@ const KINDS: { readonly [K in Kind]: WaitKind<ItemOf<K>> } = {
     }),
   },
   work: {
+    groupId: ({ change }) => change.groupId,
     place: ({ change }) => change.appName,
     soon: changeSoon,
     phrase: (item) => changeNeedPhrase(item, item.change.title),
@@ -387,6 +392,7 @@ const KINDS: { readonly [K in Kind]: WaitKind<ItemOf<K>> } = {
     }),
   },
   asked: {
+    groupId: ({ board }) => board.appId,
     place: ({ board }) => board.appName,
     soon: () => SOON.stuck,
     phrase: ({ board }) => `Answer ${crewPossessive(board.appName)} task`,
@@ -399,6 +405,7 @@ const KINDS: { readonly [K in Kind]: WaitKind<ItemOf<K>> } = {
     }),
   },
   held: {
+    groupId: ({ board }) => board.appId,
     place: ({ board }) => board.appName,
     soon: ({ need }) => (need === "approve" ? SOON.asked : SOON.stuck),
     phrase: ({ board, need }) => workNeedPhrase(need, `${crewPossessive(board.appName)} task`),
@@ -597,6 +604,10 @@ const kindOf = ({ kind }: WaitingItem): WaitKind<WaitingItem> => KINDS[kind];
 /** The Mate an item is about; none for a release or a Board's task. */
 export const waitingProjectId = (item: WaitingItem): string | undefined =>
   kindOf(item).projectId?.(item);
+
+/** The project an item names; none for what a Mate asks, which is in its Mate's project. */
+export const waitingGroupId = (item: WaitingItem): string | undefined =>
+  kindOf(item).groupId?.(item);
 
 /** What waits, in its leading words: the menu's line, a card's and a page's say these first. */
 export const waitingPhrase = (item: WaitingItem): string => kindOf(item).phrase(item);

@@ -16,19 +16,10 @@ export const RAIL =
  * outside its box, and a row that scrolls sideways cuts whatever stands past its own top edge.
  */
 export const CARD_ROW =
-  "-mt-px grid h-(--card-row-height,auto) auto-cols-max grid-flow-col items-start justify-start gap-x-4 overflow-x-auto overflow-y-hidden overscroll-x-contain px-4 pt-px pb-1.5 [mask-image:linear-gradient(to_right,transparent,var(--color-black)_var(--rail-fade-left),var(--color-black)_calc(100%-var(--rail-fade-right)),transparent)] [scrollbar-width:none] snap-x snap-proximity scroll-px-4 sm:px-6 sm:scroll-px-6 max-sm:gap-x-3 max-sm:snap-mandatory [&::-webkit-scrollbar]:hidden";
+  "-mt-px grid h-(--card-row-height,auto) auto-cols-[min(380px,100%)] grid-flow-col items-start justify-start gap-x-4 overflow-x-auto overflow-y-hidden overscroll-x-contain px-4 pt-px pb-1.5 [mask-image:linear-gradient(to_right,transparent,var(--color-black)_var(--rail-fade-left),var(--color-black)_calc(100%-var(--rail-fade-right)),transparent)] [scrollbar-width:none] snap-x snap-proximity scroll-px-4 sm:px-6 sm:scroll-px-6 max-sm:auto-cols-[min(380px,calc(100%-28px))] max-sm:gap-x-3 max-sm:snap-mandatory [&::-webkit-scrollbar]:hidden";
 
 /** A card in the row: as tall as it holds, up to the row's height, snapping to the row's start. */
 export const ROW_CARD = "flex max-h-full min-h-0 min-w-0 snap-start rounded-sheet";
-
-/**
- * The cards' widths: a project's, Needs you's (its rows carry a press beside a title) and the quiet
- * projects'. A phone shows one card a screen with the next one's edge in sight.
- */
-const ON_PHONE = "max-sm:w-[min(23.75rem,calc(100vw-3.75rem))]";
-export const PROJECT_CARD_W = `w-78 ${ON_PHONE}`;
-export const NEEDS_CARD_W = `w-105 ${ON_PHONE}`;
-export const QUIET_CARD_W = `w-85 ${ON_PHONE}`;
 
 /** A card's own room, inside its sheet. */
 export const CARD_ROOM = "flex min-h-0 w-full flex-col px-3 pt-4.5 pb-2.5";

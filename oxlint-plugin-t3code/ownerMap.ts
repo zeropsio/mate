@@ -674,7 +674,6 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "ChangeSheetSideAsk",
       "useChangeReviewRead",
       "useChangeAskPress",
-      "useChangeOpening",
       "useReviewFiles",
       "useSheetClock",
       "ChangeSheetTarget",
@@ -683,7 +682,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "ChangeSheetComments",
     ],
     derive: [],
-    read: "`changeSheet` from the work door, joined with the tab's ask through `changeSheetOf`; on the web its surface reads its record and everything beside it through `useChangeSheetRead` and `useChangeSheetSide`, and a Needs you row presses its change's act through `useChangeAskPress` and opens to it through `useChangeOpening`",
+    read: "`changeSheet` from the work door, joined with the tab's ask through `changeSheetOf`; on the web its surface reads its record and everything beside it through `useChangeSheetRead` and `useChangeSheetSide`, and a Needs you row presses its change's act through `useChangeAskPress`",
   },
   {
     concept: "release verdict",
@@ -2279,6 +2278,9 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "useAppNeedsYou",
       "AppNeedsYou",
       "needsYouList",
+      // Needs you's entries in one project, in its order: what its overview card asks.
+      "needsYouIn",
+      "signInAsked",
       "waitingCountWords",
       "projectWaitLabel",
       "fixRequest",
@@ -2286,10 +2288,9 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "openCrewWait",
       "waitingRowOf",
       "WaitingRowFacts",
-      // Needs you's rows as its card draws and presses them: each row's press and what it opens to.
+      // Needs you's rows as a project's card draws and presses them: each row's press and what it opens to.
       "needsYouAct",
       "NeedsYouAct",
-      "needsYouSettledWord",
       "NeedsYouEntry",
       "NeedsYouList",
       "NeedsYouListRow",

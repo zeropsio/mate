@@ -4,6 +4,7 @@
  * is the person's (`projectOrderPreference.ts`), and nothing reorders them.
  */
 
+import { NEEDS_YOU_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
 import {
   deployWord,
   firstDeployLine,
@@ -35,36 +36,45 @@ import type { MateRowFacts } from "@t3tools/client-runtime/data/projections/mate
 import type { ZeropsRowAction } from "../ZeropsProjectRow.logic";
 import { COMING_UP_LINE, NOT_SET_UP_LINE, type MenuTreeState } from "@t3tools/client-runtime/data";
 
+/** The page's URL: `/zerops?group=<groupId>` opens that project's row. */
 /**
- * The overview's views: every project, the viewer's own, or where something runs now. What waits
- * on the viewer is no view: it is the row's first card in each (`NeedsYouCard`).
+ * The overview's filter (the owner, 2026-10-12: "we are maybe missing some filters like 'waiting
+ * on your' at the top"): the projects where something waits on the viewer, where something runs
+ * now, or the viewer's own.
  */
-export type OverviewShow = "mine" | "working";
+export type OverviewShow = "waiting" | "working" | "mine";
 
-/** The page's URL: `/zerops?group=<groupId>&show=mine|working`. */
 export interface ProjectsSearch {
-  /** The group whose card scrolls into view. */
+  /** The group whose row opens and scrolls into view. */
   readonly group?: string;
   /** Which projects show; every one without it. */
   readonly show?: OverviewShow;
 }
 
-/**
- * `/zerops?group=<groupId>&show=mine|working`; anything else is every project. An address saved
- * while the page had a Needs you view (`show=waiting`) opens All, where Needs you leads the row.
- */
+/** `/zerops?group=<groupId>&show=waiting|working|mine`; anything else is the list as it stands. */
 export function parseProjectsSearch(raw: Record<string, unknown>): ProjectsSearch {
   const group = typeof raw.group === "string" && raw.group.length > 0 ? raw.group : undefined;
-  const show = raw.show === "working" || raw.show === "mine" ? raw.show : undefined;
+  const show =
+    raw.show === "waiting" || raw.show === "working" || raw.show === "mine" ? raw.show : undefined;
   return {
     ...(group === undefined ? {} : { group }),
     ...(show === undefined ? {} : { show }),
   };
 }
 
-/** Whether a project's card shows under the overview's view. */
+/**
+ * Where Overview's door opens it (the menu's grid, the rail's, ⌥0): on Needs you while anything
+ * waits on the viewer, on All when nothing does — the count on the door says which.
+ */
+export function overviewDoor(waiting: number): ProjectsSearch {
+  return waiting > 0 ? { show: "waiting" } : {};
+}
+
+/** Whether a project's card shows under the overview's filter. */
 export function overviewKeeps(input: {
   readonly show: OverviewShow | undefined;
+  /** Something of it waits on the viewer: a Mate of theirs asks, a change or a release waits. */
+  readonly waits: boolean;
   /** Something of it runs now (`projectWorks`). */
   readonly works: boolean;
   /** A Mate of it is the viewer's, as HQ records it. */
@@ -72,6 +82,7 @@ export function overviewKeeps(input: {
   /** A Mate holds it, anyone's. */
   readonly held: boolean;
 }): boolean {
+  if (input.show === "waiting") return input.waits;
   if (input.show === "working") return input.works;
   if (input.show === "mine") {
     return projectShownInScope("mine", {
@@ -97,35 +108,64 @@ export function projectWorks(
   return mates.some((mate) => mate.working === true || crewWorks(mate.projectId));
 }
 
-/**
- * Whether a project has work under way, and so a card of its own on the overview rather than a
- * line in the quiet projects' card: work in its line (an open change, merged work not live yet,
- * trouble in production, a Mate at a task) or a Mate or crew of it at work. An ask alone is not
- * work under way: it stands in Needs you. Read from what every project has (navigation, its
- * Mates' summaries), never its Board, so a project does not move between the two as its Board
- * is read.
- */
-export function projectUnderWay(input: {
-  /** A Mate of it works now (`projectWorks`), or one of its crews stands in its run (`crewActive`). */
-  readonly works: boolean;
-  readonly openChanges: number;
-  /** Changes merged and not live (`releaseOffers`' count). */
-  readonly ready: number;
+/** What a project's card says needs the person, as the overview orders by it. */
+interface OverviewUrgency {
   /** Production is down, or its last release failed. */
-  readonly productionTrouble: boolean;
-  /** A Mate of the project holds a task now (HQ's `mate.task`). */
-  readonly mateAtTask: boolean;
-}): boolean {
-  return (
-    input.works ||
-    input.openChanges > 0 ||
-    input.ready > 0 ||
-    input.productionTrouble ||
-    input.mateAtTask
-  );
+  readonly broken: boolean;
+  /** A Mate of the viewer's asks: a question, a plan, a run stopped on an error. */
+  readonly asks: boolean;
+  /** A change waits for the viewer's review, or a release they may make. */
+  readonly reviews: boolean;
+  /** Something but a Mate's sign-in again waits on the viewer in it (`isSignInAgain`). */
+  readonly work: boolean;
 }
 
-/** One of the overview's views: its words, and how many projects it holds when any. */
+/**
+ * The overview's order: what waits on the person first, the most urgent first — a broken
+ * production, then a Mate's question, then reviews and releases — and within each, the order they
+ * came in (the menu's own). Under Needs you the projects where work waits lead, in that order, and
+ * those where only Mates to sign in again wait follow them. A card moves only when what waits in
+ * its project changes, never as its Mates work.
+ */
+export function overviewOrder<G>(
+  groups: ReadonlyArray<G>,
+  urgencyOf: (group: G) => OverviewUrgency,
+  show: OverviewShow | undefined,
+): ReadonlyArray<G> {
+  const chores = (urgency: OverviewUrgency) => (show === "waiting" && !urgency.work ? 4 : 0);
+  const rank = (urgency: OverviewUrgency) =>
+    chores(urgency) + (urgency.broken ? 0 : urgency.asks ? 1 : urgency.reviews ? 2 : 3);
+  return groups
+    .map((group) => ({ group, urgency: urgencyOf(group) }))
+    .toSorted((left, right) => rank(left.urgency) - rank(right.urgency))
+    .map(({ group }) => group);
+}
+
+/**
+ * The overview's order once its cards stood (`held`, by id) kept against the order its reads give
+ * now (`desired`, `overviewOrder`'s): a card never moves for a wait that lands later, which its
+ * card marks in place, and a revisit finds the cards where it left them. A card gone drops out;
+ * one new stands where `desired` puts it, before the next card it already holds. Nothing held:
+ * `desired` as it is.
+ */
+export function keptOrder(
+  held: ReadonlyArray<string> | undefined,
+  desired: ReadonlyArray<string>,
+): ReadonlyArray<string> {
+  if (held === undefined) return desired;
+  const wanted = new Set(desired);
+  const kept = held.filter((id) => wanted.has(id));
+  const placed = new Set(kept);
+  desired.forEach((id, at) => {
+    if (placed.has(id)) return;
+    const next = desired.slice(at + 1).find((later) => placed.has(later));
+    kept.splice(next === undefined ? kept.length : kept.indexOf(next), 0, id);
+    placed.add(id);
+  });
+  return kept;
+}
+
+/** One of the overview's filters: its words, and how many projects it holds when any. */
 interface OverviewFilterTab {
   readonly show: OverviewShow | undefined;
   readonly label: string;
@@ -133,30 +173,46 @@ interface OverviewFilterTab {
 }
 
 /**
- * The overview's views as offered: All and Mine, each counting its projects, then Working,
- * counting the projects that run now and saying nothing at none. A role that never has a Mate of
- * its own (`ownsMates` false) is offered no Mine while it holds none, unless an address opened it.
- * Working is offered wherever the views stand: a colleague's Mate at work fills it for anyone. It
- * stands last, so its count, coming and going as Mates work, moves no other view.
+ * The overview's filters as offered: All, then Needs you — counting the things that wait on
+ * the viewer, as the menu's badge does (`useViewerWaits`) — then Mine and Working, counting the
+ * projects each holds; each says nothing at none (a zero names nothing to look at). A role that
+ * never has a Mate of its own (`ownsMates` false: no project, so no Mate, to make) is offered
+ * neither Needs you nor Mine while it could not fill them — Needs you comes when something does
+ * wait — and the one an address opened stays. Working is offered wherever the filters stand: a
+ * colleague's Mate at work fills it for anyone. It stands last, so its count, coming and going as
+ * Mates work, moves no other filter.
  */
 export function overviewFilterTabs(input: {
-  readonly all: number;
-  readonly mine: number;
+  /** How many things wait on the viewer (`useViewerWaits().items`), not how many projects. */
+  readonly waiting: number;
   /** How many projects run now (`projectWorks`). */
   readonly working: number;
+  readonly mine: number;
   readonly ownsMates: boolean;
   readonly show: OverviewShow | undefined;
 }): ReadonlyArray<OverviewFilterTab> {
-  const mine = input.ownsMates || input.mine > 0 || input.show === "mine";
-  return [
-    { show: undefined, label: "All", count: input.all },
-    ...(mine ? [{ show: "mine" as const, label: "Mine", count: input.mine }] : []),
+  const counted = (count: number) => (count > 0 ? count : undefined);
+  const filters: ReadonlyArray<OverviewFilterTab & { readonly fills: boolean }> = [
     {
-      show: "working",
-      label: "Working",
-      count: input.working > 0 ? input.working : undefined,
+      show: "waiting",
+      label: NEEDS_YOU_WORD,
+      count: counted(input.waiting),
+      fills: input.ownsMates || input.waiting > 0,
     },
+    {
+      show: "mine",
+      label: "Mine",
+      count: counted(input.mine),
+      fills: input.ownsMates || input.mine > 0,
+    },
+    { show: "working", label: "Working", count: counted(input.working), fills: true },
   ];
+  const offered = filters
+    .filter((filter) => filter.fills || filter.show === input.show)
+    .map(({ show, label, count }) => ({ show, label, count }));
+  return offered.length === 0
+    ? []
+    : [{ show: undefined, label: "All", count: undefined }, ...offered];
 }
 
 type ContainerState = "ready" | "coming-up" | "not-answering" | "stopped" | "not-in-hq" | "other";

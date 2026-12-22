@@ -1,7 +1,9 @@
 /**
- * The overview: one sideways row (`ProjectCards`) — Needs you, a card per project with work under
- * way, one card of the projects with nothing under way — then the containers no project holds as
- * one folded group, and the organization's HQ where nothing else is drawn.
+ * The overview (round 5, "Mate Clean Overview"): a card per project with Mates, in a grid —
+ * its name and address, its Mates, a release ready to go and production's one line
+ * (`ProjectCards`); then the projects without a Mate as lines, each its name and production's
+ * line; the containers no project holds as one folded group; and the organization's HQ as the
+ * quiet line at the end.
  *
  * Structural only: every Mate row, verb, menu and panel is an injected slot the page fills (R5),
  * and what a card says is `groupFlow`'s and `projectCard.logic`'s. An account with no project yet
@@ -24,8 +26,10 @@ import type { MateFaceSize } from "../primitives";
 import type { PlaceVault } from "../vault/placeVault.logic";
 import type { ZeropsRowAction } from "../ZeropsProjectRow.logic";
 import { OverviewCardsStandIn } from "./OverviewStandIn";
-import { OtherContainers } from "./ProjectList";
+import { OtherContainers, OtherProjects } from "./ProjectList";
 import { ProjectCards } from "./ProjectCards";
+import type { NeedsYouEntry } from "~/zerops/waiting.logic";
+import type { OpenMateIn } from "./NeedsYouWait";
 import type { UngroupedRow } from "./projectsView.logic";
 import { Text } from "~/components/ui/text";
 
@@ -114,6 +118,8 @@ export interface ComingBirthRow {
 /** How a Mate is drawn where a surface lists it (`ZeropsProjectsFlowProps.renderMate`). */
 export type MateRenderOptions =
   | { readonly layout: "card" }
+  /** A row on its project's overview card (`MateRow`). */
+  | { readonly layout: "row" }
   | {
       /** A card in the grid of its project's own page (`OverviewMateCard`). */
       readonly layout: "page-card";
@@ -138,8 +144,8 @@ export interface ZeropsProjectsFlowProps<T> {
   readonly getKey: (item: T) => string;
   readonly isMate: (item: T) => boolean;
   /**
-   * A Mate — a `card` of its own among the containers no project holds, or a `page-card` in the
-   * grid of its project's own page (`OverviewMateCard`).
+   * A Mate — a `card` of its own among the containers no project holds, a `row` on its project's
+   * overview card (`MateRow`), or a `page-card` in the grid of its project's own page (`OverviewMateCard`).
    */
   readonly renderMate: (item: T, options: MateRenderOptions) => ReactNode;
   /** A Mate's face, beside its name in a row. */
@@ -222,14 +228,12 @@ export interface ZeropsProjectsFlowProps<T> {
       }>)
     | undefined;
   /**
-   * Whether a project has work under way (`projectUnderWay`): a card of its own, else a line in
-   * the quiet projects' card.
+   * What waits on the viewer in a project beside its release: Needs you's entries there, in its
+   * order (`needsYouIn`), lifted on its card with each one's press (`NeedsYouWait`).
    */
-  readonly underWay: (entry: ProjectsFlowGroup<T>) => boolean;
-  /** The row's first card: what waits on the viewer (`NeedsYouCard`). */
-  readonly rowStart?: ReactNode;
-  /** What stands at the row's end: the way to a new project, while the row holds few. */
-  readonly rowEnd?: ReactNode;
+  readonly cardWaits?: ((entry: ProjectsFlowGroup<T>) => ReadonlyArray<NeedsYouEntry>) | undefined;
+  /** Opens a Mate's conversation by its project, where a card's wait is met there. */
+  readonly openWaitMate?: OpenMateIn | undefined;
   /**
    * Opens a place's vault over the page (`usePlaceVaultDrawer`): each place line that has one
    * (`placeVaultOf`) ends in its Vault door. None where the account reads no organization.
@@ -274,7 +278,7 @@ export function ZeropsProjectsFlow<T>(props: ZeropsProjectsFlowProps<T>) {
   );
   // With nothing drawn, why: placement still on its way says so once it takes a beat — never on a
   // quick reload — and HQ's trouble says so at once, with HQ's card.
-  const empty = groups.length === 0 && containers.length === 0 && props.rowStart === undefined;
+  const empty = groups.length === 0 && containers.length === 0;
 
   return (
     <div
@@ -296,10 +300,12 @@ export function ZeropsProjectsFlow<T>(props: ZeropsProjectsFlowProps<T>) {
         </>
       )}
       <ProjectCards
-        after={props.rowEnd}
         focusGroup={focusGroup}
-        groups={groups}
-        first={props.rowStart}
+        groups={groups.filter((entry) => entry.flow.mates.length > 0)}
+        props={props}
+      />
+      <OtherProjects
+        groups={groups.filter((entry) => entry.flow.mates.length === 0)}
         props={props}
       />
       <OtherContainers props={props} rows={containers} />

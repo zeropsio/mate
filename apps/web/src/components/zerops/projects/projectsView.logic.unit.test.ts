@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import { groupFlowInputOf } from "./projectsView.logic";
+import { groupFlowInputOf, overviewDoor, parseProjectsSearch } from "./projectsView.logic";
 
 type Input = Parameters<typeof groupFlowInputOf>[0];
 
@@ -20,4 +20,10 @@ it("ARR-DEVSTAGE-ONE-CARD: a Stage with its own Mate, listed as the Mate and aga
     pending: [],
   } as unknown as Input);
   expect(input.mates.map(({ projectId }) => projectId)).toEqual(["tim", "stage-mate"]);
+});
+
+// witness: apps/web/src/components/zerops/projects/projectsView.logic.ts |   return waiting > 0 ? { show: "waiting" } : {}; →   return {};
+it("ARR-OVERVIEWDOOR: Overview's door, the menu's grid with its count on the corner, opens Overview on Needs you while anything waits on the viewer and on All when nothing does; breaks: pressing the grid with 12 on it opens All, and the 12 things are not what the page shows", () => {
+  expect(parseProjectsSearch({ ...overviewDoor(12) })).toEqual({ show: "waiting" });
+  expect(parseProjectsSearch({ ...overviewDoor(0) })).toEqual({});
 });

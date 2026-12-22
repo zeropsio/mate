@@ -8,11 +8,7 @@
 import { useState } from "react";
 
 import { cn } from "~/lib/utils";
-import {
-  overviewDrewCards,
-  rememberedOverviewAsks,
-  rememberedOverviewCards,
-} from "~/zerops/overviewCardCount";
+import { overviewDrewCards, rememberedOverviewCards } from "~/zerops/overviewCardCount";
 
 import { Loading } from "../../ui/loading";
 import { PageHeader } from "../../ui/page-header";
@@ -20,15 +16,7 @@ import { Skeleton } from "../../ui/skeleton";
 import { ZeropsHostedFrame } from "../landing/ZeropsHostedFrame";
 import { InPhoneBar, useInPhoneBar } from "../system/PhoneBar";
 import { Card } from "~/components/ui/card";
-import {
-  CARD_ROOM,
-  CARD_ROW,
-  FILTERS,
-  NEEDS_CARD_W,
-  PROJECT_CARD_W,
-  RAIL,
-  ROW_CARD,
-} from "./overviewLayout";
+import { CARD_ROOM, CARD_ROW, FILTERS, RAIL, ROW_CARD } from "./overviewLayout";
 
 /** The title row, as `ZeropsProjectsHeader` stands it: the filters' seats beside it on a desktop. */
 function TitleRow() {
@@ -55,10 +43,7 @@ export function ProjectCardStandIn({
   id,
   ref,
   unread = false,
-  width = PROJECT_CARD_W,
 }: {
-  /** Its card's width: a project's, or Needs you's. */
-  readonly width?: string;
   readonly label?: string | undefined;
   readonly id?: string | undefined;
   readonly ref?: ((element: HTMLElement | null) => void) | undefined;
@@ -68,7 +53,7 @@ export function ProjectCardStandIn({
     <div
       aria-busy={label === undefined || unread ? undefined : "true"}
       aria-label={label}
-      className={cn(ROW_CARD, width)}
+      className={ROW_CARD}
       id={id}
       ref={ref}
       role={label === undefined ? undefined : "listitem"}
@@ -105,16 +90,13 @@ function StandInWords() {
  * as many as this browser's overview drew last.
  */
 export function OverviewCardsStandIn({ count }: { readonly count?: number }) {
-  // As many as this browser's overview drew last (`rememberedOverviewCards`), read once; Needs
-  // you's first where it drew one (`rememberedOverviewAsks`), at its own width.
+  // As many as this browser's overview drew last (`rememberedOverviewCards`), read once.
   const [remembered] = useState(rememberedOverviewCards);
-  const [asks] = useState(rememberedOverviewAsks);
   const cards = count ?? remembered;
   return (
     <Loading label="Your projects">
       <div className={RAIL}>
         <div className={CARD_ROW} data-overview-stand-in-cards="">
-          {asks ? <ProjectCardStandIn width={NEEDS_CARD_W} /> : null}
           {Array.from({ length: cards }, (_, index) => (
             <ProjectCardStandIn key={index} />
           ))}

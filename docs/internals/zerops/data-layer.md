@@ -352,7 +352,7 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
   state and attempts. A writer keeps the last live rows with disabled controls when the feed
   becomes stale. A reader without a Mate connection sees HQ's recorded signers. Sign-in verbs
   open the shared dialog, which handles the browser step and any verification code.
-- The Board’s waiting box and doors, the Overview's Needs you card, and the menu and rail take
+- The Board’s waiting box and doors, the Overview cards and filter, and the menu and rail take
   their waiting counts from `needsYou`. Each shows the organization,
   application or Mate slice it can open. Details supply titles and destinations for those keys.
   Older named reads supply their title while Work is unavailable. A failed production release asks the requester named on the release

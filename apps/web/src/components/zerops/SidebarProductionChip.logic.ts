@@ -1,24 +1,17 @@
 /**
- * How a place's chip is drawn: its dot, its state word and what a Mate is asked to fix. What a
- * place's chip says is its line's (`placeLine`), in words `chipWords`; this only draws it — the
- * menu's chips and jump box, the project's Overview and its Places, and the place page.
+ * How a place's chip is drawn: its dot and its state word. What a place's chip says is its line's
+ * (`placeLine`), in words `chipWords`; this only draws it — the menu's chips and jump box, the
+ * project's Overview and its Places, and the place page.
  *
  * Pure: no React, no clock, no store.
  */
-import {
-  PRODUCTION_FAILED,
-  failedProductionRelease,
-  productionStanding,
-} from "@t3tools/client-runtime/zerops/work/placeLine";
+import { PRODUCTION_FAILED } from "@t3tools/client-runtime/zerops/work/placeLine";
 import type {
   ChipLabel,
   ChipState,
   ProductionChip,
 } from "@t3tools/client-runtime/data/projections/place";
-import type { GroupFlowStop, ReleaseFailure } from "@t3tools/client-runtime/zerops";
-import { listWords } from "@t3tools/shared/listWords";
-
-import type { FixProblem } from "~/zerops/fixRequest";
+import type { GroupFlowStop } from "@t3tools/client-runtime/zerops";
 
 /** A stop's dot on its tag and in the jump box: a colour for a state, hollow for a stop on purpose, a spinner while moving. */
 export type ChipDot = "ok" | "attention" | "failed" | "off" | "hollow" | "spinner";
@@ -92,81 +85,3 @@ export const STOP_DOT: Record<GroupFlowStop["state"], ChipDot> = {
   empty: "off",
   checking: "off",
 };
-
-/**
- * What "Ask <your Mate> to fix it" writes into the Mate's composer (S6):
- * what failed, when, HQ's words, and the ask — for a release that
- * did not go through and for production down, both at once where both are
- * true; for a stage whose last deploy failed, or which is down, by its name.
- * Nothing to fix otherwise: a stop stopped on purpose is fine.
- */
-export function fixProblemOf(input: {
-  readonly chip: ProductionChip;
-  readonly failure: ReleaseFailure | undefined;
-  readonly down: ReadonlyArray<string>;
-  /** A stage's name under the heading. */
-  readonly name?: string | undefined;
-  /** What the stop runs, where the chip's version says something else (a stage's branch). */
-  readonly serving?: string | undefined;
-}): FixProblem | undefined {
-  const { chip } = input;
-  const production = chip.label === "prod";
-  const tier = production
-    ? "Production"
-    : input.name === undefined || input.name === "stage"
-      ? "The stage"
-      : `The ${input.name} stage`;
-  const failure = production ? input.failure : undefined;
-  const runs = production ? (input.serving ?? chip.version) : input.serving;
-  if (chip.state === "down") {
-    const which = input.down.length === 0 ? "its services" : listWords(input.down);
-    const last = production && runs !== undefined ? `${runs} was the last release. ` : "";
-    if (failure !== undefined) {
-      return {
-        what: `${tier} is down: ${which} failed on the platform. ${productionStanding(failedProductionRelease(failure)).text}`,
-        at: failure.at,
-        error: failure.error,
-        ask: `${last}Find out why, bring it back, and release again.`,
-      };
-    }
-    return {
-      what: `${tier} is down: ${which} failed on the platform`,
-      at: undefined,
-      error: undefined,
-      ask: `${last}Find out why and bring it back.`,
-    };
-  }
-  if (chip.state === "stopped") {
-    if (failure === undefined) return undefined;
-    return {
-      what: productionStanding(failedProductionRelease(failure)).text,
-      at: failure.at,
-      error: failure.error,
-      ask: "Production is stopped. Find out why, fix it, and release again.",
-    };
-  }
-  if (chip.state !== "failed") return undefined;
-  const serving = runs === undefined ? "" : `${runs} is still serving. `;
-  if (!production) {
-    return {
-      what: `${tier}'s last deploy failed`,
-      at: undefined,
-      error: undefined,
-      ask: `${serving}Find out why and fix it.`,
-    };
-  }
-  if (failure === undefined) {
-    return {
-      what: "Production's last deploy failed",
-      at: undefined,
-      error: undefined,
-      ask: `${serving}Find out why, fix it, and release again.`,
-    };
-  }
-  return {
-    what: productionStanding(failedProductionRelease(failure)).text,
-    at: failure.at,
-    error: failure.error,
-    ask: `${serving}Find out why, fix it, and release again.`,
-  };
-}

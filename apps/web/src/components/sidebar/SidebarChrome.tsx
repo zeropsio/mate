@@ -30,6 +30,7 @@ import {
   useSidebar,
 } from "../ui/sidebar";
 import { NEEDS_YOU_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
+import { overviewDoor } from "../zerops/projects/projectsView.logic";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
@@ -118,8 +119,8 @@ export function SidebarOverviewLink({
 }: {
   readonly current: boolean;
   /**
-   * What waits on the viewer: counted on the grid's corner, as a bell's count stands on the bell;
-   * the press opens Overview, whose row Needs you leads.
+   * What waits on the viewer: counted on the grid's corner, as a bell's count stands on the bell,
+   * and the press opens Overview on Needs you (`overviewDoor`); none, on All.
    */
   readonly waiting?: number;
 }) {
@@ -136,7 +137,9 @@ export function SidebarOverviewLink({
               aria-label={waiting > 0 ? `Projects, ${NEEDS_YOU_WORD} ${waiting}` : "Projects"}
               className="relative"
               data-zerops-surface="sidebar-overview"
-              render={<Link activeOptions={{ exact: true }} search={{}} to="/zerops" />}
+              render={
+                <Link activeOptions={{ exact: true }} search={overviewDoor(waiting)} to="/zerops" />
+              }
               size="icon-md"
               variant="sidebar"
             />
