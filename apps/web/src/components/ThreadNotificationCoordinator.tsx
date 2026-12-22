@@ -18,7 +18,9 @@ import { useCallback, useEffect, useMemo, useRef } from "react";
 import { getClientSettings, useClientSettings } from "../hooks/useSettings";
 import { hqMatesAtom } from "../state/zerops";
 import { isTabShown } from "../zerops/browserSignals";
-import { useMutedMates } from "../zerops/mutedMates";
+import { useRingsHere } from "../zerops/bellDevice";
+import { mateRings, useBellMates } from "../zerops/bellMates";
+import { useBellHere } from "../zerops/bellSettings";
 import { crewWaitingNeed } from "../zerops/waiting.logic";
 import { crewAskWords } from "../zerops/waitingKinds";
 import { useAccountOrgId, useProjection } from "../zerops/ZeropsAccountData";
@@ -114,6 +116,9 @@ export function ThreadNotificationCoordinator() {
   const inAppNotificationsEnabled = useClientSettings(
     (settings) => settings.inAppNotificationsEnabled,
   );
+  // Which Mates ring the person changes with whose Mates they are.
+  const listed = projectIds.map((id) => `${id}:${mateRows[id]?.actsForViewer === true}`).join(" ");
+  const ringsHere = useBellHere(listed);
   const pending = useRef(
     new Map<string, { environmentId: EnvironmentId; notification: Notification }>(),
   );
@@ -149,13 +154,13 @@ export function ThreadNotificationCoordinator() {
       setNotificationBadge(0);
     };
     clear();
-    if (!hasDesktopNotifications(mode)) return;
+    if (!ringsHere && !hasDesktopNotifications(mode)) return;
     window.addEventListener("focus", clear);
     return () => {
       window.removeEventListener("focus", clear);
       clear();
     };
-  }, [mode]);
+  }, [mode, ringsHere]);
 
   useEffect(() => {
     if (!hasNotificationSound(mode)) return;
@@ -167,7 +172,7 @@ export function ThreadNotificationCoordinator() {
     };
   }, [mode]);
 
-  if (mode === "off" && !inAppNotificationsEnabled) return null;
+  if (mode === "off" && !inAppNotificationsEnabled && !ringsHere) return null;
 
   return <MatesNotifications mates={watched} onNotification={onNotification} />;
 }
@@ -188,17 +193,18 @@ function MatesNotifications({
   const { environmentId: activeEnvironmentId, threadId: activeThreadId } = useParams({
     strict: false,
   });
-  // A Mate is one environment, so muting it (the left menu's Mate menu) is
-  // this environment ringing for nothing — while it is still watched, so an
-  // unmute rings for what happens after and never for what it missed.
-  const { muted } = useMutedMates();
+  // A Mate that does not ring the person is still watched, so turning it on rings for what happens
+  // after and never for what it missed.
+  const orgId = useAccountOrgId();
+  const bellMates = useBellMates()[orgId ?? ""];
+  const ringsHere = useRingsHere() !== null;
   const previous = useRef<MatesBaseline | null>(null);
 
   useEffect(() => {
     const { next, rings } = watchMates(previous.current, mates, Date.now());
     previous.current = next;
     for (const ring of rings) {
-      if (muted.includes(ring.environmentId)) continue;
+      if (bellMates?.mates != null && !mateRings(bellMates, ring.projectId)) continue;
       // A ring as it is told: its sound, its words, its glyph in the sidebar row's colour, where it
       // opens. A crew's ask, in the words Needs you says it in under its Mate's name, opens its
       // Mate's main chat, where its crews' asks stand.
@@ -243,7 +249,9 @@ function MatesNotifications({
                     ? "Approval needed"
                     : ring.status === "failed"
                       ? "Thread failed"
-                      : "Input needed",
+                      : ring.status === "planReady"
+                        ? "Plan ready"
+                        : "Input needed",
               body: ring.title,
               tag: `${ring.environmentId}:${ring.threadId}`,
             };
@@ -291,8 +299,14 @@ function MatesNotifications({
         });
         continue;
       }
+      // Where HQ rings, it rings the chats' own asks; a crew's is told by the open tab.
+      const alerts =
+        ring.kind === "crew"
+          ? ringsHere || hasDesktopNotifications(mode)
+          : hasDesktopNotifications(mode) && !ringsHere;
       if (
-        !hasDesktopNotifications(mode) ||
+        !alerts ||
+        ring.kind === "completion" ||
         foreground ||
         typeof Notification === "undefined" ||
         Notification.permission !== "granted"
@@ -317,12 +331,13 @@ function MatesNotifications({
   }, [
     activeEnvironmentId,
     activeThreadId,
+    bellMates,
     inAppNotificationsEnabled,
     mates,
     mode,
-    muted,
     navigate,
     onNotification,
+    ringsHere,
   ]);
 
   return null;

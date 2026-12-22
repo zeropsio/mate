@@ -7,7 +7,7 @@
  * `staging` with `VITE_APP_SHELL_WORKER=app-shell`.
  */
 
-import { BUILD_MESSAGE, outcomeOf } from "./appShell.logic";
+import { BUILD_MESSAGE, KEEP_MESSAGE, outcomeOf } from "./appShell.logic";
 
 type AppShellWorkerMode = "app-shell" | "retire" | "none";
 
@@ -43,6 +43,7 @@ export function appShellWorkerMode(site: AppShellWorkerSite): AppShellWorkerMode
  * them with the origin (`curl -sI https://mate.zerops.io/sw.js`, 2026-11-06).
  */
 export function startAppShellWorker(mode: AppShellWorkerMode): void {
+  registers = mode === "app-shell";
   if (mode === "none") return;
   const run = () => {
     const container = navigator.serviceWorker;
@@ -55,15 +56,67 @@ export function startAppShellWorker(mode: AppShellWorkerMode): void {
       return;
     }
     // A refused registration leaves the page as it is without the worker; the next load asks again.
+    container.addEventListener("controllerchange", () => {
+      container.controller?.postMessage({ type: KEEP_MESSAGE });
+      askLiveBuild();
+    });
     void outcomeOf(
-      container.register("/sw.js", { scope: "/", updateViaCache: "none" }).then((registration) => {
+      register(container).then((registration) => {
         ask = liveBuildQuestion(container, registration);
-        container.addEventListener("controllerchange", () => askLiveBuild());
       }),
     );
   };
   if (document.readyState === "complete") run();
   else window.addEventListener("load", run, { once: true });
+}
+
+const register = (container: ServiceWorkerContainer) =>
+  container.register("/sw.js", { scope: "/", updateViaCache: "none" });
+
+let registers = false;
+
+/** Whether this page runs with the worker, from its first moment: also while it still installs. */
+export const hasAppShellWorker = (): boolean => registers;
+
+/**
+ * The registration once its worker runs, which a push subscription needs; `null` when its install
+ * fails or takes longer than `withinMs`. Registers it where no load has yet, or the last one failed.
+ */
+export async function runningAppShellWorker(
+  container: ServiceWorkerContainer,
+  withinMs: number,
+): Promise<ServiceWorkerRegistration | null> {
+  const runs = async () => {
+    const held = await container.getRegistration("/");
+    if (held?.active) return held;
+    const registration = await register(container);
+    const worker = registration.installing ?? registration.waiting;
+    return new Promise<ServiceWorkerRegistration | null>((resolve) => {
+      const look = () => {
+        if (registration.active !== null) resolve(registration);
+        else if (worker === null || worker.state === "redundant") resolve(null);
+      };
+      worker?.addEventListener("statechange", look);
+      look();
+    });
+  };
+  return inTime(runs(), withinMs);
+}
+
+/** What the browser answered within `withinMs`; `null` when it failed or did not answer. */
+export async function inTime<Value>(work: Promise<Value>, withinMs: number): Promise<Value | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), withinMs);
+  });
+  try {
+    return await Promise.race([work, late]);
+  } catch (cause) {
+    console.warn("The browser refused a step of its worker.", cause);
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /** Hears which build the worker names; `null` for an answer that names none. */

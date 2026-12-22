@@ -1,6 +1,7 @@
 import type { ComponentType } from "react";
 import {
   ArchiveIcon,
+  BellIcon,
   BotIcon,
   CloudIcon,
   DramaIcon,
@@ -20,6 +21,7 @@ export const SETTINGS_SECTION_ICONS: Readonly<
   Record<SettingsPath, ComponentType<{ className?: string }>>
 > = {
   "/settings/general": Settings2Icon,
+  "/settings/notifications": BellIcon,
   "/settings/appearance": PaletteIcon,
   "/settings/keybindings": KeyboardIcon,
   "/settings/providers": BotIcon,

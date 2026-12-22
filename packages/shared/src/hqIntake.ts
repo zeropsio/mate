@@ -792,6 +792,62 @@ export type HqSnooze = typeof HqSnooze.Type;
 export const HqSnoozesView = Schema.Struct({ snoozes: Schema.Array(HqSnooze) });
 export type HqSnoozesView = typeof HqSnoozesView.Type;
 
+/**
+ * A device HQ rings for the person when a Mate waits for them (`spec/bell.md` in mate-hq), theirs in
+ * every organization:
+ *
+ * - `GET /api/me/bell` → {@link HqBellView};
+ * - `PUT /api/me/bell/devices` {@link HqBellDeviceRequest} → {@link HqBellDeviceKept}: the device
+ *   as it is now, seen now, in place of the one it `replaces`; HQ forgets one not seen for 60 days;
+ * - `DELETE /api/me/bell/devices?id=…` → `204`;
+ * - `GET /api/me/bell/mates` → {@link HqBellMatesView}, the session's organization's;
+ * - `PUT /api/me/bell/mates/:projectId` `{rings}` → `204`.
+ */
+export const HqBellDevice = Schema.Struct({
+  id: Schema.String,
+  /** `web`: a browser. */
+  kind: Schema.String,
+  label: Schema.String,
+  addedAt: Schema.String,
+  seenAt: Schema.String,
+});
+export type HqBellDevice = typeof HqBellDevice.Type;
+
+export const HqBellView = Schema.Struct({
+  /** The key a browser subscribes with; `null` where this HQ rings no browser. */
+  key: Schema.NullOr(Schema.String),
+  devices: Schema.Array(HqBellDevice),
+});
+export type HqBellView = typeof HqBellView.Type;
+
+/** A Mate the person's bell has to do with: their own, or another's they set to ring them. */
+export const HqBellMate = Schema.Struct({
+  projectId: Schema.String,
+  /** `""` while HQ knows none. */
+  name: Schema.String,
+  face: Schema.String,
+  own: Schema.Boolean,
+  rings: Schema.Boolean,
+});
+export type HqBellMate = typeof HqBellMate.Type;
+
+export const HqBellMatesView = Schema.Struct({ mates: Schema.Array(HqBellMate) });
+
+export const HqBellDeviceKept = Schema.Struct({ id: Schema.String });
+
+/** The longest name HQ keeps for a device. */
+export const BELL_LABEL_MAX = 100;
+
+export const HqBellDeviceRequest = Schema.Struct({
+  kind: Schema.Literal("web"),
+  address: TrimmedNonEmptyString,
+  keys: Schema.Struct({ p256dh: TrimmedNonEmptyString, auth: TrimmedNonEmptyString }),
+  label: TrimmedNonEmptyString.check(Schema.isMaxLength(BELL_LABEL_MAX)),
+  /** The id this browser was kept under before its address changed. */
+  replaces: Schema.optionalKey(Schema.String),
+});
+export type HqBellDeviceRequest = typeof HqBellDeviceRequest.Type;
+
 /** The longest item key and revision HQ keeps for a snooze. */
 export const SNOOZE_ITEM_MAX = 300;
 export const SNOOZE_REVISION_MAX = 200;

@@ -37,7 +37,14 @@ export function useActivePendingUserInputProgress({
                 attachmentCount: questionAttachments.entries.filter(
                   (entry) => entry.questionId === question.id,
                 ).length,
-                attachmentsBlocked: questionAttachments.blocked,
+                // Its own files only: another question's failed one is removed where it is shown.
+                attachmentsBlocked:
+                  questionAttachments.pending > 0 ||
+                  questionAttachments.entries.some(
+                    ({ questionId, attachment }) =>
+                      questionId === question.id &&
+                      questionAttachments.uploads[attachment.id]?.status !== "ready",
+                  ),
               },
             ]),
           )
@@ -46,7 +53,8 @@ export function useActivePendingUserInputProgress({
       activePendingUserInput,
       pendingUserInputAnswersByRequestId,
       questionAttachments.entries,
-      questionAttachments.blocked,
+      questionAttachments.pending,
+      questionAttachments.uploads,
     ],
   );
   const activePendingQuestionIndex = activePendingUserInput

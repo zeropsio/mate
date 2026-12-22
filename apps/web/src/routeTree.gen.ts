@@ -26,6 +26,7 @@ import { Route as SettingsZeropsRouteImport } from './routes/settings.zerops'
 import { Route as SettingsTeamRouteImport } from './routes/settings.team'
 import { Route as SettingsProvidersRouteImport } from './routes/settings.providers'
 import { Route as SettingsPersonasRouteImport } from './routes/settings.personas'
+import { Route as SettingsNotificationsRouteImport } from './routes/settings.notifications'
 import { Route as SettingsKeybindingsRouteImport } from './routes/settings.keybindings'
 import { Route as SettingsGeneralRouteImport } from './routes/settings.general'
 import { Route as SettingsDiagnosticsRouteImport } from './routes/settings.diagnostics'
@@ -45,6 +46,7 @@ import { Route as ChatDraftDraftIdRouteImport } from './routes/_chat.draft.$draf
 import { Route as ChatEnvironmentIdThreadIdRouteImport } from './routes/_chat.$environmentId.$threadId'
 import { Route as ChatGroupGroupIdIndexRouteImport } from './routes/_chat.group.$groupId.index'
 import { Route as ServiceStackServiceIdDeployAppVersionIdRouteImport } from './routes/service-stack.$serviceId.deploy.$appVersionId'
+import { Route as OrgOrgIdEnvironmentIdThreadIdRouteImport } from './routes/org.$orgId.$environmentId.$threadId'
 import { Route as ChatMateNewBirthIdRouteImport } from './routes/_chat.mate.new.$birthId'
 import { Route as ChatGroupGroupIdSettingsRouteImport } from './routes/_chat.group.$groupId.settings'
 import { Route as ChatGroupGroupIdBoardRouteImport } from './routes/_chat.group.$groupId.board'
@@ -133,6 +135,11 @@ const SettingsProvidersRoute = SettingsProvidersRouteImport.update({
 const SettingsPersonasRoute = SettingsPersonasRouteImport.update({
   id: '/personas',
   path: '/personas',
+  getParentRoute: () => SettingsRoute,
+} as any)
+const SettingsNotificationsRoute = SettingsNotificationsRouteImport.update({
+  id: '/notifications',
+  path: '/notifications',
   getParentRoute: () => SettingsRoute,
 } as any)
 const SettingsKeybindingsRoute = SettingsKeybindingsRouteImport.update({
@@ -234,6 +241,12 @@ const ServiceStackServiceIdDeployAppVersionIdRoute =
     path: '/service-stack/$serviceId/deploy/$appVersionId',
     getParentRoute: () => rootRouteImport,
   } as any)
+const OrgOrgIdEnvironmentIdThreadIdRoute =
+  OrgOrgIdEnvironmentIdThreadIdRouteImport.update({
+    id: '/org/$orgId/$environmentId/$threadId',
+    path: '/org/$orgId/$environmentId/$threadId',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ChatMateNewBirthIdRoute = ChatMateNewBirthIdRouteImport.update({
   id: '/mate/new/$birthId',
   path: '/mate/new/$birthId',
@@ -285,6 +298,7 @@ export interface FileRoutesByFullPath {
   '/settings/diagnostics': typeof SettingsDiagnosticsRoute
   '/settings/general': typeof SettingsGeneralRoute
   '/settings/keybindings': typeof SettingsKeybindingsRoute
+  '/settings/notifications': typeof SettingsNotificationsRoute
   '/settings/personas': typeof SettingsPersonasRoute
   '/settings/providers': typeof SettingsProvidersRoute
   '/settings/team': typeof SettingsTeamRoute
@@ -301,6 +315,7 @@ export interface FileRoutesByFullPath {
   '/group/$groupId/board': typeof ChatGroupGroupIdBoardRoute
   '/group/$groupId/settings': typeof ChatGroupGroupIdSettingsRoute
   '/mate/new/$birthId': typeof ChatMateNewBirthIdRoute
+  '/org/$orgId/$environmentId/$threadId': typeof OrgOrgIdEnvironmentIdThreadIdRoute
   '/service-stack/$serviceId/deploy/$appVersionId': typeof ServiceStackServiceIdDeployAppVersionIdRoute
   '/group/$groupId/': typeof ChatGroupGroupIdIndexRoute
 }
@@ -326,6 +341,7 @@ export interface FileRoutesByTo {
   '/settings/diagnostics': typeof SettingsDiagnosticsRoute
   '/settings/general': typeof SettingsGeneralRoute
   '/settings/keybindings': typeof SettingsKeybindingsRoute
+  '/settings/notifications': typeof SettingsNotificationsRoute
   '/settings/personas': typeof SettingsPersonasRoute
   '/settings/providers': typeof SettingsProvidersRoute
   '/settings/team': typeof SettingsTeamRoute
@@ -343,6 +359,7 @@ export interface FileRoutesByTo {
   '/group/$groupId/board': typeof ChatGroupGroupIdBoardRoute
   '/group/$groupId/settings': typeof ChatGroupGroupIdSettingsRoute
   '/mate/new/$birthId': typeof ChatMateNewBirthIdRoute
+  '/org/$orgId/$environmentId/$threadId': typeof OrgOrgIdEnvironmentIdThreadIdRoute
   '/service-stack/$serviceId/deploy/$appVersionId': typeof ServiceStackServiceIdDeployAppVersionIdRoute
   '/group/$groupId': typeof ChatGroupGroupIdIndexRoute
 }
@@ -370,6 +387,7 @@ export interface FileRoutesById {
   '/settings/diagnostics': typeof SettingsDiagnosticsRoute
   '/settings/general': typeof SettingsGeneralRoute
   '/settings/keybindings': typeof SettingsKeybindingsRoute
+  '/settings/notifications': typeof SettingsNotificationsRoute
   '/settings/personas': typeof SettingsPersonasRoute
   '/settings/providers': typeof SettingsProvidersRoute
   '/settings/team': typeof SettingsTeamRoute
@@ -387,6 +405,7 @@ export interface FileRoutesById {
   '/_chat/group/$groupId/board': typeof ChatGroupGroupIdBoardRoute
   '/_chat/group/$groupId/settings': typeof ChatGroupGroupIdSettingsRoute
   '/_chat/mate/new/$birthId': typeof ChatMateNewBirthIdRoute
+  '/org/$orgId/$environmentId/$threadId': typeof OrgOrgIdEnvironmentIdThreadIdRoute
   '/service-stack/$serviceId/deploy/$appVersionId': typeof ServiceStackServiceIdDeployAppVersionIdRoute
   '/_chat/group/$groupId/': typeof ChatGroupGroupIdIndexRoute
 }
@@ -415,6 +434,7 @@ export interface FileRouteTypes {
     | '/settings/diagnostics'
     | '/settings/general'
     | '/settings/keybindings'
+    | '/settings/notifications'
     | '/settings/personas'
     | '/settings/providers'
     | '/settings/team'
@@ -431,6 +451,7 @@ export interface FileRouteTypes {
     | '/group/$groupId/board'
     | '/group/$groupId/settings'
     | '/mate/new/$birthId'
+    | '/org/$orgId/$environmentId/$threadId'
     | '/service-stack/$serviceId/deploy/$appVersionId'
     | '/group/$groupId/'
   fileRoutesByTo: FileRoutesByTo
@@ -456,6 +477,7 @@ export interface FileRouteTypes {
     | '/settings/diagnostics'
     | '/settings/general'
     | '/settings/keybindings'
+    | '/settings/notifications'
     | '/settings/personas'
     | '/settings/providers'
     | '/settings/team'
@@ -473,6 +495,7 @@ export interface FileRouteTypes {
     | '/group/$groupId/board'
     | '/group/$groupId/settings'
     | '/mate/new/$birthId'
+    | '/org/$orgId/$environmentId/$threadId'
     | '/service-stack/$serviceId/deploy/$appVersionId'
     | '/group/$groupId'
   id:
@@ -499,6 +522,7 @@ export interface FileRouteTypes {
     | '/settings/diagnostics'
     | '/settings/general'
     | '/settings/keybindings'
+    | '/settings/notifications'
     | '/settings/personas'
     | '/settings/providers'
     | '/settings/team'
@@ -516,6 +540,7 @@ export interface FileRouteTypes {
     | '/_chat/group/$groupId/board'
     | '/_chat/group/$groupId/settings'
     | '/_chat/mate/new/$birthId'
+    | '/org/$orgId/$environmentId/$threadId'
     | '/service-stack/$serviceId/deploy/$appVersionId'
     | '/_chat/group/$groupId/'
   fileRoutesById: FileRoutesById
@@ -535,6 +560,7 @@ export interface RootRouteChildren {
   ProjectsProjectKeyRoute: typeof ProjectsProjectKeyRoute
   ZeropsNewRoute: typeof ZeropsNewRoute
   ProjectsProjectKeyDeleteRoute: typeof ProjectsProjectKeyDeleteRoute
+  OrgOrgIdEnvironmentIdThreadIdRoute: typeof OrgOrgIdEnvironmentIdThreadIdRoute
   ServiceStackServiceIdDeployAppVersionIdRoute: typeof ServiceStackServiceIdDeployAppVersionIdRoute
 }
 
@@ -657,6 +683,13 @@ declare module '@tanstack/react-router' {
       path: '/personas'
       fullPath: '/settings/personas'
       preLoaderRoute: typeof SettingsPersonasRouteImport
+      parentRoute: typeof SettingsRoute
+    }
+    '/settings/notifications': {
+      id: '/settings/notifications'
+      path: '/notifications'
+      fullPath: '/settings/notifications'
+      preLoaderRoute: typeof SettingsNotificationsRouteImport
       parentRoute: typeof SettingsRoute
     }
     '/settings/keybindings': {
@@ -792,6 +825,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ServiceStackServiceIdDeployAppVersionIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/org/$orgId/$environmentId/$threadId': {
+      id: '/org/$orgId/$environmentId/$threadId'
+      path: '/org/$orgId/$environmentId/$threadId'
+      fullPath: '/org/$orgId/$environmentId/$threadId'
+      preLoaderRoute: typeof OrgOrgIdEnvironmentIdThreadIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_chat/mate/new/$birthId': {
       id: '/_chat/mate/new/$birthId'
       path: '/mate/new/$birthId'
@@ -870,6 +910,7 @@ interface SettingsRouteChildren {
   SettingsDiagnosticsRoute: typeof SettingsDiagnosticsRoute
   SettingsGeneralRoute: typeof SettingsGeneralRoute
   SettingsKeybindingsRoute: typeof SettingsKeybindingsRoute
+  SettingsNotificationsRoute: typeof SettingsNotificationsRoute
   SettingsPersonasRoute: typeof SettingsPersonasRoute
   SettingsProvidersRoute: typeof SettingsProvidersRoute
   SettingsTeamRoute: typeof SettingsTeamRoute
@@ -888,6 +929,7 @@ const SettingsRouteChildren: SettingsRouteChildren = {
   SettingsDiagnosticsRoute: SettingsDiagnosticsRoute,
   SettingsGeneralRoute: SettingsGeneralRoute,
   SettingsKeybindingsRoute: SettingsKeybindingsRoute,
+  SettingsNotificationsRoute: SettingsNotificationsRoute,
   SettingsPersonasRoute: SettingsPersonasRoute,
   SettingsProvidersRoute: SettingsProvidersRoute,
   SettingsTeamRoute: SettingsTeamRoute,
@@ -915,6 +957,7 @@ const rootRouteChildren: RootRouteChildren = {
   ProjectsProjectKeyRoute: ProjectsProjectKeyRoute,
   ZeropsNewRoute: ZeropsNewRoute,
   ProjectsProjectKeyDeleteRoute: ProjectsProjectKeyDeleteRoute,
+  OrgOrgIdEnvironmentIdThreadIdRoute: OrgOrgIdEnvironmentIdThreadIdRoute,
   ServiceStackServiceIdDeployAppVersionIdRoute:
     ServiceStackServiceIdDeployAppVersionIdRoute,
 }

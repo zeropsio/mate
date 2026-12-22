@@ -3213,12 +3213,26 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       onInterrupt={handleInterruptPrimaryAction}
     />
   );
+  // In the toolbar, and on a phone beside the answer's own actions, where the toolbar is not shown.
+  const attachFilesButton = (
+    <ComposerAttachFilesButton
+      disabled={composerInputClosed("paperclip", {
+        connecting: false,
+        projectMissing: projectSelectionRequired,
+        waits: composerWaits,
+      })}
+      pickerRef={composerFilePickerRef}
+      onFiles={attachComposerFiles}
+      onPicking={onComposerFilePicking}
+    />
+  );
   // The turn's ask in the composer's top. Folded on a phone, the composer is the ask and nothing
   // under it: a question keeps the one line that opens the field for an answer of one's own.
   const askTop =
     turnAsk === null ? null : turnAsk === "question" ? (
       <>
         {askPanel}
+        <ComposerQuestionAttachments questionAttachments={props.questionAttachments} />
         {isComposerCollapsedMobile ? (
           <ComposerFoldedAnswerRow
             customAnswer={activePendingProgress?.customAnswer}
@@ -3228,9 +3242,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
             stashBadge={inlineStashBadge}
             actions={phonePendingAnswerActions}
           />
-        ) : (
-          <ComposerQuestionAttachments questionAttachments={props.questionAttachments} />
-        )}
+        ) : null}
       </>
     ) : (
       askPanel
@@ -3510,6 +3522,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     >
                       {inlineTasksBadge}
                       {inlineStashBadge}
+                      {attachFilesButton}
                       {phonePendingAnswerActions}
                     </div>
                   ) : null}
@@ -3695,16 +3708,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                         onAdded={insertVaultKey}
                       />
                     </span>
-                    <ComposerAttachFilesButton
-                      disabled={composerInputClosed("paperclip", {
-                        connecting: false,
-                        projectMissing: projectSelectionRequired,
-                        waits: composerWaits,
-                      })}
-                      pickerRef={composerFilePickerRef}
-                      onFiles={attachComposerFiles}
-                      onPicking={onComposerFilePicking}
-                    />
+                    {showMobilePendingAnswerActions ? null : attachFilesButton}
                     {boardTaskReading && activePendingProgress === null ? (
                       <ComposerModeRoom />
                     ) : null}

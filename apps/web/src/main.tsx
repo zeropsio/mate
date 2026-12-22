@@ -24,6 +24,7 @@ import { hearBrowserErrors, hearCaughtRender } from "./zerops/browserErrors";
 import { preloadChatView } from "./components/ChatViewBoundary";
 import { preloadMateStage } from "./components/zerops/MateLinkStageLazy";
 import { appShellWorkerMode, startAppShellWorker } from "./appShell/appShellClient";
+import { pathToOpen } from "./appShell/bell.logic";
 import { isHostedStaticApp } from "./hostedPairing";
 
 // Every Zerops link and the sign-in hand-over go to this build's Zerops app.
@@ -98,6 +99,13 @@ startAppShellWorker(
     serviceWorkers: "serviceWorker" in navigator,
   }),
 );
+
+// A pressed notification opens its conversation in this page (`appShell/sw.ts`).
+if ("serviceWorker" in navigator)
+  navigator.serviceWorker.addEventListener("message", ({ data }: MessageEvent<unknown>) => {
+    const path = pathToOpen(data);
+    if (path !== null) router.history.push(path);
+  });
 
 const root = document.getElementById("root") as HTMLElement;
 // index.html's first frame stands until the app draws into #root.

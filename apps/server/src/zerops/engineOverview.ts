@@ -44,6 +44,7 @@ import {
   type MateEngineService,
   turnStateOfEnd,
   type ViewRun,
+  waitedOn,
 } from "../engine/MateEngine.ts";
 import type {
   InventoryBinding,
@@ -318,12 +319,19 @@ function shellOf(view: ConversationView, state: ConversationRowState): Orchestra
 export interface EngineChat {
   readonly shell: OrchestrationThreadShell;
   readonly state: ConversationRowState;
+  /** The open request a `waiting` state waits on the person for (`waitedOn`). */
+  readonly ask?: string;
 }
+
+const askOf = (view: ConversationView): Pick<EngineChat, "ask"> => {
+  const waits = waitedOn(view);
+  return waits === undefined ? {} : { ask: waits.request.id };
+};
 
 /** One view supplies the row's state and the shell that carries it. */
 export function engineChatOf(view: ConversationView): EngineChat {
   const state = rowStateOf(view);
-  return { shell: shellOf(view, state), state };
+  return { shell: shellOf(view, state), state, ...askOf(view) };
 }
 
 export const engineShellOf = (view: ConversationView): OrchestrationThreadShell =>
@@ -403,7 +411,7 @@ export const chatsSource = (
       }
       const row = conversationRowOf(view, { environmentId, epoch });
       conversations.push(row);
-      threads.push({ shell: shellOf(view, row.state), state: row.state });
+      threads.push({ shell: shellOf(view, row.state), state: row.state, ...askOf(view) });
     }
     return { threads, conversations };
   }),

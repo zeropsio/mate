@@ -75,7 +75,7 @@ export function mateAttentionOf(
   let working = 0;
   const questions: Array<MateAttentionQuestion & { readonly at: number }> = [];
   const results: Array<MateAttentionResult> = [];
-  for (const { shell: thread, state } of chats) {
+  for (const { shell: thread, state, ask } of chats) {
     const kind = rowKind(state);
     if (kind === "working") working += 1;
     if (isQuestionKind(kind)) {
@@ -83,6 +83,7 @@ export function mateAttentionOf(
         threadId: thread.id,
         kind,
         turnId: thread.latestTurn?.turnId ?? null,
+        ...(ask === undefined ? {} : { id: ask }),
         at: Date.parse(thread.updatedAt),
       });
     } else if (state.kind === "idle" && thread.latestTurn?.completedAt != null) {

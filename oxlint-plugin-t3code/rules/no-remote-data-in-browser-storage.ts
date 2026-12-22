@@ -53,6 +53,8 @@ const ALLOWED_MODULES: ReadonlySet<string> = new Set([
   "apps/web/src/zerops/personMemory.ts",
   // Drafts: unsent composer text and stashed prompts.
   "apps/web/src/zerops/draftStorage.ts",
+  // The person turned notifications on in this browser, and the id this browser is kept under.
+  "apps/web/src/zerops/bellDevice.ts",
   "apps/web/src/composerDraftStore.ts",
   "apps/web/src/promptStashStore.ts",
   // Preferences: layout, theme, order, filters, dismissed hints, settings.
@@ -81,7 +83,6 @@ const ALLOWED_MODULES: ReadonlySet<string> = new Set([
   "apps/web/src/zerops/composerReviewDismissal.ts",
   "apps/web/src/zerops/mateScope.ts",
   "apps/web/src/zerops/platformProjects.ts",
-  "apps/web/src/zerops/mutedMates.ts",
   "apps/web/src/zerops/projectOrderPreference.ts",
   // Own-action records: what this browser itself did or owes, never a copy of a source's answer.
   "apps/web/src/lib/backgroundActivityReporter.ts",

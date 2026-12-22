@@ -135,6 +135,11 @@ import {
   HqScheduleView,
   HqAppTasksView,
   HqSnoozesView,
+  HqBellDeviceKept,
+  type HqBellMate,
+  HqBellMatesView,
+  HqBellView,
+  type HqBellDeviceRequest,
   HqPlanAnswer,
   HqTaskAnswer,
   type HqEditTaskRequest,
@@ -1271,6 +1276,15 @@ export interface HqApi {
   ) => Promise<void>;
   /** What the person set aside until it changes, on every device (`GET /api/me/snoozes`). */
   readonly snoozes: () => Promise<ReadonlyArray<HqSnooze>>;
+  /** HQ's push key and the devices it rings for the person (`GET /api/me/bell`). */
+  readonly bell: () => Promise<HqBellView>;
+  /** Has HQ ring this device, seen now; its id (`PUT /api/me/bell/devices`). */
+  readonly keepBellDevice: (request: HqBellDeviceRequest) => Promise<string>;
+  readonly forgetBellDevice: (id: string) => Promise<void>;
+  /** The organization's Mates that are the person's own or ring them (`GET /api/me/bell/mates`). */
+  readonly bellMates: () => Promise<ReadonlyArray<HqBellMate>>;
+  /** Whether the Mate rings the person, on every device of theirs (`PUT /api/me/bell/mates/:id`). */
+  readonly setBellMate: (projectId: string, rings: boolean) => Promise<void>;
   /** The organization's limits on each task (`GET /api/org/task-limits`). */
   readonly taskLimits: () => Promise<HqTaskLimitsView>;
   readonly setTaskLimits: (limits: HqTaskLimitsRequest) => Promise<HqTaskLimitsView>;
@@ -1866,6 +1880,9 @@ const readAppTasks = decoded(HqAppTasksView, "a project's tasks");
 const readTaskAnswer = decoded(HqTaskAnswer, "a task");
 const readPlanAnswer = decoded(HqPlanAnswer, "a plan's tasks");
 const readSnoozes = decoded(HqSnoozesView, "what you set aside");
+const readBell = decoded(HqBellView, "your devices");
+const readBellDevice = decoded(HqBellDeviceKept, "this device");
+const readBellMates = decoded(HqBellMatesView, "the Mates that ring you");
 
 /**
  * The Board's opt-in on a read of an application's tasks: an HQ that knows the Board answers its
@@ -3238,6 +3255,32 @@ export function makeHqApi(input: {
       );
     },
     snoozes: async () => (await readSnoozes(await authorized("/api/me/snoozes"))).snoozes,
+    bell: async () => readBell(await authorized("/api/me/bell")),
+    keepBellDevice: async (request) =>
+      (
+        await readBellDevice(
+          await authorized(
+            "/api/me/bell/devices",
+            { method: "PUT", body: JSON.stringify(request satisfies HqBellDeviceRequest) },
+            true,
+          ),
+        )
+      ).id,
+    forgetBellDevice: async (id) => {
+      await authorized(
+        `/api/me/bell/devices?id=${encodeURIComponent(id)}`,
+        { method: "DELETE" },
+        true,
+      );
+    },
+    bellMates: async () => (await readBellMates(await authorized("/api/me/bell/mates"))).mates,
+    setBellMate: async (projectId, rings) => {
+      await authorized(
+        `/api/me/bell/mates/${encodeURIComponent(projectId)}`,
+        { method: "PUT", body: JSON.stringify({ rings }) },
+        true,
+      );
+    },
     taskLimits: async () => readTaskLimits(await authorized("/api/org/task-limits")),
     setTaskLimits: async (limits) =>
       readTaskLimits(

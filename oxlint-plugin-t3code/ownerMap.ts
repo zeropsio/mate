@@ -110,6 +110,42 @@ export const DOOR_ONLY: ReadonlyArray<string> = [`${WEB}/components/zerops/revie
 
 export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   {
+    // HQ rings a person's devices (Karel 12-21): whether this one rings, which Mates do and what
+    // the settings page presses are told here, so no surface asks HQ or the browser again.
+    concept: "whether a Mate rings the person, and where",
+    owner: [
+      `${WEB}/zerops/bellDevice.ts`,
+      `${WEB}/zerops/bellMates.ts`,
+      `${WEB}/zerops/bellSettings.ts`,
+      `${WEB}/threadNotifications.ts`,
+    ],
+    answer: [
+      "useRingsHere",
+      "useBellHere",
+      "useBellMates",
+      "setBellMate",
+      "mateRings",
+      "useBellDevices",
+      "useRingingMates",
+      "RingingOrganization",
+      "useOtherChatsNotice",
+      "hasDesktopNotifications",
+      "hasNotificationSound",
+    ],
+    derive: [],
+  },
+  {
+    // What was asked, and the files begun for its answer, outlive the question's own id: the Mate
+    // asks the same one anew when it goes on.
+    concept: "a question's half-made answer",
+    owner: [
+      `${WEB}/components/chat/questionDraft.logic.ts`,
+      `${WEB}/components/chat/useQuestionAttachments.ts`,
+    ],
+    answer: ["askedKey", "keptFilesFor", "useQuestionAttachments"],
+    derive: [],
+  },
+  {
     // A Mate's run that stopped, named where nothing beside it names the Mate (a Needs you row):
     // who stopped and why, in the words its status owner gives every surface.
     concept: "a Mate's stopped run, named",

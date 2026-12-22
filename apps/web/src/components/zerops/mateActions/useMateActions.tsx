@@ -128,7 +128,9 @@ import {
 import { handOverCandidates } from "~/zerops/mateHandOver.logic";
 import { hqNavigationAtom } from "~/state/zerops";
 import { useProjectDialog } from "~/zerops/inventoryContext";
+import { useOfficialHq } from "~/zerops/accountHq";
 import { captureAccountLifetime } from "~/zerops/accountLifetime";
+import { mateRings, setBellMate, useBellMates } from "~/zerops/bellMates";
 import { useOpenMate } from "~/zerops/useOpenMate";
 import { useProjectOrderOptions } from "~/zerops/projectOrderPreference";
 import {
@@ -357,6 +359,8 @@ export function useMateActions(input?: MateActionsInput): MateActions {
   const levels = input?.levels ?? containers.levels;
   const { activeOrganization, user } = useZeropsSession();
   const operations = useAccountOperations();
+  const hq = useOfficialHq();
+  const bellMates = useBellMates()[activeOrganization?.id ?? ""];
   const atomRegistry = useContext(RegistryContext);
   const births = useSharedBirths();
   const birthActions = useBirthActions();
@@ -1051,6 +1055,12 @@ export function useMateActions(input?: MateActionsInput): MateActions {
           );
           return;
         }
+        case "bell":
+          if (hq !== null)
+            void write(intent.key, () =>
+              setBellMate(hq.orgId, hq.api, intent.projectId, intent.rings),
+            );
+          return;
         case "access":
           setDialog({ kind: "access", candidate: intent.candidate });
           return;
@@ -1087,7 +1097,7 @@ export function useMateActions(input?: MateActionsInput): MateActions {
           openDelete(intent.candidate);
       }
     },
-    [askMove, openDelete, operations, setDialog, start, write],
+    [askMove, hq, openDelete, operations, setDialog, start, write],
   );
 
   const bindMenuOffer = useCallback(
@@ -1125,13 +1135,23 @@ export function useMateActions(input?: MateActionsInput): MateActions {
           name: rowName(mateRows, candidate.project.id),
           version: mateRows[candidate.project.id]?.version,
         },
+        bellMates?.mates == null ? undefined : mateRings(bellMates, candidate.project.id),
       );
       return {
         setupOnly,
         entries: entries.map(bindMenuOffer),
       };
     },
-    [activeOrganization?.id, bindMenuOffer, births, busyKey, candidates, mateRows, stateOf],
+    [
+      activeOrganization?.id,
+      bellMates,
+      bindMenuOffer,
+      births,
+      busyKey,
+      candidates,
+      mateRows,
+      stateOf,
+    ],
   );
 
   const close = useCallback(() => {

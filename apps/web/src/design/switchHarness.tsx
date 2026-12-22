@@ -1555,6 +1555,7 @@ function ask(open: boolean) {
 
 const QUESTION = {
   requestId: ApprovalRequestId.make("ask-harness"),
+  turnId: null,
   createdAt: "2026-09-29T09:00:00.000Z",
   questions: [
     {
