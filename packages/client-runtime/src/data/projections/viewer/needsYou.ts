@@ -475,7 +475,7 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
 
       // A failed release is read once its app:<appId> is, and asks whoever pressed it.
       const release =
-        viewer === undefined || read.fact("hqApp", appId).kind !== "known"
+        viewer === undefined || app.kind !== "known"
           ? undefined
           : read.derived(productionRollout, appId);
       if (release !== undefined && rolloutFailed(release) && release.requestedBy === viewer) {
