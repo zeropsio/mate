@@ -99,8 +99,8 @@ it("MN-PULSE: A crewmate at work in any of its Mate's crews, as that crew's puls
   ]);
 });
 
-// witness: apps/web/src/components/zerops/crew/SidebarCrewMinis.logic.ts | const run = crews.find(({ pulse }) => pulse.kind !== "unknown" && pulse.on !== "crew"); → const run = crews.find(({ pulse }) => pulse.kind === "works");
-it("MN-FAR: A Mate's menu row says how far its crew's run is and that it is paused, by the crew whose run is on, never one up next, a run of a single piece or HQ's old answer; breaks: a paused crew reads in the menu as one at rest, or a crew that has not begun shows its count", () => {
+// witness: apps/web/src/components/zerops/crew/SidebarCrewMinis.logic.ts | runs.length > 1 || run?.progress === undefined → run?.progress === undefined
+it("MN-FAR: A Mate's menu row says how far its crew's run is and that it is paused, by the crew whose run is on, never one up next, a run of a single piece or HQ's old answer, and gives no count where several are on at once; breaks: a paused crew reads in the menu as one at rest, a crew that has not begun shows its count, or one crew's count stands for two", () => {
   const facts = (
     crews: ReadonlyArray<readonly [string, object, { done: number; total: number }?]>,
     current = true,
@@ -130,6 +130,10 @@ it("MN-FAR: A Mate's menu row says how far its crew's run is and that it is paus
     paused: facts([["main", { kind: "waits", on: "paused" }, far]]),
     atItsLimit: facts([["main", { kind: "waits", on: "limit" }, far]]),
     upNext: facts([["main", { kind: "waits", on: "crew" }, far]]),
+    several: facts([
+      ["main", { kind: "works", who: ["lena"] }, far],
+      ["docs", { kind: "works", who: [] }, far],
+    ]),
     onePiece: facts([["main", { kind: "works", who: ["lena"] }, { done: 0, total: 1 }]]),
     old: facts([["main", { kind: "waits", on: "paused" }, far]], false),
   }).toEqual({
@@ -137,6 +141,7 @@ it("MN-FAR: A Mate's menu row says how far its crew's run is and that it is paus
     paused: [far, true],
     atItsLimit: [far, true],
     upNext: [undefined, false],
+    several: [undefined, false],
     onePiece: [undefined, false],
     old: [undefined, false],
   });

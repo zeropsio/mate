@@ -40,10 +40,12 @@ A UI change that departs from a line of this guide edits that line in the same c
 - Help stays available where it is useful: on a press, in its tooltip, or built into the design. Do
   not hide normal controls or help because a person has visited before: one person uses several
   devices, and help that disappeared once seen confused people.
-- Pointing and focus light a thing; on a change's card, its page and its tiles they say, show, name and open
-  nothing. What a person needs to decide is written where they decide: a word on the thing or its row in the
-  `···` or `▾` menu, one line beside the press only while it is true, or the view the press opens. New surfaces
-  follow this; a tooltip that still stands elsewhere is light, and keeps these two rules until it goes.
+- What a person needs to decide is written where they decide: a word on the thing or its row in the
+  `···` or `▾` menu, one line beside the press only while it is true, or the view the press opens. A tooltip
+  only adds to it: what Accept or Merge does, a tile's address.
+- A change's card keeps one height from the first request to its merge: its press never leaves its seat (dimmed
+  while it is nobody's to press, turning once pressed), and its tiles keep their row in every state. The merge folds
+  the tiles away, its one change of height.
 - A tooltip says where its press leads or what it does, or its key; never the press's label again
   (`t3code/no-tooltip-repeat`). A press whose label says it all has none. Words cut or folded away
   where they stand are said whole by `TooltipWhole`, only while they are.
@@ -115,22 +117,21 @@ One word for each thing:
   same in every standing ("Your app's merged code, running in Lark's workspace"): how it stands is its
   badge's alone, **Up to date**, or **Out of date** (**N changes behind**) with **Update**. Then its tiles, and one
   press to its Mate's tasks. A part whose newest deploy failed **didn't build** on its tile there. A change's card
-  carries only that change's own facts. Its own copy's tiles stand with no word before them, main's after
-  **Main**. From its merge until main runs it, its own copy keeps opening beside **Main is
-  building** (or **Main didn't build**); then main's tiles take its place, whatever main does next. Live, it has none.
+  carries only that change's own facts: its tiles are its own copy's, and its merge ends them. The merged app
+  is its Mate's, behind its own door, never on the card.
   Every surface reads one verdict, `mainPreviewStanding` and `mainPreviewFailure`, and one set of words,
   `MAIN_PREVIEW_WORDS`, in client-runtime's `zerops/mainPreview.ts`.
 - **Stage**, **Production** — the project's shared environments; "environment" is only their collective word.
 - **Release ‹version›**, **Live** — what a link to the running app opens, named by what it holds. Every set of a
   running copy's parts is one row of tiles, the same component everywhere (`ChangeSiteTiles`): a tile is its
-  part's mark and name in the address ink on its quiet ground (`--color-address`), so an address reads as a link
-  and only a press as a button, with words only where opening it does nothing yet (Building with its meter and clock,
-  Stopped with Start, Didn't build). A copy asleep opens and wakes, so its tile says nothing. ↗ stands only on a tile
-  that can open in a new tab alone. The front door leads, then at most three tiles (two at a phone's width or in a pop), then
+  part's mark, its name and its ↗ on a secondary button. The tile opens the part beside the chat, its ↗ in a new
+  tab. Running, its mark says so alone; otherwise it says how it stands in a word (Asleep, Building with its meter and
+  clock, Stopped with Start, Didn't build). The front door leads, then at most three tiles (two at a phone's width or in a pop), then
   **+N** counting parts, never **+1** (`foldTiles`). A part with several addresses has a caret: its name and "N
   addresses", at most five, then "N more in **Domains and addresses**", the place's page that owns them. A change's
-  row holds the parts it changed, then the rest of its own; the parts it uses on its Mate's main follow under **Main**,
-  one as its tile, several behind one door. A tile has no tooltip: its mark and words say how its part stands, and the browser it opens shows and copies its address; only a name cut short is whole in one. Draft, Preview,
+  row holds its front door, then the parts it changed, each with a dot on its corner; what runs beside them
+  unchanged waits behind **+N**. A turn's parts that run its Mate's main stand after **Main**. A tile's tooltip says
+  how its part stands and its address. Draft, Preview,
   merged app and Stage are never a tile's word. No place's line or header spreads tiles, wherever it stands (the
   overview card, the project page, the Places page, a place's own page): Production's and Stage's **Sites** and a
   Mate's **Open app** are one door each, the same quiet button beside **Vault**, whose pop holds the row of
@@ -175,10 +176,11 @@ One word for each thing:
   either: the person's request stands as their words, muted, never as a title (`draftlessName`), and its line says
   **Its Draft comes next**.
 - **Needs you** — the one name of what blocks the person: what a Mate, its crew or a colleague asks of them by
-  name (an answer, a task to take, a merge, a release, a Send of its question to another Mate), and a release they pressed that failed. The overview's
-  first card holds every one, of every project (`needsYouList`): who wants what, about what, one press; a failed
-  release of theirs first, then whoever cannot go on, then what people ask by name, then work to check, the newest
-  first in each. An offer
+  name (an answer, a task to take, a merge, a release, a Send of its question to another Mate), and a release they pressed that failed. One list holds
+  every one (`needsYouList`): who wants what, about what, one press; a failed release of theirs first, then whoever
+  cannot go on, then what people ask by name, then work to check, the newest first in each. A project's card on
+  the overview holds that list's entries of its project (`needsYouIn`), three standing, the rest behind "+ N more"
+  in place. An offer
   (a ready release, a merge another merger may do) is never in it: a release that is only possible is a press on
   Merged and a quiet tag in the menu, never counted as waiting, and a failed release asks whoever pressed it.
 - **Accept** is the one yes, for a plan, a piece and a Draft; **Ask {maker} to change it** the one not-yet;

@@ -39,7 +39,6 @@ const chiefs = storedValue(
   {},
 );
 const overviewCards = storedValue("mate:overview-cards:v1", Schema.NullOr(NonNegativeInt), null);
-const overviewAsks = storedValue("mate:overview-asks:v1", Schema.Boolean, false);
 const menuRows = storedValue("mate:menu-rows:v2", ForwardCompatibleRecord(NonNegativeInt), {});
 const homeShows = storedValue(
   "mate:home-show:v1",
@@ -149,15 +148,6 @@ export function readOverviewCardsMemory(): string | null {
 
 export function writeOverviewCardsMemory(count: number): void {
   overviewCards.write(count);
-}
-
-/** Whether the last overview drew its Needs you card: its stand-in stands first, as wide. */
-export function readOverviewAsksMemory(): boolean {
-  return overviewAsks.read();
-}
-
-export function writeOverviewAsksMemory(drawn: boolean): void {
-  if (overviewAsks.read() !== drawn) overviewAsks.write(drawn);
 }
 
 /**

@@ -180,9 +180,8 @@ export function placeHeaderLine(input: {
 }
 
 /**
- * What "Ask <your Mate> to fix it" writes into the Mate's composer from a place's failure panel,
- * in the words the menu's production chip writes it in (`fixProblemOf`): what failed, HQ's words
- * for why, and the ask. Nothing where the panel says no failure.
+ * What "Ask <your Mate> to fix it" writes into the Mate's composer from a place's failure panel:
+ * what failed, HQ's words for why, and the ask. Nothing where the panel says no failure.
  */
 export function placeFixProblem(input: {
   readonly tier: GroupEnvironmentTier;

@@ -4,8 +4,8 @@
  * (`appstage`). It is never the next release: a release is previewed on the application's Stage
  * alone. Its card's pop and its page say how it stands from one verdict (`mainPreviewStanding`),
  * which reads whether it stands broken (`mainPreviewFailure`, zcp `docs/spec-mate.md` §2.8e, *The
- * runs value*: a `main` run is `failed` while its newest deploy failed). A merged change's card
- * says only whether main runs that change yet (`mergedCardLinks`).
+ * runs value*: a `main` run is `failed` while its newest deploy failed). A change's card says nothing
+ * of it: the merged app has its own door.
  */
 import { countWords } from "@t3tools/shared/listWords";
 import {

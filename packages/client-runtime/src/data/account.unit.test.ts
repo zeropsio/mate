@@ -334,9 +334,9 @@ it.effect(
     }),
 );
 
-// witness: packages/client-runtime/src/data/operations/standing.ts | family === "process" ? [followingProcess(id)] : [], → [],
+// witness: packages/client-runtime/src/data/operations/standing.ts | kind.followsProcess === true && family → family
 it.effect(
-  "ST-FOLLOW: A write Zerops answered with a process has that process read by its id at once, with no screen asking; breaks: the presser waits minutes for Zerops to say its restart ended",
+  "ST-FOLLOW: A service's restart has its process read by its id at once with no screen asking, a Mate's restart has not; breaks: the presser waits minutes for Zerops to say its restart ended, or another verb starts to follow unasked",
   () =>
     Effect.gen(function* () {
       const store = makeAccountStore(AtomRegistry.make());
@@ -345,25 +345,30 @@ it.effect(
       yield* Effect.addFinalizer(() => Effect.sync(() => account.close()));
       account.show("org");
       yield* settle;
-      store.dispatch({
-        kind: "operation-recorded",
-        requestId: "r1",
-        intent: { kind: "service-restart", orgId: "org", projectId: "p1", serviceId: "app" },
-        sentAt: 0,
-      });
-      store.dispatch({
-        kind: "operation-receipt",
-        receipt: {
-          requestId: "r1",
-          operationId: "proc-1",
-          executor: "zerops",
-          affected: [{ family: "process", id: "proc-1" }],
-          handles: ["proc-1"],
-          acceptance: { kind: "accepted" },
-          outcome: { kind: "pending" },
-        },
-      });
+      const accepted = (kind: "service-restart" | "mate-restart", id: string) => {
+        store.dispatch({
+          kind: "operation-recorded",
+          requestId: id,
+          intent: { kind, orgId: "org", projectId: "p1", serviceId: "app" },
+          sentAt: 0,
+        });
+        store.dispatch({
+          kind: "operation-receipt",
+          receipt: {
+            requestId: id,
+            operationId: id,
+            executor: "zerops",
+            affected: [{ family: "process", id }],
+            handles: [id],
+            acceptance: { kind: "accepted" },
+            outcome: { kind: "pending" },
+          },
+        });
+      };
+      accepted("service-restart", "proc-1");
+      accepted("mate-restart", "proc-2");
       yield* settle;
-      expect(fixture.requests.some(({ path }) => path === "/process/proc-1")).toBe(true);
+      const byId = fixture.requests.filter(({ path }) => path.startsWith("/process/proc-"));
+      expect(byId.map(({ path }) => path)).toEqual(["/process/proc-1"]);
     }),
 );

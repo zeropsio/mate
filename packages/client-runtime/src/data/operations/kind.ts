@@ -66,6 +66,11 @@ export interface OperationKind<Kind extends keyof OperationIntents & string> {
    */
   readonly reflectedIn?: (intent: IntentOf<Kind>, receipt: OperationReceipt) => DetailDemand | null;
   /**
+   * The processes Zerops answered the write with are read by their id until they end, while the
+   * operation is open (`DetailListing.follow`): their push may come minutes late.
+   */
+  readonly followsProcess?: true;
+  /**
    * For an owner that keeps no request ids (Zerops, a Mate): the handles in its facts that would
    * show this intent's effect (the processes running for the service). After a lost answer, the
    * coordinator adopts exactly one that was absent at the send and no other operation holds.
@@ -107,6 +112,7 @@ export interface RegisteredOperationKind {
   readonly executor: Authority;
   readonly replayByRequestId?: true;
   readonly endsReflected?: true;
+  readonly followsProcess?: true;
   // Methods, not properties: each kind narrows the intent it is called with to its own.
   reflected(read: ProjectionReads, intent: OperationIntent, receipt: OperationReceipt): boolean;
   settledBy?(

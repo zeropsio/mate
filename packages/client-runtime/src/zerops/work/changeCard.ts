@@ -14,6 +14,7 @@ import {
   PLACE_STATE_WORDS,
   setupMergedWhere,
   WORK_PHASE,
+  WORK_PRESS_WORDS,
   type AppProduction,
   type WorkStop,
 } from "../phaseWords.ts";
@@ -38,14 +39,14 @@ import {
   type WorkProcess,
 } from "./processSteps.ts";
 
+const MERGE = "Merge";
+
 /** What the card's view says of its own, beside its status. */
 export const CHANGE_CARD_WORDS = {
   openBeside: "Opens beside the chat",
-  /** Merged and main runs it: before main's tiles. */
+  /** Before the tiles of a Mate's merged app, beside a turn's own. */
   onMain: "Main",
   more: "More",
-  /** In the card's head: the composer takes this change as what the next message is about. */
-  reply: "Reply",
   /** In the ···, while its check runs and HQ lets the reader stop it. */
   stopCheck: "Stop the check",
   minimise: "Minimise",
@@ -108,15 +109,22 @@ export interface ChangeCardModel {
   /** Something moves here now: its stop breathes. */
   readonly moves: boolean;
   readonly status?: CardStatus | undefined;
-  /** The reader's presses, the first the main one; or the one just pressed, running in their seat. */
+  /**
+   * What stands in the press's one seat: the reader's presses, the first the main one; the one just
+   * pressed, running; or, while an open change waits on something else, its stop's own press
+   * (`held`), dimmed. The seat is never empty from the first request to the merge, so nothing on the
+   * card moves when a Draft opens or a check passes.
+   */
   readonly press?:
     | { readonly running: string }
     | { readonly offers: ReadonlyArray<CardPress> }
+    | { readonly held: string }
     | undefined;
-  /** Reply: the reader's next message says what to change. */
+  /** Its Mate can be asked to change it: the reader's next message says what. */
   readonly reply: boolean;
   /** HQ offers the reader Stop on its open build: a row of its ···. */
   readonly mayStop: boolean;
+  /** Where its own code runs, while it is open: none once merged, the merged app has its own door. */
   readonly links?: Exclude<ChangeCardLinks, { readonly kind: "none" }> | "reading" | undefined;
 }
 
@@ -127,11 +135,8 @@ export interface CardFacts {
   readonly appProduction?: AppProduction | undefined;
 }
 
-/** What a situation draws: `reply` where the reader's next message may take the change back. */
-type Row = Pick<ChangeCardModel, "status" | "toward" | "press"> & {
-  readonly moves?: true;
-  readonly reply?: boolean;
-};
+/** What a situation draws. */
+type Row = Pick<ChangeCardModel, "status" | "toward" | "press"> & { readonly moves?: true };
 interface Reading {
   readonly work: WorkProcess;
   readonly reader: ProcessReader;
@@ -225,8 +230,7 @@ const ROWS: {
     const named = parts.every(
       (name) =>
         facts.links?.kind !== "none" &&
-        facts.links?.parts.some((part) => part.name === name && part.address !== undefined) ===
-          true,
+        facts.links?.parts.some((part) => part.name === name) === true,
     );
     const what = again
       ? BUILDING_AGAIN_WORD
@@ -247,9 +251,6 @@ const ROWS: {
     return {
       status: wrong(trouble, at, note === undefined ? {} : noteOf(note, at)),
       ...(offers.length === 0 ? {} : { press: { offers } }),
-      // Whoever has the next press may ask for a change instead: before Accept, before Merge (the
-      // owner, 2026-12-22); and whoever a clash leaves with no Merge.
-      reply: hold === undefined && (offers.length > 0 || clashes(trouble)),
     };
   },
   "waits-for": ({ who, trouble }, at) => ({
@@ -262,7 +263,6 @@ const ROWS: {
           ? { says: "Waits for", drafts: [who] }
           : { who: { face: who, at: "rest" }, says: `Waits for ${who.name}` },
     ),
-    reply: at.work.at !== "draft" && clashes(trouble),
   }),
   github: ({ hold }) => ({
     status: {
@@ -276,8 +276,6 @@ const ROWS: {
   said: ({ words, trouble, runs }, at) => ({
     ...(runs === true ? { moves: true as const } : {}),
     status: wrong(trouble, at, { says: words }),
-    // An accepted version nobody can merge while it clashes: its Mate is the way on.
-    reply: at.work.at !== "draft" && clashes(trouble),
   }),
   releasing: ({ tag, done, total }) => ({
     moves: true,
@@ -295,17 +293,13 @@ const ROWS: {
     ...releasePress(at),
   }),
   "stage-failed": (_, at) => ({ status: { wrong: "Stage didn’t build" }, ...releasePress(at) }),
-  "merged-setup": (_, at) => ({
-    ...(mainSays(at) ?? {
-      status: { says: setupMergedWhere(at.facts.appProduction, at.work.setupVerdict) ?? "Merged" },
-    }),
+  "merged-setup": (_, { facts, work }) => ({
+    status: { says: setupMergedWhere(facts.appProduction, work.setupVerdict) ?? "Merged" },
   }),
   "goes-live": ({ tag, others }, at) => {
     const goes = LINK_WORDS.inRelease(tag, others);
     const who = at.facts.releaseGate === undefined ? null : releaserLine(at.facts.releaseGate);
     const press = releasePress(at);
-    const main = mainSays(at);
-    if (main !== undefined) return { ...main, ...press };
     return {
       status:
         press.press !== undefined || who === null
@@ -317,7 +311,7 @@ const ROWS: {
       ...press,
     };
   },
-  "goes-out-elsewhere": (_, at) => mainSays(at) ?? { status: { says: LINK_WORDS.outside } },
+  "goes-out-elsewhere": () => ({ status: { says: LINK_WORDS.outside } }),
   live: ({ tag, again }) => ({
     status: {
       says:
@@ -343,26 +337,63 @@ export function changeCard(
     mate: work.mate,
   });
   const open = work.at === "draft" || work.at === "checking" || work.at === "checked";
+  const stop = stopOf(work);
+  const press = row.press ?? heldPress(work, stop);
   return {
     now,
-    stop: stopOf(work),
+    stop,
     moves: row.moves === true,
     ...(row.toward === undefined ? {} : { toward: row.toward }),
     ...(row.status === undefined || Object.values(row.status).every((part) => part === undefined)
       ? {}
       : { status: row.status }),
-    ...(row.press === undefined ? {} : { press: row.press }),
-    // The message goes to its Mate, and HQ's Send back with it: only where HQ offers both.
-    reply: row.reply === true && work.maySendBack === true && reader.asks !== false,
+    ...(press === undefined ? {} : { press }),
+    reply: asksToChange(now, work, reader, row.press),
     mayStop: work.at === "checking" && work.mayStop === true,
-    ...(work.at === "live" || facts.links?.kind === "none"
-      ? {}
-      : facts.links === undefined
-        ? open
-          ? { links: "reading" as const }
-          : {}
-        : { links: facts.links }),
+    ...(!open || facts.links?.kind === "none" ? {} : { links: facts.links ?? "reading" }),
   };
+}
+
+/**
+ * Whether the card asks its Mate to change it, beside the press in the seat: only where HQ offers its
+ * Send back and the reader can write to the Mate. On a Draft, beside an Accept that is theirs or where a clash
+ * leaves them none; once accepted, all the way to its merge. Never beside the press that asks the
+ * Mate to fix it.
+ */
+function asksToChange(
+  now: ChangeNow,
+  work: WorkProcess,
+  reader: ProcessReader,
+  press: Row["press"],
+): boolean {
+  if (work.maySendBack !== true || reader.asks === false) return false;
+  if (work.at === "draft")
+    return (
+      now.is === "yours" &&
+      now.hold === undefined &&
+      (press !== undefined || now.trouble?.is === "clash")
+    );
+  const asks =
+    press !== undefined &&
+    "offers" in press &&
+    press.offers.some(({ act }) => act === "ask-to-fix" || act === "ask-to-change");
+  return (work.at === "checking" || work.at === "checked") && !asks;
+}
+
+/** The moments whose stop's press keeps its seat: Accept from the first request, then Merge. */
+const SEATED: ReadonlySet<WorkProcess["at"]> = new Set<WorkProcess["at"]>([
+  "planning",
+  "building",
+  "opening",
+  "draft",
+  "checking",
+  "checked",
+]);
+
+/** The stop's press while it is nobody's here to press: Accept at Draft, Merge at Pull request. */
+function heldPress(work: WorkProcess, stop: PathStop): ChangeCardModel["press"] {
+  if (!SEATED.has(work.at) || stop > 1) return undefined;
+  return { held: stop === 0 ? WORK_PRESS_WORDS.accept : MERGE };
 }
 
 /** A status a machine moves, as the progress row that draws it: a check or a release. */
@@ -406,7 +437,7 @@ export function pathStopOf(stop: WorkStop): PathStop {
 
 /**
  * Whether its sheet stands HQ's Send back under its steps for the reader: only where the work offers
- * it, no crew's run works in it (its owner tells the crew), and its card does not offer Reply, which
+ * it, no crew's run works in it (its owner tells the crew), and its card does not ask its Mate to change it, which
  * sends it back with their words.
  */
 export function sheetSendsBack(process: WorkProcess, reader: ProcessReader): boolean {
@@ -426,29 +457,27 @@ const atWork = (face: ProcessMate, does: string): CardStatus => ({
 });
 
 const THEN_MERGES = " · merges if it passes";
-const clashes = (trouble: ChangeTrouble | undefined): boolean => trouble?.is === "clash";
-
-/** The Mate's main runs a merge not yet, or could not build it: what stands before how it goes out. */
-function mainSays({ facts: { links } }: Reading): Row | undefined {
-  if (links?.kind !== "copy" || links.main === undefined) return undefined;
-  return links.main === "failed"
-    ? { status: { wrong: "Main didn’t build" } }
-    : { moves: true, status: { says: "Main is building", meter: {} } };
-}
 
 /** The one status: what is wrong after its cross, then who is on it or what is said beside it. */
 function wrong(trouble: ChangeTrouble | undefined, at: Reading, said: CardStatus): CardStatus {
   if (trouble === undefined) return said;
   const { whole, lead } = wrongWords(trouble, at.facts.links);
   const short = { ...(lead === undefined ? {} : { wrong: lead }), ...said.short };
-  return { ...said, wrong: whole, ...(Object.keys(short).length === 0 ? {} : { short }) };
+  return {
+    ...said,
+    ...(whole === undefined ? {} : { wrong: whole }),
+    ...(Object.keys(short).length === 0 ? {} : { short }),
+  };
 }
 
-/** The reason whole, and its lead where the whole is too long for a folded row. */
+/**
+ * The reason whole, and its lead where the whole is too long for a folded row. A part that did not
+ * build, with no more said of why, is its tile's to say: only the folded row, which has no tile, names it.
+ */
 function wrongWords(
   trouble: ChangeTrouble,
   links: ChangeCardLinks | undefined,
-): { readonly whole: string; readonly lead?: string | undefined } {
+): { readonly whole?: string; readonly lead?: string | undefined } {
   switch (trouble.is) {
     case "clash":
       return { whole: "Clashes with the merged code" };
@@ -463,12 +492,11 @@ function wrongWords(
             lead: `Didn’t merge in ${trouble.repo}`,
           };
     case "failed": {
-      // Its tiles know which part did not build; HQ's reason, where it gives one, says more.
       const part =
         links?.kind === "failed"
           ? links.parts.find(({ mark }) => mark === "failed")?.name
           : undefined;
-      if (trouble.why === undefined && part !== undefined) return { whole: `${part} didn’t build` };
+      if (trouble.why === undefined && part !== undefined) return { lead: `${part} didn’t build` };
       const place =
         trouble.repo ?? (links?.kind === "failed" && links.parts.length > 1 ? part : undefined);
       const where = place === undefined ? "" : ` in ${place}`;
@@ -553,7 +581,7 @@ function offersOf({ work, reader, facts }: Reading): ReadonlyArray<CardPress> {
       ? [
           {
             act: "merge" as const,
-            label: "Merge",
+            label: MERGE,
             toward: 2 as const,
             does: work.mergeSays ?? mergeAdds(work, facts),
           },

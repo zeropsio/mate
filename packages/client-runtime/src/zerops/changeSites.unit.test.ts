@@ -11,7 +11,6 @@ import {
   mainPreviewBuilds,
   mainPreviewRuns,
   mateMainSites,
-  mergedCardLinks,
   partBuilds,
   placeSites,
   releaseEffectParts,
@@ -19,7 +18,6 @@ import {
   withBuilds,
   withEffectParts,
   type ChangePart,
-  type MergedCardMain,
   type PartOrder,
 } from "./changeSites.ts";
 import { acceptingPreviewBuild } from "./__fixtures__/acceptingPreviewBuild.ts";
@@ -622,115 +620,6 @@ const mainRun = (commit: string | null, state: HqRun["state"]) =>
 const landing = "d".repeat(40);
 const later = "e".repeat(40);
 const older = "f".repeat(40);
-
-/** Change 15 merged into app at `landing`, its accepted head `later`; main went on to `next`. */
-const next = "a".repeat(40);
-const mergedInto = {
-  appId: "shop",
-  mateProjectId: "mate",
-  number: 15,
-  repos: [{ repo: "app", head: later, mergedSha: landing, landedHead: later }],
-};
-const mainLines = new Map([["app", [older, landing, next]]]);
-const mergedLinks = (
-  mains: ReadonlyArray<HqRun>,
-  copies: ReadonlyArray<HqRun>,
-  standing: MergedCardMain["standing"],
-  awaitsAddress: (host: string) => boolean = NO_ADDRESS_COMING,
-) => {
-  const links = mergedCardLinks(
-    mergedInto,
-    [...copies, ...mains],
-    { runs: mains, lines: mainLines, standing },
-    awaitsAddress,
-    NO_ORDER,
-  );
-  return links.kind === "none"
-    ? "none"
-    : [
-        links.place,
-        links.main,
-        links.parts.map((part) => [part.mark, part.address?.host, part.start]),
-      ];
-};
-const copyRun = (slot: "dev" | "preview", extra: { change?: number; commit?: string }) =>
-  decodeRun({
-    slot,
-    repo: "app",
-    part: "appstage",
-    host: slot === "dev" ? "apppool-2" : "appc15",
-    commit: null,
-    address: `https://${slot}-a001-3000.prg1.zerops.app`,
-    state: "running",
-    ...extra,
-  });
-
-// witness: packages/client-runtime/src/zerops/changeSites.ts |   const landed = mains.length > 0 && mains.every((run) => since(run) === true); →   const landed = mains.length > 0;
-it("ZV-CARDMAIN: A merged change opens its Mate's main once main runs its merge or a later one, also while main builds or failed the next merge; until then its own copy still opens and main builds; breaks: a merged card opens a main without the change, or loses main's address each time another change merges", () => {
-  const preview = copyRun("preview", { change: 15 });
-  const at = (commit: string | null, state: HqRun["state"]) => [mainRun(commit, state)];
-  const main = ["main", undefined, [["running", "appstage-a001-3000.prg1.zerops.app", undefined]]];
-  const kept = [["running", "preview-a001-3000.prg1.zerops.app", undefined]];
-  expect([
-    mergedLinks(at(landing, "running"), [], "includes"),
-    mergedLinks(at(landing, "building"), [preview], "updating"),
-    mergedLinks(at(next, "failed"), [preview], undefined),
-    mergedLinks(at(older, "building"), [preview], "updating"),
-    mergedLinks(at(older, "running"), [preview], "behind"),
-    mergedLinks([], [preview], undefined),
-  ]).toEqual([
-    main,
-    main,
-    main,
-    ["preview", "building", kept],
-    ["preview", "building", kept],
-    ["preview", "building", kept],
-  ]);
-});
-
-// witness: packages/client-runtime/src/zerops/changeSites.ts |     if (!mains.some((run) => run.state === "running" && awaitsAddress(run.host))) return NO_LINKS; →     return NO_LINKS;
-it("ZV-MERGEDWAIT: A merged change with no copy left says main builds only while a build runs or main's address is on its way, says where main did not build it, and says nothing on a gap between commits, on a held stage or where main opens nothing; breaks: a merged card says Main is building for good, or drops its copy between main's build and its address", () => {
-  const addressless = (({ address: _address, ...run }: HqRun): HqRun => run)(
-    mainRun(landing, "running"),
-  );
-  const preview = copyRun("preview", { change: 15 });
-  expect([
-    mergedLinks([mainRun(older, "building")], [], "updating"),
-    mergedLinks([addressless], [preview], "includes", () => true),
-    mergedLinks([addressless], [], "includes", () => true),
-    mergedLinks([mainRun(older, "failed")], [], "failed"),
-    mergedLinks([mainRun(older, "running")], [], "behind"),
-    mergedLinks([mainRun(older, "running")], [preview], "held"),
-    mergedLinks([addressless], [], "includes"),
-    mergedLinks([], [], undefined),
-  ]).toEqual([
-    ["draft", "building", []],
-    ["preview", "building", [["running", "preview-a001-3000.prg1.zerops.app", undefined]]],
-    ["draft", "building", []],
-    ["draft", "failed", []],
-    "none",
-    "none",
-    "none",
-    "none",
-  ]);
-});
-
-// witness: packages/client-runtime/src/zerops/changeSites.ts |         ? run.slot === "dev" && run.commit !== null && run.commit === heads.get(run.repo) →         ? run.slot === "dev"
-it("ZV-MERGEDCOPY: A merged change's own copy is the run that names it, else a dev copy that still runs the head that merged; another change's copy and one reset to other code are never its own; breaks: a merged card opens the next change's Draft", () => {
-  const before = [mainRun(older, "running")];
-  const own = (copy: HqRun) => mergedLinks(before, [copy], "behind");
-  expect([
-    own(copyRun("dev", { change: 15 })),
-    own(copyRun("dev", { commit: later })),
-    own(copyRun("dev", { commit: older })),
-    own(copyRun("dev", { change: 16, commit: later })),
-  ]).toEqual([
-    ["draft", "building", [["running", "dev-a001-3000.prg1.zerops.app", undefined]]],
-    ["draft", "building", [["running", "dev-a001-3000.prg1.zerops.app", undefined]]],
-    "none",
-    "none",
-  ]);
-});
 
 // witness: packages/client-runtime/src/zerops/changeSites.ts |     if (service.main === true && mains !== undefined) return []; →     if (service.main === true && mains === undefined) return [];
 it("ZV-TURNMAIN: A turn's part that runs main is main's own tile as Open app draws it, under main's word, whether the turn's setup stood it up or a check found it; a stood one main's preview draws nowhere has no tile, and while main is unread it stands as the turn saw it; breaks: a repository just brought in shows a bare tile that does not say it is main, or a deleted app keeps its tile", () => {

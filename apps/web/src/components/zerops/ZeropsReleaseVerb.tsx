@@ -5,7 +5,7 @@ import { flowVerbKey, flowVerbLabel } from "@t3tools/client-runtime/zerops";
 import type { ProductionStandingInput } from "@t3tools/client-runtime/zerops/work/placeLine";
 import { useFlowVerbs } from "~/zerops/flowVerbs";
 import { usePutLiveStanding } from "~/zerops/putLive";
-import { useOpenReview } from "~/zerops/review";
+import { REVIEW_RELEASE_LABEL, useOpenReview } from "~/zerops/review";
 import { Button } from "../ui/button";
 import { offerWhileInFlight, releaseInFlightOf } from "./releaseOffer.logic";
 
@@ -74,14 +74,13 @@ export function ZeropsReleaseVerb({
   const { pending } = useFlowVerbs();
   const openReview = useOpenReview();
   const releasing = pending.has(flowVerbKey({ kind: "release", groupId }));
-  // A ready release is an offer, never a wait: a quiet press at its step on the card.
+  // A card's own solid button, as a change's *Review* is beside it: one look for what waits on you.
   return (
     <Button
+      data-zerops-primary-action={REVIEW_RELEASE_LABEL}
       onClick={(event) => {
         openReview({ kind: "release", groupId }, { from: event.currentTarget });
       }}
-      size="sm"
-      variant="secondary"
     >
       {releasing ? flowVerbLabel("release", true) : label}
     </Button>

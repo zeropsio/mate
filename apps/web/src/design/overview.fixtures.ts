@@ -475,7 +475,7 @@ function askingOverview(
 
 function overview(
   facts: ProjectFacts,
-  search: "" | "?show=mine" | "?show=working" = "",
+  search: "" | "?show=mine" | "?show=waiting" | "?show=working" = "",
   /** Its live Mates; `null` where `facts` commit HQ's Mates themselves. */
   mates: ReadonlyArray<LiveMate> | null = [],
 ): EvidenceFixture<OverviewProps> {
@@ -738,6 +738,7 @@ export const overviewFixtures = {
     commits: [projectDetail(postcards.id, []), boardTasks(postcards.id, [])],
   }),
   mine: overview(listed, "?show=mine"),
+  waiting: overview(listed, "?show=waiting"),
   working: overview(working, "?show=working", workingMates),
   "working-all": overview(working, "", workingMates),
   "working-empty": overview(listed, "?show=working"),

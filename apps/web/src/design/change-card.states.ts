@@ -74,7 +74,7 @@ export default {
       id: "preview-no-answer",
       label: "A preview didn't answer: Lark tries again at a time, its mark still, no clock",
     },
-    { id: "checked", label: "Checked: Merge, and Reply in its head" },
+    { id: "checked", label: "Checked: Merge, and Ask to change beside it" },
     { id: "try-draft", label: "Ready, its Draft: the entry part unchanged, the api it changed" },
     { id: "asked", label: "Ask pressed: the composer under the card aimed at #2" },
     { id: "try-draft-reading", label: "Ready, its tiles still read: their row keeps its room" },
@@ -119,7 +119,7 @@ export default {
     {
       id: "clash-plain",
       label:
-        "Checked, it clashes with the merged code and its Mate takes no notice: no Merge, Reply",
+        "Checked, it clashes with the merged code and its Mate takes no notice: Merge dimmed, Ask to change",
     },
     { id: "merging", label: "Merge pressed: it turns in its seat, the path drawn on to Merged" },
     { id: "try-preview-building", label: "Checked: one part of its preview building again" },
@@ -164,17 +164,6 @@ export default {
     { id: "merged-unread", label: "Merged, the release's version unread: Waits for a release" },
     { id: "merged-first-release", label: "Merged, no Production yet: Put live… sets one up" },
     {
-      id: "merged-main-building",
-      label: "Merged, main not running it yet: its own copy opens, Main is building",
-    },
-    {
-      id: "merged-main-address",
-      label: "Merged, main runs it: main's tiles, at the addresses that stay",
-    },
-    { id: "merged-first-main", label: "Merged where nothing ran main before" },
-    { id: "merged-main-failed", label: "Merged, main didn't build it: its own copy still opens" },
-    { id: "merged-main-no-copy", label: "Merged, its copy gone, main still building" },
-    {
       id: "merged-outside",
       label: "Merged, Production deployed outside Mate: it goes live from there",
     },
@@ -187,10 +176,13 @@ export default {
       id: "merged-not-yours",
       label: "Merged, HQ lets Jana release, not Dana: no Release, who can",
     },
-    { id: "try-main-beside", label: "Ready, the app alone changed: main's api after Main" },
+    {
+      id: "try-main-beside",
+      label: "Ready, the app alone changed: one part beside it, as its own tile",
+    },
     {
       id: "try-main-many",
-      label: "Ready, the app alone changed: main's three parts behind one press",
+      label: "Ready, the app alone changed: three parts beside it behind +3",
     },
     {
       id: "clash-repair",

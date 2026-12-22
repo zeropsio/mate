@@ -4,14 +4,18 @@
  */
 const OWNER_ON_CARD =
   "top-auto -right-0.75 -bottom-0.75 left-auto size-5.5 text-caption ring-2 ring-muted";
+/** Whose Mate it is (`MateOwnerMark`), on a row's 32 px face, 14 px, ringed in the row's ground. */
+const OWNER_ON_ROW = "top-auto -right-1 -bottom-0.75 left-auto size-3.5 text-4xs ring-2 ring-card";
 
 /**
  * A Mate on its project's card, read as its row in the menu reads it (`useMateFaceLine`): the one
  * face, the same owner's mark, the same line 2 and the same right edge with its time. What waits
- * on the viewer is lifted with its buttons, answered in place (`CardMateWrite`).
+ * on the viewer is its card's Needs you's, never lifted on the row.
  */
-import { mateRow } from "@t3tools/client-runtime/data/projections/mate";
+import { mateCrewLines, mateRow } from "@t3tools/client-runtime/data/projections/mate";
+import { mateCrewPulse, type CrewPulseLine } from "@t3tools/client-runtime/zerops/crew/crewPulse";
 import { NO_MATE_ROW } from "~/zerops/mateRowFallback";
+import { Atom } from "effect/reactivity";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import type { CandidateRow } from "@t3tools/client-runtime/zerops/projections";
 import type { MateComing } from "@t3tools/client-runtime/data";
@@ -30,15 +34,18 @@ import { useHqProjectPerson, zeropsMateOwnerOf } from "~/zerops/useZeropsMateOwn
 import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
 import { MateAutomatedMark } from "../MateAutomatedMark";
 import { MateOwnerMark } from "../MateOwnerMark";
+import { CrewPulseRow } from "../crew/CrewPulseRow";
 import { MateFace } from "../primitives";
 import { mateBornLine, mateBornLineText } from "../SidebarMateRow.logic";
 import { MateDeletionWaitingWords } from "../SidebarMateDeletingLine";
 import { useMateFaceLine } from "../mateFaceLine";
 import { CardMateSlot } from "./overviewSlots";
-import { MateRowTime } from "../system/MateRow";
+import { MateRow, MateRowTime } from "../system/MateRow";
 import { cardMateReading, cardSecondWords, type CardMateReading } from "./projectCard.logic";
 import { PlaceDoors } from "../place/PlaceDoors";
 import { OverviewMateCard } from "../system/MateCard";
+
+const NO_CREW_LINES = Atom.make<ReadonlyArray<CrewPulseLine>>([]);
 
 export function OverviewCardMate({
   candidate,
@@ -52,6 +59,8 @@ export function OverviewCardMate({
   containerLine,
   containerActions,
   onOpen,
+  signInAsked,
+  card = false,
   onVault,
   spent,
 }: {
@@ -69,6 +78,16 @@ export function OverviewCardMate({
   /** A verb its container needs (Start, Remove). */
   readonly containerActions: ReactNode;
   readonly onOpen: (() => void) | undefined;
+  /**
+   * Whether its card's Needs you asks its sign-in with its press (`signInAsked`): its line then
+   * says its own last words. Absent where no such box stands over it: its own standing decides.
+   */
+  readonly signInAsked?: boolean | undefined;
+  /**
+   * On its project's own page: the same reading as a card in the Mates grid (`OverviewMateCard`) — its
+   * face at 64 px, its main preview's and its Vault's doors at the card's foot.
+   */
+  readonly card?: boolean;
   /** Opens the page's vault drawer on this Mate's own values: its card's Vault door. */
   readonly onVault?: (() => void) | undefined;
   /** On its project's page, what it spent this month where it is automated: its card says it. */
@@ -88,6 +107,12 @@ export function OverviewCardMate({
     orgId === null ? null : { orgId, projectId },
     NO_MATE_ROW,
   );
+  // Its crews' lines (`mateCrewLines`), a colleague's naming its owner where one waits on them.
+  const crewLines = useProjection(
+    mateCrewLines,
+    orgId === null ? null : { orgId, projectId },
+    NO_CREW_LINES,
+  );
   const session = useZeropsSessionOptional();
   const viewer = session?.user?.id;
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
@@ -102,6 +127,7 @@ export function OverviewCardMate({
     owner: zeropsMateOwnerOf(people?.owner, viewer),
     timestampFormat,
     reviewWaits: inReview > 0,
+    signInAsked,
     draftWords: true,
   });
   // A Mate still coming up, or that never came, says only that: nothing of it is lifted.
@@ -119,6 +145,20 @@ export function OverviewCardMate({
             pausedUntil: (at) => formatUpcomingTimestamp(at, timestampFormat),
           }),
         });
+  // What waits on the viewer is its card's Needs you's, and its page's conversation's: nothing lifts.
+  const reading: CardMateReading = { ...said, lift: undefined };
+  // Its crews' one line (`mateCrewPulse`). It comes with the card, whose first fill waits for HQ's
+  // Mates (`useBoardWhileSeen`); where they answer later, or a crew starts, it opens in the row.
+  const crewLine = mateCrewPulse(crewLines);
+  const crew =
+    crewLine === null || view.coming !== undefined || deleting || outsideHq ? null : (
+      <CrewPulseRow
+        // While it moves, the row above it already counts the time.
+        end={crewLine.state === "works" ? false : undefined}
+        line={crewLine}
+        named={crewLines.length > 1}
+      />
+    );
   const faceDrawn = (
     <>
       <MateFace
@@ -127,11 +167,13 @@ export function OverviewCardMate({
         known={known}
         restarting={face.restarting}
         shape={shape}
-        size={64}
+        size={card ? 64 : 32}
         state={view.face}
         tint={tint}
       />
-      {badge === null ? null : <MateOwnerMark className={OWNER_ON_CARD} seat={badge} />}
+      {badge === null ? null : (
+        <MateOwnerMark className={card ? OWNER_ON_CARD : OWNER_ON_ROW} seat={badge} />
+      )}
     </>
   );
   const line =
@@ -151,32 +193,47 @@ export function OverviewCardMate({
       <CardMateSlot at={time.at} slot={time.slot} />
     </MateRowTime>
   );
-  // On its project's page (`OverviewMateCard`): its main preview is behind its door, with nothing
-  // merged yet too (its pop says so and leads to its tasks), and its vault is beside it. Its
-  // changes are its tasks' and the Board's, never counted on the card. What it asks is answered
-  // in its conversation and on the Board, so the card lifts nothing; only a verb its container
-  // needs (Start) stands on it.
-  const doorsAvailable = view.coming === undefined && !deleting && !outsideHq;
+  if (card) {
+    // On its project's page (`OverviewMateCard`): its main preview is behind its door, with nothing
+    // merged yet too (its pop says so and leads to its tasks), and its vault is beside it. Its
+    // changes are its tasks' and the Board's, never counted on the card. What it asks is answered
+    // in its conversation and on the Board, so the card lifts nothing; only a verb its container
+    // needs (Start) stands on it.
+    const doorsAvailable = view.coming === undefined && !deleting && !outsideHq;
+    return (
+      <OverviewMateCard
+        actions={containerActions}
+        doors={
+          doorsAvailable ? (
+            <PlaceDoors
+              look="card"
+              name={name}
+              sites={groupId === undefined ? undefined : { groupId, mateProjectId: projectId }}
+              vault={onVault === undefined ? undefined : { onOpen: onVault }}
+            />
+          ) : undefined
+        }
+        face={faceDrawn}
+        line={line}
+        mark={mark}
+        name={name}
+        onOpen={onOpen}
+        reading={reading}
+        spent={markedAutomated ? spent : undefined}
+        time={stamp}
+      />
+    );
+  }
   return (
-    <OverviewMateCard
+    <MateRow
       actions={containerActions}
-      doors={
-        doorsAvailable ? (
-          <PlaceDoors
-            look="card"
-            name={name}
-            sites={groupId === undefined ? undefined : { groupId, mateProjectId: projectId }}
-            vault={onVault === undefined ? undefined : { onOpen: onVault }}
-          />
-        ) : undefined
-      }
       face={faceDrawn}
       line={line}
+      crew={crew}
       mark={mark}
       name={name}
       onOpen={onOpen}
-      reading={{ ...said, lift: undefined }}
-      spent={markedAutomated ? spent : undefined}
+      reading={reading}
       time={stamp}
     />
   );

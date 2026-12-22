@@ -10,37 +10,54 @@
 import type { ZeropsOrganization } from "./api/account.ts";
 
 interface ZeropsOrganizationSelectionInput {
-  /** The organization a registration in this client just made; it wins over stale local state. */
+  /** The organization the address names (`/org/<id>`): it wins over the remembered membership. */
   readonly preferredClientId: string | null;
   /** The exact membership remembered by this client. */
   readonly storedClientUserId: string | null;
+  /**
+   * The organizations are Zerops' answer of this load; false while they are the person as this
+   * browser kept them from an earlier load, which lacks an organization made since.
+   */
+  readonly answered: boolean;
 }
 
+/** Which membership is selected, or why none is yet. */
+export type ZeropsOrganizationDecision =
+  | { readonly kind: "selected"; readonly organization: ZeropsOrganization }
+  /** None is taken for the person: several and none remembered, or none at all. */
+  | { readonly kind: "choose" }
+  /** The address names an organization the kept list lacks: Zerops' answer decides it. */
+  | { readonly kind: "wait" };
+
 /**
- * The one decision of which membership is selected: the preferred organization first, then the
- * remembered membership. When the remembered membership left (the person was removed from that
- * organization), the selection moves to the next: the first organization in the person's own
- * membership list, or none when none is left. With nothing remembered, the only organization is
- * selected and several ask for a choice.
+ * The one decision of which membership is selected: the organization the address names first,
+ * then the remembered membership. An address naming one the kept list lacks waits for Zerops'
+ * answer, which holds an organization made a moment before; one Zerops' answer lacks too is not
+ * the person's and decides nothing. When the remembered membership left (the person was removed
+ * from that organization), the selection moves to the next: the first organization in the
+ * person's own membership list, or none when none is left. With nothing remembered, the only
+ * organization is selected and several ask for a choice.
  */
 export function resolveActiveZeropsOrganization(
   organizations: ReadonlyArray<ZeropsOrganization>,
   input: ZeropsOrganizationSelectionInput,
-): ZeropsOrganization | null {
+): ZeropsOrganizationDecision {
+  const taken = (organization: ZeropsOrganization | undefined): ZeropsOrganizationDecision =>
+    organization === undefined ? { kind: "choose" } : { kind: "selected", organization };
   if (input.preferredClientId) {
     const preferred = organizations.find(
       (organization) => organization.id === input.preferredClientId,
     );
-    if (preferred) return preferred;
+    if (preferred) return taken(preferred);
+    if (!input.answered) return { kind: "wait" };
   }
   if (input.storedClientUserId) {
     const storedMembership = organizations.find(
       (organization) => organization.membershipId === input.storedClientUserId,
     );
-    if (storedMembership) return storedMembership;
-    return organizations[0] ?? null;
+    return taken(storedMembership ?? organizations[0]);
   }
-  return organizations.length === 1 ? (organizations[0] ?? null) : null;
+  return taken(organizations.length === 1 ? organizations[0] : undefined);
 }
 
 export function zeropsOrganizationRoleLabel(organization: ZeropsOrganization): string {

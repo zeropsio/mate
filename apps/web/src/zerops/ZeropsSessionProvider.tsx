@@ -58,7 +58,7 @@ import {
   type ReactNode,
 } from "react";
 
-import { appBasePathHref } from "../basePath";
+import { appBasePathHref, appPathOf } from "../basePath";
 import { randomUUID } from "../lib/utils";
 import { browserZeropsStorage } from "./storage";
 import {
@@ -313,8 +313,13 @@ export function ZeropsSessionProvider({
   readonly children: ReactNode;
   readonly storage?: ZeropsStorageAdapter;
 }) {
-  const [selectedMembershipId, setSelectedMembershipId] = useState<string | null>(null);
-  const [organizationStatus, setOrganizationStatus] = useState<ZeropsOrganizationStatus>("idle");
+  // The organization chosen for one Zerops user, named with them: another person's choice never
+  // shows, and deciding again for the same person keeps theirs in place until it differs.
+  const [choice, setChoice] = useState<{
+    readonly userId: string;
+    readonly membershipId: string | null;
+    readonly status: Exclude<ZeropsOrganizationStatus, "idle">;
+  } | null>(null);
 
   const { calls, client, driver, prompts, signOutLocally, startHq, watchHq } = useMemo(
     () => makeSession(storage),
@@ -387,46 +392,62 @@ export function ZeropsSessionProvider({
     () => JSON.parse(organizationsJson) as ReadonlyArray<ZeropsOrganization>,
     [organizationsJson],
   );
+  const ownChoice = userId !== null && choice?.userId === userId ? choice : null;
+  const selectedMembershipId = ownChoice?.membershipId ?? null;
   const activeOrganization = useMemo(
     () =>
       organizations.find((organization) => organization.membershipId === selectedMembershipId) ??
       null,
     [organizations, selectedMembershipId],
   );
+  // Selected names an organization on show: one whose membership left waits for the next choice.
+  const organizationStatus: ZeropsOrganizationStatus =
+    userId === null
+      ? "idle"
+      : ownChoice === null || (ownChoice.status === "selected" && activeOrganization === null)
+        ? "loading"
+        : ownChoice.status;
+  // The memberships are Zerops' answer of this load, not the person as this browser kept them.
+  const answered = machine.status === "signed-in";
 
   // The platform GUI persists the exact clientUser membership. Restore it per
-  // Zerops user. Multiple new memberships deliberately require a choice. A
-  // remembered membership that left (the person removed) moves to their next
+  // Zerops user, unless the address names an organization (`/org/<id>`): that one, also one made a
+  // moment before, which only Zerops' answer holds. Multiple new memberships deliberately require
+  // a choice. A remembered membership that left (the person removed) moves to their next
   // organization.
   useEffect(() => {
     if (userId === null) {
-      setSelectedMembershipId(null);
-      setOrganizationStatus("idle");
+      setChoice(null);
       return;
     }
     let cancelled = false;
-    setOrganizationStatus("loading");
     void loadZeropsSelection(storage, userId).then(async (selection) => {
       if (cancelled) return;
-      const selected = resolveActiveZeropsOrganization(organizations, {
-        // An address opened from outside names its organization: that one, not the last one used.
-        preferredClientId: organizationInPath(window.location.pathname),
+      const decision = resolveActiveZeropsOrganization(organizations, {
+        preferredClientId: organizationInPath(appPathOf(window.location.pathname)),
         storedClientUserId: selection.clientUserId,
+        answered,
       });
-      setSelectedMembershipId(selected?.membershipId ?? null);
-      setOrganizationStatus(selected ? "selected" : "needs-selection");
-      if (selected) {
-        await saveZeropsSelection(storage, {
+      if (decision.kind !== "selected") {
+        setChoice({
           userId,
-          clientUserId: selected.membershipId,
-          clientId: selected.id,
+          membershipId: null,
+          status: decision.kind === "wait" ? "loading" : "needs-selection",
         });
+        return;
       }
+      const selected = decision.organization;
+      setChoice({ userId, membershipId: selected.membershipId, status: "selected" });
+      await saveZeropsSelection(storage, {
+        userId,
+        clientUserId: selected.membershipId,
+        clientId: selected.id,
+      });
     });
     return () => {
       cancelled = true;
     };
-  }, [organizations, storage, userId]);
+  }, [answered, organizations, storage, userId]);
 
   const selectOrganization = useCallback(
     async (membershipId: string) => {
@@ -435,8 +456,7 @@ export function ZeropsSessionProvider({
         (organization) => organization.membershipId === membershipId,
       );
       if (!selected) return;
-      setSelectedMembershipId(selected.membershipId);
-      setOrganizationStatus("selected");
+      setChoice({ userId, membershipId: selected.membershipId, status: "selected" });
       await saveZeropsSelection(storage, {
         userId,
         clientUserId: selected.membershipId,

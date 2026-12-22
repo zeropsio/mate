@@ -95,11 +95,12 @@ import { NewBoardTask } from "~/components/zerops/projectAutomation/NewBoardTask
 import { useTaskTake } from "~/components/zerops/projectAutomation/useTaskTake";
 import { NOTHING_TO_RELEASE, useProjectTaskReads } from "./projectTaskReads";
 import {
+  CrewmateMenuItems,
+  CrewmateSheetRows,
   CrewPopover,
   CrewRunSaid,
   WorkRowBusy,
   WorkRowWords,
-  type CrewPopoverCrewmate,
   type MatePopoverRow,
 } from "./AppBarPopovers";
 import { useMergedGate, useProjectName } from "~/zerops/projectDoor";
@@ -203,9 +204,21 @@ const cardSaidOf =
       <DraftWords appId={appId} number={open.number} />
     );
 
+/** The crewmate whose conversation is open, and what its own menu reads its presses from. */
+interface CrewmateHere {
+  readonly environmentId: EnvironmentId;
+  readonly crewId: string;
+  readonly handle: string;
+  readonly name: string;
+  readonly watching: boolean;
+  /** Its page in the Crew tab; `null` where this conversation's panel shows no Crew tab. */
+  readonly onPage: (() => void) | null;
+}
+
 /**
- * A crewmate's own presses in the crews' popover, in its conversation: its site while it runs one,
- * its page in the Crew tab, and a fresh start of this conversation, for a reader who may run it.
+ * A crewmate's own presses, in its conversation: its site while it runs one, its page in the Crew
+ * tab, and a fresh start of this conversation, for a reader who may run it. Read only while its menu
+ * stands, never for every Mate's bar.
  */
 function useCrewmatePresses({
   environmentId,
@@ -214,21 +227,13 @@ function useCrewmatePresses({
   name,
   watching,
   onPage,
-}: {
-  readonly environmentId: EnvironmentId;
-  readonly crewId: string | null;
-  readonly handle: string | null;
-  readonly name: string;
-  readonly watching: boolean;
-  readonly onPage: ((handle: string, crewId: string) => void) | null;
-}): CrewPopoverCrewmate | null {
+}: CrewmateHere) {
   // The crewmate's own crew, read and pressed by name: a press naming none reaches the first.
-  const { snapshot, current } = useCrew(environmentId, crewId ?? "");
+  const { snapshot, current } = useCrew(environmentId, crewId);
   const access = useCrewAccess(environmentId, snapshot);
-  const tries = useCrewTry(environmentId, crewId ?? "", handle);
+  const tries = useCrewTry(environmentId, crewId, handle);
   const runCommand = useAtomCommand(crewCommands.command, { reportFailure: false });
   const [clearing, setClearing] = useState(false);
-  if (handle === null || crewId === null) return null;
   const clear = async () => {
     setClearing(true);
     const result = await runCommand({
@@ -248,39 +253,30 @@ function useCrewmatePresses({
   };
   const runs = !watching && access.crewmate(handle) === null;
   return {
-    crewId,
-    handle,
-    name,
     onSite: !watching && tries !== null && tries.opens ? tries.press : null,
-    onPage: onPage === null ? null : () => onPage(handle, crewId),
+    onPage,
     onClear: runs ? () => void clear() : null,
     busy: clearing || !current || access.reading,
   };
 }
 
-/**
- * The crews' popover with the open crewmate's own presses: its reads (the crewmate's site, its
- * access, its Clear) run only while the popover's content stands, never for every Mate's bar.
- */
+/** A crewmate's own menu on the bar, its presses read while it stands. */
+function MateCrewmateItems(here: CrewmateHere) {
+  return <CrewmateMenuItems {...useCrewmatePresses(here)} name={here.name} />;
+}
+
+/** The same on a phone's sheet. */
+function MateCrewmateRows({ close, ...here }: CrewmateHere & { readonly close: () => void }) {
+  return <CrewmateSheetRows {...useCrewmatePresses(here)} close={close} name={here.name} />;
+}
+
+/** The crews' popover, whose crews' runs are read only while it stands. */
 function MateCrewPopover({
   environmentId,
-  watching,
-  crewmate,
   ...popover
-}: Omit<ComponentProps<typeof CrewPopover>, "crewmate" | "runs"> & {
-  readonly environmentId: EnvironmentId;
-  readonly watching: boolean;
-  readonly crewmate: {
-    readonly crewId: string | null;
-    readonly handle: string | null;
-    readonly name: string;
-    readonly onPage: ((handle: string, crewId: string) => void) | null;
-  };
-}) {
-  const presses = useCrewmatePresses({ environmentId, watching, ...crewmate });
-  // What each crew has under way, read only while the card stands.
+}: Omit<ComponentProps<typeof CrewPopover>, "runs"> & { readonly environmentId: EnvironmentId }) {
   const runs = useCrewCardRuns(environmentId, popover.mateName);
-  return <CrewPopover {...popover} crewmate={presses} runs={runs} />;
+  return <CrewPopover {...popover} runs={runs} />;
 }
 
 /**
@@ -678,6 +674,22 @@ export function MateAppBar({
           )
       : null;
 
+  // What the open crewmate's own menu reads its presses from.
+  const crewmateReads = ({
+    crewId,
+    handle,
+  }: {
+    readonly crewId: string;
+    readonly handle: string;
+  }) => ({
+    environmentId,
+    crewId,
+    handle,
+    name: crewmateSeat?.name ?? "",
+    watching,
+    onPage: openInTab === null ? null : () => openInTab(crewId, handle),
+  });
+
   // Each row goes where `mateBar` says it opens.
   const openRow = (row: MateBarRow) => {
     const open = row.open;
@@ -731,16 +743,10 @@ export function MateAppBar({
         crewPopover={
           bar.crew === null ? null : (
             <MateCrewPopover
-              crewmate={{
-                crewId: crewOfConversation?.id ?? null,
-                handle: crewmateSeat?.handle ?? null,
-                name: crewmateSeat?.name ?? "",
-                onPage: openInTab === null ? null : (handle, crew) => openInTab(crew, handle),
-              }}
+              crewmate={crewmateHere}
               crews={bar.crew.crews}
               environmentId={environmentId}
               onCrew={openInTab === null ? null : (crew) => openInTab(crew)}
-              watching={watching}
               mateName={mate.name}
               onCrewTab={
                 opensCrewTab && threadRef !== null ? () => openCrewTab(threadRef) : undefined
@@ -751,7 +757,17 @@ export function MateAppBar({
             />
           )
         }
-        crewmate={crewmateHere}
+        crewmate={
+          crewmateHere === null
+            ? null
+            : {
+                ...crewmateHere,
+                menu: <MateCrewmateItems {...crewmateReads(crewmateHere)} />,
+                sheet: (close) => (
+                  <MateCrewmateRows close={close} {...crewmateReads(crewmateHere)} />
+                ),
+              }
+        }
         mate={mateBarFace}
         tasks={{
           rowOf: listRow,

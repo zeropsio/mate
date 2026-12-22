@@ -15,8 +15,6 @@ const spinnerVariants = cva("animate-spin", {
       current: "",
       muted: "text-muted-foreground",
       busy: "text-foreground",
-      /** Before an address's name, in its ink, while what it opens is built again. */
-      address: "text-address",
     },
   },
   defaultVariants: { tone: "current" },

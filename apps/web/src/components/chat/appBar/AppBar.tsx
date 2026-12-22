@@ -32,7 +32,6 @@ import {
   SettingsIcon,
   SquareKanbanIcon,
   TriangleAlertIcon,
-  GripIcon,
   XIcon,
 } from "lucide-react";
 import {
@@ -66,7 +65,7 @@ import { Row } from "~/components/ui/row";
 import { Sheet, SheetPopup, SheetTrigger } from "~/components/ui/sheet";
 import { Text } from "~/components/ui/text";
 import { LeaveDialogContext } from "~/components/zerops/gitBrowser/GitBrowserLink";
-import { CrewLights } from "~/components/zerops/crew/CrewLights";
+import { CrewLights, type CrewsPart } from "~/components/zerops/crew/CrewLights";
 import { MateFace, type MateFaceProps } from "~/components/zerops/primitives";
 import type { MateFaceCue } from "~/zerops/mateMoments.logic";
 import { useMediaQuery } from "~/hooks/useMediaQuery";
@@ -94,7 +93,14 @@ export interface BarFace {
  * Which of the bar's popups stands open on its first frame: the design harness opens one;
  * `appOnMain` is the Mate's menu with its app on main open.
  */
-type AppBarOpen = "mate" | "appOnMain" | "crew" | "tasks" | "release" | { readonly task: number };
+type AppBarOpen =
+  | "mate"
+  | "appOnMain"
+  | "crewmate"
+  | "crew"
+  | "tasks"
+  | "release"
+  | { readonly task: number };
 
 export interface AppBarViewProps {
   readonly bar: MateBar;
@@ -103,11 +109,19 @@ export interface AppBarViewProps {
   /** The place the person stands on: the project's part stands raised on its pages and its Board. */
   readonly here: BarHere;
   /**
-   * In a crewmate's conversation, the crewmate, by its crew and handle: its light stands raised by
-   * name among its crew's, and the Mate's part goes to the Mate's own conversation (`onMate`).
+   * In a crewmate's conversation, the crewmate, by its crew and handle: it is the place the reader
+   * stands on, raised by name among its crew with its own menu (`menu`; on a phone `sheet`), and the
+   * Mate's part goes to the Mate's own conversation (`onMate`).
    */
   readonly crewmate?:
-    | { readonly crewId: string; readonly handle: string; readonly said: string }
+    | {
+        readonly crewId: string;
+        readonly handle: string;
+        readonly said: string;
+        /** Its own items; `null` where the reader is offered none. */
+        readonly menu: ReactNode | null;
+        readonly sheet?: ((close: () => void) => ReactNode) | undefined;
+      }
     | null
     | undefined;
   readonly project: { readonly name: string } | null;
@@ -196,11 +210,92 @@ function BarMateFace({
 }
 
 /**
- * The raised Mate: a menu of its settings, its app on main as a second level and its workspace's
- * pages, on a phone a sheet of finger-sized rows with the app on main whole under the settings;
- * its name alone where the reader is offered none of them. As `launcher`, the workspace's pages
- * alone, named so, from a place that is not the Mate's (a crewmate's conversation). A press in the
- * app on main that leads elsewhere (a tile, the tasks) closes the menu or sheet holding it.
+ * The place the reader stands on, raised with a ⌄: a menu of what is its own (`menu`), then the pages
+ * of its Mate's workspace; on a phone the same as a sheet of finger-sized rows. Its name alone where
+ * the reader is offered none of them. Any other place on the bar is one press that goes there.
+ */
+function PlaceMenu({
+  label,
+  shrinks = false,
+  look,
+  mateName,
+  menu,
+  sheet,
+  panelMenu,
+  panelSheet,
+  open = false,
+}: {
+  readonly label: string;
+  /** Its name gives way where the bar is short; else it keeps its width. */
+  readonly shrinks?: boolean;
+  readonly look: (chevron: ReactNode) => ReactNode;
+  readonly mateName: string;
+  readonly menu: ((close: () => void) => ReactNode) | null;
+  readonly sheet: ((close: () => void) => ReactNode) | null;
+  readonly open?: boolean;
+} & Pick<AppBarViewProps, "panelMenu" | "panelSheet">) {
+  const phone = useMediaQuery("max-sm");
+  const [shown, setShown] = useState(open);
+  const close = () => setShown(false);
+  if (menu === null && panelMenu === null)
+    return (
+      <span aria-current="page" aria-label={label} className="flex min-w-0">
+        {look(null)}
+      </span>
+    );
+  const press = (
+    <Button
+      aria-current="page"
+      aria-label={label}
+      className={shrinks ? PLACE_PRESS : MARK_PRESS}
+      variant="bare"
+    />
+  );
+  const looks = look(
+    <ChevronDownIcon
+      aria-hidden="true"
+      className="size-3.5 shrink-0 text-muted-foreground transition-transform duration-200 ease-out-strong group-data-popup-open/place:rotate-180 motion-reduce:transition-none"
+    />,
+  );
+  if (phone && panelSheet !== undefined)
+    return (
+      <Sheet onOpenChange={setShown} open={shown}>
+        <SheetTrigger render={press}>{looks}</SheetTrigger>
+        <SheetPopup
+          aria-label={label}
+          grab
+          initialFocus={keyboardOpens}
+          showCloseButton={false}
+          side="bottom"
+        >
+          {sheet === null ? null : <div className="grid px-2">{sheet(close)}</div>}
+          {panelMenu === null ? null : panelSheet(close)}
+        </SheetPopup>
+      </Sheet>
+    );
+  return (
+    <Menu onOpenChange={setShown} open={shown}>
+      <MenuTrigger render={press}>{looks}</MenuTrigger>
+      <MenuPopup align="start" sideOffset={8} width="md">
+        {menu === null ? null : menu(close)}
+        {panelMenu === null ? null : (
+          <>
+            {menu === null ? null : <MenuSeparator />}
+            <MenuGroup>
+              <MenuGroupLabel>{MATE_BAR_WORDS.workspace(mateName)}</MenuGroupLabel>
+              {panelMenu}
+            </MenuGroup>
+          </>
+        )}
+      </MenuPopup>
+    </Menu>
+  );
+}
+
+/**
+ * The Mate's own place: its settings and its app on main, a second level of its menu, on a phone
+ * whole under the settings. A press in the app on main that leads elsewhere (a tile, the tasks)
+ * closes the menu or sheet holding it.
  */
 function MatePlaceMenu({
   mate,
@@ -211,108 +306,81 @@ function MatePlaceMenu({
   appOnMain,
   panelMenu,
   panelSheet,
-  launcher,
 }: {
   readonly mate: BarFace;
-  readonly look: (chevron: boolean) => ReactNode;
+  readonly look: (chevron: ReactNode) => ReactNode;
   readonly open: boolean;
   /** Its app on main stands open too, on the first frame (the menu's second level). */
   readonly openMain?: boolean;
-  readonly launcher?: string | undefined;
 } & Pick<AppBarViewProps, "onSettings" | "appOnMain" | "panelMenu" | "panelSheet">) {
-  const phone = useMediaQuery("max-sm");
-  const [sheetOpen, setSheetOpen] = useState(open);
-  const [menuOpen, setMenuOpen] = useState(open);
-  const label = launcher ?? MATE_BAR_WORDS.mateMenu(mate.name);
   const settings = onSettings ?? null;
   const main = appOnMain ?? null;
-  if (settings === null && main === null && panelMenu === null)
-    return (
-      <span aria-current="page" aria-label={mate.name} className="flex min-w-0">
-        {look(false)}
-      </span>
-    );
-  const press = (
-    <Button
-      aria-current={launcher === undefined ? "page" : undefined}
-      aria-label={label}
-      className={PLACE_PRESS}
-      variant="bare"
-    />
-  );
-  if (phone && panelSheet !== undefined)
-    return (
-      <Sheet onOpenChange={setSheetOpen} open={sheetOpen}>
-        <SheetTrigger render={press}>{look(true)}</SheetTrigger>
-        <SheetPopup
-          aria-label={label}
-          grab
-          initialFocus={keyboardOpens}
-          showCloseButton={false}
-          side="bottom"
-        >
-          {settings === null && main === null ? null : (
-            <div className="grid px-2">
-              {settings === null ? null : (
-                <Row
-                  lead={<SettingsIcon />}
-                  onClick={() => {
-                    setSheetOpen(false);
-                    settings();
-                  }}
-                  pressable
-                  render={<button type="button" />}
-                  size="touch"
-                  title={MATE_BAR_WORDS.settings(mate.name)}
-                />
-              )}
-              {main === null ? null : (
-                // A phone has no second level: it stands whole under the settings, its heading
-                // saying how it stands, as wide as the sheet; its own row on the sheet's rows' edge.
-                <LeaveDialogContext value={() => setSheetOpen(false)}>
-                  <div className="grid grid-cols-1 px-3 pt-2 pb-3">{main}</div>
-                </LeaveDialogContext>
-              )}
-            </div>
-          )}
-          {panelMenu === null ? null : panelSheet(() => setSheetOpen(false))}
-        </SheetPopup>
-      </Sheet>
-    );
+  const own = settings !== null || main !== null;
   return (
-    <Menu onOpenChange={setMenuOpen} open={menuOpen}>
-      <MenuTrigger render={press}>{look(true)}</MenuTrigger>
-      <MenuPopup align="start" sideOffset={8} width="md">
-        {settings === null ? null : (
-          <MenuItem density="roomy" onClick={settings}>
-            <SettingsIcon />
-            {MATE_BAR_WORDS.settings(mate.name)}
-          </MenuItem>
-        )}
-        {main === null ? null : (
-          <MenuSub defaultOpen={openMain}>
-            <MenuSubTrigger density="roomy">
-              <GlobeIcon />
-              {MAIN_PREVIEW_WORDS.section}
-            </MenuSubTrigger>
-            <MenuSubPopup aria-label={MAIN_PREVIEW_WORDS.title(mate.name)} width="fit">
-              <LeaveDialogContext value={() => setMenuOpen(false)}>
-                <div className="p-2">{main}</div>
-              </LeaveDialogContext>
-            </MenuSubPopup>
-          </MenuSub>
-        )}
-        {panelMenu === null ? null : (
-          <>
-            {settings === null && main === null ? null : <MenuSeparator />}
-            <MenuGroup>
-              <MenuGroupLabel>{MATE_BAR_WORDS.workspace(mate.name)}</MenuGroupLabel>
-              {panelMenu}
-            </MenuGroup>
-          </>
-        )}
-      </MenuPopup>
-    </Menu>
+    <PlaceMenu
+      label={own || panelMenu !== null ? MATE_BAR_WORDS.mateMenu(mate.name) : mate.name}
+      look={look}
+      mateName={mate.name}
+      menu={
+        !own
+          ? null
+          : (close) => (
+              <>
+                {settings === null ? null : (
+                  <MenuItem density="roomy" onClick={settings}>
+                    <SettingsIcon />
+                    {MATE_BAR_WORDS.settings(mate.name)}
+                  </MenuItem>
+                )}
+                {main === null ? null : (
+                  <MenuSub defaultOpen={openMain}>
+                    <MenuSubTrigger density="roomy">
+                      <GlobeIcon />
+                      {MAIN_PREVIEW_WORDS.section}
+                    </MenuSubTrigger>
+                    <MenuSubPopup aria-label={MAIN_PREVIEW_WORDS.title(mate.name)} width="fit">
+                      <LeaveDialogContext value={close}>
+                        <div className="p-2">{main}</div>
+                      </LeaveDialogContext>
+                    </MenuSubPopup>
+                  </MenuSub>
+                )}
+              </>
+            )
+      }
+      open={open}
+      panelMenu={panelMenu}
+      panelSheet={panelSheet}
+      shrinks
+      sheet={
+        !own
+          ? null
+          : (close) => (
+              <>
+                {settings === null ? null : (
+                  <Row
+                    lead={<SettingsIcon />}
+                    onClick={() => {
+                      close();
+                      settings();
+                    }}
+                    pressable
+                    render={<button type="button" />}
+                    size="touch"
+                    title={MATE_BAR_WORDS.settings(mate.name)}
+                  />
+                )}
+                {main === null ? null : (
+                  // A phone has no second level: it stands whole under the settings, its heading
+                  // saying how it stands, as wide as the sheet; its own row on the sheet's rows' edge.
+                  <LeaveDialogContext value={close}>
+                    <div className="grid grid-cols-1 px-3 pt-2 pb-3">{main}</div>
+                  </LeaveDialogContext>
+                )}
+              </>
+            )
+      }
+    />
   );
 }
 
@@ -516,25 +584,69 @@ export function AppBarView({
     );
   };
 
-  // The Mate's crews after it, off the project's own pages; in a crewmate's conversation its light
-  // stands raised among them.
+  // The Mate's crews after it, off the project's own pages; in a crewmate's conversation that
+  // crewmate is its own place among them, and the parts around it open the one card.
+  const crewsRef = useRef<HTMLSpanElement>(null);
+  const crewsCard = (part: ReactNode, place: CrewsPart) => (
+    <PopoverTrigger
+      aria-label={
+        mate === null || crews === null ? undefined : crewsSaidOf(mate.name, crews.crewmates)
+      }
+      closeDelay={CARD_CLOSES_MS}
+      delay={CARD_OPENS_MS}
+      openOnHover
+      render={
+        <Button
+          className={cn(
+            "group/place shrink-0",
+            place === "after" ? "hidden @xl/app-bar:flex" : "flex",
+            place === "narrow-before" && "@xl/app-bar:hidden",
+          )}
+          variant="bare"
+        />
+      }
+    >
+      <PlaceSwitchItem>{part}</PlaceSwitchItem>
+    </PopoverTrigger>
+  );
   const crewPlace =
     mate === null || crews === null || onProjectPlace ? null : (
       <Popover defaultOpen={open === "crew"}>
-        <PopoverTrigger
-          aria-current={crewmate === null ? undefined : "page"}
-          aria-label={crewmate?.said ?? crewsSaidOf(mate.name, crews.crewmates)}
-          closeDelay={CARD_CLOSES_MS}
-          delay={CARD_OPENS_MS}
-          openOnHover
-          render={<Button className={MARK_PRESS} variant="bare" />}
+        <span
+          className="flex shrink-0 items-center [--mark-ground:var(--place-switch-ground)] [--menu-ground:var(--place-switch-ground)]"
+          ref={crewsRef}
         >
-          <PlaceSwitchItem>
-            <CrewLights crews={crews.crews} open={crewmate} />
-          </PlaceSwitchItem>
-        </PopoverTrigger>
+          <CrewLights
+            card={crewsCard}
+            crews={crews.crews}
+            open={crewmate}
+            raise={(look) =>
+              crewmate === null ? null : (
+                <PlaceMenu
+                  label={crewmate.said}
+                  look={(chevron) => (
+                    <PlaceSwitchItem
+                      className="[--mark-ground:var(--color-popover)] [--menu-ground:var(--color-popover)]"
+                      raised
+                    >
+                      {look}
+                      {chevron}
+                    </PlaceSwitchItem>
+                  )}
+                  mateName={mate.name}
+                  menu={crewmate.menu === null ? null : () => crewmate.menu}
+                  open={open === "crewmate"}
+                  panelMenu={panelMenu}
+                  panelSheet={panelSheet}
+                  sheet={crewmate.sheet ?? null}
+                />
+              )
+            }
+          />
+        </span>
         <PopoverPopup
           align={crewmate === null ? "center" : "start"}
+          anchor={crewsRef}
           collisionPadding={8}
           initialFocus={keyboardOpens}
           padding="none"
@@ -566,7 +678,12 @@ export function AppBarView({
               className={
                 onProjectPlace || mate === null
                   ? PLACE_PRESS
-                  : cn(MARK_PRESS, "@md/app-bar:min-w-0 @md/app-bar:shrink")
+                  : cn(
+                      MARK_PRESS,
+                      "@md/app-bar:min-w-0 @md/app-bar:shrink",
+                      // Four places are one too many for the narrowest phone: the Mate leads to it.
+                      crewmate !== null && "@max-[22rem]/app-bar:hidden",
+                    )
               }
               onClick={onProject}
               variant="bare"
@@ -592,12 +709,7 @@ export function AppBarView({
                   {mateLook(mate)}
                   {/* On the narrowest phone its face stands for it, so the chevron keeps its place. */}
                   <span className="hidden max-w-40 truncate @xs/app-bar:inline">{mate.name}</span>
-                  {chevron ? (
-                    <ChevronDownIcon
-                      aria-hidden="true"
-                      className="size-3.5 shrink-0 text-muted-foreground transition-transform duration-200 ease-out-strong group-data-popup-open/place:rotate-180 motion-reduce:transition-none"
-                    />
-                  ) : null}
+                  {chevron}
                 </PlaceSwitchItem>
               )}
               appOnMain={appOnMain}
@@ -634,23 +746,6 @@ export function AppBarView({
             </Button>
           )}
           {crewPlace}
-          {/* In a crewmate's conversation the Mate's part goes back to its own; its workspace's pages
-            open from beside the crewmate. */}
-          {mate !== null && crewmate !== null && panelMenu !== null ? (
-            <MatePlaceMenu
-              launcher={MATE_BAR_WORDS.workspace(mate.name)}
-              look={() => (
-                <PlaceSwitchItem>
-                  <GripIcon aria-hidden="true" className="size-4 shrink-0" />
-                </PlaceSwitchItem>
-              )}
-              mate={mate}
-              onSettings={null}
-              open={false}
-              panelMenu={panelMenu}
-              panelSheet={panelSheet}
-            />
-          ) : null}
         </PlaceSwitch>
         <div className="relative flex flex-none items-center gap-2 [-webkit-app-region:no-drag]">
           {/* The sync mark's seat hangs in the bar's free middle, outside its row: a sync of a third

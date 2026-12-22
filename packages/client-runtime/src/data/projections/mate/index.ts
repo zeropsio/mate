@@ -16,7 +16,6 @@ import type { MateAsks } from "../../../zerops/hq/client.ts";
 import { mateConversationOffers, mateDoors } from "../../../zerops/mateAccess.ts";
 import {
   digestCrewPulses,
-  digestCrewActive,
   digestCrewWorks,
   type CrewPulseLine,
 } from "../../../zerops/crew/crewPulse.ts";
@@ -127,8 +126,6 @@ export interface MateRowFacts {
    * word is of now: a sleeping Mate's last-known pulse says nothing.
    */
   readonly crewWorks: boolean;
-  /** One of its crews stands in its run: moves, waits or asks (`digestCrewActive`). */
-  readonly crewActive: boolean;
 }
 
 /** Where a Mate's computer stands in a stop and a start, as the platform says it. */
@@ -203,7 +200,6 @@ const unplaced = (
   mine: undefined,
   actsForViewer: false,
   crewWorks: false,
-  crewActive: false,
 });
 
 /**
@@ -268,7 +264,6 @@ export const mateRow: Projection<MateProjectKey, MateRowFacts> = {
       mine: placement.value.person?.mine,
       actsForViewer: placement.value.person?.waitsOnViewer === true,
       crewWorks: crew !== null && digestCrewWorks(crew),
-      crewActive: crew !== null && digestCrewActive(crew),
     };
   },
   equals: sameValue,

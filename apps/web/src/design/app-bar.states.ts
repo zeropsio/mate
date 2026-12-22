@@ -125,7 +125,7 @@ export default {
       id: "p145-free-backlog",
       label: "The tasks panel with nothing of the Mate's and three tasks in the Backlog",
     },
-    { id: "p3-crews-free", label: "Three crews, none at work: their faces at rest" },
+    { id: "p3-crews-free", label: "Three crews, none at work: a mark each" },
     { id: "p3-crews-free-open", label: "Three free crews, pressed" },
     { id: "p3-crews", label: "Three crews, one at work, one up next, pressed" },
     { id: "p4-reading", label: "While its reads come in: no count yet" },
@@ -138,7 +138,7 @@ export default {
     },
     { id: "p51-builder-work", label: "A builder's own work in the tasks panel (P51)" },
     { id: "p53-two-parts", label: "Two parts: a Draft to accept, a builder at work (P53)" },
-    { id: "p115-opal", label: "Opal: three crews, the first whole and two as marks" },
+    { id: "p115-opal", label: "Opal: three crews, none at work: a mark each, none open" },
     { id: "p116-lark", label: "Lark: one crew of six at rest, six lights" },
     {
       id: "p117-crews",
@@ -152,9 +152,30 @@ export default {
     },
     { id: "p146-crews-moving-long", label: "The crews' card: long piece titles end in …" },
     { id: "p147-crews-moving-360", label: "At 360, the crews' card with pieces under way" },
-    { id: "p119-theo", label: "Theo's conversation: his light raised by name among his crew's" },
-    { id: "p120-theo-crews", label: "Theo's light, pressed: his row picked, his own presses" },
-    { id: "p121-one-crew", label: "Opal with one crew: the bar as wide as with three" },
+    {
+      id: "p148-two-crews",
+      label: "Two crews at work: a mark each in the ring, with its own count",
+    },
+    {
+      id: "p149-two-crews-theo",
+      label:
+        "Two crews at work, in Theo's conversation: his stands open, the other a mark after a line",
+    },
+    {
+      id: "p150-two-crews-asks",
+      label: "Two crews at work, Mira asks: the dot on her crew's mark",
+    },
+    {
+      id: "p119-theo",
+      label: "Theo's conversation: his crew stands open, he is raised in his own seat with his ⌄",
+    },
+    {
+      id: "p120-theo-menu",
+      label: "Theo's ⌄: his site, his page, a fresh start, then Opal's workspace",
+    },
+    { id: "p151-theo-crews", label: "The crews' card in Theo's conversation: his row picked" },
+    { id: "p152-theo-360", label: "At 360, Theo's conversation" },
+    { id: "p121-one-crew", label: "Opal with one crew: it stands open, person by person" },
     { id: "p125-one-crewmate", label: "Opal's crews hold one crewmate: its face, centred" },
     { id: "p126-two-crewmates", label: "Opal's crews hold two crewmates: side by side" },
     { id: "p122-figure-12", label: "Twelve at work: its count" },

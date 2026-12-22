@@ -2,7 +2,7 @@
 import type { NeedsYouItem, NeedsYouPerson, NeedsYouStand } from "@t3tools/client-runtime/data";
 import type { MateMarkState, MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import type { ThreadStatusKind } from "@t3tools/shared/threadStatus";
-import { NEED_WORDS, NEEDS_YOU_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
+import { NEEDS_YOU_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
 import {
   sameHold,
   sharedHold,
@@ -14,6 +14,8 @@ import type { HqWorkAsk } from "@t3tools/shared/hqWork";
 import {
   SOON,
   waitingChangeOf,
+  waitingGroupId,
+  waitingProjectId,
   isSignInAgain,
   needsYouRow,
   waitingAct,
@@ -434,6 +436,43 @@ export function needsYouList(items: ReadonlyArray<WaitingItem>): NeedsYouList {
 }
 
 /**
+ * Needs you's entries in one project, in the list's order: what its card on the overview asks.
+ * An item is the project's where it names the project, or its Mate is one of the project's
+ * (`mates`); a hold, where it holds the project's changes. Sign-ins again come last, as the list
+ * says them.
+ */
+export function needsYouIn(
+  list: NeedsYouList,
+  groupId: string,
+  mates: ReadonlySet<string>,
+): ReadonlyArray<NeedsYouEntry> {
+  const ours = (item: WaitingItem) =>
+    waitingGroupId(item) === groupId || mates.has(waitingProjectId(item) ?? "");
+  return [
+    ...list.work.filter((entry) =>
+      entry.kind === "hold" ? entry.groupId === groupId : ours(entry.item),
+    ),
+    ...[...list.signIns.shown, ...list.signIns.folded].flatMap((row): Array<NeedsYouEntry> =>
+      ours(row.item) ? [{ kind: "one", key: row.item.key, ...row }] : [],
+    ),
+  ];
+}
+
+/**
+ * Whether a Mate's sign-in stands among what waits on the viewer, so its project's card asks it in
+ * Needs you with its press (`needsYouIn`): its own, or a change of its whose press is its Sign in.
+ * The Mate's own row then says nothing of it.
+ */
+export function signInAsked(items: ReadonlyArray<WaitingItem>, projectId: string): boolean {
+  return items.some(
+    (item) =>
+      isMateWait(item) &&
+      item.mate.projectId === projectId &&
+      (item.kind === "sign-in" || item.mate.change?.signIn === true),
+  );
+}
+
+/**
  * What a bare count of the waiting things says it counts — its accessible name, and the line its
  * tooltip carries under its name (`NEEDS_YOU_WORD`): the first two presses in the list's order and
  * how many more — so a number never stands without its noun.
@@ -473,21 +512,6 @@ export function waitingNextKey(event: {
   return (
     event.altKey && !event.shiftKey && !event.metaKey && !event.ctrlKey && event.key === "ArrowDown"
   );
-}
-
-/** What a row says once its press here settled it, as it leaves: the press's word, done. */
-const SETTLED_WORDS: Readonly<Record<string, string>> = {
-  [NEED_WORDS.accept]: "Accepted",
-  [NEED_WORDS.merge]: "Merged",
-  [NEED_WORDS.answer]: "Answered",
-  [NEED_WORDS.signIn]: "Signed in",
-  [NEED_WORDS.add]: "Added",
-  [workNeedWord("mark-done")]: "Done",
-  [workNeedWord("take")]: "Taken",
-};
-
-export function needsYouSettledWord(word: string): string {
-  return SETTLED_WORDS[word] ?? "Done";
 }
 
 /** What an entry's press does and opens to: a hold's goes to the connection and opens to its changes. */

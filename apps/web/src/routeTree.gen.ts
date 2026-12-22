@@ -38,6 +38,7 @@ import { Route as SettingsActivityRouteImport } from './routes/settings.activity
 import { Route as SettingsSplatRouteImport } from './routes/settings.$'
 import { Route as ProjectsProjectKeyRouteImport } from './routes/projects.$projectKey'
 import { Route as ChatChiefRouteImport } from './routes/_chat.chief'
+import { Route as OrgOrgIdIndexRouteImport } from './routes/org.$orgId.index'
 import { Route as SettingsTeamInviteRouteImport } from './routes/settings.team_.invite'
 import { Route as SettingsTeamClientUserIdRouteImport } from './routes/settings.team_.$clientUserId'
 import { Route as ProjectsProjectKeyDeleteRouteImport } from './routes/projects.$projectKey_.delete'
@@ -197,6 +198,11 @@ const ChatChiefRoute = ChatChiefRouteImport.update({
   path: '/chief',
   getParentRoute: () => ChatRoute,
 } as any)
+const OrgOrgIdIndexRoute = OrgOrgIdIndexRouteImport.update({
+  id: '/org/$orgId/',
+  path: '/org/$orgId/',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SettingsTeamInviteRoute = SettingsTeamInviteRouteImport.update({
   id: '/team_/invite',
   path: '/team/invite',
@@ -310,6 +316,7 @@ export interface FileRoutesByFullPath {
   '/projects/$projectKey/delete': typeof ProjectsProjectKeyDeleteRoute
   '/settings/team/$clientUserId': typeof SettingsTeamClientUserIdRoute
   '/settings/team/invite': typeof SettingsTeamInviteRoute
+  '/org/$orgId/': typeof OrgOrgIdIndexRoute
   '/change/$groupId/$number': typeof ChatChangeGroupIdNumberRoute
   '/group/$groupId/$projectId': typeof ChatGroupGroupIdProjectIdRoute
   '/group/$groupId/board': typeof ChatGroupGroupIdBoardRoute
@@ -354,6 +361,7 @@ export interface FileRoutesByTo {
   '/projects/$projectKey/delete': typeof ProjectsProjectKeyDeleteRoute
   '/settings/team/$clientUserId': typeof SettingsTeamClientUserIdRoute
   '/settings/team/invite': typeof SettingsTeamInviteRoute
+  '/org/$orgId': typeof OrgOrgIdIndexRoute
   '/change/$groupId/$number': typeof ChatChangeGroupIdNumberRoute
   '/group/$groupId/$projectId': typeof ChatGroupGroupIdProjectIdRoute
   '/group/$groupId/board': typeof ChatGroupGroupIdBoardRoute
@@ -400,6 +408,7 @@ export interface FileRoutesById {
   '/projects/$projectKey_/delete': typeof ProjectsProjectKeyDeleteRoute
   '/settings/team_/$clientUserId': typeof SettingsTeamClientUserIdRoute
   '/settings/team_/invite': typeof SettingsTeamInviteRoute
+  '/org/$orgId/': typeof OrgOrgIdIndexRoute
   '/_chat/change/$groupId/$number': typeof ChatChangeGroupIdNumberRoute
   '/_chat/group/$groupId/$projectId': typeof ChatGroupGroupIdProjectIdRoute
   '/_chat/group/$groupId/board': typeof ChatGroupGroupIdBoardRoute
@@ -446,6 +455,7 @@ export interface FileRouteTypes {
     | '/projects/$projectKey/delete'
     | '/settings/team/$clientUserId'
     | '/settings/team/invite'
+    | '/org/$orgId/'
     | '/change/$groupId/$number'
     | '/group/$groupId/$projectId'
     | '/group/$groupId/board'
@@ -490,6 +500,7 @@ export interface FileRouteTypes {
     | '/projects/$projectKey/delete'
     | '/settings/team/$clientUserId'
     | '/settings/team/invite'
+    | '/org/$orgId'
     | '/change/$groupId/$number'
     | '/group/$groupId/$projectId'
     | '/group/$groupId/board'
@@ -535,6 +546,7 @@ export interface FileRouteTypes {
     | '/projects/$projectKey_/delete'
     | '/settings/team_/$clientUserId'
     | '/settings/team_/invite'
+    | '/org/$orgId/'
     | '/_chat/change/$groupId/$number'
     | '/_chat/group/$groupId/$projectId'
     | '/_chat/group/$groupId/board'
@@ -560,6 +572,7 @@ export interface RootRouteChildren {
   ProjectsProjectKeyRoute: typeof ProjectsProjectKeyRoute
   ZeropsNewRoute: typeof ZeropsNewRoute
   ProjectsProjectKeyDeleteRoute: typeof ProjectsProjectKeyDeleteRoute
+  OrgOrgIdIndexRoute: typeof OrgOrgIdIndexRoute
   OrgOrgIdEnvironmentIdThreadIdRoute: typeof OrgOrgIdEnvironmentIdThreadIdRoute
   ServiceStackServiceIdDeployAppVersionIdRoute: typeof ServiceStackServiceIdDeployAppVersionIdRoute
 }
@@ -769,6 +782,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ChatChiefRouteImport
       parentRoute: typeof ChatRoute
     }
+    '/org/$orgId/': {
+      id: '/org/$orgId/'
+      path: '/org/$orgId'
+      fullPath: '/org/$orgId/'
+      preLoaderRoute: typeof OrgOrgIdIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/settings/team_/invite': {
       id: '/settings/team_/invite'
       path: '/team/invite'
@@ -957,6 +977,7 @@ const rootRouteChildren: RootRouteChildren = {
   ProjectsProjectKeyRoute: ProjectsProjectKeyRoute,
   ZeropsNewRoute: ZeropsNewRoute,
   ProjectsProjectKeyDeleteRoute: ProjectsProjectKeyDeleteRoute,
+  OrgOrgIdIndexRoute: OrgOrgIdIndexRoute,
   OrgOrgIdEnvironmentIdThreadIdRoute: OrgOrgIdEnvironmentIdThreadIdRoute,
   ServiceStackServiceIdDeployAppVersionIdRoute:
     ServiceStackServiceIdDeployAppVersionIdRoute,

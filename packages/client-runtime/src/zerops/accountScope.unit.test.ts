@@ -22,39 +22,54 @@ const first = membership("cu-1", "org-1", "First");
 const second = membership("cu-2", "org-2", "Second");
 const third = membership("cu-3", "org-3", "Third");
 
-// witness: packages/client-runtime/src/zerops/accountScope.ts | return organizations[0] ?? null; → return organizations.length === 1 ? (organizations[0] ?? null) : null;
+/** The decision in one word: the selected organization's id, `choose` or `wait`. */
+const decided = (...input: Parameters<typeof resolveActiveZeropsOrganization>) => {
+  const decision = resolveActiveZeropsOrganization(...input);
+  return decision.kind === "selected" ? decision.organization.id : decision.kind;
+};
+
+// witness: packages/client-runtime/src/zerops/accountScope.ts | return taken(storedMembership ?? organizations[0]); → return taken(storedMembership ?? (organizations.length === 1 ? organizations[0] : undefined));
 it("ZV156: An organisation whose membership reads none is not offered by the switcher, and the selection moves to the next; once the person is a member again it is offered again; breaks: a removed person is offered an organisation every action refuses", () => {
-  expect(
-    resolveActiveZeropsOrganization(zeropsClientsFromUser(user([first, second, third])), {
-      preferredClientId: null,
-      storedClientUserId: "cu-2",
-    })?.id,
-  ).toBe("org-2");
+  const remembered = (storedClientUserId: string) => ({
+    preferredClientId: null,
+    storedClientUserId,
+    answered: true,
+  });
+  expect(decided(zeropsClientsFromUser(user([first, second, third])), remembered("cu-2"))).toBe(
+    "org-2",
+  );
 
   const removed = zeropsClientsFromUser(user([first, third]));
   expect(removed.map((organization) => organization.id)).toEqual(["org-1", "org-3"]);
-  expect(
-    resolveActiveZeropsOrganization(removed, {
-      preferredClientId: null,
-      storedClientUserId: "cu-2",
-    })?.id,
-  ).toBe("org-1");
+  expect(decided(removed, remembered("cu-2"))).toBe("org-1");
 
-  expect(
-    resolveActiveZeropsOrganization(zeropsClientsFromUser(user([])), {
-      preferredClientId: null,
-      storedClientUserId: "cu-2",
-    }),
-  ).toBeNull();
+  expect(decided(zeropsClientsFromUser(user([])), remembered("cu-2"))).toBe("choose");
 
   const rejoined = zeropsClientsFromUser(
     user([first, membership("cu-9", "org-2", "Second"), third]),
   );
   expect(rejoined.map((organization) => organization.id)).toEqual(["org-1", "org-2", "org-3"]);
-  expect(
-    resolveActiveZeropsOrganization(rejoined, {
-      preferredClientId: null,
-      storedClientUserId: "cu-1",
-    })?.id,
-  ).toBe("org-1");
+  expect(decided(rejoined, remembered("cu-1"))).toBe("org-1");
+});
+
+// witness: packages/client-runtime/src/zerops/accountScope.ts | if (!input.answered) return { kind: "wait" }; → if (input.answered === undefined) return { kind: "wait" };
+it("ZV-ORGADDRESS: The organization an address names is selected ahead of the remembered one and the choice; one the list kept from an earlier load lacks waits for Zerops' answer, and one that answer lacks too decides nothing; breaks: a link to an organization made a moment before opens the one the browser had last.", () => {
+  const kept = zeropsClientsFromUser(user([first, second]));
+  const answered = zeropsClientsFromUser(user([first, second, third]));
+  const named = (
+    organizations: typeof kept,
+    isAnswer: boolean,
+    storedClientUserId: string | null,
+  ) =>
+    decided(organizations, { preferredClientId: "org-3", storedClientUserId, answered: isAnswer });
+
+  expect(named(answered, true, "cu-1")).toBe("org-3");
+  expect(named(answered, true, null)).toBe("org-3");
+  expect(named(answered, false, "cu-1")).toBe("org-3");
+
+  expect(named(kept, false, "cu-1")).toBe("wait");
+  expect(named(kept, false, null)).toBe("wait");
+
+  expect(named(kept, true, "cu-1")).toBe("org-1");
+  expect(named(kept, true, null)).toBe("choose");
 });

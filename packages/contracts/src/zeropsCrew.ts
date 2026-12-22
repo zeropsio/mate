@@ -295,8 +295,8 @@ export const Crewmate = Schema.Struct({
     Schema.Struct({ host: TrimmedNonEmptyString, reason: Schema.String }),
   ),
   /**
-   * Its next turn waits for its Mate's update: the update holds the crew's own turns while only
-   * the crew's work keeps the Mate busy. Gone once the update passes or lets the crew go. Absent
+   * Its next turn waits for its Mate's update: one the person asked for holds the crew's own turns
+   * while only the crew's work keeps the Mate busy. Gone once the update passes or lets the crew go. Absent
    * otherwise, and from an older server.
    */
   heldForUpdate: Schema.optionalKey(Schema.Literal(true)),

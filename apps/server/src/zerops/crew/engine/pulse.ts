@@ -12,7 +12,7 @@ import * as DateTime from "effect/DateTime";
 import { runProgress, waitsOnMate } from "./decide.run.ts";
 import {
   isAtWork,
-  isWorking,
+  isTurnPurpose,
   loginHold,
   membersInOrder,
   openTaskOf,
@@ -97,17 +97,14 @@ export const crewPulseOf = (state: CrewState, input: PulseInput): CrewPulse | un
 
   const held = new Set(input.held);
   const turns = members.filter((member) => member.active !== null);
-  const coming = members.filter(
-    (member) => member.active === null && isWorking(state, member.handle),
+  // A turn sent and not started yet is on its way, but for one the update holds back.
+  const coming = Object.entries(state.deliveries).some(
+    ([id, delivery]) => !held.has(id) && isTurnPurpose(delivery.purpose),
   );
   const inFlight = Object.entries(state.effects).filter(
     ([id, effect]) => !held.has(id) && !MOVES_NOTHING.has(effect.kind),
   );
-  if (
-    turns.length > 0 ||
-    coming.length > 0 ||
-    inFlight.some(([, e]) => e.kind === "crew.deliver")
-  ) {
+  if (turns.length > 0 || coming || inFlight.some(([, e]) => e.kind === "crew.deliver")) {
     // The run's working stretch; a paused run's turn still ending counts from its own start.
     const oldest = turns.length === 0 ? lastEnd : Math.min(...turns.map((m) => m.active!.since));
     return pulse(

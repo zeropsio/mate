@@ -559,7 +559,7 @@ export function zeropsNavigationLink(options: {
       return "overdue";
     }
     followedSince.set(scope, since);
-    return now + Math.min(Math.max((now - since) / 10, FOLLOW_MIN_MS), FOLLOW_MAX_MS);
+    return now + Math.min(Math.max((now - since) / 50, FOLLOW_MIN_MS), FOLLOW_MAX_MS);
   };
   /** The entity a detail scope observes: `zerops:org:services:p1` → `p1`. */
   const ownerOf = (scope: ScopeKey) => scope.split(":").slice(3).join(":");

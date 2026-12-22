@@ -9,6 +9,13 @@ import { formatRunClock, rollBackTarget } from "@t3tools/client-runtime/zerops";
 import type { PlaceLineRead } from "@t3tools/client-runtime/data/projections/place";
 import { EnvironmentId, ThreadId, type ProviderApprovalDecision } from "@t3tools/contracts";
 import { useState } from "react";
+import { WORK_PRESS_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
+import { Button } from "~/components/ui/button";
+import { Failure } from "~/components/ui/failure";
+import { Input } from "~/components/ui/input";
+import { Text } from "~/components/ui/text";
+import type { ActView } from "~/zerops/act";
+import { cn } from "~/lib/utils";
 
 import { useClientSettings } from "~/hooks/useSettings";
 import { formatUpcomingTimestamp } from "~/timestampFormat";
@@ -19,12 +26,9 @@ import { useSecondsNowMs } from "~/zerops/useNowMs";
 import { mateDecision } from "~/zerops/mateDecision.logic";
 import { SidebarMateAge } from "../SidebarMateAge";
 import type { MateRowSlot } from "../SidebarMateRow.logic";
-import type { FixProblem } from "~/zerops/fixRequest";
-import { fixProblemOf } from "../SidebarProductionChip.logic";
 import type { PlaceItem } from "~/components/zerops/system/placeItem";
 import type { CardProductionVerbs } from "./CardGroupMenu";
 import { ApprovalDetail } from "../../chat/ApprovalDetail";
-import { CardMateLiftActions } from "./ProjectCards";
 import {
   historyOffered,
   placeLines,
@@ -59,23 +63,6 @@ export function useOverviewSlots<T extends PlaceItem>(input: {
   };
 
   /**
-   * What a Mate is told of a broken production when asked to fix it, as the menu's production chip
-   * tells it (`fixProblemOf`); `undefined` where the chip is unread or production is well.
-   */
-  const productionFix = (entry: ProjectsFlowGroup<T>): FixProblem | undefined => {
-    const placed = lines.get(entry.group.groupId);
-    const chip = placed?.production;
-    if (placed === undefined || chip === undefined) return undefined;
-    const { production } = entry.flow;
-    const prodStop = "stop" in production ? production.stop : undefined;
-    return fixProblemOf({
-      chip,
-      failure: placed.releases.kind === "answered" ? placed.releases.failure : undefined,
-      down: prodStop === undefined ? [] : (placed.places[prodStop.id]?.down ?? []),
-    });
-  };
-
-  /**
    * What production's rarer verbs need on its card's ···: its place, the release it would roll
    * back to while it runs well, and whether it has a history to open — `undefined` with no
    * production to speak of.
@@ -104,7 +91,6 @@ export function useOverviewSlots<T extends PlaceItem>(input: {
     cardPlaces,
     productionBroken,
     productionVerbs,
-    productionFix,
   };
 }
 
@@ -291,4 +277,139 @@ export function CardMateWrite({
       onReply={(text) => (decision?.kind === "questions" ? onOpen() : onAsk(text))}
     />
   );
+}
+
+const NO_CHOICES: ReadonlyArray<CardMateChoice> = [];
+
+/** A choice a lifted Mate offers in place: a question's option, an approval's decision. */
+interface CardMateChoice {
+  readonly label: string;
+  readonly primary: boolean;
+  readonly onPick: () => void;
+}
+
+/**
+ * A lifted Mate's buttons: a plan's Accept and Ask <Mate> to change it, a question's options and
+ * Answer…, a failure's Ask <Mate> to fix it. Ask <Mate> to change it and Answer…
+ * open a reply in the card; Escape gives the buttons back. What its conversation answers in
+ * place (`useMateWrite`) is one act (`act`): the pressed button says its working word, every press holds while it
+ * is under way, and its wait and failure are said under them.
+ */
+export function CardMateLiftActions({
+  name,
+  lift,
+  onApprove,
+  onReply,
+  onFix,
+  choices = NO_CHOICES,
+  allowText = true,
+  act,
+  pressed = null,
+  error,
+}: {
+  readonly name: string;
+  readonly lift: NonNullable<CardMateReading["lift"]>;
+  /** Approves the plan in place; `undefined` while its plan is still being read. */
+  readonly onApprove: (() => void) | undefined;
+  readonly onReply: (text: string) => void;
+  readonly onFix: () => void;
+  /** A question's options, an approval's choices. */
+  readonly choices?: ReadonlyArray<CardMateChoice>;
+  /** Whether it takes an answer in words. */
+  readonly allowText?: boolean;
+  /** The act its presses send, where it answers in place. */
+  readonly act?: ActView;
+  /** Which press sent the act under way (`approve`, `reply`, a choice's label). */
+  readonly pressed?: string | null;
+  readonly error?: string | undefined;
+}) {
+  const [replying, setReplying] = useState(false);
+  const [text, setText] = useState("");
+  const label = lift.kind === "plan" ? `Tell ${name} what to change` : `Answer ${name}`;
+  const busy = act?.busy === true;
+  /** A press's words: the act's working word on the press that sent it. */
+  const wordOf = (which: string, words: string) =>
+    busy && pressed === which ? (
+      <span className={cn(act?.cue === true && "animate-clock-breathe")}>{act?.word}</span>
+    ) : (
+      words
+    );
+  const said =
+    error !== undefined ? (
+      <Failure className="basis-full" cause={error} role="status" size="line" />
+    ) : act?.line == null ? null : (
+      <Text className="basis-full" role="status" variant="remark">
+        {act.line}
+      </Text>
+    );
+  if (replying)
+    return (
+      <>
+        <form
+          className="relative z-1 flex basis-full flex-nowrap gap-1.5"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (text.trim().length === 0) return;
+            onReply(text.trim());
+            setReplying(false);
+            setText("");
+          }}
+        >
+          <Input
+            aria-label={label}
+            autoFocus
+            className="min-w-0 flex-1"
+            onChange={(event) => setText(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key !== "Escape") return;
+              event.stopPropagation();
+              setReplying(false);
+            }}
+            placeholder={label}
+            value={text}
+          />
+          <Button disabled={busy} type="submit">
+            {wordOf("reply", "Send")}
+          </Button>
+        </form>
+        {said}
+      </>
+    );
+  switch (lift.kind) {
+    case "plan":
+      return (
+        <>
+          <Button disabled={onApprove === undefined || busy} onClick={onApprove}>
+            {wordOf("approve", WORK_PRESS_WORDS.accept)}
+          </Button>
+          <Button disabled={busy} onClick={() => setReplying(true)} variant="secondary">
+            {wordOf("reply", WORK_PRESS_WORDS.change(name))}
+          </Button>
+          {said}
+        </>
+      );
+    case "question":
+      return (
+        <>
+          {choices.map((choice) => (
+            <Button
+              disabled={busy}
+              key={choice.label}
+              onClick={choice.onPick}
+              variant={choice.primary ? "primary" : "secondary"}
+            >
+              {wordOf(choice.label, choice.label)}
+            </Button>
+          ))}
+          {allowText ? (
+            <Button disabled={busy} onClick={() => setReplying(true)} variant="secondary">
+              {wordOf("reply", "Answer…")}
+            </Button>
+          ) : null}
+          {said}
+        </>
+      );
+    case "fix":
+      return <Button onClick={onFix}>Ask {name} to fix it</Button>;
+  }
 }

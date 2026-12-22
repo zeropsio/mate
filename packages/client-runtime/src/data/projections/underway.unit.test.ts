@@ -8,7 +8,7 @@ import {
   processValue,
   zeropsVersion,
 } from "../__fixtures__/account.ts";
-import { followingProcess, historyScope, processScope, runningScope } from "../families/process.ts";
+import { historyScope, processScope, runningScope } from "../families/process.ts";
 import { linkKeys } from "../model.ts";
 import type { AccountInput } from "../reducer.ts";
 import { makeAccountStore, readsOfState } from "../store.ts";
@@ -147,14 +147,12 @@ it("PJ-RESTARTFAILED: A restart that failed says why in every tab until the serv
 });
 
 // witness: packages/client-runtime/src/data/projections/underway.ts |   if (!processRunning(process.status) || read.phase(scope) !== "refused") return said; →   return said;
-it("PJ-RESTARTFOLLOWED: Whoever draws a service's running restart follows it by its process, and one nobody can say the end of frees the service with the reason; breaks: a colleague waits for a push, or Restart is never offered again", () => {
+it("PJ-RESTARTFOLLOWED: A followed restart nobody can say the end of frees the service with the reason; breaks: Restart is never offered again", () => {
   const store = makeAccountStore(AtomRegistry.make());
   const key = { ...project, serviceIds: ["app", "worker"] };
   liveZerops({ running: [restart("proc-1", "app"), restart("proc-2", "other")] }).forEach(
     store.dispatch,
   );
-  const demand = followingProcess("proc-1");
-  expect(restartsUnderway.demand!(readsOfState(store.state()), key)).toEqual([demand]);
   const scope = processScope(ORG, "proc-1");
   const tell = (event: StreamEvent) =>
     store.dispatch({ kind: "stream", key: scope, now: PRESSED, event });

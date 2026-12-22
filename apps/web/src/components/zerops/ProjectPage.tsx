@@ -260,8 +260,8 @@ function useProjectAutomated(groupId: string): ProjectPageAutomated | undefined 
 
 /**
  * "Ask <Mate> to fix it" on a place that is not well: the person's own Mate in the project they
- * last talked to (`useFixMates`), its composer written with the problem as the menu's chip words it
- * (`fixProblemOf`) — none where the person has no Mate here.
+ * last talked to (`useFixMates`), its composer written with the problem — none where the person has
+ * no Mate here.
  */
 function usePlaceFix(groupId: string): ProjectPageFacts["fixOf"] {
   const fixer = useFixMates({ projectId: groupId, groupId })[0];

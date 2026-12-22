@@ -1312,13 +1312,16 @@ it.effect(
       expect([restart.said(), restart.reads()]).toEqual(["RUNNING", 1]);
       yield* restart.pass(1_000);
       expect(restart.reads()).toBe(2);
+      // A restart may take a minute: its end is still read within two seconds.
+      for (let second = 0; second < 60; second += 1) yield* restart.pass(1_000);
       restart.zerops.status = "FINISHED";
-      yield* restart.pass(1_000);
-      expect([restart.said(), restart.reads()]).toEqual(["FINISHED", 3]);
+      yield* restart.pass(2_000);
+      expect(restart.said()).toBe("FINISHED");
+      const asked = restart.reads();
       yield* restart.push("RUNNING", 7);
       expect(restart.said()).toBe("FINISHED");
       yield* restart.pass(60_000);
-      expect(restart.reads()).toBe(3);
+      expect(restart.reads()).toBe(asked);
       yield* restart.stop;
     }),
 );
@@ -1353,7 +1356,7 @@ it.effect(
         fault: { message: "Zerops has not said within an hour how it ended." },
       });
       const asked = restart.reads();
-      expect(asked).toBeLessThan(400);
+      expect(asked).toBeLessThan(500);
       yield* restart.pass(600_000);
       expect(restart.reads()).toBe(asked);
       restart.link.retryDetail(restart.demand);

@@ -135,7 +135,7 @@ export interface DetailListing {
   readonly member?: true;
   /**
    * A member read by its id that has an end (`FamilySpec.ended`): while it is demanded and has not
-   * ended it is read again after a tenth of the time it was followed, 1 to 10 s, until its end is
+   * ended it is read again after a fiftieth of the time it was followed, 1 to 10 s, until its end is
    * read — its owner's push may be a minute late. A hidden tab reads nothing and looks once when it
    * returns. Followed for `boundMs` without an end, the listing is refused with `overdue`: nobody
    * asks again but the person, and its reader says the end is not known.
