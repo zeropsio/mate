@@ -12,6 +12,7 @@ import {
   mainRefused,
   gitStageAccess,
   nearlyFull,
+  productionBranch,
   sized,
   synced,
   syncing,
@@ -158,7 +159,13 @@ export default defineFlow(states, {
       { ...weather, name: "harbor-infra" },
     ]),
     "syncing-and-diverged": fixture(harbor, harborName, [syncing, diverged]),
-    "github-lost": fixture(harbor, harborName, [archived, gone, mainRefused, synced]),
+    "github-lost": fixture(harbor, harborName, [
+      archived,
+      gone,
+      mainRefused,
+      productionBranch,
+      synced,
+    ]),
     "github-return": {
       ...owner,
       props: { groupId: kettle, search: { tab: "code", mirror: kettle, repo: weather.name } },

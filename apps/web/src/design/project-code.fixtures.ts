@@ -104,6 +104,17 @@ export const gone = {
   remote: { ...lostRemote, url: "https://github.com/acme/harbor-old.git", githubState: "gone" },
 } satisfies RepoListEntry;
 
+export const productionBranch = {
+  ...synced,
+  name: "harbor-shop",
+  remote: {
+    ...remote,
+    url: "https://github.com/acme/harbor-shop.git",
+    githubState: "present",
+    pauseReason: "production_branch",
+  },
+} satisfies RepoListEntry;
+
 export const mainRefused = {
   ...synced,
   name: "harbor-site",

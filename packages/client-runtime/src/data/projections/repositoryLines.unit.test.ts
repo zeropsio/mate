@@ -86,15 +86,17 @@ it("PJ-GITHUB-GONE: A repository GitHub archived, deleted or put out of the app'
 });
 
 // witness: packages/client-runtime/src/zerops/repoState.ts | const paused = pausedWords(remote.pauseReason); → const paused = pausedWords(remote.divergedSince);
-it("PJ-MIRROR-PAUSED: A mirror HQ says stands still for a refused main, an unreachable or refusing GitHub, or a reason this client does not know is never In sync; only GitHub's refusal of the app offers Reconnect, and a refused main offers Check again; breaks: a paused mirror reads In sync, or a person who allowed the app on main waits for HQ's next retry with no way to ask now", () => {
+it("PJ-MIRROR-PAUSED: A mirror HQ says stands still for HQ's own production rule, a refused main, an unreachable or refusing GitHub, or a reason this client does not know is never In sync; only GitHub's refusal of the app offers Reconnect, and a refused main offers Check again; breaks: a push HQ's own rule holds back sends the person to Reconnect GitHub, a paused mirror reads In sync, or a person who allowed the app on main waits for HQ's next retry with no way to ask now", () => {
   expect({
     refusedMain: said(viaApp("a", { pauseReason: "main_refused" })),
+    productionBranch: said(viaApp("p", { pauseReason: "production_branch" })),
     unreachable: said(viaApp("b", { pauseReason: "github_unreachable" })),
     refused: said(viaApp("c", { pauseReason: "github_refused" })),
     later: said(viaApp("d", { pauseReason: "rate_limited" })),
     following: said(viaApp("e", { pauseReason: null })),
   }).toEqual({
     refusedMain: { tone: "warning", fix: "check", inSync: false },
+    productionBranch: { tone: "warning", fix: undefined, inSync: false },
     unreachable: { tone: "warning", fix: undefined, inSync: false },
     refused: { tone: "warning", fix: "reconnect", inSync: false },
     later: { tone: "warning", fix: undefined, inSync: false },

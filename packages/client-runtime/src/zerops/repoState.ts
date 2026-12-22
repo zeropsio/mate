@@ -156,6 +156,13 @@ function pausedWords(
     case null:
     case "main_diverged":
       return undefined;
+    // HQ's own rule, not GitHub's: only a release writes a branch a Git production deploys from.
+    case "production_branch":
+      return {
+        line: "Paused · Production deploys from a branch Mate would push. Only a release writes there",
+        tone: "warn",
+        fix: null,
+      };
     case "main_refused":
       return {
         line: "Paused · GitHub refused Mate's push of main (branch rules). Allow the app on main there, then Check again",
