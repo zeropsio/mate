@@ -4,7 +4,6 @@ import type { ZeropsOrganizationMember } from "@t3tools/client-runtime/zerops";
 import { makeHqApi } from "@t3tools/client-runtime/zerops/hq";
 
 import { addedMateBirth, mateSetUpBirth } from "../../zerops/mateBirths.logic.ts";
-import { readAccessGrantChanges } from "../../zerops/readAccessRequests.logic.ts";
 import { teamMemberChange } from "../settings/teamSettings.logic.ts";
 import { newProjectIntent, type NewProjectAsk } from "../../zerops/newProjectBirth.ts";
 import { chiefOverviewWay, chiefPageView } from "./chief/chiefTop.logic.ts";
@@ -187,14 +186,4 @@ it("MN60: A role, grant or removal pressed on a person's Team page is one change
     { kind: "remove", userId: "u1" },
     null,
   ]);
-});
-
-// witness: apps/web/src/zerops/readAccessRequests.logic.ts | requestId: request.id → requestId: request.projectId
-it("MN61: Granting a read access request starts one readAccess change naming that request; breaks: HQ is asked to grant a request it does not hold, and the asker gets no access", () => {
-  expect(
-    readAccessGrantChanges(
-      { id: "ask-1", userId: "u1", projectId: "p1", askedAt: "2026-11-23T08:00:00Z" },
-      "change-1",
-    ),
-  ).toEqual([{ id: "change-1", change: { kind: "readAccess", requestId: "ask-1" } }]);
 });

@@ -38,6 +38,8 @@ const answeredByHq = (_read: unknown, _intent: unknown, receipt: OperationReceip
 export const startAccessChanges: OperationKind<"start-access-changes"> = {
   kind: "start-access-changes",
   executor: "hq",
+  // The same ids answer the same changes (`startAccessChanges`), so a lost answer is sent again.
+  replayByRequestId: true,
   reflected: answeredByHq,
 };
 

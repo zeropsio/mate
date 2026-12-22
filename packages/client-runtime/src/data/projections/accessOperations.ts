@@ -1,7 +1,7 @@
 /**
  * The access changes HQ's `access:<id>` navigation keys show the viewer (`hqAccessOperation`): their
- * own, and for an Owner or Admin another maker's while it waits, each as a person's row reads it:
- * running, waiting for its maker's fresh sign-in, or failed, in words. A change HQ ended without
+ * own, and another maker's while it runs (for an Owner or Admin also while it waits), each as a person's
+ * row reads it: running, waiting for its maker's fresh sign-in, or failed, in words. A change HQ ended without
  * failure has no key, so no row; nothing here is the tab's copy.
  *
  * @module data/projections/accessOperations
@@ -22,7 +22,7 @@ import {
 type Operation = NonNullable<HqAccessOperation["operation"]>;
 type ChangeKind = HqAccessOperation["change"]["kind"];
 
-/** One access change of the viewer's, as a person's row says it. */
+/** One access change the viewer sees, as a person's row says it. */
 export interface AccessOperationRow {
   readonly id: string;
   readonly kind: ChangeKind;
@@ -153,7 +153,7 @@ export function accessOperationRows(
 
 export const NO_ACCESS_OPERATIONS: ReadonlyArray<AccessOperationRow> = [];
 
-/** The viewer's access changes in an organization, as HQ's navigation shows them to their maker. */
+/** The access changes in an organization that HQ's navigation shows the viewer. */
 export const accessOperations: Projection<
   { readonly orgId: string; readonly viewer: string | null },
   ReadonlyArray<AccessOperationRow>
