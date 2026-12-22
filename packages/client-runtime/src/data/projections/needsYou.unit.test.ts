@@ -59,6 +59,9 @@ const at = "2026-12-03T08:00:00Z";
 const viewer = ZeropsUserId.make("user");
 const colleague = ZeropsUserId.make("colleague");
 const presence = { online: true, since: at, overview: "live" } as const;
+/** A stopped Mate holds no link to HQ. */
+const presenceWhile = (status: string) =>
+  status === "STOPPED" ? ({ online: false, since: at, overview: "none" } as const) : presence;
 const main = ThreadId.make("main");
 const revision = { kind: "hq", incarnation: "test", revision: 1 } as const;
 
@@ -1435,7 +1438,10 @@ it("PJ-STOPPEDASK: A change whose ask would have its Mate act (Fix, Try again) a
   const { store, read } = account();
   for (const input of membershipInputs("OWNER")) store.dispatch(input);
   wrenOnZerops("STOPPED").forEach(store.dispatch);
-  seedHqNavigation(store, orgId, { mates: { [projectId]: { presence } }, person });
+  seedHqNavigation(store, orgId, {
+    mates: { [projectId]: { presence: presenceWhile("STOPPED") } },
+    person,
+  });
   const change = (number: number) =>
     ({
       repos: [{ repo: "api", hasHead: true }],
@@ -1570,7 +1576,7 @@ it("PJ-GIVEN: A task a colleague put for the reader's Mate asks the reader to ta
     seedHqNavigation(store, orgId, {
       mates: {
         [projectId]: {
-          presence,
+          presence: presenceWhile(status),
           identity: {
             environmentId: EnvironmentId.make("wren-environment"),
             serverVersion: "0.16.400",
@@ -1764,7 +1770,7 @@ it("PJ-SENDSTOPPED: A stopped Mate's question to another Mate asks nobody until 
     } as const;
     seedHqNavigation(store, orgId, {
       person,
-      mates: { [projectId]: { presence, asks: { "send:p-1": ask } } },
+      mates: { [projectId]: { presence: presenceWhile(status), asks: { "send:p-1": ask } } },
     });
     return read().items.map(({ kind }) => kind);
   };

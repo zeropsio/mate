@@ -121,8 +121,9 @@ function useSettingsMateState(
   const row = useMateRow(projectId);
   const inFlight =
     mateDeletionLine(deletion) ??
-    mateRestartLine(restart) ??
-    mateProjectChangeLine(projectChange) ??
+    (row.backBeforeHq
+      ? undefined
+      : (mateRestartLine(restart) ?? mateProjectChangeLine(projectChange))) ??
     mateHandOverLine(mateHandOverOf(operation)) ??
     mateMoveLine(projectMoveOf(operation), candidate?.project.name ?? name) ??
     // Set up Mate makes it a computer: it comes up, as its menu row says, not Not answering.

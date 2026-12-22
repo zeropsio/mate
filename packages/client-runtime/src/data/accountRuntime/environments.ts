@@ -971,7 +971,8 @@ export function makeEnvironmentWiring(options: EnvironmentWiringOptions): Enviro
   const downs = new Map<EnvironmentId, () => void>();
   /**
    * A Mate the platform says is down attempts no socket (`ConnectionAdmission.down`): its server
-   * is not there to answer, and the status push that says ACTIVE again lets it go.
+   * is not there to answer, and the status push that says ACTIVE again, or HQ's word that the Mate
+   * is back, lets it go.
    */
   const updateDowns = () => {
     const admission = ports.admission;

@@ -7,6 +7,7 @@
  */
 import type { ContainerMachine } from "../../zerops/environments/containerMachine.ts";
 import type { EnvironmentMachine } from "../../zerops/environments/environmentMachine.ts";
+import type { Instant } from "../../zerops/environments/exchange.ts";
 import { MATE_ENVIRONMENTS, SHOWN_MATES, type MateLinkValue } from "../families/mateLink.ts";
 import type { Projection } from "../store.ts";
 
@@ -46,6 +47,18 @@ export const mateLink: Projection<string, MateLinkValue | null> = {
     return fact.kind === "known" ? fact.value : null;
   },
   equals: (left, right) => left === right,
+};
+
+/**
+ * Since when this tab has been without a Mate it had reached: the loss of its socket, or HQ's word
+ * that the Mate is back when that came later — the absence ended then, and what is left is this
+ * tab's own way in. Undefined while the socket holds or never opened.
+ */
+export const mateAwaySince = ({ environment, container }: MateLinkValue): Instant | undefined => {
+  const lost = environment.linkLostAt;
+  if (lost === null) return undefined;
+  const back = container.hqBackAt;
+  return back !== null && back.mono > lost.mono ? back : lost;
 };
 
 /**

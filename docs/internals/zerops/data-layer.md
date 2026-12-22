@@ -111,7 +111,9 @@ never queued. A wait for fresh HQ evidence (an accepted write's settlement, a bi
 live HQ.
 
 HQ owns a Mate's online presence through its link. The browser's own probe supplies reachability
-of the Mate's public address from that browser, since it takes a separate path.
+of the Mate's public address from that browser, since it takes a separate path. Zerops pushes a
+status late, so while HQ says the link is live only a deletion says the Mate is down
+(`containerMachine`).
 
 - The Mate's Crew snapshot owns the run, its pieces, its attention and its clock. The Crew digest
   relayed by HQ carries enough evidence for the menu's crewmate faces and attention summary.

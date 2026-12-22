@@ -54,6 +54,26 @@ it("PJ112: A Mate HQ says is linked is never said to have failed because Zerops 
   registry.dispose();
 });
 
+// witness: packages/client-runtime/src/data/projections/mateRecovery.ts | read.derived(hqMateLink, key) === "live" → false
+it("PJ-LATESTOP: A Mate HQ says is linked is not said to be stopped while Zerops still lists its container stopped, and one with no link is; breaks: the page of a Mate somebody just started offers its Start for a minute more", () => {
+  const registry = AtomRegistry.make();
+  const store = makeAccountStore(registry);
+  liveZerops({
+    projects: [{ id: "p" }],
+    services: [{ id: "s", projectId: "p", status: "STOPPED" }],
+    running: [],
+  }).forEach(store.dispatch);
+  const said = (online: boolean) => {
+    seedHqNavigation(store, ORG, {
+      mates: { p: { presence: { online, since: "2026-11-20T20:04:30Z", overview: "none" } } },
+    });
+    return registry.get(store.data.project(mateRecovery, key)).stop;
+  };
+  expect(said(true)).toBeUndefined();
+  expect(said(false)).toBe("stopped");
+  registry.dispose();
+});
+
 // witness: packages/client-runtime/src/zerops/environments/containerMachine.ts | if (machine.hq === "coming" || platformSaysDown(machine)) return { kind: "none" }; → if (platformSaysDown(machine)) return { kind: "none" };
 it("PJ148: A new Mate's container is not read while HQ holds its birth open with no link, and is read once as HQ says it linked; breaks: the page fills with failed requests for the minutes its container starts", () => {
   const registry = AtomRegistry.make();
