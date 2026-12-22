@@ -7,6 +7,9 @@ import { panelDraws, type PanelTarget } from "../zerops/panelDoors.logic";
 // Controls inside the transcript render from the conversation's admission.
 export const ConversationWatchContext = createContext(false);
 
+/** An ask answered under a row that already says it (Needs you): its card draws no frame and no title. */
+export const AskUnderRowContext = createContext(false);
+
 /** What the person reaches in the conversation's Mate, by door (`useMateReach`). */
 export const ConversationReachContext = createContext<MateReach>(OWN_MATE_REACH);
 

@@ -17,6 +17,7 @@ import { type AskState, answeredWords } from "../../ask/ask.logic";
 import type { GitMirrorAppEntry, GitMirrorApps } from "~/zerops/useGitMirrorApps";
 
 import { githubName } from "@t3tools/client-runtime/zerops/repoState";
+import { originAddress } from "@t3tools/shared/askWords";
 import { countWords, listWords } from "@t3tools/shared/listWords";
 import { type GithubAnswer, ORIGIN_PARAM } from "../github/githubReturn";
 import {
@@ -744,11 +745,6 @@ export function originSheetReturn(href: string, url: string): string {
 /** The asked address as the return carries it: `github.com/owner/name`, lowercased. */
 export const originSheetMark = (url: string) => originAddress(url).toLowerCase();
 
-/** The repository's address as people write it: `github.com/owner/repo`. */
-export function originAddress(url: string): string {
-  return url.replace(/^https:\/\//iu, "").replace(/\.git\/?$/u, "");
-}
-
 /** What an answered card folds to: where the code is kept, who, when; `null` for any other state. */
 export function originKeptWords(state: AskState): string | null {
   return state.kind === "done" &&
@@ -768,12 +764,6 @@ export function originNotConnected(words: string): boolean {
 /** The card's subject once answered: the repository, and the branch asked about. */
 export function originAskSubject(url: string, ref?: string): string {
   return ref === undefined ? originAddress(url) : `${originAddress(url)}, branch ${ref}`;
-}
-
-/** The card's question. */
-export function originAskQuestion(url: string, ref?: string): string {
-  const branch = ref === undefined ? "" : `, branch ${ref}`;
-  return `Where do you keep the code of ${originAddress(url)}${branch}?`;
 }
 
 /**

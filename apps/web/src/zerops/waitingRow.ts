@@ -124,9 +124,8 @@ function rowOf(
               text: activity === undefined ? undefined : mateStoppedNamed(activity, asking.name),
               error: activity?.errorLine,
             }
-          : {
-              text: activity?.question ?? activity?.snippet,
-            }),
+          : // Its question or nothing: its last message is no question.
+            { text: activity?.question }),
         ...(activity?.asksFor === "start" ? { startQuestion: true as const } : {}),
       },
     };

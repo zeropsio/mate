@@ -221,7 +221,7 @@ it("HO45: HQ's digest and the V1 shell carry the engine row's state, with a plan
   }
 });
 
-// witness: apps/server/src/zerops/engineOverview.ts | pendingQuestion: input ? lineOf(state.words ?? undefined) : null, → pendingQuestion: input && view.activeRun !== null ? lineOf(state.words ?? undefined) : null,
+// witness: apps/server/src/zerops/engineOverview.ts | pendingQuestion: state.kind === "waiting" ? lineOf(state.words ?? undefined) : null, → pendingQuestion: state.kind === "waiting" && view.activeRun !== null ? lineOf(state.words ?? undefined) : null,
 it("HO19: A value asked of the person reads needs you on its conversation's shell and in the attention wherever the row waits on it, also after the turn that asked ended", () => {
   const rows: ReadonlyArray<Partial<ConversationView>> = [
     { activeRun: run(1, { state: "running" }) },
@@ -251,7 +251,7 @@ it("HO19: A value asked of the person reads needs you on its conversation's shel
         resolveThreadStatus(chat.shell).kind,
         mateAttentionOf([chat], undefined, source).questions.length,
       ],
-      ["waiting", "vault", true, "Stripe charges cards.", "input", 1],
+      ["waiting", "vault", true, "Can you add STRIPE_SECRET_KEY to the vault?", "input", 1],
     );
   }
 });

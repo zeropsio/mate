@@ -455,6 +455,8 @@ numbered steps of these. Every ask is the same card, in two densities, both comp
   good and tells its Mate nothing, often long after its run ended, so "Not now" would promise an
   ask that never comes back. It says "Not needed", in its menu and on its closed line.
 - **Placement**: the card stands in the conversation where it was asked and is answered there.
+  The same card answers it under its Needs you row on the Overview, without its frame and its
+  title: the row says what it asks.
   Above the composer's trailing corner floats only the pointer, while a vault value asked here
   waits on the reader: the one value's title, or "N vault values wait", with an arrow the way the
   next one's card lies; each press goes to the next. It floats over the conversation and never

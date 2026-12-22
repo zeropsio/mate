@@ -186,7 +186,7 @@ function shellStateOf(state: ConversationRowState, view: ConversationView) {
     hasPendingApprovals: approval,
     hasPendingUserInput: input,
     backgroundLiveness: background ? ("working" as const) : null,
-    pendingQuestion: input ? lineOf(state.words ?? undefined) : null,
+    pendingQuestion: state.kind === "waiting" ? lineOf(state.words ?? undefined) : null,
     usagePause:
       state.kind === "paused" && pause?.resetsAt != null
         ? {

@@ -2,6 +2,7 @@
 import type { EnvironmentId, MateAttention, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
 import type { MateLiveView, NavigationConversationRow } from "@t3tools/shared/hqMates";
 import {
+  asksPerson,
   mateMarkStateForThread,
   toneIdForKind,
   type ThreadStatusKind,
@@ -216,7 +217,7 @@ export function projectMateActivity(input: MateActivityInput): ZeropsAgentActivi
       ? { waitsOnHelpers, ...(backgroundWork === undefined ? {} : { backgroundWork }) }
       : {}),
     ...(working && stopping === true ? { stopping } : {}),
-    ...(kind === "input" && asked !== undefined ? { question: asked } : {}),
+    ...(asksPerson(kind) && asked !== undefined ? { question: asked } : {}),
     ...((kind === "failed" || read.usageLimited === true) && errorLine !== undefined
       ? { errorLine }
       : {}),

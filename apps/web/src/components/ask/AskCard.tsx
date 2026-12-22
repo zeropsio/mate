@@ -49,7 +49,7 @@ import {
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { subscribeSecond } from "~/lib/secondTicker";
 import { formatWorkDuration } from "../chat/conversation.logic";
-import { ConversationWatchContext } from "../chat/conversationWatch";
+import { AskUnderRowContext, ConversationWatchContext } from "../chat/conversationWatch";
 
 import { Button } from "../ui/button";
 import { Card } from "../ui/card";
@@ -201,7 +201,8 @@ function bodyOf(children: ReactNode): ReactNode | undefined {
  * under them where on production it acts and the why, what the press needs with its hint, what its
  * head unfolds, and its presses last. Told (answered, put off, replaced), it stays the same card
  * and what became of it stands where its presses stood, and what it became (the task a Board put
- * made) under its line.
+ * made) under its line. Under a row that says the ask (`AskUnderRowContext`) it is the same parts
+ * with no frame and no title of its own, what explains it open, until it is told.
  */
 export function AskCard(props: AskCardProps) {
   const { title, why, where } = props;
@@ -211,6 +212,7 @@ export function AskCard(props: AskCardProps) {
   const Icon = kind.icon;
   const standing = askStanding(props.state);
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const underRow = use(AskUnderRowContext) && standing !== "told";
 
   const asking =
     standing === "asking" || (props.mayWithdraw === true && props.state === "othersToAnswer");
@@ -218,39 +220,61 @@ export function AskCard(props: AskCardProps) {
   const note = asking && props.note !== undefined && props.note !== null ? props.note : null;
   const details = asking && props.details !== null ? props.details : undefined;
   const { open } = props;
+  const lines = (
+    <>
+      {props.line === undefined ? null : (
+        <Text className="line-clamp-2" render={<p />} variant="remark">
+          {props.line}
+        </Text>
+      )}
+      {(why === null || why === undefined) && production === null ? null : (
+        <Text className="line-clamp-2" render={<p />} variant="remark" data-ask-why>
+          {production === null ? null : (
+            <span className="text-foreground" data-ask-production="">
+              {production}{" "}
+            </span>
+          )}
+          {why?.words}
+        </Text>
+      )}
+    </>
+  );
+  const more =
+    asking && !watching && props.onNotNow !== undefined ? (
+      <NotNowMenu
+        disabled={props.state === "working"}
+        label={props.notNowLabel ?? NOT_NOW}
+        onNotNow={props.onNotNow}
+      />
+    ) : undefined;
+  const holds =
+    body === undefined && note === null ? null : (
+      // What the press needs and its hint, tight under it: one group.
+      <div className="grid min-w-0 gap-1.5">
+        {body === undefined ? null : <div className="grid min-w-0 gap-2 empty:hidden">{body}</div>}
+        {note === null ? null : (
+          <Text render={<p />} variant="note">
+            {note}
+          </Text>
+        )}
+      </div>
+    );
+  if (underRow)
+    return (
+      <AskUnderRow end={props.footer} lines={lines} marks={askMarks(props)} more={more}>
+        {holds}
+        {details === undefined ? null : (
+          <div className="grid min-w-0 gap-2 text-body text-foreground">{details}</div>
+        )}
+      </AskUnderRow>
+    );
   return (
     <ConversationCard
       end={props.footer}
-      lines={
-        <>
-          {props.line === undefined ? null : (
-            <Text className="line-clamp-2" render={<p />} variant="remark">
-              {props.line}
-            </Text>
-          )}
-          {(why === null || why === undefined) && production === null ? null : (
-            <Text className="line-clamp-2" render={<p />} variant="remark" data-ask-why>
-              {production === null ? null : (
-                <span className="text-foreground" data-ask-production="">
-                  {production}{" "}
-                </span>
-              )}
-              {why?.words}
-            </Text>
-          )}
-        </>
-      }
+      lines={lines}
       mark={<Icon />}
       marks={askMarks(props)}
-      more={
-        asking && !watching && props.onNotNow !== undefined ? (
-          <NotNowMenu
-            disabled={props.state === "working"}
-            label={props.notNowLabel ?? NOT_NOW}
-            onNotNow={props.onNotNow}
-          />
-        ) : undefined
-      }
+      more={more}
       onGround={details === undefined ? open?.onOpen : undefined}
       // A folded card's title carries what it became: it stands whole, never clamped mid-answer.
       titlePresses={details !== undefined || open !== undefined || props.titleAfter !== undefined}
@@ -312,23 +336,38 @@ export function AskCard(props: AskCardProps) {
       told={standing === "told"}
       waits={(props.waits ?? props.state === "waiting") && !watching}
     >
-      {body === undefined && note === null ? null : (
-        // What the press needs and its hint, tight under it: one group.
-        <div className="grid min-w-0 gap-1.5">
-          {body === undefined ? null : (
-            <div className="grid min-w-0 gap-2 empty:hidden">{body}</div>
-          )}
-          {note === null ? null : (
-            <Text render={<p />} variant="note">
-              {note}
-            </Text>
-          )}
-        </div>
-      )}
+      {holds}
       {details === undefined || !detailsOpen ? null : (
         <div className="grid w-full min-w-0 gap-2 text-body text-foreground">{details}</div>
       )}
     </ConversationCard>
+  );
+}
+
+/** An ask's parts under a row that says it (`AskUnderRowContext`): no frame, no title, ··· by its presses. */
+export function AskUnderRow({
+  children,
+  end,
+  lines,
+  marks,
+  more,
+}: {
+  readonly children: ReactNode;
+  /** Its presses. */
+  readonly end: ReactNode;
+  readonly lines: ReactNode;
+  readonly marks: ReturnType<typeof askMarks>;
+  readonly more: ReactNode;
+}) {
+  return (
+    <div {...marks} className="@container grid min-w-0 gap-2.5">
+      <div className="grid min-w-0 gap-2 empty:hidden">{lines}</div>
+      {children}
+      <div className="flex min-w-0 items-center gap-2 empty:hidden">
+        <div className="min-w-0 flex-1 empty:hidden">{end}</div>
+        <div className="ms-auto shrink-0 empty:hidden">{more}</div>
+      </div>
+    </div>
   );
 }
 

@@ -17,7 +17,7 @@ import { useContext, useEffect } from "react";
 import { AccountStoreContext } from "~/zerops/accountData";
 import { useProjection } from "~/zerops/ZeropsAccountData";
 import type { GithubReach } from "~/zerops/useGitMirrorApps";
-import { originAddress } from "./originAsk.logic";
+import { originAddress } from "@t3tools/shared/askWords";
 
 /** The card's reading of GitHub's answer: `public`, `hidden` (private or gone) or `unknown`. */
 export type OriginVisibility = GithubVisibility;

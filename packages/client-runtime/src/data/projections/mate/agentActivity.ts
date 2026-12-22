@@ -22,6 +22,7 @@ import {
   pathNames,
 } from "@t3tools/shared/messagePreview";
 import {
+  asksPerson,
   hasUnseenCompletion,
   mateMarkStateForThread,
   resolveThreadStatus,
@@ -558,15 +559,15 @@ function agentActivityLiveStep(
 }
 
 /**
- * The question it waits on the person to answer, while that is what it
- * waits on — an approval waiting first is no question. Quoted by the server
- * the way a preview is; absent where none is relayed.
+ * What it asks the person while it waits on them: a question, or what an
+ * approval would let it do ("May I run …?"). Quoted by the server the way a
+ * preview is; absent where none is relayed.
  */
 function agentActivityQuestion(
   thread: Pick<AgentActivityThread, "pendingQuestion">,
   kind: ThreadStatusKind,
 ): { readonly question?: string } {
-  if (kind !== "input") return {};
+  if (!asksPerson(kind)) return {};
   const question = thread.pendingQuestion?.trim();
   return question === undefined || question.length === 0 ? {} : { question };
 }
@@ -706,7 +707,7 @@ export function rowAgentActivity(
     latestUserMessageAt: asked === null ? null : isoOf(row.at),
     latestUserMessagePreview: asked,
   };
-  const question = state.kind === "waiting" && kind === "input" ? state.words?.trim() : undefined;
+  const question = state.kind === "waiting" && asksPerson(kind) ? state.words?.trim() : undefined;
   const errorLine = state.kind === "failed" ? firstLine(state.errorLine) : undefined;
   return {
     threadId,

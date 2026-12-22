@@ -326,3 +326,47 @@ it("PJ-NAVROWSLIM: A Mate's conversation row navigation carries slim (no revisio
     ).toBe("working");
   }
 });
+
+// witness: packages/client-runtime/src/data/projections/mate/mateActivity.ts | ...(asksPerson(kind) && asked !== undefined → ...(kind === "input" && asked !== undefined
+it("PJ-ASK-WORDS: What a Mate asks, a question or an approval, reads the same from the engine row HQ relays and from the shell the page follows; breaks: pressing Answer turns the row's question into the Mate's last message, and an approval says only that the Mate asks", () => {
+  const read = (on: "question" | "approval" | "origin", words: string) => {
+    const waits: ConversationRow = {
+      ...engineRow,
+      state: { kind: "waiting", on, words },
+      snippet: "#12 is merged",
+    };
+    const one: MateActivityInput = {
+      ...input,
+      attention: {
+        ...input.attention,
+        attention: {
+          ...attention,
+          working: 0,
+          waiting: 1,
+          questions: [
+            {
+              threadId,
+              kind: on === "approval" ? "approval" : "input",
+              turnId: TurnId.make("run"),
+            },
+          ],
+        },
+      },
+      overview: { ...overview, conversations: [waits] },
+      shell: {
+        ...overlayEngineRow(chat as unknown as OrchestrationThreadShell, waits),
+        environmentId,
+      },
+    };
+    return [one, { ...one, followed: false }].map((each) => projectMateActivity(each)?.question);
+  };
+  expect([
+    read("question", "Which region?"),
+    read("approval", "May I run “date”?"),
+    read("origin", "Keep the code of gitlab.com/a/b in Mate?"),
+  ]).toEqual([
+    ["Which region?", "Which region?"],
+    ["May I run “date”?", "May I run “date”?"],
+    ["Keep the code of gitlab.com/a/b in Mate?", "Keep the code of gitlab.com/a/b in Mate?"],
+  ]);
+});

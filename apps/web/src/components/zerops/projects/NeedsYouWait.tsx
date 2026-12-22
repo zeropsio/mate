@@ -6,7 +6,7 @@
  * Somebody's ask for a release is answered on its row too: Not now beside the press that reads it.
  */
 import { useNavigate } from "@tanstack/react-router";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
 import { useTaskMarkDone, useTaskReply } from "~/zerops/useTaskSession";
@@ -31,14 +31,14 @@ import { fixRequest, type NeedsYouAct } from "~/zerops/waitingKinds";
 
 import { Button } from "../../ui/button";
 import { Card } from "../../ui/card";
-import { Skeleton } from "../../ui/skeleton";
 import { Spinner } from "../../ui/spinner";
 import { Text } from "../../ui/text";
 import { githubHoldLocation } from "../gitMirror.logic";
+import { namesOriginReturn } from "../github/githubReturn";
 import { ProposalCardContainer } from "../proposal/ProposalCardContainer";
 import { ActButton, ActSaid } from "../review/ReleaseAsk";
-import { CardMateWrite } from "./overviewSlots";
 import { CardWaitFace } from "./CardWaitFace";
+import { MateAnswer, OpenConversation } from "./NeedsYouAnswer";
 
 /** Opens a Mate's conversation by its project; `then` once it is known, as a crew's wait opens. */
 export type OpenMateIn = (
@@ -113,7 +113,14 @@ export function NeedsYouWait({
   const act = needsYouAct(entry);
   const go = useGoTo(openMate);
   const askMate = useAskMate();
-  const [open, setOpen] = useState(false);
+  // Back from the trip to GitHub its question's card left for, the row stands open again.
+  const [open, setOpen] = useState(
+    () =>
+      act.press === "open" &&
+      act.body === "answer" &&
+      entry.kind === "one" &&
+      namesOriginReturn(entry.row.title),
+  );
   if (entry.kind === "one" && entry.item.kind === "release-asked")
     return <ReleaseAskedWait asked={entry.item.asked} entry={entry} go={go} />;
   return (
@@ -137,11 +144,38 @@ export function NeedsYouWait({
       waitKey={entry.key}
     >
       {open && act.press === "open" && entry.kind === "one" && isMateWait(entry.item) ? (
-        <div className="col-span-full grid gap-3 pt-2">
+        <OpenedInView>
           <WaitBody act={act} askMate={askMate} item={entry.item} />
-        </div>
+        </OpenedInView>
       ) : null}
     </WaitRow>
+  );
+}
+
+const OWN_MOVES = ["wheel", "touchmove", "keydown", "pointerdown"] as const;
+
+/**
+ * What a row opened to, under it. The card scrolls inside itself, so what opened at its foot is
+ * brought into view as it is read in, until the person scrolls, presses or types.
+ */
+function OpenedInView({ children }: { readonly children: ReactNode }) {
+  const body = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const element = body.current;
+    if (element === null) return;
+    const observer = new ResizeObserver(() => element.scrollIntoView({ block: "nearest" }));
+    const stop = () => observer.disconnect();
+    observer.observe(element);
+    for (const move of OWN_MOVES) window.addEventListener(move, stop, { passive: true });
+    return () => {
+      stop();
+      for (const move of OWN_MOVES) window.removeEventListener(move, stop);
+    };
+  }, []);
+  return (
+    <div className="col-span-full grid scroll-mb-8 gap-3 pt-2" ref={body}>
+      {children}
+    </div>
   );
 }
 
@@ -292,45 +326,19 @@ function WaitBody({
 }) {
   switch (act.body) {
     case "answer":
-      return <MateAnswer askMate={askMate} item={item} />;
+      return (
+        <MateAnswer
+          item={item}
+          onOpen={() =>
+            askMate(item.mate.projectId, "", { send: false, threadId: item.mate.threadId })
+          }
+        />
+      );
     case "reply":
       return <ReplyBody askMate={askMate} item={item} />;
     case "send":
       return <SendBody askMate={askMate} item={item} />;
   }
-}
-
-/** A Mate's plan or question, answered in place as its card answers it (`CardMateWrite`). */
-function MateAnswer({
-  askMate,
-  item,
-}: {
-  readonly askMate: AskMateIn;
-  readonly item: WaitingMateItem;
-}) {
-  const { mate } = item;
-  return (
-    <>
-      {/* A question's words stand whole in the row above; a plan's, and what is asked where to
-          start, only here. */}
-      {mate.text === undefined ||
-      (item.kind === "question" && mate.startQuestion !== true) ? null : (
-        <Text render={<p />} variant="description">
-          {mate.text}
-        </Text>
-      )}
-      <div className="flex flex-wrap gap-1.5">
-        <CardMateWrite
-          environmentId={mate.environmentId}
-          asks={item.kind === "plan" ? "plan" : "question"}
-          name={mate.name}
-          onAsk={(text) => askMate(mate.projectId, text, { threadId: mate.threadId })}
-          onOpen={() => askMate(mate.projectId, "", { send: false, threadId: mate.threadId })}
-          threadId={mate.threadId}
-        />
-      </div>
-    </>
-  );
 }
 
 /**
@@ -349,22 +357,10 @@ function SendBody({
   const card = useSendCard(mate.environmentId, mate.threadId, mate.send?.proposalId);
   if (card != null) return <ProposalCardContainer {...card} />;
   return (
-    <div className="flex flex-col items-start gap-1.5">
-      {card === undefined && (
-        <Skeleton
-          aria-label={`Reading ${mate.name}'s question`}
-          className="h-24 w-full"
-          role="status"
-        />
-      )}
-      <Button
-        onClick={() => askMate(mate.projectId, "", { send: false, threadId: mate.threadId })}
-        size="sm"
-        variant="secondary"
-      >
-        Open its conversation
-      </Button>
-    </div>
+    <OpenConversation
+      onOpen={() => askMate(mate.projectId, "", { send: false, threadId: mate.threadId })}
+      reading={card === undefined ? `Reading ${mate.name}'s question` : undefined}
+    />
   );
 }
 

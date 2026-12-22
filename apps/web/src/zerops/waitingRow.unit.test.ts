@@ -109,3 +109,27 @@ it("CDS-ASKFIRSTVISIT: What a Mate asks opens in place in a browser that has nev
     { press: "open", body: "answer" },
   ]);
 });
+
+// witness: apps/web/src/zerops/waitingRow.ts | { text: activity?.question }), → { text: activity?.question ?? activity?.snippet }),
+it("CDS-ASKNOTSAID: A row whose Mate's question is not read yet says only that the Mate asks, never its last message; breaks: a press on Answer puts a message about something else where the question stood", () => {
+  const item = {
+    kind: "mate",
+    projectId: "juno",
+    sourceKey: "main",
+    question: "input",
+    turnId: null,
+  } as const;
+  const place = { projectId: "juno", name: "Juno", tint: "olive", shape: "hexagon" } as const;
+  const said = { threadId: "main", kind: "input", snippet: "#12 is merged" };
+  const titleWith = (activity: object) =>
+    needsYouRow(
+      waitingRowOf(item, {
+        ...facts,
+        mates: new Map([["juno", { place, activity: activity as never }]]),
+      }),
+    ).title;
+  expect([titleWith(said), titleWith({ ...said, question: "Which tea?" })]).toEqual([
+    "Juno asks you",
+    "Juno asks: Which tea?",
+  ]);
+});

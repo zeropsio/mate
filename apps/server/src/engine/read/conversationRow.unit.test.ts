@@ -284,7 +284,7 @@ it("RS7: The row waits on a question or an approval its running turn asks, in th
           request({ kind: "approval", requestKind: "command", detail: "rm -rf dist" }),
         ],
       },
-      { kind: "waiting", on: "approval", words: "rm -rf dist" },
+      { kind: "waiting", on: "approval", words: "May I run “rm -rf dist”?" },
     ],
   ];
   for (const [name, patch, state] of rows) {
@@ -321,7 +321,7 @@ it("RS8: A value asked of the person makes the row wait on them in the ask's wor
     [
       "its run ended",
       { lastEnded: ended(1, { kind: "completed" }), openRequests: [request(stripeAsk)] },
-      { kind: "waiting", on: "vault", words: "Stripe charges cards." },
+      { kind: "waiting", on: "vault", words: "Can you add STRIPE_SECRET_KEY to the vault?" },
     ],
     [
       "the agent works on",
@@ -347,7 +347,7 @@ it("RS9: After its run ended, an approval or a question a helper waits on makes 
     [
       "a helper's approval",
       [request(helperAsk)],
-      { kind: "waiting", on: "approval", words: "wc -l *" },
+      { kind: "waiting", on: "approval", words: "May I run “wc -l *”?" },
     ],
     [
       "a question asked by message",

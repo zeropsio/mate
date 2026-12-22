@@ -63,6 +63,15 @@ export function githubReturn(): GithubBack {
 let originShown = false;
 
 /**
+ * Whether these words name the address this page load's return went to GitHub for, while its sheet
+ * has not opened: the row that asks about it opens by itself, and its card draws the sheet.
+ */
+export function namesOriginReturn(words: string): boolean {
+  const { origin } = githubReturn();
+  return !originShown && origin !== null && words.toLowerCase().includes(origin);
+}
+
+/**
  * Whether the origin sheet of `address` (`originAddress`, lowercased) opens on this page load's
  * return, and what GitHub answered: once, for the first card that asks.
  */

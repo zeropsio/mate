@@ -20,6 +20,7 @@ import {
   mateMessageSenderName,
   type RunEnd,
 } from "@t3tools/contracts";
+import { askQuestion } from "@t3tools/shared/askWords";
 import { maskSecrets, messagePreviewText, messageWords } from "@t3tools/shared/messagePreview";
 import { attachmentsLabel, userAskOf, type UserAskSource } from "@t3tools/shared/userAsk";
 
@@ -95,31 +96,8 @@ export const brokeOffLine = (end: RunEnd | null): string | null => {
   }
 };
 
-/** What a request asks, in a row's words. */
-const askWords = (request: ViewRequest): string | null => {
-  const ask = request.ask;
-  switch (ask.kind) {
-    case "approval":
-      return rowText(ask.detail);
-    case "question": {
-      const first = ask.questions[0] as { readonly question?: unknown } | undefined;
-      return typeof first?.question === "string" ? rowText(first.question) : null;
-    }
-    case "vault":
-    case "secret":
-      return rowText(ask.reason ?? ask.key);
-    case "origin":
-      return rowText(ask.reason ?? ask.url);
-    case "mirror":
-      return rowText(ask.reason ?? `Connect ${ask.repo} to GitHub`);
-    case "board":
-      return rowText(`Put on board: ${ask.title}`);
-    case "board-plan":
-      return rowText(`Put a plan on the board: ${ask.tasks.map((task) => task.title).join(", ")}`);
-    default:
-      return null;
-  }
-};
+/** What a request asks, in a row's words: its question, never the reason it is asked for. */
+const askWords = (request: ViewRequest): string | null => rowText(askQuestion(request.ask));
 
 const WAITS_ON = [
   "approval",

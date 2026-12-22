@@ -18,9 +18,9 @@ import { Link } from "@tanstack/react-router";
 import { EllipsisIcon, SquareKanbanIcon } from "lucide-react";
 import { messageWords } from "@t3tools/shared/messagePreview";
 import { type ReactNode, use, useState } from "react";
-import { ConversationWatchContext } from "~/components/chat/conversationWatch";
+import { AskUnderRowContext, ConversationWatchContext } from "~/components/chat/conversationWatch";
 
-import { AskFooter, ConversationCard, askMarks } from "../../ask/AskCard";
+import { AskFooter, AskUnderRow, ConversationCard, askMarks } from "../../ask/AskCard";
 import type { AskState } from "../../ask/ask.logic";
 import { NOT_NOW } from "../../ask/ask.logic";
 import { Button } from "../../ui/button";
@@ -108,6 +108,7 @@ export function BoardAskCardView({
   readonly onOpenTask?: (() => void) | undefined;
 }) {
   const watching = use(ConversationWatchContext);
+  const underRow = use(AskUnderRowContext);
   const editable = mayEdit && !watching;
   // Its fields open at Edit, and stand open where the put failed before HQ took it.
   const [editing, setEditing] = useState(false);
@@ -142,26 +143,112 @@ export function BoardAskCardView({
     ) : (
       press
     );
+  const marks = askMarks({
+    askId: requestId,
+    kind: "board",
+    state: state.kind,
+    title: shownTitle,
+  });
+  const line = (
+    <span className="flex h-5 min-w-0 items-center">
+      {headed && putBy !== null ? (
+        <TaskPutLine outcome={life.outcome} putBy={putBy} />
+      ) : (
+        <TaskLine life={life} putBy={putBy} />
+      )}
+    </span>
+  );
+  const more =
+    proposed && !watching ? (
+      <Menu>
+        <MenuTrigger
+          disabled={state.kind === "working"}
+          render={<Button aria-label="More" size="icon-sm" variant="ghost" />}
+        >
+          <EllipsisIcon aria-hidden="true" />
+        </MenuTrigger>
+        <MenuPopup align="end">
+          <MenuItem data-ask-not-now="" onClick={onNotNow}>
+            {NOT_NOW}
+          </MenuItem>
+        </MenuPopup>
+      </Menu>
+    ) : (
+      (menu ??
+      (onBoard === null ? undefined : (
+        <Menu>
+          <MenuTrigger
+            render={<Button aria-label="The task's menu" size="icon-sm" variant="ghost" />}
+          >
+            <EllipsisIcon aria-hidden="true" />
+          </MenuTrigger>
+          <MenuPopup align="end">
+            <MenuItem
+              render={
+                <Link
+                  params={{ groupId: onBoard.groupId }}
+                  search={{ work: taskWorkKey(onBoard.taskId) }}
+                  to="/group/$groupId/board"
+                />
+              }
+            >
+              Open on the Board
+            </MenuItem>
+          </MenuPopup>
+        </Menu>
+      )))
+    );
+  const holds = (
+    <>
+      {fields ? (
+        <BoardTaskFields
+          brief={brief}
+          disabled={state.kind === "working"}
+          onBrief={onBrief}
+          onSubmit={() => {
+            if (ready) onPut();
+          }}
+          onTitle={onTitle}
+          room="card"
+          title={title}
+        />
+      ) : proposed && brief.trim() !== "" ? (
+        // A proposal is judged by its brief: its first lines stand here, the whole of it in its
+        // fields at Edit. Once on the Board the card draws where it stands instead.
+        <Text className="line-clamp-2" render={<p />} variant="remark">
+          {messageWords(brief.replace(HEADING_LINE, ""))}
+        </Text>
+      ) : null}
+      {question === null ? null : (
+        <BoardTaskQuestion
+          answer={question.answer}
+          asker={question.asker}
+          question={question.question}
+        />
+      )}
+    </>
+  );
+  // Under a row that says the ask: its brief and its presses, and its line where it says why not.
+  if (underRow && (proposed || state.kind === "failed"))
+    return (
+      <div data-board-request={requestId} data-board-request-face={state.kind}>
+        <AskUnderRow
+          end={end}
+          lines={state.kind === "othersToAnswer" ? line : null}
+          marks={marks}
+          more={more}
+        >
+          {holds}
+        </AskUnderRow>
+      </div>
+    );
   return (
     <div data-board-request={requestId} data-board-request-face={state.kind}>
       <ConversationCard
         end={end}
-        lines={
-          <span className="flex h-5 min-w-0 items-center">
-            {headed && putBy !== null ? (
-              <TaskPutLine outcome={life.outcome} putBy={putBy} />
-            ) : (
-              <TaskLine life={life} putBy={putBy} />
-            )}
-          </span>
-        }
+        lines={line}
         mark={headed ? <SquareKanbanIcon aria-hidden="true" /> : mark}
-        marks={askMarks({
-          askId: requestId,
-          kind: "board",
-          state: state.kind,
-          title: shownTitle,
-        })}
+        marks={marks}
         onGround={onOpenTask}
         title={
           <>
@@ -180,76 +267,11 @@ export function BoardAskCardView({
             )}
           </>
         }
-        more={
-          proposed && !watching ? (
-            <Menu>
-              <MenuTrigger
-                disabled={state.kind === "working"}
-                render={<Button aria-label="More" size="icon-sm" variant="ghost" />}
-              >
-                <EllipsisIcon aria-hidden="true" />
-              </MenuTrigger>
-              <MenuPopup align="end">
-                <MenuItem data-ask-not-now="" onClick={onNotNow}>
-                  {NOT_NOW}
-                </MenuItem>
-              </MenuPopup>
-            </Menu>
-          ) : (
-            (menu ??
-            (onBoard === null ? undefined : (
-              <Menu>
-                <MenuTrigger
-                  render={<Button aria-label="The task's menu" size="icon-sm" variant="ghost" />}
-                >
-                  <EllipsisIcon aria-hidden="true" />
-                </MenuTrigger>
-                <MenuPopup align="end">
-                  <MenuItem
-                    render={
-                      <Link
-                        params={{ groupId: onBoard.groupId }}
-                        search={{ work: taskWorkKey(onBoard.taskId) }}
-                        to="/group/$groupId/board"
-                      />
-                    }
-                  >
-                    Open on the Board
-                  </MenuItem>
-                </MenuPopup>
-              </Menu>
-            )))
-          )
-        }
+        more={more}
         told={false}
         waits={state.kind === "waiting" && !watching}
       >
-        {fields ? (
-          <BoardTaskFields
-            brief={brief}
-            disabled={state.kind === "working"}
-            onBrief={onBrief}
-            onSubmit={() => {
-              if (ready) onPut();
-            }}
-            onTitle={onTitle}
-            room="card"
-            title={title}
-          />
-        ) : proposed && brief.trim() !== "" ? (
-          // A proposal is judged by its brief: its first lines stand here, the whole of it in its
-          // fields at Edit. Once on the Board the card draws where it stands instead.
-          <Text className="line-clamp-2" render={<p />} variant="remark">
-            {messageWords(brief.replace(HEADING_LINE, ""))}
-          </Text>
-        ) : null}
-        {question === null ? null : (
-          <BoardTaskQuestion
-            answer={question.answer}
-            asker={question.asker}
-            question={question.question}
-          />
-        )}
+        {holds}
       </ConversationCard>
     </div>
   );

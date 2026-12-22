@@ -148,31 +148,39 @@ export function useMateWrite(
     );
   };
 
-  /** Answers the question it asks (`thread.user-input.respond`), as the composer does. */
-  const answer = (
+  /** Answers all it asks in one request (`thread.user-input.respond`), as the composer does. */
+  const answerAll = (
     requestId: string,
-    questionId: string,
-    text: string,
+    answers: Readonly<Record<string, string | string[]>>,
     onDone?: () => void,
     which = "answer",
   ) => {
     if (environmentId === null || threadId === null) return false;
     return act.press(
       which,
-      JSON.stringify(["answer", requestId, questionId, text]),
+      JSON.stringify(["answer", requestId, answers]),
       (commandId) =>
         respondToUserInput({
           environmentId,
           input: {
             threadId,
             requestId: ApprovalRequestId.make(requestId),
-            answers: { [questionId]: text },
+            answers,
             commandId: CommandId.make(commandId),
           },
         }),
       onDone,
     );
   };
+
+  /** Answers the one question it asks. */
+  const answer = (
+    requestId: string,
+    questionId: string,
+    text: string,
+    onDone?: () => void,
+    which = "answer",
+  ) => answerAll(requestId, { [questionId]: text }, onDone, which);
 
   /** Decides what it asks to be allowed, as the conversation's approval does. */
   const decide = (
@@ -203,6 +211,7 @@ export function useMateWrite(
     act: { view: act.view, which: act.which },
     send,
     answer,
+    answerAll,
     decide,
   };
 }

@@ -10,7 +10,7 @@
  */
 import { BOARD_BRIEF_MAX, BOARD_TITLE_MAX } from "@t3tools/shared/hqIntake";
 import { use, useState } from "react";
-import { ConversationWatchContext } from "~/components/chat/conversationWatch";
+import { AskUnderRowContext, ConversationWatchContext } from "~/components/chat/conversationWatch";
 
 import { AskCard, AskFooter } from "../../ask/AskCard";
 import { NOT_NOW, type AskState } from "../../ask/ask.logic";
@@ -68,6 +68,7 @@ export function BoardPlanCardView({
   readonly put: boolean;
 }) {
   const watching = use(ConversationWatchContext);
+  const listed = use(AskUnderRowContext);
   const editable = mayEdit && !watching;
   const held = state.kind === "working";
   // Its fields open at Edit, and stand open where the put failed before HQ took it.
@@ -180,8 +181,8 @@ export function BoardPlanCardView({
         title={`Put this plan of ${String(tasks.length)} tasks on the Board`}
         where={{ scope: "project", detail: appName }}
         why={
-          // Once its tasks stand as rows, the rows say their titles.
-          rows
+          // Where its tasks stand as rows or already unfolded, they say their titles.
+          rows || listed
             ? null
             : {
                 who: mateName,

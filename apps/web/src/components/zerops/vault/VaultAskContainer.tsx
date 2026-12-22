@@ -148,7 +148,8 @@ export function VaultRequestCardContainer({
   );
 }
 
-function VaultAskHome({
+/** One recorded ask's card: where the Mate asked, and where a list opens it (a Needs you row). */
+export function VaultAskHome({
   asked,
   environmentId,
   threadRef,

@@ -2325,6 +2325,8 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       `${WEB}/zerops/waitingRow.ts`,
       `${WEB}/zerops/waitingOpens.ts`,
       `${WEB}/zerops/useSendCard.ts`,
+      `${WEB}/components/zerops/projects/useWaitingAnswer.ts`,
+      `${WEB}/components/chat/useStartAnswer.ts`,
     ],
     answer: [
       // What waits on the viewer in one application, as its Board, pages and app bars mark it.
@@ -2354,6 +2356,15 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "isMateWait",
       // The card a Mate's question to another Mate stands on, as its row opens to it.
       "useSendCard",
+      // What a Mate waits on as its row opens to it, each kind's reading and presses.
+      "useWaitingAnswer",
+      "useWaitingQuestion",
+      "useWaitingStart",
+      "useWaitingStartCard",
+      // The start question's card in its conversation and under its row.
+      "useStartAnswer",
+      "useWaitingVault",
+      "useWaitingPlan",
     ],
     derive: [],
     inputs: {

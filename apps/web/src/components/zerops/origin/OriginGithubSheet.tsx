@@ -23,7 +23,8 @@ import { MAIN_BRANCH_WORDS, mainBranchesOf } from "@t3tools/client-runtime/zerop
 import type { PressState } from "../github/repoPress";
 import type { GithubAnswer } from "../github/githubReturn";
 import type { OriginTripPick } from "../github/githubTripPress";
-import { type OriginAsk, originAddress, originMountStep } from "./originAsk.logic";
+import { originAddress } from "@t3tools/shared/askWords";
+import { type OriginAsk, originMountStep } from "./originAsk.logic";
 import { ElapsedSince } from "~/components/chat/ConversationRows";
 import { Text } from "~/components/ui/text";
 

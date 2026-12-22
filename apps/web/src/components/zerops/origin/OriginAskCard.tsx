@@ -18,9 +18,9 @@ import { githubName } from "@t3tools/client-runtime/zerops/repoState";
 import { appBasePath } from "~/basePath";
 import { codeTabLocation } from "../../settingsNext/settingsNext.logic";
 import { OriginGithubSheet, type OriginGithubProps } from "./OriginGithubSheet";
+import { originAskQuestion } from "@t3tools/shared/askWords";
 import {
   type OriginAskSaid,
-  originAskQuestion,
   originAskSubject,
   originKeptWords,
   originNotConnected,

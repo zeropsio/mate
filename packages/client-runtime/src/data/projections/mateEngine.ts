@@ -2665,6 +2665,8 @@ export function overlayEngineRow(
           : row.state.on === "start"
             ? "start"
             : null,
+    // What it asks, as the row says it: read live, the question stays the one its list quoted.
+    pendingQuestion: (row.state.kind === "waiting" && row.state.words?.trim()) || null,
     updatedAt: iso(row.at),
   };
 }

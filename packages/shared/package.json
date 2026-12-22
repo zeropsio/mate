@@ -435,6 +435,10 @@
       "types": "./src/usageLimits.ts",
       "import": "./src/usageLimits.ts"
     },
+    "./askWords": {
+      "types": "./src/askWords.ts",
+      "import": "./src/askWords.ts"
+    },
     "./listWords": {
       "types": "./src/listWords.ts",
       "import": "./src/listWords.ts"

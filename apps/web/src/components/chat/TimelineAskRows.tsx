@@ -1,11 +1,7 @@
-import { memo, use, useMemo, useRef, useState } from "react";
+import { memo, use } from "react";
 import { ConversationWatchContext } from "~/components/chat/conversationWatch";
-import { ApprovalRequestId, type StartAnswer } from "@t3tools/contracts";
-import { threadEnvironment } from "~/state/threads";
-import { useAtomCommand } from "~/state/use-atom-command";
-import { formatShortTimestamp } from "~/timestampFormat";
+import { useStartAnswer } from "./useStartAnswer";
 import { StartAsk } from "../ask/StartAsk";
-import { type StartAskPlace, startAskResponse, startAskRows } from "../ask/startAsk.logic";
 import { ProposedPlanCard } from "./ProposedPlanCard";
 import { TimelineRowCtx } from "./timelineContext";
 import { ZeropsOperationCard } from "../zerops/ZeropsOperationCard";
@@ -118,7 +114,14 @@ function AskOfRow({ row }: { row: AskRow }) {
         />
       );
     case "start-request":
-      return <StartRequestAsk ask={row.ask} />;
+      return ctx.startAsk === undefined ? null : (
+        <StartRequestAsk
+          ask={row.ask}
+          mateName={ctx.speaker.name}
+          reading={ctx.startAsk}
+          threadRef={ctx.threadRef}
+        />
+      );
     case "board-request": {
       const { threadRef } = ctx;
       // Taken into this conversation's Mate, its card is the task's head here (`taskAskHeads`).
@@ -153,94 +156,7 @@ function AskOfRow({ row }: { row: AskRow }) {
   }
 }
 
-/** Which version the Mate asked to start new work from: the choices, then what was chosen. */
-/** A start card's two verbs, an answer and the person's Not needed, both on the thread's request. */
-const { respondToUserInput, dismissUserInput } = threadEnvironment;
-
-function StartRequestAsk({ ask }: { ask: StartAskPlace }) {
-  const watching = use(ConversationWatchContext);
-  const { startAsk: reading, threadRef, speaker, timestampFormat } = use(TimelineRowCtx);
-  const reply = useAtomCommand(respondToUserInput, { reportFailure: false });
-  const dismiss = useAtomCommand(dismissUserInput, { reportFailure: false });
-  const sent = useRef(false);
-  const [sending, setSending] = useState<StartAnswer>();
-  const [dismissing, setDismissing] = useState(false);
-  const [failed, setFailed] = useState<"answer" | "notNow">();
-  const changes = reading?.changes;
-  const choices = useMemo(
-    () =>
-      startAskRows(
-        ask.start,
-        changes?.filter(({ repos }) => repos.some(({ repo }) => repo === ask.start.repo)),
-      ),
-    [ask.start, changes],
-  );
-  if (reading === undefined) return null;
-  const unavailable = watching ? "Waiting for a project operator" : reading.unavailable;
-  const open = ask.state === "open";
-  const requestId = ApprovalRequestId.make(ask.requestId);
-  const answer = async (choice: StartAnswer) => {
-    if (threadRef === null || sent.current) return;
-    sent.current = true;
-    setSending(choice);
-    setFailed(undefined);
-    const result = await reply({
-      environmentId: threadRef.environmentId,
-      input: {
-        threadId: threadRef.threadId,
-        requestId,
-        answers: startAskResponse(ask.start.id, choice),
-      },
-    });
-    if (result._tag === "Failure") {
-      sent.current = false;
-      setSending(undefined);
-      setFailed("answer");
-    }
-  };
-  const notNow = async () => {
-    if (threadRef === null || sent.current) return;
-    sent.current = true;
-    setDismissing(true);
-    setFailed(undefined);
-    const result = await dismiss({
-      environmentId: threadRef.environmentId,
-      input: { threadId: threadRef.threadId, requestId },
-    });
-    if (result._tag === "Failure") {
-      sent.current = false;
-      setDismissing(false);
-      setFailed("notNow");
-    }
-  };
-  const answers = open && unavailable === undefined;
-  return (
-    <StartAsk
-      ask={ask.start}
-      askId={ask.requestId}
-      author={reading.author}
-      choices={choices}
-      clock={(iso) => formatShortTimestamp(iso, timestampFormat)}
-      failure={
-        failed === "answer"
-          ? "Could not send your answer. Try again if the question is still open."
-          : failed === "notNow"
-            ? "Could not close the question. Try again if it is still open."
-            : undefined
-      }
-      mateName={speaker.name}
-      notNow={answers ? { sending: dismissing, onPress: () => void notNow() } : undefined}
-      onAnswer={answers ? (choice) => void answer(choice) : undefined}
-      sending={sending}
-      standing={
-        open
-          ? { kind: "open", ...(unavailable === undefined ? {} : { unavailable }) }
-          : ask.answer !== undefined
-            ? { kind: "answered", answer: ask.answer }
-            : ask.state === "dismissed"
-              ? { kind: "notNow" }
-              : { kind: "closed" }
-      }
-    />
-  );
+/** Which version the Mate asked to start new work from, as this conversation reads it. */
+function StartRequestAsk(start: Omit<Parameters<typeof useStartAnswer>[0], "watching">) {
+  return <StartAsk {...useStartAnswer({ ...start, watching: use(ConversationWatchContext) })} />;
 }
