@@ -21,6 +21,7 @@ import { useMemo } from "react";
 
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { useAppWork } from "~/zerops/useAppWork";
+import { useAppNeedsYou } from "~/zerops/useNeedsYou";
 import { useAppTaskSource } from "~/zerops/useTaskSourceSettings";
 
 import { tasksPanelView } from "./tasksPanel.logic";
@@ -60,7 +61,8 @@ export function useProjectTaskReads(groupId: string | null) {
     ];
   }, [groupId, work]);
   const orgId = useAccountOrgId();
-  // Where each open Draft's card stands: whether its row failed or waits on the reader.
+  const { asks } = useAppNeedsYou(groupId);
+  // Where each open Draft's card stands: whether its row failed.
   const marks = useProjection(
     draftMarks,
     orgId === null || groupId === null ? null : { orgId, appId: groupId },
@@ -74,7 +76,7 @@ export function useProjectTaskReads(groupId: string | null) {
       ALL_READ,
     ),
   );
-  return { tasks, openWork, landedWork, marks, unread };
+  return { tasks, openWork, landedWork, asks, marks, unread };
 }
 
 /**
@@ -108,7 +110,7 @@ export function useMateDraftRows(
   groupId: string | undefined,
   mateProjectId: string | undefined,
 ): ReadonlyArray<MateBarRow> | null {
-  const { tasks, openWork, landedWork, marks, unread } = useProjectTaskReads(groupId ?? null);
+  const { tasks, openWork, landedWork, asks, marks, unread } = useProjectTaskReads(groupId ?? null);
   return useMemo(() => {
     if (groupId === undefined || mateProjectId === undefined) return NO_OPEN_DRAFTS;
     const { inProgress, inReview } = mateBar({
@@ -116,6 +118,7 @@ export function useMateDraftRows(
       tasks,
       openWork,
       landedWork,
+      asks,
       marks,
       unread,
       builderWork: [],
@@ -127,5 +130,5 @@ export function useMateDraftRows(
     return [...inProgress, ...inReview].filter(
       (row) => row.number !== undefined && row.mate === undefined,
     );
-  }, [groupId, landedWork, marks, mateProjectId, openWork, tasks, unread]);
+  }, [asks, groupId, landedWork, marks, mateProjectId, openWork, tasks, unread]);
 }

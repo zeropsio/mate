@@ -1,4 +1,4 @@
-import { useBoardWaits } from "~/zerops/useTaskSourceSettings";
+import { useAppNeedsYou } from "~/zerops/useNeedsYou";
 /**
  * A board ask as the conversation draws it (`BoardAskCardView`): the work the Mate proposed for its
  * application's Board, its title and brief editable while it waits, with **Put on board** — the
@@ -573,7 +573,7 @@ function useFollowedTasks(appId: string | null, taskIds: ReadonlyArray<string> |
   const personName = useHqPersonNames(session?.activeOrganization?.id);
   const faces = useMateFaces();
   const nowMs = useNowMs(setting.state === "known");
-  const { answers } = useBoardWaits(appId ?? undefined);
+  const { answers } = useAppNeedsYou(appId);
   const placements = useAtomValue(hqPlacementsAtom);
   const openReview = useOpenReview();
   return useMemo(() => {
@@ -608,7 +608,7 @@ function useFollowedTasks(appId: string | null, taskIds: ReadonlyArray<string> |
         onOpen: opens === null ? undefined : openSheet(openReview, opens),
         face: row.holder === null ? undefined : faces.get(row.holder.projectId),
         question: row.question,
-        answer: answers.find((wait) => wait.taskId === row.id),
+        answer: answers.get(row.id),
       });
     }
     return followed;
@@ -645,7 +645,7 @@ function useFollowedTask(appId: string | null, taskId: string | null) {
   const faces = useMateFaces();
   const placements = useAtomValue(hqPlacementsAtom);
   const nowMs = useNowMs(record !== undefined);
-  const { answers } = useBoardWaits(appId ?? undefined);
+  const { answers } = useAppNeedsYou(appId);
   const navigate = useNavigate();
   // What navigation says of it now, while a pool Mate is on it: its question, its stop.
   let live: HqNavigationMateTask | undefined;
@@ -667,7 +667,7 @@ function useFollowedTask(appId: string | null, taskId: string | null) {
   return {
     row: shown,
     question: shown.question,
-    answer: answers.find((wait) => wait.taskId === taskId),
+    answer: answers.get(taskId),
     onOpenChange: (href: string) => {
       void navigate({ href });
     },

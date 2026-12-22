@@ -20,7 +20,6 @@ import { RECIPE_REPO } from "@t3tools/shared/recipeRepo";
 import type { HqAppTask } from "@t3tools/shared/hqIntake";
 import { expect, it } from "vite-plus/test";
 
-import { mateBar } from "@t3tools/client-runtime/zerops/mateBar";
 import type { HqWorkAsk } from "@t3tools/shared/hqWork";
 import {
   overviewSections,
@@ -1154,24 +1153,6 @@ function atWorkDrafts() {
     mateOf: () => ({ name: "Wren", mine: true }),
     reader: { userId: "dana", person: () => undefined, clock: (at) => at },
   });
-  const pill = mateBar({
-    mateProjectId: "wren",
-    tasks: [],
-    openWork: changes.slice(0, 2).map((change) => ({
-      task: null,
-      change: change.number,
-      title: change.title,
-      state: "making" as const,
-      ask,
-      mate: "wren",
-      failed: [],
-    })),
-    marks,
-    builderWork: [],
-    crews: [],
-    live: null,
-    release: { look: "rest", said: "", opens: { kind: "card" }, waits: null },
-  });
   const rows = new Map(sections.inProgress.map((row) => [row.pull.number, row]));
   return {
     board: changes.map(({ number }) => {
@@ -1179,20 +1160,18 @@ function atWorkDrafts() {
       return { word: row?.status.word, asks: row?.button !== undefined, tone: row?.tone };
     }),
     inReview: sections.inReview.length,
-    pill: pill.inProgress?.map(({ waits }) => waits),
   };
 }
 
 // witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | mark?.atWork === true && (mark.stop === 1 || mark.rung === "busy") ? mark : undefined; → step.state === "making" && mark?.atWork === true ? mark : undefined;
-it("MN554: A change its Mate or a crew's run is at work on, where its card stands it a Draft (a crew's run in an accepted change too), asks nobody: its Board row stands in progress saying who is changing it, with no press, and its pill row carries no ask mark, while the Draft beside it still asks; breaks: the Board and the pill ask the reader to accept or merge a change still being changed", () => {
-  const { board, inReview, pill } = atWorkDrafts();
+it("MN554: A change its Mate or a crew's run is at work on, where its card stands it a Draft (a crew's run in an accepted change too), asks nobody: its Board row stands in progress saying who is changing it, with no press, while the Draft beside it still asks; breaks: the Board asks the reader to accept or merge a change still being changed", () => {
+  const { board, inReview } = atWorkDrafts();
   expect(board[0]).toEqual({ word: "Wren is changing it", asks: false, tone: "busy" });
   expect(board[1]?.asks).toBe(true);
   expect([board[2], inReview]).toEqual([
     { word: "Night shift is working on it", asks: false, tone: "busy" },
     0,
   ]);
-  expect(pill).toEqual([false, true]);
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | (mark.stop === 1 || mark.rung === "busy") → mark.stop === 1

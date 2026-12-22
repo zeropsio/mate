@@ -412,16 +412,16 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
   memberships, with an explicit group for work without a recorded release. The current release
   stays open and earlier releases with known membership start folded. A named change needs a Work
   verdict to appear on the Board.
-- `boardWaits` provides the task question details used by Board answer controls.
-  A failed release is an application ask, and its recovery action stays on the Production line.
+- The Board's answer controls, its rows' asks, the Mate's app bar and a Stage's page read Needs
+  you's items, never a Work row's own ask. A failed release is an application ask, and its recovery action stays on the Production line.
 - The menu's and the overview's release offer, its change count, HQ's gate and its release in
   flight come from Navigation's `releaseOffer`, with the viewer's release permission. The
   application Work answer owns the offer on the open application's surfaces. A Git comparison
   supplies only commit evidence when the Navigation offer is absent.
 - Only the open application's surfaces demand its `hqAppWork` and `hqAppDetail` scopes; the menu
   and the overview demand none. A projection reads an application's Work rows only while its
-  scope is demanded, because a released scope's kept rows go stale. Otherwise Needs you and Board
-  waits take a waiting Work's Mate, phase and title from Navigation: the Mate's current Work, else
+  scope is demanded, because a released scope's kept rows go stale. Otherwise Needs you
+  takes a waiting Work's Mate, phase and title from Navigation: the Mate's current Work, else
   for a change only its Navigation record's Mate. HQ's compact Navigation change carries no Work
   verdict; a change's Work is its detail record's (`hqAppDetail`, or its own metadata read), and a
   surface that draws it holds that record.

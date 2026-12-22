@@ -27,7 +27,8 @@ import { Button } from "../../ui/button";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../../ui/menu";
 import { Text } from "../../ui/text";
 import { BoardTaskFields } from "./BoardTaskFields";
-import { BoardTaskQuestion, type BoardAnswer } from "./BoardTaskRow";
+import type { TaskAnswer } from "~/zerops/waiting.logic";
+import { BoardTaskQuestion } from "./BoardTaskRow";
 import { TaskLine, TaskPutLine, type TaskPutBy } from "./TaskLine";
 import type { TaskLife } from "./taskLife.logic";
 
@@ -44,7 +45,7 @@ export const PUT_ON_BOARD = NEED_WORDS.putOnBoard;
 export interface BoardCardQuestion {
   readonly asker: string;
   readonly question: string;
-  readonly answer?: BoardAnswer | undefined;
+  readonly answer?: TaskAnswer | undefined;
 }
 
 export function BoardAskCardView({

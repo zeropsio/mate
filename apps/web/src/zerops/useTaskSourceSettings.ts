@@ -8,9 +8,6 @@ import {
   appTaskPut,
   appTaskAnswer,
   appTaskWrites,
-  boardWaits,
-  NO_BOARD_WAITS,
-  type BoardWait,
   taskSourceSetting,
   type AppSetting,
   type OrgSetting,
@@ -40,6 +37,7 @@ import { useEffect, useLayoutEffect, useMemo } from "react";
 import { useSettingsReadHost } from "./accountSettingsReads";
 import { useHqDetailTarget } from "./useHqDetailTarget";
 import { useAccountOrgId, useAccountStoreForAdapters, useProjection } from "./accountData";
+import type { TaskAnswer } from "./waiting.logic";
 
 const UNREAD = Atom.make<TaskSourceSettingRead<never>>({
   setting: { state: "unread" },
@@ -205,24 +203,6 @@ export function useTaskRecord(appId: string | null, taskId: string | null) {
   };
 }
 
-const NO_WAITS = Atom.make(NO_BOARD_WAITS);
-
-/**
- * The asks HQ names for this reader, optionally within one application's Board, with the task
- * questions among them that the reader answers (`answers`).
- */
-export function useBoardWaits(appId?: string) {
-  const waits = useProjection(boardWaits, useAccountOrgId(), NO_WAITS);
-  return useMemo(() => {
-    const items =
-      appId === undefined ? waits.items : waits.items.filter((ask) => ask.appId === appId);
-    const answers = items.flatMap((ask) =>
-      ask.kind === "task" && ask.answer !== undefined ? [ask.answer] : [],
-    );
-    return { items, answers };
-  }, [appId, waits]);
-}
-
 const NO_STOPS = Atom.make<Readonly<Record<string, TaskWriteAction>>>({});
 
 export interface TaskStops {
@@ -382,7 +362,7 @@ export function useTakeGiven():
 const IDLE_WRITE = Atom.make<TaskWriteAction>({ kind: "idle" });
 
 /** Every surface writes and reads the same answer receipt for this task. */
-export function useTaskAnswer(wait: BoardWait) {
+export function useTaskAnswer(wait: TaskAnswer) {
   const { host, store, key: app } = useAppHost(wait.appId);
   const key = app === null ? null : { ...app, taskId: wait.taskId };
   const action = useAtomValue(

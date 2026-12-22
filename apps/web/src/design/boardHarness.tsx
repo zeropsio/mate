@@ -569,9 +569,7 @@ function Card({ card }: { readonly card: CardState }) {
                   ? undefined
                   : {
                       appId: "acme-store",
-                      appName: "Store",
                       taskId: row.id,
-                      title: TITLE,
                       at: ago(20),
                     },
             }

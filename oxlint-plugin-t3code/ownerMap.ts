@@ -2090,11 +2090,15 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   {
     concept: "waiting for you",
     owner: [
+      `${WEB}/zerops/useNeedsYou.ts`,
       `${WEB}/zerops/waiting.logic.ts`,
       `${WEB}/zerops/waitingRow.ts`,
       `${WEB}/zerops/waitingOpens.ts`,
     ],
     answer: [
+      // What waits on the viewer in one application, as its Board, pages and app bars mark it.
+      "useAppNeedsYou",
+      "AppNeedsYou",
       "needsYouList",
       "waitingCountWords",
       "projectWaitLabel",

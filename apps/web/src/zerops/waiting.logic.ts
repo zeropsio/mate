@@ -6,12 +6,7 @@ import {
   crewPossessive,
   crewShowOnDevAsk,
 } from "@t3tools/client-runtime/zerops/crew/phrases";
-import type {
-  BoardWait,
-  NeedsYouItem,
-  NeedsYouPerson,
-  NeedsYouStand,
-} from "@t3tools/client-runtime/data";
+import type { NeedsYouItem, NeedsYouPerson, NeedsYouStand } from "@t3tools/client-runtime/data";
 import type { MateMarkState, MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import type { ThreadStatusKind } from "@t3tools/shared/threadStatus";
 import {
@@ -33,6 +28,19 @@ import {
 import type { HqWorkAsk } from "@t3tools/shared/hqWork";
 import { organizationKeyRefused } from "@t3tools/shared/openCodeKeyProviders";
 import { needsSignIn } from "@t3tools/client-runtime/zerops/signInWords";
+
+/** A Mate's question on a Board task the viewer answers: the task, and which question (`at`, HQ's `askedAt`). */
+export interface TaskAnswer {
+  readonly appId: string;
+  readonly taskId: string;
+  readonly at: string;
+}
+
+/** A Board task that waits on the viewer, with its application's name. */
+export interface BoardWait extends TaskAnswer {
+  readonly appName: string;
+  readonly title: string;
+}
 
 /**
  * What waits in a Mate's own conversation: its plan, its question, its stop, its change, its sign-in,

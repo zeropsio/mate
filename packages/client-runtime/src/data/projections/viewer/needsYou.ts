@@ -30,11 +30,12 @@ import {
   hqAppsScope,
   knownAppChanges,
   placementsScope,
+  type PlacementValue,
 } from "../../families/hqNavigation.ts";
 import type { ScopeKey } from "../../model.ts";
-import type { Projection } from "../../store.ts";
-import { currentWorkOf, failedRelease } from "../boardWaits.ts";
+import type { Projection, ProjectionReads } from "../../store.ts";
 import { sameValue } from "../equal.ts";
+import { productionRollout, rolloutFailed } from "../place/productionRollout.ts";
 import { hqMateOverview } from "../hqMates.ts";
 import { matesAttention } from "../mateAttention.ts";
 import { mateSignIn } from "../mate/mateSignIn.ts";
@@ -144,6 +145,21 @@ export type NeedsYouItem = { readonly sourceKey: string } & (
     }
 );
 
+/**
+ * The change a work ask is about, by number: an ask to review, merge or free it. A task's own
+ * question or Take is no review of the change beside it.
+ */
+function askedChange(item: NeedsYouItem): number | null {
+  return item.kind === "work" && item.task === undefined
+    ? workReference(item.sourceKey).change
+    : null;
+}
+
+/** The task a work ask is about, also one whose work has a change too. */
+function askedTask(item: NeedsYouItem): string | null {
+  return item.kind === "work" ? (item.task ?? workReference(item.sourceKey).task) : null;
+}
+
 /** What waits, newest first: a question, a crew's need or a sign-in asks now; work since its ask. */
 interface NeedsYouList {
   readonly items: ReadonlyArray<NeedsYouItem>;
@@ -215,6 +231,29 @@ function crewWaits(
       }
     }) ?? []
   );
+}
+
+/** A Mate's current Work as navigation carries it (`project:<id>.mate.work`). */
+type CurrentWork = NonNullable<NonNullable<PlacementValue["mate"]>["work"]>;
+
+/**
+ * Each placed Mate's current Work by its Work row's id (`appWorkRecordId`), with the Mate: HQ's
+ * selected `app-work` row as navigation carries it for every application, so what waits is named
+ * and placed without holding any application's Work.
+ */
+function currentWorkOf(
+  read: ProjectionReads,
+  orgId: string,
+): ReadonlyMap<string, { readonly projectId: string; readonly work: CurrentWork }> {
+  const current = new Map<string, { readonly projectId: string; readonly work: CurrentWork }>();
+  for (const projectId of read.members(placementsScope(orgId)).ids) {
+    const placement = read.fact("placement", projectId);
+    if (placement.kind !== "known") continue;
+    const { appId, mate } = placement.value;
+    if (appId == null || mate?.work == null) continue;
+    current.set(appWorkRecordId(appId, `work:${mate.work.key}`), { projectId, work: mate.work });
+  }
+  return current;
 }
 
 /** Who asked, by Zerops user id; none for somebody the member list does not hold. */
@@ -326,10 +365,13 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
           title: row.title,
         };
       const state = knownWorkState(current?.work.state);
-      if (state === undefined || current === undefined) return { projectId };
+      const title = current?.work.title ?? told?.title;
+      const named = title === undefined ? {} : { title };
+      if (state === undefined || current === undefined) return { projectId, ...named };
       const work = { ...current.work, state, liveTag: current.work.liveTag ?? undefined };
       return {
         projectId,
+        ...named,
         stand: {
           state,
           number: workReference(key).change ?? undefined,
@@ -415,13 +457,16 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
           titles: releaseAsks.map(({ title }) => title),
         });
 
-      // An application's release asks are read once its app:<appId> is.
-      const fact = read.fact("hqApp", appId);
-      if (fact.kind !== "known") continue;
-      const app = fact.value;
-      const failed = viewer === undefined ? undefined : failedRelease(read, app, appId, viewer);
-      if (failed !== undefined)
-        items.push({ kind: "release-failed", appId, sourceKey: failed.key, tag: failed.tag });
+      // A failed release is read once its app:<appId> is, and asks whoever pressed it.
+      if (viewer === undefined || read.fact("hqApp", appId).kind !== "known") continue;
+      const release = read.derived(productionRollout, appId);
+      if (release !== undefined && rolloutFailed(release) && release.requestedBy === viewer)
+        items.push({
+          kind: "release-failed",
+          appId,
+          sourceKey: `release:${release.tag}`,
+          tag: release.tag,
+        });
     }
     // A Mate's sign-in is asked once: where a work's row already ends in its Sign in, the Mate's own
     // row is not asked again.
@@ -452,18 +497,51 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
           {
             items: waits,
             count: waits.length,
-            changes: waits.flatMap((item) => {
-              // A task's own question or Take is no review of the change beside it.
-              const change =
-                item.kind === "work" && item.task === undefined
-                  ? workReference(item.sourceKey).change
-                  : null;
-              return change === null ? [] : [change];
-            }),
+            changes: waits.flatMap((item) => askedChange(item) ?? []),
           },
         ]),
       ),
       whole,
+    };
+  },
+  equals: sameValue,
+};
+
+/** What waits on the reader in one application: its items, and what each is about. */
+export interface NeedsYouApp {
+  readonly items: ReadonlyArray<NeedsYouItem>;
+  /** What each work waits for, by its Work key. */
+  readonly asks: Readonly<Record<string, HqWorkAsk>>;
+  /** The changes whose review, merge or repair is asked of the reader, by number. */
+  readonly changes: ReadonlyArray<number>;
+  /** The tasks an ask is about, by id. */
+  readonly tasks: ReadonlyArray<string>;
+  /** When each question the reader answers on a task was asked, by the task's id. */
+  readonly questions: Readonly<Record<string, string>>;
+}
+
+export const needsOfApp: Projection<
+  { readonly orgId: string; readonly appId: string },
+  NeedsYouApp
+> = {
+  name: "appNeedsYou",
+  keyOf: ({ orgId, appId }) => JSON.stringify([orgId, appId]),
+  derive: (read, { orgId, appId }) => {
+    const items = read
+      .derived(needsOfViewer, orgId)
+      .items.filter((item) => "appId" in item && item.appId === appId);
+    const work = items.filter((item) => item.kind === "work");
+    return {
+      items,
+      asks: Object.fromEntries(work.map(({ sourceKey, ask }) => [sourceKey, ask])),
+      changes: items.flatMap((item) => askedChange(item) ?? []),
+      tasks: items.flatMap((item) => askedTask(item) ?? []),
+      questions: Object.fromEntries(
+        work.flatMap((item) => {
+          const task = askedTask(item);
+          return item.ask.kind === "answer" && task !== null ? [[task, item.ask.since]] : [];
+        }),
+      ),
     };
   },
   equals: sameValue,

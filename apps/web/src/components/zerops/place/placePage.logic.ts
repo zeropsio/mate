@@ -108,15 +108,17 @@ export function createsFirstLine(missing: ReadonlyArray<string>): string | undef
   return `creates ${names} in production first`;
 }
 
-/** A stage lists open code changes, with HQ's asks first. */
+/** A stage lists open code changes, those that wait on the reader (`waiting`, by number) first. */
 export function changesWaitingForStage(
   open: ReadonlyArray<FlowPullRequest>,
+  waiting: ReadonlySet<number>,
 ): ReadonlyArray<FlowPullRequest> {
   return open
     .filter((pull) => pull.kind === "code")
     .map((pull) => {
-      const step = flowWorkStep(pull);
-      return { pull, rank: step.waits ? 0 : step.cell === "C3" || step.cell === "C5" ? 1 : 2 };
+      const { cell } = flowWorkStep(pull);
+      const rank = waiting.has(pull.number) ? 0 : cell === "C3" || cell === "C5" ? 1 : 2;
+      return { pull, rank };
     })
     .toSorted(
       (left, right) =>
@@ -125,10 +127,13 @@ export function changesWaitingForStage(
     .map(({ pull }) => pull);
 }
 
-export function stageNextTitle(open: ReadonlyArray<FlowPullRequest>, stage: string): string {
-  const rows = open.map(flowWorkStep);
+export function stageNextTitle(
+  open: ReadonlyArray<Pick<FlowPullRequest, "number">>,
+  waiting: ReadonlySet<number>,
+  stage: string,
+): string {
   const said = (count: number) => `${String(count)} ${oneOrMany(count, "change", "changes")}`;
-  const asking = rows.filter((step) => step.waits).length;
+  const asking = open.filter(({ number }) => waiting.has(number)).length;
   // Ready to merge is the merger's word, and HQ asks the merger: a change no ask names is open.
   return asking > 0 ? `${said(asking)} waiting on you for ${stage}` : `${said(open.length)} open`;
 }

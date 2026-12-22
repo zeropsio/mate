@@ -12,8 +12,7 @@ import { countWords } from "@t3tools/shared/listWords";
 import type { CrewMemberKind, CrewTask, Crewmate, ThreadId } from "@t3tools/contracts";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import { nextOnItsMate, type HqAppTask } from "@t3tools/shared/hqIntake";
-import { changeWorkKey } from "@t3tools/shared/hqWork";
-import type { HqWorkRow } from "@t3tools/shared/hqWork";
+import { changeWorkKey, taskWorkKey, type HqWorkAsk, type HqWorkRow } from "@t3tools/shared/hqWork";
 
 import {
   crewLineUp,
@@ -53,12 +52,11 @@ export type MateBarTask = Pick<
 
 /**
  * One of the application's open Works as HQ holds it (`app-work`'s Drafts and Pull requests
- * rows): its stop is its state, `ask` what it asks of the reader, `mate` the Mate it belongs to;
- * a task's row fails as its step says (`workStep`), a Draft's as its card's mark does
+ * rows): its stop is its state, `mate` the Mate it belongs to; a task's row fails as its step says (`workStep`), a Draft's as its card's mark does
  * (`MateBarInput.marks`).
  */
 export type MateBarHqWork = WorkStepRow &
-  Pick<HqWorkRow, "task" | "change" | "title" | "ask"> & {
+  Pick<HqWorkRow, "task" | "change" | "title"> & {
     readonly state: HqWorkRow["state"] | "unknown";
   };
 
@@ -285,16 +283,19 @@ export interface MateBarInput {
    */
   readonly openWork: ReadonlyArray<MateBarHqWork> | null;
   /**
+   * What each work waits on the reader for, by Work key: Needs you's items of the application, so
+   * a row waits exactly where Needs you lists it.
+   */
+  readonly asks: ReadonlyMap<string, Pick<HqWorkAsk, "kind">>;
+  /**
    * Where each open Draft's card stands (`draftMarks`), by Work key: the one answer to whether its
-   * row failed, and whether its Mate is at work on it, when HQ's ask of the reader marks it not
-   * until it stops, as its card holds its Accept. A Draft not yet marked has not failed.
+   * row failed. A Draft not yet marked has not failed.
    */
   readonly marks?:
     | Readonly<
         Record<
           string,
           Pick<WorkStanding, "tone"> & {
-            readonly atWork?: true;
             readonly motion?: DraftMotion;
             readonly hold?: SharedHold | undefined;
           }
@@ -352,8 +353,8 @@ export interface MateBarAct {
   readonly word: string;
 }
 
-const actOf = (ask: MateBarHqWork["ask"]): MateBarAct | undefined =>
-  ask === undefined || ask === null ? undefined : workAskPress(ask.kind);
+const actOf = (ask: Pick<HqWorkAsk, "kind"> | undefined): MateBarAct | undefined =>
+  ask === undefined ? undefined : workAskPress(ask.kind);
 
 /** One work of the Mate's, as its popover lists it and its stop counts it. */
 export interface MateBarRow {
@@ -637,15 +638,16 @@ export function mateBar(input: MateBarInput): MateBar {
   // The Draft the run's work is in: its task's, else the one the run works in.
   const runDraft = runTask?.change?.number ?? runDoing?.draft ?? null;
   // The Mate's Drafts and changes are the open Work rows HQ lists as its own, at their state's stop,
-  // with HQ's ask of the reader.
+  // with what Needs you asks of the reader on them.
   const listed = (input.openWork ?? []).flatMap((work): ReadonlyArray<MateBarRow> => {
     const stop = STOP_OF[work.state];
     const change = work.change;
     if (stop === undefined || change === null || work.mate !== mateProjectId) return [];
     const mark = input.marks?.[changeWorkKey(change)];
     const failed = mark?.tone === "failed";
-    const waits = work.ask != null && mark?.atWork !== true;
-    const act = waits ? actOf(work.ask) : undefined;
+    const ask = input.asks.get(changeWorkKey(change));
+    const waits = ask !== undefined;
+    const act = actOf(ask);
     const row = {
       key: keyOf(change),
       title: work.title,
@@ -689,9 +691,9 @@ export function mateBar(input: MateBarInput): MateBar {
     if (work.mate !== mateProjectId || waitingTurn.has(taskId)) return [];
     const step = workStep(work, STEP_READER);
     const failed = step.tone === "failed";
-    // Whether it waits on the reader is HQ's ask alone, the one answer its menu row, Needs you and
-    // the count read; a task its Mate replied to without a change asks its taker to mark it done.
-    const asks = work.ask != null;
+    // A task its Mate replied to without a change asks its taker to mark it done.
+    const ask = input.asks.get(taskWorkKey(taskId));
+    const asks = ask !== undefined;
     const row = {
       key: `task:${taskId}`,
       title: work.title,
@@ -703,7 +705,7 @@ export function mateBar(input: MateBarInput): MateBar {
       return [
         {
           ...row,
-          word: work.ask?.kind === "mark-done" ? WORK_CARD_WORDS.replied : MATE_BAR_WORDS.noDraft,
+          word: ask?.kind === "mark-done" ? WORK_CARD_WORDS.replied : MATE_BAR_WORDS.noDraft,
           waits: asks,
           open: { kind: "task", taskId },
         },

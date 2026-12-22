@@ -302,7 +302,7 @@ function useProjectParts(groupId: string | null) {
   // The organization's Mates, by which the Task Board names another Mate's work.
   const orgId = useAccountOrgId();
   const mateRows = useProjection(orgMateRows, orgId, NO_MATE_ROWS);
-  const { tasks, openWork, landedWork, marks, unread } = useProjectTaskReads(groupId);
+  const { tasks, openWork, landedWork, asks, marks, unread } = useProjectTaskReads(groupId);
   // The pill's Release segment is the Merged gate's word (`mergedGateView`), as the Board's gate.
   const gate = useMergedGate(groupId ?? "");
   const nowMs = useNowMs(false);
@@ -321,6 +321,7 @@ function useProjectParts(groupId: string | null) {
     tasks,
     openWork,
     landedWork,
+    asks,
     marks,
     unread,
     // What production runs is the gate's, as its Release button is: the two turn in one step.
@@ -442,6 +443,7 @@ export function ProjectAppBar({
     mateProjectId: "",
     tasks: parts.tasks,
     openWork: parts.openWork,
+    asks: parts.asks,
     marks: parts.marks,
     unread: parts.unread,
     builderWork: [],
@@ -627,6 +629,7 @@ export function MateAppBar({
     tasks,
     openWork: projectParts.openWork,
     landedWork: projectParts.landedWork,
+    asks: projectParts.asks,
     marks: projectParts.marks,
     unread: projectParts.unread,
     builderWork: pieces,
