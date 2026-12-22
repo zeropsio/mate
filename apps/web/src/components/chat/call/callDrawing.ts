@@ -199,6 +199,8 @@ export function drawCall(
   pen.setTransform(ratio, 0, 0, ratio, 0, ratio * (CALL_ABOVE - look.over));
   const { colors } = look;
   const points = figure.string(look.height);
+  // The box has no width yet: its first frame comes with one.
+  if (points.length < 2) return;
   // The face is cut by the string itself: it looks over whatever the edge is doing.
   pen.save();
   pen.beginPath();

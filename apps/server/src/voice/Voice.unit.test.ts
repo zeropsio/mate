@@ -221,12 +221,11 @@ it.effect(
       yield* voice.setSpeech(THEO, { language: "sk" });
       yield* voice.openCall(THEO, calling);
       expect(asked.map((session) => session.audio)).toEqual([
-        { output: { voice: "marin" } },
+        { output: { voice: "vesper" } },
         { output: { voice: "cedar" } },
         { output: { voice: "cedar" } },
       ]);
-      expect(asked[0]!.instructions).toContain("v ženském rodě");
-      expect(asked[1]!.instructions).toContain("v mužském rodě");
+      expect(asked[0]!.instructions).toContain("v mužském rodě");
       expect(asked[2]!.instructions).toContain("Speak Slovak");
       yield* voice.setKey(THEO, { key: "sk-next", language: "sk" });
       expect(Option.getOrThrow(yield* Ref.get(kept)).sound).toBe("cedar");

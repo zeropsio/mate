@@ -32,11 +32,19 @@ export const VoiceLanguage = Schema.Literals([
 ]);
 export type VoiceLanguage = typeof VoiceLanguage.Type;
 
-/** The voices a Mate may speak with: three a woman's, three a man's. */
-export const VoiceSound = Schema.Literals(["marin", "coral", "sage", "cedar", "ash", "verse"]);
+/** The voices a Mate may speak with: three a woman's, four a man's. */
+export const VoiceSound = Schema.Literals([
+  "vesper",
+  "marin",
+  "coral",
+  "sage",
+  "cedar",
+  "ash",
+  "verse",
+]);
 export type VoiceSound = typeof VoiceSound.Type;
 /** The voice of a Mate nobody picked one for. */
-export const VOICE_SOUND_DEFAULT: VoiceSound = "marin";
+export const VOICE_SOUND_DEFAULT: VoiceSound = "vesper";
 
 /** Why voice did not do what was asked, as the person can act on it. */
 export const VoiceRefusal = Schema.Literals([

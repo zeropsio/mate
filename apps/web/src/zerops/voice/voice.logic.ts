@@ -56,6 +56,7 @@ export function spokenLanguageGuess(browser: ReadonlyArray<string>): VoiceLangua
 }
 
 const VOICE_SOUND_NAMES: Record<VoiceSound, string> = {
+  vesper: "Vesper",
   marin: "Marin",
   coral: "Coral",
   sage: "Sage",
