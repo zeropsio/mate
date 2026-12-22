@@ -14,6 +14,8 @@ const MAX_ZOOM = 8;
 
 export interface ZoomableImageHandle {
   pan: (key: string) => boolean;
+  /** Whether a sideways swipe moves the picture itself: zoomed in, with room to move sideways. */
+  pansSideways: () => boolean;
 }
 
 /** Zooms around the pointer and keeps the whole image accessible by dragging or scrolling. */
@@ -87,6 +89,12 @@ export function ZoomableImage({
             return false;
         }
         return true;
+      },
+      pansSideways() {
+        const viewport = viewportRef.current;
+        return (
+          viewport !== null && zoomRef.current > 1 && viewport.scrollWidth > viewport.offsetWidth
+        );
       },
     }),
     [],
