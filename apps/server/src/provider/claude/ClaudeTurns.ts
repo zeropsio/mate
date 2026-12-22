@@ -22,7 +22,7 @@ import {
   claudeTotalProcessedTokens,
   normalizeClaudeActiveTokenUsage,
 } from "./ClaudeTokenUsage.ts";
-import { resultEndsAnotherTurn, resultOutcome } from "./ClaudeFailures.ts";
+import { resultEndsAnotherTurn, resultOutcome, summariseOutcome } from "./ClaudeFailures.ts";
 import type { ClaudeResumeCursor } from "./ClaudeResumeCursor.ts";
 import type { ClaudeRuntimeEmit } from "./ClaudeRuntimeEmit.ts";
 import type { ClaudeAssistantText } from "./ClaudeAssistantText.ts";
@@ -320,7 +320,7 @@ export const makeClaudeTurns = (
       (usageLimited
         ? "Claude usage limit reached. Send the message again once the limit resets."
         : undefined);
-    const outcome = resultOutcome(message, failureHint);
+    const outcome = summariseOutcome(turn, resultOutcome(message, failureHint));
     const status = outcome.status;
     const errorMessage = turnPictureError(message, turn) ?? outcome.errorMessage;
 

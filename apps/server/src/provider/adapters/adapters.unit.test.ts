@@ -33,12 +33,15 @@ import * as BackgroundPolicy from "../../background/BackgroundPolicy.ts";
 import { ServerSettingsService } from "../../serverSettings.ts";
 import { makeAntigravityProvider } from "../Layers/AntigravityProvider.ts";
 import { probeClaudeWorkspaceSnapshot } from "../Layers/ClaudeProvider.ts";
+import { summariseOutcome } from "../claude/ClaudeFailures.ts";
 import { compactBoundaryTokenUsageSnapshot } from "../claude/ClaudeTokenUsage.ts";
 
 import * as CodexClient from "effect-codex-app-server/client";
 
 import { makeCodexWithdrawnReplies } from "../Layers/CodexAdapter.ts";
-import { openCodeExecutionFailure } from "../Layers/OpenCodeAdapter.ts";
+import { openCodeExecutionFailure, openCodeSummariseFailure } from "../Layers/OpenCodeAdapter.ts";
+import { antigravityTurnPrompt } from "../acp/AntigravityAcpSupport.ts";
+import { makeCodexCompactedSize, makeCodexCompaction } from "../Layers/codexCompaction.ts";
 import { makeCodexMcpLogins, type CodexMcpLoginStart } from "../Layers/codexMcpLogins.ts";
 import { routeCodexChildNotification } from "../Layers/CodexSessionRuntime.ts";
 import { makeManagedServerProvider } from "../makeManagedServerProvider.ts";
@@ -1012,4 +1015,102 @@ it("PA-OCKEYREFUSED: A run its provider refused for its API key says whose key w
   );
   expect(said("nebius/zai-org/GLM-5.3", false)).toContain("refused this Mate's API key");
   expect(said("opencode/free", true)).toBe(refused.message);
+});
+
+// witness: apps/server/src/provider/Layers/codexCompaction.ts | Effect.andThen(Deferred.await(waiter)), → Effect.as(TurnId.make("other")),
+it.effect(
+  "PA-CODEXCOMPACT: Summarise on Codex starts Codex's own compaction and is the turn Codex then announces, also when the announcement comes before the request's answer, and fails when none comes within 30 seconds; breaks: Codex answers the words /compact and the conversation stays as long",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { client, read, send, settle } = yield* codexLoginsOverMemory;
+        const compaction = makeCodexCompaction(client);
+        const started = yield* Effect.forkChild(compaction.start("t"));
+        yield* settle;
+        const request = (yield* read).find((message) => message.method === "thread/compact/start");
+        yield* compaction.turnStarted(TurnId.make("compacting"));
+        yield* send([{ id: request?.id, result: {} }]);
+        yield* settle;
+        expect(started.pollUnsafe()).toMatchObject({ _tag: "Success", value: "compacting" });
+        const unanswered = yield* Effect.forkChild(compaction.start("t"));
+        yield* settle;
+        yield* TestClock.adjust("30 seconds");
+        yield* settle;
+        expect(unanswered.pollUnsafe()?._tag).toBe("Failure");
+      }),
+    ),
+);
+
+// witness: apps/server/src/provider/Layers/codexCompaction.ts | started.value.item.type === "contextCompaction" → started.value.item.type === "agentMessage"
+it("PA-CODEXSIZE: A Codex compaction carries the size Codex gave during it, and none when Codex gave none; breaks: the context meter goes blank after Summarise, or keeps the size from before it", () => {
+  const event = (method: string, payload: unknown): ProviderEvent => ({
+    id: EventId.make(method),
+    kind: "notification",
+    provider: ProviderDriverKind.make("codex"),
+    threadId: ThreadId.make("t"),
+    createdAt: "2026-12-22T00:00:00.000Z",
+    method,
+    payload,
+  });
+  const tokens = (totalTokens: number) => {
+    const breakdown = {
+      totalTokens,
+      inputTokens: totalTokens,
+      cachedInputTokens: 0,
+      outputTokens: 0,
+      reasoningOutputTokens: 0,
+    };
+    return event("thread/tokenUsage/updated", {
+      threadId: "t",
+      turnId: "compacting",
+      tokenUsage: { last: breakdown, total: breakdown, modelContextWindow: 258_400 },
+    });
+  };
+  const compacting = event("item/started", {
+    threadId: "t",
+    turnId: "compacting",
+    startedAtMs: 0,
+    item: { type: "contextCompaction", id: "c" },
+  });
+  const ended = event("item/completed", {});
+  const size = makeCodexCompactedSize();
+  size(tokens(90_000));
+  size(compacting);
+  expect(size(ended)).toBeUndefined();
+  size(compacting);
+  size(tokens(4_200));
+  expect(size(ended)).toBe(4_200);
+});
+
+// witness: apps/server/src/provider/Layers/OpenCodeAdapter.ts | failed.reason === "manual" ? { message → failed.reason === "auto" ? { message
+it("PA-OCSUMMARISE: A Summarise OpenCode refuses fails its turn in OpenCode's words, while a compaction it began by itself and could not finish leaves the turn going; breaks: Summarise ends as done with nothing summarised", () => {
+  const error = { message: "Nothing to compact yet" };
+  expect(openCodeSummariseFailure({ reason: "manual", error })).toEqual({
+    message: "Nothing to compact yet",
+    usageLimited: false,
+  });
+  expect(openCodeSummariseFailure({ reason: "auto", error })).toBeUndefined();
+});
+
+// witness: apps/server/src/provider/claude/ClaudeFailures.ts | return { status: "failed", errorMessage: words }; → return outcome;
+it("PA-CLAUDESUMMARISE: A Summarise Claude Code could not do fails its turn in Claude Code's words, while one that compacted completes; breaks: the conversation reads as summarised though nothing was", () => {
+  const ended = { status: "completed", errorMessage: undefined } as const;
+  const summaryRefusal = "Not enough messages to compact.";
+  expect(summariseOutcome({ summarised: false, summaryRefusal }, ended)).toEqual({
+    status: "failed",
+    errorMessage: summaryRefusal,
+  });
+  expect(summariseOutcome({ summarised: true, summaryRefusal }, ended)).toBe(ended);
+  expect(summariseOutcome({}, ended)).toBe(ended);
+});
+
+// witness: apps/server/src/provider/acp/AntigravityAcpSupport.ts | isCompactTurn(input) → isCompactTurn({ input: "" })
+it("PA-AGYSUMMARISE: Summarise reaches agy as its command alone, while any other message carries Mate's instructions after it; breaks: agy reads /compact with instructions behind it as words to answer", () => {
+  const sent = (input: string) =>
+    antigravityTurnPrompt({ input }, [{ type: "text", text: input }], ["You run in Mate."]);
+  expect(sent("/compact")).toEqual([{ type: "text", text: "/compact" }]);
+  expect(sent("/compact the build logs")).toEqual([
+    { type: "text", text: "/compact the build logs" },
+    { type: "text", text: "You run in Mate." },
+  ]);
 });

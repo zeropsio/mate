@@ -9,7 +9,7 @@ import {
   ProviderAdapterSessionNotFoundError,
   type ProviderAdapterError,
 } from "../Errors.ts";
-import { PROVIDER } from "./ClaudeSessionState.ts";
+import { PROVIDER, type ClaudeTurnState } from "./ClaudeSessionState.ts";
 
 /** The detail a failure of the SDK's own stream is wrapped in (`runSdkStream`). */
 export const STREAM_FAILED_DETAIL = "Claude runtime stream failed.";
@@ -203,6 +203,19 @@ export function resultOutcome(
     status: resultErrorsText(result).includes("cancel") ? "cancelled" : "failed",
     errorMessage,
   };
+}
+
+/**
+ * Claude Code ends a `/compact` it could not do as a success, its reason only said as text: a
+ * Summarise that compacted nothing failed, in Claude Code's words.
+ */
+export function summariseOutcome(
+  turn: Pick<ClaudeTurnState, "summarised" | "summaryRefusal"> | undefined,
+  outcome: ReturnType<typeof resultOutcome>,
+): ReturnType<typeof resultOutcome> {
+  if (turn?.summarised !== false || outcome.status !== "completed") return outcome;
+  const words = turn.summaryRefusal || "Claude did not summarise the conversation.";
+  return { status: "failed", errorMessage: words };
 }
 
 function toSessionError(

@@ -42,6 +42,7 @@ import { resolveAttachmentPath } from "../../attachmentStore.ts";
 import { ServerConfig } from "../../config.ts";
 import { makePersonaReader } from "../../personaInstructions.ts";
 import { ServerSettingsService } from "../../serverSettings.ts";
+import { isCompactTurn } from "../compactCommand.ts";
 import { buildRuntimeInstructions } from "../RuntimeInstructions.ts";
 import {
   ProviderAdapterProcessError,
@@ -2064,6 +2065,16 @@ export function makeGrokAdapter(grokSettings: GrokSettings, options?: GrokAdapte
                 };
                 yield* clearTurnLiveness(ctx);
                 const completedStopReason = completedStopReasonFromPromptResponse(result);
+                if (isCompactTurn(input) && result.stopReason !== "cancelled") {
+                  yield* offerRuntimeEvent({
+                    type: "thread.state.changed",
+                    ...(yield* makeEventStamp()),
+                    provider: PROVIDER,
+                    threadId: input.threadId,
+                    turnId: prepared.turnId,
+                    payload: { state: "compacted" },
+                  });
+                }
                 yield* offerRuntimeEvent({
                   type: "turn.completed",
                   ...(yield* makeEventStamp()),
@@ -2360,7 +2371,6 @@ export function makeGrokAdapter(grokSettings: GrokSettings, options?: GrokAdapte
         // spi/acpThreadProfile.ts: context, crew tools over MCP, the gate on every ask, model.
         threadProfile: { tools: true, platformTools: true },
       },
-      compaction: { type: "slash-command", command: "/compact" },
       startSession,
       sendTurn,
       interruptTurn,

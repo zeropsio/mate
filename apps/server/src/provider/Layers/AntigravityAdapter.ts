@@ -41,6 +41,7 @@ import type * as EffectAcpSchema from "effect-acp/compat";
 import { ServerConfig } from "../../config.ts";
 import { makePersonaReader } from "../../personaInstructions.ts";
 import { ServerSettingsService } from "../../serverSettings.ts";
+import { isCompactTurn } from "../compactCommand.ts";
 import { buildRuntimeInstructions } from "../RuntimeInstructions.ts";
 import {
   ProviderAdapterRequestError,
@@ -70,6 +71,7 @@ import {
   antigravityPermissionMode,
   antigravityModelOptions,
   applyAntigravityAcpModelSelection,
+  antigravityTurnPrompt,
   buildAntigravityPrompt,
   isAntigravitySignInRequiredError,
   type AntigravityAcpRuntimeInput,
@@ -1537,6 +1539,16 @@ export const makeAntigravityAdapter = Effect.fn("makeAntigravityAdapter")(functi
             : { lastError: undefined }),
         };
         yield* catchUp(context);
+        if (isCompactTurn(input) && payload.state === "completed") {
+          yield* emit({
+            type: "thread.state.changed",
+            ...(yield* stamp),
+            provider: PROVIDER,
+            threadId: input.threadId,
+            turnId: turn.turnId,
+            payload: { state: "compacted" },
+          });
+        }
         yield* emit({
           type: "turn.completed",
           ...(yield* stamp),
@@ -1624,18 +1636,15 @@ export const makeAntigravityAdapter = Effect.fn("makeAntigravityAdapter")(functi
             ...(model ? { model } : {}),
             updatedAt: yield* nowIso,
           };
-          const fiber = yield* dispatchPrompt(context, [
-            ...prompt,
-            {
-              type: "text",
-              text: [buildRuntimeInstructions({ harness: "Antigravity", model }), persona]
+          const fiber = yield* dispatchPrompt(
+            context,
+            antigravityTurnPrompt(input, prompt, [
+              [buildRuntimeInstructions({ harness: "Antigravity", model }), persona]
                 .filter(Boolean)
                 .join("\n"),
-            },
-            ...(turnProfile.instructions
-              ? [{ type: "text" as const, text: turnProfile.instructions }]
-              : []),
-          ]);
+              ...(turnProfile.instructions ? [turnProfile.instructions] : []),
+            ]),
+          );
           return { turn, fiber };
         }),
       );
@@ -1885,7 +1894,6 @@ export const makeAntigravityAdapter = Effect.fn("makeAntigravityAdapter")(functi
       // 1.5.18).
       threadProfile: { tools: true, platformTools: true },
     },
-    compaction: { type: "slash-command", command: "/compact" },
     startSession,
     sendTurn,
     interruptTurn,

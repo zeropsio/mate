@@ -108,7 +108,6 @@ export type EngineCommand =
     }
   | { readonly kind: "interrupt"; readonly turn: TurnHandle }
   | { readonly kind: "respond"; readonly request: RequestKey }
-  | { readonly kind: "compact"; readonly turn: TurnHandle }
   | { readonly kind: "stop"; readonly cause: SessionCloseAsk }
   /** The host's `stopSession` returned: the session is closed whether or not the driver said so. */
   | { readonly kind: "stopped" };
@@ -321,7 +320,6 @@ export type SignalBody =
       readonly turn?: TurnHandle;
       readonly beforeTokens?: number;
       readonly afterTokens?: number;
-      readonly automatic: boolean | Unknown;
     }
   | {
       readonly type: "plan.updated";
@@ -377,7 +375,6 @@ export interface DriverCapabilities {
   readonly usage: { readonly context: boolean; readonly spend: boolean };
   readonly backgroundWork: "full" | "partial" | "none";
   readonly questions: "structured" | "options-only";
-  readonly compaction: { readonly reported: boolean; readonly automatic: "reported" | Unknown };
   readonly responses: "tool-calls" | "none";
   readonly resume: "session-id" | "thread-resume" | "acp-load" | "acp-resume" | "session-get";
   /**

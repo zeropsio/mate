@@ -392,7 +392,6 @@ export const makeScriptedProvider = (options: ScriptedProviderOptions) =>
         changes: Stream.empty,
         subscribeChanges: Effect.succeed({ changes: Stream.empty }),
       },
-      compactThread: () => Effect.die("not scripted"),
       // As the adapters declare them: Claude applies effort; Codex applies reasoning and routing.
       getCapabilities: () =>
         Effect.succeed({

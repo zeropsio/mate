@@ -74,6 +74,7 @@ import { buildRuntimeInstructions } from "../RuntimeInstructions.ts";
 import { instructionsMark, instructionsRefresh } from "../../resumedInstructions.ts";
 import { makePersonaReader } from "../../personaInstructions.ts";
 import { ServerSettingsService } from "../../serverSettings.ts";
+import { isCompactTurn } from "../compactCommand.ts";
 import {
   BUNDLED_CLAUDE_MODEL_CATALOG,
   type ClaudeModelCatalog,
@@ -979,6 +980,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
         latestAssistantRateLimited: false,
         emittedThinkingText: false,
         thinkingSnapshotIds: new Set(),
+        ...(isCompactTurn(input) ? { summarised: false } : {}),
       };
 
       const updatedAt = yield* nowIso;
@@ -1174,7 +1176,6 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
       closedSendUndelivered: true,
       threadProfile: { tools: true, platformTools: true },
     },
-    compaction: { type: "slash-command", command: "/compact" },
     startSession,
     sendTurn,
     interruptTurn,

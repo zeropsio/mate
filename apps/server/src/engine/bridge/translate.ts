@@ -193,7 +193,6 @@ interface SessionState {
   phase: "opening" | "open" | "closed";
   readonly from: "fresh" | "resume" | "seeded" | "implicit";
   closeAsked?: SessionCloseAsk;
-  compactAsked: boolean;
   sawProcessExit: boolean;
   lastResume?: string;
   lastBlocked?: { readonly window: string; readonly resetsAt: string };
@@ -241,7 +240,6 @@ export function makeTranslator(options: TranslatorOptions): Translator {
     key,
     phase,
     from,
-    compactAsked: false,
     sawProcessExit: false,
     nativeTurns: new Map(),
     pending: [],
@@ -1010,12 +1008,6 @@ export function makeTranslator(options: TranslatorOptions): Translator {
       }
       case "thread.state.changed": {
         if (event.payload.state !== "compacted") return;
-        const automatic: boolean | Unknown = owner.compactAsked
-          ? false
-          : caps.compaction.automatic === "reported"
-            ? true
-            : "unknown";
-        owner.compactAsked = false;
         emit(owner, {
           type: "context.compacted",
           ...(owner.open === undefined ? {} : { turn: owner.open.handle }),
@@ -1025,7 +1017,6 @@ export function makeTranslator(options: TranslatorOptions): Translator {
           ...(event.payload.afterTokens === undefined
             ? {}
             : { afterTokens: event.payload.afterTokens }),
-          automatic,
         });
         return;
       }
@@ -1230,9 +1221,6 @@ export function makeTranslator(options: TranslatorOptions): Translator {
       }
       case "respond":
         // The answer's close comes from the driver's resolved event.
-        return;
-      case "compact":
-        owner.compactAsked = true;
         return;
       case "stop":
         owner.closeAsked = command.cause;
