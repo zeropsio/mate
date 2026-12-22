@@ -2091,13 +2091,10 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   },
   {
     concept: "how far HQ is with keeping an asked origin in Mate",
-    owner: [
-      `${WEB}/components/zerops/origin/originAsk.logic.ts`,
-      `${WEB}/zerops/useOriginToldByHq.ts`,
-    ],
-    answer: ["originBringing", "originLeft", "originNotBrought", "useOriginToldByHq"],
+    owner: [`${WEB}/components/zerops/origin/originAsk.logic.ts`],
+    answer: ["originBringing", "originLeft", "originNotBrought"],
     derive: [],
-    read: "`originBringing`, `originLeft` and `originNotBrought` from `components/zerops/origin/originAsk.logic.ts`; who tells the Mate from `useOriginToldByHq`",
+    read: "`originBringing`, `originLeft` and `originNotBrought` from `components/zerops/origin/originAsk.logic.ts`",
   },
   {
     concept: "change token",
