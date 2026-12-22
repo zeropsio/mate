@@ -355,12 +355,6 @@ const otherRow = (number: number, title: string, stop: 1 | 2, mate: string): Mat
   stop,
   mate,
 });
-/** The other Mates of the fixtures, as the Task Board names them. */
-const OTHER_MATES: Readonly<Record<string, ReturnType<TasksPanelContent["mateOf"]>>> = {
-  wren: { name: "Wren", tint: "sky", shape: "gem" },
-  ivy: { name: "Ivy", tint: "violet" },
-};
-
 /**
  * The pill in P80: a crew at work, two waiting turns and a task nobody took, a release to cut,
  * two merged changes and one the last release put live; Wren and Ivy at work of their own.
@@ -534,7 +528,6 @@ const tasksOf = (
   onPlace: nothing,
   onBoard: nothing,
   newTask: NEW_TASK,
-  mateOf: (projectId) => OTHER_MATES[projectId] ?? { name: projectId, tint: "slate" },
 });
 
 /** The Board's New task where the panel draws it: its dialog is the Board's. */
@@ -1195,6 +1188,10 @@ const WIDE_FIXTURES = {
   "p3-crews": stage(WIDE, BAR, { open: "crew" }),
   "p3-crews-free-open": stage(WIDE, CREWS_FREE_BAR, { open: "crew" }),
   "p4-reading": stage(WIDE, READING_BAR),
+  "p149-working-no-draft": stage(WIDE, QUIET_BAR, {
+    mate: { ...LARK, state: "working" },
+    open: "tasks",
+  }),
   "p1-asked-task": stage(WIDE, ASKED_TASK_BAR, { open: "tasks" }),
   "p1-replied-task": stage(WIDE, REPLIED_TASK_BAR, { open: "tasks" }),
   "p105-390-mate": stage(onPhone(390), BAR, { open: "tasks" }),

@@ -14,6 +14,8 @@ export interface TasksPanelView {
    * landed (Merged, Live).
    */
   readonly rest: ReadonlyArray<MateTaskGroup>;
+  /** The Mate's own work has been read: only then does having none say it is free. */
+  readonly read: boolean;
   /** Every open work (Drafts and Pull requests), whoever it waits on: the button's count. */
   readonly open: number;
   /** One of them waits on the reader. */
@@ -43,6 +45,7 @@ export function tasksPanelView(
   return {
     active,
     rest: groups.filter((group) => !isUnderWayGroup(group)),
+    read: bar.inProgress !== null && bar.inReview !== null,
     open: open.length,
     waits: open.some((row) => row.waits),
     backlog: bar.backlog.length,

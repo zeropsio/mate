@@ -40,7 +40,7 @@ import type { MateFaceCue, MateMoment } from "~/zerops/mateMoments.logic";
  * One scale with a person's disc (`PersonAvatar`), so a Mate beside a person stands as tall; 36, 40,
  * 44 and 56 are a crewmate's alone: in a crew's line-up and on its own page.
  */
-type MateFaceSize = 16 | 20 | 24 | 32 | 36 | 40 | 44 | 56 | 64;
+type MateFaceSize = 16 | 20 | 24 | 32 | 36 | 40 | 44 | 56 | 64 | 72;
 
 const SIZE_CLASS: Record<MateFaceSize, string> = {
   /** In a line of text, where a status dot would be. */
@@ -61,6 +61,8 @@ const SIZE_CLASS: Record<MateFaceSize, string> = {
   56: "size-14",
   /** Alone on a page, where there is no card yet to sit in. */
   64: "size-16",
+  /** A free Mate looking over the rule under its words, in its work panel. */
+  72: "size-18",
 };
 
 /** Strokes stay legible at every size: they are set in pixels, not in the box. */
@@ -74,6 +76,7 @@ const STROKE_PX: Record<MateFaceSize, number> = {
   44: 2.6,
   56: 2.75,
   64: 3,
+  72: 3.25,
 };
 
 /** Its colour, unless what wears the face paints it over (`--mate-face-paint`: the menu's grey). */

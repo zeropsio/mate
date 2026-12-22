@@ -927,19 +927,8 @@ export const MATE_BAR_WORDS = {
   work: (mateName: string) => `${mateName}'s work`,
   workSaid: (mateName: string, count: number, waits: boolean) =>
     `${mateName}'s work, ${countWords(count, "open", "open")}${waits ? ", waiting for you" : ""}`,
-  /** The Mate's work folded to one line while a Task Board lane is open: its Drafts and PRs. */
-  workFolded: (drafts: number, review: number) =>
-    `${countWords(drafts, "draft", "drafts")} · ${countWords(review, "PR", "PRs")}`,
-  /** The Task Board's landed lanes by their folds' names: merged into main, then released. */
-  mergedTo: "Merged to",
-  released: "Released",
-  /** A lane that holds nothing, its words under its name. */
-  emptyLane: (mate: string) => ({
-    progress: `${mate} is not working on any drafts`,
-    review: `${mate} has no open pull requests`,
-    merged: "Nothing merged yet",
-    live: "Nothing released yet",
-  }),
+  /** A lane of the Mate's own in its work panel: whose Drafts, whose Pull requests. */
+  lane: (mateName: string, lane: string) => `${mateName}\u2019s ${lane}`,
   /** A Backlog task's quick press in the work panel: the Mate takes it, as the Board's Take does. */
   assign: (mate: string) => `Assign to ${mate}`,
   assigning: "Assigning",
@@ -948,21 +937,17 @@ export const MATE_BAR_WORDS = {
   /** The panel's part below the Mate's own work: the project's Board, and its press. */
   taskBoard: "Task Board",
   openBoard: "Open Task board",
-  /** The Task Board's heading in the Mate's work panel. */
-  projectOverview: "Project overview",
-  /** The Task Board's one fold of the other Mates' work under way, closed until opened. */
-  otherMates: "Other Mates' work",
-  /**
-   * The Mate's own part with no work under way: that it is free, and how it gets work, by what the
-   * Board holds: nothing at all (`empty`), tasks in the Backlog under it (`backlog`), or work only
-   * in other lanes (`elsewhere`). Its press puts the reader in its chat.
-   */
-  noWorkTitle: (mateName: string) => `${mateName} is free`,
-  noWork: {
-    empty: "Say what to build. Its Drafts show up here as it works.",
-    backlog: "Ask it for something new, or have it take a task from the Backlog below.",
-    elsewhere: "Ask it for something new.",
-  },
+  /** The Mate's own part with no work under way: free, or at work on what has no Draft yet. */
+  noWork: (mateName: string) => ({
+    free: {
+      title: `${mateName} has nothing to do`,
+      line: `Tell ${mateName} what to do in the chat, or assign a task from the backlog.`,
+    },
+    working: {
+      title: `${mateName} is working`,
+      line: "Its Drafts show up here as it works.",
+    },
+  }),
   /** The way a task goes, step by step, each with what it means. */
   way: {
     works: (mateName: string) => `${mateName} works on your request and turns it into a Draft.`,

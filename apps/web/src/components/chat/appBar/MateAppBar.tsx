@@ -72,9 +72,7 @@ import { mateProjectPage, type ZeropsMateIdentity } from "~/zerops/mateIdentitie
 import { useChangeAskPress } from "~/zerops/useChangeSheet";
 import { placeLineAtom } from "~/zerops/applicationFlow";
 import { useHeldHqAppDetail } from "~/zerops/useHqAppDetail";
-import { orgMateRows } from "@t3tools/client-runtime/data/projections/mate";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
-import { NO_MATE_ROWS, rowFace, rowName } from "~/zerops/mateRowFallback";
 import { useMateMainConversation } from "~/zerops/useBoardTasks";
 import { useOpenCrewWork } from "~/zerops/crew/useOpenCrewWork";
 import { useMateFaceFacts } from "~/zerops/useMateFace";
@@ -291,9 +289,6 @@ function MateCrewPopover({
  */
 function useProjectParts(groupId: string | null) {
   const navigate = useNavigate();
-  // The organization's Mates, by which the Task Board names another Mate's work.
-  const orgId = useAccountOrgId();
-  const mateRows = useProjection(orgMateRows, orgId, NO_MATE_ROWS);
   const { tasks, openWork, landedWork, asks, marks, unread } = useProjectTaskReads(groupId);
   // The pill's Release segment is the Merged gate's word (`mergedGateView`), as the Board's gate.
   const gate = useMergedGate(groupId ?? "");
@@ -328,10 +323,6 @@ function useProjectParts(groupId: string | null) {
     onBoard: () => {
       if (groupId === null) return;
       void navigate({ to: "/group/$groupId/board", params: { groupId } });
-    },
-    mateOf: (projectId: string) => {
-      const face = rowFace(mateRows, projectId);
-      return { name: rowName(mateRows, projectId), tint: face.tint, shape: face.shape };
     },
     onPlace: (place: WayPlace) => {
       if (groupId === null || place.page === undefined) return;
@@ -369,7 +360,6 @@ const NO_PANEL: TasksPanelContent = {
   onPlace: () => {},
   onBoard: () => {},
   newTask: () => null,
-  mateOf: () => ({ name: "", tint: "slate" }),
 };
 
 /** The places main and other branches build, read while the panel's drawing stands. */
@@ -809,7 +799,6 @@ export function MateAppBar({
           onBoard: projectParts.onBoard,
           newTask: (at) =>
             groupId === null ? null : <NewBoardTask appId={groupId} at={at} key={groupId} />,
-          mateOf: projectParts.mateOf,
           hold:
             bar.hold === undefined || groupId === null
               ? undefined

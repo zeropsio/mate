@@ -119,7 +119,7 @@ export default {
     {
       id: "p144-others-only",
       label:
-        "The tasks panel with nothing of the Mate's, an empty Backlog and one other Mate's Draft",
+        "The tasks panel with nothing of the Mate's, an empty Backlog and another Mate's Draft, which the Board lists",
     },
     {
       id: "p145-free-backlog",
@@ -129,6 +129,7 @@ export default {
     { id: "p3-crews-free-open", label: "Three free crews, pressed" },
     { id: "p3-crews", label: "Three crews, one at work, one up next, pressed" },
     { id: "p4-reading", label: "While its reads come in: no count yet" },
+    { id: "p149-working-no-draft", label: "The tasks panel of a Mate at work with no Draft yet" },
     { id: "p72-mate", label: "The tasks panel" },
     { id: "p78-mate", label: "The tasks panel, a busy day" },
     {

@@ -1584,14 +1584,14 @@ export function BacklogEmpty({
   /** The Mate whose panel it stands in, offered first to take the Backlog's tasks. */
   readonly mateName?: string | undefined;
 }) {
-  return (
-    <Card variant="well">
-      <EmptyState action={newTask} level={3} mark={<BacklogMark />} size="list">
-        {/* Narrow enough that it breaks into two short lines, as one across the card reads harder. */}
-        <span className="mx-auto block max-w-76">{NO_TASKS_WORDS.backlog.line(mateName)}</span>
-      </EmptyState>
-    </Card>
+  const empty = (
+    <EmptyState action={newTask} level={3} mark={<BacklogMark />} size="list">
+      {/* Narrow enough that it breaks into two short lines, as one across the card reads harder. */}
+      <span className="mx-auto block max-w-76">{NO_TASKS_WORDS.backlog.line(mateName)}</span>
+    </EmptyState>
   );
+  // In the panel it stands on the panel's own ground, as the Backlog's rows do.
+  return mateName === undefined ? <Card variant="well">{empty}</Card> : empty;
 }
 
 /** Three task rows fading out, each a mark and a line of words: what the Backlog will hold. */

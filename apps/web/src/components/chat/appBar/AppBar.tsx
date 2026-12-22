@@ -167,7 +167,7 @@ const PLACE_PRESS = "group/place flex min-w-0";
 /** A place drawn as its mark alone keeps its width; the raised Mate's name gives way. */
 const MARK_PRESS = "group/place flex shrink-0";
 
-function BarMateFace({ face, size }: { readonly face: BarFace; readonly size: 20 | 24 | 56 }) {
+function BarMateFace({ face, size }: { readonly face: BarFace; readonly size: 20 | 24 | 72 }) {
   return (
     <MateFace
       cues={face.cues}
@@ -716,6 +716,7 @@ export function AppBarView({
                 onOpenChange={setTasksOpen}
                 open={tasksOpen}
                 opensOn={opensTask}
+                working={mate.state === "working"}
               />
             </>
           )}
