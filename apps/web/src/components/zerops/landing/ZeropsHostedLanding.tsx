@@ -1,4 +1,6 @@
 import { Button } from "../../ui/button";
+import { Failure } from "../../ui/failure";
+import { MateMark } from "../../MateMark";
 import { Spinner } from "../../ui/spinner";
 import { useSyncExternalStore } from "react";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
@@ -30,6 +32,8 @@ export function ZeropsHostedLanding() {
   if (status === "signed-in") return <ZeropsProjectsPage />;
   if (status === "loading")
     return <ZeropsFrameWait label="Checking your Zerops account…" signedIn={false} />;
+  if (status === "host-silent")
+    return <ZeropsHqSilent asking={retrying === true} onAsk={verifyAgain} />;
   if (status === "unavailable")
     return (
       <ZeropsLandingShell
@@ -78,6 +82,35 @@ export function ZeropsHostedLanding() {
     <ZeropsLandingShell title={TITLE} description={DESCRIPTION}>
       <ZeropsSignInActions onContinue={() => start()} onCreateAccount={() => start("register")} />
     </ZeropsLandingShell>
+  );
+}
+
+/**
+ * Zerops HQ didn't say who is signed in. Mate asks again by itself, and what HQ answers opens: the
+ * person's account, or the sign-in. Never a way to sign in here: the person may be signed in.
+ */
+export function ZeropsHqSilent({
+  asking,
+  onAsk,
+}: {
+  readonly asking: boolean;
+  readonly onAsk: (() => void) | undefined;
+}) {
+  return (
+    <div className="flex h-dvh bg-background" data-zerops-hq-silent="true">
+      <Failure
+        action={
+          <Button className="min-w-24" disabled={asking} onClick={onAsk}>
+            {asking ? "Trying…" : "Try now"}
+          </Button>
+        }
+        cause="Can't reach Zerops HQ"
+        mark={<MateMark className="size-12" />}
+        size="page"
+      >
+        Mate keeps trying and opens by itself once Zerops HQ answers.
+      </Failure>
+    </div>
   );
 }
 

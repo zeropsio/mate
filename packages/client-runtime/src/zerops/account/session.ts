@@ -18,13 +18,14 @@
  *   session names this tab's principal and the owner record still carries
  *   this tab's generation (or none, for a session an older build stored).
  *   Anything else closes the account before the new session renders a frame.
+ * - A session host that does not answer has not said that nobody is signed in: the tab waits in
+ *   `host-silent`, ends no kept session, and asks again until the host answers.
  * - Every wait has an exit: an unreachable platform leaves `unavailable` and
  *   `adopting` on the retry ladder, on `online`, on a visible wake and on the
  *   person's Verify again. Only a refusal (401/403) asks them to sign in.
  *
  * UI-free and platform-free: storage, locks, timers and the network are ports.
  */
-import { ZeropsApiError } from "../errors.ts";
 import type { ZeropsUser } from "../api/account.ts";
 import type { ZeropsPrincipalVerdict } from "../data/zeropsSession.ts";
 import {
@@ -41,7 +42,7 @@ export type ZeropsHostSession = ZeropsSession & { readonly userId: string };
 
 export const ZEROPS_SESSION_OWNER_STORAGE_KEY = "zerops-mate.zerops-session-owner.v1";
 
-/** The Web Lock every renewal and every owner-record creation runs under (DESIGN §6.7). */
+/** The Web Lock every owner-record creation runs under (DESIGN §6.7). */
 export const ZEROPS_REFRESH_LOCK = "mate:zerops-refresh";
 
 /** The login a stored session belongs to: the cross-tab epoch. */
@@ -77,6 +78,13 @@ export type ZeropsTokenState =
 
 export type ZeropsSessionState =
   | { readonly status: "booting" }
+  /** The session host gave no answer: who is signed in is not known. */
+  | {
+      readonly status: "host-silent";
+      readonly backoff: Backoff;
+      /** When the host is asked again; `null` while an ask is out. */
+      readonly retryAt: number | null;
+    }
   | { readonly status: "signed-out" }
   /** This tab's own sign-in waits for its second factor. */
   | { readonly status: "second-factor" }
@@ -106,6 +114,7 @@ export type ZeropsSessionWake = "tick" | "online" | "visible";
 
 type ZeropsSessionEvent =
   | { readonly type: "LOADED"; readonly session: ZeropsHostSession | null }
+  | { readonly type: "HOST_SILENT" }
   | {
       readonly type: "VERIFIED";
       readonly session: ZeropsHostSession;
@@ -141,6 +150,8 @@ type ZeropsSessionEvent =
   | { readonly type: "VERIFY_AGAIN" };
 
 type ZeropsSessionEffect =
+  /** Ask the session host again who is signed in. */
+  | { readonly kind: "ask-host" }
   /** Hold `session` in the client and read `user/info` with it, refreshing on a 401. */
   | { readonly kind: "verify"; readonly session: ZeropsHostSession }
   /** One `user/info` with `session`, nothing else; its answer is never rendered. */
@@ -188,6 +199,7 @@ const stay = (state: ZeropsSessionState): ZeropsSessionTransition => ({ state, e
 function waitsForRetry(state: ZeropsSessionState): boolean {
   return (
     state.status === "unavailable" ||
+    (state.status === "host-silent" && state.retryAt !== null) ||
     (state.status === "signed-in" &&
       state.token.status === "adopting" &&
       state.token.retryAt !== null)
@@ -253,6 +265,17 @@ function open(from: ZeropsSessionState, session: ZeropsHostSession): ZeropsSessi
   };
 }
 
+/** The session host answered that nobody is signed in, before it named anyone to this tab. */
+function nobody(from: ZeropsSessionState): ZeropsSessionTransition {
+  return {
+    state: { status: "signed-out" },
+    effects: [
+      ...leaving(from, { closeAccount: true }),
+      { kind: "end-stale-owner", principal: null },
+    ],
+  };
+}
+
 function signedIn(user: ZeropsUser, generation: string | null): ZeropsSessionState {
   return { status: "signed-in", user, generation, token: { status: "current" } };
 }
@@ -274,7 +297,8 @@ function onStorageChanged(
   if (next === null) {
     switch (state.status) {
       case "booting":
-        return { state: { status: "signed-out" }, effects: [] };
+      case "host-silent":
+        return nobody(state);
       case "verifying":
       case "unavailable":
       case "signed-in":
@@ -288,6 +312,7 @@ function onStorageChanged(
   }
   switch (state.status) {
     case "booting":
+    case "host-silent":
     case "signed-out":
     case "second-factor":
       return open(state, next);
@@ -389,6 +414,20 @@ function onWakeEvent(
       },
       effects: [{ kind: "cancel-schedule" }, { kind: "verify", session: state.session }],
     };
+  if (state.status === "host-silent") {
+    const backoff = backoffOn(state.backoff, RETRY_TRIGGER[trigger]);
+    // An ask that is out answers or gives up within seconds: a wake only starts the ladder over.
+    if (state.retryAt === null) return stay({ ...state, backoff });
+    if (onWake(state.retryAt, trigger, ctx) === "later")
+      return { state, effects: [{ kind: "schedule", at: state.retryAt }] };
+    return {
+      state: { status: "host-silent", backoff, retryAt: null },
+      effects: [
+        ...(trigger === "tick" ? [] : [{ kind: "cancel-schedule" } as const]),
+        { kind: "ask-host" },
+      ],
+    };
+  }
   if (state.status === "unavailable") {
     if (onWake(state.retryAt, trigger, ctx) === "later")
       return { state, effects: [{ kind: "schedule", at: state.retryAt }] };
@@ -437,13 +476,17 @@ function transitionZeropsSession(
 ): ZeropsSessionTransition {
   switch (event.type) {
     case "LOADED":
-      if (state.status !== "booting") return stay(state);
-      return event.session === null
-        ? {
-            state: { status: "signed-out" },
-            effects: [{ kind: "end-stale-owner", principal: null }],
-          }
-        : open(state, event.session);
+      if (state.status !== "booting" && state.status !== "host-silent") return stay(state);
+      return event.session === null ? nobody(state) : open(state, event.session);
+    case "HOST_SILENT": {
+      if (state.status !== "booting" && state.status !== "host-silent") return stay(state);
+      const from = state.status === "booting" ? INITIAL_BACKOFF : state.backoff;
+      const { retryAtMs, backoff } = scheduleRetry(from, ctx.nowMs, ctx.random);
+      return {
+        state: { status: "host-silent", backoff, retryAt: retryAtMs },
+        effects: [{ kind: "schedule", at: retryAtMs }],
+      };
+    }
     case "VERIFIED": {
       if (state.status !== "verifying" || state.session.accessToken !== event.session.accessToken)
         return stay(state);
@@ -524,7 +567,10 @@ function transitionZeropsSession(
 
 /** What the driver needs from a tab. */
 interface ZeropsSessionPorts {
-  /** The session host's answer: the session of the person signed in, or `null` for nobody. */
+  /**
+   * The session host's answer: the session of the person signed in, or `null` for nobody. It
+   * rejects when the host gives none; an answer that comes later arrives as `STORAGE_CHANGED`.
+   */
   readonly loadStored: () => Promise<ZeropsHostSession | null>;
   /** The `verify` effect; it answers a verdict and never rejects. */
   readonly verify: (session: ZeropsHostSession) => Promise<ZeropsPrincipalVerdict>;
@@ -563,17 +609,6 @@ export interface ZeropsSessionDriver {
   readonly send: (event: ZeropsSessionEvent) => void;
   /** This tab's own sign-in completed: a new login generation. */
   readonly signedIn: (user: ZeropsUser) => void;
-  /**
-   * The client's `renewSession` hook. Under the refresh lock it re-reads the
-   * stored session: while it still holds `stale`, or storage is blocked,
-   * `refresh` runs; a session another tab renewed for this tab's login, as a
-   * probe of it proves, is handed back instead; anything else is refused, and
-   * the storage event it came with closes or re-verifies.
-   */
-  readonly renew: (
-    stale: ZeropsSession,
-    refresh: () => Promise<ZeropsSession>,
-  ) => Promise<ZeropsSession>;
 }
 
 export function makeZeropsSessionDriver(ports: ZeropsSessionPorts): ZeropsSessionDriver {
@@ -597,9 +632,20 @@ export function makeZeropsSessionDriver(ports: ZeropsSessionPorts): ZeropsSessio
     if (asked === run) send(event);
   };
 
+  const askHost = () => {
+    const asked = run;
+    void ports.loadStored().then(
+      (session) => answer(asked, { type: "LOADED", session }),
+      () => answer(asked, { type: "HOST_SILENT" }),
+    );
+  };
+
   const perform = (effect: ZeropsSessionEffect) => {
     const asked = run;
     switch (effect.kind) {
+      case "ask-host":
+        askHost();
+        return;
       case "verify": {
         const check = ++checks;
         void ports.verify(effect.session).then((verdict) => {
@@ -692,9 +738,6 @@ export function makeZeropsSessionDriver(ports: ZeropsSessionPorts): ZeropsSessio
     }
   }
 
-  const refusal = () =>
-    new ZeropsApiError("Your Zerops session changed in another tab.", "expired-session", 401);
-
   return {
     state: () => state,
     subscribe: (listener) => {
@@ -706,10 +749,7 @@ export function makeZeropsSessionDriver(ports: ZeropsSessionPorts): ZeropsSessio
     start: () => {
       const started = ++run;
       live = true;
-      void ports.loadStored().then(
-        (session) => answer(started, { type: "LOADED", session }),
-        () => answer(started, { type: "LOADED", session: null }),
-      );
+      askHost();
       return () => {
         if (started !== run) return;
         run += 1;
@@ -721,26 +761,5 @@ export function makeZeropsSessionDriver(ports: ZeropsSessionPorts): ZeropsSessio
     },
     send,
     signedIn: (user) => send({ type: "SIGNED_IN", user, generation: ports.newGeneration() }),
-    renew: (stale, refresh) =>
-      ports.withRefreshLock(async () => {
-        const stored = await ports.loadStored();
-        if (stored === null) {
-          // Storage that holds no owner record either is blocked: the login is memory-only.
-          if (state.status === "signed-in" && ports.owner.read() === null) return refresh();
-          throw refusal();
-        }
-        if (stored.accessToken === stale.accessToken) return refresh();
-        // Not signed in yet: the verification this renewal serves names the principal.
-        if (state.status !== "signed-in") return stored;
-        // A sign-in stores its session before it writes the owner record, so
-        // the record alone never vouches for a session: the probe names whose it is.
-        const verdict = await ports.probe(stored);
-        if (verdict.kind === "unavailable")
-          throw new ZeropsApiError("Network error contacting Zerops.", "network");
-        const current = state;
-        if (current.status === "signed-in" && isSameLogin(current, verdict, ports.owner.read()))
-          return stored;
-        throw refusal();
-      }),
   };
 }

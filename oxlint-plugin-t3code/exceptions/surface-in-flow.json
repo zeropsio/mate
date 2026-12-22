@@ -9,7 +9,5 @@
   {"path":"apps/web/src/components/zerops/chief/ChiefSetupHost.tsx","kind":"surface","fingerprint":"missing-flow","owner":"kit","reason":"A route imports this surface and no flow draws it.","expires":"surface:chief-setup-host"},
   {"path":"apps/web/src/components/zerops/landing/ZeropsAppFailed.tsx","kind":"surface","fingerprint":"missing-flow","owner":"kit","reason":"No flow reaches this surface through value imports.","expires":"surface:zerops-app-failed"},
   {"path":"apps/web/src/components/zerops/landing/ZeropsDataStartupFailure.tsx","kind":"surface","fingerprint":"missing-flow","owner":"kit","reason":"No flow reaches this surface through value imports.","expires":"surface:zerops-data-startup-failure"},
-  {"path":"apps/web/src/components/zerops/landing/ZeropsDeviceLoginWait.tsx","kind":"surface","fingerprint":"missing-flow","owner":"kit","reason":"No flow reaches this surface through value imports.","expires":"surface:zerops-device-login-wait"},
-  {"path":"apps/web/src/components/zerops/landing/ZeropsHostedLanding.tsx","kind":"surface","fingerprint":"missing-flow","owner":"kit","reason":"A route imports this surface and no flow draws it.","expires":"surface:zerops-hosted-landing"},
   {"path":"apps/web/src/components/zerops/landing/ZeropsHqOverlay.tsx","kind":"surface","fingerprint":"missing-flow","owner":"kit","reason":"No flow reaches this surface through value imports.","expires":"surface:zerops-hq-overlay"}
 ]

@@ -8,6 +8,8 @@
   service for every organization (mate-hq).
 - **Zerops HQ** is Zerops's own sign-in service, shared by every Zerops app (hq.zerops.io); it is
   not HQ. A build that signs in through it shares its session and never holds the refresh token.
+  A load Zerops HQ gives no answer to says so and asks again until it answers, never the sign-in:
+  only its answer that nobody is signed in is a sign-out (`hqBridgeAsks.ts`, `account/session.ts`).
 - An **application** groups related repositories and environments in HQ.
 - An **environment** is a place an application's code runs. A Mate is for development, **stage**
   follows merged work, and **production** runs a release.

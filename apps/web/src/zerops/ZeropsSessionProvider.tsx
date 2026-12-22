@@ -70,6 +70,8 @@ import {
 
 export type ZeropsSessionStatus =
   | "loading"
+  /** Zerops HQ gave no answer: who is signed in is not known, and it is asked again. */
+  | "host-silent"
   | "unavailable"
   | "signed-out"
   | "totp-required"
@@ -90,7 +92,10 @@ export interface ZeropsSessionValue {
   readonly zeropsHq: ZeropsHqPrompts;
   readonly signOut: () => Promise<void>;
   readonly verifyAgain?: () => void;
-  /** A background retry of a failed check is running: the failure stays, saying it tries again. */
+  /**
+   * A retry is running: a background one of a failed check, whose failure stays, saying it tries
+   * again, or an ask of a Zerops HQ that did not answer.
+   */
   readonly retrying?: boolean;
 }
 
@@ -167,7 +172,7 @@ function makeSession(storage: ZeropsStorageAdapter) {
   const fetch = browserTransportFetch;
   const browser = window;
   const apiBase = import.meta.env.VITE_ZEROPS_API_URL?.trim();
-  const hq = makeZeropsHqClient(apiBase || DEFAULT_ZEROPS_API_BASE);
+  const hq = makeZeropsHqClient(apiBase || DEFAULT_ZEROPS_API_BASE, fetch);
   // Web Locks exist only in a secure context; without them each tab renews alone.
   const locks: LockManager | undefined = browser.navigator.locks;
   let driver!: ZeropsSessionDriver;
@@ -205,7 +210,6 @@ function makeSession(storage: ZeropsStorageAdapter) {
   const { client } = calls;
   const prompts = makeZeropsHqPrompts(hq, {
     scheme: () => (browser.document.documentElement?.classList.contains("dark") ? "dark" : "light"),
-    reload: () => browser.location.reload(),
   });
   /**
    * HQ's sign-in opens by itself where it shows in the landing, as its sign-up at the sign-up
@@ -215,12 +219,7 @@ function makeSession(storage: ZeropsStorageAdapter) {
     if (hq.mode() !== "device-login") prompts.signIn(signInIntentAt(browser.location.pathname));
   };
   driver = makeZeropsSessionDriver({
-    loadStored: () =>
-      hq.ready().then(
-        (view) => (view === null ? null : zeropsSessionOf(view)),
-        // HQ didn't answer in time: signed out until it does, through `changes`.
-        () => null,
-      ),
+    loadStored: () => hq.ready().then((view) => (view === null ? null : zeropsSessionOf(view))),
     verify: async (session) => {
       client.restoreSession(session);
       try {
@@ -298,7 +297,7 @@ function makeSession(storage: ZeropsStorageAdapter) {
     });
     const stop = driver.subscribe(() => {
       const { status } = driver.state();
-      if (status === "booting" || status === "verifying") return;
+      if (status === "booting" || status === "host-silent" || status === "verifying") return;
       stop();
       if (status === "signed-out") promptSignIn();
     });
@@ -323,7 +322,9 @@ export function ZeropsSessionProvider({
   );
   const machine = useSyncExternalStore(driver.subscribe, driver.state);
   const status = statusOf(machine);
-  const retrying = machine.status === "verifying" && machine.retry === true;
+  const retrying =
+    (machine.status === "verifying" && machine.retry === true) ||
+    (machine.status === "host-silent" && machine.retryAt === null);
   const user = drawnPerson(machine);
 
   useEffect(() => {

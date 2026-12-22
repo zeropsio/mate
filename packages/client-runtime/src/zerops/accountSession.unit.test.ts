@@ -134,3 +134,88 @@ it("ZV-READ-OTHER: A read that Zerops answers for another person than the sessio
   expect(driver.state().status).toBe("signed-out");
   expect(account).toEqual(["open a", "close"]);
 });
+
+/** A session host that gives no answer until `answers` does, and the retry timer the tab armed last. */
+function silentHost() {
+  let answers: ZeropsHostSession | null | undefined;
+  let asks = 0;
+  let due: (() => void) | null = null;
+  let at = 0;
+  let now = 0;
+  const opened = tab(null, {
+    loadStored: async () => {
+      asks += 1;
+      if (answers === undefined) throw new Error("no answer");
+      return answers;
+    },
+    nowMs: () => now,
+    random: () => 0.5,
+    setTimer: (delayMs, fire) => {
+      at = delayMs;
+      due = fire;
+      return () => (due = null);
+    },
+  });
+  /** The ask that is out has failed and the next one is armed. */
+  const waits = async () => {
+    for (let turn = 0; turn < 10; turn += 1) await Promise.resolve();
+    expect(opened.driver.state()).toMatchObject({
+      status: "host-silent",
+      retryAt: expect.any(Number),
+    });
+  };
+  return {
+    ...opened,
+    waits,
+    asks: () => asks,
+    wait: () => at,
+    answer: (session: ZeropsHostSession | null) => (answers = session),
+    /** The armed retry comes due. */
+    pass: () => {
+      now += at;
+      due?.();
+    },
+  };
+}
+
+// witness: packages/client-runtime/src/zerops/account/session.ts | () => answer(asked, { type: "HOST_SILENT" }), → () => answer(asked, { type: "LOADED", session: null }),
+it("ZV-HOST-SILENT: A session host that gives no answer signs nobody out: the tab waits, ends no kept session, asks again after 2, 4 and 8 seconds, and opens the person's account on the host's answer; breaks: one lost request on a load puts a signed-in person on the sign-in, ends their HQ session and leaves them there until they reload", async () => {
+  const host = silentHost();
+  const waited: number[] = [];
+  for (let round = 0; round < 3; round += 1) {
+    await host.waits();
+    waited.push(host.wait());
+    if (round === 2) host.answer(sessionOf("a"));
+    host.pass();
+  }
+  expect(waited).toEqual([2_000, 4_000, 8_000]);
+  await host.reached("verifying");
+  expect(host.asks()).toBe(4);
+  expect(host.ended).toEqual([]);
+  expect(host.account).toEqual(["open a"]);
+});
+
+// witness: packages/client-runtime/src/zerops/account/session.ts | if (state.status === "host-silent") { → if (state.status === "booting") {
+it("ZV-HOST-SILENT-NOW: The person's Try now, and a computer back online, ask a silent session host at once and start its waits over; breaks: a person whose network is back waits out up to a minute", async () => {
+  const host = silentHost();
+  await host.waits();
+  host.pass();
+  await host.waits();
+  expect(host.wait()).toBe(4_000);
+  host.driver.send({ type: "VERIFY_AGAIN" });
+  expect(host.asks()).toBe(3);
+  await host.waits();
+  expect(host.wait()).toBe(2_000);
+  host.driver.send({ type: "WAKE", trigger: "online" });
+  expect(host.asks()).toBe(4);
+});
+
+// witness: packages/client-runtime/src/zerops/account/session.ts | return nobody(state); → return stay(state);
+it("ZV-HOST-LATE: An answer that comes between two asks counts: nobody signed in reads as signed out, and the armed ask is dropped; breaks: a signed-out person waits for the next ask though Zerops HQ already answered", async () => {
+  const host = silentHost();
+  await host.waits();
+  host.driver.send({ type: "STORAGE_CHANGED", next: null, held: false });
+  expect(host.driver.state().status).toBe("signed-out");
+  host.pass();
+  expect(host.asks()).toBe(1);
+});

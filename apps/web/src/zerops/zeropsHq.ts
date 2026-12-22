@@ -18,18 +18,42 @@ import type { SessionView } from "@zerops/session/session.model";
 import type { FrameSizes } from "@zerops/session/session.protocol";
 import type { ZeropsHostSession } from "@t3tools/client-runtime/zerops/account";
 
+import { makeHqBridgeAsks, type HqBridgeAttempt } from "./hqBridgeAsks";
 import { zeropsHqOrigin, zeropsLoginAppCode } from "./signInMode";
 
 /** The device-login session's key, where HQ's bridge refuses this origin. */
 const ZEROPS_HQ_LOCAL_KEY = "zerops-mate.zerops-hq-session.v1";
 
-export function makeZeropsHqClient(apiBase: string): ZeropsSessionClient {
-  return createSessionClient({
+/** A client of the session package, which puts its bridge's frame into the page as it is made. */
+function openHqBridge(apiBase: string, transport: typeof fetch): HqBridgeAttempt {
+  const given = new AbortController();
+  const client = createSessionClient({
     apiUrl: `${apiBase}/api/rest/public`,
     hqOrigin: zeropsHqOrigin(),
     appCode: zeropsLoginAppCode(),
     localKey: ZEROPS_HQ_LOCAL_KEY,
+    fetch: (input, init) => transport(input, { signal: given.signal, ...init }),
   });
+  const frame = [
+    ...document.querySelectorAll<HTMLIFrameElement>('iframe[id^="zerops-session-bridge-"]'),
+  ].at(-1);
+  return {
+    client,
+    loaded: new Promise((resolve) =>
+      frame?.addEventListener("load", () => resolve(), { once: true }),
+    ),
+    giveUp: () => {
+      given.abort();
+      frame?.remove();
+    },
+  };
+}
+
+export function makeZeropsHqClient(apiBase: string, transport: typeof fetch): ZeropsSessionClient {
+  return makeHqBridgeAsks(
+    () => openHqBridge(apiBase, transport),
+    (delayMs, run) => void window.setTimeout(run, delayMs),
+  );
 }
 
 /** What Mate's client holds of HQ's session. */
@@ -137,7 +161,6 @@ export function makeZeropsHqPrompts(
   client: ZeropsSessionClient,
   ports: {
     readonly scheme: () => "light" | "dark";
-    readonly reload: () => void;
   },
 ): ZeropsHqPrompts {
   const listeners = new Set<() => void>();
@@ -273,11 +296,6 @@ export function makeZeropsHqPrompts(
     close,
     retry: () => {
       if (state.kind !== "sign-in") return;
-      // HQ never answered this load: only a new one asks its bridge again.
-      if (client.mode() === null) {
-        ports.reload();
-        return;
-      }
       // A sign-up that didn't finish may have made the account: Zerops's sign-in offers one to whoever has none.
       signIn(state.phase === "failed" ? undefined : (state.intent ?? undefined));
     },
