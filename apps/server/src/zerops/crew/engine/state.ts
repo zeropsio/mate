@@ -184,6 +184,11 @@ export interface MemberRecord {
   readonly carryOn: { readonly why: string; readonly as: Principal | null } | null;
   /** The agent's last message in its latest run: a lead's reply is a question's answer. */
   readonly lastNote: { readonly runId: RunId; readonly text: string } | null;
+  /**
+   * The last words, on one line, of the last turn of it that ended with any, and when it ended.
+   * They stay while its next turn runs: `lastNote` is of the turn running now.
+   */
+  readonly lastSaid?: { readonly words: string; readonly at: number } | null;
   readonly lane: LaneRecord | null;
   readonly app: "running" | "stopped";
   /** Why its app's last start failed, in plain words (`port 3001 is busy`); none while it runs. */
@@ -1242,14 +1247,29 @@ export const crewOfConversation = (conversationId: string): string | undefined =
 export const questionKey = (task: Pick<TaskRecord, "id" | "askedAt">): string =>
   `question:${task.id}:${task.askedAt ?? 0}`;
 
+/** The questions of one piece its lead takes before the next is the person's. */
+const LEAD_QUESTIONS_MAX = 5;
+
+/** A question's words, for whether it is asked again. */
+const askedWords = (question: string): string =>
+  question
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+
 /**
- * The lead was asked the crewmate's last question, did not pass it on, and the crewmate has not
- * reported since: the lead had its say, so the crewmate still blocked waits on the person.
+ * The lead had its say on what a crewmate asks now: the crewmate has not reported since its last
+ * question, which the lead was asked and did not pass on, and asks the same again, or its lead
+ * took `LEAD_QUESTIONS_MAX` of its piece already. The question is the person's; any other next
+ * question is the lead's, as the first was.
  */
-export const leadAnswered = (state: CrewState, task: TaskRecord): boolean =>
+export const leadHadItsSay = (state: CrewState, task: TaskRecord, question: string): boolean =>
   task.report?.status === "blocked" &&
   state.lead.woken[questionKey(task)] !== undefined &&
-  state.lead.escalated[questionKey(task)] === undefined;
+  state.lead.escalated[questionKey(task)] === undefined &&
+  (askedWords(task.report.question ?? "") === askedWords(question) ||
+    Object.keys(state.lead.woken).filter((key) => key.startsWith(`question:${task.id}:`)).length >=
+      LEAD_QUESTIONS_MAX);
 
 /** The pieces that wait for the Mate: their question about their copy went to it (`askMate`). */
 export const mateAsksOf = (

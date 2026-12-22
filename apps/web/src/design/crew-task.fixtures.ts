@@ -6,7 +6,7 @@
  */
 import type { CrewLineUpSeat } from "@t3tools/client-runtime/zerops/crew/crewLineUp";
 import type { CardPart, ChangeCardLinks } from "@t3tools/client-runtime/zerops/changeSites";
-import type { ChangeCardFacts } from "@t3tools/client-runtime/zerops/work/changeCard";
+import type { CardFacts } from "@t3tools/client-runtime/zerops/work/changeCard";
 import type {
   ProcessMate,
   ProcessReader,
@@ -219,10 +219,7 @@ const work = {
   },
 } as const;
 const NUMBER = 12;
-const FACTS: ChangeCardFacts = {
-  number: NUMBER,
-  app: FRAME.app,
-  production: true,
+const FACTS: CardFacts = {
   checkUsualMs: 300_000,
 };
 const you = { kind: "person", person: DANA } as const;
@@ -300,7 +297,7 @@ const part = (name: string, host: string): CardPart => ({
 
 /**
  * Where the change runs right now, as its card and its sheet are handed it
- * (`ChangeCardFacts.links`): its tiles on the card, its rows in the sheet.
+ * (`CardFacts.links`): its tiles on the card, its rows in the sheet.
  */
 export const SITES = {
   /** Before Accept: its Draft's dev copy. */
@@ -329,7 +326,7 @@ export const changeOf = (
 ): CrewTaskChange => ({
   process,
   number,
-  facts: { ...FACTS, number, ...(links === undefined ? {} : { links }) },
+  facts: { ...FACTS, ...(links === undefined ? {} : { links }) },
   waits,
   onPress: press,
 });

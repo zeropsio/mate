@@ -798,7 +798,7 @@ it("PJ-ATWORKCOPY: While a conversation's runs go on, each Draft whose copy HQ's
   expect(atWork()).toEqual([{ known: [], held: [4] }]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeCard.ts | waitsWhile: (mate: string) => ({ line: `${mate} is working`, word: `${mate} is working` }), → waitsWhile: (mate: string) => ({ line: `${mate} is working`, word: `${mate} is changing it` }),
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts | atWork(at.mate, does === "fixing" ? "is fixing it" : "is working") → atWork(at.mate, does === "fixing" ? "is fixing it" : "is changing it")
 it("PJ-COPYWAITS: A Draft held only by its copy's conversation going on says its Mate is working, never that its Mate is changing it, which only a run known to be about it says; breaks: feedback typed after a hand-over reads as the Mate changing a Draft nothing says it changes", () => {
   const { turn, copies, marks } = wrenAsks();
   const free = { kind: "working", since: 0, waitsOnHelpers: false } as const;

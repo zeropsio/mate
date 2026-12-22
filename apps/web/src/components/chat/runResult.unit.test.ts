@@ -7,7 +7,7 @@ import {
   standingLiterals,
 } from "@t3tools/client-runtime/zerops/standingLiterals";
 import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
-import { changeCard } from "@t3tools/client-runtime/zerops/work/changeCard";
+import { changeCard, type ChangeCardModel } from "@t3tools/client-runtime/zerops/work/changeCard";
 import { changeReviewWriteOffers } from "@t3tools/client-runtime/zerops/work/changeReviewOffers";
 import { processSteps } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { cardStanding } from "@t3tools/client-runtime/zerops/work/workCard";
@@ -119,18 +119,22 @@ function setupChange(
   };
 }
 
+/** The presses a card offers its reader. */
+const offersOf = ({ press }: ChangeCardModel) =>
+  press !== undefined && "offers" in press ? press.offers : [];
+
 /** Where the card of a setup change stands for Ada: its stop, its steps, its presses, its tiles. */
 function setupCard(rows: ReadonlyArray<HqNavigationChange>, details: ReadonlyArray<HqChange>) {
   const process = changeRow({ number: 9 }, handedOf(rows, details))?.change?.work.process;
   if (process == null) return null;
   const ada = { person: { id: "ada", name: "Ada" }, now: 0, clock: reader.clock };
-  const card = changeCard(process, ada, { number: 9, app: "Shop", production: true });
+  const card = changeCard(process, ada);
   const steps = processSteps(process, ada).steps;
   const last = steps.at(-1);
   return {
     stop: cardStanding(process).stopName,
     steps: steps.map((step) => `${step.key}:${step.kind === "step" ? step.mark : "you"}`),
-    presses: card.presses.map(({ act }) => act),
+    presses: offersOf(card).map(({ act }) => act),
     tiles: card.links !== undefined,
     // The last step's actor and remark, where it names them.
     ...(last?.kind === "step" && last.actor?.kind === "role" ? { by: last.actor.name } : {}),
@@ -473,7 +477,7 @@ it("CS20: A reader HQ offers a Draft's Accept who did not author it gets the Acc
   }).toMatchObject({ kind: "person", filled: [{ act: "accept-draft" }], waits: true });
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeCard.ts |     .sort((a, b) => (a.toward ?? 0) - (b.toward ?? 0)) →     .sort(() => 0)
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts | .sort((a, b) => (a.toward ?? 0) - (b.toward ?? 0)), → .sort(() => 0),
 it("CS31: A Draft's card in the conversation offers the reader the Accepts its sheet offers on the same HQ record, in the sheet's words, its main press the nearest stop (Accept) and Accept and merge under its ▾, whatever order HQ gives them; breaks: a reader whose mode merges by itself gets Accept and merge as the card's main press, sending work to main they meant only to check", () => {
   /** The Accepts Ada's card and her sheet offer on one HQ record: the card's main press first. */
   const offers = (answer: Parameters<typeof navigationStandingLiteral>[2]) => {
@@ -482,11 +486,9 @@ it("CS31: A Draft's card in the conversation offers the reader the Accepts its s
     if (work === undefined) throw new Error("no work card");
     const process = work.process;
     if (process === null) throw new Error("no moment");
-    const card = changeCard(
-      process,
-      { person: work.reader, now: 0, clock: () => "15:19" },
-      { number: 32, app: "web", production: true },
-    ).presses.filter(({ act }) => act === "accept-draft" || act === "accept-merge");
+    const card = offersOf(
+      changeCard(process, { person: work.reader, now: 0, clock: () => "15:19" }),
+    ).filter(({ act }) => act === "accept-draft" || act === "accept-merge");
     // The sheet accepts the Draft's described revision: HQ answers it on the detail record.
     const detail = {
       ...changeDetailLiteral(record),
@@ -530,13 +532,9 @@ it("CS32: A Draft whose rule stopped its automatic Accept is no failed check: it
   if (work === undefined) throw new Error("no work card");
   const process = work.process;
   if (process === null) throw new Error("no moment");
-  const card = changeCard(
-    process,
-    { person: work.reader, now: 0, clock: () => "15:19" },
-    { number: 33, app: "web", production: true },
-  );
-  expect({ line: card.line, presses: card.presses.map(({ act }) => act) }).toEqual({
-    line: { said: "Its rule stopped the automatic Accept" },
+  const card = changeCard(process, { person: work.reader, now: 0, clock: () => "15:19" });
+  expect({ status: card.status, presses: offersOf(card).map(({ act }) => act) }).toEqual({
+    status: { says: "Its rule stopped the automatic Accept" },
     presses: ["accept-draft", "try-again"],
   });
 });

@@ -46,19 +46,17 @@ import { useOpenReview } from "~/zerops/review";
 import { useNowMs } from "~/zerops/useNowMs";
 import { rememberOverviewAsks } from "~/zerops/overviewCardCount";
 import {
-  fixRequest,
   isMateWait,
   needsYouAct,
   projectWaitLabel,
-  waitAskers,
   needsYouSettledWord,
-  type NeedsYouAct,
   type NeedsYouEntry,
   type NeedsYouList,
   type NeedsYouListRow,
   type WaitingItem,
   type WaitingMateItem,
 } from "~/zerops/waiting.logic";
+import { fixRequest, waitAskers, type NeedsYouAct } from "~/zerops/waitingKinds";
 
 import { Button } from "../../ui/button";
 import { Card } from "../../ui/card";

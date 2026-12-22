@@ -7,7 +7,6 @@
  * @module crew/engine/pulse
  */
 import type { CrewAttention, CrewProgress, CrewPulse, CrewSaid } from "@t3tools/contracts";
-import { firstLineWords } from "@t3tools/shared/messagePreview";
 import * as DateTime from "effect/DateTime";
 
 import { runProgress, waitsOnMate } from "./decide.run.ts";
@@ -135,21 +134,18 @@ export const crewPulseOf = (state: CrewState, input: PulseInput): CrewPulse | un
 };
 
 /**
- * The newest finished message of the crew's crewmates: the last words of a turn that ended, on one
- * line (`firstLineWords`, its credentials masked); none before one, and none of a crewmate whose
- * last turn said nothing. A crewmate's words of a turn running now are not finished.
+ * The newest finished message of the crew's crewmates (`MemberRecord.lastSaid`): the last words of
+ * a turn that ended, whatever its crewmate does since; none before one. A running turn's words are
+ * not finished.
  */
 export const crewSaidOf = (state: CrewState): CrewSaid | undefined => {
   let said: CrewSaid | undefined;
   let at = Number.NEGATIVE_INFINITY;
   for (const member of membersInOrder(state)) {
-    const note = member.lastNote;
-    const end = member.lastEnd;
-    if (note === null || end === null || end.at <= at) continue;
-    const words = firstLineWords(note.text);
-    if (words === null) continue;
-    said = { handle: member.handle, words, at: iso(end.at) };
-    at = end.at;
+    const last = member.lastSaid ?? null;
+    if (last === null || last.at <= at) continue;
+    said = { handle: member.handle, words: last.words, at: iso(last.at) };
+    at = last.at;
   }
   return said;
 };

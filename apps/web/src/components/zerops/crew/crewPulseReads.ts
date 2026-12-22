@@ -18,6 +18,7 @@ import { type ReactNode, useMemo } from "react";
 
 import { useCrewRunNow } from "~/components/ask/CrewRunCard";
 import type { CrewPopoverRun } from "~/components/chat/appBar/AppBarPopovers";
+import { crewTaskCardOf } from "~/components/chat/conversationCards.logic";
 import { panelDraws } from "~/components/zerops/panelDoors.logic";
 import { openCrewView } from "~/zerops/crew/crewTab";
 import {
@@ -33,6 +34,8 @@ import { useMateReach } from "~/zerops/useMateReadOnly";
 import { useEnvironmentProjectRef } from "~/zerops/useZeropsFeeds";
 import { useHqProjectPerson, zeropsMateOwnerOf } from "~/zerops/useZeropsMateOwners";
 import { useZeropsMate } from "~/zerops/useZeropsMates";
+
+import { useShowCrewTask } from "./useShowCrewTask";
 
 /**
  * Whether the Mate's crew line is not known yet, one of its crews' feeds still unanswered: a
@@ -55,8 +58,8 @@ export interface CrewLinePress {
  * The crew line of the Mate living in `environmentId`: its crews' lines from their own frames, one
  * picked (`mateCrewPulse`). What waits on the reader is its crew at work's run card's
  * (`useCrewRunNow`): its words for the wait (`waits.words`, what waits, never the act) and its one
- * press; an answer written on the crew opens the Crew tab at the crew, under the word every list of
- * what waits says it with. A colleague's Mate has neither. A question this conversation's own
+ * press; an answer written on the crew goes to its field on the run's card (`useShowCrewTask`), under
+ * the word every list of what waits says it with. A colleague's Mate has neither. A question this conversation's own
  * composer holds (its crewmate's turn stopped on it) is said there alone.
  */
 export function useConversationCrewLine({
@@ -90,6 +93,7 @@ export function useConversationCrewLine({
   const ownerOf = zeropsMateOwnerOf(people?.owner, viewer);
   const owner = ownerOf === undefined || ownerOf.isViewer ? null : ownerOf.name;
   const reach = useMateReach(environmentId);
+  const showCard = useShowCrewTask(environmentId);
   // The crew whose run the card reads: the Mate's crew at work, else its first that stands.
   const atWork = useCrewAtWorkId(environmentId);
   const asking = frames.find(({ crewId }) => crewId === atWork)?.crew.snapshot ?? null;
@@ -129,14 +133,11 @@ export function useConversationCrewLine({
       };
     // An answer written on the crew (a question, words for a lead that planned nothing).
     const row = asking?.attention.find((need) => need.id === asks.needId);
-    if (
-      card.reply === null ||
-      row === undefined ||
-      asking === null ||
-      threadRef === null ||
-      !panelDraws({ kind: "crew" }, reach)
-    )
-      return null;
+    if (card.reply === null || row === undefined || asking === null) return null;
+    // Its field stands on the run's card (`crewTaskCardOf`); a run no conversation shows has the
+    // Crew tab's.
+    const place = asking.run === null ? null : crewTaskCardOf(asking.run);
+    if (place === null && (threadRef === null || !panelDraws({ kind: "crew" }, reach))) return null;
     const name =
       asking.crewmates.find((mate) => mate.handle === row.handle)?.displayName ?? mateName;
     const crewId = asking.crewId;
@@ -144,7 +145,10 @@ export function useConversationCrewLine({
       label: crewNeedAct(name, { kind: "row", row: row.kind }).word,
       variant: "primary",
       disabled: false,
-      onPress: () => openCrewView(threadRef, { kind: "crew", crew: crewId }),
+      onPress: () => {
+        if (place !== null) showCard(place);
+        else if (threadRef !== null) openCrewView(threadRef, { kind: "crew", crew: crewId });
+      },
     };
   })();
   return { line, named: frames.length > 1, press, dialog: run.dialog };

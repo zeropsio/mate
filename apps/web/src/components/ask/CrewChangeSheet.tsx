@@ -13,7 +13,7 @@ import {
   type CrewRunLimitPart,
   CREW_TASK_WORDS,
 } from "@t3tools/client-runtime/zerops/crew/phrases";
-import type { ProcessMate, ProcessReader } from "@t3tools/client-runtime/zerops/work/processSteps";
+import type { ProcessReader } from "@t3tools/client-runtime/zerops/work/processSteps";
 import type { ReactNode } from "react";
 
 import { Progress } from "../ui/progress";
@@ -31,9 +31,7 @@ import { CrewPieceList, CrewPresses, CrewProposed, CrewTurn, CrewWords } from ".
 export function CrewChangeSheet({
   title,
   crew,
-  mate,
   reader,
-  app,
   brief,
   usage,
   actions,
@@ -43,9 +41,7 @@ export function CrewChangeSheet({
 }: {
   readonly title: string;
   readonly crew: CrewOnCard;
-  readonly mate: ProcessMate;
   readonly reader: ProcessReader;
-  readonly app: string;
   /** The task as its Mate wrote it for the crew; `null` where it wrote none. */
   readonly brief: string | null;
   /** Everything the task used of what it may use, while its run tells it. */
@@ -108,12 +104,9 @@ export function CrewChangeSheet({
         change === undefined ? (
           <>
             <WorkPath
-              app={app}
               at={crew.offered || crew.over !== null ? null : 0}
               failed={crew.failed}
-              mate={mate}
               pulse={crew.pulse}
-              reader={reader}
               waits={crew.waits}
             />
             {who}

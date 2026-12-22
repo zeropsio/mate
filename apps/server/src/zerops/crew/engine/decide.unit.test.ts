@@ -61,6 +61,7 @@ import { makeTreeStart } from "./effects/treeStart.ts";
 import { stampCrewEvents } from "./events.ts";
 import { evolveCrew } from "./evolve.ts";
 import { crewNeedsYou, crewSnapshotOf } from "./project.ts";
+import { crewSaidOf } from "./pulse.ts";
 import {
   appAddressOf,
   appToOpen,
@@ -737,8 +738,33 @@ it("CD15: A crewmate's question goes to the lead first; the lead's reply is its 
   ]).toEqual([["question"], ["task", "answer"], "working", null]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/state.ts |   (askedWords(task.report.question ?? "") === askedWords(question) || →   (true ||
+it("CD-NEXTQUESTION: A crewmate's next question on its piece, another than its lead answered, is the lead's again, and the person's once the lead took five of that piece; breaks: whatever a builder asks after its first question goes past its lead to the person", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), reader("reviewer")));
+  newTask(w, "reviewer", "Prices");
+  w.press({ _tag: "start", ...LEAD_LANDS }, OTHER);
+  // Asked on until a question is the person's: which one that is.
+  let persons = 0;
+  for (const nth of [1, 2, 3, 4, 5, 6, 7]) {
+    w.run("reviewer");
+    asks(w, "reviewer", `Question ${String(nth)}?`);
+    w.end("reviewer");
+    w.advance(LEAD_WAKE_SPACING_MS + 1);
+    w.tell({ _tag: "Gauge", login: "claudeAgent", usagePercent: 10 });
+    if (crewNeedsYou(w.state, w.now).some((row) => row.kind === "question")) {
+      persons = nth;
+      break;
+    }
+    w.run("lead");
+    w.says("lead", "Go on.");
+    w.end("lead");
+  }
+  expect([persons, w.turns("lead").length]).toEqual([6, 5]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/state.ts | state.lead.woken[questionKey(task)] !== undefined && → state.lead.woken[questionKey(task)] === undefined &&
-it("CD134: A crewmate that reports blocked again after the lead answered its question waits on the person: its question is on Needs you at once, the lead is not woken for it again, and the crewmate gets no turn until the person answers; breaks: a builder told to wait asks the lead again every two minutes", () => {
+it("CD134: A crewmate that asks the same again after the lead answered it waits on the person: its question is on Needs you at once, the lead is not woken for it again, and the crewmate gets no turn until the person answers; breaks: a builder told to wait asks the lead again every two minutes", () => {
   const w = new CrewWorld();
   w.apply(home(lead(), reader("reviewer")));
   newTask(w, "reviewer", "Prices");
@@ -5366,6 +5392,49 @@ it("CD160: A crewmate's question, and the lead's own, offers the person the answ
     offered(undefined),
     snapshotNow(led).attention.find((row) => row.kind === "question")?.choices ?? null,
   ]).toEqual([["Per plant", "Per order"], null, ["Flat", "Per item"]]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.presses.ts |   if (member.kind === "lead" && mate === undefined && card === null) leadHears(b, handle); →   if (member.kind === "lead" && mate === undefined && card === null) countLeadWakesAfresh(b);
+it("CD-LEADHEARS: A person's message to the lead answers the question the lead has with them, as a message to a builder answers its own; breaks: the lead goes on with the answer while every surface still asks the person for it", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), writer("backend")));
+  w.press({ _tag: "start", ...LEAD_LANDS }, OTHER);
+  w.quiet();
+  const asked = () => crewNeedsYou(w.state, w.now).map((row) => row.kind);
+  w.run("lead");
+  asks(w, "lead", "Can you measure it on a real Mac?");
+  w.end("lead");
+  const before = asked();
+  w.press({ _tag: "message", handle: "lead", text: "Yes, I will.", attachments: [] });
+  expect([before, asked()]).toEqual([["question"], []]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.observed.ts |       ...(words === null ? {} : { lastSaid: { words, at: event.at } }), →       lastSaid: words === null ? null : { words, at: event.at },
+it("CD-SAIDSTAYS: The crew's newest finished words stay said while who said them works again, and through a turn of theirs that says nothing, until newer ones are finished; breaks: once everyone in a crew works its Mate's menu line falls back to the Mate's own words of hours ago", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), writer("backend")));
+  w.press({ _tag: "start", ...LEAD_LANDS }, OTHER);
+  w.quiet();
+  w.run("lead");
+  w.says("lead", "I accepted **all three** pieces.");
+  w.end("lead");
+  const goOn = () => w.press({ _tag: "message", handle: "lead", text: "Go on.", attachments: [] });
+  goOn();
+  w.run("lead");
+  const working = crewSaidOf(w.state)?.words;
+  w.end("lead");
+  const silent = crewSaidOf(w.state)?.words;
+  goOn();
+  w.run("lead");
+  w.says("lead", "Two more are in.");
+  const unfinished = crewSaidOf(w.state)?.words;
+  w.end("lead");
+  expect([working, silent, unfinished, crewSaidOf(w.state)?.words]).toEqual([
+    "I accepted all three pieces.",
+    "I accepted all three pieces.",
+    "I accepted all three pieces.",
+    "Two more are in.",
+  ]);
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.presses.ts |   if (question != null) { →   if (question == null) {

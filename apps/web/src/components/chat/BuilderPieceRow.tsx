@@ -41,7 +41,6 @@ import { use, useMemo, useState } from "react";
 
 import { formatDayAwareTimestamp } from "../../timestampFormat";
 import { useAccountOrgId, useProjection } from "../../zerops/accountData";
-import { useProjectName } from "../../zerops/projectDoor";
 import { useOpenReview } from "../../zerops/review";
 import { writePieceChangeAsk } from "../../zerops/useCrewTaskSheet";
 import { useEnvironmentProjectRef } from "../../zerops/useZeropsFeeds";
@@ -174,7 +173,6 @@ export function BuilderPieceRow({
     () => (piecePart === null ? undefined : { part: piecePart.part }),
     [piecePart],
   );
-  const appName = useProjectName(groupId);
   // The Mate's owner, whose Accept a piece waits for where this reader reads along.
   const project = useEnvironmentProjectRef(environmentId);
   const owner = zeropsMateOwnerOf(useHqProjectPerson(project?.projectId ?? "")?.owner, userId);
@@ -246,7 +244,6 @@ export function BuilderPieceRow({
   return (
     <div className={TEXT_EDGE_OUT}>
       <OwnPieceCard
-        app={appName ?? ""}
         onOpen={openSheet}
         process={builderPieceProcess({ task, builder, mate: mateOf, owner: you, nowMs })}
         reader={reader}
@@ -263,20 +260,16 @@ function OwnPieceCard({
   process,
   reader,
   title,
-  app,
   onOpen,
 }: {
   readonly process: WorkProcess;
   readonly reader: ProcessReader;
   readonly title: string;
-  readonly app: string;
   readonly onOpen: () => void;
 }) {
   const [minimised, setMinimised] = useState(false);
-  const facts = useMemo(() => ({ number: undefined, app, production: undefined }), [app]);
   return (
     <ChangeCard
-      facts={facts}
       minimised={minimised}
       number={undefined}
       onMinimised={setMinimised}

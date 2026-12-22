@@ -32,7 +32,6 @@ function card(key: string, input: WorkCardInput, knownBy?: "task" | "request") {
     key,
     element: (
       <ChangeCard
-        facts={{ number: input.draft, app: "plant-shop", production: undefined }}
         knownBy={knownBy}
         minimised={false}
         number={input.draft}
@@ -73,7 +72,6 @@ function folded(key: string, input: WorkCardInput) {
     key,
     element: (
       <ChangeCard
-        facts={{ number: input.draft, app: "plant-shop", production: true }}
         minimised
         number={input.draft}
         onMinimised={nothing}

@@ -193,6 +193,8 @@ interface SessionState {
   phase: "opening" | "open" | "closed";
   readonly from: "fresh" | "resume" | "seeded";
   closeAsked?: SessionCloseAsk;
+  /** Its own process has spoken: every adapter tells its start or state before its exit. */
+  announced: boolean;
   sawProcessExit: boolean;
   lastResume?: string;
   lastBlocked?: { readonly window: string; readonly resetsAt: string };
@@ -235,6 +237,7 @@ export function makeTranslator(options: TranslatorOptions): Translator {
     key,
     phase: "opening",
     from,
+    announced: false,
     sawProcessExit: false,
     nativeTurns: new Map(),
     pending: [],
@@ -764,10 +767,19 @@ export function makeTranslator(options: TranslatorOptions): Translator {
         afterStop(turn);
         return;
       }
+      case "session.started":
+        owner.announced = true;
+        return;
       case "session.state.changed":
+        owner.announced = true;
         if (isCaughtUp(event)) emit(owner, { type: "agent.caught-up" });
         return;
       case "session.exited": {
+        // Before this session's own process has announced itself, the exit is the thread's old one's.
+        if (owner.phase === "opening" && !owner.announced) {
+          drop("no-session", event.type);
+          return;
+        }
         const exitKind = event.payload.exitKind;
         const cause: SessionCloseCause =
           owner.closeAsked ??
@@ -1066,7 +1078,7 @@ export function makeTranslator(options: TranslatorOptions): Translator {
         });
         return;
       default:
-        // session.started|configured|state.changed, thread.started|metadata,
+        // session.configured, thread.started|metadata,
         // hook.*, tool.progress|summary, realtime, diff, files, auth, account,
         // mcp: the engine never derives a run's state from them.
         return;

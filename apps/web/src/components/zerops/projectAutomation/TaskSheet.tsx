@@ -24,7 +24,7 @@ import type {
   ProcessInput,
   ProcessCrew,
   ProcessMate,
-  ProcessPress,
+  PressedAct,
   ProcessReader,
 } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { PROCESS_PRESS_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
@@ -105,7 +105,7 @@ export interface TaskSheetWork {
   /** Its application's name, as its card's stops say it. */
   readonly app: string;
   readonly reader: ProcessReader;
-  readonly onPress?: ((press: ProcessPress) => void) | undefined;
+  readonly onPress?: ((press: PressedAct) => void) | undefined;
 }
 
 export function TaskSheet({
@@ -300,12 +300,10 @@ export function TaskSheet({
       </WorkSheetReveal>
     </div>
   );
-  const facts = { number: undefined, app: work.app, production: undefined };
   const path = taskSheetPath(life);
   const card =
     process !== undefined ? (
       <ChangeCardExpanded
-        facts={facts}
         note={note}
         number={undefined}
         onPress={work.onPress ?? NO_PRESS}
@@ -327,12 +325,9 @@ export function TaskSheet({
       <>
         {path === null ? null : (
           <WorkPath
-            app={work.app}
             at={path.at}
             failed={life.tone === "danger"}
-            mate={work.mate}
             pulse={life.pulse}
-            reader={work.reader}
             waits={life.yours}
           />
         )}

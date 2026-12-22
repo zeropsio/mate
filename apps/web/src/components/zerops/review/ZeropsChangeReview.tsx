@@ -33,7 +33,7 @@ import {
 import type {
   ProcessAct,
   ProcessCheckPart,
-  ProcessPress,
+  PressedAct,
 } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { DROP_WORK } from "@t3tools/client-runtime/zerops/work/workDrop";
 import { pathStopOf } from "@t3tools/client-runtime/zerops/work/changeCard";
@@ -449,7 +449,7 @@ export interface ChangeReviewViewProps {
    * Mate's composer at this Draft.
    */
   readonly onAskChange?:
-    | ((press: ProcessPress, reason: string | undefined, onSent?: () => void) => void)
+    | ((press: PressedAct, reason: string | undefined, onSent?: () => void) => void)
     | undefined;
   /** Open conversation, where its Mate fixes it: the Mate's conversation of the change. */
   readonly onOpenConversation?: (() => void) | undefined;
@@ -650,12 +650,9 @@ export function ChangeReviewView({
         card={
           <>
             <WorkPath
-              app={cardFacts.app}
               at={face.state === "phase" || face.state === "failed" ? pathStopOf(face.stop) : null}
               failed={face.state === "failed"}
-              mate={sources.mate}
               pulse={false}
-              reader={{ person: { id: props.viewerId ?? "", name: "" }, now, clock: timeOf }}
               waits={false}
             />
             <ReadingSteps />
@@ -830,7 +827,7 @@ export function ChangeReviewView({
           stepPressWrite(act, writes, firstAccept) === undefined ? "free" : { held: heldWhy };
   const selected = props.selectedVersion;
   const latest = props.onSelect === undefined ? undefined : () => props.onSelect?.(undefined);
-  const onProcessPress = (press: ProcessPress) => {
+  const onProcessPress = (press: PressedAct) => {
     // Its way to its users: Put it live while the application has no production, else its release.
     if (press.act === "open-release") {
       openNextRelease();

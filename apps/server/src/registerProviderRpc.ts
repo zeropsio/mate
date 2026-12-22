@@ -1,4 +1,9 @@
-import { ProviderUploadFeedbackError, WS_METHODS, type WsRpcGroup } from "@t3tools/contracts";
+import {
+  ProviderUploadFeedbackError,
+  WS_METHODS,
+  type ThreadId,
+  type WsRpcGroup,
+} from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import type * as Rpc from "effect/rpc/Rpc";
 import type * as RpcGroup from "effect/rpc/RpcGroup";
@@ -24,6 +29,8 @@ type ProviderRpcHandlers = {
 interface RegisterProviderRpcDeps extends RefreshProvidersDeps {
   readonly providerService: ProviderService["Service"];
   readonly providerMaintenanceRunner: ProviderMaintenanceRunner["Service"];
+  /** The provider thread a conversation runs on now; none when the engine cannot say. */
+  readonly sessionThread: (conversation: ThreadId) => Effect.Effect<ThreadId | undefined>;
   readonly admit: RpcAdmit;
 }
 
@@ -37,6 +44,7 @@ export const registerProviderRpc = ({
   withZeropsAgentAuth,
   providerService,
   providerMaintenanceRunner,
+  sessionThread,
   admit,
 }: RegisterProviderRpcDeps) => {
   const refresh = refreshProviders({
@@ -56,17 +64,24 @@ export const registerProviderRpc = ({
     [WS_METHODS.providerUploadFeedback]: (input) =>
       admit(
         WS_METHODS.providerUploadFeedback,
-        providerService.uploadFeedback(input).pipe(
-          Effect.mapError(
-            (cause) =>
-              new ProviderUploadFeedbackError({
-                threadId: input.threadId,
-                ...(cause._tag === "ProviderAdapterSessionNotFoundError"
-                  ? { sessionGone: true }
-                  : {}),
-                cause,
-              }),
-          ),
+        Effect.flatMap(sessionThread(input.threadId), (thread) =>
+          thread === undefined
+            ? Effect.fail(new ProviderUploadFeedbackError({ threadId: input.threadId }))
+            : providerService.uploadFeedback({ ...input, threadId: thread }).pipe(
+                Effect.catch((cause) =>
+                  Effect.flatMap(providerService.listSessions(), (sessions) =>
+                    Effect.fail(
+                      new ProviderUploadFeedbackError({
+                        threadId: input.threadId,
+                        ...(sessions.some((session) => session.threadId === thread)
+                          ? {}
+                          : { sessionGone: true }),
+                        cause,
+                      }),
+                    ),
+                  ),
+                ),
+              ),
         ),
       ),
     [WS_METHODS.serverUpdateProvider]: (input) =>

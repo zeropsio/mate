@@ -93,6 +93,7 @@ import { ZeropsMateUpdate } from "./zerops/ZeropsMateUpdate.ts";
 import { CrewEngine } from "./zerops/crew/CrewEngine.ts";
 import { registerCrewRpc } from "./zerops/crew/registerCrewRpc.ts";
 import { MateEngine } from "./engine/MateEngine.ts";
+import { currentProviderThread } from "./engineSessionDirectory.ts";
 import { engineStreamWindows, registerEngineRpc } from "./engine/registerEngineRpc.ts";
 import { registerZeropsRpc } from "./zerops/registerZeropsRpc.ts";
 import { ZeropsMateAttention } from "./zerops/ZeropsMateAttention.ts";
@@ -194,6 +195,7 @@ const makeWsRpcLayer = (
       const zeropsMacStream = yield* ZeropsMacStreamModule.ZeropsMacStream;
       const zeropsMateAttention = yield* ZeropsMateAttention;
       const mateEngine = yield* MateEngine;
+      const sessionThread = yield* currentProviderThread;
       const updateAdmission = Option.getOrUndefined(
         yield* Effect.serviceOption(RpcUpdateAdmission),
       );
@@ -272,6 +274,7 @@ const makeWsRpcLayer = (
           withZeropsAgentAuth,
           providerService,
           providerMaintenanceRunner,
+          sessionThread,
           admit,
         }),
         ...registerMcpRpc({ mcpServers, admit, reach: callerReach }),

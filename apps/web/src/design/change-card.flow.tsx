@@ -1,5 +1,5 @@
 import type { ChangeCardLinks, ChangePart } from "@t3tools/client-runtime/zerops/changeSites";
-import type { ChangeCardFacts } from "@t3tools/client-runtime/zerops/work/changeCard";
+import type { CardFacts } from "@t3tools/client-runtime/zerops/work/changeCard";
 import type { WorkProcess } from "@t3tools/client-runtime/zerops/work/processSteps";
 import {
   noProductionGate,
@@ -30,10 +30,7 @@ const you = { kind: "person", person: dana } as const;
  * A state's facts: its tiles read, none unless it gives them (`reading` draws them still read);
  * HQ's release offer lets Dana release v0.2.1 unless the state says otherwise.
  */
-const facts = (extra: Partial<ChangeCardFacts> = {}): ChangeCardFacts => ({
-  number: NUMBER,
-  app: "t1",
-  production: false,
+const facts = (extra: Partial<CardFacts> = {}): CardFacts => ({
   links: { kind: "none" },
   releaseGate: readyGate(3, "v0.2.1"),
   ...extra,
@@ -41,7 +38,7 @@ const facts = (extra: Partial<ChangeCardFacts> = {}): ChangeCardFacts => ({
 
 interface CardState {
   readonly process: WorkProcess;
-  readonly facts?: ChangeCardFacts;
+  readonly facts?: CardFacts;
   readonly minimised?: boolean;
   /** No Draft yet: what it is known by, in what words, and a request's pictures. */
   readonly making?: {
@@ -97,11 +94,6 @@ const mergedWith: WorkProcess = {
   at: "merged",
   inMainAt: at("16:31"),
 };
-/** Live in v0.2.1, then a roll back to v0.2.0 that HQ saved as v0.2.2 took it out. */
-const ROLLED_BACK = [
-  { kind: "live", tag: "v0.2.1", at: at("16:33") },
-  { kind: "rolled-back", tag: "v0.2.2", at: at("16:35") },
-] as const;
 /** A colleague who merges. */
 const jana = { id: "jana", name: "Jana" } as const;
 /**
@@ -185,6 +177,12 @@ const API_DEV = "apidev-a001-8080.prg1.zerops.app";
 const APP_PREVIEW = "appc2-a001-3000.prg1.zerops.app";
 const API_PREVIEW = "apic2-a001-8080.prg1.zerops.app";
 const OFF = { mark: "unknown", words: "" } as const;
+/** A check's tiles: each part the build makes, none of them open yet. */
+const buildingParts = (...names: ReadonlyArray<string>): ChangeCardLinks => ({
+  kind: "building",
+  place: "preview",
+  parts: names.map((name) => ({ ...part(name, undefined, BUILDING), changed: true })),
+});
 /** Its Mate's main running the merged change, the same two parts. */
 const MAIN_SITES: ChangeCardLinks = {
   kind: "copy",
@@ -279,7 +277,7 @@ function cardProps({
 }: Omit<CardState, "opens">): ChangeCardProps {
   return {
     standingOf: held ? () => ({ held: "Reconnecting…" }) : undefined,
-    facts: making === undefined ? given : { ...given, number: undefined },
+    facts: given,
     knownBy: making?.knownBy,
     pictures: making?.pictures,
     minimised,
@@ -328,10 +326,17 @@ const checked: WorkProcess = {
   step: hqStep("checked", "accepted by Dana Novak", { summary: "ready to merge", waits: true }),
   at: "checked",
   accepted: { by: dana, at: at("16:31") },
-  checkTookMs: 160_000,
   checkParts: 1,
   merger: you,
   mayMerge: true,
+};
+
+/** Accepted, then a clash with the merged code that HQ told Lark: no Merge until it is repaired. */
+const clashInReview: WorkProcess = {
+  ...checked,
+  step: hqStep("checked", "clashes with main", { tone: "busy", cell: "C8" }),
+  mayMerge: undefined,
+  clashes: "mate",
 };
 
 /** Checked, then held by GitHub's lost connection (HQ's C13). */
@@ -372,12 +377,14 @@ const githubRefused = {
 /** Its Accept's check failed; HQ asks Dana to have Lark fix it. */
 const failed = {
   ...work,
-  step: hqStep("checked", "Preview build failed", { tone: "failed", waits: true }),
-  at: "checking",
+  step: hqStep("checked", "check didn’t pass", { tone: "failed", waits: true }),
+  at: "checked",
   accepted: { by: dana, at: at("16:31") },
-  check: [{ name: "app", state: "failed" }],
+  checkParts: 1,
+  checkNotPassed: true,
+  merger: you,
   hold: {
-    word: "Preview build failed",
+    word: "check didn’t pass",
     failed: true,
     who: you,
     press: { act: "ask-to-fix", label: "Ask Lark to fix it", look: "primary" },
@@ -385,17 +392,34 @@ const failed = {
   },
 } as const satisfies WorkProcess;
 
+/** The same failure, which HQ told Lark: nobody asks for its fix. */
+const failedTold: WorkProcess = {
+  ...failed,
+  step: { ...failed.step, waits: false },
+  hold: {
+    word: failed.hold.word,
+    failed: true,
+    who: you,
+    reason: "2 tests failed",
+    told: true,
+  },
+};
+const FAILED_APP: ChangeCardLinks = {
+  kind: "failed",
+  place: "preview",
+  parts: [{ ...part("app", undefined, FAILED), changed: true }],
+};
+
 /** Its preview's build failed and HQ told Lark: Lark on it, or about to be. */
 const buildFailed = (changing: boolean): WorkProcess => ({
   ...work,
-  step: hqStep("checked", "Preview build failed", { tone: "failed" }),
-  at: "checking",
+  step: hqStep("checked", "check didn’t pass", { tone: "failed" }),
+  at: "checked",
   accepted: { by: dana, at: at("16:31") },
-  check: [
-    { name: "app", state: "done" },
-    { name: "api", state: "failed" },
-  ],
-  hold: { word: "Preview build failed", failed: true, who: you, told: true },
+  checkParts: 2,
+  checkNotPassed: true,
+  merger: you,
+  hold: { word: "check didn’t pass", failed: true, who: you, told: true },
   ...(changing ? { changing: true } : {}),
 });
 
@@ -428,7 +452,13 @@ export default defineFlow(states, {
       process: { ...ready, accepts: [{ act: "accept-draft", label: "Accept" }] },
     },
     "ready-long-name": { process: { ...ready, mate: { ...lark, name: "Bartholomew-Maximilian" } } },
-    "crew-draft": { process: { ...ready, crew } },
+    "crew-draft": {
+      process: {
+        ...ready,
+        crew: { ...crew, run: { environmentId: "wren", crewId: "main" } },
+        changing: true,
+      },
+    },
     "changed-after-accept": { process: { ...ready, changedSinceAccept: { by: dana } } },
     includes: { process: { ...ready, includes: [OTHER] } },
     // Lark retries the refused hand-over: its turn names this Draft, HQ has heard of no push.
@@ -490,7 +520,6 @@ export default defineFlow(states, {
     },
     "making-task": { process: makingIt, making: { knownBy: "task", words: TITLE } },
     "making-picked": { process: makingIt, making: REQUEST, picked: true },
-    opening: { process: { ...work, at: "opening", tookMs: 64_000 }, making: REQUEST },
     "draft-opens": { process: makingIt, opens: true },
     checking: {
       process: {
@@ -503,7 +532,7 @@ export default defineFlow(states, {
           { name: "api", state: "queued" },
         ],
       },
-      facts: facts({ checkUsualMs: 300_000 }),
+      facts: facts({ checkUsualMs: 300_000, links: buildingParts("app", "api") }),
     },
     "checking-one": {
       process: {
@@ -513,7 +542,7 @@ export default defineFlow(states, {
         accepted: { by: dana, at: at("16:36") },
         check: [{ name: "app", state: "running" }],
       },
-      facts: facts({ checkUsualMs: 540_000 }),
+      facts: facts({ checkUsualMs: 540_000, links: buildingParts("app") }),
     },
     // Accept and merge: its build runs, then it merges; its Stop is the way back, so no Ask.
     "checking-merges": {
@@ -525,7 +554,7 @@ export default defineFlow(states, {
         accepted: { by: dana, at: at("16:36") },
         check: [{ name: "app", state: "running" }],
       },
-      facts: facts({ checkUsualMs: 540_000 }),
+      facts: facts({ checkUsualMs: 540_000, links: buildingParts("app") }),
     },
     // Accepted long before; HQ checks it again because main moved: its clock runs from the recheck.
     rechecking: {
@@ -538,7 +567,7 @@ export default defineFlow(states, {
         checkFrom: at("16:39"),
         rebuilding: true,
       },
-      facts: facts({ checkUsualMs: 120_000 }),
+      facts: facts({ checkUsualMs: 120_000, links: buildingParts("app") }),
     },
     "checking-first": {
       process: {
@@ -548,6 +577,7 @@ export default defineFlow(states, {
         accepted: { by: dana, at: at("16:39") },
         check: [{ name: "app", state: "running" }],
       },
+      facts: facts({ links: buildingParts("app") }),
     },
     // Accepted after another merge: zcp takes its build once Lark's main runs main.
     "checking-waits-main": {
@@ -559,6 +589,7 @@ export default defineFlow(states, {
         check: [{ name: "app", state: "queued" }],
         queued: true,
       },
+      facts: facts({ links: buildingParts("app") }),
     },
     // A preview did not answer its build: Lark tries again at a time, nothing moves, no clock.
     "preview-no-answer": {
@@ -570,7 +601,7 @@ export default defineFlow(states, {
         check: [{ name: "app", state: "running" }],
         retry: { at: at("16:45") },
       },
-      facts: facts({ checkUsualMs: 300_000 }),
+      facts: facts({ checkUsualMs: 300_000, links: buildingParts("app") }),
     },
     checked: { process: checked },
     "try-draft": signedIn({
@@ -709,7 +740,7 @@ export default defineFlow(states, {
     // nothing to press.
     "clash-review": signedIn({
       // HQ asks nobody while Lark repairs it.
-      process: { ...checked, step: { ...checked.step, waits: false }, clashes: "mate" },
+      process: clashInReview,
       facts: facts({
         links: placedSites("preview", [part("api", API_PREVIEW)], [part("app", APP_PREVIEW)]),
       }),
@@ -829,7 +860,7 @@ export default defineFlow(states, {
       process: {
         ...checked,
         step: hqStep("checked", "waits for Show opening hours"),
-        waitsOn: OTHER,
+        waitsOn: { number: OTHER.number },
       },
     },
     "checked-any-merger": {
@@ -844,23 +875,8 @@ export default defineFlow(states, {
     "github-disconnected-member": {
       process: githubDisconnected({ kind: "role", words: "an Owner or Admin" }),
     },
-    failed: { process: failed },
-    "failed-told": {
-      process: {
-        ...work,
-        step: hqStep("checked", "Preview build failed", { tone: "failed" }),
-        at: "checking",
-        accepted: { by: dana, at: at("16:31") },
-        check: [{ name: "app", state: "failed" }],
-        hold: {
-          word: "Preview build failed",
-          failed: true,
-          who: you,
-          reason: "2 tests failed",
-          told: true,
-        },
-      },
-    },
+    failed: signedIn({ process: failed, facts: facts({ links: FAILED_APP }) }),
+    "failed-told": signedIn({ process: failedTold, facts: facts({ links: FAILED_APP }) }),
     merged: {
       process: { ...mergedWith, release: { tag: "v0.2.1", state: "ready" } },
     },
@@ -899,7 +915,6 @@ export default defineFlow(states, {
     }),
     "merged-outside": {
       process: { ...mergedWith, outsideProduction: true },
-      facts: facts({ production: true }),
     },
     "merged-next": {
       process: { ...mergedWith, others: 2, release: { tag: "v0.2.1", state: "ready" } },
@@ -912,7 +927,6 @@ export default defineFlow(states, {
         release: { tag: "v0.2.1", state: "running", done: 2, total: 4 },
       },
       facts: facts({
-        production: true,
         releaseGate: releasingGate("v0.2.1"),
       }),
     },
@@ -920,7 +934,6 @@ export default defineFlow(states, {
     "merged-not-yours": {
       process: { ...mergedWith, others: 2, release: { tag: "v0.2.1", state: "ready" } },
       facts: facts({
-        production: true,
         releaseGate: {
           g: "noRelease",
           count: 3,
@@ -929,36 +942,6 @@ export default defineFlow(states, {
           runs: "v0.2.0",
         },
       }),
-    },
-    "merged-rolled-back": {
-      process: {
-        ...mergedWith,
-        others: 1,
-        history: ROLLED_BACK,
-        release: { tag: "v0.2.3", state: "ready" },
-      },
-      facts: facts({ production: true }),
-    },
-    live: {
-      process: {
-        ...work,
-        step: hqStep("live", "live in v0.2.0"),
-        at: "live",
-        inMainAt: at("16:31"),
-        live: { tag: "v0.2.0" },
-      },
-      facts: facts({ production: true }),
-    },
-    "live-again": {
-      process: {
-        ...work,
-        step: hqStep("live", "live in v0.2.3"),
-        at: "live",
-        inMainAt: at("16:31"),
-        history: ROLLED_BACK,
-        live: { tag: "v0.2.3", at: at("16:38"), again: true },
-      },
-      facts: facts({ production: true }),
     },
     "try-main-beside": signedIn({
       process: ready,
@@ -1012,6 +995,56 @@ export default defineFlow(states, {
         ),
       }),
     }),
+    // Lark is offline: HQ's notice of the clash still waits for it.
+    "clash-away": {
+      process: { ...clashFixing, clashes: "mate-away" },
+    },
+    // Its turn ended with work it has not handed over, and nothing says a turn runs.
+    unfinished: {
+      process: {
+        ...ready,
+        step: hqStep("making", "working"),
+        accepts: [],
+        changing: true,
+        mateWait: { on: "finish" },
+      },
+    },
+    "rule-stopped": {
+      process: { ...ready, step: hqStep("making", "", { cell: "D7" }), mayTryAgain: true },
+    },
+    "check-stopped": { process: { ...ready, checkStopped: { by: dana } } },
+    "held-by-draft": {
+      process: { ...ready, step: hqStep("making", "waits"), accepts: [], heldBy: OTHER.number },
+    },
+    "github-checks": {
+      process: {
+        ...checked,
+        step: hqStep("checked", "waits for GitHub checks", { cell: "C6" }),
+        merger: { kind: "mate" },
+        mayMerge: undefined,
+      },
+    },
+    "setup-merge": {
+      process: {
+        ...work,
+        step: hqStep("checked", "", { waits: true }),
+        at: "setup",
+        by: "merger",
+        merger: you,
+        mayMerge: true,
+      },
+      facts: facts({ appProduction: "stands" }),
+    },
+    "setup-merged": {
+      process: { ...mergedWith, setup: true },
+      facts: facts({ appProduction: "stands", releaseGate: undefined }),
+    },
+    "stage-failed": {
+      process: { ...mergedWith, stage: "failed", release: { tag: "v0.2.1", state: "ready" } },
+    },
+    "release-failed": {
+      process: { ...mergedWith, release: { tag: "v0.2.1", state: "failed" } },
+    },
     minimised: {
       process: { ...work, step: hqStep("merged", "in main"), at: "merged", inMainAt: at("16:31") },
       minimised: true,
@@ -1022,21 +1055,16 @@ export default defineFlow(states, {
     "minimised-at-work": { process: atWork, minimised: true },
     picked: { process: ready, picked: true },
     "minimised-picked": { process: ready, minimised: true, picked: true },
-    "minimised-failed": { process: failed, minimised: true },
-    "minimised-told": {
-      process: {
-        ...failed,
-        step: { ...failed.step, waits: false },
-        hold: {
-          word: failed.hold.word,
-          failed: true,
-          who: you,
-          reason: "2 tests failed",
-          told: true,
-        },
-      },
+    "minimised-failed": signedIn({
+      process: failed,
+      facts: facts({ links: FAILED_APP }),
       minimised: true,
-    },
+    }),
+    "minimised-told": signedIn({
+      process: failedTold,
+      facts: facts({ links: FAILED_APP }),
+      minimised: true,
+    }),
     "minimised-changing": {
       process: { ...ready, step: hqStep("making", "working"), accepts: [], changing: true },
       minimised: true,
@@ -1052,6 +1080,7 @@ export default defineFlow(states, {
           { name: "api", state: "queued" },
         ],
       },
+      facts: facts({ links: buildingParts("app", "api") }),
       minimised: true,
     }),
     "minimised-fixing": signedIn({
@@ -1063,21 +1092,10 @@ export default defineFlow(states, {
     }),
     "minimised-clash-draft": { process: { ...clashFixing, clashes: "mate" }, minimised: true },
     "minimised-clash-review": {
-      process: { ...checked, step: { ...checked.step, waits: false }, clashes: "mate" },
+      process: clashInReview,
       minimised: true,
     },
     "minimised-merging": { process: { ...checked, merging: true }, minimised: true },
-    "minimised-live": {
-      process: {
-        ...work,
-        step: hqStep("live", "live in v0.2.0"),
-        at: "live",
-        inMainAt: at("16:31"),
-        live: { tag: "v0.2.0" },
-      },
-      facts: facts({ production: true }),
-      minimised: true,
-    },
     "minimised-making": { process: makingIt, minimised: true, making: REQUEST },
     "minimised-making-picture": { process: makingIt, minimised: true, making: PICTURE_ONLY },
     "minimised-making-pictures": {

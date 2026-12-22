@@ -2092,6 +2092,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     owner: [
       `${WEB}/zerops/useNeedsYou.ts`,
       `${WEB}/zerops/waiting.logic.ts`,
+      `${WEB}/zerops/waitingKinds.ts`,
       `${WEB}/zerops/waitingRow.ts`,
       `${WEB}/zerops/waitingOpens.ts`,
     ],
@@ -2120,7 +2121,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     ],
     derive: [],
     inputs: {
-      reader: `${WEB}/zerops/waiting.logic.ts`,
+      reader: `${WEB}/zerops/waitingKinds.ts`,
       fields: ["WaitingMate.signInNeed", "WaitingMate.reviewCounts"],
     },
   },
