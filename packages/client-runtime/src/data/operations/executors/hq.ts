@@ -896,6 +896,13 @@ export function makeHqExecutor(ports: {
                 ...(intent.deleteRepos === undefined || intent.deleteRepos.length === 0
                   ? {}
                   : { deleteRepos: intent.deleteRepos }),
+                ...(intent.deleteEnvironments === undefined ||
+                intent.deleteEnvironments.length === 0
+                  ? {}
+                  : { deleteEnvironments: intent.deleteEnvironments }),
+                ...(intent.openBirths === undefined || intent.openBirths.length === 0
+                  ? {}
+                  : { openBirths: intent.openBirths }),
                 ...(intent.names === undefined || Object.keys(intent.names).length === 0
                   ? {}
                   : { names: intent.names }),

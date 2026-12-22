@@ -482,6 +482,8 @@ it("MN84: The page's Delete sends one start: the project's deletion naming its M
   expect(sameDeletionStart(base, { ...base, id: "two" })).toBe(true);
   expect(sameDeletionStart(base, { ...base, plains: ["other"] })).toBe(false);
   expect(sameDeletionStart(base, { ...base, deleteRepos: ["docs", "web"] })).toBe(false);
+  expect(sameDeletionStart(base, { ...base, deleteEnvironments: ["env"] })).toBe(false);
+  expect(sameDeletionStart(base, { ...base, openBirths: ["birth"] })).toBe(false);
   expect(sameDeletionStart(base, { ...base, nothingStays: true })).toBe(false);
   expect(sameDeletionStart(base, { ...base, stages: [] })).toBe(false);
   expect(sameDeletionStart(base, { ...base, productions: [] })).toBe(false);
@@ -617,6 +619,7 @@ it("MN86: A project's deletion lists a part as deleting only while it runs: wait
         { part: "plain", state: "pending" },
         { part: "code", state: "pending", deleteRepos: ["docs", "web"] },
         { part: "code", state: "pending", deleteRepos: ["docs", "web"], nothingStays: true },
+        { part: "code", state: "pending", deleteEnvironments: ["env"] },
       ],
     }),
   );
@@ -625,6 +628,7 @@ it("MN86: A project's deletion lists a part as deleting only while it runs: wait
     ["A Zerops project", "here"],
     ["Its code in docs and web", "here"],
     ["Its code", "here"],
+    ["Its environment records", "here"],
   ]);
 });
 
@@ -1496,7 +1500,7 @@ it("MN108: the live warning says only that it goes offline at once for good; bre
   );
 });
 
-// witness: apps/web/src/components/zerops/deletion.logic.ts | fate: recordsStay ? "stays" : "goes", → fate: "stays",
+// witness: apps/web/src/components/zerops/deletion.logic.ts | fate: stays ? "stays" : "goes", → fate: "stays",
 it("MN101: What the person set says what the project becomes, and the summary agrees: it stays in the menu without a Mate while a Zerops project, Stage or Production stays, waits under Git, Kept code when only code stays, and is gone when nothing does; Git and outside environment records leave when HQ removes them and stay when it retains them; breaks: the page says a project is deleted that stays in the menu, lists kept code under Goes, or promises a record HQ removes will remain.", () => {
   const cases = [
     {
@@ -1693,8 +1697,9 @@ it("MN101: What the person set says what the project becomes, and the summary ag
       }
       expect(result.becomes.place, row.label).toBe(row.place);
       expect(result.start?.kind, row.label).toBe(row.start);
+      const without = review({ ...project, environmentRecords: [] }, MATE, row.selected).start;
       expect(result.start, row.label).toEqual(
-        review({ ...project, environmentRecords: [] }, MATE, row.selected).start,
+        row.fate === "goes" ? { ...without, deleteEnvironments: [...variant.ids].sort() } : without,
       );
       if (row.label === "only the Mate goes") {
         expect(result.mateStaysParts).toContain("Stage");
@@ -1711,6 +1716,28 @@ it("MN101: What the person set says what the project becomes, and the summary ag
         expect(result.start.productions, row.label).toBeUndefined();
       }
     }
+  }
+  // What HQ keeps because no start can name it: the page says that the project stays with it.
+  const git = { kind: "git", id: "git", tier: "stage", name: "review", branch: "main" } as const;
+  for (const unread of [
+    { environmentRecordsRead: false },
+    {
+      environmentRecords: [
+        git,
+        { kind: "unread", id: "unread:0", tier: null, name: null, unnamed: true },
+      ],
+    },
+  ] as const) {
+    const kept = review(bakery(unread), MATE);
+    expect(kept.becomes.place).toBe("git");
+    expect(kept.start).not.toHaveProperty("nothingStays");
+    expect(kept.start).toMatchObject({ deleteRepos: ["docs", "web"] });
+    expect(kept.rows.find((part) => part.kind === "setup")?.fate).toBe("stays");
+    expect(
+      kept.rows.filter((part) => part.kind === "environment").map((part) => part.fate),
+    ).toEqual("environmentRecords" in unread ? ["goes", "stays"] : []);
+    if ("environmentRecords" in unread)
+      expect(kept.start).toMatchObject({ deleteEnvironments: ["git"] });
   }
   const split = review(
     bakery({ placements: [], environments: [] }),
@@ -2232,7 +2259,11 @@ it("MN521: A project's deletion page lists every Mate that works on the project 
     mates: ["Z_RYE", "Z_OAT", "Z_SPELT"],
   });
   const born = review(bakery({ births: [birth(null)] }), MATE);
-  expect(born.start).toMatchObject({ kind: "start-app-deletion", mates: [MATE.projectId] });
+  expect(born.start).toMatchObject({
+    kind: "start-app-deletion",
+    mates: [MATE.projectId],
+    openBirths: ["birth-new"],
+  });
 });
 
 // witness: apps/web/src/components/zerops/deletion.logic.ts | badge: repo.role === "utility" ? "Utility copy" : "Repository", → badge: "Repository",

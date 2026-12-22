@@ -477,7 +477,8 @@ export const HqOperation = Schema.Struct({
   /**
    * An application's deletion's parts in the order it runs them, each by its project where it has
    * one, and how it stands: `pending`, `deleting` or `gone`. A `code` part names in `deleteRepos`
-   * the repositories that go, and says `nothingStays` when the project goes with everything. Read as strings, as `kind` and `phase` are.
+   * the repositories that go and in `deleteEnvironments` the environments without a Zerops project,
+   * and says `nothingStays` when the project goes with everything. Read as strings, as `kind` and `phase` are.
    */
   steps: Schema.optionalKey(
     Schema.Array(
@@ -486,6 +487,7 @@ export const HqOperation = Schema.Struct({
         projectId: Schema.optionalKey(Schema.String),
         name: Schema.optionalKey(Schema.String),
         deleteRepos: Schema.optionalKey(Schema.Array(Schema.String)),
+        deleteEnvironments: Schema.optionalKey(Schema.Array(Schema.String)),
         nothingStays: Schema.optionalKey(Schema.Boolean),
         state: Schema.String,
       }),
@@ -1024,8 +1026,10 @@ export interface HqApi {
   /**
    * Starts an application's deletion with the person's access token (`POST
    * /api/apps/{appId}/deletion`): HQ acts on the named Mate and project parts and leaves the others
-   * standing. Once no project part remains it deletes the repositories `deleteRepos` names, and
-   * the application only where `nothingStays`: what the start does not say goes stays. `id` as
+   * standing. Once no project part remains it deletes the repositories `deleteRepos` and the
+   * environments `deleteEnvironments` name, and the application only where `nothingStays`: what the
+   * start does not say goes stays. `openBirths` names each Mate still being set up; HQ refuses the
+   * start over one it does not name. `id` as
    * `startMateDeletion`'s.
    */
   readonly startAppDeletion: (
@@ -1039,6 +1043,8 @@ export interface HqApi {
       readonly productions?: ReadonlyArray<string>;
       readonly nothingStays?: true;
       readonly deleteRepos?: ReadonlyArray<string>;
+      readonly deleteEnvironments?: ReadonlyArray<string>;
+      readonly openBirths?: ReadonlyArray<string>;
       readonly names?: Readonly<Record<string, string>>;
     },
   ) => Promise<Partial<HqWriteCommit> | void>;

@@ -60,6 +60,8 @@ type DeletionEnvironmentRecord =
       readonly id: string;
       readonly tier: "stage" | "production" | null;
       readonly name: string | null;
+      /** HQ's id of it was not read, so no start can name it. */
+      readonly unnamed?: true;
     };
 
 /** The project a Delete is about, as HQ's structure holds it for the person. */
@@ -151,8 +153,8 @@ interface DeletionMate {
   /** HQ's deletion of it shown now: one that runs is not started again. */
   readonly deletion: HqOperationStanding;
   /**
-   * Whether HQ holds it as a live Mate, which the project's deletion names; a birth it does not
-   * name, HQ's start takes every open birth of the project itself.
+   * Whether HQ holds it as a live Mate, which the project's deletion names among its Mates; one
+   * still being set up it names by its birth.
    */
   readonly live: boolean;
   readonly adoption?: DeletionBirth["adoption"];
@@ -453,6 +455,7 @@ export function deletionProjectOf(
       ...read.unread.map((environment, index): DeletionEnvironmentRecord => ({
         kind: "unread",
         id: environment.id ?? `unread:${String(index)}`,
+        ...(environment.id === null ? { unnamed: true as const } : {}),
         tier: environment.tier,
         name: environment.name,
       })),
@@ -549,6 +552,10 @@ type DeletionStartBody =
       readonly nothingStays?: true;
       /** The code repositories that go. */
       readonly deleteRepos?: ReadonlyArray<string>;
+      /** The records of environments without a Zerops project that go, by HQ's environment id. */
+      readonly deleteEnvironments?: ReadonlyArray<string>;
+      /** Every Mate still being set up, by its birth: HQ refuses the start over one it does not name. */
+      readonly openBirths?: ReadonlyArray<string>;
       readonly names?: Readonly<Record<string, string>>;
     };
 
@@ -665,7 +672,7 @@ export function deletionReview(input: {
           : lastMateGoes(each.name, each.services),
     });
   // HQ's one deletion of the project deletes every live Mate it names first, in its own job, and
-  // takes every Mate still being born itself: the page's own Mate first, then the others. A Mate HQ
+  // then every Mate still being born, each by its birth: the page's own Mate first, then the others. A Mate HQ
   // already deletes and an adoption under way are not named: HQ waits for the first and starts the
   // second's own Delete in the same write.
   const named = mates.filter((each) => each.live && each.deletion.kind !== "going");
@@ -808,8 +815,13 @@ export function deletionReview(input: {
         fate === "goes" ? `Repository ${repo.name}, with its history` : `Repository ${repo.name}`,
     });
   }
+  // A record whose id was not read cannot be named, so HQ keeps it, and the project's entry with it.
+  const recordUnnamed =
+    !project.environmentRecordsRead ||
+    project.environmentRecords.some((record) => "unnamed" in record);
   if (holdings?.repos.some((repo) => repo.role === "setup")) {
-    const repoStays = rows.some((row) => row.kind === "code" && row.fate === "stays");
+    const repoStays =
+      recordUnnamed || rows.some((row) => row.kind === "code" && row.fate === "stays");
     const switchable = oneMate && parts.length === 0 && repos.length === 0;
     const recorded = choice.codeAgain;
     const defaultFate = recorded !== undefined && !recorded.nothingStays ? "stays" : "goes";
@@ -851,6 +863,7 @@ export function deletionReview(input: {
   const mateOnly = onlyMates && last !== undefined && oneMate;
   const recordsStay = partStays || mateOnly || (holdings === undefined && matesAlone);
   const recordRows: DeletionRow[] = project.environmentRecords.map((record) => {
+    const stays = recordsStay || "unnamed" in record;
     const tier =
       record.tier === "stage"
         ? "Stage"
@@ -865,8 +878,8 @@ export function deletionReview(input: {
           : `Outside Production ${record.name}`;
     const line =
       record.kind === "unread"
-        ? `Details unavailable; it may already be listed above. Its record ${recordsStay ? "stays" : "leaves Mate"}.`
-        : recordsStay
+        ? `Details unavailable; it may already be listed above. Its record ${stays ? "stays" : "leaves Mate"}.`
+        : stays
           ? "Its record stays in this project."
           : record.kind === "git"
             ? "Its record leaves Mate. Its Git branch is not touched."
@@ -876,10 +889,10 @@ export function deletionReview(input: {
       id: record.id,
       title,
       badge: tier === "environment" ? "Environment" : tier,
-      fate: recordsStay ? "stays" : "goes",
+      fate: stays ? "stays" : "goes",
       switchable: false,
       line,
-      summary: recordsStay ? title : `${title}. ${line}`,
+      summary: stays ? title : `${title}. ${line}`,
     };
   });
   const firstCode = rows.findIndex((row) => row.kind === "code" || row.kind === "setup");
@@ -894,7 +907,7 @@ export function deletionReview(input: {
   }
   const place: "menu" | "git" | "gone" = partStays
     ? "menu"
-    : codeStays || holdings === undefined
+    : codeStays || recordUnnamed || holdings === undefined
       ? "git"
       : "gone";
   const becomes = {
@@ -956,6 +969,8 @@ export function deletionReview(input: {
     productions = selected("production");
   // Only what goes is said: HQ keeps what a start does not name, whatever is deleted meanwhile.
   const deleteRepos = selected("code").sort();
+  const deleteEnvironments = selected("environment").sort();
+  const openBirths = project.births.map((birth) => birth.id).sort();
   const start: DeletionStartBody | undefined =
     missing !== null
       ? undefined
@@ -970,6 +985,8 @@ export function deletionReview(input: {
             ...(productions.length === 0 ? {} : { productions }),
             ...(place === "gone" ? { nothingStays: true as const } : {}),
             ...(deleteRepos.length === 0 ? {} : { deleteRepos }),
+            ...(deleteEnvironments.length === 0 ? {} : { deleteEnvironments }),
+            ...(openBirths.length === 0 ? {} : { openBirths }),
             ...(Object.keys(names).length === 0 ? {} : { names }),
           };
   return {
@@ -1027,7 +1044,10 @@ export function sameDeletionStart(
       JSON.stringify(left.plains ?? []) === JSON.stringify(right.plains ?? []) &&
       JSON.stringify(left.productions ?? []) === JSON.stringify(right.productions ?? []) &&
       left.nothingStays === right.nothingStays &&
-      JSON.stringify(left.deleteRepos ?? []) === JSON.stringify(right.deleteRepos ?? [])
+      JSON.stringify(left.deleteRepos ?? []) === JSON.stringify(right.deleteRepos ?? []) &&
+      JSON.stringify(left.deleteEnvironments ?? []) ===
+        JSON.stringify(right.deleteEnvironments ?? []) &&
+      JSON.stringify(left.openBirths ?? []) === JSON.stringify(right.openBirths ?? [])
     );
   return false;
 }
@@ -1092,7 +1112,9 @@ export function deletionParts(project: DeletionProject): ReadonlyArray<DeletionP
             label:
               step.nothingStays !== true && step.deleteRepos?.length
                 ? `Its code in ${listWords(step.deleteRepos)}`
-                : "Its code",
+                : step.nothingStays !== true && step.deleteEnvironments?.length
+                  ? "Its environment records"
+                  : "Its code",
             state,
           },
         ];

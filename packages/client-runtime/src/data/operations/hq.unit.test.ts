@@ -644,6 +644,8 @@ it.effect(
         productions: ["p-prod"],
         nothingStays: true,
         deleteRepos: ["docs"],
+        deleteEnvironments: ["env-git"],
+        openBirths: ["birth-1"],
         names: { "p-stage-a": "stage", "p-plain": "plain", "p-prod": "production" },
       });
       expect(sent).toEqual([
@@ -658,13 +660,23 @@ it.effect(
             productions: ["p-prod"],
             nothingStays: true,
             deleteRepos: ["docs"],
+            deleteEnvironments: ["env-git"],
+            openBirths: ["birth-1"],
             names: { "p-stage-a": "stage", "p-plain": "plain", "p-prod": "production" },
           },
         ],
       ]);
       for (const optional of [
         {},
-        { names: {}, mates: [], plains: [], productions: [], deleteRepos: [] },
+        {
+          names: {},
+          mates: [],
+          plains: [],
+          productions: [],
+          deleteRepos: [],
+          deleteEnvironments: [],
+          openBirths: [],
+        },
         { plains: [], deleteRepos: [] },
       ] as const) {
         const withoutNames: unknown[] = [];
