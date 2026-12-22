@@ -190,6 +190,7 @@ export function CrewLights({
     MARKS,
   );
   const rest = crews.filter((crew) => !marks.includes(crew));
+  const restAsks = rest.some((crew) => crew.seats.some((seat) => seat.asks));
   return (
     <span className="flex items-center gap-3 [--mark-ground:var(--place-switch-ground)] [--menu-ground:var(--place-switch-ground)]">
       {/* With no room, whoever's conversation is open, else the crews as their marks alone. */}
@@ -216,15 +217,16 @@ export function CrewLights({
           ))
         )}
         {rest.length === 0 ? null : (
-          <>
+          // On a bar with less room the Mate's name keeps it, unless someone of them asks.
+          <span
+            className={cn("items-center gap-3", restAsks ? "flex" : "hidden @4xl/app-bar:flex")}
+          >
             <Separator className="h-4" orientation="vertical" />
             <Text className="relative" render={<span />} variant="meta">
               {MATE_BAR_WORDS.moreCrews(rest.length)}
-              {rest.some((crew) => crew.seats.some((seat) => seat.asks)) ? (
-                <Dot corner="top-end" tone="warning" />
-              ) : null}
+              {restAsks ? <Dot corner="top-end" tone="warning" /> : null}
             </Text>
-          </>
+          </span>
         )}
         {raised === undefined || inPlace ? null : (
           <span className="ms-1.5 flex">
