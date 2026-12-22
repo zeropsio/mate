@@ -625,8 +625,10 @@ export function TasksList({
                   {mateTaskGroupName("queued")}
                 </Text>
                 {backlog.rows.length === 0 ? (
-                  <Badge className="font-normal text-muted-foreground" tone="neutral">
-                    {MATE_BAR_WORDS.noTasks}
+                  <Badge tone="neutral">
+                    <Text className="font-normal" render={<span />} variant="meta">
+                      {MATE_BAR_WORDS.noTasks}
+                    </Text>
                   </Badge>
                 ) : (
                   <Badge count tone="neutral">
