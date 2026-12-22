@@ -6,7 +6,7 @@
  * @module data/projections/underway
  */
 import { isUnderway, underwayOfProcess, type Underway } from "../../zerops/underway.ts";
-import { followingProcess, processScope } from "../families/process.ts";
+import { processScope } from "../families/process.ts";
 import { processRunning } from "../../zerops/platformStatus.ts";
 import type { ProcessValue } from "../../zerops/projectProcesses.ts";
 import { projectOperationsKey } from "../operations/receipts.ts";
@@ -139,8 +139,7 @@ const serviceRestartUnderway: Projection<ServiceKey, Underway | null> = {
 
 /**
  * Each named service's restart (`serviceRestartUnderway`), by service; none where nothing is to
- * say. One that has not ended is followed by its process' id for as long as this is drawn, whoever
- * pressed it.
+ * say.
  */
 export const restartsUnderway: Projection<
   ProjectKey & { readonly serviceIds: ReadonlyArray<string> },
@@ -149,17 +148,6 @@ export const restartsUnderway: Projection<
   name: "restartsUnderway",
   keyOf: ({ orgId, projectId, serviceIds }) => `${orgId}/${projectId}/${serviceIds.join(",")}`,
   equals: sameValue,
-  demand: (read, { orgId, projectId, serviceIds }) => {
-    const { retained } = read.derived(projectProcesses, { orgId, projectId });
-    return (retained ?? [])
-      .filter(
-        (process) =>
-          process.actionName === RESTART &&
-          processRunning(process.status) &&
-          process.serviceStackIds.some((id) => serviceIds.includes(id)),
-      )
-      .map(({ id }) => followingProcess(id));
-  },
   derive: (read, { orgId, projectId, serviceIds }) =>
     Object.fromEntries(
       serviceIds.flatMap((serviceId) => {

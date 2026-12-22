@@ -14,7 +14,7 @@ import {
 import { readActivityProcess } from "../../zerops/activity/dto.ts";
 import type { ProcessValue } from "../../zerops/projectProcesses.ts";
 import type { ScopeKey } from "../model.ts";
-import { scopeOf, type FamilySpec } from "./spec.ts";
+import { scopeOf, type DetailListing, type FamilySpec } from "./spec.ts";
 
 declare module "../model.ts" {
   interface FamilyValues {
@@ -23,7 +23,7 @@ declare module "../model.ts" {
 }
 
 const HISTORY = "history";
-const PROCESS = "process";
+const FOLLOWED = "followed";
 /** How many of a project's newest processes its history read asks Zerops for. */
 export const HISTORY_PAGE = 100;
 
@@ -43,6 +43,13 @@ const versionOf = (raw: unknown): number | null =>
 
 const organization = (orgId: string) => ({ name: "clientId", operator: "eq", value: orgId });
 const notBalancer = { name: "executorTag", operator: "ne", value: "L7_MASTER" };
+
+/** One process by its id, whatever the lists say of it. */
+const byId: NonNullable<DetailListing["zerops"]> = {
+  path: ({ ownerId }) => `/process/${encodeURIComponent(ownerId ?? "")}`,
+  items: (answer) =>
+    typeof answer === "object" && answer !== null && "id" in answer ? [answer] : undefined,
+};
 
 export const processFamily: FamilySpec<"process"> = {
   family: "process",
@@ -109,9 +116,15 @@ export const processFamily: FamilySpec<"process"> = {
       },
     },
     {
-      // One process by its id, whatever the lists say of it: an accepted import that left the newest
-      // project history, a restart followed to its end.
-      suffix: PROCESS,
+      // An accepted import keeps its own identity after it leaves the newest project history.
+      suffix: "process",
+      leaving: "absent-unverified",
+      member: true,
+      zerops: byId,
+    },
+    {
+      // A process this tab started, read until its end (`OperationKind.followsProcess`).
+      suffix: FOLLOWED,
       leaving: "absent-unverified",
       member: true,
       // Zerops ends a build itself after an hour.
@@ -119,11 +132,7 @@ export const processFamily: FamilySpec<"process"> = {
         boundMs: 60 * 60_000,
         overdue: "Zerops has not said within an hour how it ended.",
       },
-      zerops: {
-        path: ({ ownerId }) => `/process/${encodeURIComponent(ownerId ?? "")}`,
-        items: (answer) =>
-          typeof answer === "object" && answer !== null && "id" in answer ? [answer] : undefined,
-      },
+      zerops: byId,
     },
   ],
 };
@@ -136,8 +145,8 @@ export const historyScope = (orgId: string, projectId: string): ScopeKey =>
 
 /** One process read by its id, followed to its end while demanded. */
 export const processScope = (orgId: string, processId: string): ScopeKey =>
-  `zerops:${orgId}:${PROCESS}:${processId}`;
+  `zerops:${orgId}:${FOLLOWED}:${processId}`;
 
 /** The demand that follows one process to its end. */
 export const followingProcess = (processId: string) =>
-  ({ family: "process", listing: PROCESS, ownerId: processId }) as const;
+  ({ family: "process", listing: FOLLOWED, ownerId: processId }) as const;

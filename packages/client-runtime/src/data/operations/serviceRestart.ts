@@ -35,6 +35,7 @@ export const serviceRestart: OperationKind<"service-restart"> = {
       receipt,
       (process) => `The restart ended ${platformWord(process.status)}.`,
     ),
+  followsProcess: true,
   observedIn: (intent, receipt) => historyHolding(intent.projectId, receipt),
   // After a lost answer: a restart of this very service, running or created since the press.
   effectHandles: effectsByProcess,

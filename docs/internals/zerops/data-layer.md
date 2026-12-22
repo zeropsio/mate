@@ -70,13 +70,8 @@ components never add independent fetch, polling or recovery loops. A value its f
 is read again on our own write, the person's again, or a pushed row that says it changed, never on
 a cadence in case it did.
 
-A process known to run is followed to its end by its id (`DetailListing.follow`): Zerops' push may
-come a minute late or never. Every process a write of this tab was answered with is followed from its
-acceptance (`holdStandingDemands`), and a running restart a screen draws by whoever draws it
-(`restartsUnderway`). The read repeats after a tenth of the time followed, 1 to 10 s, and stops at
-the end; a hidden tab reads nothing and looks once when it returns. After an hour the reader says the
-end is not known and frees what it held. An end held never yields to a value that is no end, a late
-push's included. This cadence is for one known process alone: lists are never read on one.
+The one exception is a service's restart this tab pressed: its process is read by its id until it ends
+(`OperationKind.followsProcess`, `DetailListing.follow`).
 
 - HQ release comparisons are keyed by organization, application, repository and commit range.
   The account keeps their answers and failures across views. Only the person's again reopens a
@@ -518,8 +513,7 @@ offers, and `projectAccess.ts` owns member and grant decisions. The owner decide
 What runs on an object now is read, never kept by the tab that started it: `restartsUnderway` says a
 service's restart in the display states of `zerops/underway.ts` from Zerops' process, so every tab and
 person sees one restart; the pressing tab's operation speaks only until its process is read, by its
-handles and never a clock, and keeps a refusal's words. Another person's tab learns of the process
-from Zerops' push alone, as late as that comes: neither HQ nor a Mate carries it. A further owner's record gets an adapter there.
+handles and never a clock, and keeps a refusal's words. A further owner's record gets an adapter there.
 
 Resolve a lost answer by its original request identity, handle or uniquely attributable owner
 evidence. Never blindly repeat a write that may have been accepted. A disappearing process or an
