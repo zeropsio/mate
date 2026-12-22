@@ -13,14 +13,16 @@ import {
  * One model selection per thread. The thread's stored selection wins: on
  * opening and whenever it changes, the tab drops its own pick, so every tab
  * shows and sends the thread's selection. A pick made here goes to the thread
- * at once. Draft text stays per tab.
+ * at once; one the thread did not take is dropped, so the composer shows the
+ * selection in force and the same pick goes again. Draft text stays per tab.
  */
 export function useThreadModelSelection(input: {
   /** A thread the server holds; null for a local draft, which keeps its own pick. */
   readonly threadRef: ScopedThreadRef | null;
   /** The thread's stored selection; null while the thread loads. */
   readonly threadSelection: ModelSelection | null;
-  readonly write: (selection: ModelSelection) => void;
+  /** Whether the thread took it; where it did not, `write` says why. */
+  readonly write: (selection: ModelSelection) => Promise<boolean>;
   /** What a model takes, so a pick of the thread's own model keeps the thread's options. */
   readonly capabilitiesFor?: (selection: ModelSelection) => ModelCapabilities | null;
 }): void {
@@ -86,6 +88,11 @@ export function useThreadModelSelection(input: {
     const nextKey = modelSelectionKey(next);
     if (next === null || nextKey === seen.current.written) return;
     seen.current = { ...seen.current, written: nextKey };
-    write(next);
+    void write(next).then((taken) => {
+      // A newer pick, or another conversation, is not this one's to drop.
+      if (taken || seen.current.refKey !== refKey || seen.current.written !== nextKey) return;
+      seen.current = { ...seen.current, written: null };
+      clearModelSelection(threadRef);
+    });
   }, [capabilitiesFor, clearModelSelection, draft, threadKey, threadRef, threadSelection, write]);
 }

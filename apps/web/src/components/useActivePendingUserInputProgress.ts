@@ -15,13 +15,13 @@ export function useActivePendingUserInputProgress({
   activePendingUserInput,
   pendingUserInputAnswersByRequestId,
   pendingUserInputQuestionIndexByRequestId,
-  respondingUserInputRequestIds,
+  respondingRequestIds,
   questionAttachments,
 }: {
   activePendingUserInput: PendingUserInput | null;
   pendingUserInputAnswersByRequestId: Record<string, Record<string, PendingUserInputDraftAnswer>>;
   pendingUserInputQuestionIndexByRequestId: Record<string, number>;
-  respondingUserInputRequestIds: ApprovalRequestId[];
+  respondingRequestIds: ReadonlyArray<ApprovalRequestId>;
   questionAttachments: ReturnType<typeof useQuestionAttachments>;
 }) {
   const activePendingDraftAnswers = useMemo(
@@ -79,7 +79,7 @@ export function useActivePendingUserInputProgress({
     [activePendingDraftAnswers, activePendingUserInput],
   );
   const activePendingIsResponding = activePendingUserInput
-    ? respondingUserInputRequestIds.includes(activePendingUserInput.requestId)
+    ? respondingRequestIds.includes(activePendingUserInput.requestId)
     : false;
   return {
     activePendingDraftAnswers,

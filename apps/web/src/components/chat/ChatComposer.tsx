@@ -467,7 +467,7 @@ interface ChatComposerProps {
   activePendingDraftAnswers: Record<string, PendingUserInputDraftAnswer>;
   questionAttachments?: ReturnType<typeof useQuestionAttachments>;
   activePendingQuestionIndex: number;
-  respondingRequestIds: ApprovalRequestId[];
+  respondingRequestIds: ReadonlyArray<ApprovalRequestId>;
 
   // Plan
   activeTasksProgress: ComposerTasksProgress | null;
