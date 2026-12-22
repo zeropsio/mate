@@ -427,6 +427,10 @@ function ReleasePart({
   const words = (
     <>
       {glyph}
+      {/* A failed release says so at every width: its mark alone names nothing. */}
+      {release.look === "failed" ? (
+        <span className="@md/app-bar:hidden">{MATE_BAR_WORDS.releaseFailedShort}</span>
+      ) : null}
       <span className="hidden @md/app-bar:inline">{MATE_BAR_WORDS.release[release.look]}</span>
       {/* What just went live, quietly beside the word; the card names it whole. */}
       {release.version === undefined ? null : (
@@ -434,7 +438,10 @@ function ReleasePart({
           {release.version}
         </Text>
       )}
-      <ReleaseCount waits={release.waits} />
+      {/* On a phone that word takes the count's room: how many wait stands in the card and its name. */}
+      <span className={release.look === "failed" ? "hidden @md/app-bar:contents" : "contents"}>
+        <ReleaseCount waits={release.waits} />
+      </span>
     </>
   );
   const press = (

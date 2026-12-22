@@ -87,6 +87,12 @@ export function releaseOfferWords(offer: GatedOffer, mergers?: ReleaseMergers): 
   return decisionWords(gate, mergers);
 }
 
+/** HQ's from-root note, as HQ words it and as the web does: the fact is `fromRoot`, never these words. */
+const FROM_ROOT_NOTES = [
+  "Mate can't tell which of these Production already has · a release takes all of main",
+  RELEASE_FROM_ROOT,
+] as const;
+
 /**
  * What HQ's open gate says beside its from-root note, which `fromRoot` carries as a fact: each change
  * it carries merged in only some of its repositories ("#5 merged in web, not in api"), joined by
@@ -96,9 +102,8 @@ export function openGateHalves(offer: GatedOffer): string | undefined {
   const { gate } = offer;
   if (!gate.allow) return undefined;
   const said = gate.reason?.trim() ?? "";
-  const rest = said.startsWith(RELEASE_FROM_ROOT)
-    ? said.slice(RELEASE_FROM_ROOT.length).replace(/^\s*·\s*/u, "")
-    : said;
+  const note = FROM_ROOT_NOTES.find((words) => said.startsWith(words));
+  const rest = note === undefined ? said : said.slice(note.length).replace(/^\s*·\s*/u, "");
   return rest === "" ? undefined : rest;
 }
 

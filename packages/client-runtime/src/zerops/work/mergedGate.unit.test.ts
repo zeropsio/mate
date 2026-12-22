@@ -17,6 +17,7 @@ const NOW = Date.parse("2026-12-03T10:00:00Z");
 
 /** HQ's release offer to the reader, as `projectRelease` reads it: open, three changes. */
 const open: MergedGateRelease = {
+  merged: true,
   known: true,
   offered: true,
   refused: false,

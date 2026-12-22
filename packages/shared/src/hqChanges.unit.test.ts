@@ -16,6 +16,7 @@ it("SH43: An HQ release offer includes its change count even while the summary i
     releaser: { allow: true },
     inFlight: null,
     fromRoot: false,
+    repos: [],
   };
   expect(() => decode(offer)).toThrow(/changeCount/);
   expect(decode({ ...offer, summary: { ...summary, changeCount: 0 } }).summary.changeCount).toBe(0);

@@ -49,7 +49,12 @@ import {
 } from "./flow/deployment.ts";
 import type { GroupEnvironmentTier } from "./groupEnvironments.ts";
 import type { ZeropsMateFace } from "./groups.ts";
-import type { DeployedVersion, EnvironmentRow, GroupRowTone } from "./groupRows.ts";
+import {
+  type DeployedVersion,
+  type EnvironmentRow,
+  type GroupRowTone,
+  NO_VERSION,
+} from "./groupRows.ts";
 import type { HqEnvironmentIdentity } from "@t3tools/shared/hqEnvironment";
 import { UNREAD_ENVIRONMENT_LINE, type HqJob, type UnreadEnvironment } from "./hq/environments.ts";
 import type { Shown } from "./knowledge/known.ts";
@@ -111,6 +116,11 @@ export interface GroupFlowStopInput {
     | undefined;
   /** The platform's pushed answer (`ZeropsProjectFlowValue.deployments`); `undefined` unread. */
   readonly deployment: Shown<Deployment> | undefined;
+  /**
+   * Production's last release that landed, by HQ's Work answer, which the Release button says: it
+   * names what runs while the platform's answer is on its way.
+   */
+  readonly landed?: string | undefined;
   /** Its place's doors, one per service, live or pending (`placeDoors`). */
   readonly addresses: ReadonlyArray<GroupFlowAddress>;
 }
@@ -355,6 +365,12 @@ function stopRead(input: GroupFlowStopInput): Omit<GroupFlowStop, "served"> {
       ...base,
       state: runningState(runningTone(undefined, row)),
       version: runningVersion(undefined, row),
+    };
+  if (!deploymentReadFailed(deployment) && input.landed !== undefined)
+    return {
+      ...base,
+      state: "deployed",
+      version: { ...NO_VERSION, name: input.landed, label: input.landed },
     };
   return {
     ...base,

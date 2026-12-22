@@ -238,8 +238,9 @@ export function mateBarRelease(
       // Nobody can tell which merged changes Production has: a number would claim it.
       return { look: "offered", said, opens: card, waits: { can: true, count: null } };
     case "noProduction":
-      // HQ's Put it live verdict says the first release is the reader's, whatever the count.
-      if (gate.first.kind === "yours")
+      // HQ's Put it live verdict says the first release is the reader's, whatever the count; with
+      // only the application's own setup merged it is an offer nobody's work waits on.
+      if (gate.first.kind === "yours" && !gate.first.empty)
         return {
           look: "offered",
           said,
@@ -990,6 +991,8 @@ export const MATE_BAR_WORDS = {
     current: "Release",
     failed: "Release failed",
   },
+  /** The failed word where a phone's bar has no room for the whole; its card and name say it all. */
+  releaseFailedShort: "Failed",
   /** What the Release button's mark says to a screen reader, after the button's word. */
   releaseWaits: ({ can, count }: ReleaseWaitMark) => {
     const what = count === null ? "Merged changes" : countWords(count, "change");

@@ -148,13 +148,13 @@ export function wayPlacesOf(rows: ReadonlyArray<PlaceRowRead>): ReadonlyArray<Wa
     const from = row.source?.branch ?? "main";
     // Behind its branch, a running Stage waits for someone to build it again: its mark says so too.
     const behind = !failed && row.kind === "stage" && row.source?.behind === true;
-    const word = failed
-      ? row.state?.word
-      : row.kind === "production" && row.version !== undefined
+    // Live only where the state read says it serves: while it is read, or stopped, its own word.
+    const serves = row.state?.tone === "success" || row.state?.tone === "info";
+    const word = behind
+      ? WAY_WORDS.behind(from)
+      : row.kind === "production" && row.version !== undefined && serves
         ? WAY_WORDS.live(row.version)
-        : behind
-          ? WAY_WORDS.behind(from)
-          : row.state?.word;
+        : row.state?.word;
     return [
       {
         id: row.id,

@@ -252,6 +252,7 @@ function gitProduction(preflight: ReadonlyArray<HqGitReleasePreflight>) {
         inFlight: null,
         releaser: { allow: true },
         fromRoot: false,
+        repos: [],
       },
     },
   });

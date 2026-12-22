@@ -130,7 +130,13 @@ export function PlaceLine({
           <span className="shrink-0 text-foreground">{view.state}</span>
         ) : null}
         {versionWord === undefined ? null : (
-          <>
+          // A narrow row says its pill whole ("v0.1.3 didn't go live") before what runs meanwhile.
+          <span
+            className={cn(
+              "contents",
+              density === "row" && view.pill !== undefined && "@max-md/place:hidden",
+            )}
+          >
             {header ? null : <Sep />}
             <Tooltip>
               <TooltipTrigger
@@ -147,7 +153,7 @@ export function PlaceLine({
               </TooltipTrigger>
               <TooltipPopup>{[versionWord, ...releaseFacts].join(" · ")}</TooltipPopup>
             </Tooltip>
-          </>
+          </span>
         )}
         {(runOnly ? [] : facts).map((fact, index) => (
           // A narrow row keeps its version and gives up its further facts: cut to nothing they would

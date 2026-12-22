@@ -235,6 +235,7 @@ it("PJ51: Production is releasing exactly while HQ publishes the release on its 
               inFlight: ended ? null : "v1.2.4",
               releaser: { allow: true },
               fromRoot: false,
+              repos: [],
             },
           },
         },
@@ -343,6 +344,7 @@ it("PJ-HQ-LIVE: A release HQ says went live is live at once, whatever production
             inFlight: null,
             releaser: { allow: true },
             fromRoot: false,
+            repos: [],
           },
         },
       },
@@ -386,6 +388,7 @@ it("PJ173: A flow read without planning a release carries HQ's answer to whether
       summary: { total: 0, changeCount: 0, atLeast: false },
       inFlight: null,
       fromRoot: false,
+      repos: [],
     },
   });
   expect(offered.read()?.release.permission).toEqual({ allowed: true });
@@ -426,6 +429,7 @@ it("PJ374: An application's releases read that leaves its release offer unsaid k
     summary: { total: 1, changeCount: 1, atLeast: false },
     inFlight: null,
     fromRoot: false,
+    repos: [],
   };
   deliverReleases({ id: "shop", problems: [], releaseOffer: offer }, 2);
   const expected = {

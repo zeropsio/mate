@@ -194,6 +194,7 @@ it("MN-ENDED-UNREAD: A release card whose releases HQ has not answered yet offer
     git: false,
     releaser: { allow: true },
     fromRoot: false,
+    repos: [],
   };
   const cold = releaseOfferView({
     ...base,
@@ -265,6 +266,7 @@ it("MN-ROLLOUT-WORD: A release card says its release goes live only while HQ's r
     git: false,
     releaser: { allow: true },
     fromRoot: false,
+    repos: [],
   });
   const input = {
     params: { head: "f".repeat(40), suggestion: "v0.1.1" },

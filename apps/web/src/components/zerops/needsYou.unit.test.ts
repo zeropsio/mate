@@ -294,6 +294,30 @@ it("MN-SIGNIN: A change whose Mate needs the reader's sign-in before it can fix 
   expect([needsYouRow(fix).word, needsYouRow(signedOut).word]).toEqual(["Fix", "Sign in"]);
 });
 
+// witness: apps/web/src/zerops/waitingKinds.ts |           ? NEED_WORDS.start →           ? workNeedWord("take")
+it("MN-START: A task put for a stopped Mate offers Start and opens that Mate, never Take; breaks: Needs you offers Take for a Mate the Board draws off", () => {
+  const mate = { projectId: "wren", name: "Wren", tint: "violet", shape: "squircle" } as const;
+  const given = { appId: "shop", taskId: "docs", title: "Fix the docs header" };
+  const row = (stopped: boolean) => {
+    const item: WaitingItem = {
+      kind: "given",
+      key: "m:wren",
+      mate: {
+        ...mate,
+        face: "needs",
+        kind: "given",
+        given: { ...given, ...(stopped ? { stopped } : {}) },
+      },
+    };
+    const { word, opens } = needsYouRow(item);
+    return { word, opens, phrase: waitingPhrase(item) };
+  };
+  expect([row(false), row(true)]).toEqual([
+    { word: "Take", opens: "board", phrase: "Take Wren's task" },
+    { word: "Start", opens: "conversation", phrase: "Start Wren" },
+  ]);
+});
+
 // witness: apps/web/src/zerops/waitingKinds.ts |   item.kind === "sign-in" && item.mate.signInNeed === "sign-in-again"; →   item.kind === "sign-in";
 it("MN486: Needs you stands every Mate to sign in again after the work rows, in their order, standing open where three or fewer and all folded behind their line where more, each counted as its own press, while a Mate's first sign-in stays among the work rows, with whoever else cannot go on; breaks: twelve stale sign-ins bury the work, or a Mate being set up waits folded behind them", () => {
   expect(

@@ -252,7 +252,13 @@ function useGoTo(openMate: OpenMateIn) {
       }
       case "given": {
         const { given, projectId } = item.mate;
-        if (given === undefined || given.signIn === true || takeGiven === null)
+        // A stopped Mate starts, and a signed-out one signs in, on its own page.
+        if (
+          given === undefined ||
+          given.stopped === true ||
+          given.signIn === true ||
+          takeGiven === null
+        )
           return openMate(projectId);
         return takeGiven(given.appId, given.taskId, projectId);
       }

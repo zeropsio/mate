@@ -804,11 +804,12 @@ it("PJ370: A Put it live that runs names its maker as the one releasing to every
   ).toBeNull();
 });
 
-// witness: packages/client-runtime/src/data/projections/project/projectRelease.ts |   return release.firstProduction && release.putLive && release.putLiveBy === null →   return release.firstProduction && release.putLive && release.putLiveBy === null && release.count > 0
-it("PJ-FIRST-RELEASE-WAITS: Before a first production, a release waits exactly where HQ's Put it live verdict lets the reader put it live, said as one for its first production, though the offer counts none of its changes (merged outside production's setup); nothing waits for a reader HQ refuses, or where it says nothing is merged; breaks: the menu says nothing while a merged change waits for the first production, or tells a reader a release waits that HQ will not let them make", () => {
+// witness: packages/client-runtime/src/data/projections/project/projectRelease.ts |   return release.firstProduction && release.putLive && release.putLiveBy === null && release.merged →   return release.firstProduction && release.putLive && release.putLiveBy === null
+it("PJ-FIRST-RELEASE-WAITS: Before a first production, a release waits exactly where HQ's Put it live verdict lets the reader put it live, said as one for its first production, though the offer counts none of its changes (merged outside production's setup); nothing waits for a reader HQ refuses, or where nothing is merged but the project's own setup; breaks: a new project's menu row says a release waits before anyone merged a change, or the menu says nothing while a merged change waits for the first production, or tells a reader a release waits that HQ will not let them make", () => {
   const waitsWith = (
     changeCount: number,
     putLive: { allow: boolean; reason?: string; code?: string },
+    outside = 0,
   ) => {
     const releases = hqAppReleasesFamily.hq!.decode(
       {
@@ -826,6 +827,10 @@ it("PJ-FIRST-RELEASE-WAITS: Before a first production, a release waits exactly w
           inFlight: null,
           releaser: { allow: true },
           fromRoot: false,
+          repos: [
+            { repo: "web", inProduction: true, changeCount },
+            { repo: "api", inProduction: false, changeCount: outside },
+          ],
         },
         putLive,
       },
@@ -852,7 +857,8 @@ it("PJ-FIRST-RELEASE-WAITS: Before a first production, a release waits exactly w
     return releaseWaits.derive(readsOfState(state), ORG);
   };
   expect(waitsWith(1, { allow: true })).toEqual([["shop", { count: 1, first: true }]]);
-  expect(waitsWith(0, { allow: true })).toEqual([["shop", { count: 0, first: true }]]);
+  expect(waitsWith(0, { allow: true }, 1)).toEqual([["shop", { count: 0, first: true }]]);
+  expect(waitsWith(0, { allow: true })).toEqual([]);
   expect(
     waitsWith(0, {
       allow: false,

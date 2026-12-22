@@ -36,8 +36,8 @@ import {
 import {
   mainPreviewReport,
   mainPreviewBehindBy,
-  mainPreviewCodeWithoutPart,
   mainPreviewStanding,
+  mainPreviewUnrun,
   mergedMainStanding,
   type MergedMainStanding,
   type MainPreviewReport,
@@ -760,8 +760,8 @@ export interface MateMainPreviewRead {
   readonly mayUpdate: boolean;
   /** Behind main: the merged changes it lacks (`mainPreviewBehindBy`); none where not counted. */
   readonly behindBy?: number | undefined;
-  /** Nothing runs, though main holds code (`mainPreviewCodeWithoutPart`). */
-  readonly codeWithoutPart?: boolean | undefined;
+  /** Nothing runs, though main holds code, and why (`mainPreviewUnrun`). */
+  readonly unrun?: "noPart" | "notYet" | undefined;
 }
 
 /**
@@ -783,13 +783,14 @@ export const mateMainPreviewOf: Projection<MateMainPreviewKey, MateMainPreviewRe
     const main = mateMainRead(read, orgId, appId, mateProjectId);
     if (main.kind === "unread") {
       if (main.reading) return { name, standing: "reading", sites: undefined, mayUpdate };
-      const { repos, changes } = read.derived(hqAppDetail, { orgId, appId });
+      const { repos, changes, recipes } = read.derived(hqAppDetail, { orgId, appId });
+      const unrun = mainPreviewUnrun(repos, changes, recipes.mate);
       return {
         name,
         standing: "none",
         sites: undefined,
         mayUpdate,
-        ...(mainPreviewCodeWithoutPart(repos, changes) ? { codeWithoutPart: true } : {}),
+        ...(unrun === undefined ? {} : { unrun }),
       };
     }
     const behindRepos = stageBehindRepos(main.stage);
@@ -802,6 +803,10 @@ export const mateMainPreviewOf: Projection<MateMainPreviewKey, MateMainPreviewRe
       failure: main.part.failure,
       builds: mainPreviewBuilds(main.runs),
     });
+    const unrun =
+      standing === "none"
+        ? mainPreviewUnrun(detail.repos, detail.changes, detail.recipes.mate)
+        : undefined;
     return {
       name,
       standing,
@@ -811,9 +816,7 @@ export const mateMainPreviewOf: Projection<MateMainPreviewKey, MateMainPreviewRe
         standing === "behind"
           ? mainPreviewBehindBy(behindRepos, main.runs, detail.changes)
           : undefined,
-      ...(standing === "none" && mainPreviewCodeWithoutPart(detail.repos, detail.changes)
-        ? { codeWithoutPart: true }
-        : {}),
+      ...(unrun === undefined ? {} : { unrun }),
     };
   },
   equals: sameValue,

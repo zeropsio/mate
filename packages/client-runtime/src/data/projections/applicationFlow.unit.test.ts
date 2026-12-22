@@ -4,8 +4,11 @@ import { expect, it } from "vite-plus/test";
 
 import { mountRoster } from "../../zerops/testing/accountRoster.ts";
 import type { OrganizationRef } from "../../zerops/data/types.ts";
+import { groupFlow } from "../../zerops/groupFlow.ts";
 import { seedHqNavigation } from "../__fixtures__/hqNavigation.ts";
+import { appWorkRecordId, hqAppWorkFamily, hqAppWorkScope } from "../families/hqAppWork.ts";
 import { readsOfState } from "../store.ts";
+import type { StreamEvent } from "../streamMachine.ts";
 import { PROJECTS_SERVICES } from "../families/service.ts";
 import { PROJECT_VERSIONS, PROJECTS_VERSIONS } from "../families/version.ts";
 import { applicationFlow, applicationsReads, versionsAsSet } from "./applicationFlow.ts";
@@ -99,4 +102,63 @@ it("PJ-VSET: Many stops' active versions are asked as one listing of their proje
     { family: "version", listing: PROJECTS_VERSIONS, ownerId: "p1,p2" },
     { family: "version", listing: "version", ownerId: "v1" },
   ]);
+});
+
+// witness: packages/client-runtime/src/data/projections/applicationFlow.ts | row.tier === "production" && landed !== undefined → false
+it("PJ-LANDED: While the platform's answer is on its way, Production's stop is named by the last release HQ says landed, the one the Release button says; before a first release it is still being read; breaks: the header says Released v0.1.0 over a Production row that is checking what runs", () => {
+  const { registry, store } = mountShop();
+  const production = () => {
+    const flow = applicationFlow.derive(readsOfState(store.state()), key);
+    const drawn = groupFlow({ ...flow, groupId: "shop", mates: [], pending: [] }).production;
+    return "stop" in drawn ? [drawn.stop.state, drawn.stop.version?.label] : drawn;
+  };
+  const scope = hqAppWorkScope("org", "shop");
+  const event = (happened: StreamEvent) =>
+    store.dispatch({ kind: "stream", key: scope, now: 0, event: happened });
+  event({ kind: "demand", demanded: true });
+  event({ kind: "attempt" });
+  event({ kind: "handshake" });
+  const land = (live: { readonly tag: string; readonly at: string } | null, revision: number) => {
+    store.dispatch({
+      kind: "baseline-commit",
+      scope,
+      generation: 1,
+      via: "hq-stream",
+      members: [appWorkRecordId("shop", "work")],
+      rows: [
+        {
+          family: "hqAppWork",
+          id: appWorkRecordId("shop", "work"),
+          revision: { kind: "hq", incarnation: "test", revision },
+          value: hqAppWorkFamily.hq!.decode(
+            {
+              phases: { making: [], checked: [], live: null },
+              notStarted: [],
+              release: {
+                candidate: null,
+                carries: [],
+                gate: "closed",
+                reason: "nothing-new",
+                tag: null,
+                inFlight: null,
+                outside: 0,
+              },
+              live,
+            },
+            "work",
+            { orgId: "org", ownerId: "shop" },
+          )!,
+        },
+      ],
+    });
+    event({ kind: "baseline-committed" });
+  };
+  land(null, 1);
+  const before = production();
+  land({ tag: "v0.1.0", at: "2026-12-22T02:54:00Z" }, 2);
+  expect([before, production()]).toEqual([
+    ["checking", undefined],
+    ["deployed", "v0.1.0"],
+  ]);
+  registry.dispose();
 });

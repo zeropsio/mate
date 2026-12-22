@@ -74,6 +74,7 @@ function join(input: {
         summary: { total: 0, changeCount: 0, atLeast: false },
         releaser: { allow: true },
         fromRoot: false,
+        repos: [],
       },
     },
     review: input.review,
@@ -175,6 +176,7 @@ it("PJ52: Nothing is offered for release against a production the grant withhold
         },
         releaser: { allow: true },
         fromRoot: false,
+        repos: [],
       },
     },
     stops: new Map([["g1", stopsOf([production])]]),
@@ -245,6 +247,7 @@ it("PJ-EMPTYOFFER: An offer whose production setup names no part to deploy close
         },
         releaser: { allow: true },
         fromRoot: false,
+        repos: [],
       },
     },
     stops: new Map([["g1", stopsOf([production])]]),
@@ -333,6 +336,7 @@ const GIT_OFFER = {
   releaseTarget: GIT_ATTACHMENT,
   releaser: { allow: true },
   fromRoot: false,
+  repos: [],
 } as const;
 const pushed = (repo: string, sha: string): HqPushNavigationJob => ({
   id: repo,

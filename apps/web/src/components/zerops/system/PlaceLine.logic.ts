@@ -78,9 +78,12 @@ export function placeLineView(line: PlaceLine): PlaceLineView {
         state: undefined,
         facts: rest,
       };
-    case "releasing":
+    case "releasing": {
+      // The version its pill says is on its way is the only one said: the one it replaces crowds it
+      // out of a narrow row, and Zerops names the new one before the release has passed.
       return {
         ...place,
+        addressLine: addressLine.slice(0, 1),
         tone: "info",
         pill:
           first === undefined
@@ -93,6 +96,7 @@ export function placeLineView(line: PlaceLine): PlaceLineView {
         state: undefined,
         facts: rest,
       };
+    }
     case "none":
     case "unknown":
       return {

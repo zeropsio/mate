@@ -1365,7 +1365,7 @@ it("PJ376: A Mate's changes that wait on the reader's review are read from its N
   expect(mate?.changes).toEqual([3]);
 });
 
-// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | ...(mateSignIn !== undefined && mateSignInWaitsOnViewer(mateSignIn) → ...(false
+// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | ...(!startsFirst && mateSignIn !== undefined && mateSignInWaitsOnViewer(mateSignIn) → ...(false
 it("PJ-SIGNIN: A change whose ask would wake its Mate waits on the reader's Sign in while that Mate needs their sign-in, and an ask the reader answers alone does not; breaks: Needs you offers Fix on a change whose Mate cannot be woken", () => {
   const { store, read } = account();
   for (const input of membershipInputs("OWNER")) store.dispatch(input);
@@ -1483,7 +1483,7 @@ it("PJ-STOPPEDASK: A change whose ask would have its Mate act (Fix, Try again) a
   expect(cardWaits).toEqual([3]);
 });
 
-// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | (item) => item.kind !== "sign-in" || !signedInByWork.has(item.projectId), → (item) => item.kind !== "sign-in" || !signedInByWork.has(""),
+// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | (item) => item.kind !== "sign-in" || !ledByWork.has(item.projectId) → (item) => item.kind !== "sign-in" || !ledByWork.has("")
 it("PJ-SIGNONCE: A Mate whose sign-in waits on the reader is asked it once: by its own row, or by its change's row where that change's ask ends in its Sign in; breaks: Needs you asks the same sign-in twice", () => {
   const { store, read } = account();
   for (const input of membershipInputs("OWNER")) store.dispatch(input);
@@ -1560,12 +1560,12 @@ it("PJ-SIGNONCE: A Mate whose sign-in waits on the reader is asked it once: by i
 });
 
 // witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | const work = ask.mate === undefined ? found : { ...found, projectId: ask.mate }; → const work = found;
-it("PJ-GIVEN: A task a colleague put for the reader's Mate asks the reader to take it, with that Mate and whoever put it, and ends in its Sign in while that Mate needs the reader's sign-in; breaks: a task put for my Mate waits on the Board where its owner never looks, or its Take lands in a Mate that cannot start it", () => {
-  const { store, read } = account();
-  for (const input of membershipInputs("OWNER")) store.dispatch(input);
-  wrenOnZerops("ACTIVE").forEach(store.dispatch);
-  seedMembers(store, orgId, { [colleague]: { name: "Kim Lane" } });
-  const signIn = (needed: boolean) =>
+it("PJ-GIVEN: A task a colleague put for the reader's Mate asks the reader to take it, with that Mate and whoever put it, and ends in its Sign in while that Mate needs the reader's sign-in, or is asked to start alone while it is stopped; breaks: a task put for my Mate waits on the Board where its owner never looks, or its Take lands in a Mate that cannot start it", () => {
+  const asked = (status: "ACTIVE" | "STOPPED", signedOut: boolean) => {
+    const { store, read } = account();
+    for (const input of membershipInputs("OWNER")) store.dispatch(input);
+    wrenOnZerops(status).forEach(store.dispatch);
+    seedMembers(store, orgId, { [colleague]: { name: "Kim Lane" } });
     seedHqNavigation(store, orgId, {
       mates: {
         [projectId]: {
@@ -1573,7 +1573,7 @@ it("PJ-GIVEN: A task a colleague put for the reader's Mate asks the reader to ta
           identity: {
             environmentId: EnvironmentId.make("wren-environment"),
             serverVersion: "0.16.400",
-            signIn: needed ? "needed" : "not-needed",
+            signIn: signedOut ? "needed" : "not-needed",
             runsWithoutSignIn: false,
           },
           logins: {},
@@ -1581,39 +1581,37 @@ it("PJ-GIVEN: A task a colleague put for the reader's Mate asks the reader to ta
       },
       person,
     });
-  signIn(false);
-  const apps = hqAppChangesScope(orgId);
-  store.dispatch({ kind: "stream", key: apps, event: { kind: "attempt" }, now: 0 });
-  store.dispatch({ kind: "stream", key: apps, event: { kind: "handshake" }, now: 0 });
-  store.dispatch({
-    kind: "baseline-commit",
-    scope: apps,
-    generation: store.state().streams.get(apps)?.generation ?? 0,
-    via: "hq-stream",
-    members: [appId],
-    rows: [
-      {
-        family: "hqAppChanges",
-        id: appId,
-        revision,
-        value: {
+    const apps = hqAppChangesScope(orgId);
+    store.dispatch({ kind: "stream", key: apps, event: { kind: "attempt" }, now: 0 });
+    store.dispatch({ kind: "stream", key: apps, event: { kind: "handshake" }, now: 0 });
+    store.dispatch({
+      kind: "baseline-commit",
+      scope: apps,
+      generation: store.state().streams.get(apps)?.generation ?? 0,
+      via: "hq-stream",
+      members: [appId],
+      rows: [
+        {
+          family: "hqAppChanges",
           id: appId,
-          asks: {
-            "t:docs": {
-              kind: "take",
-              since: at,
-              title: "Fix the docs header",
-              mate: projectId,
-              by: colleague,
+          revision,
+          value: {
+            id: appId,
+            asks: {
+              "t:docs": {
+                kind: "take",
+                since: at,
+                title: "Fix the docs header",
+                mate: projectId,
+                by: colleague,
+              },
             },
           },
         },
-      },
-    ],
-  });
-  store.dispatch({ kind: "stream", key: apps, event: { kind: "baseline-committed" }, now: 0 });
-  const given = () =>
-    read().items.map((item) =>
+      ],
+    });
+    store.dispatch({ kind: "stream", key: apps, event: { kind: "baseline-committed" }, now: 0 });
+    return read().items.map((item) =>
       item.kind === "work"
         ? {
             key: item.sourceKey,
@@ -1622,10 +1620,12 @@ it("PJ-GIVEN: A task a colleague put for the reader's Mate asks the reader to ta
             by: item.by?.called,
             title: item.title,
             signIn: item.signIn === true,
+            stopped: item.stopped === true,
           }
         : { key: item.kind },
     );
-  expect(given()).toEqual([
+  };
+  expect(asked("ACTIVE", false)).toEqual([
     {
       key: "t:docs",
       ask: "take",
@@ -1633,10 +1633,10 @@ it("PJ-GIVEN: A task a colleague put for the reader's Mate asks the reader to ta
       by: "Kim",
       title: "Fix the docs header",
       signIn: false,
+      stopped: false,
     },
   ]);
-  signIn(true);
-  expect(given()).toEqual([
+  expect(asked("ACTIVE", true)).toEqual([
     {
       key: "t:docs",
       ask: "take",
@@ -1644,7 +1644,12 @@ it("PJ-GIVEN: A task a colleague put for the reader's Mate asks the reader to ta
       by: "Kim",
       title: "Fix the docs header",
       signIn: true,
+      stopped: false,
     },
+  ]);
+  // Stopped, it starts before it signs in or takes anything, as the Board draws it off.
+  expect(asked("STOPPED", true).map((item) => [item.key, item.stopped, item.signIn])).toEqual([
+    ["t:docs", true, false],
   ]);
 });
 

@@ -8,7 +8,7 @@ import { changePastActor } from "../../zerops/changeStatus.ts";
 import { appWorkRecordId, hqAppWorkScope } from "../families/hqAppWork.ts";
 import { changeReadOwner } from "../families/hqChangeRead.ts";
 import { hqProtocolOf } from "../families/hqProtocol.ts";
-import type { Projection } from "../store.ts";
+import type { Projection, ProjectionReads } from "../store.ts";
 import { sameValue } from "./equal.ts";
 import { scopeFreshness } from "./freshness.ts";
 import { hqAppDetail } from "./hqAppDetail.ts";
@@ -54,6 +54,14 @@ function unreadRow(key: string, live?: HqWork["live"]): AppWorkRow {
     ...(live == null ? {} : { liveTag: live.tag }),
     ...(live?.at == null ? {} : { liveAt: live.at }),
   };
+}
+
+/** The last release that landed, by HQ's Work answer; `undefined` unread, or before the first. */
+export function landedRelease(read: ProjectionReads, appId: string): string | undefined {
+  const work = read.fact("hqAppWork", appWorkRecordId(appId, "work"));
+  return work.kind === "known" && work.value.kind === "summary"
+    ? work.value.value.live?.tag
+    : undefined;
 }
 
 export interface AppWorkRead {

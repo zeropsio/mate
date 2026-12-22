@@ -505,8 +505,13 @@ const KINDS: { readonly [K in Kind]: WaitKind<ItemOf<K>> } = {
     ...ofMate,
     soon: () => SOON.asked,
     phrase: ({ mate }) =>
-      mate.given?.signIn === true ? `Sign ${mate.name} in` : `Take ${mate.name}'s task`,
-    // Who gave the Mate what, the Mate's face leading it; Take takes it into the Mate in place.
+      mate.given?.stopped === true
+        ? `Start ${mate.name}`
+        : mate.given?.signIn === true
+          ? `Sign ${mate.name} in`
+          : `Take ${mate.name}'s task`,
+    // Who gave the Mate what, the Mate's face leading it; Take takes it into the Mate in place. A
+    // stopped Mate takes nothing: its page, which offers Start, is where the row leads.
     row: ({ mate }) => ({
       title: givenWords(mate.name, mate.given),
       place: placeOf(
@@ -514,18 +519,25 @@ const KINDS: { readonly [K in Kind]: WaitKind<ItemOf<K>> } = {
         mate.given?.stopped === true ? `${mate.name} is stopped` : undefined,
       ),
       mark: null,
-      word: mate.given?.signIn === true ? NEED_WORDS.signIn : workNeedWord("take"),
-      opens: mate.given?.signIn === true ? "conversation" : "board",
+      word:
+        mate.given?.stopped === true
+          ? NEED_WORDS.start
+          : mate.given?.signIn === true
+            ? NEED_WORDS.signIn
+            : workNeedWord("take"),
+      opens: mate.given?.stopped === true || mate.given?.signIn === true ? "conversation" : "board",
     }),
-    // Taken into its Mate in place; a Mate that needs a sign-in first opens to it.
+    // Taken into its Mate in place; a Mate that starts or needs a sign-in first opens to it.
     act: ({ mate: { given, projectId } }) =>
-      given === undefined || given.signIn === true
+      given === undefined || given.stopped === true || given.signIn === true
         ? GO
         : { press: "take", appId: given.appId, taskId: given.taskId, projectId, body: "none" },
     label: ({ mate: { given, name } }, where) =>
-      given?.signIn === true
-        ? `Sign ${name} in, in ${where}`
-        : `Take ${given?.title ?? "the task"} into ${name}, in ${where}`,
+      given?.stopped === true
+        ? `Start ${name}, in ${where}`
+        : given?.signIn === true
+          ? `Sign ${name} in, in ${where}`
+          : `Take ${given?.title ?? "the task"} into ${name}, in ${where}`,
   },
   failed: {
     ...ofMate,

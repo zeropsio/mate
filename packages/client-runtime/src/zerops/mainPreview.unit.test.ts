@@ -10,6 +10,7 @@ import {
   mainPreviewStanding,
   mergedMainStanding,
   mainPreviewCodeWithoutPart,
+  mainPreviewUnrun,
 } from "./mainPreview.ts";
 import { MAIN_BRANCH_WORDS, mainBranchesOf } from "./repoState.ts";
 
@@ -248,5 +249,38 @@ it("ZV-NO-PART: A Mate's merged app with nothing running says main has code and 
     false,
     false,
     "Main has code, with nothing set up to run it yet: the Draft that adds the setup starts it once it merges.",
+  ]);
+});
+
+// witness: packages/client-runtime/src/zerops/mainPreview.ts |   if (tier === undefined) return "notYet"; →   if (tier === undefined) return "noPart";
+it("ZV-UNRUN: A Mate's merged app with nothing running over main's code says a setup is missing only where main's Mate tier is known to name no part to run; where the tier names one, or is not read, it says only that the Mate doesn't run it yet; breaks: an automated Mate's settings ask for a setup Draft in an app whose setup is merged and released", () => {
+  const repos = [{ name: "app", role: "project", mirror: null, mainHead: "b1" }];
+  const merged = [
+    { number: 3, mergedAt: "2026-12-20T10:00:00Z", repos: [{ repo: "app", mergedSha: "b1" }] },
+  ];
+  const present = (importYaml: string) =>
+    ({ state: "present", importYaml, mainHead: "b1" }) as const;
+  expect([
+    mainPreviewUnrun(repos, merged, { state: "absent" }),
+    mainPreviewUnrun(
+      repos,
+      merged,
+      present("services:\n  - hostname: db\n    type: postgresql@16\n"),
+    ),
+    mainPreviewUnrun(
+      repos,
+      merged,
+      present("services:\n  - hostname: appstage\n    type: nodejs@22\n    zeropsSetup: prod\n"),
+    ),
+    mainPreviewUnrun(repos, merged, undefined),
+    mainPreviewUnrun(repos, [], { state: "absent" }),
+    MAIN_PREVIEW_WORDS.notYet("Otto"),
+  ]).toEqual([
+    "noPart",
+    "noPart",
+    "notYet",
+    "notYet",
+    undefined,
+    "Main has code, and Otto doesn't run it yet.",
   ]);
 });

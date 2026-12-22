@@ -765,7 +765,7 @@ it("ZV-NOTHINGWAITS: With nothing merged that Production lacks, Release says so 
 });
 
 // witness: packages/client-runtime/src/zerops/mateBar.ts | view.tone !== "ok" || (gate.count === 0 && wentBackTo === undefined) → view.tone !== "ok"
-it("ZV-RELEASEWAITS: The Release button says, with no version, whether merged work waits and whose it is to release: a count the reader may release now (a first release where HQ's Put it live verdict allows, even uncounted), a team's count where it waits for someone else's release, no number where nobody can tell what Production has, nothing where nothing is merged; and a release that carried no change (a new project's first Production) reads as at rest, never as Released; breaks: a new project reads Released, or merged work that waits for Ana reads as nothing to release", () => {
+it("ZV-RELEASEWAITS: The Release button says, with no version, whether merged work waits and whose it is to release: a count the reader may release now (a first release where HQ's Put it live verdict allows, even uncounted, but none where only the project's own setup is merged), a team's count where it waits for someone else's release, no number where nobody can tell what Production has, nothing where nothing is merged; and a release that carried no change (a new project's first Production) reads as at rest, never as Released; breaks: a new project reads Released, a project nobody has merged a change in says its release waits, or merged work that waits for Ana reads as nothing to release", () => {
   const release = (gate: MergedGateState) => mateBarRelease(gate, { head: "said", tone: "ok" }, {});
   const pick = (gate: MergedGateState) => {
     const bar = release(gate);
@@ -773,7 +773,8 @@ it("ZV-RELEASEWAITS: The Release button says, with no version, whether merged wo
   };
   expect({
     start: pick({ g: "noProduction", count: 0, first: { kind: "waits", empty: true } }),
-    firstYours: pick({ g: "noProduction", count: 0, first: { kind: "yours" } }),
+    firstYours: pick({ g: "noProduction", count: 0, first: { kind: "yours", empty: false } }),
+    firstSetup: pick({ g: "noProduction", count: 0, first: { kind: "yours", empty: true } }),
     firstTeam: pick({ g: "noProduction", count: 2, first: { kind: "theirs", releasers: null } }),
     ready: pick({ g: "ready", next: "v0.4.2", count: 3, runs: null, halves: null }),
     unknown: pick({
@@ -789,6 +790,7 @@ it("ZV-RELEASEWAITS: The Release button says, with no version, whether merged wo
   }).toEqual({
     start: { look: "rest", waits: null, word: "Release" },
     firstYours: { look: "offered", waits: { can: true, count: null }, word: "Release" },
+    firstSetup: { look: "rest", waits: null, word: "Release" },
     firstTeam: { look: "rest", waits: { can: false, count: 2 }, word: "Release" },
     ready: { look: "offered", waits: { can: true, count: 3 }, word: "Release" },
     unknown: { look: "offered", waits: { can: true, count: null }, word: "Release" },

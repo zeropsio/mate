@@ -425,7 +425,10 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
         const by = personOf(people, ask.by);
         const repo = told === undefined ? undefined : changeHoldRepo(told);
         // A task taken into a Mate the reader must sign in first waits there unworked: its press is
-        // Sign in, as an ask that wakes the Mate. A stopped Mate keeps it: Take still takes it.
+        // Sign in, as an ask that wakes the Mate. A stopped Mate starts before either: its row offers
+        // Start (`waitingKinds` `given`), as the Board draws that Mate off.
+        const startsFirst =
+          ask.kind === "take" && work.projectId !== null && stopped[work.projectId] === true;
         const mateSignIn =
           work.projectId === null || !(MATE_WAKING_ASKS.has(ask.kind) || ask.kind === "take")
             ? undefined
@@ -441,10 +444,8 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
           ...(told?.standing.draft != null ? { draft: true as const } : {}),
           ...(ask.task === undefined ? {} : { task: ask.task }),
           ...(by === undefined ? {} : { by }),
-          ...(ask.kind === "take" && work.projectId !== null && stopped[work.projectId] === true
-            ? { stopped: true as const }
-            : {}),
-          ...(mateSignIn !== undefined && mateSignInWaitsOnViewer(mateSignIn)
+          ...(startsFirst ? { stopped: true as const } : {}),
+          ...(!startsFirst && mateSignIn !== undefined && mateSignInWaitsOnViewer(mateSignIn)
             ? { signIn: true as const }
             : {}),
         });
@@ -473,18 +474,18 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
           tag: release.tag,
         });
     }
-    // A Mate's sign-in is asked once: where a work's row already ends in its Sign in, the Mate's own
-    // row is not asked again.
-    const signedInByWork = new Set(
+    // A Mate's sign-in is asked once: where a work's row already ends in its Sign in, or in the Start
+    // that comes before it, the Mate's own row is not asked again.
+    const ledByWork = new Set(
       items.flatMap((item) =>
-        item.kind === "work" && item.signIn === true && item.projectId !== null
+        item.kind === "work" &&
+        (item.signIn === true || item.stopped === true) &&
+        item.projectId !== null
           ? [item.projectId]
           : [],
       ),
     );
-    const asked = items.filter(
-      (item) => item.kind !== "sign-in" || !signedInByWork.has(item.projectId),
-    );
+    const asked = items.filter((item) => item.kind !== "sign-in" || !ledByWork.has(item.projectId));
     asked.sort(newestFirst);
     const byMate = new Map<string, Array<NeedsYouItem>>();
     for (const item of asked) {

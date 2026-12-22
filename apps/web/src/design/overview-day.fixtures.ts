@@ -509,6 +509,7 @@ export function overviewDay(
               releaser: { allow: true },
               inFlight: null,
               fromRoot: false,
+              repos: [],
             },
     });
   });

@@ -133,7 +133,7 @@ export interface DeployedVersion {
 }
 
 /** Nothing is deployed, however the name said so. */
-const NO_VERSION: DeployedVersion = {
+export const NO_VERSION: DeployedVersion = {
   name: undefined,
   commit: undefined,
   sha: undefined,

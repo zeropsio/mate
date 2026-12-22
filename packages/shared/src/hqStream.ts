@@ -884,6 +884,13 @@ export const HqNavigationReleaseOffer = Schema.Struct({
    */
   otherTiers: Schema.optionalKey(Schema.Boolean),
   /**
+   * The application's repositories: whether Production runs each, and its changes the next release
+   * carries, or, where Production does not run it, those merged there.
+   */
+  repos: Schema.Array(
+    Schema.Struct({ repo: Schema.String, inProduction: Schema.Boolean, changeCount: Schema.Int }),
+  ),
+  /**
    * HQ records nothing some Production part runs (no deploy receipt or push there), so its
    * candidate counts that part from the root.
    */

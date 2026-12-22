@@ -137,9 +137,12 @@ function MainPreviewBody({
     );
   return (
     <div className="grid min-w-0 gap-3" data-main-preview={read.standing}>
-      <Text render={<p />} variant="description">
-        {MAIN_PREVIEW_WORDS.is(read.name)}
-      </Text>
+      {/* What runs is said only where it does: a Mate main does not run on yet says that alone. */}
+      {read.unrun === undefined ? (
+        <Text render={<p />} variant="description">
+          {MAIN_PREVIEW_WORDS.is(read.name)}
+        </Text>
+      ) : null}
       {trouble === null ? null : <Failure cause={trouble} size="line" />}
       {read.standing === "stopped" ? (
         <MainPreviewStopped mateProjectId={mateProjectId} name={read.name} />
@@ -148,9 +151,11 @@ function MainPreviewBody({
         <Text render={<p />} variant="remark">
           {read.standing !== "none"
             ? MAIN_PREVIEW_WORDS.noAddress
-            : read.codeWithoutPart === true
-              ? MAIN_PREVIEW_WORDS.noPart
-              : MAIN_PREVIEW_WORDS.none}
+            : read.unrun === undefined
+              ? MAIN_PREVIEW_WORDS.none
+              : read.unrun === "noPart"
+                ? MAIN_PREVIEW_WORDS.noPart
+                : MAIN_PREVIEW_WORDS.notYet(read.name)}
         </Text>
       ) : (
         <ChangeSiteTiles parts={read.sites.changed} place={read.sites.place} />

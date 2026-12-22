@@ -5,7 +5,7 @@ import * as Effect from "effect/Effect";
 import { AtomRegistry } from "effect/reactivity";
 import { expect, it } from "@effect/vitest";
 
-import { liveProjects, ORG } from "../__fixtures__/account.ts";
+import { liveProjects, liveServices, ORG } from "../__fixtures__/account.ts";
 import { membershipInputs } from "../__fixtures__/membership.ts";
 import { RELEASE_FROM_ROOT } from "../../zerops/release.ts";
 import { workStep } from "../../zerops/work/workStep.ts";
@@ -15,6 +15,8 @@ import { appWorkRecordId, hqAppWorkFamily, hqAppWorkScope } from "../families/hq
 import { changeMetadataScope } from "../families/hqChangeMetadata.ts";
 import { changeReadId, changeReadOwner } from "../families/hqChangeRead.ts";
 import {
+  hqAppDeploysFamily,
+  hqAppDeploysScope,
   hqAppReleasesScope,
   hqAppsScope,
   type HqAppReleasesValue,
@@ -418,6 +420,7 @@ const releaseOffer = {
   inFlight: null,
   releaser: { allow: true },
   fromRoot: false,
+  repos: [],
 } as const;
 
 /** A store reading navigation's application and its releases, its offer set by `app`. */
@@ -509,16 +512,124 @@ it("PJ306: The release offer says its gate in the web's words from HQ's codes: a
   expect(read()).toMatchObject({ offered: true, says: null });
 });
 
+// witness: packages/client-runtime/src/data/projections/project/projectRelease.ts | own.has(id) && activeAppVersion != null && !placed.has(name), → own.has(id),
+it("PJ-UNTOLD: Where HQ counts a release from the root, only a Production that runs a version HQ records no deploy of leaves untold what it already has: one that runs nothing yet has none of it, a part HQ put there is told, and while Zerops' services are read nothing is claimed; breaks: a fresh Production's first release says some of its changes may be live already", () => {
+  const production = (live: ReadonlyArray<string>) => {
+    const job = {
+      id: "job",
+      kind: "deploy",
+      sha,
+      state: "live",
+      cause: "release",
+      ref: "v1.0.0",
+      reason: null,
+      appVersionId: null,
+      processId: null,
+      verifiedVersionId: null,
+      evidence: null,
+      requestedBy: null,
+      at: time,
+      endedAt: time,
+      supersededBy: null,
+    };
+    const decoded = hqAppDeploysFamily.hq!.decode(
+      {
+        environments: [
+          {
+            id: "env-prod",
+            name: "production",
+            tier: "production",
+            target: { kind: "zerops", projectId: "prod" },
+            sources: ["release"],
+            order: 1,
+            keyHeld: true,
+            keyInvalid: false,
+            jobs: [],
+            release: null,
+            birth: null,
+            services: live.map((service) => ({
+              service,
+              latest: { ...job, service },
+              live: { ...job, service },
+            })),
+            inFlight: false,
+            creationsFailed: [],
+          },
+        ],
+        rollouts: [],
+      },
+      appId,
+      undefined,
+    )!;
+    return decoded;
+  };
+  const read = (
+    live: ReadonlyArray<string>,
+    runs: Readonly<Record<string, string | null>> | undefined,
+  ) => {
+    const { store, app } = navigationStore();
+    app({ ...releaseOffer, fromRoot: true }, 1);
+    start(store, hqAppDeploysScope(ORG));
+    store.dispatch({
+      kind: "baseline-commit",
+      scope: hqAppDeploysScope(ORG),
+      generation: 1,
+      via: "hq-stream",
+      members: [appId],
+      rows: [
+        {
+          family: "hqAppDeploys",
+          id: appId,
+          revision: { kind: "hq", incarnation: "test", revision: 1 },
+          value: production(live),
+        },
+      ],
+    });
+    if (runs !== undefined)
+      for (const input of [
+        ...liveProjects(ORG, [{ id: "prod" }]),
+        ...liveServices(
+          ORG,
+          Object.entries(runs).map(([name, version]) => ({
+            id: name,
+            projectId: "prod",
+            name,
+            status: "ACTIVE",
+            activeAppVersion: version === null ? null : { id: version },
+          })),
+        ),
+      ])
+        store.dispatch(input);
+    const key = { orgId: ORG, appId };
+    const reads = readsOfState(store.state());
+    expect(projectRelease.demand?.(reads, key)).toEqual([
+      { family: "service", listing: "project-services", ownerId: "prod" },
+    ]);
+    const { offered, fromRoot, says } = projectRelease.derive(reads, key);
+    expect(offered).toBe(true);
+    expect(says).toBe(fromRoot ? RELEASE_FROM_ROOT : null);
+    return fromRoot;
+  };
+  expect(read([], { web: null, db: null })).toBe(false);
+  expect(read([], { web: "by-hand" })).toBe(true);
+  expect(read(["web"], { web: "v1", api: null })).toBe(false);
+  expect(read(["web"], { web: "v1", api: "by-hand" })).toBe(true);
+  expect(read([], undefined)).toBe(false);
+});
+
 // witness: packages/client-runtime/src/data/projections/project/projectRelease.ts |     halves: halves ?? null, →     halves: null,
 it("PJ-HALVES: An open gate's HQ words on a change merged in only some of its repositories are read as its halves, past HQ's from-root note, and said after the web's from-root words; breaks: \"#2 merged in dakar, not in firma\" is dropped where HQ counts from the root, or read as the from-root note", () => {
   const { store, app } = navigationStore();
   const read = () => projectRelease.derive(readsOfState(store.state()), { orgId: ORG, appId });
   const half = "#2 merged in dakar, not in firma";
+  const hqNote =
+    "Mate can't tell which of these Production already has · a release takes all of main";
   app(
     {
       ...releaseOffer,
       fromRoot: true,
-      gate: { allow: true, reason: `${RELEASE_FROM_ROOT} · ${half}` },
+      repos: [],
+      gate: { allow: true, reason: `${hqNote} · ${half}` },
     },
     1,
   );
@@ -529,7 +640,9 @@ it("PJ-HALVES: An open gate's HQ words on a change merged in only some of its re
   });
   app({ ...releaseOffer, gate: { allow: true, reason: half } }, 2);
   expect(read()).toMatchObject({ offered: true, halves: half, says: half });
-  app({ ...releaseOffer, fromRoot: true, gate: { allow: true, reason: RELEASE_FROM_ROOT } }, 3);
+  app({ ...releaseOffer, fromRoot: true, gate: { allow: true, reason: hqNote } }, 3);
+  expect(read()).toMatchObject({ halves: null, says: RELEASE_FROM_ROOT });
+  app({ ...releaseOffer, fromRoot: true, gate: { allow: true, reason: RELEASE_FROM_ROOT } }, 4);
   expect(read()).toMatchObject({ halves: null, says: RELEASE_FROM_ROOT });
 });
 
