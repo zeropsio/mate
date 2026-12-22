@@ -52,6 +52,7 @@ export const HqRemoteRefusalReason = openLiterals([
   "unrelated_history",
   "ref_missing",
   "origin_unreadable",
+  "superseded",
 ]);
 export type HqRemoteRefusalReason = typeof HqRemoteRefusalReason.Type;
 type KnownRemoteRefusalReason = Exclude<HqRemoteRefusalReason, UnknownWord>;
@@ -156,6 +157,8 @@ const REMOTE_WORDS: Record<KnownRemoteRefusalReason, string> = {
     "The repository has no branch or tag by the name asked for. Ask your Mate to ask again with the right name.",
   origin_unreadable:
     "Mate couldn't read this repository. If it is private, your organization's GitHub app can't reach it yet: choose Keep the code on GitHub to give it access. Otherwise try again in a moment.",
+  superseded:
+    "Someone picked another GitHub repository for this one since, so Mate follows that one instead.",
 };
 
 /** The same explanation reaches HTTP clients and internal Git consumers. */

@@ -75,12 +75,13 @@ it("ZV-STAGEREFUSALS: A Stage's Update, source or rule HQ refuses is said in wor
 // witness: packages/shared/src/hqGitTargets.ts |   ref_missing: → ref_missing_unsaid:
 it("ZV-FOLLOWREFUSALS: A follow HQ refuses because the repository in Mate holds unrelated code, the asked branch is missing or the address cannot be read is said in words naming what to do next; breaks: Keep the code in Mate answers a bare reason or the general refusal and the person cannot tell the Mate to ask again", () => {
   expect(
-    ["unrelated_history", "ref_missing", "origin_unreadable"].map((reason) =>
+    ["unrelated_history", "ref_missing", "origin_unreadable", "superseded"].map((reason) =>
       hqRefusalWords({ code: "remote_refused", reason }),
     ),
   ).toEqual([
     "This repository in Mate already holds code that shares no history with the one asked for, so Mate left it as it is. Ask your Mate to bring the asked code in as a Draft.",
     "The repository has no branch or tag by the name asked for. Ask your Mate to ask again with the right name.",
     "Mate couldn't read this repository. If it is private, your organization's GitHub app can't reach it yet: choose Keep the code on GitHub to give it access. Otherwise try again in a moment.",
+    "Someone picked another GitHub repository for this one since, so Mate follows that one instead.",
   ]);
 });
