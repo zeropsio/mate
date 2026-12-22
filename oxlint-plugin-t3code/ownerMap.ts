@@ -162,6 +162,30 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
   },
   {
+    // A photo shared from the phone's Photos: it waits for its Mate, then for that Mate's message.
+    // The palette asks, the jump box gives and the composer takes from this one answer.
+    concept: "files shared to the app from another one",
+    owner: [
+      `${WEB}/sharedFiles.ts`,
+      `${WEB}/zerops/useMatesToGive.ts`,
+      `${WEB}/components/zerops/JumpBox.logic.ts`,
+      `${WEB}/zerops/useGivenFiles.ts`,
+    ],
+    answer: [
+      "useSharedFiles",
+      "useFilesAskForMate",
+      "filesWait",
+      "dropWaitingFiles",
+      "giveWaitingFiles",
+      "takeGivenFiles",
+      "useGivenFiles",
+      "useMatesToGive",
+      "jumpIndexOfMates",
+      "sharedFilesWords",
+    ],
+    derive: [],
+  },
+  {
     // Words the jump box sent a Mate (production 12-21: they went to the Mate picked next): held
     // with their Mate from the press and sent by one owner, whatever the box shows by then.
     concept: "words sent to a Mate from outside its conversation",

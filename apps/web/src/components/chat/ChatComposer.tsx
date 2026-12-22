@@ -17,6 +17,7 @@ import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts";
 import {
   attachmentDestination,
   attachmentRefusal,
+  attachmentsLand,
   attachmentSendBlock,
 } from "@t3tools/client-runtime/zerops/composer/attachments";
 import {
@@ -55,6 +56,7 @@ import {
 import { USAGE_LIMITS_COMMAND } from "@t3tools/shared/usageLimits";
 import { isZeropsInstanceRunnable } from "@t3tools/client-runtime/data";
 import { useZeropsAgentSignInDialog } from "../zerops/useZeropsAgentSignInDialog";
+import { useGivenFiles } from "../../zerops/useGivenFiles";
 import { automatedMateEntries, automatedRunsOnLine } from "../../zerops/automatedMate.logic";
 import { CrewRunsOnControl } from "../zerops/crew/CrewRunsOnControl";
 import {
@@ -153,6 +155,7 @@ import { picturesBlockReason } from "../../lib/composerPictures";
 import type { ComposerPictureView } from "./ComposerPicture";
 import { type ComposerPictureOptions, useComposerPictures } from "./useComposerPictures";
 import type { ComposerFileView } from "./ComposerFile";
+import { insertionPoint } from "./insertionPoint";
 import { useComposerFiles } from "./useComposerFiles";
 import { isCommandPaletteOpen } from "../../commandPaletteBus";
 import { isComposerStashKey } from "./composerStashKey";
@@ -966,8 +969,12 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   // Composer-local state
   // ------------------------------------------------------------------
   // The caret moves with every key: held beside the composer, where the editor reads it.
+  const draftWords = useCallback(
+    () => readComposerDraftWords(composerDraftTarget),
+    [composerDraftTarget],
+  );
   const [composerCaret] = useState(() => {
-    const words = readComposerDraftWords(composerDraftTarget);
+    const words = draftWords();
     return createComposerCaret(collapseExpandedComposerCursor(words, words.length));
   });
   const setComposerCursor = composerCaret.set;
@@ -1007,7 +1014,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     dismissTrigger: dismissComposerTrigger,
     resetTrigger: resetComposerTrigger,
   } = useComposerTriggerState(() => {
-    const words = readComposerDraftWords(composerDraftTarget);
+    const words = draftWords();
     return detectTrigger(words, words.length);
   });
   // Active ArrowUp recall. Cleared on edit and on thread switch.
@@ -1141,6 +1148,17 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     [isComposerApprovalState, questionsWait, answering, openQuestion],
   );
 
+  // The draft's own words were written with an attachment in or out of them: the caret follows it
+  // where the editor shows them, and stays where it is in an answer.
+  const onAttachmentPlaced = (_prompt: string, nextCursor: number) => {
+    if (editorHolds(composerWaits) !== "draft") return;
+    setComposerCursor(nextCursor);
+    setComposerTrigger(null);
+    window.requestAnimationFrame(() => {
+      composerEditorRef.current?.focusAt(nextCursor);
+    });
+  };
+
   // Pictures sit in the text where they were pasted.
   const composerPictures = useComposerPictures({
     draftTarget: composerDraftTarget,
@@ -1148,14 +1166,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     images: composerImages,
     uploadsByImageId,
     editorRef: composerEditorRef,
+    draftWords,
     promptRef,
-    onPromptWritten: (nextPrompt, nextCursor) => {
-      setComposerCursor(nextCursor);
-      setComposerTrigger(null);
-      window.requestAnimationFrame(() => {
-        composerEditorRef.current?.focusAt(nextCursor);
-      });
-    },
+    onPromptWritten: onAttachmentPlaced,
     refusal: () =>
       attachmentRefusal(composerWaits) === "question-waits"
         ? "Attach pictures after answering pending questions."
@@ -1170,14 +1183,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     files: composerFiles,
     uploadsByImageId,
     editorRef: composerEditorRef,
+    draftWords,
     promptRef,
-    onPromptWritten: (_nextPrompt, nextCursor) => {
-      setComposerCursor(nextCursor);
-      setComposerTrigger(null);
-      window.requestAnimationFrame(() => {
-        composerEditorRef.current?.focusAt(nextCursor);
-      });
-    },
+    onPromptWritten: onAttachmentPlaced,
     refusal: () =>
       attachmentRefusal(composerWaits) === "question-waits"
         ? "Attach files after answering pending questions."
@@ -1798,6 +1806,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       pictureIds: string[],
       fileIds: string[] = [],
     ) => {
+      // Under an approval the editor stands empty over the draft: what it says is not the draft's.
+      if (editorContent === "nothing") return;
       if (activePendingProgress?.activeQuestion && pendingUserInputs.length > 0) {
         if (activePendingProgress.activeQuestion.allowCustomAnswer === false) return;
         setComposerCursor(nextCursor);
@@ -1845,6 +1855,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     [
       setComposerCursor,
       detectTrigger,
+      editorContent,
       activePendingProgress?.activeQuestion,
       pendingUserInputs.length,
       onChangeActivePendingUserInputCustomAnswer,
@@ -1957,18 +1968,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const attachContextAtCursor = useCallback(
     (selection: TerminalContextSelection) => {
       if (!activeThread || isChoiceOnlyPendingQuestion) return;
-      const snapshot = composerEditorRef.current?.readSnapshot() ?? {
-        value: promptRef.current,
-        cursor: composerCaret.read(),
-        expandedCursor: expandCollapsedComposerCursor(promptRef.current, composerCaret.read()),
-        terminalContextIds: composerTerminalContexts.map((context) => context.id),
-        pictureIds: composerImages.map((image) => image.id),
-        fileIds: composerFiles.map((file) => file.id),
-      };
-      const insertion = insertInlineTerminalContextPlaceholder(
-        snapshot.value,
-        snapshot.expandedCursor,
-      );
+      const at = insertionPoint(draftWords(), composerEditorRef.current);
+      const insertion = insertInlineTerminalContextPlaceholder(at.prompt, at.cursor);
       const nextCollapsedCursor = collapseExpandedComposerCursor(
         insertion.prompt,
         insertion.cursor,
@@ -1986,6 +1987,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       );
       if (!inserted) return;
       promptRef.current = insertion.prompt;
+      if (editorHolds(composerWaits) !== "draft") return;
       setComposerCursor(nextCollapsedCursor);
       setComposerTrigger(detectTrigger(insertion.prompt, insertion.cursor));
       window.requestAnimationFrame(() => {
@@ -1995,9 +1997,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     [
       detectTrigger,
       activeThread,
-      composerCaret,
       composerDraftTarget,
-      composerTerminalContexts,
+      composerWaits,
+      draftWords,
       insertComposerDraftTerminalContext,
       isChoiceOnlyPendingQuestion,
       promptRef,
@@ -2814,8 +2816,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     // picture is read. It still lands in this thread's draft (the pictures
     // hook keeps each picture's own draft), and a send there must wait for it.
     const threadId = activeThreadId;
-    // More pictures are a change of the person's: a send waiting on earlier ones is taken back.
-    setHeldSend((held) => (held?.threadId === threadId ? null : held));
     const target = composerDraftTarget;
     const pictureCount = () =>
       useComposerDraftStore.getState().getComposerDraft(target)?.images.length ?? 0;
@@ -2851,6 +2851,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     options?: ComposerPictureOptions,
   ): Promise<void> => {
     if (!activeThreadId || files.length === 0) return Promise.resolve();
+    // More of them are a change of the person's: a send waiting on earlier ones is taken back.
+    setHeldSend((held) => (held?.threadId === activeThreadId ? null : held));
     const pictures: File[] = [];
     const others: File[] = [];
     for (const file of files) {
@@ -3032,6 +3034,13 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       }
     };
   }, []);
+
+  // Files shared to the app for this Mate land as pasted ones do; where a question leaves no place
+  // for them, they wait until it is answered.
+  useGivenFiles(environmentId, activeThreadId, attachmentsLand(composerWaits), (files) => {
+    expandMobileComposer();
+    attachComposerFiles([...files]);
+  });
 
   // ------------------------------------------------------------------
   // Imperative handle

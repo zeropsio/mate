@@ -1,12 +1,13 @@
 import type { ReactNode } from "react";
 
 /**
- * The global search overlay hosts three mutually exclusive surfaces: the
- * jump box (⌘K), the project file picker (⌘P), and project content
- * search (⇧⌘F). One reducer owns open/mode state so the surfaces can never
- * stack and re-triggering a mode's shortcut toggles it closed.
+ * The global search overlay hosts four mutually exclusive surfaces: the
+ * jump box (⌘K), the project file picker (⌘P), project content search (⇧⌘F),
+ * and which Mate gets the files shared to the app (`share`, opened by them). One reducer
+ * owns open/mode state so the surfaces can never stack and re-triggering a mode's shortcut
+ * toggles it closed.
  */
-export type SearchOverlayMode = "command" | "files" | "content";
+export type SearchOverlayMode = "command" | "files" | "content" | "share";
 
 interface CommandPaletteUiState {
   readonly open: boolean;

@@ -196,6 +196,11 @@ export function jumpMateOf(input: {
   };
 }
 
+/** An index of Mates alone, for a box that only asks which one. */
+export const jumpIndexOfMates = (
+  mates: ReadonlyArray<Parameters<typeof jumpMateOf>[0]>,
+): SidebarJumpIndex => ({ ...EMPTY_JUMP_INDEX, mates: mates.map(jumpMateOf) });
+
 /**
  * The index with every Mate's conversation read afresh. The menu publishes
  * what it drew; a phone's menu is put away while the box is open, and what a
@@ -463,6 +468,34 @@ function writeToAnother(
   return [{ kind: "write-to", value: "write-to", title, mate: undefined }];
 }
 
+/** These Mates by the start of a name, the ones free now first. */
+function whichMateGroups(mates: ReadonlyArray<JumpMate>, name: string): ReadonlyArray<JumpGroup> {
+  const named = startsFirst(
+    mates.filter((mate) => wordStarts(mate.name, name)),
+    (mate) => mate.name,
+    name,
+  );
+  return [
+    ...group("free", "Free now", name, named.filter(isFreeMate).map(writeItem)),
+    ...group("busy", "Busy", name, named.filter((mate) => !isFreeMate(mate)).map(writeItem)),
+  ];
+}
+
+/**
+ * The Mates files shared to the app can go to, by the start of a name. One whose conversation is not
+ * read yet is among them: it opens, and the files wait for it there.
+ */
+export function jumpSharingGroups(
+  index: SidebarJumpIndex,
+  value: string,
+  readOnly: ReadonlySet<string>,
+): ReadonlyArray<JumpGroup> {
+  return whichMateGroups(
+    index.mates.filter((mate) => !readOnly.has(mate.projectId)),
+    value.trim(),
+  );
+}
+
 /** What the box lists for what was typed, group by group. */
 export function jumpGroups(
   index: SidebarJumpIndex,
@@ -478,20 +511,7 @@ export function jumpGroups(
   const others = writable.filter((mate) => mate.projectId !== here);
   const query = readJumpQuery(value);
   if (query.mode === "write") {
-    const named = startsFirst(
-      (query.name === "" ? others : writable).filter((mate) => wordStarts(mate.name, query.name)),
-      (mate) => mate.name,
-      query.name,
-    );
-    return [
-      ...group("free", "Free now", query.name, named.filter(isFreeMate).map(writeItem)),
-      ...group(
-        "busy",
-        "Busy",
-        query.name,
-        named.filter((mate) => !isFreeMate(mate)).map(writeItem),
-      ),
-    ];
+    return whichMateGroups(query.name === "" ? others : writable, query.name);
   }
   const text = query.text;
   const writeTo = writeToAnother(others, here);

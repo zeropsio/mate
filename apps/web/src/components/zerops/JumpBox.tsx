@@ -68,6 +68,7 @@ import {
   jumpFirstMates,
   jumpGroups,
   jumpKey,
+  jumpSharingGroups,
   NEW_PROJECT_LABEL,
   readJumpQuery,
   type JumpActionId,
@@ -364,16 +365,60 @@ export function JumpBoxView({
   );
 }
 
+/** The box asking only which of these Mates gets the files shared to the app. */
+export function JumpBoxSharing({
+  mates,
+  readOnlyMates,
+  sharing,
+  onChoose,
+}: {
+  readonly mates: SidebarJumpIndex;
+  /** The Mates the viewer may not write to (D6): never offered. */
+  readonly readOnlyMates: ReadonlySet<string>;
+  /** The files, in words. */
+  readonly sharing: string;
+  readonly onChoose: (item: JumpItem) => void;
+}) {
+  const [value, setValue] = useState("");
+  const [highlightedValue, setHighlighted] = useState<string | null>(null);
+  const groups = useMemo(
+    () => jumpSharingGroups(mates, value, readOnlyMates),
+    [mates, readOnlyMates, value],
+  );
+  const items = groups.flatMap((group) => group.items);
+  return (
+    <JumpFindView
+      model={{
+        value,
+        setValue,
+        groups,
+        highlighted: items.find((item) => item.value === highlightedValue) ?? items[0],
+        setHighlighted,
+      }}
+      onChoose={onChoose}
+      sharing={sharing}
+    />
+  );
+}
+
 function JumpFindView({
   model,
   onChoose,
+  sharing,
 }: {
-  readonly model: JumpBoxModel;
+  readonly model: Pick<
+    JumpBoxModel,
+    "value" | "setValue" | "groups" | "highlighted" | "setHighlighted"
+  >;
   readonly onChoose: (item: JumpItem) => void;
+  readonly sharing?: string;
 }) {
   const { value, groups, highlighted } = model;
   const writing = readJumpQuery(value).mode === "write";
-  const footerKeys = (
+  const asks = sharing === undefined ? undefined : `Which Mate gets ${sharing}?`;
+  const footerKeys = asks ? (
+    groups.length > 0 && <span>It waits in the message until you send it.</span>
+  ) : (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
       <KbdGroup>
         <Kbd>
@@ -406,16 +451,16 @@ function JumpFindView({
   );
   return (
     <CommandPaletteContent
-      aria-label="Go to"
+      aria-label={asks ?? "Go to"}
       autoHighlight="always"
       footerKeys={footerKeys}
       // A keyboard's own keys mean nothing under a finger.
-      footerKeysOnTouch={false}
+      footerKeysOnTouch={asks !== undefined}
       inputProps={{
         // Of the changes the box holds just those that wait on the reader, as the menu does, so it
         // promises none.
-        placeholder: "Go to a Mate, project or setting",
-        "aria-label": "Go to a Mate, project or setting",
+        placeholder: asks ?? "Go to a Mate, project or setting",
+        "aria-label": asks ?? "Go to a Mate, project or setting",
         onKeyDown: (event) => {
           const action = jumpKey({
             key: event.key,
@@ -449,7 +494,7 @@ function JumpFindView({
           variant="description"
           data-zerops-surface="jump-empty"
         >
-          {emptyLine(value)}
+          {emptyLine(asks ? `@${value}` : value)}
         </Text>
       ) : (
         <CommandList>

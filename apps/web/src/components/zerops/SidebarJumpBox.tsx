@@ -22,19 +22,16 @@
  * and code search take the box's place, and the Mate's tools or persona open beside its
  * conversation.
  */
-import { readerReaches } from "@t3tools/client-runtime/data/projections/mate";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import { useRouter } from "@tanstack/react-router";
-import { Atom } from "effect/reactivity";
 import { useEffect, useMemo, useState } from "react";
 
 import { useConversationToolsStore } from "~/conversationToolsStore";
 import { useRightPanelStore } from "~/rightPanelStore";
 import { zeropsMateAt } from "~/zerops/mateIdentities";
-import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { holdMateWords, setWritingTo, useHeldWords } from "~/zerops/heldWords";
-import { useMateReach, useMateReadOnly } from "~/zerops/useMateReadOnly";
+import { useMateReach, useMateReadOnly, useReadOnlyMates } from "~/zerops/useMateReadOnly";
 import type { SearchOverlayMode } from "../CommandPalette.logic";
 import { panelDraws } from "./panelDoors.logic";
 
@@ -80,8 +77,6 @@ const ENTER_WORD: Record<JumpWriteAction, string | undefined> = {
   none: undefined,
 };
 
-const NO_REACHES = Atom.make<ReturnType<typeof readerReaches.derive>>({});
-
 export function SidebarJumpBox({
   index: drawn,
   open,
@@ -120,17 +115,7 @@ export function SidebarJumpBox({
   const [{ here, actions }, setFrom] = useState({ here: hereNow, actions: actionsNow });
   if (open && (here !== hereNow || actions !== actionsNow))
     setFrom({ here: hereNow, actions: actionsNow });
-  const reaches = useProjection(readerReaches, useAccountOrgId(), NO_REACHES);
-  // As a Mate's own conversation reads it (`useMateReadOnly`): only once HQ has said so.
-  const readOnly = useMemo(
-    () =>
-      new Set(
-        Object.entries(reaches).flatMap(([projectId, { said, doors }]) =>
-          said && !doors.operate ? [projectId] : [],
-        ),
-      ),
-    [reaches],
-  );
+  const readOnly = useReadOnlyMates();
   const opened = useMatesOpened();
   const model = useJumpBoxModel(state, index, { readOnly, actions, here, opened });
   const pages = useJumpPages(act);

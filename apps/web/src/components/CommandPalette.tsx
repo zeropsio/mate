@@ -17,6 +17,7 @@ import { appLazy } from "../lib/appChunks";
 import { useRecordMateOpened } from "../zerops/matesOpened";
 import { useMateReach } from "../zerops/useMateReadOnly";
 import { onOpenCommandPalette } from "../commandPaletteBus";
+import { dropWaitingFiles, filesWait, useFilesAskForMate } from "../sharedFiles";
 import { isTerminalFocused } from "../lib/terminalFocus";
 import { selectThreadTerminalUiState, useTerminalUiStateStore } from "../terminalUiStateStore";
 import { resolveThreadRouteTarget } from "../threadRoutes";
@@ -82,8 +83,10 @@ export function CommandPalette({ children }: { children: ReactNode }) {
       : false,
   );
 
+  // On Escape the finder and the search go back to the jump box; everything else closes.
+  const backToBox = state.mode === "files" || state.mode === "content";
   useEffect(() => {
-    if (!state.open || state.mode === "command") return;
+    if (!state.open || !backToBox) return;
     const onEscapeKeyDown = (event: globalThis.KeyboardEvent) => {
       if (event.isComposing || event.key !== "Escape") return;
       event.preventDefault();
@@ -92,7 +95,7 @@ export function CommandPalette({ children }: { children: ReactNode }) {
     };
     window.addEventListener("keydown", onEscapeKeyDown, true);
     return () => window.removeEventListener("keydown", onEscapeKeyDown, true);
-  }, [state.mode, state.open, toggleMode]);
+  }, [backToBox, state.open, toggleMode]);
 
   useEffect(() => {
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
@@ -158,6 +161,17 @@ export function CommandPalette({ children }: { children: ReactNode }) {
     toggleMode,
   ]);
 
+  // Files shared to the app wait until the Mates can be listed and nothing else is open here (words
+  // to a Mate may be half written), then ask which one gets them. Any way out of that drops them,
+  // and with none left to ask about (given, the account closed) it closes.
+  const filesAsk = useFilesAskForMate();
+  const asking = state.open && state.mode === "share";
+  useEffect(() => {
+    if (filesAsk === "now" && !state.open && filesWait()) toggleMode("share");
+    if (asking && filesAsk === "no") setOpen(false);
+  }, [asking, filesAsk, setOpen, state.open, toggleMode]);
+  useEffect(() => (asking ? dropWaitingFiles : undefined), [asking]);
+
   useEffect(
     () =>
       onOpenCommandPalette(() => {
@@ -171,7 +185,7 @@ export function CommandPalette({ children }: { children: ReactNode }) {
       <CommandDialog
         open={state.open}
         onOpenChange={(open, eventDetails) => {
-          if (!open && eventDetails.reason === "escape-key" && state.mode !== "command") {
+          if (!open && eventDetails.reason === "escape-key" && backToBox) {
             eventDetails.cancel();
             toggleMode("command");
             return;

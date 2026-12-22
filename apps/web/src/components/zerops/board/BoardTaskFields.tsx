@@ -72,6 +72,7 @@ export function useBriefPictures(input: {
     images,
     uploadsByImageId: NO_UPLOADS,
     editorRef,
+    draftWords: () => promptRef.current,
     promptRef,
     onPromptWritten: (prompt, next) => {
       input.onBrief(prompt);

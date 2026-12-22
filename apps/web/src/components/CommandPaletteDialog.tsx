@@ -5,6 +5,7 @@ import type { SearchOverlayMode } from "./CommandPalette.logic";
 import { ProjectFilePicker } from "./files/ProjectFilePicker";
 import { ProjectContentSearchDialog } from "./search/ProjectContentSearchDialog";
 import { EMPTY_JUMP_INDEX } from "./zerops/JumpBox.logic";
+import { SharedFilesBox } from "./zerops/SharedFilesBox";
 import { SidebarJumpBox } from "./zerops/SidebarJumpBox";
 import { useSidebarJump } from "./zerops/sidebarJump";
 import { CommandDialogPopup } from "./ui/command";
@@ -12,8 +13,8 @@ import { useComposerHandleContext } from "../composerHandleContext";
 
 /**
  * The palette: the jump box (`SidebarJumpBox`), which finds what the left menu holds and does
- * the few things done from where the person is, or the file finder or code search one of its
- * actions or keys hands over to.
+ * the few things done from where the person is, the file finder or code search one of its
+ * actions or keys hands over to, or which Mate gets the files shared to the app.
  */
 export function CommandPaletteDialog(props: {
   readonly mode: SearchOverlayMode;
@@ -37,7 +38,7 @@ export function CommandPaletteDialog(props: {
       // The box's five Mates and three actions stand whole before anything is typed.
       className={cn(
         "overflow-hidden",
-        props.mode === "command" && "max-h-132",
+        (props.mode === "command" || props.mode === "share") && "max-h-132",
         props.mode === "content" && "h-105",
       )}
       data-command-palette="true"
@@ -56,6 +57,8 @@ export function CommandPaletteDialog(props: {
         <ProjectFilePicker setOpen={props.setOpen} />
       ) : props.mode === "content" ? (
         <ProjectContentSearchDialog onOpenChange={props.setOpen} />
+      ) : props.mode === "share" ? (
+        <SharedFilesBox />
       ) : (
         <SidebarJumpBox
           index={jumpIndex}

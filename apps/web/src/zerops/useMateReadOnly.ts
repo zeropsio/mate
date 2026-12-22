@@ -2,11 +2,12 @@
  * What the viewer may do on a Mate is the Mate door's answer (`mateReach`): HQ's entry and their
  * role in HQ's person facts, the standing the Mate's own gate reads. Signers never establish it.
  */
-import { readerReach } from "@t3tools/client-runtime/data/projections/mate";
+import { readerReach, readerReaches } from "@t3tools/client-runtime/data/projections/mate";
 import { mateConversationOffers, OWN_MATE_REACH } from "@t3tools/client-runtime/zerops/mateAccess";
 import type { EnvironmentId } from "@t3tools/contracts";
 import type { HqMateEntry } from "@t3tools/shared/hqStream";
 import { Atom } from "effect/reactivity";
+import { useMemo } from "react";
 
 import { useEnvironmentMateEntry } from "../state/session";
 import { useAccountOrgId, useProjection } from "./accountData";
@@ -49,6 +50,22 @@ export function useMateWatching(environmentId: EnvironmentId | null): boolean {
 export function useMateReadOnly(environmentId: EnvironmentId | null): boolean {
   const { said, doors } = useConnectionReach(environmentId);
   return said && !doors.operate;
+}
+
+const NO_REACHES = Atom.make<ReturnType<typeof readerReaches.derive>>({});
+
+/** Every Mate the viewer only reads (`useMateReadOnly`), by project id. */
+export function useReadOnlyMates(): ReadonlySet<string> {
+  const reaches = useProjection(readerReaches, useAccountOrgId(), NO_REACHES);
+  return useMemo(
+    () =>
+      new Set(
+        Object.entries(reaches).flatMap(([projectId, { said, doors }]) =>
+          said && !doors.operate ? [projectId] : [],
+        ),
+      ),
+    [reaches],
+  );
 }
 
 /**

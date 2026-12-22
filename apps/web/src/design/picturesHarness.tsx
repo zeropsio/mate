@@ -30,6 +30,7 @@ import { EnvironmentId } from "@t3tools/contracts";
 import { collapseExpandedComposerCursor } from "~/composer-logic";
 import {
   type ComposerImageAttachment,
+  readComposerDraftWords,
   useComposerDraftStore,
   useComposerThreadDraft,
 } from "~/composerDraftStore";
@@ -336,6 +337,7 @@ function LiveComposer() {
     files: draft.files,
     uploadsByImageId: uploads,
     editorRef,
+    draftWords: () => readComposerDraftWords(LIVE_DRAFT),
     promptRef,
     onPromptWritten: (_prompt, nextCursor) => setCursor(nextCursor),
     refusal: () => null,
@@ -371,6 +373,7 @@ function LiveComposer() {
     images: draft.images,
     uploadsByImageId: {},
     editorRef,
+    draftWords: () => readComposerDraftWords(LIVE_DRAFT),
     promptRef,
     onPromptWritten: (_prompt, nextCursor) => setCursor(nextCursor),
     refusal: () => null,

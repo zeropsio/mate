@@ -7,6 +7,7 @@
  * `?page=` another section's path (`/settings/zerops`). `?jump=appear` opens ⌘K's jump box over
  * it with that typed, over a made-up menu (Tea Shop's Mate Nova, its Production and Stage):
  * what it finds of the settings, the account menu's pages and the places.
+ * `?share=1` opens the box as files shared to the app do: which Mate gets the photo.
  * Fixtures only: no route imports this module.
  */
 import { StrictMode, useEffect, type CSSProperties } from "react";
@@ -29,6 +30,7 @@ import { CommandDialog, CommandDialogPopup } from "~/components/ui/command";
 import { Sidebar, SidebarProvider } from "~/components/ui/sidebar";
 import {
   chooseJumpItem,
+  JumpBoxSharing,
   JumpBoxView,
   useJumpBoxModel,
   useJumpBoxState,
@@ -69,6 +71,7 @@ const VIEWER = {
 } as unknown as ZeropsSessionValue;
 
 const JUMP = params.get("jump");
+const SHARE = params.has("share");
 
 const INDEX: SidebarJumpIndex = {
   ...EMPTY_JUMP_INDEX,
@@ -110,6 +113,7 @@ const INDEX: SidebarJumpIndex = {
 };
 
 const NONE_OPENED: ReadonlyArray<string> = [];
+const READ_ONLY: ReadonlySet<string> = new Set();
 
 /** ⌘K's jump box with `?jump=` typed; what a choice does is logged, as nothing navigates here. */
 function HarnessJump({ text }: { readonly text: string }) {
@@ -150,6 +154,23 @@ function HarnessJump({ text }: { readonly text: string }) {
   );
 }
 
+function HarnessSharing() {
+  return (
+    <CommandDialog open>
+      <CommandDialogPopup aria-label="Jump to" data-command-palette="true" id={COMMAND_PALETTE_ID}>
+        <JumpBoxSharing
+          mates={INDEX}
+          onChoose={(item) => {
+            console.info(`share: ${item.value}`);
+          }}
+          readOnlyMates={READ_ONLY}
+          sharing="the photo"
+        />
+      </CommandDialogPopup>
+    </CommandDialog>
+  );
+}
+
 function HarnessPage() {
   return (
     <>
@@ -166,6 +187,7 @@ function HarnessPage() {
         </main>
       </SidebarProvider>
       <ProviderUpdatePrimaryNotification />
+      {SHARE ? <HarnessSharing /> : null}
       {JUMP === null ? null : <HarnessJump text={JUMP} />}
     </>
   );

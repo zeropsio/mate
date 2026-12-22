@@ -64,6 +64,7 @@ import { useZeropsMateDirectory } from "~/zerops/useZeropsMates";
 import type { ComposerPromptEditorHandle } from "../ComposerPromptEditor";
 import type { ComposerPictureView as ComposerPictureChip } from "./ComposerPicture";
 import { ComposerPictureView } from "./ComposerPictureView";
+import { insertionPoint } from "./insertionPoint";
 
 /** How long an edit waits for the next before the copy is made again. */
 const REMAKE_DELAY_MS = 450;
@@ -78,6 +79,8 @@ interface ComposerPicturesInput {
   readonly images: ReadonlyArray<ComposerImageAttachment>;
   readonly uploadsByImageId: Readonly<Record<string, AttachmentUploadState>>;
   readonly editorRef: RefObject<ComposerPromptEditorHandle | null>;
+  /** The draft's words as they are now, whatever the editor shows (`insertionPoint`). */
+  readonly draftWords: () => string;
   readonly promptRef: RefObject<string>;
   /** The prompt was written here (a picture's place came or went): the caret goes to `cursor`. */
   readonly onPromptWritten: (prompt: string, cursor: number) => void;
@@ -282,9 +285,9 @@ export function useComposerPictures(input: ComposerPicturesInput): ComposerPictu
         hold(images[index]!);
       }
       const shown = isOnScreen(target);
-      const { promptRef, onPromptWritten } = latest.current;
+      const { draftWords, promptRef, onPromptWritten } = latest.current;
       const removal = removeInlinePicturePlaceholder(
-        shown ? promptRef.current : (draftOf(target)?.prompt ?? ""),
+        shown ? draftWords() : (draftOf(target)?.prompt ?? ""),
         index,
       );
       syncImages(
@@ -488,14 +491,11 @@ export function useComposerPictures(input: ComposerPicturesInput): ComposerPictu
         drawThumbnail(id, picture);
         // On screen it lands at the caret; in a draft off screen, at its end.
         const shown = isOnScreen(target);
-        const { editorRef, promptRef, onPromptWritten } = latest.current;
-        const snapshot = shown ? editorRef.current?.readSnapshot() : undefined;
-        const prompt =
-          snapshot?.value ?? (shown ? promptRef.current : (draftOf(target)?.prompt ?? ""));
-        const insertion = insertInlinePicturePlaceholder(
-          prompt,
-          snapshot?.expandedCursor ?? prompt.length,
-        );
+        const { editorRef, draftWords, promptRef, onPromptWritten } = latest.current;
+        const at = shown
+          ? insertionPoint(draftWords(), editorRef.current)
+          : insertionPoint(draftOf(target)?.prompt ?? "", null);
+        const insertion = insertInlinePicturePlaceholder(at.prompt, at.cursor);
         insertImage(
           target,
           insertion.prompt,
