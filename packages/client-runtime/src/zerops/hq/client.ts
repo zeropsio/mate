@@ -1414,6 +1414,15 @@ export interface HqApi {
   readonly askReadAccess: (projectId: string) => Promise<ReadAccessRequest>;
   /** An Admin or Owner closes an open request; HQ writes nothing at Zerops. */
   readonly closeReadAccess: (id: string, outcome: ReadAccessOutcome) => Promise<void>;
+  /** Asks whoever may release to put these merged changes live; asking again adds to the request. */
+  readonly askRelease: (appId: string, changes: ReadonlyArray<number>) => Promise<void>;
+  /** Takes the reader's own request back. */
+  readonly takeBackReleaseAsk: (appId: string) => Promise<void>;
+  /** Says not now to the requests shown, each by who asked and when; a newer one stays open. */
+  readonly declineReleaseAsks: (
+    appId: string,
+    requests: ReadonlyArray<{ readonly by: string; readonly at: string }>,
+  ) => Promise<void>;
   /**
    * Binds the verified person establishing the native ZCP key; no hash reconnects an existing Mate.
    * HQ answers the observe metadata as it stands after it (mate-hq spec/protocol.md §S16c).
@@ -3554,6 +3563,27 @@ export function makeHqApi(input: {
           true,
         ),
       ),
+    askRelease: async (appId, changes) => {
+      await authorized(
+        `/api/apps/${encodeURIComponent(appId)}/release/request`,
+        { method: "POST", body: JSON.stringify({ changes }) },
+        true,
+      );
+    },
+    takeBackReleaseAsk: async (appId) => {
+      await authorized(
+        `/api/apps/${encodeURIComponent(appId)}/release/request`,
+        { method: "DELETE" },
+        true,
+      );
+    },
+    declineReleaseAsks: async (appId, requests) => {
+      await authorized(
+        `/api/apps/${encodeURIComponent(appId)}/release/not-now`,
+        { method: "POST", body: JSON.stringify({ requests }) },
+        true,
+      );
+    },
     closeReadAccess: async (id, outcome) => {
       await authorized(
         `/api/read-access-requests/${encodeURIComponent(id)}/close`,

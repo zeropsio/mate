@@ -5,8 +5,9 @@
  *
  * @module zerops/work/mergedGate
  */
-import { clockWords, type HourClock } from "@t3tools/shared/dateWords";
+import { clockWords, sameDay, type HourClock } from "@t3tools/shared/dateWords";
 import type { ReleaseStep } from "@t3tools/shared/hqRelease";
+import type { HqReleaseRequest } from "@t3tools/shared/hqStream";
 import type { HqWork } from "@t3tools/shared/hqWork";
 import { countWords, listWords, oneOrMany } from "@t3tools/shared/listWords";
 
@@ -44,6 +45,10 @@ export interface MergedGateRelease {
   readonly merged: boolean;
   /** Why that verdict waits for more than a merge or who releases, in HQ's words (`firstReleaseRefusal`). */
   readonly putLiveSays?: string | null;
+  /** Who asked for this release, as HQ shows the reader. */
+  readonly requests?: ReadonlyArray<HqReleaseRequest>;
+  /** The reader may not release and may ask for it. */
+  readonly mayRequest?: boolean;
 }
 
 /** A person the gate names, by their Zerops user id and name; `you`: the reader. */
@@ -57,6 +62,33 @@ export interface GatePerson {
 export interface MergedGateReader {
   readonly id: string | undefined;
   readonly nameOf: (userId: string) => string | undefined;
+}
+
+/** One request as Not now answers it: whose, and when it was asked, so a newer one stays open. */
+export interface ShownReleaseRequest {
+  readonly by: string;
+  readonly at: string;
+}
+
+/**
+ * Where asking for this release stands for the reader. One who can't release may ask (`mayAsk`),
+ * has asked (`asked`), or was told not now (`declined`), and may ask again; one who can is asked by
+ * `people` (`askedOf`), the first of them at `at`.
+ */
+export type GateRequest =
+  | { readonly kind: "mayAsk" }
+  | { readonly kind: "asked"; readonly at: string }
+  | { readonly kind: "declined"; readonly at: string; readonly by: GatePerson }
+  | {
+      readonly kind: "askedOf";
+      readonly at: string;
+      readonly people: ReadonlyArray<GatePerson>;
+      readonly requests: ReadonlyArray<ShownReleaseRequest>;
+    };
+
+/** On a gate somebody releases from: absent where nobody asked and the reader may not ask. */
+interface GateAsks {
+  readonly request?: GateRequest;
 }
 
 const NO_READER: MergedGateReader = { id: undefined, nameOf: () => undefined };
@@ -84,39 +116,39 @@ export type MergedGateState =
    * already has: a release takes all of main. `halves`: HQ's words on each change it carries
    * merged in only some of its repositories.
    */
-  | {
+  | ({
       readonly g: "unknown";
       readonly next: string | null;
       readonly count: number;
       readonly runs: string | null;
       readonly halves: string | null;
-    }
+    } & GateAsks)
   /** Production is hidden from the reader: what it runs, and whether merged work went out. */
   | { readonly g: "hidden"; readonly count: number }
   /**
    * The reader may release `next` now; `halves`: HQ's words on each change it carries merged in
    * only some of its repositories.
    */
-  | {
+  | ({
       readonly g: "ready";
       readonly next: string | null;
       readonly count: number;
       readonly runs: string | null;
       readonly halves: string | null;
-    }
+    } & GateAsks)
   /**
    * Merged work waits for a release that is not the reader's to make; `says`: HQ's why;
    * `releasers`: who may release it, where HQ names them.
    */
-  | {
+  | ({
       readonly g: "noRelease";
       readonly count: number;
       readonly runs: string | null;
       readonly says: string | null;
       readonly releasers: ReadonlyArray<GatePerson> | null;
-    }
+    } & GateAsks)
   /** Merged work waits, and the limit on who releases names nobody who may release now. */
-  | { readonly g: "noReleaser"; readonly count: number; readonly runs: string | null }
+  | ({ readonly g: "noReleaser"; readonly count: number; readonly runs: string | null } & GateAsks)
   /** `version` is on its way to Production, which runs `runs` until it's live. */
   | {
       readonly g: "releasing";
@@ -125,18 +157,22 @@ export type MergedGateState =
       readonly runs: string | null;
     }
   /** Production's last release, `version`, ended without landing; `next` where the reader may release again. */
-  | {
+  | ({
       readonly g: "failed";
       readonly version: string;
       readonly runs: string | null;
       readonly next: string | null;
       readonly count: number;
-    }
+    } & GateAsks)
   /**
    * The application has no Production yet: its first release makes it. `putLive`: HQ's Put it
    * live verdict lets the reader make that release now.
    */
-  | { readonly g: "noProduction"; readonly count: number; readonly first: FirstReleaser }
+  | ({
+      readonly g: "noProduction";
+      readonly count: number;
+      readonly first: FirstReleaser;
+    } & GateAsks)
   /** Production is deployed outside Mate. */
   | { readonly g: "outside" };
 
@@ -174,6 +210,7 @@ export function mergedGateOf(
   if (!release.known && work === undefined && release.failed === null) return { g: "unread" };
   const count = release.count;
   const runs = work?.live?.tag ?? null;
+  const asks = asksOf(release, reader.id, person);
   const inFlight = release.inFlight ?? work?.release.inFlight ?? null;
   if (inFlight !== null) return { g: "releasing", version: inFlight, count, runs };
   if (release.failed !== null)
@@ -183,11 +220,12 @@ export function mergedGateOf(
       runs,
       next: release.offered ? release.suggestion : null,
       count,
+      ...asks,
     };
   if (release.hidden) return { g: "hidden", count };
   switch (work?.release.reason) {
     case "first-setup":
-      return { g: "noProduction", count, first: firstReleaseOf(release, count, person) };
+      return { g: "noProduction", count, first: firstReleaseOf(release, count, person), ...asks };
     case "outside-production":
       return { g: "outside" };
     case "pending":
@@ -207,13 +245,47 @@ export function mergedGateOf(
       break;
   }
   if (release.offered && release.fromRoot)
-    return { g: "unknown", next: release.suggestion, count, runs, halves: release.halves };
+    return { g: "unknown", next: release.suggestion, count, runs, halves: release.halves, ...asks };
   if (release.offered)
-    return { g: "ready", next: release.suggestion, count, runs, halves: release.halves };
+    return { g: "ready", next: release.suggestion, count, runs, halves: release.halves, ...asks };
   if (!release.refused || count === 0) return { g: "nothing", runs };
   const releasers = release.releasers?.map(person) ?? null;
-  if (releasers?.length === 0) return { g: "noReleaser", count, runs };
-  return { g: "noRelease", count, says: release.says, releasers, runs };
+  if (releasers?.length === 0) return { g: "noReleaser", count, runs, ...asks };
+  return { g: "noRelease", count, says: release.says, releasers, runs, ...asks };
+}
+
+/**
+ * Asking for this release, from the reader: whoever can release it sees who asked, never one they
+ * have answered; whoever can't sees their own, else whether they may ask. Who asked and may release
+ * by now has the press instead.
+ */
+function asksOf(
+  release: MergedGateRelease,
+  reader: string | undefined,
+  person: (id: string) => GatePerson,
+): GateAsks {
+  const requests = release.requests ?? [];
+  if (release.offered || release.putLive === true) {
+    const open = requests
+      .filter(({ by, declined }) => declined === undefined && by !== reader)
+      .toSorted((left, right) => left.at.localeCompare(right.at));
+    const first = open[0];
+    if (first === undefined) return {};
+    return {
+      request: {
+        kind: "askedOf",
+        at: first.at,
+        people: open.map(({ by }) => person(by)),
+        requests: open.map(({ by, at }) => ({ by, at })),
+      },
+    };
+  }
+  const own = requests.find(({ by }) => by === reader);
+  if (own !== undefined && own.declined === undefined)
+    return { request: { kind: "asked", at: own.at } };
+  if (release.mayRequest !== true) return {};
+  if (own?.declined === undefined) return { request: { kind: "mayAsk" } };
+  return { request: { kind: "declined", at: own.declined.at, by: person(own.declined.by) } };
 }
 
 /** Who makes the first release (`FirstReleaser`): HQ's Put it live verdict first, then its releasers. */
@@ -299,12 +371,127 @@ function cannot(
     : { who, then: `${can.words} can`, everyone: can.everyone };
 }
 
+/** The reader's clock, by which a line says when: the time alone today, its day before that. */
+export interface GateClock {
+  readonly clock: HourClock;
+  readonly nowMs: number;
+}
+
+const whenSaid = (at: string, reads: GateClock | undefined): string | null =>
+  reads === undefined
+    ? null
+    : clockWords(at, sameDay(at, reads.nowMs) ? "time" : "dayTime", reads.clock) || null;
+
+const joined = (...parts: ReadonlyArray<string | null>): string | null =>
+  parts.filter((part) => part !== null).join(" · ") || null;
+
 /**
- * The Release card's line where it says only whether the reader may release and who can
- * (`releaseCardLine`, which reads no clock for it): a merged change's card says the same line
- * (`releaseWayOf`). `null` for a gate whose line tells a release instead.
+ * The line of a gate somebody asked about: that the reader asked, and who can; that they were told
+ * not now, by whom; or who asks the reader, and what a release takes where that needs saying
+ * (`takes`). `null` while nobody asked: the gate says its own line.
  */
-export function releaserLine(gate: MergedGateState): ReleaseCardLine | null {
+function askedLine(
+  request: GateRequest | undefined,
+  reads: GateClock | undefined,
+  about: {
+    readonly releasers?: ReadonlyArray<GatePerson> | null;
+    readonly act?: string;
+    readonly takes?: string;
+  },
+): ReleaseCardLine | null {
+  switch (request?.kind) {
+    case "asked": {
+      const act = about.act ?? "release";
+      const can = whoCan(about.releasers ?? null);
+      return {
+        who: "You asked",
+        then: joined(
+          whenSaid(request.at, reads),
+          can === null ? `everyone who can ${act} sees it` : `${can.words} can ${act}`,
+        ),
+        ...(can?.everyone === undefined ? {} : { everyone: can.everyone }),
+      };
+    }
+    case "declined":
+      return said(`${request.by.name} said not now`, whenSaid(request.at, reads));
+    case "askedOf":
+      return said(
+        `${whoAsked(request.people)} asked`,
+        joined(whenSaid(request.at, reads), about.takes ?? null),
+      );
+    default:
+      return null;
+  }
+}
+
+/** The same request said beside a line that comes first: "you asked 10:12". */
+const askedBeside = (
+  request: GateRequest | undefined,
+  reads: GateClock | undefined,
+): string | null => {
+  const at = (moment: string) => {
+    const when = whenSaid(moment, reads);
+    return when === null ? "" : ` ${when}`;
+  };
+  switch (request?.kind) {
+    case "asked":
+      return `you asked${at(request.at)}`;
+    case "declined":
+      return `${request.by.name} said not now${at(request.at)}`;
+    case "askedOf":
+      return `${whoAsked(request.people)} asked${at(request.at)}`;
+    default:
+      return null;
+  }
+};
+
+/** Who asked, by name: up to three, else the first two and how many others. */
+const whoAsked = (people: ReadonlyArray<GatePerson>): string => {
+  const names = people.map(({ name }) => name);
+  return listWords(
+    names.length <= NAMED_AT_MOST
+      ? names
+      : [...names.slice(0, 2), countWords(names.length - 2, "other")],
+  );
+};
+
+/** The act of a first release, which creates Production, in the lines about it. */
+const PUT_LIVE = "put it live";
+
+/**
+ * The Release card's line where it says only whether the reader may release, who can, and who asked
+ * for it (`releaseCardLine`): a merged change's card says the same line (`releaseWayOf`), without a
+ * time where it reads no clock. `null` for a gate whose line tells a release instead.
+ */
+export function releaserLine(gate: MergedGateState, reads?: GateClock): ReleaseCardLine | null {
+  switch (gate.g) {
+    case "ready":
+      return askedLine(gate.request, reads, {}) ?? ownReleaserLine(gate);
+    case "unknown":
+      return (
+        askedLine(gate.request, reads, { takes: "everything merged goes live" }) ??
+        ownReleaserLine(gate)
+      );
+    case "noRelease":
+      return askedLine(gate.request, reads, { releasers: gate.releasers }) ?? ownReleaserLine(gate);
+    case "noReleaser":
+      return gate.request?.kind === "asked"
+        ? said("You asked", joined(whenSaid(gate.request.at, reads), OWNER_CAN))
+        : ownReleaserLine(gate);
+    case "noProduction":
+      return (
+        askedLine(gate.request, reads, {
+          act: PUT_LIVE,
+          releasers: gate.first.kind === "theirs" ? gate.first.releasers : null,
+        }) ?? ownReleaserLine(gate)
+      );
+    default:
+      return null;
+  }
+}
+
+/** The line while nobody asked: whether the reader may release, and who can. */
+function ownReleaserLine(gate: MergedGateState): ReleaseCardLine | null {
   switch (gate.g) {
     // The reader may release: the press beside the line says so, so the line says only what the
     // press does not (playbook 12-21: a state the control already shows gets no words).
@@ -315,7 +502,7 @@ export function releaserLine(gate: MergedGateState): ReleaseCardLine | null {
     case "noRelease":
       return cannot(gate.releasers, gate.says);
     case "noReleaser":
-      return said("Nobody can release now", "an Owner or Admin sets who releases");
+      return said(CANNOT, OWNER_CAN);
     case "noProduction":
       switch (gate.first.kind) {
         case "yours":
@@ -324,7 +511,7 @@ export function releaserLine(gate: MergedGateState): ReleaseCardLine | null {
         case "theirs":
           return cannot(gate.first.releasers, null, CANNOT_FIRST);
         case "nobody":
-          return said("Nobody can put it live now", "an Owner or Admin sets who releases");
+          return said(CANNOT_FIRST, OWNER_CAN);
         case "waits":
           return said(gate.first.empty ? MERGE_FIRST : (gate.first.says ?? CANNOT_FIRST), null);
       }
@@ -333,27 +520,32 @@ export function releaserLine(gate: MergedGateState): ReleaseCardLine | null {
   }
 }
 
-export function releaseCardLine(gate: MergedGateState, clock: HourClock): ReleaseCardLine | null {
+export function releaseCardLine(gate: MergedGateState, reads: GateClock): ReleaseCardLine | null {
   switch (gate.g) {
     case "ready":
     case "unknown":
     case "noRelease":
     case "noReleaser":
     case "noProduction":
-      return releaserLine(gate);
+      return releaserLine(gate, reads);
     case "releasing":
       return said(
         gate.version,
         gate.runs === null ? null : `Your users stay on ${gate.runs} until it's live`,
       );
-    case "failed":
-      return said(
-        `${gate.version} didn't go live`,
-        gate.runs === null ? null : `last full release ${gate.runs}`,
-      );
+    case "failed": {
+      // What stopped stays said first; an ask to release again stands beside it.
+      const beside =
+        askedBeside(gate.request, reads) ??
+        (gate.runs === null ? null : `last full release ${gate.runs}`);
+      return said(`${gate.version} didn't go live`, beside);
+    }
     case "released": {
       const landed = gate.at === null ? Number.NaN : Date.parse(gate.at);
-      return said(gate.version, Number.isNaN(landed) ? null : clockWords(landed, "dayTime", clock));
+      return said(
+        gate.version,
+        Number.isNaN(landed) ? null : clockWords(landed, "dayTime", reads.clock),
+      );
     }
     default:
       return null;
@@ -362,21 +554,23 @@ export function releaseCardLine(gate: MergedGateState, clock: HourClock): Releas
 
 /**
  * The Release card's line where it shows `shown`, a release HQ made, rather than the gate's own:
- * the gate's line tells its own release (the one going out or live) and who may release next, so a
+ * the gate's line tells its own release (the one going out, stopped or live) and who may release next, so a
  * past release's card says none of it (12-21: v0.2.0's sheet read "v0.2.2 · Today 12:48").
  */
 export function releaseCardLineFor(
   gate: MergedGateState,
   shown: string | undefined,
-  clock: HourClock,
+  reads: GateClock,
 ): ReleaseCardLine | null {
-  if (shown === undefined) return releaseCardLine(gate, clock);
-  const own = gate.g === "released" || gate.g === "releasing" ? gate.version : null;
-  return own === shown ? releaseCardLine(gate, clock) : null;
+  if (shown === undefined) return releaseCardLine(gate, reads);
+  const own = "version" in gate ? gate.version : null;
+  return own === shown ? releaseCardLine(gate, reads) : null;
 }
 
 /** The line says permission only where it is missing: a reader who may release has the press. */
 const CANNOT = "You can't release";
+/** Nobody named may release now: the people who always may merge here can still be asked. */
+const OWNER_CAN = "an Owner or Admin can";
 /** Before Production, the first release is put live: the same line in its own verb. */
 const CANNOT_FIRST = "You can't put it live";
 /** The first release's press, wherever it is offered (the Release card, a merged change's card). */
@@ -565,7 +759,7 @@ export function mergedGateView(
     case "noReleaser":
       return {
         head: waiting(gate.count),
-        detail: "Nobody can release this now · an Owner or Admin sets who releases",
+        detail: "An Owner or Admin can release",
         tone: "neutral",
         pill: null,
         presses: [],
