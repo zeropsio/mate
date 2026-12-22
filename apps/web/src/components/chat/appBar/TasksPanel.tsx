@@ -321,7 +321,7 @@ function NoWork({
   return (
     <section
       aria-labelledby={titleId}
-      className="relative mx-2 grid min-h-37.5 content-start gap-1.5 pt-5"
+      className="relative mx-2 grid min-h-31.5 content-start gap-1.5 pt-5"
       data-work-free=""
     >
       <Text className="font-medium" id={titleId} render={<h2 />} variant="lead">
@@ -349,6 +349,9 @@ export interface PanelRelease {
   /** Opens what has a sheet of its own: a roll back on its way, a first Put it live. */
   readonly onSheet: (opens: Exclude<ReleaseOpens, { readonly kind: "card" }>) => void;
 }
+
+/** The tray's one press takes its whole head: a press anywhere on it opens or folds the release. */
+const HEAD_PRESS = "static after:absolute after:inset-0";
 
 /**
  * The project's release at the panel's foot, always in sight: folded, how it stands in the Merged
@@ -384,13 +387,16 @@ function ReleaseTray({
     >
       <div
         className={cn(
-          "flex shrink-0 items-center gap-3 px-5 pt-5 transition-[padding] duration-200 ease-out-strong motion-reduce:transition-none",
+          "relative flex shrink-0 items-center gap-3 px-5 pt-5 transition-[padding] duration-200 ease-out-strong motion-reduce:transition-none",
           open ? "pb-0" : "pb-5",
         )}
       >
-        <span aria-hidden="true" className="flex h-5.5 shrink-0 items-center self-start">
-          {RELEASE_MARK[look] ?? <RocketIcon className="size-4" />}
-        </span>
+        {/* What is live says so in words alone. */}
+        {look === "released" || look === "rolledBack" ? null : (
+          <span aria-hidden="true" className="flex h-5.5 shrink-0 items-center self-start">
+            {RELEASE_MARK[look] ?? <RocketIcon className="size-4" />}
+          </span>
+        )}
         <div className="grid min-w-0 flex-1 gap-0.5">
           <Text className="font-medium" id={titleId} render={<h2 />} variant="heading">
             {said}
@@ -401,12 +407,12 @@ function ReleaseTray({
             </Text>
           )}
         </div>
-        {/* The open card's settings press stands here (`ReleaseTrayContext`). */}
-        <span className="flex shrink-0 empty:hidden" ref={setActions} />
+        {/* The open card's settings press stands here (`ReleaseTrayContext`), over the head's own. */}
+        <span className="relative z-1 flex shrink-0 empty:hidden" ref={setActions} />
         {!holds ? null : opens.kind !== "card" ? (
           <Button
             aria-label={MATE_BAR_WORDS.releaseShow}
-            className="-me-1.5"
+            className={cn("-me-1.5", HEAD_PRESS)}
             onClick={() => {
               onClose();
               onSheet(opens);
@@ -417,13 +423,15 @@ function ReleaseTray({
             <ChevronRightIcon aria-hidden="true" />
           </Button>
         ) : !open && waits?.can === true ? (
-          <CollapsibleTrigger render={<Button />}>
+          <CollapsibleTrigger render={<Button className={HEAD_PRESS} />}>
             {MATE_BAR_WORDS.releaseReview}
           </CollapsibleTrigger>
         ) : (
           <CollapsibleTrigger
             aria-label={open ? MATE_BAR_WORDS.releaseFold : MATE_BAR_WORDS.releaseShow}
-            render={<Button className="-me-1.5" size="icon-sm" variant="ghost-muted" />}
+            render={
+              <Button className={cn("-me-1.5", HEAD_PRESS)} size="icon-sm" variant="ghost-muted" />
+            }
           >
             <ChevronDownIcon
               aria-hidden="true"
@@ -435,7 +443,8 @@ function ReleaseTray({
           </CollapsibleTrigger>
         )}
       </div>
-      <CollapsiblePanel className="flex min-h-0 flex-col">
+      {/* It opens to the height the card asks for: shut, the card would give its own up to it. */}
+      <CollapsiblePanel className="flex min-h-0 flex-col data-starting-style:*:shrink-0">
         <ReleaseTrayContext value={tray}>
           {/* A site opened beside the chat from its tiles closes the panel, so it shows. */}
           <LeaveDialogContext value={onClose}>
@@ -527,8 +536,9 @@ export function TasksList({
       >
         <XIcon aria-hidden="true" />
       </Button>
+      {/* Past the window's height the list gives way first, down to the drawing; then the release. */}
       <div
-        className="flex min-h-40 flex-1 flex-col overflow-y-auto px-3 pt-3 pb-4 *:shrink-0"
+        className="flex min-h-40 flex-[0_999_auto] flex-col overflow-y-auto px-3 pt-3 pb-4 *:shrink-0"
         data-review-body=""
       >
         {content.places((places) => (
