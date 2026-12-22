@@ -56,7 +56,7 @@ before the first edit: they bind every change. Claude Code loads them through `C
   `Ratchet-grows: <ledger path> - <reason>` per ledger, or the check's path for a check that counts
   the tree itself (`scripts/check-owner-map.ts`, `scripts/check-runtime-cycles.ts`,
   `scripts/check-css-tokens.ts`).
-- Prefer inferred types and avoid `any`. Keep comments about use with the code they describe.
+- Prefer inferred types and avoid `any`.
   Apply security rules to dev and maintainer features as well.
 - Carry a change to every surface it has: Settings, the command palette and keybindings for chat
   changes; hosted web and HQ (the Mac app is a window over the web); each provider adapter in `apps/server/src/provider/**`, including
@@ -67,6 +67,22 @@ before the first edit: they bind every change. Claude Code loads them through `C
   read the [pipeline rules](docs/pipeline-rules.md) and prove the change by a real Zerops build in
   a test project of your own: every Mate stage building this repo rebuilds from main on each push,
   so one broken build breaks all of them at once.
+
+## Comments and texts
+
+Follow this list for every comment, error, log line, command output, changelog entry and PR text you write or change, and read each one against it again before you finish. Do not copy the style of the lines around it, because much of the older text breaks these rules. Correct the text you touch and leave the rest.
+
+- Write no comment by default. Add one when the code cannot show why (a constraint, a workaround, a surprising invariant) or when what it does is hard to read from the code.
+- Keep a comment on a field, a constant or a line to two sentences. A comment on a function or a type may be longer when the reason needs it.
+- Keep a sentence to about 20 words and say each fact once. Leave out what the name, the signature or the code already says.
+- Use the name the code has: `StateDeleting`, not "a container on its way out".
+- Use a verb that the subject can literally do. A container is removed, stopped or released; it does not land, settle or stand. An address returns a response; it does not name a release.
+- Do not stack clauses, and keep the word "that": "a busy container that a rollout wants to replace", not "a container a rollout wants replaced but found busy".
+- Put a condition first: "If the platform refuses the removal, …", not "A removal the platform refuses …".
+- Describe the code as it is now, in the present tense and active voice. The reason for a change and what was there before belong in the commit message.
+- An error says what failed, on which value, and what the person can do if there is something: "no release tag in the response from <url> (status 503)".
+
+Words on Mate's screens also follow the [design guide](docs/internals/zerops/design-system.md).
 
 ## Verification
 
