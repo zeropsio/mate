@@ -9,7 +9,7 @@ import {
   type AccountOperations,
   type PressIntent,
 } from "./accountOperations";
-import { hqProjectIdOf } from "./hqWrites";
+import { hqWritesOf } from "./hqWrites";
 const NONE = Atom.make(null);
 
 /** A press whose request id is read before it is sent, so its row can hold it at once. */
@@ -32,9 +32,8 @@ export function useGitTargetOperations(appId: string) {
   const orgId = useAccountOrgId();
   const navigation = useProjection(hqNavigation, orgId, NONE);
   const operations = useAccountOperationsOptional();
-  const hqProjectId = orgId === null ? null : hqProjectIdOf(orgId);
   const app = navigation?.structure?.apps.find((row) => row.id === appId);
-  const scope = orgId === null || hqProjectId === null ? null : { orgId, appId, hqProjectId };
+  const scope = orgId === null || hqWritesOf(orgId) === null ? null : { orgId, appId };
   const options = {
     orgId: orgId ?? "",
     unobserved: "HQ isn't answering. Check the original operation when it returns.",

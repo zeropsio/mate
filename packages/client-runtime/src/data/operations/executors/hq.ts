@@ -128,6 +128,7 @@ export type HqWrites = Pick<
   | "setRepoCap"
   | "gitTargetWrite"
   | "gitTargetReceipt"
+  | "setFollow"
   | "updateMate"
   | "setMateAsks"
   | "updateMateStage"
@@ -508,7 +509,6 @@ export function makeHqExecutor(ports: {
   readonly active?: () => boolean;
   /** Required for Git: offers and candidate cleanup share the account store lifetime. */
   readonly gitStore?: AccountStore;
-  readonly hqProjectIdOf?: (orgId: string) => string | null;
   /** The account store: an acknowledged observe authorization fences status reads begun before. */
   readonly store?: AccountStore;
 }): HqExecutor {
@@ -537,7 +537,7 @@ export function makeHqExecutor(ports: {
     ports.gitStore !== undefined &&
     !gitClosed &&
     ports.active?.() === true &&
-    ports.hqProjectIdOf?.(intent.orgId) === intent.hqProjectId;
+    ports.apiOf(intent.orgId) !== null;
   const gitFault = (message: string): StreamFault => ({ outcome: "definitive-refusal", message });
   const gitReceipt = (id: string, said: OperationReceipt): OperationReceipt => {
     if (said.requestId !== id || said.executor !== "hq")
@@ -729,7 +729,12 @@ export function makeHqExecutor(ports: {
         );
       case "set-mate-stage-follows":
         return Effect.as(
-          write(() => api.updateMate(intent.projectId, { stageFollowsMain: intent.follows })),
+          write(() =>
+            api.setFollow(
+              { level: "mate", projectId: intent.projectId },
+              { setting: "afterMerge", value: intent.follows ? "every-push" : "manual" },
+            ),
+          ),
           answered(requestId, intent.projectId),
         );
       case "set-mate-asks":
@@ -1039,10 +1044,7 @@ export function makeHqExecutor(ports: {
         });
       }),
     isCurrent: (intent) =>
-      (!isHqGitTargetIntent(intent) || gitCurrent(intent)) &&
-      ports.active?.() !== false &&
-      (!("hqProjectId" in intent) ||
-        (ports.active !== undefined && ports.hqProjectIdOf?.(intent.orgId) === intent.hqProjectId)),
+      (!isHqGitTargetIntent(intent) || gitCurrent(intent)) && ports.active?.() !== false,
     submit: (requestId, intent: OperationIntent) =>
       Effect.gen(function* () {
         if ("orgId" in intent) {

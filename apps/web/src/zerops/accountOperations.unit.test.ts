@@ -73,7 +73,6 @@ it("CDS18: A press whose request id a screen read first goes under that id, and 
       kind: "disconnect-git-remote",
       orgId: "example",
       appId: "shop",
-      hqProjectId: "hq-1",
       repo,
     }) as const;
 

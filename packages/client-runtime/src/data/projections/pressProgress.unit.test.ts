@@ -13,7 +13,6 @@ const DISCONNECT = {
   kind: "disconnect-git-remote",
   orgId: ORG,
   appId: APP,
-  hqProjectId: "hq-1",
   repo: "shop",
 } as unknown as OperationIntent;
 const progress = (store: AccountStore) =>

@@ -10,7 +10,6 @@ const DISCONNECT = {
   kind: "disconnect-git-remote",
   orgId: ORG,
   appId: "app-1",
-  hqProjectId: "hq-1",
   repo: "shop",
 } as unknown as OperationIntent;
 

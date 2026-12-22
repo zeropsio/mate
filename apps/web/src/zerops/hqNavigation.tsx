@@ -129,10 +129,8 @@ export function ZeropsHqNavigation(): null {
   // The account's operations write to the HQ it observes, and to none once it observes none.
   useEffect(
     () =>
-      organizationId === undefined || api === null
-        ? undefined
-        : holdHqWrites(organizationId, api, hq.projectId),
-    [api, hq, organizationId],
+      organizationId === undefined || api === null ? undefined : holdHqWrites(organizationId, api),
+    [api, organizationId],
   );
   // The device its person rings on stays theirs at HQ; one HQ did not hear of now is told next load.
   useEffect(() => {

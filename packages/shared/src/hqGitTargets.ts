@@ -173,7 +173,7 @@ export function remoteRefusalWords(
     : REMOTE_REFUSED_UNWORDED;
 }
 
-const app = { orgId: Schema.String, appId: Schema.String, hqProjectId: Schema.String };
+const app = { orgId: Schema.String, appId: Schema.String };
 const repo = { ...app, repo: RepoName };
 const branch = { branch: Schema.optionalKey(HqGitBranch) };
 export const HqGitTargetIntent = Schema.Union([

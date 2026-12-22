@@ -18,7 +18,6 @@ const intent = {
   kind: "connect-git-remote",
   orgId: ORG,
   appId: "shop",
-  hqProjectId: "hq",
   repo: "web",
   url: "https://github.com/o/web.git",
 } as const;
@@ -111,7 +110,6 @@ function setup(
       }) as HqWrites,
     gitStore: store,
     active: () => true,
-    hqProjectIdOf: () => "hq",
   });
   const operations = makeOperations({ store, executors: { hq: executor }, makeId: () => "r1" });
   return { store, executor, operations, transcript, bodyHadToken: () => bodyHadToken };

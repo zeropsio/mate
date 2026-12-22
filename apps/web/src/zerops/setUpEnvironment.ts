@@ -18,7 +18,6 @@ export interface GitEnvironmentSetup {
 export function gitEnvironmentSetup(input: {
   readonly orgId: string;
   readonly appId: string;
-  readonly hqProjectId: string;
   readonly operations: Pick<
     import("./accountOperations").AccountOperations,
     "run" | "runGitCandidate"

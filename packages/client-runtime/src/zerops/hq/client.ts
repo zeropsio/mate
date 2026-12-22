@@ -915,13 +915,9 @@ export interface HqApi {
     signal: AbortSignal,
   ) => Promise<HqSocket>;
   /**
-   * A Mate's face, or whether its stage follows main, as HQ records it (`PATCH
-   * /api/mates/{projectId}`).
+   * A Mate's face, as HQ records it (`PATCH /api/mates/{projectId}`).
    */
-  readonly updateMate: (
-    projectId: string,
-    change: { readonly face: string } | { readonly stageFollowsMain: boolean },
-  ) => Promise<void>;
+  readonly updateMate: (projectId: string, change: { readonly face: string }) => Promise<void>;
   /** Who may ask a Mate, set by its owner only (`PUT /api/mates/{projectId}/asks`). */
   readonly setMateAsks: (projectId: string, asks: MateAsks) => Promise<void>;
   /** Deploys today's main on a held stage (`POST /api/mates/{projectId}/stage-update`). */
