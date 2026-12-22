@@ -25,7 +25,6 @@ import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { EmptyState } from "~/components/ui/empty";
 import { Failure } from "~/components/ui/failure";
-import { List } from "~/components/ui/list";
 import { Loading, type LoadingShape } from "~/components/ui/loading";
 import { LogoTile } from "~/components/ui/logo-tile";
 import { SectionHeader } from "~/components/ui/section";
@@ -63,7 +62,8 @@ export function PanelPageBody({
       className={cn(
         "flex min-h-0 flex-1 flex-col",
         PAGE_INSET,
-        fill ? "overflow-hidden" : "gap-7 overflow-y-auto",
+        // The scrollbar's 6 px stand inside the 20 px edge, so a page keeps its width as it grows.
+        fill ? "overflow-hidden" : "gap-7 overflow-y-auto pe-3.5 [scrollbar-gutter:stable]",
       )}
       data-panel-page-body=""
     >
@@ -95,7 +95,7 @@ export function PanelGroup({
   );
 }
 
-/** The page's rows in their card, parted by hairlines. */
+/** The page's rows in their card, parted by their own room: each lights its own ground. */
 export function PanelRows({
   children,
   ...data
@@ -104,9 +104,9 @@ export function PanelRows({
 }) {
   return (
     <Card size="rows" variant="flat">
-      <List data-panel-rows="" {...data}>
+      <div className="grid min-w-0" data-panel-rows="" {...data}>
         {children}
-      </List>
+      </div>
     </Card>
   );
 }
@@ -146,7 +146,7 @@ export function PanelRowEnd({
 
 /**
  * A page that holds nothing yet: its mark, what will be here and how it comes, and at most one
- * press, on a well's quiet ground inset from the page's edges. The press stands here and not at the
+ * press, on a quiet well at the page's top, as tall as what it says. The press stands here and not at the
  * head's edge while the page is empty.
  */
 export function PanelEmpty({
@@ -164,7 +164,7 @@ export function PanelEmpty({
 }) {
   return (
     <div className={cn("flex min-h-0 flex-1 flex-col", PAGE_INSET)} data-panel-page-state="empty">
-      <Card className="flex-1 justify-center" variant="well">
+      <Card className="min-h-72 justify-center" variant="well">
         <EmptyState
           action={action}
           level={3}

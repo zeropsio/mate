@@ -19,6 +19,7 @@
  * Nothing that runs or changes the crew is offered to a viewer who may not run the logins it
  * reaches (`crewAccess`, D6): its line says why, with the one way out, and it offers no Edit.
  */
+import { firstLineWords } from "@t3tools/shared/messagePreview";
 import { MATE_SHAPE_OF_TINT, MATE_TINT_IDS } from "@t3tools/shared/brand";
 import type { CrewPopoverRun } from "~/components/chat/appBar/AppBarPopovers";
 import { useCrewRunMeter } from "./crewPulseReads";
@@ -823,7 +824,7 @@ export function CrewSectionHost({
           work:
             line.kind === "work"
               ? {
-                  title: runTask?.title ?? snapshot?.crew?.briefTitle ?? "",
+                  title: firstLineWords(runTask?.title ?? snapshot?.crew?.briefTitle ?? "") ?? "",
                   count:
                     progress == null ? null : crewPiecesCounted(progress.inCode, progress.total),
                   meter: runMeter,

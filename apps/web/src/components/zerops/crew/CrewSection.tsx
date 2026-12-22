@@ -53,7 +53,6 @@ import { Card } from "../../ui/card";
 import { Dot } from "../../ui/dot";
 import { Failure } from "../../ui/failure";
 import { Input } from "../../ui/input";
-import { List } from "../../ui/list";
 import { Row } from "../../ui/row";
 import { Popover, PopoverPopup, PopoverTrigger } from "../../ui/popover";
 import { Spinner } from "../../ui/spinner";
@@ -62,7 +61,7 @@ import { Switch } from "../../ui/switch";
 import { Text } from "../../ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger, TooltipWhole } from "../../ui/tooltip";
 import { TAKEN_TASK_PRESSES } from "../projectAutomation/taskBoard.logic";
-import { CrewLineUp, MateFace } from "../primitives";
+import { CrewLineUp, MateFace, PersonAvatar } from "../primitives";
 import type { CrewPopoverPiece } from "~/components/chat/appBar/AppBarPopovers";
 import { PiecesMeter } from "~/components/ask/EndedRunRow";
 import type { CrewRunMeter } from "~/components/ask/crewRunCard.logic";
@@ -172,43 +171,79 @@ function TurnClock({ since }: { readonly since: string }) {
 }
 
 /**
- * The run's pieces under way, one row each: the face of who is on it as its mark, their name, the
- * piece under it, and at its end how long its turn runs or why it waits. Rows of the page's kind,
- * parted by the list's hairline.
+ * The crew at work, one row a crewmate, in the order its work flows: the face as the mark, the
+ * name, what they are on or, with nothing in hand, their seat, and at the end how long their turn
+ * runs or why it waits. A row opens its crewmate (`onFace`), and says so. Who reviews while no
+ * crewmate does stands last, as words.
  */
-function PiecesUnderWay({ pieces }: { readonly pieces: ReadonlyArray<CrewSectionPiece> }) {
+function CrewAtWork({
+  lineUp,
+  pieces,
+  onFace,
+}: {
+  readonly lineUp: CrewLineUpModel;
+  readonly pieces: ReadonlyArray<CrewSectionPiece>;
+  readonly onFace: ((handle: string) => void) | undefined;
+}) {
+  const onIt = (handle: string) => {
+    const theirs = pieces.filter(({ piece }) => piece.handle === handle);
+    return (theirs.find(({ piece }) => piece.moves) ?? theirs[0])?.piece;
+  };
   return (
-    <List data-crew-pieces="">
-      {pieces.map(({ piece, face }) => (
-        <Row
-          control={<PanelRowEnd does="none" />}
-          data-crew-piece={piece.taskId}
-          key={piece.taskId}
-          lead={
-            <MateFace
-              shape={face.shape}
-              size={32}
-              state={piece.moves ? "working" : "idle"}
-              tint={face.tint}
+    <div className="grid min-w-0" data-crew-pieces="">
+      {lineUp.groups.flatMap(({ kind, caption, faces, you }) => [
+        ...faces.map((face) => {
+          const piece = onIt(face.handle);
+          const row = {
+            "data-crew-piece": piece?.taskId,
+            lead: (
+              <MateFace
+                shape={face.shape}
+                size={32}
+                state={piece?.moves === true ? "working" : face.mood}
+                tint={face.tint}
+              />
+            ),
+            line: piece?.title ?? caption,
+            meta:
+              piece === undefined ? null : piece.moves ? (
+                piece.since === null ? null : (
+                  <TurnClock since={piece.since} />
+                )
+              ) : piece.words === null ? null : (
+                <Text render={<span />} variant="meta">
+                  {piece.words}
+                </Text>
+              ),
+            size: "md",
+            title: face.name,
+          } as const;
+          return onFace === undefined ? (
+            <Row {...row} key={face.handle} />
+          ) : (
+            <Row
+              {...row}
+              control={<PanelRowEnd does="opens" />}
+              key={face.handle}
+              pressable
+              render={<button onClick={() => onFace(face.handle)} type="button" />}
             />
-          }
-          line={piece.title}
-          meta={
-            piece.moves ? (
-              piece.since === null ? null : (
-                <TurnClock since={piece.since} />
-              )
-            ) : piece.words === null ? null : (
-              <Text render={<span />} variant="meta">
-                {piece.words}
-              </Text>
-            )
-          }
-          size="md"
-          title={face.name}
-        />
-      ))}
-    </List>
+          );
+        }),
+        ...(you === null
+          ? []
+          : [
+              <Row
+                control={onFace === undefined ? undefined : <PanelRowEnd does="none" />}
+                key={`you:${kind}`}
+                lead={<PersonAvatar name={you.name} picture={you.picture ?? null} size={32} />}
+                line={caption}
+                size="md"
+                title={you.label}
+              />,
+            ]),
+      ])}
+    </div>
   );
 }
 
@@ -230,7 +265,7 @@ export function CrewSection({
   /** `crewTabLine`'s answer. */
   readonly line: CrewTabLine;
   readonly lineUp: CrewLineUpModel;
-  /** Its run's pieces under way, between its line and its people; none while it does not work. */
+  /** Its run's pieces under way: with any, its people stand as rows of what each is on. */
   readonly pieces?: ReadonlyArray<CrewSectionPiece>;
   readonly presses: CrewCardPresses;
   /**
@@ -306,15 +341,18 @@ export function CrewSection({
               <LockLine lock={lock} />
             )}
           </div>
-          {pieces.length === 0 ? null : <PiecesUnderWay pieces={pieces} />}
-          <div className="px-2.5 pt-3 pb-2.5">
-            <CrewLineUp
-              ghostMenu={ghostMenu}
-              lineUp={lineUp}
-              onFace={onFace}
-              onRemove={onRemoveFace}
-            />
-          </div>
+          {line.kind === "work" && pieces.length > 0 ? (
+            <CrewAtWork lineUp={lineUp} onFace={onFace} pieces={pieces} />
+          ) : (
+            <div className="px-2.5 pt-3 pb-2.5">
+              <CrewLineUp
+                ghostMenu={ghostMenu}
+                lineUp={lineUp}
+                onFace={onFace}
+                onRemove={onRemoveFace}
+              />
+            </div>
+          )}
           {reads ? (
             <div className="flex min-w-0 items-center gap-2 px-2.5 pb-2.5" data-crew-lock="">
               <LockLine lock={lock} />
