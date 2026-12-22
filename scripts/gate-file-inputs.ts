@@ -35,6 +35,7 @@ export const fileReadInputs: Readonly<Record<string, ReadonlyArray<string>>> = {
   ],
   "scripts/deploy-web.unit.test.ts": [],
   "scripts/hq-ref.ts": [".mate-hq-ref"],
+  "scripts/unit-memory.unit.test.ts": [],
   "scripts/web-headers.unit.test.ts": ["zerops.yml"],
   "scripts/action-pins.unit.test.ts": [".github/workflows/*.yml"],
 };

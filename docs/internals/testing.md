@@ -23,7 +23,13 @@ this repository's checks, inputs and suites. Suites other than T1 run only when 
   resource monitor's tests on a manual dispatch), and the change that broke one fixes it
   forward. The gate keeps no receipt and reuses no stage's verdict. Each stage's verdict and minutes go to `MATE_GATE_CHECKS_LOG` when it is set, with the CPU seconds witness replay measures (`MATE_GATE_CPU`). A part built to land with others as one whole runs `--item`: the sentence
   check, its touched files, the owner map, typecheck of its packages and T1's cases of the units its
-  diff reaches (`t1.ts units`); the whole's gate and CI run the rest. A red `--item` stage stops none
+  diff reaches (`t1.ts units`); the whole's gate and CI run the rest. On a builder's machine those
+  leave out each unit file that already passed there, in any checkout, on the same content: T1's
+  workers report every path a unit read and Vitest names what it loaded, and
+  `scripts/lib/unit-memory.ts` keeps the answer against the state of all of them, the config, the
+  setup, the installed lockfile, Node and the variables its sources name. A unit that started a
+  program, read a file outside the repository or skipped a case runs every time.
+  `MATE_CHECK_MEMORY=off` runs them all; CI keeps no memory. A red `--item` stage stops none
   of the others, so one run names every red; the gate stops at a red sentence check or
   touched-files check. Sentences, lint findings and grown counts stay the builder's. The web build takes the switches of the `prod` setup in `zerops.yml`, including
   the service worker and the design harness, and fails if they are missing. CI runs its stages against

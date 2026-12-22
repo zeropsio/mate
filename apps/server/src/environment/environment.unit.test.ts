@@ -2,7 +2,7 @@ import { assert, expect, it } from "@effect/vitest";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { ExecutionEnvironmentDescriptor } from "@t3tools/contracts";
-import { HostProcessHostname } from "@t3tools/shared/hostProcess";
+import { HostProcessHostname, HostProcessPlatform } from "@t3tools/shared/hostProcess";
 import * as NetService from "@t3tools/shared/Net";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -30,6 +30,8 @@ const descriptorUnder = (config: ServerConfig.ServerConfig["Service"]) =>
         Layer.provide(ServerConfig.layer(config)),
       ),
     ),
+    // On a Mac the label would come from a program the case starts.
+    Effect.provideService(HostProcessPlatform, "linux"),
   );
 
 // witness: apps/server/src/environment/RemoteOpenTargets.ts | if (!sshdListening) { → if (sshdListening) {

@@ -49,7 +49,8 @@ it.live(
       const feed = sdkFeed();
       const claudeSettings = yield* decodeClaudeSettings({});
       const adapter = yield* makeClaudeAdapter(claudeSettings, {
-        environment: {},
+        // No settings of whoever runs the case.
+        environment: { CLAUDE_CONFIG_DIR: "/nowhere/claude" },
         createQuery: () => ({
           usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET: async () => ({
             session: {

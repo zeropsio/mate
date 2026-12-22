@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// @effect-diagnostics nodeBuiltinImport:off globalConsole:off -- test runner CLI.
+// @effect-diagnostics nodeBuiltinImport:off globalDate:off globalConsole:off -- test runner CLI.
 /**
  * T1: every unit's cases, whole, one Vitest run per workspace package, the packages at once so the
  * longest package sets the wall time. It reports the workers' CPU and its wall time and gates on
@@ -8,6 +8,8 @@
  *
  * `units <file>…` runs T1's cases of the given unit files the same way: a
  * whole's part checks the units its items touch (`gate-changed.ts --item`); CI on main runs T1 whole.
+ * On a builder's machine a unit file that passed on the same content is not run again
+ * (`lib/unit-memory.ts`).
  *
  * `replay <base> [<file>…]` replays the witnesses of the cases new or changed against `<base>` and
  * those whose owner changed, in the named unit files or, with none named, in the unit files
@@ -24,6 +26,8 @@ import type {} from "vite-plus/test/config";
 import { readUnits } from "./check-sentences.ts";
 import { witnessOwners } from "./gate-input-scopes.ts";
 import { packageWorkerShares, testWorkerBudget } from "./lib/test-worker-budget.ts";
+import { openUnitMemory, type UnitRunEvidence, unitMemoryDirectory } from "./lib/unit-memory.ts";
+import type { UnitRead } from "./lib/unit-reads.ts";
 import { reportStageCpu, workerCpuMicroseconds } from "./lib/worker-cpu.ts";
 import { decodeVitestReport } from "./witness-replay.ts";
 
@@ -48,12 +52,22 @@ function packageOf(root: string, file: string): string {
 }
 
 /** One package's Vitest run; its output is printed whole once it ends, so packages never interleave. */
-function runPackageProcess(packageRoot: string, args: ReadonlyArray<string>, timing: string) {
+function runPackageProcess(
+  packageRoot: string,
+  args: ReadonlyArray<string>,
+  timing: string,
+  reads: string | undefined,
+) {
   return new Promise<{ status: number | null; error?: Error }>((resolve) => {
     const child = NodeChildProcess.spawn(process.execPath, [import.meta.filename, ...args], {
       cwd: packageRoot,
       // The package's share is passed as an argument; Vitest would let this variable override it.
-      env: { ...process.env, MATE_T1_CPU_REPORT: timing, VITEST_MAX_WORKERS: undefined },
+      env: {
+        ...process.env,
+        MATE_T1_CPU_REPORT: timing,
+        MATE_T1_READS: reads,
+        VITEST_MAX_WORKERS: undefined,
+      },
       stdio: ["ignore", "pipe", "pipe"],
     });
     const output: Buffer[] = [];
@@ -67,15 +81,23 @@ function runPackageProcess(packageRoot: string, args: ReadonlyArray<string>, tim
   });
 }
 
-/** Runs the unit files, every one by default, and collects each package's test and timing results. */
-async function runUnits(root: string, unitFiles = readUnits(root).flatMap((unit) => unit.files)) {
+/**
+ * Runs the unit files, every one by default, and collects each package's test and timing results,
+ * and with `observed` what each unit loaded and read.
+ */
+async function runUnits(
+  root: string,
+  unitFiles = readUnits(root).flatMap((unit) => unit.files),
+  observed = false,
+) {
   const packages = new Map<string, string[]>();
   for (const file of unitFiles) {
     const pkg = packageOf(root, file);
     packages.set(pkg, [...(packages.get(pkg) ?? []), NodePath.posix.relative(pkg, file)]);
   }
   const timings: string[] = [];
-  if (!packages.size) return { cases: 0, green: true, timings };
+  const evidence: UnitRunEvidence[] = [];
+  if (!packages.size) return { cases: 0, green: true, timings, evidence };
   const reports = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t1-"));
   let cases = 0;
   let green = true;
@@ -95,32 +117,59 @@ async function runUnits(root: string, unitFiles = readUnits(root).flatMap((unit)
         const config = NodeFS.existsSync(packageConfig)
           ? packageConfig
           : NodePath.join(root, "vite.config.ts");
+        const reads = observed ? NodePath.join(reports, `${index}.reads`) : undefined;
         const run = await runPackageProcess(
           packageRoot,
           ["run-package", config, report, String(shares[index]), ...files],
           timing,
+          reads,
         );
-        return { pkg, report, timing, run };
+        return { pkg, report, timing, reads, run };
       }),
     );
-    for (const { pkg, report, timing, run } of runs) {
+    for (const { pkg, report, timing, reads, run } of runs) {
       if (run.error) throw new Error(`T1 ${pkg}: ${run.error.message}`);
       if (run.status !== 0) green = false;
       if (NodeFS.existsSync(timing)) timings.push(NodeFS.readFileSync(timing, "utf8"));
-      else if (run.status === 0) throw new Error(`T1 ${pkg}: Vitest workers wrote no CPU report`);
+      else if (
+        run.status === 0 &&
+        // A unit that names its own environment runs in no worker that reports.
+        unitFiles.some(
+          (file) =>
+            packageOf(root, file) === pkg &&
+            !NodeFS.readFileSync(NodePath.join(root, file), "utf8").includes("@vitest-environment"),
+        )
+      )
+        throw new Error(`T1 ${pkg}: Vitest workers wrote no CPU report`);
       if (!NodeFS.existsSync(report)) {
         console.error(`T1 ${pkg}: Vitest wrote no report`);
         green = false;
         continue;
       }
-      cases += decodeVitestReport(
-        JSON.parse(NodeFS.readFileSync(report, "utf8")),
-      ).testResults.reduce((sum, file) => sum + file.assertionResults.length, 0);
+      const decoded = decodeVitestReport(JSON.parse(NodeFS.readFileSync(report, "utf8")));
+      cases += decoded.testResults.reduce((sum, file) => sum + file.assertionResults.length, 0);
+      if (reads && NodeFS.existsSync(reads) && NodeFS.existsSync(`${reads}.loads`))
+        evidence.push({
+          report: {
+            testResults: decoded.testResults.map((file) => ({
+              ...file,
+              name: NodePath.relative(root, file.name),
+            })),
+          },
+          ...(JSON.parse(NodeFS.readFileSync(`${reads}.loads`, "utf8")) as Pick<
+            UnitRunEvidence,
+            "loads" | "harness"
+          >),
+          reads: NodeFS.readFileSync(reads, "utf8")
+            .split("\n")
+            .filter(Boolean)
+            .map((line) => JSON.parse(line) as UnitRead),
+        });
     }
   } finally {
     NodeFS.rmSync(reports, { recursive: true, force: true });
   }
-  return { cases, green, timings };
+  return { cases, green, timings, evidence };
 }
 
 async function runPackage(
@@ -135,7 +184,8 @@ async function runPackage(
   const { startVitest }: typeof import("vite-plus/test/node") = await import(
     NodeURL.pathToFileURL(resolve("vite-plus/test/node")).href
   );
-  await startVitest(
+  const reads = process.env.MATE_T1_READS;
+  const vitest = await startVitest(
     files,
     {
       config,
@@ -147,10 +197,80 @@ async function runPackage(
       // Vite overrides reach the nested projects. Each fork reports its own process CPU.
       test: {
         pool: "forks",
+        ...(reads && {
+          execArgv: ["--import", NodePath.join(root, "scripts/lib/unit-reads-preload.ts")],
+        }),
         maxWorkers,
         environment: NodePath.join(root, "scripts/t1-worker-environment.ts"),
       },
     },
+  );
+  // An unhandled error belongs to no unit, so the run then proves nothing of any.
+  if (!reads || vitest.state.getUnhandledErrors().length) return;
+  const mine = (file: string | null | undefined) =>
+    file?.startsWith(`${root}/`) && !file.includes("/node_modules/")
+      ? [NodePath.relative(root, file)]
+      : [];
+  const graphs = vitest.projects.flatMap(({ vite }) =>
+    Object.values(vite.environments).map(({ name, moduleGraph }) => ({ name, moduleGraph })),
+  );
+  const loadedFrom = (file: string): string[] =>
+    graphs.flatMap(({ moduleGraph }) => {
+      const visited = new Set(moduleGraph.getModulesByFile(file));
+      for (const module of visited) for (const next of module.importedModules) visited.add(next);
+      return [...visited].flatMap((module) => mine(module.file));
+    });
+  const harness = [
+    config,
+    ...vitest.projects.flatMap(({ vite, config: project }) => [
+      ...vite.config.configFileDependencies,
+      ...[project.setupFiles, project.globalSetup].flat(),
+    ]),
+  ];
+  const loads = files.map((file) => {
+    const unit = NodePath.resolve(file);
+    const loaded = new Set(loadedFrom(unit));
+    // The manifest and the TypeScript config of each package it loads say which files those are.
+    const places = new Set<string>();
+    for (const module of loaded)
+      for (
+        let place = NodePath.dirname(module);
+        place !== "." && !places.has(place);
+        place = NodePath.dirname(place)
+      )
+        places.add(place);
+    const manifests = [...places].flatMap((place) =>
+      ["package.json", "tsconfig.json"].map((name) => `${place}/${name}`),
+    );
+    return [
+      NodePath.relative(root, unit),
+      [
+        ...loaded,
+        ...manifests.filter((path) => NodeFS.existsSync(NodePath.join(root, path))),
+      ].sort(),
+    ] as const;
+  });
+  const imported = new Set(loads.flatMap(([, loaded]) => loaded));
+  NodeFS.writeFileSync(
+    `${reads}.loads`,
+    JSON.stringify({
+      loads: Object.fromEntries(loads),
+      harness: [
+        ...new Set([
+          ...["package.json", "tsconfig.json"].map((file) =>
+            NodePath.relative(root, NodePath.resolve(file)),
+          ),
+          ...harness.flatMap((file) => [...mine(file), ...loadedFrom(file)]),
+          // Vitest's own graph holds the environment and global setup; a module no import leads to
+          // came through a computed import(), whose unit is not known.
+          ...graphs.flatMap(({ name, moduleGraph }) =>
+            [...moduleGraph.idToModuleMap.values()]
+              .flatMap((module) => mine(module.file))
+              .filter((file) => name === "__vitest__" || !imported.has(file)),
+          ),
+        ]),
+      ].sort(),
+    } satisfies Pick<UnitRunEvidence, "loads" | "harness">),
   );
 }
 
@@ -202,14 +322,27 @@ if (import.meta.main) {
       console.error("Usage: node scripts/t1.ts [units <file>… | replay <base> [<file>…]]");
       process.exit(1);
     }
+    // CI has none of the agent session a builder starts this from, nor the directory of its shell.
+    for (const name of Object.keys(process.env))
+      if (/^(?:CLAUDE|(?:OLD)?PWD$)/u.test(name)) delete process.env[name];
     const started = process.hrtime.bigint();
-    const { cases, green, timings } = await runUnits(root, selected);
+    const startedAt = Date.now();
+    const directory = selected && unitMemoryDirectory();
+    const memory = directory === undefined ? undefined : openUnitMemory(root, directory);
+    const files = memory?.unanswered(selected!) ?? selected;
+    const { cases, green, timings, evidence } = await runUnits(root, files, memory !== undefined);
+    if (evidence.length) memory!.keep(evidence, startedAt);
     const wallSeconds = Number(process.hrtime.bigint() - started) / 1e9;
     const cpuSeconds = workerCpuMicroseconds(timings) / 1e6;
     reportStageCpu(cpuSeconds);
     console.log(
-      `T1 ${cases} cases worker CPU (user + sys) ${cpuSeconds.toFixed(2)} s wall ${wallSeconds.toFixed(1)} s${selected ? ` (${selected.length} unit files)` : ""}`,
+      `T1 ${cases} cases worker CPU (user + sys) ${cpuSeconds.toFixed(2)} s wall ${wallSeconds.toFixed(1)} s${files ? ` (${files.length} unit files)` : ""}`,
     );
-    process.exit(green ? 0 : 1);
+    if (selected && files!.length < selected.length)
+      console.log(
+        `T1 ${selected.length - files!.length} of ${selected.length} unit files passed before on the same content and did not run (MATE_CHECK_MEMORY=off runs them)`,
+      );
+    // Not process.exit(): it cuts what a pipe has not taken yet, a red's own words first.
+    process.exitCode = green ? 0 : 1;
   }
 }

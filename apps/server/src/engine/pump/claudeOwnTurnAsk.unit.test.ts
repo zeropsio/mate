@@ -53,7 +53,8 @@ it.live(
       let options: ClaudeQueryOptions | undefined;
       const claudeSettings = yield* decodeClaudeSettings({});
       const adapter = yield* makeClaudeAdapter(claudeSettings, {
-        environment: {},
+        // No settings of whoever runs the case.
+        environment: { CLAUDE_CONFIG_DIR: "/nowhere/claude" },
         createQuery: (input) => {
           options = input.options;
           return {

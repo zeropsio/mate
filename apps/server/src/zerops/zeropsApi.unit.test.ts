@@ -1,9 +1,10 @@
-import * as NodeServices from "@effect/platform-node/NodeServices";
+// @effect-diagnostics nodeBuiltinImport:off -- the case reads the server's own sources.
+import * as NodeFS from "node:fs";
+import * as NodePath from "node:path";
+
 import { assert, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
-import * as FileSystem from "effect/FileSystem";
-import * as Path from "effect/Path";
 import { HttpClient, HttpClientResponse } from "effect/http";
 import * as TestClock from "effect/testing/TestClock";
 
@@ -80,21 +81,13 @@ const HAND_REQUEST =
 const ZEROPS_API = /\bapiBaseUrl\b|\/api\/rest\/public/u;
 
 // witness: apps/server/src/zerops/ZeropsRestartRead.ts | const response = yield* zeropsGet({ → const response = yield* httpClient.get(environment.apiBaseUrl, {
-it.effect(
-  "RH-ZEROPSDOOR: Only the two Zerops door modules send a request to the Zerops API from the server, so every call has their bound, read retry and named failure; breaks: a new call made with fetch or the HTTP client waits on a stalled Zerops forever",
-  () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const path = yield* Path.Path;
-      const root = path.resolve(import.meta.dirname, "..");
-      const files = (yield* fs.readDirectory(root, { recursive: true })).filter(
-        (file) => /\.tsx?$/u.test(file) && !/\.test\.tsx?$/u.test(file) && !DOORS.has(file),
-      );
-      const strays: Array<string> = [];
-      for (const file of files) {
-        const text = yield* fs.readFileString(path.join(root, file));
-        if (ZEROPS_API.test(text) && HAND_REQUEST.test(text)) strays.push(file);
-      }
-      assert.deepStrictEqual(strays, []);
-    }).pipe(Effect.provide(NodeServices.layer)),
-);
+it("RH-ZEROPSDOOR: Only the two Zerops door modules send a request to the Zerops API from the server, so every call has their bound, read retry and named failure; breaks: a new call made with fetch or the HTTP client waits on a stalled Zerops forever", () => {
+  const root = NodePath.resolve(import.meta.dirname, "..");
+  const strays = NodeFS.readdirSync(root, { encoding: "utf8", recursive: true })
+    .filter((file) => /\.tsx?$/u.test(file) && !/\.test\.tsx?$/u.test(file) && !DOORS.has(file))
+    .filter((file) => {
+      const text = NodeFS.readFileSync(NodePath.join(root, file), "utf8");
+      return ZEROPS_API.test(text) && HAND_REQUEST.test(text);
+    });
+  assert.deepStrictEqual(strays, []);
+});

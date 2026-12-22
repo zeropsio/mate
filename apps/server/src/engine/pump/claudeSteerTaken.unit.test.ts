@@ -124,7 +124,8 @@ it.live(
       const prompts: SDKUserMessage[] = [];
       const claudeSettings = yield* decodeClaudeSettings({});
       const adapter = yield* makeClaudeAdapter(claudeSettings, {
-        environment: {},
+        // No settings of whoever runs the case.
+        environment: { CLAUDE_CONFIG_DIR: "/nowhere/claude" },
         createQuery: fakeQuery(feed, prompts),
       });
       const threadId = ThreadId.make("steer-taken");
@@ -184,7 +185,8 @@ const deploying = Effect.gen(function* () {
   const moved: string[] = [];
   const claudeSettings = yield* decodeClaudeSettings({});
   const adapter = yield* makeClaudeAdapter(claudeSettings, {
-    environment: {},
+    // No settings of whoever runs the case.
+    environment: { CLAUDE_CONFIG_DIR: "/nowhere/claude" },
     createQuery: fakeQuery(feed, prompts, moved),
   });
   const threadId = ThreadId.make("steer-moves");
