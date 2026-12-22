@@ -42,7 +42,8 @@ import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
 import * as Option from "effect/Option";
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { ClientSettingsPatch } from "@t3tools/contracts/settings";
 import type { ComponentProps, ComponentType, CSSProperties, ReactElement } from "react";
 
 import { ChevronRightIcon } from "lucide-react";
@@ -56,6 +57,7 @@ import { TEXT_EDGE } from "~/components/chat/runTray";
 import { Sidebar, SidebarProvider } from "~/components/ui/sidebar";
 import { StatusPage } from "~/components/ui/status-page";
 import { ToastProvider } from "~/components/ui/toast";
+import { useUpdateClientSettings } from "~/hooks/useSettings";
 import { cn } from "~/lib/utils";
 import { deriveTimelineEntries, deriveWorkLogEntries } from "~/session-logic";
 import { harnessRunCards, type HarnessTimeline } from "~/components/chat/__fixtures__/runCards";
@@ -168,6 +170,8 @@ export interface FlowEvidence {
    * (a picture ask's) or a sent picture's attachment id, the SVG each is drawn from.
    */
   readonly pictures?: Readonly<Record<string, string>>;
+  /** The person's settings on this device, as Settings holds them (its Labs switches). */
+  readonly clientSettings?: ClientSettingsPatch;
   /** The picture ask's step open in Adobe Express, its card saying so (`useExpressOpen`). */
   readonly expressWorking?: { readonly key: string; readonly step: number };
   /**
@@ -506,11 +510,13 @@ function withEvidence(evidence: FlowEvidence, view: ReactElement): ReactElement 
                   seeds={atomSeeds?.stopServices}
                   store={store}
                 >
-                  {pictures === null ? (
-                    view
-                  ) : (
-                    <MateImagesContext value={pictures}>{view}</MateImagesContext>
-                  )}
+                  <ClientSettingsSeed settings={evidence.clientSettings}>
+                    {pictures === null ? (
+                      view
+                    ) : (
+                      <MateImagesContext value={pictures}>{view}</MateImagesContext>
+                    )}
+                  </ClientSettingsSeed>
                 </FixtureArrivals>
               </RunningNowFixture>
             </AccountOperationsContext>
@@ -542,6 +548,24 @@ function drawnMateImages(store: AccountStore, pictures: Readonly<Record<string, 
     },
   });
   return { store, images, presentations: imagePresentationsOf(store) };
+}
+
+/** The device's settings a state names, held before its view first draws. */
+function ClientSettingsSeed({
+  settings,
+  children,
+}: {
+  readonly settings: ClientSettingsPatch | undefined;
+  readonly children: ReactElement;
+}) {
+  const update = useUpdateClientSettings();
+  const [held, hold] = useState(settings === undefined);
+  useLayoutEffect(() => {
+    if (settings === undefined) return;
+    update(settings);
+    hold(true);
+  }, [settings, update]);
+  return held ? children : null;
 }
 
 function withRouter(view: ReactElement, route: FlowRoute | undefined): ReactElement {

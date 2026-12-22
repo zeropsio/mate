@@ -1,7 +1,7 @@
 /**
  * An Adobe Express design's address a Mate wrote into its conversation, opened in the panel's
  * Express tab beside it. An `AppLinkResolver`: `null` for every other address, and for every
- * address in a build without Adobe's key (`expressAvailable`) or outside a conversation.
+ * address while Express is off (`useExpressOn`) or outside a conversation.
  */
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { useCallback } from "react";

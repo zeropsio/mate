@@ -228,6 +228,12 @@ export const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/general",
   },
   {
+    id: "labs-adobe-express",
+    title: "Adobe Express",
+    to: "/settings/general",
+    searchTerms: ["labs experimental design pictures images side panel firefly"],
+  },
+  {
     id: "legacy-plan-mode",
     title: "Plan mode (legacy)",
     to: "/settings/general",

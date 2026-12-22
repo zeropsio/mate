@@ -15,7 +15,7 @@ import type { ChatMessage } from "~/types";
 import { useRightPanelStore } from "../../rightPanelStore";
 import { ExpressMark } from "../express/ExpressMark";
 import { useExpressOpen } from "../express/expressOpen";
-import { expressAvailable } from "../express/expressSdk";
+import { useExpressOn } from "../express/useExpressOn";
 import { Button } from "../ui/button";
 import { AskCard, AskFooter, type AskStep, AskSteps } from "./AskCard";
 import type { AskState } from "./ask.logic";
@@ -121,7 +121,7 @@ function PictureAskCard({
   readonly threadRef: ScopedThreadRef;
 }) {
   const { answers, passed, answer, mate } = use(PictureAskContext);
-  const express = expressAvailable;
+  const express = useExpressOn();
   const working = useExpressOpen((state) => state.working);
   const upload = useRef<HTMLInputElement>(null);
   const answered = answers.get(ask.key) ?? NO_STEPS;

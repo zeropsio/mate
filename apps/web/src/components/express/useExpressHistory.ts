@@ -1,7 +1,7 @@
 /**
  * A conversation's Adobe Express history (`expressHistoryOf`) for what draws it: the panel's list
  * and a design card's picture. Its value changes when the history does, never on each word a Mate
- * writes; in a build without Adobe's key (`expressAvailable`) nothing is read.
+ * writes; while Express is off (`useExpressOn`) nothing is read.
  */
 import type { EnvironmentId } from "@t3tools/contracts";
 import { createContext, useMemo, useState } from "react";

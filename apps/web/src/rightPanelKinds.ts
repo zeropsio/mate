@@ -31,7 +31,7 @@ export interface RightPanelAvailabilityInput {
    * own to browse, so its panel offers only what it uses (`CHIEF_PANEL_KINDS`).
    */
   readonly chief?: boolean;
-  /** The build carries Adobe's key, so Adobe Express shows (`expressAvailable`). */
+  /** The person's Adobe Express Labs switch is on in a build with Adobe's key (`useExpressOn`). */
   readonly express?: boolean;
   /** A crewmate's conversation: its persona is its crew's (`CrewmatePage`), not its Mate's. */
   readonly crewmate?: boolean;
@@ -206,7 +206,7 @@ const RIGHT_PANEL_KIND_META = {
       unavailableHint: "Not set up in this build.",
     },
     // Its own head carries Adobe's mark, and its editor fills the panel with no head over it.
-    // Only a build with Adobe's key offers it (`expressAvailable`).
+    // A Labs preview: nothing of it shows until the person turns it on (`useExpressOn`).
     availability: (input) => (input.express === true ? "available" : "hidden"),
   },
 } satisfies Record<RightPanelKind, RightPanelKindMeta>;

@@ -32,6 +32,7 @@ import * as Equal from "effect/Equal";
 import { APP_COMMIT, APP_VERSION } from "../../branding";
 import { readAppearanceModePreference, useTheme } from "../../hooks/useTheme";
 import { usePrimarySettings, useUpdatePrimarySettings } from "../../hooks/useSettings";
+import { expressClientId } from "../express/expressSdk";
 import { useThreadActions } from "../../hooks/useThreadActions";
 import { askConfirm } from "../../confirmDialog";
 import { readLocalApi } from "../../localApi";
@@ -219,10 +220,12 @@ export function useSettingsRestore(onRestored?: () => void) {
       DEFAULT_UNIFIED_SETTINGS.enableProviderUpdateChecks
         ? ["Agent update checks"]
         : []),
+      ...(settings.adobeExpressPanel ? ["Adobe Express"] : []),
       ...(isBackgroundActivityDirty ? ["Background activity"] : []),
     ],
     [
       isBackgroundActivityDirty,
+      settings.adobeExpressPanel,
       settings.appearanceContrast,
       settings.diffColorScheme,
       settings.followUps,
@@ -270,6 +273,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       return;
     }
     updateSettings({
+      adobeExpressPanel: false,
       appearanceContrast: DEFAULT_UNIFIED_SETTINGS.appearanceContrast,
       diffColorScheme: DEFAULT_UNIFIED_SETTINGS.diffColorScheme,
       timestampFormat: DEFAULT_UNIFIED_SETTINGS.timestampFormat,
@@ -1530,6 +1534,25 @@ export function GeneralSettingsPanel() {
                 onOpenChange={setBackgroundActivityDialogOpen}
               />
             </>
+          }
+        />
+      </SettingsSection>
+
+      <SettingsSection title="Labs">
+        <SettingsRow
+          {...searchableSetting("labs-adobe-express")}
+          description={
+            expressClientId === null
+              ? "Not set up in this build."
+              : "Make and edit pictures beside the conversation. Needs an Adobe account."
+          }
+          control={
+            <Switch
+              checked={settings.adobeExpressPanel}
+              disabled={expressClientId === null}
+              onCheckedChange={(checked) => updateSettings({ adobeExpressPanel: Boolean(checked) })}
+              aria-label="Adobe Express"
+            />
           }
         />
       </SettingsSection>
