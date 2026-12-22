@@ -76,7 +76,8 @@ import {
   createRouter,
   RouterProvider,
 } from "@tanstack/react-router";
-import { StrictMode, useEffect } from "react";
+import { LockIcon } from "lucide-react";
+import { StrictMode, useEffect, type ComponentProps } from "react";
 import { createRoot } from "react-dom/client";
 import { RegistryContext } from "@effect/atom-react";
 import type { CrewMeter } from "@t3tools/client-runtime/zerops/crew/crewMeter";
@@ -99,6 +100,7 @@ import {
   crewCopies,
 } from "@t3tools/client-runtime/zerops/crew/crewTabLine";
 import { crewLineUp } from "@t3tools/client-runtime/zerops/crew/crewLineUp";
+import { crewLockWords } from "@t3tools/client-runtime/zerops/crew/phrases";
 import {
   crewAsking,
   crewRunStanding,
@@ -1719,6 +1721,21 @@ function Harness() {
 /** The reader's avatar stands in Reviews while no crewmate does. */
 const DANA = { id: "dana", name: "Dana Novak", picture: null };
 
+/** What a colleague's crew has under way, as the card lists it for a reader. */
+const READ_ALONG_PIECES: NonNullable<ComponentProps<typeof CrewSection>["pieces"]> = [
+  {
+    piece: {
+      taskId: "piece-2",
+      title: "Find an entry by its words",
+      handle: "theo",
+      moves: true,
+      words: null,
+      since: new Date(Date.now() - 1_165_000).toISOString(),
+    },
+    face: { tint: "amber", shape: MATE_SHAPE_OF_TINT.amber, name: "Theo" },
+  },
+];
+
 /**
  * One crew's card as its host draws it, drawn alone: its line and its faces from the same logic,
  * every press a no-op; on `give`, Give it a task offers the Board's backlog, on `give-empty` an
@@ -1773,7 +1790,16 @@ function TabCard({ crew, give }: { readonly crew: TabCrew; readonly give: boolea
         ghostMenu={undefined}
         line={line}
         lineUp={crewLineUp({ seats, you: DANA, editing: false, size: 44 })}
-        lock={null}
+        lock={
+          crew.reads === true
+            ? {
+                words: crewLockWords("reads-along"),
+                icon: <LockIcon aria-hidden="true" />,
+                press: null,
+              }
+            : null
+        }
+        pieces={crew.reads === true ? READ_ALONG_PIECES : []}
         name={snapshot.crew?.name ?? ""}
         removable={null}
         onFace={noop}

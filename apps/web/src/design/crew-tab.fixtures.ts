@@ -137,6 +137,8 @@ export interface TabCrew {
   readonly home: CrewDefinition;
   /** Its card as a new crew, before Create crew or pressed (`creating`); absent: it stands. */
   readonly made?: "new" | "creating";
+  /** A colleague's crew: the reader may only read along. */
+  readonly reads?: true;
 }
 
 const at = (minutesAgo: number) => new Date(Date.now() - minutesAgo * 60_000).toISOString();
@@ -470,6 +472,30 @@ export const STATE_SHEET: ReadonlyArray<{ readonly caption: string; readonly cre
         },
       },
     ),
+  },
+  {
+    caption: "A colleague's crew at work, read along",
+    crew: {
+      ...crewOf(
+        "search",
+        "Search crew",
+        [lead(INES), builds(THEO, { openTaskId: "piece-2" }), reviews(MIRA)],
+        {
+          ...run("task-search", [
+            piece("piece-1", 1, THEO.handle, "landed"),
+            piece("piece-2", 2, THEO.handle, "working"),
+            piece("piece-3", 3, THEO.handle, "queued"),
+          ]),
+          crew: {
+            name: "Search crew",
+            briefTitle: "Find an entry by its words",
+            briefVersion: 1,
+            briefExcerpt: "",
+          },
+        },
+      ),
+      reads: true,
+    },
   },
   {
     caption: "A new crew with nobody leading: its name's row ends in its presses",

@@ -14,6 +14,9 @@
  * reader for, as the run's card does (`crewWaitLine`), in the meter's place, and does what its
  * task's press does: brings the task's card, where it is answered, into view.
  *
+ * A viewer who may not run it reads its work on the same line and its pieces under it, and why it
+ * offers no press under its people (`lock`); at rest, that reason is its line.
+ *
  * Presentational: every press is a callback, so the host (`CrewSectionHost`) owns the commands.
  */
 import type {
@@ -222,7 +225,10 @@ export function CrewSection({
   /** Its run's pieces under way, between its line and its people; none while it does not work. */
   readonly pieces?: ReadonlyArray<CrewSectionPiece>;
   readonly presses: CrewCardPresses;
-  /** On the line in place of its presses, for a viewer who may not change the crew. */
+  /**
+   * For a viewer who may not change the crew: why, on the line in place of its presses, or under
+   * its people while its work takes the line.
+   */
   readonly lock: CrewLockRow | null;
   /**
    * Remove crew beside Done while the crew is edited: whether it may be removed now
@@ -242,6 +248,9 @@ export function CrewSection({
   const named = line.kind === "edit" || line.kind === "create";
   // While its line asks Remove crew's question, the head offers nothing else.
   const asking = line.kind === "remove";
+  // A viewer who may not run the crew still reads what it does: its work takes the line, and why it
+  // offers no press stands under its people.
+  const reads = lock !== null && line.kind === "work";
   return (
     <Card data-crew-card={line.kind} size="md" variant="flat">
       <section aria-label={name || CREW_WORDS.unnamed} className="flex min-w-0 flex-col">
@@ -284,9 +293,13 @@ export function CrewSection({
           )}
         </div>
         <div className="mt-1.5 flex min-h-7 min-w-0 items-center gap-2" data-crew-line={line.kind}>
-          {lock === null ? <Line line={line} presses={presses} /> : <LockLine lock={lock} />}
+          {lock === null || reads ? (
+            <Line line={line} presses={presses} />
+          ) : (
+            <LockLine lock={lock} />
+          )}
         </div>
-        {pieces.length === 0 || lock !== null ? null : <PiecesUnderWay pieces={pieces} />}
+        {pieces.length === 0 ? null : <PiecesUnderWay pieces={pieces} />}
         <CrewLineUp
           className="mt-4"
           ghostMenu={ghostMenu}
@@ -294,6 +307,11 @@ export function CrewSection({
           onFace={onFace}
           onRemove={onRemoveFace}
         />
+        {reads ? (
+          <div className="mt-4 flex min-w-0 items-center gap-2" data-crew-lock="">
+            <LockLine lock={lock} />
+          </div>
+        ) : null}
         {error === null ? null : (
           <Failure cause={error} className="mt-3" role="alert" size="line" />
         )}
@@ -837,7 +855,8 @@ function LockLine({ lock }: { readonly lock: CrewLockRow }) {
     <>
       <span className="flex min-w-0 items-center gap-1.5 text-line text-foreground/85 [&_svg]:size-3.5 [&_svg]:shrink-0 [&_svg]:text-muted-foreground">
         {lock.icon}
-        <span className="min-w-0 truncate">{lock.words}</span>
+        {/* Why nothing here is a press is said whole: narrow, it wraps. */}
+        <span className="min-w-0">{lock.words}</span>
       </span>
       {lock.press === null ? null : <span className="ms-auto shrink-0">{lock.press}</span>}
     </>
