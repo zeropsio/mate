@@ -567,6 +567,17 @@ it("PA-STANDS: While an agent's check runs, its last answer stands as answered, 
   ]).toEqual([answered, answered, "pending"]);
 });
 
+// witness: apps/server/src/provider/providerStatusCache.ts | : { usageLimits: input.cachedProvider.usageLimits }), → : {}),
+it("PA-KEPTUSAGE: The answer kept over a restart keeps what the agent's plan had used; breaks: until that agent's next turn ends a crew works past the usage it was told to stop at, and the person sees no usage", () => {
+  const usageLimits: ServerProvider["usageLimits"] = {
+    checkedAt: "2026-12-22T05:00:00.000Z",
+    windows: [{ id: "seven_day", kind: "weekly", label: "Weekly", usedPercent: 80 }],
+  };
+  expect(standingAnswer({ ...openCodeAnswer, usageLimits }, openCodePending).usageLimits).toEqual(
+    usageLimits,
+  );
+});
+
 // witness: apps/server/src/provider/makeManagedServerProvider.ts | (Cause.hasInterruptsOnly(cause) ? Effect.void : endBrokenCheck()) → (Cause.hasInterruptsOnly(cause) ? Effect.void : finishProbe("failed"))
 it.effect(
   "PA-BROKENCHECK: A first check that breaks off without an answer ends as failed and is made again on its own; breaks: the agent reads Checking until someone restarts its Mate",

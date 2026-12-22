@@ -118,6 +118,10 @@ export const hydrateCachedProvider = (input: {
     checkedAt: input.cachedProvider.checkedAt,
     slashCommands: input.cachedProvider.slashCommands,
     skills: input.cachedProvider.skills,
+    // Read as the answer was: a reader drops a window past its own reset (`planUsagePercent`).
+    ...(input.cachedProvider.usageLimits === undefined
+      ? {}
+      : { usageLimits: input.cachedProvider.usageLimits }),
   };
 
   return input.cachedProvider.message
