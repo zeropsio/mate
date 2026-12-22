@@ -13,7 +13,7 @@ import {
   mateShapeOf,
   projectNameInApp,
 } from "@t3tools/client-runtime/zerops";
-import { findCandidate, heldCandidates } from "@t3tools/client-runtime/zerops/projections";
+import { findCandidate } from "@t3tools/client-runtime/zerops/projections";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import { EnvironmentId, type ModelSelection, type ThreadId } from "@t3tools/contracts";
 import type { HqAppTask } from "@t3tools/shared/hqIntake";
@@ -161,8 +161,7 @@ export interface BoardFace {
  * person's Mate by, and whether a task's chat opens for them.
  */
 export function useMateFaces(): ReadonlyMap<string, BoardFace> {
-  const { listing } = useZeropsCandidates();
-  const rows = useMemo(() => heldCandidates(listing).rows, [listing]);
+  const { named: rows } = useZeropsCandidates();
   return useMemo(() => {
     return new Map(
       rows.map((candidate) => {

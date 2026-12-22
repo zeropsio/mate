@@ -483,11 +483,10 @@ export function groupFlowInputOf(input: {
 }
 
 /**
- * The overview paints once HQ has answered, as the menu does (`MenuTreeState`), and the account's
- * projects are listed, and stays: HQ's word once known is never taken back. On HQ's answer alone no
- * application had a Mate yet, so every project was drawn under Other projects, then again as cards.
- * Each card fills in its projects' names, services, versions and addresses as those reads arrive,
- * and the listing says itself how far it is read. A failed read or an unresponsive Zerops
+ * The overview paints once HQ has answered, as the menu does (`MenuTreeState`), and stays: HQ's word
+ * once known is never taken back. It never waits for Zerops to list the account's projects: HQ names
+ * each card's Mates (`useZeropsCandidates`'s `named`), and each card fills in its projects' names, services,
+ * versions and addresses as those reads arrive. A failed read or an unresponsive Zerops
  * connection paints at once the page that says so.
  */
 export function overviewPaints(input: {
@@ -501,5 +500,5 @@ export function overviewPaints(input: {
   if (input.troubled) return true;
   if (listing.state === "failed" || listing.state === "withheld" || listing.state === "gone")
     return true;
-  return input.menu !== "loading" && listing.state === "known";
+  return input.menu !== "loading";
 }

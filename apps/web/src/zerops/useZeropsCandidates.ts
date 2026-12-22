@@ -25,6 +25,7 @@ import {
   heldProjectServicesAtom,
   projectAddressesAtom,
   shownHqMateDirectoryAtom,
+  shownMateVisibilityAtom,
   isListedMateProject,
   projectGoneAtom,
 } from "@t3tools/client-runtime/data";
@@ -326,6 +327,27 @@ const hqMateRowAtom = Atom.family((projectId: string) =>
   }).pipe(Atom.withEquality(sameValue)),
 );
 
+/**
+ * The listing's rows, and while Zerops has not listed the organization yet each Mate HQ names: the
+ * overview's cards stand with the menu's rows, which wait for HQ alone, and fill in as the listing
+ * arrives (its search took 0.6 to 11 s for one organization).
+ */
+const namedCandidateRowsAtom = Atom.make((get): ReadonlyArray<ZeropsCandidatePresentation> => {
+  const listing = get(candidateListingAtom);
+  const { rows } = heldCandidates(listing);
+  if (listing.state === "known") return rows;
+  const directory = get(shownHqMateDirectoryAtom);
+  const listed = new Set(rows.map((row) => row.project.id));
+  const named = [...(get(hqPlacementsAtom)?.keys() ?? [])].flatMap((projectId) => {
+    // One HQ opens to the reader alone: it does so for a reader of its Zerops project, so the
+    // listing brings it too, and no card is taken back.
+    if (listed.has(projectId) || get(shownMateVisibilityAtom(projectId)) !== "open") return [];
+    const row = get(hqMateRowAtom(projectId));
+    return row !== undefined && isListedMateProject(directory, row.project) ? [row] : [];
+  });
+  return named.length === 0 ? rows : [...rows, ...named];
+}).pipe(Atom.withEquality(sameValue));
+
 const NO_CANDIDATE = Atom.make<ZeropsCandidatePresentation | undefined>(undefined);
 
 /** The Mate a page is about: its row once a read answered, and until then what HQ alone holds. */
@@ -348,7 +370,10 @@ const pageCandidateRowsAtom = Atom.family((projectId: string) =>
 );
 
 export function useZeropsCandidates() {
-  return useCandidateRead(candidateListingAtom);
+  const read = useCandidateRead(candidateListingAtom);
+  /** The rows to draw as soon as HQ names them (`namedCandidateRowsAtom`). */
+  const named = useAtomValue(namedCandidateRowsAtom);
+  return { ...read, named };
 }
 
 export function useZeropsDetailCandidates() {

@@ -207,19 +207,17 @@ it("PJ-ASKSAUTOMATED: A person's Mate says who may ask it and an automated one s
   registry.dispose();
 });
 
-// witness: packages/client-runtime/src/data/projections/mate/mateSignInAsk.ts | (container !== undefined && candidateContainerRuns(container)) || → container?.group === "connected" ||
-it("PJ259: A Mate asks the reader to sign in again only while its container runs, a first sign-in while it still comes up, and never one that waits on someone else; breaks: Add a Mate stays held on a sign-in to a Mate whose container is away", () => {
+// witness: packages/client-runtime/src/data/projections/mate/mateSignInAsk.ts | return up || standing.need === "first-sign-in"; → return true;
+it("PJ259: A Mate asks the reader to sign in again only while it is up, a first sign-in while it still comes up, and never one that waits on someone else; breaks: Add a Mate stays held on a sign-in to a Mate whose container is away", () => {
   const standing = (need: "first-sign-in" | "sign-in-again", waitsOnViewer = true) =>
     ({ kind: "needs-sign-in", need, canSignIn: true, waitsOnViewer, line: "Sign in" }) as const;
   const rows = [
-    [standing("sign-in-again"), { group: "ready" }, true],
-    [standing("sign-in-again"), { group: "unavailable" }, false],
-    [standing("sign-in-again"), undefined, false],
-    [standing("first-sign-in"), { group: "unavailable" }, true],
-    [standing("first-sign-in", false), { group: "connected" }, false],
+    [standing("sign-in-again"), true, true],
+    [standing("sign-in-again"), false, false],
+    [standing("first-sign-in"), false, true],
+    [standing("first-sign-in", false), true, false],
   ] as const;
-  for (const [given, container, asks] of rows)
-    expect(asksViewerToSignIn(given, container)).toBe(asks);
+  for (const [given, up, asks] of rows) expect(asksViewerToSignIn(given, up)).toBe(asks);
 });
 
 // witness: packages/client-runtime/src/zerops/mateWord.ts | export const MATE_WORD = "Mate"; → export const MATE_WORD = "";

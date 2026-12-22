@@ -70,7 +70,7 @@ import {
   type KnownSurface,
   type Shown,
 } from "@t3tools/client-runtime/zerops/knowledge";
-import { heldCandidates, STILL_READING_HOLD_MS } from "@t3tools/client-runtime/zerops/projections";
+import { STILL_READING_HOLD_MS } from "@t3tools/client-runtime/zerops/projections";
 import { newMateView, useAddMate } from "~/zerops/newMate";
 import { useOpenAddStage } from "~/zerops/placeSheet";
 import { PROJECT_CHANGING } from "~/zerops/putLive.logic";
@@ -343,10 +343,12 @@ function projectsTroubleView(input: {
   const spoken = input.inventoryError !== null;
   const failed = input.listingNotice?.region === "message";
   const empty = spoken && input.rows === 0;
+  // Nothing listed yet, but HQ named the Mates: their cards stand, and need no shape in their place.
+  const stands = input.listingNotice?.region === "placeholder" && input.rows > 0;
   return {
     alert: input.connectError,
     // The empty words replace the listing's own line, its reading placeholder included: one says it.
-    listingNotice: spoken && (failed || empty) ? null : input.listingNotice,
+    listingNotice: stands || (spoken && (failed || empty)) ? null : input.listingNotice,
     empty: empty ? PROJECTS_WAIT_FOR_ZEROPS : null,
   };
 }
@@ -681,10 +683,10 @@ export function ZeropsProjectsContent({
   const placeVault = usePlaceVaultDrawer(accountOrgId, mateVaultBody);
   const { activeOrganization, organizationStatus, status } = useZeropsSession();
   const inventory = useInventoryRead() ?? NOT_READ_INVENTORY;
-  const { listing, error, refresh: refreshCandidates } = useZeropsCandidates();
-  // The rows read so far; `listing` says whether they are all there are, and
-  // the page's notice says so while they are not (`projectsListingNotice`).
-  const candidates = useMemo(() => heldCandidates(listing).rows, [listing]);
+  // The rows read so far, HQ's own names among them until Zerops lists the organization; `listing`
+  // says whether they are all there are, and the page's notice says so while they are not
+  // (`projectsListingNotice`).
+  const { listing, named: candidates, error, refresh: refreshCandidates } = useZeropsCandidates();
   const nowMs = useNowMs();
   const {
     opening,
@@ -1519,7 +1521,10 @@ export function ZeropsProjectsContent({
     search.show,
   );
   const keptGroups = useKeptOverviewOrder(
-    activeOrganization === null ? null : `${activeOrganization.id}/${search.show ?? "all"}`,
+    // Under the page's wait nothing stands yet, and what orders the cards is still being read.
+    activeOrganization === null || !painted
+      ? null
+      : `${activeOrganization.id}/${search.show ?? "all"}`,
     orderedGroups,
     (entry) => entry.group.groupId,
   );

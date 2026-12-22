@@ -346,15 +346,15 @@ it("PJ208: Needs you lists a Mate sign-in only for the person the sign-in waits 
 });
 
 // witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | if (mateSignInNeeded(signIn) && signIn.asksViewer === true) → if (mateSignInNeeded(signIn) && signIn.waitsOnViewer)
-it("PJ-SIGNINDOWN: Needs you lists a sign-in needed again only while its Mate's container runs, as the Mate's row asks it, and not while Zerops lists it stopped; breaks: Needs you counts a sign-in its menu row hides, which nothing can take while its Mate is stopped", () => {
-  const listed = (status: "ACTIVE" | "STOPPED") => {
+it("PJ-SIGNINDOWN: Needs you lists a sign-in needed again only while its Mate is up, as the Mate's row asks it: from HQ's word before Zerops lists the Mate, and not while it is stopped; breaks: Needs you counts a sign-in its menu row hides, which nothing can take while its Mate is stopped, or counts up as Zerops answers", () => {
+  const listed = (status: "ACTIVE" | "STOPPED" | null) => {
     const { store, read } = account();
     for (const input of membershipInputs("OWNER")) store.dispatch(input);
-    wrenOnZerops(status).forEach(store.dispatch);
+    if (status !== null) wrenOnZerops(status).forEach(store.dispatch);
     seedHqNavigation(store, orgId, {
       mates: {
         [projectId]: {
-          presence,
+          presence: presenceWhile(status ?? "ACTIVE"),
           identity: {
             environmentId: EnvironmentId.make("wren-environment"),
             serverVersion: "0.16.400",
@@ -371,6 +371,7 @@ it("PJ-SIGNINDOWN: Needs you lists a sign-in needed again only while its Mate's 
     return read().items.map(({ kind }) => kind);
   };
   expect(listed("ACTIVE")).toEqual(["sign-in"]);
+  expect(listed(null)).toEqual(["sign-in"]);
   expect(listed("STOPPED")).toEqual([]);
 });
 
