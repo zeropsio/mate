@@ -550,12 +550,12 @@ export function TasksList({
         <Collapsible onOpenChange={setBacklogOpen} open={backlogOpen}>
           <section
             aria-labelledby={laneId("queued")}
-            className="grid min-w-0 scroll-mt-3 pt-6"
+            className="grid min-w-0 scroll-mt-3 pt-4"
             data-work-lane="queued"
           >
             <h2 className="m-0 flex" id={laneId("queued")}>
               <CollapsibleTrigger
-                className="group/fold flex h-6 min-w-0 items-center gap-2 rounded-control px-2 text-start"
+                className="group/fold flex h-10 w-full min-w-0 items-center gap-2 rounded-control px-2 text-start"
                 data-board-fold="queued"
               >
                 <Text className="font-medium" render={<span />} variant="headline">
@@ -578,11 +578,11 @@ export function TasksList({
             </h2>
             <CollapsiblePanel>
               {backlog.rows.length === 0 ? (
-                <div className="pt-6">
+                <div className="pt-4">
                   <BacklogEmpty mateName={mateName} newTask={content.newTask("backlog")} />
                 </div>
               ) : (
-                <div className="grid min-w-0 justify-items-start gap-4 pt-3 *:first:w-full">
+                <div className="grid min-w-0 justify-items-start gap-4 pt-1 *:first:w-full">
                   {rowsOf(backlog)}
                   <Button className="-ms-0.5" onClick={toBoard} size="sm" variant="ghost-muted">
                     {MATE_BAR_WORDS.openBoard}
