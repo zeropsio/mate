@@ -5,7 +5,8 @@
  * pages; the Mate's crews follow it,
  * and in a crewmate's conversation that crewmate stands raised in their place. At its end what the
  * person acts on: the Mate's work, which opens as a panel (`TasksPanel`) and off the Mate lead to
- * the Board, then Release, which opens the release's card.
+ * the Board, then Release, which opens the release's card. On the Board, whose Merged lane offers
+ * the release, the close stands in its place, back to where the reader came from.
  *
  * As its column narrows the presses fold to their marks by the column's own width, never the
  * window's: first the tasks' words, then the project's name.
@@ -33,6 +34,7 @@ import {
   SquareKanbanIcon,
   TriangleAlertIcon,
   GripIcon,
+  XIcon,
 } from "lucide-react";
 import {
   createContext,
@@ -130,6 +132,8 @@ export interface AppBarViewProps {
   readonly panelSheet?: ((close: () => void) => ReactNode) | undefined;
   /** Goes to the Board. */
   readonly onBoard: () => void;
+  /** Leaves the Board for the page it was opened from. */
+  readonly onCloseBoard: () => void;
   /** Goes to the project's page. */
   readonly onProject?: (() => void) | undefined;
   /** The release's card, `close` shutting it as a press leads elsewhere; `null`: no Release here. */
@@ -471,6 +475,7 @@ export function AppBarView({
   panelMenu,
   panelSheet,
   onBoard,
+  onCloseBoard,
   onProject,
   releaseCard,
   onReleaseSheet,
@@ -720,7 +725,17 @@ export function AppBarView({
               />
             </>
           )}
-          {releaseCard === null ? null : bar.release === null ? (
+          {here === "board" ? (
+            // The Board offers the release at its Merged lane; its bar ends in the way back.
+            <Button
+              aria-label={MATE_BAR_WORDS.closeBoard}
+              onClick={onCloseBoard}
+              size="icon-md"
+              variant="ghost-muted"
+            >
+              <XIcon aria-hidden="true" />
+            </Button>
+          ) : releaseCard === null ? null : bar.release === null ? (
             <ReleaseRoom />
           ) : (
             <ReleasePart

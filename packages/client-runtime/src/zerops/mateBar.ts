@@ -937,6 +937,8 @@ export const MATE_BAR_WORDS = {
   /** The panel's part below the Mate's own work: the project's Board, and its press. */
   taskBoard: "Task Board",
   openBoard: "Open Task board",
+  /** The Board's close, back to the page it was opened from. */
+  closeBoard: "Close Task board",
   /** The Mate's own part with no work under way: free, or at work on what has no Draft yet. */
   noWork: (mateName: string) => ({
     free: {

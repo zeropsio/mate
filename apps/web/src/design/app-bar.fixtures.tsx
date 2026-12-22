@@ -660,6 +660,7 @@ const stage = (
   panelMenu: <SurfaceMenuItems actions={PAGES} states={PAGE_STATES} />,
   onSettings: nothing,
   onBoard: nothing,
+  onCloseBoard: nothing,
   onProject: nothing,
   releaseCard: () => null,
   onMate: nothing,
@@ -723,6 +724,7 @@ export function harnessAppBar({
     panelMenu: <SurfaceMenuItems actions={PAGES} states={PAGE_STATES} />,
     onSettings: nothing,
     onBoard: nothing,
+    onCloseBoard: nothing,
     onMate,
   };
 }
