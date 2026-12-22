@@ -23,7 +23,13 @@ import {
 } from "@t3tools/contracts";
 import { crewCountsAsPiece, crewOffPlan, crewTaskOfRun } from "@t3tools/shared/crewPieces";
 import type { HqTaskProgressState } from "@t3tools/shared/hqIntake";
-import { crewLeadMateAsk, crewMateAsk, crewRunReport, crewStartHeldAsk } from "../crewCards.ts";
+import {
+  crewLeadMateAsk,
+  crewMateAsk,
+  crewMateCopyBehind,
+  crewRunReport,
+  crewStartHeldAsk,
+} from "../crewCards.ts";
 import { laneDirectory } from "../crewLanes.ts";
 import {
   decideDraft,
@@ -1641,6 +1647,7 @@ export const draftEffectFailed = (b: Builder, pending: PendingEffect): boolean =
     const asked = copyAsked(pending);
     raiseCopyRow(
       b,
+      asked,
       asked.branch,
       `${asked.title}'s address may still show older code: the Mate's copy did not follow it.`,
     );
@@ -1671,17 +1678,32 @@ const copyRowId = (key: string): string => `draft-copy:${key}`;
 /** A row says the Mate's copy of a run's Draft lags behind it. */
 export const isCopyRow = (id: string): boolean => id.startsWith(copyRowId(""));
 
-const raiseCopyRow = (b: Builder, key: string, text: string): void =>
+/**
+ * The Mate's copy stayed behind its Draft: the Mate sets it right, told once in the conversation
+ * the run reports to while the row says the same; the person is asked only where none is known.
+ */
+const raiseCopyRow = (b: Builder, asked: CopyAsked, key: string, words: string): void => {
+  const id = copyRowId(key);
+  const run = runOn(b.state);
+  const to = run === undefined ? undefined : reportsTo(b.state, run);
+  const text = to === undefined ? `${words} Ask your Mate to set it right.` : words;
+  if (b.state.attention.some((row) => row.id === id && row.text === text)) return;
   b.emit({
     _tag: "AttentionRaised",
     row: {
-      id: copyRowId(key),
+      id,
       handle: leadOf(b.state)?.handle ?? null,
       taskId: null,
       text,
       at: b.now,
+      ...(to === undefined ? {} : { withMate: true as const }),
     },
   });
+  if (run !== undefined && to !== undefined) {
+    const behind = { branch: asked.branch, head: asked.head, words };
+    tellMate(b, to, crewMateCopyBehind(behind), crewAs(run.startedBy));
+  }
+};
 
 const clearCopyRow = (b: Builder, key: string): void => {
   const id = copyRowId(key);
@@ -1704,7 +1726,7 @@ const followMateCopy = (
 
 /**
  * The Mate's copies after the crew brought them to a head it handed the Draft: a copy not there, or
- * whose dev servers did not restart, says so on its row, gone once it is there. Nobody is asked to
+ * whose dev servers did not restart, is the Mate's to set right (`raiseCopyRow`). Nobody is asked to
  * describe the Draft for a landing: the Mate hands it over once, when the run has finished.
  */
 export const mateCopyFollowed = (
@@ -1717,7 +1739,7 @@ export const mateCopyFollowed = (
   for (const follow of answer.copies) {
     const words = mateCopyWords(follow, asked.title);
     if (words === undefined) clearCopyRow(b, follow.alias);
-    else raiseCopyRow(b, follow.alias, words);
+    else raiseCopyRow(b, asked, follow.alias, words);
   }
 };
 

@@ -2737,7 +2737,7 @@ it("CD-PLAINDRAFT: A Draft row for a step Git or zcp refused says what didn't ha
     "The crew's work is not in Draft #7 yet. It changed meanwhile, and the work clashes with it in src/api.ts.",
     "The crew's work couldn't be saved for its Draft. Nothing was lost: try again in a moment.",
     "Draft #7's address still shows older code: the Mate's copy on apppool-3 couldn't get it.",
-    "The Mate's copy on apppool-3 holds Draft #7's newest code, but its dev server did not restart. Ask your Mate to restart it.",
+    "The Mate's copy on apppool-3 holds Draft #7's newest code, but its dev server did not restart.",
   ]);
 });
 
@@ -3208,12 +3208,12 @@ it("CD121: In a Draft two builders' pool trees share, a landing goes to the Draf
 });
 
 /** Two builders on pool trees in a Draft: the backend's landing is on its way to the Draft. */
-const landingHandedBack = () => {
+const landingHandedBack = (from: { readonly from?: { readonly conversationId: string } } = {}) => {
   const w = new CrewWorld();
   w.apply(home(poolWriter("backend"), poolWriter("frontend", "apppool-2")));
   w.tell({
     _tag: "Press",
-    press: { _tag: "start", ...OPTIONS, draft: { number: 3 } },
+    press: { _tag: "start", ...OPTIONS, draft: { number: 3 }, ...from },
     door: { refusal: null },
     changes: [DRAFT],
   });
@@ -5099,6 +5099,15 @@ it("CD144: Each head the crew hands its run's Draft as the run goes is brought t
   });
   w.settle("crew.draft.copy", undefined, MATE_COPIES);
   expect(w.state.attention.map(({ id }) => id)).toEqual(["draft-copy:webpool-9"]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/project.ts | entry.withMate !== true → true
+it("CD-COPYWITHMATE: The Mate's own copy of the Draft left behind is told to the Mate once, in the conversation its run reports to, and never asked of the person; breaks: the person is told a copy couldn't get the code, with no press that sets it right, while the Mate that could never hears of it", () => {
+  const w = landingHandedBack({ from: { conversationId: "mate-thread" } });
+  w.settle("crew.tree.handBack", "backend", { kind: "pushed" });
+  w.settle("crew.draft.copy", undefined, MATE_COPIES);
+  const snapshot = crewSnapshotOf(w.state, { ...VIEW, nowMs: w.now });
+  expect([toMateCards(w), snapshot.attention.map((row) => row.kind)]).toEqual([["question"], []]);
 });
 
 // witness: apps/server/src/zerops/crew/crewDraft.ts | if (read.dirty || read.outside.length > 0) { → if (read.dirty) {

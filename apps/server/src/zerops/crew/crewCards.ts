@@ -422,6 +422,30 @@ export const crewLeadMateAsk = (ask: {
 };
 
 /**
+ * The turn that tells the Mate its own copy of the run's Draft stayed behind what the crew handed
+ * the Draft (`mateCopyWords`): the Draft's address runs that copy, which only the Mate may move.
+ */
+export const crewMateCopyBehind = (behind: {
+  readonly branch: string;
+  readonly head: string;
+  readonly words: string;
+}): { readonly text: string; readonly card: CrewCard } => ({
+  text:
+    `${CREW_REPORT_OPENER}\n${behind.words} ` +
+    `That copy is yours: bring it to ${behind.head.slice(0, 7)} of ${behind.branch} without losing work of yours in it, and see that its dev server runs that code, so the person who opens the Draft sees what landed. ` +
+    `Never ask the person for it.`,
+  card: {
+    kind: "question",
+    taskId: null,
+    number: null,
+    title: "Your copy of the Draft is behind",
+    why: behind.words,
+    doneWhen: null,
+    links: [],
+  },
+});
+
+/**
  * The turn that asks the Mate to clear a builder's copy the crew's start waits on: it holds work no
  * Draft has, which only the Mate may land or discard (the person can do neither). The Mate does it
  * with its own tools, then sends the start on with `crew_start_again`.

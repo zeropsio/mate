@@ -483,7 +483,7 @@ export const mateCopyWords = (follow: MateCopyFollow, title: string): string | u
     case "reset":
       return follow.devServers === undefined
         ? undefined
-        : `The Mate's copy on ${follow.alias} holds ${title}'s newest code, but its dev server did not restart. Ask your Mate to restart it.`;
+        : `The Mate's copy on ${follow.alias} holds ${title}'s newest code, but its dev server did not restart.`;
     case "holds-work": {
       const work = follow.copy.commits.map((commit) => `commit ${commit.slice(0, 7)}`);
       if (follow.copy.dirty) work.push("edits not committed");

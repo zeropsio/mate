@@ -699,6 +699,8 @@ export interface AttentionRecord {
   readonly redeliver?: Extract<CrewEffectPayload, { readonly kind: "crew.deliver" }>;
   /** A crewmate's turn its agent refused at the plan's usage limit (`limitHeld`). */
   readonly limit?: LimitFacts;
+  /** The Mate was told of it, whose it is to set right: no row asks the person. */
+  readonly withMate?: true;
 }
 
 /**

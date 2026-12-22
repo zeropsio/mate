@@ -512,7 +512,10 @@ const crewAttention = (state: CrewState): ReadonlyArray<CrewAttention> => [
   ...limitAttention(state),
   // A refusal at a plan's limit is its login's row (`limitAttention`).
   ...state.attention
-    .filter((entry) => entry.operation?.row !== false && entry.limit === undefined)
+    .filter(
+      (entry) =>
+        entry.operation?.row !== false && entry.withMate !== true && entry.limit === undefined,
+    )
     .map((entry): CrewAttention => ({
       id: entry.id,
       kind: entry.id.startsWith("deploy-unreadable:")
