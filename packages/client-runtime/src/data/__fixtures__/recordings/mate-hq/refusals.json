@@ -11,7 +11,7 @@
       "value.open names each place whose code or reason is not a constant (a formatted message, a stored row, a box's message, a person's id): its words are made at run time; a code whose every reason is made so is listed with none.",
       "internal/door's test of this file fails when the code refuses with a pair or an open place the file does not hold, or the file holds one the code no longer makes."
     ],
-    "recordedAt": "2026-12-21T21:20:34Z"
+    "recordedAt": "2026-12-21T22:06:54Z"
   },
   "value": {
     "refusals": {
@@ -160,7 +160,6 @@
         "kind_class_change",
         "main_moved",
         "mate_cannot_hold_stage",
-        "mate_cannot_preview",
         "mate_cannot_read_source",
         "mate_cannot_take_crew",
         "mate_cannot_wake",
@@ -230,7 +229,6 @@
         "owner_required",
         "owner_role_required",
         "placed_or_production_taken",
-        "previews_stopped",
         "production_attached",
         "production_effect_approval_required",
         "production_exists",

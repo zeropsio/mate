@@ -416,7 +416,6 @@ const STRUCTURE_WORDS: Readonly<Record<string, string>> = {
     "This repository's Git isn't in storage of its own yet, so its limit can't be changed.",
   change_not_found: "HQ has no such change.",
   // A wake of a change's asleep previews (`POST /api/apps/:appId/changes/:n/wake`).
-  previews_stopped: "Its previews stopped for newer work. Accept it again to try it.",
   mate_cannot_wake: "Its Mate can't wake previews yet.",
   task_not_taken_or_assigned: "This change has no active task to end.",
   attachment_not_found: "HQ has no such picture.",
@@ -476,7 +475,6 @@ const CHANGE_ACT_WORDS: Readonly<Record<string, string>> = {
   mate_gone: "Its Mate is gone, so nothing can build it.",
   mate_repairs: "Its Mate is fixing it, so it cannot be merged yet.",
   core_judging: "HQ is merging it by itself, so there is nothing to merge here yet.",
-  mate_cannot_preview: "Its Mate does not build Previews, so it cannot be accepted here.",
   mate_needs_update: "Its Mate needs an update before it can take this change.",
   base_not_accepted: "Its base has not been accepted. Accept that change first.",
   base_dropped: "Its base was dropped, so it cannot go on.",

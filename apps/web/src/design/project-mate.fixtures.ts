@@ -138,6 +138,7 @@ export type MatePageRecordKey =
   | "p2many-mate-bea"
   | "mateweb-mate-dax-rolled-back"
   | "mateweb-mate-dax-update-held"
+  | "mateweb-mate-dax-update-ordered"
   | "p2git-mate-move-stopped"
   | "p2git-mate-handover-failed"
   | "mateweb-mate-dax-observe-stopped"
@@ -242,14 +243,28 @@ export const projectMateFixtures: Readonly<Record<MatePageRecordKey, MatePageRec
       press: "check",
     },
   },
-  // The loader waits on a conversation's turn (waiting.mate "busy: <id>: active run"): the press stops it.
+  // The loader waits on a conversation's turn (waiting.mate "busy: <id>: active run"): Update stays
+  // the press, and Stop it in the line ends the turn.
   "mateweb-mate-dax-update-held": {
     ...dax,
     version: {
       title: "Mate 0.16.111",
       line: "Not updated: a turn hasn't finished",
       tone: "update",
-      press: "stop-held",
+      press: "update",
+      stops: "dax-conversation",
+    },
+  },
+  // A person's Update, ordered while that turn runs: it goes once the turn ends, or Stop it ends it.
+  "mateweb-mate-dax-update-ordered": {
+    ...dax,
+    version: {
+      title: "Mate 0.16.111",
+      line: "Update to 0.16.112 waits: a turn hasn't finished",
+      tone: "update",
+      press: "update",
+      busy: true,
+      stops: "dax-conversation",
     },
   },
   "xyz-reader-mate-toby": {

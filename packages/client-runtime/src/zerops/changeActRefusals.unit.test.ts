@@ -67,13 +67,6 @@ it("ZV-ACT-MATEGONE: A change press HQ refuses with conflict (mate_gone) is said
   expect(said("conflict", "mate_gone")).toBe("Its Mate is gone, so nothing can build it.");
 });
 
-// witness: packages/client-runtime/src/zerops/hq/refusals.ts | mate_cannot_preview: "Its Mate does not build Previews, so it cannot be accepted here.", → mate_cannot_preview_unsaid: "Its Mate does not build Previews, so it cannot be accepted here.",
-it("ZV-ACT-MATECANNOTPREVIEW: A change press HQ refuses with conflict (mate_cannot_preview) is said in its words; breaks: the card says HQ refused the request with HQ's bare code mate_cannot_preview", () => {
-  expect(said("conflict", "mate_cannot_preview")).toBe(
-    "Its Mate does not build Previews, so it cannot be accepted here.",
-  );
-});
-
 // witness: packages/client-runtime/src/zerops/hq/refusals.ts | base_not_accepted: "Its base has not been accepted. Accept that change first.", → base_not_accepted_unsaid: "Its base has not been accepted. Accept that change first.",
 it("ZV-ACT-BASENOTACCEPTED: A change press HQ refuses with conflict (base_not_accepted) is said in its words; breaks: the card says HQ refused the request with HQ's bare code base_not_accepted", () => {
   expect(said("conflict", "base_not_accepted")).toBe(

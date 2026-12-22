@@ -134,7 +134,7 @@ it("SNM-BACKWORD: A Mate that updated itself while its page stayed open is read 
 });
 
 // witness: apps/web/src/components/settingsNext/mates/mateLead.logic.ts | return { ...heldStanding, line: heldStanding.line + holdWords }; → return { line: heldStanding.line + holdWords };
-it("SNM-HELD: Under the release loader, an update waiting on a conversation's turn or its question to the person says so in the version row with the press that stops that turn; a wait on anything else is said as the loader says it, with Update; breaks: the row shows the loader's raw busy line, and the person cannot end what holds the update", () => {
+it("SNM-HELD: Under the release loader, an update waiting on a conversation's turn or its question to the person says so in the version row with Stop it in its line and Update as its press, and a person's Update that waits says what it waits on with Stop it; a wait on anything else is said as the loader says it, with Update; breaks: Stop it takes Update's place, so no update can be ordered for when the work ends, or an ordered update reads Updating while it waits, with no Stop it until a reload", () => {
   const idle = { state: { phase: "idle" }, justChecked: false, justUpdated: false } as const;
   const waiting = (mate: string) =>
     ({
@@ -151,16 +151,32 @@ it("SNM-HELD: Under the release loader, an update waiting on a conversation's tu
     {
       line: "Not updated: a turn hasn't finished",
       tone: "update",
-      press: "stop-held",
+      press: "update",
       stops: "crew-crew2-theo-1",
     },
     {
       line: "Not updated: a question waits for an answer",
       tone: "update",
-      press: "stop-held",
+      press: "update",
       stops: "6f1c2d9e-aaaa-bbbb-cccc-0123456789ab",
     },
     { line: "Not updated: busy: mate did not prove idle", tone: "muted", press: "update" },
+  ]);
+  const ordered = { phase: "updating", to: mateBehind.latest } as const;
+  expect(
+    [waiting("busy: crew-crew2-theo-1: active run"), waiting("busy: mate did not prove idle")].map(
+      (answer) =>
+        mateVersionStanding({ state: ordered, answer, justChecked: false, justUpdated: false }),
+    ),
+  ).toEqual([
+    {
+      line: `Update to ${mateBehind.latest} waits: a turn hasn't finished`,
+      tone: "update",
+      press: "update",
+      busy: true,
+      stops: "crew-crew2-theo-1",
+    },
+    { line: `Updating to ${mateBehind.latest}…`, press: "update", busy: true },
   ]);
 });
 
