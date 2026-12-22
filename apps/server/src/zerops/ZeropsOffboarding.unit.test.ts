@@ -29,7 +29,7 @@ const login = (
   ...patch,
 });
 
-// witness: apps/server/src/zerops/ZeropsOffboarding.ts | if (login.state === "not-authorized" || signer === newOwner) continue; → if (true) continue;
+// witness: apps/server/src/zerops/ZeropsOffboarding.ts | if (login.state === "not-authorized" || !ends(signer)) continue; → if (true) continue;
 it.effect(
   "RH4: On hand-over every personal login still present or marked on the project and not signed in by the new owner, including a credential without a recorded signer, is signed out once; the new owner's login, project tokens, API keys and an absent login remain",
   () =>
@@ -76,7 +76,7 @@ it.effect(
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const directory = yield* fs.makeTempDirectoryScoped({ prefix: "mate-offboarding-" });
-      const owner = yield* Ref.make<typeof EVA | null>(EVA);
+      const owner = yield* Ref.make(EVA);
       const signedOut = yield* Ref.make<ReadonlyArray<SignOutTarget>>([]);
       const boot = Effect.gen(function* () {
         const signIns = yield* signInStoreAt(directory);
@@ -96,13 +96,55 @@ it.effect(
       const before = yield* boot;
       yield* before.signIns.save("owned", { by: JAN });
       expect(yield* before.service.checkNow).toBe(0);
-      yield* Ref.set(owner, null);
-      expect(yield* before.service.checkNow).toBe(0);
       yield* Ref.set(owner, JAN);
 
       const after = yield* boot;
       expect(yield* after.service.checkNow).toBe(1);
       expect(yield* Ref.get(signedOut)).toEqual([{ loginId: "terminal" }]);
       expect(yield* after.service.checkNow).toBe(0);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+// witness: apps/server/src/zerops/ZeropsOffboarding.ts | const lost = owner === null ? previous : undefined; → const lost = undefined;
+it.effect(
+  "RH-OWNER-LOST: An owner HQ takes from the Mate, naming nobody, has their personal logins and those without a recorded signer signed out before another owner is named, also when the Mate was stopped meanwhile; a colleague's login, project tokens and API keys remain, and an owner HQ has not said signs nobody out",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const directory = yield* fs.makeTempDirectoryScoped({ prefix: "mate-offboarding-" });
+      const owner = yield* Ref.make<typeof EVA | null | undefined>(EVA);
+      const signedOut = yield* Ref.make<ReadonlyArray<SignOutTarget>>([]);
+      const boot = Effect.gen(function* () {
+        const signIns = yield* signInStoreAt(directory);
+        const { signers } = yield* makeProjectSigners.pipe(
+          Effect.provideService(ZeropsSignIns, signIns),
+        );
+        const service = yield* make({
+          signers,
+          owner: Ref.get(owner),
+          signIns,
+          logins: Effect.succeed([
+            login("evas", "authorized"),
+            login("jans", "authorized"),
+            login("terminal", "authorized"),
+            login("project-token", "authorized", { default: true, agent: "grok", token: true }),
+            login("project-key", "authorized", { kind: "apiKey", signedInBy: EVA }),
+          ]),
+          signOut: (target) => Ref.update(signedOut, (current) => [...current, target]),
+        });
+        return { service, signIns };
+      });
+
+      const before = yield* boot;
+      yield* before.signIns.save("evas", { by: EVA });
+      yield* before.signIns.save("jans", { by: JAN });
+      expect(yield* before.service.checkNow).toBe(0);
+      yield* Ref.set(owner, undefined);
+      expect(yield* before.service.checkNow).toBe(0);
+
+      yield* Ref.set(owner, null);
+      const after = yield* boot;
+      expect(yield* after.service.checkNow).toBe(2);
+      expect(yield* Ref.get(signedOut)).toEqual([{ loginId: "evas" }, { loginId: "terminal" }]);
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );

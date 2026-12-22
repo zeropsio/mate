@@ -474,9 +474,9 @@ export const make = (options: ZeropsAgentLoginOptions) =>
       const absences = new Map<string, symbol>();
       const letGoUnlessBack = (key: string, absence: symbol) =>
         Effect.gen(function* () {
-          const kept = (yield* signIns.load)[key];
+          const kept = (yield* signIns.signedAt)[key];
           yield* Effect.sleep(credentialGoneAfter);
-          if (absences.get(key) !== absence || (yield* signIns.load)[key] !== kept) return;
+          if (absences.get(key) !== absence || (yield* signIns.signedAt)[key] !== kept) return;
           yield* signIns.clear(key);
         });
       yield* credentialsHeld.pipe(

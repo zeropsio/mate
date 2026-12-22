@@ -21,8 +21,14 @@
  * credential made in a terminal and authorized in the dashboard: it has no Mate signer, so the
  * hand-over ends it and the new owner signs in through Mate. Project tokens and API-key logins
  * belong to the project and stay. The baseline is kept with the server's sign-in records so a
- * hand-over is seen across a restart. HQ naming nobody leaves that record alone, and access loss
- * still signs a person out.
+ * hand-over is seen across a restart.
+ *
+ * HQ naming nobody after an owner is that owner's loss: HQ clears a Mate's owner only when Zerops
+ * confirmed they left the organization or cannot open the project, and sends no `owner` value on a
+ * read it could not make. From then on anyone the project opens for may act here, so the pass that
+ * hears it signs out the owner's personal logins and those with no Mate signer, and leaves every
+ * other person's. The baseline stays at the owner who left: a Mate stopped or unlinked meanwhile
+ * does it at its next start or link, and the next owner named is still a hand-over.
  *
  * @module ZeropsOffboarding
  */
@@ -70,15 +76,15 @@ const loginKey = (login: ZeropsLogin): string => (login.default ? login.agent : 
 const loginTarget = (login: ZeropsLogin): SignOutTarget =>
   login.default ? { agentId: login.agent } : { loginId: login.id };
 
-/** Every personal login a new owner must not inherit, including one with no Mate signer. */
-function handOverSignOutTargets(
-  newOwner: ZeropsUserId,
+/** Every personal login whose signer `ends` (`undefined`: no Mate signer), present or marked. */
+function personalSignOutTargets(
+  ends: (signer: ZeropsUserId | undefined) => boolean,
   signers: ProjectSigners,
   logins: ReadonlyArray<ZeropsLogin>,
 ): ReadonlyArray<SignOutTarget> {
   const targets = new Map<string, SignOutTarget>();
   for (const [key, signer] of Object.entries(signers)) {
-    if (signer.length === 0 || signer === newOwner) continue;
+    if (signer.length === 0 || !ends(signer)) continue;
     const target = targetOf(key);
     targets.set(targetKey(target), target);
   }
@@ -89,7 +95,7 @@ function handOverSignOutTargets(
       continue;
     }
     const signer = signers[loginKey(login)] ?? login.signedInBy;
-    if (login.state === "not-authorized" || signer === newOwner) continue;
+    if (login.state === "not-authorized" || !ends(signer)) continue;
     targets.set(targetKey(target), target);
   }
   return [...targets.values()];
@@ -115,10 +121,13 @@ export const make = (options: {
         const owner = yield* options.owner;
         const previous = yield* options.signIns.offboardedOwner;
         const handOver = typeof owner === "string" && previous !== undefined && previous !== owner;
+        const lost = owner === null ? previous : undefined;
         const signers = yield* options.signers;
         const targets = new Map<string, SignOutTarget>();
-        if (handOver) {
-          for (const target of handOverSignOutTargets(owner, signers, yield* options.logins))
+        if (handOver || lost !== undefined) {
+          const ends = (signer: ZeropsUserId | undefined) =>
+            handOver ? signer !== owner : signer === undefined || signer === lost;
+          for (const target of personalSignOutTargets(ends, signers, yield* options.logins))
             targets.set(targetKey(target), target);
         }
         for (const [key, signer] of Object.entries(signers)) {
@@ -157,7 +166,7 @@ export const make = (options: {
 
 /**
  * While this is a Zerops project, one pass at start, whenever HQ answers the signers' standing and
- * whenever HQ names another owner.
+ * whenever HQ names another owner or none.
  */
 export const layer = Layer.effect(
   ZeropsOffboarding,
