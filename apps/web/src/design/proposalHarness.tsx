@@ -216,6 +216,11 @@ const MCP_CARDS: ReadonlyArray<{
     proposal: SENTRY,
     status: { kind: "failed", words: "HTTP 401: Invalid token", agent: "Codex" },
   },
+  {
+    id: "linear-add-failed",
+    proposal: LINEAR,
+    status: { kind: "add-failed", words: "It never reached the Mate.", again: true },
+  },
   { id: "linear-declined", proposal: LINEAR, status: { kind: "declined" } },
 ];
 
