@@ -203,6 +203,7 @@ import { type MateRowKeys, typedIntoField } from "./sidebarRowKeys";
 import { SidebarEmptyPlace } from "./SidebarEmptyPlace";
 import { SidebarComingMateRow } from "./SidebarComingMate";
 import {
+  MARKS_THEN_MATE,
   MATE_NAME_AFTER,
   MateSettingsMark,
   ProjectPageMark,
@@ -2794,8 +2795,10 @@ function MateRowView<T extends RosterCandidate>({
               // a fixed one: a flex item drops a leading space.
               <>
                 <span className="min-w-0 truncate">{project}</span>
-                {kid ? null : <ProjectNameMarks />}
-                <span className={MATE_NAME_AFTER}>{`\u00a0· ${name}`}</span>
+                <span className={MARKS_THEN_MATE}>
+                  {kid ? null : <ProjectNameMarks />}
+                  <span className={MATE_NAME_AFTER}>{`\u00a0· ${name}`}</span>
+                </span>
               </>
             )}
           </span>

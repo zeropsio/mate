@@ -271,7 +271,7 @@ function MatePlaceMenu({
   return (
     <Menu onOpenChange={setMenuOpen} open={menuOpen}>
       <MenuTrigger render={press}>{look(true)}</MenuTrigger>
-      <MenuPopup align="start" sideOffset={8} width="sm">
+      <MenuPopup align="start" sideOffset={8} width="md">
         {settings === null ? null : (
           <MenuItem density="roomy" onClick={settings}>
             <SettingsIcon />

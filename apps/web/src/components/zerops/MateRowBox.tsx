@@ -195,7 +195,14 @@ export function MateSettingsMark({
 }
 
 /** "Project · Mate": the Mate's name after the project's, muted, gives way first. */
-export const MATE_NAME_AFTER =
-  "min-w-0 flex-[0_1000_auto] truncate font-normal text-sidebar-muted-foreground";
+export const MATE_NAME_AFTER = "min-w-0 truncate font-normal text-sidebar-muted-foreground";
+
+/**
+ * What stands after a project's name: its marks, then its Mate's name, one line high. Marks that do
+ * not fit beside the Mate's name wrap to a line of their own, and the line shown is the last one
+ * (reversed, packed to its end): the marks go under it, out of sight, and the name closes up.
+ */
+export const MARKS_THEN_MATE =
+  "flex h-5.25 min-w-0 flex-[0_1000_auto] flex-wrap-reverse content-end items-center overflow-hidden";
 
 export const TIME_CLASS = "shrink-0 text-caption text-muted-foreground tabular-nums";

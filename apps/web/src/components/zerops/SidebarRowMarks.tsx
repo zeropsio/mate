@@ -65,13 +65,11 @@ function ProjectTasksWaiting({ appId }: { readonly appId: string }) {
 }
 
 /**
- * Between a project's name and its Mate's (in the row's title), room on both sides; there it gives
- * way before either name does — a mark that no longer fits wraps under the line, out of sight,
- * never cut, and the empty first item keeps it from holding the line alone. Its shrink dwarfs the
- * names' so it gives all its room before the Mate's name loses a letter.
+ * Between a project's name and its Mate's (in the row's title), room on both sides. Where it does
+ * not fit beside the Mate's name it goes out of sight whole (`MARKS_THEN_MATE`), never cut.
  */
 const MARKS =
-  "inline-flex flex-none items-center gap-1.5 in-data-[slot=row-title]:ms-1.75 in-data-[slot=row-title]:me-px in-data-[slot=row-title]:h-5 in-data-[slot=row-title]:min-w-0 in-data-[slot=row-title]:flex-[0_1000000000_auto] in-data-[slot=row-title]:flex-wrap in-data-[slot=row-title]:overflow-hidden in-data-[slot=row-title]:before:-me-1.5 in-data-[slot=row-title]:before:h-full in-data-[slot=row-title]:before:w-0";
+  "inline-flex flex-none items-center gap-1.5 in-data-[slot=row-title]:ms-1.75 in-data-[slot=row-title]:me-px in-data-[slot=row-title]:h-5";
 
 /**
  * The release mark: a rocket and how many merged changes wait for production, in the Needs-you tone
