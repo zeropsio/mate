@@ -555,13 +555,10 @@ const SETUP: MateSetupPages = {
 };
 const SETUP_WITH_EXPRESS: MateSetupPages = { ...SETUP, visits: [...SETUP.visits, "express"] };
 /**
- * How the rows stand, each from its owner: two values in the vault, no tool added, the persona
- * chosen, the crew at rest, the month's cost. The Mac has no owner the menu reads.
+ * How the rows stand where the menu reads their owner: the crew at rest, the month's cost. The
+ * vault, tools, persona and Mac have no door the menu may read yet.
  */
 const SETUP_STATES: MateSetupStates = {
-  vault: "2 values",
-  tools: "None",
-  persona: "Guide",
   crew: "Free",
   services: "$0.20 in 30 days",
 };

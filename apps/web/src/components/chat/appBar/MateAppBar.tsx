@@ -717,8 +717,6 @@ export function MateAppBar({
       MATE_BAR_WORDS.crewFree
     );
   const setupStates: MateSetupStates = mateSetupStates({
-    environmentId,
-    threadId,
     projectId: mate.projectId,
     crew: crewState,
   });
