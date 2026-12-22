@@ -30,9 +30,9 @@ import { mateTintStyle } from "~/components/zerops/mateTint";
 import { useMateSettingsLocation } from "~/components/settingsNext/mates/useMateSettingsLocation";
 import { isElectron } from "~/env";
 import { inShell } from "~/shell";
-import { useAtomCommand } from "~/state/use-atom-command";
 import { voiceEnvironment } from "~/state/voice";
 import { useProjectServices } from "~/zerops/accountData";
+import { useMateCommand } from "~/zerops/accountEnvironments";
 import { useKnownMate } from "~/zerops/useZeropsMates";
 import {
   type BrowserRecorder,
@@ -98,7 +98,8 @@ export function useComposerDictation(box: DictationBox): ComposerDictation {
   const { services } = useProjectServices(mate?.projectId);
   const settings = useMateSettingsLocation(mate?.groupId, mate?.projectId);
   const navigate = useNavigate();
-  const transcribe = useAtomCommand(voiceEnvironment.transcribe, QUIET);
+  // It holds its Mate's connection: with another Mate opened, the one spoken to still answers.
+  const transcribe = useMateCommand(voiceEnvironment.transcribe, QUIET);
   const owner = `${composerTargetKey(box.target)} ${box.question ?? ""}`;
   const [state, setState] = useState<VoiceInputState>(IDLE);
   const [started, setStarted] = useState<DictationStart | null>(null);

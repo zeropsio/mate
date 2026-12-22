@@ -4966,8 +4966,10 @@ function ConversationView(props: ChatViewProps) {
     (
       questionId: string,
       value: string,
-      nextCursor: number,
-      expandedCursor: number,
+      // The composer places its own cursor. Focusing the editor from here, before it holds
+      // `value`, made it say its old words again, over the new ones.
+      _nextCursor: number,
+      _expandedCursor: number,
       _cursorAdjacentToMention: boolean,
     ) => {
       if (!activePendingUserInput) {
@@ -4988,16 +4990,8 @@ function ConversationView(props: ChatViewProps) {
           ),
         },
       }));
-      const snapshot = composerRef.current?.readSnapshot();
-      if (
-        snapshot?.value !== value ||
-        snapshot.cursor !== nextCursor ||
-        snapshot.expandedCursor !== expandedCursor
-      ) {
-        composerRef.current?.focusAt(nextCursor);
-      }
     },
-    [activePendingUserInput, composerRef],
+    [activePendingUserInput],
   );
 
   const onAdvanceActivePendingUserInput = useCallback(() => {
