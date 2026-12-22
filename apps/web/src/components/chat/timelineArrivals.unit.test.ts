@@ -10,6 +10,7 @@ import {
   earlierTurnsReached,
   idleSeamDrops,
   messagesMovedUnderCard,
+  rowGap,
   type MessagesTimelineRow,
 } from "./MessagesTimeline.logic";
 import { turnRunCards } from "./__fixtures__/runCards";
@@ -275,4 +276,21 @@ it("CS-EARLIERREACHED: Scrolling up toward the line of earlier turns loads them 
   expect(reached({ loading: true })).toBe(false);
   // The page landed and the list kept the row read: no move of the person's, no next page.
   expect(reached({ moved: false })).toBe(false);
+});
+
+// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts | return endsInCopyLine(previous) ? "run-after-words" : "run"; → return isMateProse(previous) ? "run-after-words" : "run";
+it("CS-CARDROOM: What follows an answer that left a change's card keeps a whole turn's room from that card, and a copy line's room less only under words that end in one; breaks: on a phone the Mate's next message sticks to the change card over it", () => {
+  const answer = (cards: ReadonlyArray<{ readonly number: number }>) =>
+    ({ kind: "message", message: { role: "assistant" }, report: { cards } }) as never;
+  const next = {
+    run: { kind: "work-line" },
+    person: { kind: "message", message: { role: "user" } },
+    chapter: { kind: "task-ask" },
+  };
+  const under = (cards: ReadonlyArray<{ readonly number: number }>) =>
+    Object.values(next).map((row) => rowGap(answer(cards), row as never));
+  expect({ card: under([{ number: 9 }]), words: under([]) }).toEqual({
+    card: ["run", "turn", "chapter"],
+    words: ["run-after-words", "turn-after-words", "chapter-words"],
+  });
 });
