@@ -1450,7 +1450,6 @@ export function BoardLanes({
               />
             ) : undefined
           }
-          count={lane.count}
           id={heading}
           lane={lane.id}
           name={lane.name}

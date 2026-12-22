@@ -826,7 +826,7 @@ export interface BoardChangeItem {
   readonly heldOnBoard?: true;
   /**
    * Merged, and HQ's Work stands it in no release (not carried, or its application has no
-   * production it goes to): listed, its row says so, and Merged's count, HQ's carries, leaves it out.
+   * production it goes to): listed, and its row says so.
    */
   readonly outsideRelease?: true;
 }
@@ -908,13 +908,13 @@ const taskItem = (row: BoardRow): BoardItem => ({ kind: "task", key: row.id, row
  * one row, the task leaving the lane it stood in. Drafts lead Drafts and accepted changes lead
  * Pull requests; what waits on the reader stands in its stop's lane like any other. An ended lane
  * shows its latest few (`Board.shown`), the rest (`rest`) once the reader opens it (`opened`);
- * Merged and Live show the ones that merged this week, never fewer than their latest few, and
- * count the week's while they hold earlier ones too. A dropped change stands in Stopped by when it
+ * Merged and Live show the ones that merged this week, never fewer than their latest few. No lane
+ * says how many it holds. A dropped change stands in Stopped by when it
  * was dropped, among the tasks that stopped, where no task on the Board carries it: one a task
  * carries is that task's row.
  *
- * Until the Board stands read, its tasks and its changes (`changeRead`), no lane holds a row or
- * a count, so nothing is drawn that the read Board would take back. While its tasks read there is no lane at all: nothing else
+ * Until the Board stands read, its tasks and its changes (`changeRead`), no lane holds a
+ * row, so nothing is drawn that the read Board would take back. While its tasks read there is no lane at all: nothing else
  * says how many rows each will hold. Once the tasks are in, each lane stands with its heading and
  * a placeholder for each row it would show from what is in hand, an ended lane no more than its
  * latest few.
@@ -924,8 +924,7 @@ const taskItem = (row: BoardRow): BoardItem => ({ kind: "task", key: row.id, row
  * from; one that brought none the Board lists says so. `brought` counts, by version, the rows Live
  * holds with that version picked, for the picker to show beside each: HQ's counts over all its live
  * work where the Board reads them (`history`). Live work HQ holds that the Board has not read
- * (`history.unread`) counts in Live's heading and in its fold's "Show N earlier", which reads it;
- * while HQ's count of it reads, Live's heading counts nothing. How the Board stands over all
+ * (`history.unread`) counts in its fold's "Show N earlier", which reads it. How the Board stands over all
  * of its reads is one answer beside the lanes (`BoardStanding`).
  */
 export function boardLanes(
@@ -1067,7 +1066,6 @@ export function boardLanes(
       return [
         {
           ...lane,
-          count: undefined,
           items: [],
           rest: [],
           open: false,
@@ -1081,11 +1079,8 @@ export function boardLanes(
     const rows = items.map((item) =>
       item.kind === "change" && heldByIt(item) ? { ...item, heldOnBoard: true as const } : item,
     );
-    // Live work HQ holds that no read here holds yet: it waits behind Live's fold. While HQ's count
-    // of it reads, Live counts nothing: what is read so far would be taken back as it lands.
-    const counting = lane.id === "live" && picked === undefined && history !== undefined;
-    const unread = counting ? (history.unread ?? 0) : 0;
-    const uncounted = counting && history.unread === undefined;
+    // Live work HQ holds that no read here holds yet: it waits behind Live's fold.
+    const unread = lane.id === "live" && picked === undefined ? (history?.unread ?? 0) : 0;
     if (items.length === 0 && picked === undefined && unread === 0) return [];
     const endedRows = [...tasks, ...landed.map(({ at }) => ({ endedAt: at }))];
     // An ended lane holds what ended this week, and never fewer than its latest few: one that ended
@@ -1098,25 +1093,9 @@ export function boardLanes(
     const fold = week === null ? null : Math.max(week, RECENT_SHOWN);
     const folds = fold !== null && items.length > fold;
     const more = folds || unread > 0;
-    // Live counts every change it holds; Merged, those HQ's release carries (one count, HQ's: the
-    // Mate's setup changes, carried by none, count nowhere). HQ's read holds only the tasks that ended last,
-    // so Done's and Stopped's headings never count their rows once they fold: they say how many
-    // ended this week, or nothing.
-    const endedThisWeek = (lane.id === "done" || lane.id === "stopped") && more ? week : null;
-    const counted =
-      items.filter((item) => item.kind !== "change" || item.outsideRelease !== true).length +
-      unread;
     return [
       {
         ...lane,
-        count:
-          endedThisWeek !== null
-            ? endedThisWeek > 0
-              ? `${String(endedThisWeek)} this week`
-              : undefined
-            : uncounted || counted === 0
-              ? undefined
-              : String(counted),
         items: folds ? rows.slice(0, fold) : rows,
         // Past its latest few, the rest, opened in place while the reader asked for them (`open`).
         rest: folds ? rows.slice(fold) : [],
