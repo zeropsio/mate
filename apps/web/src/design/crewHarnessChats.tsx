@@ -37,7 +37,7 @@ import { WorkspacePageHeader } from "~/components/WorkspacePageHeader";
 import type { CrewTimeline } from "~/components/zerops/crew/CrewTaskCard";
 import type { TimelineEntry } from "~/session-logic";
 import { zeropsFeeds } from "~/zerops/feeds";
-import { emptyInventoryRegistry } from "./harnessKit";
+import { emptyInventoryRegistry } from "./mount";
 import { readCrewThread, type CrewRead } from "~/zerops/crew/useCrew";
 import { ZeropsSessionContext } from "~/zerops/sessionContext";
 import type { ZeropsSessionValue } from "~/zerops/ZeropsSessionProvider";

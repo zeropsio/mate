@@ -24,6 +24,7 @@ import {
 } from "vite-plus";
 import pkg from "./package.json" with { type: "json" };
 import { buildHasRoom, DESIGN_HARNESS_PASS } from "./scripts/designHarnessPass.ts";
+import { designPageModulesPlugin } from "./scripts/designPageModules.ts";
 import { cacheReactCompiler } from "./scripts/reactCompilerCache.ts";
 
 import { normalizeBasePath } from "@t3tools/shared/basePath";
@@ -944,6 +945,8 @@ export default defineConfig(({ command, mode }) => {
             alone: designHarness === "alone" && !designHarnessPass,
             writesPage: harnessBuild,
           })),
+      // Bundled dev serves a page's modules in chunks of its own.
+      ...(base === "/" && !bundledDev ? [designPageModulesPlugin()] : []),
       // Without room, the harness pass is a process of its own after this build (`build:harness`).
       ...(designHarness === "beside" && !harnessBuild && buildHasRoom
         ? [designHarnessBesidePlugin()]

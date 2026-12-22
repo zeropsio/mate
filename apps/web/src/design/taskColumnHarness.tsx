@@ -22,7 +22,7 @@ import {
 import { TaskChapterView } from "~/components/zerops/MateTaskCard";
 import { BoardPlanCardView } from "~/components/zerops/board/BoardPlanCard";
 import { RegistryContext } from "@effect/atom-react";
-import { emptyInventoryRegistry } from "./harnessKit";
+import { emptyInventoryRegistry } from "./mount";
 import { stepOf } from "~/zerops/runSteps/steps";
 import type { WorkLogEntry } from "~/session-logic";
 import { harnessAppearance } from "./harnessPage";

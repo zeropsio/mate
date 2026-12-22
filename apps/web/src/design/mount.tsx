@@ -14,7 +14,7 @@ import {
   type OperationInput,
   type Operations,
 } from "@t3tools/client-runtime/data";
-import { fixtureOrganization } from "@t3tools/client-runtime/data/fixtures";
+import { fixtureOrganization, liveProjects, ORG } from "@t3tools/client-runtime/data/fixtures";
 import { EMPTY_ENVIRONMENT_THREAD_STATE } from "@t3tools/client-runtime/state/threads";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { RunningLine } from "@t3tools/client-runtime/zerops/activity/runningNow";
@@ -644,6 +644,19 @@ export function legacyStateElement(
   route?: FlowRoute,
 ): ReactElement {
   return withRouter(withEvidence(evidence, view), route);
+}
+
+/** The empty roster the legacy pages use beside their own fixture facts. */
+export function emptyInventoryRegistry(registry = AtomRegistry.make()): AtomRegistry.AtomRegistry {
+  const store = makeAccountStore(registry);
+  for (const input of liveProjects(ORG, [])) store.dispatch(input);
+  registry.set(accountReadsAtom, {
+    organization: fixtureOrganization(ORG),
+    data: store.data,
+    demandDetail: () => () => {},
+    renewHeld: () => {},
+  });
+  return registry;
 }
 
 type FlowFrame =

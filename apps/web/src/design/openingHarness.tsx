@@ -41,6 +41,7 @@ import { Textarea } from "~/components/ui/textarea";
 import { MateEmptyStateView } from "~/components/zerops/ZeropsMateEmptyState";
 import "../index.css";
 import { harnessAppBar } from "./app-bar.fixtures";
+import { legacyStateElement } from "./mount";
 
 const HARNESS_ENVIRONMENT = EnvironmentId.make("environment-opening-harness");
 
@@ -239,7 +240,7 @@ const host = document.getElementById("design");
 if (host) {
   createRoot(host).render(
     <StrictMode>
-      <Harness />
+      {legacyStateElement(<Harness />, { viewer: { activeOrganization: null, user: null } })}
     </StrictMode>,
   );
 }

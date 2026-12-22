@@ -10,9 +10,6 @@ import {
   createRouter,
   RouterProvider,
 } from "@tanstack/react-router";
-import { accountReadsAtom, makeAccountStore } from "@t3tools/client-runtime/data";
-import { fixtureOrganization, liveProjects, ORG } from "@t3tools/client-runtime/data/fixtures";
-import { AtomRegistry } from "effect/reactivity";
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 
@@ -23,19 +20,6 @@ import { KitPage } from "~/kit/KitPage";
 
 const readSearch = (): KitSearch =>
   validateKitSearch(Object.fromEntries(new URLSearchParams(location.search)));
-
-/** The empty roster the legacy pages use beside their own fixture facts. */
-export function emptyInventoryRegistry(registry = AtomRegistry.make()): AtomRegistry.AtomRegistry {
-  const store = makeAccountStore(registry);
-  for (const input of liveProjects(ORG, [])) store.dispatch(input);
-  registry.set(accountReadsAtom, {
-    organization: fixtureOrganization(ORG),
-    data: store.data,
-    demandDetail: () => () => {},
-    renewHeld: () => {},
-  });
-  return registry;
-}
 
 function HarnessKit() {
   const [search, setSearch] = useState(readSearch);

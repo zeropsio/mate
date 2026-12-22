@@ -147,7 +147,7 @@ import type { ZeropsMateOwner } from "~/zerops/useZeropsMateOwners";
 import type { CrewDigest } from "@t3tools/shared/mateLink";
 import type { MateLiveView } from "@t3tools/shared/hqMates";
 import { harnessAppBar } from "./app-bar.fixtures";
-import { emptyInventoryRegistry } from "./harnessKit";
+import { emptyInventoryRegistry } from "./mount";
 import { ZeropsSessionContext } from "~/zerops/sessionContext";
 import { menuTreeAtom } from "~/zerops/menuRows";
 import type { ZeropsSessionValue } from "~/zerops/ZeropsSessionProvider";

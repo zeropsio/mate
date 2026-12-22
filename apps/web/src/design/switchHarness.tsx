@@ -118,7 +118,7 @@ import { ComposerAskArrival } from "~/components/chat/ComposerAsk";
 import { ComposerPendingUserInputPanel } from "~/components/chat/ComposerPendingUserInputPanel";
 import { MateFace } from "~/components/zerops/primitives";
 import { roomOverEnd, useComposerOverlayInsets } from "~/components/useComposerOverlayInsets";
-import { emptyInventoryRegistry } from "./harnessKit";
+import { emptyInventoryRegistry } from "./mount";
 import type { AppRouter } from "~/router";
 import { AccountDataContext, type AccountData } from "~/zerops/accountData";
 import { AccountOperationsContext, type AccountOperations } from "~/zerops/accountOperations";

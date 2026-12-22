@@ -24,7 +24,7 @@ import {
   type TimelineRowSharedState,
 } from "~/components/chat/timelineContext";
 import { RegistryContext } from "@effect/atom-react";
-import { emptyInventoryRegistry } from "./harnessKit";
+import { emptyInventoryRegistry } from "./mount";
 import type { MessagesTimelineRow, RecordItem } from "~/components/chat/MessagesTimeline.logic";
 import { RunChat } from "~/components/chat/RunChat";
 import { setRunFold } from "~/components/chat/runCard.logic";
