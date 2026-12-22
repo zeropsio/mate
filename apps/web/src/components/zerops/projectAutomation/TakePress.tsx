@@ -72,7 +72,7 @@ export function TakePress({
       </MenuTrigger>
       <MenuPopup align={align} width="sm">
         <MenuGroup>
-          <MenuGroupLabel>Take it into</MenuGroupLabel>
+          <MenuGroupLabel>Assign to mate</MenuGroupLabel>
           {menu.mates.map((mate) => (
             <Fragment key={mate.projectId}>
               {mate.off !== null ? (

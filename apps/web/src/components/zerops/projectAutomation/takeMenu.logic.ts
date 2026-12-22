@@ -50,7 +50,7 @@ interface TakeMenuMate {
 export type TakeMenu =
   /** One Mate, no crew to give: Take takes the task into it at once. */
   | { readonly kind: "press"; readonly mate: TakeMenuMate }
-  /** *Take it into*: each Mate, its crews under it. */
+  /** *Assign to mate*: each Mate, its crews under it. */
   | { readonly kind: "menu"; readonly mates: ReadonlyArray<TakeMenuMate> };
 
 /**
