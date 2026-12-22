@@ -195,7 +195,7 @@ function Proposal({
   const person = useProjection(hqProjectPerson, home === undefined ? null : home, UNKNOWN_PERSON);
   const chief = chiefMessageTarget(person?.chief?.projectId);
   // The project HQ carries an approved effect out on, as navigation shows it there: a message's
-  // named Mate's, any other effect's the conversation's own.
+  // named Mate's, any other effect's the one it acts on.
   const effectProjectId =
     proposal.kind === "mate.message"
       ? proposal.params.to.projectId
@@ -203,7 +203,7 @@ function Proposal({
         ? chief.kind === "chief"
           ? chief.projectId
           : undefined
-        : home?.projectId;
+        : (proposal.projectId ?? home?.projectId);
   const effect = useProjection(
     proposalEffectOf,
     home === undefined || effectProjectId === undefined
@@ -491,12 +491,20 @@ function Proposal({
       case "service.restart":
       case "service.start":
       case "service.stop":
-        return { id: randomUUID(), effect: { kind: proposal.kind, serviceId: proposal.serviceId } };
+        return {
+          id: randomUUID(),
+          effect: {
+            kind: proposal.kind,
+            projectId: proposal.projectId,
+            serviceId: proposal.serviceId,
+          },
+        };
       case "domain.add":
         return {
           id: randomUUID(),
           effect: {
             kind: "domain.add",
+            projectId: proposal.projectId,
             serviceId: proposal.serviceId,
             domains: proposal.params.domains,
             port: proposal.params.port,

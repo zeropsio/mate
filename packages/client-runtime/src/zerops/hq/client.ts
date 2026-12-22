@@ -531,10 +531,13 @@ interface HqPlacementSide {
 export type HqProposalEffect =
   | {
       readonly kind: "service.restart" | "service.start" | "service.stop";
+      /** The project it acts on, a Stage the Mate proposed for as well as the conversation's own. */
+      readonly projectId: string;
       readonly serviceId: string;
     }
   | {
       readonly kind: "domain.add";
+      readonly projectId: string;
       readonly serviceId: string;
       readonly domains: ReadonlyArray<string>;
       readonly port: number;
