@@ -40,6 +40,7 @@ import {
   type AtomCommandResult,
 } from "@t3tools/client-runtime/state/runtime";
 import { classifyMarkdownImageSource } from "@t3tools/client-runtime/markdown-images";
+import { isWorkspaceFilmPreviewPath } from "@t3tools/shared/filePreview";
 import * as Cause from "effect/Cause";
 import { AsyncResult } from "effect/reactivity";
 import React, {
@@ -1591,26 +1592,49 @@ function OpenableMarkdownImage({
   );
 }
 
-/** Locally authored pictures demand their bytes through the account image projection. */
-const ChatMarkdownWorkspaceImage = memo(function ChatMarkdownWorkspaceImage(props: {
+/** A file of the conversation's a text shows: a film plays in its place, a picture stands in it. */
+const ChatMarkdownWorkspaceMedia = memo(function ChatMarkdownWorkspaceMedia(props: {
   readonly threadRef: ScopedThreadRef;
   readonly path: string;
   readonly alt: string;
   readonly source: string;
 }) {
+  const { alt, path, source } = props;
   const assetUrl = useAssetUrlState(props.threadRef.environmentId, {
     _tag: "workspace-file",
     threadId: props.threadRef.threadId,
-    path: props.path,
+    path,
   });
-  const size = useMateImageSize(assetUrl._tag === "Success" ? assetUrl.url : undefined);
+  const file = {
+    alt,
+    source,
+    url: assetUrl._tag === "Success" ? assetUrl.url : undefined,
+    reading: assetUrl._tag === "Loading",
+  };
+  return isWorkspaceFilmPreviewPath(path) ? (
+    <ChatMarkdownFilm {...file} />
+  ) : (
+    <ChatMarkdownWorkspaceImage {...file} path={path} />
+  );
+});
+
+/** A file a text shows: its address once read; with none and no read on, it could not be. */
+interface MarkdownWorkspaceFile {
+  readonly alt: string;
+  readonly source: string;
+  readonly url: string | undefined;
+  readonly reading: boolean;
+}
+
+/** Locally authored pictures demand their bytes through the account image projection. */
+function ChatMarkdownWorkspaceImage(props: MarkdownWorkspaceFile & { readonly path: string }) {
+  const { reading, url } = props;
+  const size = useMateImageSize(url);
   const room = useImageRoom(props.path, true, undefined, size.kind === "known" ? size : undefined);
   // Drawn before its Mate has told its size, it would take its shape under the reader once shown:
   // the conversation is placed out of sight until it has (`useTimelineRowReading`). A row drawn
   // far from the view reads its size too, so it holds the conversation only for that read.
-  useTimelineRowReading(
-    room.width === undefined && (size.kind === "reading" || assetUrl._tag === "Loading"),
-  );
+  useTimelineRowReading(room.width === undefined && (size.kind === "reading" || reading));
   // A room drawn while its picture was read stays when the read fails, the words that say so in
   // it. Taken down to the words' line after the conversation had shown, two rooms took 236 px
   // off their row, and the list, sizing its rows anew for it, stood the rows under a page
@@ -1618,26 +1642,22 @@ const ChatMarkdownWorkspaceImage = memo(function ChatMarkdownWorkspaceImage(prop
   const [roomDrawn, setRoomDrawn] = useState(false);
   // The address whose picture could not be shown: its room says so (`AssetImage`).
   const [unshown, setUnshown] = useState<string>();
-  const reading = assetUrl._tag !== "Success" && assetUrl._tag !== "Failure";
   if (reading && !roomDrawn) setRoomDrawn(true);
-  if (assetUrl._tag === "Failure" && !roomDrawn)
+  if (url === undefined && !reading && !roomDrawn)
     return <ChatMarkdownImageFallback alt={props.alt} />;
-  if (assetUrl._tag !== "Success" || unshown === assetUrl.url) {
+  if (url === undefined || unshown === url) {
     // Reserve the size already observed for this conversation occurrence.
     return (
       <PictureRoom alt={props.alt} reading={reading} room={room}>
         {reading ? null : (
           <ChatMarkdownImageFallback
             alt={props.alt}
-            {...(assetUrl._tag === "Success" && openableAddress(assetUrl.url) !== undefined
-              ? { href: assetUrl.url }
-              : {})}
+            {...(url !== undefined && openableAddress(url) !== undefined ? { href: url } : {})}
           />
         )}
       </PictureRoom>
     );
   }
-  const url = assetUrl.url;
   return (
     <OpenableMarkdownImage alt={props.alt} source={props.source} block roomed={room.openerRoomed}>
       <AssetImage
@@ -1661,7 +1681,42 @@ const ChatMarkdownWorkspaceImage = memo(function ChatMarkdownWorkspaceImage(prop
       />
     </OpenableMarkdownImage>
   );
-});
+}
+
+/**
+ * A film a text shows as it shows a picture (`![The walk](/tmp/walk.mp4)`): it plays in its place,
+ * read as it plays. Its room is a picture's, 16:9 across the text, before its bytes, while they
+ * come and when they never do, so nothing under it moves.
+ */
+function ChatMarkdownFilm({ alt, source, url, reading }: MarkdownWorkspaceFile) {
+  // The address whose film the browser could not play.
+  const [unplayed, setUnplayed] = useState<string>();
+  const label = alt || "The film";
+  return (
+    <span
+      {...(reading ? { role: "status", "aria-busy": true, "aria-label": label } : {})}
+      className="my-1 flex aspect-video w-full max-w-[30rem] items-center justify-center overflow-hidden rounded-control border border-border/40"
+      data-markdown-copy={markdownImage(alt, source)}
+    >
+      {url !== undefined && unplayed !== url ? (
+        <video
+          aria-label={label}
+          className="size-full object-contain"
+          controls
+          onError={() => setUnplayed(url)}
+          playsInline
+          preload="metadata"
+          src={url}
+        />
+      ) : reading ? null : (
+        <Text className="inline-flex min-w-0 items-center gap-1.5 px-2 py-1" variant="note">
+          <TriangleAlertIcon aria-hidden className="size-3.5 shrink-0" />
+          {alt.length > 0 ? `Film couldn't load · ${alt}` : "Film couldn't load"}
+        </Text>
+      )}
+    </span>
+  );
+}
 
 /** A picture from an address of its own, holding its room as a workspace picture does. */
 function DirectMarkdownImage({
@@ -2896,7 +2951,7 @@ const CHAT_MARKDOWN_COMPONENTS = {
     }
     if (imageSource._tag === "WorkspaceFile" && threadRef) {
       return (
-        <ChatMarkdownWorkspaceImage
+        <ChatMarkdownWorkspaceMedia
           threadRef={threadRef}
           path={imageSource.path}
           alt={altText}

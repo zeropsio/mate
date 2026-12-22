@@ -13,6 +13,9 @@ export const WORKSPACE_IMAGE_PREVIEW_EXTENSIONS = [
   ".webp",
 ] as const;
 
+/** The films a message plays in its place: what a browser plays by itself. */
+const WORKSPACE_FILM_PREVIEW_EXTENSIONS = [".m4v", ".mov", ".mp4", ".webm"] as const;
+
 const IMAGE_MIME_TYPE_BY_EXTENSION = new Map([
   [".avif", "image/avif"],
   [".gif", "image/gif"],
@@ -46,6 +49,10 @@ export function isWorkspaceImagePreviewPath(path: string): boolean {
   return hasPreviewExtension(path, WORKSPACE_IMAGE_PREVIEW_EXTENSIONS);
 }
 
+export function isWorkspaceFilmPreviewPath(path: string): boolean {
+  return hasPreviewExtension(path, WORKSPACE_FILM_PREVIEW_EXTENSIONS);
+}
+
 /** The id zcp gives a picture it keeps, as an answer shows it: `![x](shot-3)`. */
 export const KEPT_PICTURE_ID = /^shot-[1-9][0-9]*$/;
 
@@ -57,5 +64,9 @@ export function isKeptPicturePath(path: string): boolean {
 }
 
 export function isWorkspacePreviewEntryPath(path: string): boolean {
-  return isWorkspaceBrowserPreviewPath(path) || isWorkspaceImagePreviewPath(path);
+  return (
+    isWorkspaceBrowserPreviewPath(path) ||
+    isWorkspaceImagePreviewPath(path) ||
+    isWorkspaceFilmPreviewPath(path)
+  );
 }

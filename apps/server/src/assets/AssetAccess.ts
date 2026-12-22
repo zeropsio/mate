@@ -17,6 +17,7 @@ import {
   AssetWorkspaceRootNormalizationError,
 } from "@t3tools/contracts";
 import {
+  isWorkspaceFilmPreviewPath,
   isWorkspaceImagePreviewPath,
   isWorkspacePreviewEntryPath,
   mediaMimeTypeFromExtension,
@@ -230,6 +231,10 @@ const isStrictlyInside = (path: Path.Path, root: string, file: string): boolean 
 const isLiteralImageFile = (path: Path.Path, filePath: string): boolean =>
   mediaMimeTypeFromExtension(path.extname(filePath))?.startsWith("image/") === true;
 
+/** A film by the same literal extension: `play.mp4#x.txt` is text. */
+const isLiteralFilmFile = (path: Path.Path, filePath: string): boolean =>
+  isWorkspaceFilmPreviewPath(path.extname(filePath));
+
 const resolveCanonicalFile = Effect.fn("AssetAccess.resolveCanonicalFile")(function* (
   filePath: string,
 ) {
@@ -353,17 +358,18 @@ const pinExactMediaFile = Effect.fn("AssetAccess.pinExactMediaFile")(function* (
 });
 
 /**
- * An image the Mate put in a reply from outside the thread's workspace root.
+ * An image, or a film, the Mate put in a reply from outside the thread's workspace root.
  * Served only when its canonical path, every symlink resolved, lies inside
  * one of {@link outsideWorkspaceImageRoots} (resolved the same way) and is
- * literally an image; pinned by device and inode like a `media-file`. A root
- * that resolves to the filesystem root is skipped, or it would open every
- * image on the host.
+ * literally what was asked for (`shows`); pinned by device and inode like a
+ * `media-file`. A root that resolves to the filesystem root is skipped, or it
+ * would open every image on the host.
  */
-const resolveOutsideWorkspaceImage = Effect.fn("AssetAccess.resolveOutsideWorkspaceImage")(
+const resolveOutsideWorkspaceMedia = Effect.fn("AssetAccess.resolveOutsideWorkspaceMedia")(
   function* (
     resource: Extract<AssetResource, { readonly _tag: "workspace-file" }>,
     outsideRoot: AssetWorkspacePathValidationError,
+    shows: (path: Path.Path, filePath: string) => boolean,
   ) {
     const fileSystem = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
@@ -388,7 +394,7 @@ const resolveOutsideWorkspaceImage = Effect.fn("AssetAccess.resolveOutsideWorksp
     if (!insideRoot) {
       return yield* outsideRoot;
     }
-    if (!isLiteralImageFile(path, canonicalFile)) {
+    if (!shows(path, canonicalFile)) {
       return yield* new AssetPreviewTypeValidationError({ resource });
     }
     const pinned = yield* pinExactMediaFile(canonicalFile).pipe(Effect.mapError(inspectionFailed));
@@ -427,9 +433,10 @@ export const resolveConversationImageFile = Effect.fn("resolveConversationImageF
   const file = yield* resolveCanonicalWorkspaceFile({ workspaceRoot, relativePath });
   if (file && isLiteralImageFile(path, file)) return file;
   if (path.isAbsolute(resource.path)) {
-    const image = yield* resolveOutsideWorkspaceImage(
+    const image = yield* resolveOutsideWorkspaceMedia(
       resource,
       new AssetWorkspacePathValidationError({ resource, cause: "Outside workspace" }),
+      isLiteralImageFile,
     );
     return image.canonicalFile;
   }
@@ -640,23 +647,31 @@ export const issueAssetUrl = Effect.fn("AssetAccess.issueAssetUrl")(function* (i
           resource: input.resource,
           cause: withinRoot.failure,
         });
+        const film = isWorkspaceFilmPreviewPath(input.resource.path);
         if (
           !path.isAbsolute(input.resource.path) ||
-          !isWorkspaceImagePreviewPath(input.resource.path)
+          !(film || isWorkspaceImagePreviewPath(input.resource.path))
         ) {
           return yield* outsideRoot;
         }
-        const image = yield* resolveOutsideWorkspaceImage(input.resource, outsideRoot);
-        imageDimensions = image.dimensions;
-        canonicalMediaPath = image.canonicalFile;
+        const media = yield* resolveOutsideWorkspaceMedia(
+          input.resource,
+          outsideRoot,
+          film ? isLiteralFilmFile : isLiteralImageFile,
+        );
+        // A film is streamed from its file, never kept as the conversation's copy of a picture.
+        if (!film) {
+          imageDimensions = media.dimensions;
+          canonicalMediaPath = media.canonicalFile;
+        }
         claims = {
           version: 1,
           kind: "media-file-exact",
-          filePath: image.canonicalFile,
-          ...image.identity,
+          filePath: media.canonicalFile,
+          ...media.identity,
           expiresAt,
         };
-        fileName = path.basename(image.canonicalFile);
+        fileName = path.basename(media.canonicalFile);
         break;
       }
       const resolved = withinRoot.success;
@@ -701,7 +716,9 @@ export const issueAssetUrl = Effect.fn("AssetAccess.issueAssetUrl")(function* (i
         imageDimensions = yield* readImageDimensionsFromHeader(canonicalFile);
       }
       claims =
-        isWorkspaceImagePreviewPath(resolved.relativePath) || input.exactFile === true
+        isWorkspaceImagePreviewPath(resolved.relativePath) ||
+        isWorkspaceFilmPreviewPath(resolved.relativePath) ||
+        input.exactFile === true
           ? {
               version: 1,
               kind: "workspace-file-exact",

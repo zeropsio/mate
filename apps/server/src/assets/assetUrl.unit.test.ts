@@ -231,6 +231,36 @@ it.effect(
     ),
 );
 
+// witness: apps/server/src/assets/AssetAccess.ts | film ? isLiteralFilmFile : isLiteralImageFile, → isLiteralImageFile,
+it.effect(
+  "AS-FILM: A film an answer shows opens by its path, in the workspace or in the Mate's own folders beside it, and a link named as a film that leads to any other file opens nothing; breaks: a crew's film of what it built stands in the chat as a picture that couldn't load",
+  () =>
+    provided(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const { root, secret } = yield* disk;
+        workspaceRoot = root;
+        record = [];
+        const walk = path.join(path.dirname(secret), "walk.mp4");
+        const posing = path.join(path.dirname(secret), "posing.mp4");
+        yield* fs.writeFileString(walk, "film");
+        yield* fs.writeFileString(path.join(root, "walk.webm"), "film");
+        yield* fs.symlink(secret, posing);
+        const opens = (reach: typeof READER, at: string) =>
+          asked(reach, { _tag: "workspace-file", path: at });
+        expect([yield* opens(WORKER, walk), yield* opens(WORKER, "walk.webm")]).toEqual([
+          "signed",
+          "signed",
+        ]);
+        expect(yield* opens(WORKER, posing)).toBe("AssetPreviewTypeValidationError");
+        expect(yield* opens(READER, walk)).toBe("AssetWorkspaceAssetNotFoundError");
+        said(`The whole walk: ![The walk](${walk})`);
+        expect(yield* opens(READER, walk)).toBe("signed");
+      }),
+    ),
+);
+
 // witness: apps/server/src/assets/assetUrl.ts | return path.resolve(markdownRoot, relative) === requested; → return path.resolve(root, relative) === requested;
 it.effect(
   "AS-READER-ROUTES: A reader opens every picture the chat draws from an answer, as the chat parses and joins it: relative to the conversation's sole checkout, a destination holding parentheses, a picture by reference, raw HTML, and an answer kept whole beside its preview; breaks: a Read-only watcher sees a broken picture the Owner sees (Jan's re-audit L-1, review of b86)",
