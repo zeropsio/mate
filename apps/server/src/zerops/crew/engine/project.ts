@@ -45,6 +45,7 @@ import {
   landsVerdict,
   leftStanding,
   leftUnfinished,
+  reviewWithLead,
   stopWithLead,
   type LandsRead,
 } from "./decide.run.ts";
@@ -326,7 +327,11 @@ const taskAttention = (
         state.lead.serving?.taskId === task.id && lead !== undefined && lead.active !== null;
       // The lead waits for a review it planned (`reviewUnderWay`): that review's own row says what
       // holds it (its question to you, its plan to start), never a second need here.
-      return reviewing || reviewUnderWay(state, task) || nowMs - task.updatedAt < UNATTENDED_MS
+      // In a run its lead judges it in its turn, however long that takes (`reviewWithLead`).
+      return reviewing ||
+        reviewWithLead(state, task) ||
+        reviewUnderWay(state, task) ||
+        nowMs - task.updatedAt < UNATTENDED_MS
         ? undefined
         : row("review-wait");
     }

@@ -1059,7 +1059,7 @@ it("CD-LEADSTOPS: A piece of a led run that stops goes to its lead first, with w
   ]).toEqual(["parked", [], true, true, ["parked"], ["HUD bar", 0, ["parked"]]]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.run.ts |   task.runId === runOn(state)?.id && →   task.runId === runningRun(state)?.id &&
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts |   task.runId !== null && task.runId === runOn(state)?.id; →   task.runId !== null && task.runId === runningRun(state)?.id;
 it("CD-PAUSEDSTOP: A piece that stopped in a run the person paused stays its lead's: nothing of it is on the person's Needs you while the run is paused, and the lead is woken for it as the run resumes; breaks: pausing a crew asks its person about every stopped piece, and the ask vanishes again as they resume", () => {
   const w = personAccepts("HUD");
   w.quiet();
