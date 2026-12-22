@@ -58,14 +58,22 @@ export function DictationPresses({
 }) {
   const cue = useWaitCue(phase === "writing");
   const running = phase !== "idle" && phase !== "failed";
-  // Pressed from the keyboard, the focus goes with the press that took its place.
+  // Pressed from the keyboard, the focus stays among the presses as they take each other's place:
+  // on the way out while Done cannot be pressed. Words that landed took it to the field.
   const pressesRef = useRef<HTMLSpanElement>(null);
   const keyed = useRef(false);
   useEffect(() => {
     if (!keyed.current) return;
-    pressesRef.current?.querySelector<HTMLElement>("[data-dictation-press]")?.focus();
-    if (!running) keyed.current = false;
-  }, [running]);
+    const presses = pressesRef.current;
+    const held = document.activeElement;
+    if (held === document.body || presses?.contains(held) === true) {
+      const next =
+        presses?.querySelector<HTMLElement>("[data-dictation-press]:not(:disabled)") ??
+        presses?.querySelector<HTMLElement>("button:not(:disabled)");
+      next?.focus();
+    }
+    if (phase === "idle" || phase === "failed") keyed.current = false;
+  }, [phase]);
   const size = thumb ? "icon-md" : "icon-sm";
   return (
     <span ref={pressesRef} className="flex shrink-0 items-center gap-1" data-dictation={phase}>
