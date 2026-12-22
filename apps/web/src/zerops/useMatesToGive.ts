@@ -1,7 +1,8 @@
 /**
- * The Mates files shared to the app can go to (`sharedFiles.ts`): every Mate of the account, the
- * viewer's own first, whatever the menu shows of them now (`Mine`, a phone's closed menu, the
- * settings' own). `candidate` is what Zerops holds of one, absent until it has said.
+ * The Mates files shared to the app can go to (`sharedFiles.ts`): every Mate of the account but one
+ * being deleted, the viewer's own first, whatever the menu shows of them now (`Mine`, a phone's
+ * closed menu, the settings' own). `candidate` is what Zerops holds of one, absent until it has
+ * said.
  */
 import { useAtomValue } from "@effect/atom-react";
 import {
@@ -26,7 +27,10 @@ export function useMatesToGive() {
   const ownerOf = useZeropsMateOwners();
   return useMemo(() => {
     const mates = Object.values(identities)
-      .filter(({ projectId }) => isListedMateProject(directory, { id: projectId }))
+      .filter(
+        ({ projectId }) =>
+          isListedMateProject(directory, { id: projectId }) && rows[projectId]?.deleting !== true,
+      )
       .map(({ projectId, environmentId, name, tint, shape, project }) => ({
         projectId,
         environmentId,

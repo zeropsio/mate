@@ -84,14 +84,16 @@ interface ComposerPicturesInput {
   readonly promptRef: RefObject<string>;
   /** The prompt was written here (a picture's place came or went): the caret goes to `cursor`. */
   readonly onPromptWritten: (prompt: string, cursor: number) => void;
-  /** Why no picture can be added right now, or null. */
-  readonly refusal: () => string | null;
+  /** Why no picture can be added right now, or null; `shared`: files given by the app around the page. */
+  readonly refusal: (shared: boolean) => string | null;
   readonly onError: (message: string) => void;
 }
 
 export interface ComposerPictureOptions {
   /** Each picture sends its untouched file beside the copy fitted for the agent. */
   readonly keepOriginal?: boolean;
+  /** Shared to the app for this Mate (`useGivenFiles`): they land behind a waiting question too. */
+  readonly shared?: boolean;
 }
 
 export interface ComposerPictures {
@@ -423,7 +425,7 @@ export function useComposerPictures(input: ComposerPicturesInput): ComposerPictu
 
   const add = useCallback(
     async (files: ReadonlyArray<File>, options?: ComposerPictureOptions) => {
-      const refusal = latest.current.refusal();
+      const refusal = latest.current.refusal(options?.shared === true);
       if (refusal) {
         latest.current.onError(refusal);
         return;

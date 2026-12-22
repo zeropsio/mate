@@ -9,6 +9,7 @@ import { Atom } from "effect/reactivity";
 import { useEffect } from "react";
 import { create } from "zustand";
 
+import { noticeDoor } from "./lib/notices";
 import { shell } from "./shell";
 import { mateRowsAtom } from "./state/zerops";
 import { onAccountLifetimeClose } from "./zerops/accountLifetime";
@@ -39,7 +40,18 @@ function watchSharedFiles(): () => void {
   const { takeShared, onShared } = shell();
   if (takeShared === undefined) return () => {};
   const take = async () => {
-    const files = (await takeShared()).map(fileOf);
+    const shared = await takeShared();
+    const unread = shared.filter(({ unreadable }) => unreadable);
+    if (unread.length > 0)
+      noticeDoor.add({
+        type: "error",
+        title: `Couldn't read ${unread.length === 1 ? unread[0]?.name : `${unread.length} files`}`,
+        description: "Try sharing it again.",
+        // It stands over the question about the files that were read, and after it.
+        timeout: 0,
+        data: { hideCopyButton: true },
+      });
+    const files = shared.filter(({ unreadable }) => !unreadable).map(fileOf);
     if (files.length > 0)
       useSharedFiles.setState(({ waiting }) => ({ waiting: [...(waiting ?? []), ...files] }));
   };

@@ -59,9 +59,9 @@ final class WebViewController: UIViewController {
 
     watched = [
       web.observe(\.url) { [weak self] _, _ in MainActor.assumeIsolated { self?.moved() } },
-      web.observe(\.underPageBackgroundColor) { [weak self] web, _ in
+      web.observe(\.themeColor) { [weak self] web, _ in
         MainActor.assumeIsolated {
-          self?.view.backgroundColor = web.underPageBackgroundColor
+          self?.view.backgroundColor = web.themeColor ?? UIColor(named: "Page")
           self?.setNeedsStatusBarAppearanceUpdate()
         }
       },

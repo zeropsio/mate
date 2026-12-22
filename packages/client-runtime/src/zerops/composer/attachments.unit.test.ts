@@ -1,10 +1,5 @@
 import { expect, it } from "vite-plus/test";
-import {
-  attachmentDestination,
-  attachmentRefusal,
-  attachmentSendBlock,
-  attachmentsLand,
-} from "./attachments.ts";
+import { attachmentDestination, attachmentRefusal, attachmentSendBlock } from "./attachments.ts";
 import type { ComposerWaits } from "./facts.ts";
 
 const noWaits: ComposerWaits = {
@@ -14,9 +9,9 @@ const noWaits: ComposerWaits = {
   openQuestion: "none",
 };
 
-// witness: packages/client-runtime/src/zerops/composer/attachments.ts | waits.questions ? → waits.answering ?
+// witness: packages/client-runtime/src/zerops/composer/attachments.ts | waits.questions && → waits.answering &&
 it("CP22: While a question waits, a picture is not added to the draft message", () => {
-  expect(attachmentRefusal({ ...noWaits, questions: true })).toBe("question-waits");
+  expect(attachmentRefusal({ ...noWaits, questions: true }, false)).toBe("question-waits");
 });
 
 // witness: packages/client-runtime/src/zerops/composer/attachments.ts | input.picturesBlock ?? input.uploadBlock → input.uploadBlock ?? input.picturesBlock
@@ -53,12 +48,7 @@ it("CP27: A file attached while a question takes only a listed choice goes nowhe
   ).toBe("nowhere");
 });
 
-// witness: packages/client-runtime/src/zerops/composer/attachments.ts | "message" && attachmentRefusal(waits) === null → "message"
-it("CP-SHAREWAITS: Files shared to the app wait while a question waits, and land in the message, also under an approval; breaks: a photo shared to a Mate that asks a question is refused, or goes into an answer that forgets it", () => {
-  expect(attachmentsLand(noWaits)).toBe(true);
-  expect(attachmentsLand({ ...noWaits, approval: true })).toBe(true);
-  expect(attachmentsLand({ ...noWaits, questions: true })).toBe(false);
-  const answering = { ...noWaits, questions: true, answering: true };
-  expect(attachmentsLand({ ...answering, openQuestion: "own-words" })).toBe(false);
-  expect(attachmentsLand({ ...answering, openQuestion: "choice-only" })).toBe(false);
+// witness: packages/client-runtime/src/zerops/composer/attachments.ts | && !shared →
+it("CP-SHAREWAITS: Files shared to the app go into the draft message also while a question waits; breaks: a photo shared to a Mate that asks a question is refused, or kept only until the page reloads", () => {
+  expect(attachmentRefusal({ ...noWaits, questions: true }, true)).toBeNull();
 });

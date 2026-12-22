@@ -50,17 +50,19 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
     guard message.body as? String == "takeShared" else { return (nil, "Not known to this app.") }
     let files = shared
     shared = []
-    return (files.compactMap(Self.handOver), nil)
+    return (files.map(Self.handOver), nil)
   }
 
-  /// One file as the page reads it; the app's copy goes.
-  private static func handOver(_ file: URL) -> [String: String]? {
+  /// One file as the page reads it, or its name alone where it cannot be read; the app's copy goes.
+  private static func handOver(_ file: URL) -> [String: Any] {
     defer { try? FileManager.default.removeItem(at: file) }
-    guard let data = try? Data(contentsOf: file) else { return nil }
-    return [
+    let data = try? Data(contentsOf: file)
+    var shared: [String: Any] = [
       "name": file.lastPathComponent,
       "type": UTType(filenameExtension: file.pathExtension)?.preferredMIMEType ?? "",
-      "base64": data.base64EncodedString(),
+      "base64": data?.base64EncodedString() ?? "",
     ]
+    if data == nil { shared["unreadable"] = true }
+    return shared
   }
 }

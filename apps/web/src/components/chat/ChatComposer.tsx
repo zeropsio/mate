@@ -17,7 +17,6 @@ import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts";
 import {
   attachmentDestination,
   attachmentRefusal,
-  attachmentsLand,
   attachmentSendBlock,
 } from "@t3tools/client-runtime/zerops/composer/attachments";
 import {
@@ -1169,8 +1168,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     draftWords,
     promptRef,
     onPromptWritten: onAttachmentPlaced,
-    refusal: () =>
-      attachmentRefusal(composerWaits) === "question-waits"
+    refusal: (shared) =>
+      attachmentRefusal(composerWaits, shared) === "question-waits"
         ? "Attach pictures after answering pending questions."
         : null,
     onError: (message) => setThreadError(activeThreadId, message),
@@ -1186,8 +1185,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     draftWords,
     promptRef,
     onPromptWritten: onAttachmentPlaced,
-    refusal: () =>
-      attachmentRefusal(composerWaits) === "question-waits"
+    refusal: (shared) =>
+      attachmentRefusal(composerWaits, shared) === "question-waits"
         ? "Attach files after answering pending questions."
         : null,
     onError: (message) => setThreadError(activeThreadId, message),
@@ -2862,7 +2861,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       else setThreadError(activeThreadId, route.message);
     }
     // Files land at once; pictures are read first, and land after them.
-    composerFileList.add(others);
+    composerFileList.add(others, options?.shared);
     return addComposerImages(pictures, options);
   };
 
@@ -3035,11 +3034,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     };
   }, []);
 
-  // Files shared to the app for this Mate land in its message as pasted ones do; while a question
-  // waits, so do they.
-  useGivenFiles(environmentId, activeThreadId, attachmentsLand(composerWaits), (files) => {
+  // Files shared to the app for this Mate land in its message as dropped ones do, and behind a
+  // question too: the draft keeps them.
+  useGivenFiles(environmentId, activeThreadId, (files) => {
     expandMobileComposer();
-    attachComposerFiles([...files]);
+    void addComposerAttachments(files, { shared: true });
   });
 
   // ------------------------------------------------------------------

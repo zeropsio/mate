@@ -17,4 +17,6 @@ export interface SharedFile {
   /** Its MIME type; empty where the app does not know it. */
   readonly type: string;
   readonly base64: string;
+  /** The app could not read it: `base64` is empty. */
+  readonly unreadable?: true;
 }

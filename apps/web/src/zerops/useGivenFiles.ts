@@ -14,18 +14,16 @@ import { hqMainChatsAtom } from "../state/zerops";
 import { matePrimaryThread } from "./matePageOpening";
 import { useKnownMate } from "./useZeropsMates";
 
-/** `lands`: the composer has a place for files now; until then they wait. */
 export function useGivenFiles(
   environmentId: EnvironmentId,
   threadId: ThreadId | null,
-  lands: boolean,
   land: (files: ReadonlyArray<File>) => void,
 ): void {
   const registry = useContext(RegistryContext);
   const projectId = useKnownMate(environmentId)?.projectId;
   const wait = useSharedFiles(({ given }) => given.some((one) => one.projectId === projectId));
   useEffect(() => {
-    if (!wait || !lands || threadId === null || projectId === undefined) return;
+    if (!wait || threadId === null || projectId === undefined) return;
     const main = matePrimaryThread(
       environmentId,
       readThreadShells(),

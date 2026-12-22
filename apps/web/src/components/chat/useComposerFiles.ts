@@ -53,15 +53,15 @@ interface ComposerFilesInput {
   readonly promptRef: RefObject<string>;
   /** The prompt was written here (a file's place came or went): the caret goes to `cursor`. */
   readonly onPromptWritten: (prompt: string, cursor: number) => void;
-  /** Why no file can be added right now, or null. */
-  readonly refusal: () => string | null;
+  /** Why no file can be added right now, or null; `shared`: files given by the app around the page. */
+  readonly refusal: (shared: boolean) => string | null;
   readonly onError: (message: string) => void;
 }
 
 interface ComposerFiles {
   /** What the text shows of each file, in the order they sit. */
   readonly chips: ReadonlyArray<ComposerFileView>;
-  readonly add: (files: ReadonlyArray<File>) => void;
+  readonly add: (files: ReadonlyArray<File>, shared?: boolean) => void;
   readonly remove: (id: string) => void;
   readonly retry: (id: string) => void;
   /**
@@ -106,7 +106,7 @@ export function useComposerFiles(input: ComposerFilesInput): ComposerFiles {
   );
 
   const add = useCallback(
-    (picked: ReadonlyArray<File>) => {
+    (picked: ReadonlyArray<File>, shared = false) => {
       if (picked.length === 0) return;
       const {
         refusal,
@@ -116,7 +116,7 @@ export function useComposerFiles(input: ComposerFilesInput): ComposerFiles {
         draftWords,
         promptRef,
       } = latest.current;
-      const refused = refusal();
+      const refused = refusal(shared);
       if (refused) {
         onError(refused);
         return;

@@ -1,13 +1,11 @@
 import type { ComposerWaits } from "./facts.ts";
 
-/** What prevents adding this attachment to the draft? */
-export function attachmentRefusal(waits: ComposerWaits): "question-waits" | null {
-  return waits.questions ? "question-waits" : null;
-}
-
-/** Can files that come on their own (shared to the app) land now? Only the message keeps them. */
-export function attachmentsLand(waits: ComposerWaits): boolean {
-  return attachmentDestination(waits) === "message" && attachmentRefusal(waits) === null;
+/**
+ * What prevents adding this attachment to the draft? Files `shared` to the app are given to the
+ * Mate, not to its question: the draft takes and keeps them behind it.
+ */
+export function attachmentRefusal(waits: ComposerWaits, shared: boolean): "question-waits" | null {
+  return waits.questions && !shared ? "question-waits" : null;
 }
 
 /** Which attachment holds the send while its picture or upload is preparing? */
