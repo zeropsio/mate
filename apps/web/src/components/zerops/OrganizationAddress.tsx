@@ -1,0 +1,109 @@
+import { Link, useNavigate } from "@tanstack/react-router";
+import { useEffect } from "react";
+
+import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
+
+import { Button } from "../ui/button";
+import { Spinner } from "../ui/spinner";
+import { StatusPage } from "../ui/status-page";
+import { organizationAddressVerdict } from "./organizationAddress.logic";
+
+/** What an address naming an organization opens there: home, or a conversation in it. */
+export type OrganizationAddressTarget =
+  | { readonly kind: "home" }
+  | { readonly kind: "conversation"; readonly environmentId: string; readonly threadId: string };
+
+/**
+ * Opens an address that names its organization from outside the app (HQ's link to one it just
+ * made, a notification's conversation): that organization is selected first, then the target's own
+ * address takes this one's place, so Back and a reload never pass here again.
+ */
+export function OrganizationAddress({
+  orgId,
+  target,
+}: {
+  readonly orgId: string;
+  readonly target: OrganizationAddressTarget;
+}) {
+  const {
+    activeOrganization,
+    organizations,
+    organizationStatus,
+    selectOrganization,
+    status,
+    user,
+  } = useZeropsSession();
+  const navigate = useNavigate();
+  const verdict = organizationAddressVerdict({
+    orgId,
+    status,
+    organizationStatus,
+    organizationIds: organizations.map((organization) => organization.id),
+    activeOrganizationId: activeOrganization?.id ?? null,
+  });
+  const membershipId = organizations.find(
+    (organization) => organization.id === orgId,
+  )?.membershipId;
+  const environmentId = target.kind === "conversation" ? target.environmentId : null;
+  const threadId = target.kind === "conversation" ? target.threadId : null;
+
+  useEffect(() => {
+    if (verdict === "open") {
+      void (environmentId === null || threadId === null
+        ? navigate({ to: "/", replace: true })
+        : navigate({
+            to: "/$environmentId/$threadId",
+            params: { environmentId, threadId },
+            replace: true,
+          }));
+      return;
+    }
+    // An address followed inside the app, where the session has chosen already, selects it here.
+    if (verdict === "opening" && membershipId !== undefined) void selectOrganization(membershipId);
+  }, [environmentId, membershipId, navigate, selectOrganization, threadId, verdict]);
+
+  return (
+    <OrganizationAddressView
+      email={user?.email ?? null}
+      member={verdict !== "not-a-member"}
+      subject={target.kind}
+    />
+  );
+}
+
+const WORDS = {
+  home: {
+    opening: "Opening the organization…",
+    refused: "You can't open this organization",
+    because: (email: string | null) =>
+      email === null ? "You are not a member of it." : `${email} is not a member of it.`,
+  },
+  conversation: {
+    opening: "Opening the conversation…",
+    refused: "You can't open this conversation",
+    because: () => "It is in an organization you are not a member of.",
+  },
+} as const;
+
+export function OrganizationAddressView({
+  subject,
+  member,
+  email,
+}: {
+  readonly subject: OrganizationAddressTarget["kind"];
+  readonly member: boolean;
+  /** Who is signed in, which says why an organization made with another account is not theirs. */
+  readonly email: string | null;
+}) {
+  const words = WORDS[subject];
+  if (!member)
+    return (
+      <StatusPage
+        actions={<Button render={<Link to="/" replace />}>Go home</Button>}
+        title={words.refused}
+      >
+        <p>{words.because(email)}</p>
+      </StatusPage>
+    );
+  return <StatusPage mark={<Spinner size="md" />} title={words.opening} />;
+}

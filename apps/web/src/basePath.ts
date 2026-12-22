@@ -10,3 +10,9 @@ export const appBasePath = (): string => normalizeBasePath(import.meta.env.BASE_
 
 /** The same prefix in the trailing-slash form the router and `<base>` expect. */
 export const appBasePathHref = (): string => `${appBasePath()}/`;
+
+/** The browser's `pathname` without the app's base: the path the router's routes name. */
+export const appPathOf = (pathname: string): string => {
+  const base = appBasePath();
+  return pathname.startsWith(base) ? pathname.slice(base.length) : pathname;
+};
