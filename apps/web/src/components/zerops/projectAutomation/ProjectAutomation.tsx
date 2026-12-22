@@ -26,7 +26,7 @@ import {
 import { useNavigate } from "@tanstack/react-router";
 import { useMemo, useState, type ReactNode } from "react";
 
-import { openCodeChanges } from "~/components/chat/draftlessPanel";
+import { openMateFiles } from "~/components/chat/draftlessPanel";
 
 import { useAppIntake, useAutomatedKey } from "~/zerops/useAutomationSettings";
 import {
@@ -510,9 +510,9 @@ function useTaskBoard(
         openCrewTab(conversation);
       });
     },
-    onOpenCode: (projectId) => {
+    onOpenFiles: (projectId) => {
       openMate({ projectId }, (conversation) => {
-        openCodeChanges(conversation);
+        openMateFiles(conversation);
       });
     },
     faceOf: (projectId) => poolFaces.get(projectId) ?? faces.get(projectId),

@@ -7,7 +7,13 @@
 import type { ChangeDiffFile } from "@t3tools/client-runtime/zerops";
 import { changeFileParts } from "@t3tools/client-runtime/zerops";
 import type { MateMarkState, MateShapeId, MateTintId } from "@t3tools/shared/brand";
-import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
+import {
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  FileIcon,
+  FileImageIcon,
+  FolderIcon,
+} from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Skeleton } from "~/components/ui/skeleton";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "~/components/ui/collapsible";
@@ -16,9 +22,18 @@ import { Button } from "~/components/ui/button";
 import { GitBrowserLink, type GitLink } from "../gitBrowser/GitBrowserLink";
 import { ZeropsDeployAnswer, type DeployWhereRow } from "../ZeropsDeployAnswer";
 import { changeFileLetter, diffFold, type ReleaseChangeRow } from "./ZeropsReview.logic";
+import {
+  changeFileGroups,
+  changeFileKind,
+  fileEntries,
+  FILE_GROUP_WORDS,
+  type FileEntry,
+} from "./changeFiles.logic";
+import { Card } from "~/components/ui/card";
+import { Text } from "~/components/ui/text";
+import { TooltipWhole } from "~/components/ui/tooltip";
 import { Loading } from "~/components/ui/loading";
 import { DiffStat } from "~/components/ui/diff-stat";
-import { List } from "~/components/ui/list";
 import { SectionHeader } from "~/components/ui/section";
 
 export interface ReviewFaceProps {
@@ -199,15 +214,19 @@ export type ReviewDiffState =
   | { readonly kind: "read"; readonly file: ChangeDiffFile | undefined; readonly cut: boolean };
 
 /**
- * The files it changes, 36 px each with a status letter, the folder dimmed and the +/−; a file
- * opens its diff in place (R4), and under it the whole file in the Git browser, where the change
- * still has it. A row holds the list's place while it is read.
+ * The files it changes, in their groups (`changeFileGroups`): what was built first, its pictures
+ * next, the files that set it up last, each group under its name with how many files and what they
+ * add and take, a long one folded by folder (`fileEntries`). A file's row (its mark, its folder
+ * quiet, its name, what it adds and takes) opens its diff in place, a picture opens as the picture,
+ * and under it the whole file in the Git browser where the change still has it. A row holds the
+ * list's place while it is read.
  */
 export function ReviewFiles({
   files,
   failed,
   diffOf,
   fileAt,
+  pictureOf,
   notRecorded,
   onOpen,
   onRetry,
@@ -216,6 +235,8 @@ export function ReviewFiles({
   readonly files: ReadonlyArray<ReviewFileRow> | undefined;
   /** Where a file is read whole in the Git browser; absent, a diff is all there is. */
   readonly fileAt?: ((path: string) => GitLink) | undefined;
+  /** A picture the change holds, drawn from its bytes; absent, a picture shows as its diff does. */
+  readonly pictureOf?: ((path: string) => ReactNode) | undefined;
   /** Why the files could not be read, where they could not. */
   readonly failed?: string | undefined;
   readonly diffOf: (path: string) => ReviewDiffState;
@@ -228,119 +249,213 @@ export function ReviewFiles({
   readonly initiallyOpen?: ReadonlyArray<string> | undefined;
 }) {
   const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set(initiallyOpen ?? []));
-  // The files it opens on read their diffs as a press on them would.
-  const [openedFirst] = useState(() => initiallyOpen ?? []);
+  // The files it opens on, which it learns once its files are read, until the person opens or
+  // shuts one; they read their diffs as a press on them would.
+  const [touched, setTouched] = useState(false);
+  const [openedFirst, setOpenedFirst] = useState(() => initiallyOpen ?? []);
+  if (
+    !touched &&
+    initiallyOpen !== undefined &&
+    initiallyOpen.join("\n") !== openedFirst.join("\n")
+  ) {
+    setOpenedFirst(initiallyOpen);
+    setOpen(new Set(initiallyOpen));
+  }
   useEffect(() => {
     for (const path of openedFirst) onOpen?.(path);
   }, [onOpen, openedFirst]);
   if (failed !== undefined) {
     return (
-      <div className={FILES}>
-        <div className="py-1.75 ps-3 pe-3.5">
+      <Card size="rows" variant="flat">
+        <div className="px-2 py-1.5">
           <ReviewFailed onRetry={onRetry} reason={failed} what="The files couldn't be read." />
         </div>
-      </div>
+      </Card>
     );
   }
   if (notRecorded !== undefined) {
     return (
-      <div className={FILES}>
+      <Card size="rows" variant="flat">
         <p className={DIFF_NOTE}>The files are not known yet.</p>
         {notRecorded.onShow === undefined ? null : (
           <Button onClick={notRecorded.onShow} size="sm" variant="link">
             Show files
           </Button>
         )}
-      </div>
+      </Card>
     );
   }
   if (files === undefined) {
     return (
-      <div className={FILES}>
+      <Card size="rows" variant="flat">
         <Loading label="The files">
-          <div className="flex h-9 items-center ps-9.5 pe-3">
-            <Skeleton className="h-2.5 w-2/5" shape="pill" surface="card" />
-          </div>
+          {[40, 64, 52].map((width) => (
+            <div className="flex h-10 items-center gap-2.5 px-2.5" key={width}>
+              <Skeleton className="size-4 shrink-0" surface="card" />
+              <Skeleton
+                className="h-2.5"
+                shape="pill"
+                style={{ width: `${String(width)}%` }}
+                surface="card"
+              />
+            </div>
+          ))}
         </Loading>
-      </div>
+      </Card>
     );
   }
+  const toggle = (path: string) => {
+    setTouched(true);
+    if (!open.has(path)) onOpen?.(path);
+    setOpen((current) => {
+      const next = new Set(current);
+      if (next.has(path)) next.delete(path);
+      else next.add(path);
+      return next;
+    });
+  };
+  const entry = (each: FileEntry<ReviewFileRow>): ReactNode =>
+    each.kind === "folder" ? (
+      <FolderRow
+        expanded={open.has(each.path)}
+        folder={each}
+        key={each.path}
+        onToggle={() => toggle(each.path)}
+      >
+        {fileEntries(each.files, each.path).map(entry)}
+      </FolderRow>
+    ) : (
+      <FileRow
+        diff={open.has(each.file.path) ? diffOf(each.file.path) : undefined}
+        expanded={open.has(each.file.path)}
+        file={each.file}
+        key={each.file.path}
+        onRetry={onRetry}
+        // A file the change deletes is in none of its commits any more.
+        open={changeFileLetter(each.file.status) === "D" ? undefined : fileAt?.(each.file.path)}
+        onToggle={() => toggle(each.file.path)}
+        picture={
+          pictureOf === undefined || changeFileKind(each.file.path) !== "pictures"
+            ? undefined
+            : pictureOf
+        }
+      />
+    );
   return (
-    <div className={FILES}>
-      <List>
-        {files.map((file) => {
-          const expanded = open.has(file.path);
-          const { dir, name } = changeFileParts(file.path);
-          const letter = file.status === "unknown" ? undefined : changeFileLetter(file.status);
-          return (
-            <FileRow
-              diff={expanded ? diffOf(file.path) : undefined}
-              dir={dir}
-              expanded={expanded}
-              file={file}
-              key={file.path}
-              letter={letter}
-              name={name}
-              onRetry={onRetry}
-              // A file the change deletes is in none of its commits any more.
-              open={letter === "D" ? undefined : fileAt?.(file.path)}
-              onToggle={() => {
-                if (!expanded) onOpen?.(file.path);
-                setOpen((current) => {
-                  const next = new Set(current);
-                  if (next.has(file.path)) next.delete(file.path);
-                  else next.add(file.path);
-                  return next;
-                });
-              }}
-            />
-          );
-        })}
-      </List>
+    <div className="grid min-w-0 gap-7" data-review-files="">
+      {changeFileGroups(files).map((group) => (
+        <section
+          className="grid min-w-0 gap-2"
+          data-review-file-group={group.kind}
+          key={group.kind}
+        >
+          <div className="flex min-w-0 items-baseline gap-2">
+            <Text render={<h3 />} variant="label">
+              {FILE_GROUP_WORDS[group.kind]}
+            </Text>
+            {group.files.length < 2 ? null : (
+              <span className="ms-auto flex shrink-0 items-baseline gap-2.5">
+                <Text variant="meta">{`${String(group.files.length)} files`}</Text>
+                <DiffStat additions={group.additions} deletions={group.deletions} />
+              </span>
+            )}
+          </div>
+          <Card size="rows" variant="flat">
+            {group.entries.map(entry)}
+          </Card>
+        </section>
+      ))}
     </div>
+  );
+}
+
+/** A row of the files' list, open or shut: its mark, its words, its end, and a chevron that turns. */
+const FILE_ROW =
+  "grid h-10 w-full min-w-0 grid-cols-[16px_minmax(0,1fr)_auto_16px] items-center gap-x-2.5 rounded-control px-2.5 text-start text-body outline-none transition-colors duration-150 hover:bg-item-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring";
+const CHEVRON =
+  "flex text-muted-foreground transition-[rotate] duration-200 ease-out-strong in-aria-expanded:rotate-90 motion-reduce:transition-none";
+
+/** A folder of a long list, folded: its files open under it, folded again where they are many. */
+function FolderRow({
+  folder,
+  expanded,
+  onToggle,
+  children,
+}: {
+  readonly folder: Extract<FileEntry<ReviewFileRow>, { readonly kind: "folder" }>;
+  readonly expanded: boolean;
+  readonly onToggle: () => void;
+  readonly children: ReactNode;
+}) {
+  return (
+    <Collapsible onOpenChange={onToggle} open={expanded}>
+      <CollapsibleTrigger className={FILE_ROW} data-review-folder={folder.path}>
+        <FolderIcon aria-hidden="true" className="size-4 text-muted-foreground" />
+        <span className="truncate">{folder.path}</span>
+        <span className="flex items-baseline gap-2.5">
+          <Text variant="meta">{`${String(folder.files.length)} files`}</Text>
+          <DiffStat additions={folder.additions} deletions={folder.deletions} />
+        </span>
+        <span className={CHEVRON}>
+          <ChevronRightIcon aria-hidden="true" className="size-3.5" />
+        </span>
+      </CollapsibleTrigger>
+      <CollapsiblePanel>
+        <div className="grid min-w-0 ps-4">{children}</div>
+      </CollapsiblePanel>
+    </Collapsible>
   );
 }
 
 function FileRow({
   file,
-  dir,
-  name,
-  letter,
   expanded,
   diff,
   open,
+  picture,
   onToggle,
   onRetry,
 }: {
   readonly file: ReviewFileRow;
   readonly open: GitLink | undefined;
-  readonly dir: string;
-  readonly name: string;
-  readonly letter: string | undefined;
   readonly expanded: boolean;
   readonly diff: ReviewDiffState | undefined;
+  /** A picture opens as the picture. */
+  readonly picture: ((path: string) => ReactNode) | undefined;
   readonly onToggle: () => void;
   readonly onRetry: (() => void) | undefined;
 }) {
+  const { dir, name } = changeFileParts(file.path);
+  const Mark = changeFileKind(file.path) === "pictures" ? FileImageIcon : FileIcon;
   return (
     // A file's row opens its diff under it: the kit's disclosure, its row the review's own.
-    <Collapsible onOpenChange={onToggle} open={expanded} render={<List />}>
-      <CollapsibleTrigger className="grid h-9 w-full grid-cols-[16px_minmax(0,1fr)_auto_16px] items-center gap-x-2.5 px-3 text-start font-mono text-line leading-none outline-none transition-colors duration-150 hover:bg-item-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
-        <span className={STATUS[letter ?? ""] ?? STATUS[""]}>{letter}</span>
-        <span className="truncate">
-          <span className="text-muted-foreground">{dir}</span>
-          {name}
-        </span>
-        <span className="font-sans text-body/none">
-          <DiffStat additions={file.additions} deletions={file.deletions} />
-        </span>
-        <span className="flex text-muted-foreground transition-[rotate] duration-200 ease-out-strong in-aria-expanded:rotate-180 motion-reduce:transition-none">
-          <ChevronDownIcon aria-hidden="true" className="size-3.5" />
+    <Collapsible onOpenChange={onToggle} open={expanded}>
+      <CollapsibleTrigger className={FILE_ROW} data-review-file={file.path}>
+        <Mark aria-hidden="true" className="size-4 text-muted-foreground" />
+        {/* A long path gives way from its folder first: the file's own name stays in sight. */}
+        <TooltipWhole render={<span className="flex min-w-0" />} whole={file.path}>
+          <span className="min-w-0 shrink-[100] truncate text-muted-foreground">{dir}</span>
+          <span className="min-w-0 truncate">{name}</span>
+        </TooltipWhole>
+        <DiffStat additions={file.additions} deletions={file.deletions} />
+        <span className={CHEVRON}>
+          <ChevronRightIcon aria-hidden="true" className="size-3.5" />
         </span>
       </CollapsibleTrigger>
-      {diff === undefined ? null : (
-        <ReviewDiff diff={diff} onRetry={onRetry} open={open} previousPath={file.previousPath} />
-      )}
+      <CollapsiblePanel>
+        <div className="mx-1 mt-0.5 mb-2 overflow-hidden rounded-control">
+          {picture !== undefined && changeFileLetter(file.status) !== "D" ? (
+            <div className="grid justify-items-start gap-1 bg-code p-3">{picture(file.path)}</div>
+          ) : diff === undefined ? null : (
+            <ReviewDiff
+              diff={diff}
+              onRetry={onRetry}
+              open={open}
+              previousPath={file.previousPath}
+            />
+          )}
+        </div>
+      </CollapsiblePanel>
     </Collapsible>
   );
 }
@@ -462,14 +577,6 @@ function ReviewDiff({
   );
 }
 
-/** The files, each a 36 px row; a file's diff opens in place under it, its long lines wrapped. */
-const FILES = "overflow-hidden rounded-card inset-ring-1 inset-ring-foreground/12";
-/** A file's status letter: added green, deleted red, the rest quiet. */
-const STATUS: Record<string, string> = {
-  "": "flex size-4 items-center justify-center rounded-mark font-sans text-caption font-medium text-muted-foreground inset-ring-1 inset-ring-foreground/12",
-  A: "flex size-4 items-center justify-center rounded-mark font-sans text-caption font-medium text-diff-addition-foreground inset-ring-1 inset-ring-diff-addition-foreground/40",
-  D: "flex size-4 items-center justify-center rounded-mark font-sans text-caption font-medium text-diff-deletion-foreground inset-ring-1 inset-ring-diff-deletion-foreground/40",
-};
 /** A file's diff, open under its row: numbered lines on the code ground, at the person's code size. */
 const DIFF =
   "bg-code py-1.5 font-mono text-(length:--font-size-code,var(--text-line)) leading-5 text-code-foreground [tab-size:4]";

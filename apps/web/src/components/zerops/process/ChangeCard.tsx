@@ -1610,7 +1610,7 @@ function Connector({
   );
 }
 
-/** The card's own size, or its sheet's: names at 13 px, glyphs at 16 px, wrapped rows 6 px apart. */
+/** The card's own size, or its sheet's: names at 13 px, glyphs at 16 px. */
 type PathSize = "card" | "sheet";
 
 /**
@@ -1653,11 +1653,8 @@ function Path({
             : "mid";
   return (
     <div
-      className={cn(
-        "-ms-1.5 flex min-w-0 items-center @max-[22rem]:-ms-1 @max-[20rem]:-ms-0.5",
-        // The card's stops keep one line, a phone's included: their connectors give way.
-        size === "sheet" ? "flex-wrap gap-y-1.5" : "flex-nowrap",
-      )}
+      // The stops keep one line at every width, a phone's included: their connectors give way.
+      className="-ms-1.5 flex min-w-0 flex-nowrap items-center @max-[22rem]:-ms-1 @max-[20rem]:-ms-0.5"
       data-slot="path"
     >
       {tips.map((tip) => (
@@ -1748,6 +1745,7 @@ export function ChangeCardExpanded({
   pressing = false,
   standingOf,
   note,
+  sites = true,
   onPress,
   steps,
 }: {
@@ -1761,6 +1759,8 @@ export function ChangeCardExpanded({
   /** How each press stands, as on the card (`ChangeCardProps.standingOf`). */
   readonly standingOf?: ((act: ProcessAct) => PressStanding) | undefined;
   readonly note?: ReactNode;
+  /** Its tiles under its path; none where its app stands beside it (the side panel's App). */
+  readonly sites?: boolean | undefined;
   readonly onPress: (press: ChangeCardPress) => void;
   readonly steps: (run: ChangeCardModel["run"], presses: ReactNode | null) => ReactNode;
 }) {
@@ -1793,7 +1793,7 @@ export function ChangeCardExpanded({
         // press their step offers (`ProcessLine`), never again on its path or at the path's end.
         waits={false}
       />
-      {model.links !== undefined && model.links.parts.length > 0 ? (
+      {!sites ? null : model.links !== undefined && model.links.parts.length > 0 ? (
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
           <TilesLead links={model.links} />
           <ChangeTiles links={model.links} />

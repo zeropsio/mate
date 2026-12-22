@@ -1,0 +1,130 @@
+/**
+ * The side panel's Changes for a Mate's merged app: the changes merged and not released yet, then
+ * what the release Production runs brought, each a row that opens its change's sheet. It reads HQ
+ * alone (`mergedAppChanges`), so it opens while the Mate is stopped; nothing yet, reading and
+ * failed are each said on the page.
+ */
+import {
+  mergedAppChanges,
+  type MergedAppChange,
+  type MergedAppChanges,
+} from "@t3tools/client-runtime/data/projections/work";
+import { WORK_PHASE_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
+import { agoWords } from "@t3tools/shared/timeWords";
+import { Atom } from "effect/reactivity";
+import { ChevronRightIcon, FileDiffIcon } from "lucide-react";
+
+import { Card } from "~/components/ui/card";
+import { Row } from "~/components/ui/row";
+import { StopGlyph } from "~/components/ui/stops";
+import { Text } from "~/components/ui/text";
+import { useAccountOrgId, useProjection } from "~/zerops/accountData";
+import { useNowMs } from "~/zerops/useNowMs";
+import { useOpenReview } from "~/zerops/review";
+
+import { PanelEmpty, PanelFailure, PanelReading } from "./PanelPageParts";
+
+const UNREAD = Atom.make<MergedAppChanges>({ kind: "reading" });
+
+/** The merged app's lists' words. */
+export const MERGED_CHANGES_WORDS = {
+  merged: "Merged, waits for a release",
+  live: (tag: string) => `Live in ${tag}`,
+  nothing: "Nothing merged yet",
+  nothingLine: "Merge a Draft and it stands here until you release it.",
+  failed: "The changes didn't load.",
+  failedWhy: "HQ isn't answering.",
+} as const;
+
+/** The merged app's Changes, read from HQ for the Mate's application. */
+export function MergedChanges({ groupId }: { readonly groupId: string }) {
+  const orgId = useAccountOrgId();
+  const read = useProjection(
+    mergedAppChanges,
+    orgId === null ? null : { orgId, appId: groupId },
+    UNREAD,
+  );
+  const openReview = useOpenReview();
+  return (
+    <MergedChangesView
+      changes={read}
+      onOpen={(number, from) => openReview({ kind: "change", groupId, number }, { from })}
+    />
+  );
+}
+
+/** The lists as they are drawn, from what HQ said; a row's press opens its change. */
+export function MergedChangesView({
+  changes,
+  onOpen,
+  now: shownNow,
+}: {
+  readonly changes: MergedAppChanges;
+  readonly onOpen: (number: number, from: HTMLElement) => void;
+  /** A still picture's clock; the shared minute clock where none. */
+  readonly now?: number | undefined;
+}) {
+  const clock = useNowMs(shownNow === undefined);
+  const now = shownNow ?? clock;
+  if (changes.kind === "reading") return <PanelReading label="What the merged app holds" />;
+  if (changes.kind === "unavailable")
+    return (
+      <PanelFailure cause={MERGED_CHANGES_WORDS.failed} why={MERGED_CHANGES_WORDS.failedWhy} />
+    );
+  const { merged, live } = changes;
+  if (merged.length === 0 && (live === undefined || live.changes.length === 0))
+    return (
+      <PanelEmpty mark={<FileDiffIcon />} title={MERGED_CHANGES_WORDS.nothing}>
+        {MERGED_CHANGES_WORDS.nothingLine}
+      </PanelEmpty>
+    );
+  const list = (rows: ReadonlyArray<MergedAppChange>, stop: 3 | 4) => (
+    <Card size="rows" variant="flat">
+      {rows.map((row) => (
+        <Row
+          data-merged-change={row.number}
+          key={row.number}
+          lead={<StopGlyph label={WORK_PHASE_WORDS[stop]} stop={stop} />}
+          meta={
+            <span className="flex items-center gap-2">
+              {agoWords(row.at, now, { style: "bare" })}
+              <ChevronRightIcon aria-hidden="true" className="size-4" />
+            </span>
+          }
+          onClick={(event) => onOpen(row.number, event.currentTarget)}
+          pressable
+          render={<button type="button" />}
+          size="sm"
+          title={
+            <span className="flex min-w-0 items-baseline gap-2">
+              <span className="truncate">{row.title}</span>
+              <span className="shrink-0 text-muted-foreground">{`#${String(row.number)}`}</span>
+            </span>
+          }
+        />
+      ))}
+    </Card>
+  );
+  return (
+    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-5 pt-5 pb-8 max-sm:px-4">
+      <div className="grid min-w-0 gap-7">
+        {merged.length === 0 ? null : (
+          <section className="grid min-w-0 gap-2">
+            <Text render={<h3 />} variant="label">
+              {MERGED_CHANGES_WORDS.merged}
+            </Text>
+            {list(merged, 3)}
+          </section>
+        )}
+        {live === undefined || live.changes.length === 0 ? null : (
+          <section className="grid min-w-0 gap-2">
+            <Text render={<h3 />} variant="label">
+              {MERGED_CHANGES_WORDS.live(live.tag)}
+            </Text>
+            {list(live.changes, 4)}
+          </section>
+        )}
+      </div>
+    </div>
+  );
+}

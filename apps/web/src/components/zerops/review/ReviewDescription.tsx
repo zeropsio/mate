@@ -1,7 +1,8 @@
 /**
  * What a change does, first: the description its Mate wrote, rendered as the Mate's other words
- * are — Markdown, its pictures in it — and the way back to the run that made it, where it is known;
- * where it wrote none, nothing (`reviewDescription`).
+ * are — Markdown, its pictures in it — its first paragraph and first picture, the rest behind More,
+ * and the way back to the run that made it, where it is known; where it wrote none, nothing
+ * (`reviewDescription`).
  *
  * The description's pictures are the change's own, kept by the organization's HQ. Each is read as
  * the person from HQ's picture projection (`useProjectedHqPicture`). Once read it is drawn from its bytes, at most
@@ -14,7 +15,6 @@
  * link, never read with the person's session. A file it names opens in the Git browser at the
  * change's code, on the line it names: the review has no checkout to open it in.
  */
-import { PROCESS_PRESS_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { useNearViewport } from "../../../hooks/useNearViewport";
 import { ImageIcon } from "lucide-react";
 import { useCallback, useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
@@ -26,6 +26,7 @@ import ChatMarkdown, {
   type MarkdownPicture,
 } from "~/components/ChatMarkdown";
 import { Button, InlineButton } from "~/components/ui/button";
+import { Collapsible, CollapsiblePanel } from "~/components/ui/collapsible";
 import { Text } from "~/components/ui/text";
 import { PictureFrame } from "~/components/ui/picture-frame";
 import {
@@ -34,7 +35,6 @@ import {
   DialogMediaPopup,
   DialogMediaStep,
 } from "~/components/ui/dialog";
-import { prefersReducedMotion } from "~/lib/reducedMotion";
 import {
   descriptionPicture,
   useHqPictureSource,
@@ -47,17 +47,12 @@ import { gitFileLink, useGitLinkProps, type GitRepoAt } from "../gitBrowser/GitB
 
 import {
   absoluteDescription,
-  descriptionHeads,
+  descriptionParts,
   keyStaysInReview,
   reviewDescription,
   reviewPictureBox,
 } from "./ZeropsReview.logic";
-import { ReviewSection, ReviewSkeleton, type ReviewFoldState } from "./ZeropsReviewSurface";
-
-/** The section's label, unless the description heads a part of its own with it. */
-const WHAT_IT_DOES = "What it does";
-/** The work sheet's first fold: the Mate's description of its Draft, as its card's press names it. */
-const WHAT_CHANGED = PROCESS_PRESS_WORDS.whatChanged.label;
+import { ReviewSkeleton } from "./ZeropsReviewSurface";
 
 /** One picture opened large, among the description's pictures that were read. */
 interface PictureView {
@@ -68,77 +63,58 @@ interface PictureView {
 /** The commit a change's files are read at, in its repository. */
 type ChangeCodeAt = GitRepoAt & { readonly sha: string };
 
-export function ReviewDescription({
+/** More's words, as it opens and closes the rest of a description. */
+const MORE_WORDS = { more: "More", less: "Less" } as const;
+
+/**
+ * What a change does, in its Mate's words, as its page leads with it: the description's first
+ * paragraph, its first picture, and the rest behind More (`descriptionParts`). Nothing where its
+ * Mate wrote none; its room held while the change is read.
+ */
+export function DescriptionLead({
   description,
   code,
   reading,
   onOpenRun,
-  fold,
 }: {
-  /** Where a file it names opens; absent, such a file opens nothing. */
-  readonly code?: ChangeCodeAt | undefined;
-  /** The change's description as its Mate wrote it. */
   readonly description: string | undefined;
-  /** The change's record, which may hold its description, is still read. */
+  readonly code?: ChangeCodeAt | undefined;
   readonly reading: boolean;
-  /** Opens the run that made it, where one is known. */
+  /** Opens the run that made it, where one is known: the way deeper, its last line. */
   readonly onOpenRun: (() => void) | undefined;
-  readonly fold?: ReviewFoldState | undefined;
 }) {
-  // Words once shown stay while the change is read again (a merge reads it anew): the description
-  // never gives its place back to a skeleton.
+  const [more, setMore] = useState(false);
   const [kept, setKept] = useState(description);
   if (description !== undefined && description !== kept) setKept(description);
   const shown = reviewDescription({
     description: description ?? (reading ? kept : undefined),
     reading,
   });
-  // A description that was read for and turned out not to exist folds shut: what stood under its
-  // lines glides up into their place, never jumps.
-  const [was, setWas] = useState(shown.kind);
-  const [leaving, setLeaving] = useState(false);
-  if (was !== shown.kind) {
-    setWas(shown.kind);
-    // Less motion: it is simply gone.
-    setLeaving(was === "reading" && shown.kind === "none" && !prefersReducedMotion());
-  }
-  if (shown.kind === "none") {
-    return leaving ? (
-      <div
-        aria-hidden="true"
-        className="animate-review-what-folds overflow-hidden [&+*]:animate-review-what-gap"
-        onAnimationEnd={() => {
-          setLeaving(false);
-        }}
-      >
-        <ReviewSection fold={fold} title={fold === undefined ? WHAT_IT_DOES : WHAT_CHANGED}>
-          <ReviewSkeleton lines={2} />
-        </ReviewSection>
-      </div>
-    ) : null;
-  }
+  if (shown.kind === "none") return null;
+  if (shown.kind === "reading") return <ReviewSkeleton lines={2} />;
+  const parts = descriptionParts(shown.text);
   return (
-    <ReviewSection
-      fold={fold}
-      title={fold === undefined ? WHAT_IT_DOES : WHAT_CHANGED}
-      // Its own heading says it: the label does not say it twice.
-      titleShown={
-        fold !== undefined || shown.kind !== "body" || !descriptionHeads(shown.text, WHAT_IT_DOES)
-      }
-    >
-      {/* The Mate's words as plain text under the section's name: no box around them. */}
-      {shown.kind === "body" ? (
-        <DescriptionBody code={code} text={shown.text} />
-      ) : (
-        <ReviewSkeleton lines={2} />
+    <div className="grid min-w-0 gap-3" data-change-description="">
+      {parts.lead === "" ? null : <DescriptionBody code={code} text={parts.lead} />}
+      {parts.picture === "" ? null : <DescriptionBody code={code} text={parts.picture} />}
+      {parts.rest === "" ? null : (
+        <Collapsible onOpenChange={setMore} open={more}>
+          <CollapsiblePanel>
+            <DescriptionBody code={code} text={parts.rest} />
+          </CollapsiblePanel>
+          <div className="mt-1">
+            <InlineButton aria-expanded={more} onClick={() => setMore(!more)} tone="muted">
+              {more ? MORE_WORDS.less : MORE_WORDS.more}
+            </InlineButton>
+          </div>
+        </Collapsible>
       )}
       {onOpenRun === undefined ? null : (
-        // The way deeper is the section's last line: its label's line ends in its fold alone.
-        <Text className="mt-2" render={<p />} variant="remark">
+        <Text render={<p />} variant="remark">
           <InlineButton onClick={onOpenRun}>The run that made it</InlineButton>
         </Text>
       )}
-    </ReviewSection>
+    </div>
   );
 }
 

@@ -38,6 +38,17 @@ import { AppAsleep, AppClosedView } from "~/components/zerops/mateBrowser/Previe
 import type { AppAddress } from "@t3tools/client-runtime/data/projections/place";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 
+import { MergedChangesView } from "~/components/sidePanel/MergedChanges";
+import type { KitReviewFiles } from "@t3tools/client-runtime/zerops/__fixtures__/changeReview";
+
+import {
+  FOOTER_WORK,
+  kitSheet,
+  SHEET_BUILT_MS,
+  SHEET_CREW,
+  SHEET_LARK,
+  SHEET_READY,
+} from "./work-sheet-kit.fixtures";
 import type { FlowEvidence } from "./mount";
 import { MATE_BROWSER_ADDRESSES as A } from "./mate-browser.fixtures";
 import { projectMateFixtures } from "./project-mate.fixtures";
@@ -422,6 +433,125 @@ function AppAt({
 
 const asleepDraft: AppAddress = { ...A.draft, open: false, answers: "stopped", sleep: "asleep" };
 
+/** Files HQ recorded, by path, what each adds and takes, and whether it is binary; no diffs. */
+const recorded = (
+  files: ReadonlyArray<readonly [path: string, added: number, deleted: number, binary?: boolean]>,
+): KitReviewFiles => ({
+  files: files.map(([path, added, deleted, binary = false]) => ({ path, added, deleted, binary })),
+  diffs: new Map(),
+});
+
+/** A crew's first playable game: 230 files, the code in a few folders, pictures, its setup. */
+const GAME_FILES = recorded([
+  ["src/main.ts", 88, 0],
+  ...Array.from(
+    { length: 64 },
+    (_, i) => [`src/engine/system${String(i)}.ts`, 40 + i, i % 3] as const,
+  ),
+  ...Array.from(
+    { length: 48 },
+    (_, i) => [`src/player/moves/move${String(i)}.ts`, 12 + i, 0] as const,
+  ),
+  ...Array.from(
+    { length: 70 },
+    (_, i) => [`src/world/levels/level${String(i)}.ts`, 30, 1] as const,
+  ),
+  ...Array.from(
+    { length: 40 },
+    (_, i) => [`public/textures/tile${String(i)}.png`, 0, 0, true] as const,
+  ),
+  ["AGENTS.md", 87, 0],
+  ["zerops.yaml", 24, 2],
+  [".zcp/dev-servers.json", 10, 1],
+  [".gitignore", 7, 0],
+]);
+
+/** Forty files of one feature, folded by folder. */
+const FORTY_FILES = recorded(
+  Array.from(
+    { length: 40 },
+    (_, i) =>
+      [
+        `web/src/${["cart", "checkout", "orders", "emails"][i % 4]!}/part${String(i)}.tsx`,
+        5 + i,
+        i % 5,
+      ] as const,
+  ),
+);
+
+/** Three files: code, a picture HQ records as binary, and setup. */
+const THREE_FILES = recorded([
+  ["web/src/delivery/estimate.ts", 64, 3],
+  ["web/public/delivery-van.png", 0, 0, true],
+  ["zerops.yaml", 6, 2],
+]);
+
+/** One file at the end of a very long path. */
+const LONG_PATH = recorded([
+  [
+    "services/storefront/src/features/checkout/delivery/estimates/components/DeliveryEstimateBreakdownTooltip.tsx",
+    41,
+    7,
+  ],
+]);
+
+/** The side panel's Changes on a Draft ready to accept, its sheet as the panel's page. */
+const changesOf = (
+  files: KitReviewFiles,
+  {
+    described = true,
+    title = FOOTER_WORK.title,
+    crew = false,
+    phone = false,
+  }: {
+    readonly described?: boolean;
+    readonly title?: string;
+    readonly crew?: boolean;
+    readonly phone?: boolean;
+  } = {},
+) =>
+  scene({
+    phone,
+    head: places({ ...DRAFT, number: FOOTER_WORK.number, title }, "changes", {
+      changes: <TabCount>{files.files.length}</TabCount>,
+    }),
+    page: "changes",
+    children: kitSheet(SHEET_READY, {
+      builtMs: SHEET_BUILT_MS,
+      face: SHEET_LARK,
+      frame: "panel",
+      ...(crew ? { crew: SHEET_CREW } : {}),
+      work: { ...FOOTER_WORK, title, body: described ? FOOTER_WORK.body : "", files },
+    }),
+  });
+
+const MERGED_READ = {
+  kind: "read",
+  merged: [{ number: 6, title: "Gift notes at checkout", at: "2026-12-20T09:00:00Z" }],
+  live: {
+    tag: "v0.1.18",
+    at: "2026-12-10T09:00:00Z",
+    changes: [
+      { number: 4, title: "Track an order from its email", at: "2026-12-10T09:00:00Z" },
+      { number: 3, title: "Pay in two parts", at: "2026-12-08T09:00:00Z" },
+    ],
+  },
+} as const;
+
+/** The merged app's Changes, as HQ's Work says them, at a still clock. */
+const mergedOf = (changes: Parameters<typeof MergedChangesView>[0]["changes"]) =>
+  scene({
+    head: places({ kind: "main" }, "changes"),
+    page: "changes",
+    children: (
+      <MergedChangesView
+        changes={changes}
+        now={Date.parse("2026-12-22T09:00:00Z")}
+        onOpen={ignore}
+      />
+    ),
+  });
+
 /** Each state of the flow, as the frame draws it. */
 export const sidePanelFixtures = {
   "draft-ready": scene({
@@ -519,6 +649,25 @@ export const sidePanelFixtures = {
       </AppAt>
     ),
   }),
+  "changes-draft": changesOf({ ...FOOTER_WORK.files, files: FOOTER_WORK.files.files.slice(0, 1) }),
+  "changes-three": changesOf(THREE_FILES),
+  "changes-forty": changesOf(FORTY_FILES),
+  "changes-crew-230": changesOf(GAME_FILES, {
+    crew: true,
+    title:
+      "Checkout rebuilt: saved addresses, delivery estimates, and a receipt anyone can forward",
+  }),
+  "changes-long-path": changesOf(LONG_PATH, { described: false }),
+  "changes-phone": changesOf(GAME_FILES, {
+    crew: true,
+    phone: true,
+    title:
+      "Checkout rebuilt: saved addresses, delivery estimates, and a receipt anyone can forward",
+  }),
+  "merged-changes": mergedOf(MERGED_READ),
+  "merged-nothing": mergedOf({ kind: "read", merged: [], live: undefined }),
+  "merged-reading": mergedOf({ kind: "reading" }),
+  "merged-failed": mergedOf({ kind: "unavailable" }),
   "several-addresses": scene({
     head: places({ kind: "stage" }, "app"),
     page: "app",

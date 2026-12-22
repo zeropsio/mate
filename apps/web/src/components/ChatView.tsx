@@ -103,7 +103,6 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { isElectron } from "../env";
-import { useDiffPanelStore } from "../diffPanelStore";
 import { collapseExpandedComposerCursor } from "../composer-logic";
 import { putWordsBack, takenBackIn } from "../composerWordsBack";
 import {
@@ -1163,10 +1162,6 @@ function ConversationView(props: ChatViewProps) {
     rightPanelOpen && rightPanelVisit === undefined && rightPanelPlace === place;
   const codeOpen = placeShown("changes");
   const terminalShown = placeShown("terminal");
-  // Every opening of Changes shows what is not on main yet, whatever it showed before.
-  useLayoutEffect(() => {
-    if (activeThreadRef && codeOpen) useDiffPanelStore.getState().clearSelection(activeThreadRef);
-  }, [activeThreadRef, codeOpen]);
   const panelTerminals = storedRightPanel.terminals;
   const panelTerminalIds = useMemo(
     () => new Set(panelTerminals?.groups.flatMap((group) => group.terminalIds) ?? []),
@@ -2305,7 +2300,7 @@ function ConversationView(props: ChatViewProps) {
     () => shortcutLabelForCommand(keybindings, "terminal.close", terminalShortcutLabelOptions),
     [keybindings, terminalShortcutLabelOptions],
   );
-  // The diff shortcut opens Changes at "What changed", and closes the panel from there.
+  // The diff shortcut opens Changes, and closes the panel from there.
   const onToggleDiff = useCallback(() => {
     // A Chief's panel has no Changes (`sidePanelPlaces`): its shortcut opens none either.
     if (!isServerThread || chiefConversation || !activeThreadRef) {
@@ -2315,7 +2310,6 @@ function ConversationView(props: ChatViewProps) {
       useRightPanelStore.getState().close(activeThreadRef);
       return;
     }
-    useDiffPanelStore.getState().askChanges(activeThreadRef);
     useRightPanelStore.getState().openPlace(activeThreadRef, "changes");
   }, [activeThreadRef, chiefConversation, codeOpen, isServerThread]);
 
@@ -5180,7 +5174,6 @@ function ConversationView(props: ChatViewProps) {
         site: storedRightPanel.site,
         chosenSite: storedRightPanel.subject?.kind === "site",
       },
-      changes: { composerDraftTarget },
       files:
         !activeProject || !gitCwd
           ? null

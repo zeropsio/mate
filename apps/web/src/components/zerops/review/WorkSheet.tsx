@@ -428,8 +428,11 @@ export function WorkSheet({
 }
 
 export interface WorkCardSheetProps {
-  /** `sheet` beside what opened it, `wide` over the whole conversation, `page` at its own address. */
-  readonly frame?: "sheet" | "wide" | "page";
+  /**
+   * `sheet` beside what opened it, `wide` over the whole conversation, `page` at its own address,
+   * `panel` as the side panel's page, whose head names the work: no title row of its own.
+   */
+  readonly frame?: "sheet" | "wide" | "page" | "panel";
   /** Its `#N`, before its title. */
   readonly number?: ReactNode;
   /** Before its title, what it follows from: a release's running version and its →. */
@@ -512,6 +515,7 @@ export function WorkCardSheet({
 }: WorkCardSheetProps) {
   const Title = frame === "page" ? "h1" : "h2";
   const page = frame === "page";
+  const panel = frame === "panel";
   const items: ReadonlyArray<WorkSheetMenuItem> =
     onExpand === undefined || page
       ? menu
@@ -519,7 +523,7 @@ export function WorkCardSheet({
           { label: frame === "wide" ? "Back to the side" : "Open wide", onPress: onExpand },
           ...menu,
         ];
-  const edge = page ? "" : "px-6 max-sm:px-4";
+  const edge = page ? "" : panel ? "px-5 max-sm:px-4" : "px-6 max-sm:px-4";
   const column = (
     <>
       {/* One rhythm: what belongs together stands 16 px apart, the way back 8 over the title it
@@ -528,7 +532,7 @@ export function WorkCardSheet({
           on to another group (its steps under its path) adds 16 over it. */}
       <div
         className={cn(
-          "grid min-w-0 flex-none gap-4 pb-8 [&>[data-work-sheet-sites]+*]:mt-4 [&>[data-work-sheet-title]+*]:mt-4",
+          "grid min-w-0 flex-none gap-4 pb-8 [&>[data-work-sheet-sites]+*]:mt-4 [&>[data-work-sheet-title]:not(.sr-only)+*]:mt-4",
           page ? "" : "pt-5",
           edge,
           WALK_IN,
@@ -547,7 +551,7 @@ export function WorkCardSheet({
             </Button>
           </div>
         )}
-        <div className="grid min-w-0 gap-1.5" data-work-sheet-title="">
+        <div className={cn("grid min-w-0 gap-1.5", panel && "sr-only")} data-work-sheet-title="">
           <div className="flex min-w-0 items-start gap-2">
             {number === undefined ? null : <span className="flex h-7 items-center">{number}</span>}
             {lead === undefined ? null : (
@@ -612,7 +616,9 @@ export function WorkCardSheet({
       </div>
       <div
         className={cn(
-          "grid min-w-0 flex-none gap-1 border-t border-rule pt-6 pb-5 *:min-w-0 empty:hidden",
+          "grid min-w-0 flex-none gap-1 pb-5 *:min-w-0 empty:hidden",
+          // The panel's page runs on: its parts are parted by space, not a rule.
+          panel ? "pt-0" : "border-t border-rule pt-6",
           edge,
           CARD_FOLDS,
           WALK_IN,

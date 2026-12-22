@@ -43,7 +43,10 @@ export function CrewInDraftCard({
   );
 }
 
-/** The Draft's sheet with its crew at work: the crew's line under the path, its pieces open. */
+/**
+ * The Draft's sheet with its crew at work: the crew's one line under the path, its pieces folded
+ * under its meter, so the change's own files never start under a list of pieces.
+ */
 export function CrewInDraftNote({
   run,
   onClose,
@@ -53,7 +56,7 @@ export function CrewInDraftNote({
   readonly onClose: () => void;
 }) {
   const { read, dialog } = useCrewInDraft(run, onClose);
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(false);
   if (read === null) return dialog;
   const { crew, actions } = read;
   return (

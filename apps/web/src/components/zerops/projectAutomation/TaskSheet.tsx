@@ -381,12 +381,12 @@ export function TaskSheet({
           fold={filesFold}
           held={work.held}
           mate={work.mate.name}
-          onOpenCode={
-            holderProject === undefined || board.onOpenCode === undefined
+          onOpenFiles={
+            holderProject === undefined || board.onOpenFiles === undefined
               ? undefined
               : () => {
                   onClose?.();
-                  board.onOpenCode?.(holderProject);
+                  board.onOpenFiles?.(holderProject);
                 }
           }
         />

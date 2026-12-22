@@ -551,6 +551,14 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "`devWork` from the work door, joined with the application's addresses through `devWorkOf`",
   },
   {
+    // What a Mate's merged app holds beyond Production, as the side panel's Changes lists it.
+    concept: "merged app changes",
+    owner: [`${PROJECTIONS}/work/mergedApp.ts`, `${PROJECTIONS}/work/index.ts`],
+    answer: ["mergedAppChanges", "mergedAppChangesOf", "MergedAppChange", "MergedAppChanges"],
+    derive: [],
+    read: "`mergedAppChanges` from the work door: HQ's Work `release.carries`, `phases.live` and `live`",
+  },
+  {
     concept: "change sheet",
     owner: [
       `${PROJECTIONS}/work/changeSheet.ts`,
@@ -1898,7 +1906,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "draftOfCopy",
       "draftlessSheetTarget",
       "DraftlessPanelRead",
-      "openCodeChanges",
+      "openMateFiles",
       "useDraftOfPanel",
       "useDraftlessPanel",
       "useDraftlessPanelFeed",

@@ -45,14 +45,14 @@ import {
   MateServicesTab,
   McpPanel,
   VaultPanelContainer,
-  ZeropsChangeDetailPage,
+  LazyChangeReview,
   ZeropsDataPanel,
-  ZeropsGitSurface,
   ZeropsMacSurface,
   ZeropsProjectsPage,
 } from "../ConversationLazyPanels";
 import { PersistentThreadTerminalPanel, ShellOpening } from "../PersistentThreadTerminals";
 import { panelDraws } from "../zerops/panelDoors.logic";
+import { MERGED_CHANGES_WORDS, MergedChanges } from "./MergedChanges";
 import { PanelEmpty, PanelReading } from "./PanelPageParts";
 import {
   subjectSite,
@@ -98,7 +98,6 @@ export interface PanelConversation {
       | undefined;
     readonly chosenSite: boolean;
   };
-  readonly changes: Pick<Props<typeof ZeropsGitSurface>, "composerDraftTarget">;
   readonly files:
     | (Omit<Props<typeof FilePreviewPanel>, "relativePath" | "revealLine" | "revealRequestId"> & {
         readonly file:
@@ -237,31 +236,30 @@ function AppPlace({ threadRef, mate, subject }: PanelPageInput) {
 }
 
 /**
- * What changed in the version: a Draft's own change, or what the Mate's copies hold against main
- * (today's Code page) for its merged app.
+ * What changed in the version, read from HQ so it opens while the Mate is stopped: a Draft's own
+ * change, as its sheet shows it; for the merged app (and Stage), what it holds beyond Production.
+ * Work the Mate has not pushed is not in it.
  */
-function ChangesPlace({ threadRef, mate, subject, may }: PanelPageInput) {
-  const conversation = usePanelConversation();
+function ChangesPlace({ mate, subject }: PanelPageInput) {
   if (subject?.kind === "draft" && mate.groupId !== undefined)
     return (
       <PageLoading>
-        <ZeropsChangeDetailPage
-          groupId={mate.groupId}
+        {/* The Draft's sheet as the panel's page: the panel's head names it. */}
+        <LazyChangeReview
+          frame="panel"
           key={subject.number}
-          number={subject.number}
+          target={{ kind: "change", groupId: mate.groupId, number: subject.number }}
+          titleId={undefined}
         />
       </PageLoading>
     );
-  if (!may.work) return <NotYours mark={<FileDiffIcon />} mate={mate} />;
-  if (conversation === null) return <PanelReading label="What changed" />;
+  // The merged app, and Stage, which runs what is merged: what is merged and not out yet, then
+  // what Production's release brought.
+  if (mate.groupId !== undefined) return <MergedChanges groupId={mate.groupId} />;
   return (
-    <PageLoading>
-      <ZeropsGitSurface
-        composerDraftTarget={conversation.changes.composerDraftTarget}
-        key={`${threadRef.environmentId}:${threadRef.threadId}`}
-        threadRef={threadRef}
-      />
-    </PageLoading>
+    <PanelEmpty mark={<FileDiffIcon />} title={MERGED_CHANGES_WORDS.nothing}>
+      {MERGED_CHANGES_WORDS.nothingLine}
+    </PanelEmpty>
   );
 }
 

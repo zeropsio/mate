@@ -123,8 +123,9 @@ export function CrewLine({
   const reviews = crew.seats.some((seat) => seat.kind === "reader");
   return (
     <div className="flex min-h-6 min-w-0 items-center gap-2" data-crew-line="">
-      {/* One line at any width: the crew's name gives way before a seat wraps. */}
-      <span className="flex min-w-0 items-center gap-x-4">
+      {/* One line at any width: the crew's name gives way, then its seats are cut at the line's
+          end, never drawn over its meter. */}
+      <span className="-m-1.5 flex min-w-0 items-center gap-x-4 overflow-hidden p-1.5">
         <Text className="min-w-0" truncate variant="label">
           {crew.name}
         </Text>

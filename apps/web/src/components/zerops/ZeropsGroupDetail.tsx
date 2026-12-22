@@ -1,6 +1,6 @@
 /**
- * A change's own page, at its own route and in a conversation's panel: its review under the
- * project's pill. Structural only: what the review says is `ZeropsChangeReview`'s.
+ * A change's own page, at its own route: its review under the project's pill. Structural only:
+ * what the review says is `ZeropsChangeReview`'s.
  */
 import { useId } from "react";
 
@@ -27,18 +27,14 @@ export function ZeropsChangeDetailPage({
 }: {
   readonly groupId: string;
   readonly number: number;
-  /**
-   * The project's pill over the page, given by its route (`ZeropsChangeRoutePage`). In a conversation's
-   * panel the page stands under the conversation's own pill and takes none: one pill per surface.
-   */
+  /** The project's pill over the page, given by its route (`ZeropsChangeRoutePage`). */
   readonly pill?: React.ReactNode;
 }) {
   // A pill names the project, the page's own or the conversation's: the trail holds no step of it.
   const trail = usePageTrail({ here: `#${String(number)}` });
   const titleId = useId();
   return (
-    // The trail heads the review's title, as a project's page heads its own: no bar of its own
-    // over it, which in the panel stood a second strip under the panel's tabs.
+    // The trail heads the review's title, as a project's page heads its own: no bar of its own.
     <ChangePageFrame pill={pill}>
       <ZeropsChangeReview
         frame="page"

@@ -80,8 +80,8 @@ export interface BoardView {
     | undefined;
   /** Opens a Mate, by its project, at its Crew tab: where a taken task's crew is at work. */
   readonly onOpenCrew?: ((projectId: string) => void) | undefined;
-  /** Opens a Mate, by its project, at its Code page's What changed: what its copy holds now. */
-  readonly onOpenCode?: ((projectId: string) => void) | undefined;
+  /** Opens a Mate, by its project, at its side panel's Files: what its copy holds now. */
+  readonly onOpenFiles?: ((projectId: string) => void) | undefined;
   /** A Mate's face by its project: a pool Mate's, or a person's own; `undefined` unknown. */
   readonly faceOf?: ((projectId: string) => BoardFace | undefined) | undefined;
   /**

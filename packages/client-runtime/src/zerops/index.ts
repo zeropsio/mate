@@ -111,23 +111,13 @@ export {
 } from "./mateEnvironments.ts";
 export { generateBotName } from "./bots.ts";
 export {
-  checkoutLabel,
   checkoutPathFor,
   conversationCodeFolder,
   ZEROPS_WORKSPACE_ROOT,
   gitCheckoutHostnames,
-  gitEmptyLine,
-  gitActionAllowed,
-  gitBlock,
-  GIT_UNREADABLE_LINE,
-  mateChangeIn,
-  NO_REPOSITORY_LINE,
   leaseOfRepository,
   threadCheckoutHostnames,
   type CheckoutLease,
-  type GitBlock,
-  type GitChangedFile,
-  type GitCheckoutState,
 } from "./gitTab.ts";
 export {
   bareChangeNumbers,

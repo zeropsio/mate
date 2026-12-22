@@ -105,13 +105,13 @@ export function DraftlessWorkSheet({
         fold={filesFold}
         held={held}
         mate={mate.name}
-        // The sheet covers the Code page it opens: it closes as the page shows.
-        onOpenCode={
-          read.onOpenCode === undefined
+        // The sheet covers the Files it opens: it closes as the page shows.
+        onOpenFiles={
+          read.onOpenFiles === undefined
             ? undefined
             : () => {
                 onClose();
-                read.onOpenCode?.();
+                read.onOpenFiles?.();
               }
         }
       />

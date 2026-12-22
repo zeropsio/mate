@@ -388,51 +388,6 @@ function buildDiffReviewLines(
   return rows;
 }
 
-function getDiffReviewSelectionPoint(
-  line: DiffReviewLine,
-): { lineNumber: number; side: SelectionSide } | null {
-  if (line.change === "delete" && line.oldLineNumber !== null) {
-    return { lineNumber: line.oldLineNumber, side: "deletions" };
-  }
-  if (line.newLineNumber !== null) {
-    return { lineNumber: line.newLineNumber, side: "additions" };
-  }
-  if (line.oldLineNumber !== null) {
-    return { lineNumber: line.oldLineNumber, side: "deletions" };
-  }
-  return null;
-}
-
-export function restoreDiffReviewCommentRange(
-  fileDiff: FileDiffMetadata,
-  comment: ReviewCommentContext,
-): SelectedLineRange | null {
-  if (comment.selection) return comment.selection;
-
-  const includeExpandedContext = !fileDiff.isPartial;
-  const startLine = buildDiffReviewLines(fileDiff, includeExpandedContext, {
-    startIndex: comment.startIndex,
-    endIndex: comment.startIndex,
-  })[0];
-  const endLine =
-    comment.endIndex === comment.startIndex
-      ? startLine
-      : buildDiffReviewLines(fileDiff, includeExpandedContext, {
-          startIndex: comment.endIndex,
-          endIndex: comment.endIndex,
-        })[0];
-  if (!startLine || !endLine) return null;
-  const start = getDiffReviewSelectionPoint(startLine);
-  const end = getDiffReviewSelectionPoint(endLine);
-  if (!start || !end) return null;
-  return {
-    start: start.lineNumber,
-    side: start.side,
-    end: end.lineNumber,
-    endSide: end.side,
-  };
-}
-
 function findDiffReviewLineIndex(
   fileDiff: FileDiffMetadata,
   lineNumber: number,
