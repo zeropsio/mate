@@ -6,15 +6,15 @@
 import type { ZeropsTopologyService } from "@t3tools/client-runtime/zerops/topology";
 import { serviceStatusTone } from "@t3tools/client-runtime/zerops/serviceMap";
 import { platformLabel } from "@t3tools/client-runtime/zerops/platformStatus";
-import { DatabaseIcon, RefreshCwIcon } from "lucide-react";
+import { DatabaseIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
-import { RightPanelPageEdge } from "../RightPanelPage";
 import {
   PanelEmpty,
   PanelFailure,
   PanelPageBody,
   PanelReading,
+  PanelRefresh,
   PanelRowEnd,
   PanelRows,
 } from "../sidePanel/PanelPageParts";
@@ -22,7 +22,6 @@ import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { LogoTile } from "../ui/logo-tile";
 import { Row } from "../ui/row";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import type { DataPickerStateOf } from "./dataPicker.logic";
 import { STATUS_BADGE_TONE } from "./primitives";
 
@@ -37,30 +36,6 @@ export interface DataServiceRowView {
 }
 
 export type DataPickerState = DataPickerStateOf<DataServiceRowView>;
-
-/** Read again at the page's edge, over its list and over an open database alike. */
-export function DataReadAgain({ onRefresh }: { readonly onRefresh: () => void }) {
-  return (
-    <RightPanelPageEdge>
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <Button
-              aria-label="Read again"
-              data-zerops-data-refresh
-              onClick={onRefresh}
-              size="icon-sm"
-              variant="ghost"
-            />
-          }
-        >
-          <RefreshCwIcon />
-        </TooltipTrigger>
-        <TooltipPopup>Read again</TooltipPopup>
-      </Tooltip>
-    </RightPanelPageEdge>
-  );
-}
 
 function ServiceRows({
   rows,
@@ -134,7 +109,7 @@ export function DataPicker({
 }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-zerops-data-panel="picker">
-      <DataReadAgain onRefresh={onRefresh} />
+      <PanelRefresh onRefresh={onRefresh} />
       {state.kind === "failed" ? (
         <PanelFailure cause="The database didn't answer." onRetry={onRefresh} why={state.reason} />
       ) : state.kind === "reading" ? (

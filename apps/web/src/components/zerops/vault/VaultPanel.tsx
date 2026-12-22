@@ -34,7 +34,6 @@ import {
   PlusIcon,
   SearchIcon,
   TextIcon,
-  XIcon,
   ZapIcon,
 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -51,12 +50,12 @@ import {
   PanelReading,
   PanelRowEnd,
   PanelRows,
+  PanelSearch,
   PanelTools,
 } from "../../sidePanel/PanelPageParts";
 import { Button } from "../../ui/button";
 import { EmptyState } from "../../ui/empty";
 import { Failure } from "../../ui/failure";
-import { InputGroup, InputGroupAddon, InputGroupInput } from "../../ui/input-group";
 import { List } from "../../ui/list";
 import { LogoTile } from "../../ui/logo-tile";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../../ui/menu";
@@ -522,36 +521,13 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
   // after the search.
   const tools = (
     <PanelTools>
-      <InputGroup className="min-w-0 flex-1">
-        <InputGroupAddon>
-          <SearchIcon aria-hidden />
-        </InputGroupAddon>
-        <InputGroupInput
-          aria-label="Search"
-          autoComplete="off"
-          disabled={held || editing}
-          onChange={(event) => setQuery(event.currentTarget.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Escape") setQuery("");
-          }}
-          placeholder="Search values"
-          size="sm"
-          spellCheck={false}
-          value={query}
-        />
-        {query === "" ? null : (
-          <InputGroupAddon align="inline-end">
-            <Button
-              aria-label="Clear search"
-              onClick={() => setQuery("")}
-              size="icon-sm"
-              variant="ghost"
-            >
-              <XIcon />
-            </Button>
-          </InputGroupAddon>
-        )}
-      </InputGroup>
+      <PanelSearch
+        disabled={held || editing}
+        label="Search"
+        onValue={setQuery}
+        placeholder="Search values"
+        value={query}
+      />
       <RightPanelPageEdge>
         <span className="flex items-center gap-1.5">
           {addPress}

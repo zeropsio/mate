@@ -98,7 +98,15 @@ const DIFF_VIEW_UNSAFE_CSS = `${DIFF_SURFACE_THEME_UNSAFE_CSS}
   padding-inline: 8px 12px !important;
 }
 
-[data-diffs-header]:hover {
+/* A header the surface draws itself is that row alone, parted from the next by the rule. */
+[data-diffs-header="custom"] {
+  display: block !important;
+  min-height: 0 !important;
+  padding: 0 !important;
+  box-shadow: inset 0 -1px var(--color-rule) !important;
+}
+
+[data-diffs-header]:not([data-diffs-header="custom"]):hover {
   /* A native scrollbar gutter cannot be painted by descendants. Use an inset edge cue instead
      of a full-width band that would look accidentally clipped at the gutter. */
   background-color: var(--code-background) !important;
@@ -286,6 +294,8 @@ type StyledDiffCodeViewProps<LAnnotation> = (
    * to restyle chrome the viewer owns — such as replacing its per-file line counts.
    */
   readonly unsafeCSSExtra?: string;
+  /** The height of a file's header where the surface draws its own (`renderCustomHeader`). */
+  readonly headerHeight?: number;
 };
 
 /** The shared web CodeView surface: app styling and virtualized geometry stay paired here. */
@@ -294,6 +304,7 @@ export function StyledDiffCodeView<LAnnotation = undefined>({
   viewerRef,
   className,
   unsafeCSSExtra,
+  headerHeight = DIFF_HEADER_HEIGHT,
   ...props
 }: StyledDiffCodeViewProps<LAnnotation>) {
   return (
@@ -314,7 +325,7 @@ export function StyledDiffCodeView<LAnnotation = undefined>({
             ? `${DIFF_VIEW_UNSAFE_CSS}\n${unsafeCSSExtra}`
             : DIFF_VIEW_UNSAFE_CSS,
           itemMetrics: {
-            diffHeaderHeight: DIFF_HEADER_HEIGHT,
+            diffHeaderHeight: headerHeight,
             hunkSeparatorHeight: 24,
             // Pierre uses its general file spacing as a fallback in expanded-file layout paths.
             // Keep it zero alongside the explicit paddingTop or expanding the first file can

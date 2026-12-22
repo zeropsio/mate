@@ -9,12 +9,22 @@
  */
 export const TREE_UNSAFE_CSS = `
   :host {
-    --trees-bg-override: var(--background);
+    --trees-bg-override: var(--files-tree-ground, var(--background));
     --trees-selected-bg-override: color-mix(in srgb, var(--trees-fg) 12%, transparent);
     --trees-border-color-override: color-mix(in srgb, currentColor 14%, transparent);
     --trees-font-family-override: var(--font-sans);
     --trees-font-size-override: 12px;
   }
   button[data-type='item'] { border-radius: 5px; }
+  /* A file not committed wears a dot, as a folder that holds one does: git's status of a checkout
+     says that it changed, not how. */
+  [data-item-git-status] > [data-item-section='git'] > span { font-size: 0; }
+  [data-item-git-status] > [data-item-section='git'] > span::before {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: currentColor;
+    content: "";
+  }
   [data-truncate-content] { white-space-collapse: preserve; }
 `;

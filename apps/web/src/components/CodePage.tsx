@@ -1,53 +1,43 @@
 /**
- * The Code page as it draws, given what it reads: its toolbar, then the files, one plain list, each
- * folded to its name and counts until opened in place to its lines.
- *
- * One scroller for all of it: the files are the code view's own list, so a long diff stays
- * virtualized, and everything above them is the list's header, scrolling with it. A state with no
- * files (reading, nothing outside main, a failed read) draws in the header too, so the page never
- * swaps its scroller.
+ * The Code page as it draws, given what it reads: one row of tools, then the files in their card,
+ * one plain list, each folded to its row (`ChangedFileLine`, a change's sheet's own) until it opens
+ * in place to its lines. The list is the code view's own, so a long diff stays virtualized.
  */
 import type { FileDiffMetadata } from "@pierre/diffs";
 import type { ScopedThreadRef } from "@t3tools/contracts";
-import {
-  ArrowRightIcon,
-  ChevronDownIcon,
-  ChevronRightIcon,
-  ChevronsDownUpIcon,
-  ChevronsUpDownIcon,
-  Columns2Icon,
-  PilcrowIcon,
-  RefreshCwIcon,
-  Rows3Icon,
-  TextWrapIcon,
-} from "lucide-react";
+import { ChevronDownIcon, FileCodeIcon, SlidersHorizontalIcon } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 
 import type { DraftId } from "../composerDraftId";
 import type { DiffRenderMode } from "../diffPanelStore";
-import { getDiffCollapseIconClassName, resolveFileDiffPath } from "../lib/diffRendering";
-import { cn } from "~/lib/utils";
+import { getDiffLineStat } from "../lib/diffRendering";
 import { diffChoiceCount, type DiffChoice } from "./DiffPanel.logic";
 import { AnnotatableCodeView } from "./diffs/AnnotatableCodeView";
-import { Button } from "./ui/button";
-import { Spinner } from "./ui/spinner";
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuTrigger,
+  CHANGED_FILE_LINE_HEIGHT,
+  ChangedFileLine,
+  type ChangedFileLetter,
+} from "./diffs/ChangedFileLine";
+import { PanelPageBody, PanelTools } from "./sidePanel/PanelPageParts";
+import { Button } from "./ui/button";
+import { Card } from "./ui/card";
+import { DiffStat } from "./ui/diff-stat";
+import {
+  Menu,
+  MenuCheckboxItem,
+  MenuGroup,
+  MenuGroupLabel,
+  MenuItem,
+  MenuPopup,
+  MenuRadioGroup,
+  MenuRadioItem,
+  MenuSeparator,
+  MenuTrigger,
 } from "./ui/menu";
-import { Toggle, ToggleGroup } from "./ui/toggle-group";
+import { Text } from "./ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "./ui/tooltip";
 
-import { Text } from "~/components/ui/text";
-import { Card } from "~/components/ui/card";
-import { DiffStat } from "~/components/ui/diff-stat";
-
-/** One file of "What changed", folded unless opened. */
+/** One changed file, folded unless opened. */
 export interface CodeFile {
   readonly fileDiff: FileDiffMetadata;
   readonly fileKey: string;
@@ -67,8 +57,8 @@ export function choiceLabel(choice: DiffChoice | null, choices: ReadonlyArray<Di
 }
 
 /**
- * What changed's own toolbar: what it shows (a repository's changes not committed, or everything
- * not on main), what the branch is compared with, the counts, and the views of the lines.
+ * The page's tools: what it shows (a repository's changes not committed, or everything not on
+ * main), what that is compared with, how much changed, and one menu of how it is drawn.
  */
 export function CodeChangesToolbar({
   choices,
@@ -76,17 +66,15 @@ export function CodeChangesToolbar({
   onChoose,
   compare,
   stat,
-  refresh,
   collapse,
   view,
 }: {
   readonly choices: ReadonlyArray<DiffChoice>;
   readonly shown: DiffChoice | null;
   readonly onChoose: (value: string) => void;
-  /** The branch and the base it is compared with (`CodeCompare`); none outside the branch. */
+  /** What the branch is compared with (`CodeCompare`); none outside the branch. */
   readonly compare: ReactNode;
   readonly stat: { readonly additions: number; readonly deletions: number } | null;
-  readonly refresh: { readonly pending: boolean; readonly onRefresh: () => void } | null;
   readonly collapse: { readonly allCollapsed: boolean; readonly onToggle: () => void } | null;
   readonly view: {
     readonly mode: DiffRenderMode;
@@ -97,172 +85,119 @@ export function CodeChangesToolbar({
     readonly onIgnoreWhitespace: (ignore: boolean) => void;
   };
 }) {
+  if (choices.length === 0) return null;
   const label = choiceLabel(shown, choices);
-  const many = new Set(choices.map((choice) => choice.repository.name)).size > 1;
   const repositories = [
     ...new Map(choices.map(({ repository }) => [repository.name, repository])).values(),
   ];
-  if (choices.length === 0) return null;
   return (
-    <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5" data-code-toolbar="">
-      {/* What it shows takes a row of its own where the views would squeeze the branch away. */}
-      <div className="flex min-w-0 flex-[1_1_18rem] items-center gap-2">
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            render={<Button size="sm" variant="secondary" />}
-            className="max-w-full"
-            aria-label={`What changed shows: ${label}`}
-          >
-            <span className="truncate">{label}</span>
-            <ChevronDownIcon className="size-3.5 shrink-0 opacity-70" />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start">
-            <DropdownMenuRadioGroup
-              value={shown === null ? "" : choiceValue(shown)}
-              onValueChange={onChoose}
-            >
-              {repositories.map(({ name, label: repositoryLabel }) => (
-                <DropdownMenuGroup key={name}>
-                  {many ? <DropdownMenuLabel>{repositoryLabel}</DropdownMenuLabel> : null}
-                  {choices
-                    .filter((choice) => choice.repository.name === name)
-                    .map((choice) => (
-                      <DropdownMenuRadioItem
-                        key={choiceValue(choice)}
-                        value={choiceValue(choice)}
-                        closeOnClick
-                      >
-                        <span className="flex w-full items-center gap-3">
-                          <span>{choice.label}</span>
-                          <Text className="ml-auto" variant="meta">
-                            {diffChoiceCount(choice)}
-                          </Text>
-                        </span>
-                      </DropdownMenuRadioItem>
-                    ))}
-                </DropdownMenuGroup>
-              ))}
-            </DropdownMenuRadioGroup>
-          </DropdownMenuContent>
-        </DropdownMenu>
-        {compare}
-      </div>
-      {/* Views of a diff, while there is one to show. */}
+    <PanelTools>
+      <Menu>
+        <MenuTrigger
+          render={
+            <Button
+              aria-label={`Shows ${label}. Change it`}
+              className="min-w-0 shrink"
+              size="sm"
+              variant="secondary"
+            />
+          }
+        >
+          <span className="truncate">{label}</span>
+          <ChevronDownIcon />
+        </MenuTrigger>
+        <MenuPopup align="start">
+          <MenuRadioGroup onValueChange={onChoose} value={shown === null ? "" : choiceValue(shown)}>
+            {repositories.map(({ name, label: repositoryLabel }) => (
+              <MenuGroup key={name}>
+                {repositories.length > 1 ? (
+                  <MenuGroupLabel>{repositoryLabel}</MenuGroupLabel>
+                ) : null}
+                {choices
+                  .filter((choice) => choice.repository.name === name)
+                  .map((choice) => (
+                    <MenuRadioItem
+                      closeOnClick
+                      key={choiceValue(choice)}
+                      value={choiceValue(choice)}
+                    >
+                      <span className="flex w-full items-center gap-3">
+                        <span>{choice.label}</span>
+                        <Text className="ms-auto" variant="meta">
+                          {diffChoiceCount(choice)}
+                        </Text>
+                      </span>
+                    </MenuRadioItem>
+                  ))}
+              </MenuGroup>
+            ))}
+          </MenuRadioGroup>
+        </MenuPopup>
+      </Menu>
+      {compare}
+      {/* How much, and how it is drawn, while there is a diff to draw. */}
       {shown === null ? null : (
-        <div className="ms-auto flex shrink-0 items-center gap-1">
+        <span className="ms-auto flex shrink-0 items-center gap-2">
           {stat === null ? null : (
-            <Text className="me-1" variant="meta">
+            <Text render={<span />} variant="meta">
               <DiffStat additions={stat.additions} compact deletions={stat.deletions} />
             </Text>
           )}
-          {refresh === null ? null : (
+          <Menu>
             <Tooltip>
               <TooltipTrigger
                 render={
-                  <Button
-                    type="button"
-                    size="icon-sm"
-                    variant="ghost"
-                    aria-label={refresh.pending ? "Refreshing diff" : "Refresh diff"}
-                    onClick={refresh.onRefresh}
+                  <MenuTrigger
+                    render={
+                      <Button aria-label="How it is shown" size="icon-sm" variant="ghost-muted" />
+                    }
                   />
                 }
               >
-                {refresh.pending ? <Spinner size="sm" /> : <RefreshCwIcon className="size-3.5" />}
+                <SlidersHorizontalIcon />
               </TooltipTrigger>
-              <TooltipPopup side="top">
-                {refresh.pending ? "Refreshing diff…" : "Refresh diff"}
-              </TooltipPopup>
+              <TooltipPopup>How it is shown</TooltipPopup>
             </Tooltip>
-          )}
-          {collapse === null ? null : (
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <Button
-                    type="button"
-                    size="icon-sm"
-                    variant="ghost"
-                    aria-label={collapse.allCollapsed ? "Expand all files" : "Collapse all files"}
-                    onClick={collapse.onToggle}
-                  />
-                }
+            <MenuPopup align="end">
+              <MenuRadioGroup
+                onValueChange={(value) => {
+                  if (value === "stacked" || value === "split") view.onMode(value);
+                }}
+                value={view.mode}
               >
-                {collapse.allCollapsed ? (
-                  <ChevronsUpDownIcon className="size-3.5" />
-                ) : (
-                  <ChevronsDownUpIcon className="size-3.5" />
-                )}
-              </TooltipTrigger>
-              <TooltipPopup side="top">
-                {collapse.allCollapsed ? "Expand all files" : "Collapse all files"}
-              </TooltipPopup>
-            </Tooltip>
-          )}
-          <ToggleGroup
-            aria-label="Diff layout"
-            className="shrink-0"
-            variant="segmented"
-            value={[view.mode]}
-            onValueChange={(value) => {
-              const next = value[0];
-              if (next === "stacked" || next === "split") view.onMode(next);
-            }}
-          >
-            <Toggle aria-label="Unified diff view" value="stacked">
-              <Rows3Icon className="size-3.5" />
-            </Toggle>
-            <Toggle aria-label="Split diff view" value="split">
-              <Columns2Icon className="size-3.5" />
-            </Toggle>
-          </ToggleGroup>
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <Toggle
-                  aria-label={
-                    view.wrap ? "Disable diff line wrapping" : "Enable diff line wrapping"
-                  }
-                  variant="ghost"
-                  size="sm"
-                  pressed={view.wrap}
-                  onPressedChange={(pressed) => view.onWrap(Boolean(pressed))}
-                />
-              }
-            >
-              <TextWrapIcon className="size-3.5" />
-            </TooltipTrigger>
-            <TooltipPopup side="top">
-              {view.wrap ? "Disable line wrapping" : "Enable line wrapping"}
-            </TooltipPopup>
-          </Tooltip>
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <Toggle
-                  aria-label={
-                    view.ignoreWhitespace ? "Show whitespace changes" : "Hide whitespace changes"
-                  }
-                  variant="ghost"
-                  size="sm"
-                  pressed={view.ignoreWhitespace}
-                  onPressedChange={(pressed) => view.onIgnoreWhitespace(Boolean(pressed))}
-                />
-              }
-            >
-              <PilcrowIcon className="size-3.5" />
-            </TooltipTrigger>
-            <TooltipPopup side="top">
-              {view.ignoreWhitespace ? "Show whitespace changes" : "Hide whitespace changes"}
-            </TooltipPopup>
-          </Tooltip>
-        </div>
+                <MenuRadioItem value="stacked">One column</MenuRadioItem>
+                <MenuRadioItem value="split">Side by side</MenuRadioItem>
+              </MenuRadioGroup>
+              <MenuSeparator />
+              <MenuCheckboxItem
+                checked={view.wrap}
+                onCheckedChange={(checked) => view.onWrap(checked)}
+              >
+                Wrap long lines
+              </MenuCheckboxItem>
+              <MenuCheckboxItem
+                checked={view.ignoreWhitespace}
+                onCheckedChange={(checked) => view.onIgnoreWhitespace(checked)}
+              >
+                Hide whitespace changes
+              </MenuCheckboxItem>
+              {collapse === null ? null : (
+                <>
+                  <MenuSeparator />
+                  <MenuItem onClick={collapse.onToggle}>
+                    {collapse.allCollapsed ? "Open every file" : "Close every file"}
+                  </MenuItem>
+                </>
+              )}
+            </MenuPopup>
+          </Menu>
+        </span>
       )}
-    </div>
+    </PanelTools>
   );
 }
 
-/** The branch and what it is compared with: `branch → <picker>`, the picker the base's own. */
+/** What the branch is compared with, its own name on hover: `against <picker>`. */
 export function CodeCompare({
   head,
   base,
@@ -274,48 +209,23 @@ export function CodeCompare({
   readonly children: ReactNode;
 }) {
   return (
-    <Text
-      className="flex min-w-0 max-w-full items-center gap-2 overflow-hidden"
-      render={<div />}
-      variant="note"
-      aria-label={`Comparing ${head} against ${base}`}
-    >
+    <span className="flex min-w-0 items-center" aria-label={`${head} compared with ${base}`}>
       <Tooltip>
-        <TooltipTrigger render={<span className="flex min-w-0 items-center gap-2" />}>
-          <span className="min-w-0 max-w-48 truncate">{head}</span>
-          <ArrowRightIcon className="size-3.5 shrink-0 opacity-70" />
-        </TooltipTrigger>
-        <TooltipPopup side="top">{`${head} → ${base}`}</TooltipPopup>
+        <TooltipTrigger render={<Text render={<span />} variant="note" />}>against</TooltipTrigger>
+        <TooltipPopup>{`${head} compared with ${base}`}</TooltipPopup>
       </Tooltip>
       {children}
-    </Text>
+    </span>
   );
 }
 
-/** A state of "What changed" with no files: a dashed slot saying what is (not) there. */
-export function CodeChangesEmpty({
-  title,
-  line,
-  action,
-  alert = false,
-}: {
-  readonly title: string;
-  readonly line?: string | null | undefined;
-  readonly action?: ReactNode;
-  readonly alert?: boolean;
-}) {
-  return (
-    <Card role={alert ? "alert" : undefined} variant="slot">
-      <div className="flex flex-col items-start gap-0.5 px-4 py-3.5 text-body">
-        <p className="text-foreground">{title}</p>
-        {line === undefined || line === null ? null : (
-          <p className={alert ? "text-status-failed-text" : "text-muted-foreground"}>{line}</p>
-        )}
-        {action === undefined ? null : <div className="-ms-2.5">{action}</div>}
-      </div>
-    </Card>
-  );
-}
+const LETTER: Readonly<Record<FileDiffMetadata["type"], ChangedFileLetter>> = {
+  new: "A",
+  deleted: "D",
+  change: "M",
+  "rename-pure": "R",
+  "rename-changed": "R",
+};
 
 export function CodePage({
   toolbar,
@@ -333,7 +243,7 @@ export function CodePage({
   readonly toolbar: ReactNode;
   /** What the diff could not be: cut at the preview limit, a read again that failed. */
   readonly notices: ReactNode;
-  /** What the section says where it has no files to show; `null` with files. */
+  /** The whole page where it has no files to show (`PanelEmpty` and its kind); `null` with files. */
   readonly state: ReactNode;
   readonly files: ReadonlyArray<CodeFile>;
   readonly options: ComponentProps<typeof AnnotatableCodeView>["options"];
@@ -343,102 +253,81 @@ export function CodePage({
   readonly sectionTitle: string;
   readonly composerDraftTarget: ScopedThreadRef | DraftId;
   readonly onToggleFile: (fileKey: string) => void;
-  /** A file's name opens the file itself. */
+  /** Opens the file itself, whole. */
   readonly onOpenFile?: ((filePath: string) => void) | undefined;
 }) {
-  const filesByPath = new Map(files.map((file) => [file.filePath, file]));
-  const marked = new Set(files.filter((file) => file.notCommitted).map((file) => file.fileKey));
-
-  return (
-    <div
-      className="min-h-0 min-w-0 flex-1"
-      data-zerops-surface="code-page"
-      onClickCapture={(event) => {
-        const composedPath = event.nativeEvent.composedPath?.() ?? [];
-        for (const node of composedPath) {
-          if (!(node instanceof HTMLElement)) continue;
-          // Header controls keep their own actions. In particular, the chevron must not also
-          // trigger the row handler or the two toggles cancel each other.
-          if (node instanceof HTMLButtonElement || node instanceof HTMLAnchorElement) return;
-        }
-        const title = composedPath.find(
-          (node): node is HTMLElement =>
-            node instanceof HTMLElement && node.hasAttribute("data-title"),
-        );
-        const filePath = title?.textContent?.trim();
-        // The file's name opens the file; the rest of its row folds or opens its lines.
-        if (filePath && onOpenFile !== undefined) {
-          onOpenFile(filePath);
-          return;
-        }
-        const header = composedPath.find(
-          (node): node is HTMLElement =>
-            node instanceof HTMLElement && node.hasAttribute("data-diffs-header"),
-        );
-        const headerFilePath =
-          filePath ?? header?.querySelector("[data-title]")?.textContent?.trim();
-        if (!headerFilePath) return;
-        const file = filesByPath.get(headerFilePath);
-        if (file) onToggleFile(file.fileKey);
-      }}
-    >
-      <AnnotatableCodeView
-        key={viewKey}
-        codeViewKey={viewKey}
-        className="h-full min-h-0 overflow-auto"
-        files={files}
-        sectionId={sectionId}
-        sectionTitle={sectionTitle}
-        composerDraftTarget={composerDraftTarget}
-        renderCodeViewHeader={() => (
-          <div className="pb-2.5">
-            <div className="flex w-full min-w-0 flex-col gap-2.5 px-4 pt-1">
-              {toolbar}
-              {notices}
-              {state}
-            </div>
-          </div>
-        )}
-        renderHeaderPrefix={(fileDiff, fileKey, collapsed) => {
-          const filePath = resolveFileDiffPath(fileDiff);
-          return (
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <Button
-                    size="icon-sm"
-                    variant="ghost"
-                    className="-ms-0.5"
-                    aria-label={collapsed ? `Expand ${filePath}` : `Collapse ${filePath}`}
-                    aria-expanded={!collapsed}
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      onToggleFile(fileKey);
-                    }}
-                  />
-                }
-              >
-                {collapsed ? (
-                  <ChevronRightIcon
-                    className={cn("size-4", getDiffCollapseIconClassName(fileDiff))}
-                  />
-                ) : (
-                  <ChevronDownIcon
-                    className={cn("size-4", getDiffCollapseIconClassName(fileDiff))}
-                  />
-                )}
-              </TooltipTrigger>
-              <TooltipPopup side="top">{collapsed ? "Expand diff" : "Collapse diff"}</TooltipPopup>
-            </Tooltip>
-          );
-        }}
-        renderHeaderMetadata={(fileKey) =>
-          marked.has(fileKey) ? (
-            <span className="font-sans text-2xs text-muted-foreground">not committed</span>
-          ) : null
-        }
-        options={options}
+  const filesByKey = new Map(files.map((file) => [file.fileKey, file]));
+  const header = (fileKey: string): ReactNode => {
+    const file = filesByKey.get(fileKey);
+    if (file === undefined) return null;
+    const { additions, deletions } = getDiffLineStat([file.fileDiff]);
+    const letter = LETTER[file.fileDiff.type];
+    // A deleted file is nowhere to open; a binary or a renamed one has no lines to unfold.
+    const open =
+      onOpenFile === undefined || letter === "D" ? undefined : () => onOpenFile(file.filePath);
+    const lines = file.fileDiff.hunks.length > 0;
+    const line = (
+      <ChangedFileLine
+        additions={additions}
+        deletions={deletions}
+        does={lines ? "unfolds" : open === undefined ? "none" : "opens"}
+        letter={letter}
+        note={file.notCommitted ? "Not committed" : undefined}
+        path={file.filePath}
       />
+    );
+    return (
+      <div className="relative bg-card" data-code-file={file.filePath}>
+        {lines ? (
+          <Button
+            aria-expanded={!file.collapsed}
+            className="flex w-full"
+            onClick={() => onToggleFile(fileKey)}
+            variant="bare"
+          >
+            {line}
+          </Button>
+        ) : open === undefined ? (
+          line
+        ) : (
+          <Button className="flex w-full" onClick={open} variant="bare">
+            {line}
+          </Button>
+        )}
+        {/* Unfolded, a file offers itself whole, over its counts. */}
+        {!lines || file.collapsed || open === undefined ? null : (
+          <span className="absolute inset-y-0 end-9 flex items-center bg-card ps-2">
+            <Button onClick={open} size="xs" variant="ghost-muted">
+              <FileCodeIcon />
+              Open file
+            </Button>
+          </span>
+        )}
+      </div>
+    );
+  };
+  return (
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-zerops-surface="code-page">
+      {toolbar}
+      {state ?? (
+        <PanelPageBody fill>
+          {notices}
+          <Card className="min-h-0 overflow-hidden" variant="flat">
+            <AnnotatableCodeView
+              className="min-h-0 flex-1 overflow-auto [--code-background:var(--color-card)]"
+              codeViewKey={viewKey}
+              composerDraftTarget={composerDraftTarget}
+              files={files}
+              headerHeight={CHANGED_FILE_LINE_HEIGHT}
+              key={viewKey}
+              options={options}
+              renderFileHeader={header}
+              sectionId={sectionId}
+              sectionTitle={sectionTitle}
+            />
+          </Card>
+        </PanelPageBody>
+      )}
     </div>
   );
 }

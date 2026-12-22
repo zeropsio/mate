@@ -919,6 +919,7 @@ function WorkspaceFilePreviewPanel({
               selectedPath={relativePath}
               selectedPathRevealId={revealRequestId}
               onOpenFile={onOpenFile}
+              page={previewPath === null}
               {...(previewPath && !isImage ? { onRefreshSelectedFile: file.refresh } : {})}
             />
           </aside>

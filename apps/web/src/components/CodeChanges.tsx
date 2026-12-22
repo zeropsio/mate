@@ -14,7 +14,7 @@ import { useParams } from "@tanstack/react-router";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { conversationCodeFolder } from "@t3tools/client-runtime/zerops";
 import type { ReviewDiffPreviewSource, ScopedThreadRef } from "@t3tools/contracts";
-import { CheckIcon, ChevronDownIcon } from "lucide-react";
+import { CheckIcon, ChevronDownIcon, GitBranchIcon, GitMergeIcon } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { DraftId } from "../composerDraftId";
 import { openDiffFile } from "../diffFileActions";
@@ -29,7 +29,6 @@ import {
 import { useProject, useThread } from "../state/entities";
 import { resolveThreadRouteRef } from "../threadRoutes";
 import { useClientSettings } from "../hooks/useSettings";
-import { DiffPanelLoadingState } from "./DiffPanelShell";
 import {
   baseRefPresentation,
   diffChoices,
@@ -39,7 +38,6 @@ import {
 import {
   choiceLabel,
   choiceValue,
-  CodeChangesEmpty,
   CodeChangesToolbar,
   CodeCompare,
   CodePage,
@@ -47,6 +45,13 @@ import {
 } from "./CodePage";
 import { useDiffRepositories } from "./useDiffRepositories";
 import { useThreadLeases } from "../zerops/useThreadLeases";
+import {
+  PanelEmpty,
+  PanelFailure,
+  PanelPageBody,
+  PanelReading,
+  PanelRefresh,
+} from "./sidePanel/PanelPageParts";
 import { Button } from "./ui/button";
 import { Loading } from "./ui/loading";
 import { Switch } from "./ui/switch";
@@ -66,7 +71,6 @@ import { reviewEnvironment } from "../state/review";
 import { vcsEnvironment } from "../state/vcs";
 import { filterBaseRefChoices } from "../lib/baseRefChoices";
 import { createGitDiffFileContentsLoader } from "../lib/diffFileContents";
-import { Card } from "~/components/ui/card";
 import { Text } from "~/components/ui/text";
 
 type DiffThemeType = "light" | "dark";
@@ -538,104 +542,111 @@ export function CodeChanges({ composerDraftTarget, mateName }: CodeChangesProps)
     ) : null;
 
   const toolbar = (
-    <CodeChangesToolbar
-      choices={choices}
-      collapse={files.length > 0 ? { allCollapsed, onToggle: toggleAllFiles } : null}
-      compare={compare}
-      onChoose={selectChoice}
-      refresh={
-        canRefreshGitDiff
-          ? { pending: branchDiffPreview.isPending, onRefresh: refreshGitDiff }
-          : null
-      }
-      shown={shownChoice}
-      stat={files.length > 0 ? lineStat : null}
-      view={{
-        mode: diffRenderMode,
-        onMode: setDiffRenderMode,
-        wrap: wordWrap,
-        onWrap: setWordWrap,
-        ignoreWhitespace: diffIgnoreWhitespace,
-        onIgnoreWhitespace: setDiffIgnoreWhitespace,
-      }}
-    />
+    <>
+      {canRefreshGitDiff ? (
+        <PanelRefresh onRefresh={refreshGitDiff} pending={branchDiffPreview.isPending} />
+      ) : null}
+      <CodeChangesToolbar
+        choices={choices}
+        collapse={files.length > 0 ? { allCollapsed, onToggle: toggleAllFiles } : null}
+        compare={compare}
+        onChoose={selectChoice}
+        shown={shownChoice}
+        stat={files.length > 0 ? lineStat : null}
+        view={{
+          mode: diffRenderMode,
+          onMode: setDiffRenderMode,
+          wrap: wordWrap,
+          onWrap: setWordWrap,
+          ignoreWhitespace: diffIgnoreWhitespace,
+          onIgnoreWhitespace: setDiffIgnoreWhitespace,
+        }}
+      />
+    </>
   );
 
-  const tryAgain = (
-    <Button size="sm" variant="link" onClick={refreshGitDiff}>
-      Try again
-    </Button>
-  );
   // An empty diff proves nothing while whitespace is hidden: git's status does, of the default base.
   const nothingToHide =
     shownChoice !== null && shownChoice.clean && selectedBaseRef === shownChoice.baseRef;
   const nothingShown = shownSources.every((source) => source.diff.trim().length === 0);
+  const merged = <GitMergeIcon />;
   const state: ReactNode = !activeThread ? (
     // A conversation on its way in loads; only no conversation at all asks for one.
     routeThreadRef ? (
-      <DiffPanelLoadingState label="The conversation's changes" />
+      <PanelReading label="The conversation's changes" />
     ) : (
-      <CodeChangesEmpty title="Select a thread to see its changes." />
+      <PanelEmpty mark={<GitBranchIcon />} title="No conversation open">
+        Open one to see what it changed.
+      </PanelEmpty>
     )
   ) : shown.kind === "reading" || (shown.kind === "nothing-outside-main" && !statusChecked) ? (
-    <DiffPanelLoadingState label="The changes" />
+    <PanelReading label="The changes" />
   ) : shown.kind === "no-code" ? (
-    <CodeChangesEmpty
-      line={`What ${mateName ?? "the Mate"} changes shows up here.`}
-      title="No code yet"
-    />
+    <PanelEmpty mark={<GitBranchIcon />} title="No code yet">
+      {`What ${mateName ?? "the Mate"} changes shows up here.`}
+    </PanelEmpty>
   ) : shown.kind === "nothing-outside-main" ? (
-    <CodeChangesEmpty line="Every change is committed and merged." title="Nothing left to merge." />
+    <PanelEmpty mark={merged} title="Nothing left to merge">
+      Every change is committed and merged.
+    </PanelEmpty>
   ) : files.length > 0 ? null : raw !== null ? (
-    <div className="flex min-w-0 flex-col gap-2">
-      <Text render={<p />} variant="note">
-        Showing the raw patch.
+    <PanelPageBody fill>
+      <Text className="pb-2" render={<p />} variant="note">
+        This change can only be shown as its raw patch.
       </Text>
       <CodeBlock height="pane" wrap={wordWrap}>
         {raw}
       </CodeBlock>
-    </div>
+    </PanelPageBody>
   ) : previewError ? (
     // A read that failed is not a diff with nothing in it: it says so, and reads again.
-    <CodeChangesEmpty
-      action={tryAgain}
-      alert
-      line={previewError}
-      title="Could not read the diff."
+    <PanelFailure
+      cause="The changes couldn't be read."
+      onRetry={refreshGitDiff}
+      why={previewError}
     />
   ) : isLoadingPreview || preview === null ? (
-    <DiffPanelLoadingState
+    <PanelReading
       label={selectedGitScope === "unstaged" ? "The uncommitted changes" : "The branch's changes"}
     />
   ) : nothingShown && shownChoice && diffIgnoreWhitespace && !nothingToHide ? (
-    <CodeChangesEmpty
+    <PanelEmpty
       action={
-        <Button size="sm" variant="link" onClick={() => setDiffIgnoreWhitespace(false)}>
+        <Button onClick={() => setDiffIgnoreWhitespace(false)} size="sm" variant="secondary">
           Show whitespace changes
         </Button>
       }
-      line="Whitespace changes are hidden."
-      title={`No changes to show in ${shownChoice.repository.label}.`}
-    />
-  ) : nothingShown && shownChoice ? (
-    <CodeChangesEmpty title={shownChoice.nothing} />
+      mark={<GitBranchIcon />}
+      title={`Only whitespace changed in ${shownChoice.repository.label}`}
+    >
+      Whitespace changes are hidden.
+    </PanelEmpty>
   ) : (
-    <CodeChangesEmpty title="No patch available for this selection." />
+    <PanelEmpty mark={merged} title="Nothing changed here">
+      {shownChoice?.nothing ?? "There is nothing to show for this choice."}
+    </PanelEmpty>
   );
-  const notices = (
-    <>
-      {isTruncated && files.length > 0 ? (
-        <Card variant="inset">
-          <p className="px-3 py-1.5 text-2xs text-muted-foreground">
-            Too much changed to show all of it here. Some files or lines are left out.
-          </p>
-        </Card>
-      ) : null}
-      {previewError && files.length > 0 ? (
-        <Failure action={tryAgain} cause={previewError} size="line" />
-      ) : null}
-    </>
-  );
+  const notices =
+    files.length === 0 ? null : (
+      <>
+        {isTruncated ? (
+          <Text className="pb-2" render={<p />} variant="note">
+            Too much changed to show it all: some files or lines are left out.
+          </Text>
+        ) : null}
+        {previewError ? (
+          <Failure
+            action={
+              <Button onClick={refreshGitDiff} size="sm" variant="link">
+                Try again
+              </Button>
+            }
+            cause={previewError}
+            size="line"
+          />
+        ) : null}
+      </>
+    );
 
   return (
     <CodePage

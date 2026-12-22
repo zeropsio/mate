@@ -2,7 +2,8 @@
  * What every side-panel page is built from, so no two pages draw the same thing differently. Its
  * head (title, one line, the one main press at the edge) is `RightPanelPage`'s; under it, from here:
  *
- * - `PanelTools`: one row for a search or a choice, only where the page needs one;
+ * - `PanelRefresh`: reads the page again, at the head's edge, where a page does not follow its source;
+ * - `PanelTools`: one row for a search (`PanelSearch`) or a choice, only where the page needs one;
  * - `PanelPageBody`: the page's content, its groups 28 px apart, scrolling under the head;
  * - `PanelGroup`: a quiet heading over what it names, always above its card, never inside it;
  * - `PanelRows`: a card of rows (`Row`, `md`: a 32 px mark, the name, one line under it, a value,
@@ -18,6 +19,9 @@ import {
   ChevronDownIcon,
   ChevronRightIcon,
   type LucideIcon,
+  RefreshCwIcon,
+  SearchIcon,
+  XIcon,
 } from "lucide-react";
 import type { ReactNode } from "react";
 
@@ -25,10 +29,14 @@ import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { EmptyState } from "~/components/ui/empty";
 import { Failure } from "~/components/ui/failure";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "~/components/ui/input-group";
 import { Loading, type LoadingShape } from "~/components/ui/loading";
 import { LogoTile } from "~/components/ui/logo-tile";
 import { SectionHeader } from "~/components/ui/section";
+import { Spinner } from "~/components/ui/spinner";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { cn } from "~/lib/utils";
+import { RightPanelPageEdge } from "../RightPanelPage";
 
 /** The page's inset: 20 px at its sides, a step under its head or its tools, room at its foot. */
 const PAGE_INSET = "px-5 pt-4 pb-6";
@@ -43,6 +51,98 @@ export function PanelTools({ children }: { readonly children: ReactNode }) {
     <div className="flex min-h-8 shrink-0 items-center gap-2 px-5 pt-3" data-panel-tools="">
       {children}
     </div>
+  );
+}
+
+/**
+ * The page's search, in `PanelTools`: Escape clears it, and a second one leaves it, neither closing
+ * the sheet the panel may stand in; an input method keeps its own Escape.
+ */
+export function PanelSearch({
+  label,
+  placeholder,
+  value,
+  onValue,
+  disabled = false,
+}: {
+  /** What it searches, for assistive technology. */
+  readonly label: string;
+  readonly placeholder: string;
+  readonly value: string;
+  readonly onValue: (value: string) => void;
+  readonly disabled?: boolean;
+}) {
+  return (
+    <InputGroup className="min-w-0 flex-1">
+      <InputGroupAddon>
+        <SearchIcon aria-hidden="true" />
+      </InputGroupAddon>
+      <InputGroupInput
+        aria-label={label}
+        autoComplete="off"
+        disabled={disabled}
+        onChange={(event) => onValue(event.currentTarget.value)}
+        onKeyDown={(event) => {
+          if (event.key !== "Escape" || event.nativeEvent.isComposing) return;
+          if (value === "" && !event.repeat) {
+            event.currentTarget.blur();
+            return;
+          }
+          event.preventDefault();
+          event.stopPropagation();
+          onValue("");
+        }}
+        placeholder={placeholder}
+        role="searchbox"
+        size="sm"
+        spellCheck={false}
+        type="text"
+        value={value}
+      />
+      {value === "" ? null : (
+        <InputGroupAddon align="inline-end">
+          <Button
+            aria-label="Clear search"
+            onClick={() => onValue("")}
+            size="icon-sm"
+            variant="ghost"
+          >
+            <XIcon />
+          </Button>
+        </InputGroupAddon>
+      )}
+    </InputGroup>
+  );
+}
+
+/** Reads the page's source again, at the head's edge; it turns while it reads. */
+export function PanelRefresh({
+  pending = false,
+  onRefresh,
+}: {
+  readonly pending?: boolean;
+  readonly onRefresh: () => void;
+}) {
+  return (
+    <RightPanelPageEdge>
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <Button
+              aria-busy={pending || undefined}
+              aria-label="Read again"
+              data-panel-refresh=""
+              onClick={onRefresh}
+              size="icon-sm"
+              variant="ghost-muted"
+            />
+          }
+        >
+          {pending ? <Spinner size="sm" /> : <RefreshCwIcon />}
+        </TooltipTrigger>
+        <TooltipPopup>Read again</TooltipPopup>
+      </Tooltip>
+    </RightPanelPageEdge>
   );
 }
 

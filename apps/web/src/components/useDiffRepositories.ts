@@ -60,3 +60,15 @@ export function useDiffRepositories(
   }, [environmentId, key]);
   return useAtomValue(atom);
 }
+
+/** The paths not committed in a checkout, live from its git status; `undefined` while unread. */
+export function useUncommittedPaths(
+  environmentId: EnvironmentId,
+  cwd: string,
+): ReadonlyArray<string> | undefined {
+  const status = Option.getOrNull(
+    AsyncResult.value(useAtomValue(vcsStatus({ environmentId, input: { cwd } }))),
+  );
+  const files = status?.workingTree.files;
+  return useMemo(() => files?.map(({ path }) => path), [files]);
+}

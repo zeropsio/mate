@@ -73,7 +73,8 @@ import { Card } from "../ui/card";
 import { Input } from "../ui/input";
 import { PanelEmpty, PanelPageBody } from "../sidePanel/PanelPageParts";
 import { dataPickerState } from "./dataPicker.logic";
-import { DataPicker, DataReadAgain, type DataServiceRowView } from "./DataPicker";
+import { PanelRefresh } from "../sidePanel/PanelPageParts";
+import { DataPicker, type DataServiceRowView } from "./DataPicker";
 import { ZeropsDataFilters } from "./ZeropsDataFilters";
 import { ZeropsDataQuery } from "./ZeropsDataQuery";
 import { ZeropsDataBlob } from "./ZeropsDataBlob";
@@ -1261,7 +1262,7 @@ export function ZeropsDataPanel({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <DataReadAgain onRefresh={refreshDetail} />
+      <PanelRefresh onRefresh={refreshDetail} />
       <PanelPageBody fill>
         <Card
           className="min-h-0 flex-1 overflow-hidden"

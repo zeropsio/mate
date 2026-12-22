@@ -87,15 +87,9 @@ interface AnnotatableCodeViewProps {
   options: StyledDiffCodeViewOptions<DiffCommentAnnotationGroup>;
   viewerRef?: Ref<AnnotatableCodeViewHandle>;
   className?: string;
-  renderHeaderPrefix: (
-    fileDiff: FileDiffMetadata,
-    fileKey: string,
-    collapsed: boolean,
-  ) => ReactNode;
-  /** What a file's header says beside its counts. */
-  renderHeaderMetadata?: (fileKey: string) => ReactNode;
-  /** What stands above the files and scrolls with them. */
-  renderCodeViewHeader?: () => ReactNode;
+  /** A file's whole header, `headerHeight` tall. */
+  renderFileHeader: (fileKey: string) => ReactNode;
+  headerHeight: number;
 }
 
 interface DiffSelectionContext {
@@ -111,9 +105,8 @@ export function AnnotatableCodeView({
   options,
   viewerRef,
   className,
-  renderHeaderPrefix,
-  renderHeaderMetadata,
-  renderCodeViewHeader,
+  renderFileHeader,
+  headerHeight,
 }: AnnotatableCodeViewProps) {
   const addReviewComment = useComposerDraftStore((store) => store.addReviewComment);
   const removeReviewComment = useComposerDraftStore((store) => store.removeReviewComment);
@@ -262,15 +255,8 @@ export function AnnotatableCodeView({
         enableLineSelection: !hasOpenComment,
         onGutterUtilityClick: beginComment,
       }}
-      renderHeaderPrefix={(item) =>
-        item.type === "diff"
-          ? renderHeaderPrefix(item.fileDiff, item.id, item.collapsed === true)
-          : null
-      }
-      {...(renderHeaderMetadata
-        ? { renderHeaderMetadata: (item) => renderHeaderMetadata(item.id) }
-        : {})}
-      {...(renderCodeViewHeader ? { renderCodeViewHeader } : {})}
+      headerHeight={headerHeight}
+      renderCustomHeader={(item) => renderFileHeader(item.id)}
       renderAnnotation={(annotation) => {
         const hasDraft = annotation.metadata.entries.some((entry) => entry.kind === "draft");
         const entries = annotation.metadata.entries.map((entry) => (

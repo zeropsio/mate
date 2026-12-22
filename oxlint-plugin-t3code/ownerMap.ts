@@ -834,9 +834,15 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       `${WEB}/lib/baseRefChoices.ts`,
       `${WEB}/lib/diffFileContents.ts`,
     ],
-    answer: ["CodeChanges", "useDiffPanelStore", "DiffChoice", "DiffRenderMode"],
+    answer: [
+      "CodeChanges",
+      "useDiffPanelStore",
+      "DiffChoice",
+      "DiffRenderMode",
+      "useUncommittedPaths",
+    ],
     derive: [],
-    read: "`CodeChanges` over the conversation's repositories; what it shows and how is kept in `useDiffPanelStore`",
+    read: "`CodeChanges` over the conversation's repositories; what it shows and how is kept in `useDiffPanelStore`; what is not committed in one checkout is `useUncommittedPaths`",
   },
   {
     // The empty link opens the overview on Mine or All: from the organization's remembered landing
