@@ -119,7 +119,14 @@ it.effect(
       const kims = { by: "colleague", at, changes: [12], asked: asked("user", "ana") };
       const people = ["ana", "bo"];
       offer([], true);
-      const intent = { kind: "ask-release", orgId, appId, changes: [12, 14], people } as const;
+      const intent = {
+        kind: "ask-release",
+        orgId,
+        appId,
+        changes: [12, 14],
+        people,
+        after: [],
+      } as const;
       const half = yield* pressed(intent, () => offer([{ ...mine, asked: asked("ana") }]));
       offer([], true);
       const ask = yield* pressed(intent, () => offer([mine]));
@@ -165,7 +172,7 @@ it.effect(
       const mine = { by: "user", at, changes: [12] };
       offer([], true);
       const stages = yield* followed(
-        { kind: "ask-release", orgId, appId, changes: [12], people: ["ana"] },
+        { kind: "ask-release", orgId, appId, changes: [12], people: ["ana"], after: [] },
         [
           () => {},
           () => offer([{ ...mine, asked: [ana] }], true),
@@ -174,5 +181,29 @@ it.effect(
         ],
       );
       expect(stages).toEqual(["accepted", "done", "done", "done"]);
+    }),
+);
+
+// witness: packages/client-runtime/src/data/operations/hqReleaseRequest.ts | !after.includes(declinedAt) → false
+it.effect(
+  "OP-RELEASEASKANSWERED: An ask answered not now while the asker's page was out of reach has ended, and one that follows an earlier not now waits until HQ shows it; breaks: the asker's open card says Asking… until they reload, or offers the ask just sent",
+  () =>
+    Effect.gen(function* () {
+      const later = "2026-12-22T09:20:00Z";
+      const declined = (declinedAt: string) => [
+        { by: "user", at, changes: [12], asked: [{ id: "ana", at, declinedAt }] },
+      ];
+      const { followed, offer } = asking();
+      const ask = { kind: "ask-release", orgId, appId, changes: [12], people: ["ana"] } as const;
+      offer([], true);
+      const first = yield* followed({ ...ask, after: [] }, [() => {}, () => offer(declined(at))]);
+      const again = yield* followed({ ...ask, after: [at] }, [
+        () => {},
+        () => offer(declined(later)),
+      ]);
+      expect({ first, again }).toEqual({
+        first: ["accepted", "done"],
+        again: ["accepted", "done"],
+      });
     }),
 );

@@ -20,6 +20,8 @@ declare module "../model.ts" {
       readonly changes: ReadonlyArray<number>;
       /** Whom it goes to, by Zerops user id: at least one. */
       readonly people: ReadonlyArray<string>;
+      /** When those of them who said not now before this ask said it: a later one answers this ask. */
+      readonly after: ReadonlyArray<string>;
     };
     readonly "take-back-release-ask": { readonly orgId: string; readonly appId: string };
     readonly "decline-release-asks": {
@@ -41,15 +43,19 @@ export const askRelease: OperationKind<"ask-release"> = {
   kind: "ask-release",
   executor: "hq",
   endsReflected: true,
-  // Everyone picked is asked, or there is nothing left to ask for (it was released).
-  reflected: (read, { orgId, appId, people }) => {
+  // Everyone picked is asked, or already answered this very ask (a page whose link was down sees only
+  // the answer), or there is nothing left to ask for (it was released).
+  reflected: (read, { orgId, appId, people, after }) => {
     const requests = requestsOf(read, appId);
     if (requests === undefined) return false;
     const viewer = zeropsViewerId(read, orgId);
     const own = requests.find(({ by }) => by === viewer);
     if (own === undefined) return knownAppReleases(read, appId)?.releaseOffer?.mayRequest !== true;
     return people.every((person) =>
-      own.asked.some(({ id, declinedAt }) => id === person && declinedAt === undefined),
+      own.asked.some(
+        ({ id, declinedAt }) =>
+          id === person && (declinedAt === undefined || !after.includes(declinedAt)),
+      ),
     );
   },
 };

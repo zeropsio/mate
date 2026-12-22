@@ -175,13 +175,26 @@ export function useReleaseAsk(
   const [sent, setSent] = useState<ReadonlyArray<string>>();
   const first = request?.choices[0]?.id;
   const people = useMemo(() => sent ?? (first === undefined ? NOBODY : [first]), [first, sent]);
+  // Each ask names the not nows it follows, so a newer one leaves the next press fresh.
+  const asked = request?.kind === "asked" ? request.asked : undefined;
   const askOf = useMemo(
     () =>
       (to: ReadonlyArray<string>): PressIntent | undefined =>
         orgId === null || changes === undefined || to.length === 0
           ? undefined
-          : { kind: "ask-release", orgId, appId, changes, people: to.toSorted() },
-    [appId, changes, orgId],
+          : {
+              kind: "ask-release",
+              orgId,
+              appId,
+              changes,
+              people: to.toSorted(),
+              after: (asked ?? [])
+                .flatMap(({ id, answer, at }) =>
+                  answer === "declined" && to.includes(id) ? [at] : [],
+                )
+                .toSorted(),
+            },
+    [appId, asked, changes, orgId],
   );
   const asking = usePress(useMemo(() => askOf(people), [askOf, people]));
   const more = request?.kind === "asked" && request.asked.some((each) => each.answer === "waits");
