@@ -62,6 +62,22 @@ it("AK12: A crew run and a crew setup card hand the Draft their fence names to t
   ]);
 });
 
+// witness: apps/web/src/components/ask/crewAsk.logic.ts | text(value, Infinity); → text(value, 4000);
+it("AK-WHOLEGOAL: A crew card gives its crew the whole goal its fence holds, however long, under its title in plain words; breaks: the end of a long brief, its rules and when it is done, never reaches the crew and nobody is told", () => {
+  const goal = `${"Build the valley. ".repeat(400)}Never release it.`;
+  const run = { title: "# Push the game further", goal };
+  const setup = { ...run, crew: [{ name: "Theo", role: "builder", part: "Builds the map." }] };
+  expect(
+    [parseCrewRunAsk(JSON.stringify(run)), parseCrewAsk(JSON.stringify(setup))].map((ask) => [
+      ask?.title,
+      ask?.goal === goal,
+    ]),
+  ).toEqual([
+    ["Push the game further", true],
+    ["Push the game further", true],
+  ]);
+});
+
 // witness: apps/web/src/components/ask/crewAsk.logic.ts | if (open !== null && found === undefined) { → if (found === undefined) {
 it("AK13: A card names the Draft its run works in by HQ's title now, and once HQ lists the Mate's open Drafts without it the card says so and its Start is off; breaks: a crew is started in a Draft already merged, or a card calls a Draft closed before HQ was read", () => {
   const open = [{ repos: [{ repo: "app", hasHead: true }], number: 3, title: "First page" }];
