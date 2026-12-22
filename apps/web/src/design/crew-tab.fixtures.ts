@@ -16,10 +16,9 @@ import {
   type CrewTask,
   type Crewmate,
 } from "@t3tools/contracts";
-import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
-import type { CrewNowCrew } from "~/components/zerops/crew/CrewNow";
+import type { MateTintId } from "@t3tools/shared/brand";
+import type { CrewPopoverRun } from "~/components/chat/appBar/AppBarPopovers";
 
-import { face, line } from "./crew-line.fixtures";
 import type { CrewDefinition, CrewMemberSpec } from "@t3tools/shared/crewHome";
 
 /** The Mate the crews are of. */
@@ -307,89 +306,41 @@ export interface CrewTabState {
     readonly draft?: { readonly id: string; readonly definition: CrewDefinition | null };
   };
   readonly press?: string;
-  /** What each crew with a pulse does now, over the cards (`CrewNow`). */
-  readonly now?: ReadonlyArray<CrewNowCrew>;
+  /** Each crew's run as the crews card lists it: its pieces under way on its card. */
+  readonly runs?: Readonly<Record<string, CrewPopoverRun>>;
 }
 
 const THREE = [GUESTBOOK, DOCS, CHECK];
 
-const seat = (handle: string, name: string, tint: MateTintId, shape: MateShapeId) => ({
-  handle,
-  name,
-  tint,
-  shape,
-});
-const SEATS = [
-  seat("ines", "Ines", "violet", "gem"),
-  seat("theo", "Theo", "sky", "pick"),
-  seat("juno", "Juno", "coral", "pentagon"),
-  seat("pax", "Pax", "sand", "seal"),
-  seat("edda", "Edda", "rose", "flower"),
-];
 const pieceNow = (
   taskId: string,
   handle: string,
   title: string,
   moves: boolean,
   words: string | null,
-) => ({
-  taskId,
-  title,
-  handle,
-  moves,
-  words,
-  since: moves ? at(4) : null,
-});
+) => ({ taskId, title, handle, moves, words, since: moves ? at(4) : null });
 /**
- * Two crews on one Mate: Guestbook crew at work on 13 pieces with five crewmates, three under way,
- * one waiting on the person; Docs crew up next behind it.
+ * Guestbook crew at work: two pieces moving, one waiting on the person, three more up next; its
+ * card draws them between its line and its people.
  */
-const NOW: ReadonlyArray<CrewNowCrew> = [
-  {
-    crewId: "guestbook",
-    seats: SEATS,
-    line: line(12, {
-      since: at(12),
-      crewId: "guestbook",
-      name: "Guestbook crew",
-      state: "works",
-      faces: [face("theo", "sky", "working"), face("juno", "coral", "working")],
-      words: "Theo and Juno work",
-      progress: { done: 7, total: 13 },
-    }),
-    run: {
-      pieces: [
-        pieceNow("t8", "theo", "Seed packets on the product page", true, null),
-        pieceNow("t9", "juno", "Delivery estimates by postcode", true, null),
-        pieceNow("t10", "pax", "A photo for every repotting step", false, "Waits for you"),
-      ],
-      upNext: 3,
-      after: null,
-    },
+const RUNS: Readonly<Record<string, CrewPopoverRun>> = {
+  guestbook: {
+    pieces: [
+      pieceNow("t8", "theo", "Seed packets on the product page", true, null),
+      pieceNow("t9", "mira", "Delivery estimates by postcode", true, null),
+      pieceNow("t10", "ines", "A photo for every repotting step", false, "Waits for you"),
+    ],
+    upNext: 3,
+    after: null,
   },
-  {
-    crewId: "docs",
-    seats: SEATS,
-    line: line(30, {
-      since: at(30),
-      crewId: "docs",
-      name: "Docs crew",
-      state: "waits",
-      upNext: true,
-      faces: [face("ines", "violet", "idle")],
-      words: "Up next, after Guestbook crew",
-      progress: null,
-    }),
-    run: { pieces: [], upNext: 0, after: "Up next, after Guestbook crew" },
-  },
-];
+};
 
 export const CREW_TAB_STATES: Readonly<Record<string, CrewTabState>> = {
   three: { crews: THREE },
   six: { crews: [SIX] },
   "edit-six": { crews: [SIX], opened: { editing: "main" } },
   work: { crews: [WORKING, DOCS_UP_NEXT, CHECK] },
-  now: { crews: [WORKING, DOCS_UP_NEXT], now: NOW },
+  now: { crews: [WORKING, DOCS_UP_NEXT], runs: RUNS },
   waits: { crews: [WORKING, DOCS_UP_NEXT_WAITS, CHECK_PLAN_WAITS] },
   edit: { crews: THREE, opened: { editing: "guestbook" } },
   "edit-asks-on": {

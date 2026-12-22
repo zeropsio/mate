@@ -1563,7 +1563,7 @@ function Column() {
       onAskMate={async () => null}
       onSignIn={noop}
       {...(TAB?.opened === undefined ? {} : { opened: TAB.opened })}
-      {...(TAB?.now === undefined ? {} : { now: TAB.now })}
+      {...(TAB?.runs === undefined ? {} : { runs: TAB.runs })}
       providers={CREW_AGENTS}
       reader={{ name: "Dana Novak", picture: null }}
     />
@@ -1793,6 +1793,16 @@ function TabCard({ crew, give }: { readonly crew: TabCrew; readonly give: boolea
             ? {
                 title: snapshot.crew?.briefTitle ?? "",
                 count: {
+                  done: pieces.filter((piece) => piece.state === "landed").length,
+                  total: pieces.length,
+                },
+                // The run card's meter: a segment per piece, the landed ones first.
+                meter: {
+                  segments: pieces
+                    .map((piece) =>
+                      piece.state === "landed" ? ("done" as const) : ("left" as const),
+                    )
+                    .toSorted((a, b) => (a === b ? 0 : a === "done" ? -1 : 1)),
                   done: pieces.filter((piece) => piece.state === "landed").length,
                   total: pieces.length,
                 },

@@ -1494,9 +1494,15 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     // composer and the crews card's rows draw these answers and work nothing out.
     concept: "a Mate's crews in its conversation",
     owner: [`${WEB}/components/zerops/crew/crewPulseReads.ts`],
-    answer: ["useConversationCrewLine", "useCrewCardRuns", "useCrewLineReading", "CrewLinePress"],
+    answer: [
+      "useConversationCrewLine",
+      "useCrewCardRuns",
+      "useCrewLineReading",
+      "useCrewRunMeter",
+      "CrewLinePress",
+    ],
     derive: [],
-    read: "`useConversationCrewLine` for the line over a conversation's composer and its press, `useCrewCardRuns` for the crews card's rows, `useCrewLineReading` while the line is not known yet",
+    read: "`useConversationCrewLine` for the line over a conversation's composer and its press, `useCrewCardRuns` for the crews card's rows, `useCrewRunMeter` for a crew's card in the Crew visit, `useCrewLineReading` while the line is not known yet",
   },
   {
     concept: "a Mate's crews as one mark",
