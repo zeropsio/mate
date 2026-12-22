@@ -428,7 +428,10 @@ export function useMateActions(input?: MateActionsInput): MateActions {
         : NO_FACE_PRESS,
     ),
   );
-  const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [writingKey, setBusyKey] = useState<string | null>(null);
+  // A page's Mate gets its row's key when its reads answer: a write pressed before that stays its own.
+  const busyKey =
+    writingKey !== null && writingKey === input?.page ? (page.mate?.key ?? writingKey) : writingKey;
   const [trouble, setTrouble] = useState<string | null>(null);
   const writing = useRef(new Set<string>());
   const choiceRead = useRef({ orgId: activeOrganization?.id, attempt: 0 });
@@ -1372,8 +1375,10 @@ export function useMateActions(input?: MateActionsInput): MateActions {
           error={press.error}
           key={`assign:${dialog.candidate.key}`}
           candidates={handOverCandidates(members.members, {
-            grants: (candidates.find(({ key }) => key === dialog.candidate.key) ?? dialog.candidate)
-              .project.userRoles,
+            grants: (
+              candidates.find(({ project }) => project.id === dialog.candidate.project.id) ??
+              dialog.candidate
+            ).project.userRoles,
             ownerUserId: projectPeople[dialog.candidate.project.id]?.owner?.userId,
             keyRefused: projectPeople[dialog.candidate.project.id]?.keyRefused,
           })}

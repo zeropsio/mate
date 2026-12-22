@@ -26,6 +26,7 @@ import {
   projectAddressesAtom,
   shownHqMateDirectoryAtom,
   isListedMateProject,
+  projectGoneAtom,
 } from "@t3tools/client-runtime/data";
 import { Atom } from "effect/reactivity";
 
@@ -314,7 +315,8 @@ const detailCandidateAtom = Atom.family((projectId: string) =>
 const hqMateRowAtom = Atom.family((projectId: string) =>
   Atom.make((get): ZeropsCandidatePresentation | undefined => {
     const hq = get(hqPlacementsAtom)?.get(projectId);
-    if (hq?.mate == null) return undefined;
+    // A project proven deleted has no answer to wait for.
+    if (hq?.mate == null || get(projectGoneAtom(projectId))) return undefined;
     return {
       key: projectId,
       project: { id: projectId, name: hq.mateName ?? "", status: { unknown: "unread" }, hq },

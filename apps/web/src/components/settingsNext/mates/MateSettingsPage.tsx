@@ -275,7 +275,8 @@ function ExistingMatePage({
   const offers = matePageOffers(
     matePageReadingEntries(verbs, {
       stop: unread && writable && reading.stop === undefined && !reading.noContainer,
-      rename: unread && writable && reach.update,
+      // Its project alone decides Rename; its container need not have answered.
+      rename: unread && candidate === undefined && writable && reach.update,
       record: recordUnread,
     }),
   );
