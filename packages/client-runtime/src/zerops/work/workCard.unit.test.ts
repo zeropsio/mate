@@ -1647,7 +1647,8 @@ it("WSA-KEPTFAILED: A Draft whose check failed under the Accept HQ keeps for its
     work: {
       ...literal.work!,
       state: "checked" as const,
-      ask: { kind: "fix" as const, since: "2026-01-15T08:15:00.000Z" },
+      // HQ asks nobody while the Mate still has the repair.
+      ask: null,
       failed: ["preview" as const],
     },
   };
@@ -1678,8 +1679,8 @@ it("WSA-KEPTFAILED: A Draft whose check failed under the Accept HQ keeps for its
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/workStep.ts |       if (evidence?.next?.who === "mate" || draft?.notice === "taken") →       if (evidence?.next?.who === "mate")
-it("WSA-TOLDFIXES: A Draft whose check failed and whose Mate took HQ's notice of it is its Mate's to fix though HQ names its author next: its steps stand its Mate's Fix with Open conversation and no ask, and its card says its Mate has been told; breaks: the sheet offers Ask Lark to fix it, whose pre-filled request reaches a Mate already fixing it", () => {
+// witness: packages/client-runtime/src/zerops/work/workStep.ts |       return cell("D6", { reason }, writesWith(recovery("preview"))); →       return cell("D6", { reason }, writesWith(draft?.notice === "taken" ? undefined : recovery("preview")));
+it("WSA-REPAIRENDED: A Draft whose check failed and whose Mate's repair ended with nothing new, which HQ asks its author to have fixed, is the author's though HQ still says the Mate took its notice: its steps and its card offer Ask Lark to fix it; breaks: a repair that ended without success asks nobody, and the Draft stands failed for good", () => {
   const literal = navigationStandingLiteral(55, "Greeting", {
     ...failedDraftTold,
     next: { who: ["dana"], move: "accept" },
@@ -1724,11 +1725,11 @@ it("WSA-TOLDFIXES: A Draft whose check failed and whose Mate took HQ's notice of
     [
       ["accepted", "done", ["what-changed"]],
       ["check", "failed", []],
-      ["fix", "waiting", ["open-conversation"]],
+      ["hold", "person", ["ask-to-fix"]],
       ["merge", "waiting", []],
     ],
-    CHANGE_CARD_WORDS.told("Lark"),
-    [],
+    undefined,
+    ["ask-to-fix"],
   ]);
 });
 
@@ -2054,7 +2055,7 @@ it("WSA-WORKINGOPEN: A Draft its Mate still works on, not handed over, keeps its
 });
 
 // witness: packages/client-runtime/src/zerops/work/workStep.ts | return cell("D12", {}, { ...writesWith(), readyDraft: true }); → return cell("D3", {}, { ...writesWith(), readyDraft: true });
-it("WSA-MATEUPDATE: A ready Draft whose Accept HQ withholds until its Mate is updated (note needs a Mate update, HQ asking its author to review it) stands as needing a Mate update on its card and its mark, waits on nobody and offers no Accept, for its author and a colleague alike; one HQ offers Accept stands Ready to accept and waits on its author; breaks: the card or the pill says Ready to accept with Needs you while no Accept can be pressed", () => {
+it("WSA-MATEUPDATE: A ready Draft whose Accept HQ withholds until its Mate is updated (note needs a Mate update, HQ asking nobody) stands as needing a Mate update on its card and its mark, waits on nobody and offers no Accept, for its author and a colleague alike; one HQ offers Accept stands Ready to accept and waits on its author; breaks: the card or the pill says Ready to accept with Needs you while no Accept can be pressed", () => {
   const seen = (
     answer: Parameters<typeof navigationStandingLiteral>[2],
     may: Parameters<typeof changeWorkProcess>[1]["presses"],
@@ -2082,7 +2083,7 @@ it("WSA-MATEUPDATE: A ready Draft whose Accept HQ withholds until its Mate is up
   };
   const withheld: Parameters<typeof navigationStandingLiteral>[2] = {
     ...standingLiterals.readyNeedsMateUpdate,
-    asks: true,
+    asks: false,
     next: { who: ["dana"], move: "review" },
   };
   const offered: Parameters<typeof navigationStandingLiteral>[2] = {

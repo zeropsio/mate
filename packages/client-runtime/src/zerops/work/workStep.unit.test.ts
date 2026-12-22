@@ -61,7 +61,6 @@ type Expected = {
   readonly menu?: ReadonlyArray<string>;
   readonly tone?: ReturnType<typeof workStep>["tone"];
   readonly waits?: boolean;
-  readonly mateRepairs?: true;
   readonly hint?: boolean;
   readonly explains?: string;
 };
@@ -245,8 +244,8 @@ it("WSA18: D6 keeps repeating a failed check in the menu beside recovery", () =>
   );
 });
 
-// witness: packages/client-runtime/src/zerops/work/workStep.ts |       if (evidence?.next?.who === "mate" || draft?.notice === "taken") →       if (evidence?.next?.who === "mergers" || draft?.notice === "taken")
-it("WSA-MATEFIXES: A failed check HQ gives its Mate to repair under the kept Accept waits on nobody and offers no press to ask the Mate, though HQ's Work still asks its owner to fix it; breaks: the sheet offers Ask ‹Mate› to fix it while the Mate HQ told is already fixing it, and a press sends it the same request again", () => {
+// witness: packages/client-runtime/src/zerops/work/workStep.ts |     !watcher && reader.canRecover === true ? workRecoveryPress(row.ask, failure, mate) : undefined; →     !watcher && reader.canRecover === true ? workRecoveryPress({ kind: "fix", since: "" }, failure, mate) : undefined;
+it("WSA-MATEFIXES: A failed check its Mate still has to repair, which HQ asks nobody to fix, waits on nobody and offers no press to ask the Mate; breaks: the sheet offers Ask ‹Mate› to fix it while the Mate HQ told is already fixing it, and a press sends it the same request again", () => {
   check(
     {
       ...change,
@@ -255,10 +254,9 @@ it("WSA-MATEFIXES: A failed check HQ gives its Mate to repair under the kept Acc
         ...standingLiterals.failed,
         next: { who: "mate", move: "describe" },
       },
-      ask: ask("fix"),
       failed: ["preview"],
     },
-    { cell: "D6", primary: null, menu: ["accept", "drop"], waits: false, mateRepairs: true },
+    { cell: "D6", primary: null, menu: ["accept", "drop"], waits: false },
   );
 });
 

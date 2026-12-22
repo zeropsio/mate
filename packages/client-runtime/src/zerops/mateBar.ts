@@ -287,8 +287,7 @@ export interface MateBarInput {
   /**
    * Where each open Draft's card stands (`draftMarks`), by Work key: the one answer to whether its
    * row failed, and whether its Mate is at work on it, when HQ's ask of the reader marks it not
-   * until it stops, as its card holds its Accept, or repairs its failed check (`mateRepairs`). A
-   * Draft not yet marked has not failed.
+   * until it stops, as its card holds its Accept. A Draft not yet marked has not failed.
    */
   readonly marks?:
     | Readonly<
@@ -296,7 +295,6 @@ export interface MateBarInput {
           string,
           Pick<WorkStanding, "tone"> & {
             readonly atWork?: true;
-            readonly mateRepairs?: true;
             readonly motion?: DraftMotion;
             readonly hold?: SharedHold | undefined;
           }
@@ -646,7 +644,7 @@ export function mateBar(input: MateBarInput): MateBar {
     if (stop === undefined || change === null || work.mate !== mateProjectId) return [];
     const mark = input.marks?.[changeWorkKey(change)];
     const failed = mark?.tone === "failed";
-    const waits = work.ask != null && mark?.atWork !== true && mark?.mateRepairs !== true;
+    const waits = work.ask != null && mark?.atWork !== true;
     const act = waits ? actOf(work.ask) : undefined;
     const row = {
       key: keyOf(change),

@@ -14,10 +14,13 @@ import { expect, it, onTestFinished } from "vite-plus/test";
 import {
   changeDetailLiteral,
   cutoverPreviewBuild,
+  failedDraftTold,
   navigationStandingLiteral,
   standingLiterals,
 } from "../../zerops/standingLiterals.ts";
+import { mateBar } from "../../zerops/mateBar.ts";
 import { currentWorkLine } from "../../zerops/mateLine.ts";
+import { changeWorkStep } from "../../zerops/work/workStep.ts";
 import { seedHqNavigation } from "../__fixtures__/hqNavigation.ts";
 import { membershipInputs } from "../__fixtures__/membership.ts";
 import { seedMembers } from "../__fixtures__/hqProjectPeople.ts";
@@ -1056,6 +1059,81 @@ it("PJ-CREWDIGEST: For a Mate whose crew feed no surface holds, HQ's crew digest
   seed();
   expect(waiting()).toEqual(["c:3", "c:4"]);
   expect(marked().atWork).toBeUndefined();
+});
+
+// witness: packages/client-runtime/src/zerops/mateBar.ts |     const waits = work.ask != null && mark?.atWork !== true; →     const waits = mark?.atWork !== true && (work.ask != null || mark?.tone === "failed");
+it("PJ-ONEASK: A Draft whose check failed waits on the reader on every screen exactly where HQ asks them to have it fixed, whatever HQ says of its Mate's notice: Needs you, its Mate's count, the card's mark, the app bar and its step; breaks: one screen marks a change while its Mate repairs it, or stays silent once the repair ended without success", () => {
+  const ask = { kind: "fix", since: at } as const;
+  const screens = (asked: boolean) => {
+    const { store, read } = account();
+    const change = {
+      ...navigationStandingLiteral(7, "Sold out label", {
+        ...failedDraftTold,
+        asks: asked,
+        next: asked ? { who: [viewer], move: "review" } : { who: "mate", move: "describe" },
+      }),
+      repos: [{ repo: "shop", hasHead: true }],
+      mateProjectId: projectId,
+      work: {
+        key: "c:7",
+        title: "Sold out label",
+        state: "making",
+        stands: null,
+        ask: asked ? ask : null,
+        failed: ["preview"],
+      },
+    } as const;
+    const { work, ...listed } = change;
+    app(store, { asks: asked ? { "c:7": ask } : {}, changes: [listed] });
+    baseline(store, hqAppDetailScope(orgId, appId), [
+      {
+        family: "hqAppDetail",
+        id: `${appId}/changes`,
+        revision,
+        value: { kind: "changes", value: [changeDetailLiteral(change, appId)], unread: 0 },
+      },
+    ]);
+    const reads = readsOfState(store.state());
+    const pill = mateBar({
+      mateProjectId: projectId,
+      tasks: [],
+      openWork: [
+        {
+          task: null,
+          change: 7,
+          title: change.title,
+          state: "making",
+          ask: work.ask,
+          mate: projectId,
+          failed: ["preview"],
+        },
+      ],
+      marks: reads.derived(draftMarks, { orgId, appId }),
+      builderWork: [],
+      crews: [],
+      live: null,
+      release: { look: "rest", said: "", opens: { kind: "card" }, waits: null },
+    });
+    return {
+      needsYou: read().items.length > 0,
+      mate: (read().byMate[projectId]?.changes ?? []).includes(7),
+      card: reads.derived(changeWaitsOnYou, { orgId, appId, number: 7 }),
+      bar: pill.inProgress?.map(({ waits }) => waits),
+      step: changeWorkStep(change, {
+        mateName: "Wren",
+        userId: viewer,
+        person: () => "Dana",
+      }).waits,
+    };
+  };
+  const all = (waits: boolean) => ({
+    needsYou: waits,
+    mate: waits,
+    card: waits,
+    bar: [waits],
+    step: waits,
+  });
+  expect([screens(false), screens(true)]).toEqual([all(false), all(true)]);
 });
 
 // witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts |         : mark.tone === "failed"; →         : work != null && workStep(work, STEP_READER).tone === "failed";

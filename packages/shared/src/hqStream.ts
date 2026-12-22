@@ -819,6 +819,8 @@ export const HqNavigationAsk = Schema.Struct({
    * asked them by name to merge (`merge`), or to put merged work live (`release`).
    */
   by: Schema.optionalKey(Schema.String),
+  /** The task whose ask it is, by id, where it stands under a change's key: its question, its Take. */
+  task: Schema.optionalKey(Schema.String),
 });
 export type HqNavigationAsk = typeof HqNavigationAsk.Type;
 const AskEntries = Schema.Record(Schema.String, Schema.Unknown);
