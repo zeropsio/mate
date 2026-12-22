@@ -68,8 +68,8 @@ const POSES: Record<CallPose, Stance> = {
   cut: { ...AT_REST, ...WIDE, up: 0.88, rot: 3, gx: 2 },
   asking: { ...AT_REST, ...WIDE, up: 0.88, gx: 1, gy: 1.5 },
   sending: { ...AT_REST, up: 0.88, rot: 2, gx: 5, gy: -2.5 },
-  working: { ...AT_REST, up: 0.68, eyeH: 12, eyeY: 49.4, gy: 1.5 },
-  resting: { ...AT_REST, up: 0.66, gy: 2 },
+  working: { ...AT_REST, up: 0.72, eyeH: 12, eyeY: 49.4, gy: 1.5 },
+  resting: { ...AT_REST, up: 0.76, gy: 2 },
   done: { ...AT_REST, up: 0.92, arc: 1, smile: 1 },
   lost: { ...AT_REST, up: 0.7, rot: -4, eyeH: 20, gx: 5, gy: 1 },
 };

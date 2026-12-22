@@ -6,6 +6,7 @@
  * - all — server scope `AuthOrchestrationOperateScope`.
  */
 import { type EnvironmentId, type VoiceState, WS_METHODS } from "@t3tools/contracts";
+import * as Effect from "effect/Effect";
 import { Atom } from "effect/reactivity";
 
 import type { EnvironmentRegistry } from "../connection/registry.ts";
@@ -19,6 +20,14 @@ import { createEnvironmentRpcCommand, followStreamInEnvironment } from "./runtim
  */
 export const mateVoiceRead = (reading: MateFeedReading<VoiceState>): VoiceState | null =>
   reading.state === "known" ? reading.value : null;
+
+/**
+ * What the Mate says of a call, held for as long as it is on: the server hangs up a call nobody
+ * listens to. A Mate that stops under a call (an update, a restart) ends the listening, not the
+ * call: it is listened to again on the next session, and the new server holds it from there.
+ */
+export const voiceCallStates = (callId: string) =>
+  subscribe(WS_METHODS.subscribeVoiceCall, { callId }, { onInterrupted: Effect.void });
 
 export function createVoiceEnvironmentAtoms<R, E>(
   runtime: Atom.AtomRuntime<EnvironmentRegistry | R, E>,
@@ -46,15 +55,9 @@ export function createVoiceEnvironmentAtoms<R, E>(
       label: "environment-data:voice:callEnded",
       tag: WS_METHODS.voiceCallEnded,
     }),
-    /** Held for as long as the call is on: the server hangs up a call nobody listens to. */
     watchCall: Atom.family((key: string) => {
       const [environmentId, callId] = JSON.parse(key) as [EnvironmentId, string];
-      return runtime.atom(
-        followStreamInEnvironment(
-          environmentId,
-          subscribe(WS_METHODS.subscribeVoiceCall, { callId }),
-        ),
-      );
+      return runtime.atom(followStreamInEnvironment(environmentId, voiceCallStates(callId)));
     }),
   };
 }

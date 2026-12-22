@@ -5994,7 +5994,7 @@ function ConversationView(props: ChatViewProps) {
                 <ConversationOpeningArrival onArrive={scheduleComposerFocus} />
                 <div
                   className={cn(
-                    "relative z-10",
+                    "group/footer relative z-10",
                     // A held composer keeps its room unseen; that room lets presses through to
                     // what stands under it (a sign-in's last cards), its other parts still reached.
                     zeropsArrivalHoldsComposer
@@ -6004,7 +6004,8 @@ function ConversationView(props: ChatViewProps) {
                   data-footer-parts=""
                 >
                   {isDraftHeroState ? (
-                    <div className="absolute inset-x-0 bottom-full z-0">
+                    // Makes room for a call over the box; the box itself keeps its place.
+                    <div className="absolute inset-x-0 bottom-full z-0 transition-transform duration-300 ease-out-strong group-has-data-call-lane/footer:-translate-y-9 motion-reduce:transition-none">
                       <div
                         className="pb-9"
                         style={
@@ -6067,7 +6068,11 @@ function ConversationView(props: ChatViewProps) {
                         : undefined
                     }
                   >
-                    <div ref={setCallLane} />
+                    {/* In a new conversation the box stands mid-page: a call beginning over it moves nothing. */}
+                    <div
+                      ref={setCallLane}
+                      className={cn(isDraftHeroState && "absolute inset-x-0 bottom-full")}
+                    />
                     <div
                       data-room-held={zeropsFooter === "held" ? "" : undefined}
                       data-slot="composer-shell"

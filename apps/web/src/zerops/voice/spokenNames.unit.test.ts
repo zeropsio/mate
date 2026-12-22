@@ -3,7 +3,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { spokenNames } from "./spokenNames";
 
 describe("the names a call may say", () => {
-  // witness: apps/web/src/zerops/voice/spokenNames.ts | for (const name of first) add(name); → (removed)
+  // witness: apps/web/src/zerops/voice/spokenNames.ts | for (const name of first) add(name); → for (const name of first) void name;
   it("VW-NAMES: A call says the names known here, then those the last messages name, each once", () => {
     expect(
       spokenNames({

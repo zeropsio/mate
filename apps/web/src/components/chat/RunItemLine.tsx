@@ -35,6 +35,7 @@ import { ChatLineContext, InSlotContext, useRisesIn } from "./runCardContext";
 import type { ChatLine } from "./runChatLine";
 import { deliveryWords } from "./deliveryWords.logic";
 import { DeliveryWhy } from "./ConversationRows";
+import { FromCallNote } from "./call/FromCallNote";
 import { deriveDisplayedUserMessageState } from "~/lib/terminalContext";
 
 /** A thought's mark: a small asterisk, fainter than a call's. */
@@ -90,14 +91,18 @@ function SentIntoRun({
   files,
   into,
   moved,
+  fromCall,
 }: {
   readonly text: string;
   readonly files: Parameters<typeof AnswerFiles>[0]["attachments"];
   readonly into: SentInto;
   readonly moved: boolean;
+  /** The Mate wrote and sent it for them on a call. */
+  readonly fromCall: boolean;
 }) {
   return (
     <div className="flex w-full flex-col items-end gap-1">
+      {fromCall ? <FromCallNote /> : null}
       {files.length > 0 ? <AnswerFiles attachments={files} /> : null}
       {text.trim().length > 0 ? <PersonMark words={text} /> : null}
       <ReadYourMessage into={into} moved={moved} />
@@ -197,6 +202,7 @@ export function itemLine(item: RecordItem, undone: ReadonlySet<string>): ChatLin
               text={echo.words}
               into={item.into}
               moved={item.message.movedBehind === true}
+              fromCall={item.message.fromCall === true}
             />
           ),
           theirs: true,

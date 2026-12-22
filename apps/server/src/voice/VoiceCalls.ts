@@ -62,8 +62,16 @@ export class VoiceCalls extends Context.Service<
     ) => Effect.Effect<VoiceCallOpened, VoiceError>;
     /** Listens to a call: `ended: null`, then why it ended. The last to leave starts its end. */
     readonly watch: (subject: string, key: string, callId: string) => Stream.Stream<VoiceCallState>;
-    /** `subject`'s page ended its call, or saw it end, and tells how it went. */
-    readonly told: (subject: string, callId: string, trace: VoiceCallTrace) => Effect.Effect<void>;
+    /**
+     * `subject`'s page ended its call, or saw it end, and tells how it went. A call this server
+     * never held (it began anew under it) is hung up on `subject`'s own key, when they have one.
+     */
+    readonly told: (
+      subject: string,
+      key: Option.Option<string>,
+      callId: string,
+      trace: VoiceCallTrace,
+    ) => Effect.Effect<void>;
   }
 >()("t3/voice/VoiceCalls") {}
 
@@ -136,7 +144,7 @@ export const make = Effect.gen(function* () {
       call.unheard = fiber;
     });
 
-  const hold = (subject: string, key: string, callId: string) =>
+  const callOf = (subject: string, key: string, callId: string) =>
     Effect.gen(function* () {
       const call: Call = {
         callId,
@@ -147,6 +155,12 @@ export const make = Effect.gen(function* () {
         listeners: 0,
         unheard: null,
       };
+      return call;
+    });
+
+  const hold = (subject: string, key: string, callId: string) =>
+    Effect.gen(function* () {
+      const call = yield* callOf(subject, key, callId);
       current = call;
       yield* after(LONGEST, call, "longest");
       return call;
@@ -184,11 +198,14 @@ export const make = Effect.gen(function* () {
           }),
         ),
       ),
-    told: (subject, callId, trace) =>
-      Effect.suspend(() => {
-        const call = [current, ...untold].find((each) => each?.callId === callId);
-        if (call == null || call.subject !== subject) return Effect.void;
-        return Effect.andThen(Deferred.succeed(call.trace, trace), end(call, "left"));
+    told: (subject, key, callId, trace) =>
+      Effect.gen(function* () {
+        const held = [current, ...untold].find((each) => each?.callId === callId);
+        if (held == null && (ended.has(callId) || Option.isNone(key))) return;
+        const call = held ?? (yield* callOf(subject, Option.getOrThrow(key), callId));
+        if (call.subject !== subject) return;
+        yield* Deferred.succeed(call.trace, trace);
+        yield* end(call, "left");
       }),
     watch: (subject, key, callId) =>
       Stream.unwrap(

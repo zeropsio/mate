@@ -34,7 +34,7 @@ const ROOM = { wide: 78, narrow: 56 } as const;
 /** The Mate's own head as it speaks: how a call is offered. */
 function TalkingHead({ shape }: { readonly shape: MateShapeId }) {
   return (
-    <svg aria-hidden="true" className="h-5 w-7" viewBox="0 0 140 100">
+    <svg aria-hidden="true" className="size-auto h-5 w-7" viewBox="0 0 140 100">
       <path className="fill-(--mate-tint)" d={MATE_SHAPES[shape].d} />
       <g className="fill-mate-face-ink">
         <rect height="24" rx="6" width="12" x="29" y="31" />

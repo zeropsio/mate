@@ -174,7 +174,15 @@ export const make = Effect.gen(function* () {
         });
         return yield* calls.open(subject, key, heard(key)(openai.openCall(key, session, offer)));
       }),
-    callEnded: calls.told,
+    callEnded: (subject, callId, trace) =>
+      Effect.flatMap(Effect.option(usableKey(subject)), (usable) =>
+        calls.told(
+          subject,
+          Option.map(usable, ({ key }) => key),
+          callId,
+          trace,
+        ),
+      ),
     watchCall: (subject, callId) =>
       Stream.unwrap(Effect.map(usableKey(subject), ({ key }) => calls.watch(subject, key, callId))),
   });

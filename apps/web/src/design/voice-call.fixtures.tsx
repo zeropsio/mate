@@ -69,6 +69,14 @@ export const voiceCallScenes = {
     sent: [REQUEST],
   },
   works: { call: { ...LIVE, work: "works" }, sent: [REQUEST] },
+  left: {
+    call: {
+      ...LIVE,
+      said: said("Máš to v okýnku, pošli si to sám.", { quiet: true }),
+      message: { phase: "left", text: REQUEST },
+    },
+    words: REQUEST,
+  },
   done: {
     call: { ...LIVE, turn: "mate", said: said(DONE) },
     voices: MATE_VOICE,
@@ -87,6 +95,7 @@ export const voiceCallScenes = {
   "no-sound": { call: { ...LIVE, soundHeld: true } },
   blocked: { call: { link: "ended", ending: "microphone-blocked" } },
   "no-credit": { call: { link: "ended", ending: "no-credit" } },
+  "not-left": { call: { link: "ended", ending: "not-left" } },
   "quiet-end": { call: { link: "ended", ending: "quiet" } },
   folded: { folded: true },
   "folded-speaks": {

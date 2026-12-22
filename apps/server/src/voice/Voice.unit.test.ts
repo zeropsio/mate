@@ -130,7 +130,11 @@ it.effect(
       );
       expect(yield* Ref.get(unsaid.acts)).toEqual([]);
       const { voice, acts, kept } = yield* setUp(theosKey);
-      expect((yield* Effect.flip(voice.openCall(EVA, calling))).refusal).toBe("not-yours");
+      const evas = yield* Effect.match(voice.openCall(EVA, calling), {
+        onFailure: ({ refusal }) => refusal,
+        onSuccess: () => "opened",
+      });
+      expect(evas).toBe("not-yours");
       const replaced = yield* Effect.flip(voice.setKey(EVA, { key: "sk-eva", language: "en" }));
       expect(replaced.refusal).toBe("not-yours");
       expect((yield* Effect.flip(voice.removeKey(EVA))).refusal).toBe("not-yours");
@@ -300,6 +304,8 @@ it.effect(
       expect(yield* Ref.get(acts)).not.toContain("hang up call-1");
       yield* Ref.set(refusing, undefined);
       const two = yield* voice.openCall(THEO, calling);
+      yield* TestClock.adjust("1 second");
+      expect(yield* Ref.get(acts)).toContain("hang up call-1");
       expect(yield* Fiber.join(firstEnd)).toBe("moved");
       const secondEnd = yield* Effect.forkChild(endOf(voice.watchCall(THEO, two.callId)));
       yield* TestClock.adjust("1 second");
@@ -333,7 +339,7 @@ const TRACE: VoiceCallTrace = {
   error: { code: "responses_validation_failed", message: `Bad tool for ${KEY}` },
 };
 
-// witness: apps/server/src/voice/VoiceCalls.ts | if (call == null || call.subject !== subject) return Effect.void; → if (call == null) return Effect.void;
+// witness: apps/server/src/voice/VoiceCalls.ts | if (call.subject !== subject) return; → if (call.callId !== callId) return;
 it.effect(
   "VC-TRACE: A call its page ended is hung up at once and leaves one line in the log, with the error it ended on and never the key; nobody else ends it so",
   () => {
@@ -357,6 +363,20 @@ it.effect(
       expect(lines[0]).not.toContain(KEY);
     }).pipe(Effect.provide(Logger.layer([log])));
   },
+);
+
+// witness: apps/server/src/voice/VoiceCalls.ts | (ended.has(callId) || Option.isNone(key)) → callId !== ""
+it.effect(
+  "VC-ANEW: A call its page ends at a server that began anew under it is hung up on its person's key, once, and a person without a key hangs nothing up",
+  () =>
+    Effect.gen(function* () {
+      const { voice, acts } = yield* setUp(theosKey);
+      yield* voice.callEnded(EVA, "call-before", TRACE);
+      yield* voice.callEnded(THEO, "call-before", TRACE);
+      yield* voice.callEnded(THEO, "call-before", TRACE);
+      yield* TestClock.adjust("20 seconds");
+      expect(yield* Ref.get(acts)).toEqual(["hang up call-before"]);
+    }),
 );
 
 // witness: apps/server/src/voice/OpenAiVoice.ts | |\S*\*{2,}\S* →
