@@ -5699,7 +5699,7 @@ it("CD-UPNEXTDRAFT: A start up next names, on the crew's frame, the Draft its ru
   expect(crewSnapshotOf(w.state, VIEW).upNext?.draft).toEqual({ number: 14 });
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.presses.ts | startPressed(b, upNext.press, upNext.as); → startPressed(b, upNext.press, b.envelope.principal);
+// witness: apps/server/src/zerops/crew/engine/decide.presses.ts | startPressed(b, upNext.press, upNext.as, true); → startPressed(b, upNext.press, b.envelope.principal, true);
 it("CD164: A crew's turn coming starts its task up next as the person who gave it, and its lead is told to plan and run that task as the run begins", () => {
   const w = new CrewWorld();
   w.apply(home(lead(), writer("builder")));

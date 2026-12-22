@@ -150,8 +150,9 @@ const waitUpNext = (b: Builder, press: StartPress): void => {
 /**
  * None of the Mate's other crews works any more: the start up next goes as the person who gave
  * it, also while its builders' copies are still being made: nobody is there to press it again, and
- * a piece waits for its copy. One that can no longer start is dropped, the crew notes why, and keeps that its turn came
- * (`missedTurn`), so the card it came from says so in place rather than offering it afresh.
+ * a piece waits for its copy. One that can no longer start is dropped, the crew notes why, and
+ * keeps that its turn came (`missedTurn`), so the card it came from says so in place rather than
+ * offering it afresh.
  */
 export const upNextGoes = (b: Builder): void => {
   const upNext = b.state.upNext;
