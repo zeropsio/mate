@@ -2944,11 +2944,6 @@ function ConversationView(props: ChatViewProps) {
     if (!activeThreadRef) return;
     useRightPanelStore.getState().open(activeThreadRef, "overview");
   }, [activeThreadRef]);
-  // Written, never sent: the person reads it in the composer and sends it.
-  const askForDatabase = useCallback(() => {
-    if (composerRef.current?.insertTextAtEnd(DATABASE_ASK, { ensureLeadingBoundary: true }))
-      composerRef.current.focusAtEnd();
-  }, []);
   const openDataSurface = useCallback(
     (service: string) => {
       if (!activeThreadRef) return;
@@ -3084,6 +3079,14 @@ function ConversationView(props: ChatViewProps) {
     if (shouldUseRightPanelSheet) flushSync(closePreviewPanel);
     else if (rightPanelMaximized) flushSync(() => setMaximizedRightPanelThreadKey(null));
     composerRef.current?.focusAsk();
+  }, [closePreviewPanel, composerRef, rightPanelMaximized, shouldUseRightPanelSheet]);
+  // Written, never sent: the person reads it in the composer and sends it, the panel cleared off it
+  // first as for a helper's ask.
+  const askForDatabase = useCallback(() => {
+    if (shouldUseRightPanelSheet) flushSync(closePreviewPanel);
+    else if (rightPanelMaximized) flushSync(() => setMaximizedRightPanelThreadKey(null));
+    if (composerRef.current?.insertTextAtEnd(DATABASE_ASK, { ensureLeadingBoundary: true }))
+      composerRef.current.focusAtEnd();
   }, [closePreviewPanel, composerRef, rightPanelMaximized, shouldUseRightPanelSheet]);
   const addTerminalSurface = useCallback(() => {
     if (!activeThreadRef || !activeThreadId || !activeProject) return;
