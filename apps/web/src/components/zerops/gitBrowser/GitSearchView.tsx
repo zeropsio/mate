@@ -2,6 +2,7 @@
  * The repository's search page at the commit its branch, tag or commit names: a file by name
  * (the finder) or lines by content (`git grep` on HQ), each match opening its file at its line.
  */
+import { FoldButton } from "~/components/ui/opens";
 import { oneOrMany } from "@t3tools/shared/listWords";
 import { grepFiles } from "@t3tools/client-runtime/zerops/gitBrowse/grep";
 import { GitPath } from "@t3tools/shared/hqGitBrowse/common";
@@ -168,9 +169,9 @@ function ContentResults({
       </div>
       {answer.matches.length > count ? (
         <div>
-          <Button variant="ghost" size="sm" onClick={() => setCount(count + RESULTS_PAGE)}>
+          <FoldButton size="sm" onClick={() => setCount(count + RESULTS_PAGE)}>
             Show more
-          </Button>
+          </FoldButton>
         </div>
       ) : null}
     </>

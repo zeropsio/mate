@@ -1,3 +1,4 @@
+import { DoorButton, FoldButton } from "~/components/ui/opens";
 import { HqProblems } from "./HqProblems";
 import { GitDeliveryStatus } from "../GitDeliveryStatus";
 /**
@@ -215,9 +216,9 @@ function OutsideCommitsList({
           {outsideCommitsWords(outside.count, outside.atLeast)}
         </Text>
         {list.state === "closed" ? (
-          <Button className="-ms-2" onClick={list.onShow} size="sm" variant="link">
+          <FoldButton className="-ms-2" onClick={list.onShow} size="sm">
             Show commits
-          </Button>
+          </FoldButton>
         ) : null}
       </div>
       {list.state === "reading" ? (
@@ -672,7 +673,7 @@ function PlanWait({
       <Spinner aria-hidden="true" size="xs" tone="muted" />
       {WAIT_WORDS[wait]}
       {wait === "late" && onAgain !== undefined ? (
-        <InlineButton data-release-plan-again="" onClick={onAgain}>
+        <InlineButton tone="act" data-release-plan-again="" onClick={onAgain}>
           {TRY_AGAIN}
         </InlineButton>
       ) : null}
@@ -696,7 +697,7 @@ function SheetLine({
       {again === undefined ? null : (
         <>
           {" "}
-          <InlineButton data-release-plan-again="" onClick={again.onPress}>
+          <InlineButton tone="act" data-release-plan-again="" onClick={again.onPress}>
             {again.label}
           </InlineButton>
         </>
@@ -824,7 +825,7 @@ function ReleaseVersionField({
             disabled={disabled}
             onClick={() => version.onChange(suggestion.tag.slice(1))}
             size="sm"
-            variant="link"
+            variant="ghost"
           >
             Use it
           </Button>
@@ -1877,9 +1878,9 @@ function RollbackListSection({
           {list.state === "unrecorded" && list.compare !== undefined ? (
             <>
               {" · "}
-              <Button onClick={list.compare} size="sm" variant="link">
+              <DoorButton onClick={list.compare} size="sm">
                 Compare
-              </Button>
+              </DoorButton>
             </>
           ) : null}
         </Text>

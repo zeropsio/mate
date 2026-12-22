@@ -118,7 +118,7 @@ function LogPane({
                   ? `The last ${String(lines.length)} lines`
                   : `${String(lines.length)} lines`}
         </span>
-        <Button aria-pressed={times} onClick={() => setTimes(!times)} size="sm" variant="ghost">
+        <Button aria-pressed={times} onClick={() => setTimes(!times)} size="sm" variant="open">
           {times ? "Hide times" : "Show times"}
         </Button>
         <CopyButton

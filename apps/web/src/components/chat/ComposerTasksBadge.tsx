@@ -87,7 +87,7 @@ export const ComposerTasksBadge = memo(function ComposerTasksBadge({
       <span className="inline-flex shrink-0 items-center gap-0.5" data-composer-tasks-badge="true">
         <Button
           size="sm"
-          variant="ghost"
+          variant="open"
           aria-expanded={expanded}
           aria-label={label}
           className="shrink-0"
@@ -188,7 +188,7 @@ export const ComposerTasksDrawer = memo(function ComposerTasksDrawer({
     >
       <div className="flex items-center gap-1 px-3 py-1.5 sm:px-4">
         <Button
-          variant="ghost-muted"
+          variant="open"
           size="xs"
           className="min-w-0 flex-1 justify-start"
           aria-expanded="true"

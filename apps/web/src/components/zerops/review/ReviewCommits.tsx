@@ -4,6 +4,7 @@
  * say. A long run shows its newest five and opens whole in place ("Show all 19", D4). While they
  * are read, three rows hold their place; a read that fails says so, with *Try again*.
  */
+import { FoldButton } from "~/components/ui/opens";
 import { historyAge, shortCommit, type ChangeReadoutCommit } from "@t3tools/client-runtime/zerops";
 import { useState, type ReactNode } from "react";
 
@@ -14,7 +15,6 @@ import type { ReadoutPart } from "~/zerops/useZeropsChangeDetail";
 
 import { commitFold } from "./ZeropsReview.logic";
 import { ReviewFailed, ReviewSection, type ReviewFoldState } from "./ZeropsReviewSurface";
-import { Button } from "~/components/ui/button";
 
 import { GitBrowserLink, gitCommitLink, type GitRepoAt } from "../gitBrowser/GitBrowserLink";
 
@@ -130,9 +130,9 @@ function CommitRows({
         <p className="py-1 ps-15 pe-3 font-sans text-body text-muted-foreground">and more</p>
       ) : null}
       {rest === undefined ? null : (
-        <Button className="mt-1 -ml-2" onClick={onShowAll} size="sm" variant="link">
+        <FoldButton className="mt-1 -ml-2" onClick={onShowAll} size="sm">
           Show all {rest}
-        </Button>
+        </FoldButton>
       )}
     </>
   );

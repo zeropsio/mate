@@ -362,7 +362,9 @@ export function AddAutomatedMatesForm(props: AddAutomatedMatesFormProps) {
           {line === PEOPLE_FAILED && people.kind === "failed" && people.again !== undefined ? (
             <>
               {" "}
-              <InlineButton onClick={people.again}>Try again</InlineButton>
+              <InlineButton tone="act" onClick={people.again}>
+                Try again
+              </InlineButton>
             </>
           ) : null}
         </p>

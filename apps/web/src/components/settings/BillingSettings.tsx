@@ -9,6 +9,7 @@
  * Invoices, cards and billing details are HQ's alone. A member Zerops shows no finances to is told
  * so, never shown a zero.
  */
+import { FoldButton } from "~/components/ui/opens";
 import { oneOrMany } from "@t3tools/shared/listWords";
 import { clockWords, dayWords, type HourClock, sameDay } from "@t3tools/shared/dateWords";
 import { useHourClock } from "../../hooks/useHourClock";
@@ -645,9 +646,9 @@ function ProjectsSection({ spending }: { readonly spending: Spending }): JSX.Ele
       )}
       {projects.length > PROJECTS_SHOWN ? (
         <div className="px-1">
-          <Button onClick={() => setAll(!all)} size="sm" variant="ghost">
+          <FoldButton className="-ms-2.5" onClick={() => setAll(!all)} open={all} size="sm">
             {all ? "Show fewer" : `Show all ${String(projects.length)}`}
-          </Button>
+          </FoldButton>
         </div>
       ) : null}
     </section>

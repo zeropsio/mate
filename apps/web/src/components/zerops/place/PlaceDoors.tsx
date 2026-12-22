@@ -103,12 +103,13 @@ export function PlaceDoors({
               data-zerops-place-door="vault"
               onClick={vault.onOpen}
               size="sm"
-              variant="ghost"
+              variant="open"
             />
           }
         >
           <KeyRound aria-hidden="true" />
           <span className={WORD[look]}>{PLACE_DOOR_WORDS.vault}</span>
+          <ChevronDownIcon aria-hidden="true" className="size-3 shrink-0 opacity-70" />
         </TooltipTrigger>
         <TooltipPopup side="top">{`${PLACE_DOOR_WORDS.vault} · ${name}`}</TooltipPopup>
       </Tooltip>
@@ -193,7 +194,7 @@ function Door({
       {children(
         <TooltipTrigger
           render={
-            <Button aria-label={label} data-zerops-place-door={door} size="sm" variant="ghost" />
+            <Button aria-label={label} data-zerops-place-door={door} size="sm" variant="open" />
           }
         />,
       )}

@@ -3,6 +3,7 @@
  * operators — newest first, a page at a time. Only its Owners and Admins read it; HQ says so to
  * anyone else.
  */
+import { FoldButton } from "~/components/ui/opens";
 import { clockWords } from "@t3tools/shared/dateWords";
 import { useHourClock } from "../../hooks/useHourClock";
 import {
@@ -147,9 +148,9 @@ function ActivityPageView({
       </List>
       {next !== null ? (
         <div className="px-3">
-          <Button size="sm" variant="secondary" onClick={() => onOlder(next)}>
+          <FoldButton className="-ms-2.5" size="sm" onClick={() => onOlder(next)}>
             Show older
-          </Button>
+          </FoldButton>
         </div>
       ) : null}
     </>

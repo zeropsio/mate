@@ -3,6 +3,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { hqKeptGitQuestions, type KeptGitQuestionView } from "@t3tools/client-runtime/data";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { appBasePath } from "~/basePath";
+import { ChevronRightIcon } from "lucide-react";
 import { Button } from "../ui/button";
 import { keptCodeLine } from "./KeptGitQuestions.logic";
 
@@ -40,6 +41,7 @@ function KeptCodeLine({
         }}
       >
         {line}
+        <ChevronRightIcon aria-hidden="true" className="opacity-70" />
       </Button>
     </div>
   );

@@ -312,7 +312,7 @@ export function ContextWindowMeterPlaceholder({ compact }: { readonly compact: b
   return (
     // The meter's own box, unseen: narrower, what stands beside it moved as the meter came.
     <span aria-hidden="true" className="invisible flex shrink-0">
-      <Button size={compact ? "icon-md" : "sm"} tabIndex={-1} variant="ghost">
+      <Button size={compact ? "icon-md" : "sm"} tabIndex={-1} variant="open">
         {compact ? null : <MeterShare>0%</MeterShare>}
         <span className="size-5" />
       </Button>

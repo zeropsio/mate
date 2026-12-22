@@ -7,13 +7,12 @@
  * where HQ stands, the Core it runs and how its parts stand (`hqStandingAtom`). The HQ every
  * organization shares lives in no project of theirs: its card shows only what HQ reports.
  */
+import { FoldButton } from "~/components/ui/opens";
 import { useAtomValue } from "@effect/atom-react";
 import { mayBearHq } from "@t3tools/shared/zeropsRoles";
 import { Atom } from "effect/reactivity";
-import { ChevronRightIcon } from "lucide-react";
 import { useCallback, useState, type ReactNode } from "react";
 
-import { cn } from "~/lib/utils";
 import { hqMatesAtom, hqStandingAtom, hqNavigationAtom } from "~/state/zerops";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 
@@ -99,22 +98,14 @@ function ZeropsHqCardView({
     >
       <div className="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-1 text-caption">
         {view.opens ? (
-          <Button
+          <FoldButton
             aria-expanded={open}
             className="-ms-2"
             onClick={() => onOpenChange(!open)}
             size="xs"
-            variant="ghost"
           >
-            <ChevronRightIcon
-              aria-hidden="true"
-              className={cn(
-                "size-3.5 text-muted-foreground transition-transform duration-200 ease-out-strong",
-                open && "rotate-90",
-              )}
-            />
             HQ
-          </Button>
+          </FoldButton>
         ) : (
           <span className="font-medium">HQ</span>
         )}

@@ -33,7 +33,7 @@ export function CrewTryIt({
     <Button
       aria-label={`${CREW_TRY_IT_WORD}: ${title}`}
       size="sm"
-      variant="link"
+      variant="ghost"
       data-crew-try-it={handle}
       disabled={!tries.enabled}
       onClick={tries.press}

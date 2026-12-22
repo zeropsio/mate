@@ -36,6 +36,7 @@ export function MateLinkMarker({
               <span className="inline-flex min-w-0 items-center gap-1.5" />
             ) : (
               <InlineButton
+                tone="act"
                 aria-label={`${words} Try now`}
                 className="min-w-0"
                 data-mate-link-try=""

@@ -1,3 +1,4 @@
+import { InlineFold } from "~/components/ui/opens";
 /**
  * *Put it live*, in `AddPlaceDialog`'s slots. First its way, where more than one is offered: Mate
  * runs it on Zerops, Mate pushes to the person's repository, or something else releases it (Karel
@@ -8,7 +9,7 @@
  * elsewhere (what HQ found, no setup files, nothing to put live). Why the press waits is said once
  * (`putLiveSays`). Drawn the same by the app's sheet host and by the design pages.
  */
-import { ChevronDownIcon, TriangleAlertIcon } from "lucide-react";
+import { TriangleAlertIcon } from "lucide-react";
 import { useId, useState, type ReactNode, type Ref } from "react";
 import { oneOrMany } from "@t3tools/shared/listWords";
 
@@ -21,7 +22,6 @@ import {
 import type { PutLiveService, PutLiveSheetView, PutLiveShapeChoice } from "~/zerops/putLive.logic";
 
 import { Alert, AlertDescription, AlertTitle } from "../../ui/alert";
-import { InlineButton } from "../../ui/button";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../../ui/collapsible";
 import { Fact, Facts } from "../../ui/facts";
 import { Failure } from "../../ui/failure";
@@ -366,13 +366,7 @@ function GoesOut({ changes }: { readonly changes: ReadonlyArray<ReviewReleaseRow
   const count = `${changes.length} ${oneOrMany(changes.length, "change", "changes")}`;
   return (
     <Collapsible>
-      <CollapsibleTrigger render={<InlineButton tone="plain" />}>
-        {count}
-        <ChevronDownIcon
-          aria-hidden="true"
-          className="size-3.5 transition-transform duration-200 ease-out-strong in-data-panel-open:rotate-180 motion-reduce:transition-none"
-        />
-      </CollapsibleTrigger>
+      <CollapsibleTrigger render={<InlineFold />}>{count}</CollapsibleTrigger>
       <CollapsiblePanel>
         <div className="pt-2">
           <ReleaseChangeRows rows={changes} />

@@ -553,7 +553,9 @@ export function UsagePage({
               baseline === "unavailable" ? (
                 <Text render={<p />} variant="description">
                   Subscription limits could not be read.{" "}
-                  <InlineButton onClick={identityRead.refresh}>Try again</InlineButton>
+                  <InlineButton tone="act" onClick={identityRead.refresh}>
+                    Try again
+                  </InlineButton>
                 </Text>
               ) : (
                 <UsageLimitsSection

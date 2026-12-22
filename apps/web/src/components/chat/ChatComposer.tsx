@@ -3744,7 +3744,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                       <Button
                         type="button"
                         size="sm"
-                        variant="ghost"
+                        variant="open"
                         disabled={!providerSetupInstanceId}
                         onClick={() => {
                           if (providerSetupInstanceId) {

@@ -14,6 +14,7 @@
  * link, never read with the person's session. A file it names opens in the Git browser at the
  * change's code, on the line it names: the review has no checkout to open it in.
  */
+import { InlineDoor } from "~/components/ui/opens";
 import { PROCESS_PRESS_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { useNearViewport } from "../../../hooks/useNearViewport";
 import { ImageIcon } from "lucide-react";
@@ -135,7 +136,7 @@ export function ReviewDescription({
       {onOpenRun === undefined ? null : (
         // The way deeper is the section's last line: its label's line ends in its fold alone.
         <Text className="mt-2" render={<p />} variant="remark">
-          <InlineButton onClick={onOpenRun}>The run that made it</InlineButton>
+          <InlineDoor onClick={onOpenRun}>The run that made it</InlineDoor>
         </Text>
       )}
     </ReviewSection>

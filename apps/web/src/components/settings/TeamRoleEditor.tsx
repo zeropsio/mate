@@ -8,17 +8,17 @@
  *
  * A pure view: the membership arrives, each choice goes back as the whole membership it makes.
  */
+import { FoldButton } from "~/components/ui/opens";
 import {
   settledMembership,
   withRole,
   type OrgMembership,
   type OrgRoleCode,
 } from "@t3tools/client-runtime/zerops/teamRoles";
-import { BanIcon, ChevronDownIcon, LockIcon } from "lucide-react";
+import { BanIcon, LockIcon } from "lucide-react";
 import { useId, useState } from "react";
 
 import { cn } from "../../lib/utils";
-import { Button } from "../ui/button";
 import { Card } from "../ui/card";
 import { RadioCard, RadioGroup } from "../ui/radio-group";
 import { Row } from "../ui/row";
@@ -82,21 +82,16 @@ export function TeamRoleEditor({
           </RadioCard>
         ))}
       </RadioGroup>
-      <Button
+      <FoldButton
         aria-controls={`${id}-advanced`}
         aria-expanded={shown}
         className="-ms-2 justify-self-start"
         onClick={() => setOpen(!shown)}
         size="sm"
-        variant="ghost-muted"
       >
-        <ChevronDownIcon
-          aria-hidden="true"
-          className={cn("size-4 transition-transform duration-200", shown && "rotate-180")}
-        />
         <span>Fine-tune permissions</span>
         {advanced.custom === null ? null : <span className="font-normal">· {advanced.custom}</span>}
-      </Button>
+      </FoldButton>
       {shown ? (
         // The cards' width, Settings rows inside, a hairline between them.
         <Card id={`${id}-advanced`} variant="well">

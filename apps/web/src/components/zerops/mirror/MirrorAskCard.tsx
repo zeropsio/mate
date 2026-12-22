@@ -5,12 +5,13 @@
  * there, with a way to open it. Props only: the container reads the engine's record and HQ,
  * and tells the engine how it ended.
  */
+import { InlineDoor } from "~/components/ui/opens";
 import { type ReactNode, use, useState } from "react";
 import { ConversationWatchContext } from "~/components/chat/conversationWatch";
 
 import { type AskState, NOT_NOW } from "../../ask/ask.logic";
 import { AskCard, AskFooter } from "../../ask/AskCard";
-import { Button, InlineButton } from "../../ui/button";
+import { Button } from "../../ui/button";
 import { mirrorAskTitle } from "./mirrorAsk.logic";
 
 interface MirrorAskCardProps {
@@ -51,9 +52,9 @@ export function MirrorAskCard(props: MirrorAskCardProps) {
         {NOT_NOW}
       </Button>
     ) : state.kind === "done" && props.remoteUrl !== null ? (
-      <InlineButton render={<a href={props.remoteUrl} rel="noreferrer" target="_blank" />}>
+      <InlineDoor to="away" render={<a href={props.remoteUrl} rel="noreferrer" target="_blank" />}>
         Open on GitHub
-      </InlineButton>
+      </InlineDoor>
     ) : undefined;
   return (
     <div data-mirror-request={props.repo} data-mirror-request-face={state.kind}>

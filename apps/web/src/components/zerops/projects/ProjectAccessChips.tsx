@@ -701,8 +701,7 @@ export function AccessDraftFold({
   const listId = useId();
   return (
     <section aria-label={label} className="flex flex-col gap-1" data-zerops-surface="access-fold">
-      {/* The quiet button's words end on the section's end edge. */}
-      <div className="-me-2.5 flex min-h-7 items-center justify-between gap-3">
+      <div className="flex min-h-7 items-center justify-between gap-3">
         <Label render={<h3 />}>{label}</Label>
         <Button
           aria-controls={open ? listId : undefined}

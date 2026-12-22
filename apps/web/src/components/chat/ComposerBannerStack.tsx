@@ -1,3 +1,4 @@
+import { FoldButton } from "~/components/ui/opens";
 import { COMPOSER_ATTACHED_OUTLINE, COMPOSER_ATTACHED_RAISED } from "./composerAttached";
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { XIcon } from "lucide-react";
@@ -112,9 +113,8 @@ export function ComposerBannerStack({ className, items, stackRef }: ComposerBann
                 onDismissRequest={() => frontItem.onDismiss?.()}
                 stackToggle={
                   hasStack ? (
-                    <Button
+                    <FoldButton
                       size="sm"
-                      variant="ghost"
                       aria-expanded={expanded}
                       aria-controls={detailsId}
                       onClick={() => setExpanded((value) => !value)}
@@ -122,7 +122,7 @@ export function ComposerBannerStack({ className, items, stackRef }: ComposerBann
                       {expanded
                         ? "Collapse notices"
                         : `${items.length - 1} more ${items.length === 2 ? "notice" : "notices"}`}
-                    </Button>
+                    </FoldButton>
                   ) : null
                 }
               />

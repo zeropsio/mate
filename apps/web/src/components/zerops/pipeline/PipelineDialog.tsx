@@ -7,6 +7,7 @@
  * from a deploy in Mate, or from Zerops' build e-mail. A pipeline of another of the person's
  * organizations switches to it first; one the account cannot open says so.
  */
+import { DoorButton } from "~/components/ui/opens";
 import { Failure } from "~/components/ui/failure";
 import type { PipelineValue } from "@t3tools/client-runtime/data";
 import type { PipelineTone } from "@t3tools/client-runtime/zerops/activity/pipelineReadout";
@@ -228,7 +229,8 @@ function PipelineBody({
           pipeline={pipeline}
           process={view.process}
         />
-        <Button
+        <DoorButton
+          to="away"
           render={
             <a
               href={`${zeropsGuiBase()}/service-stack/${pipeline.serviceId}/deploy/${pipeline.id}`}
@@ -236,10 +238,9 @@ function PipelineBody({
               target="_blank"
             />
           }
-          variant="ghost"
         >
           Open in Platform
-        </Button>
+        </DoorButton>
       </DialogFooter>
     </>
   );

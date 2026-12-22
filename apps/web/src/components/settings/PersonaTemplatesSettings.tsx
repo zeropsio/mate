@@ -3,6 +3,7 @@
  * persona, from HQ. Every member reads them; an Owner or Admin adds, edits and deletes them. A
  * Mate copies a template's text, so changing one here changes no Mate.
  */
+import { FoldButton } from "~/components/ui/opens";
 import {
   MATE_PERSONA_DESCRIPTION_MAX_LENGTH,
   MATE_PERSONA_INSTRUCTIONS_MAX_LENGTH,
@@ -202,14 +203,13 @@ export function PersonaTemplatesView({
                 title={template.name}
                 description={template.description === "" ? undefined : template.description}
                 control={
-                  <Button
+                  <FoldButton
                     size="sm"
-                    variant="ghost"
                     aria-expanded={open === template.id}
                     onClick={() => setOpen(open === template.id ? null : template.id)}
                   >
                     {open === template.id ? "Hide instructions" : "Show instructions"}
-                  </Button>
+                  </FoldButton>
                 }
               >
                 {open === template.id ? (

@@ -10,6 +10,7 @@
  * its task. It floats over the page's right edge as the review's dialog does, and moves nothing
  * behind it.
  */
+import { DoorButton } from "~/components/ui/opens";
 import {
   MATE_BAR_WORDS,
   mateTaskGroupName,
@@ -520,9 +521,9 @@ export function TasksList({
     content.onBoard();
   };
   const openBoard = (
-    <Button onClick={toBoard} size="sm" variant="ghost-muted">
+    <DoorButton onClick={toBoard} size="sm">
       {MATE_BAR_WORDS.openBoard}
-    </Button>
+    </DoorButton>
   );
   // A step opens its lane in the list, the Backlog unfolded; what merged is the Board's to list.
   const onStep = (step: WayStep) => {

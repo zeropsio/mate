@@ -213,20 +213,20 @@ export function ZeropsDataTable({
             data-zerops-data-table-columns
             onClick={onToggleColumnsOpen}
             size="sm"
-            variant="ghost"
+            variant="open"
           >
             <Columns3Icon />
             Columns
           </Button>
         ) : null}
         {onAskAboutTable !== undefined ? (
-          <Button data-zerops-data-table-ask onClick={onAskAboutTable} size="sm" variant="ghost">
+          <Button data-zerops-data-table-ask onClick={onAskAboutTable} size="sm" variant="open">
             <MessageSquarePlusIcon />
             Ask about this table
           </Button>
         ) : null}
         {onCopyPageJson !== undefined ? (
-          <Button data-zerops-data-table-copy onClick={onCopyPageJson} size="sm" variant="ghost">
+          <Button data-zerops-data-table-copy onClick={onCopyPageJson} size="sm" variant="open">
             <CopyIcon />
             Copy as JSON
           </Button>

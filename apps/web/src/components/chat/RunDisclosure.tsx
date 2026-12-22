@@ -1,9 +1,10 @@
+import { InlineFold } from "~/components/ui/opens";
 import { use, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { ChevronDownIcon } from "lucide-react";
 
 import { cn } from "~/lib/utils";
-import { Button, InlineButton } from "../ui/button";
+import { Button } from "../ui/button";
 import { Collapsible, CollapsibleTrigger } from "../ui/collapsible";
 import { Text } from "../ui/text";
 import { META, ROW } from "./RunBubble";
@@ -190,15 +191,14 @@ export function OpensWhole({
       </div>
       {disclosure.open ? (
         <div className={cn(META, "mt-1 not-italic")}>
-          <InlineButton
+          <InlineFold
             aria-expanded
-            tone="muted"
             // It stands at the foot of what it opened: closing folds what
             // stands above it, and it stays under the pointer (K12).
             onClick={(event) => collapseInPlace(event.currentTarget, () => disclosure.set(false))}
           >
             Show less
-          </InlineButton>
+          </InlineFold>
         </div>
       ) : null}
     </>

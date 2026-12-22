@@ -258,7 +258,11 @@ export function HeldMessageLine({
           ? "Sends when the limit resets"
           : `Sends when the limit resets ${spokenUpcoming(resetsAt, timestampFormat)}`}
       </span>
-      {onWithdraw === null ? null : <InlineButton onClick={onWithdraw}>Don't send</InlineButton>}
+      {onWithdraw === null ? null : (
+        <InlineButton tone="act" onClick={onWithdraw}>
+          Don't send
+        </InlineButton>
+      )}
     </Text>
   );
 }
@@ -294,11 +298,15 @@ export function QueuedMessageLine({
         </span>
       </DeliveryWhy>
       {onTakeBack !== null ? (
-        <InlineButton onClick={onTakeBack}>Take it back</InlineButton>
+        <InlineButton tone="act" onClick={onTakeBack}>
+          Take it back
+        </InlineButton>
       ) : takesBack ? (
         // Its place until then: coming late, it pushed the words before it 76 px left.
         <span aria-hidden="true" className="invisible">
-          <InlineButton tabIndex={-1}>Take it back</InlineButton>
+          <InlineButton tone="act" tabIndex={-1}>
+            Take it back
+          </InlineButton>
         </span>
       ) : null}
     </Text>
@@ -328,8 +336,16 @@ export function StoppedMessageLine({
       data-stopped-message-line=""
     >
       <DeliveryWhy words={why} />
-      {onSendAgain === null ? null : <InlineButton onClick={onSendAgain}>Send again</InlineButton>}
-      {onTakeBack === null ? null : <InlineButton onClick={onTakeBack}>Take it back</InlineButton>}
+      {onSendAgain === null ? null : (
+        <InlineButton tone="act" onClick={onSendAgain}>
+          Send again
+        </InlineButton>
+      )}
+      {onTakeBack === null ? null : (
+        <InlineButton tone="act" onClick={onTakeBack}>
+          Take it back
+        </InlineButton>
+      )}
     </Text>
   );
 }
@@ -574,7 +590,7 @@ function FailedLine({
       {offered ? (
         <>
           {" "}
-          <InlineButton data-run-try-again="" onClick={() => onTryAgain(again.run)}>
+          <InlineButton tone="act" data-run-try-again="" onClick={() => onTryAgain(again.run)}>
             {RUN_END_PRESSES.tryAgain.press}
           </InlineButton>
         </>
@@ -716,6 +732,7 @@ export function NoticeLine({ notice }: { readonly notice: ConversationNotice }) 
   const button =
     action === undefined ? null : (
       <InlineButton
+        tone="act"
         className="ms-3 shrink-0"
         disabled={unavailable !== null}
         onClick={action.onAction}

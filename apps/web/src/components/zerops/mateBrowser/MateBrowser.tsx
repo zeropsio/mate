@@ -276,7 +276,7 @@ export function MateBrowser({
               render={<a href={shownUrl} rel="noreferrer" target="_blank" />}
               size="sm"
               title="Open in new tab: browsers block most cookies here, so sign-ins and carts need one."
-              variant="ghost"
+              variant="open"
             >
               <ExternalLinkIcon />
               New tab
@@ -411,7 +411,7 @@ function AddressMenu({
             data-mate-bar-address={shown?.host}
             size="sm"
             title={shown?.line.join(" · ")}
-            variant="ghost"
+            variant="open"
           />
         }
       >

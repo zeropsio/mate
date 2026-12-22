@@ -6,6 +6,7 @@
  * sign-in is HQ's page in the card alone (`ZeropsHqSignInFrame`).
  */
 
+import { InlineDoor } from "~/components/ui/opens";
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
@@ -198,9 +199,9 @@ export function ZeropsSignInActions({
       </Button>
       <Text className="text-center" render={<p />} variant="note">
         No account yet?{" "}
-        <InlineButton tone="muted" onClick={onCreateAccount}>
+        <InlineDoor to="away" onClick={onCreateAccount}>
           Create one on Zerops
-        </InlineButton>
+        </InlineDoor>
       </Text>
     </div>
   );

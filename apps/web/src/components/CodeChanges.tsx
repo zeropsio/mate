@@ -442,7 +442,7 @@ export function CodeChanges({ composerDraftTarget, mateName }: CodeChangesProps)
           }}
         >
           <ComboboxTrigger
-            render={<Button variant="ghost" size="sm" />}
+            render={<Button variant="open" size="sm" />}
             className="min-w-0 max-w-48"
             aria-label={`Change comparison target. Currently ${committedSource.baseRef}`}
           >
@@ -639,7 +639,7 @@ export function CodeChanges({ composerDraftTarget, mateName }: CodeChangesProps)
         {previewError ? (
           <Failure
             action={
-              <Button onClick={refreshGitDiff} size="sm" variant="link">
+              <Button onClick={refreshGitDiff} size="sm" variant="ghost">
                 Try again
               </Button>
             }

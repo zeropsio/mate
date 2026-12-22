@@ -25,6 +25,7 @@ import {
   type TaskSourceSettingValue,
 } from "@t3tools/client-runtime/data";
 import type { HqGithubManifestRequest, HqGithubManifestView } from "@t3tools/shared/hqGithub";
+import { DoorButton } from "~/components/ui/opens";
 import { GithubIcon, MoreHorizontalIcon } from "lucide-react";
 import { useCallback, useState } from "react";
 
@@ -343,18 +344,17 @@ export function GithubAppView({
                   : "Add a GitHub account"}
               </Button>
               {apps.length === 0 ? null : (
-                <span className="text-caption">
-                  <InlineButton
-                    disabled={working}
-                    onClick={() => {
-                      setCreating(true);
-                      setRemoving(null);
-                    }}
-                    tone="muted"
-                  >
-                    Add another bot
-                  </InlineButton>
-                </span>
+                <Button
+                  disabled={working}
+                  onClick={() => {
+                    setCreating(true);
+                    setRemoving(null);
+                  }}
+                  size="sm"
+                  variant="ghost"
+                >
+                  Add another bot
+                </Button>
               )}
             </div>
           )}
@@ -517,17 +517,26 @@ function BotGroup({
                   {by === undefined ? null : ` · added by ${by}`}
                 </span>
                 {installation.suspended && manage ? (
-                  <InlineButton
+                  <Button
+                    size="xs"
+                    variant="ghost"
                     disabled={busy}
                     onClick={() => {
                       onResume(installation.id);
                     }}
                   >
                     Resume
-                  </InlineButton>
+                  </Button>
                 ) : null}
                 {installation.manageUrl === null ? null : (
-                  <OutLink href={installation.manageUrl}>Repositories</OutLink>
+                  <DoorButton
+                    className="-me-2.5"
+                    render={<a href={installation.manageUrl} rel="noreferrer" target="_blank" />}
+                    size="xs"
+                    to="away"
+                  >
+                    Repositories
+                  </DoorButton>
                 )}
               </li>
             );
@@ -548,23 +557,26 @@ function BotGroup({
                 </span>
                 {manage ? (
                   <>
-                    <InlineButton
+                    <Button
+                      size="xs"
+                      variant="ghost"
                       disabled={busy}
                       onClick={() => {
                         onAccept(installation.id);
                       }}
                     >
                       Accept
-                    </InlineButton>
-                    <InlineButton
+                    </Button>
+                    <Button
+                      size="xs"
+                      variant="destructive-ghost"
                       disabled={busy}
                       onClick={() => {
                         onSuspend(installation.id);
                       }}
-                      tone="destructive"
                     >
                       Suspend
-                    </InlineButton>
+                    </Button>
                   </>
                 ) : null}
               </span>

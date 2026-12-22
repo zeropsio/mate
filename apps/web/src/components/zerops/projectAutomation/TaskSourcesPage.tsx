@@ -7,8 +7,8 @@
  * *Add…* offers every kind; with none set yet,
  * the page says so and what a source does, over the kinds to pick from, each with its mark.
  */
+import { DoorButton } from "~/components/ui/opens";
 import {
-  ArrowLeftIcon,
   CalendarClockIcon,
   ChevronRightIcon,
   HashIcon,
@@ -135,16 +135,15 @@ export function TaskSourcesView({
     return (
       <div className="grid min-w-0 gap-4" data-settings-sub-page="">
         <div className="grid min-w-0 justify-items-start gap-1">
-          <Button
+          <DoorButton
+            to="back"
             className="-ms-2.5"
             data-zerops-sources-back=""
             onClick={form.onBack}
             size="sm"
-            variant="ghost-muted"
           >
-            <ArrowLeftIcon aria-hidden="true" />
             {SOURCES_WORDS.name}
-          </Button>
+          </DoorButton>
           <LaneHeading name={SOURCE_FORM_WORDS[form.kind].title} />
         </div>
         <SourceForm kind={form.kind}>{form.body}</SourceForm>

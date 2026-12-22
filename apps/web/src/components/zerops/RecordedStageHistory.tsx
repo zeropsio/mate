@@ -1,9 +1,9 @@
+import { InlineFold } from "~/components/ui/opens";
 import type { FlowPullRequest } from "@t3tools/client-runtime/zerops";
 import { changeWorkTitle } from "@t3tools/client-runtime/zerops/work/workTitle";
 import type { RepoListEntry } from "@t3tools/shared/hqChanges";
 import type { ReactNode } from "react";
 
-import { InlineButton } from "~/components/ui/button";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "~/components/ui/collapsible";
 import { Row } from "~/components/ui/row";
 import { GitBrowserLink, type GitRepoAt } from "./gitBrowser/GitBrowserLink";
@@ -56,7 +56,7 @@ export function RecordedStageHistory({
       )}
       <Collapsible className="mx-3">
         {/* A quiet door at the rows' edge, in the note's size: the commits are a second read. */}
-        <CollapsibleTrigger render={<InlineButton />}>
+        <CollapsibleTrigger render={<InlineFold />}>
           <Text render={<span />} variant="note">
             History
           </Text>

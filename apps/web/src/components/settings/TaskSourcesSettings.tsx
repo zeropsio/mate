@@ -319,15 +319,16 @@ export function SlackSettingsView({
       {view === null ? null : view.connected ? (
         <ManagePanel
           disconnect={
-            <InlineButton
+            <Button
+              size="xs"
+              variant="destructive-ghost"
               disabled={working(read.action)}
               onClick={() => {
                 write({ kind: "slack-disconnect" });
               }}
-              tone="destructive"
             >
               {pressWords(read.action, ["slack-disconnect"], "Disconnect")}
-            </InlineButton>
+            </Button>
           }
           warning="Disconnecting stops every project taking tasks from Slack until it connects again."
         >
@@ -376,6 +377,7 @@ function SlackChannelsField({ channels }: { readonly channels: Controls<"hqSlack
             {" "}
             {/* Known: the bot may have joined a channel in Slack since; failed: the read again. */}
             <InlineButton
+              tone="act"
               onClick={() => {
                 channels.again();
               }}
@@ -643,15 +645,16 @@ export function DiscordSettingsView({
       {view === null ? null : view.connected ? (
         <ManagePanel
           disconnect={
-            <InlineButton
+            <Button
+              size="xs"
+              variant="destructive-ghost"
               disabled={working(read.action)}
               onClick={() => {
                 write({ kind: "discord-disconnect" });
               }}
-              tone="destructive"
             >
               {pressWords(read.action, ["discord-disconnect"], "Disconnect")}
-            </InlineButton>
+            </Button>
           }
           warning="Disconnecting stops every project taking tasks from Discord."
         >

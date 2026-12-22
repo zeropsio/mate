@@ -235,11 +235,11 @@ export function GitFileView({
             Wrap
           </Toggle>
         ) : null}
-        <Button variant="ghost" size="sm" onClick={copyLink}>
+        <Button variant="open" size="sm" onClick={copyLink}>
           Copy link
         </Button>
         <Button
-          variant="ghost"
+          variant="open"
           size="sm"
           onClick={() =>
             void writeTextToClipboard(blob.path, "path").then(
@@ -252,17 +252,17 @@ export function GitFileView({
         </Button>
         {fits ? (
           <>
-            <Button variant="ghost" size="sm" onClick={openRaw}>
+            <Button variant="open" size="sm" onClick={openRaw}>
               Raw
             </Button>
-            <Button variant="ghost" size="sm" onClick={download}>
+            <Button variant="open" size="sm" onClick={download}>
               Download
             </Button>
           </>
         ) : null}
         {hasView("commits") ? (
           <Button
-            variant="ghost"
+            variant="open"
             size="sm"
             onClick={() =>
               navigate({
@@ -276,7 +276,7 @@ export function GitFileView({
           </Button>
         ) : null}
         {hasView("blame") && noBlame(blob) === null ? (
-          <Button variant="ghost" size="sm" onClick={blame}>
+          <Button variant="open" size="sm" onClick={blame}>
             Blame
           </Button>
         ) : null}

@@ -46,11 +46,13 @@ function FixActionOffer({
   const words = label ?? `Ask ${fixer.name} to fix it`;
   if (inline) {
     return (
-      <InlineButton onClick={() => askToFix(fixer.mateProjectId, problem)}>{words}</InlineButton>
+      <InlineButton tone="act" onClick={() => askToFix(fixer.mateProjectId, problem)}>
+        {words}
+      </InlineButton>
     );
   }
   return (
-    <Button size="sm" variant="link" onClick={() => askToFix(fixer.mateProjectId, problem)}>
+    <Button size="sm" variant="ghost" onClick={() => askToFix(fixer.mateProjectId, problem)}>
       {words}
     </Button>
   );

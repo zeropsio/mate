@@ -623,7 +623,9 @@ export function UsageLimitsSection({
         {onRetry === undefined ? null : (
           <>
             {" "}
-            <InlineButton onClick={onRetry}>Try again</InlineButton>
+            <InlineButton tone="act" onClick={onRetry}>
+              Try again
+            </InlineButton>
           </>
         )}
       </Text>

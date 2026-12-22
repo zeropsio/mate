@@ -219,6 +219,7 @@ export function McpProposalCard(props: McpProposalCardProps) {
               : {
                   action: (
                     <InlineButton
+                      tone="act"
                       disabled={held}
                       onClick={() => {
                         if (step.signer !== null) props.onSignIn?.(step.signer);

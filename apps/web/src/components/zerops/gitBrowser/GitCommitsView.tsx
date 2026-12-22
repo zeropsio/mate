@@ -4,6 +4,7 @@
  * first started at, so a branch moving meanwhile never reorders it. A commit a change merged links
  * to that change's review by its title.
  */
+import { FoldButton } from "~/components/ui/opens";
 import { dayWords } from "@t3tools/shared/dateWords";
 import { LegendList } from "@legendapp/list/react";
 import type { GitBrowseView as GitBrowseState } from "@t3tools/client-runtime/data";
@@ -11,7 +12,7 @@ import { historyRows, type HistoryRow } from "@t3tools/client-runtime/zerops/git
 import type { GitLog, GitLogItem } from "@t3tools/shared/hqGitBrowse/log";
 import { useMemo, useState, type MouseEvent } from "react";
 import { appBasePath } from "~/basePath";
-import { Button, InlineButton } from "~/components/ui/button";
+import { InlineButton } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { EmptyState } from "~/components/ui/empty";
 import { agoWords } from "@t3tools/shared/timeWords";
@@ -151,9 +152,9 @@ function ListEnd({
     <div className="flex flex-col gap-2 px-4 py-3">
       {page.next === null ? null : (
         <div>
-          <Button variant="secondary" size="sm" onClick={() => onMore(page.next!)}>
+          <FoldButton className="-ms-2.5" size="sm" onClick={() => onMore(page.next!)}>
             Show more
-          </Button>
+          </FoldButton>
         </div>
       )}
       {page.next === null && page.addsPath ? (

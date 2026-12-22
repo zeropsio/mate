@@ -8,6 +8,8 @@
  * stop's lane; Needs you is the menu's list. The keyboard walks every row (↑ ↓ or j k): Enter opens
  * a task's panel or a change's review.
  */
+import { DoorButton } from "~/components/ui/opens";
+import { InlineFold } from "~/components/ui/opens";
 import { changePressWords, flowVerbLabel, type LiveVersion } from "@t3tools/client-runtime/zerops";
 import {
   PLACE_STOP,
@@ -37,7 +39,7 @@ import { useHqProjectPerson } from "~/zerops/useZeropsMateOwners";
 import { cn } from "~/lib/utils";
 
 import { Badge } from "../../ui/badge";
-import { Button, InlineButton } from "../../ui/button";
+import { Button } from "../../ui/button";
 import { Collapsible, CollapsiblePanel } from "../../ui/collapsible";
 import { Dot } from "../../ui/dot";
 import { Failure } from "../../ui/failure";
@@ -988,7 +990,7 @@ function MainLaneActions({
   const [first, ...more] = history ?? [];
   if (first === undefined) return children;
   return (
-    <span className="flex min-w-0 items-center gap-3 max-sm:contents">
+    <span className="flex min-w-0 items-center gap-2 max-sm:contents">
       {more.length === 0 ? (
         <MainHistoryLink to={first} />
       ) : (
@@ -1005,9 +1007,9 @@ function MainHistoryLink({ to }: { readonly to: GitLink }) {
     <Tooltip>
       <TooltipTrigger
         render={
-          <InlineButton className="shrink-0" render={<a {...props} />}>
+          <DoorButton render={<a {...props} />} size="xs">
             History
-          </InlineButton>
+          </DoorButton>
         }
       />
       <TooltipPopup>Everything in the merged code, day by day</TooltipPopup>
@@ -1019,10 +1021,9 @@ function MainHistoryPicker({ repositories }: { readonly repositories: ReadonlyAr
   return (
     <Menu>
       <MenuTrigger
-        render={<InlineButton aria-label="History: pick a repository" className="shrink-0" />}
+        render={<DoorButton aria-label="History: pick a repository" size="xs" to="pop" />}
       >
         History
-        <ChevronDownIcon aria-hidden="true" className="ms-1 inline-block size-3.5 align-[-2px]" />
       </MenuTrigger>
       <MenuPopup align="start">
         <MenuGroup>
@@ -1508,7 +1509,7 @@ export function BoardLanes({
           // An ended lane past its latest few: opened in place, its words on the titles' edge
           // in the rows' line ink, so it reads as the list going on rather than a link of its own.
           <Text className={MORE} render={<div />} variant="remark">
-            <InlineButton
+            <InlineFold
               aria-expanded={lane.open && lane.unread === 0}
               onClick={() => {
                 // Open, it reads what HQ holds beyond its rows while any is unread; shut, it
@@ -1522,19 +1523,11 @@ export function BoardLanes({
                 });
                 if (!fewer && lane.unread > 0) history?.onShowEarlier();
               }}
-              tone="muted"
             >
               {lane.open && lane.unread === 0
                 ? "Show fewer"
                 : `Show ${String(lane.earlier)} earlier`}
-              <ChevronDownIcon
-                aria-hidden="true"
-                className={cn(
-                  "transition-transform duration-150",
-                  lane.open && lane.unread === 0 && "rotate-180",
-                )}
-              />
-            </InlineButton>
+            </InlineFold>
           </Text>
         ) : null}
       </section>

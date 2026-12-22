@@ -97,7 +97,7 @@ export function VaultAddCard(props: VaultAddCardProps) {
         <Menu>
           <MenuTrigger
             render={
-              <Button aria-label="Where it goes" size="sm" variant="ghost" className="-ml-0.5" />
+              <Button aria-label="Where it goes" size="sm" variant="open" className="-ml-0.5" />
             }
           >
             {vaultName(scope, props.mateName)}

@@ -393,7 +393,7 @@ function WorkflowGroup({
             data-pressed={scriptOpen || undefined}
             onClick={() => setScriptOpen((value) => !value)}
             size="xs"
-            variant="ghost"
+            variant="open"
           >
             Script
           </Button>
@@ -574,7 +574,7 @@ export function AgentsPanel({
               className="-ms-2.5 self-start"
               onClick={() => select({ kind: "group", id: groupOfCard.id })}
               size="sm"
-              variant="ghost-muted"
+              variant="open"
             >
               <ChevronLeft aria-hidden />
               Subagents

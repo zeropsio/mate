@@ -1,3 +1,4 @@
+import { DoorButton } from "~/components/ui/opens";
 import { oneOrMany } from "@t3tools/shared/listWords";
 import { ChevronRightIcon, FileCogIcon, FolderGit2Icon } from "lucide-react";
 import type { MouseEvent, ReactNode } from "react";
@@ -16,7 +17,7 @@ import { agoWords } from "@t3tools/shared/timeWords";
 import type { CodeStandingView } from "~/zerops/useCodeStandings";
 import { useDraftMarks } from "~/zerops/useMarkedLine";
 import { Badge } from "../ui/badge";
-import { Button, InlineButton } from "../ui/button";
+import { InlineButton } from "../ui/button";
 import { Card } from "../ui/card";
 import { Dot } from "../ui/dot";
 import { Failure } from "../ui/failure";
@@ -91,8 +92,7 @@ export function GitSetup({
   const status = gitChangesStatus(changes, marks);
   const href = repositoryHref?.(group.appId, "group");
   return (
-    <Button
-      variant="ghost-muted"
+    <DoorButton
       size="sm"
       render={<a href={href} />}
       onClick={(event) =>
@@ -104,7 +104,7 @@ export function GitSetup({
     >
       <FileCogIcon />
       Setup{status === undefined ? "" : ` · ${String(status.open)} open`}
-    </Button>
+    </DoorButton>
   );
 }
 

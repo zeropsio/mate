@@ -53,11 +53,11 @@ export function ZeropsDeviceLoginWait({
       </Text>
       <Text className="space-x-3" render={<p />} variant="note">
         {closed ? null : (
-          <InlineButton tone="muted" onClick={onReopen}>
+          <InlineButton tone="act" onClick={onReopen}>
             Reopen the Zerops window
           </InlineButton>
         )}
-        <InlineButton tone="muted" onClick={onCancel}>
+        <InlineButton tone="act" onClick={onCancel}>
           Cancel sign-in
         </InlineButton>
       </Text>

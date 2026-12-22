@@ -13,7 +13,10 @@ export function blockedNote(
   if (words === undefined || onReadAgain === undefined) return words;
   return (
     <>
-      {words} <InlineButton onClick={onReadAgain}>Try again</InlineButton>
+      {words}{" "}
+      <InlineButton tone="act" onClick={onReadAgain}>
+        Try again
+      </InlineButton>
     </>
   );
 }

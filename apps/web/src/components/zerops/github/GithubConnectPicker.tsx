@@ -15,6 +15,7 @@
  * press, a card's starts with it, as every ask's does, and ends in what the card adds
  * (`footerEnd`: its *Not now*).
  */
+import { DoorButton } from "~/components/ui/opens";
 import { oneOrMany } from "@t3tools/shared/listWords";
 import { UNREAD_REPOSITORIES, UNREAD_REPOSITORY_LINES } from "~/zerops/projectDoor";
 import { useProjection } from "~/zerops/accountData";
@@ -659,9 +660,9 @@ export function GithubConnectPickerView(props: GithubConnectPickerViewProps) {
       </>
     );
     const back = (
-      <Button onClick={() => setStep("pick")} size={size} variant="ghost">
+      <DoorButton to="back" onClick={() => setStep("pick")} size={size}>
         Back
-      </Button>
+      </DoorButton>
     );
     const verify = (
       <Button disabled={!canVerify} onClick={() => void connectToken()} size={size}>
@@ -845,10 +846,10 @@ function pickStep(
   const size = pressSize(input.density);
   const words = stepWords(input.density);
   const tokenLink = (
-    <div className="me-auto self-center text-body">
-      <InlineButton onClick={input.onToken}>
+    <div className="me-auto -ms-2.5">
+      <DoorButton onClick={input.onToken} size={size}>
         {accounts.length === 0 ? "GitLab or another host? Connect with a token" : "Use a token"}
-      </InlineButton>
+      </DoorButton>
     </div>
   );
   // In a card the other way is a press beside the main one, as every ask's second way is.
@@ -887,12 +888,12 @@ function pickStep(
   const unanswered = unansweredCount(apps);
   // GitHub's silence is a read to run again; what the person changes on GitHub is checked again.
   const tryAgain = (
-    <InlineButton disabled={actions.checking} onClick={actions.again} tone="muted">
+    <InlineButton tone="act" disabled={actions.checking} onClick={actions.again}>
       {actions.checking ? "Checking…" : "Try again"}
     </InlineButton>
   );
   const checkAgain = (
-    <InlineButton disabled={actions.checking} onClick={actions.again} tone="muted">
+    <InlineButton tone="act" disabled={actions.checking} onClick={actions.again}>
       {actions.checking ? "Checking…" : "Check again"}
     </InlineButton>
   );
@@ -996,7 +997,7 @@ function pickStep(
             <span>
               {repo} goes to {input.outOfReach.repository}, which Mate can't reach any more.{" "}
               {input.outOfReach.account === null ? (
-                <InlineButton disabled={input.authority !== null} onClick={input.onAdd}>
+                <InlineButton tone="act" disabled={input.authority !== null} onClick={input.onAdd}>
                   Add {input.outOfReach.repository.split("/")[0]} on GitHub
                 </InlineButton>
               ) : (
@@ -1076,9 +1077,9 @@ function pickStep(
                   Choose more of {account.account}'s repositories
                 </OutLink>
               </span>{" "}
-              ·{" "}
               {githubPage ? (
                 <>
+                  ·{" "}
                   <span onClickCapture={actions.leaving}>
                     <OutLink
                       href={newRepositoryUrl(account.account, creating === null ? repo : newName)}
@@ -1086,7 +1087,6 @@ function pickStep(
                       New repository on GitHub
                     </OutLink>
                   </span>{" "}
-                  ·{" "}
                 </>
               ) : null}
               {checkAgain}
@@ -1319,9 +1319,9 @@ function explainStep(
   const held = input.authority !== null;
   const backPress =
     input.onBack === null ? null : (
-      <Button onClick={input.onBack} size={size} variant="ghost">
+      <DoorButton to="back" onClick={input.onBack} size={size}>
         Back
-      </Button>
+      </DoorButton>
     );
   // Where the picker opens here, the other way in stands where Back would.
   const tokenPress = (
@@ -1330,10 +1330,10 @@ function explainStep(
     </Button>
   );
   const start = opens ? (
-    <div className="me-auto self-center text-body">
-      <InlineButton onClick={input.onToken}>
+    <div className="me-auto -ms-2.5">
+      <DoorButton onClick={input.onToken} size={size}>
         GitLab or another host? Connect with a token
-      </InlineButton>
+      </DoorButton>
     </div>
   ) : (
     <div className="me-auto">{backPress}</div>
@@ -1443,7 +1443,7 @@ function explainStep(
               <>
                 {" "}
                 Back from GitHub?{" "}
-                <InlineButton disabled={actions.checking} onClick={actions.again} tone="muted">
+                <InlineButton tone="act" disabled={actions.checking} onClick={actions.again}>
                   {actions.checking ? "Checking…" : "Check again"}
                 </InlineButton>
               </>

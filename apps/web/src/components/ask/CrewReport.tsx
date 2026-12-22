@@ -13,6 +13,7 @@
  * face and its pieces), open with nobody on it. A piece goes by its name, its whole title on hover
  * and in the group's unfolded list. Reports recorded as text keep their original words.
  */
+import { InlineFold, DoorButton } from "~/components/ui/opens";
 import { useHourClock } from "../../hooks/useHourClock";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type {
@@ -37,7 +38,7 @@ import { useRowHeightSteps } from "../chat/useRowHeightSteps";
 import { SpeakerTurn } from "../chat/SpeakerTurn";
 import { TimelineRowCtx } from "../chat/timelineContext";
 import { useTimelineRowReading } from "../chat/timelineRowReads";
-import { Button, InlineButton } from "../ui/button";
+import { InlineButton } from "../ui/button";
 import { Dot, type DotTone } from "../ui/dot";
 import { Row } from "../ui/row";
 import { Text } from "../ui/text";
@@ -260,9 +261,9 @@ export function CrewReportView({
         end={
           onOpen === undefined ? null : (
             // The way on, after what it reports: the run in the Crew tab.
-            <Button className="@max-md:flex-1" onClick={onOpen} size="md" variant="secondary">
+            <DoorButton className="@max-md:flex-1" onClick={onOpen} size="md">
               Open crew run
-            </Button>
+            </DoorButton>
           )
         }
         mark={<AskGlyph kind="crew" />}
@@ -502,9 +503,7 @@ function Pieces({
       {hidden === 0 ? null : (
         <>
           {" "}
-          <InlineButton onClick={onOpen} tone="muted">
-            +{hidden} more
-          </InlineButton>
+          <InlineFold onClick={onOpen}>+{hidden} more</InlineFold>
         </>
       )}
     </Text>

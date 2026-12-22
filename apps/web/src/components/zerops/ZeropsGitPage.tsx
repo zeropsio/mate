@@ -1,4 +1,5 @@
 /** The organization Git overview renders the shared project and repository decisions. */
+import { DoorButton } from "~/components/ui/opens";
 import { oneOrMany } from "@t3tools/shared/listWords";
 import { NEEDS_YOU_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
 import {
@@ -443,8 +444,7 @@ function ProjectCode({
               />
             )}
             {standing.kind !== "in-use" ? null : (
-              <Button
-                variant="secondary"
+              <DoorButton
                 size="sm"
                 render={<a href={`${appBasePath()}/group/${encodeURIComponent(appId)}/settings`} />}
                 onClick={(event) => {
@@ -462,7 +462,7 @@ function ProjectCode({
                 }}
               >
                 Open {name}
-              </Button>
+              </DoorButton>
             )}
           </>
         }

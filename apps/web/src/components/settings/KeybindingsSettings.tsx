@@ -1,4 +1,5 @@
 import { oneOrMany } from "@t3tools/shared/listWords";
+import { DoorButton } from "~/components/ui/opens";
 import { Alert, AlertAction } from "~/components/ui/alert";
 import {
   EllipsisIcon,
@@ -709,13 +710,12 @@ export function KeybindingsSettingsPanel() {
             {onMac() ? " The Mac app has them all." : ""}
             {onMac() ? (
               <AlertAction>
-                <Button
+                <DoorButton
                   render={<a href={`${appBasePath()}/mac`} rel="noreferrer" target="_blank" />}
-                  size="sm"
-                  variant="link"
+                  to="away"
                 >
                   Get the Mac app
-                </Button>
+                </DoorButton>
               </AlertAction>
             ) : null}
           </Alert>

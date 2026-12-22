@@ -74,7 +74,7 @@ export function ZeropsOrganizationChoice({
   const foot = (
     <>
       {who}{" "}
-      <InlineButton disabled={leaving === "busy"} onClick={signOut} tone="muted">
+      <InlineButton tone="act" disabled={leaving === "busy"} onClick={signOut}>
         {leaving === "failed" ? "Sign out failed. Try again" : "Sign out"}
       </InlineButton>
     </>

@@ -78,7 +78,7 @@ function FollowSettingCard({
                       disabled={!rows.editable}
                       onClick={() => onPick(press.value)}
                       size="2xs"
-                      variant="link"
+                      variant="ghost"
                     >
                       {press.label}
                     </Button>

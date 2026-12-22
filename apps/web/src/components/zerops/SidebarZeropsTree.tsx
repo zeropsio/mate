@@ -1,3 +1,4 @@
+import { InlineFold, InlineDoor } from "~/components/ui/opens";
 import { oneOrMany } from "@t3tools/shared/listWords";
 import { Atom } from "effect/reactivity";
 import {
@@ -132,7 +133,6 @@ import { SidebarCrewFar, SidebarCrewMinis, useCrewRows } from "./crew/SidebarCre
 import { ProjectSites, type ProjectSitesInput } from "./SidebarProjectSites";
 import { applicationChangeStandings, type ReleaseWaiting } from "./SidebarProjectReview.logic";
 import { SidebarSelectedBand, slideSelectedBandTo } from "./SidebarSelectedBand";
-import { InlineButton } from "../ui/button";
 import { Kbd } from "../ui/kbd";
 import { MateFace, WorkRing } from "./primitives";
 import { groupNameUnread } from "./ZeropsGroupTree.logic";
@@ -1765,9 +1765,8 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
           {onShowPlatformProjects === undefined ? null : (
             <>
               <span aria-hidden="true">·</span>
-              <InlineButton
+              <InlineFold
                 aria-expanded={showPlatformProjects}
-                tone="muted"
                 data-zerops-surface="sidebar-platform-projects-toggle"
                 onClick={() => {
                   setPlatformMotion(showPlatformProjects ? "closing" : "opening");
@@ -1775,7 +1774,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
                 }}
               >
                 {showPlatformProjects ? "Hide" : "Show"}
-              </InlineButton>
+              </InlineFold>
             </>
           )}
         </span>
@@ -1856,13 +1855,9 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
             >
               <span className="truncate">{`${String(hiddenMates)} ${oneOrMany(hiddenMates, "Mate", "Mates")} hidden`}</span>
               <span aria-hidden="true">·</span>
-              <InlineButton
-                data-zerops-surface="sidebar-show-everyone"
-                onClick={onShowEveryone}
-                tone="muted"
-              >
+              <InlineFold data-zerops-surface="sidebar-show-everyone" onClick={onShowEveryone}>
                 Show everyone
-              </InlineButton>
+              </InlineFold>
             </span>
           )}
           {platformSection}
@@ -2921,14 +2916,14 @@ function MateRowView<T extends RosterCandidate>({
       )}
       {outsideHq || retainedReply === undefined ? null : (
         <span className="absolute end-2 bottom-2.5 text-caption">
-          <InlineButton
+          <InlineDoor
+            to="away"
             render={
               <a href={zeropsProjectUrl(candidate.project.id)} rel="noreferrer" target="_blank" />
             }
-            tone="muted"
           >
             Open in Platform
-          </InlineButton>
+          </InlineDoor>
         </span>
       )}
       {controls === 0 ? null : (

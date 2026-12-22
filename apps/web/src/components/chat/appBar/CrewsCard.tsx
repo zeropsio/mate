@@ -862,7 +862,7 @@ export function CrewsCard({
         <>
           <Separator />
           <div className="flex shrink-0 p-1.5">
-            <PopoverClose onClick={onCrewTab} render={<Button size="sm" variant="ghost" />}>
+            <PopoverClose onClick={onCrewTab} render={<Button size="sm" variant="open" />}>
               <UsersIcon aria-hidden="true" />
               {MATE_BAR_WORDS.crewTab}
             </PopoverClose>

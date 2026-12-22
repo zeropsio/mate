@@ -16,6 +16,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import type { AccessOperationRow as AccessOperation } from "@t3tools/client-runtime/data";
 import type { OrgMembership } from "@t3tools/client-runtime/zerops/teamRoles";
 import { mayChangeAccess } from "@t3tools/client-runtime/zerops/projectAccess";
+import { DoorButton } from "~/components/ui/opens";
 import { Trash2Icon } from "lucide-react";
 import { useMemo, useState, type ComponentProps, type ReactNode } from "react";
 
@@ -371,9 +372,9 @@ export function TeamMemberPageView({
       <EmptyState
         action={
           embedded ? undefined : (
-            <Button render={<Link to="/settings/team" />} size="sm" variant="link">
+            <DoorButton render={<Link to="/settings/team" />} to="back">
               Back to the team
-            </Button>
+            </DoorButton>
           )
         }
       >

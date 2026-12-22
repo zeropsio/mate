@@ -3,6 +3,7 @@
  * by their titles, what HQ follows from GitHub, and tags, a page at a time from HQ, filtered on HQ
  * as the person types. A typed commit id is offered as a commit. `w` opens it.
  */
+import { FoldButton } from "~/components/ui/opens";
 import type { GitRefKind } from "@t3tools/shared/hqGitBrowse/common";
 import { REFS_QUERY_MAX, type GitRefItem } from "@t3tools/shared/hqGitBrowse/refs";
 import { ChevronDownIcon, GitBranchIcon } from "lucide-react";
@@ -214,14 +215,13 @@ export function GitRefPicker({
         </ComboboxList>
         {next === null ? null : (
           <div className="px-2 pb-2">
-            <Button
-              variant="ghost"
+            <FoldButton
               size="sm"
               disabled={reading}
               onClick={() => setMore({ of, cursors: [...cursors, next] })}
             >
               Show more
-            </Button>
+            </FoldButton>
           </div>
         )}
         {trouble !== undefined ? (

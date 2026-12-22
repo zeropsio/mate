@@ -85,7 +85,7 @@ export function CrewTextButton({
 }) {
   return (
     <CrewTip tip={line ?? null} variant="rich">
-      <InlineButton className="relative z-1" disabled={disabled} onClick={onPress}>
+      <InlineButton tone="act" className="relative z-1" disabled={disabled} onClick={onPress}>
         {label}
       </InlineButton>
     </CrewTip>

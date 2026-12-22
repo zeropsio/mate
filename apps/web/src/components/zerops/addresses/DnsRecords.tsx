@@ -6,8 +6,9 @@
  * ways to point a domain fold under it. The addresses page and an approved domain's card draw the
  * same block.
  */
+import { FoldButton } from "~/components/ui/opens";
 import type { DnsRecord } from "@t3tools/client-runtime/data/projections/place";
-import { CheckIcon, ChevronRightIcon } from "lucide-react";
+import { CheckIcon } from "lucide-react";
 import { useState } from "react";
 
 import { Button } from "../../ui/button";
@@ -88,15 +89,9 @@ export function DnsRecords({
       </ul>
       <div>
         <div className="-ms-2">
-          <Button
-            aria-expanded={ways}
-            onClick={() => setWays((was) => !was)}
-            size="sm"
-            variant="ghost"
-          >
-            <ChevronRightIcon className={ways ? "rotate-90" : undefined} />
+          <FoldButton aria-expanded={ways} onClick={() => setWays((was) => !was)} size="sm">
             Other ways
-          </Button>
+          </FoldButton>
         </div>
         {ways ? (
           <Text className="grid gap-2.5 pt-1.5" render={<div />} variant="note">
@@ -118,7 +113,7 @@ export function DnsRecords({
                 <b className="font-medium text-foreground">With your own IPv4</b> the A record alone
                 is enough.{" "}
                 {ownIpv4.onGet === undefined ? null : (
-                  <Button onClick={ownIpv4.onGet} size="sm" variant="link">
+                  <Button onClick={ownIpv4.onGet} size="sm" variant="ghost">
                     Get your own IPv4
                   </Button>
                 )}

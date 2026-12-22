@@ -4,6 +4,7 @@
  * way out, the files and their diff, where it deploys, and the steps through several changes
  * reviewed together. The sheet itself is `WorkCardSheet`'s.
  */
+import { FoldButton } from "~/components/ui/opens";
 import type { ChangeDiffFile } from "@t3tools/client-runtime/zerops";
 import type { MateMarkState, MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
@@ -443,16 +444,15 @@ function ReviewDiff({
         ))}
       </div>
       {rest?.kind === "show" ? (
-        <Button
+        <FoldButton
           className="mt-1 mb-0.5 ml-15 self-start"
           onClick={() => {
             setAll(true);
           }}
           size="sm"
-          variant="link"
         >
           {rest.label}
-        </Button>
+        </FoldButton>
       ) : null}
       {rest?.kind === "cut" ? <p className={DIFF_NOTE}>{rest.words}</p> : null}
       {opener}

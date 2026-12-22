@@ -7,6 +7,7 @@
  * defaults. Why the press waits is said once (`stageSays`). Drawn the same by the app's sheet host
  * and by the design pages.
  */
+import { InlineFold } from "~/components/ui/opens";
 import { TriangleAlertIcon } from "lucide-react";
 import { useId, useState, type ReactNode, type Ref } from "react";
 
@@ -22,7 +23,6 @@ import { stageSetupMissing, type StageSheetModel } from "~/zerops/addStage.logic
 import type { StageDraft } from "~/zerops/stage.logic";
 
 import { Alert, AlertDescription, AlertTitle } from "../../ui/alert";
-import { InlineButton } from "../../ui/button";
 import { Fact, Facts } from "../../ui/facts";
 import { Input } from "../../ui/input";
 import { HqProblems } from "../review/HqProblems";
@@ -178,13 +178,13 @@ export function StageConfirm({
                   {access.names}
                   {"  "}
                   {/* The list folds again from where it opened, at every width. */}
-                  <InlineButton
+                  <InlineFold
                     aria-expanded={listOpen}
                     disabled={fieldsOff}
                     onClick={() => setListOpen(!listOpen)}
                   >
                     {listOpen ? "Done" : "Change…"}
-                  </InlineButton>
+                  </InlineFold>
                 </span>
               </Fact>
             </Facts>

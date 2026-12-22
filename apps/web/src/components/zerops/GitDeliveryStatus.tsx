@@ -1,3 +1,4 @@
+import { InlineDoor } from "~/components/ui/opens";
 import { Fragment } from "react";
 import {
   gitCiLine,
@@ -27,9 +28,12 @@ function GitCommitLink({ remote, sha }: { readonly remote: string; readonly sha:
   return (
     <>
       {" · "}
-      <InlineButton render={<a href={`${url}${path}${sha}`} rel="noreferrer" target="_blank" />}>
+      <InlineDoor
+        to="away"
+        render={<a href={`${url}${path}${sha}`} rel="noreferrer" target="_blank" />}
+      >
         Open {new URL(remote).host}
-      </InlineButton>
+      </InlineDoor>
     </>
   );
 }

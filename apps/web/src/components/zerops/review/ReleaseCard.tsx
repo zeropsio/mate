@@ -5,13 +5,14 @@
  * steps; live, what shipped. What the card has no shape of its own for (values production lacks,
  * a refusal, a release that stopped) stands in the sheet's own words and presses.
  */
+import { DoorButton, InlineFold, InlineDoor } from "~/components/ui/opens";
 import type { ReleaseCardLine } from "@t3tools/client-runtime/zerops/work/mergedGate";
 import { countWords, oneOrMany } from "@t3tools/shared/listWords";
-import { ArrowRightIcon, SettingsIcon } from "lucide-react";
+import { SettingsIcon } from "lucide-react";
 import { createContext, use, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
-import { Button, InlineButton } from "~/components/ui/button";
+import { Button } from "~/components/ui/button";
 import { Popover, PopoverPopup, PopoverTitle, PopoverTrigger } from "~/components/ui/popover";
 import { Dot } from "~/components/ui/dot";
 import { ScrollArea } from "~/components/ui/scroll-area";
@@ -196,13 +197,13 @@ export function ReleaseCardLineText({ line }: { readonly line: ReleaseCardLine }
         {everyone === undefined ? null : (
           <>
             {"\u00a0· "}
-            <InlineButton
+            <InlineFold
               aria-expanded={all}
               data-release-everyone=""
               onClick={() => setAll((open) => !open)}
             >
               {all ? RELEASE_CARD_WORDS.fewer : RELEASE_CARD_WORDS.everyone(everyone.length)}
-            </InlineButton>
+            </InlineFold>
           </>
         )}
       </Text>
@@ -226,7 +227,7 @@ export function ReleasersWhere({ onAccess }: { readonly onAccess: () => void }) 
   return (
     <Text data-release-where="" render={<p />} variant="remark">
       {RELEASE_CARD_WORDS.where}{" "}
-      <InlineButton onClick={onAccess}>{RELEASE_CARD_WORDS.access}</InlineButton>
+      <InlineDoor onClick={onAccess}>{RELEASE_CARD_WORDS.access}</InlineDoor>
     </Text>
   );
 }
@@ -235,10 +236,7 @@ export function ReleasersWhere({ onAccess }: { readonly onAccess: () => void }) 
 export function ReleaseCardAll({ onAll }: { readonly onAll: () => void }) {
   return (
     <div className="grid shrink-0 p-1.5">
-      <Button onClick={onAll} variant="ghost">
-        {RELEASE_CARD_WORDS.all}
-        <ArrowRightIcon aria-hidden="true" />
-      </Button>
+      <DoorButton onClick={onAll}>{RELEASE_CARD_WORDS.all}</DoorButton>
     </div>
   );
 }

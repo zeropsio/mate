@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 
+import { DoorButton } from "~/components/ui/opens";
 import { Button } from "~/components/ui/button";
 
 /**
@@ -17,17 +18,17 @@ export function SectionAction({
 }) {
   if (href !== undefined)
     return (
-      <Button render={<a href={href} rel="noreferrer" target="_blank" />} size="sm" variant="link">
+      <DoorButton render={<a href={href} rel="noreferrer" target="_blank" />} size="sm" to="away">
         {children}
-      </Button>
+      </DoorButton>
     );
   return (
     <Button
       onClick={(event) => {
         onClick?.(event.currentTarget);
       }}
-      size="sm"
-      variant="link"
+      size="xs"
+      variant="ghost"
     >
       {children}
     </Button>

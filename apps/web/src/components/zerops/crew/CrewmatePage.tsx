@@ -111,7 +111,7 @@ export function CrewmatePage(props: CrewmatePageProps) {
               className="-ms-2.5 mb-4.5 self-start"
               onClick={props.onBack}
               size="sm"
-              variant="ghost-muted"
+              variant="open"
             />
           }
         >
@@ -216,7 +216,7 @@ export function CrewmatePage(props: CrewmatePageProps) {
                   <TooltipTrigger
                     render={
                       <MenuTrigger
-                        render={<Button className="-ms-2.5" size="sm" variant="ghost" />}
+                        render={<Button className="-ms-2.5" size="sm" variant="open" />}
                       />
                     }
                   >

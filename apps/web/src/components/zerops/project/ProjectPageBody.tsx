@@ -7,6 +7,7 @@
  * the group the overview's flow reads and draws through the same slots and system components its
  * card does, so a place and a Mate say the same on both; nothing on it is said twice.
  */
+import { InlineDoor } from "~/components/ui/opens";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { ZeropsMateVerb } from "../ZeropsMateCard";
 import { Fragment, useRef, useState, type ReactElement, type ReactNode } from "react";
@@ -158,7 +159,7 @@ export function AutomatedMatesLine({
         <>
           {" "}
           <span className="whitespace-nowrap">
-            · <InlineButton render={settings}>Automation settings</InlineButton>
+            · <InlineDoor render={settings}>Automation settings</InlineDoor>
           </span>
         </>
       )}

@@ -1756,6 +1756,7 @@ function RemoteMarkdownImage({
         <span className="min-w-0">
           {`Picture from ${host} not loaded, so that site doesn't learn who's reading. `}
           <InlineButton
+            tone="act"
             aria-label={picture.alt.length > 0 ? `Show ${picture.alt}` : "Show the picture"}
             onClick={(event) => {
               // A badge often stands inside a link: showing it does not follow the link.

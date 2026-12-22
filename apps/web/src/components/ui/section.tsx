@@ -8,8 +8,9 @@ import type { ReactElement, ReactNode } from "react";
 import { cn } from "~/lib/utils";
 
 import { Badge } from "./badge";
-import { Button, InlineButton } from "./button";
+import { InlineButton } from "./button";
 import { CollapsibleTrigger } from "./collapsible";
+import { DoorButton } from "./opens";
 
 interface SectionHeaderProps extends Omit<
   useRender.ComponentProps<"header">,
@@ -253,16 +254,7 @@ function Section({
     children: (
       <>
         <SectionHeader
-          action={
-            open === undefined ? (
-              action
-            ) : (
-              <SectionLink render={open}>
-                Open
-                <ChevronRightIcon aria-hidden="true" />
-              </SectionLink>
-            )
-          }
+          action={open === undefined ? action : <SectionLink render={open}>Open</SectionLink>}
           actionWraps={actionWraps}
           count={count}
           level={level}
@@ -291,9 +283,9 @@ function SectionLink({
   readonly render: ReactElement;
 }) {
   return (
-    <Button render={render} size="xs" variant="ghost-muted">
+    <DoorButton render={render} size="xs">
       {children}
-    </Button>
+    </DoorButton>
   );
 }
 

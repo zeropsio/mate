@@ -2,11 +2,11 @@
  * The file finder: every file at the page's commit, narrowed as a name is typed (`t` opens it).
  * HQ lists the paths once per commit; matching runs here.
  */
+import { FoldButton } from "~/components/ui/opens";
 import { PATHS_LIMIT } from "@t3tools/shared/hqGitBrowse/paths";
 import { useDeferredValue, useMemo, useState, type MouseEvent, type ReactNode } from "react";
 import { PierreEntryIcon } from "~/components/chat/PierreEntryIcon";
 import type { ProjectFilePickerMatch } from "~/components/files/ProjectFilePicker.logic";
-import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { Row } from "~/components/ui/row";
 import { useTheme } from "~/hooks/useTheme";
@@ -168,13 +168,9 @@ export function GitFileFinder({
       )}
       {found?.more ? (
         <div>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => setShown({ of: query, count: count + FINDER_PAGE })}
-          >
+          <FoldButton size="sm" onClick={() => setShown({ of: query, count: count + FINDER_PAGE })}>
             Show more
-          </Button>
+          </FoldButton>
         </div>
       ) : null}
     </div>

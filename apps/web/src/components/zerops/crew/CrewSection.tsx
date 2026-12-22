@@ -440,7 +440,7 @@ function Line({
                     data-crew-task=""
                     onClick={work.onOpen}
                     size="sm"
-                    variant="ghost"
+                    variant="open"
                   />
                 }
               >
@@ -679,7 +679,7 @@ export function NeedPress({
       data-crew-need=""
       onClick={() => onNeed(need.opens)}
       size="sm"
-      variant="ghost"
+      variant="open"
     >
       <NeedWords need={need} />
     </Button>
@@ -716,7 +716,7 @@ function WorkNeedPress({
             data-crew-need=""
             onClick={onOpen}
             size="sm"
-            variant="ghost"
+            variant="open"
           />
         }
       >

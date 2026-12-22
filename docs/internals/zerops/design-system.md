@@ -335,11 +335,18 @@ Nested rounded edges run parallel: the outer radius is the inner radius plus the
   inside `rounded-card` inside `rounded-sheet`; `rounded-full` only for a pill or a circle), three
   durations (`--duration-quick`, `--duration-base`, `--duration-slow`) with `ease-out-strong` for
   what arrives and `ease-in-out-strong` for a paired enter and leave.
-- An action always looks like a button and an address like a link: words that act stand on an edge or a
-  ground of their own at rest, however small (`secondary` `xs` beside a heading, `outline` for the quieter
-  of two answers), because plain grey words read as a note and nobody learns they can be pressed.
+- What a press does shows before it is pressed, in one of three ways:
+  - **It acts** (Delete, Copy, Not now, Try again): it has a visible edge at rest, however small, and a
+    quieter one than the main press beside it: `Button`, or `InlineButton` `tone="act"` in a line of text.
+    Plain words read as a note and nobody learns they can be pressed.
+  - **It opens or folds more of the same screen** (More settings, 2 more): `FoldButton`, `InlineFold`: quiet
+    words and a ⌄ that turns over while open, no edge.
+  - **It leads elsewhere** (Vault, Open repository): `DoorButton`, `InlineDoor`: words and one sign, no edge: ›
+    a page or panel of Mate, ↗ out of Mate, ⌄ a pop or drawer over this page, ‹ back. Where the way on is the
+    state's only next step (a sign-in, an empty page), it is a `Button`.
+    Blue words are a link inside a sentence, nothing else. A glyph in a row of glyphs stays a glyph.
 - An action is a `Button`: `primary` for the one next step, `secondary` beside it, `ghost` for
-  quiet tools drawn by an icon, `sidebar` for the menu's own presses on its ground, `destructive` only for what deletes, stops or acts on Production, `link` inside
+  a quieter act (its edge is a hairline; a glyph alone has none), `open` for a picker or a toolbar's own tool, `sidebar` for the menu's own presses on its ground, `destructive` only for what deletes, stops or acts on Production, `link` inside
   text. Buttons are rectangles, except `shape="round"`: the round icon press (the composer's send)
   and the pill press (a quiet choice under a name, like Shuffle; the app bar's, `size="bar"`, as tall
   as the place switch). A word that acts inside a sentence

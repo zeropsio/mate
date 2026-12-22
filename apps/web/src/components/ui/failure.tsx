@@ -1,13 +1,13 @@
-import { ChevronDownIcon, CircleAlertIcon } from "lucide-react";
+import { CircleAlertIcon } from "lucide-react";
 import type * as React from "react";
 
 import { cn } from "~/lib/utils";
 
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "./alert";
-import { InlineButton } from "./button";
 import { CodeBlock } from "./code-block";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "./collapsible";
 import { Fact, Facts } from "./facts";
+import { InlineFold } from "./opens";
 import { StatusPage } from "./status-page";
 
 /**
@@ -32,15 +32,7 @@ type DetailsFields = ReadonlyArray<{ readonly label: string; readonly value: Rea
 
 /** The press that unfolds Details: muted words in the size of the text around it, a chevron. */
 function DetailsTrigger({ label }: { readonly label: string }) {
-  return (
-    <CollapsibleTrigger render={<InlineButton tone="muted" />}>
-      {label}
-      <ChevronDownIcon
-        aria-hidden="true"
-        className="size-3.5 transition-transform duration-200 ease-out-strong in-data-panel-open:rotate-180"
-      />
-    </CollapsibleTrigger>
-  );
+  return <CollapsibleTrigger render={<InlineFold />}>{label}</CollapsibleTrigger>;
 }
 
 /** What Details unfolds, read from the start whatever stands around it. */

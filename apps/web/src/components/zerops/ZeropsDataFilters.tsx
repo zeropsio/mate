@@ -113,7 +113,7 @@ export function ZeropsDataFilters({
           disabled={columns.length === 0}
           onClick={addFilter}
           size="sm"
-          variant="ghost"
+          variant="open"
         >
           <FilterIcon />
           Filter
@@ -125,7 +125,7 @@ export function ZeropsDataFilters({
             data-zerops-data-filter-raw-toggle
             onClick={onToggleRaw}
             size="sm"
-            variant="ghost"
+            variant="open"
           >
             WHERE…
           </Button>

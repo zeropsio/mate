@@ -137,7 +137,7 @@ export function ZeropsDataBlob({ blob, name }: ZeropsDataBlobProps) {
             />
           }
           size="xs"
-          variant="link"
+          variant="ghost"
         >
           Download preview
         </Button>

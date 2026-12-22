@@ -346,7 +346,9 @@ export function AppChannelView({
           {form.invite === null ? null : (
             <p className="text-caption text-foreground">
               {form.invite}{" "}
-              <InlineButton onClick={() => choices?.again()}>Check again</InlineButton>
+              <InlineButton tone="act" onClick={() => choices?.again()}>
+                Check again
+              </InlineButton>
             </p>
           )}
           <form

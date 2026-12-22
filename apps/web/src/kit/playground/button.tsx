@@ -16,6 +16,7 @@ const VARIANTS = variantsOf<ButtonVariant>({
   outline: true,
   ghost: true,
   "ghost-muted": true,
+  open: true,
   "ghost-aside": true,
   inverting: true,
   affirming: true,

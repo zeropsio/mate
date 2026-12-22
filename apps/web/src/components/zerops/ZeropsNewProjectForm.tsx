@@ -7,19 +7,13 @@
  * background, and only a press made before they are read waits on them, on the button. Create hands
  * over at once; the person lands on the first Mate's own view.
  */
+import { FoldButton } from "~/components/ui/opens";
 import type { LocationChoice, ProjectNameCheck } from "@t3tools/client-runtime/data";
 import type { ZeropsMateFace } from "@t3tools/client-runtime/zerops";
 import type { ProjectGrant } from "@t3tools/client-runtime/zerops/projectAccess";
 import type { TakenBotNames } from "@t3tools/client-runtime/zerops/projections";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
-import {
-  ChevronUpIcon,
-  InfoIcon,
-  MapPinIcon,
-  ServerIcon,
-  Settings2Icon,
-  ZapIcon,
-} from "lucide-react";
+import { InfoIcon, MapPinIcon, ServerIcon, ZapIcon } from "lucide-react";
 import {
   useEffect,
   useEffectEvent,
@@ -612,18 +606,15 @@ export function NewProjectSetupLines({ form }: { readonly form: NewProjectForm }
   return (
     <div className="flex flex-col gap-6 pt-4" data-zerops-new-project="setup">
       <div className={open ? "self-center" : "order-last self-center"}>
-        <Button
+        <FoldButton
           aria-expanded={open}
           onClick={() => setOpen(!open)}
           ref={toggle}
           size="lg"
           type="button"
-          variant="ghost-muted"
         >
-          {open ? null : <Settings2Icon aria-hidden />}
           {open ? "Hide settings" : "Manage location & access"}
-          {open ? <ChevronUpIcon aria-hidden /> : null}
-        </Button>
+        </FoldButton>
       </div>
       {/* One section, shut or open: the people chosen stay chosen as it shuts. */}
       <div
