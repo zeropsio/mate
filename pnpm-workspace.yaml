@@ -93,6 +93,8 @@ overrides:
   # known advisories.
   "undici@^8": "catalog:"
   effect: "catalog:"
+  # mermaid pins 1.52.0, which has GHSA-mc5p-3gj7-h877. Drop once mermaid asks for 1.53.1 or later.
+  "mermaid>es-toolkit": ^1.53.1
   # Keep fresh resolution on the versions the two micromark patches below are written for.
   micromark-core-commonmark: 2.0.3
   micromark-extension-gfm-footnote: 2.1.0
