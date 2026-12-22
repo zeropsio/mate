@@ -19,15 +19,13 @@ import {
 } from "@t3tools/client-runtime/zerops/work/__fixtures__/mergedGate";
 import type { AppBarViewProps, BarFace } from "~/components/chat/appBar/AppBar";
 import { TaskPress, type TasksPanelContent } from "~/components/chat/appBar/TasksPanel";
-import type { CrewWait } from "~/components/zerops/crew/crewPulseReads";
+import { CrewsCard, type CrewCardRun, type CrewCardWait } from "~/components/chat/appBar/CrewsCard";
 import {
   CrewmateMenuItems,
   CrewmateSheetRows,
-  CrewPopover,
   CrewRunSaid,
   WorkRowBusy,
   WorkRowWords,
-  type CrewPopoverRun,
   type MatePopoverRow,
 } from "~/components/chat/appBar/AppBarPopovers";
 
@@ -50,6 +48,9 @@ import { MATE_LINKS, mateLinksFixtures } from "./mate-links.fixtures";
 import { MateMainPreview } from "~/components/zerops/place/MateMainPreview";
 import type { EvidenceFixture } from "./mount";
 import { minutesAgo } from "./time.fixtures";
+
+/** The Mate's project on Platform, which the Services row opens from its end. */
+const PLATFORM = "https://app.zerops.io/project/harness";
 
 /** How two pages stand, as their owners say it while the menu is open. */
 const PAGE_STATES = { crew: "7 of 18", services: "$0.72 in 30 days" };
@@ -624,11 +625,11 @@ const crewPopoverOf = (
   bar: MateBar,
   mateName: string,
   crewmate: { readonly crewId: string; readonly handle: string } | null = null,
-  wait: CrewWait | null = null,
-  runs: Readonly<Record<string, CrewPopoverRun>> | undefined = undefined,
+  wait: CrewCardWait | null = null,
+  runs: Readonly<Record<string, CrewCardRun>> | undefined = undefined,
 ) =>
   bar.crew === null ? null : (
-    <CrewPopover
+    <CrewsCard
       crewmate={crewmate}
       crews={bar.crew.crews}
       runs={runs}
@@ -658,7 +659,7 @@ const stage = (
   project: SHOP,
   tasks: tasksOf(),
   crewPopover: crewPopoverOf(bar, (rest.mate ?? LARK).name),
-  panelMenu: <SurfaceMenuItems actions={PAGES} states={PAGE_STATES} />,
+  panelMenu: <SurfaceMenuItems actions={PAGES} platform={PLATFORM} states={PAGE_STATES} />,
   onSettings: nothing,
   onBoard: nothing,
   onProject: nothing,
@@ -723,7 +724,7 @@ export function harnessAppBar({
     tasks: tasksOf(),
     releaseCard: () => null,
     crewPopover: null,
-    panelMenu: <SurfaceMenuItems actions={PAGES} states={PAGE_STATES} />,
+    panelMenu: <SurfaceMenuItems actions={PAGES} platform={PLATFORM} states={PAGE_STATES} />,
     onSettings: nothing,
     onBoard: nothing,
     onMate,
@@ -945,7 +946,7 @@ const movingRuns = (
     counter: "Like counter",
     form: "Review: Guestbook form",
   },
-): Readonly<Record<string, CrewPopoverRun>> => ({
+): Readonly<Record<string, CrewCardRun>> => ({
   guestbook: {
     pieces: [
       {
@@ -953,24 +954,21 @@ const movingRuns = (
         title: titles.heart,
         handle: "theo",
         moves: true,
-        words: "Editing src/components/Entry.tsx",
-        since: minutesAgo(4),
+        why: null,
       },
       {
         taskId: "t2",
         title: titles.counter,
         handle: "rui",
         moves: false,
-        words: "Waits for Opal's update",
-        since: null,
+        why: "Waits for Opal's update",
       },
       {
         taskId: "t3",
         title: titles.form,
         handle: "mira",
         moves: true,
-        words: "Running the tests",
-        since: minutesAgo(1),
+        why: null,
       },
     ],
     now: {
@@ -981,9 +979,10 @@ const movingRuns = (
       { taskId: "t4", title: "Say thank you after signing", handle: "ines" },
       { taskId: "t5", title: "Newest entries first", handle: "theo" },
     ],
-    why: null,
+    still: null,
+    upNext: null,
   },
-  docs: { pieces: [], now: {}, next: [], why: "Up next, after Guestbook crew" },
+  docs: { pieces: [], now: {}, next: [], still: null, upNext: "Up next, after Guestbook crew" },
 });
 const LONG_TITLES = {
   heart: "Show a heart button beside each guestbook entry, with its count and an undo",
@@ -1141,6 +1140,9 @@ const WIDE_FIXTURES = {
     open: "crew",
     crewPopover: crewPopoverOf(OPAL_AT_WORK, OPAL.name, null, {
       crewId: "guestbook",
+      who: ["mira"],
+      about: null,
+      paused: false,
       words: "Mira can't go on: Claude Code's plan is used up until Dec 16, 3:00 AM.",
       press: { label: "Continue on Codex", disabled: false, onPress: nothing },
     }),
@@ -1207,6 +1209,7 @@ const WIDE_FIXTURES = {
       <SurfaceMenuItems
         actions={PAGES_WITH_HELPERS}
         open={new Set(["browser", "crew"])}
+        platform={PLATFORM}
         states={PAGE_STATES}
       />
     ),
@@ -1254,7 +1257,12 @@ const WIDE_FIXTURES = {
   "p84-panel-sheet": stage(onPhone(390), BAR, {
     open: "mate",
     panelSheet: (close) => (
-      <SurfaceSheetRows actions={PAGES_WITH_HELPERS} onPicked={close} states={PAGE_STATES} />
+      <SurfaceSheetRows
+        actions={PAGES_WITH_HELPERS}
+        onPicked={close}
+        platform={PLATFORM}
+        states={PAGE_STATES}
+      />
     ),
   }),
   "app-on-main": appOnMain(WIDE),

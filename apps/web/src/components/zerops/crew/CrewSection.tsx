@@ -49,6 +49,7 @@ import { useState, type ReactNode } from "react";
 import { cn } from "~/lib/utils";
 
 import { PanelGroup, PanelRowEnd } from "../../sidePanel/PanelPageParts";
+import { TurnClock } from "./TurnClock";
 import { Button } from "../../ui/button";
 import { Card } from "../../ui/card";
 import { Dot } from "../../ui/dot";
@@ -63,12 +64,10 @@ import { Text } from "../../ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger, TooltipWhole } from "../../ui/tooltip";
 import { TAKEN_TASK_PRESSES } from "../projectAutomation/taskBoard.logic";
 import { CrewLineUp, MateFace, PersonAvatar, WorkRing } from "../primitives";
-import type { CrewPopoverPiece } from "~/components/chat/appBar/AppBarPopovers";
+import type { CrewCardPiece } from "~/components/chat/appBar/CrewsCard";
 import { PiecesMeter } from "~/components/ask/EndedRunRow";
 import type { CrewRunMeter } from "~/components/ask/crewRunCard.logic";
-import { formatRunClock } from "@t3tools/client-runtime/zerops";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
-import { useSecondsNowMs } from "~/zerops/useNowMs";
 
 /** Why this viewer may not run or change the crew, and the one way out where there is one. */
 export interface CrewLockRow {
@@ -156,19 +155,10 @@ export interface CrewCardPresses {
 
 /** A piece of its run under way, with the face of the crewmate on it. */
 export interface CrewSectionPiece {
-  readonly piece: CrewPopoverPiece;
+  readonly piece: CrewCardPiece;
+  /** When its crewmate's turn began, while one runs. */
+  readonly since: string | null;
   readonly face: { readonly tint: MateTintId; readonly shape: MateShapeId; readonly name: string };
-}
-
-/** How long a crewmate's turn has run, by the second. */
-function TurnClock({ since }: { readonly since: string }) {
-  const nowMs = useSecondsNowMs(true);
-  const ms = nowMs - Date.parse(since);
-  return Number.isNaN(ms) ? null : (
-    <Text render={<span />} variant="meta">
-      {formatRunClock(Math.max(0, ms))}
-    </Text>
-  );
 }
 
 /**
@@ -188,13 +178,14 @@ function CrewAtWork({
 }) {
   const onIt = (handle: string) => {
     const theirs = pieces.filter(({ piece }) => piece.handle === handle);
-    return (theirs.find(({ piece }) => piece.moves) ?? theirs[0])?.piece;
+    return theirs.find(({ piece }) => piece.moves) ?? theirs[0];
   };
   return (
     <div className="flex min-w-0 flex-col" data-crew-pieces="">
       {lineUp.groups.flatMap(({ kind, caption, faces, you }) => [
         ...faces.map((face) => {
-          const piece = onIt(face.handle);
+          const on = onIt(face.handle);
+          const piece = on?.piece;
           const row = {
             "data-crew-piece": piece?.taskId,
             lead: (
@@ -211,12 +202,14 @@ function CrewAtWork({
             line: piece?.title ?? caption,
             meta:
               piece === undefined ? null : piece.moves ? (
-                piece.since === null ? null : (
-                  <TurnClock since={piece.since} />
+                on?.since == null ? null : (
+                  <Text render={<span />} variant="meta">
+                    <TurnClock since={on.since} />
+                  </Text>
                 )
-              ) : piece.words === null ? null : (
+              ) : piece.why === null ? null : (
                 <Text render={<span />} variant="meta">
-                  {piece.words}
+                  {piece.why}
                 </Text>
               ),
             size: "md",

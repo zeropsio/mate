@@ -23,6 +23,8 @@ export function CrewTaskReview({
       actions={read.actions}
       brief={read.brief}
       crew={read.crew}
+      app={read.frame.app}
+      mate={read.frame.mate}
       onClose={onClose}
       reader={read.frame.reader}
       title={read.title}
@@ -46,6 +48,8 @@ export function CrewRunReview({
         actions={read.actions}
         brief={read.brief}
         crew={read.crew}
+        app={read.frame.app}
+        mate={read.frame.mate}
         onClose={onClose}
         reader={read.frame.reader}
         title={read.title}

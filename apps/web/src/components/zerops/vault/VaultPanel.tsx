@@ -1,8 +1,8 @@
 /**
  * The Vault page: one environment's values beside a Mate's conversation, in one scroll, built from
- * the side panel's parts (`PanelPageParts`). Add and the "⋯" stand at the page's head; the search
- * under it. On top, a row per thing that needs the person (values its apps don't run yet, values
- * not set, secrets anyone can read). Then a group per vault: what every app gets, each app's own,
+ * the side panel's parts (`PanelPageParts`). The search, Add and the "⋯" stand on the page's first
+ * line (`PanelTools`). On top, a row per thing that needs the person (values its apps don't run
+ * yet, values not set, secrets anyone can read). Then a group per vault: what every app gets, each app's own,
  * the services Zerops runs, folded, and last the Mate's own (which only the Mate reads). Each value
  * is a row: its name over its key, its value at the right, unfolding in place.
  * Edit as text sits behind the "⋯", one part at a time, and goes through a review.

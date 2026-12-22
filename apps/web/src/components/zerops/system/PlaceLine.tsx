@@ -145,8 +145,10 @@ export function PlaceLine({
                 }
               >
                 {/* Narrow, both are cut and neither runs under the line's end: the version keeps
-                  its first characters, then the facts give way. */}
-                <span className="min-w-12 truncate">{versionWord}</span>
+                  its first characters, a short one ("main") whole, then the facts give way. */}
+                <span className={cn("truncate", versionWord.length > 7 ? "min-w-12" : "shrink-0")}>
+                  {versionWord}
+                </span>
                 {versionFacts.length === 0 ? null : (
                   <span className="min-w-0 shrink-2 truncate">{` · ${versionFacts.join(" · ")}`}</span>
                 )}

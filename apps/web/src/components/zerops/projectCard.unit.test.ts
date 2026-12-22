@@ -189,11 +189,11 @@ it("MN-CARDWAITS: Needs you holds whatever a person or a Mate wants of the reade
   const { work } = needsYouList(items);
   expect(work.map((entry) => (entry.kind === "one" ? entry.row.title : entry.title))).toEqual([
     "Release v4 failed",
-    "Which tea?",
+    "Raya asks: Which tea?",
     "Kim asks you to release: Beans",
     "Kim asks you to release: Gift cards",
     "Kim asks you to merge: Faster search",
-    "Seasonal list",
+    "Raya's draft: Seasonal list",
   ]);
   // One Mate's changes stand side by side, of several projects: each press names its own.
   expect(projectWaitLabel(work[5]!)).toBe("Accept Raya's draft in Tea: Seasonal list");

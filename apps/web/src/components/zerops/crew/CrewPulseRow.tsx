@@ -1,23 +1,20 @@
 /**
  * A crew's line (`crewPulseLine`), the one drawing of whether a crew runs: who works, in words, how far
- * its run is and how long it has been so. It stands on the composer's top edge, under its Mate on
- * the overview and at the head of its block in the crews card, the same in each. It draws the
- * line's answer and decides nothing; its place gives it the ground, the inset and the press.
+ * its run is and how long it has been so, under its Mate on the overview. It draws the line's answer
+ * and decides nothing; its place gives it the ground and the inset.
  */
 import type { CrewPulseLine } from "@t3tools/client-runtime/zerops/crew/crewPulse";
 import { formatRunClock } from "@t3tools/client-runtime/zerops";
-import type { ReactNode } from "react";
 
 import { Meter } from "~/components/ui/meter";
 import { Text } from "~/components/ui/text";
-import { cn } from "~/lib/utils";
 import { useSecondsNowMs } from "~/zerops/useNowMs";
 
 import { MateFace } from "../primitives";
 
-/** How long it has been so: seconds counting while it moves, else the minutes it has stood. */
-function LineClock({ since, counts }: { readonly since: string; readonly counts: boolean }) {
-  const nowMs = useSecondsNowMs(counts);
+/** How long it has stood so, in minutes. */
+function LineClock({ since }: { readonly since: string }) {
+  const nowMs = useSecondsNowMs(false);
   const ms = nowMs - Date.parse(since);
   if (Number.isNaN(ms)) return null;
   return (
@@ -42,19 +39,14 @@ function LineProgress({ done, total }: { readonly done: number; readonly total: 
 export function CrewPulseRow({
   line,
   named = false,
-  end,
-  className,
 }: {
   readonly line: CrewPulseLine;
   /** Its Mate has several crews: the crew's name leads the words. */
   readonly named?: boolean;
-  /** What stands at its end in place of the clock: the one press of what waits on the reader. */
-  readonly end?: ReactNode;
-  readonly className?: string;
 }) {
   return (
     <span
-      className={cn("@container flex min-w-0 flex-1 items-center gap-2.5", className)}
+      className="@container flex min-w-0 flex-1 items-center gap-2.5"
       data-crew-pulse={line.state}
     >
       <span aria-hidden="true" className="flex shrink-0 items-center gap-0.5">
@@ -82,8 +74,8 @@ export function CrewPulseRow({
         </span>
       </Text>
       {line.progress === null ? null : <LineProgress {...line.progress} />}
-      {end ??
-        (line.upNext ? null : <LineClock counts={line.state === "works"} since={line.since} />)}
+      {/* While it moves, its Mate's row above it counts the time. */}
+      {line.upNext || line.state === "works" ? null : <LineClock since={line.since} />}
     </span>
   );
 }

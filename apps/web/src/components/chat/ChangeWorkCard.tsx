@@ -78,10 +78,13 @@ import {
   type PressStanding,
 } from "../zerops/process/ChangeCard";
 import { useChangeReviewRead } from "~/zerops/useChangeSheet";
-import { useMergedGate } from "../../zerops/projectDoor";
+import { useMergedGate, useProjectName } from "../../zerops/projectDoor";
 import type { ResultRow } from "./runResult.logic";
 import { TimelineRowCtx, type TimelineRowSharedState } from "./timelineContext";
-import { matesWaitingForSignIn } from "@t3tools/client-runtime/data/projections/mate";
+import {
+  mainPreviewBuilding,
+  matesWaitingForSignIn,
+} from "@t3tools/client-runtime/data/projections/mate";
 import { useMateSettingsLocation } from "~/components/settingsNext/mates/useMateSettingsLocation";
 
 type ChangeOfRow = NonNullable<ResultRow["change"]>;
@@ -498,6 +501,7 @@ interface ChatCardProps {
  */
 function useChangeCardFacts(change: ChangeOfRow, mateProjectId: string | undefined): CardFacts {
   const { link } = change;
+  const app = useProjectName(link.appId) ?? change.repository;
   const orgId = useAccountOrgId();
   const checkUsualMs = useProjection(
     previewCheckUsual,
@@ -509,6 +513,14 @@ function useChangeCardFacts(change: ChangeOfRow, mateProjectId: string | undefin
     orgId === null ? null : { orgId, appId: link.appId },
     UNTOLD_PRODUCTION,
   );
+  const buildingKey = useMemo(
+    () =>
+      orgId === null || mateProjectId === undefined
+        ? null
+        : { orgId, appId: link.appId, mateProjectId },
+    [link.appId, mateProjectId, orgId],
+  );
+  const mainBuilding = useProjection(mainPreviewBuilding, buildingKey, NOT_WAITING);
   const sitesKey = useMemo(
     () =>
       orgId === null || mateProjectId === undefined
@@ -517,16 +529,18 @@ function useChangeCardFacts(change: ChangeOfRow, mateProjectId: string | undefin
     [link.appId, link.number, mateProjectId, orgId],
   );
   const links = useProjection(changeCardLinksOf, sitesKey, NO_LINKS);
-  // Its way to its release stands only where HQ's offer lets the reader release (`releaseWayOf`).
+  // Its way to its release stands only where HQ's offer lets the reader release (`releasePress`).
   const releaseGate = useMergedGate(link.appId);
   return useMemo(
     () => ({
+      app,
       ...(appProduction === undefined ? {} : { appProduction }),
       ...(checkUsualMs === undefined ? {} : { checkUsualMs }),
+      ...(mainBuilding ? { mainBuilding: true as const } : {}),
       ...(links === undefined ? {} : { links }),
       ...(releaseGate.g === "unread" ? {} : { releaseGate }),
     }),
-    [releaseGate, appProduction, checkUsualMs, links],
+    [releaseGate, app, appProduction, checkUsualMs, mainBuilding, links],
   );
 }
 

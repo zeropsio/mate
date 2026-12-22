@@ -40,7 +40,6 @@ const offered = (reach: typeof READ_ONLY) =>
     panelAvailability(
       resolveRightPanelAvailability({
         projectOpen: true,
-        serverThread: true,
         hasHelpers: true,
         zeropsProject: "available",
         crewStatus: "applied",

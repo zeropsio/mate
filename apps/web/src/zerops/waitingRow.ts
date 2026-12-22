@@ -71,7 +71,6 @@ export function waitingRowOf(item: NeedsYouItem, facts: WaitingRowFacts): Waitin
           : undefined;
   return {
     ...row,
-    ...("stand" in item && item.stand !== undefined ? { stand: item.stand } : {}),
     ...(since === undefined ? {} : { since }),
   };
 }
@@ -127,7 +126,6 @@ function rowOf(
             }
           : {
               text: activity?.question ?? activity?.snippet,
-              ...(activity?.subject === undefined ? {} : { subject: activity.subject }),
             }),
         ...(activity?.asksFor === "start" ? { startQuestion: true as const } : {}),
       },

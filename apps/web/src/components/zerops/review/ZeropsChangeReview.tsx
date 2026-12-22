@@ -86,7 +86,7 @@ import { githubConnectLocation, githubSettingsOf, repoPageLocation } from "../gi
 import { projectRepositories } from "@t3tools/client-runtime/data/projections/project";
 import { UNREAD_REPOSITORIES } from "~/zerops/projectDoor";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
-import { changeHoldRepo } from "@t3tools/client-runtime/zerops/work/workStep";
+import { changeHoldRepo, standsAtDraft } from "@t3tools/client-runtime/zerops/work/workStep";
 import type { ReviewFrame } from "./ZeropsReview.logic";
 import { useReviewWide, WorkSheetChecksPassed } from "./WorkSheet";
 import { useReviewHold } from "./ZeropsReviewDialog";
@@ -551,20 +551,17 @@ export function ChangeReviewView({
   // What its card's path says of its application, as its card in the conversation says it.
   const cardFacts = useMemo(
     () => ({
-      number: detail?.change.number ?? 0,
       app: appName ?? detail?.change.repos[0]?.repo ?? "",
-      production: detail?.change.work?.reach?.production === true,
-      stage: false,
       ...(sources.appProduction === undefined ? {} : { appProduction: sources.appProduction }),
+      ...(sources.mainBuilding === true ? { mainBuilding: true as const } : {}),
       ...(sources.checkUsualMs === undefined ? {} : { checkUsualMs: sources.checkUsualMs }),
       ...(sources.links === undefined ? {} : { links: sources.links }),
     }),
     [
       appName,
-      detail?.change.number,
       detail?.change.repos,
-      detail?.change.work?.reach?.production,
       sources.appProduction,
+      sources.mainBuilding,
       sources.checkUsualMs,
       sources.links,
     ],
@@ -588,7 +585,8 @@ export function ChangeReviewView({
   // The Description stands open beside the conversation, where the Draft is tried; wide, the files
   // beside it say it, and it folds away.
   const foldsOpen = sheetFoldsOpen({
-    files: detail?.review.files?.length ?? 0,
+    draft: detail !== undefined && standsAtDraft(detail.change),
+    files: detail?.review.files?.length,
     walking: props.queue?.onPrevious !== undefined || props.queue?.onNext !== undefined,
   });
   const descriptionBeside = useReviewFold(foldsOpen.whatChanged);
@@ -617,8 +615,10 @@ export function ChangeReviewView({
         card={
           <>
             <WorkPath
+              app={cardFacts.app}
               at={face.state === "phase" || face.state === "failed" ? pathStopOf(face.stop) : null}
               failed={face.state === "failed"}
+              mate={sources.mate}
               pulse={false}
               waits={false}
             />
@@ -1232,19 +1232,18 @@ export function ChangeReviewView({
           )}
         </ReviewSection>
       )}
-      {frame !== "page" ? null : (
-        // The change's own page, which no sheet stands for, keeps its commits and its discussion.
-        <ReviewCommits
-          choice={repoChoice}
-          at={repoAt}
-          commits={props.commits ?? NO_COMMITS}
-          fold={props.commitsFold ?? commits}
-          now={now}
-          onRetry={props.onRetryCommits}
-          cut={detail.review.commitsTruncated}
-        />
-      )}
-      {frame !== "page" || props.comments === undefined ? null : (
+      {/* Its commits and its discussion, shut, after every other fold: on its sheet, which a
+      change link opens, as on its page. */}
+      <ReviewCommits
+        choice={repoChoice}
+        at={repoAt}
+        commits={props.commits ?? NO_COMMITS}
+        fold={props.commitsFold ?? commits}
+        now={now}
+        onRetry={props.onRetryCommits}
+        cut={detail.review.commitsTruncated}
+      />
+      {props.comments === undefined ? null : (
         <ReviewConversation
           comments={props.comments}
           fold={props.conversationFold ?? conversation}

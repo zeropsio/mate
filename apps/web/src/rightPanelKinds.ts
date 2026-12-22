@@ -1,5 +1,5 @@
 /**
- * Exhaustive right-panel availability, launcher copy, and page headers.
+ * Exhaustive right-panel availability and launcher copy.
  *
  * Availability controls whether a kind can be launched; it never reconciles
  * persisted surfaces. In particular, Code tabs remain visible when a Git or
@@ -18,7 +18,6 @@ export type RightPanelAvailability = "available" | "unavailable" | "unknown" | "
 
 export interface RightPanelAvailabilityInput {
   readonly projectOpen: boolean;
-  readonly serverThread: boolean;
   /** The conversation's Helpers roster has a run, including one that has already ended. */
   readonly hasHelpers?: boolean;
   readonly zeropsProject: "available" | "unavailable" | "unknown";
@@ -99,7 +98,7 @@ const RIGHT_PANEL_KIND_META = {
       label: "Code",
       description: "See what changed, file by file.",
       shortcut: "G",
-      unavailableHint: "Available for Git repositories.",
+      unavailableHint: "Available in a Zerops project.",
     },
     availability: (input) => input.zeropsProject,
   },

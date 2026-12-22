@@ -91,7 +91,11 @@ const SERVICE_TIER_DESCRIPTIONS: Readonly<Record<string, string>> = {
 };
 
 function reasoningEffortLabel(reasoningEffort: string): string {
-  return REASONING_EFFORT_LABELS[reasoningEffort] ?? reasoningEffort;
+  // An effort Codex added since reads as a word too, never as its raw id.
+  return (
+    REASONING_EFFORT_LABELS[reasoningEffort] ??
+    reasoningEffort.charAt(0).toUpperCase() + reasoningEffort.slice(1)
+  );
 }
 
 function codexAccountAuthLabel(account: CodexSchema.V2GetAccountResponse["account"]) {
@@ -164,17 +168,13 @@ function mapCodexModelCapabilities(
   const defaultEffort = /^gpt-6(\.\d+)?-astra$/.test(family)
     ? "medium"
     : model.defaultReasoningEffort;
-  const reasoningOptions = model.supportedReasoningEfforts.map(({ reasoningEffort }) =>
-    reasoningEffort === defaultEffort
-      ? {
-          id: reasoningEffort,
-          label: reasoningEffortLabel(reasoningEffort),
-          isDefault: true,
-        }
-      : {
-          id: reasoningEffort,
-          label: reasoningEffortLabel(reasoningEffort),
-        },
+  const reasoningOptions = model.supportedReasoningEfforts.map(
+    ({ reasoningEffort, description }) => ({
+      id: reasoningEffort,
+      label: reasoningEffortLabel(reasoningEffort),
+      ...(description.trim() ? { description: description.trim() } : {}),
+      ...(reasoningEffort === defaultEffort ? { isDefault: true } : {}),
+    }),
   );
   const defaultReasoning = reasoningOptions.find((option) => option.isDefault)?.id;
   const serviceTiers =
@@ -230,7 +230,7 @@ function mapCodexModelCapabilities(
   if (window?.max_context_window && window.max_context_window > window.context_window) {
     optionDescriptors.push({
       id: "contextWindow",
-      label: "Context Window",
+      label: "Context window",
       type: "select",
       currentValue: String(window.context_window),
       options: [

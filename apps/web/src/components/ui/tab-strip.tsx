@@ -197,11 +197,12 @@ function TabStrip({ items, activeId, onSelect, action, children, dragRegion }: T
             ref={listRef}
             scrollFade
           >
-            {/* The room around them scrolls with them, so the raised tab's shadow is never cut. */}
+            {/* The room around them scrolls with them, so the raised tab's shadow is never cut. An
+            only tab never scrolls: its row is the room, and a long name is cut at its edge. */}
             <div
               className={cn(
-                "flex h-full w-max min-w-full items-center gap-0.75",
-                !alone && "p-0.75",
+                "flex h-full items-center gap-0.75",
+                alone ? "w-full" : "w-max min-w-full p-0.75",
               )}
             >
               <TabAloneContext value={alone}>{children}</TabAloneContext>
@@ -224,7 +225,7 @@ function TabStrip({ items, activeId, onSelect, action, children, dragRegion }: T
               {action}
             </span>
           )}
-          {onSelect !== undefined && hidden.length > 0 ? (
+          {onSelect !== undefined && hidden.length > 0 && !alone ? (
             <Menu>
               <MenuTrigger
                 render={
@@ -274,7 +275,7 @@ const tabVariants = cva(
         place:
           "h-7 max-w-52 gap-1.5 rounded-mark px-2 text-body font-medium pointer-coarse:h-8 [&_svg:not([class*='size-'])]:size-4",
         alone:
-          "h-7 gap-1.5 rounded-mark text-body font-medium pointer-coarse:h-8 [&_svg:not([class*='size-'])]:size-4",
+          "h-7 min-w-0 shrink gap-1.5 rounded-mark text-body font-medium pointer-coarse:h-8 [&_svg:not([class*='size-'])]:size-4",
         stacked:
           "h-6 w-full gap-1 rounded-control px-1.5 text-caption pointer-coarse:h-8 [&_svg:not([class*='size-'])]:size-3",
       },
@@ -315,6 +316,8 @@ function Tab({
   const defaultProps = {
     className: cn(
       tabVariants({ stands: stacked ? "stacked" : alone ? "alone" : "place" }),
+      // Its press covers the whole tab (`TabPress`); what else it holds (a close) stands above it.
+      "[&>:not([data-slot=tab-press])]:relative",
       active ? "text-foreground" : "text-muted-foreground hover:text-foreground",
       // Its icon alone, on a square ground.
       folded && "px-1.5",
@@ -384,24 +387,27 @@ function TabLabel({ children }: { readonly children: ReactNode }) {
   return <span className={useTabFolded() ? "sr-only" : "truncate"}>{children}</span>;
 }
 
+const TAB_PRESS_SLOT = { "data-slot": "tab-press" };
+
 /**
- * A tab's activate target: a bare press inside its `Tab`, which draws the look; the Tab's ring
- * shows while it has the keyboard's focus. It is pressed while its tab is the open one.
+ * A tab's activate target: a bare press inside its `Tab`, which draws the look, stretched over the
+ * whole tab so its edge presses too; the Tab's ring shows while it has the keyboard's focus. It is
+ * pressed while its tab is the open one.
  */
 function TabPress({ className, render, ...props }: useRender.ComponentProps<"button">) {
   const active = useContext(TabActiveContext);
   const defaultProps = {
     "aria-pressed": active,
     className: cn(
-      "flex min-w-0 cursor-pointer items-center gap-[inherit] text-start outline-none",
+      "flex min-w-0 cursor-pointer items-center gap-[inherit] text-start outline-none after:absolute after:inset-0 after:[-webkit-app-region:no-drag]",
       className,
     ),
-    "data-slot": "tab-press",
     type: render ? undefined : ("button" as const),
   };
   return useRender({
     defaultTagName: "button",
-    props: mergeProps<"button">(defaultProps, props),
+    // Its slot holds even as a tooltip's trigger, which brings its own: the tab finds its press by it.
+    props: { ...mergeProps<"button">(defaultProps, props), ...TAB_PRESS_SLOT },
     render,
   });
 }

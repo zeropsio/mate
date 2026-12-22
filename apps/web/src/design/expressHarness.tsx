@@ -39,7 +39,6 @@ function Harness() {
         activeSurfaceId="express"
         availability={resolveRightPanelAvailability({
           projectOpen: true,
-          serverThread: true,
           zeropsProject: "available",
           crewStatus: "applied",
           express: true,

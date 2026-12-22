@@ -34,7 +34,7 @@ export interface FaceClusterFace {
   readonly mark?: ReactNode;
   /** How the face is worn: the menu's grey for a Mate that is not the viewer's. */
   readonly className?: string | undefined;
-  /** It recedes beside the faces that matter (`crewCluster`): the menu's grey, eased in and out. */
+  /** It recedes beside the faces that matter: the menu's grey, eased in and out. */
   readonly quiet?: boolean | undefined;
 }
 

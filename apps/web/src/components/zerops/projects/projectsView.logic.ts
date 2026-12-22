@@ -11,7 +11,6 @@ import {
   STAGE_SETTING_UP,
   firstDeployTone,
   hasMate,
-  type FlowPullRequest,
   type GroupFlowComing,
   type GroupFlowMate,
   type GroupFlowInput,
@@ -296,66 +295,6 @@ export function shownUngrouped<T extends ZeropsCandidate>(
   return rows.filter(
     ({ item, action, outsideHq }) => hasMate(item) || (outsideHq && action === "set-up-mate"),
   );
-}
-
-/**
- * Why a project's changes are not known: HQ never answered for them and none is held
- * (`ZeropsProjectFlow.changesFailure`), or HQ's rule shows this person the project and not its
- * changes (`read_change`, `useChangeOffers`).
- */
-export type ChangesUnknown = "failed" | "unseen";
-
-/**
- * Which of a project's reads are out, so its row's line holds a skeleton rather than a claim.
- * Its changes are HQ's half: "nothing waits" from a flow whose deploy half alone answered is a
- * claim the page then takes back —
- * 11–28 s on a reload, and for as long as a project's changes are being read again (the owner,
- * 2026-09-30).
- */
-export function flowStepsAwaiting(input: {
-  /** Either half of its flow answered. */
-  readonly read: boolean;
-  /** Its changes half answered (`ZeropsProjectFlow.changesKnown`). */
-  readonly changesKnown: boolean;
-  /**
-   * Its changes are not known and no read is out for them: its row says why rather than wait
-   * forever.
-   */
-  readonly changesUnknown?: ChangesUnknown | undefined;
-  /** Its read is out: an HQ is open, whose stream tells its changes. */
-  readonly readOut: boolean;
-}): { readonly steps: boolean; readonly changes: boolean } {
-  const { read, changesKnown, changesUnknown, readOut } = input;
-  const answered =
-    changesUnknown === "unseen" || (read && (changesKnown || changesUnknown === "failed"));
-  return { steps: readOut && !read, changes: readOut && !answered };
-}
-
-/**
- * Why a project's changes are not known, where they are not: HQ's refusal first — what this person
- * may not see is unseen however HQ answered — and nothing while HQ has not said.
- */
-export function changesUnknownOf(input: {
-  /** What HQ offers of the project's changes (`useChangeOffers`); `undefined` while unsaid. */
-  readonly offers: { readonly readRefused: boolean } | undefined;
-  /** Why HQ never told its changes (`ZeropsProjectFlow.changesFailure`). */
-  readonly changesFailure: string | undefined;
-}): ChangesUnknown | undefined {
-  if (input.offers?.readRefused === true) return "unseen";
-  return input.changesFailure === undefined ? undefined : "failed";
-}
-
-/** The newest code change that landed — what a quiet row names. */
-export function lastMergedCode(
-  merged: ReadonlyArray<FlowPullRequest>,
-): FlowPullRequest | undefined {
-  return merged
-    .filter((pull) => pull.kind === "code")
-    .reduce<FlowPullRequest | undefined>(
-      (newest, pull) =>
-        newest === undefined || (pull.mergedAt ?? "") > (newest.mergedAt ?? "") ? pull : newest,
-      undefined,
-    );
 }
 
 /**

@@ -64,7 +64,7 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
   model: string;
   /** The instance a started conversation runs on now: another instance continues it. */
   runsOn?: ProviderInstanceId | null;
-  /** Instance entries rendered in the sidebar + used to resolve display name. */
+  /** The agents the picker lists, a line each, and where their display names are read. */
   instanceEntries: ReadonlyArray<ProviderInstanceEntry>;
   keybindings?: ResolvedKeybindingsConfig;
   modelOptionsByInstance: ReadonlyMap<ProviderInstanceId, ReadonlyArray<ModelEsque>>;
@@ -98,7 +98,7 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
   /** What an agent with no models to pick from shows (`ModelPickerContent`). */
   agentPanels?: ComponentProps<typeof ModelPickerContent>["agentPanels"];
   /** Where the keyboard starts when it opens (`ModelPickerContent`). */
-  startOn?: "models" | "effort";
+  startOn?: "models" | "effort" | "access";
   onInstanceModelChange: (instanceId: ProviderInstanceId, model: string) => void;
 }) {
   const [uncontrolledIsMenuOpen, setUncontrolledIsMenuOpen] = useState(false);

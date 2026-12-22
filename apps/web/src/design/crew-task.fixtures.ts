@@ -224,6 +224,7 @@ const work = {
 } as const;
 const NUMBER = 12;
 const FACTS: CardFacts = {
+  app: FRAME.app,
   checkUsualMs: 300_000,
 };
 const you = { kind: "person", person: DANA } as const;

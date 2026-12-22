@@ -14,7 +14,7 @@ import type { previewWakeView } from "./mateBrowser.logic";
 import { useAppPicture } from "./useAppPicture";
 import { usePreviewWake } from "./usePreviewWake";
 
-/** What the App says of an asleep preview or Draft, by its wake (`previewWakeView`). */
+/** What the browser says of an asleep preview or Draft, by its wake (`previewWakeView`). */
 export const WAKE_WORDS = {
   asleep: "Asleep",
   waking: "Waking…",
@@ -147,7 +147,7 @@ export function AppAsleep({
 }
 
 /**
- * Where the App shows why its page is not there (asleep, its Mate stopped): with a picture of the
+ * Where the browser shows why its page is not there (asleep, its Mate stopped): with a picture of the
  * app, the picture over the words on the page's own ground; without one, the place's mark on the
  * quiet ground of a well, as any empty page.
  */
@@ -189,10 +189,11 @@ export function AppStill({
   );
 }
 
-/** What the App says where nothing serves at the address shown, but what it knows. */
+/** What the browser says where nothing serves at the address shown, but what it knows. */
 const CLOSED_WORDS = {
   picture: "This is the last picture of it.",
   again: "Its app opens here once it runs again.",
+  first: "Its app opens here once it runs.",
 } as const;
 
 /**
@@ -202,10 +203,13 @@ const CLOSED_WORDS = {
  */
 export function AppClosedView({
   message,
+  ran,
   picture,
 }: {
   /** Why, as the browser says it (`browserView`'s `closed-address`). */
   readonly message: string;
+  /** Something ran there before (`closedAddressRan`): it opens once it runs again. */
+  readonly ran: boolean;
   readonly picture: ChangePictureState | undefined;
 }) {
   return (
@@ -215,7 +219,7 @@ export function AppClosedView({
       state="closed-address"
       title={message.replace(/\.$/u, "")}
     >
-      {picture === undefined ? CLOSED_WORDS.again : CLOSED_WORDS.picture}
+      {picture !== undefined ? CLOSED_WORDS.picture : ran ? CLOSED_WORDS.again : CLOSED_WORDS.first}
     </AppStill>
   );
 }

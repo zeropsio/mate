@@ -6,7 +6,7 @@
  * one line (each installed agent as a mark, then what matters most), its state or the one thing to
  * do, and the unfold mark. An open row's facts stand under it on the name's edge, one label column,
  * with maintenance quiet at its foot: one outlined action, a quiet Turn off or on, and Remove alone
- * at the right edge. "Add a tool" at the head's edge opens the add card at the page's top; a
+ * at the right edge. "Add a tool" at the first group's end opens the add card at the page's top; a
  * sign-in runs in its own dialog (`ToolSignInDialog`).
  *
  * Every Mate's conversation opens it as a side-panel page; a Mate's Settings show it as a page.

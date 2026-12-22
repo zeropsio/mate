@@ -1,8 +1,7 @@
 import { STAGE_BEING_REMOVED } from "~/zerops/useStageRemoval";
 /**
- * What a project's card on the overview says: its Mates, what each was asked over its answer, what
- * waits on the viewer lifted with its buttons; a release ready to go, lifted; and at its foot its
- * places — previews, stages, production — each what runs there, since when, or what went wrong.
+ * What a project's card on the overview says: its Mates, what each was asked over its answer, and
+ * its places — previews, stages, production — each what runs there, since when, or what went wrong.
  *
  * The card says what the menu says: a Mate's words and time are its menu row's
  * (`mateRowView`). Place wording comes from the client runtime.
@@ -44,8 +43,8 @@ import type {
   MateRowView,
 } from "../SidebarMateRow.logic";
 import { NO_CONTAINER_LINE } from "@t3tools/client-runtime/zerops/candidates";
+import { WORK_PRESS_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { NOT_IN_HQ_LINE } from "../ZeropsProjectRow.logic";
-import { waitingKindOf, type WaitingKind } from "~/zerops/waiting.logic";
 
 /** At most this many Mates stand on a card; past it the quiet ones fold. */
 const CARD_MATES_SHOWN = 4;
@@ -298,6 +297,32 @@ export function placeLabel(line: Pick<PlaceLine, "kind" | "name">): string {
   return environmentTitle(line.kind, line.name);
 }
 
+/**
+ * A broken place as what waits on the viewer: down, or its release or deploy failed, in its own
+ * words, and the one verb: their Mate asked to fix it, or, with no Mate of theirs there, the
+ * place's page, which says why.
+ */
+export function placeFixWords(
+  line: Pick<PlaceLine, "kind" | "name" | "dot" | "words">,
+  fixer: string | undefined,
+  project: string,
+): { readonly text: string; readonly verb: string; readonly label: string } {
+  const place = placeLabel(line);
+  const what = line.words[0];
+  const text = line.dot === "down" || what === undefined ? `${place} is down` : `${place}: ${what}`;
+  return fixer === undefined
+    ? {
+        text,
+        verb: WORK_PRESS_WORDS.seeWhy,
+        label: `See why in ${project}'s ${place.toLowerCase()}`,
+      }
+    : {
+        text,
+        verb: WORK_PRESS_WORDS.fix(fixer),
+        label: `Ask ${fixer} to fix ${place.toLowerCase()} in ${project}`,
+      };
+}
+
 /** The release a card offers: how many changes, where they were tested, what production runs. */
 export interface CardReady {
   readonly changeCount: number;
@@ -353,41 +378,26 @@ export function releaseProductionRuns(
   return releases.find((release) => release.standing === "live" && release.tag !== inFlight)?.tag;
 }
 
-/**
- * What a Mate waiting on the viewer is lifted onto a card with, and its buttons — one, by the
- * menu's order (`waitingKindOf`): its error, its plan, then its question. A change waiting for
- * the viewer's review stands in Needs you, never as a lift.
- */
-type MateLift =
-  /** Accept, and Ask <Mate> to change it */
-  | { readonly kind: "plan" }
-  /** Answer… */
-  | { readonly kind: "question" }
-  /** Ask <Mate> to fix it */
-  | { readonly kind: "fix" };
-
 /** A Mate nobody has asked anything, its conversations read: the menu row's words for it. */
 const NOTHING_ASKED_YET = "Nothing asked yet";
 
-/** A Mate's two lines on a card: the menu row's words, and what lifts it. */
+/** A Mate's second line on a card: the menu row's words. */
 export interface CardMateReading {
   /** Its second line; `undefined` while words are on their way (the line keeps its place). */
   readonly text: string | undefined;
   readonly tone: "muted" | "ink" | "failed";
-  readonly lift: MateLift | undefined;
 }
 
 /**
- * What a Mate's card row says: the words its menu row says (`mateRowView`), the question in ink
- * and an error in red; lifted with its buttons only where it waits on the viewer — its error, its
- * plan or its question, in that order, the one the menu's waiting list ranks by (`waitingKindOf`).
+ * What a Mate's card row says: the words its menu row says (`mateRowView`), what it asks the
+ * viewer in ink and an error in red. Its card's Needs you holds the ask with its press.
  */
 export function cardMateReading(input: {
   readonly view: Pick<MateRowView, "state" | "ask" | "reply">;
   readonly question: MateAttentionQuestion["kind"] | undefined;
   /** Its conversations are read: none asked is then a fact the line says, as the menu's does. */
   readonly read?: boolean | undefined;
-  /** The menu row's line 2 for it (`cardSecondWords`): said wherever nothing lifts it. */
+  /** The menu row's line 2 for it (`cardSecondWords`): said while it asks nothing. */
   readonly line?: { readonly text: string | undefined; readonly tone: CardMateReading["tone"] };
 }): CardMateReading {
   const { view, question } = input;
@@ -405,29 +415,8 @@ export function cardMateReading(input: {
       ? NOTHING_ASKED_YET
       : said.text;
   const tone = said.tone === "failed" ? "failed" : said.tone === "ink" ? "ink" : "muted";
-  // What waits is ranked by the menu's one order (`waitingKindOf`); `change` and `sign-in` it
-  // never returns here.
-  const liftOf = (kind: WaitingKind): MateLift | undefined => {
-    switch (kind) {
-      case "failed":
-        return { kind: "fix" };
-      case "plan":
-        return { kind: "plan" };
-      case "question":
-        return { kind: "question" };
-      case "change":
-      case "sign-in":
-        return undefined;
-    }
-  };
-  const lift = question === undefined ? undefined : liftOf(waitingKindOf(question));
-  if (lift === undefined && input.line !== undefined)
-    return { text: input.line.text, tone: input.line.tone, lift };
-  return {
-    text,
-    tone: lift !== undefined && tone === "muted" ? "ink" : tone,
-    lift,
-  };
+  if (question === undefined && input.line !== undefined) return input.line;
+  return { text, tone: question !== undefined && tone === "muted" ? "ink" : tone };
 }
 
 /**

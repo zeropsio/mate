@@ -14,8 +14,7 @@ A remembered value grants no access. Each write is authorized by its owner when 
 
 - Chat and Board read the selected Work from `?work=`. The application in `?workApp=` scopes a
   selection carried from another application. Board keeps the return conversation in `?chat=`.
-  The right panel remembers which changes it has opened per conversation. Mine belongs to the
-  application so its conversations share the filter. Whose work a list shows is never one switch
+  Mine belongs to the application so its conversations share the filter. Whose work a list shows is never one switch
   for the account: the menu keeps its own scope (`mateScope`), and each work list filters by its own
   situation, per application or view. An open look belongs to the current Work
   page and names its target in memory.

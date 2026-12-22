@@ -773,20 +773,23 @@ it("RV7: A renewal HQ ended at its retire step is told as a kept key whose previ
   expect(keyRenewFailureWords(key)).toBe(operationFailureWords(key, "deploy_key"));
 });
 
-// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts |   return { whatChanged: !facts.walking, files: !facts.walking && facts.files <= FILES_OPEN_MOST }; →   return { whatChanged: !facts.walking, files: !facts.walking };
-it("RV-FOLDS: A change's sheet opens its Description, and its Files while they are few; while it walks several changes both start closed; breaks: a change of three hundred files buries its checks and versions under them", () => {
-  expect(sheetFoldsOpen({ files: 20, walking: false })).toEqual({
-    whatChanged: true,
-    files: true,
-  });
-  expect(sheetFoldsOpen({ files: 2, walking: true })).toEqual({
-    whatChanged: false,
-    files: false,
-  });
-  expect(sheetFoldsOpen({ files: 300, walking: false })).toEqual({
-    whatChanged: true,
-    files: false,
-  });
+// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts |       facts.draft && →       true &&
+it("RV-FOLDS: A change's sheet opens its Description, and a Draft's Files while they are known and few; an accepted change's Files and a Draft's HQ recorded none start closed, and while it walks several changes both do; breaks: every accepted change opens its file list over its checks, or a change of three hundred files buries its checks and versions under them", () => {
+  expect(
+    [
+      { draft: true, files: 20, walking: false },
+      { draft: true, files: 2, walking: true },
+      { draft: true, files: 300, walking: false },
+      { draft: true, files: undefined, walking: false },
+      { draft: false, files: 2, walking: false },
+    ].map((facts) => sheetFoldsOpen(facts)),
+  ).toEqual([
+    { whatChanged: true, files: true },
+    { whatChanged: false, files: false },
+    { whatChanged: true, files: false },
+    { whatChanged: true, files: false },
+    { whatChanged: true, files: false },
+  ]);
 });
 
 // witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts |       .filter((file) => file.deletions > 0) →       .filter((file) => file.deletions >= 0)

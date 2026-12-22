@@ -176,7 +176,9 @@ const CARD_OPENS_MS = 120;
 const CARD_CLOSES_MS = 160;
 
 const PLACE_PRESS = "group/place flex min-w-0";
-/** A place drawn as its mark alone keeps its width; the raised Mate's name gives way. */
+/** The Mate the reader is with keeps its name whole where names have room: the project's gives way. */
+const MATE_PRESS = "group/place flex min-w-0 @md/app-bar:shrink-0";
+/** A place drawn as its mark alone keeps its width. */
 const MARK_PRESS = "group/place flex shrink-0";
 
 function BarMateFace({
@@ -244,7 +246,7 @@ function PlaceMenu({
     <Button
       aria-current="page"
       aria-label={label}
-      className={shrinks ? PLACE_PRESS : MARK_PRESS}
+      className={shrinks ? MATE_PRESS : MARK_PRESS}
       shape="round"
       variant="bare"
     />
@@ -605,8 +607,8 @@ export function AppBarView({
         <Button
           className={cn(
             "group/place shrink-0",
-            place === "after" ? "hidden @xl/app-bar:flex" : "flex",
-            place === "narrow-before" && "@xl/app-bar:hidden",
+            place === "after" ? "hidden @2xl/app-bar:flex" : "flex",
+            place === "narrow-before" && "@2xl/app-bar:hidden",
           )}
           shape="round"
           variant="bare"
@@ -656,6 +658,8 @@ export function AppBarView({
           anchor={crewsRef}
           collisionPadding={8}
           initialFocus={keyboardOpens}
+          // Its list of what is planned may outgrow the window: it stays under the bar and scrolls.
+          collisionAvoidance={{ side: "none", align: "shift", fallbackAxisSide: "none" }}
           padding="none"
           sideOffset={10}
         >
@@ -802,7 +806,15 @@ export function AppBarView({
                     <Dot corner="top-end" tone="danger" />
                   </span>
                 )}
-                <span className="hidden @2xl/app-bar:inline">{MATE_BAR_WORDS.work(mate.name)}</span>
+                {/* Beside a crew's people its words come later: a name in the bar is never cut for them. */}
+                <span
+                  className={cn(
+                    "hidden",
+                    crews === null ? "@2xl/app-bar:inline" : "@3xl/app-bar:inline",
+                  )}
+                >
+                  {MATE_BAR_WORDS.work(mate.name)}
+                </span>
                 {ready === null ? null : (
                   // At every width: the bar has no Release button of its own beside it.
                   // Last in the button, it stands as far from its end as from its top and bottom.
@@ -822,7 +834,8 @@ export function AppBarView({
                 {openTasks === 0 || ready !== null ? null : (
                   <span
                     className={cn(
-                      "hidden @2xl/app-bar:flex",
+                      "hidden",
+                      crews === null ? "@2xl/app-bar:flex" : "@3xl/app-bar:flex",
                       goes === null && bar.unread === undefined && "-me-1.75",
                     )}
                   >

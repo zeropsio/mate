@@ -57,6 +57,7 @@ import {
   browserBuilding,
   browserVersions,
   browserView,
+  closedAddressRan,
   DEVICE_WIDTHS,
   DRAFT_AWAY_WORDS,
   deviceWidthsFor,
@@ -143,8 +144,7 @@ export function MateBrowser({
   const overApp = onClose !== undefined;
   const [changedOpen, setChangedOpen] = useState(false);
   const [device, setDevice] = useState<DeviceWidth | undefined>(undefined);
-  // Each page's Reload count, by its host: a reload loads only the page shown.
-  const [revisions, setRevisions] = useState<ReadonlyMap<string, number>>(new Map());
+  const [revision, setRevision] = useState(0);
   const [browserWidth, browserRef] = useWidth();
   const [room, roomRef] = useWidth();
   const view = browserView(addresses, hostOf(url), read, from, copy, follow);
@@ -195,15 +195,6 @@ export function MateBrowser({
   // Its place builds a newer version: the page framed is the one before, said over it.
   const building = framed === undefined ? undefined : browserBuilding(view);
   const width = tried === undefined || tried === widest ? undefined : DEVICE_WIDTHS[tried];
-  const reload = () => {
-    if (framed === undefined) return;
-    setRevisions((current) =>
-      new Map(current).set(framed.host, (current.get(framed.host) ?? 0) + 1),
-    );
-  };
-  const kept = useKeptFrames(
-    framed === undefined || shownUrl === undefined ? undefined : { address: framed, url: shownUrl },
-  );
   return (
     <section
       aria-label={version?.label ?? "Browser"}
@@ -273,7 +264,7 @@ export function MateBrowser({
           <div className="flex shrink-0 items-center text-muted-foreground">
             <Button
               aria-label="Reload"
-              onClick={reload}
+              onClick={() => setRevision((count) => count + 1)}
               size="icon-sm"
               title="Reload"
               variant="ghost"
@@ -304,32 +295,23 @@ export function MateBrowser({
         </Alert>
       )}
       <div className="flex min-h-0 flex-1">
-        <div className="flex min-h-0 min-w-0 flex-1 justify-center" ref={roomRef}>
-          {kept.map((page) => {
-            const shown = framed !== undefined && page.address.host === framed.host;
-            // A page shown before stays loaded while another is shown, so coming back to it
-            // never loads it again (`useKeptFrames`).
-            return (
-              <div
-                className={cn(
-                  "min-h-0 min-w-0 flex-1 justify-center",
-                  shown ? "flex" : "hidden",
-                  width !== undefined && "bg-muted/40 py-3",
-                )}
-                key={page.address.host}
-              >
-                <FramedPage
-                  address={page.address}
-                  refusal={frameRefusal}
-                  revision={revisions.get(page.address.host) ?? 0}
-                  title={shown ? (version?.label ?? target?.tab) : page.address.tab}
-                  url={page.url}
-                  width={width}
-                />
-              </div>
-            );
-          })}
-          {framed !== undefined && shownUrl !== undefined ? null : view.kind === "asleep" ? (
+        <div
+          className={cn(
+            "flex min-h-0 min-w-0 flex-1 justify-center",
+            width !== undefined && "bg-muted/40 py-3",
+          )}
+          ref={roomRef}
+        >
+          {framed !== undefined && shownUrl !== undefined ? (
+            <FramedPage
+              address={framed}
+              refusal={frameRefusal}
+              revision={revision}
+              title={version?.label ?? target?.tab}
+              url={shownUrl}
+              width={width}
+            />
+          ) : view.kind === "asleep" ? (
             <PreviewWake address={view.target} appId={groupId} key={view.target.host} />
           ) : !overApp && view.kind === "closed-address" && view.target !== undefined ? (
             <AppClosed address={view.target} groupId={groupId} message={view.message} />
@@ -613,42 +595,6 @@ export function OverApp({ shown }: { readonly shown: BrowserOverApp }) {
   );
 }
 
-/** How many pages the browser keeps loaded: the one shown and the last two shown before it. */
-const KEPT_FRAMES = 3;
-
-interface KeptFrame {
-  readonly address: AppAddress;
-  readonly url: string;
-}
-
-/**
- * The pages the browser keeps loaded, in a stable order: the one shown, and the last few shown
- * before it, each by its host, so moving back to an address (another version, another place and
- * back) shows its page as it was, never loading it again. A page another page of its host replaces
- * loads that page; past `KEPT_FRAMES` the one shown longest ago goes.
- */
-function useKeptFrames(current: KeptFrame | undefined): ReadonlyArray<KeptFrame> {
-  const [kept, setKept] = useState<ReadonlyArray<KeptFrame & { readonly at: number }>>([]);
-  const at = kept.find(
-    (page) => current !== undefined && page.address.host === current.address.host,
-  );
-  if (current !== undefined && (at === undefined || at.url !== current.url)) {
-    const latest = Math.max(0, ...kept.map((page) => page.at)) + 1;
-    const next =
-      at === undefined
-        ? [...kept, { ...current, at: latest }]
-        : kept.map((page) => (page === at ? { ...current, at: latest } : page));
-    const oldest = next.length > KEPT_FRAMES ? Math.min(...next.map((page) => page.at)) : undefined;
-    setKept(next.filter((page) => page.at !== oldest));
-  }
-  // The shown page answers at its address as it stands now.
-  return kept.map((page) =>
-    current !== undefined && page.address.host === current.address.host
-      ? { address: current.address, url: page.url }
-      : page,
-  );
-}
-
 /** An address of the version shown where nothing serves now, over its change's picture. */
 function AppClosed({
   address,
@@ -659,11 +605,12 @@ function AppClosed({
   readonly groupId: string | undefined;
   readonly message: string;
 }) {
+  const ran = closedAddressRan(address);
   return groupId === undefined || address.change === undefined ? (
-    <AppClosedView message={message} picture={undefined} />
+    <AppClosedView message={message} picture={undefined} ran={ran} />
   ) : (
     <WithChangePicture change={{ appId: groupId, number: address.change.number }}>
-      {(picture) => <AppClosedView message={message} picture={picture} />}
+      {(picture) => <AppClosedView message={message} picture={picture} ran={ran} />}
     </WithChangePicture>
   );
 }

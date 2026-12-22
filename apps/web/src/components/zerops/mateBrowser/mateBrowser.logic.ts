@@ -143,6 +143,13 @@ export const DRAFT_AWAY_WORDS = {
   gone: "isn’t running anywhere to show right now.",
 } as const satisfies Record<Exclude<CopyFollow["kind"], "runs">, string>;
 
+/**
+ * Whether an address that serves nothing now ran before: its Mate or its part stopped. Every other
+ * one is said with "yet" (`closedAddressMessage`), nothing of it having run there.
+ */
+export const closedAddressRan = (address: AppAddress): boolean =>
+  address.mate?.stopped === true || address.answers === "stopped";
+
 function closedAddressMessage(address: AppAddress): string {
   // Its Mate stopped, nothing of it serves or wakes until the Mate starts: said of the Mate.
   if (address.mate?.stopped === true) return `${mateStoppedWords(address.mate.name)}.`;
@@ -156,9 +163,19 @@ function closedAddressMessage(address: AppAddress): string {
   return `Nothing runs at ${address.host} yet.`;
 }
 
+/**
+ * A routed address whose Mate, not stopped, can't say whether it serves: an app started in the
+ * service by hand, which no report holds. Only the page itself can tell, so the browser shows it.
+ */
+const pageTells = (address: AppAddress): boolean =>
+  address.state === "live" &&
+  address.answers === "unknown" &&
+  address.sleep === undefined &&
+  address.mate?.stopped !== true;
+
 /** What the browser shows of one of its addresses: its page, its wake, or why nothing runs there. */
 function addressView(address: AppAddress): BrowserView {
-  if (address.open) return { kind: "target", target: address };
+  if (address.open || pageTells(address)) return { kind: "target", target: address };
   const { sleep } = address;
   return sleep === undefined
     ? { kind: "closed-address", message: closedAddressMessage(address), target: address }

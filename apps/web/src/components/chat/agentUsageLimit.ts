@@ -1,9 +1,9 @@
 /**
  * Whether an agent's account is at its usage limit, until when, and how a person reads it: the
- * composer's model control and its menu, the picker's rail, the agents' settings rows and the limit
- * pause's way on with another agent all read these answers. The fact is the account's, as its
- * provider reports its windows (`usageLimitedUntil`); a conversation's pause, which lifts when its
- * work goes on with another agent, never stands in for it.
+ * composer's model control and its menu, the picker's agent rows, the agents' settings rows and the
+ * limit pause's way on with another agent all read these answers. The fact is the account's plan,
+ * as its provider reports its windows (`planLimitedUntil`); a conversation's pause, which lifts
+ * when its work goes on with another agent, never stands in for it.
  *
  * @module agentUsageLimit
  */
@@ -33,6 +33,22 @@ export function useAgentLimitClock(): AgentLimitClock {
 /** What an agent's provider reports of its account. */
 type AgentUsage = Pick<ServerProvider, "usageLimits">;
 
+/**
+ * The windows of the agent's plan. A limit of one model (Claude's weekly of one model, its id
+ * `seven_day_<model>`) is not the plan's: the agent's other models still answer, so it is listed
+ * among all the windows but never says the agent is used up.
+ */
+function planWindows(limits: ServerProvider["usageLimits"]) {
+  return (limits?.windows ?? []).filter((window) => !window.id.startsWith("seven_day_"));
+}
+
+/** Until when the agent's plan is used up; `null` while it has room. */
+function planLimitedUntil(limits: ServerProvider["usageLimits"], now: number): string | null {
+  return limits === undefined
+    ? null
+    : usageLimitedUntil({ ...limits, windows: planWindows(limits) }, now);
+}
+
 const WINDOW_WORDS = {
   session: "this session",
   weekly: "this week",
@@ -41,11 +57,11 @@ const WINDOW_WORDS = {
 
 /** What is left of an agent's plan, by the window that runs out first; none where it reports none. */
 export function agentPlanLeft({ usageLimits: limits }: AgentUsage, clock: AgentLimitClock) {
-  const until = usageLimitedUntil(limits, clock.now);
+  const until = planLimitedUntil(limits, clock.now);
   const windows = limits?.windows ?? [];
-  // A limit of one model ("Weekly · Fable") is not the plan's: it stands among them all, below.
-  const plan = windows.filter((window) => !window.label.includes("·"));
-  const tightest = plan.toSorted((a, b) => remainingPercent(a) - remainingPercent(b))[0];
+  const tightest = planWindows(limits).toSorted(
+    (a, b) => remainingPercent(a) - remainingPercent(b),
+  )[0];
   if (tightest === undefined) return null;
   const left = remainingPercent(tightest);
   const when = tightest.kind === "other" ? tightest.label : WINDOW_WORDS[tightest.kind];
@@ -69,7 +85,7 @@ export function agentLimitTitle(
   agent: AgentUsage & { readonly name: string },
   clock: AgentLimitClock,
 ): string | null {
-  const until = usageLimitedUntil(agent.usageLimits, clock.now);
+  const until = planLimitedUntil(agent.usageLimits, clock.now);
   return until === null ? null : `${agent.name} is at its usage limit until ${clock.until(until)}`;
 }
 
@@ -86,7 +102,7 @@ export function agentUsageLimitLines(
   const limits = new Map<string, string>();
   for (const provider of providers) {
     const agent = agentIdForDriverKind(provider.driver);
-    const until = usageLimitedUntil(provider.usageLimits, clock.now);
+    const until = planLimitedUntil(provider.usageLimits, clock.now);
     if (agent !== undefined && until !== null && !limits.has(agent)) limits.set(agent, until);
   }
   if (pause !== undefined && !limits.has(pause.agent)) limits.set(pause.agent, pause.until);
@@ -110,7 +126,7 @@ export function continueOnAgent(
   for (const entry of entries) {
     if (entry.instanceId === current || !isProviderInstancePickerReady(entry) || !runnable(entry))
       continue;
-    if (usageLimitedUntil(entry.snapshot.usageLimits, now) !== null) continue;
+    if (planLimitedUntil(entry.snapshot.usageLimits, now) !== null) continue;
     const model = (entry.models.find((each) => each.isDefault) ?? entry.models[0])?.slug;
     if (model !== undefined)
       return { instanceId: entry.instanceId, name: entry.displayName, model } as const;

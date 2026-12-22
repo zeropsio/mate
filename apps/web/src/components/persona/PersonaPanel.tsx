@@ -3,7 +3,7 @@
  * it came from and its text under it; then the templates to start from, from Zerops and from the
  * organization, each the side panel's row (`PanelRows`). Every persona passes through the editor
  * before the Mate takes it: a template opens there on its text, so it can be changed first, and
- * Write your own, the page's one press at its head's edge, opens it empty.
+ * Write your own, the page's one press at its first group's end, opens it empty.
  *
  * `PersonaPanelBody` draws the page's model (`PersonaPanel.logic.ts`) and reports what the person
  * does; `PersonaPanel` feeds it from the Mate's settings and HQ and writes through the Mate's one

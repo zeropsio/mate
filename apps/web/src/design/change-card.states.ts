@@ -159,15 +159,16 @@ export default {
     { id: "failed-told", label: "Its check failed, its Mate told: no press" },
     {
       id: "merged",
-      label: "Merged, HQ counts nothing beside it: In v0.2.1, the version its slide makes",
+      label:
+        "Merged, HQ counts nothing beside it: Goes live in v0.2.1, the version its slide makes",
     },
-    { id: "merged-unread", label: "Merged, the release's version unread: Waits for a release" },
+    { id: "merged-unread", label: "Merged, the release's version unread: Not live yet" },
     { id: "merged-first-release", label: "Merged, no Production yet: Put live… sets one up" },
     {
       id: "merged-outside",
       label: "Merged, Production deployed outside Mate: it goes live from there",
     },
-    { id: "merged-next", label: "Merged: In v0.2.1 with 2 others" },
+    { id: "merged-next", label: "Merged: Goes live in v0.2.1 with 2 others" },
     {
       id: "merged-releasing",
       label: "Merged, its release on its way: Releasing v0.2.1, its steps' meter",

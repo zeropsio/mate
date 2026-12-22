@@ -12,17 +12,14 @@
 
 import type { placeLines } from "./projectCard.logic";
 import type {
-  FlowPullRequest,
   GroupFlow,
   ZeropsEnvironmentRole,
   CanonicalGroup,
   ProductionOffer,
 } from "@t3tools/client-runtime/zerops";
-import type { MateTintId } from "@t3tools/shared/brand";
 import type { PlaceLineRead } from "@t3tools/client-runtime/data/projections/place";
 import type { ReactNode } from "react";
 
-import type { MateFaceSize } from "../primitives";
 import type { PlaceVault } from "../vault/placeVault.logic";
 import type { ZeropsRowAction } from "../ZeropsProjectRow.logic";
 import { OverviewCardsStandIn } from "./OverviewStandIn";
@@ -49,17 +46,6 @@ export interface ProjectsFlowGroup<T> {
     readonly environments: ReadonlyArray<{ readonly role: ZeropsEnvironmentRole | undefined }>;
   };
   readonly flow: GroupFlow;
-  /**
-   * Unread, and its read is out: its line holds a skeleton rather than a
-   * claim. False for a group nobody will read (the organization's HQ not
-   * known), whose line says what is known.
-   */
-  readonly awaiting: boolean;
-  /**
-   * Its changes are unread and their read is out (`flowStepsAwaiting`): its pull requests and
-   * `main` hold a skeleton, whatever its deploys already say.
-   */
-  readonly changesAwaiting: boolean;
   /** The Mates' environments by project id, in the tree's order (`matesOf` pairs them). */
   readonly mates: ReadonlyMap<string, T>;
   /** Its stages and its production, by project id. */
@@ -72,8 +58,6 @@ export interface ProjectsFlowGroup<T> {
     readonly item: T;
     readonly role: ZeropsEnvironmentRole | undefined;
   }>;
-  /** The newest code change that landed, which `main`'s step names. */
-  readonly lastMerged: FlowPullRequest | undefined;
   /** The group's one line about itself — no name yet, or being set up. */
   readonly line: string | undefined;
   readonly placeholder: boolean;
@@ -148,10 +132,6 @@ export interface ZeropsProjectsFlowProps<T> {
    * overview card (`MateRow`), or a `page-card` in the grid of its project's own page (`OverviewMateCard`).
    */
   readonly renderMate: (item: T, options: MateRenderOptions) => ReactNode;
-  /** A Mate's face, beside its name in a row. */
-  readonly renderMateFace: (item: T, size: MateFaceSize) => ReactNode;
-  /** A Mate's tint: the colour of its changes on the project's line. */
-  readonly mateTint?: ((item: T) => MateTintId | undefined) | undefined;
   /** A pending shared birth's row, where HQ has one. */
   readonly renderComingBirth?: ((projectId: string) => ComingBirthRow | undefined) | undefined;
   /**
@@ -229,7 +209,7 @@ export interface ZeropsProjectsFlowProps<T> {
     | undefined;
   /**
    * What waits on the viewer in a project beside its release: Needs you's entries there, in its
-   * order (`needsYouIn`), lifted on its card with each one's press (`NeedsYouWait`).
+   * order (`needsYouIn`), said on its card with each one's press (`NeedsYouWait`).
    */
   readonly cardWaits?: ((entry: ProjectsFlowGroup<T>) => ReadonlyArray<NeedsYouEntry>) | undefined;
   /** Opens a Mate's conversation by its project, where a card's wait is met there. */

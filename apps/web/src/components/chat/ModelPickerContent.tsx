@@ -63,6 +63,7 @@ import {
 } from "../../providerInstances";
 import { providerModelKey, sortProviderModelItems } from "../../modelOrdering";
 import { hasRuntimeModelCatalog } from "../../providerModels";
+import { agentModels } from "./modelListState";
 
 type ModelPickerItem = {
   slug: string;
@@ -128,6 +129,19 @@ function shouldIncludeModelPickerOption(input: {
   );
 }
 
+/**
+ * Why an agent the picker lists cannot run, as its Mate said it (too old, a sign-in it could not
+ * verify, a check that failed): `null` for one that can, or that is not signed in, which its own
+ * panel says.
+ */
+function cannotRunReason(entry: {
+  readonly snapshot: Parameters<typeof agentModels>[0];
+  readonly displayName: string;
+}): string | null {
+  if (agentModels(entry.snapshot) !== "unusable") return null;
+  return entry.snapshot.message?.trim() || `${entry.displayName} can't run right now.`;
+}
+
 /** Where the menu stands: an agent's models, its older ones, or the agents that need a sign-in. */
 type PickerStep = "models" | "older" | "sign-ins";
 
@@ -189,8 +203,8 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
    */
   runsOn: ProviderInstanceId | null;
   /**
-   * All configured provider instances in display order. Used to render
-   * the sidebar (one button per instance) and to resolve display names.
+   * All configured provider instances in display order: the agents the picker lists, a line
+   * each, and where their display names are read.
    */
   instanceEntries: ReadonlyArray<ProviderInstanceEntry>;
   keybindings?: ResolvedKeybindingsConfig;
@@ -218,8 +232,11 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
    * never under another's, where it would read as that agent's choices.
    */
   beside?: ReactNode;
-  /** Opened for the effort (its shortcut): the arrows move the scale at once. */
-  startOn?: "models" | "effort";
+  /**
+   * Opened for the effort or the access (their shortcuts): the keyboard stands on that control at
+   * once, the arrows moving the scale or Enter opening the access.
+   */
+  startOn?: "models" | "effort" | "access";
   onInstanceModelChange: (instanceId: ProviderInstanceId, model: string) => void;
 }) {
   const {
@@ -236,7 +253,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
   const modelListRef = useRef<LegendListRef | null>(null);
   const pickerContentRef = useRef<HTMLDivElement>(null);
   const highlightedModelKeyRef = useRef<string | null>(null);
-  const startsOnEffort = useRef(props.startOn === "effort");
+  const startsOn = useRef(props.startOn ?? "models");
   const favorites = useClientSettings((s) => s.favorites ?? []);
   const activeEntry = props.instanceEntries.find(
     (entry) => entry.instanceId === props.activeInstanceId,
@@ -277,11 +294,13 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
   const updateSettings = useUpdateClientSettings();
 
   const focusSearchInput = useCallback(() => {
-    if (startsOnEffort.current) {
-      const scale = pickerContentRef.current?.parentElement?.querySelector<HTMLInputElement>(
-        "[data-effort-scale] input",
+    if (startsOn.current !== "models") {
+      const control = pickerContentRef.current?.parentElement?.querySelector<HTMLElement>(
+        startsOn.current === "effort"
+          ? "[data-effort-scale] input"
+          : '[data-composer-model-choices] [aria-label="Access"]',
       );
-      if (scale) return scale.focus({ preventScroll: true });
+      if (control) return control.focus({ preventScroll: true });
     }
     // Under a finger the search takes the caret only when it is tapped: focused for the person, it
     // raised the phone's keyboard over the list they opened the menu to pick from.
@@ -298,7 +317,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
 
   const goTo = useCallback(
     (instanceId: ProviderInstanceId, next: PickerStep, deeper: boolean) => {
-      startsOnEffort.current = false;
+      startsOn.current = "models";
       const height = frameRef.current?.offsetHeight ?? 0;
       leaving.current = { height, deeper };
       setHomeHeight((home) => Math.max(home, height));
@@ -466,25 +485,32 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
   ]);
 
   const isSearching = searchQuery.trim().length > 0;
-  const sidebarInstanceEntries = useMemo(
+  const pickerInstanceEntries = useMemo(
     () => instanceEntries.filter(isProviderInstancePickerVisible),
     [instanceEntries],
   );
   const otherAgents = useMemo(() => {
-    const ready: Array<(typeof sidebarInstanceEntries)[number]> = [];
+    const ready: Array<(typeof pickerInstanceEntries)[number]> = [];
     const waiting: typeof ready = [];
-    for (const entry of sidebarInstanceEntries) {
+    // Signed in but unable to run: listed, standing off, with its Mate's reason.
+    const cannotRun: Array<{ readonly entry: (typeof ready)[number]; readonly reason: string }> =
+      [];
+    for (const entry of pickerInstanceEntries) {
       if (entry.instanceId === props.activeInstanceId) continue;
       if (isProviderInstancePickerReady(entry) && !panelInstanceIds?.has(entry.instanceId))
         ready.push(entry);
       else if (selectableUnavailableInstanceIds?.has(entry.instanceId)) waiting.push(entry);
+      else {
+        const reason = cannotRunReason(entry);
+        if (reason !== null) cannotRun.push({ entry, reason });
+      }
     }
-    return { ready, waiting };
+    return { ready, waiting, cannotRun };
   }, [
     panelInstanceIds,
     props.activeInstanceId,
     selectableUnavailableInstanceIds,
-    sidebarInstanceEntries,
+    pickerInstanceEntries,
   ]);
 
   // Filter models based on search query and selected instance
@@ -493,44 +519,36 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
 
     // Apply tokenized fuzzy search across the combined provider/model search fields.
     if (searchQuery.trim()) {
-      const rankedMatches = result
-        .map((model) => ({
-          model,
-          score: scoreModelPickerSearch(
-            {
-              name: model.name,
-              ...(model.shortName ? { shortName: model.shortName } : {}),
-              ...(model.subProvider ? { subProvider: model.subProvider } : {}),
-              driverKind: model.driverKind,
-              providerDisplayName: model.instanceDisplayName,
-              isFavorite: favoritesSet.has(providerModelKey(model.instanceId, model.slug)),
-            },
-            searchQuery,
-          ),
-          isFavorite: favoritesSet.has(providerModelKey(model.instanceId, model.slug)),
-          tieBreaker: buildModelPickerSearchText({
+      const rankedMatches = result.flatMap((model) => {
+        const isFavorite = favoritesSet.has(providerModelKey(model.instanceId, model.slug));
+        const match = scoreModelPickerSearch(
+          {
             name: model.name,
             ...(model.shortName ? { shortName: model.shortName } : {}),
             ...(model.subProvider ? { subProvider: model.subProvider } : {}),
             driverKind: model.driverKind,
             providerDisplayName: model.instanceDisplayName,
-          }),
-        }))
-        .filter(
-          (
-            rankedModel,
-          ): rankedModel is {
-            model: ModelPickerItem;
-            score: number;
-            isFavorite: boolean;
-            tieBreaker: string;
-          } => rankedModel.score !== null,
+            isFavorite,
+          },
+          searchQuery,
         );
+        if (match === null) return [];
+        const tieBreaker = buildModelPickerSearchText({
+          name: model.name,
+          ...(model.shortName ? { shortName: model.shortName } : {}),
+          ...(model.subProvider ? { subProvider: model.subProvider } : {}),
+          driverKind: model.driverKind,
+          providerDisplayName: model.instanceDisplayName,
+        });
+        return [{ model, ...match, isFavorite, tieBreaker }];
+      });
 
       return rankedMatches
         .toSorted((a, b) => {
           // A legacy model never stands over a current one: Enter picks the first match.
           if (a.model.isLegacy !== b.model.isLegacy) return a.model.isLegacy ? 1 : -1;
+          // The words as typed beat scattered letters: "sol" is GPT-6.2 Sol, whichever agent runs.
+          if (a.literal !== b.literal) return a.literal ? -1 : 1;
           // The agent the conversation runs on comes first: another one is a bigger step.
           const aHere = a.model.instanceId === props.activeInstanceId;
           if (aHere !== (b.model.instanceId === props.activeInstanceId)) return aHere ? -1 : 1;
@@ -560,18 +578,20 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
     });
   }, [atHome, favoritesSet, flatModels, props.activeInstanceId, searchQuery, selectedInstanceId]);
 
-  // An older model the conversation runs on stands among the current ones, so its check is in sight.
+  // An older model the conversation runs on stands among the current ones, so its check is in sight;
+  // a starred one stands first among them, as its star says.
   const [currentModels, olderModels] = useMemo(() => {
-    const older = filteredModels.filter((model) => model.isLegacy);
+    const older = (model: ModelPickerItem) =>
+      model.isLegacy === true && !favoritesSet.has(providerModelKey(model.instanceId, model.slug));
     return [
       filteredModels.filter(
         (model) =>
-          !model.isLegacy ||
+          !older(model) ||
           (model.instanceId === props.activeInstanceId && model.slug === activeModelSlug),
       ),
-      older,
+      filteredModels.filter(older),
     ];
-  }, [activeModelSlug, filteredModels, props.activeInstanceId]);
+  }, [activeModelSlug, favoritesSet, filteredModels, props.activeInstanceId]);
   const visibleModels = isSearching
     ? filteredModels
     : step === "older"
@@ -770,7 +790,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
         event.preventDefault();
         event.stopPropagation();
         const next = adjacentModelPickerProvider({
-          entries: sidebarInstanceEntries,
+          entries: pickerInstanceEntries,
           selectedInstanceId,
           direction: command === "modelPicker.nextProvider" ? 1 : -1,
           selectableUnavailableInstanceIds,
@@ -810,7 +830,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
     props.activeInstanceId,
     selectableUnavailableInstanceIds,
     selectedInstanceId,
-    sidebarInstanceEntries,
+    pickerInstanceEntries,
   ]);
 
   useLayoutEffect(() => {
@@ -1046,7 +1066,10 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
                   </ComboboxListVirtualized>
                 </div>
                 <ComboboxEmpty>
-                  {isSearching ? "No model matches." : "No models to pick from."}
+                  {isSearching
+                    ? "No model matches."
+                    : ((selectedEntry === undefined ? null : cannotRunReason(selectedEntry)) ??
+                      "No models to pick from.")}
                 </ComboboxEmpty>
               </div>
             </Combobox>
@@ -1056,6 +1079,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
               entries={instanceEntries}
               onOpen={(instanceId) => goTo(instanceId, "models", true)}
               onOpenSignIns={() => goTo(selectedInstanceId, "sign-ins", true)}
+              cannotRun={otherAgents.cannotRun}
               ready={otherAgents.ready}
               signIn={signInOf}
               waiting={otherAgents.waiting}

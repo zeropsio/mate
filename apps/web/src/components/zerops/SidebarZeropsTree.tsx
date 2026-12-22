@@ -248,10 +248,6 @@ function groupIdOf(
 
 /** No Mate HQ is making here. */
 const NO_COMING: ReadonlyArray<ZeropsGroupPendingMember> = [];
-/**
- * The menu draws a flow's production and stages, which never read a member's addresses or
- * services (`groupFlow`): it reads none, so no project's services answer redraws the menu.
- */
 
 /**
  * One project's flow, as the menu needs it beside its application's flow: each declared

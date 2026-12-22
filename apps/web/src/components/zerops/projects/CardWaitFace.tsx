@@ -4,7 +4,7 @@ import { GitHubIcon } from "~/components/Icons";
 import { isMateWait, type NeedsYouEntry } from "~/zerops/waiting.logic";
 import { waitAskers } from "~/zerops/waitingKinds";
 
-import { MateFace, PersonAvatar } from "../primitives";
+import { MateFace, MateFaceAsMark, PersonAvatar } from "../primitives";
 
 /**
  * Who wants it, leading a wait's row on a project's card: the person who asked, else the Mate or
@@ -18,7 +18,9 @@ export function CardWaitFace({ wait }: { readonly wait: NeedsYouEntry }) {
     return <PersonAvatar name={person.called} picture={person.avatarUrl} size={24} />;
   if (isMateWait(item))
     return (
-      <MateFace shape={item.mate.shape} size={24} state={item.mate.face} tint={item.mate.tint} />
+      <MateFaceAsMark.Provider value={item.mate.chief === true}>
+        <MateFace shape={item.mate.shape} size={24} state={item.mate.face} tint={item.mate.tint} />
+      </MateFaceAsMark.Provider>
     );
   switch (item.kind) {
     case "crew":

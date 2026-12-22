@@ -220,7 +220,7 @@ export function SourcesPress({
 }
 
 const BOARD_WAY_WORDS = {
-  title: "Tasks Board",
+  title: "Task Board",
   whose: "Whose work the Board shows",
   all: "All",
   work: (mateName: string) => `${mateName}\u2019s work`,

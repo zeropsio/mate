@@ -14,7 +14,7 @@ function taskComposerPlaceholder(mate: string | null): string {
   return `Tell ${mate ?? "this Mate"} something about this task…`;
 }
 
-/** Aimed at a Draft (its card's Reply), the next message says what should change in it. */
+/** Aimed at a Draft (its card's Ask ‹Mate› to change it), the next message says what should change in it. */
 function draftComposerPlaceholder(mate: string | null): string {
   return `What should ${mate ?? "this Mate"} change?`;
 }

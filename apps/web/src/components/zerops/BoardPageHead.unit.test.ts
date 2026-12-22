@@ -40,7 +40,7 @@ it("MN572: The Board's head under its pill draws no trail and its own title, and
         .filter((words) => words === SOURCES_WORDS.name || words === "Add task to backlog"),
       sources: sourcesPress(board),
     }).toEqual({
-      title: "Tasks Board",
+      title: "Task Board",
       trail: 0,
       presses: [SOURCES_WORDS.name, "Add task to backlog"],
       sources: SOURCES_WORDS.name,

@@ -78,8 +78,9 @@ export function agentPanel(
 /**
  * Whether an agent's models can be used: `usable` when the picker lists them to pick, `loading` and
  * `unreachable` as {@link modelListState} says, `unusable` when the agent cannot run (signed out,
- * failing, no model provider): the picker marks it and its settings row says so. `null` for an agent
- * that is disabled or checked as not installed, which no picker offers.
+ * failing, no model provider): the picker lists it standing off with its Mate's reason, and its
+ * settings row says so. `null` for an agent that is disabled or checked as not installed, which no
+ * picker offers.
  */
 export type AgentModels = ModelListState | "usable" | "unusable";
 

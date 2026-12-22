@@ -57,6 +57,7 @@ import { type CrewPieceStopped, CrewStoppedPiece } from "../ask/CrewRunCard";
 import { useCrewAccess } from "../../zerops/crew/useCrewAccess";
 import { useCrewCommand } from "../../zerops/crew/useCrewCommand";
 import { useHeldHqAppDetail } from "../../zerops/useHqAppDetail";
+import { useProjectName } from "../../zerops/projectDoor";
 import { useSecondsNowMs } from "../../zerops/useNowMs";
 import { ConversationCard } from "../ask/AskCard";
 import { Button, InlineButton } from "../ui/button";
@@ -176,6 +177,7 @@ export function BuilderPieceRow({
   // The Mate's owner, whose Accept a piece waits for where this reader reads along.
   const project = useEnvironmentProjectRef(environmentId);
   const owner = zeropsMateOwnerOf(useHqProjectPerson(project?.projectId ?? "")?.owner, userId);
+  const appName = useProjectName(groupId);
   if (task === undefined || builder === null || environmentId === null) return null;
   const openSheet = () => openReview({ kind: "crew-task", environmentId, crewId, taskId: task.id });
   if (handed) {
@@ -244,6 +246,7 @@ export function BuilderPieceRow({
   return (
     <div className={TEXT_EDGE_OUT}>
       <OwnPieceCard
+        app={appName ?? ""}
         onOpen={openSheet}
         process={builderPieceProcess({ task, builder, mate: mateOf, owner: you, nowMs })}
         reader={reader}
@@ -259,17 +262,22 @@ const NO_PRESS = () => {};
 function OwnPieceCard({
   process,
   reader,
+  app,
   title,
   onOpen,
 }: {
   readonly process: WorkProcess;
   readonly reader: ProcessReader;
+  /** The application's name, for the path's tips. */
+  readonly app: string;
   readonly title: string;
   readonly onOpen: () => void;
 }) {
   const [minimised, setMinimised] = useState(false);
+  const facts = useMemo(() => ({ app }), [app]);
   return (
     <ChangeCard
+      facts={facts}
       minimised={minimised}
       number={undefined}
       onMinimised={setMinimised}

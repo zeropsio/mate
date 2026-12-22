@@ -1823,9 +1823,9 @@ const READ_ALONG_PIECES: NonNullable<ComponentProps<typeof CrewSection>["pieces"
       title: "Find an entry by its words",
       handle: "theo",
       moves: true,
-      words: null,
-      since: new Date(Date.now() - 1_165_000).toISOString(),
+      why: null,
     },
+    since: new Date(Date.now() - 1_165_000).toISOString(),
     face: { tint: "amber", shape: MATE_SHAPE_OF_TINT.amber, name: "Theo" },
   },
 ];

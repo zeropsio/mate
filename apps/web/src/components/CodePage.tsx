@@ -291,6 +291,7 @@ export function CodePage({
         letter={letter}
         note={file.notCommitted ? "Not committed" : undefined}
         path={file.filePath}
+        prevName={file.fileDiff.prevName}
       />
     );
     return (

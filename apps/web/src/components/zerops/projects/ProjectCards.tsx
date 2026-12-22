@@ -3,7 +3,7 @@
  * the row fits the window, and a card taller than it scrolls inside.
  *
  * A card carries the project's state and what waits on the viewer, never lists or rare verbs: its
- * name and menu, a line per place, its waits lifted, its Mates (`ProjectCard`).
+ * name and menu, a line per place, its waits, its Mates (`ProjectCard`).
  *
  * Structural like the list it replaced: a Mate's row, the project's menu, the release's door and
  * its waits' verbs are the page's slots (`ZeropsProjectsFlowProps`).
@@ -29,7 +29,7 @@ import {
   type ReactNode,
 } from "react";
 
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { useAppTaskSource } from "~/zerops/useTaskSourceSettings";
 import { useAccountOrgId, useProjection } from "~/zerops/ZeropsAccountData";
 import { hqMatesAnswered } from "@t3tools/client-runtime/data/projections/mate";
@@ -47,14 +47,18 @@ import {
   cardReady,
   foldMates,
   mateIsLoud,
+  placeFixWords,
   placeLabel,
   type PlaceLine as PlaceLineData,
   stageRemovingLine,
 } from "./projectCard.logic";
-import { NeedsYouWait, WaitRow } from "./NeedsYouWait";
+import { NeedsYouWait, WaitRow, type OpenMateIn } from "./NeedsYouWait";
+import { usePlaceFix } from "./usePlaceFix";
+import { placePageLocation } from "../../settingsNext/settingsNext.logic";
 import { useStagesBeingRemoved } from "../system/useStagesBeingRemoved";
 import { comingMateLine, stopLine } from "./projectsView.logic";
 import { useReleaseOffers } from "~/zerops/useAppWork";
+import type { NeedsYouEntry } from "~/zerops/waiting.logic";
 import { ComingMateRow } from "../system/MateRow";
 import { PlaceLine } from "../system/PlaceLine";
 import { placeVaultOf, type PlaceVault } from "../vault/placeVault.logic";
@@ -477,7 +481,6 @@ function QuietPlace({ children }: { readonly children: string }) {
   );
 }
 
-/** How long ago a change last moved, as a menu row says its time: "3h", "2d". */
 /** A Mate being created: waking, named, how far its birth has got, nothing to press. */
 function CardComingMate<T>({
   mate,
@@ -502,8 +505,8 @@ function CardComingMate<T>({
 const CARD_MATES = 3;
 
 /**
- * A card's Mates: up to three, the ones that need someone first, each as its menu row says it and
- * never lifted (what waits on the viewer is the card's Needs you); "+ N more" opens the
+ * A card's Mates: up to three, the ones that need someone first, each as its menu row says it
+ * (what waits on the viewer is the card's Needs you); "+ N more" opens the
  * project's page, and *+ Add a Mate* is the label's action.
  */
 function CardMates<T>({
@@ -617,7 +620,7 @@ const CARD_WAITS = 3;
 const READY_FOR_PRODUCTION = "Ready for production";
 
 /**
- * What waits on the viewer in a project, lifted: whoever wants something of them, each in a
+ * What waits on the viewer in a project: whoever wants something of them, each in a
  * sentence with its one verb, the most urgent first; past three the rest open here in place.
  */
 function CardWaits({
@@ -681,6 +684,67 @@ function CardWaits({
   );
 }
 
+/**
+ * A broken production, first among what waits: in its own words, and the viewer's own Mate in the
+ * project asked to fix it (`usePlaceFix`); with none of theirs there, its page, which says why.
+ */
+function BrokenPlaceWait({
+  groupId,
+  project,
+  line,
+}: {
+  readonly groupId: string;
+  readonly project: string;
+  readonly line: PlaceLineData;
+}) {
+  const fix = usePlaceFix(groupId)?.(line);
+  const navigate = useNavigate();
+  const { projectId } = line;
+  const words = placeFixWords(line, fix?.name, project);
+  const onVerb =
+    fix?.onAsk ??
+    (projectId === undefined
+      ? undefined
+      : () => {
+          void navigate(placePageLocation(groupId, projectId));
+        });
+  return (
+    <WaitRow
+      face={<PlaceDot dot={line.dot} />}
+      text={words.text}
+      verb={
+        onVerb === undefined ? null : (
+          <Button aria-label={words.label} onClick={onVerb} size="sm" variant="secondary">
+            {words.verb}
+          </Button>
+        )
+      }
+      waitKey="place"
+    />
+  );
+}
+
+/** What waits on the viewer on no project's card, as a card says it and as wide as one. */
+export function WaitsElsewhere({
+  waits,
+  openMate,
+}: {
+  readonly waits: ReadonlyArray<NeedsYouEntry>;
+  readonly openMate: OpenMateIn;
+}) {
+  return (
+    <div className="-mt-4 max-w-95">
+      <CardWaits
+        project={NEEDS_YOU_WORD}
+        waits={waits.map((wait) => ({
+          key: wait.key,
+          row: <NeedsYouWait entry={wait} openMate={openMate} />,
+        }))}
+      />
+    </div>
+  );
+}
+
 /** The stops whose read failed, by name and what they say, beside their one attempt. */
 function StopReads<T>({ entry }: { readonly entry: ProjectsFlowGroup<T> }) {
   const { production, stages } = entry.flow;
@@ -710,7 +774,7 @@ function StopReads<T>({ entry }: { readonly entry: ProjectsFlowGroup<T> }) {
 /**
  * A project's card, top to bottom: its name, which opens its page, and its ···; production and
  * each stage, one line each, which open the place — production's one slot holding *Put it live*,
- * its run or its address (`ProductionRow`); what waits on the viewer, lifted; its Board's Drafts and Backlog (`CardBoard`); and its
+ * its run or its address (`ProductionRow`); what waits on the viewer; its Board's Drafts and Backlog (`CardBoard`); and its
  * Mates. Its changes, its history and production's rarer verbs are on its pages and in its ··· (P2).
  */
 function ProjectCard<T>({
@@ -761,16 +825,38 @@ function ProjectCard<T>({
     flow.production,
   );
   const productionRows = productionRowsOf(slot.slot, !notLive && production !== undefined);
-  // What waits on the viewer in the project, in Needs you's order (`needsYouIn`).
+  // A broken production first, the most urgent; then the rest in Needs you's order (`needsYouIn`).
+  const broken =
+    production !== undefined && (production.dot === "down" || production.dot === "failed")
+      ? production
+      : undefined;
   const cardWaits = props.cardWaits?.(entry) ?? [];
   const openMate = props.openWaitMate;
   const waits =
     openMate === undefined
       ? []
-      : cardWaits.map((wait) => ({
-          key: wait.key,
-          row: <NeedsYouWait entry={wait} openMate={openMate} />,
-        }));
+      : [
+          ...(broken === undefined
+            ? []
+            : [
+                {
+                  key: "place",
+                  row: (
+                    <BrokenPlaceWait groupId={group.groupId} line={broken} project={group.name} />
+                  ),
+                },
+              ]),
+          ...cardWaits
+            // A failed release is that broken production: its row above says it.
+            .filter(
+              (wait) =>
+                broken === undefined || wait.kind === "hold" || wait.item.kind !== "release",
+            )
+            .map((wait) => ({
+              key: wait.key,
+              row: <NeedsYouWait entry={wait} openMate={openMate} />,
+            })),
+        ];
   const releaseWait = {
     key: "release",
     row: (

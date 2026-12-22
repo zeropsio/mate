@@ -1,7 +1,8 @@
 /**
  * The model picker's agents: the one whose models it lists, at its head with what is left of its
- * plan, and under the models every other agent the person can go on with, a line each. Agents that
- * need a sign-in first fold into one line, in the words the Mate's settings use.
+ * plan, and under the models every other agent the person can go on with, a line each. One that is
+ * signed in but cannot run stands off on its line, its Mate's reason its tooltip. Agents that need a
+ * sign-in first fold into one line, in the words the Mate's settings use.
  */
 import { SIGN_IN_WORDS } from "@t3tools/client-runtime/zerops/signInWords";
 import type { ProviderInstanceId } from "@t3tools/contracts";
@@ -131,6 +132,34 @@ function AgentRow(props: {
   );
 }
 
+/** A signed-in agent that cannot run: its line stands off, and says why to a pointer or the keyboard. */
+function CannotRunRow(props: {
+  readonly entry: Agent;
+  readonly entries: ReadonlyArray<Agent>;
+  readonly reason: string;
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Row
+            aria-disabled
+            lead={<AgentIcon entries={props.entries} entry={props.entry} />}
+            meta={<Text variant="meta">Unavailable</Text>}
+            pressable
+            render={<button type="button" />}
+            size="bar"
+            title={<Text variant="description">{props.entry.displayName}</Text>}
+          />
+        }
+      />
+      <TooltipPopup side="top" variant="rich">
+        {props.reason}
+      </TooltipPopup>
+    </Tooltip>
+  );
+}
+
 /** Agents a line each: one that only needs signing in starts that at once, another opens. */
 export function ModelPickerAgentRows(props: {
   readonly agents: ReadonlyArray<Agent>;
@@ -155,10 +184,14 @@ export function ModelPickerAgentRows(props: {
   );
 }
 
-/** The other agents: `ready` can go on with the conversation now, `waiting` need a sign-in first. */
+/**
+ * The other agents: `ready` can go on with the conversation now, `cannotRun` are signed in but
+ * cannot run (with their Mate's reason), `waiting` need a sign-in first.
+ */
 export function ModelPickerOtherAgents(props: {
   readonly entries: ReadonlyArray<Agent>;
   readonly ready: ReadonlyArray<Agent>;
+  readonly cannotRun: ReadonlyArray<{ readonly entry: Agent; readonly reason: string }>;
   readonly waiting: ReadonlyArray<Agent>;
   readonly waitingTitle: string;
   readonly signIn: (entry: Agent) => (() => void) | null;
@@ -166,7 +199,7 @@ export function ModelPickerOtherAgents(props: {
   readonly onOpenSignIns: () => void;
 }) {
   const clock = useAgentLimitClock();
-  if (props.ready.length + props.waiting.length === 0) return null;
+  if (props.ready.length + props.cannotRun.length + props.waiting.length === 0) return null;
   const [only] = props.waiting;
   return (
     <div className="flex shrink-0 flex-col border-rule border-t p-2" data-model-picker-agents="">
@@ -177,6 +210,14 @@ export function ModelPickerOtherAgents(props: {
           key={entry.instanceId}
           meta={agentPlanLeft(entry.snapshot, clock)?.words ?? null}
           onOpen={props.onOpen}
+        />
+      ))}
+      {props.cannotRun.map(({ entry, reason }) => (
+        <CannotRunRow
+          entries={props.entries}
+          entry={entry}
+          key={entry.instanceId}
+          reason={reason}
         />
       ))}
       {only === undefined ? null : props.waiting.length === 1 ? (

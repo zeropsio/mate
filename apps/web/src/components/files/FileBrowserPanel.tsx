@@ -381,7 +381,10 @@ export default function FileBrowserPanel({
         </>
       ) : (
         <>
-          <PanelBar data-surface-subheader>{searchField}</PanelBar>
+          <PanelBar data-surface-subheader>
+            {searchField}
+            <PanelRefresh onRefresh={handleRefresh} pending={entriesQuery.isPending} />
+          </PanelBar>
           {held ?? tree}
         </>
       )}

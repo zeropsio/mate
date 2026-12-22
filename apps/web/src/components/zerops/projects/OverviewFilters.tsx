@@ -32,7 +32,7 @@ export function OverviewFilters({
   counted,
 }: {
   readonly show: OverviewShow | undefined;
-  /** How many projects something waits on the viewer in. */
+  /** What waits on the viewer, as Needs you counts it (`NeedsYouList`). */
   readonly waiting: number;
   /** How many projects something runs in now (`projectWorks`). */
   readonly working: number;
@@ -155,7 +155,7 @@ export function OverviewFilterEmpty({
     <div data-zerops-surface="overview-filter-empty" role="status">
       <EmptyState action={back} mark={<MateFace size={32} state="idle" tint="slate" />}>
         {show === "waiting"
-          ? "Nothing waits on you. A question from one of your Mates, a change to review or a release to make shows up here."
+          ? "Nothing waits on you. A question from one of your Mates, a change to review or a release somebody asks you for shows up here."
           : show === "working"
             ? "Nothing is running. A Mate at work or a crew on its run shows up here."
             : "No Mate of yours yet. The projects where you have a Mate show up here."}

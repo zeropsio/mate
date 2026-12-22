@@ -1,7 +1,6 @@
 /**
  * A crew's line: whether it runs, who works, how far it is and since when, the one model every
- * place that says it draws (over the composer, under its Mate on the overview, at the head of its
- * block in the crews card). It reads the pulse its Mate worked out (`CrewPulse`) from the Mate's
+ * place that says it draws. It reads the pulse its Mate worked out (`CrewPulse`) from the Mate's
  * own frame or from HQ's digest of the Mate; it never works out by itself whether a crew runs.
  *
  * Pure: a Mate older than the pulse sends none, and its crews have no line.
@@ -18,7 +17,7 @@ import type { CrewDigest } from "@t3tools/shared/mateLink";
 
 import { handedPieceMoment } from "./builderWork.ts";
 import type { CrewClusterFace } from "./crewLineUp.ts";
-import { crewRunTasks } from "./crewRunStanding.ts";
+import { crewPiecesCounted, crewRunTasks } from "./crewRunStanding.ts";
 import {
   CREW_PROCESS_WORDS,
   CREW_PULSE_WORDS,
@@ -176,7 +175,8 @@ export function crewPulseLine(input: {
         input.owner,
       ),
     since: pulse.since,
-    progress: input.progress !== null && input.progress.total > 0 ? input.progress : null,
+    progress:
+      input.progress === null ? null : crewPiecesCounted(input.progress.done, input.progress.total),
   };
 }
 
@@ -297,6 +297,24 @@ export function crewPulseWho(snapshot: Pick<CrewSnapshot, "pulse">): ReadonlySet
   return pulse === undefined || pulse.kind === "unknown" ? null : new Set(pulse.who);
 }
 
+/** A builder is at a piece of its own now: it builds it, or its check runs. */
+const OWN_WORK: ReadonlySet<CrewTask["state"]> = new Set(["working", "checking"]);
+
+/** The pieces builders are at that a person asked them for themselves, no run of their crew on. */
+const ownWork = (snapshot: Pick<CrewSnapshot, "board">) =>
+  snapshot.board.tasks.filter((task) => task.direct === true && OWN_WORK.has(task.state));
+
+/**
+ * Who of a crew works now, whether its run is on or a person asked one of its builders for a piece
+ * themselves: its pulse's `who`, else the builders at a piece of their own. What lights a face in
+ * the bar and gives it a row in the crews card.
+ */
+export function crewAtWorkNow(
+  snapshot: Pick<CrewSnapshot, "pulse" | "board">,
+): ReadonlySet<string> {
+  return crewPulseWho(snapshot) ?? new Set(ownWork(snapshot).map((task) => task.owner));
+}
+
 /** Whether a crew's run stands paused, by a person or at a plan's limit: nobody goes on by itself. */
 export function crewPulsePaused(pulse: CrewPulse | undefined): boolean {
   return pulse?.kind === "waits" && (pulse.on === "paused" || pulse.on === "limit");
@@ -326,13 +344,17 @@ export interface CrewPulsePieces {
   }>;
 }
 
+/** A piece of the plan nobody is on yet, a plan still to be accepted included. */
+const WAITS_ITS_TURN: ReadonlySet<CrewTask["state"]> = new Set(["proposed", "queued"]);
+
 /** A piece someone is on: given out and not yet built. */
 const UNDER_WAY: ReadonlySet<CrewTask["state"]> = new Set(["working", "rework", "blocked"]);
 
 /**
  * A crew's pieces under way in its plan's order, a review among them, each moving only while its
  * crewmate is in its pulse's `who`; one that does not says why as its builder's card does
- * (`handedPieceProcess`). Built and finished pieces are no rows. `null` while it has no pulse.
+ * (`handedPieceProcess`). Built and finished pieces are no rows. With no pulse, the pieces its
+ * builders are at that a person asked them for themselves; `null` for none.
  */
 export function crewPulsePieces(input: {
   readonly snapshot: Pick<CrewSnapshot, "pulse" | "board" | "run" | "crewmates">;
@@ -340,7 +362,16 @@ export function crewPulsePieces(input: {
 }): CrewPulsePieces | null {
   const { snapshot, mateName } = input;
   const who = crewPulseWho(snapshot);
-  if (who === null) return null;
+  if (who === null) {
+    const own = ownWork(snapshot).map((task) => ({
+      taskId: task.id,
+      title: crewTaskName(task.title),
+      handle: task.owner,
+      moves: true,
+      why: null,
+    }));
+    return own.length === 0 ? null : { pieces: own, next: [] };
+  }
   const tasks = crewRunTasks(snapshot.board.tasks, snapshot.run);
   const titleOf = (task: CrewTask) => {
     const reviewed =
@@ -376,7 +407,7 @@ export function crewPulsePieces(input: {
       };
     });
   const next = tasks
-    .filter((task) => task.state === "queued" && crewCountsAsPiece(task))
+    .filter((task) => WAITS_ITS_TURN.has(task.state) && crewCountsAsPiece(task))
     .map((task) => ({ taskId: task.id, title: titleOf(task), handle: task.owner }));
   return { pieces, next };
 }

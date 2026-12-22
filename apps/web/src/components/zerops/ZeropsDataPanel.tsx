@@ -74,7 +74,6 @@ import { Card } from "../ui/card";
 import { Input } from "../ui/input";
 import { PanelEmpty, PanelPageBody } from "../sidePanel/PanelPageParts";
 import { dataPickerState } from "./dataPicker.logic";
-import { PanelRefresh } from "../sidePanel/PanelPageParts";
 import { DataPicker, type DataServiceRowView } from "./DataPicker";
 import { ZeropsDataFilters } from "./ZeropsDataFilters";
 import { ZeropsDataQuery } from "./ZeropsDataQuery";
@@ -317,7 +316,8 @@ export function ZeropsDataPanel({
           };
         });
 
-  // A Mate with one database shows its tables straight away, once: back on the list, it stays.
+  // A Mate with one database shows its tables straight away, once: the picker hands its tab to the
+  // database's (`openData`).
   const openedOnly = useRef(false);
   const only = service === undefined && listed?.length === 1 ? listed[0] : undefined;
   const onlyHostname = only?.canBrowse === true ? only.hostname : undefined;
@@ -1285,10 +1285,7 @@ export function ZeropsDataPanel({
                   ? "Size unknown"
                   : `${database.summary.size} B`}
               </span>
-              <span className="flex shrink-0 items-center gap-1">
-                Read only
-                <PanelRefresh onRefresh={refreshDetail} />
-              </span>
+              <span>Read only</span>
             </div>
             <div className="flex items-center justify-between gap-2">
               {database.summary === undefined && database.readStates.summary?.pending ? (

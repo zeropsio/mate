@@ -307,10 +307,10 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
   },
   {
-    // Whether an agent's account is at its usage limit and until when, as its provider reports its
+    // Whether an agent's plan is at its usage limit and until when, as its provider reports its
     // windows, and the agent a limit's work goes on with: the composer's model control, the
-    // picker's rail, the agents' settings rows and the limit pause read these answers, never a
-    // conversation's pause, which lifts when its work goes on with another agent.
+    // picker's agent rows, the agents' settings rows and the limit pause read these answers, never
+    // a conversation's pause, which lifts when its work goes on with another agent.
     concept: "agent usage limit",
     owner: [`${WEB}/components/chat/agentUsageLimit.ts`],
     answer: [
@@ -1621,6 +1621,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "digestCrewWorks",
       "snapshotCrewPulse",
       "crewPulseWho",
+      "crewAtWorkNow",
       "crewPulsePaused",
       "crewPulsePieces",
     ],
@@ -1632,7 +1633,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     // these answers and works nothing out.
     concept: "a Mate's crews in its conversation",
     owner: [`${WEB}/components/zerops/crew/crewPulseReads.ts`],
-    answer: ["useCrewCardRuns", "useCrewWait", "useCrewRunMeter", "CrewWait"],
+    answer: ["useCrewCardRuns", "useCrewWait", "useCrewsWaitFor", "useCrewRunMeter"],
     derive: [],
     read: "`useCrewCardRuns` for who does what in the crews card, `useCrewWait` for what of the crew at work waits on the reader and its press, `useCrewRunMeter` for a crew's card on the Crew page",
   },
@@ -1874,6 +1875,13 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     answer: ["useMatesListingSettled"],
     derive: [],
     read: "`useMatesListingSettled` from `zerops/fixMates.ts`: a name the listing lacks says nothing before it",
+  },
+  {
+    concept: "asking a Mate to fix a place",
+    owner: [`${WEB}/components/zerops/projects/usePlaceFix.ts`],
+    answer: ["usePlaceFix"],
+    derive: [],
+    read: "`usePlaceFix` from `components/zerops/projects/usePlaceFix.ts`: which of the viewer's Mates is asked, with the problem written, on the overview's card and the project's page alike",
   },
   {
     concept: "a vault save's restarts at HQ",
@@ -2278,7 +2286,8 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "useAppNeedsYou",
       "AppNeedsYou",
       "needsYouList",
-      // Needs you's entries in one project, in its order: what its overview card asks.
+      // Needs you's entries, and those in one project: what its overview card asks.
+      "needsYouEntries",
       "needsYouIn",
       "signInAsked",
       "waitingCountWords",

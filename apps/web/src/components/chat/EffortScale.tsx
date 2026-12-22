@@ -4,7 +4,7 @@
  * Ultrathink) is a press of its own under it, on or off. A model whose choices are no such scale
  * offers them as segments.
  */
-import { type ReactNode, useState } from "react";
+import { type ReactElement, type ReactNode, useRef, useState } from "react";
 
 import { Slider } from "../ui/slider";
 import { Text } from "../ui/text";
@@ -47,10 +47,18 @@ export function ModeToggle(props: {
       </span>
     </Toggle>
   );
-  if (props.description === undefined) return toggle;
+  return <Described description={props.description}>{toggle}</Described>;
+}
+
+/** A choice with what it does as its tooltip, where its option says it. */
+function Described(props: {
+  readonly description: string | undefined;
+  readonly children: ReactElement;
+}) {
+  if (props.description === undefined) return props.children;
   return (
     <Tooltip>
-      <TooltipTrigger render={toggle} />
+      <TooltipTrigger render={props.children} />
       <TooltipPopup side="top" variant="rich">
         {props.description}
       </TooltipPopup>
@@ -72,19 +80,42 @@ export function EffortScale(props: {
   const scaled = steps.length >= SCALE_FROM;
   const beside = scaled ? props.options.filter((option) => !SCALE.has(option.id)) : [];
   const chosen = props.options.find((option) => option.id === props.value);
-  const fallback = steps.find((option) => option.isDefault) ?? steps[0];
+  const byDefault = props.options.find((option) => option.isDefault);
+  // What the heading names: the choice, else what runs without one.
+  const shown = chosen ?? byDefault;
   const at = steps.findIndex((option) => option.id === props.value);
   // A press beside the scale sets the effort itself. Turned off, it gives back the step it took;
   // the scale moved meanwhile leaves it for the step picked.
   const [step, setStep] = useState(at === -1 ? null : (props.value ?? null));
   if (at !== -1 && step !== props.value) setStep(props.value);
+  // While nothing on the scale is chosen (a press beside it is on, or the model names no default
+  // and none was picked) the thumb stands where a press beside it gives back: the step it took,
+  // else the default's, else the middle of the scale.
+  const took = steps.findIndex((option) => option.id === step);
+  const defaultAt = steps.findIndex((option) => option.isDefault);
+  const stands =
+    at !== -1
+      ? at
+      : took !== -1
+        ? took
+        : defaultAt !== -1
+          ? defaultAt
+          : Math.floor((steps.length - 1) / 2);
+  /** The step a slide or a key moved to in this press, so its end does not choose it twice. */
+  const moved = useRef<string | null>(null);
   return (
     <div className="flex flex-col gap-1.5" data-effort-scale="">
       <div className="flex items-baseline justify-between gap-2">
         <Text variant="label">{props.label}</Text>
         <span className="flex items-baseline gap-1.5">
-          <Text variant="heading">{chosen?.label ?? ""}</Text>
-          {chosen?.isDefault ? <Text variant="meta">default</Text> : null}
+          <Described description={shown?.description}>
+            <Text variant="heading">{shown?.label ?? "Model's default"}</Text>
+          </Described>
+          {byDefault === undefined ? null : (
+            <Text variant="meta">
+              {shown?.isDefault ? "default" : `${byDefault.label} by default`}
+            </Text>
+          )}
         </span>
       </div>
       {scaled ? (
@@ -97,11 +128,21 @@ export function EffortScale(props: {
             min={0}
             onValueChange={(index) => {
               const next = steps[index];
-              if (next !== undefined && next.id !== props.value) props.onValueChange(next.id);
+              if (next === undefined || next.id === props.value) return;
+              moved.current = next.id;
+              props.onValueChange(next.id);
+            }}
+            // A press on the step the thumb already stands on changes no value, so the slider says
+            // nothing of it: while nothing on the scale is chosen, its end chooses that step.
+            onValueCommitted={(index) => {
+              const next = steps[index];
+              const slid = moved.current;
+              moved.current = null;
+              if (slid === null && at === -1 && next !== undefined) props.onValueChange(next.id);
             }}
             step={1}
             stops={steps.length}
-            value={at === -1 ? steps.length - 1 : at}
+            value={stands}
           />
           <div aria-hidden className="-mt-1 flex justify-between">
             <Text variant="meta">Faster</Text>
@@ -117,9 +158,9 @@ export function EffortScale(props: {
           value={props.value === null ? [] : [props.value]}
         >
           {props.options.map((option) => (
-            <Toggle key={option.id} value={option.id}>
-              {option.label}
-            </Toggle>
+            <Described description={option.description} key={option.id}>
+              <Toggle value={option.id}>{option.label}</Toggle>
+            </Described>
           ))}
         </ToggleGroup>
       )}
@@ -135,7 +176,7 @@ export function EffortScale(props: {
               label={option.label}
               on={props.value === option.id}
               onChange={(on) => {
-                const next = on ? option.id : (step ?? fallback?.id);
+                const next = on ? option.id : steps[stands]?.id;
                 if (next !== undefined) props.onValueChange(next);
               }}
             />

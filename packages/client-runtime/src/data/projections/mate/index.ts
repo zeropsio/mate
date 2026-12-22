@@ -22,7 +22,9 @@ import {
 import { recordedMateFace } from "../../../zerops/mateTints.ts";
 import { MATE_WORD } from "../../../zerops/mateWord.ts";
 import {
+  mainPreviewBuilds,
   mainPreviewHosts,
+  mainPreviewRuns,
   type MainPreviewHost,
   type StageHold,
 } from "../../../zerops/changeSites.ts";
@@ -33,6 +35,7 @@ import { projectsScope } from "../../families/project.ts";
 import type { Projection, ProjectionReads } from "../../store.ts";
 import type { Instant } from "../../../zerops/environments/exchange.ts";
 import { sameValue } from "../equal.ts";
+import { hqAppDetail, mateTierHosts } from "../hqAppDetail.ts";
 import { hqMateLink, hqMateOverview, hqMatePresence } from "../hqMates.ts";
 import type { MateProjectKey } from "../mateAttention.ts";
 import { mateLink } from "../mateLinks.ts";
@@ -864,6 +867,30 @@ export const mateStageOf: Projection<{ readonly projectId: string }, StageHold |
     return { follows, repos };
   },
   equals: sameValue,
+};
+
+/**
+ * `mate.mainPreviewBuilding`, keyed by its project in its application: whether one of its main's
+ * previews builds now, by its run's own state (`mainPreviewBuilds`); an unread placement says
+ * none does.
+ */
+export const mainPreviewBuilding: Projection<
+  { readonly orgId: string; readonly appId: string; readonly mateProjectId: string },
+  boolean
+> = {
+  name: "mainPreviewBuilding",
+  keyOf: ({ orgId, appId, mateProjectId }) => `${orgId}/${appId}/${mateProjectId}`,
+  derive: (read, { orgId, appId, mateProjectId }) => {
+    const parts = mateRunsRead(read, mateProjectId, { orgId, appId });
+    const detail = read.derived(hqAppDetail, { orgId, appId });
+    return (
+      parts.known && mainPreviewBuilds(mainPreviewRuns(parts.runs?.runs, mateTierHosts(detail)))
+    );
+  },
+  equals: sameValue,
+  demand: (_read, { appId, mateProjectId }) => [
+    mateDetailDemand(mateDetailOwner(mateProjectId, appId)),
+  ],
 };
 
 /**

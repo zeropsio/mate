@@ -4,7 +4,7 @@
  * does. The press is the caller's, which carries `aria-expanded` for the unfolding mark to turn by.
  */
 import { changeFileParts } from "@t3tools/client-runtime/zerops";
-import { ChevronDownIcon, ChevronRightIcon } from "lucide-react";
+import { ArrowRightIcon, ChevronDownIcon, ChevronRightIcon } from "lucide-react";
 
 import { DiffStat } from "~/components/ui/diff-stat";
 import { Text } from "~/components/ui/text";
@@ -22,6 +22,7 @@ const LETTER_INK: Readonly<Partial<Record<ChangedFileLetter, string>>> = {
 
 export function ChangedFileLine({
   path,
+  prevName,
   letter,
   additions,
   deletions,
@@ -29,6 +30,8 @@ export function ChangedFileLine({
   does = "unfolds",
 }: {
   readonly path: string;
+  /** The path it had before a rename, said before the one it has now. */
+  readonly prevName?: string | undefined;
   /** What happened to it; none where that is not known. */
   readonly letter: ChangedFileLetter | undefined;
   readonly additions: number;
@@ -52,6 +55,15 @@ export function ChangedFileLine({
       </span>
       {/* The folder gives way first: a deep path keeps its file's name. */}
       <span className="flex min-w-0 leading-5">
+        {prevName === undefined ? null : (
+          <>
+            <span className="min-w-0 truncate text-muted-foreground">{prevName}</span>
+            <ArrowRightIcon
+              aria-hidden="true"
+              className="mx-1 size-3.5 shrink-0 self-center text-muted-foreground"
+            />
+          </>
+        )}
         <span className="min-w-0 truncate text-muted-foreground">{dir}</span>
         <span className="max-w-full shrink-0 truncate">{name}</span>
       </span>
