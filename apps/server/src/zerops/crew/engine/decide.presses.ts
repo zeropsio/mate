@@ -576,6 +576,7 @@ export const message = (
   text: string,
   as: Principal,
   attachments: ReadonlyArray<ChatAttachment>,
+  /** Where a builder's own piece opens its Draft once it lands: the Mate's main conversation. */
   mate?: ConversationId,
   /** The crew's card it is drawn as; none for the person's own words. */
   card: SentCard["card"] | null = null,
@@ -583,7 +584,7 @@ export const message = (
   const member = b.member(handle);
   const sent = { text, card };
   // A person's own words, not a crew's card or the Mate's.
-  const persons = as.kind === "person" && mate === undefined && card === null;
+  const persons = as.kind === "person" && card === null;
   if (member.kind === "lead" && persons) leadHears(b, handle);
   if (member.active !== null) {
     sendTurn(

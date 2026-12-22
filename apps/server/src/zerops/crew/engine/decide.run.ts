@@ -2449,13 +2449,14 @@ export const askMate = (
 };
 
 /**
- * Puts the lead's own question of the platform to the Mate's conversation the run reports to, which
- * answers it with a message to the lead; false where no such conversation is known.
+ * Puts the lead's own question of the platform to the Mate's conversation the crew's run reports
+ * to, over or not (a lead still answers after its run's end), which answers it with a message to
+ * the lead; false where no such conversation is known.
  */
 export const leadAsksMate = (b: Builder, lead: MemberRecord, question: string): boolean => {
-  const run = runOn(b.state);
-  const to = run === undefined ? undefined : reportsTo(b.state, run);
-  if (run === undefined || to === undefined) return false;
+  const { run } = b.state;
+  const to = run === null ? undefined : reportsTo(b.state, run);
+  if (run === null || to === undefined) return false;
   const sent = crewLeadMateAsk({
     ...crewNameOf(b.state),
     handle: lead.handle,

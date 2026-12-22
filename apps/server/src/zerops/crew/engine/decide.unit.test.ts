@@ -998,6 +998,33 @@ it("CD-LEADASKSMATE: The lead's own question of the platform, with needs mate, g
   expect([toMateCards(w), snapshot.attention.map((row) => row.kind)]).toEqual([["question"], []]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | const { run } = b.state; → const run = runOn(b.state) ?? null;
+it("CD-LEADASKSAFTER: A question of the platform a lead asks its Mate once its run has finished still goes to the Mate's conversation, never onto Needs you; breaks: a lead answering a late message asks whether its crew's copies went back, and the person is asked for days after the run ended", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), writer("backend")));
+  w.press({ _tag: "start", ...LEAD_LANDS, from: { conversationId: "mate-thread" } }, OTHER);
+  w.quiet();
+  w.press({ _tag: "finish", runId: w.state.run!.id }, OTHER);
+  w.quiet();
+  expect(w.state.run?.state).toBe("finished");
+  w.run("lead");
+  w.tool("lead", {
+    tool: "report",
+    input: {
+      status: "blocked",
+      summary: "One more piece came up.",
+      question: "Is this run closed, with its copies returned?",
+      needs: "mate",
+    },
+  });
+  w.end("lead");
+  const snapshot = crewSnapshotOf(w.state, { ...VIEW, nowMs: w.now });
+  expect([toMateCards(w).at(-1), snapshot.attention.map((row) => row.kind)]).toEqual([
+    "question",
+    [],
+  ]);
+});
+
 /** The lead plans pieces for its writer, as the live check's crew did; the person accepts them. */
 const planned = (w: CrewWorld, ...titles: ReadonlyArray<string>) => {
   w.tool("lead", {
@@ -5639,7 +5666,7 @@ it("CD160: A crewmate's question, and the lead's own, offers the person the answ
   ]).toEqual([["Per plant", "Per order"], null, ["Flat", "Per item"]]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.presses.ts |   if (member.kind === "lead" && persons) leadHears(b, handle); →   if (member.kind === "lead" && persons) countLeadWakesAfresh(b);
+// witness: apps/server/src/zerops/crew/engine/decide.presses.ts |   const persons = as.kind === "person" && card === null; →   const persons = as.kind === "person" && mate === undefined && card === null;
 it("CD-LEADHEARS: A person's message to the lead answers the question the lead has with them, as a message to a builder answers its own; breaks: the lead goes on with the answer while every surface still asks the person for it", () => {
   const w = new CrewWorld();
   w.apply(home(lead(), writer("backend")));
@@ -5650,11 +5677,20 @@ it("CD-LEADHEARS: A person's message to the lead answers the question the lead h
   asks(w, "lead", "Can you measure it on a real Mac?");
   w.end("lead");
   const before = asked();
-  w.press({ _tag: "message", handle: "lead", text: "Yes, I will.", attachments: [] });
+  // As every press of the kind arrives, with the Mate's main conversation beside it.
+  w.tell(
+    {
+      _tag: "Press",
+      press: { _tag: "message", handle: "lead", text: "Yes, I will.", attachments: [] },
+      door: { refusal: null },
+      mate: ConversationId.make("mate-main"),
+    },
+    PERSON,
+  );
   expect([before, asked()]).toEqual([["question"], []]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.presses.ts |   const persons = as.kind === "person" && mate === undefined && card === null; →   const persons = mate === undefined && card === null;
+// witness: apps/server/src/zerops/crew/engine/decide.presses.ts |   const persons = as.kind === "person" && card === null; →   const persons = card === null;
 it("CD-MATESFACT: A fact the Mate tells the lead on its own reaches the lead, yet answers no question the lead has with the person and counts none of its wakes afresh; breaks: the Mate's note takes the lead's question off the person's card unanswered", () => {
   const w = new CrewWorld();
   w.apply(home(lead(), writer("backend")));
