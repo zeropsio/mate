@@ -35,6 +35,27 @@ onAccountLifetimeClose(() => useSharedFiles.setState(NONE));
 const fileOf = ({ name, type, base64 }: SharedFile): File =>
   new File([Uint8Array.from(atob(base64), (char) => char.charCodeAt(0))], name, { type });
 
+/** Says which files could not be read; after the question about the others, whose Mates it would cover. */
+function sayUnread(unread: ReadonlyArray<SharedFile>): void {
+  const say = () =>
+    noticeDoor.add({
+      type: "error",
+      title: `Couldn't read ${unread.length === 1 ? unread[0]?.name : `${unread.length} files`}`,
+      description: "Try sharing again.",
+      timeout: 0,
+      data: { hideCopyButton: true },
+    });
+  if (!filesWait()) {
+    say();
+    return;
+  }
+  const stop = useSharedFiles.subscribe(({ waiting }) => {
+    if (waiting !== null) return;
+    stop();
+    say();
+  });
+}
+
 /** Takes what was shared, now and whenever more is, until the returned stop. */
 function watchSharedFiles(): () => void {
   const { takeShared, onShared } = shell();
@@ -42,18 +63,10 @@ function watchSharedFiles(): () => void {
   const take = async () => {
     const shared = await takeShared();
     const unread = shared.filter(({ unreadable }) => unreadable);
-    if (unread.length > 0)
-      noticeDoor.add({
-        type: "error",
-        title: `Couldn't read ${unread.length === 1 ? unread[0]?.name : `${unread.length} files`}`,
-        description: "Try sharing it again.",
-        // It stands over the question about the files that were read, and after it.
-        timeout: 0,
-        data: { hideCopyButton: true },
-      });
     const files = shared.filter(({ unreadable }) => !unreadable).map(fileOf);
     if (files.length > 0)
       useSharedFiles.setState(({ waiting }) => ({ waiting: [...(waiting ?? []), ...files] }));
+    if (unread.length > 0) sayUnread(unread);
   };
   void take();
   return onShared?.(() => void take()) ?? (() => {});

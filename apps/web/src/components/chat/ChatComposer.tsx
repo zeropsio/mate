@@ -2316,7 +2316,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         sendBlocked: isSendDisabled,
         compressing:
           wordsComingBack ||
-          (activeThreadId !== null &&
+          // An answer takes no pictures: those being read go into the draft behind it.
+          (activePendingProgress === null &&
+            activeThreadId !== null &&
             (pendingImageCompressionsRef.current.get(activeThreadId) ?? 0) > 0),
       });
       if (refusal !== null) {
@@ -2659,6 +2661,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     composerDraftTarget,
     composerEditorRef,
     composerImagesRef,
+    draftWords,
     promptRef,
     setComposerCursor,
     setComposerDraftPrompt,

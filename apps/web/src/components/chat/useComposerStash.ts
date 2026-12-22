@@ -35,6 +35,7 @@ export function useComposerStash({
   composerDraftTarget,
   composerEditorRef,
   composerImagesRef,
+  draftWords,
   promptRef,
   setComposerCursor,
   setComposerDraftPrompt,
@@ -53,6 +54,7 @@ export function useComposerStash({
   composerDraftTarget: ScopedThreadRef | DraftId;
   composerEditorRef: RefObject<ComposerPromptEditorHandle | null>;
   composerImagesRef: RefObject<ComposerImageAttachment[]>;
+  draftWords: () => string;
   promptRef: RefObject<string>;
   setComposerCursor: (cursor: number) => void;
   setComposerDraftPrompt: (threadRef: ComposerThreadTarget, prompt: string) => void;
@@ -118,7 +120,8 @@ export function useComposerStash({
         hydrate: hydrateImagesFromPersisted,
       });
 
-      const currentPrompt = promptRef.current;
+      // The draft's own words: while a question is answered, `promptRef` holds the answer.
+      const currentPrompt = draftWords();
       // An image-only stash must not append blank lines to whatever is
       // already in the composer.
       const nextPrompt =
@@ -182,6 +185,7 @@ export function useComposerStash({
       addComposerDraftImages,
       composerDraftTarget,
       composerImagesRef,
+      draftWords,
       promptRef,
       setComposerDraftPrompt,
       setComposerTrigger,
