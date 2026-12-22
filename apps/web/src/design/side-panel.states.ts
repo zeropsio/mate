@@ -85,6 +85,7 @@ export default {
     { id: "data-listed", label: "Data with two services to choose", group: "Data" },
     { id: "data-phone", label: "Data with no database on a phone", group: "Data" },
     { id: "files-draft", label: "Files of a Draft, what it changed first", group: "Files" },
+    { id: "files-draft-many", label: "Files of a Draft that changed 249 files", group: "Files" },
     { id: "files-merged", label: "Files of the merged app", group: "Files" },
     { id: "files-no-copy", label: "Files the Mate holds no copy of", group: "Files" },
     { id: "files-empty", label: "Files with nothing written yet", group: "Files" },

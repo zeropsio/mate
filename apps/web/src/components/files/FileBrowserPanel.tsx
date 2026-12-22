@@ -414,6 +414,19 @@ export default function FileBrowserPanel({
       }}
     />
   );
+  // On the page the tree stands on its card's ground: one ground, no darker box inside it.
+  const treeOnCard = (
+    <FileTree
+      model={model}
+      aria-label={`${projectName} files`}
+      className="min-h-0 flex-1 overflow-hidden"
+      style={{
+        colorScheme: resolvedTheme,
+        ["--trees-fg-override" as string]: "var(--contrast-foreground)",
+        ["--trees-bg-override" as string]: "var(--card)",
+      }}
+    />
+  );
   // Until the Mate lists the folder, a listing that failed or holds nothing is said in its place.
   const listed = entriesQuery.data !== null;
   const held = listed ? null : entriesQuery.error !== null ? (
@@ -453,10 +466,12 @@ export default function FileBrowserPanel({
               ))
             ) : (
               <PanelPageBody fill>
-                {above}
-                <Card className="min-h-0 flex-1 overflow-hidden" size="rows" variant="flat">
-                  {tree}
-                </Card>
+                <div className="flex min-h-0 flex-1 flex-col gap-6">
+                  {above}
+                  <Card className="min-h-0 flex-1 overflow-hidden" size="rows" variant="flat">
+                    {treeOnCard}
+                  </Card>
+                </div>
               </PanelPageBody>
             ))}
         </>

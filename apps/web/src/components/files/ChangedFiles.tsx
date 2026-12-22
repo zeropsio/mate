@@ -1,19 +1,22 @@
 /**
  * What the Draft heading the panel changed, over the Files tree: the change's own file list as HQ
- * recorded it (the one the Changes count reads), so a person finds the version's files without
- * opening a folder. A file it deleted is listed and opens nothing.
+ * recorded it (the one the Changes count reads). A few files stand as Changes lists them, in its
+ * groups and its rows, each opening the file; more are one row that opens Changes, which groups
+ * and folds them far better. A file the change deleted opens nothing.
  */
 import type { GitStatusEntry } from "@pierre/trees";
-import { FileIcon, FileMinusIcon, FilePlusIcon } from "lucide-react";
+import { ChevronRightIcon, FileDiffIcon } from "lucide-react";
 
 import { Card } from "~/components/ui/card";
-import { DiffStat } from "~/components/ui/diff-stat";
-import { List } from "~/components/ui/list";
-import { MiddleTruncate } from "~/components/ui/middle-truncate";
 import { Row } from "~/components/ui/row";
-import { SectionHeader } from "~/components/ui/section";
+import { Text } from "~/components/ui/text";
+import { ChangeFileRow } from "~/components/zerops/review/ChangeFileRow";
+import { FILE_GROUP_WORDS, changeFileGroups } from "~/components/zerops/review/changeFiles.logic";
 
 const TREE_STATUS = { A: "added", M: "modified", D: "deleted", T: "modified" } as const;
+
+/** Up to this many changed files stand in the list; past it, one row opens Changes. */
+const LISTED_AT_MOST = 8;
 
 /** One file of the change as HQ recorded it: its path, its lines added and deleted, its status. */
 export interface ChangedFile {
@@ -33,48 +36,68 @@ export function ChangedFiles({
   files,
   number,
   onOpenFile,
+  onOpenChanges,
 }: {
   readonly files: ReadonlyArray<ChangedFile>;
-  /** The Draft's number, which the list's heading names. */
+  /** The Draft's number, which a long list's row names. */
   readonly number: number;
   readonly onOpenFile: (relativePath: string) => void;
+  /** Opens the Draft's Changes, where a long list is read. */
+  readonly onOpenChanges: () => void;
 }) {
-  return (
-    <section aria-labelledby="files-changed" className="flex shrink-0 flex-col gap-1.5 pb-4">
-      <SectionHeader
-        count={files.length}
-        id="files-changed"
-        level={3}
-        size="panel"
-        title={`Changed in #${String(number)}`}
-      />
-      <Card className="max-h-44 overflow-y-auto" size="rows" variant="flat">
-        <List>
-          {files.map((file) => {
-            const gone = file.status === "D";
-            return (
-              <Row
-                aria-disabled={gone || undefined}
-                data-changed-file={file.path}
-                key={file.path}
-                lead={
-                  file.status === "A" ? <FilePlusIcon /> : gone ? <FileMinusIcon /> : <FileIcon />
-                }
-                meta={
-                  file.added === null || file.deleted === null ? null : (
-                    <DiffStat additions={file.added} deletions={file.deleted} />
-                  )
-                }
-                onClick={gone ? undefined : () => onOpenFile(file.path)}
-                pressable
-                render={<button disabled={gone} type="button" />}
-                size="xs"
-                title={<MiddleTruncate value={file.path} />}
-              />
-            );
-          })}
-        </List>
+  if (files.length > LISTED_AT_MOST)
+    return (
+      <Card className="shrink-0" size="rows" variant="flat">
+        <Row
+          data-changed-files="many"
+          lead={<FileDiffIcon />}
+          meta={<ChevronRightIcon aria-hidden="true" className="size-3.5 text-muted-foreground" />}
+          onClick={onOpenChanges}
+          pressable
+          render={<button type="button" />}
+          size="sm"
+          title={`${String(files.length)} files changed in #${String(number)}`}
+        />
       </Card>
-    </section>
+    );
+  const groups = changeFileGroups(
+    files.map((file) => ({
+      ...file,
+      additions: file.added ?? 0,
+      deletions: file.deleted ?? 0,
+    })),
+  );
+  return (
+    <div className="grid shrink-0 gap-6" data-changed-files="listed">
+      {groups.map((group) => (
+        <section className="grid min-w-0 gap-2" key={group.kind}>
+          <div className="flex min-w-0 items-baseline gap-2">
+            <Text render={<h3 />} variant="label">
+              {FILE_GROUP_WORDS[group.kind]}
+            </Text>
+            <Text className="ms-auto" variant="meta">
+              {String(group.files.length)}
+            </Text>
+          </div>
+          <Card size="rows" variant="flat">
+            {group.files.map((file) => {
+              const gone = file.status === "D";
+              return (
+                <ChangeFileRow
+                  additions={file.additions}
+                  data-changed-file={file.path}
+                  deletions={file.deletions}
+                  disabled={gone}
+                  key={file.path}
+                  onClick={gone ? undefined : () => onOpenFile(file.path)}
+                  path={file.path}
+                  type="button"
+                />
+              );
+            })}
+          </Card>
+        </section>
+      ))}
+    </div>
   );
 }

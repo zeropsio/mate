@@ -374,10 +374,12 @@ function FilesPage({
 
 /** A Draft's files: its change's own list and its saved head, as HQ recorded them. */
 function DraftFiles({
+  threadRef,
   mate,
   subject,
   groupId,
 }: {
+  readonly threadRef: ScopedThreadRef;
   readonly mate: PanelMate;
   readonly subject: Extract<PanelSubject, { kind: "draft" }>;
   readonly groupId: string;
@@ -391,7 +393,15 @@ function DraftFiles({
   );
   return (
     <FilesPage
-      changes={files === null ? null : { number: subject.number, files }}
+      changes={
+        files === null
+          ? null
+          : {
+              number: subject.number,
+              files,
+              onOpenChanges: () => useRightPanelStore.getState().openPlace(threadRef, "changes"),
+            }
+      }
       mate={mate}
       saved={saved}
       subject={subject}
@@ -410,10 +420,16 @@ function MergedFiles({
   return <FilesPage changes={null} mate={mate} saved={saved} subject={subject} />;
 }
 
-function FilesPlace({ mate, subject, may }: PanelPageInput) {
+function FilesPlace({ threadRef, mate, subject, may }: PanelPageInput) {
   if (!may.work) return <NotYours mark={<FilesIcon />} mate={mate} />;
   return subject?.kind === "draft" && mate.groupId !== undefined ? (
-    <DraftFiles groupId={mate.groupId} key={subject.number} mate={mate} subject={subject} />
+    <DraftFiles
+      groupId={mate.groupId}
+      key={subject.number}
+      mate={mate}
+      subject={subject}
+      threadRef={threadRef}
+    />
   ) : (
     <MergedFiles mate={mate} subject={subject} />
   );

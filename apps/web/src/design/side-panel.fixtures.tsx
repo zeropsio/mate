@@ -279,8 +279,8 @@ const DRAFT_CHANGE: HqChange = {
   asks: true,
 };
 const owner = JSON.stringify({ link: { appId: "nextstore", number: 2 } });
-/** HQ's record of Draft #2, as its Changes count and its Files read it. */
-const DRAFT_READ: Omit<FlowEvidence, "viewer"> = {
+/** HQ's record of Draft #2 with the files it changed, as its Changes count and its Files read it. */
+const draftRead = (files: ReadonlyArray<RecordedChangeFile>): Omit<FlowEvidence, "viewer"> => ({
   account: {
     orgId: projectFixtureOrg,
     commits: [
@@ -293,7 +293,7 @@ const DRAFT_READ: Omit<FlowEvidence, "viewer"> = {
             change: DRAFT_CHANGE,
             review: {
               mergeBase: "c".repeat(40),
-              files: DRAFT_FILES,
+              files,
               filesTruncated: false,
               conflictPaths: [],
               commits: null,
@@ -304,7 +304,18 @@ const DRAFT_READ: Omit<FlowEvidence, "viewer"> = {
       ]),
     ],
   },
-};
+});
+const DRAFT_READ = draftRead(DRAFT_FILES);
+/** A Draft that changed 249 files: Files says so in one row and leaves them to Changes. */
+const DRAFT_MANY_READ = draftRead(
+  Array.from({ length: 249 }, (_, index) => ({
+    path: `src/models/model-${String(index + 1)}.ts`,
+    added: 12,
+    deleted: 0,
+    binary: false,
+    status: "A" as const,
+  })),
+);
 
 /** Wren's two data services as the console lists them, one still starting. */
 const DATA_SERVICES: ReadonlyArray<DataServiceRowView> = [
@@ -763,6 +774,7 @@ export const sidePanelFixtures = {
     children: <App addresses={A.twoAddresses} url={A.stage.url} />,
   }),
   "files-draft": filesScene(DRAFT, STOREFRONT, { read: DRAFT_READ }),
+  "files-draft-many": filesScene(DRAFT, STOREFRONT, { read: DRAFT_MANY_READ }),
   "files-merged": filesScene({ kind: "main" }, STOREFRONT),
   "files-no-copy": filesScene({ kind: "main" }, null),
   "files-empty": filesScene(DRAFT, {}),
