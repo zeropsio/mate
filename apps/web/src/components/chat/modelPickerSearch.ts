@@ -28,20 +28,29 @@ function getModelPickerSearchFields(model: ModelPickerSearchableModel): string[]
   ];
 }
 
+/** A token's best match in one field: `literal` where its letters stand together (a word, a part of one). */
 function scoreModelPickerSearchToken(
   field: string,
   token: string,
   fieldBase: number,
-): number | null {
-  return scoreQueryMatch({
+): { readonly score: number; readonly literal: boolean } | null {
+  const literal = scoreQueryMatch({
     value: field,
     query: token,
     exactBase: fieldBase,
     prefixBase: fieldBase + 2,
     boundaryBase: fieldBase + 4,
     includesBase: fieldBase + 6,
-    ...(token.length >= 3 ? { fuzzyBase: fieldBase + 100 } : {}),
   });
+  if (literal !== null) return { score: literal, literal: true };
+  if (token.length < 3) return null;
+  const fuzzy = scoreQueryMatch({
+    value: field,
+    query: token,
+    exactBase: fieldBase,
+    fuzzyBase: fieldBase + 100,
+  });
+  return fuzzy === null ? null : { score: fuzzy, literal: false };
 }
 
 export function buildModelPickerSearchText(model: ModelPickerSearchableModel): string {
@@ -52,36 +61,46 @@ export function buildModelPickerSearchText(model: ModelPickerSearchableModel): s
   );
 }
 
+/**
+ * How well a model matches the query, lower first, and whether every word of it stands in the
+ * model's words as typed (`literal`): a literal match outranks a loose one of scattered letters
+ * whatever the scores, so "sol" finds GPT-6.2 Sol before a model whose letters merely spell it.
+ */
 export function scoreModelPickerSearch(
   model: ModelPickerSearchableModel,
   query: string,
-): number | null {
+): { readonly score: number; readonly literal: boolean } | null {
   const tokens = normalizeSearchQuery(query)
     .split(/\s+/u)
     .filter((token) => token.length > 0);
 
   if (tokens.length === 0) {
-    return 0;
+    return { score: 0, literal: true };
   }
 
   const fields = getModelPickerSearchFields(model);
   let score = 0;
+  let literal = true;
 
   for (const token of tokens) {
-    const tokenScores: Array<number> = [];
+    let best: { readonly score: number; readonly literal: boolean } | null = null;
     for (let index = 0; index < fields.length; index += 1) {
-      const fieldScore = scoreModelPickerSearchToken(fields[index]!, token, index * 10);
-      if (fieldScore !== null) {
-        tokenScores.push(fieldScore);
-      }
+      const match = scoreModelPickerSearchToken(fields[index]!, token, index * 10);
+      if (match === null) continue;
+      if (best === null || (match.literal && !best.literal)) best = match;
+      else if (match.literal === best.literal && match.score < best.score) best = match;
     }
 
-    if (tokenScores.length === 0) {
+    if (best === null) {
       return null;
     }
 
-    score += Math.min(...tokenScores);
+    score += best.score;
+    literal &&= best.literal;
   }
 
-  return model.isFavorite ? score - MODEL_PICKER_FAVORITE_SCORE_BOOST : score;
+  return {
+    score: model.isFavorite ? score - MODEL_PICKER_FAVORITE_SCORE_BOOST : score,
+    literal,
+  };
 }

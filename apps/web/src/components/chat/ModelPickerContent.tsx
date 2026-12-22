@@ -493,44 +493,36 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
 
     // Apply tokenized fuzzy search across the combined provider/model search fields.
     if (searchQuery.trim()) {
-      const rankedMatches = result
-        .map((model) => ({
-          model,
-          score: scoreModelPickerSearch(
-            {
-              name: model.name,
-              ...(model.shortName ? { shortName: model.shortName } : {}),
-              ...(model.subProvider ? { subProvider: model.subProvider } : {}),
-              driverKind: model.driverKind,
-              providerDisplayName: model.instanceDisplayName,
-              isFavorite: favoritesSet.has(providerModelKey(model.instanceId, model.slug)),
-            },
-            searchQuery,
-          ),
-          isFavorite: favoritesSet.has(providerModelKey(model.instanceId, model.slug)),
-          tieBreaker: buildModelPickerSearchText({
+      const rankedMatches = result.flatMap((model) => {
+        const isFavorite = favoritesSet.has(providerModelKey(model.instanceId, model.slug));
+        const match = scoreModelPickerSearch(
+          {
             name: model.name,
             ...(model.shortName ? { shortName: model.shortName } : {}),
             ...(model.subProvider ? { subProvider: model.subProvider } : {}),
             driverKind: model.driverKind,
             providerDisplayName: model.instanceDisplayName,
-          }),
-        }))
-        .filter(
-          (
-            rankedModel,
-          ): rankedModel is {
-            model: ModelPickerItem;
-            score: number;
-            isFavorite: boolean;
-            tieBreaker: string;
-          } => rankedModel.score !== null,
+            isFavorite,
+          },
+          searchQuery,
         );
+        if (match === null) return [];
+        const tieBreaker = buildModelPickerSearchText({
+          name: model.name,
+          ...(model.shortName ? { shortName: model.shortName } : {}),
+          ...(model.subProvider ? { subProvider: model.subProvider } : {}),
+          driverKind: model.driverKind,
+          providerDisplayName: model.instanceDisplayName,
+        });
+        return [{ model, ...match, isFavorite, tieBreaker }];
+      });
 
       return rankedMatches
         .toSorted((a, b) => {
           // A legacy model never stands over a current one: Enter picks the first match.
           if (a.model.isLegacy !== b.model.isLegacy) return a.model.isLegacy ? 1 : -1;
+          // The words as typed beat scattered letters: "sol" is GPT-6.2 Sol, whichever agent runs.
+          if (a.literal !== b.literal) return a.literal ? -1 : 1;
           // The agent the conversation runs on comes first: another one is a bigger step.
           const aHere = a.model.instanceId === props.activeInstanceId;
           if (aHere !== (b.model.instanceId === props.activeInstanceId)) return aHere ? -1 : 1;
