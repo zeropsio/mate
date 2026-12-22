@@ -16,6 +16,7 @@ import { Popover, PopoverPopup, PopoverTitle, PopoverTrigger } from "~/component
 import { Dot } from "~/components/ui/dot";
 import { ScrollArea } from "~/components/ui/scroll-area";
 import { Separator } from "~/components/ui/separator";
+import { Skeleton } from "~/components/ui/skeleton";
 import { SlideGo } from "~/components/ui/slide-go";
 import { Text } from "~/components/ui/text";
 import type { ReleaseAskPress } from "~/zerops/useReleaseAsk";
@@ -250,9 +251,12 @@ export function ReleaseCardAll({ onAll }: { readonly onAll: () => void }) {
 export function ReleaseCardRows({
   words,
   filter,
+  reading = false,
   children,
 }: {
   readonly words: string | undefined;
+  /** Its line is still read: a shape keeps its place. */
+  readonly reading?: boolean | undefined;
   /** At the line's end: which of the rows show (`YoursFilter`). */
   readonly filter?: ReactNode;
   readonly children: ReactNode;
@@ -260,8 +264,14 @@ export function ReleaseCardRows({
   return (
     // Squeezed, its line stays whole and only the rows give way (`min-h-6`).
     <section className="flex min-h-6 min-w-0 flex-col gap-1.5">
-      {words === undefined ? null : (
-        <div className="flex min-h-6 shrink-0 items-center justify-between gap-3">
+      {words === undefined ? (
+        reading ? (
+          <div className="flex min-h-7 shrink-0 items-center">
+            <Skeleton aria-hidden="true" className="h-2.5 w-32" shape="pill" surface="card" />
+          </div>
+        ) : null
+      ) : (
+        <div className="flex min-h-7 shrink-0 items-center justify-between gap-3">
           <Text className="min-w-0" render={<h4 />} variant="heading">
             {words}
           </Text>
@@ -279,12 +289,59 @@ export function ReleaseCardRows({
   );
 }
 
+/** The rows' one grid: each title on one edge, whoever made its change before it. */
+export const RELEASE_ROWS =
+  "-mx-2.5 m-0 grid list-none grid-cols-[auto_auto_minmax(0,1fr)] gap-x-2.5 p-0";
+export const RELEASE_ROW =
+  "col-span-full grid min-h-10 grid-cols-subgrid items-center rounded-control px-2.5 transition-colors duration-150 ease-out-strong";
+
+/** At most this many places stand for changes HQ has counted and not listed. */
+const ROWS_HELD = 6;
+
+/** The changes' places while HQ has not listed them: as many rows as it counted, in their size. */
+export function ReleaseRowsSkeleton({ count }: { readonly count: number }) {
+  return (
+    <ul aria-busy="true" className={RELEASE_ROWS}>
+      {Array.from({ length: Math.max(1, Math.min(count, ROWS_HELD)) }, (_, index) => (
+        // oxlint-disable-next-line react/no-array-index-key -- Places, alike and never reordered.
+        <li className={RELEASE_ROW} key={index}>
+          <Skeleton className="h-4.5 w-7" shape="pill" surface="card" />
+          <Skeleton className="h-2.5 w-14" shape="pill" surface="card" />
+          <Skeleton
+            className={index % 2 === 0 ? "h-2.5 w-full" : "h-2.5 w-3/4"}
+            shape="pill"
+            surface="card"
+          />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** The card before its release is known: the places of its list and its slide, as it will stand. */
+export function ReleaseCardReading() {
+  return (
+    <div
+      aria-busy="true"
+      aria-label={RELEASE_CARD_WORDS.reading}
+      className="flex flex-col gap-4 px-5 pt-4 pb-5"
+      role="status"
+    >
+      <ReleaseCardRows reading words={undefined}>
+        <ReleaseRowsSkeleton count={2} />
+      </ReleaseCardRows>
+      <Skeleton aria-hidden="true" className="h-13" surface="card" />
+    </div>
+  );
+}
+
 /** The slide that releases, or rolls back to `tag`, and beside it what it waits on. */
 export function ReleaseSlide({
   tag,
   rollback = false,
   held,
   busy,
+  reading,
   beside,
   onRelease,
   onHeld,
@@ -293,6 +350,8 @@ export function ReleaseSlide({
   readonly rollback?: boolean | undefined;
   readonly held: boolean;
   readonly busy: boolean;
+  /** What production's review still reads: said in the slide itself. */
+  readonly reading?: string | undefined;
   readonly beside?: ReactNode;
   readonly onRelease: () => void;
   /** Held, a slide or a press on it: the caller says why. */
@@ -310,6 +369,7 @@ export function ReleaseSlide({
         }
         onGo={onRelease}
         onHeld={onHeld}
+        reading={reading}
         words={rollback ? RELEASE_CARD_WORDS.rollBackSlide(tag) : RELEASE_CARD_WORDS.slide(tag)}
       />
       {beside == null ? null : <div className="flex justify-center">{beside}</div>}

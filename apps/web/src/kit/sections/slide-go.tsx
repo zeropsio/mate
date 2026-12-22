@@ -6,6 +6,7 @@ import { Specimen, SpecimenBlock, SpecimenGrid, Specimens } from "../Specimen";
 const STATES = [
   { label: "at rest", props: {} },
   { label: "held", props: { held: true } },
+  { label: "reading", props: { reading: "Reading what production needs" } },
   { label: 'busyLabel="Releasing…"', props: { busyLabel: "Releasing…" } },
 ] as const;
 

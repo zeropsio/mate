@@ -23,6 +23,7 @@ import { useCallback, useMemo, type ReactNode } from "react";
 import { placePageLocation } from "~/components/settingsNext/settingsNext.logic";
 import {
   RELEASE_CARD_WORDS,
+  ReleaseCardReading,
   ReleaseCardAll,
   ReleaseCardFrame,
   ReleaseCardLineText,
@@ -39,7 +40,6 @@ import type { ReviewReleaseRow } from "~/components/zerops/review/ZeropsReviewSu
 import { ReleaseAsk } from "~/components/zerops/review/ReleaseAsk";
 import { ReleaseSeatRead } from "~/components/zerops/review/ReleaseSeat";
 import { Button } from "~/components/ui/button";
-import { Loading } from "~/components/ui/loading";
 import { Text } from "~/components/ui/text";
 import { useHourClock } from "~/hooks/useHourClock";
 import { placeRowsAtom } from "~/zerops/applicationFlow";
@@ -245,9 +245,7 @@ export function ReleaseCardFor({
   if (release === undefined)
     return (
       <ReleaseCardFrame title={RELEASE_CARD_WORDS.title.offered} titleId={titleId}>
-        <div className="px-5 pt-4 pb-5">
-          <Loading label={RELEASE_CARD_WORDS.reading} shape="words" />
-        </div>
+        <ReleaseCardReading />
       </ReleaseCardFrame>
     );
   return <ReleaseLookContext value={look}>{release}</ReleaseLookContext>;
@@ -329,9 +327,7 @@ function RollbackCard({
   if (flow === undefined)
     return (
       <ReleaseCardFrame title={RELEASE_SHEET_WORDS.title("rollback")} titleId={titleId}>
-        <div className="px-5 pt-4 pb-5">
-          <Loading label={RELEASE_CARD_WORDS.reading} shape="words" />
-        </div>
+        <ReleaseCardReading />
       </ReleaseCardFrame>
     );
   return (

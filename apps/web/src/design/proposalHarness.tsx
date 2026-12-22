@@ -475,6 +475,7 @@ const CARDS: ReadonlyArray<{
   readonly domainState?: ProposalCardProps["domainState"];
   readonly domainRecords?: ProposalCardProps["domainRecords"];
   readonly approveBlocked?: string;
+  readonly approveWaits?: boolean;
   readonly restarts?: ProposalCardProps["restarts"];
   readonly restartPhase?: ProposalCardProps["restartPhase"];
   readonly doneWords?: string;
@@ -488,6 +489,12 @@ const CARDS: ReadonlyArray<{
   { proposal: { ...ACCESS, id: "access-done" }, stage: "done" },
   { proposal: RESTART, stage: "open" },
   { proposal: SECRET, stage: "open" },
+  {
+    proposal: { ...SECRET, id: "secret-reading" },
+    stage: "open",
+    approveBlocked: "Reading the vault…",
+    approveWaits: true,
+  },
   { proposal: PLAIN, stage: "open" },
   { proposal: MESSAGE, stage: "open" },
   { proposal: PEER_WAIT, stage: "open" },
@@ -575,6 +582,7 @@ function Card(card: (typeof CARDS)[number]) {
   return (
     <ProposalCard
       approveBlocked={card.approveBlocked}
+      approveWaits={card.approveWaits}
       chiefTarget={card.chiefTarget}
       decidedAt={stage === "open" ? null : "15:02"}
       decidedBy={stage === "open" ? null : "Ada"}

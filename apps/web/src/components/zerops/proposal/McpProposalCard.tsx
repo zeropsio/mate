@@ -42,6 +42,8 @@ interface McpProposalCardProps {
   readonly onTryAgain?: () => void;
   /** Asks again what was decided, where HQ did not answer (`approveBlocked` says so). */
   readonly onReadAgain?: (() => void) | undefined;
+  /** A read under way that Add waits for: Add spins for it and the card says no line. */
+  readonly waitsFor?: string | undefined;
 }
 
 export function McpProposalCard(props: McpProposalCardProps) {
@@ -93,10 +95,14 @@ export function McpProposalCard(props: McpProposalCardProps) {
   const disabled =
     props.disabled === true ||
     (face.main?.does === "add" && ((approve?.blocked ?? null) !== null || !typed));
+  const waitsFor =
+    face.main?.does === "add" && props.waitsFor === approve?.blocked ? props.waitsFor : undefined;
   const note =
-    face.main?.does === "add"
-      ? blockedNote(approve?.blocked ?? undefined, props.onReadAgain)
-      : (face.note ?? undefined);
+    waitsFor !== undefined
+      ? undefined
+      : face.main?.does === "add"
+        ? blockedNote(approve?.blocked ?? undefined, props.onReadAgain)
+        : (face.note ?? undefined);
 
   const action =
     face.action === "addAgain" ? (
@@ -140,6 +146,7 @@ export function McpProposalCard(props: McpProposalCardProps) {
           label: props.inTools && face.main.does === "add" ? "Add" : face.main.label,
           onPress: press,
           disabled,
+          waitsFor,
         };
 
   const fields =

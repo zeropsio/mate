@@ -63,6 +63,8 @@ export interface ProposalCardProps {
   readonly chiefTarget?: ReturnType<typeof chiefMessageTarget> | undefined;
   /** Why Approve cannot be pressed yet ("Reading the vault…"); absent when it can. */
   readonly approveBlocked?: string | undefined;
+  /** `approveBlocked` is a read under way: Approve spins for it and the card says no line. */
+  readonly approveWaits?: boolean | undefined;
   /** Asks again what was decided, where HQ did not answer (`approveBlocked` says so). */
   readonly onReadAgain?: (() => void) | undefined;
   /** Chief ownership is read from the source Mate, before offering any decision. */
@@ -192,6 +194,7 @@ export function ProposalCard(props: ProposalCardProps) {
                 : proposalPress(proposal, tier),
             onPress: props.onApprove,
             disabled: props.approveBlocked !== undefined,
+            waitsFor: props.approveWaits === true ? props.approveBlocked : undefined,
           };
   const decided = stage === "done" || stage === "unseen";
   const action =
@@ -255,7 +258,7 @@ export function ProposalCard(props: ProposalCardProps) {
           />
         }
         note={
-          stage === "open" && props.onSetUpChief === undefined
+          stage === "open" && props.onSetUpChief === undefined && props.approveWaits !== true
             ? blockedNote(props.approveBlocked, props.onReadAgain)
             : undefined
         }

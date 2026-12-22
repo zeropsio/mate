@@ -65,7 +65,6 @@ import {
   UNTOLD_WORDS,
 } from "@t3tools/client-runtime/zerops/phaseWords";
 import { DeployLogDetails } from "../ZeropsDeployLog";
-import { Loading } from "~/components/ui/loading";
 import { Skeleton } from "~/components/ui/skeleton";
 
 import { keyRenewPress, NOT_RENEWING } from "~/zerops/renewDeployKey.logic";
@@ -78,7 +77,10 @@ import {
   ReleaseCardAll,
   ReleaseCardFrame,
   ReleaseCardLineText,
+  RELEASE_ROW,
+  RELEASE_ROWS,
   ReleaseCardRows,
+  ReleaseRowsSkeleton,
   ReleasersWhere,
   ReleaseSlide,
   ReleaseVersionMenu,
@@ -138,7 +140,7 @@ import {
 import { NOBODY_RELEASES, NOBODY_ROLLS_BACK, problemSaid } from "@t3tools/client-runtime/zerops/hq";
 import type { ReleaseOthers } from "@t3tools/client-runtime/zerops/appOffers";
 import { Button, InlineButton } from "~/components/ui/button";
-import { Spinner } from "~/components/ui/spinner";
+import { Spinner, SpinnerOver } from "~/components/ui/spinner";
 import {
   GitBrowserLink,
   gitCodeLink,
@@ -214,15 +216,20 @@ function OutsideCommitsList({
         <Text render={<p />} variant="description">
           {outsideCommitsWords(outside.count, outside.atLeast)}
         </Text>
-        {list.state === "closed" ? (
-          <Button className="-ms-2" onClick={list.onShow} size="sm" variant="link">
-            Show commits
+        {list.state === "closed" || list.state === "reading" ? (
+          <Button
+            className="-ms-2"
+            disabled={list.state === "reading"}
+            onClick={list.state === "closed" ? list.onShow : undefined}
+            size="sm"
+            variant="link"
+          >
+            <SpinnerOver waitsFor={list.state === "reading" ? "Comparing" : undefined}>
+              Show commits
+            </SpinnerOver>
           </Button>
         ) : null}
       </div>
-      {list.state === "reading" ? (
-        <Loading className="mt-1.5" label="Comparing" shape="words" />
-      ) : null}
       {list.state === "failed" ? (
         <ZeropsReadFailure action="Compare again" reason={list.reason} again={list.again} />
       ) : null}
@@ -400,14 +407,13 @@ export interface ReleaseReviewViewProps {
 }
 
 /** How many changes stand before "Show N more". */
-const ROWS_SHOWN = 6;
-
 /** The fold of what goes out, open, with its count. */
 export function WhatGoesOut({
   outcome,
   count,
   said,
   filter,
+  reading,
   children,
 }: {
   readonly outcome: ReleaseOutcome;
@@ -416,12 +422,14 @@ export function WhatGoesOut({
   /** How much goes out in one line, as the release's card says it over the rows. */
   readonly said?: string | undefined;
   readonly count?: string | undefined;
+  /** How much goes out is still read: its line keeps its place over the rows'. */
+  readonly reading?: boolean | undefined;
   readonly children: ReactNode;
 }) {
   const fold = useReviewFold(true);
   if (useReleaseLook().kind === "card")
     return (
-      <ReleaseCardRows filter={filter} words={said}>
+      <ReleaseCardRows filter={filter} reading={reading} words={said}>
         {children}
       </ReleaseCardRows>
     );
@@ -445,27 +453,6 @@ function WhereFold({ count, children }: { readonly count: number; readonly child
     </ReviewSection>
   );
 }
-/** The changes' places while HQ has not listed them: as many rows as it counted, in their size. */
-function ReleaseRowsSkeleton({ count }: { readonly count: number }) {
-  return (
-    <ul aria-busy="true" className={ROWS}>
-      {Array.from({ length: Math.max(1, Math.min(count, ROWS_SHOWN)) }, (_, index) => (
-        // oxlint-disable-next-line react/no-array-index-key -- Places, alike and never reordered.
-        <li className={ROW} key={index}>
-          <Skeleton className="h-4.5 w-7" shape="pill" surface="card" />
-          <Skeleton className="h-2.5 w-14" shape="pill" surface="card" />
-          <Skeleton
-            className={index % 2 === 0 ? "h-2.5 w-64" : "h-2.5 w-48"}
-            shape="pill"
-            surface="card"
-          />
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-/** The rows' one grid: each title on one edge, whoever made its change before it. */
 /** All the changes a release carries, or only the reader's own, as the card's two counts. */
 function YoursFilter({
   all,
@@ -494,10 +481,6 @@ function YoursFilter({
   );
 }
 
-const ROWS = "-mx-2.5 m-0 grid list-none grid-cols-[auto_auto_minmax(0,1fr)] gap-x-2.5 p-0";
-const ROW =
-  "col-span-full grid min-h-10 grid-cols-subgrid items-center rounded-control px-2.5 transition-colors duration-150 ease-out-strong";
-
 /**
  * What goes out, each change once, in the one row every release surface lists it by: its `#N` in
  * Merged's ink, who made it (its Mate's face and name; GitHub's mark for what no Mate made), then
@@ -515,7 +498,7 @@ export function ReleaseChangeRows({
   readonly appId?: string | undefined;
 }) {
   return (
-    <ul className={ROWS}>
+    <ul className={RELEASE_ROWS}>
       {rows.map((row) => (
         <li className="col-span-full grid grid-cols-subgrid" key={row.key}>
           <ReleaseChangeRow appId={appId} onOpen={onOpen} row={row} />
@@ -574,7 +557,7 @@ function ReleaseChangeRow({
 }) {
   const card = useReleaseLook().kind === "card";
   const parts = (
-    <span className={cn(ROW, "pointer-fine:group-hover/row:bg-item-hover")}>
+    <span className={cn(RELEASE_ROW, "pointer-fine:group-hover/row:bg-item-hover")}>
       {row.change !== undefined ? (
         <ReleaseChangeChip number={row.change.number} />
       ) : row.commit === undefined ? (
@@ -641,22 +624,21 @@ function ReleaseCommitRow({
   );
 }
 
-/** HQ's plan read, at the press's side: its wait's words, then that it is late, with Try again. */
+/** HQ's plan read, in the press itself: a spinner, and these words to a screen reader. */
 const WAIT_WORDS: Record<ReleaseSheetPlanWait, string> = {
   started: RELEASE_READING,
   working: RELEASE_READING_WORKING,
-  late: RELEASE_READING_LATE,
+  late: RELEASE_READING_WORKING,
 };
 /** Asks HQ now, where it has not answered; where it answered that it could not, it reviews again. */
 const TRY_AGAIN = "Try again";
 const REVIEW_AGAIN = "Review again";
 
-function PlanWait({
-  wait,
+/** Past the read's own deadline: that it is late, with the way to ask now. */
+function PlanLate({
   onAgain,
   waitingOn,
 }: {
-  readonly wait: ReleaseSheetPlanWait;
   readonly onAgain: (() => void) | undefined;
   readonly waitingOn?: string | undefined;
 }) {
@@ -664,14 +646,13 @@ function PlanWait({
     <Text
       aria-live="polite"
       className="inline-flex min-w-0 items-center gap-1.5"
-      data-release-plan-state={wait}
+      data-release-plan-state="late"
       data-release-waiting-on={waitingOn}
       render={<span />}
       variant="remark"
     >
-      <Spinner aria-hidden="true" size="xs" tone="muted" />
-      {WAIT_WORDS[wait]}
-      {wait === "late" && onAgain !== undefined ? (
+      {RELEASE_READING_LATE}
+      {onAgain !== undefined ? (
         <InlineButton data-release-plan-again="" onClick={onAgain}>
           {TRY_AGAIN}
         </InlineButton>
@@ -944,6 +925,8 @@ function ReleaseSheet(props: {
   readonly releaseQueued?: boolean | undefined;
   readonly presses: (stopped: StoppedStep | undefined) => ReadonlyArray<ProcessPress>;
   readonly beside?: ReactNode;
+  /** What is still read before the press can go (`WAIT_WORDS`): the press spins, nothing beside it. */
+  readonly reading?: string | undefined;
   readonly onPress: (press: ProcessPress, stopped: StoppedStep | undefined) => void;
   /** What the reader's step needs before its press: the values production's vault lacks. */
   readonly needs?: ReactNode;
@@ -1033,6 +1016,9 @@ function ReleaseSheet(props: {
                 press={press}
               />
             ))}
+            {props.reading === undefined ? null : (
+              <Spinner aria-label={props.reading} size="sm" tone="muted" />
+            )}
             {props.beside}
           </>
         )
@@ -1099,6 +1085,7 @@ function ReleaseSheet(props: {
           <ReleaseSlide
             beside={props.beside}
             busy={slideBusy}
+            reading={props.reading}
             held={slideHeld}
             onHeld={props.onReleaseHeld}
             onRelease={release}
@@ -1457,12 +1444,8 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
         )
       }
       beside={
-        planWait !== undefined ? (
-          <PlanWait
-            onAgain={props.onRetryServicePlan}
-            wait={planWait}
-            waitingOn={props.waitingOn}
-          />
+        planWait === "late" ? (
+          <PlanLate onAgain={props.onRetryServicePlan} waitingOn={props.waitingOn} />
         ) : lacking.length > 0 ? (
           // What the held press waits on, beside it: the rows over it are where it is done.
           <Text render={<span />} variant="remark">
@@ -1470,6 +1453,7 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
           </Text>
         ) : null
       }
+      reading={planWait === undefined ? undefined : WAIT_WORDS[planWait]}
       foot={foot}
       version={
         offers.version === null || props.version === undefined ? undefined : (
@@ -1530,6 +1514,7 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
             )
           }
           outcome={outcome}
+          reading={props.changesPending === true && offered}
           said={
             props.changesPending === true || rows.length === 0
               ? undefined

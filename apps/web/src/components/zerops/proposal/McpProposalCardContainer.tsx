@@ -203,6 +203,10 @@ function LiveMcpProposal(
         : list === null
           ? (error ?? `Reading ${mateName}'s MCP servers…`)
           : undefined;
+  // A read under way, never one that failed: Add waits for it in place.
+  const approveWaits =
+    !props.homeKnown ||
+    (!handle.unreachable && (handle.known ? list === null && error === null : !handle.unread));
 
   const viewer = useZeropsSessionOptional()?.user?.id;
   /** A decision made here, recorded as the person's. */
@@ -268,6 +272,7 @@ function LiveMcpProposal(
       <McpProposalCardContent
         agents={list?.agents ?? []}
         approveBlocked={approveBlocked}
+        waitsFor={approveWaits ? approveBlocked : undefined}
         onReadAgain={approveBlocked === DECISION_UNREAD ? handle.readAgain : undefined}
         busy={busy}
         disabled={props.disabled}

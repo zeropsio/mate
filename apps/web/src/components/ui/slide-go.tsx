@@ -21,13 +21,16 @@ const DOTS = Array.from({ length: 7 }, (_, index) => index);
  * The handle is a focusable slider named by `label`: an arrow moves it a quarter, End, Enter and
  * Space act at once. A press on the track moves nothing. `held` stands it still and dimmed, its
  * reason the caller's to say: with `onHeld` the handle still takes a press, a drag or a key, and
- * calls it, so a held slide is never a dead one. `busyLabel` replaces it once the act is on its way.
+ * calls it, so a held slide is never a dead one. `reading` turns a spinner in the globe's seat
+ * while what it acts on is still read, never a line under it. `busyLabel` replaces it once the act
+ * is on its way.
  */
 export function SlideGo({
   label,
   words,
   busyLabel,
   held = false,
+  reading,
   onGo,
   onHeld,
 }: {
@@ -38,6 +41,8 @@ export function SlideGo({
   /** Set while the act is on its way: the track says it and holds no handle. */
   readonly busyLabel?: string | undefined;
   readonly held?: boolean;
+  /** What is still read before it can go, for a screen reader: a spinner turns in the globe's seat. */
+  readonly reading?: string | undefined;
   readonly onGo: () => void;
   /** Held, a press, a drag or a key on the handle: the caller says why it does not go. */
   readonly onHeld?: (() => void) | undefined;
@@ -123,10 +128,13 @@ export function SlideGo({
               ))}
             </span>
           </span>
-          <GlobeIcon
-            aria-hidden="true"
-            className="pointer-events-none absolute end-3 top-1/2 size-4.5 -translate-y-1/2"
-          />
+          <span className="pointer-events-none absolute inset-y-0 end-3 grid place-items-center [&_svg]:size-4.5">
+            {reading === undefined ? (
+              <GlobeIcon aria-hidden="true" />
+            ) : (
+              <Spinner aria-label={reading} />
+            )}
+          </span>
           <SliderPrimitive.Thumb
             aria-label={label}
             className={cn(

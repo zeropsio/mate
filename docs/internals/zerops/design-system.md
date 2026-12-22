@@ -661,6 +661,10 @@ conversation is their process.
   failure that needs an action.
 - **Why 1 s.** Under a second the working word in the same frame is enough; a cue that flashes for
   200 ms reads as a glitch. Past a second the cue says the wait is real. It must be stepped (R6).
+- **A read a press waits on turns in the press itself.** What is still read before a press can go is a
+  spinner in that press (`SpinnerOver` over its words, the globe's seat in a `SlideGo`); an area still
+  read keeps the shape it will have. Never a line beside it that comes and goes: it moves what stands
+  under it. The words are a screen reader's. Only a read past its own deadline is said, with Try again.
 - **Why a process is an object.** A minute is not a button's state: the person leaves and comes back,
   on this tab or another device. A long-running operation has a name, a status and a cancel, read where
   it lives (the change card's build step, the Mate's row, the release sheet), and the press is free.

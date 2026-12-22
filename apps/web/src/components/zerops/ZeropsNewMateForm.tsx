@@ -37,6 +37,7 @@ import {
 } from "react";
 
 import { Button } from "../ui/button";
+import { SpinnerOver } from "../ui/spinner";
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../ui/dialog";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { cn } from "~/lib/utils";
@@ -431,10 +432,12 @@ export function ZeropsNewMateForm({
                   size="lg"
                   type="submit"
                 >
-                  {words.button}
+                  <SpinnerOver waitsFor={waiting ? words.line : undefined}>
+                    {words.button}
+                  </SpinnerOver>
                 </Button>
-                {/* The one quiet line under the button it is about: what Add waits on, or why it
-                          refused. Saying nothing, it gives the foot's gap back. */}
+                {/* The one quiet line under the button it is about: why it refused. Saying
+                          nothing, it gives the foot's gap back. */}
                 <PressLine
                   className="text-center empty:-mt-2.5"
                   id={`${id}-line`}

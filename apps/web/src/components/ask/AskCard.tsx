@@ -56,7 +56,7 @@ import { Card } from "../ui/card";
 import { Collapsible, CollapsiblePanel } from "../ui/collapsible";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { Fact, Facts } from "../ui/facts";
-import { Spinner } from "../ui/spinner";
+import { Spinner, SpinnerOver } from "../ui/spinner";
 import { StepNumber, type StepNumberState } from "../ui/step-number";
 import { WaitsOnYou } from "../ui/stops";
 import {
@@ -687,6 +687,8 @@ export interface AskFooterProps {
         readonly label: string;
         readonly onPress: () => void;
         readonly disabled?: boolean;
+        /** What it still reads before it can go: a spinner over its words, no line beside it. */
+        readonly waitsFor?: string | undefined;
         /**
          * The press is another product's way in, in that product's own look and mark: Adobe
          * Express's button opens Express (`PictureAsk`).
@@ -773,8 +775,17 @@ function ConversationPresses(props: AskFooterProps) {
           data-ask-main=""
           variant={main.brand?.look ?? (props.destructive === true ? "destructive" : "primary")}
         >
-          {working?.pressed === "main" ? <Spinner size="xs" /> : main.brand?.mark}
-          {working?.pressed === "main" ? working.words : main.label}
+          {working?.pressed === "main" ? (
+            <>
+              <Spinner size="xs" />
+              {working.words}
+            </>
+          ) : (
+            <SpinnerOver waitsFor={main.waitsFor}>
+              {main.brand?.mark}
+              {main.label}
+            </SpinnerOver>
+          )}
         </Button>
       )}
       {working === null ? props.also : null}

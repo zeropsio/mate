@@ -149,6 +149,13 @@ export function RevealAsk({
           : operates === undefined
             ? "Reading your project access…"
             : undefined;
+  // A read under way, never one that failed: the press waits for it in place.
+  const waits =
+    home === undefined ||
+    reveal === undefined ||
+    (!unreachable &&
+      operations !== null &&
+      (known ? operates === undefined : !decisionHandle.unread));
 
   // Once the vault answered: the value revealed with the person's access, recorded, then shown.
   const going = useRef(false);
@@ -223,6 +230,7 @@ export function RevealAsk({
   return (
     <RevealAskCard
       blocked={blocked}
+      waits={blocked !== undefined && waits}
       onReadAgain={blocked === DECISION_UNREAD ? decisionHandle.readAgain : undefined}
       confirm={
         <VaultStepUp

@@ -31,6 +31,8 @@ interface RevealAskCardProps {
   readonly value: string | null;
   /** Why the press cannot be pressed yet ("Reaching your organization's HQ…"). */
   readonly blocked?: string | undefined;
+  /** `blocked` is a read under way: the press spins for it and the card says no line. */
+  readonly waits?: boolean | undefined;
   /** Asks again what was decided, where HQ did not answer (`blocked` says so). */
   readonly onReadAgain?: (() => void) | undefined;
   /** Whether the viewer may reveal it again once it hid. */
@@ -76,11 +78,15 @@ export function RevealAskCard(props: RevealAskCardProps) {
               label: revealPress(tier),
               onPress: props.onReveal,
               disabled: props.blocked !== undefined,
+              waitsFor: props.waits === true ? props.blocked : undefined,
             }}
             state={state}
           />
         }
-        note={blockedNote(props.blocked, props.onReadAgain) ?? "Only on your screen"}
+        note={
+          (props.waits === true ? undefined : blockedNote(props.blocked, props.onReadAgain)) ??
+          "Only on your screen"
+        }
         kind="reveal"
         state={state.kind}
         title={proposal.summary}

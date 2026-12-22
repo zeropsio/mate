@@ -405,14 +405,14 @@ function Proposal({
   // Its lines come with what it reads of the organization: a conversation opening waits for them,
   // briefly, while its card offers it and the read it is held for is under way. A card decided
   // reads nothing, and held every open of its conversation for the whole wait.
-  useTimelineRowSettling(
+  const accessReading =
     accessOrg !== null &&
-      accessPlanReading(accessPlan, {
-        members: members.status === "loading",
-        projects: roster.read === "reading" && scopeAnswers(roster),
-        owners: !placements.complete && scopeAnswers(placements),
-      }),
-  );
+    accessPlanReading(accessPlan, {
+      members: members.status === "loading",
+      projects: roster.read === "reading" && scopeAnswers(roster),
+      owners: !placements.complete && scopeAnswers(placements),
+    });
+  useTimelineRowSettling(accessReading);
   const openMate = useOpenMate();
   const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
@@ -454,6 +454,16 @@ function Proposal({
                     : accessPlan?.kind === "held"
                       ? accessPlan.words
                       : undefined;
+  // A read under way, never one that failed or was refused: the press waits for it in place.
+  const approveWaits =
+    home === undefined ||
+    (!unreachable &&
+      (known
+        ? (proposal.kind === "chief.message" && chief.kind === "unknown") ||
+          (envWrite !== null && "refused" in envWrite && view.status === "unread") ||
+          (proposal.kind === "domain.add" && place.state === "reading") ||
+          accessReading
+        : !decisionHandle.unread));
 
   /** A decision made here, recorded as the person's. */
   const mine = useCallback(
@@ -630,6 +640,7 @@ function Proposal({
   return (
     <ProposalCard
       approveBlocked={approveBlocked}
+      approveWaits={approveBlocked !== undefined && approveWaits}
       onReadAgain={approveBlocked === DECISION_UNREAD ? readAgain : undefined}
       domainState={
         proposal.kind === "domain.add" ? domainProposalState(place, proposal) : undefined
