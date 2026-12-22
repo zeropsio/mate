@@ -766,15 +766,16 @@ const latestRenewal = (times: ReadonlyArray<number | null>): number | null =>
   times.includes(null) ? null : Math.max(...(times as ReadonlyArray<number>));
 
 /**
- * The next moment that may lift `login`'s hold: the soonest of its plan's windows, and of its
- * refusals, to renew. `null` for a login that holds nobody, or none of whose renewals is said.
+ * The next moment after `nowMs` that may lift `login`'s hold: the soonest of its plan's windows,
+ * and of its refusals, to renew. `null` for a login that holds nobody, or none of whose renewals is
+ * said and still to come.
  */
-export const nextRenewal = (state: CrewState, login: string): number | null => {
+export const nextRenewal = (state: CrewState, login: string, nowMs: number): number | null => {
   if (loginHold(state, login) === null) return null;
   const times = [
     ...(state.usage[login]?.windows ?? []).map((window) => window.resetsAt),
     ...state.attention.map((row) => (row.limit?.login === login ? row.limit.resetsAt : null)),
-  ].filter((time): time is number => time !== null);
+  ].filter((time): time is number => time !== null && time > nowMs);
   return times.length === 0 ? null : Math.min(...times);
 };
 

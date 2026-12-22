@@ -530,16 +530,17 @@ const atStop = (state: CrewState, login: string): boolean =>
   loginHold(state, login)?.kind === "stop";
 
 /**
- * A login's gauge moved: the reading stands. A login whose reading has just reached the run's
- * usage stop holds the crewmates on it (`loginHold`): their running turns stop, as a pause stops
- * them, and the pieces they interrupt go on once it lifts; every other crewmate works on.
+ * A login's gauge moved: the reading stands. A login whose reading has just reached the running
+ * run's usage stop holds the crewmates on it (`loginHold`): their running turns stop, as a pause
+ * stops them, and the pieces they interrupt go on once it lifts; every other crewmate works on.
  */
 export const usageRead = (b: Builder, login: string, windows: ReadonlyArray<UsageWindow>): void => {
   const was = atStop(b.state, login);
   if (JSON.stringify(b.state.usage[login]?.windows ?? []) !== JSON.stringify(windows)) {
     b.emit({ _tag: "PlanUsageRead", login, windows, at: b.now });
   }
-  if (was || !atStop(b.state, login)) return;
+  // A paused run runs only the person's own turns, which its stop leaves be.
+  if (was || !atStop(b.state, login) || runningRun(b.state) === undefined) return;
   const held = membersInOrder(b.state).filter((member) => member.login === login);
   stopTurns(b, held, PLAN_AT_STOP);
 };
@@ -551,7 +552,7 @@ export const usageRead = (b: Builder, login: string, windows: ReadonlyArray<Usag
 export const followRenewals = (b: Builder): void => {
   const logins = new Set(membersInOrder(b.state).map((member) => member.login));
   for (const login of logins) {
-    const due = nextRenewal(b.state, login);
+    const due = nextRenewal(b.state, login, b.now);
     if (due === null) b.cancel(USAGE_RENEWS, login, "not-held");
     else b.arm(USAGE_RENEWS, login, due, { kind: "engine" });
   }
