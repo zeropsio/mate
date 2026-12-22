@@ -16,7 +16,7 @@ it("MN523: The Board's address opens its Task sources page in `?sub=sources` and
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/boardSearch.ts | split(",") → split(";")
-it("BOARD-MATES: The Board's address names the Mates whose work alone it shows, one or several, once each, and none for everyone's; breaks: a link to two Mates' work opens an empty Board", () => {
+it("MN-BOARDMATES: The Board's address names the Mates whose work alone it shows, one or several, once each, and none for everyone's; breaks: a link to two Mates' work opens an empty Board", () => {
   expect([searchMates(undefined), searchMates("a"), searchMates("a,b,,a")]).toEqual([
     [],
     ["a"],
