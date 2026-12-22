@@ -28,7 +28,10 @@ export interface WaitingRowFacts {
   readonly mates: ReadonlyMap<
     string,
     {
-      readonly place: Pick<WaitingMate, "projectId" | "name" | "tint" | "shape" | "environmentId">;
+      readonly place: Pick<
+        WaitingMate,
+        "projectId" | "name" | "tint" | "shape" | "chief" | "environmentId"
+      >;
       readonly activity?: ZeropsAgentActivity | undefined;
       readonly task?: WaitingMateTask | null | undefined;
       readonly appName?: string | undefined;

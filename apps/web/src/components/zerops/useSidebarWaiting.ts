@@ -12,7 +12,7 @@ import { useMenuRows } from "~/zerops/useMenuRows";
 import { useMateRowActivity } from "~/zerops/useMenuMateReadings";
 import { useNeedsYou } from "~/zerops/useNeedsYou";
 import { useMatesActivity } from "~/zerops/useZeropsAgentActivity";
-import { useZeropsCandidates } from "~/zerops/useZeropsCandidates";
+import { ownChiefCandidateAtom, useZeropsCandidates } from "~/zerops/useZeropsCandidates";
 import { useMateRows } from "~/zerops/useMateRows";
 import { needsYouList, waitingNextKey, type WaitingItem } from "~/zerops/waiting.logic";
 import { waitingProjectId } from "~/zerops/waitingKinds";
@@ -31,7 +31,13 @@ export function useViewerWaits(options?: { readonly text?: boolean }): {
   const { listing } = useZeropsCandidates();
   const held = useMemo(() => heldCandidates(listing).rows, [listing]);
   const { rows } = useMenuRows(held);
-  const mates = useMemo(() => rows.filter(hasMate), [rows]);
+  const chief = useAtomValue(ownChiefCandidateAtom);
+  // The menu's rows and the person's own Chief, which heads the menu and is none of them: what it
+  // asks says why, as any Mate's does.
+  const mates = useMemo(
+    () => [...rows.filter(hasMate), ...(chief === undefined ? [] : [chief])],
+    [chief, rows],
+  );
   const mateIds = useMemo(() => mates.map(({ project }) => project.id), [mates]);
   const activityOf = useMateRowActivity(useMatesActivity(options?.text !== true));
   const order = useSidebarReveal((state) => state.mateOrder);
@@ -70,6 +76,7 @@ export function useViewerWaits(options?: { readonly text?: boolean }): {
               name: rowName(mateRows, project.id),
               tint,
               shape,
+              ...(candidate === chief ? { chief: true as const } : {}),
               environmentId,
             },
             activity: activityOf(candidate),
@@ -79,7 +86,7 @@ export function useViewerWaits(options?: { readonly text?: boolean }): {
         ] as const;
       }),
     );
-  }, [mates, mateRows, activityOf]);
+  }, [activityOf, chief, mateRows, mates]);
   const items = useMemo(() => {
     const facts: WaitingRowFacts = {
       mates: viewMates,

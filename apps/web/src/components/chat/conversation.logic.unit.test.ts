@@ -237,3 +237,43 @@ it("CS-RECEIPT-FACT: A message drawn in a turn it did not begin reads as read on
   expect(messageReceipt(taken, structure(false), 0)).toBe("seen");
   expect(messageReceipt(taken, structure(true), 0)).toBe("seen");
 });
+
+/** Messages sent one after another, each refused before the Mate did anything. */
+const refusedMessages = (reasons: ReadonlyArray<string>) => {
+  const runs = reasons.map((reason, index) =>
+    engineRun("thread-ada", index + 1, {
+      queuedAt: started + index * 60 * second,
+      admittedAt: started + index * 60 * second,
+      startedAt: started + index * 60 * second,
+      endedAt: started + (index * 60 + 2) * second,
+      end: { kind: "failed", reason, next: null },
+      summary: { items: 1, calls: {}, answerItemId: null, lastItemSeq: 1 },
+    }),
+  );
+  const records = {
+    runs,
+    items: reasons.map((_, index) =>
+      personItem(`thread-ada/r/${index + 1}`, 1, "Read server.js", {
+        at: started + index * 60 * second,
+      }),
+    ),
+  };
+  const thread = engineThreadOfRecords(key, records);
+  return deriveMessagesTimelineRows({
+    timelineEntries: deriveTimelineEntries(thread?.messages ?? [], [], []),
+    runCards: engineRunCardsOfRecords(key, records) ?? {},
+    latestTurn: thread?.latestTurn ?? null,
+    isWorking: false,
+    activeTurnStartedAt: null,
+  }).flatMap((row) =>
+    row.kind === "event" && row.event.type === "failed" ? [row.event.again?.run ?? null] : [],
+  );
+};
+
+// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts | ...(status.latest === true ? { again: { run: status.brokeOff.run } } : {}), → ...(status.latest === true ? {} : { again: { run: status.brokeOff.run } }),
+it("CS-TRY-AGAIN: A message refused before its Mate did anything offers Try again where it is the conversation's last, going on with its own run, and an earlier one offers nothing; breaks: a conversation ends on a failure with nothing to press, or an old failure runs again", () => {
+  expect(refusedMessages(["Claude was signed out.", "The model was not found."])).toEqual([
+    null,
+    run2,
+  ]);
+});

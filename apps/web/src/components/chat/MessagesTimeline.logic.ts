@@ -254,6 +254,8 @@ export type ConversationEvent =
       };
       /** What to do next, where the latest such failure says it. */
       readonly next?: string;
+      /** The conversation's latest turn is this failure: the run its Try again goes on with. */
+      readonly again?: { readonly run: string | undefined };
       /** The same failure, one after another: how many times, and when the last came. */
       readonly times?: number;
       readonly lastAt?: string;
@@ -3114,9 +3116,17 @@ function foldFailureRows(rows: MessagesTimelineRow[]): ReadonlySet<number> {
     const first = rows[run.index]!;
     const last = rows[run.last]!;
     if (first.kind !== "event" || first.event.type !== "failed") continue;
+    if (last.kind !== "event" || last.event.type !== "failed") continue;
+    const { next, again } = last.event;
     rows[run.index] = {
       ...first,
-      event: { ...first.event, times: run.times, lastAt: last.createdAt },
+      event: {
+        ...first.event,
+        ...(next === undefined ? {} : { next }),
+        ...(again === undefined ? {} : { again }),
+        times: run.times,
+        lastAt: last.createdAt,
+      },
     };
     for (let index = run.index + 1; index <= run.last; index += 1) drops.add(index);
   }
@@ -4344,6 +4354,7 @@ export function deriveMessagesTimelineRows(input: {
               ? "Didn't start"
               : `Didn't start: ${status.brokeOff.reason}`,
           ...(status.brokeOff.next === null ? {} : { next: status.brokeOff.next }),
+          ...(status.latest === true ? { again: { run: status.brokeOff.run } } : {}),
         },
       });
     } else if (carded && (!pausedHere || chatted || extras.length > 0)) {

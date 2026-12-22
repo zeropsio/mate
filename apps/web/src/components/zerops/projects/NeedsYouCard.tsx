@@ -113,7 +113,15 @@ function leadOf(item: WaitingItem): ReactNode {
   if (person !== undefined)
     return <PersonAvatar name={person.called} picture={person.avatarUrl} size={32} />;
   if (isMateWait(item))
-    return <MateFace shape={item.mate.shape} size={32} state="needs" tint={item.mate.tint} />;
+    return (
+      <MateFace
+        mark={item.mate.chief === true}
+        shape={item.mate.shape}
+        size={32}
+        state="needs"
+        tint={item.mate.tint}
+      />
+    );
   switch (item.kind) {
     case "crew":
       return (

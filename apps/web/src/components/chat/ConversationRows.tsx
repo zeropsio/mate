@@ -22,6 +22,7 @@ import {
  * Presentational: every word comes from the row. Every row here has its final
  * height from its first frame; only words and fixed-size marks change in place.
  */
+import { mateFailureWords } from "@t3tools/client-runtime/data/mateStatus";
 import { releaseEndedTitle, type ReleaseEndedEvent } from "@t3tools/client-runtime/zerops";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
@@ -59,7 +60,7 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import type { DeliveryWords } from "./deliveryWords.logic";
 import { type DrawnChangeNotice, formatWorkDuration } from "./conversation.logic";
 import type { ConversationEvent, MessagesTimelineRow } from "./MessagesTimeline.logic";
-import { waitedWords } from "./runCard.logic";
+import { RUN_END_PRESSES, waitedWords } from "./runCard.logic";
 import { TEXT_EDGE } from "./runTray";
 import { Text } from "~/components/ui/text";
 import { Separator } from "~/components/ui/separator";
@@ -519,17 +520,86 @@ export function ChangeNoticeWords({ notice }: { readonly notice: DrawnChangeNoti
   return <CommentedNoticeWords notice={notice} title={`"${notice.changeRef.title}"`} />;
 }
 
+/**
+ * A failure is one grey line with one mark: what happened, how often, what to do. A refusal reads
+ * as the Mate's other surfaces say it (`mateFailureWords`), and the conversation's latest turn
+ * ends in the press that goes on with it.
+ */
+function FailedLine({
+  event,
+  at,
+  speaker,
+  driver,
+  onTryAgain,
+}: {
+  readonly event: Extract<Parameters<typeof EventLine>[0]["event"], { readonly type: "failed" }>;
+  readonly at: string;
+  readonly speaker: ConversationSpeaker;
+  readonly driver: string | null | undefined;
+  readonly onTryAgain: ((run: string | undefined) => void) | null | undefined;
+}) {
+  const repeated =
+    event.times === undefined || event.times < 2
+      ? null
+      : `${event.times} times${
+          event.lastAt === undefined
+            ? ""
+            : ` in ${formatWorkDuration(Math.max(0, Date.parse(event.lastAt) - Date.parse(at)))}`
+        }`;
+  const { head, rest } = failureParts(event.words);
+  const { again, changeRefusal: refusal } = event;
+  const offered = again !== undefined && onTryAgain != null;
+  return (
+    <NoteLine data-conversation-event="failed">
+      <WrongWords>{head}</WrongWords>
+      {refusal !== undefined
+        ? ` · ${refusal.cause}`
+        : rest === ""
+          ? null
+          : ` ${mateFailureWords(rest, driver, speaker.name)}`}
+      {repeated === null ? null : ` · ${repeated}`}
+      {/* What to do next is the press where it stands; words only where it does not. */}
+      {event.next === undefined || offered ? null : ` ${event.next}`}
+      {refusal === undefined || refusal.fix === null ? null : (
+        <>
+          {" "}
+          <FixAction
+            inline
+            label={refusal.fix.press}
+            mate={refusal.fix.mate}
+            problem={refusal.fix.problem}
+          />
+        </>
+      )}
+      {offered ? (
+        <>
+          {" "}
+          <InlineButton data-run-try-again="" onClick={() => onTryAgain(again.run)}>
+            {RUN_END_PRESSES.tryAgain.press}
+          </InlineButton>
+        </>
+      ) : null}
+    </NoteLine>
+  );
+}
+
 /** Something that happened in the conversation, not something the Mate wrote. */
 export function EventLine({
   event,
   at,
   speaker,
   timestampFormat,
+  driver,
+  onTryAgain,
 }: {
   readonly event: ConversationEvent;
   readonly at: string;
   readonly speaker: ConversationSpeaker;
   readonly timestampFormat: TimestampFormat;
+  /** The conversation's agent driver: only its own refusal reads as one. */
+  readonly driver?: string | null | undefined;
+  /** Goes on with a run that failed; none where the reader may not send now. */
+  readonly onTryAgain?: ((run: string | undefined) => void) | null | undefined;
 }) {
   switch (event.type) {
     case "change-notice":
@@ -550,38 +620,16 @@ export function EventLine({
           {speaker.name} summarised the earlier conversation to keep going
         </EventShell>
       );
-    case "failed": {
-      // A failure is one grey line with one mark: what happened, how often, what to do.
-      const repeated =
-        event.times === undefined || event.times < 2
-          ? null
-          : `${event.times} times${
-              event.lastAt === undefined
-                ? ""
-                : ` in ${formatWorkDuration(Math.max(0, Date.parse(event.lastAt) - Date.parse(at)))}`
-            }`;
-      const { head, rest } = failureParts(event.words);
-      const refusal = event.changeRefusal;
+    case "failed":
       return (
-        <NoteLine data-conversation-event="failed">
-          <WrongWords>{head}</WrongWords>
-          {refusal === undefined ? (rest === "" ? null : ` ${rest}`) : ` · ${refusal.cause}`}
-          {repeated === null ? null : ` · ${repeated}`}
-          {event.next === undefined ? null : ` ${event.next}`}
-          {refusal === undefined || refusal.fix === null ? null : (
-            <>
-              {" "}
-              <FixAction
-                inline
-                label={refusal.fix.press}
-                mate={refusal.fix.mate}
-                problem={refusal.fix.problem}
-              />
-            </>
-          )}
-        </NoteLine>
+        <FailedLine
+          at={at}
+          driver={driver}
+          event={event}
+          onTryAgain={onTryAgain}
+          speaker={speaker}
+        />
       );
-    }
     case "resumed":
       return (
         <EventShell at={at} icon={<PlayIcon />} timestampFormat={timestampFormat}>

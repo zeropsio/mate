@@ -77,12 +77,27 @@ export function mateFailureWords(
 ): string {
   const limit = projectLimitError(error);
   if (limit !== null) return usageLimitWords(limit.provider, undefined, mateName);
-  return admissionRefusalWords(error, driver, mateName) ?? error;
+  const refusal = admissionRefusalWords(error, driver);
+  return refusal === null ? error : `${refusal}.`;
 }
 
 /** A provider refusing a run because the organization's budget with it is spent. */
 export function mateOutOfCredit(error: string | undefined): boolean {
   return error !== undefined && /^Payment Required: You have exhausted your budget\b/i.test(error);
+}
+
+/**
+ * Whether a run ended because its agent takes no turn at all: signed out, the organization's key
+ * refused, its budget spent. The Mate did nothing wrong and could do nothing about it, so no surface
+ * asks it to fix it: the ask would be a turn refused the same way.
+ */
+export function mateTurnRefused(error: string | undefined): boolean {
+  return (
+    error !== undefined &&
+    (mateOutOfCredit(error) ||
+      organizationKeyRefused(error) ||
+      admissionRefusalWords(error) !== null)
+  );
 }
 
 /** A run that broke off: its error's first line where one was told, the restart that cut it where one did. */
@@ -106,6 +121,8 @@ function mateStoppedReason(
   if (error === undefined) return { kind: "work-stopped", words: "No reason reported" };
   if (mateOutOfCredit(error)) return { kind: "out-of-credit", words: "out of credit" };
   if (organizationKeyRefused(error)) return { kind: "key-refused", words: "API key refused" };
+  const signedOut = admissionRefusalWords(error);
+  if (signedOut !== null) return { kind: "work-stopped", words: signedOut };
   const words = mateFailureWords(error, undefined, mateName);
   return {
     kind: "work-stopped",

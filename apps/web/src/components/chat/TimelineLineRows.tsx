@@ -126,7 +126,9 @@ export function EventTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "e
   return (
     <EventLine
       at={row.createdAt}
+      driver={ctx.driver}
       event={row.event}
+      onTryAgain={ctx.onTryAgain}
       speaker={ctx.speaker}
       timestampFormat={ctx.timestampFormat}
     />

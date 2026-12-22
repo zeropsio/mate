@@ -104,6 +104,8 @@ export interface WaitingMate {
   readonly tint: MateTintId;
   /** The shape its person picked, else its tint's own (`mateShapeOf`). */
   readonly shape: MateShapeId;
+  /** The person's own Chief, whose face is the mark. */
+  readonly chief?: true | undefined;
   readonly face: MateMarkState;
   readonly kind: WaitingKind;
   /** Its words for it: the question, the plan, its stopped line, the change's title, the sign-in. */

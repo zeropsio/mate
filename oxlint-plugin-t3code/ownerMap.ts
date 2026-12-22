@@ -147,11 +147,12 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
   },
   {
-    // A Mate's run that stopped, named where nothing beside it names the Mate (a Needs you row):
-    // who stopped and why, in the words its status owner gives every surface.
-    concept: "a Mate's stopped run, named",
+    // A Mate's run that stopped: who stopped and why where nothing beside it names the Mate (a Needs
+    // you row), and why alone under its own line in the conversation, in the words its status owner
+    // gives every surface.
+    concept: "a Mate's stopped run, in words",
     owner: [`${PROJECTIONS}/mate/mateStatus.ts`],
-    answer: ["mateStoppedNamed"],
+    answer: ["mateStoppedNamed", "mateFailureWords"],
     derive: [],
   },
   {
@@ -1382,6 +1383,14 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     ],
     derive: [],
     read: "`useMateFaceLine` or `useMateFaceViews` from `components/zerops/mateFaceLine.ts`",
+  },
+  {
+    // The person's own Chief heads the menu and is none of its rows: the menu's top row and Needs you
+    // both read it here.
+    concept: "the person's own Chief among the Mates",
+    owner: [`${WEB}/zerops/useZeropsCandidates.ts`],
+    answer: ["ownChiefCandidateAtom"],
+    derive: [],
   },
   {
     concept: "candidate holding",

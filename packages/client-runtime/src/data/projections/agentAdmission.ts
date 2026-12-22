@@ -462,15 +462,17 @@ function providerNeedsSignIn(provider: {
   return provider.installed === true && provider.auth?.status === "unauthenticated";
 }
 
+/**
+ * A turn its agent refused for want of a sign-in, in a few words: "Claude was signed out"; `null` for
+ * any other error. It says what was so then: the agent may be signed in again by now, which its
+ * sign-in standing says, never this.
+ */
 export function admissionRefusalWords(
   error: string,
-  driver: string | null | undefined,
-  mateName: string | undefined,
+  driver?: string | null | undefined,
 ): string | null {
   const agent = signedOutAgent(error, driver);
-  return agent === null
-    ? null
-    : `${mateName ?? "This Mate"}'s turn could not continue because ${agent} was signed out.`;
+  return agent === null ? null : `${agent} was signed out`;
 }
 
 /** Web selection follows scoped auth; command permission remains the server's decision. */

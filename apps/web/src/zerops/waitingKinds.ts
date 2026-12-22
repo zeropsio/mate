@@ -22,7 +22,7 @@ import {
   workNeedPhrase,
   workNeedWord,
 } from "@t3tools/client-runtime/zerops/work/workStep";
-import { organizationKeyRefused } from "@t3tools/shared/openCodeKeyProviders";
+import { mateTurnRefused } from "@t3tools/client-runtime/data/mateStatus";
 import { needsSignIn } from "@t3tools/client-runtime/zerops/signInWords";
 
 import type {
@@ -37,11 +37,11 @@ import type {
 } from "./waiting.logic";
 
 /**
- * A Mate stopped because the organization's API key was refused: asking it to fix that would only be
- * refused again. Its press opens its conversation, which says who replaces the key, and where.
+ * A Mate stopped because its agent takes no turn (`mateTurnRefused`): asking it to fix that would
+ * only be refused again. Its press opens its conversation, which says what to do about it.
  */
-export const stoppedByKey = ({ kind, error }: Pick<WaitingMate, "kind" | "error">): boolean =>
-  kind === "failed" && organizationKeyRefused(error);
+export const stoppedByRefusal = ({ kind, error }: Pick<WaitingMate, "kind" | "error">): boolean =>
+  kind === "failed" && mateTurnRefused(error);
 
 /** A Mate's changes in words, whose they are: "Raya's draft", "2 drafts from Raya". */
 function mateWorkWords({ name, reviewCounts }: WaitingMate): {
@@ -243,11 +243,11 @@ export type NeedsYouAct =
   | { readonly press: "go"; readonly body: "held" | "none" };
 
 /**
- * What a failed Mate is asked, to fix what stopped it; none where the organization's API key was
- * refused, which would refuse the request too: its conversation says who replaces the key.
+ * What a failed Mate is asked, to fix what stopped it; none where its agent takes no turn, which
+ * would refuse the request too: its conversation says what to do about it.
  */
 export const fixRequest = (mate: WaitingMate) =>
-  stoppedByKey(mate)
+  stoppedByRefusal(mate)
     ? undefined
     : {
         what: `${mate.name} failed`,
@@ -562,17 +562,17 @@ const KINDS: { readonly [K in Kind]: WaitKind<ItemOf<K>> } = {
     ...ofMate,
     soon: () => SOON.stuck,
     phrase: ({ mate }) =>
-      stoppedByKey(mate) ? `See why ${mate.name} stopped` : `Help ${mate.name}`,
+      stoppedByRefusal(mate) ? `See why ${mate.name} stopped` : `Help ${mate.name}`,
     // Its title names who stopped; its press says what it does: ask that Mate to fix it.
     row: ({ mate }, { mark }) => ({
       title: mate.text ?? `${mate.name} stopped`,
       place: mate.appName,
       mark: mark === null ? null : { ...mark, tone: "failed" },
-      word: stoppedByKey(mate) ? NEED_WORDS.seeWhy : WORK_PRESS_WORDS.fix(mate.name),
+      word: stoppedByRefusal(mate) ? NEED_WORDS.seeWhy : WORK_PRESS_WORDS.fix(mate.name),
       opens: "conversation",
     }),
     label: ({ mate }, where) =>
-      stoppedByKey(mate)
+      stoppedByRefusal(mate)
         ? `See why ${mate.name} stopped in ${where}`
         : `Ask ${mate.name} to fix it in ${where}`,
   },

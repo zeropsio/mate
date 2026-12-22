@@ -19,8 +19,8 @@ const entryOf = (item: WaitingItem): NeedsYouEntry => {
   return entry;
 };
 
-// witness: apps/web/src/zerops/waitingKinds.ts |   kind === "failed" && organizationKeyRefused(error); →   kind === "failed" && error === undefined;
-it("MN-KEYREFUSED: A Mate stopped by the organization's refused API key says so and opens to why; breaks: the card asks the Mate to fix it, which the same key refuses again", () => {
+// witness: packages/client-runtime/src/data/projections/mate/mateStatus.ts |       admissionRefusalWords(error) !== null) →       error === "")
+it("MN-KEYREFUSED: A Mate whose agent took no turn, its API key refused, its sign-in run out or its budget spent, opens to why; breaks: the card asks the Mate to fix it, which is refused the same way again", () => {
   const kit = (error: string) =>
     ({
       projectId: "kit",
@@ -36,9 +36,14 @@ it("MN-KEYREFUSED: A Mate stopped by the organization's refused API key says so 
     const item: WaitingItem = { kind: "failed", key: "f:kit", mate: kit(error) };
     return { word: needsYouRow(item).word, label: projectWaitLabel(entryOf(item)) };
   };
-  const refused = openCodeKeyRefusedWords(OPENCODE_KEY_PROVIDERS[0]!, true);
-  expect(said(refused)).toEqual({ word: "See why", label: "See why Kit stopped in Tea" });
-  expect(fixRequest(kit(refused))).toBeUndefined();
+  for (const refused of [
+    openCodeKeyRefusedWords(OPENCODE_KEY_PROVIDERS[0]!, true),
+    "Claude could not authenticate. For subscription login, run `claude auth login` on this environment's machine, then start a new thread. For API-key authentication, check this instance's configured credentials.",
+    "Payment Required: You have exhausted your budget. Please add funds to continue using the API.",
+  ]) {
+    expect(said(refused)).toEqual({ word: "See why", label: "See why Kit stopped in Tea" });
+    expect(fixRequest(kit(refused))).toBeUndefined();
+  }
   expect(said("The type check stopped")).toEqual({
     word: "Ask Kit to fix it",
     label: "Ask Kit to fix it in Tea",

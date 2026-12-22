@@ -27,9 +27,10 @@ export function threadErrorNotice(input: {
   if (!error || input.dismissed === true) return null;
   const limit = projectLimitError(error);
   if (limit !== null && input.usageLimitShown === true) return null;
-  const refusal = admissionRefusalWords(error, driver, mateName);
-  if (refusal !== null) return { words: refusal, calm: true };
-  return { words: mateFailureWords(error, driver, mateName), calm: limit !== null };
+  return {
+    words: mateFailureWords(error, driver, mateName),
+    calm: limit !== null || admissionRefusalWords(error, driver) !== null,
+  };
 }
 
 // Session-scoped, so a dismissal survives a switch between conversations: kept per conversation
