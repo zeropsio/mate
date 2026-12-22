@@ -215,10 +215,12 @@ export function useNewThreadHandler() {
         markPromotedDraftThreadByRef(storedDraftThreadRef);
       }
       // Reuse empty drafts. A draft with typed text or attachments keeps its
-      // own route while this request creates another draft.
-      const emptyStoredDraftThread =
+      // own route while this request creates another draft. A Mate nobody has
+      // written to yet has no such route: its page opens on what was typed.
+      const reusedDraftThread =
         reusableStoredDraftThread &&
-        !composerDraftHasUserContent(getComposerDraft(reusableStoredDraftThread.draftId))
+        (options?.destination === "prepare" ||
+          !composerDraftHasUserContent(getComposerDraft(reusableStoredDraftThread.draftId)))
           ? reusableStoredDraftThread
           : null;
       const latestActiveDraftThread: DraftThreadState | null = currentRouteTarget
@@ -226,11 +228,11 @@ export function useNewThreadHandler() {
           ? getDraftThread(currentRouteTarget.threadRef)
           : getDraftSession(currentRouteTarget.draftId)
         : null;
-      if (emptyStoredDraftThread) {
+      if (reusedDraftThread) {
         return (async () => {
           const isDraftAlreadyOpen =
             currentRouteTarget?.kind === "draft" &&
-            currentRouteTarget.draftId === emptyStoredDraftThread.draftId;
+            currentRouteTarget.draftId === reusedDraftThread.draftId;
           const hasExplicitWorkspaceOption = hasBranchOption || hasWorktreePathOption;
           // Resurrecting an empty stored draft must not resurrect its stale
           // context: explicit workspace options win outright; otherwise the
@@ -246,7 +248,7 @@ export function useNewThreadHandler() {
             workspaceContext = { branch: null, worktreePath: null };
           }
           if (workspaceContext) {
-            setDraftThreadContext(emptyStoredDraftThread.draftId, {
+            setDraftThreadContext(reusedDraftThread.draftId, {
               ...workspaceContext,
               ...(carryRuntimeMode ? { runtimeMode: carryRuntimeMode } : {}),
             });
@@ -254,7 +256,7 @@ export function useNewThreadHandler() {
               // The carried selection is a complete snapshot of the viewed
               // thread's model state: absent options mean "no options", not
               // "keep the stale draft's options".
-              setModelSelection(emptyStoredDraftThread.draftId, carryModelSelection, {
+              setModelSelection(reusedDraftThread.draftId, carryModelSelection, {
                 replaceOptions: true,
               });
             }
@@ -263,31 +265,26 @@ export function useNewThreadHandler() {
           // targets a different physical member of the logical project,
           // createDraftThreadState treats the remap as a project change and
           // would otherwise wipe branch/worktree, undoing the write above.
-          setLogicalProjectDraftThreadId(
-            logicalProjectKey,
-            projectRef,
-            emptyStoredDraftThread.draftId,
-            {
-              threadId: emptyStoredDraftThread.threadId,
-              ...workspaceContext,
-              ...(carryRuntimeMode ? { runtimeMode: carryRuntimeMode } : {}),
-            },
-          );
-          carryComposerContentTo(emptyStoredDraftThread.draftId);
+          setLogicalProjectDraftThreadId(logicalProjectKey, projectRef, reusedDraftThread.draftId, {
+            threadId: reusedDraftThread.threadId,
+            ...workspaceContext,
+            ...(carryRuntimeMode ? { runtimeMode: carryRuntimeMode } : {}),
+          });
+          carryComposerContentTo(reusedDraftThread.draftId);
           const opened = {
-            draftId: emptyStoredDraftThread.draftId,
-            threadId: emptyStoredDraftThread.threadId,
+            draftId: reusedDraftThread.draftId,
+            threadId: reusedDraftThread.threadId,
           };
           // Navigating to the draft already open would push a duplicate
           // history entry.
           const routeTargetAfterWrites = getCurrentRouteTarget();
           if (
             routeTargetAfterWrites?.kind === "draft" &&
-            routeTargetAfterWrites.draftId === emptyStoredDraftThread.draftId
+            routeTargetAfterWrites.draftId === reusedDraftThread.draftId
           ) {
             return opened;
           }
-          await openDraft(emptyStoredDraftThread.draftId);
+          await openDraft(reusedDraftThread.draftId);
           return opened;
         })();
       }
