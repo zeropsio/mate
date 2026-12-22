@@ -213,7 +213,7 @@ describe("what a call does in its conversation", () => {
     });
   });
 
-  // witness: apps/web/src/zerops/voice/call/callHands.ts | if (waits.kind === "press") → if (false)
+  // witness: apps/web/src/zerops/voice/call/callHands.ts | { answered: false, why: "this needs a press" } → { answered: true }
   it("VCH-PRESS: What needs a press is never answered by voice", async () => {
     const { hands, did, done } = page({
       work: { ...AT_REST, waits: { kind: "press", id: "request-1", words: "Smazat databázi" } },
