@@ -176,7 +176,7 @@ export function PersonaPanel(props: {
   return (
     <PersonaPanelBody
       mate={mate}
-      onManageTemplates={() => void navigate({ to: "/settings/personas" })}
+      onManageTemplates={() => void navigate({ to: "/settings/mates" })}
       onReadOrgAgain={org.retry}
       onReadMateAgain={() => feeds?.retry({ family: "mateServerConfig", environmentId, input: {} })}
       presentation={props.presentation}

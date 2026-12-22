@@ -1,5 +1,4 @@
 import {
-  ArrowLeftIcon,
   Building2Icon,
   ChartNoAxesColumnIcon,
   GitPullRequestIcon,
@@ -15,8 +14,8 @@ import {
 import type { SidebarAccountDestination } from "../zerops/SidebarZeropsAccount.logic";
 import { SidebarZeropsAccountRow } from "../zerops/SidebarZeropsAccount";
 import type { ReactNode } from "react";
-import { memo, useCallback } from "react";
-import { Link, useLocation } from "@tanstack/react-router";
+import { memo } from "react";
+import { Link } from "@tanstack/react-router";
 
 import { cn } from "../../lib/utils";
 import { APP_BASE_NAME } from "../../branding";
@@ -34,7 +33,6 @@ import { overviewDoor } from "../zerops/projects/projectsView.logic";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
-import { isSidebarUtilityPage, useNavigateToMainApp } from "./mainAppLocation";
 import { SidebarNewVersionPill } from "./SidebarNewVersionPill";
 import { SidebarProviderUpdatePill } from "./SidebarProviderUpdatePill";
 
@@ -216,32 +214,6 @@ function SidebarBrand() {
   );
 }
 
-/**
- * The mark in the window's corner while the menu is closed: a link home,
- * live, where the open menu's logo row holds its own (`SidebarBrand`).
- */
-export function SidebarCornerMark() {
-  return (
-    // Centred in the top bar's row, as the open menu's mark is in its logo
-    // row, and in a box the size of a titlebar control, which insets it by
-    // half the difference: its left edge stands where the open mark's does.
-    <div
-      className="pointer-events-none fixed left-[var(--workspace-controls-left)] top-[calc(var(--workspace-controls-top)+var(--safe-area-top))] z-50 flex h-[var(--workspace-topbar-height)] items-center"
-      data-sidebar-control=""
-    >
-      <Link
-        aria-label={APP_BASE_NAME}
-        className="pointer-events-auto grid size-[var(--workspace-titlebar-control-size)] place-items-center rounded-control text-foreground outline-hidden ring-ring focus-visible:ring-2 [-webkit-app-region:no-drag]"
-        to="/"
-      >
-        {/* Live, as the open panel's lockup is: the same mark in the same
-            corner, so closing the panel does not still it. */}
-        <MateMark awake playful className="h-6 w-auto" />
-      </Link>
-    </div>
-  );
-}
-
 function SidebarUtilityItem({
   active = false,
   className,
@@ -301,44 +273,15 @@ export function sidebarAccountDestinationIcon(id: SidebarAccountDestination["id"
 }
 
 export const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
-  const navigateToMainApp = useNavigateToMainApp();
-  const { isMobile, open, setOpenMobile, toggleSidebar } = useSidebar();
-  const showBackFooter = useLocation({
-    select: (location) => location.pathname !== "/usage" && isSidebarUtilityPage(location.pathname),
-  });
-  // Where each destination goes, and which one is open, is the account row's
-  // now: the four glyphs it replaced were the only readers.
-  const closeMobileSidebar = useCallback(() => {
-    if (isMobile) {
-      setOpenMobile(false);
-    }
-  }, [isMobile, setOpenMobile]);
-
-  const handleBackClick = useCallback(() => {
-    closeMobileSidebar();
-    void navigateToMainApp();
-  }, [closeMobileSidebar, navigateToMainApp]);
-
+  const { isMobile, open, toggleSidebar } = useSidebar();
   return (
     <SidebarMenu className="flex-row items-center">
-      {showBackFooter ? (
-        <SidebarMenuItem className="min-w-0 flex-1">
-          <SidebarMenuButton onClick={handleBackClick}>
-            <ArrowLeftIcon />
-            <span>Back</span>
-          </SidebarMenuButton>
-        </SidebarMenuItem>
-      ) : (
-        // One row says who is signed in and whose organization's projects are
-        // listed above it, and folds the four destinations into its menu —
-        // where each has a name rather than an unlabelled glyph.
-        <SidebarMenuItem className="min-w-0 flex-1">
-          <SidebarZeropsAccountRow
-            chiefIcon={<Building2Icon />}
-            destinationIcon={sidebarAccountDestinationIcon}
-          />
-        </SidebarMenuItem>
-      )}
+      <SidebarMenuItem className="min-w-0 flex-1">
+        <SidebarZeropsAccountRow
+          chiefIcon={<Building2Icon />}
+          destinationIcon={sidebarAccountDestinationIcon}
+        />
+      </SidebarMenuItem>
       {/* Peeking out of the rail, the menu docks where it stands. */}
       <SidebarUtilityItem
         className="ml-auto"

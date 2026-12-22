@@ -95,12 +95,12 @@ const RailUnderMenu = memo(
 
 /**
  * Whether the open menu is out rather than waiting under the rail — or, on a phone, in its sheet
- * drawn and hidden while closed, or out of sight in Settings for the jump box alone.
+ * drawn and hidden while closed.
  */
 export function sidebarMenuShown(): boolean {
   return (
     document.querySelector(
-      '[data-zerops-surface="sidebar-menu"][inert], [hidden] [data-zerops-surface="sidebar-menu"], [data-slot="sidebar"][data-mobile="true"][hidden]',
+      '[data-zerops-surface="sidebar-menu"][inert], [data-slot="sidebar"][data-mobile="true"][hidden]',
     ) === null
   );
 }

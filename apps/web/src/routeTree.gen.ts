@@ -22,11 +22,10 @@ import { Route as ChatLinkRouteImport } from './routes/chat-link'
 import { Route as ChatRouteImport } from './routes/_chat'
 import { Route as ChatIndexRouteImport } from './routes/_chat.index'
 import { Route as ZeropsNewRouteImport } from './routes/zerops_.new'
-import { Route as SettingsZeropsRouteImport } from './routes/settings.zerops'
 import { Route as SettingsTeamRouteImport } from './routes/settings.team'
 import { Route as SettingsProvidersRouteImport } from './routes/settings.providers'
-import { Route as SettingsPersonasRouteImport } from './routes/settings.personas'
 import { Route as SettingsNotificationsRouteImport } from './routes/settings.notifications'
+import { Route as SettingsMatesRouteImport } from './routes/settings.mates'
 import { Route as SettingsKeybindingsRouteImport } from './routes/settings.keybindings'
 import { Route as SettingsGeneralRouteImport } from './routes/settings.general'
 import { Route as SettingsDiagnosticsRouteImport } from './routes/settings.diagnostics'
@@ -119,11 +118,6 @@ const ZeropsNewRoute = ZeropsNewRouteImport.update({
   path: '/zerops/new',
   getParentRoute: () => rootRouteImport,
 } as any)
-const SettingsZeropsRoute = SettingsZeropsRouteImport.update({
-  id: '/zerops',
-  path: '/zerops',
-  getParentRoute: () => SettingsRoute,
-} as any)
 const SettingsTeamRoute = SettingsTeamRouteImport.update({
   id: '/team',
   path: '/team',
@@ -134,14 +128,14 @@ const SettingsProvidersRoute = SettingsProvidersRouteImport.update({
   path: '/providers',
   getParentRoute: () => SettingsRoute,
 } as any)
-const SettingsPersonasRoute = SettingsPersonasRouteImport.update({
-  id: '/personas',
-  path: '/personas',
-  getParentRoute: () => SettingsRoute,
-} as any)
 const SettingsNotificationsRoute = SettingsNotificationsRouteImport.update({
   id: '/notifications',
   path: '/notifications',
+  getParentRoute: () => SettingsRoute,
+} as any)
+const SettingsMatesRoute = SettingsMatesRouteImport.update({
+  id: '/mates',
+  path: '/mates',
   getParentRoute: () => SettingsRoute,
 } as any)
 const SettingsKeybindingsRoute = SettingsKeybindingsRouteImport.update({
@@ -310,11 +304,10 @@ export interface FileRoutesByFullPath {
   '/settings/diagnostics': typeof SettingsDiagnosticsRoute
   '/settings/general': typeof SettingsGeneralRoute
   '/settings/keybindings': typeof SettingsKeybindingsRoute
+  '/settings/mates': typeof SettingsMatesRoute
   '/settings/notifications': typeof SettingsNotificationsRoute
-  '/settings/personas': typeof SettingsPersonasRoute
   '/settings/providers': typeof SettingsProvidersRoute
   '/settings/team': typeof SettingsTeamRoute
-  '/settings/zerops': typeof SettingsZeropsRoute
   '/zerops/new': typeof ZeropsNewRoute
   '/$environmentId/$threadId': typeof ChatEnvironmentIdThreadIdRoute
   '/draft/$draftId': typeof ChatDraftDraftIdRoute
@@ -355,11 +348,10 @@ export interface FileRoutesByTo {
   '/settings/diagnostics': typeof SettingsDiagnosticsRoute
   '/settings/general': typeof SettingsGeneralRoute
   '/settings/keybindings': typeof SettingsKeybindingsRoute
+  '/settings/mates': typeof SettingsMatesRoute
   '/settings/notifications': typeof SettingsNotificationsRoute
-  '/settings/personas': typeof SettingsPersonasRoute
   '/settings/providers': typeof SettingsProvidersRoute
   '/settings/team': typeof SettingsTeamRoute
-  '/settings/zerops': typeof SettingsZeropsRoute
   '/zerops/new': typeof ZeropsNewRoute
   '/': typeof ChatIndexRoute
   '/$environmentId/$threadId': typeof ChatEnvironmentIdThreadIdRoute
@@ -403,11 +395,10 @@ export interface FileRoutesById {
   '/settings/diagnostics': typeof SettingsDiagnosticsRoute
   '/settings/general': typeof SettingsGeneralRoute
   '/settings/keybindings': typeof SettingsKeybindingsRoute
+  '/settings/mates': typeof SettingsMatesRoute
   '/settings/notifications': typeof SettingsNotificationsRoute
-  '/settings/personas': typeof SettingsPersonasRoute
   '/settings/providers': typeof SettingsProvidersRoute
   '/settings/team': typeof SettingsTeamRoute
-  '/settings/zerops': typeof SettingsZeropsRoute
   '/zerops_/new': typeof ZeropsNewRoute
   '/_chat/': typeof ChatIndexRoute
   '/_chat/$environmentId/$threadId': typeof ChatEnvironmentIdThreadIdRoute
@@ -452,11 +443,10 @@ export interface FileRouteTypes {
     | '/settings/diagnostics'
     | '/settings/general'
     | '/settings/keybindings'
+    | '/settings/mates'
     | '/settings/notifications'
-    | '/settings/personas'
     | '/settings/providers'
     | '/settings/team'
-    | '/settings/zerops'
     | '/zerops/new'
     | '/$environmentId/$threadId'
     | '/draft/$draftId'
@@ -497,11 +487,10 @@ export interface FileRouteTypes {
     | '/settings/diagnostics'
     | '/settings/general'
     | '/settings/keybindings'
+    | '/settings/mates'
     | '/settings/notifications'
-    | '/settings/personas'
     | '/settings/providers'
     | '/settings/team'
-    | '/settings/zerops'
     | '/zerops/new'
     | '/'
     | '/$environmentId/$threadId'
@@ -544,11 +533,10 @@ export interface FileRouteTypes {
     | '/settings/diagnostics'
     | '/settings/general'
     | '/settings/keybindings'
+    | '/settings/mates'
     | '/settings/notifications'
-    | '/settings/personas'
     | '/settings/providers'
     | '/settings/team'
-    | '/settings/zerops'
     | '/zerops_/new'
     | '/_chat/'
     | '/_chat/$environmentId/$threadId'
@@ -683,13 +671,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ZeropsNewRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/settings/zerops': {
-      id: '/settings/zerops'
-      path: '/zerops'
-      fullPath: '/settings/zerops'
-      preLoaderRoute: typeof SettingsZeropsRouteImport
-      parentRoute: typeof SettingsRoute
-    }
     '/settings/team': {
       id: '/settings/team'
       path: '/team'
@@ -704,18 +685,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SettingsProvidersRouteImport
       parentRoute: typeof SettingsRoute
     }
-    '/settings/personas': {
-      id: '/settings/personas'
-      path: '/personas'
-      fullPath: '/settings/personas'
-      preLoaderRoute: typeof SettingsPersonasRouteImport
-      parentRoute: typeof SettingsRoute
-    }
     '/settings/notifications': {
       id: '/settings/notifications'
       path: '/notifications'
       fullPath: '/settings/notifications'
       preLoaderRoute: typeof SettingsNotificationsRouteImport
+      parentRoute: typeof SettingsRoute
+    }
+    '/settings/mates': {
+      id: '/settings/mates'
+      path: '/mates'
+      fullPath: '/settings/mates'
+      preLoaderRoute: typeof SettingsMatesRouteImport
       parentRoute: typeof SettingsRoute
     }
     '/settings/keybindings': {
@@ -950,11 +931,10 @@ interface SettingsRouteChildren {
   SettingsDiagnosticsRoute: typeof SettingsDiagnosticsRoute
   SettingsGeneralRoute: typeof SettingsGeneralRoute
   SettingsKeybindingsRoute: typeof SettingsKeybindingsRoute
+  SettingsMatesRoute: typeof SettingsMatesRoute
   SettingsNotificationsRoute: typeof SettingsNotificationsRoute
-  SettingsPersonasRoute: typeof SettingsPersonasRoute
   SettingsProvidersRoute: typeof SettingsProvidersRoute
   SettingsTeamRoute: typeof SettingsTeamRoute
-  SettingsZeropsRoute: typeof SettingsZeropsRoute
   SettingsTeamClientUserIdRoute: typeof SettingsTeamClientUserIdRoute
   SettingsTeamInviteRoute: typeof SettingsTeamInviteRoute
 }
@@ -969,11 +949,10 @@ const SettingsRouteChildren: SettingsRouteChildren = {
   SettingsDiagnosticsRoute: SettingsDiagnosticsRoute,
   SettingsGeneralRoute: SettingsGeneralRoute,
   SettingsKeybindingsRoute: SettingsKeybindingsRoute,
+  SettingsMatesRoute: SettingsMatesRoute,
   SettingsNotificationsRoute: SettingsNotificationsRoute,
-  SettingsPersonasRoute: SettingsPersonasRoute,
   SettingsProvidersRoute: SettingsProvidersRoute,
   SettingsTeamRoute: SettingsTeamRoute,
-  SettingsZeropsRoute: SettingsZeropsRoute,
   SettingsTeamClientUserIdRoute: SettingsTeamClientUserIdRoute,
   SettingsTeamInviteRoute: SettingsTeamInviteRoute,
 }

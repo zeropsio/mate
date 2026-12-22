@@ -3,12 +3,10 @@ import { Outlet, createFileRoute, redirect, useLocation } from "@tanstack/react-
 import { useEffect, useState } from "react";
 
 import { useSettingsRestore } from "../components/settings/SettingsPanels";
-import { SettingsBreadcrumb } from "../components/settings/SettingsBreadcrumb";
+import { SettingsBarEnd, SettingsFrame } from "../components/settings/SettingsBar";
 import { useNavigateToMainApp } from "../components/sidebar/mainAppLocation";
 import { Button } from "../components/ui/button";
 import { SidebarInset } from "../components/ui/sidebar";
-import { WorkspacePageHeader } from "../components/WorkspacePageHeader";
-import { isElectron } from "../env";
 import { resolveDoor } from "./-door";
 import { loadDoorEnvironmentCount } from "./-doorEnvironments";
 
@@ -59,20 +57,16 @@ function SettingsContentLayout() {
   return (
     <SidebarInset className="h-dvh min-h-0 overflow-hidden overscroll-y-none isolate">
       <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-background text-foreground">
-        <WorkspacePageHeader electron={isElectron}>
-          <div className="flex w-full items-center gap-3">
-            <SettingsBreadcrumb pathname={location.pathname} />
-            {showRestoreDefaults ? (
-              <div className="ms-auto flex items-center gap-2">
-                <RestoreDefaultsButton onRestored={handleRestored} />
-              </div>
-            ) : null}
+        <SettingsFrame>
+          {showRestoreDefaults ? (
+            <SettingsBarEnd>
+              <RestoreDefaultsButton onRestored={handleRestored} />
+            </SettingsBarEnd>
+          ) : null}
+          <div key={restoreSignal} className="min-h-0 flex flex-1 flex-col">
+            <Outlet />
           </div>
-        </WorkspacePageHeader>
-
-        <div key={restoreSignal} className="min-h-0 flex flex-1 flex-col">
-          <Outlet />
-        </div>
+        </SettingsFrame>
       </div>
     </SidebarInset>
   );

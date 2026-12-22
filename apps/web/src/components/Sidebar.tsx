@@ -118,8 +118,7 @@ const NO_PLACE_LINES: typeof shownPlaceLinesAtom = Atom.make(() => new Map());
 const NO_PROJECT_SITES: typeof shownProjectSitesAtom = Atom.make(() => new Map());
 const NO_RELEASE_WAITS = Atom.make<ReturnType<typeof releaseWaits.derive>>([]);
 
-/** `unseen`: drawn out of sight for what it publishes (`JumpIndexSource`), so it answers no key. */
-export default function Sidebar({ unseen = false }: { readonly unseen?: boolean }) {
+export default function Sidebar() {
   const threads = useThreadShells();
 
   // HQ owns the menu rows. Platform inventory enriches names/state and access gates actions;
@@ -411,7 +410,7 @@ export default function Sidebar({ unseen = false }: { readonly unseen?: boolean 
           setOpenMobile(true);
         }
       : undefined,
-    enabled: zeropsSignedIn && !unseen,
+    enabled: zeropsSignedIn,
   });
   const zeropsListLoading = menuDrawsLoadingRows({
     candidates: zeropsCandidates,

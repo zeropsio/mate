@@ -6,12 +6,10 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
-import { PanelLeftIcon } from "lucide-react";
 import { useLocation, useNavigate, useParams } from "@tanstack/react-router";
 
-import { isElectron } from "../env";
 import { removeLocalStorageItem } from "../hooks/useLocalStorage";
-import { resolveShortcutCommand, shortcutLabelForCommand } from "../keybindings";
+import { resolveShortcutCommand } from "../keybindings";
 import { isEditableFocused } from "../lib/editableFocus";
 import { isTerminalFocused } from "../lib/terminalFocus";
 import { isModelPickerOpen } from "../modelPickerVisibility";
@@ -19,8 +17,6 @@ import { selectThreadTerminalUiState, useTerminalUiStateStore } from "../termina
 import { resolveThreadRouteRef } from "../threadRoutes";
 import { primaryServerKeybindingsAtom } from "../state/server";
 import MateSidebar from "./Sidebar";
-import { SettingsSidebarNav } from "./settings/SettingsSidebarNav";
-import { SidebarChromeHeader, SidebarCornerMark } from "./sidebar/SidebarChrome";
 import { MainAppLocationTracker } from "./sidebar/mainAppLocation";
 import { useProjects } from "../state/entities";
 import {
@@ -39,11 +35,7 @@ import {
   SidebarTrigger,
   useSidebar,
 } from "./ui/sidebar";
-import { resolveSidebarOpenerPlacement } from "./ui/sidebarState";
-import { Button } from "./ui/button";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "./ui/tooltip";
 import { HeldWordsSender } from "./zerops/HeldWordsSender";
-import { useSidebarJump } from "./zerops/sidebarJump";
 import { SidebarRevealBridge } from "./zerops/SidebarRevealBridge";
 import { SidebarAccountMenuProvider } from "./zerops/SidebarZeropsAccount";
 
@@ -76,13 +68,10 @@ function readInitialThreadSidebarWidth(): number {
   return resolveInitialThreadSidebarWidth(threadSidebarWidthPreference.read(), readViewportWidth());
 }
 
-function SidebarControl({ rail }: { readonly rail: boolean }) {
+function SidebarControl() {
   const usagePageOpen = useLocation({ select: (location) => location.pathname === "/usage" });
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
   const { isMobile, state, toggleSidebar } = useSidebar();
-  const shortcutLabel = shortcutLabelForCommand(keybindings, "sidebar.toggle", {
-    context: { usagePageOpen },
-  });
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -109,10 +98,8 @@ function SidebarControl({ rail }: { readonly rail: boolean }) {
     return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [keybindings, toggleSidebar, usagePageOpen]);
 
-  const placement = resolveSidebarOpenerPlacement({ isMobile, state });
-  if (placement === "none") return null;
-  // Closed to the rail, the rail carries the mark and the open button itself.
-  if (rail && placement === "foot") return null;
+  // Closed on a wider window the menu is its rail, which carries the open button itself.
+  if (!isMobile || state === "expanded") return null;
 
   // On a phone the composer is the screen's last thing: the opener is the
   // sheet's own toggle, in the corner where the open sheet's header holds it
@@ -122,49 +109,16 @@ function SidebarControl({ rail }: { readonly rail: boolean }) {
   // screen's edge rather than over the header's first control. Fixed to the
   // screen, it steps below the status bar as `#root` does, so it stays on the
   // header's line in a home-screen install.
-  if (placement === "top") {
-    return (
-      <div
-        className="fixed left-[var(--workspace-controls-left)] top-[calc(var(--workspace-controls-top)+var(--safe-area-top))] z-50 flex h-[var(--workspace-topbar-height)] items-center"
-        data-sidebar-open-control=""
-      >
-        <SidebarTrigger
-          aria-label="Open main sidebar"
-          className="pointer-coarse:after:top-1/2 pointer-coarse:after:-left-2 pointer-coarse:after:-translate-y-1/2"
-        />
-      </div>
-    );
-  }
-
-  // Closed on a wider window, both keep a corner of the screen — the mark
-  // where the open panel's lockup was, the control at the foot of the column
-  // the panel had.
   return (
-    <>
-      <SidebarCornerMark />
-      <div
-        className="fixed bottom-[var(--sidebar-content-inset)] left-[var(--sidebar-content-inset)] z-50 [-webkit-app-region:no-drag]"
-        data-sidebar-open-control=""
-      >
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <Button
-                aria-label="Open main sidebar"
-                onClick={toggleSidebar}
-                size="icon-md"
-                variant="sidebar"
-              >
-                <PanelLeftIcon />
-              </Button>
-            }
-          />
-          <TooltipPopup shortcut={shortcutLabel} side="right">
-            Open main sidebar
-          </TooltipPopup>
-        </Tooltip>
-      </div>
-    </>
+    <div
+      className="fixed left-[var(--workspace-controls-left)] top-[calc(var(--workspace-controls-top)+var(--safe-area-top))] z-50 flex h-[var(--workspace-topbar-height)] items-center"
+      data-sidebar-open-control=""
+    >
+      <SidebarTrigger
+        aria-label="Open main sidebar"
+        className="pointer-coarse:after:top-1/2 pointer-coarse:after:-left-2 pointer-coarse:after:-translate-y-1/2"
+      />
+    </div>
   );
 }
 
@@ -221,21 +175,6 @@ function ProjectProjectionRetention() {
   return null;
 }
 
-/**
- * ⌘K finds the menu's Mates in Settings too: a menu that no page has drawn since the load is drawn
- * here out of sight, for the index it publishes (`sidebarJump.ts`).
- */
-function JumpIndexSource() {
-  const missing = useSidebarJump((store) => store.index === null);
-  const [held, setHeld] = useState(missing);
-  if (missing && !held) setHeld(true);
-  return held ? (
-    <div hidden inert>
-      <MateSidebar unseen />
-    </div>
-  ) : null;
-}
-
 export function AppSidebarLayout({
   children,
   status,
@@ -244,9 +183,9 @@ export function AppSidebarLayout({
   status?: ReactNode;
 }) {
   const navigate = useNavigate();
-  // Settings routes show the settings nav in place of the thread sidebar.
-  const pathname = useLocation({ select: (location) => location.pathname });
-  const isOnSettings = pathname === "/settings" || pathname.startsWith("/settings/");
+  const isOnSettings = useLocation({
+    select: ({ pathname }) => pathname === "/settings" || pathname.startsWith("/settings/"),
+  });
   const [sidebarWidth, setSidebarWidth] = useState(readInitialThreadSidebarWidth);
   // Subscribed rather than read once: the clamp must track live window size,
   // and a clamped drag ends with an unchanged width, which skips the re-render
@@ -262,8 +201,7 @@ export function AppSidebarLayout({
     setSidebarWidth(resolveInitialThreadSidebarWidth(null, viewportWidth));
   };
   // Closed on a desktop, the menu is a 76 px rail of tiles (`SidebarRail`) the open menu docks
-  // from (`SidebarStage`); settings closes it away.
-  const rail = !isOnSettings;
+  // from (`SidebarStage`).
   // A menu its person left closed comes back closed: the rail, as the first frame drew it.
   const [leftOpen] = useState(readSidebarOpen);
   const sidebarProviderStyle = {
@@ -286,19 +224,19 @@ export function AppSidebarLayout({
       // padding ran past the bottom by the status bar's height, cutting off the composer's edge
       // where a phone gives the status bar room (an installed app).
       className="h-[calc(100dvh_-_var(--safe-area-top))]! min-h-0!"
-      data-sidebar-rail={rail ? "" : undefined}
-      defaultOpen={!rail || leftOpen}
+      data-sidebar-rail=""
+      defaultOpen={leftOpen}
       style={sidebarProviderStyle}
     >
       <ProjectProjectionRetention />
       <SidebarAccountMenuProvider>
         <Sidebar
           side="left"
-          collapsible={rail ? "icon" : "offcanvas"}
-          layered={rail}
+          collapsible="icon"
+          layered
           data-app-sidebar=""
           role="navigation"
-          aria-label={isOnSettings ? "Settings" : "Mates"}
+          aria-label="Mates"
           resizable={{
             maxWidth: sidebarMaximumWidth,
             minWidth: THREAD_SIDEBAR_MIN_WIDTH,
@@ -309,15 +247,7 @@ export function AppSidebarLayout({
             onResize: setSidebarWidth,
           }}
         >
-          {isOnSettings ? (
-            <>
-              <SidebarChromeHeader isElectron={isElectron} />
-              <SettingsSidebarNav pathname={pathname} />
-              <JumpIndexSource />
-            </>
-          ) : (
-            <MateSidebar />
-          )}
+          <MateSidebar />
           <SidebarRail onDoubleClick={resetSidebarWidth} />
         </Sidebar>
       </SidebarAccountMenuProvider>
@@ -325,9 +255,9 @@ export function AppSidebarLayout({
         <div className="relative flex min-h-0 flex-1">{children}</div>
         {status}
       </div>
-      <SidebarControl rail={rail} />
+      <SidebarControl />
       {/* A reveal asked from outside the menu — the jump box's — brings it out. */}
-      <SidebarRevealBridge showable={!isOnSettings} />
+      <SidebarRevealBridge />
       <HeldWordsSender />
       <NavigationHistoryShortcuts />
       <MainAppLocationTracker />

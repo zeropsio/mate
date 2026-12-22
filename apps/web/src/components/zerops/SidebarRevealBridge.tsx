@@ -17,20 +17,20 @@ import { useSidebarReveal } from "~/zerops/sidebarReveal";
 
 import { useSidebar } from "../ui/sidebar";
 
-export function SidebarRevealBridge({ showable }: { readonly showable: boolean }) {
+export function SidebarRevealBridge() {
   const { isMobile, openMobile, setOpenMobile, open, setOpen } = useSidebar();
   const seq = useSidebarReveal((state) => state.revealing?.seq ?? null);
   const answered = useRef<number | null>(null);
 
   useEffect(() => {
-    if (seq === null || seq === answered.current || !showable) return;
+    if (seq === null || seq === answered.current) return;
     answered.current = seq;
     if (isMobile) {
       if (!openMobile) setOpenMobile(true);
     } else if (!open) {
       void setOpen(true);
     }
-  }, [isMobile, open, openMobile, seq, setOpen, setOpenMobile, showable]);
+  }, [isMobile, open, openMobile, seq, setOpen, setOpenMobile]);
 
   return null;
 }

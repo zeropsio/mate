@@ -6,12 +6,11 @@ export type SettingsPath =
   | "/settings/appearance"
   | "/settings/keybindings"
   | "/settings/providers"
-  | "/settings/zerops"
   | "/settings/automation"
   | "/settings/team"
   | "/settings/billing"
   | "/settings/activity"
-  | "/settings/personas"
+  | "/settings/mates"
   | "/settings/archived";
 
 export interface SettingsSearchItem {
@@ -23,69 +22,30 @@ export interface SettingsSearchItem {
   readonly searchTerms?: ReadonlyArray<string>;
 }
 
-/**
- * Section labels in sidebar order. The sidebar nav and the search-result
- * subtitles both render from this record, so each label exists once.
- */
+/** Each section's name, once: its page's bar, the capsule's panel and ⌘K all say it so. */
 export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
   "/settings/general": "General",
-  "/settings/notifications": "Notifications",
   "/settings/appearance": "Appearance",
-  "/settings/keybindings": "Keybindings",
+  "/settings/notifications": "Notifications",
+  "/settings/providers": "Coding agents",
+  "/settings/keybindings": "Shortcuts",
   "/settings/archived": "Archive",
-  "/settings/zerops": "Zerops",
   "/settings/team": "Team",
-  "/settings/billing": "Billing & spend",
+  "/settings/billing": "Billing",
   "/settings/activity": "Activity",
   "/settings/automation": "Automation",
-  "/settings/personas": "Personas",
-  "/settings/providers": "Coding agents",
+  "/settings/mates": "How Mates work",
 };
 
 /**
- * The sections grouped by whose settings they are: the person's own, their organization's, and
- * the Mates' agents and code. The nav draws a group's label over its sections, in this order.
- */
-export const SETTINGS_NAV_GROUPS: ReadonlyArray<{
-  readonly label: string;
-  readonly sections: ReadonlyArray<SettingsPath>;
-}> = [
-  {
-    label: "You",
-    sections: [
-      "/settings/general",
-      "/settings/notifications",
-      "/settings/appearance",
-      "/settings/keybindings",
-      "/settings/archived",
-    ],
-  },
-  {
-    label: "Organization",
-    sections: [
-      "/settings/zerops",
-      "/settings/team",
-      "/settings/billing",
-      "/settings/activity",
-      "/settings/automation",
-      "/settings/personas",
-    ],
-  },
-  {
-    label: "Mates and code",
-    sections: ["/settings/providers"],
-  },
-];
-
-/**
- * The team, its billing, its activity and the persona templates are an organization's: offered
- * only signed in with one.
+ * The team, its billing, its activity and how its Mates work are an organization's: offered only
+ * signed in with one.
  */
 const ORGANIZATION_PAGES: ReadonlySet<SettingsPath> = new Set([
   "/settings/team",
   "/settings/billing",
   "/settings/activity",
-  "/settings/personas",
+  "/settings/mates",
 ]);
 
 /** Billing and activity are its owners' and admins' alone: nobody else is offered them. */
@@ -262,41 +222,41 @@ export const SETTINGS_SEARCH_ITEMS = [
   {
     id: "zerops-account",
     title: "Zerops account",
-    to: "/settings/zerops",
+    to: "/settings/mates",
     searchTerms: ["sign in sign out log in log out login logout"],
   },
   {
     id: "zerops-auto-update",
     title: "Update Mates automatically",
-    to: "/settings/zerops",
+    to: "/settings/mates",
   },
   {
     id: "zerops-follow-accept",
     title: "After Accept",
-    to: "/settings/zerops",
+    to: "/settings/mates",
     searchTerms: ["follow main build once rebuild accepted change preview"],
   },
   {
     id: "zerops-follow-merge",
     title: "After Merge",
-    to: "/settings/zerops",
+    to: "/settings/mates",
     searchTerms: ["every push only manually update stage merged app deploy merge"],
   },
   {
     id: "zerops-tier-tags",
     title: "Tag new stage and production projects",
-    to: "/settings/zerops",
+    to: "/settings/mates",
     searchTerms: ["tier tags stage production prod zerops project tag"],
   },
   {
     id: "zerops-organizations",
     title: "Zerops organizations",
-    to: "/settings/zerops",
+    to: "/settings/mates",
   },
   {
     id: "zerops-hq",
     title: "HQ",
-    to: "/settings/zerops",
+    to: "/settings/mates",
   },
   {
     id: "team",
@@ -349,7 +309,7 @@ export const SETTINGS_SEARCH_ITEMS = [
   {
     id: "persona-templates",
     title: "Persona templates",
-    to: "/settings/personas",
+    to: "/settings/mates",
     searchTerms: ["personas organization"],
   },
   {

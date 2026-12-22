@@ -12,6 +12,8 @@ import {
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { cn } from "../../lib/utils";
 import { Button } from "../ui/button";
+import { Card } from "../ui/card";
+import { List } from "../ui/list";
 import { Page, type PageWidth } from "../ui/page";
 import { Row } from "../ui/row";
 import { SectionHeader } from "../ui/section";
@@ -147,6 +149,23 @@ export function SettingsSection({
   );
 }
 
+/**
+ * A section's rows on one card, a hairline between them: every page behind the capsule stands its
+ * settings so. What is no row (a table, a chart, a grid of faces) has a card of its own instead.
+ */
+export function SettingsLines({ children }: { readonly children: ReactNode }) {
+  return (
+    <LinedContext value={true}>
+      <Card>
+        <List>{children}</List>
+      </Card>
+    </LinedContext>
+  );
+}
+
+/** Whether a row stands on a card of rows, which gives it its edges and its room. */
+const LinedContext = createContext(false);
+
 export function SettingsRow({
   title,
   description,
@@ -166,13 +185,18 @@ export function SettingsRow({
 }) {
   const targetRef = useSettingsSearchTarget<HTMLDivElement>(rowProps.id);
   const lined = Boolean(description) || Boolean(status);
+  const onCard = useContext(LinedContext);
 
   return (
     <div
       {...rowProps}
       ref={targetRef}
       tabIndex={rowProps.id ? -1 : rowProps.tabIndex}
-      className={cn("rounded-control", children ? "pb-1" : undefined, className)}
+      className={cn(
+        onCard ? "px-2 py-1.5" : "rounded-control",
+        !onCard && children ? "pb-1" : undefined,
+        className,
+      )}
       data-settings-row=""
     >
       <Row
