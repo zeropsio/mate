@@ -64,6 +64,27 @@ export const isCachedProviderCorrelated = (input: {
   input.cachedProvider.instanceId === input.fallbackProvider.instanceId &&
   input.cachedProvider.driver === input.fallbackProvider.driver;
 
+/**
+ * No check has answered for this snapshot: it says nothing of the agent. An answered one names an
+ * installed agent or carries no `inventory`; caches written before 2026-12-22 mark whole answers
+ * `pending`, and those name an installed agent.
+ */
+const isUnanswered = (provider: ServerProvider): boolean =>
+  !provider.installed && provider.inventory !== undefined;
+
+/**
+ * What the registry holds once an agent's managed snapshot changes: the last answer stands while a
+ * check runs (an agent rebuilt by a settings change starts over as pending) and when one breaks off
+ * without an answer.
+ */
+export const standingAnswer = (
+  previous: ServerProvider | undefined,
+  next: ServerProvider,
+): ServerProvider =>
+  previous !== undefined && isUnanswered(next)
+    ? hydrateCachedProvider({ cachedProvider: previous, fallbackProvider: next })
+    : next;
+
 export const hydrateCachedProvider = (input: {
   readonly cachedProvider: ServerProvider;
   readonly fallbackProvider: ServerProvider;
@@ -74,14 +95,21 @@ export const hydrateCachedProvider = (input: {
 
   if (
     !input.fallbackProvider.enabled ||
-    input.cachedProvider.enabled !== input.fallbackProvider.enabled
+    input.cachedProvider.enabled !== input.fallbackProvider.enabled ||
+    isUnanswered(input.cachedProvider)
   ) {
     return input.fallbackProvider;
   }
 
-  const { message: _fallbackMessage, ...fallbackWithoutMessage } = input.fallbackProvider;
+  // The new run's own marks go with its message: the kept answer is no pending one.
+  const {
+    message: _fallbackMessage,
+    inventory: _fallbackInventory,
+    ...fallbackWithoutMessage
+  } = input.fallbackProvider;
   const hydratedProvider: ServerProvider = {
     ...fallbackWithoutMessage,
+    ...(input.cachedProvider.inventory === "unreachable" ? { inventory: "unreachable" } : {}),
     models: mergeProviderModels(input.fallbackProvider.models, input.cachedProvider.models),
     installed: input.cachedProvider.installed,
     version: input.cachedProvider.version,

@@ -1,8 +1,8 @@
 import {
   isProviderDriverKind,
+  providerDriverSettingsSchema,
   resolveProviderInstanceEnabled,
   type ModelSelection,
-  type ProviderDriverKind,
   ServerSettings,
   type ServerSettingsUpdate,
 } from "@t3tools/contracts";
@@ -20,14 +20,6 @@ import {
 const ServerSettingsJson = fromLenientJson(ServerSettings);
 const decodeServerSettingsJson = Schema.decodeUnknownOption(ServerSettingsJson);
 
-type LegacyProviderSettings = ServerSettings["providers"][keyof ServerSettings["providers"]];
-
-const getLegacyProviderSettings = (
-  settings: ServerSettings,
-  provider: ProviderDriverKind,
-): LegacyProviderSettings | undefined =>
-  (settings.providers as Record<string, LegacyProviderSettings | undefined>)[provider];
-
 export function isModelSelectionProviderEnabled(
   settings: ServerSettings,
   selection: ModelSelection,
@@ -37,9 +29,11 @@ export function isModelSelectionProviderEnabled(
     return resolveProviderInstanceEnabled(instanceConfig);
   }
 
+  // Only a built-in driver's default instance runs without an entry of its own.
   return (
     isProviderDriverKind(selection.instanceId) &&
-    getLegacyProviderSettings(settings, selection.instanceId)?.enabled === true
+    providerDriverSettingsSchema(selection.instanceId) !== undefined &&
+    resolveProviderInstanceEnabled({ driver: selection.instanceId })
   );
 }
 

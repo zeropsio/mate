@@ -9,7 +9,6 @@
  * @module mcpAgentPaths
  */
 import {
-  DEFAULT_SERVER_SETTINGS,
   ProviderDriverKind,
   type ProviderInstanceConfig,
   type ServerSettings,
@@ -65,10 +64,9 @@ export const resolveMcpAgentPaths = Effect.fn("resolveMcpAgentPaths")(function* 
   readonly homeDir: string;
   readonly cwd: string;
   readonly env: Env;
-  readonly settings: Pick<ServerSettings, "providers" | "providerInstances">;
+  readonly settings: Pick<ServerSettings, "providerInstances">;
 }) {
-  // The homes the agents run in, as the provider registry derives them: an explicit default
-  // instance replaces its legacy mirror, so a home no agent runs in is never listed or edited.
+  // The homes the agents run in, as the provider registry derives them.
   const instances = runningInstanceConfigs(input.settings, [CLAUDE, CODEX]);
   const path = yield* Path.Path;
   const { homeDir } = input;
@@ -97,7 +95,6 @@ export const resolveMcpAgentPaths = Effect.fn("resolveMcpAgentPaths")(function* 
   for (const instance of instancesOf(CODEX)) {
     const homePath = configString(instance.config, "homePath");
     const layout = yield* codexHomeLayout({
-      ...DEFAULT_SERVER_SETTINGS.providers.codex,
       // Without a home of its own Codex keeps `~/.codex`: this Mate's home, never the process's.
       homePath: homePath || path.join(homeDir, ".codex"),
       shadowHomePath: configString(instance.config, "shadowHomePath"),

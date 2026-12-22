@@ -12,8 +12,8 @@
  * @module openCodeKeyProviders
  */
 import {
-  DEFAULT_SERVER_SETTINGS,
   defaultInstanceIdForDriver,
+  defaultProviderInstanceConfig,
   type ModelSelection,
   ProviderDriverKind,
   type ProviderInstanceConfig,
@@ -249,17 +249,14 @@ export function automatedModelOf(slug: string | null | undefined): string {
 
 const OPENCODE = ProviderDriverKind.make("opencode");
 
-/**
- * The default OpenCode instance, as the Agents settings draw it: a key is written to this one. One
- * the settings never wrote is made from the legacy settings, their enabled flag on the envelope.
- */
+/** The default OpenCode instance, as the Agents settings draw it: a key is written to this one. */
 export function defaultOpenCodeInstance(
-  settings: Pick<ServerSettings, "providers" | "providerInstances">,
+  settings: Pick<ServerSettings, "providerInstances">,
 ): ProviderInstanceConfig {
-  const configured = settings.providerInstances[defaultInstanceIdForDriver(OPENCODE)];
-  if (configured !== undefined) return configured;
-  const { enabled, ...config } = settings.providers.opencode;
-  return { driver: OPENCODE, enabled, config };
+  return (
+    settings.providerInstances[defaultInstanceIdForDriver(OPENCODE)] ??
+    defaultProviderInstanceConfig(OPENCODE)
+  );
 }
 
 const keyVariableOf = (
@@ -330,15 +327,13 @@ export function withoutOpenCodeKey(
 
 /** The settings write that makes `next` the default OpenCode instance, as the Agents settings write it. */
 export function openCodeInstancePatch(
-  settings: Pick<ServerSettings, "providers" | "providerInstances">,
+  settings: Pick<ServerSettings, "providerInstances">,
   next: ProviderInstanceConfig,
 ): ServerSettingsPatch {
-  // Only server keys: the instance map and, for the default slot, its legacy mirror at its default.
   return {
-    providers: { ...settings.providers, opencode: DEFAULT_SERVER_SETTINGS.providers.opencode },
     providerInstances: {
       ...settings.providerInstances,
       [defaultInstanceIdForDriver(OPENCODE)]: next,
     },
-  } as ServerSettingsPatch;
+  };
 }

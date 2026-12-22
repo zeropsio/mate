@@ -1,4 +1,4 @@
-import { ServerSettings } from "@t3tools/contracts";
+import { PROVIDER_DRIVER_SETTINGS, ServerSettings } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 import type * as SchemaAST from "effect/SchemaAST";
 import { expect, it } from "@effect/vitest";
@@ -9,9 +9,6 @@ import { restoreSecretSettings } from "./serverSettingsSecrets.ts";
 const decodeSettings = Schema.decodeUnknownSync(ServerSettings);
 
 const stored = decodeSettings({
-  providers: {
-    opencode: { serverUrl: "http://127.0.0.1:4096", serverPassword: "legacy-pass" },
-  },
   providerInstances: {
     opencode_work: {
       driver: "opencode",
@@ -21,12 +18,10 @@ const stored = decodeSettings({
   },
 });
 
-// witness: apps/server/src/serverSettingsSecrets.ts | (property) => property.name === driver → (property) => property.name !== driver
-it("AW2: The settings copy every client receives, operator or watcher alike, shows a set OpenCode server password only as the mask, in the provider settings and in an OpenCode instance", () => {
+// witness: apps/server/src/serverSettingsSecrets.ts | providerDriverSettingsSchema(driver)?.ast → providerDriverSettingsSchema("codex")?.ast
+it("AW2: The settings copy every client receives, operator or watcher alike, shows a set OpenCode server password only as the mask", () => {
   const client = redactServerSettingsForClient(stored);
 
-  expect(client.providers.opencode.serverPassword).toBe("••••••");
-  expect(client.providers.opencode.serverUrl).toBe("http://127.0.0.1:4096");
   expect(Object.values(client.providerInstances).map((instance) => instance.config)).toEqual([
     { binaryPath: "/opt/opencode", serverPassword: "••••••" },
     { binaryPath: "/opt/opencode" },
@@ -36,7 +31,6 @@ it("AW2: The settings copy every client receives, operator or watcher alike, sho
 // witness: apps/server/src/serverSettingsSecrets.ts | value !== SECRET_SETTING_MASK ? value : → true ? value :
 it("AW3: A client that saves the masked OpenCode server password back keeps the stored password, and one that empties it clears it", () => {
   const sent = decodeSettings({
-    providers: { opencode: { serverUrl: "http://127.0.0.1:4097", serverPassword: "••••••" } },
     providerInstances: {
       opencode_work: {
         driver: "opencode",
@@ -48,17 +42,19 @@ it("AW3: A client that saves the masked OpenCode server password back keeps the 
 
   const saved = restoreSecretSettings(sent, stored);
 
-  expect(saved.providers.opencode.serverPassword).toBe("legacy-pass");
-  expect(saved.providers.opencode.serverUrl).toBe("http://127.0.0.1:4097");
   expect(Object.values(saved.providerInstances).map((instance) => instance.config)).toEqual([
     { binaryPath: "/usr/bin/opencode", serverPassword: "instance-pass" },
     { binaryPath: "/opt/opencode" },
   ]);
   const emptied = restoreSecretSettings(
-    decodeSettings({ providers: { opencode: { serverPassword: "" } } }),
+    decodeSettings({
+      providerInstances: { opencode_work: { driver: "opencode", config: { serverPassword: "" } } },
+    }),
     stored,
   );
-  expect(emptied.providers.opencode.serverPassword).toBe("");
+  expect(Object.values(emptied.providerInstances).map((instance) => instance.config)).toEqual([
+    { serverPassword: "" },
+  ]);
 });
 
 const CREDENTIAL_NAME =
@@ -100,8 +96,10 @@ function unmarkedCredentialFields(ast: SchemaAST.AST, path: string): string[] {
 }
 
 // witness: packages/contracts/src/settings.ts | Schema.annotateKey({ secret: true }), → Schema.annotateKey({}),
-it("AW4: Every server settings field named like a credential carries the schema's secret mark, and a field added without it is refused", () => {
+it("AW4: Every server settings field named like a credential, a coding agent's config included, carries the schema's secret mark, and a field added without it is refused", () => {
   expect(unmarkedCredentialFields(ServerSettings.ast, "")).toEqual([]);
+  for (const [driver, schema] of Object.entries(PROVIDER_DRIVER_SETTINGS))
+    expect(unmarkedCredentialFields(schema.ast, driver)).toEqual([]);
 
   const withNewField = Schema.Struct({
     ...ServerSettings.fields,

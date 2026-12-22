@@ -18,6 +18,7 @@ import {
   type UsageLimitSourceConfig,
   defaultInstanceIdForDriver,
   ProviderDriverKind,
+  providerDriverSettingsSchema,
   ProviderInstanceId,
   ServerSettings,
   ServerSettingsError,
@@ -55,6 +56,8 @@ import {
   SECRET_SETTING_MASK,
 } from "./serverSettingsSecrets.ts";
 
+const decodeSettingsFileJson = Schema.decodeUnknownOption(fromLenientJson(Schema.Unknown));
+const encodeSettingsFileJson = Schema.encodeEffect(fromJsonStringPretty(Schema.Unknown));
 const encodeServerSettings = Schema.encodeEffect(ServerSettings);
 const encodeServerSettingsJson = Schema.encodeUnknownEffect(fromJsonStringPretty(ServerSettings));
 const decodeServerSettings = Schema.decodeUnknownEffect(ServerSettings);
@@ -110,36 +113,35 @@ const foldProviderInstanceEnabledFlags = (settings: ServerSettings): ServerSetti
   };
 };
 
+const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+/** Beside `settings.json`: the file as it was before its `providers` moved. */
+const BEFORE_PROVIDER_INSTANCES_SUFFIX = ".before-provider-instances";
+
 /**
- * Move each driver's legacy single-instance settings (`providers.<kind>`) into its default
- * instance, the one owner the provider registry, MCP and Settings read: a blob someone changed
- * becomes that instance where none holds the slot yet, and returns to its default either way, as
- * an instance in the slot already replaced it for the registry. A blob at its default stays, the
- * registry's default instance where none is configured. Runs on every load and update, before the
- * enabled fold; the file converges on the next write.
+ * A settings file from before provider instances kept each driver's settings in `providers.<kind>`.
+ * The same file with them as each driver's default instance, an instance already in that slot kept
+ * as it is; null where the file has no such key. The values are moved unread, so one a driver
+ * refuses fails that agent alone.
  */
-export const foldLegacyProviderSettings = (settings: ServerSettings): ServerSettings => {
-  const defaults = DEFAULT_SERVER_SETTINGS.providers as Record<string, unknown>;
-  const providers: Record<string, unknown> = { ...settings.providers };
-  const providerInstances: Record<string, ProviderInstanceConfig> = {
-    ...settings.providerInstances,
-  };
-  let changed = false;
-  for (const [kind, legacy] of Object.entries(settings.providers)) {
-    const fallback = defaults[kind];
-    if (fallback === undefined || Equal.equals(legacy, fallback)) continue;
-    const slot = defaultInstanceIdForDriver(ProviderDriverKind.make(kind));
-    if (providerInstances[slot] === undefined)
-      providerInstances[slot] = { driver: ProviderDriverKind.make(kind), config: legacy };
-    providers[kind] = fallback;
-    changed = true;
+export const movedLegacyProviderSettings = (
+  file: unknown,
+): Readonly<Record<string, unknown>> | null => {
+  if (!isRecord(file) || !Object.hasOwn(file, "providers")) return null;
+  const { providers, ...rest } = file;
+  const providerInstances: Record<string, unknown> = isRecord(file.providerInstances)
+    ? { ...file.providerInstances }
+    : {};
+  for (const [kind, config] of Object.entries(isRecord(providers) ? providers : {})) {
+    if (providerDriverSettingsSchema(kind) === undefined || !isRecord(config)) continue;
+    if (Object.keys(config).length === 0) continue;
+    providerInstances[defaultInstanceIdForDriver(ProviderDriverKind.make(kind))] ??= {
+      driver: kind,
+      config,
+    };
   }
-  if (!changed) return settings;
-  return {
-    ...settings,
-    providers: providers as ServerSettings["providers"],
-    providerInstances: providerInstances as ServerSettings["providerInstances"],
-  };
+  return { ...rest, providerInstances };
 };
 
 const normalizeServerSettings = (
@@ -147,7 +149,6 @@ const normalizeServerSettings = (
 ): Effect.Effect<ServerSettings, ServerSettingsError> =>
   encodeServerSettings(settings).pipe(
     Effect.flatMap(decodeServerSettings),
-    Effect.map(foldLegacyProviderSettings),
     Effect.map(foldProviderInstanceEnabledFlags),
     Effect.mapError(
       (cause) =>
@@ -348,6 +349,34 @@ const make = Effect.gen(function* () {
     ),
   );
 
+  // The release that dropped `providers` moves an old file once, before anything reads it. A file
+  // that does not parse is left for its person to repair.
+  const moveLegacyProviderSettings = Effect.gen(function* () {
+    if (!(yield* readConfigExists)) return;
+    const moved = Option.map(
+      decodeSettingsFileJson(yield* readRawConfig),
+      movedLegacyProviderSettings,
+    );
+    if (Option.isNone(moved) || moved.value === null) return;
+    yield* Effect.gen(function* () {
+      yield* fs.copyFile(settingsPath, `${settingsPath}${BEFORE_PROVIDER_INSTANCES_SUFFIX}`);
+      yield* writeFileStringAtomically({
+        filePath: settingsPath,
+        contents: `${yield* encodeSettingsFileJson(moved.value)}\n`,
+      });
+    }).pipe(
+      Effect.provideService(FileSystem.FileSystem, fs),
+      Effect.provideService(Path.Path, pathService),
+      Effect.mapError(
+        (cause) => new ServerSettingsError({ settingsPath, operation: "write-file", cause }),
+      ),
+    );
+    yield* Effect.logInfo("moved the settings file's providers into provider instances", {
+      path: settingsPath,
+    });
+  });
+  yield* moveLegacyProviderSettings;
+
   const loadSettingsFromDisk = Effect.gen(function* () {
     let settings = DEFAULT_SERVER_SETTINGS;
     let parseFailure = Option.none<unknown>();
@@ -368,7 +397,7 @@ const make = Effect.gen(function* () {
     }
 
     return {
-      settings: foldProviderInstanceEnabledFlags(foldLegacyProviderSettings(settings)),
+      settings: foldProviderInstanceEnabledFlags(settings),
       parseFailure,
     };
   });

@@ -20,7 +20,7 @@ import { useAtomCommand } from "../../state/use-atom-command";
 /**
  * What the model picker shows in place of an agent's models, and its settings row says, so an
  * agent that cannot be used says why: `updating` while the Mate updates it; `unreachable` when the
- * Mate could not read its model list (it reads it again on its own; Try again asks now); `loading`
+ * Mate could not read its model list, or its first check broke off (it reads it again on its own; Try again asks now); `loading`
  * while its first read has not answered and there are no models to show yet; `none` when it is
  * signed in and its list answered empty (Check again asks now). `null` when its models are what
  * there is to show, or it is not signed in, which its own panel says.

@@ -129,8 +129,7 @@ export type ServerProviderWorkspaceSnapshot = typeof ServerProviderWorkspaceSnap
  * Availability of a configured provider instance from the runtime's POV.
  *
  *  - `available` — the build ships this driver and an instance is wired
- *    up. Default for legacy snapshots produced from the closed
- *    `ServerSettings.providers` map.
+ *    up. Default for a snapshot that says nothing.
  *  - `unavailable` — the user's `ServerSettings.providerInstances` (or a
  *    persisted thread / session binding) references a driver this build
  *    doesn't ship. Common after rolling back from a fork or PR branch

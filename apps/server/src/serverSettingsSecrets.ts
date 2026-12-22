@@ -6,6 +6,7 @@
  * @module serverSettingsSecrets
  */
 import {
+  providerDriverSettingsSchema,
   type ProviderInstanceConfig,
   ProviderInstanceId,
   ServerSettings,
@@ -96,15 +97,11 @@ function rewriteSecrets(
 }
 
 /**
- * A provider instance's driver config is `Unknown` in `ServerSettings`; its
- * schema is the driver's entry in the legacy `providers` struct, which uses
- * the driver kind as its key. A driver this build does not know has no schema.
+ * A provider instance's driver config is `Unknown` in `ServerSettings`; its driver's own schema
+ * marks its secrets. A driver this build does not know has none.
  */
-function driverConfigAst(driver: string): SchemaAST.AST | undefined {
-  const providers: SchemaAST.AST = ServerSettings.fields.providers.ast;
-  if (providers._tag !== "Objects") return undefined;
-  return providers.propertySignatures.find((property) => property.name === driver)?.type;
-}
+const driverConfigAst = (driver: string): SchemaAST.AST | undefined =>
+  providerDriverSettingsSchema(driver)?.ast;
 
 function rewriteServerSettingsSecrets(
   settings: ServerSettings,

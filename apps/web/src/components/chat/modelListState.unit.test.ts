@@ -32,7 +32,9 @@ it("CS-UNREACHED: The picker offers Try again in place of an agent's models only
     modelListState({ ...reachable, status: "error", auth: { status: "unauthenticated" } }),
   ).toBeNull();
   expect(modelListState({ ...unreachable, enabled: false, status: "disabled" })).toBeNull();
-  expect(modelListState({ ...unreachable, installed: false })).toBeNull();
+  expect(
+    modelListState({ ...reachable, installed: false, status: "error", models: [] }),
+  ).toBeNull();
 });
 
 // witness: apps/web/src/components/chat/modelListState.ts |   if (status.inventory === "pending") →   if (status.inventory !== "pending")

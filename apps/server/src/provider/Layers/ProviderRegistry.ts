@@ -53,6 +53,7 @@ import { ProviderInstanceRegistry } from "../Services/ProviderInstanceRegistry.t
 import { ProviderRegistry, type ProviderRegistryShape } from "../Services/ProviderRegistry.ts";
 import {
   hydrateCachedProvider,
+  standingAnswer,
   isCachedProviderCorrelated,
   orderProviderSnapshots,
   readProviderStatusCache,
@@ -218,11 +219,12 @@ const carrySavedAntigravityAccount = (
 
 const mergeProviderSnapshot = (
   previousProvider: ServerProvider | undefined,
-  nextProvider: ServerProvider,
+  reportedProvider: ServerProvider,
 ): ServerProvider => {
   if (!previousProvider) {
-    return nextProvider;
+    return reportedProvider;
   }
+  const nextProvider = standingAnswer(previousProvider, reportedProvider);
   const savedAccount = carrySavedAntigravityAccount(previousProvider, nextProvider);
   // "Google account access is not checked yet" describes the probe, not the
   // account; it must not outlive the state it explained.

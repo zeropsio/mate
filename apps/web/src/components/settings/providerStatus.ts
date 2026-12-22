@@ -23,16 +23,18 @@ export type ProviderStatusKey = keyof typeof PROVIDER_STATUS_TONE;
 /**
  * Whether an agent's CLI is there: `checking` until its first check answers, whatever its snapshot
  * says (a Mate reports an enabled agent as not installed until then), then `installed` or
- * `missing`. The one answer for its settings card, the model picker and Send.
+ * `missing`, and `unread` where that check broke off without an answer. The one answer for its
+ * settings card, the model picker and Send.
  */
-export type AgentInstall = "checking" | "installed" | "missing";
+export type AgentInstall = "checking" | "installed" | "missing" | "unread";
 
 export function agentInstall(provider: {
   readonly installed: boolean;
   readonly inventory?: "pending" | "unreachable";
 }): AgentInstall {
   if (provider.inventory === "pending") return "checking";
-  return provider.installed ? "installed" : "missing";
+  if (provider.installed) return "installed";
+  return provider.inventory === "unreachable" ? "unread" : "missing";
 }
 
 const CHECKING = {
@@ -60,6 +62,9 @@ export function getProviderSummary(provider: ServerProvider | undefined) {
   const install = agentInstall(provider);
   if (install === "checking") return CHECKING;
   const { status } = provider;
+  if (install === "unread") {
+    return { status, headline: "Check failed", detail: provider.message ?? null };
+  }
   if (install === "missing") {
     return {
       status,

@@ -521,7 +521,7 @@ it.effect(
     ),
 );
 
-// witness: apps/server/src/provider/makeManagedServerProvider.ts |     (kept.status === "ready" && kept.models.length > 0) || →     kept.status === "ready" ||
+// witness: apps/server/src/provider/makeManagedServerProvider.ts | ((kept.status === "ready" && kept.models.length > 0) || → (kept.status === "ready" ||
 it.effect(
   "BT-KEPTNOMODELS: A restart asks Antigravity again, and reads its models, when its kept answer is signed in but lists no models, though agy and its token file are unchanged; breaks: an Antigravity whose model list once failed to load keeps an empty model picker through every restart until someone presses Check again",
   () =>

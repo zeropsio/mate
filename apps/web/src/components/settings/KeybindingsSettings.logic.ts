@@ -151,14 +151,12 @@ export function keybindingConflictLabels(
 
 /**
  * What a Mate has: no terminal or editor of the person's own, no local chat, and no local
- * workspace, host or branch in its composer, and no list of conversations its number and bracket
- * keys would step through: nothing in the app answers those. Settings lists and offers only the
- * rest.
+ * workspace, host or branch in its composer: nothing in the app answers those. Settings lists and
+ * offers only the rest.
  */
 export function mateHasCommand(command: KeybindingCommand): boolean {
   const name = String(command);
-  if (["terminal.", "editor.", "thread.jump."].some((family) => name.startsWith(family)))
-    return false;
+  if (["terminal.", "editor."].some((family) => name.startsWith(family))) return false;
   return !NOT_IN_MATE.has(name);
 }
 
@@ -167,8 +165,6 @@ const NOT_IN_MATE: ReadonlySet<string> = new Set([
   "composer.host",
   "composer.workspace",
   "composer.branch",
-  "thread.previous",
-  "thread.next",
 ]);
 
 /** What each shortcut does, in the words of the thing it moves. */

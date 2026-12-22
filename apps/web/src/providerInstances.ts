@@ -129,18 +129,13 @@ export function deriveProviderInstanceEntries(
  */
 export function applyProviderInstanceSettings(
   entries: ReadonlyArray<ProviderInstanceEntry>,
-  settings: Pick<ServerSettings, "providerInstances" | "providers">,
+  settings: Pick<ServerSettings, "providerInstances">,
 ): ReadonlyArray<ProviderInstanceEntry> {
-  const legacyProviders = settings.providers as Readonly<
-    Record<string, { readonly enabled?: boolean } | undefined>
-  >;
-
   return entries.map((entry) => {
-    const explicitInstance = settings.providerInstances?.[entry.instanceId];
-    const enabled = explicitInstance
-      ? resolveProviderInstanceEnabled(explicitInstance)
-      : entry.isDefault
-        ? (legacyProviders[entry.driverKind]?.enabled ?? entry.enabled)
+    const configured = settings.providerInstances?.[entry.instanceId];
+    const enabled =
+      configured !== undefined || entry.isDefault
+        ? resolveProviderInstanceEnabled(configured ?? { driver: entry.driverKind })
         : false;
     return enabled === entry.enabled ? entry : { ...entry, enabled };
   });

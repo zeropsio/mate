@@ -20,15 +20,14 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import {
   defaultInstanceIdForDriver,
+  defaultProviderInstanceConfig,
   type EnvironmentId,
   PROVIDER_DISPLAY_NAMES,
   ProviderDriverKind,
   type ProviderInstanceConfig,
   type ProviderInstanceId,
 } from "@t3tools/contracts";
-import { DEFAULT_UNIFIED_SETTINGS } from "@t3tools/contracts/settings";
 import * as Arr from "effect/Array";
-import * as Equal from "effect/Equal";
 import * as Result from "effect/Result";
 import { CloudIcon, MonitorIcon, PlusIcon, RefreshCwIcon, TerminalIcon } from "lucide-react";
 import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
@@ -62,10 +61,6 @@ import { OpenCodeProviderKeys } from "./OpenCodeProviderKeys";
 import { DRIVER_OPTIONS, getDriverOption } from "./providerDriverMeta";
 import { Tab, TabStrip } from "../ui/tab-strip";
 import { searchableSetting } from "./settingsSearch";
-import {
-  buildProviderInstanceUpdatePatch,
-  defaultProviderInstanceConfig,
-} from "./SettingsPanels.logic";
 import {
   SettingResetButton,
   SettingsPageContainer,
@@ -568,13 +563,14 @@ function EnvironmentProviderSettingsBody({
       ),
     [serverProviders],
   );
-  const lastCheckedAt =
-    serverProviders.length > 0
-      ? serverProviders.reduce(
-          (latest, provider) => (provider.checkedAt > latest ? provider.checkedAt : latest),
-          serverProviders[0]!.checkedAt,
-        )
-      : null;
+  // An agent whose first check has not answered was not checked yet: its time is its Mate's start.
+  const lastCheckedAt = serverProviders.reduce<string | null>(
+    (latest, provider) =>
+      provider.inventory !== "pending" && (latest === null || provider.checkedAt > latest)
+        ? provider.checkedAt
+        : latest,
+    null,
+  );
 
   const refreshProviders = useCallback(() => {
     if (refreshingRef.current) return;
@@ -668,35 +664,16 @@ function EnvironmentProviderSettingsBody({
   );
 
   for (const providerSettings of PROVIDER_SETTINGS) {
-    type LegacyProviderSettings = (typeof settings.providers)[keyof typeof settings.providers];
-    const legacyProviders = settings.providers as Record<string, LegacyProviderSettings>;
-    const defaultLegacyProviders = DEFAULT_UNIFIED_SETTINGS.providers as Record<
-      string,
-      LegacyProviderSettings
-    >;
     const driver = providerSettings.provider;
     const defaultInstanceId = defaultInstanceIdForDriver(driver);
     const explicitInstance = settings.providerInstances?.[defaultInstanceId];
-    // A remote device may run a server version whose settings predate this
-    // driver, so the legacy mirror can be absent. Without either an explicit
-    // instance or a legacy blob there is nothing to render for the slot.
-    const legacyConfig = legacyProviders[providerSettings.provider];
-    const defaultLegacyConfig = defaultLegacyProviders[providerSettings.provider];
-    const effectiveInstance: ProviderInstanceConfig | undefined =
-      explicitInstance ?? defaultProviderInstanceConfig(settings, driver);
-    // Only the default slot depends on the legacy blob; custom instances for
-    // the driver must still render even when the slot has nothing to show.
-    if (effectiveInstance !== undefined) {
-      const isDirty =
-        explicitInstance !== undefined || !Equal.equals(legacyConfig, defaultLegacyConfig);
-      rows.push({
-        instanceId: defaultInstanceId,
-        instance: effectiveInstance,
-        driver,
-        isDefault: true,
-        isDirty,
-      });
-    }
+    rows.push({
+      instanceId: defaultInstanceId,
+      instance: explicitInstance ?? defaultProviderInstanceConfig(driver),
+      driver,
+      isDefault: true,
+      isDirty: explicitInstance !== undefined,
+    });
     for (const [id, instance] of instancesByDriver.get(providerSettings.provider) ?? []) {
       if (id === defaultInstanceId) continue;
       rows.push({ instanceId: id, instance, driver: instance.driver, isDefault: false });
@@ -727,15 +704,9 @@ function EnvironmentProviderSettingsBody({
   });
 
   const updateProviderInstance = (row: InstanceRow, next: ProviderInstanceConfig) => {
-    updateSettings(
-      buildProviderInstanceUpdatePatch({
-        settings,
-        instanceId: row.instanceId,
-        instance: next,
-        driver: row.driver,
-        isDefault: row.isDefault,
-      }),
-    );
+    updateSettings({
+      providerInstances: { ...settings.providerInstances, [row.instanceId]: next },
+    });
   };
 
   const deleteProviderInstance = (id: ProviderInstanceId) => {
@@ -785,24 +756,6 @@ function EnvironmentProviderSettingsBody({
         ...withoutProviderInstanceFavorites(settings.favorites, instanceId),
         ...favoriteModels.map((model) => ({ provider: instanceId, model })),
       ],
-    });
-  };
-
-  const resetDefaultInstance = (driverKind: ProviderDriverKind) => {
-    type LegacyProviderSettings = (typeof settings.providers)[keyof typeof settings.providers];
-    const defaultLegacyProviders = DEFAULT_UNIFIED_SETTINGS.providers as Record<
-      string,
-      LegacyProviderSettings | undefined
-    >;
-    const defaultInstanceId = defaultInstanceIdForDriver(driverKind);
-    const defaultLegacyProvider = defaultLegacyProviders[driverKind];
-    if (defaultLegacyProvider === undefined) return;
-    updateSettings({
-      providers: {
-        ...settings.providers,
-        [driverKind]: defaultLegacyProvider,
-      } as typeof settings.providers,
-      providerInstances: withoutProviderInstanceKey(settings.providerInstances, defaultInstanceId),
     });
   };
 
@@ -863,7 +816,7 @@ function EnvironmentProviderSettingsBody({
           mode === "editor" && row.isDefault && row.isDirty ? (
             <SettingResetButton
               label={`${resetLabel} provider settings`}
-              onClick={() => resetDefaultInstance(row.driver)}
+              onClick={() => deleteProviderInstance(row.instanceId)}
             />
           ) : null
         }

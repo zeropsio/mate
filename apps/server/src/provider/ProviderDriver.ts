@@ -167,11 +167,7 @@ export interface ProviderDriver<Config, R = never> {
    */
   readonly configSchema: Schema.Codec<Config, unknown>;
   /**
-   * Default config payload used when the legacy
-   * `ServerSettings.providers.<kind>` entry is empty or when the driver
-   * is auto-bootstrapped without user configuration. Returning a typed
-   * default keeps the migration path simple — no special-casing needed
-   * to construct a "blank" instance.
+   * The config of an instance that carries none.
    */
   readonly defaultConfig: () => Config;
   /**

@@ -21,21 +21,13 @@ it("TI-RESET-SHORTCUT: Reset on an edited shortcut of a command with two default
   expect(edited?.defaultKey).toBe("mod+shift+o");
 });
 
-// witness: apps/web/src/components/settings/KeybindingsSettings.logic.ts | if (["terminal.", "editor.", "thread.jump."].some( → if (["editor.", "thread.jump."].some(
-it("TI-MATE-SHORTCUTS: Settings lists and offers only the shortcuts a Mate has: no terminal, no editor, no local chat, no local workspace, host or branch, and no conversation list to step through; breaks: the list names a terminal the person never meets in Mate, or ⌘1 a second time for a jump nothing answers", () => {
+// witness: apps/web/src/components/settings/KeybindingsSettings.logic.ts | if (["terminal.", "editor."].some( → if (["editor."].some(
+it("TI-MATE-SHORTCUTS: Settings lists and offers only the shortcuts a Mate has: no terminal, no editor, no local chat and no local workspace, host or branch; breaks: the list names a terminal the person never meets in Mate", () => {
   const keybindings = compileResolvedKeybindingsConfig(DEFAULT_KEYBINDINGS);
   const gone = (command: string) =>
     command.startsWith("terminal.") ||
     command.startsWith("editor.") ||
-    command.startsWith("thread.jump.") ||
-    [
-      "chat.newLocal",
-      "composer.host",
-      "composer.workspace",
-      "composer.branch",
-      "thread.previous",
-      "thread.next",
-    ].includes(command);
+    ["chat.newLocal", "composer.host", "composer.workspace", "composer.branch"].includes(command);
   for (const hosted of [false, true]) {
     const listed = buildKeybindingRows(
       hosted ? hostedKeybindings(keybindings, "MacIntel") : keybindings,

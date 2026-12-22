@@ -105,7 +105,6 @@ const keybindings: ResolvedKeybindingsConfig = [
   { command: "commandPalette.toggle", shortcut: { ...mod, key: "k" }, whenAst: outsideTerminal },
   { command: "composer.stash", shortcut: { ...mod, key: "s" }, whenAst: outsideTerminal },
   { command: "editor.openFavorite", shortcut: { ...mod, key: "o" } },
-  { command: "thread.jump.1", shortcut: { ...mod, key: "1" }, whenAst: isDesktop },
   {
     command: "modelPicker.jump.1",
     shortcut: { ...mod, key: "1" },

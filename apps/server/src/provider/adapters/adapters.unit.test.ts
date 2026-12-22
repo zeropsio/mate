@@ -33,6 +33,7 @@ import * as TestClock from "effect/testing/TestClock";
 import * as BackgroundPolicy from "../../background/BackgroundPolicy.ts";
 import { ServerSettingsService } from "../../serverSettings.ts";
 import { makeAntigravityProvider } from "../Layers/AntigravityProvider.ts";
+import { standingAnswer } from "../providerStatusCache.ts";
 import { probeClaudeWorkspaceSnapshot } from "../Layers/ClaudeProvider.ts";
 import { summariseOutcome } from "../claude/ClaudeFailures.ts";
 import { compactBoundaryTokenUsageSnapshot } from "../claude/ClaudeTokenUsage.ts";
@@ -532,6 +533,68 @@ it.effect(
 
         yield* TestClock.adjust("1 hour");
         assert.equal(yield* Ref.get(probes), 2);
+      }).pipe(
+        Effect.provide(
+          BackgroundPolicy.layer.pipe(Layer.provide(ServerSettingsService.layerTest())),
+        ),
+      ),
+    ),
+);
+
+/** What a Mate's new run says of OpenCode before its first check answers. */
+const openCodePending: ServerProvider = {
+  ...openCodeAnswer,
+  installed: false,
+  version: null,
+  status: "warning",
+  auth: { status: "unknown" },
+  models: [],
+  inventory: "pending",
+};
+
+// witness: apps/server/src/provider/providerStatusCache.ts | !provider.installed && provider.inventory !== undefined; → provider.inventory !== undefined;
+it("PA-STANDS: While an agent's check runs, its last answer stands as answered, one an older Mate saved marked as pending included, and an agent no check ever answered stays pending; breaks: after a restart an agent that needs no new check reads Checking for good beside the time of its last check", () => {
+  const during = (last: ServerProvider) => {
+    const { inventory, installed, version, checkedAt } = standingAnswer(last, openCodePending);
+    return { inventory, installed, version, checkedAt };
+  };
+  const { installed, version, checkedAt } = openCodeAnswer;
+  const answered = { inventory: undefined, installed, version, checkedAt };
+  expect([
+    during(openCodeAnswer),
+    during({ ...openCodeAnswer, inventory: "pending" }),
+    during(openCodePending).inventory,
+  ]).toEqual([answered, answered, "pending"]);
+});
+
+// witness: apps/server/src/provider/makeManagedServerProvider.ts | (Cause.hasInterruptsOnly(cause) ? Effect.void : endBrokenCheck()) → (Cause.hasInterruptsOnly(cause) ? Effect.void : finishProbe("failed"))
+it.effect(
+  "PA-BROKENCHECK: A first check that breaks off without an answer ends as failed and is made again on its own; breaks: the agent reads Checking until someone restarts its Mate",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const probes = yield* Ref.make(0);
+        const provider = yield* makeManagedServerProvider({
+          resolveMaintenance: () => Effect.die("not read"),
+          getSettings: Effect.succeed({}),
+          streamSettings: Stream.never,
+          haveSettingsChanged: () => false,
+          initialSnapshot: () => Effect.succeed(openCodePending),
+          checkProvider: Ref.updateAndGet(probes, (count) => count + 1).pipe(
+            Effect.flatMap((count) =>
+              count === 1 ? Effect.die("broke off") : Effect.succeed(openCodeAnswer),
+            ),
+          ),
+        });
+        yield* provider.probeChanges.pipe(
+          Stream.filter((state) => state !== "pending"),
+          Stream.runHead,
+        );
+        yield* TestClock.adjust("1 second");
+        assert.equal((yield* provider.getSnapshot).inventory, "unreachable");
+
+        yield* TestClock.adjust("15 seconds");
+        assert.deepStrictEqual((yield* provider.getSnapshot).models, openCodeAnswer.models);
       }).pipe(
         Effect.provide(
           BackgroundPolicy.layer.pipe(Layer.provide(ServerSettingsService.layerTest())),

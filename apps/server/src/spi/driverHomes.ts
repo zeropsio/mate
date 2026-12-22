@@ -38,11 +38,10 @@ import { deriveProviderInstanceConfigMap } from "../provider/Layers/ProviderInst
 
 /**
  * The instances of `drivers` the provider registry runs, as it derives them from the settings:
- * every configured instance, and a driver's legacy settings only where no instance holds its
- * default slot. A home read here is one an agent runs in.
+ * every configured instance, and a driver's default one where none holds its slot. A home read here is one an agent runs in.
  */
 export function runningInstanceConfigs(
-  settings: Pick<ServerSettings, "providers" | "providerInstances">,
+  settings: Pick<ServerSettings, "providerInstances">,
   drivers: ReadonlyArray<ProviderDriverKind>,
 ): ProviderInstanceConfigMap {
   return deriveProviderInstanceConfigMap(
@@ -74,7 +73,7 @@ export function claudeHomePath(
 
 /** Resolves where the Codex CLI's config/session directory pair lives. */
 export function codexHomeLayout(
-  config: CodexSettings,
+  config: Pick<CodexSettings, "homePath" | "shadowHomePath">,
 ): Effect.Effect<CodexHomeLayout, never, Path.Path> {
   return resolveCodexHomeLayout(config);
 }

@@ -27,12 +27,14 @@ interface ProviderSnapshotState {
  * A kept answer a restart may serve without asking the agent again: one whose cause lives in the
  * agent's files (an installed, signed-in agent with its models, or one signed out). A warning or an
  * error can come from the probe itself (a timeout on a busy host), and a ready answer that lists no
- * models from a model list that failed to load (Antigravity's catalog read): each is asked again.
+ * models from a model list that failed to load (Antigravity's catalog read), or one whose model
+ * list could not be read: each is asked again.
  */
 function keptAnswerStands(kept: ServerProvider): boolean {
   return (
-    (kept.status === "ready" && kept.models.length > 0) ||
-    (kept.installed && kept.auth.status === "unauthenticated")
+    kept.inventory !== "unreachable" &&
+    ((kept.status === "ready" && kept.models.length > 0) ||
+      (kept.installed && kept.auth.status === "unauthenticated"))
   );
 }
 
@@ -185,6 +187,28 @@ export const makeManagedServerProvider = Effect.fn("makeManagedServerProvider")(
     yield* Ref.set(enrichmentFiberRef, fiber);
   });
 
+  /**
+   * A check that broke off without an answer ends too: a first one leaves the snapshot saying the
+   * check failed, never pending for good, and is made again as an unread model list is.
+   */
+  const endBrokenCheck = Effect.fn("endBrokenCheck")(function* () {
+    yield* finishProbe("failed");
+    const broken = yield* Ref.modify(snapshotStateRef, (state) => {
+      if (state.snapshot.inventory !== "pending") return [null, state] as const;
+      const snapshot: ServerProvider = {
+        ...state.snapshot,
+        status: "error",
+        message: "Its check broke off. The Mate checks it again on its own.",
+        inventory: "unreachable",
+      };
+      return [snapshot, { ...state, snapshot }] as const;
+    });
+    if (broken !== null) yield* PubSub.publish(changesPubSub, broken);
+    yield* scheduleInventoryRetry(
+      yield* Ref.get(snapshotStateRef).pipe(Effect.map((state) => state.snapshot)),
+    );
+  });
+
   const applySnapshotBase = Effect.fn("applySnapshot")(function* (
     nextSettings: Settings,
     options?: { readonly forceRefresh?: boolean },
@@ -212,9 +236,7 @@ export const makeManagedServerProvider = Effect.fn("makeManagedServerProvider")(
     }
 
     const probedSnapshot = yield* input.checkProvider.pipe(
-      Effect.tapCause((cause) =>
-        Cause.hasInterruptsOnly(cause) ? Effect.void : finishProbe("failed"),
-      ),
+      Effect.tapCause((cause) => (Cause.hasInterruptsOnly(cause) ? Effect.void : endBrokenCheck())),
     );
     const { snapshot: nextSnapshot, generation: nextGeneration } = yield* Ref.modify(
       snapshotStateRef,

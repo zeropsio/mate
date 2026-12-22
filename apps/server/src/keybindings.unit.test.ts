@@ -60,3 +60,17 @@ it.effect(
       }),
     ),
 );
+
+// witness: apps/server/src/keybindings.ts |       yield* dropGoneCommandEntries; →       yield* Effect.void;
+it.effect(
+  "AW-GONEKEY: A `keybindings.json` that binds a command no build has any more (`thread.jump.1`) loses that entry alone at the Mate's start and reads without an issue; breaks: after an update one dead shortcut of someone's own holds every new default out of their file and Settings calls the file broken",
+  () =>
+    withConfig([{ key: "mod+9", command: "thread.jump.1" }, handWritten], (keybindings, read) =>
+      Effect.gen(function* () {
+        yield* keybindings.syncDefaultKeybindingsOnStartup;
+        const written = yield* read;
+        expect(Array.isArray(written) ? written[0] : undefined).toEqual(handWritten);
+        expect((yield* keybindings.loadConfigState).issues).toEqual([]);
+      }),
+    ),
+);

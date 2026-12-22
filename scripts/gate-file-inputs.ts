@@ -9,6 +9,7 @@ export const fileReadInputs: Readonly<Record<string, ReadonlyArray<string>>> = {
   "apps/server/src/auth/auth.unit.test.ts": [],
   "apps/server/src/engine/read/runTiming.unit.test.ts": [],
   "apps/server/src/keybindings.unit.test.ts": [],
+  "apps/server/src/serverSettingsLegacyFile.unit.test.ts": [],
   "apps/server/src/mateServing.unit.test.ts": [],
   "apps/server/src/provider/launch/launch.unit.test.ts": [],
   "apps/server/src/vcs/gitExecutionPolicy.unit.test.ts": ["apps/server/src/**/*.{ts,tsx}"],
