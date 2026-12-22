@@ -51,7 +51,7 @@ import { environmentShell } from "~/state/shell";
  * 2026-12-09: "ted kdyz je to vicemene instantni tak to tam vubec nemusi byt"). A Mate that did
  * not come says so, with the page's *Remove*; a step past its cap, with its *Keep waiting*. Once
  * it is up — connected, its main conversation and the agents' sign-in read — the words hand over
- * in place: the face wakes, "Connect your AI provider" takes the headline's place and the sign-in
+ * in place: the face wakes, "Workspace is ready!" takes the headline's place and the sign-in
  * takes the slot (`ZeropsAgentSignIn`). Then the conversation takes the route, painting that
  * same frame at once, so the person never sees a page change.
  *

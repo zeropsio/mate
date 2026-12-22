@@ -7,9 +7,10 @@
  * - Coming up: one line that names the step it is on ("Preparing Wren's tools & services…"), its
  *   clock and a bar paced by time; the line under the bar never changes (the owner's design,
  *   2026-12-16). Up, it goes straight to its sign-in.
- * - Signing in: awake, "Connect your AI provider", and the sign-in itself
- *   (`ZeropsAgentSignIn`). A colleague who opens a Mate nobody has signed in sees the same screen;
- *   only the sentence says who added it and that signing it in makes it theirs. A watcher, whom HQ
+ * - Signing in: awake, "Workspace is ready!", what powers it under that, and the sign-in
+ *   itself (`ZeropsAgentSignIn`). A colleague who opens a Mate nobody has signed in reads
+ *   "Connect your AI provider" as the headline, and under it who added it and that signing it in
+ *   makes it theirs. A watcher, whom HQ
  *   lets only watch, reads who can sign it in and is offered no sign-in.
  * - Standing up: at work, while the ask the sign-in sends is on its way; the conversation then
  *   takes over, the ask drawn as a quiet line (`mateStandUpAskLine`).
@@ -134,6 +135,7 @@ export function arrivalHeadlineClauses(mate: Named, kind: ArrivalKind): Readonly
       return mateComingHeadlineClauses(mate, kind);
     case "sign-in":
     case "sign-in-plain":
+      return ["Workspace is ready!"];
     case "sign-in-colleague":
       return ["Connect your AI provider"];
     case "sign-in-watching":
